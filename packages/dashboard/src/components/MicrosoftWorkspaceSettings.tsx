@@ -4,7 +4,7 @@ import { MicrosoftActivityLog } from './MicrosoftActivityLog';
 import { ChannelSafeSenders } from './ChannelSafeSenders';
 import { usePanelCollapse } from '../hooks/usePanelCollapse';
 import { formatDateShort } from '../lib/dates';
-import { Button, Icon, LoadFailed, Loading, Note, Row, SwitchRow } from './ui';
+import { Button, Icon, LoadFailed, Loading, Menu, Note, Question, Row, SwitchRow } from './ui';
 
 type Slot = 'agent' | 'user';
 
@@ -41,18 +41,7 @@ const serviceList = [
   { key: 'tasks', label: 'To Do', desc: 'Read and manage tasks' },
 ];
 
-const SLOT_META: Record<Slot, { title: string; subtitle: string; addLabel: string }> = {
-  agent: {
-    title: "Agent's Microsoft Accounts",
-    subtitle: "Accounts your agent uses as itself. Up to 5.",
-    addLabel: 'Add account',
-  },
-  user: {
-    title: "User's Microsoft Accounts",
-    subtitle: "Your own accounts, for your agent to use for you. Up to 5.",
-    addLabel: 'Add account',
-  },
-};
+const TITLES: Record<Slot, string> = { agent: "Agent's Microsoft Accounts", user: "User's Microsoft Accounts" };
 
 interface ConnectingState {
   key: string;
@@ -65,6 +54,8 @@ interface ConnectingState {
 export const MicrosoftWorkspaceSettings = () => {
   const [status, setStatus] = useState<MsStatus | null>(null);
   const [showActivity, setShowActivity] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);   // the account a disconnect is asked about
+  const [openServices, setOpenServices] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<ConnectingState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -127,12 +118,7 @@ export const MicrosoftWorkspaceSettings = () => {
   };
 
   const handleDisconnect = async (acc: AccountView) => {
-    const isPrimary = acc.position === 1;
-    const who = acc.email ?? `${acc.kind} account`;
-    const msg = isPrimary
-      ? `Disconnect ${who}? Tools using this account will stop working.`
-      : `Remove ${who}? This account will be deleted from the Dojo.`;
-    if (!confirm(msg)) return;
+    setAsking(null);
     setError(null);
     setErrorKind(acc.kind);
     const result = await api.request(`/microsoft/disconnect?accountId=${acc.id}`, { method: 'POST' });
@@ -159,7 +145,7 @@ export const MicrosoftWorkspaceSettings = () => {
   // A failed load says so and offers Retry; only a load still in flight shows Loading.
   if (!status) {
     if (!loadError) return <Loading />;
-    return <div className="card"><h3 className="t-title mb-1.5">Microsoft</h3><LoadFailed what="your Microsoft accounts" error={loadError} onRetry={loadStatus} /></div>;
+    return <div className="card"><Row title name="Microsoft" /><LoadFailed what="your Microsoft accounts" error={loadError} onRetry={loadStatus} /></div>;
   }
 
   const renderAccount = (acc: AccountView) => {
@@ -167,81 +153,80 @@ export const MicrosoftWorkspaceSettings = () => {
     const isReconnecting = connecting?.key === acc.id;
     const outlookOn = acc.services.outlook ?? true;
 
+    const leave = isPrimary ? 'Disconnect' : 'Remove';
+    const who = acc.email ?? `${acc.kind} account`;
+    const usable = serviceList.filter(svc => !(svc.entraOnly && acc.accountType === 'msa'));
+    const on = usable.filter(svc => acc.services[svc.key] ?? true).length;
+
     return (
-      <div key={acc.id} className="well p-4 space-y-4">
-        <div className="flex items-center gap-3">
-          <span className={`dot ${acc.connected ? '' : 'dot--error'}`} />
-          <div className="min-w-0 flex-1">
-            <p className="t-body text-ink break-all">{acc.email ?? '(no email)'}</p>
-            <p className="t-desc mt-1.5">
-              {acc.accountType === 'entra' ? 'Work/School' : 'Personal'}
-              {!acc.connected ? ' · disconnected' : acc.lastVerified ? ` · Verified ${formatDateShort(acc.lastVerified)}` : ''}
-              {isPrimary ? ' · primary' : ''}
-            </p>
-          </div>
-        </div>
+      <div key={acc.id} className="border-t border-hair [overflow-wrap:anywhere]">
+        <Row
+          name={acc.email ?? '(no email)'}
+          help={[acc.accountType === 'entra' ? 'Work/School' : 'Personal', !acc.connected ? 'Disconnected' : acc.lastVerified && `Verified ${formatDateShort(acc.lastVerified)}`, isPrimary && 'primary'].filter(Boolean).join(' \u00b7 ') || undefined}
+          control={<>
+            <Menu label={`Manage ${who}`} items={[
+              { label: 'Reconnect', onPick: () => void handleReconnect(acc) },
+              { label: leave, danger: true, onPick: () => setAsking(acc.id) },
+            ]} />
+          </>}
+        >
+          {(!acc.connected || isReconnecting) && (
+            <Button small busy={isReconnecting} onClick={() => handleReconnect(acc)}>Reconnect</Button>
+          )}
+          {asking === acc.id && (
+            <Question
+              ask={isPrimary
+                ? `Disconnect ${who}? Tools using this account will stop working.`
+                : `Remove ${who}? This account will be deleted from the Dojo.`}
+              yes={leave} onYes={() => void handleDisconnect(acc)} onCancel={() => setAsking(null)} />
+          )}
+          {acc.connected && (
+            <div>
+              <SwitchRow
+                name="Monitor incoming email"
+                help={outlookOn ? undefined : 'Turn Outlook on first.'}
+                on={acc.watchEmail && outlookOn}
+                disabled={!outlookOn}
+                onChange={(on) => handleToggle('watch-email', acc, { enabled: on })}
+              />
+              <SwitchRow
+                name={acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}
+                help={outlookOn ? `Lets your agent send, reply, forward, answer invitations, invite guests, share files and post in Teams from ${acc.email ?? 'this account'}.` : 'Turn Outlook on first.'}
+                on={acc.sendEmail && outlookOn}
+                disabled={!outlookOn}
+                onChange={(on) => handleToggle('send-email', acc, { enabled: on })}
+              />
+              <Row name="Services" open={openServices === acc.id} onToggle={() => setOpenServices(openServices === acc.id ? null : acc.id)}
+                control={<span className="t-desc">{on} of {usable.length}</span>}>
+                {serviceList.map(svc => {
+                  const blocked = !usable.includes(svc);
+                  return (
+                    <SwitchRow key={svc.key} name={svc.label} help={blocked ? 'Work or school only' : undefined}
+                      on={!blocked && (acc.services[svc.key] ?? true)} disabled={blocked}
+                      onChange={(on) => handleToggle('services', acc, { [svc.key]: on })} />
+                  );
+                })}
+              </Row>
+              {acc.sendEmail && outlookOn && (
+                <ChannelSafeSenders
+                  configKey={`outlook_approved_senders_${acc.id}`}
+                  channelLabel="Outlook"
+                  description="Your agent emails these people back on its own when they reply (Re:). Each account has its own list."
+                  addressPlaceholder="name@example.com"
+                />
+              )}
 
-        {acc.connected && (
-          <>
-            <div className="space-y-1">
-              <p className="t-label mb-1.5">Services</p>
-              {serviceList.map(svc => {
-                const blocked = svc.entraOnly && acc.accountType === 'msa';
-                return (
-                  <SwitchRow
-                    key={svc.key}
-                    name={svc.label}
-                    help={blocked ? `${svc.desc} (work or school only)` : svc.desc}
-                    on={!blocked && (acc.services[svc.key] ?? true)}
-                    disabled={blocked}
-                    onChange={(on) => handleToggle('services', acc, { [svc.key]: on })}
-                  />
-                );
-              })}
+              {isPrimary && acc.accountType === 'entra' && acc.services.teams && (
+                <ChannelSafeSenders
+                  configKey="teams_approved_senders"
+                  channelLabel="Teams"
+                  description="Your agent answers these people's Teams messages on its own. Others only show as notices."
+                  addressPlaceholder="name@example.com"
+                />
+              )}
             </div>
-
-            <SwitchRow
-              name="Monitor incoming email"
-              help={outlookOn ? 'Your agent is told when new mail arrives here.' : 'Turn Outlook on first.'}
-              on={acc.watchEmail && outlookOn}
-              disabled={!outlookOn}
-              onChange={(on) => handleToggle('watch-email', acc, { enabled: on })}
-            />
-
-            <SwitchRow
-              name={acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}
-              help={outlookOn ? `Lets your agent send, reply, forward, answer invitations, invite guests, share files and post in Teams from ${acc.email ?? 'this account'}.` : 'Turn Outlook on first.'}
-              on={acc.sendEmail && outlookOn}
-              disabled={!outlookOn}
-              onChange={(on) => handleToggle('send-email', acc, { enabled: on })}
-            />
-
-            {acc.sendEmail && outlookOn && (
-              <ChannelSafeSenders
-                configKey={`outlook_approved_senders_${acc.id}`}
-                channelLabel={`Outlook (${acc.email ?? acc.id})`}
-                description={`Your agent emails these people back on its own when they reply (Re:). Each account has its own list.`}
-                addressPlaceholder="name@example.com"
-              />
-            )}
-
-            {isPrimary && acc.accountType === 'entra' && acc.services.teams && (
-              <ChannelSafeSenders
-                configKey="teams_approved_senders"
-                channelLabel="Teams"
-                description="Your agent answers these people's Teams messages on its own. Others only show as notices."
-                addressPlaceholder="name@example.com"
-              />
-            )}
-          </>
-        )}
-
-        <div className="flex gap-2 pt-1 flex-wrap">
-          <Button kind="main" small busy={isReconnecting} onClick={() => handleReconnect(acc)}>Reconnect</Button>
-          <Button kind="danger" small onClick={() => handleDisconnect(acc)} className="ml-auto">
-            {isPrimary ? 'Disconnect' : 'Remove'}
-          </Button>
-        </div>
+          )}
+        </Row>
       </div>
     );
   };
@@ -249,7 +234,6 @@ export const MicrosoftWorkspaceSettings = () => {
   return (
     <>
       {(['agent', 'user'] as Slot[]).map((kind) => {
-        const meta = SLOT_META[kind];
         const accounts = status.accounts.filter(a => a.kind === kind).sort((a, b) => a.position - b.position);
         const connectedCount = accounts.filter(a => a.connected).length;
         // Show the account list whenever ROWS exist (connected or not). A
@@ -261,92 +245,77 @@ export const MicrosoftWorkspaceSettings = () => {
         const collapsed = isCollapsed(kind);
 
         return (
-          <div key={kind} className="card space-y-4">
-            <Row name={meta.title} help={meta.subtitle} open={!collapsed} onToggle={() => toggle(kind)} />
+          <div key={kind} className={`card space-y-3 ${collapsed ? '' : 'card--open'}`}>
+            <Row title name={TITLES[kind]} open={!collapsed} onToggle={() => toggle(kind)}
+              control={collapsed && !hasRows && <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>} />
 
-            {error && kind === errorKind && <Note kind="error" className="mb-3">{error}</Note>}
+            {error && kind === errorKind && <Note kind="error">{error}</Note>}
 
-            {collapsed ? (
+            {collapsed && hasRows && (
               <div className="space-y-2">
-                {hasRows ? (
-                  <>
-                    {accounts.map(a => (
-                      <div key={a.id} className="flex items-center gap-2 t-body text-ink-2">
-                        <span className={`dot ${a.connected ? '' : 'dot--error'}`} />
-                        <span className="min-w-0 break-all">{a.email ?? a.id}</span>
-                        {a.accountType && <span className="t-desc">{a.accountType === 'entra' ? 'Work/School' : 'Personal'}</span>}
-                        {!a.connected && <span className="t-desc text-error-ink shrink-0">disconnected</span>}
-                      </div>
-                    ))}
-                    <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap} className="mt-1">{atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}</Button>
-                  </>
-                ) : (
-                  <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>
-                )}
+                {accounts.map(a => (
+                  <div key={a.id} className="flex items-center gap-2 t-body text-ink-2">
+                    <span className={`dot ${a.connected ? '' : 'dot--error'}`} />
+                    <span className="min-w-0 break-all">{a.email ?? a.id}</span>
+                    {a.accountType && <span className="t-desc">{a.accountType === 'entra' ? 'Work/School' : 'Personal'}</span>}
+                    {!a.connected && <span className="t-desc text-error-ink shrink-0">disconnected</span>}
+                  </div>
+                ))}
               </div>
-            ) : !hasRows ? (
+            )}
+
+            {!collapsed && !hasRows && (
               <div className="space-y-3">
                 <Button kind="main" busy={adding} onClick={() => handleAdd(kind, true)} className="w-full">Sign in with Microsoft</Button>
-                {adding && (
-                  <p className="t-desc mt-1.5">Finish signing in in your browser.</p>
-                )}
-                {kind === 'agent' && (
-                  <p className="t-desc mt-1.5">Work account asking for admin approval? Your admin approves once.</p>
-                )}
-                <p className="t-desc mt-1.5">
+                {adding && <p className="t-desc">Finish signing in in your browser.</p>}
+                {kind === 'agent' && <p className="t-desc">Work account asking for admin approval? Your admin approves once.</p>}
+                <p className="t-desc">
                   No Microsoft account?{' '}
                   <a href="https://signup.live.com/" target="_blank" rel="noopener noreferrer"
                     className="link">Create one <Icon name="external" small /></a>
                 </p>
               </div>
-            ) : (
-              <div className="space-y-3">
-                {accounts.map(renderAccount)}
+            )}
 
-                {kind === 'agent' && status.todayActivity && (status.todayActivity.reads > 0 || status.todayActivity.writes > 0) && (
-                  <div className="t-desc mt-1.5">
-                    Today: {status.todayActivity.reads} reads, {status.todayActivity.writes} writes
-                  </div>
-                )}
+            {!collapsed && hasRows && (
+              <div>
+                {accounts.map(renderAccount)}
 
                 {/* Office Document Tools: machine-level install, shown once under the agent kind. */}
                 {kind === 'agent' && (
-                  <div className="border-t border-hair pt-3">
-                    <div className="flex items-center justify-between mb-1">
-                      <p className="t-label mb-0">Office documents</p>
-                      <span className={`badge ${status.officeTools.status === 'failed' ? 'text-error-ink' : 'badge--on'}`}>
-                        {status.officeTools.status === 'installed' ? 'Ready' :
-                         status.officeTools.status === 'installing' ? 'Installing...' :
-                         status.officeTools.status === 'failed' ? 'Failed' : 'Not installed'}
-                      </span>
-                    </div>
-                    <p className="t-desc mt-1.5 mb-2">Creates Word, Excel and PowerPoint files.</p>
-                    {status.officeTools.status === 'failed' && status.officeTools.error && (
-                      <Note kind="error" className="mb-3">{status.officeTools.error}</Note>
-                    )}
-                    {(status.officeTools.status === 'not_installed' || status.officeTools.status === 'failed') && (
-                      <Button kind="main" small onClick={handleInstallOffice}>
-                        {status.officeTools.status === 'failed' ? 'Retry' : 'Install'}
-                      </Button>
-                    )}
+                  <div className="border-t border-hair">
+                    <Row
+                      name="Office documents"
+                      help="Creates Word, Excel and PowerPoint files."
+                      control={status.officeTools.status === 'installed' ? <span className="badge badge--good">Ready</span>
+                        : status.officeTools.status === 'installing' ? <span className="badge badge--on">Installing...</span>
+                        : <Button small onClick={handleInstallOffice}>{status.officeTools.status === 'failed' ? 'Retry' : 'Install'}</Button>}
+                    >
+                      {status.officeTools.status === 'failed' && status.officeTools.error && <Note kind="error">{status.officeTools.error}</Note>}
+                    </Row>
                   </div>
                 )}
+              </div>
+            )}
 
-                <div className="flex items-center gap-2 pt-1">
-                  <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}</Button>
-                  {kind === 'agent' && (
-                    <Button small onClick={() => setShowActivity(!showActivity)} className="ml-auto">
-                      {showActivity ? 'Hide activity' : 'Activity log'}
-                    </Button>
-                  )}
-                </div>
+            {hasRows && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
+                {!collapsed && kind === 'agent' && (
+                  <span className="flex flex-wrap items-center gap-2 ml-auto">
+                    {(status.todayActivity?.reads > 0 || status.todayActivity?.writes > 0) && (
+                      <span className="t-desc">Today: {status.todayActivity.reads} reads, {status.todayActivity.writes} writes</span>
+                    )}
+                    <Button kind="word" small onClick={() => setShowActivity(!showActivity)}>{showActivity ? 'Hide activity' : 'Activity log'}</Button>
+                  </span>
+                )}
               </div>
             )}
           </div>
         );
       })}
 
-      {showActivity && <div className="card" style={{ breakInside: 'avoid' }}><MicrosoftActivityLog /></div>}
+      {showActivity && <div className="card"><MicrosoftActivityLog /></div>}
     </>
   );
 };

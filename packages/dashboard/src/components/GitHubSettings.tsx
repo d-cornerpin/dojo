@@ -5,7 +5,7 @@ import { useToast } from '../hooks/useToast';
 import { formatDateShort } from '../lib/dates';
 import { githubCardState, connectLabel, describeScope, connectedAs, scopeRequestSentence,
   problemText, CONNECT_FAILED_FALLBACK, CONNECT_REFUSED_FALLBACK } from '../lib/github-card';
-import { Button, LoadFailed, Note } from './ui';
+import { Button, LoadFailed, Loading, Note, Row } from './ui';
 
 // Settings > Integrations > GitHub: the agent files problem reports as issues, as you (device-code sign-in).
 // Every fact shown is one the server stored; the rules about the connection are in lib/github-card.ts.
@@ -87,11 +87,11 @@ export const GitHubSettings = () => {
 
   // The title renders even while loading, so the agent's deep-link can find the card.
   if (!status) {
-    if (loadError) return <div className="card"><h3 className="t-title mb-1.5">GitHub</h3><LoadFailed what="GitHub status" error={loadError} onRetry={loadStatus} /></div>;
+    if (loadError) return <div className="card"><Row title name="GitHub" /><LoadFailed what="GitHub status" error={loadError} onRetry={loadStatus} /></div>;
     return (
       <div className="card">
-        <h3 className="t-title mb-1.5">GitHub</h3>
-        <p className="t-desc mt-1.5">Loading...</p>
+        <Row title name="GitHub" />
+        <Loading />
       </div>
     );
   }
@@ -100,15 +100,12 @@ export const GitHubSettings = () => {
 
   return (
     <div className="card space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="t-title mb-1.5">GitHub</h3>
-        {state === 'connected' && <span className="badge badge--good">{connectedAs(status.login)}</span>}
-      </div>
+      <Row title name="GitHub" control={state === 'connected' && <span className="badge badge--good">{connectedAs(status.login)}</span>} />
 
-      {problem && <Note kind="warn" className="mb-3">{problem}</Note>}
+      {problem && <Note kind="warn">{problem}</Note>}
 
       {state === 'unconfigured' && (
-        <p className="t-desc mt-1.5">
+        <p className="t-desc">
           GitHub isn&apos;t set up on this Mac yet. Problem reports are saved as a file you can paste into an issue.
         </p>
       )}
@@ -116,13 +113,13 @@ export const GitHubSettings = () => {
       {state === 'disconnected' && (
         <>
           {status.reauthRequired && (
-            <Note kind="warn" className="mb-3">
+            <Note kind="warn">
               Your GitHub connection stopped working{status.login ? ` (${status.login})` : ''}. Reports are saved
               as a file until you reconnect.
             </Note>
           )}
-          <p className="t-desc mb-3.5">Your agent files problem reports on the Dojo&apos;s public tracker, as you.</p>
-          <p className="t-desc mt-1.5">{scopeRequestSentence()}</p>
+          <p className="t-desc">Your agent files problem reports on the Dojo&apos;s public tracker, as you.</p>
+          <p className="t-desc">{scopeRequestSentence()}</p>
           <Button kind="main" small onClick={handleConnect} disabled={busy}>
             {connectLabel(status)}
           </Button>
@@ -131,7 +128,7 @@ export const GitHubSettings = () => {
 
       {state === 'connecting' && (
         <>
-          <p className="t-desc mt-1.5">Open this page and type the code. This updates on its own.</p>
+          <p className="t-desc">Open this page and type the code. This updates on its own.</p>
           <div className="t-page text-ink select-all">
             {status.userCode}
           </div>
@@ -147,11 +144,11 @@ export const GitHubSettings = () => {
 
       {state === 'connected' && (
         <>
-          <p className="t-desc mt-1.5">{describeScope(status.scope)}</p>
+          <p className="t-desc">{describeScope(status.scope)}</p>
           {status.lastOkAt && (
-            <p className="t-desc mt-1.5">Last successful post {formatDateShort(status.lastOkAt)}</p>
+            <p className="t-desc">Last successful post {formatDateShort(status.lastOkAt)}</p>
           )}
-          {status.lastError && <Note kind="warn" className="mb-3">{status.lastError}</Note>}
+          {status.lastError && <Note kind="warn">{status.lastError}</Note>}
           <div>
             <Button kind="danger" small onClick={handleDisconnect} disabled={busy}>
               Disconnect

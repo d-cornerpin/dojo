@@ -4,7 +4,7 @@ import { GoogleActivityLog } from './GoogleActivityLog';
 import { ChannelSafeSenders } from './ChannelSafeSenders';
 import { usePanelCollapse } from '../hooks/usePanelCollapse';
 import { formatDateShort } from '../lib/dates';
-import { Button, Icon, LoadFailed, Loading, Note, Row, SwitchRow } from './ui';
+import { Button, Icon, LoadFailed, Loading, Menu, Note, Question, Row, SwitchRow } from './ui';
 
 type Slot = 'agent' | 'user';
 
@@ -43,18 +43,7 @@ const services = [
   { key: 'forms', label: 'Forms', desc: 'Create surveys, edit questions, read responses' },
 ];
 
-const SLOT_META: Record<Slot, { title: string; subtitle: string; addLabel: string }> = {
-  agent: {
-    title: "Agent's Google Accounts",
-    subtitle: "Accounts your agent uses as itself. Up to 5.",
-    addLabel: 'Add account',
-  },
-  user: {
-    title: "User's Google Accounts",
-    subtitle: "Your own accounts, for your agent to use for you. Up to 5.",
-    addLabel: 'Add account',
-  },
-};
+const TITLES: Record<Slot, string> = { agent: "Agent's Google Accounts", user: "User's Google Accounts" };
 
 function scopeLabel(scope: string): string | null {
   if (scope === 'openid') return null;
@@ -81,6 +70,8 @@ interface ConnectingState {
 export const GoogleWorkspaceSettings = () => {
   const [status, setStatus] = useState<GoogleStatus | null>(null);
   const [showActivity, setShowActivity] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);   // the account a disconnect is asked about
+  const [openServices, setOpenServices] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<ConnectingState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -141,12 +132,7 @@ export const GoogleWorkspaceSettings = () => {
   };
 
   const handleDisconnect = async (acc: AccountView) => {
-    const isPrimary = acc.position === 1;
-    const who = acc.email ?? `${acc.kind} account`;
-    const msg = isPrimary
-      ? `Disconnect ${who}? Tools using this account will stop working.`
-      : `Remove ${who}? This account will be deleted from the Dojo.`;
-    if (!confirm(msg)) return;
+    setAsking(null);
     setError(null);
     setErrorKind(acc.kind);
     const result = await api.request(`/google/disconnect?accountId=${acc.id}`, { method: 'POST' });
@@ -169,7 +155,7 @@ export const GoogleWorkspaceSettings = () => {
   // A failed load says so and offers Retry; only a load still in flight shows Loading.
   if (!status) {
     if (!loadError) return <Loading />;
-    return <div className="card"><h3 className="t-title mb-1.5">Google</h3><LoadFailed what="your Google accounts" error={loadError} onRetry={loadStatus} /></div>;
+    return <div className="card"><Row title name="Google" /><LoadFailed what="your Google accounts" error={loadError} onRetry={loadStatus} /></div>;
   }
 
   const renderAccount = (acc: AccountView) => {
@@ -180,74 +166,73 @@ export const GoogleWorkspaceSettings = () => {
       ? Array.from(new Set((status.slots[acc.kind].missingScopes ?? []).map(scopeLabel).filter((l): l is string => l !== null)))
       : [];
 
+    const leave = isPrimary ? 'Disconnect' : 'Remove';
+    const who = acc.email ?? `${acc.kind} account`;
+    const on = services.filter(svc => acc.services[svc.key] ?? true).length;
+    const usable = services.length;
+
     return (
-      <div key={acc.id} className="well p-4 space-y-4">
+      <div key={acc.id} className="border-t border-hair [overflow-wrap:anywhere]">
         {missing.length > 0 && (
-          <Note kind="warn" className="mb-3">
-            <p className="min-w-0">New permissions available. Reconnect to enable: {missing.join(', ')}</p>
-            <Button kind="main" small busy={isReconnecting} onClick={() => handleReconnect(acc)} className="shrink-0">Reconnect</Button>
+          <Note kind="warn">
+            <p>New permissions available. Reconnect to enable: {missing.join(', ')}</p>
+            <Button small busy={isReconnecting} onClick={() => handleReconnect(acc)}>Reconnect</Button>
           </Note>
         )}
-
-        <div className="flex items-center gap-3">
-          <span className={`dot ${acc.connected ? '' : 'dot--error'}`} />
-          <div className="min-w-0 flex-1">
-            <p className="t-body text-ink break-all">{acc.email ?? '(no email)'}</p>
-            <p className="t-desc mt-1.5">
-              {!acc.connected ? 'Disconnected' : acc.lastVerified ? `Verified ${formatDateShort(acc.lastVerified)}` : 'Connected'}
-              {isPrimary ? ' · primary' : ''}
-            </p>
-          </div>
-        </div>
-
-        {acc.connected && (
-          <>
-            <div className="space-y-1">
-              <p className="t-label mb-1.5">Services</p>
-              {services.map(svc => (
-                <SwitchRow
-                  key={svc.key}
-                  name={svc.label}
-                  help={svc.desc}
-                  on={acc.services[svc.key] ?? true}
-                  onChange={(on) => handleToggle('services', acc, { [svc.key]: on })}
-                />
-              ))}
-            </div>
-
-            <SwitchRow
-              name="Monitor incoming email"
-              help={gmailOn ? 'Your agent is told when new mail arrives here.' : 'Turn Gmail on first.'}
-              on={acc.watchEmail && gmailOn}
-              disabled={!gmailOn}
-              onChange={(on) => handleToggle('watch-email', acc, { enabled: on })}
-            />
-
-            <SwitchRow
-              name={acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}
-              help={gmailOn ? `Lets your agent send, reply, forward, answer invitations and invite guests from ${acc.email ?? 'this account'}.` : 'Turn Gmail on first.'}
-              on={acc.sendEmail && gmailOn}
-              disabled={!gmailOn}
-              onChange={(on) => handleToggle('send-email', acc, { enabled: on })}
-            />
-
-            {acc.sendEmail && gmailOn && (
-              <ChannelSafeSenders
-                configKey={`gmail_approved_senders_${acc.id}`}
-                channelLabel={`Gmail (${acc.email ?? acc.id})`}
-                description={`Your agent emails these people back on its own when they reply (Re:). Each account has its own list.`}
-                addressPlaceholder="name@example.com"
+        <Row
+          name={acc.email ?? '(no email)'}
+          help={[!acc.connected ? 'Disconnected' : acc.lastVerified ? `Verified ${formatDateShort(acc.lastVerified)}` : 'Connected', isPrimary && 'primary'].filter(Boolean).join(' \u00b7 ') || undefined}
+          control={<>
+            <Menu label={`Manage ${who}`} items={[
+              { label: 'Reconnect', onPick: () => void handleReconnect(acc) },
+              { label: leave, danger: true, onPick: () => setAsking(acc.id) },
+            ]} />
+          </>}
+        >
+          {(!acc.connected || isReconnecting) && (
+            <Button small busy={isReconnecting} onClick={() => handleReconnect(acc)}>Reconnect</Button>
+          )}
+          {asking === acc.id && (
+            <Question
+              ask={isPrimary
+                ? `Disconnect ${who}? Tools using this account will stop working.`
+                : `Remove ${who}? This account will be deleted from the Dojo.`}
+              yes={leave} onYes={() => void handleDisconnect(acc)} onCancel={() => setAsking(null)} />
+          )}
+          {acc.connected && (
+            <div>
+              <SwitchRow
+                name="Monitor incoming email"
+                help={gmailOn ? undefined : 'Turn Gmail on first.'}
+                on={acc.watchEmail && gmailOn}
+                disabled={!gmailOn}
+                onChange={(on) => handleToggle('watch-email', acc, { enabled: on })}
               />
-            )}
-          </>
-        )}
-
-        <div className="flex gap-2 pt-1 flex-wrap">
-          <Button kind="main" small busy={isReconnecting} onClick={() => handleReconnect(acc)}>Reconnect</Button>
-          <Button kind="danger" small onClick={() => handleDisconnect(acc)} className="ml-auto">
-            {isPrimary ? 'Disconnect' : 'Remove'}
-          </Button>
-        </div>
+              <SwitchRow
+                name={acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}
+                help={gmailOn ? `Lets your agent send, reply, forward, answer invitations and invite guests from ${acc.email ?? 'this account'}.` : 'Turn Gmail on first.'}
+                on={acc.sendEmail && gmailOn}
+                disabled={!gmailOn}
+                onChange={(on) => handleToggle('send-email', acc, { enabled: on })}
+              />
+              <Row name="Services" open={openServices === acc.id} onToggle={() => setOpenServices(openServices === acc.id ? null : acc.id)}
+                control={<span className="t-desc">{on} of {usable}</span>}>
+                {services.map(svc => (
+                  <SwitchRow key={svc.key} name={svc.label} on={acc.services[svc.key] ?? true}
+                    onChange={(on) => handleToggle('services', acc, { [svc.key]: on })} />
+                ))}
+              </Row>
+              {acc.sendEmail && gmailOn && (
+                <ChannelSafeSenders
+                  configKey={`gmail_approved_senders_${acc.id}`}
+                  channelLabel="Gmail"
+                  description="Your agent emails these people back on its own when they reply (Re:). Each account has its own list."
+                  addressPlaceholder="name@example.com"
+                />
+              )}
+            </div>
+          )}
+        </Row>
       </div>
     );
   };
@@ -255,7 +240,6 @@ export const GoogleWorkspaceSettings = () => {
   return (
     <>
       {(['agent', 'user'] as Slot[]).map((kind) => {
-        const meta = SLOT_META[kind];
         const accounts = status.accounts.filter(a => a.kind === kind).sort((a, b) => a.position - b.position);
         const connectedCount = accounts.filter(a => a.connected).length;
         // Show the account list whenever ROWS exist (connected or not). A
@@ -267,65 +251,60 @@ export const GoogleWorkspaceSettings = () => {
         const collapsed = isCollapsed(kind);
 
         return (
-          <div key={kind} className="card space-y-4">
-            <Row name={meta.title} help={meta.subtitle} open={!collapsed} onToggle={() => toggle(kind)} />
+          <div key={kind} className={`card space-y-3 ${collapsed ? '' : 'card--open'}`}>
+            <Row title name={TITLES[kind]} open={!collapsed} onToggle={() => toggle(kind)}
+              control={collapsed && !hasRows && <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>} />
 
-            {error && kind === errorKind && <Note kind="error" className="mb-3">{error}</Note>}
+            {error && kind === errorKind && <Note kind="error">{error}</Note>}
 
-            {collapsed ? (
+            {collapsed && hasRows && (
               <div className="space-y-2">
-                {hasRows ? (
-                  <>
-                    {accounts.map(a => (
-                      <div key={a.id} className="flex items-center gap-2 t-body text-ink-2">
-                        <span className={`dot ${a.connected ? '' : 'dot--error'}`} />
-                        <span className="min-w-0 break-all">{a.email ?? a.id}</span>
-                        {!a.connected && <span className="t-desc text-error-ink shrink-0">disconnected</span>}
-                      </div>
-                    ))}
-                    <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap} className="mt-1">{atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}</Button>
-                  </>
-                ) : (
-                  <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>
-                )}
+                {accounts.map(a => (
+                  <div key={a.id} className="flex items-center gap-2 t-body text-ink-2">
+                    <span className={`dot ${a.connected ? '' : 'dot--error'}`} />
+                    <span className="min-w-0 break-all">{a.email ?? a.id}</span>
+                    {!a.connected && <span className="t-desc text-error-ink shrink-0">disconnected</span>}
+                  </div>
+                ))}
               </div>
-            ) : !hasRows ? (
+            )}
+
+            {!collapsed && !hasRows && (
               <div className="space-y-3">
                 <Button kind="main" busy={adding} onClick={() => handleAdd(kind, true)} className="w-full">Sign in with Google</Button>
-                {adding && (
-                  <p className="t-desc mt-1.5">Finish signing in in the window that opened.</p>
-                )}
-                <p className="t-desc mt-1.5">
+                {adding && <p className="t-desc">Finish signing in in the window that opened.</p>}
+                <p className="t-desc">
                   No Google account?{' '}
                   <a href="https://accounts.google.com/signup" target="_blank" rel="noopener noreferrer"
                     className="link">Create one <Icon name="external" small /></a>
                 </p>
               </div>
-            ) : (
-              <div className="space-y-3">
+            )}
+
+            {!collapsed && hasRows && (
+              <div>
                 {accounts.map(renderAccount)}
+              </div>
+            )}
 
-                {kind === 'agent' && status.todayActivity && (status.todayActivity.reads > 0 || status.todayActivity.writes > 0) && (
-                  <div className="t-desc mt-1.5">
-                    Today: {status.todayActivity.reads} reads, {status.todayActivity.writes} writes
-                  </div>
+            {hasRows && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
+                {!collapsed && kind === 'agent' && (
+                  <span className="flex flex-wrap items-center gap-2 ml-auto">
+                    {(status.todayActivity?.reads > 0 || status.todayActivity?.writes > 0) && (
+                      <span className="t-desc">Today: {status.todayActivity.reads} reads, {status.todayActivity.writes} writes</span>
+                    )}
+                    <Button kind="word" small onClick={() => setShowActivity(!showActivity)}>{showActivity ? 'Hide activity' : 'Activity log'}</Button>
+                  </span>
                 )}
-
-                <div className="flex items-center gap-2 pt-1">
-                  <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}</Button>
-                  {kind === 'agent' && (
-                    <Button small onClick={() => setShowActivity(!showActivity)} className="ml-auto">
-                      {showActivity ? 'Hide activity' : 'Activity log'}
-                    </Button>
-                  )}
-                </div>
               </div>
             )}
           </div>
         );
       })}
 
-      {showActivity && <div className="card" style={{ breakInside: 'avoid' }}><GoogleActivityLog /></div>}
+      {showActivity && <div className="card"><GoogleActivityLog /></div>}
     </>
   );
 };

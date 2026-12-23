@@ -8,5 +8,5 @@ export const ownerChanged = (
   after: ReadonlyArray<{ address: string; is_primary?: boolean }>,
 ): boolean => ownerKey(before) !== ownerKey(after);
 
-export const confirmRemoveOwner = (label: string): boolean =>
-  window.confirm(`${label} is marked as you, the owner. Removing it leaves your list with no owner until you star someone again, and with no owner marked the watchdog will text nobody. Remove it anyway?`);
+export const removeOwnerQuestion = (label: string): string =>
+  `${label} is marked as you, the owner. Removing it leaves your list with no owner until you star someone again, and with no owner marked the watchdog will text nobody. Remove it anyway?`;

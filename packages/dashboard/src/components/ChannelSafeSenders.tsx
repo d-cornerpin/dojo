@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
+import { AddForm } from './AddForm';
 import * as api from '../lib/api';
 import { useGuardedLoad } from '../lib/load-guard';
-import { ownerChanged, confirmRemoveOwner } from '../lib/owner-star';
-import { Button, Field, Icon, Note, Select } from './ui';
+import { ownerChanged, removeOwnerQuestion } from '../lib/owner-star';
+import { Button, Field, Icon, Loading, Note, Question, Row, Select } from './ui';
 
 // Per-channel safe-sender list (Gmail, Outlook, Teams). An empty list means nobody there gets an automatic reply.
 
@@ -57,10 +58,10 @@ function parseSenders(raw: string | undefined): SafeSender[] | null {
   }
 }
 
-export const SharingLevelSelect = ({ value, onChange, disabled, label = 'Sharing level', className = '' }: {
-  value: SharingLevel; onChange: (level: SharingLevel) => void; disabled?: boolean; label?: string; className?: string;
+export const SharingLevelSelect = ({ value, onChange, disabled, label = 'Sharing level' }: {
+  value: SharingLevel; onChange: (level: SharingLevel) => void; disabled?: boolean; label?: string;
 }) => (
-  <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as SharingLevel)} disabled={disabled} className={`disabled:opacity-60 ${className}`} data-tip={SHARING_LEVEL_HINTS[value]}>
+  <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as SharingLevel)} disabled={disabled} data-tip={SHARING_LEVEL_HINTS[value]}>
     {Object.entries(SHARING_LEVEL_LABELS).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
   </Select>
 );
@@ -85,7 +86,8 @@ export const ChannelSafeSenders = ({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showAdd, setShowAdd] = useState(false);
+  const [removing, setRemoving] = useState<SafeSender | null>(null);   // the owner entry, while asked about
+  const [opened, setOpened] = useState<string | null>(null);
   const [newAddress, setNewAddress] = useState('');
   const [newName, setNewName] = useState('');
   const [newDescription, setNewDescription] = useState('');
@@ -129,15 +131,19 @@ export const ChannelSafeSenders = ({
     }
   };
 
-  const handleAdd = async () => {
+  const clearForm = () => {
+    setNewAddress('');
+    setNewName('');
+    setNewDescription('');
+    setNewSharingLevel('dont_overshare');
+    setError(null);
+  };
+
+  const handleAdd = async (): Promise<boolean> => {
     const address = newAddress.trim();
-    if (!address) {
-      setError('Address is required');
-      return;
-    }
     if (senders.some((s) => s.address.toLowerCase() === address.toLowerCase())) {
       setError(`"${address}" is already on the list`);
-      return;
+      return false;
     }
     const entry: SafeSender = {
       address,
@@ -146,17 +152,13 @@ export const ChannelSafeSenders = ({
       is_primary: false,
       sharing_level: newSharingLevel,
     };
-    setNewAddress('');
-    setNewName('');
-    setNewDescription('');
-    setNewSharingLevel('dont_overshare');
-    setShowAdd(false);
+    clearForm();
     await persist((current) => [...current, entry]);
+    return true;
   };
 
-  const handleRemove = async (address: string) => {
-    const entry = senders.find((s) => s.address === address);
-    if (entry?.is_primary && !confirmRemoveOwner(entry.name || entry.address)) return;
+  const remove = async (address: string) => {
+    setRemoving(null);
     await persist((current) => current.filter((s) => s.address !== address));
   };
 
@@ -166,13 +168,15 @@ export const ChannelSafeSenders = ({
     ));
   };
 
-  if (loading) return <div className="t-desc mt-1.5">Loading {channelLabel} safe senders...</div>;
+  if (loading) return <Loading />;
+
+  const heading = <span className="t-label">Safe {channelLabel} senders</span>;
 
   if (loadFailed) {
     return (
-      <div className="mt-3 pt-3 border-t border-hair space-y-2">
-        <span className="t-label block mb-1.5">Safe {channelLabel} senders</span>
-        <Note kind="error" className="mb-3">
+      <div className="border-t border-hair pt-3 space-y-2">
+        {heading}
+        <Note kind="error">
           Could not load your {channelLabel} safe senders, so they can&apos;t be edited right now. Your saved list has not been changed.
         </Note>
         <Button small onClick={load.reload}>Retry</Button>
@@ -187,60 +191,54 @@ export const ChannelSafeSenders = ({
   );
 
   return (
-    <div className="mt-3 pt-3 border-t border-hair space-y-2">
+    <div className="border-t border-hair pt-3 flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="t-label block mb-1.5">Safe {channelLabel} senders</span>
-        {saved && <span className="t-desc">Saved</span>}
-        {saving && <span className="t-desc">Saving...</span>}
+        {heading}
+        {(saving || saved) && <span className="t-desc">{saving ? 'Saving...' : 'Saved'}</span>}
       </div>
-      <p className="t-desc mt-1.5">{description}</p>
+      <p className="t-desc">
+        {senders.length === 0 ? `List is empty, so your agent won't auto-reply to anyone on ${channelLabel}.` : description}
+      </p>
 
-      {senders.length === 0 ? (
-        <p className="t-desc mt-1.5">List is empty, so your agent won&apos;t auto-reply to anyone on {channelLabel}.</p>
-      ) : (
-        <ul className="space-y-1.5">
+      {senders.length > 0 && (
+        <div className="[overflow-wrap:anywhere]">
           {senders.map((s) => (
-            <li key={s.address} className="flex flex-wrap items-center gap-2 px-2 py-1.5 round-s well">
-              <div className="flex-1 min-w-0 break-words">
-                <div className="t-body text-ink">{s.name}</div>
-                <div className="t-desc mt-1.5">{s.address}</div>
-                {s.description && <div className="t-desc mt-1.5">{s.description}</div>}
-              </div>
-              <SharingLevelSelect
-                label={`Sharing level for ${s.name}`}
-                value={s.sharing_level}
-                onChange={(level) => handleChangeSharing(s.address, level)}
-                disabled={saving}
-                className="!w-auto"
-              />
-              <Button kind="icon" small tip={`Remove ${s.name}`} onClick={() => handleRemove(s.address)} disabled={saving}><Icon name="x" small /></Button>
-            </li>
+            <Row
+              key={s.address}
+              name={s.name}
+              help={[s.address !== s.name && s.address, s.description, SHARING_LEVEL_LABELS[s.sharing_level]].filter(Boolean).join(' \u00b7 ')}
+              open={opened === s.address || removing?.address === s.address}
+              onToggle={() => setOpened(opened === s.address ? null : s.address)}
+              control={
+                <Button kind="icon" small tip={`Remove ${s.name}`} disabled={saving}
+                  onClick={() => (s.is_primary ? setRemoving(s) : void remove(s.address))}><Icon name="x" small /></Button>
+              }
+            >
+              <Field label="Sharing level" help={SHARING_LEVEL_HINTS[s.sharing_level]}>
+                <SharingLevelSelect
+                  label={`Sharing level for ${s.name}`}
+                  value={s.sharing_level}
+                  onChange={(level) => handleChangeSharing(s.address, level)}
+                  disabled={saving}
+                />
+              </Field>
+              {removing?.address === s.address && (
+                <Question ask={removeOwnerQuestion(s.name)} yes="Remove" onYes={() => void remove(s.address)} onCancel={() => setRemoving(null)} />
+              )}
+            </Row>
           ))}
-        </ul>
+        </div>
       )}
 
-      {showAdd ? (
-        <div className="space-y-2 p-2 round-s well">
-          {field('Address', newAddress, setNewAddress, addressPlaceholder)}
-          {field('Display name (optional)', newName, setNewName, 'Their name')}
-          {field('Note (optional)', newDescription, setNewDescription, 'e.g. spouse, business partner')}
-          <div>
-            <span className="t-field block mb-1.5">Sharing level</span>
-            <SharingLevelSelect value={newSharingLevel} onChange={setNewSharingLevel} />
-            <p className="t-desc mt-1.5">{SHARING_LEVEL_HINTS[newSharingLevel]}</p>
-          </div>
-          {error && <Note kind="error" className="mb-3">{error}</Note>}
-          <div className="flex items-center gap-2">
-            <Button kind="main" small busy={saving} onClick={handleAdd}>Add</Button>
-            <Button small onClick={() => { setShowAdd(false); setError(null); }}>Cancel</Button>
-          </div>
-        </div>
-      ) : (
-        <Button kind="word" small onClick={() => setShowAdd(true)}>
-          <Icon name="plus" small /> Add safe {channelLabel.toLowerCase()} sender
-        </Button>
-      )}
-      {error && !showAdd && <Note kind="error" className="mb-3">{error}</Note>}
+      <AddForm label={`Add safe ${channelLabel.toLowerCase()} sender`} ready={!!newAddress.trim()} busy={saving} onAdd={handleAdd} onCancel={clearForm}>
+        {field('Address', newAddress, setNewAddress, addressPlaceholder)}
+        {field('Display name (optional)', newName, setNewName, 'Their name')}
+        {field('Note (optional)', newDescription, setNewDescription, 'e.g. spouse, business partner')}
+        <Field label="Sharing level" help={SHARING_LEVEL_HINTS[newSharingLevel]}>
+          <SharingLevelSelect value={newSharingLevel} onChange={setNewSharingLevel} />
+        </Field>
+      </AddForm>
+      {error && <Note kind="error">{error}</Note>}
     </div>
   );
 };

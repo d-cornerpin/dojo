@@ -72,10 +72,11 @@ describe('a refused workspace switch', () => {
   it('Microsoft: shows the reason for a refused disconnect', async () => {
     answers['/microsoft/status'] = { ok: true, data: base([account('agent')]) };
     answers['/microsoft/disconnect'] = { ok: false, error: 'disconnect refused' };
-    vi.stubGlobal('confirm', () => true);
     render(<MicrosoftWorkspaceSettings />);
     fireEvent.click(await screen.findByRole('button', { name: /Agent's Microsoft Accounts/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage agent@example.test' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Disconnect' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     expect(await screen.findByText('disconnect refused')).toBeTruthy();
   });
 });

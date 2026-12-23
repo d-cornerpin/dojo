@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { formatTimeOnly } from '../lib/dates';
 import { request } from '../lib/api';
-import { Note, Select } from './ui';
+import { Loading, Note, Select } from './ui';
 
 // The activity table behind the Google and Microsoft cards.
 
@@ -70,11 +70,11 @@ export const ActivityLog = ({ source, byAgent }: { source: 'google' | 'microsoft
       </div>
 
       {loading ? (
-        <p className="t-desc mt-1.5">Loading...</p>
+        <Loading />
       ) : error ? (
-        <Note kind="error" className="mb-3">Could not load activity: {error}</Note>
+        <Note kind="error">Could not load activity: {error}</Note>
       ) : entries.length === 0 ? (
-        <p className="t-desc mt-1.5">No activity yet.</p>
+        <p className="t-desc">No activity yet.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full t-desc">

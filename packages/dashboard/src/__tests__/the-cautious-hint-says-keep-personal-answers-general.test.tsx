@@ -2,7 +2,7 @@
 // briefly, and keep personal answers general.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 const getSetting = vi.hoisted(() => vi.fn());
 const setSetting = vi.hoisted(() => vi.fn());
@@ -20,7 +20,7 @@ describe('the Cautious hint', () => {
   it('says to answer only what is asked, briefly, and keep personal answers general', async () => {
     getSetting.mockResolvedValue({ ok: true, data: { key: 'k', value: STORED } });
     render(<ChannelSafeSenders configKey="gmail_approved_senders_acct1" channelLabel="Gmail" description="d" addressPlaceholder="name@x.test" />);
-    await screen.findByText('Add safe gmail sender');
+    fireEvent.click(await screen.findByRole('button', { name: 'A' }));   // the entry opens on its level
     const hint = screen.getByDisplayValue('Be Cautious').getAttribute('data-tip') ?? '';
     expect(hint).toMatch(/answer only what is asked/i);
     expect(hint).toMatch(/keep personal answers general/i);

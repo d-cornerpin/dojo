@@ -12,6 +12,7 @@ vi.mock('../lib/api', async () => {
   return { ...actual, getSetting, setSetting, request };
 });
 
+import { allByTip } from './helpers/by-tip';
 import { IMBridgeSettings } from '../components/settings/IMBridgeSettings';
 
 const STORED = JSON.stringify([{ address: 'a@x.test', name: 'A', is_primary: true, sharing_level: 'open_book' }]);
@@ -76,15 +77,16 @@ const TWO = JSON.stringify([
 describe('the owner star', () => {
   const open = async () => {
     getSetting.mockImplementation(async (k: string) => k === 'imessage_approved_senders' ? ok(TWO) : ok('true'));
-    const view = render(<IMBridgeSettings />);
-    await screen.findByText('a@x.test');
-    return view;
+    render(<IMBridgeSettings />);
+    await screen.findByRole('button', { name: 'A' });
   };
 
+  const remove = (name: string) => fireEvent.click(allByTip(`Remove ${name}`)[0]);
+
   it('removing the starred owner (confirmed) leaves NO owner, says so to the server, and clears the legacy keys', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const { container } = await open();
-    fireEvent.click(container.querySelectorAll('button.ml-2')[0] as HTMLElement);   // the x on the first (starred) row
+    await open();
+    remove('A');   // the starred row; the question follows
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     fireEvent.click(screen.getByText('Save'));
     await waitFor(() => expect(setSetting).toHaveBeenCalled());
     const [key, value, , opts] = setSetting.mock.calls[0];
@@ -95,17 +97,16 @@ describe('the owner star', () => {
   });
 
   it('declining the confirm removes nothing', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
-    const { container } = await open();
-    fireEvent.click(container.querySelectorAll('button.ml-2')[0] as HTMLElement);
-    expect(screen.getByText('a@x.test')).toBeTruthy();
+    await open();
+    remove('A');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'A' })).toBeTruthy();
   });
 
   it('removing a non-owner entry asks nothing and does not touch the owner', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const { container } = await open();
-    fireEvent.click(container.querySelectorAll('button.ml-2')[1] as HTMLElement);
-    expect(confirm).not.toHaveBeenCalled();
+    await open();
+    remove('B');   // gone at once, nothing asked
+    expect(screen.queryByRole('button', { name: 'B' })).toBeNull();
     fireEvent.click(screen.getByText('Save'));
     await waitFor(() => expect(setSetting).toHaveBeenCalled());
     const [, value, , opts] = setSetting.mock.calls[0];

@@ -3,11 +3,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { fullDiskAccessInstructions, fullDiskAccessWhy, FULL_DISK_ACCESS_VERIFY } from '@dojo/shared';
 import * as api from '../../lib/api';
-import { ownerChanged, confirmRemoveOwner } from '../../lib/owner-star';
+import { ownerChanged, removeOwnerQuestion } from '../../lib/owner-star';
 import { isEnterNotComposing } from '../../lib/enter-key';
-import { SharingLevelSelect, SHARING_LEVEL_HINTS, type SharingLevel } from '../ChannelSafeSenders';
-import { Button, Field, Icon, Note, SwitchRow } from '../ui';
-
+import { SharingLevelSelect, SHARING_LEVEL_HINTS, SHARING_LEVEL_LABELS, type SharingLevel } from '../ChannelSafeSenders';
+import { AddForm } from '../AddForm';
+import { Button, Check, Field, Icon, Note, Question, Row } from '../ui';
 
 // Shape matches packages/server/src/services/imessage-bridge.ts SafeSender.
 // Duplicated rather than imported to keep the dashboard build standalone.
@@ -88,7 +88,8 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
   const [newDescription, setNewDescription] = useState('');
   const [newSharingLevel, setNewSharingLevel] = useState<SharingLevel>('dont_overshare');
   const [newIsAgent, setNewIsAgent] = useState(false);
-  const [showAddInput, setShowAddInput] = useState(false);
+  const [openSender, setOpenSender] = useState<string | null>(null);   // the address whose entry is opened
+  const [removing, setRemoving] = useState<string | null>(null);   // the owner's address, while asked about
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -209,12 +210,21 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
     setSaving(false);
   };
 
-  const addSender = () => {
+  const clearForm = () => {
+    setNewAddress('');
+    setNewName('');
+    setNewDescription('');
+    setNewSharingLevel('dont_overshare');
+    setNewIsAgent(false);
+    setError(null);
+  };
+
+  const addSender = (): boolean => {
     const address = newAddress.trim();
-    if (!address) return;
+    if (!address) return false;
     if (senders.some(s => s.address === address)) {
       setError(`"${address}" is already in the list`);
-      return;
+      return false;
     }
     const name = newName.trim() || address;
     const description = newDescription.trim() || undefined;
@@ -231,19 +241,14 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
       is_agent: isPrimary ? false : newIsAgent,
       sharing_level: isPrimary ? 'open_book' : newSharingLevel,
     }]);
-    setNewAddress('');
-    setNewName('');
-    setNewDescription('');
-    setNewSharingLevel('dont_overshare');
-    setNewIsAgent(false);
-    setShowAddInput(false);
-    setError(null);
+    clearForm();
+    return true;
   };
 
-  const removeSender = (index: number) => {
-    // The owner entry is removed only on purpose, and the star does not pass to anyone else.
-    if (senders[index].is_primary && !confirmRemoveOwner(senders[index].name || senders[index].address)) return;
-    setSenders(senders.filter((_, i) => i !== index));
+  // The owner entry is removed only on purpose, and the star does not pass to anyone else.
+  const removeSender = (address: string) => {
+    setRemoving(null);
+    setSenders(senders.filter(s => s.address !== address));
   };
 
   const setPrimary = (index: number) => {
@@ -259,16 +264,10 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
     }));
   };
 
-  const updateField = (index: number, field: 'name' | 'description', value: string) => {
-    setSenders(senders.map((s, i) => i === index ? { ...s, [field]: field === 'description' && !value.trim() ? undefined : value } : s));
-  };
-
-  const setSharingLevel = (index: number, level: SharingLevel) => {
-    setSenders(senders.map((s, i) => i === index ? { ...s, sharing_level: level } : s));
-  };
-
-  const setIsAgentFlag = (index: number, isAgent: boolean) => {
-    setSenders(senders.map((s, i) => i === index ? { ...s, is_agent: isAgent } : s));
+  // Editing marks the entry opened, so one held open only by what it lacks does not close as that is filled in.
+  const change = (index: number, patch: Partial<SafeSender>) => {
+    setOpenSender(senders[index].address);
+    setSenders(senders.map((s, i) => i === index ? { ...s, ...patch } : s));
   };
 
   if (loading) return null;
@@ -276,8 +275,8 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
   if (loadFailed) {
     return (
       <div className="card space-y-3">
-        <div className="t-title mb-1.5">iMessage Bridge</div>
-        <Note kind="error" className="mb-3">
+        <Row title name="iMessage Bridge" />
+        <Note kind="error">
           Could not load your approved senders, so they can&apos;t be edited right now. Your saved list has not been changed.
         </Note>
         <Button small onClick={() => { void load(); }}>Retry</Button>
@@ -298,112 +297,107 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
   );
 
   const agentCheck = (checked: boolean, set: (v: boolean) => void) => (
-    <label
-      className="flex items-center gap-2 cursor-pointer select-none"
-      data-tip="For another AI agent, like a family member's assistant. Your agent skips the automatic 'on it' texts and courtesy replies."
-    >
-      <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} className="shrink-0" />
-      <span className="t-desc">This contact is an AI agent, not a person</span>
-    </label>
+    <div data-tip="For another AI agent, like a family member's assistant. Your agent skips the automatic 'on it' texts and courtesy replies.">
+      <Check label="This contact is an AI agent, not a person" checked={checked} onChange={set} />
+    </div>
   );
+
+  const dirty = JSON.stringify({ enabled, senders }) !== cleanSnapshot.current;
 
   return (
     <div className="card space-y-3">
-      <div>
-        <div className="t-title mb-1.5">iMessage Bridge</div>
-        <div className="t-desc mb-3.5">Text your agent over iMessage. {fullDiskAccessWhy()}</div>
-      </div>
-
-      <SwitchRow name="Enable iMessage Bridge" on={enabled} onChange={setEnabled} />
+      <Row title name="iMessage Bridge" />
+      <Check label="Enable iMessage Bridge" checked={enabled} onChange={setEnabled} />
 
       {enabled && (
-        <div className="space-y-2">
-          <span className="t-label block mb-1.5">Approved senders</span>
-          <p className="t-desc mt-1.5">Only these people and agents can message your Dojo. Star yourself.</p>
+        <div className="flex flex-col gap-2">
+          <span className="t-label">Approved senders</span>
+          <p className="t-desc">Only these people and agents can message your Dojo. Star yourself.</p>
 
-          {senders.map((sender, i) => (
-            <div key={i} className="well round-l px-3 py-2 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <Button kind="icon" small tip={sender.is_primary ? 'Primary user (you)' : 'Set as primary user'} onClick={() => setPrimary(i)}>
-                    <Icon name="star" solid={sender.is_primary} className={sender.is_primary ? 'text-warn' : ''} />
-                  </Button>
-                  <span className="t-body text-ink min-w-0 break-words">{sender.address}</span>
-                </div>
-                <Button kind="icon" small tip={`Remove ${sender.name}`} onClick={() => removeSender(i)} className="ml-2 shrink-0"><Icon name="x" small /></Button>
-              </div>
-              {textField('Display name', sender.name === sender.address ? '' : sender.name, (v) => updateField(i, 'name', v), 'Their name')}
-              {textField('Who they are', sender.description ?? '', (v) => updateField(i, 'description', v), 'e.g. spouse, teammate')}
-              <div>
-                <span className="t-field block mb-1.5">Sharing level</span>
-                <SharingLevelSelect
-                  value={sender.is_primary ? 'open_book' : sender.sharing_level}
-                  onChange={(level) => setSharingLevel(i, level)}
-                  disabled={sender.is_primary}
-                />
-                <p className="t-desc mt-1.5">
-                  {sender.is_primary ? 'You are always Open Book. Star someone else to change this.' : SHARING_LEVEL_HINTS[sender.sharing_level]}
-                </p>
-                {sender.sharing_level === 'project_only' && !sender.description && !sender.is_primary && (
-                  <Note kind="warn" className="mb-3">Project Only needs a description that names the project.</Note>
-                )}
-              </div>
-              {!sender.is_primary && agentCheck(sender.is_agent === true, (v) => setIsAgentFlag(i, v))}
-            </div>
-          ))}
+          <div className="[overflow-wrap:anywhere]">
+            {senders.map((sender, i) => {
+              const named = sender.name !== sender.address;
+              const scopeMissing = !sender.is_primary && sender.sharing_level === 'project_only' && !sender.description;
+              // An entry the save would refuse stays open.
+              const open = openSender === sender.address || scopeMissing || removing === sender.address;
+              const level = sender.is_primary ? 'open_book' : sender.sharing_level;
+              return (
+                <Row
+                  key={sender.address}
+                  name={sender.name || sender.address}
+                  help={[named && sender.address, SHARING_LEVEL_LABELS[level]].filter(Boolean).join(' \u00b7 ')}
+                  open={open}
+                  onToggle={() => setOpenSender(open ? null : sender.address)}
+                  control={<>
+                    <Button kind="icon" small tip={sender.is_primary ? 'Primary user (you)' : 'Set as primary user'} onClick={() => setPrimary(i)}>
+                      <Icon name="star" solid={sender.is_primary} className={sender.is_primary ? 'text-warn' : ''} />
+                    </Button>
+                    <Button kind="icon" small tip={`Remove ${sender.name}`}
+                      onClick={() => (sender.is_primary ? setRemoving(sender.address) : removeSender(sender.address))}><Icon name="x" small /></Button>
+                  </>}
+                >
+                  {textField('Display name', named ? sender.name : '', (v) => change(i, { name: v }), 'Their name')}
+                  {textField('Who they are', sender.description ?? '', (v) => change(i, { description: v.trim() ? v : undefined }), 'e.g. spouse, teammate')}
+                  <Field label="Sharing level" help={sender.is_primary ? 'You are always Open Book. Star someone else to change this.' : SHARING_LEVEL_HINTS[level]}>
+                    <SharingLevelSelect
+                      label={`Sharing level for ${sender.name || sender.address}`}
+                      value={level}
+                      onChange={(next) => change(i, { sharing_level: next })}
+                      disabled={sender.is_primary}
+                    />
+                  </Field>
+                  {scopeMissing && <Note kind="warn">Project Only needs a description that names the project.</Note>}
+                  {!sender.is_primary && agentCheck(sender.is_agent === true, (v) => change(i, { is_agent: v }))}
+                  {removing === sender.address && (
+                    <Question ask={removeOwnerQuestion(sender.name || sender.address)} yes="Remove"
+                      onYes={() => removeSender(sender.address)} onCancel={() => setRemoving(null)} />
+                  )}
+                </Row>
+              );
+            })}
+          </div>
 
-          {senders.length === 0 && (
-            <Note kind="warn" className="mb-3">iMessage is on, but nobody can reach it until you add a sender.</Note>
-          )}
+          {senders.length === 0 && <Note kind="warn">iMessage is on, but nobody can reach it until you add a sender.</Note>}
 
-          {showAddInput ? (
-            <div className="well round-l px-3 py-3 space-y-2">
-              <Field label="Phone number or Apple ID">
-                <input
-                  type="text"
-                  value={newAddress}
-                  onChange={(e) => setNewAddress(e.target.value)}
-                  placeholder="+12025550110 or user@example.com"
-                  autoFocus
-                />
-              </Field>
-              {textField('Display name', newName, setNewName, 'Their name')}
-              {textField('Who they are', newDescription, setNewDescription, 'e.g. spouse, teammate', addSender)}
-              {senders.length > 0 ? (
-                <div>
-                  <span className="t-field block mb-1.5">Sharing level</span>
+          <AddForm label="Add sender" submit="Add sender" ready={!!newAddress.trim()} onAdd={addSender} onCancel={clearForm}>
+            <Field label="Phone number or Apple ID">
+              <input
+                type="text"
+                value={newAddress}
+                onChange={(e) => setNewAddress(e.target.value)}
+                placeholder="+12025550110 or user@example.com"
+                autoFocus
+              />
+            </Field>
+            {textField('Display name', newName, setNewName, 'Their name')}
+            {textField('Who they are', newDescription, setNewDescription, 'e.g. spouse, teammate')}
+            {senders.length > 0 ? (
+              <>
+                <Field label="Sharing level" help={SHARING_LEVEL_HINTS[newSharingLevel]}>
                   <SharingLevelSelect value={newSharingLevel} onChange={setNewSharingLevel} />
-                  <p className="t-desc mt-1.5">{SHARING_LEVEL_HINTS[newSharingLevel]}</p>
-                  {agentCheck(newIsAgent, setNewIsAgent)}
-                </div>
-              ) : (
-                <p className="t-desc mt-1.5">The first sender is you, at Open Book.</p>
-              )}
-              <div className="flex items-center gap-2">
-                <Button small onClick={addSender} disabled={!newAddress.trim()}>Add sender</Button>
-                <Button small onClick={() => { setShowAddInput(false); setNewAddress(''); setNewName(''); setNewDescription(''); setNewSharingLevel('dont_overshare'); setNewIsAgent(false); }}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <Button kind="word" small onClick={() => setShowAddInput(true)}><Icon name="plus" small /> Add sender</Button>
-          )}
+                </Field>
+                {agentCheck(newIsAgent, setNewIsAgent)}
+              </>
+            ) : (
+              <p className="t-desc">The first sender is you, at Open Book.</p>
+            )}
+          </AddForm>
         </div>
       )}
 
-      {error && <Note kind="error" className="mb-3">{error}</Note>}
-
-      <div className="flex items-center gap-2">
-        <Button kind="main" busy={saving} onClick={handleSave} disabled={saving || saveDisabled}>{saveLabel(enabled)}</Button>
-        {saved && <span className="t-desc">Saved</span>}
-      </div>
+      {error && <Note kind="error">{error}</Note>}
 
       {enabled && permissions && permissions.full_disk !== 'granted' && (
-        <Note kind="warn" className="mb-3">
-          {fullDiskAccessInstructions(permissions.serverExecPath)} {FULL_DISK_ACCESS_VERIFY}
+        <Note kind="warn">
+          {fullDiskAccessWhy()} {fullDiskAccessInstructions(permissions.serverExecPath)} {FULL_DISK_ACCESS_VERIFY}
         </Note>
       )}
+
+      <div className="flex items-center gap-2">
+        {/* The page's main button only while there is something to save; a setup step's way on is always main. */}
+        <Button kind={dirty || onSaved ? 'main' : 'quiet'} busy={saving} onClick={handleSave} disabled={saving || saveDisabled}>{saveLabel(enabled)}</Button>
+        {saved && <span className="t-desc">Saved</span>}
+      </div>
     </div>
   );
 };

@@ -20,7 +20,7 @@ beforeEach(() => { vi.mocked(api.setSetting).mockClear(); welcome.result = { ok:
 
 const lastReady = (onReady: ReturnType<typeof vi.fn>) => onReady.mock.calls.at(-1)?.[0];
 const enableAndAddOwner = async () => {
-  fireEvent.click(await screen.findByRole('switch', { checked: false }));
+  fireEvent.click(await screen.findByRole('checkbox', { checked: false }));
   fireEvent.click(screen.getByRole('button', { name: /Add sender/ }));
   fireEvent.change(screen.getByPlaceholderText('+12025550110 or user@example.com'), { target: { value: '+12025550111' } });
   fireEvent.click(screen.getByRole('button', { name: 'Add sender' }));
@@ -40,7 +40,7 @@ describe('the setup iMessage step', () => {
     render(<IMessageStep onReady={onReady} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Leave off' }));
     await waitFor(() => expect(lastReady(onReady)).toBe(true));
-    fireEvent.click(screen.getByRole('switch', { checked: false }));
+    fireEvent.click(screen.getByRole('checkbox', { checked: false }));
     await waitFor(() => expect(lastReady(onReady)).toBe(false));
   });
   it('a welcome text that goes says configured, in the green box', async () => {

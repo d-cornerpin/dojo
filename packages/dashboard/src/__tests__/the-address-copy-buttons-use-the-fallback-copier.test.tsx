@@ -53,6 +53,7 @@ describe('the webhook copy buttons', () => {
     // The card opens collapsed; only the toggle's label names it.
     const toggle = await screen.findByRole('button', { name: /twilio/i });
     fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Webhook URLs' }));
     const copyButtons = await screen.findAllByRole('button', { name: 'Copy' });
     fireEvent.click(copyButtons[0]);
     await waitFor(() => expect(document.execCommand).toHaveBeenCalledWith('copy'));

@@ -22,7 +22,7 @@ describe('the iMessage setup step', () => {
   it('shows the refusal, sends no welcome message and does not report ready', async () => {
     const onReady = vi.fn();
     render(<IMessageStep onReady={onReady} />);
-    fireEvent.click(await screen.findByRole('switch', { checked: false }));   // enable the bridge
+    fireEvent.click(await screen.findByRole('checkbox', { checked: false }));   // enable the bridge
     fireEvent.click(screen.getByRole('button', { name: /Add sender/ }));      // opens the add form
     fireEvent.change(screen.getByPlaceholderText('+12025550110 or user@example.com'), { target: { value: '+12025550111' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add sender' }));
