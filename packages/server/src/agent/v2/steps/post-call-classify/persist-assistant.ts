@@ -63,13 +63,12 @@ export async function runPersistAssistant(
     queuedAttachments.length > 0 ? JSON.stringify(queuedAttachments) : null;
 
   if (result.toolCalls.length > 0 && !hasXmlFallbackTools) {
-    // A voice turn running tools with no opener text gets a short spoken filler, once per turn,
+    // Words the agent wrote beside the tool call are its own opener, so the latch stands both fillers below off
+    // for the rest of the turn. A mood mark alone is not a spoken line.
+    if (stripMoodMarker(result.content ?? '').trim().length > 0) turnCtx.voiceFillerFired = true;
+    // A voice turn the agent has said nothing on yet gets a short spoken filler, once per turn,
     // so the user is not left in silence.
-    if (
-      !turnCtx.voiceFillerFired &&
-      latestUserSource === 'voice' &&
-      (persistedContent ?? '').trim().length === 0
-    ) {
+    if (!turnCtx.voiceFillerFired && latestUserSource === 'voice') {
       try {
         const { pickFillerPhrase } = await import('../../../../voice/filler-phrases.js');
         const { pushVoiceFiller } = await import('../../../../voice/voice-ws.js');
@@ -92,8 +91,7 @@ export async function runPersistAssistant(
     if (
       !turnCtx.voiceFillerFired &&
       turnCtx.phoneStreamCallSid &&
-      inboundChannel === 'phone' &&
-      (persistedContent ?? '').trim().length === 0
+      inboundChannel === 'phone'
     ) {
       try {
         const { pickFillerPhrase } = await import('../../../../voice/filler-phrases.js');
