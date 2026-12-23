@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ApiResponse } from '@dojo/shared';
 import { TechniqueCard } from '../components/TechniqueCard';
+import { PanelHead } from '../components/PanelHead';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { request, requestForm } from '../lib/api';
 import { useToast } from '../hooks/useToast';
@@ -169,11 +170,7 @@ export const Techniques = () => {
 
   return (
     <>
-      {/* Header */}
-      <header className="phead">
-        <h2 className="phead__title">Techniques</h2>
-        <span className="phead__meta">{techniques.length} technique{techniques.length !== 1 ? 's' : ''}</span>
-        <div className="phead__actions">
+      <PanelHead title="Techniques" meta={`${techniques.length} technique${techniques.length !== 1 ? 's' : ''}`}>
           <input
             ref={fileInputRef}
             type="file"
@@ -186,19 +183,18 @@ export const Techniques = () => {
             onClick={handleImportClick}
             disabled={importing}
             className="btn"
-            title="Import a .dojo.zip technique package"
+            title="Import a .dojo.zip file"
           >
-            {importing ? 'Importing…' : 'Import Technique'}
+            {importing ? 'Importing...' : 'Import'}
           </button>
           <button
             type="button"
             onClick={() => navigate('/techniques/new')}
             className="btn btn--primary"
           >
-            + Create Technique
+            New technique
           </button>
-        </div>
-      </header>
+      </PanelHead>
 
       {importError && (
         <div className="note--bad">
@@ -255,21 +251,18 @@ export const Techniques = () => {
       {/* Grid */}
       {loading ? (
         <div className="stub">
-          <p className="stub__line">Loading techniques...</p>
+          <p className="stub__line">Loading...</p>
         </div>
       ) : techniques.length === 0 && !loadError && filtersActive ? (
         <div className="stub">
-          <p className="stub__line" style={{ fontWeight: 600, color: 'var(--dojo3-ink-2)' }}>No techniques match these filters.</p>
+          <p className="stub__line">No techniques match these filters.</p>
         </div>
       ) : techniques.length === 0 && !loadError ? (
         // "No techniques yet" is a claim: on a failed load it would sit next to
         // the error banner and deny it, so this branch stays gated on !loadError.
         <div className="stub">
-          <p className="stub__line" style={{ fontWeight: 600, color: 'var(--dojo3-ink-2)', marginBottom: 8 }}>No techniques yet</p>
-          <p className="stub__line">
-            Techniques are reusable skills your agents learn and share.
-            Create your first one or ask your agent to save what they learn.
-          </p>
+          <p className="stub__line">No techniques yet</p>
+          <p className="fhelp">Skills your agents learn and share. Create one, or ask an agent to save what it learned.</p>
         </div>
       ) : (
         <div className="cards">

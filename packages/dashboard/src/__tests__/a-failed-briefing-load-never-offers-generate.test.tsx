@@ -25,14 +25,14 @@ describe('the briefing view', () => {
     getBriefing.mockResolvedValue({ ok: false, error: 'down' });
     render(<BriefingView agentId="a" />);
     await screen.findByText('Retry');
-    expect(screen.queryByText('Generate Briefing')).toBeNull();
+    expect(screen.queryByText('Generate briefing')).toBeNull();
     expect(regenerateBriefing).not.toHaveBeenCalled();
   });
 
   it('only a successful empty answer offers Generate', async () => {
     getBriefing.mockResolvedValue({ ok: true, data: null });
     render(<BriefingView agentId="a" />);
-    await screen.findByText('Generate Briefing');
+    await screen.findByText('Generate briefing');
   });
 
   it('a late answer for the old agent never lands', async () => {

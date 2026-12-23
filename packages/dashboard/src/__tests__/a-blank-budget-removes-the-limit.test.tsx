@@ -82,7 +82,7 @@ describe('a blank budget removes the limit', () => {
     } as never);
     await renderCosts();
 
-    fireEvent.click(screen.getByRole('button', { name: '+' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Per agent' }));
     fireEvent.change(screen.getByLabelText('Helper budget'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Set' }));
 

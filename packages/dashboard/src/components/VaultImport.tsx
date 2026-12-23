@@ -55,8 +55,8 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
       closeOnBackdrop={false}
     >
       <div className="px-5 py-4 border-b border-ui/[0.06]">
-        <h3 className="text-sm font-medium text-ui">Bring in memories</h3>
-        <p className="text-xs text-ui/40 mt-1">
+        <h3 className="text-sm font-medium text-ui pr-8">Bring in memories</h3>
+        <p className="fhelp">
           {facts
             ? 'Untick anything you do not want kept.'
             : 'Paste what another assistant knew about you. Nothing is saved until you choose. Reading uses your main agent\'s model.'}
@@ -77,7 +77,7 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
             {facts.map((fact, i) => (
               <div key={i} className="flex items-start gap-2">
                 <span className={`tbadge ${TBADGE_BY_TYPE[fact.type] ?? 'tbadge--fact'}`}>{fact.type}</span>
-                <label className="text-sm text-ui flex items-start gap-2">
+                <label className="text-sm text-ui flex items-start gap-2 min-w-0 break-words">
                   <input
                     type="checkbox"
                     checked={ticked[i] ?? false}
@@ -90,9 +90,7 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
           </div>
         )}
         {error && (
-          <p role="alert" className="text-xs mt-2" style={{ color: 'var(--dojo3-rust)' }}>
-            Error: {error}
-          </p>
+          <p role="alert" className="note--bad mt-2">Error: {error}</p>
         )}
       </div>
       <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-ui/[0.06]">

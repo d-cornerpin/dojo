@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { formatDate } from '../lib/dates';
 import { request } from '../lib/api';
+import { formatFileSize } from './composer-restore';
 import { useToast } from '../hooks/useToast';
 
 interface VersionData {
@@ -52,42 +53,42 @@ export const FilesTab = ({ technique }: { technique: { id: string; files: Array<
   const dirs = technique.files.filter(f => f.isDirectory);
 
   return (
-    <div className="flex gap-4 min-h-[400px]">
-      <div className="tile w-64 shrink-0 overflow-y-auto" style={{ padding: 10 }}>
+    <div className="flex flex-wrap items-start gap-4">
+      <div className="tile w-full sm:w-64 overflow-y-auto max-h-[500px]" style={{ padding: 10 }}>
         {dirs.map(d => (
-          <div key={d.path} className="text-xs text-ui/40 py-1 pl-1">{'\u{1F4C1}'} {d.path}/</div>
+          <div key={d.path} className="fhelp break-all">{'\u{1F4C1}'} {d.path}/</div>
         ))}
         {files.map(f => (
           <button
             key={f.path}
             type="button"
             onClick={() => loadFile(f.path)}
-            className={`w-full text-left text-xs py-1.5 px-2 rounded transition-colors ${
-              selectedFile === f.path ? 'bg-ui/[0.08] text-ui' : 'text-ui/55 hover:text-ui/70 hover:bg-ui/[0.05]'
+            className={`w-full text-left text-xs py-1.5 px-2 rounded break-all transition-colors ${
+              selectedFile === f.path ? 'bg-ui/[0.08] text-ui' : 'text-secondary hover:bg-ui/[0.05]'
             }`}
           >
-            {'\u{1F4C4}'} {f.path} <span className="text-ui/25 ml-1">({f.size}B)</span>
+            {'\u{1F4C4}'} {f.path} <span className="text-tertiary ml-1">({formatFileSize(f.size)})</span>
           </button>
         ))}
-        {files.length === 0 && <p className="text-xs text-ui/25 py-2">No files</p>}
+        {files.length === 0 && <p className="fhelp">No files yet.</p>}
       </div>
 
-      <div className="tile flex-1">
+      <div className="tile flex-1 min-w-[16rem]">
         {selectedFile ? (
           loadingFile ? (
-            <p className="text-ui/40 text-sm">Loading...</p>
+            <p className="fhelp">Loading...</p>
           ) : (
             <div>
-              <div className="text-xs text-ui/40 mb-2">{selectedFile}</div>
+              <div className="fhelp break-all mb-2">{selectedFile}</div>
               {fileError ? (
-                <p className="text-cp-coral text-sm">Could not read the file: {fileError}</p>
+                <p className="note--bad">Could not read the file: {fileError}</p>
               ) : (
-                <pre className="text-xs text-ui/70 font-mono whitespace-pre-wrap overflow-auto max-h-[500px]">{fileContent}</pre>
+                <pre className="text-xs text-secondary font-mono whitespace-pre-wrap break-words overflow-auto max-h-[500px]">{fileContent}</pre>
               )}
             </div>
           )
         ) : (
-          <p className="text-ui/25 text-sm">Select a file to view</p>
+          <p className="fhelp">Pick a file to see it.</p>
         )}
       </div>
     </div>
@@ -116,7 +117,7 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
     return () => { active = false; };
   }, [techniqueId, attempt]);
 
-  if (loading) return <p className="text-ui/40">Loading usage...</p>;
+  if (loading) return <p className="fhelp">Loading...</p>;
   if (error) {
     return (
       <div className="note--bad">
@@ -130,11 +131,11 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
   }
 
   return (
-    <div className="tile overflow-hidden" style={{ padding: 0 }}>
+    <div className="tile overflow-auto" style={{ padding: 0 }}>
       <div className="scard__desc p-3" style={{ marginBottom: 0 }}>Spent in turns that used it, last 30 days: ${spent.toFixed(2)}</div>
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-xs text-ui/40 border-b border-ui/[0.06]">
+          <tr className="text-xs text-tertiary border-b border-ui/[0.06]">
             <th className="text-left p-3">Agent</th>
             <th className="text-left p-3">When</th>
             <th className="text-left p-3">Notes</th>
@@ -143,9 +144,9 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
         <tbody>
           {usage.map(u => (
             <tr key={u.id} className="border-b border-ui/[0.06]">
-              <td className="p-3 text-ui/70">{u.agentName ?? u.agentId.slice(0, 8)}</td>
-              <td className="p-3 text-ui/55">{formatDate(u.usedAt)}</td>
-              <td className="p-3 text-ui/40">{u.notes ?? '-'}</td>
+              <td className="p-3 break-words">{u.agentName ?? u.agentId.slice(0, 8)}</td>
+              <td className="p-3 text-secondary">{formatDate(u.usedAt)}</td>
+              <td className="p-3 text-secondary break-words">{u.notes ?? '-'}</td>
             </tr>
           ))}
         </tbody>
@@ -186,7 +187,7 @@ export const VersionsTab = ({ techniqueId, onRestored }: { techniqueId: string; 
     return () => { active = false; };
   }, [techniqueId, attempt]);
 
-  if (loading) return <p className="text-ui/40">Loading versions...</p>;
+  if (loading) return <p className="fhelp">Loading...</p>;
   if (error) {
     return (
       <div className="note--bad">
@@ -197,48 +198,49 @@ export const VersionsTab = ({ techniqueId, onRestored }: { techniqueId: string; 
   }
 
   return (
-    <div className="flex gap-4 min-h-[400px]">
-      <div className="w-72 shrink-0 space-y-1.5">
+    <div className="flex flex-wrap items-start gap-4">
+      <div className="w-full sm:w-72 space-y-1.5">
         {versions.map(v => (
           <button
             key={v.id}
             type="button"
             onClick={() => { setSelectedVersion(v); setConfirmRestore(false); }}
-            className={`tile w-full text-left transition-colors ${
+            className={`tile w-full text-left break-words transition-colors ${
               selectedVersion?.id === v.id ? 'ring-1 ring-cp-amber/40' : 'hover:bg-ui/[0.05]'
             }`}
             style={{ padding: 12 }}
           >
-            <div className="text-sm text-ui/70">Version {v.versionNumber}</div>
-            <div className="text-xs text-ui/40 mt-0.5">{v.changeSummary ?? 'No description'}</div>
-            <div className="text-[10px] text-ui/25 mt-0.5">
-              {v.changedBy ?? 'system'} &middot; {formatDate(v.createdAt)}
+            <div className="text-sm">Version {v.versionNumber}</div>
+            <div className="fhelp">{v.changeSummary ?? 'No description'}</div>
+            <div className="text-[10px] text-tertiary mt-0.5">
+              {v.changedBy ?? 'Dojo'} &middot; {formatDate(v.createdAt)}
             </div>
           </button>
         ))}
       </div>
 
-      <div className="tile flex-1">
+      <div className="tile relative flex-1 min-w-[16rem]">
         {selectedVersion ? (
           <>
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-sm text-ui/70">Version {selectedVersion.versionNumber}</span>
-              {selectedVersion.id !== versions[0]?.id && (confirmRestore ? (
-                <span className="flex items-center gap-2">
-                  <span className="text-xs text-ui/70">Restore?</span>
-                  <button type="button" onClick={() => restore(selectedVersion.versionNumber)} className="btn btn--sm">Yes</button>
-                  <button type="button" onClick={() => setConfirmRestore(false)} className="btn btn--sm">No</button>
-                </span>
-              ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span className="text-sm">Version {selectedVersion.versionNumber}</span>
+              {selectedVersion.id !== versions[0]?.id && (
                 <button type="button" onClick={() => setConfirmRestore(true)} className="btn btn--sm">Restore this version</button>
-              ))}
+              )}
             </div>
-            <pre className="text-xs text-ui/70 font-mono whitespace-pre-wrap overflow-auto max-h-[500px]">
+            {confirmRestore && (
+              <div className="card-confirm">
+                Restore version {selectedVersion.versionNumber}?
+                <button type="button" onClick={() => setConfirmRestore(false)} className="btn btn--sm">Cancel</button>
+                <button type="button" onClick={() => { setConfirmRestore(false); void restore(selectedVersion.versionNumber); }} className="btn btn--sm btn--primary">Yes, restore</button>
+              </div>
+            )}
+            <pre className="text-xs text-secondary font-mono whitespace-pre-wrap break-words overflow-auto max-h-[500px]">
               {selectedVersion.techniqueMd}
             </pre>
           </>
         ) : (
-          <p className="text-ui/25 text-sm">Select a version to preview</p>
+          <p className="fhelp">Pick a version to see it.</p>
         )}
       </div>
     </div>

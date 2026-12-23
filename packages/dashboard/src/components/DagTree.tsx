@@ -14,16 +14,6 @@ interface DagTreeProps {
   onSelect: (id: string) => void;
 }
 
-const DEPTH_COLORS: Record<number, string> = {
-  0: 'bg-cp-blue',
-  1: 'bg-cp-teal',
-  2: 'bg-cp-amber',
-};
-
-const getDepthColor = (depth: number): string => {
-  return DEPTH_COLORS[depth] ?? 'bg-cp-purple';
-};
-
 const formatTimeRange = (earliest: string, latest: string): string => {
   // `summaries.earliest_at`/`latest_at` carry the message store's Z-less UTC text
   // (`memory/store.ts:createdAtText`), so they must be parsed as UTC.
@@ -63,8 +53,10 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
         }`}
         style={{ paddingLeft: `${level * 16 + 8}px` }}
       >
-        {/* Expand/collapse arrow */}
         <button
+          type="button"
+          aria-label={expanded ? 'Collapse' : 'Expand'}
+          aria-expanded={expanded}
           onClick={(e) => {
             e.stopPropagation();
             if (hasChildren) setExpanded(!expanded);
@@ -76,29 +68,16 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
           {hasChildren ? (expanded ? '\u25BC' : '\u25B6') : ''}
         </button>
 
-        {/* Content area - clickable to select */}
-        <div
-          className="flex-1 min-w-0"
-          onClick={() => onSelect(summary.id)}
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className={`inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[10px] font-bold text-ui flex-shrink-0 ${getDepthColor(
-                summary.depth,
-              )}`}
-            >
-              d{summary.depth}
-            </span>
-            <span className="text-xs text-ui/70 truncate">{snippet}</span>
-          </div>
-          <div className="flex items-center gap-3 mt-0.5 text-[10px] text-ui/40">
-            <span>{summary.tokenCount} tokens</span>
+        <button type="button" className="flex-1 min-w-0 text-left" onClick={() => onSelect(summary.id)}>
+          <span className="flex items-center gap-2">
+            <span className="tag flex-shrink-0" title={`Depth ${summary.depth}`}>d{summary.depth}</span>
+            <span className="text-xs text-ui/70 truncate" title={snippet}>{snippet}</span>
+          </span>
+          <span className="flex flex-wrap gap-3 mt-0.5 text-[10px] text-ui/40">
             <span>{formatTimeRange(summary.earliestAt, summary.latestAt)}</span>
-            {summary.depth === 0 && (
-              <span>({summary.descendantCount} messages)</span>
-            )}
-          </div>
-        </div>
+            {summary.depth === 0 && <span>{summary.descendantCount} messages</span>}
+          </span>
+        </button>
       </div>
 
       {/* Children */}
@@ -152,9 +131,7 @@ export const DagTree = ({ summaries, links, selectedId, onSelect }: DagTreeProps
 
   if (summaries.length === 0) {
     return (
-      <div className="p-4 text-center text-ui/40 text-sm">
-        No summaries yet. Memory will appear here after compaction runs.
-      </div>
+      <p className="p-4 text-center fhelp">No summaries yet. They appear as conversations grow long.</p>
     );
   }
 

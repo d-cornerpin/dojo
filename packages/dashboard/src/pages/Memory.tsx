@@ -15,11 +15,22 @@ import { ContactsPanel } from '../components/ContactsPanel';
 import { VaultImport } from '../components/VaultImport';
 import { formatDate } from '../lib/dates';
 import { isEnterNotComposing } from '../lib/enter-key';
+import { PanelHead } from '../components/PanelHead';
 
 type RightPanel = 'detail' | 'search' | 'briefing' | 'none';
 type MainTab = 'dag' | 'vault' | 'hidden' | 'dreams' | 'forensic' | 'credentials' | 'contacts';
 
 const VAULT_PAGE = 100;
+
+const TABS: { id: MainTab; label: string }[] = [
+  { id: 'vault', label: 'Entries' },
+  { id: 'hidden', label: 'Recently hidden' },
+  { id: 'dag', label: 'DAG' },
+  { id: 'dreams', label: 'Dreams' },
+  { id: 'forensic', label: 'Forensic' },
+  { id: 'contacts', label: 'Contacts' },
+  { id: 'credentials', label: 'Credentials' },
+];
 
 export const Memory = () => {
   // Agent selection, default to 'primary' alias (server resolves to actual ID)
@@ -109,18 +120,12 @@ export const Memory = () => {
         loadDag();
       }
     });
-    const unsubBriefing = subscribe('memory:briefing', (event) => {
-      if ('agentId' in event && event.agentId === agentId && rightPanel === 'briefing') {
-        // The briefing view will handle its own refresh
-      }
-    });
     const unsubDream = subscribe('dream:complete', () => { dreamRefresh.current(); });
     return () => {
       unsubCompaction();
-      unsubBriefing();
       unsubDream();
     };
-  }, [subscribe, agentId, loadDag, rightPanel]);
+  }, [subscribe, agentId, loadDag]);
 
   // Load vault entries, same counter: an answer for an older keystroke never
   // overdraws the newest search's entries or stats.
@@ -193,10 +198,6 @@ export const Memory = () => {
     loadDag();
   };
 
-  const handleUpdated = () => {
-    loadDag();
-  };
-
   const handleCompact = async () => {
     setCompacting(true);
     setCompactResult(null);
@@ -206,33 +207,15 @@ export const Memory = () => {
       setCompactResult(`Created ${n} summar${n === 1 ? 'y' : 'ies'}`);
       loadDag();
     } else {
-      setCompactResult(`Error: ${result.error}`);
+      setCompactResult(`Error: could not compact. ${result.error}`);
     }
     setCompacting(false);
     setTimeout(() => setCompactResult(null), 5000);
   };
 
-  const TABS: { id: MainTab; label: string }[] = [
-    { id: 'vault', label: 'Entries' },
-    { id: 'hidden', label: 'Recently hidden' },
-    { id: 'dag', label: 'DAG' },
-    { id: 'dreams', label: 'Dreams' },
-    { id: 'forensic', label: 'Forensic' },
-    { id: 'contacts', label: 'Contacts' },
-    { id: 'credentials', label: 'Credentials' },
-  ];
-
   return (
     <>
-      {/* Self-headered panel: page owns its phead. The type filter and
-          search input live in the header actions and only apply on the
-          Entries tab. */}
-      <header className="phead">
-        <h2 className="phead__title">Vault</h2>
-        <span className="phead__meta">
-          {vaultStats ? `${vaultStats.totalEntries} entries` : 'Vault'}
-        </span>
-        <div className="phead__actions">
+      <PanelHead title="Vault" meta={vaultStats ? `${vaultStats.totalEntries} entries` : null}>
           {mainTab === 'vault' && (
             <>
               <select
@@ -283,10 +266,8 @@ export const Memory = () => {
               </button>
             </>
           )}
-        </div>
-      </header>
+      </PanelHead>
 
-      {/* Tab strip */}
       <div className="toolbar">
         <div className="tabs" role="tablist">
           {TABS.map((tab) => (
@@ -310,7 +291,7 @@ export const Memory = () => {
           {mainTab === 'vault' && (
             <VaultStats stats={vaultStats} loading={vaultLoading} onArchivesDiscarded={loadVault} />
           )}
-          {vaultError && <div className="note--bad" role="alert">Could not load vault entries: {vaultError}{' '}<button type="button" className="btn btn--sm" onClick={loadVault}>Retry</button></div>}
+          {vaultError && <div className="note--bad" role="alert">Could not load vault entries: {vaultError}. Nothing was changed.{' '}<button type="button" className="btn btn--sm" onClick={loadVault}>Retry</button></div>}
           {vaultLoading && vaultEntries.length === 0 ? (
             <div className="stub"><p className="stub__line">Loading vault entries...</p></div>
           ) : vaultError ? null : vaultEntries.length === 0 ? (
@@ -318,7 +299,7 @@ export const Memory = () => {
               <p className="stub__line">
                 {mainTab === 'hidden'
                   ? `Nothing was hidden in the last ${RECENTLY_HIDDEN_DAYS} days.`
-                  : 'No vault entries yet. Agents will populate the vault as they learn, or the dreaming cycle will extract knowledge from conversations.'}
+                  : 'No vault entries yet. Your agents add them as they learn.'}
               </p>
             </div>
           ) : (
@@ -344,55 +325,38 @@ export const Memory = () => {
         </>
       )}
 
-      {/* Bring in memories: read pasted notes into ticked facts, save the ticked ones. */}
       {importOpen && <VaultImport onClose={() => setImportOpen(false)} onSaved={loadVault} />}
 
-      {/* DAG Tab keeps its split-pane layout; given a fixed height so the
-          internal flex-1 columns size correctly inside the scrolling body. */}
+      {/* Side by side on a wide window, stacked on a phone. */}
       {mainTab === 'dag' && (
-        <div className="flex min-h-0" style={{ height: 560 }}>
-            <div className="w-80 border-r border-ui/[0.06] flex flex-col bg-ui/[0.03]">
-              <div className="px-4 py-2 border-b border-ui/[0.06] flex items-center justify-between">
-                <span className="text-xs font-medium text-ui/40 uppercase tracking-wider">
-                  Summary DAG
-                </span>
-                <span className="text-[10px] text-ui/25">
-                  {summaries.length} nodes
-                </span>
-              </div>
-              <div className="flex-1 overflow-y-auto">
-                {dagLoading ? (
-                  <div className="p-4 text-center text-ui/40 text-sm">Loading...</div>
-                ) : (
-                  <DagTree
-                    summaries={summaries}
-                    links={links}
-                    selectedId={selectedId}
-                    onSelect={handleSelectSummary}
-                  />
-                )}
-              </div>
+        <div className="flex flex-col sm:flex-row min-h-0 sm:h-[560px]">
+          <div className="w-full sm:w-80 max-h-64 sm:max-h-none border-r border-ui/[0.06] flex flex-col bg-ui/[0.03]">
+            <div className="px-4 py-2 border-b border-ui/[0.06] flex items-center justify-between">
+              <span className="flabel">Summaries</span>
+              <span className="flabel">{summaries.length}</span>
             </div>
-            <div className="flex-1 flex flex-col bg-transparent min-w-0">
-              {rightPanel === 'detail' && selectedId && (
-                <SummaryDetail
-                  summaryId={selectedId}
-                  agentId={agentId}
-                  onDeleted={handleDeleted}
-                  onUpdated={handleUpdated}
-                  onSelect={handleSelectSummary}
-                />
-              )}
-              {rightPanel === 'search' && (
-                <MemorySearch agentId={agentId} onSelectResult={handleSearchSelect} />
-              )}
-              {rightPanel === 'briefing' && <BriefingView agentId={agentId} />}
-              {rightPanel === 'none' && (
-                <div className="flex items-center justify-center h-full text-ui/25 text-sm">
-                  Select a summary from the DAG or use search
-                </div>
+            <div className="flex-1 overflow-y-auto">
+              {dagLoading ? (
+                <p className="p-4 text-center fhelp">Loading...</p>
+              ) : (
+                <DagTree summaries={summaries} links={links} selectedId={selectedId} onSelect={handleSelectSummary} />
               )}
             </div>
+          </div>
+          <div className="flex-1 flex flex-col bg-transparent min-w-0">
+            {rightPanel === 'detail' && selectedId && (
+              <SummaryDetail
+                summaryId={selectedId}
+                agentId={agentId}
+                onDeleted={handleDeleted}
+                onUpdated={loadDag}
+                onSelect={handleSelectSummary}
+              />
+            )}
+            {rightPanel === 'search' && <MemorySearch agentId={agentId} onSelectResult={handleSearchSelect} />}
+            {rightPanel === 'briefing' && <BriefingView agentId={agentId} />}
+            {rightPanel === 'none' && <p className="p-4 text-center fhelp">Pick a summary, or search.</p>}
+          </div>
         </div>
       )}
 
@@ -401,61 +365,40 @@ export const Memory = () => {
       {mainTab === 'dag' && (
         <div className="toolbar" style={{ marginTop: 14 }}>
           <button type="button" className="btn btn--sm" onClick={handleCompact} disabled={compacting}>
-            {compacting ? 'Compacting...' : 'Compact Now'}
+            {compacting ? 'Compacting...' : 'Compact now'}
           </button>
           <button
             type="button"
             className={`btn btn--sm${rightPanel === 'briefing' ? ' btn--primary' : ''}`}
             onClick={() => setRightPanel(rightPanel === 'briefing' ? 'none' : 'briefing')}
           >
-            View Briefing
+            Briefing
           </button>
           {compactResult && (
-            <span
-              className="toolbar__label"
-              style={{
-                marginLeft: 'auto',
-                textTransform: 'none',
-                letterSpacing: 'normal',
-                color: compactResult.startsWith('Error') ? 'var(--dojo3-rust)' : 'var(--dojo3-green-ink)',
-              }}
-            >
-              {compactResult}
-            </span>
+            <span role="status" className={compactResult.startsWith('Error') ? 'note--bad' : 'note--ok'}>{compactResult}</span>
           )}
         </div>
       )}
 
-      {/* Forensic Tab */}
-      {mainTab === 'forensic' && (
-        <div className="flex flex-col min-h-0" style={{ height: 560 }}>
-          <ForensicSearchPanel />
-        </div>
-      )}
-
-      {/* Contacts / Credentials Tabs */}
-      {mainTab === 'contacts' && (
-        <div className="flex flex-col min-h-0" style={{ height: 560 }}>
-          <ContactsPanel />
-        </div>
-      )}
+      {mainTab === 'forensic' && <ForensicSearchPanel />}
+      {mainTab === 'contacts' && <ContactsPanel />}
       {mainTab === 'credentials' && <CredentialsPanel />}
 
       {/* Dreams Tab */}
       {mainTab === 'dreams' && (
         <>
           <div className="toolbar">
-            <span className="toolbar__label">Dream Reports</span>
+            <span className="toolbar__label">Dream reports</span>
             <div className="toolbar__spacer" />
             <button type="button" className="btn btn--sm" onClick={handleDreamNow} disabled={dreaming}>
-              {dreaming ? 'Dreaming...' : 'Dream Now'}
+              {dreaming ? 'Dreaming...' : 'Dream now'}
             </button>
             {dreamNote && <span className="note--warn" role="status">{dreamNote}</span>}
           </div>
           {dreamReports.length === 0 ? (
             <div className="stub">
               <p className="stub__line">
-                No dream reports yet. The dreaming cycle runs nightly at the configured time, or you can trigger it manually.
+                No dream reports yet. Dreams run each night, or press Dream now.
               </p>
             </div>
           ) : (
@@ -465,23 +408,18 @@ export const Memory = () => {
                 className="tile anim"
                 style={{ '--ci': `${i * 40}ms`, marginBottom: 12 } as React.CSSProperties}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs text-ui/55">{formatDate(report.createdAt)}</span>
-                </div>
-                <pre className="text-xs text-ui/70 whitespace-pre-wrap font-mono leading-relaxed">
+                <p className="fhelp mb-2">
+                  {formatDate(report.createdAt)}
+                  {report.durationMs ? ` · took ${(report.durationMs / 1000).toFixed(1)}s` : ''}
+                </p>
+                <pre className="text-xs text-ui/70 whitespace-pre-wrap break-words font-mono leading-relaxed">
                   {report.reportText}
                 </pre>
-                {report.durationMs && (
-                  <div className="text-[10px] text-ui/25 mt-2">
-                    Duration: {(report.durationMs / 1000).toFixed(1)}s
-                  </div>
-                )}
               </article>
             ))
           )}
         </>
       )}
-
     </>
   );
 };

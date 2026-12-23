@@ -128,14 +128,13 @@ function LoginStage() {
           <form onSubmit={handleSubmit} className="dojo3-login__card">
             <div className="dojo3-login__group">
               <label className="dojo3-login__label" htmlFor="password">
-                {isFirstRun ? 'Create Password' : 'Password'}
+                {isFirstRun ? 'Create password' : 'Password'}
               </label>
               <input
                 id="password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                aria-label={isFirstRun ? 'Create a password' : 'Password'}
                 autoFocus
                 autoComplete={isFirstRun ? 'new-password' : 'current-password'}
                 className="dojo3-login__input"
@@ -149,7 +148,7 @@ function LoginStage() {
               disabled={isSubmitting || !password.trim()}
               className="btn btn--primary dojo3-login__submit"
             >
-              {isSubmitting ? 'Signing in…' : isFirstRun ? 'Set Password' : 'Sign In'}
+              {isSubmitting ? 'Signing in…' : isFirstRun ? 'Set password' : 'Sign in'}
             </button>
           </form>
         </div>

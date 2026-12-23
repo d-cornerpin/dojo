@@ -3,7 +3,7 @@
 //
 // The first-run check can fail while the server is still starting. The rows must
 // not stay on "checking" with nothing to press: the failure lands as 'failed'
-// with the server's message on every row, so the owner sees why and "Retry All"
+// with the server's message on every row, so the owner sees why and "Retry all"
 // appears. The second answer is the good one — the same door, one round later.
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -51,16 +51,16 @@ beforeEach(() => {
 });
 
 describe('a failed dependency check', () => {
-  it('says the check failed and offers Retry All', async () => {
+  it('says the check failed and offers Retry all', async () => {
     render(<SetupDeps onReady={() => {}} />);
     await waitFor(() => expect(screen.getAllByText('server not ready').length).toBeGreaterThan(0));
-    expect(screen.getByText('Retry All')).toBeTruthy();
+    expect(screen.getByText('Retry all')).toBeTruthy();
   });
 
-  it('Retry All re-checks, and the second answer reaches ready', async () => {
+  it('Retry all re-checks, and the second answer reaches ready', async () => {
     const onReady = vi.fn();
     render(<SetupDeps onReady={onReady} />);
-    const retryAll = await screen.findByText('Retry All');
+    const retryAll = await screen.findByText('Retry all');
     fireEvent.click(retryAll);
     await waitFor(() => expect(onReady).toHaveBeenCalledWith(true));
   });

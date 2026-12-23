@@ -4,6 +4,15 @@
 import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 
+// The one "could not load" state for a wizard step (lib/load-guard.ts says why): a step whose saved
+// settings could not be read shows this, and no Save, so it cannot write defaults over the real ones.
+export const StepLoadFailed = ({ onRetry }: { onRetry: () => void }) => (
+  <div className="note--bad" role="alert">
+    Could not load your saved settings for this step, so it can&apos;t be changed right now. Nothing has been changed.{' '}
+    <button type="button" className="btn btn--sm" onClick={onRetry}>Retry</button>
+  </div>
+);
+
 export const YourProfileStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
   const [userName, setUserName] = useState('');
   const [aboutYou, setAboutYou] = useState('');
@@ -52,50 +61,30 @@ export const YourProfileStep = ({ onReady }: { onReady?: (ready: boolean) => voi
     setSaved(true);
   };
 
-  if (loadFailed) {
-    return (
-      <div className="space-y-4">
-        <p className="text-sm text-cp-coral">
-          Could not load your saved settings for this step, so it can&apos;t be changed right now. Nothing has been changed.
-        </p>
-        <button onClick={() => setLoadTry((n) => n + 1)} className="px-4 py-2 text-ui text-sm font-medium rounded-lg glass-btn glass-btn-primary">Retry</button>
-      </div>
-    );
-  }
+  if (loadFailed) return <StepLoadFailed onRetry={() => setLoadTry((n) => n + 1)} />;
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-ui/55">
-        Tell us about yourself. Your agents will use this information to personalize their interactions with you.
-        You can update this anytime in Settings &gt; Profile.
-      </p>
+      <p className="scard__desc">Tell your agents about you. You can change it in Settings, Profile.</p>
 
       <div>
-        <label className="block text-sm font-medium text-ui/70 mb-1">Your Name</label>
-        <input type="text" value={userName} onChange={(e) => { setUserName(e.target.value); setSaved(false); }} placeholder="Your name"
-          className="glass-input" />
+        <label className="flabel" htmlFor="profile-name">Your name</label>
+        <input id="profile-name" type="text" value={userName} onChange={(e) => { setUserName(e.target.value); setSaved(false); }} placeholder="Your name"
+          className="finput" />
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-ui/70 mb-1">About You</label>
-        <p className="text-xs text-ui/40 mb-2">
-          Your work, preferences, projects, communication style, anything you want your agents to know about you.
-        </p>
-        <textarea value={aboutYou} onChange={(e) => { setAboutYou(e.target.value); setSaved(false); }} rows={5}
+        <label className="flabel" htmlFor="profile-about">About you</label>
+        <textarea id="profile-about" value={aboutYou} onChange={(e) => { setAboutYou(e.target.value); setSaved(false); }} rows={5}
           placeholder="I run a small tech company in City, State. I prefer concise, direct communication..."
-          className="glass-textarea resize-none" />
+          className="glass-textarea w-full resize-none" />
+        <p className="fhelp">Your work, projects and how you like to be answered.</p>
       </div>
 
-      {saved && (
-        <div className="px-3 py-2 rounded-lg glass-badge-teal border border-cp-teal/20 text-sm">Profile saved!</div>
-      )}
-      {error && <div className="px-3 py-2 rounded-lg bg-cp-coral/10 border border-cp-coral/20 text-cp-coral text-sm">{error}</div>}
+      {error && <div className="note--bad" role="alert">{error}</div>}
 
-      <button onClick={handleSave} disabled={!userName.trim() || !aboutYou.trim() || saved}
-        className={`px-4 py-2 text-ui text-sm font-medium rounded-lg transition-colors ${
-          saved ? 'bg-cp-teal text-[var(--btn-success-text)] font-semibold' : 'glass-btn glass-btn-primary'
-        }`}>
-        {saved ? '\u2713 Profile Saved' : 'Save Profile'}
+      <button onClick={handleSave} disabled={!userName.trim() || !aboutYou.trim() || saved} className="btn btn--primary">
+        {saved ? '\u2713 Profile saved' : 'Save profile'}
       </button>
     </div>
   );

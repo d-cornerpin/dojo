@@ -90,18 +90,16 @@ export const HealerVitals = () => {
   return (
     <div className="mb-6">
       <button
+        type="button"
         onClick={() => setExpanded(!expanded)}
-        className="flex items-center justify-between w-full text-left"
+        aria-expanded={expanded}
+        className="flex flex-wrap items-center justify-between gap-2 w-full text-left"
       >
-        <h3 className="card-header">
-          Healer
-          {pendingCount > 0 && (
-            <span className="ml-2 px-2 py-0.5 text-[10px] rounded-full bg-cp-amber/20 text-cp-amber border border-cp-amber/30">
-              {pendingCount} {pendingCount === 1 ? 'suggestion' : 'suggestions'} for you
-            </span>
-          )}
-        </h3>
-        <span className="text-ui/25 text-xs">{expanded ? '▲' : '▼'}</span>
+        <span className="group__title">Healer</span>
+        {pendingCount > 0 && (
+          <span className="pill pill--draft">{pendingCount} {pendingCount === 1 ? 'suggestion' : 'suggestions'} for you</span>
+        )}
+        <span className="text-tertiary text-xs ml-auto" aria-hidden="true">{expanded ? '▲' : '▼'}</span>
       </button>
 
       {expanded && (
@@ -109,19 +107,19 @@ export const HealerVitals = () => {
           {/* Pending proposals */}
           {pendingProposals.length > 0 && (
             <div className="space-y-2">
-              {answerError && <p className="text-xs text-cp-coral mt-1">{answerError}</p>}
+              {answerError && <p className="note--bad">{answerError}</p>}
               {pendingProposals.map(p => (
-                <div key={p.id} className="glass-card p-3 border-l-2 border-cp-amber">
+                <div key={p.id} className="tile break-words">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1">
+                    <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
                         <span>{severityIcon(p.severity)}</span>
-                        <span className="text-sm font-medium text-ui/90">{p.title}</span>
+                        <span className="text-sm font-medium">{p.title}</span>
                       </div>
-                      <p className="text-xs text-ui/55 mb-1">{p.description}</p>
+                      <p className="text-xs text-secondary mb-1">{p.description}</p>
                       {p.category !== 'destructive_action' && (
-                        <p className="text-xs text-ui/70">
-                          <span className="text-cp-amber">Suggested fix:</span> {p.proposed_fix}
+                        <p className="text-xs">
+                          <strong>Suggested fix:</strong> {p.proposed_fix}
                         </p>
                       )}
                       {(() => {
@@ -134,18 +132,18 @@ export const HealerVitals = () => {
                         if (bullets.length === 0) return null;
                         return (
                           <div className="mt-2">
-                            <p className="text-[10px] text-ui/40 mb-0.5">Evidence:</p>
+                            <p className="text-[10px] text-tertiary mb-0.5">Evidence:</p>
                             <ul className="list-disc list-inside space-y-0.5">
                               {bullets.map((b, i) => (
-                                <li key={i} className="text-[11px] text-ui/55">{b}</li>
+                                <li key={i} className="text-[11px] text-secondary">{b}</li>
                               ))}
                             </ul>
                           </div>
                         );
                       })()}
-                      <p className="text-[10px] text-ui/25 mt-1">
+                      <p className="text-[10px] text-tertiary mt-1">
                         Flagged {formatDate(p.created_at)}
-                        {p.confidence !== null && <span> · Confidence: {p.confidence}%</span>}
+                        {p.confidence !== null && <span> · {p.confidence}% sure</span>}
                       </p>
                     </div>
                   </div>
@@ -156,39 +154,26 @@ export const HealerVitals = () => {
                         type="text"
                         value={denyNote}
                         onChange={(e) => setDenyNote(e.target.value)}
-                        placeholder="Tell us what you'd rather do instead (optional)"
-                        className="glass-input w-full text-xs"
+                        placeholder="What you'd rather do (optional)"
+                        aria-label="What you'd rather do"
+                        className="finput w-full"
                         autoFocus
                       />
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => handleDeny(p.id)}
-                          disabled={resolving === p.id}
-                          className="px-3 py-1 text-xs rounded bg-cp-coral/20 text-cp-coral border border-cp-coral/30 hover:bg-cp-coral/30 transition-colors"
-                        >
-                          {resolving === p.id ? 'Denying...' : 'Confirm Deny'}
-                        </button>
-                        <button
-                          onClick={() => { setDenyingId(null); setDenyNote(''); }}
-                          className="px-3 py-1 text-xs rounded text-ui/40 hover:text-ui/55 transition-colors"
-                        >
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" className="btn btn--sm" onClick={() => { setDenyingId(null); setDenyNote(''); }}>
                           Cancel
+                        </button>
+                        <button type="button" className="btn btn--sm btn--danger" onClick={() => handleDeny(p.id)} disabled={resolving === p.id}>
+                          {resolving === p.id ? 'Denying...' : 'Confirm deny'}
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <div className="flex gap-2 mt-2">
-                      <button
-                        onClick={() => handleApprove(p.id)}
-                        disabled={resolving === p.id}
-                        className="px-3 py-1 text-xs rounded glass-btn-primary"
-                      >
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      <button type="button" className="btn btn--sm btn--primary" onClick={() => handleApprove(p.id)} disabled={resolving === p.id}>
                         {resolving === p.id ? 'Approving...' : 'Approve'}
                       </button>
-                      <button
-                        onClick={() => handleDeny(p.id)}
-                        className="px-3 py-1 text-xs rounded bg-ui/[0.08] text-ui/55 hover:text-ui/70 border border-ui/[0.10] hover:border-ui/[0.15] transition-colors"
-                      >
+                      <button type="button" className="btn btn--sm" onClick={() => handleDeny(p.id)}>
                         Deny
                       </button>
                     </div>
@@ -202,17 +187,16 @@ export const HealerVitals = () => {
               approved + not yet applied is amber "Approved - waiting"; denied is coral "Denied". */}
           {resolvedProposals.length > 0 && (
             <div className="space-y-1">
-              <p className="text-[10px] text-ui/25 uppercase tracking-wider">Previous Suggestions</p>
+              <p className="flabel">Earlier suggestions</p>
               {resolvedProposals.map(p => {
                 const isApplied = p.status === 'approved' && !!p.applied_at;
                 const isApprovedPending = p.status === 'approved' && !p.applied_at;
                 const isDenied = p.status === 'denied';
                 const isAutoResolved = p.status === 'auto_resolved';
-                const iconColor = isApplied ? 'text-cp-teal'
-                  : isAutoResolved ? 'text-cp-teal'
+                const iconColor = isApplied || isAutoResolved ? 'text-cp-teal'
                   : isApprovedPending ? 'text-cp-amber'
                   : isDenied ? 'text-cp-coral'
-                  : 'text-ui/25';
+                  : 'text-tertiary';
                 const icon = isApplied ? '✓'
                   : isAutoResolved ? '✓'
                   : isApprovedPending ? '⋯'
@@ -225,11 +209,11 @@ export const HealerVitals = () => {
                 // Show resolved-at if we have one, otherwise created-at.
                 const stamp = p.resolved_at ?? p.created_at;
                 return (
-                  <div key={p.id} className="flex items-center gap-2 text-xs text-ui/40 py-1">
+                  <div key={p.id} className="flex flex-wrap items-baseline gap-2 text-xs text-secondary py-1">
                     <span className={iconColor}>{icon}</span>
-                    <span className="flex-1 truncate" title={p.title}>{p.title}</span>
-                    <span className="text-ui/25">({label})</span>
-                    <span className="text-ui/25 text-[10px] shrink-0">{formatDate(stamp)}</span>
+                    <span className="flex-1 min-w-0 break-words">{p.title}</span>
+                    <span className="text-tertiary">({label})</span>
+                    <span className="text-tertiary text-[10px] shrink-0">{formatDate(stamp)}</span>
                   </div>
                 );
               })}
@@ -240,17 +224,17 @@ export const HealerVitals = () => {
               Healer has been doing over time, not just the most recent handful. */}
           {recentActions.length > 0 && (
             <div className="space-y-1">
-              <p className="text-[10px] text-ui/25 uppercase tracking-wider">
-                Things the Healer Did Automatically {recentActions.length >= 50 && <span className="text-ui/25">(showing last 50)</span>}
+              <p className="flabel">
+                Done on its own {recentActions.length >= 50 && <span className="text-tertiary">(last 50)</span>}
               </p>
               <div className="max-h-64 overflow-y-auto pr-1 space-y-0.5">
                 {recentActions.map(a => (
-                  <div key={a.id} className="flex items-center gap-2 text-xs py-1">
+                  <div key={a.id} className="flex items-baseline gap-2 text-xs py-1">
                     <span title={a.result ?? ''} className={a.result === 'success' ? 'text-cp-teal' : a.result === 'failed' ? 'text-cp-coral' : 'text-cp-amber'}>
                       {a.result === 'success' ? '✓' : a.result === 'failed' ? '✗' : '~'}
                     </span>
-                    <span className="text-ui/55 flex-1 truncate" title={a.description}>{a.description}</span>
-                    <span className="text-ui/25 text-[10px] shrink-0">{formatDate(a.created_at)}</span>
+                    <span className="text-secondary flex-1 min-w-0 break-words">{a.description}</span>
+                    <span className="text-tertiary text-[10px] shrink-0">{formatDate(a.created_at)}</span>
                   </div>
                 ))}
               </div>

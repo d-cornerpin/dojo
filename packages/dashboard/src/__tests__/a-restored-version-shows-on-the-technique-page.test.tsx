@@ -36,7 +36,7 @@ describe('the technique page follows a restore', () => {
     fireEvent.click(await screen.findByText('Versions (v3)'));
     fireEvent.click(await screen.findByText('Version 1'));
     fireEvent.click(screen.getByText('Restore this version'));
-    fireEvent.click(screen.getByText('Yes'));
+    fireEvent.click(screen.getByText('Yes, restore'));
     await screen.findByText('Versions (v4)');
     expect(screen.getByText(/^v4/)).toBeTruthy();
     fireEvent.click(screen.getByText('Instructions'));

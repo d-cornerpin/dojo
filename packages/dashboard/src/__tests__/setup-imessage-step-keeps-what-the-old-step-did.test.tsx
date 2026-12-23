@@ -27,10 +27,10 @@ const enableAndAddOwner = async () => {
 };
 
 describe('the setup iMessage step', () => {
-  it('Skip (Leave Disabled) saves the bridge off and opens Next', async () => {
+  it('Skip saves the bridge off and opens Next', async () => {
     const onReady = vi.fn();
     render(<IMessageStep onReady={onReady} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip (Leave Disabled)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     await waitFor(() => expect(lastReady(onReady)).toBe(true));
     expect(vi.mocked(api.setSetting).mock.calls.some((c) => c[0] === 'imessage_enabled' && c[1] === 'false')).toBe(true);
     expect(await screen.findByRole('status')).toBeTruthy();
@@ -38,7 +38,7 @@ describe('the setup iMessage step', () => {
   it('an edit after the save shuts Next again', async () => {
     const onReady = vi.fn();
     render(<IMessageStep onReady={onReady} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip (Leave Disabled)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     await waitFor(() => expect(lastReady(onReady)).toBe(true));
     fireEvent.click(screen.getByRole('button', { pressed: false }));
     await waitFor(() => expect(lastReady(onReady)).toBe(false));
@@ -46,14 +46,14 @@ describe('the setup iMessage step', () => {
   it('a welcome text that goes says configured, in the green box', async () => {
     render(<IMessageStep />);
     await enableAndAddOwner();
-    fireEvent.click(screen.getByRole('button', { name: /Save & Test iMessage/ }));
-    expect((await screen.findByRole('status')).textContent).toContain('iMessage bridge configured!');
+    fireEvent.click(screen.getByRole('button', { name: /Save and test/ }));
+    expect((await screen.findByRole('status')).textContent).toContain('iMessage is set up.');
   });
   it('a welcome text that fails shows as a failure and never as configured', async () => {
     welcome.result = { ok: false, error: 'no permission' };
     render(<IMessageStep />);
     await enableAndAddOwner();
-    fireEvent.click(screen.getByRole('button', { name: /Save & Test iMessage/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Save and test/ }));
     expect((await screen.findByRole('alert')).textContent).toContain('the welcome message did not send: no permission');
     expect(screen.queryByText(/configured!/)).toBeNull();
   });

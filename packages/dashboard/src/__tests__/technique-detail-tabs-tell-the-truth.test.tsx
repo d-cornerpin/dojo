@@ -85,7 +85,7 @@ describe('technique tabs tell the truth', () => {
     expect(screen.queryByText('Restore this version')).toBeNull();
     fireEvent.click(screen.getByText('Version 1'));
     fireEvent.click(screen.getByText('Restore this version'));
-    fireEvent.click(screen.getByText('Yes'));
+    fireEvent.click(screen.getByText('Yes, restore'));
     await waitFor(() => expect(server.calls.filter(c => c === 'GET /techniques/t1/versions')).toHaveLength(2));
     expect(server.calls).toContain('POST /techniques/t1/versions/1/restore');
   });

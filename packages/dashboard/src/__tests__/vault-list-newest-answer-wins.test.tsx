@@ -77,7 +77,7 @@ describe('Dream now', () => {
     mocked().triggerDream.mockResolvedValue({ ok: false, error: 'already running' } as never);
     render(<Memory />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Dreams' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Dream Now' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dream now' }));
     expect(await screen.findByText('already running')).toBeTruthy();
   });
 });

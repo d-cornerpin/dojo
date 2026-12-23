@@ -5,8 +5,6 @@ import { automationInstructions, AUTOMATION_VERIFY } from '../lib/automation-per
 import { StandardModels } from './settings/StandardModels';
 
 // Dependencies & Local Models: OOBE step.
-// Theme exemption: standard Tailwind status colors (text-green-700,
-// text-yellow-400) are intentional here, per FENG-SHUI-THEME-SPEC.md.
 
 // Paths are relative to the shared api client's /api base. Setup routes are
 // tokenless only during a genuine first run, so calls go through `request`,
@@ -49,31 +47,21 @@ const DepItem = ({ label, status, detail, error, onRetry }: {
     : status === 'failed' ? '\u274C'
     : '\u2B1C';
 
-  const color = status === 'installed' ? 'text-green-700'
-    : status === 'installing' ? 'text-yellow-400'
-    : status === 'checking' ? 'text-yellow-400'
-    : status === 'failed' ? 'text-red-400'
-    : 'text-ui/40';
-
   return (
-    <div className="flex items-center justify-between py-2.5">
+    <div className="flex items-center justify-between gap-2 py-2.5">
       <div className="flex items-center gap-3 min-w-0">
-        <span className={`text-lg ${status === 'installing' ? 'animate-spin' : ''}`}>{icon}</span>
-        <div className="min-w-0">
-          <span className={`text-sm ${color}`}>{label}</span>
-          {detail && <p className="text-[10px] text-ui/25">{detail}</p>}
-          {error && <p className="text-[10px] text-red-400/70">{error}</p>}
+        <span className={`text-lg ${status === 'installing' ? 'animate-spin' : ''}`} aria-hidden="true">{icon}</span>
+        <div className="min-w-0 break-words">
+          <span className="text-sm text-ui/90">{label}</span>
+          {detail && <p className="fhelp">{detail}</p>}
+          {error && <p className="note--bad">{error}</p>}
         </div>
       </div>
       <div className="flex items-center gap-2 shrink-0">
-        {status === 'installing' && (
-          <span className="text-xs text-yellow-500 animate-pulse">Installing...</span>
-        )}
-        {status === 'checking' && (
-          <span className="text-xs text-yellow-500 animate-pulse">Checking...</span>
-        )}
+        {status === 'installing' && <span className="fhelp animate-pulse">Installing...</span>}
+        {status === 'checking' && <span className="fhelp animate-pulse">Checking...</span>}
         {(status === 'failed' || status === 'not-installed') && onRetry && (
-          <button onClick={onRetry} className="px-2 py-1 text-xs bg-cp-amber/20 text-cp-amber hover:bg-cp-amber/30 rounded transition-colors">
+          <button onClick={onRetry} className="btn btn--sm" aria-label={`${status === 'failed' ? 'Retry' : 'Install'} ${label}`}>
             {status === 'failed' ? 'Retry' : 'Install'}
           </button>
         )}
@@ -321,28 +309,28 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="card-header mb-3">System Dependencies</h3>
+        <h3 className="scard__title">What the Dojo needs</h3>
         <div className="glass-nested rounded-xl p-4 divide-y divide-gray-700">
-          <DepItem label="Node.js" status={deps.node} detail="Platform runtime" />
-          <DepItem label="Homebrew" status={deps.brew} detail="macOS package manager" />
+          <DepItem label="Node.js" status={deps.node} detail="Runs the Dojo" />
+          <DepItem label="Homebrew" status={deps.brew} detail="Installs the other tools" />
           <DepItem
             label="Ollama"
             status={deps.ollama}
-            detail={deps.ollamaRunning ? 'Running' : deps.ollama === 'installed' ? 'Installed, starting...' : 'Local model runtime'}
+            detail={deps.ollamaRunning ? 'Running' : deps.ollama === 'installed' ? 'Installed, starting...' : 'Runs models on this Mac'}
             error={depErrors.ollama}
             onRetry={() => installDep('ollama')}
           />
           <DepItem
             label="cliclick"
             status={deps.cliclick}
-            detail="Mouse & keyboard control"
+            detail="Mouse and keyboard control"
             error={depErrors.cliclick}
             onRetry={() => installDep('cliclick')}
           />
           <DepItem
             label="Playwright Chromium"
             status={deps.playwright}
-            detail="Headless browser for web browsing"
+            detail="The browser your agents use"
             error={depErrors.playwright}
             onRetry={() => installDep('playwright')}
           />
@@ -356,75 +344,63 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
           <DepItem
             label="Google Cloud SDK"
             status={deps.gcloud}
-            detail="Required for Google Workspace authentication"
+            detail="Needed for Google sign-in"
             error={depErrors.gcloud}
             onRetry={() => installDep('gcloud')}
           />
           <DepItem
             label="nomic-embed-text"
             status={deps.nomic}
-            detail="Embedding model for semantic memory"
+            detail="Powers memory search"
             error={depErrors.nomic}
             onRetry={deps.ollamaRunning ? () => installDep('nomic') : undefined}
           />
         </div>
 
         {hasFailed && (
-          <div className="mt-3 flex items-center justify-between px-1">
-            <span className="text-xs text-red-400">Some dependencies failed to install</span>
-            <button
-              onClick={installAllMissing}
-              disabled={allInstalling}
-              className="px-3 py-1.5 text-xs glass-btn-primary rounded-lg transition-colors"
-            >
-              Retry All
+          <div className="mt-3 flex items-center justify-between gap-2 px-1">
+            <span className="fhelp">Some installs failed.</span>
+            <button onClick={installAllMissing} disabled={allInstalling} className="btn btn--sm">
+              Retry all
             </button>
           </div>
         )}
 
-        {allInstalling && (
-          <div className="mt-3 px-3 py-2 rounded-lg bg-cp-amber/10 border border-cp-amber/20 text-cp-amber text-xs animate-pulse">
-            Installing dependencies... This may take a few minutes.
-          </div>
-        )}
+        {allInstalling && <div className="note--warn mt-3">Installing. This can take a few minutes.</div>}
 
-        {requiredReady && (
-          <div className="mt-3 px-3 py-2 rounded-lg bg-cp-teal/10 border border-cp-teal/20 text-cp-teal text-xs">
-            All required dependencies are ready. You can proceed to the next step.
-          </div>
-        )}
+        {requiredReady && <div className="note--ok mt-3">Ready. Go to the next step.</div>}
       </div>
 
       {phase === 'models' && deps.ollamaRunning && deps.nomic === 'installed' && (
         <div>
-          <h3 className="card-header mb-1">Dojo's two models</h3>
-          <p className="text-xs text-ui/40 mb-3">
+          <h3 className="scard__title">Dojo's two models</h3>
+          <p className="scard__desc">
             The Dojo installs two small local models of its own: one answers its yes/no questions, the other writes
-            titles, and memory summaries when an agent's own model cannot be reached. They download by themselves;
-            there is nothing to choose.
+            titles, and memory summaries when an agent's own model cannot be reached. They download by themselves.
           </p>
           <div className="glass-nested rounded-xl p-4 mb-5 border border-ui/[0.10]">
             <StandardModels repair />
           </div>
 
-          <h3 className="card-header mb-1">Models for your agents</h3>
-          <p className="text-xs text-ui/40 mb-3">
-            Optional. Pull a local model for your agents to use, or skip this if your agents will use cloud models.
+          <h3 className="scard__title">Models for your agents</h3>
+          <p className="scard__desc">
+            Optional. Download a local model for your agents, or skip this and use cloud models.
           </p>
 
           <div className="flex gap-2 mb-4">
             <input
               value={manualModel}
               onChange={(e) => setManualModel(e.target.value)}
-              placeholder="Type a model name (e.g., llama3.3, gemma3:4b)"
-              className="glass-input flex-1"
+              placeholder="Model name, e.g. llama3.3"
+              aria-label="Model name"
+              className="finput flex-1 min-w-0"
             />
             <button
               onClick={() => { if (manualModel.trim()) pullModel(manualModel.trim()); }}
               disabled={!manualModel.trim() || pulling !== null}
-              className="px-3 py-2 glass-btn-primary text-sm rounded-lg transition-colors shrink-0"
+              className="btn shrink-0"
             >
-              {pulling ? 'Pulling...' : 'Pull'}
+              {pulling ? 'Downloading...' : 'Download'}
             </button>
           </div>
 
@@ -440,38 +416,28 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
 
             return (
               <div className="note--warn mb-3">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="animate-spin">{'\u{1F504}'}</span>
-                    <span>
-                      {isVerifying ? 'Verifying' : 'Downloading'} {pulling}
-                    </span>
-                  </div>
-                  <span className="text-yellow-400/60">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="min-w-0 break-words">
+                    {isVerifying ? 'Verifying' : 'Downloading'} {pulling}
+                  </span>
+                  <span className="shrink-0">
                     {Math.floor(pullElapsed / 60)}m {pullElapsed % 60}s
                   </span>
                 </div>
 
                 <div className="w-full h-2 rounded-full bg-ui/[0.08] overflow-hidden mb-1.5">
-                  <div
-                    className="h-full rounded-full bg-yellow-500/60 transition-all duration-300"
-                    style={{ width: `${pct ?? 0}%` }}
-                  />
+                  <div className="h-full rounded-full bg-cp-amber transition-all duration-300" style={{ width: `${pct ?? 0}%` }} />
                 </div>
 
-                <div className="flex items-center justify-between text-[10px] text-yellow-400/50">
+                <div className="flex items-center justify-between gap-2">
                   <span>
                     {pct !== null ? `${pct}%` : 'Starting...'}{' '}
                     {totalMb ? `, ${downloadedMb}MB / ${totalMb > 1024 ? `${(totalMb / 1024).toFixed(1)}GB` : `${totalMb}MB`}` : ''}
                   </span>
-                  <span>
-                    {speed ? `${speed} MB/s` : ''}
-                  </span>
+                  <span>{speed ? `${speed} MB/s` : ''}</span>
                 </div>
 
-                <p className="mt-1.5 text-[10px] text-yellow-400/40">
-                  Do not navigate away, the download will stop.
-                </p>
+                <p className="mt-1.5">Stay on this page, or the download stops.</p>
               </div>
             );
           })()}
@@ -482,21 +448,20 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
 
           {installedModels.length > 0 && (
             <div>
-              <h4 className="text-xs font-medium text-ui/55 mb-2">Installed Models</h4>
+              <h4 className="flabel">Installed models</h4>
               <div className="glass-nested rounded-xl divide-y divide-gray-700">
                 {installedModels.map((m) => {
                   const sizeMb = Math.round(m.size / (1024 * 1024));
                   const isEmbedding = m.name.includes('nomic-embed') || m.name.includes('embed');
                   return (
-                    <div key={m.name} className="flex items-center justify-between px-4 py-2">
-                      <div>
+                    <div key={m.name} className="flex items-center justify-between gap-2 px-4 py-2">
+                      <div className="min-w-0 break-all">
                         <span className="text-sm text-ui/90">{m.name}</span>
-                        <span className="text-xs text-ui/25 ml-2">{sizeMb > 1024 ? `${(sizeMb / 1024).toFixed(1)}GB` : `${sizeMb}MB`}</span>
-                        {isEmbedding && <span className="text-[10px] text-ui/25 ml-2">(embedding model)</span>}
+                        <span className="fhelp ml-2">{sizeMb > 1024 ? `${(sizeMb / 1024).toFixed(1)}GB` : `${sizeMb}MB`}</span>
+                        {isEmbedding && <span className="fhelp ml-2">(for memory search)</span>}
                       </div>
                       {!isEmbedding && !m.protected && (
-                        <button onClick={() => removeModel(m.name)}
-                          className="text-xs text-red-400 hover:text-red-300">Remove</button>
+                        <button onClick={() => removeModel(m.name)} className="link shrink-0" aria-label={`Remove ${m.name}`}>Remove</button>
                       )}
                     </div>
                   );
@@ -537,28 +502,28 @@ export const SetupPermissions = () => {
       key: 'screen_recording',
       apiKey: 'screen',
       label: 'Screen Recording',
-      description: 'Allows agents to see your screen and take screenshots',
-      hint: 'Click "Open Settings" first, this triggers macOS to add the process to the Screen Recording list. Look for "node" or "screencapture" and toggle it ON. If not listed, click "+", press Cmd+Shift+G, and type the path from running "which node" in Terminal.',
+      description: 'Lets agents see your screen and take screenshots',
+      hint: 'Click "Open Settings" first so macOS lists it, then turn on "node" or "screencapture". Not listed? Click "+", press Cmd+Shift+G, and paste what "which node" prints in Terminal.',
     },
     {
       key: 'accessibility',
       apiKey: 'accessibility',
       label: 'Accessibility',
-      description: 'Allows agents to control mouse and keyboard',
-      hint: 'System Settings → Privacy & Security → Accessibility. Click "+" and add /opt/homebrew/bin/cliclick (Apple Silicon) or /usr/local/bin/cliclick (Intel). If you can\'t find it, open Terminal and type: which cliclick, then add the path shown.',
+      description: 'Lets agents control the mouse and keyboard',
+      hint: 'In System Settings, Privacy & Security, Accessibility, click "+" and add /opt/homebrew/bin/cliclick (Apple Silicon) or /usr/local/bin/cliclick (Intel). Not there? Type "which cliclick" in Terminal and add that path.',
     },
     {
       key: 'full_disk',
       apiKey: 'full-disk-access',
       label: 'Full Disk Access',
-      description: 'Allows agents to read protected files like iMessage database',
+      description: 'Lets agents read protected files, such as your iMessages',
       hint: `${fullDiskAccessInstructions(permissions.serverExecPath)} ${FULL_DISK_ACCESS_VERIFY}`,
     },
     {
       key: 'automation',
       apiKey: 'automation',
       label: 'Automation (AppleScript)',
-      description: 'Allows iMessage sending and system automation',
+      description: 'Lets agents send iMessages and control apps',
       hint: `${automationInstructions(permissions.serverExecPath)} ${AUTOMATION_VERIFY}`,
     },
   ];
@@ -572,13 +537,11 @@ export const SetupPermissions = () => {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-ui/55">
-        These macOS permissions allow your agents to interact with your system. They're optional, you can grant them now or later in System Settings.
+      <p className="scard__desc">
+        These let your agents use your Mac. They are optional; you can grant them later in System Settings.
       </p>
 
-      <p className="text-[10px] text-ui/25">
-        DOJO runs as a Node.js process, so permissions need to be granted to "node" (not Terminal). Each button opens the correct section of System Settings. Click "Help" for step-by-step instructions.
-      </p>
+      <p className="fhelp">The Dojo runs as "node", so grant them to node, not Terminal.</p>
 
       <div className="glass-nested rounded-xl p-4 divide-y divide-gray-700">
         {permItems.map((item) => {
@@ -588,29 +551,23 @@ export const SetupPermissions = () => {
 
           return (
             <div key={item.key} className="py-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="text-lg">{icon}</span>
-                  <div className="min-w-0">
-                    <span className="text-sm text-ui/70">{item.label}</span>
-                    <p className="text-[10px] text-ui/25">{item.description}</p>
+                  <span className="text-lg" aria-hidden="true">{icon}</span>
+                  <div className="min-w-0 break-words">
+                    <span className="text-sm text-ui/90">{item.label}</span>
+                    <p className="fhelp">{item.description}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {status === 'granted' ? (
-                    <span className="text-[10px] text-green-700">Granted</span>
+                    <span className="fhelp">Granted</span>
                   ) : (
                     <>
-                      <button
-                        onClick={() => setExpandedHint(isExpanded ? null : item.key)}
-                        className="text-[10px] text-ui/25 hover:text-ui/55 transition-colors"
-                      >
+                      <button onClick={() => setExpandedHint(isExpanded ? null : item.key)} className="link" aria-expanded={isExpanded}>
                         {isExpanded ? 'Hide help' : 'Help'}
                       </button>
-                      <button
-                        onClick={() => openSettings(item.apiKey)}
-                        className="px-2.5 py-1 text-xs bg-cp-amber/20 text-cp-amber hover:bg-cp-amber/30 rounded transition-colors"
-                      >
+                      <button onClick={() => openSettings(item.apiKey)} className="btn btn--sm">
                         Open Settings
                       </button>
                     </>
@@ -618,28 +575,22 @@ export const SetupPermissions = () => {
                 </div>
               </div>
 
-              {isExpanded && status !== 'granted' && (
-                <div className="mt-2 ml-9 px-3 py-2 rounded-lg bg-blue-500/5 border border-blue-500/10 text-[11px] text-blue-300/70 leading-relaxed">
-                  {item.hint}
-                </div>
-              )}
+              {isExpanded && status !== 'granted' && <div className="note--info mt-2 ml-9 break-words">{item.hint}</div>}
             </div>
           );
         })}
       </div>
 
-      {checking && <p className="text-xs text-yellow-400 animate-pulse">Checking permissions...</p>}
+      {checking && <p className="fhelp animate-pulse">Checking...</p>}
 
-      <div className="flex items-center justify-between">
-        <button onClick={checkPermissions} className="text-xs text-blue-400 hover:text-blue-300">
-          Re-check permissions
+      <div className="flex items-center justify-between gap-2">
+        <button onClick={checkPermissions} className="link">
+          Check again
         </button>
-        {allGranted && (
-          <span className="text-xs text-green-700">All permissions granted</span>
-        )}
+        {allGranted && <span className="fhelp">All permissions granted</span>}
         {!allGranted && !anyDenied && unprobeable > 0 && (
-          <span className="text-xs text-ui/40">
-            Nothing is blocked. {unprobeable === 1 ? 'One row' : `${unprobeable} rows`} Dojo cannot check from here, see Help.
+          <span className="fhelp">
+            Nothing is blocked. The Dojo cannot check {unprobeable === 1 ? 'one row' : `${unprobeable} rows`} from here; see Help.
           </span>
         )}
       </div>

@@ -90,7 +90,7 @@ describe('the budget tile uses the server’s numbers', () => {
     } as never);
     await renderCosts();
 
-    fireEvent.click(screen.getByRole('button', { name: '+' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Per agent' }));
     expect(screen.getByText('Helper')).toBeTruthy();
     expect(screen.getByText(/\$1\.25 used/)).toBeTruthy();
   });
@@ -105,7 +105,7 @@ describe('the budget tile uses the server’s numbers', () => {
     } as never);
     await renderCosts();
 
-    fireEvent.click(screen.getByRole('button', { name: '+' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Per agent' }));
     expect(screen.getByText('a1')).toBeTruthy();
     expect(screen.getByText(/\$0\.00 used/)).toBeTruthy();
   });

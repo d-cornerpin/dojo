@@ -53,7 +53,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); });
 describe('a guessed fact shows Keep', () => {
   it('an agent memory shows Keep first in the live row, and pressing it keeps the memory for the owner', async () => {
     const onUpdated = mountOpen(mk({ source: 'agent' }));
-    expect(buttonNames()).toEqual(['Keep', 'Edit', 'Pin', 'Permanent', 'Obsolete', 'Delete']);
+    expect(buttonNames()).toEqual(['Keep', 'Edit', 'Pin', 'Permanent', 'Out of date', 'Delete']);
     fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
     await waitFor(() => expect(mocked().updateVaultEntry).toHaveBeenCalledWith('entry-1', { keep: true }));
     await waitFor(() => expect(onUpdated).toHaveBeenCalled());
@@ -72,7 +72,7 @@ describe('a guessed fact shows Keep', () => {
   it('a memory an agent rewrote after reading outside reads "an agent noted this after reading something from outside" and shows Keep', async () => {
     const onUpdated = mountOpen(mk({ agentId: 'manual', agentName: null, source: 'outside' }));
     expect(screen.getByText('an agent noted this after reading something from outside')).toBeTruthy();
-    expect(buttonNames()).toEqual(['Keep', 'Edit', 'Pin', 'Permanent', 'Obsolete', 'Delete']);
+    expect(buttonNames()).toEqual(['Keep', 'Edit', 'Pin', 'Permanent', 'Out of date', 'Delete']);
     fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
     await waitFor(() => expect(mocked().updateVaultEntry).toHaveBeenCalledWith('entry-1', { keep: true }));
     await waitFor(() => expect(onUpdated).toHaveBeenCalled());

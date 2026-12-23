@@ -45,7 +45,7 @@ interface ExportResolution {
 export function skippedLinksMessage(paths: string[]): string {
   const shown = paths.slice(0, 5).join(', ');
   const more = paths.length > 5 ? ` and ${paths.length - 5} more` : '';
-  return `Technique exported, but ${paths.length} link${paths.length === 1 ? ' was' : 's were'} left out of the package because links are never followed: ${shown}${more}.`;
+  return `Exported. ${paths.length} link${paths.length === 1 ? ' was' : 's were'} left out (links are never followed): ${shown}${more}.`;
 }
 
 async function exportTechniqueToBrowser(id: string): Promise<{ resolutions: ExportResolution[]; skippedLinks: string[] }> {
@@ -130,9 +130,9 @@ export const TechniqueCard = ({
         const bundled = resolutions.filter(r => r.action === 'bundled').length;
         const manual = resolutions.filter(r => r.action === 'declared_as_manual_step').length;
         const parts: string[] = [];
-        if (bundled > 0) parts.push(`${bundled} file${bundled === 1 ? '' : 's'} auto-bundled`);
-        if (manual > 0) parts.push(`${manual} reference${manual === 1 ? '' : 's'} added as manual setup steps`);
-        const summary = `Technique exported with ${parts.join(' and ')}. Receiving trainer will walk the user through any manual steps on import.`;
+        if (bundled > 0) parts.push(`${bundled} file${bundled === 1 ? '' : 's'} included`);
+        if (manual > 0) parts.push(`${manual} manual setup step${manual === 1 ? '' : 's'}`);
+        const summary = `Exported with ${parts.join(' and ')}.`;
         if (manual > 0) toast.warning(summary);
         else toast.info(summary);
       }
@@ -158,12 +158,12 @@ export const TechniqueCard = ({
       style={cardStyle}
     >
       <div className="tech__head">
-        <div className="tech__title">{technique.name}</div>
+        <div className="tech__title !whitespace-normal break-words">{technique.name}</div>
         <button
           type="button"
           onClick={handleShare}
           disabled={sharing}
-          title={sharing ? 'Packaging…' : 'Share this technique (downloads a .dojo.zip)'}
+          title={sharing ? 'Packaging...' : 'Share (downloads a .dojo.zip file)'}
           aria-label="Share technique"
           className="link"
           style={{ background: 'transparent', border: 0, flexShrink: 0, cursor: sharing ? 'wait' : 'pointer', opacity: sharing ? 0.5 : 1, display: 'inline-flex' }}
@@ -185,7 +185,7 @@ export const TechniqueCard = ({
         {technique.importedFrom && <span className="pill pill--norm">Imported</span>}
       </div>
 
-      <div className="tech__desc">{technique.description ?? 'No description'}</div>
+      <div className="tech__desc !block !overflow-visible break-words">{technique.description ?? 'No description'}</div>
 
       {technique.tags.length > 0 && (
         <div className="tagrow">
@@ -228,7 +228,7 @@ export const TechniqueCard = ({
 
       {technique.state === 'needs_setup' && (
         <div className="tech__foot" style={{ justifyContent: 'flex-start' }}>
-          Open this technique to finish setup with your trainer.
+          Open it to finish setup.
         </div>
       )}
     </article>

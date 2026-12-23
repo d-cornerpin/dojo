@@ -94,7 +94,7 @@ describe('a hidden memory card offers bring back', () => {
     mountCardOpen({ ...ENTRY, isObsolete: true }, onUpdated);
     expect(await screen.findByRole('button', { name: 'Bring back' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
-    for (const name of ['Keep', 'Edit', 'Pin', 'Permanent', 'Obsolete']) {
+    for (const name of ['Keep', 'Edit', 'Pin', 'Permanent', 'Out of date']) {
       expect(screen.queryByRole('button', { name }), `no ${name} on a hidden card`).toBeNull();
     }
     fireEvent.click(screen.getByRole('button', { name: 'Bring back' }));

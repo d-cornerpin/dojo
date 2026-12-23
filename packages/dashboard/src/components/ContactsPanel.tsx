@@ -1,14 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { ModalShell } from '../components/ModalShell';
 import { formatDate } from '../lib/dates';
 
-// Contacts panel: rendered as a tab on the Vault page. Searchable
-// list view with sortable columns; clicking a row opens the edit
-// drawer. New contact via the "+ New" button. Same store the
-// contact_* agent tools write to, so observations the agents recorded
-// show up here for the owner to read and refine.
+// The Contacts tab: a searchable, sortable list over the same store the agents' contact tools write to.
 
 type SortKey = 'name' | 'company' | 'updated';
 type SortDir = 'asc' | 'desc';
@@ -93,54 +89,50 @@ export const ContactsPanel = () => {
     }
   };
 
-  const sortIndicator = (key: SortKey): string => {
-    if (key !== sortKey) return '';
-    return sortDir === 'asc' ? ' ▲' : ' ▼';
-  };
+  const sortHead = (key: SortKey, label: string) => (
+    <th className="px-4 py-2 font-medium">
+      <button type="button" onClick={() => handleSortClick(key)}>
+        {label}{key === sortKey ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}
+      </button>
+    </th>
+  );
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const rangeStart = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const rangeEnd = Math.min(total, page * PAGE_SIZE + contacts.length);
-  const totalLabel = useMemo(() => {
-    if (loading) return 'Loading...';
-    if (total === 0) return query ? 'No matches' : 'No contacts yet';
-    return `${rangeStart}-${rangeEnd} of ${total}`;
-  }, [loading, total, rangeStart, rangeEnd, query]);
+  const totalLabel = loading ? 'Loading...' : total ? `${rangeStart}-${rangeEnd} of ${total}` : '';
+  const pages: [string, number, boolean][] = [
+    ['« First', 0, page === 0],
+    ['‹ Prev', page - 1, page === 0],
+    ['Next ›', page + 1, page >= totalPages - 1],
+    ['Last »', totalPages - 1, page >= totalPages - 1],
+  ];
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-ui/[0.06]">
+    <div>
+      <div className="toolbar">
         <input
           type="text"
           value={query}
           onChange={e => setQuery(e.target.value)}
-          placeholder="Search name, email, phone, company, tag, notes..."
-          className="glass-input flex-1 max-w-md"
+          placeholder="Search contacts"
+          aria-label="Search contacts"
+          className="field flex-1 max-w-md"
         />
-        <span className="text-xs text-ui/40">{totalLabel}</span>
-        <button
-          className="ml-auto px-3 py-1.5 text-xs rounded-lg bg-cp-amber/20 text-cp-amber hover:bg-cp-amber/30 transition-colors"
-          onClick={() => setCreating(true)}
-        >
-          + New
-        </button>
+        <span className="fhelp">{totalLabel}</span>
+        <div className="toolbar__spacer" />
+        <button type="button" className="btn btn--sm btn--primary" onClick={() => setCreating(true)}>Add contact</button>
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-ui/[0.02] backdrop-blur border-b border-ui/[0.06]">
+          <thead className="border-b border-ui/[0.06]">
             <tr className="text-left text-xs text-ui/55">
-              <th className="px-4 py-2 font-medium cursor-pointer select-none" onClick={() => handleSortClick('name')}>
-                Name{sortIndicator('name')}
-              </th>
-              <th className="px-4 py-2 font-medium cursor-pointer select-none" onClick={() => handleSortClick('company')}>
-                Company{sortIndicator('company')}
-              </th>
+              {sortHead('name', 'Name')}
+              {sortHead('company', 'Company')}
               <th className="px-4 py-2 font-medium">Channels</th>
               <th className="px-4 py-2 font-medium">Tags</th>
-              <th className="px-4 py-2 font-medium cursor-pointer select-none" onClick={() => handleSortClick('updated')}>
-                Last updated{sortIndicator('updated')}
-              </th>
+              {sortHead('updated', 'Updated')}
             </tr>
           </thead>
           <tbody>
@@ -148,6 +140,8 @@ export const ContactsPanel = () => {
               <tr
                 key={c.id}
                 onClick={() => setEditing(c)}
+                tabIndex={0}
+                onKeyDown={e => { if (e.key === 'Enter') setEditing(c); }}
                 className="border-b border-ui/[0.04] hover:bg-ui/[0.04] cursor-pointer transition-colors"
               >
                 <td className="px-4 py-2">
@@ -161,16 +155,14 @@ export const ContactsPanel = () => {
                   {c.role && <span className="text-ui/40 text-xs"> · {c.role}</span>}
                 </td>
                 <td className="px-4 py-2 text-xs text-ui/55">
-                  {c.emails.length > 0 && <div>📧 {c.emails[0]}{c.emails.length > 1 && ` +${c.emails.length - 1}`}</div>}
-                  {c.phones.length > 0 && <div>📞 {c.phones[0]}{c.phones.length > 1 && ` +${c.phones.length - 1}`}</div>}
-                  {c.imessage_handles.length > 0 && <div>💬 {c.imessage_handles[0]}{c.imessage_handles.length > 1 && ` +${c.imessage_handles.length - 1}`}</div>}
+                  {([['📧', c.emails], ['📞', c.phones], ['💬', c.imessage_handles]] as const).map(([icon, list]) => list.length > 0 && (
+                    <div key={icon}>{icon} {list[0]}{list.length > 1 && ` +${list.length - 1}`}</div>
+                  ))}
                 </td>
                 <td className="px-4 py-2">
                   <div className="flex flex-wrap gap-1">
                     {c.tags.map(t => (
-                      <span key={t} className="inline-block text-[10px] px-1.5 py-0.5 rounded-full bg-ui/[0.06] text-ui/70">
-                        {t}
-                      </span>
+                      <span key={t} className="tag">{t}</span>
                     ))}
                   </div>
                 </td>
@@ -180,11 +172,11 @@ export const ContactsPanel = () => {
           </tbody>
         </table>
         {!loading && contacts.length === 0 && (
-          <div className="text-center text-ui/40 text-sm py-12 px-4">
+          <div className="stub"><p className="stub__line">
             {query
               ? `No contacts match "${query}".`
-              : 'No contacts yet. Agents will add records here as they learn about people, or you can add one with the + New button.'}
-          </div>
+              : 'No contacts yet. Your agents add people they learn about, or press Add contact.'}
+          </p></div>
         )}
       </div>
 
@@ -192,34 +184,9 @@ export const ContactsPanel = () => {
         <div className="flex items-center justify-between px-4 py-2 border-t border-ui/[0.06] text-xs text-ui/55">
           <span>Page {page + 1} of {totalPages}</span>
           <div className="flex items-center gap-1">
-            <button
-              onClick={() => goToPage(0)}
-              disabled={page === 0 || loading}
-              className="px-2 py-1 rounded hover:bg-ui/[0.06] disabled:opacity-30 disabled:cursor-not-allowed"
-            >
-              « First
-            </button>
-            <button
-              onClick={() => goToPage(page - 1)}
-              disabled={page === 0 || loading}
-              className="px-2 py-1 rounded hover:bg-ui/[0.06] disabled:opacity-30 disabled:cursor-not-allowed"
-            >
-              ‹ Prev
-            </button>
-            <button
-              onClick={() => goToPage(page + 1)}
-              disabled={page >= totalPages - 1 || loading}
-              className="px-2 py-1 rounded hover:bg-ui/[0.06] disabled:opacity-30 disabled:cursor-not-allowed"
-            >
-              Next ›
-            </button>
-            <button
-              onClick={() => goToPage(totalPages - 1)}
-              disabled={page >= totalPages - 1 || loading}
-              className="px-2 py-1 rounded hover:bg-ui/[0.06] disabled:opacity-30 disabled:cursor-not-allowed"
-            >
-              Last »
-            </button>
+            {pages.map(([label, to, off]) => (
+              <button key={label} type="button" className="btn btn--sm" onClick={() => goToPage(to)} disabled={off || loading}>{label}</button>
+            ))}
           </div>
         </div>
       )}
@@ -346,49 +313,48 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
         closeOnEscape={!saving && !deleting}
         closeOnBackdrop={!saving && !deleting}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-ui/[0.06]">
+        <div className="px-5 py-4 border-b border-ui/[0.06]">
           <h3 className="text-base font-semibold text-ui pr-8">{contact ? 'Edit contact' : 'New contact'}</h3>
         </div>
 
         <div className="px-5 py-4 space-y-3">
           <FieldRow label="Display name *">
-            <input value={displayName} onChange={e => setDisplayName(e.target.value)} className="glass-input w-full" autoFocus />
+            <input value={displayName} onChange={e => setDisplayName(e.target.value)} className="finput" autoFocus />
           </FieldRow>
           <FieldRow label="Preferred name">
-            <input value={preferredName} onChange={e => setPreferredName(e.target.value)} className="glass-input w-full" />
+            <input value={preferredName} onChange={e => setPreferredName(e.target.value)} className="finput" />
           </FieldRow>
           <div className="grid grid-cols-2 gap-3">
             <FieldRow label="Company">
-              <input value={company} onChange={e => setCompany(e.target.value)} className="glass-input w-full" />
+              <input value={company} onChange={e => setCompany(e.target.value)} className="finput" />
             </FieldRow>
             <FieldRow label="Role">
-              <input value={role} onChange={e => setRole(e.target.value)} className="glass-input w-full" />
+              <input value={role} onChange={e => setRole(e.target.value)} className="finput" />
             </FieldRow>
           </div>
-          <FieldRow label="Emails (comma-separated)">
-            <input value={emails} onChange={e => setEmails(e.target.value)} className="glass-input w-full" />
+          <FieldRow label="Emails, separated by commas">
+            <input value={emails} onChange={e => setEmails(e.target.value)} className="finput" />
           </FieldRow>
-          <FieldRow label="Phones (comma-separated)">
-            <input value={phones} onChange={e => setPhones(e.target.value)} className="glass-input w-full" />
+          <FieldRow label="Phones, separated by commas">
+            <input value={phones} onChange={e => setPhones(e.target.value)} className="finput" />
           </FieldRow>
-          <FieldRow label="iMessage handles (comma-separated)">
-            <input value={imHandles} onChange={e => setImHandles(e.target.value)} className="glass-input w-full" />
+          <FieldRow label="iMessage addresses, separated by commas">
+            <input value={imHandles} onChange={e => setImHandles(e.target.value)} className="finput" />
           </FieldRow>
-          <FieldRow label="Tags (comma-separated)">
-            <input value={tags} onChange={e => setTags(e.target.value)} className="glass-input w-full" />
+          <FieldRow label="Tags, separated by commas">
+            <input value={tags} onChange={e => setTags(e.target.value)} className="finput" />
           </FieldRow>
           <FieldRow label="Notes">
             <textarea
               value={notes}
               onChange={e => setNotes(e.target.value)}
               rows={8}
-              className="glass-input w-full font-mono text-xs leading-relaxed"
-              placeholder="Freeform notes. Agents append timestamped observations here as they learn things."
+              className="glass-textarea w-full font-mono text-xs leading-relaxed"
+              placeholder="Anything worth knowing. Your agents add notes here too."
             />
           </FieldRow>
           {contact && (
             <div className="text-xs text-ui/40 pt-2 border-t border-ui/[0.04]">
-              <div>ID: <span className="font-mono">{contact.id}</span></div>
               <div>Created {formatDate(contact.created_at)}{contact.created_by_agent_id ? ` by ${contact.created_by_agent_id}` : ''}</div>
               <div>Updated {formatDate(contact.updated_at)}{contact.last_updated_by_agent_id ? ` by ${contact.last_updated_by_agent_id}` : ''}</div>
             </div>
@@ -397,24 +363,14 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
 
         <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-ui/[0.06]">
           {contact ? (
-            <button
-              onClick={handleDelete}
-              disabled={deleting}
-              className="px-3 py-1.5 text-xs rounded-lg text-red-400 hover:bg-red-400/10 transition-colors disabled:opacity-50"
-            >
+            <button type="button" className="btn btn--sm btn--danger" onClick={handleDelete} disabled={deleting}>
               {deleting ? 'Deleting...' : 'Delete'}
             </button>
           ) : <div />}
           <div className="flex items-center gap-2">
-            <button onClick={onClose} className="px-3 py-1.5 text-xs rounded-lg text-ui/55 hover:text-ui/90 transition-colors">
-              Cancel
-            </button>
-            <button
-              onClick={() => handleSave(false)}
-              disabled={saving || !displayName.trim()}
-              className="px-3 py-1.5 text-xs rounded-lg bg-cp-amber/20 text-cp-amber hover:bg-cp-amber/30 transition-colors disabled:opacity-50"
-            >
-              {saving ? 'Saving...' : contact ? 'Save changes' : 'Create contact'}
+            <button type="button" className="btn btn--sm" onClick={onClose}>Cancel</button>
+            <button type="button" className="btn btn--sm btn--primary" onClick={() => handleSave(false)} disabled={saving || !displayName.trim()}>
+              {saving ? 'Saving...' : contact ? 'Save' : 'Add contact'}
             </button>
           </div>
         </div>
@@ -427,38 +383,32 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
           backdropClassName="fixed inset-0 bg-black/70 flex items-center justify-center z-[60]"
           panelClassName="glass-modal-bg max-w-md w-[92vw] rounded-xl border border-ui/[0.12] shadow-2xl p-5 space-y-3"
         >
-            <h4 className="text-sm font-semibold text-ui">Contact changed while you were editing</h4>
-            <p className="text-xs text-ui/70 leading-relaxed">
-              An agent (or another browser tab) modified <span className="font-medium text-ui">{conflictCurrent.display_name}</span> after you opened it. The server's current copy was last updated {formatDate(conflictCurrent.updated_at)}.
+            <h4 className="text-sm font-semibold text-ui pr-8">Contact changed while you were editing</h4>
+            <p className="fhelp">
+              <span className="font-medium text-ui">{conflictCurrent.display_name}</span> was changed {formatDate(conflictCurrent.updated_at)}, after you opened it. Reload to see it (your edits are lost), or save yours over it.
             </p>
-            <p className="text-xs text-ui/55 leading-relaxed">
-              You can reload the latest version into the form (your unsaved edits will be lost) or save anyway and overwrite the change.
-            </p>
-            <div className="flex flex-col gap-1.5 pt-2">
+            <div className="flex flex-wrap gap-2 justify-end">
+              <button type="button" className="btn btn--sm" onClick={() => setConflictCurrent(null)}>Cancel</button>
               <button
+                type="button"
+                className="btn btn--sm"
                 onClick={() => {
                   reseedFromRecord(conflictCurrent);
                   setConflictCurrent(null);
-                  toast.info('Reloaded with the latest version. Re-apply your edits and save.');
+                  toast.info('Reloaded. Make your changes again and save.');
                 }}
-                className="px-3 py-2 text-xs rounded-lg bg-ui/[0.06] text-ui hover:bg-ui/[0.10] transition-colors text-left"
               >
-                Reload latest (discard my unsaved edits)
+                Reload
               </button>
               <button
+                type="button"
+                className="btn btn--sm btn--danger"
                 onClick={() => {
                   setConflictCurrent(null);
                   void handleSave(true);
                 }}
-                className="px-3 py-2 text-xs rounded-lg bg-red-400/10 text-red-400 hover:bg-red-400/20 transition-colors text-left"
               >
-                Save anyway (overwrite the agent's change)
-              </button>
-              <button
-                onClick={() => setConflictCurrent(null)}
-                className="px-3 py-2 text-xs rounded-lg text-ui/55 hover:text-ui/90 transition-colors text-left"
-              >
-                Cancel
+                Save mine
               </button>
             </div>
         </ModalShell>
@@ -469,7 +419,7 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
 
 const FieldRow = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <label className="block">
-    <span className="block text-xs text-ui/55 mb-1">{label}</span>
+    <span className="flabel">{label}</span>
     {children}
   </label>
 );

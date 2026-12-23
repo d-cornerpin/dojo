@@ -43,7 +43,7 @@ describe('the setup steps say true things', () => {
   });
   it('the main agent step names a control that exists', async () => {
     render(<PrimaryAgentStep />);
-    await waitFor(() => expect(text()).toContain('the gear on the agent\'s card'));
+    await waitFor(() => expect(text()).toContain('Settings on the agent\'s card'));
     expect(text()).not.toContain('Config tab');
   });
 });

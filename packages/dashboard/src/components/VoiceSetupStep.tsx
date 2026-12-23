@@ -149,48 +149,41 @@ export const VoiceSetupStep = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="text-lg font-semibold text-ui mb-1">Talk to your agents (optional)</h3>
-        <p className="text-sm text-ui/55">
-          Set up voice mode so you can have spoken conversations with your primary agent.
-          Everything runs locally, no audio leaves your machine. You can skip this and turn it on later
-          from Settings → Voice.
+        <h3 className="scard__title">Talk to your agents (optional)</h3>
+        <p className="scard__desc">
+          Speak with your main agent. It all runs on this Mac and no audio leaves it. You can also set this up in Settings, Voice.
         </p>
       </div>
 
       {/* Step 1: Mic permission */}
       <div className="glass-card p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h4 className="text-sm font-medium text-ui">1. Microphone access</h4>
-          {micStatus === 'granted' && <span className="text-xs text-cp-teal">✓ Granted</span>}
-          {micStatus === 'denied' && <span className="text-xs text-cp-coral">Denied</span>}
+          <h4 className="scard__title">1. Microphone</h4>
+          {micStatus === 'granted' && <span className="fhelp">✓ Allowed</span>}
         </div>
-        <p className="text-xs text-ui/40">The browser will ask once. You can revoke it any time from your browser's site settings.</p>
         {micStatus === 'idle' && (
-          <button onClick={() => void requestMic()} className="glass-btn-primary px-3 py-1.5 text-xs rounded-lg">
-            Allow microphone
-          </button>
+          <>
+            <p className="fhelp">Your browser asks once.</p>
+            <button onClick={() => void requestMic()} className="btn btn--sm">
+              Allow microphone
+            </button>
+          </>
         )}
         {micStatus === 'denied' && (
-          <p className="text-xs text-cp-coral">
-            Mic access denied. Re-allow it in your browser's site permissions and reload.
-          </p>
+          <p className="note--bad">Microphone blocked. Allow it in your browser's site settings, then reload.</p>
         )}
         {micStatus === 'unsupported' && (
-          <p className="text-xs text-cp-coral">
-            Your browser doesn't support `getUserMedia`. Voice mode won't work here.
-          </p>
+          <p className="note--bad">This browser cannot use the microphone, so voice will not work here.</p>
         )}
       </div>
 
       {/* Step 2: Download */}
       <div className="glass-card p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h4 className="text-sm font-medium text-ui">2. Voice models</h4>
-          {allModelsDone && <span className="text-xs text-cp-teal">✓ Installed</span>}
+          <h4 className="scard__title">2. Voice models</h4>
+          {allModelsDone && <span className="fhelp">✓ Installed</span>}
         </div>
-        <p className="text-xs text-ui/40">
-          The voice and the speech recognition models run on your machine. They download once.
-        </p>
+        <p className="fhelp">A one-time download.</p>
 
         {models && (
           <div className="space-y-2">
@@ -199,9 +192,9 @@ export const VoiceSetupStep = () => {
               const pct = dl && dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100) : 0;
               return (
                 <div key={`${item.kind}/${item.id}`} className="text-xs space-y-1">
-                  <div className="flex justify-between">
-                    <span className="text-ui">{item.label}</span>
-                    <span className="text-ui/40">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-ui min-w-0 break-words">{item.label}</span>
+                    <span className="fhelp shrink-0">
                       {dl ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : `about ${formatBytes(item.approxBytes)}`}
                     </span>
                   </div>
@@ -217,24 +210,22 @@ export const VoiceSetupStep = () => {
         )}
 
         {!allModelsDone && !downloadStarted && (
-          <button onClick={() => void startDownload()} className="glass-btn-primary px-3 py-1.5 text-xs rounded-lg">
+          <button onClick={() => void startDownload()} className="btn btn--sm">
             Download voice models
           </button>
         )}
-        {error && <p className="text-xs text-cp-coral">{error}</p>}
+        {error && <p className="note--bad">{error}</p>}
       </div>
 
       {/* Step 3: Pick voice */}
       <div className="glass-card p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h4 className="text-sm font-medium text-ui">3. Pick a voice</h4>
-        </div>
-        <p className="text-xs text-ui/40">You can change this later. Preview to hear how each one sounds.</p>
+        <h4 className="scard__title">3. Pick a voice</h4>
         <div className="flex items-center gap-2">
           <select
             value={voice}
             onChange={(e) => void saveVoice(e.target.value)}
-            className="glass-select flex-1"
+            aria-label="Voice"
+            className="finput field--select flex-1 min-w-0"
           >
             {voices.map((v) => (
               <option key={v.id} value={v.id}>
@@ -245,18 +236,15 @@ export const VoiceSetupStep = () => {
           <button
             onClick={() => void previewVoice(voice)}
             disabled={previewing || !kokoroDone}
-            className="glass-btn-primary px-3 py-2 text-xs rounded-lg disabled:opacity-40"
-            title={!kokoroDone ? 'Download Kokoro first to enable preview' : 'Preview this voice'}
+            className="btn btn--sm"
+            title={!kokoroDone ? 'Download the voice models first' : 'Preview this voice'}
           >
             {previewing ? '…' : 'Preview'}
           </button>
         </div>
       </div>
 
-      <p className="text-xs text-ui/40 italic">
-        You can finish setup now, voice mode will appear as a mic button in the chat input once enabled.
-        If you skip, the Voice settings tab still has everything you need.
-      </p>
+      <p className="fhelp">Once voice is on, a mic button appears in the chat box.</p>
     </div>
   );
 };

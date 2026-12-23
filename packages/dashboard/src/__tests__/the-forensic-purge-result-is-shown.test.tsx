@@ -44,7 +44,7 @@ vi.mock('../lib/api', async () => {
 
 import { ForensicSearchPanel } from '../components/ForensicSearchPanel';
 
-const searchBox = (): HTMLInputElement => screen.getByPlaceholderText(/exact substring/i) as HTMLInputElement;
+const searchBox = (): HTMLInputElement => screen.getByPlaceholderText(/exact text/i) as HTMLInputElement;
 const searchButton = (): HTMLElement => screen.getByRole('button', { name: 'Search' });
 
 /** Render, search `typo`, wait for the two hits, select them all, purge them all,

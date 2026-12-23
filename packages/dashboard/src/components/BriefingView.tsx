@@ -9,8 +9,7 @@ interface BriefingViewProps {
 }
 
 export const BriefingView = ({ agentId }: BriefingViewProps) => {
-  // Read through the shared load guard: a failed read is not "none yet", and an answer for a
-  // different agent is dropped (lib/load-guard.ts).
+  // A failed read is not "none yet", and an answer for another agent is dropped.
   const load = useGuardedLoad<Briefing | null>(agentId, async (id) => api.getBriefing(id));
   const briefing = load.canSave(agentId) ? load.data : null;
   const [error, setError] = useState<string | null>(null);
@@ -49,21 +48,13 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
     setRegenerating(false);
   };
 
-  if (load.status === 'loading') {
-    return (
-      <div className="flex items-center justify-center h-full text-ui/40 text-sm">
-        Loading briefing...
-      </div>
-    );
-  }
+  if (load.status === 'loading') return <p className="p-4 text-center fhelp">Loading...</p>;
 
   if (load.status === 'failed') {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-3">
-        <p className="text-ui/40 text-sm">Could not load the briefing, so it can&apos;t be changed right now. Nothing has been replaced.</p>
-        <button onClick={load.reload} className="px-4 py-2 text-sm rounded-lg glass-btn-primary transition-colors">
-          Retry
-        </button>
+      <div className="note--bad" role="alert">
+        Could not load the briefing. Nothing has been replaced.{' '}
+        <button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button>
       </div>
     );
   }
@@ -71,14 +62,10 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
   if (!briefing) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3">
-        <p className="text-ui/40 text-sm">No briefing available yet.</p>
-        {error && <p className="text-xs text-cp-coral">{error}</p>}
-        <button
-          onClick={handleRegenerate}
-          disabled={regenerating}
-          className="px-4 py-2 text-sm rounded-lg glass-btn-primary transition-colors"
-        >
-          {regenerating ? 'Generating...' : 'Generate Briefing'}
+        <p className="fhelp">No briefing yet.</p>
+        {error && <p className="note--bad">{error}</p>}
+        <button type="button" className="btn btn--sm btn--primary" onClick={handleRegenerate} disabled={regenerating}>
+          {regenerating ? 'Generating...' : 'Generate briefing'}
         </button>
       </div>
     );
@@ -86,43 +73,22 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
 
   return (
     <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-ui/[0.06]">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-ui/[0.06]">
         <div>
-          <h3 className="card-header">Morning Briefing</h3>
-          <div className="flex items-center gap-3 mt-0.5 text-[10px] text-ui/40">
-            <span>Generated: {formatDate(briefing.generatedAt)}</span>
-            <span>{briefing.tokenCount.toLocaleString()} tokens</span>
-          </div>
+          <h3 className="scard__title">Morning briefing</h3>
+          <p className="fhelp">Written {formatDate(briefing.generatedAt)}</p>
         </div>
         <div className="flex items-center gap-2">
           {!editing && (
-            <button
-              onClick={() => {
-                setEditContent(briefing.content);
-                setEditing(true);
-              }}
-              className="px-3 py-1.5 text-xs rounded bg-ui/[0.05] text-ui/70 hover:bg-ui/[0.08] transition-colors"
-            >
-              Edit
-            </button>
+            <button type="button" className="btn btn--sm" onClick={() => { setEditContent(briefing.content); setEditing(true); }}>Edit</button>
           )}
-          <button
-            onClick={handleRegenerate}
-            disabled={regenerating}
-            className="px-3 py-1.5 text-xs rounded bg-cp-amber/20 text-cp-amber hover:bg-cp-amber/30 transition-colors disabled:opacity-50"
-          >
+          <button type="button" className="btn btn--sm" onClick={handleRegenerate} disabled={regenerating}>
             {regenerating ? 'Regenerating...' : 'Regenerate'}
           </button>
         </div>
       </div>
 
-      {/* Error banner */}
-      {error && (
-        <div className="note--bad">
-          {error}
-        </div>
-      )}
+      {error && <div className="note--bad">{error}</div>}
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-4">
@@ -134,23 +100,14 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
               className="glass-textarea w-full h-96 font-mono resize-y"
             />
             <div className="flex gap-2">
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="px-4 py-1.5 text-xs rounded glass-btn-primary transition-colors"
-              >
+              <button type="button" className="btn btn--sm" onClick={() => setEditing(false)}>Cancel</button>
+              <button type="button" className="btn btn--sm btn--primary" onClick={handleSave} disabled={saving}>
                 {saving ? 'Saving...' : 'Save'}
-              </button>
-              <button
-                onClick={() => setEditing(false)}
-                className="px-4 py-1.5 text-xs rounded bg-ui/[0.05] text-ui/70 hover:bg-ui/[0.08] transition-colors"
-              >
-                Cancel
               </button>
             </div>
           </div>
         ) : (
-          <pre className="text-sm text-ui/90 whitespace-pre-wrap font-mono leading-relaxed">
+          <pre className="text-sm text-ui/90 whitespace-pre-wrap break-words font-mono leading-relaxed">
             {briefing.content}
           </pre>
         )}

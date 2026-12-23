@@ -74,7 +74,7 @@ describe('the Healer card when the answer comes back failed', () => {
     render(<HealerVitals />);
     fireEvent.click(await screen.findByRole('button', { name: 'Deny' }));
     fireEvent.change(noteBox(), { target: { value: 'not now' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Deny' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm deny' }));
 
     expect(await screen.findByText('the healer is busy')).toBeTruthy();
     expect(noteBox().value, 'the owner\'s note survives a failed request').toBe('not now');

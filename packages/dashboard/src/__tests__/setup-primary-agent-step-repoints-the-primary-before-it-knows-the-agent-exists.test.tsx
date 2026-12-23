@@ -49,7 +49,7 @@ describe('PrimaryAgentStep', () => {
   it('writes the id the server answered with, after provisioning', async () => {
     state.provision = { ok: true, data: { id: 'stored-id', name: 'Scout', action: 'updated' } };
     await run();
-    await screen.findByText(/Scout is configured!/);
+    await screen.findByText(/Scout configured/);
     expect(state.settingWrites).toContainEqual(['primary_agent_id', 'stored-id']);
   });
 

@@ -29,19 +29,19 @@ describe('the Vitals page does not claim all is well when it has heard nothing',
   it('says it cannot reach the server when every call failed', async () => {
     render(<MemoryRouter><Health /></MemoryRouter>);
     expect(await screen.findByText("Can't reach the server")).toBeTruthy();
-    expect(screen.queryByText('All systems nominal')).toBeNull();
+    expect(screen.queryByText('All good')).toBeNull();
   });
 
   it('says the numbers are old when a later check fails', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     mocked().getHealth.mockResolvedValue(goodHealth as never);
     render(<MemoryRouter><Health /></MemoryRouter>);
-    await screen.findByText('All systems nominal');
+    await screen.findByText('All good');
     expect(screen.queryByText(/last good reading/)).toBeNull();
 
     mocked().getHealth.mockResolvedValue({ ok: false, error: 'down' } as never);
     await act(async () => { await vi.advanceTimersByTimeAsync(21_000); });
     expect(await screen.findByText(/Showing the last good reading from/)).toBeTruthy();
-    expect(screen.queryByText('All systems nominal')).toBeNull();
+    expect(screen.queryByText('All good')).toBeNull();
   });
 });

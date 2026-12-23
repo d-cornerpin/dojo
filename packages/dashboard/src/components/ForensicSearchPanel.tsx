@@ -3,13 +3,8 @@ import * as api from '../lib/api';
 import { formatDate } from '../lib/dates';
 import { isEnterNotComposing } from '../lib/enter-key';
 
-// Forensic memory search panel: substring search across vault, summaries,
-// projects, tasks, and scratchpads. Operator-grade cleanup tool for the
-// self-reinforcing-memory failure mode: an agent embeds a wrong string in
-// vault/summary "don't do this" reminders, then keeps reading and
-// reproducing it on every turn. The agent's own vault_search uses semantic
-// embeddings and is structurally blind to exact substrings, so the
-// operator needs a separate path.
+// The Forensic tab: exact-text search over every agent's memory, to delete a wrong string that
+// meaning-based search cannot find.
 
 type Kind = 'vault' | 'summary' | 'archive' | 'project' | 'task' | 'scratchpad';
 
@@ -53,7 +48,7 @@ export const ForensicSearchPanel = () => {
   const handleSearch = async (keepPurgeResult = false) => {
     const q = query.trim();
     if (q.length < 2) {
-      setError('Query must be at least 2 characters.');
+      setError('Type at least 2 characters.');
       return;
     }
     setError(null);
@@ -97,7 +92,7 @@ export const ForensicSearchPanel = () => {
       .filter(h => selected.has(`${h.kind}:${h.id}`))
       .map(h => ({ kind: h.kind, id: h.id }));
     const confirmed = confirm(
-      `Permanently delete ${items.length} item${items.length === 1 ? '' : 's'}? This cannot be undone. Vault entries and tracker rows will be deleted; a summary's words are removed and its place is kept, so it is not written again; scratchpads will be cleared; matching messages are removed from conversations the Dreamer has not read yet (your chat history itself is kept).`,
+      `Delete ${items.length} item${items.length === 1 ? '' : 's'} for good? Memories and tracker items are deleted; a summary's words are removed and its place is kept, so it is not written again; scratchpads will be cleared; matching messages are removed from conversations the Dreamer has not read yet (your chat history itself is kept).`,
     );
     if (!confirmed) return;
 
@@ -133,15 +128,11 @@ export const ForensicSearchPanel = () => {
   })).filter(g => g.rows.length > 0);
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
-      <div className="px-4 py-3 border-b border-ui/[0.06] space-y-3">
+    <div>
+      <div className="space-y-3">
         <div>
-          <h3 className="text-sm font-medium text-ui">Forensic substring search</h3>
-          <p className="text-xs text-ui/40 mt-0.5">
-            Exact substring match across vault entries, summaries, conversations the Dreamer has not read yet, tracker projects/tasks, and per-agent scratchpads.
-            Use this to find and purge a wrong string that an agent has embedded across its own persistent memory
-            (e.g. a typo it keeps reproducing because it keeps reading itself reminded "don't do X").
-          </p>
+          <h3 className="scard__title">Exact text search</h3>
+          <p className="scard__desc">Finds exact words in every agent's memory, tracker and notes, so you can delete them.</p>
         </div>
         <div className="flex items-center gap-2">
           <input
@@ -149,13 +140,15 @@ export const ForensicSearchPanel = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => isEnterNotComposing(e) && void handleSearch()}
-            placeholder="exact substring to search for"
-            className="glass-input flex-1"
+            placeholder="Exact text"
+            aria-label="Exact text"
+            className="field flex-1"
           />
           <button
+            type="button"
+            className="btn btn--sm btn--primary"
             onClick={() => { void handleSearch(); }}
             disabled={searching || query.trim().length < 2}
-            className="px-4 py-1.5 glass-btn-primary text-xs rounded-lg disabled:opacity-30"
           >
             {searching ? 'Searching...' : 'Search'}
           </button>
@@ -169,37 +162,24 @@ export const ForensicSearchPanel = () => {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {!searched && (
-          <p className="text-center text-ui/30 text-sm py-12">
-            Enter a string above to scan persistent memory across every agent.
-          </p>
-        )}
-        {searched && hits.length === 0 && (
-          <p className="text-center text-ui/40 text-sm py-12">
-            No matches for "{query}" in vault, summaries, conversations the Dreamer has not read yet, tracker, or scratchpads.
-          </p>
-        )}
+      <div className="space-y-4">
+        {!searched && <p className="stub__line text-center py-12">Search to see what your agents have stored.</p>}
+        {searched && hits.length === 0 && <p className="stub__line text-center py-12">No matches for "{query}".</p>}
         {hits.length > 0 && (
           <>
-            <div className="flex items-center justify-between sticky top-0 bg-bg/95 backdrop-blur-sm py-2 -mx-4 px-4 border-b border-ui/[0.06]">
-              <div className="flex items-center gap-3 text-xs text-ui/55">
-                <span>{hits.length} match{hits.length === 1 ? '' : 'es'}</span>
-                <button onClick={handleSelectAll} className="text-ui/40 hover:text-ui/70">Select all</button>
-                <button onClick={handleSelectNone} className="text-ui/40 hover:text-ui/70">Clear</button>
-              </div>
-              <button
-                onClick={handlePurge}
-                disabled={selected.size === 0 || purging}
-                className="px-3 py-1.5 bg-cp-coral/10 hover:bg-cp-coral/20 text-cp-coral text-xs rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-              >
+            <div className="toolbar">
+              <span className="fhelp">{hits.length} match{hits.length === 1 ? '' : 'es'}</span>
+              <button type="button" className="link" onClick={handleSelectAll}>Select all</button>
+              <button type="button" className="link" onClick={handleSelectNone}>Clear</button>
+              <div className="toolbar__spacer" />
+              <button type="button" className="btn btn--sm btn--danger" onClick={handlePurge} disabled={selected.size === 0 || purging}>
                 {purging ? 'Purging...' : `Purge ${selected.size} selected`}
               </button>
             </div>
 
             {grouped.map(group => (
               <div key={group.kind} className="space-y-2">
-                <h4 className="text-xs font-medium uppercase tracking-wide text-ui/40">
+                <h4 className="flabel">
                   {KIND_LABELS[group.kind]} ({group.rows.length})
                 </h4>
                 <div className="space-y-2">
@@ -222,15 +202,10 @@ export const ForensicSearchPanel = () => {
                           className="mt-1 rounded border-ui/[0.15] bg-ui/[0.05] text-cp-amber focus:ring-cp-amber focus:ring-offset-0"
                         />
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
                             {hit.title && <span className="text-ui/70 font-medium">{hit.title}</span>}
                             {hit.agentId && <span className="text-ui/40">{hit.agentId}</span>}
-                            {hit.createdAt && (
-                              <span className="text-ui/25">{formatDate(hit.createdAt)}</span>
-                            )}
-                            <span className="text-ui/25 ml-auto truncate" title={hit.id}>
-                              {hit.id.slice(0, 12)}…
-                            </span>
+                            {hit.createdAt && <span className="text-ui/40">{formatDate(hit.createdAt)}</span>}
                           </div>
                           <p className="text-xs text-ui/55 mt-1 break-words whitespace-pre-wrap">
                             {hit.preview}

@@ -26,7 +26,7 @@ describe('the iMessage setup step', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add sender/ }));      // opens the add form
     fireEvent.change(screen.getByPlaceholderText('+12025550110 or user@example.com'), { target: { value: '+12025550111' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add sender' }));
-    fireEvent.click(screen.getByRole('button', { name: /Save & Test iMessage/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Save and test/ }));
     await screen.findByText(/locked/);
     expect(vi.mocked(api.request).mock.calls.some((c) => String(c[0]).includes('/system/imessage/welcome'))).toBe(false);
     await waitFor(() => expect(onReady).not.toHaveBeenCalledWith(true));

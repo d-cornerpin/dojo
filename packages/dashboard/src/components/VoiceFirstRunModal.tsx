@@ -3,7 +3,7 @@
  * engines need (the server's `missing` list) aren't on disk.
  *
  *   - Lists what needs to download and the total size.
- *   - Refuses if free disk space is under 2 GB.
+ *   - Refuses if free disk space is under 2 GB; Escape leaves or minimizes.
  *   - Kicks off the install via /api/voice/models/:kind/:id.
  *   - Progress bars driven by voice:model_download WS broadcasts.
  *   - "Run in background" hides the modal but lets the install keep going.
@@ -34,19 +34,27 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
   const [error, setError] = useState<string | null>(null);
   const [downloads, setDownloads] = useState<Record<string, { downloaded: number; total: number }>>({});
   const [minimized, setMinimized] = useState(false);
+  const [loadTry, setLoadTry] = useState(0);
   const closeSignal = useUnmountSignal();
 
-  // Load model status once on mount.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (installing) setMinimized(true); else onCancel(); } };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [installing, onCancel]);
+
+  // Load model status on mount and on Retry.
   useEffect(() => {
     let cancelled = false;
     void api.getVoiceModels().then((res) => {
       if (cancelled) return;
+      setError(null);
       if (res.ok) setModels(res.data);
       else setError(res.error);
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [loadTry]);
 
   // Subscribe to download progress broadcasts.
   useEffect(() => {
@@ -130,7 +138,15 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
     return (
       <div className={anchorClasses}>
         <div className={`glass-modal-bg rounded-2xl p-4 mx-auto max-w-md text-ui shadow-xl ${cardMaxH}`}>
-          <div className="text-sm">Checking voice models…</div>
+          {error ? (
+            <div className="note--bad" role="alert">
+              Could not load the voice models. Nothing has been changed. {error}
+              <div className="flex gap-2 mt-2">
+                <button type="button" className="btn btn--sm" onClick={onCancel}>Close</button>
+                <button type="button" className="btn btn--sm" onClick={() => { setLoading(true); setLoadTry((n) => n + 1); }}>Retry</button>
+              </div>
+            </div>
+          ) : <div className="text-sm">Loading...</div>}
         </div>
       </div>
     );
@@ -153,8 +169,8 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
       <div className={anchorClasses}>
         <div className="glass-modal-bg rounded-full px-3 sm:px-4 py-2 mx-auto w-fit max-w-full shadow-lg flex items-center gap-2 sm:gap-3 text-ui">
           <div className="w-2.5 h-2.5 rounded-full bg-cp-teal animate-pulse shrink-0" />
-          <span className="text-[11px] sm:text-xs truncate">Voice models downloading… {pct.toFixed(0)}%</span>
-          <button onClick={() => setMinimized(false)} className="text-[11px] sm:text-xs text-cp-teal hover:underline shrink-0">show</button>
+          <span className="text-[11px] sm:text-xs min-w-0 break-words">Voice models downloading… {pct.toFixed(0)}%</span>
+          <button onClick={() => setMinimized(false)} className="link shrink-0">Show</button>
         </div>
       </div>
     );
@@ -164,10 +180,9 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
     <div className={anchorClasses}>
       <div className={`glass-modal-bg rounded-2xl p-4 sm:p-6 mx-auto max-w-md text-ui space-y-3 sm:space-y-4 shadow-xl ${cardMaxH}`}>
         <div>
-          <h2 className="text-base sm:text-lg font-semibold">Set up voice mode</h2>
-          <p className="text-[11px] sm:text-xs text-ui/55 mt-1 leading-relaxed">
-            Voice mode runs entirely on this machine, no data leaves the box. We need to
-            download the speech recognition + text-to-speech models the first time you use it.
+          <h2 className="scard__title">Set up voice mode</h2>
+          <p className="scard__desc">
+            Voice runs on this Mac and no data leaves it. It needs a one-time download of speech models.
           </p>
         </div>
 
@@ -205,41 +220,26 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
           )}
         </div>
 
-        {lowDisk && (
-          <div className="text-xs text-cp-coral">
-            Not enough free disk. Voice models need at least {MIN_FREE_GB}&nbsp;GB of headroom.
-          </div>
-        )}
+        {lowDisk && <div className="note--bad">Not enough disk space. Voice needs at least {MIN_FREE_GB}&nbsp;GB free.</div>}
 
-        {error && <div className="text-xs text-cp-coral break-words">{error}</div>}
+        {error && <div className="note--bad break-words">{error}</div>}
 
         <div className="flex justify-between items-center gap-2 pt-2">
           {!installing ? (
             <>
-              {/* Bigger tap targets on mobile (iOS guideline ≥44pt). */}
-              <button
-                onClick={onCancel}
-                className="px-3 py-2.5 sm:py-1.5 text-xs text-ui/55 hover:text-ui min-h-[40px] sm:min-h-0"
-              >
+              <button onClick={onCancel} className="btn">
                 Not now
               </button>
-              <button
-                onClick={() => void handleInstall()}
-                disabled={lowDisk}
-                className="px-4 py-2.5 sm:py-2 glass-btn-primary text-sm font-medium rounded-lg disabled:opacity-40 min-h-[40px] sm:min-h-0"
-              >
+              <button onClick={() => void handleInstall()} disabled={lowDisk} className="btn btn--primary">
                 Download &amp; enable
               </button>
             </>
           ) : (
             <>
-              <button
-                onClick={() => setMinimized(true)}
-                className="px-3 py-2.5 sm:py-1.5 text-xs text-ui/55 hover:text-ui min-h-[40px] sm:min-h-0"
-              >
+              <button onClick={() => setMinimized(true)} className="btn">
                 Run in background
               </button>
-              <div className="px-4 py-2 text-xs text-ui/55">Downloading…</div>
+              <div className="fhelp">Downloading…</div>
             </>
           )}
         </div>

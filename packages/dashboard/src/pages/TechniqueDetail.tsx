@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { formatDate } from '../lib/dates';
 import { request } from '../lib/api';
 import { FilesTab, UsageTab, VersionsTab } from '../components/TechniqueDetailTabs';
+import { PanelHead } from '../components/PanelHead';
 
 // ── Types ──
 
@@ -37,6 +38,8 @@ const stateBadge: Record<string, { cls: string; label: string }> = {
   needs_setup: { cls: 'pill--draft', label: 'Needs setup' },
 };
 
+const BACK = { to: '/techniques', label: 'Techniques' };
+
 type Tab = 'overview' | 'instructions' | 'files' | 'usage' | 'versions';
 
 export const TechniqueDetail = () => {
@@ -61,7 +64,7 @@ export const TechniqueDetail = () => {
   useEffect(() => { load(); }, [id]);
 
   if (loading) {
-    return <div className="stub"><p className="stub__line">Loading technique...</p></div>;
+    return <div className="stub"><p className="stub__line">Loading...</p></div>;
   }
   if (!technique) {
     // A failed read that is not a not-found must not claim the technique is
@@ -77,12 +80,10 @@ export const TechniqueDetail = () => {
       );
     }
     return (
-      <div className="stub">
-        <p className="stub__line" style={{ color: 'var(--dojo3-rust)' }}>Technique not found.</p>
-        <button type="button" className="btn btn--sm" style={{ marginTop: 12 }} onClick={() => navigate('/techniques')}>
-          Back to Techniques
-        </button>
-      </div>
+      <>
+        <PanelHead title="Technique" back={BACK} />
+        <div className="note--bad">Technique not found.</div>
+      </>
     );
   }
 
@@ -116,23 +117,7 @@ export const TechniqueDetail = () => {
 
   return (
     <>
-      {/* Self-headered panel: the page owns its .phead. State pill + version
-          sit in the meta; Edit (opens the trainer Mat) is the primary action. */}
-      <header className="phead">
-        <button
-          type="button"
-          className="link"
-          style={{ background: 'transparent', border: 0, marginRight: 4 }}
-          onClick={() => navigate('/techniques')}
-          title="Back to all techniques"
-        >
-          {'‹'} Techniques
-        </button>
-        <h2 className="phead__title">{technique.name}</h2>
-        <span className="phead__meta">
-          v{technique.version}{technique.authorAgentName ? ` · by ${technique.authorAgentName}` : ''}
-        </span>
-        <div className="phead__actions">
+      <PanelHead title={technique.name} back={BACK} meta={`v${technique.version}${technique.authorAgentName ? ` · by ${technique.authorAgentName}` : ''}`}>
           <span className={`pill ${badge.cls}`}>{badge.label}</span>
           <button type="button" className="btn btn--sm" onClick={handlePublishToggle}>
             {isPublished ? 'Unpublish' : 'Publish'}
@@ -140,16 +125,10 @@ export const TechniqueDetail = () => {
           <button type="button" className="btn btn--sm btn--primary" onClick={() => navigate(`/techniques/${id}/edit`)}>
             Edit
           </button>
-          <button
-            type="button"
-            className="btn btn--sm"
-            style={{ color: 'var(--dojo3-rust)' }}
-            onClick={handleDelete}
-          >
+          <button type="button" className="btn btn--sm btn--danger" onClick={handleDelete}>
             Delete
           </button>
-        </div>
-      </header>
+      </PanelHead>
 
       {actionError && (
         <div className="note--bad">
@@ -209,7 +188,7 @@ const OverviewTab = ({ technique, navigate }: { technique: TechniqueData; naviga
     <div className="tile">
       <div className="scard__title">Stats</div>
       <div className="brow"><span className="brow__label">Pinned</span><span className="brow__val">{technique.pinned ? 'Yes' : 'No'}</span></div>
-      <div className="brow"><span className="brow__label">Usage count</span><span className="brow__val">{technique.usageCount}</span></div>
+      <div className="brow"><span className="brow__label">Times used</span><span className="brow__val">{technique.usageCount}</span></div>
       <div className="brow"><span className="brow__label">Last used</span><span className="brow__val">{technique.lastUsedAt ? formatDate(technique.lastUsedAt) : 'Never'}</span></div>
       <div className="brow"><span className="brow__label">Created</span><span className="brow__val">{formatDate(technique.createdAt)}</span></div>
       <div className="brow"><span className="brow__label">Updated</span><span className="brow__val">{formatDate(technique.updatedAt)}</span></div>
@@ -221,7 +200,7 @@ const OverviewTab = ({ technique, navigate }: { technique: TechniqueData; naviga
           <span className="brow__label">Build project</span>
           <span className="brow__val">
             <button type="button" className="link" style={{ background: 'transparent', border: 0 }} onClick={() => navigate(`/tracker?project=${technique.buildProjectId}`)}>
-              {technique.buildProjectId.slice(0, 8)}
+              Open in Tracker
             </button>
           </span>
         </div>
@@ -235,7 +214,7 @@ const OverviewTab = ({ technique, navigate }: { technique: TechniqueData; naviga
 const InstructionsTab = ({ technique }: { technique: TechniqueData }) => (
   <div className="tile">
     {technique.instructions ? (
-      <pre className="text-sm text-ui/70 font-mono whitespace-pre-wrap overflow-auto max-h-[600px]">
+      <pre className="text-sm text-secondary font-mono whitespace-pre-wrap break-words overflow-auto max-h-[600px]">
         {technique.instructions}
       </pre>
     ) : (

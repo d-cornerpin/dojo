@@ -99,7 +99,7 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
   const handleTogglePermanent = () => save(api.updateVaultEntry(entry.id, { permanent: !entry.isPermanent }));
 
   const handleMarkObsolete = () => {
-    if (!confirm('Mark this entry as obsolete?')) return;
+    if (!confirm('Mark this memory out of date? Search will no longer find it.')) return;
     return save(api.markVaultEntryObsolete(entry.id, 'Marked obsolete from dashboard'));
   };
 
@@ -110,7 +110,7 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
   const handleRestore = () => save(api.restoreVaultEntry(entry.id));
 
   const handleDelete = async () => {
-    if (!confirm('Permanently delete this entry?')) return;
+    if (!confirm('Delete this memory for good?')) return;
     setDeleting(true);
     const res = await api.deleteVaultEntry(entry.id);
     if (!res.ok) {
@@ -124,12 +124,9 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
   const tbadge = TBADGE_BY_TYPE[entry.type] ?? 'tbadge--fact';
   const ago = formatRelative(entry.createdAt);
   const citation = formatCitation(entry.citation);
-  // Pinned and permanent rows get the trailing Perm pill and the matching
-  // padding reservation (.vrow--pinned).
-  const flagged = entry.isPinned || entry.isPermanent;
   // Delete belongs to both action rows; one button, two branches.
   const deleteButton = (
-    <button type="button" className="btn btn--sm" onClick={handleDelete} disabled={deleting}>
+    <button type="button" className="btn btn--sm btn--danger" onClick={handleDelete} disabled={deleting}>
       Delete
     </button>
   );
@@ -140,7 +137,10 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
 
   return (
     <article
-      className={`tile vrow anim${flagged ? ' vrow--pinned' : ''}`}
+      className="tile vrow anim"
+      tabIndex={0}
+      aria-expanded={expanded}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setExpanded(!expanded); }}
       style={{ '--ci': `${index * 40}ms`, cursor: 'pointer' } as React.CSSProperties}
       onClick={() => setExpanded(!expanded)}
     >
@@ -151,7 +151,7 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
           // Typing or clicking the editor must never collapse the card.
           <div onClick={(e) => e.stopPropagation()}>
             <textarea value={draft} onChange={(e) => { setDraft(e.target.value); setEditError(null); }} className="glass-textarea w-full h-40 resize-y" />
-            {editError && <p role="alert" className="text-xs mt-2" style={{ color: 'var(--dojo3-rust)' }}>{editError}</p>}
+            {editError && <p role="alert" className="note--bad">{editError}</p>}
             <div className="tagrow">
               <button type="button" className="btn btn--sm" onClick={closeEditor}>Cancel</button>
               <button type="button" className="btn btn--sm btn--primary" onClick={handleSave} disabled={saving || !draft.trim() || draft === entry.content}>Save</button>
@@ -166,7 +166,8 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
         <div className="vrow__meta">
           <span>{whoSaved(entry)}</span>
           <span>{ago}</span>
-          <span>conf: {(entry.confidence * 100).toFixed(0)}%</span>
+          <span>{(entry.confidence * 100).toFixed(0)}% sure</span>
+          {(entry.isPinned || entry.isPermanent) && <span className="pill pill--ok">{entry.isPinned ? 'Pinned' : 'Permanent'}</span>}
           {entry.retrievalCount > 0 && <span>used {entry.retrievalCount}x</span>}
           {entry.isObsolete && (
             <span>{entry.supersededBy ? 'replaced by a newer memory' : `hidden ${formatRelative(entry.updatedAt)}`}</span>
@@ -202,10 +203,10 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
                   {entry.isPinned ? 'Unpin' : 'Pin'}
                 </button>
                 <button type="button" className="btn btn--sm" onClick={handleTogglePermanent}>
-                  {entry.isPermanent ? 'Unpermanent' : 'Permanent'}
+                  {entry.isPermanent ? 'Not permanent' : 'Permanent'}
                 </button>
                 <button type="button" className="btn btn--sm" onClick={handleMarkObsolete}>
-                  Obsolete
+                  Out of date
                 </button>
                 {deleteButton}
               </>
@@ -213,8 +214,6 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
           </div>
         )}
       </div>
-
-      {flagged && <span className="pill pill--ok">Perm</span>}
     </article>
   );
 };

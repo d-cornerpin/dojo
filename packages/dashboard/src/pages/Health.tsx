@@ -9,6 +9,7 @@ import { ProviderHealth } from '../components/ProviderHealth';
 import { HealerVitals } from '../components/HealerVitals';
 import { WatcherCards } from '../components/WatcherCards';
 import { copyTextToClipboard } from '../lib/clipboard';
+import { PanelHead } from '../components/PanelHead';
 
 // There is no server-push health feed, so a mount-time snapshot would go stale; we poll on this cadence.
 
@@ -29,6 +30,9 @@ const formatUptime = (seconds: number): string => {
   if (hours > 0) return `${hours}h ${mins}m`;
   return `${mins}m`;
 };
+
+// Alerts, names and addresses wrap instead of being cut at the card's edge.
+const WRAP = '!whitespace-normal break-words min-w-0 !max-w-none text-right';
 
 const levelPill: Record<string, string> = {
   debug: 'pill--norm',
@@ -94,16 +98,16 @@ const RemoteAccessCard = () => {
   return (
     <section className="group">
       <div className="group__head">
-        <div><div className="group__title">Remote Access</div></div>
+        <div><div className="group__title">Remote access</div></div>
       </div>
       <div className={`${tileClass} anim`} style={{ ['--ci' as string]: '120ms', marginTop: 14 }}>
         <div className="tech__head">
           <span className={pillClass}><i className="dot" />{statusLabel}</span>
           <span className="toolbar__label" style={{ paddingTop: 4 }}>
-            {tunnel.mode === 'quick' ? 'Quick tunnel' : 'Named tunnel'}
+            {tunnel.mode === 'quick' ? 'Temporary address' : 'Your own address'}
           </span>
           <span className="toolbar__spacer" />
-          {isActive && <span className="phead__meta">{uptime}m uptime</span>}
+          {isActive && <span className="phead__meta">up {uptime}m</span>}
         </div>
         {tunnel.url && (
           <div style={{ marginTop: 11, display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -148,7 +152,7 @@ const GoogleWorkspaceCard = () => {
         <div className="tech__head">
           <span className="pill pill--ok"><i className="dot" />Connected</span>
           <span className="toolbar__spacer" />
-          <span className="phead__meta">{status.email}</span>
+          <span className="phead__meta break-all">{status.email}</span>
         </div>
         <div className="tagrow">
           {enabledServices.map(svc => (
@@ -158,7 +162,7 @@ const GoogleWorkspaceCard = () => {
         <div className="rows">
           <div>
             <span className="k">Today</span>
-            <span className="v">{status.todayActivity.reads}R / {status.todayActivity.writes}W</span>
+            <span className="v">{status.todayActivity.reads} reads, {status.todayActivity.writes} changes</span>
           </div>
           {status.lastActivity && (
             <div>
@@ -331,20 +335,15 @@ export const Health = () => {
     ? "Can't reach the server"
     : overallDown
     ? (dbDown ? 'Database error' : anyProviderDown ? 'Provider issue' : 'Tool manuals incomplete')
-    : 'All systems nominal';
+    : 'All good';
 
   return (
     <>
-      {/* Header */}
-      <header className="phead">
-        <h2 className="phead__title">Vitals</h2>
-        <span className="phead__meta">System health</span>
-        <div className="phead__actions">
+      <PanelHead title="Vitals" meta="System health">
           <span className={`pill ${overallDown || unreachable ? 'pill--down' : 'pill--ok'}`}>
             <i className="dot" />{overallLabel}
           </span>
-        </div>
-      </header>
+      </PanelHead>
 
       {pollFailed && health !== null && lastOk !== null && (
         <div className="note--warn">Showing the last good reading from {formatTimeOnly(new Date(Number(lastOk)).toISOString())}; the latest check failed.</div>
@@ -428,7 +427,7 @@ export const Health = () => {
             <div className="rows" style={{ marginTop: 0 }}>
               <div>
                 <span className="k">Ollama</span>
-                <span className="v" style={{ color: resources.ollama.running ? 'var(--dojo3-green-ink)' : 'var(--dojo3-rust)' }}>
+                <span className={`v ${WRAP}`} style={{ color: resources.ollama.running ? 'var(--dojo3-green-ink)' : 'var(--dojo3-rust)' }}>
                   {resources.ollama.running ? 'Running' : 'Stopped'}
                   {resources.ollama.running && resources.ollama.models.length > 0
                     ? ` · ${resources.ollama.models.length} model${resources.ollama.models.length !== 1 ? 's' : ''} installed`
@@ -437,9 +436,9 @@ export const Health = () => {
               </div>
               {resources.ollamaLock && resources.ollamaLock.slots.length > 0 && (
                 <div>
-                  <span className="k">Loaded</span>
-                  <span className="v">
-                    {resources.ollamaLock.slots.map(s => `${s.modelName} · ${s.activeRequests} active`).join(', ')}
+                  <span className="k shrink-0">In memory</span>
+                  <span className={`v ${WRAP}`}>
+                    {resources.ollamaLock.slots.map(s => s.activeRequests > 0 ? `${s.modelName} (busy)` : s.modelName).join(', ')}
                   </span>
                 </div>
               )}
@@ -448,19 +447,19 @@ export const Health = () => {
 
           {resources?.ollamaLock && resources.ollamaLock.queuedRequests > 0 && (
             <div className="note--warn" style={{ marginTop: 12, marginBottom: 0 }}>
-              {resources.ollamaLock.queuedRequests} request{resources.ollamaLock.queuedRequests !== 1 ? 's' : ''} queued
-              {resources.ollamaLock.queuedModels.length > 0 && <> for {resources.ollamaLock.queuedModels.join(', ')}</>}
-              . Multiple local models in use, consider consolidating to one.
+              {resources.ollamaLock.queuedRequests} request{resources.ollamaLock.queuedRequests !== 1 ? 's' : ''} waiting
+              {resources.ollamaLock.queuedModels.length > 0 && <> for {resources.ollamaLock.queuedModels.map(m => m.modelName).join(', ')}</>}
+              . Using one local model would be faster.
             </div>
           )}
 
           {resources?.ollamaLock && resources.ollamaLock.sameModelWaiters > 0 && (
             <div className="note--warn" style={{ marginTop: 12, marginBottom: 0 }}>
-              {resources.ollamaLock.sameModelWaiters} request{resources.ollamaLock.sameModelWaiters !== 1 ? 's' : ''} waiting behind a same-model call already in progress
+              {resources.ollamaLock.sameModelWaiters} request{resources.ollamaLock.sameModelWaiters !== 1 ? 's' : ''} waiting their turn
               {resources.ollamaLock.sameModelWaitingModels.length > 0 && (
                 <> ({resources.ollamaLock.sameModelWaitingModels.map(m => `${m.modelName} · ${m.count}`).join(', ')})</>
               )}
-              . Requests for the same model are served one at a time on this box.
+              . A local model answers one at a time.
             </div>
           )}
         </div>
@@ -469,7 +468,7 @@ export const Health = () => {
       {/* Provider Health */}
       <section className="group">
         <div className="group__head">
-          <div><div className="group__title">Provider Health</div></div>
+          <div><div className="group__title">Provider health</div></div>
         </div>
         <ProviderHealth providers={providerStatuses} />
       </section>
@@ -500,8 +499,8 @@ export const Health = () => {
               <div className="rows">
                 <div><span className="k">Last check</span><span className="v">{formatTimestamp(watchdog.lastHeartbeat)}</span></div>
                 <div>
-                  <span className="k">Last alert</span>
-                  <span className="v">
+                  <span className="k shrink-0">Last alert</span>
+                  <span className={`v ${WRAP}`}>
                     {watchdog.lastAlert
                       ? `${watchdog.lastAlert.message} · ${formatTimestamp(watchdog.lastAlert.at)}`
                       : 'None'}
@@ -516,10 +515,10 @@ export const Health = () => {
           {/* iMessage bridge */}
           <article className="tile">
             <div className="tech__head">
-              <div className="tech__title">iMessage Bridge</div>
+              <div className="tech__title">iMessage</div>
               {imBridge && (
                 <span className={`pill ${imBridge.connected ? 'pill--ok' : imBridge.enabled ? 'pill--draft' : 'pill--down'}`}>
-                  <i className="dot" />{imBridge.connected ? 'Connected' : imBridge.enabled ? 'Disconnected' : 'Disabled'}
+                  <i className="dot" />{imBridge.connected ? 'Connected' : imBridge.enabled ? 'Disconnected' : 'Off'}
                 </span>
               )}
             </div>
@@ -528,7 +527,7 @@ export const Health = () => {
                 {/* No "Last received" / "Last sent" rows: getIMBridgeStatus() carries
                     neither field and the bridge records no such instant; the pill is the real status. */}
                 {imBridge.enabled && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 12 }}>
                     <input
                       type="text"
                       value={testTo}
@@ -536,15 +535,16 @@ export const Health = () => {
                       placeholder="To (phone or email)"
                       aria-label="Send the test to"
                       className="field"
-                      style={{ flex: '0 0 220px' }}
+                      style={{ flex: '1 1 180px' }}
                     />
                     <input
                       type="text"
                       value={testMsg}
                       onChange={(e) => { setTestMsg(e.target.value); setTestResult(null); }}
                       placeholder="Test message..."
+                      aria-label="Test message"
                       className="field"
-                      style={{ flex: 1 }}
+                      style={{ flex: '2 1 180px' }}
                     />
                     <button
                       type="button"
@@ -552,7 +552,7 @@ export const Health = () => {
                       disabled={sendingTest || !testTo.trim() || !testMsg.trim()}
                       className="btn btn--primary btn--sm"
                     >
-                      {sendingTest ? '...' : 'Send'}
+                      {sendingTest ? 'Sending...' : 'Send'}
                     </button>
                     {testResult && <span className="text-xs" style={{ color: testResult.ok ? 'var(--dojo3-green-ink)' : 'var(--dojo3-rust)' }}>{testResult.text}</span>}
                   </div>
@@ -577,23 +577,25 @@ export const Health = () => {
         <div className="toolbar" style={{ marginTop: 14, marginBottom: 0 }}>
           <span className="toolbar__label">Level</span>
           <select
+            aria-label="Level"
             value={levelFilter}
             onChange={(e) => setLevelFilter(e.target.value)}
             className="field field--select"
           >
-            <option value="">All Levels</option>
+            <option value="">All levels</option>
             <option value="debug">Debug</option>
             <option value="info">Info</option>
             <option value="warn">Warn</option>
             <option value="error">Error</option>
           </select>
-          <span className="toolbar__label">Component</span>
+          <span className="toolbar__label">Source</span>
           <select
+            aria-label="Source"
             value={componentFilter}
             onChange={(e) => setComponentFilter(e.target.value)}
             className="field field--select"
           >
-            <option value="">All Components</option>
+            <option value="">All sources</option>
             {components.map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
@@ -624,25 +626,22 @@ const LogRow = ({ log }: { log: LogEntry }) => {
 
   return (
     <div style={{ borderTop: '1px solid rgba(140,116,84,.14)' }}>
-      <div
-        onClick={() => hasMeta && setExpanded(!expanded)}
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '150px 64px 130px 1fr',
-          gap: 12,
-          alignItems: 'baseline',
-          padding: '8px 16px',
-          cursor: hasMeta ? 'pointer' : 'default',
-        }}
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        disabled={!hasMeta}
+        aria-expanded={hasMeta ? expanded : undefined}
+        className="flex flex-wrap items-baseline gap-x-3 gap-y-1 w-full text-left"
+        style={{ padding: '8px 16px', cursor: hasMeta ? 'pointer' : 'default' }}
       >
-        <span className="v" style={{ maxWidth: 'none' }}>{formatDate(log.timestamp)}</span>
-        <span className={`pill ${levelPill[log.level] ?? ''}`} style={{ justifySelf: 'start' }}>{log.level}</span>
-        <span className="v" style={{ maxWidth: 'none' }}>{log.component}</span>
-        <span className="k" style={{ color: 'var(--dojo3-ink-2)' }}>
+        <span className="phead__meta whitespace-nowrap" style={{ minWidth: 150 }}>{formatDate(log.timestamp)}</span>
+        <span style={{ width: 58 }}><span className={`pill ${levelPill[log.level] ?? ''}`}>{log.level}</span></span>
+        <span className="phead__meta break-words" style={{ width: 120 }}>{log.component}</span>
+        <span className="flex-1 break-words text-secondary text-xs" style={{ minWidth: 200 }}>
           {log.message}
-          {hasMeta && !expanded && <span className="phead__meta" style={{ marginLeft: 6 }}>[+]</span>}
+          {hasMeta && !expanded && <span className="phead__meta" style={{ marginLeft: 6 }}>more</span>}
         </span>
-      </div>
+      </button>
       {expanded && hasMeta && (
         <pre
           style={{

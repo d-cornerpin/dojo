@@ -19,16 +19,19 @@ function relativeTime(iso: string | null): string {
   return `${Math.floor(diffSec / 86400)}d ago`;
 }
 
+// A sender's words wrap instead of being cut at the card's edge.
+const WRAP = '!whitespace-normal break-words min-w-0';
+
 type PillVariant = 'pill--ok' | 'pill--down' | 'pill--draft';
 
 function statusInfo(status: api.WatcherStatusDto): { variant: PillVariant; label: string } {
-  if (!status.enabled) return { variant: 'pill--draft', label: 'Disabled' };
+  if (!status.enabled) return { variant: 'pill--draft', label: 'Off' };
   if (!status.connected) return { variant: 'pill--down', label: 'Not connected' };
   if (!status.running) return { variant: 'pill--down', label: 'Stopped' };
-  if (status.consecutiveFailures >= 3) return { variant: 'pill--down', label: `Failing (${status.consecutiveFailures})` };
-  if (status.lastPollOk === false) return { variant: 'pill--draft', label: 'Last poll failed' };
+  if (status.consecutiveFailures >= 3) return { variant: 'pill--down', label: 'Failing' };
+  if (status.lastPollOk === false) return { variant: 'pill--draft', label: 'Last check failed' };
   if (status.lastPollOk === true) return { variant: 'pill--ok', label: 'Healthy' };
-  return { variant: 'pill--draft', label: 'Initializing' };
+  return { variant: 'pill--draft', label: 'Starting' };
 }
 
 const WatcherCard = ({ status, label, ci }: { status: api.WatcherStatusDto; label: string; ci: number }) => {
@@ -48,12 +51,8 @@ const WatcherCard = ({ status, label, ci }: { status: api.WatcherStatusDto; labe
       </div>
       <div className="rows">
         <div>
-          <span className="k">Last poll</span>
+          <span className="k">Last checked</span>
           <span className="v">{relativeTime(status.lastPollAt)} {'·'} every {intervalLabel}</span>
-        </div>
-        <div>
-          <span className="k">Polls</span>
-          <span className="v">{status.totalPolls.toLocaleString()}</span>
         </div>
         <div>
           <span className="k">Notifications</span>
@@ -64,8 +63,8 @@ const WatcherCard = ({ status, label, ci }: { status: api.WatcherStatusDto; labe
       {status.lastPollError && (
         <div className="rows" style={{ marginTop: 10 }}>
           <div>
-            <span className="k" style={{ color: 'var(--dojo3-rust)' }}>Last error</span>
-            <span className="v" style={{ color: 'var(--dojo3-rust)', maxWidth: '62%' }}>{status.lastPollError}</span>
+            <span className="k shrink-0" style={{ color: 'var(--dojo3-rust)' }}>Last error</span>
+            <span className={`v ${WRAP}`} style={{ color: 'var(--dojo3-rust)' }}>{status.lastPollError}</span>
           </div>
         </div>
       )}
@@ -78,8 +77,8 @@ const WatcherCard = ({ status, label, ci }: { status: api.WatcherStatusDto; labe
           <div className="rows" style={{ marginTop: 8 }}>
             {status.recentNotifications.map((n, i) => (
               <div key={i}>
-                <span className="k">{relativeTime(n.at)} {'·'} {n.from}</span>
-                <span className="v">{n.subject}</span>
+                <span className="k break-all">{relativeTime(n.at)} {'·'} {n.from}</span>
+                <span className={`v ${WRAP}`}>{n.subject}</span>
               </div>
             ))}
           </div>
@@ -120,10 +119,8 @@ export const WatcherCards = () => {
   if (!data) {
     return error ? (
       <section className="group">
-        <div className="group__head"><div><div className="group__title">Email &amp; Teams Watchers</div></div></div>
-        <div className="stub" style={{ marginTop: 14 }}>
-          <p className="stub__line" style={{ color: 'var(--dojo3-rust)' }}>Could not load watcher status: {error}</p>
-        </div>
+        <div className="group__head"><div><div className="group__title">Email and Teams watchers</div></div></div>
+        <p className="note--bad" style={{ marginTop: 14 }}>Could not load watcher status: {error}</p>
       </section>
     ) : null;
   }
@@ -133,12 +130,12 @@ export const WatcherCards = () => {
   return (
     <section className="group">
       <div className="group__head">
-        <div><div className="group__title">Email &amp; Teams Watchers</div></div>
+        <div><div className="group__title">Email and Teams watchers</div></div>
       </div>
       {/* Failed refresh: keep the cards, but label them stale; unlabeled
           silence reads as "still Healthy" while the box is unreachable. */}
       {error && (
-        <p className="stub__line" style={{ color: 'var(--dojo3-rust)', marginTop: 14, marginBottom: 0 }}>
+        <p className="note--warn" style={{ marginTop: 14 }}>
           Could not refresh watcher status (showing the last answer from{' '}
           {relativeTime(new Date(lastGoodAtMs).toISOString())}): {error}
         </p>

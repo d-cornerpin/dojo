@@ -1697,19 +1697,6 @@
   font: 600 16px/1.2 var(--dojo3-font-ui);
   color: var(--dojo3-ink);
 }
-.dojo3-tut__close {
-  appearance: none;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font-size: 22px;
-  line-height: 1;
-  color: var(--dojo3-ink-3);
-  padding: 2px 7px;
-  border-radius: 8px;
-  transition: background 0.2s ease, color 0.2s ease;
-}
-.dojo3-tut__close:hover { color: var(--dojo3-ink); background: rgba(120, 96, 60, 0.08); }
 
 /* two panes: chapter nav (left) + scrolling content (right) */
 .dojo3-tut__main {

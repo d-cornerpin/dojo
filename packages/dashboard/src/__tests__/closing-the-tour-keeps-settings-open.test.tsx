@@ -60,7 +60,7 @@ const renderSettings = () => {
 
 const openTour = () => {
   fireEvent.click(screen.getByRole('button', { name: 'Show me around' }));
-  return screen.getByRole('dialog', { name: 'How the dojo works' });
+  return screen.getByRole('dialog', { name: 'How the Dojo works' });
 };
 
 beforeEach(() => {
@@ -75,8 +75,8 @@ describe('closing the tour keeps Settings open', () => {
     renderSettings();
     await waitFor(() => expect(screen.queryByText('How the Dojo works')).not.toBeNull());
     openTour();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'How the dojo works' })).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'How the Dojo works' })).toBeNull();
     expect(path()).toBe('/settings');
   });
 
@@ -84,16 +84,16 @@ describe('closing the tour keeps Settings open', () => {
     renderSettings();
     await waitFor(() => expect(screen.queryByText('How the Dojo works')).not.toBeNull());
     const dialog = openTour();
-    fireEvent.pointerDown(dialog.parentElement as HTMLElement);
-    expect(screen.queryByRole('dialog', { name: 'How the dojo works' })).toBeNull();
+    fireEvent.click(dialog.parentElement as HTMLElement);
+    expect(screen.queryByRole('dialog', { name: 'How the Dojo works' })).toBeNull();
     expect(path()).toBe('/settings');
   });
 
   it('with no dialog open, Escape still steps back to the chat', async () => {
     renderSettings();
     await waitFor(() => expect(screen.queryByText('How the Dojo works')).not.toBeNull());
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'How the dojo works' })).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'How the Dojo works' })).toBeNull();
     expect(path()).toBe('/');
   });
 });

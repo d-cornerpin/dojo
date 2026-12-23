@@ -3,14 +3,7 @@ import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { formatDate } from '../lib/dates';
 
-// Credentials panel - rendered as a tab on the Memory (Vault) page. Lists
-// every stored credential's metadata. Values are hidden by default; the
-// "Show" button on a row hits the /reveal endpoint to decrypt. Add /
-// edit / delete are inline.
-//
-// Credentials live in their own SQLite table with AES-256-GCM
-// encryption (master key in secrets.yaml). They never decay and never
-// appear in vault_search or Dreamer output.
+// The Credentials tab: each saved login's name and use. Values stay hidden until "Show" asks the server.
 
 export const CredentialsPanel = () => {
   const [credentials, setCredentials] = useState<api.CredentialSummary[]>([]);
@@ -87,22 +80,15 @@ export const CredentialsPanel = () => {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4">
-      <div className="max-w-4xl mx-auto space-y-4">
+    <div>
+      <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="card-header">Agent Credentials</h3>
-            <p className="text-xs text-ui/40 mt-1">
-              API keys and tokens agents store for third-party services. Encrypted at rest. Never decays. Never appears in vault search or Dreamer output. The agent reads these via <code>credential_get</code> at API-call time.
-            </p>
+            <h3 className="scard__title">Credentials</h3>
+            <p className="scard__desc">Keys your agents use for other services. Encrypted, and never shown in memory search.</p>
           </div>
           {!showAdd && (
-            <button
-              onClick={() => setShowAdd(true)}
-              className="px-3 py-1.5 text-xs rounded-lg bg-cp-blue/20 text-cp-blue hover:bg-cp-blue/30 transition-colors"
-            >
-              + Add credential
-            </button>
+            <button type="button" className="btn btn--sm btn--primary" onClick={() => setShowAdd(true)}>Add credential</button>
           )}
         </div>
 
@@ -114,7 +100,7 @@ export const CredentialsPanel = () => {
           />
         )}
 
-        {loading && <p className="text-xs text-ui/40 italic">Loading…</p>}
+        {loading && <p className="fhelp">Loading...</p>}
 
         {!loading && loadError && (
           <div className="note--warn" role="alert">
@@ -124,9 +110,9 @@ export const CredentialsPanel = () => {
         )}
 
         {!loading && !loadError && credentials.length === 0 && !showAdd && (
-          <p className="text-sm text-ui/40 italic text-center py-8">
-            No credentials stored yet. Agents add these via <code>credential_add</code> when the user provides API keys for techniques. You can also add one manually with the button above.
-          </p>
+          <div className="stub">
+            <p className="stub__line">No credentials stored yet. Add one here, or an agent will when you give it a key.</p>
+          </div>
         )}
 
         <div className="space-y-2">
@@ -136,34 +122,20 @@ export const CredentialsPanel = () => {
               <div key={c.id} className="glass-nested rounded-xl p-3 space-y-2">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-ui/90 font-mono truncate">{c.service_name}</span>
-                      <span className="text-xs text-ui/25">|</span>
-                      <span className="text-xs text-ui/40">accessed {c.access_count}× {c.last_accessed_at && `(last ${formatDate(c.last_accessed_at)})`}</span>
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="text-sm font-medium text-ui/90 font-mono break-all">{c.service_name}</span>
+                      <span className="fhelp">used {c.access_count}×{c.last_accessed_at && `, last ${formatDate(c.last_accessed_at)}`}</span>
                     </div>
-                    {c.description && <p className="text-xs text-ui/55 mt-1">{c.description}</p>}
+                    {c.description && <p className="fhelp">{c.description}</p>}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={() => handleReveal(c.id)}
-                      disabled={revealing === c.id}
-                      className="px-2 py-1 text-xs rounded bg-ui/[0.06] hover:bg-ui/[0.12] transition-colors disabled:opacity-60"
-                    >
-                      {revealing === c.id ? '…' : revealed[c.id] ? 'Hide' : 'Show'}
+                    <button type="button" className="btn btn--sm" onClick={() => handleReveal(c.id)} disabled={revealing === c.id}>
+                      {revealing === c.id ? '...' : revealed[c.id] ? 'Hide' : 'Show'}
                     </button>
-                    <button
-                      onClick={() => handleEdit(c.id)}
-                      disabled={revealing === c.id}
-                      className="px-2 py-1 text-xs rounded bg-ui/[0.06] hover:bg-ui/[0.12] transition-colors disabled:opacity-60"
-                    >
+                    <button type="button" className="btn btn--sm" onClick={() => handleEdit(c.id)} disabled={revealing === c.id}>
                       {isEditing ? 'Cancel' : 'Edit'}
                     </button>
-                    <button
-                      onClick={() => handleDelete(c.id, c.service_name)}
-                      className="px-2 py-1 text-xs rounded text-cp-coral hover:bg-cp-coral/10 transition-colors"
-                    >
-                      Delete
-                    </button>
+                    <button type="button" className="btn btn--sm btn--danger" onClick={() => handleDelete(c.id, c.service_name)}>Delete</button>
                   </div>
                 </div>
 
@@ -204,8 +176,7 @@ interface CredentialEditFormProps {
   onCancel: () => void;
 }
 
-// Inline form for add + edit. Credentials are entered as key/value rows
-// (allows multi-field structures like {api_key, secret, workspace_id}).
+// Add and edit: one name and value row per field.
 const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: CredentialEditFormProps) => {
   const toast = useToast();
   const [serviceName, setServiceName] = useState(initial?.service_name ?? '');
@@ -232,7 +203,7 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
       credentials[k] = value;
     }
     if (Object.keys(credentials).length === 0) {
-      toast.error('At least one credential field is required.');
+      toast.error('Fill in at least one field.');
       setSaving(false);
       return;
     }
@@ -257,79 +228,61 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
   };
 
   return (
-    <div className="glass-nested rounded-xl p-3 space-y-2 border border-cp-blue/20">
+    <div className="glass-nested rounded-xl p-3 space-y-3">
       {mode === 'create' && (
-        <div className="space-y-1">
-          <label className="text-xs text-ui/40 block">Service name</label>
+        <label className="block">
+          <span className="flabel">Service name</span>
           <input
             type="text"
             value={serviceName}
             onChange={(e) => setServiceName(e.target.value)}
-            placeholder="e.g., openweather, github_pat, shopify"
-            className="glass-input text-sm w-full font-mono"
+            placeholder="e.g. openweather"
+            className="finput font-mono"
           />
-        </div>
+        </label>
       )}
-      <div className="space-y-1">
-        <label className="text-xs text-ui/40 block">Description</label>
+      <label className="block">
+        <span className="flabel">Description</span>
         <input
           type="text"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="What is this credential for?"
-          className="glass-input text-sm w-full"
+          placeholder="What is it for?"
+          className="finput"
         />
-      </div>
+      </label>
       <div className="space-y-1">
-        <label className="text-xs text-ui/40 block">Credential fields</label>
+        <span className="flabel">Fields</span>
         {fields.map((row, i) => (
           <div key={i} className="flex gap-2 items-center">
             <input
               type="text"
               value={row.key}
               onChange={(e) => updateField(i, 'key', e.target.value)}
-              placeholder="field name (api_key, secret, etc.)"
-              className="glass-input text-sm font-mono w-1/3"
+              placeholder="Name, e.g. api_key"
+              aria-label="Field name"
+              className="finput font-mono flex-1 min-w-0"
             />
             <input
               type="password"
               autoComplete="new-password"
               value={row.value}
               onChange={(e) => updateField(i, 'value', e.target.value)}
-              placeholder="value"
-              className="glass-input text-sm font-mono flex-1"
+              placeholder="Value"
+              aria-label="Field value"
+              className="finput font-mono flex-1 min-w-0"
             />
             {fields.length > 1 && (
-              <button
-                onClick={() => removeField(i)}
-                className="text-ui/40 hover:text-cp-coral px-2"
-                title="Remove field"
-              >
-                ×
-              </button>
+              <button type="button" className="btn btn--sm" onClick={() => removeField(i)} aria-label="Remove field">×</button>
             )}
           </div>
         ))}
-        <button
-          onClick={addField}
-          className="text-xs text-cp-blue hover:text-cp-blue/80"
-        >
-          + Add field
-        </button>
+        <button type="button" className="link" onClick={addField}>Add field</button>
       </div>
-      <div className="flex gap-2 pt-1">
-        <button
-          onClick={handleSave}
-          disabled={saving || (mode === 'create' && !serviceName.trim())}
-          className="px-3 py-1.5 text-xs rounded glass-btn-primary disabled:opacity-50"
-        >
-          {saving ? 'Saving…' : mode === 'create' ? 'Save credential' : 'Update'}
-        </button>
-        <button
-          onClick={onCancel}
-          className="px-3 py-1.5 text-xs text-ui/55 hover:text-ui/90"
-        >
-          Cancel
+      <div className="flex gap-2">
+        <button type="button" className="btn btn--sm" onClick={onCancel}>Cancel</button>
+        <button type="button" className="btn btn--sm btn--primary" onClick={handleSave} disabled={saving || (mode === 'create' && !serviceName.trim())}>
+          {saving ? 'Saving...' : 'Save'}
         </button>
       </div>
     </div>

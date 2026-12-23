@@ -68,8 +68,7 @@ describe('the sudo card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.updateCredentialApi).toHaveBeenCalledWith('c1', { credentials: { password: 'pw-two' } }));
     // the box is only operable once the reload after the save has settled
-    await waitFor(() => expect(box.disabled).toBe(false));
-    expect(box.checked).toBe(true);
+    await waitFor(() => { expect(box.disabled).toBe(false); expect(box.checked).toBe(true); });
     fireEvent.click(box);
     await waitFor(() => expect(api.deleteCredential).toHaveBeenCalledWith('c1'));
   });
