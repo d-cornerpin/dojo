@@ -121,7 +121,7 @@ export async function injectAndRecord(
         agentId,
         conversationId: pendConvId,
         counterpartyName: counterparty.name,
-        recipientHints: [counterparty.senderId, counterparty.name].filter(
+        recipientHints: [counterparty.senderId, counterparty.relation === 'owner' ? counterparty.name : null].filter(
           (h): h is string => !!h && h.trim().length > 0,
         ),
         alreadyVisible: (probe) => probe.length > 0 && messages.some(

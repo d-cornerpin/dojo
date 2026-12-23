@@ -2,7 +2,7 @@
 // to" header keeps the model from conflating the user, another agent and an engine event.
 import type { TurnAddress } from './turn-address.js';
 import { relationWords, deliveryLabel } from './turn-address.js';
-import { deriveOrigin, legacyOriginInputs, FINAL_REPLY_SQL, type Channel, type Relation, type InboundMeta } from '@dojo/shared';
+import { deriveOrigin, legacyOriginInputs, FINAL_REPLY_SQL, type Channel, type Relation, type InboundMeta, type ChannelKind } from '@dojo/shared';
 import { getOwnerName } from '../../config/platform.js';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
@@ -12,6 +12,7 @@ import { conversationIdentityOf, type ConversationIdentity } from '../../memory/
 import { ENGINE_RIDER_INTENTS_SQL } from './engine-riders.js';
 import { abandonedBySql, askIdForMessage, jobOfPieceSql } from '../../work/store.js';
 import { sharingWords, type SharingLevel } from '../../services/safe-senders.js';
+import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
 import { spentRun, spentTask, spentWakeAsk } from './work-lineage.js';
 import { postAgentNotice } from '../agent-notice.js';
 import { spendServe } from './serve-later.js';
@@ -554,6 +555,7 @@ export function resolveTurnCounterparty(args: ResolveCounterpartyArgs): TurnCoun
   const name =
     origin.relation === 'owner'
       ? getOwnerName()
+      : origin.senderId ? resolveRecipientDisplay(origin.channel as ChannelKind, origin.senderId)
       : origin.senderName ?? (origin.relation === 'third_party' ? 'an unknown sender' : 'a contact');
   return {
     kind: 'user',

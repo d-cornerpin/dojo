@@ -22,7 +22,7 @@ export interface DeliveriesLaneContext {
   agentId: string;
   conversationId: string | null;
   counterpartyName: string;
-  /** The counterparty's address and name: when the served conversation has no delivery, the newest delivery to them. */
+  /** The counterparty's address, and the owner's name: when the served conversation has no delivery, the newest delivery to them. */
   recipientHints: string[];
   /** Is this text ALREADY in the assembled array? Then it is not quoted twice. It matches nothing on a fresh
    *  body but stays for old echo rows still in older histories. */
@@ -76,7 +76,8 @@ export function readDeliveriesLaneRows(ctx: DeliveriesLaneContext): OutboundDeli
     : [];
   if (rows.length === 0) {
     for (const h of ctx.recipientHints) {
-      const newest = findRecentDeliveriesKeyed(ctx.agentId, h, windowHours())[0];
+      // A message to another agent is never one to this person, though the agent may answer to their name.
+      const newest = findRecentDeliveriesKeyed(ctx.agentId, h, windowHours()).find((d) => d.channel !== 'a2a');
       if (newest) { rows = [newest]; break; }
     }
   }
