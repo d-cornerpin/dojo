@@ -12,7 +12,7 @@ export const Row = ({ name, title, help, control, risk, open, onToggle, children
     <>
       <span className={title ? 't-title' : 't-field'}>{name}</span>
       {risk && <Icon name="alert" small className="text-warn" />}
-      {onToggle && <Icon name={open ? 'down' : 'right'} small />}
+      {onToggle && <Icon name={open ? 'down' : 'right'} small className="text-ink-4" />}
     </>
   );
   return (

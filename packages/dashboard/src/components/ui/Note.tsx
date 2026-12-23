@@ -18,7 +18,7 @@ export const LoadFailed = ({ what, error, onRetry }: {
   what: string; error?: string | null; onRetry: () => void;
 }) => (
   <Note kind="error">
-    Could not load {what}{error ? `: ${error}` : ''}.{' '}
+    Could not load {what}{error ? `: ${error.replace(/\.$/, '')}` : ''}.{' '}
     <button type="button" className="link" onClick={onRetry}>Retry</button>
   </Note>
 );

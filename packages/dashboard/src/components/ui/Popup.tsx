@@ -4,7 +4,8 @@ import { useEscape } from '../../lib/escape';
 import { stageRoot } from './Dialog';
 
 /** The one list that lies on top of the page: a menu, or a pulldown's choices. It opens under what called it (above,
- *  when there is no room below), arrows walk through it, Enter in its search field takes the first match, and Escape, a tap beside it or a scroll of the page closes it. */
+ *  when there is no room below), arrows walk through it, Enter in its search field takes the first match, and Escape, a tap beside it,
+ *  a scroll of the page or a new window size closes it. */
 export const Popup = ({ anchor, role, label, onClose, children }: {
   anchor: HTMLElement; role: 'menu' | 'listbox'; label?: string; onClose: () => void; children: ReactNode;
 }) => {
@@ -31,13 +32,14 @@ export const Popup = ({ anchor, role, label, onClose, children }: {
     const away = (e: Event): void => {
       if (!box.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) close.current();
     };
+    const resized = (): void => close.current();
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('scroll', away, true);
-    window.addEventListener('resize', away);
+    window.addEventListener('resize', resized);
     return () => {
       document.removeEventListener('pointerdown', away, true);
       document.removeEventListener('scroll', away, true);
-      window.removeEventListener('resize', away);
+      window.removeEventListener('resize', resized);
       if (!document.activeElement || document.activeElement === document.body) anchor.focus();
     };
   }, [anchor]);
