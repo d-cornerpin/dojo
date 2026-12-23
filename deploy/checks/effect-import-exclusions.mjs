@@ -226,10 +226,10 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
 
   // (a) The five part-4 files — agent-influenced resource, platform-timed run.
   {
-    file: 'agent/runtime.ts',
+    file: 'agent/v2/steps/assemble/attachments.ts',
     klass: 'honest-label',
-    why: 'PART 4. The agent runtime\'s own working files, written on the platform\'s timing rather than inside a dispatch the agent opened.',
-    residual: 'a resource an earlier tool call influenced is written when the platform acts, so it is gate-DECIDED and not facade-carried.',
+    why: 'PART 4. A message\'s own pictures and PDFs, read from disk by the assemble step, on the platform\'s timing rather than inside a dispatch the agent opened.',
+    residual: 'a file an earlier tool call influenced is read when the platform acts, so it is gate-DECIDED and not facade-carried.',
   },
   {
     file: 'tools/file-set-count.ts',
