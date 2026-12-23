@@ -567,7 +567,7 @@ export function checkImsgHealth(): void {
 
 /** What one send came to. `cut`: the owner's Stop ended it, and it may already have gone out. `timed-out`: the helper stopped answering, or Messages still holds the text, so it may already have gone out. */
 export type SendResult = 'sent' | 'failed' | 'cut' | 'not-started' | 'timed-out';
-const STOP_DETAIL = {
+export const STOP_DETAIL = {
   cut: "cut off by the owner's Stop (it may already have gone out)",
   // A send the standing Stop kept from starting certainly did not go out.
   'not-started': "not sent: the owner's Stop was already standing, so it never started",

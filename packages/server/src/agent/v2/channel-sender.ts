@@ -12,6 +12,7 @@ import { broadcast } from '../../gateway/ws.js';
 import { asTurn, type TurnRoot } from '../turn-context.js';
 import { repliesMidSend } from '../shared-state.js';
 import { announceLiveWork } from '../live-work.js';
+import { untilUserStop } from '../stop-waiters.js';
 import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
 import { getDefaultSender } from '../../services/imessage-bridge.js';
 import { insertMessageIfAbsent } from '../../memory/message-store.js';
@@ -258,18 +259,26 @@ export async function sendWordsThenFiles(
   opts: { agentId?: string } = {},
 ): Promise<WordsThenFiles> {
   const { withAdoptedOutbound } = await import('./outbound.js');
-  const { sendIMessageWithAttachment, iMessageFileRefusal } = await import('../../services/imessage-bridge.js');
-  const words = sendWords ? await withAdoptedOutbound(adopted, sendWords) : null;
-  if (words && !words.delivered) return { words, missed: [], delivered: false };
-  const missed: WordsThenFiles['missed'] = [];
-  for (const file of files) {
-    let why = iMessageFileRefusal(file);
-    if (!why && !(await withAdoptedOutbound(adopted, async () => { why = await sendIMessageWithAttachment(to, file, opts); return { ok: why === null }; })).delivered) {
-      why ??= 'Messages could not send it';
+  const { sendIMessageWithAttachment, iMessageFileRefusal, STOP_DETAIL } = await import('../../services/imessage-bridge.js');
+  // One wait for the whole send: the run may end, and lower its stop flag, while a cut file is still being waited for.
+  const wait = opts.agentId ? untilUserStop(opts.agentId) : null;
+  let halted = wait?.already ?? false;
+  void wait?.stopped.then(() => { halted = true; });
+  try {
+    const words = sendWords ? await withAdoptedOutbound(adopted, sendWords) : null;
+    if (words && !words.delivered) return { words, missed: [], delivered: false };
+    const missed: WordsThenFiles['missed'] = [];
+    for (const file of files) {
+      let why = halted ? STOP_DETAIL['not-started'] : iMessageFileRefusal(file);
+      if (!why && !(await withAdoptedOutbound(adopted, async () => { why = await sendIMessageWithAttachment(to, file, opts); return { ok: why === null }; })).delivered) {
+        why ??= 'Messages could not send it';
+      }
+      if (why) missed.push({ file, why });
     }
-    if (why) missed.push({ file, why });
+    return { words, missed, delivered: words !== null || missed.length < files.length };
+  } finally {
+    wait?.dispose();
   }
-  return { words, missed, delivered: words !== null || missed.length < files.length };
 }
 
 /** The words went but some files did not: the agent is woken to tell the person in its own words. */
