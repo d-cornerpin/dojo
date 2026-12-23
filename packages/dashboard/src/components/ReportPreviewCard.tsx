@@ -167,14 +167,14 @@ export const ReportPreviewCard = () => {
       ) : (
         <div className="space-y-2">
           <input
-            className="glass-input w-full text-sm" value={form.title}
+            className="glass-input w-full text-sm" aria-label="Title" value={form.title}
             onChange={e => setForm({ ...form, title: e.target.value })}
           />
           {SECTIONS.map(([key, heading]) => (
             <div key={key}>
               <p className="section-label">{heading}</p>
               <textarea
-                className="glass-textarea w-full text-xs" rows={4} value={form[key]}
+                className="glass-textarea w-full text-xs" aria-label={heading} rows={4} value={form[key]}
                 onChange={e => setForm({ ...form, [key]: e.target.value })}
               />
             </div>
@@ -184,7 +184,7 @@ export const ReportPreviewCard = () => {
 
       <details className="mt-0.5">
         <summary className="text-[11px] text-ui/40 cursor-pointer hover:text-ui/60 select-none">
-          Technical attachment (built by the platform, no conversation content)
+          Technical details (no conversation content)
         </summary>
         <pre className="mt-1 text-[11px] text-ui/70 whitespace-pre-wrap break-all bg-ui/[0.04] rounded p-2 max-h-64 overflow-y-auto">
           {JSON.stringify(report.telemetry ?? {}, null, 2)}
@@ -200,7 +200,7 @@ export const ReportPreviewCard = () => {
             Edit
           </button>
           <button className="px-3 py-1 text-xs rounded-lg glass-btn-destructive ml-auto" onClick={handleCancel} disabled={busy}>
-            {confirmCancel ? 'Really discard?' : 'Cancel'}
+            {confirmCancel ? 'Yes, discard' : 'Discard'}
           </button>
         </div>
       ) : (

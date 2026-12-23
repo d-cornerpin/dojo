@@ -4,9 +4,6 @@ import { useWebSocket } from '../hooks/useWebSocket';
 import { request } from '../lib/api';
 import { ImportWizard } from './ImportWizard';
 
-// FENG-SHUI EXEMPTION: migration flow uses standard Tailwind status colors.
-// Migration is explicitly exempt per FENG-SHUI-THEME-SPEC.md.
-
 // Kept here (and imported by ImportWizard as a type) so the manifest shape lives
 // in one place on the dashboard side.
 export interface ExportManifest {
@@ -87,13 +84,12 @@ export const PostMigrationBanner = () => {
 
   return (
     <>
-      <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl px-4 py-3 mx-6 mt-4 flex items-center gap-3">
-        <span className="text-blue-400 shrink-0">{'✨'}</span>
-        <p className="text-sm text-ui/80 flex-1">
-          Finish setting up your imported dojo, <strong className="text-ui">{remaining}</strong> item{remaining === 1 ? '' : 's'} need your attention.
+      <div className="glass-card mx-6 mt-4 flex flex-wrap items-center gap-3">
+        <p className="text-sm text-ui/80 flex-1 min-w-0">
+          Finish setting up your imported Dojo: <strong className="text-ui">{remaining}</strong> item{remaining === 1 ? ' needs' : 's need'} you.
         </p>
-        <button onClick={() => setResume(true)} className="btn btn--primary text-xs shrink-0">Resume setup</button>
-        <button onClick={handleDismiss} className="text-ui/25 hover:text-ui/55 text-xs shrink-0">Dismiss</button>
+        <button onClick={() => setResume(true)} className="glass-btn glass-btn-primary text-xs shrink-0">Resume setup</button>
+        <button onClick={handleDismiss} className="text-ui/55 hover:text-ui text-xs shrink-0">Dismiss</button>
       </div>
 
       {resume && (

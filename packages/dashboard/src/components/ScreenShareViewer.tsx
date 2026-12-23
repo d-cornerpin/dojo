@@ -158,7 +158,7 @@ export function ScreenShareViewer() {
         } else {
           setStatus('error');
           const clean = (ev as CustomEvent).detail?.clean;
-          setError((prev) => prev || (clean ? 'Disconnected.' : 'Connection closed before it could log in.'));
+          setError((prev) => prev || (clean ? 'Disconnected.' : 'The connection closed before login.'));
         }
       });
       rfb.addEventListener('credentialsrequired', (ev: Event) => {
@@ -286,12 +286,6 @@ export function ScreenShareViewer() {
   const zoomOut = () => setZoom((z) => Math.max(1, z / ZOOM_STEP));
   const zoomFit = () => setZoom(1);
 
-  const inputStyle: React.CSSProperties = {
-    width: '100%', padding: '8px 10px', borderRadius: 8,
-    border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(0,0,0,0.25)',
-    color: 'inherit', marginBottom: 8,
-  };
-
   const showCancel = status === 'connecting' || status === 'credential';
 
   return (
@@ -301,16 +295,16 @@ export function ScreenShareViewer() {
         {status === 'connecting' && <span className="text-xs text-ui/55">Connecting...</span>}
         {status === 'credential' && <span className="text-xs text-ui/55">VNC password required</span>}
         {status === 'disconnected' && <span className="text-xs text-ui/55">Disconnected</span>}
-        {status === 'error' && <span className="text-xs" style={{ color: '#e88' }}>{error || 'Connection error'}</span>}
-        {noteError && <span className="text-xs" style={{ color: '#e88' }}>{noteError}</span>}
+        {status === 'error' && <span className="text-xs text-ui/55">Not connected</span>}
+        {noteError && <span className="text-xs text-[var(--dojo3-rust)]">{noteError}</span>}
 
         {status === 'connected' && (
           <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-            <button type="button" className="btn btn--sm" onClick={zoomOut} disabled={zoom <= 1} title="Zoom out">−</button>
+            <button type="button" className="btn btn--sm" onClick={zoomOut} disabled={zoom <= 1} title="Zoom out" aria-label="Zoom out">−</button>
             <button type="button" className={`btn btn--sm${zoom <= 1 ? ' btn--primary' : ''}`} onClick={zoomFit} title="Fit to window">
               {zoom > 1 ? `${zoom.toFixed(1)}×` : 'Fit'}
             </button>
-            <button type="button" className="btn btn--sm" onClick={zoomIn} disabled={zoom >= ZOOM_MAX} title="Zoom in">+</button>
+            <button type="button" className="btn btn--sm" onClick={zoomIn} disabled={zoom >= ZOOM_MAX} title="Zoom in" aria-label="Zoom in">+</button>
           </div>
         )}
 
@@ -351,17 +345,17 @@ export function ScreenShareViewer() {
       {status === 'credential' && (
         <form onSubmit={submit} className="glass-nested rounded-xl p-3" style={{ margin: 10 }}>
           <p className="text-xs text-ui/55" style={{ marginBottom: 8 }}>
-            Enter the screen-sharing (VNC) password set on this Mac to start the screen share.
+            Enter the screen-sharing password set on this Mac.
           </p>
-          {error && <p className="text-xs" style={{ color: '#e88', marginBottom: 8 }}>{error}</p>}
+          {error && <p className="note--bad">{error}</p>}
           {needsUsername && (
-            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus placeholder="Username" autoComplete="off" style={inputStyle} />
+            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus placeholder="Username" aria-label="Username" autoComplete="off" className="finput mb-2" />
           )}
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={!needsUsername} placeholder="VNC password" style={inputStyle} />
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={!needsUsername} placeholder="VNC password" aria-label="VNC password" className="finput mb-2" />
           {!needsUsername && (
             <label className="text-xs text-ui/55" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: 'pointer' }}>
               <input type="checkbox" checked={savePref} onChange={(e) => setSavePref(e.target.checked)} />
-              Save this password (stored encrypted, auto-filled next time)
+              Save this password (encrypted, filled in next time)
             </label>
           )}
           <button type="submit" className="btn btn--primary btn--sm">Connect</button>
@@ -369,8 +363,8 @@ export function ScreenShareViewer() {
       )}
 
       {status === 'error' && (
-        <div className="glass-nested rounded-xl p-3" style={{ margin: 10 }}>
-          <p className="text-xs" style={{ color: '#e88' }}>{error || 'Connection error.'}</p>
+        <div style={{ margin: 10 }}>
+          <p className="note--bad">{error || 'Connection error.'}</p>
         </div>
       )}
 

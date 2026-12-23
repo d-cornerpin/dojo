@@ -506,7 +506,7 @@ export function Dojo3Composer({
       // flow): mic access needs HTTPS or localhost, so on a plain http:// LAN
       // address it's blocked. A friendly notification beats a console error.
       if (typeof window !== 'undefined' && !window.isSecureContext) {
-        toastWarning('Voice needs a secure connection. Open the dojo over HTTPS or on localhost, the mic is blocked on this http:// address.');
+        toastWarning('Voice needs a secure address. Open the Dojo over https, or on this Mac itself.');
         return;
       }
       void voice.toggle();
@@ -618,7 +618,7 @@ export function Dojo3Composer({
             {pendingFiles.length > 0 && (
             <div className="composer__chips">
               {pendingFiles.map((pf, i) => (
-                <span className="chip" key={`${pf.file.name}-${i}`}>
+                <span className="chip" key={`${pf.file.name}-${i}`} title={pf.file.name}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg>
                   <span>{truncateName(pf.file.name)}</span>
                   <span className="chip__size">{formatFileSize(pf.file.size)}</span>

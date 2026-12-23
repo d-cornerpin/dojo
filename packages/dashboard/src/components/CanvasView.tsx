@@ -35,7 +35,7 @@ interface DescribeData {
   renderUrl?: string | null;
 }
 
-function RefreshIcon() {
+export function RefreshIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
       <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" />
@@ -49,7 +49,7 @@ function DownloadIcon() {
     </svg>
   );
 }
-function CloseIcon() {
+export function CloseIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
@@ -138,7 +138,7 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
     api.request<DescribeData>(`/upload/describe/${fileId}`).then((res) => {
       if (cancelled) return;
       if (res.ok) setMeta(res.data);
-      else setError(res.error || 'Could not load file');
+      else setError(res.error || 'Could not load this file');
       setLoading(false);
     });
     return () => { cancelled = true; };
@@ -249,7 +249,7 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
           <CanvasCode content={htmlSource} ext=".html" />
         </div>
       ) : (
-        <div className="dojo3-canvas__state">Source isn’t available for this page (too large to load inline).</div>
+        <div className="dojo3-canvas__state">This page is too large to show its code.</div>
       );
     } else if (htmlInline) {
       body = (
@@ -314,7 +314,7 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
         // Binary / unpreviewable type (e.g. .doc, .pptx, a zip): offer the download.
         body = (
           <div className="dojo3-canvas__state">
-            Preview isn’t available for {ext || 'this file type'}. Use the download button above to open it.
+            No preview for {ext || 'this file type'}. Download it to open it.
           </div>
         );
       }
@@ -324,7 +324,7 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
   return (
     <div className="dojo3-dock__inner">
       <header className="dojo3-dock__bar">
-        <span className="dojo3-dock__title">{title}</span>
+        <span className="dojo3-dock__title" title={title}>{title}</span>
         {isHtmlCanvas && (
           <div className="dojo3-dock__tabs" role="tablist" aria-label="Canvas view">
             <button
@@ -357,7 +357,7 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
               type="button"
               className={`dojo3-dock__btn ${copied ? 'is-copied' : ''}`}
               onClick={handleCopy}
-              title={copied ? 'Copied!' : 'Copy contents'}
+              title={copied ? 'Copied' : 'Copy contents'}
               aria-label="Copy contents"
             >
               {copied ? <CheckIcon /> : <CopyIcon />}

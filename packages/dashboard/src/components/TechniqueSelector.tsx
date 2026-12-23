@@ -54,10 +54,11 @@ export const TechniqueSelector = ({ selected, onChange, only }: TechniqueSelecto
         <div key={t.id} className="flex items-center justify-between px-3 py-1.5 glass-nested rounded-lg">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-xs">{'\u{1F94B}'}</span>
-            <span className="text-xs text-ui/70 truncate">{t.name}</span>
-            <span className="text-[10px] text-ui/25 font-mono shrink-0">{t.id}</span>
+            <span className="text-xs text-ui/70 min-w-0 break-words">{t.name}</span>
           </div>
           <button
+            type="button"
+            aria-label={`Remove ${t.name}`}
             onClick={() => handleRemove(t.id)}
             className="text-ui/25 hover:text-cp-coral text-sm shrink-0 ml-2 transition-colors"
           >
@@ -72,7 +73,7 @@ export const TechniqueSelector = ({ selected, onChange, only }: TechniqueSelecto
           <select
             defaultValue=""
             onChange={(e) => { if (e.target.value) handleAdd(e.target.value); }}
-            className="glass-select flex-1"
+            className="finput field--select flex-1" aria-label="Technique"
             autoFocus
           >
             <option value="" disabled>Select a technique...</option>
@@ -99,7 +100,7 @@ export const TechniqueSelector = ({ selected, onChange, only }: TechniqueSelecto
       )}
 
       {selected.length === 0 && !showAdd && (
-        <p className="text-[10px] text-ui/25">No techniques equipped. Equipped techniques are pre-loaded into the agent's context.</p>
+        <p className="text-[10px] text-ui/25">None equipped. An equipped technique is loaded ahead of time.</p>
       )}
     </div>
   );

@@ -115,7 +115,7 @@ const WorkingNoteBubble = ({ text }: { text: string }) => {
         onClick={() => setOpen((v) => !v)}
         className="max-w-[92%] sm:max-w-[75%] rounded-lg border border-ui/[0.06] bg-ui/[0.03] px-3 py-1.5 text-left text-[11px] sm:text-xs text-ui/35 italic leading-relaxed"
       >
-        {open ? <span className="whitespace-pre-wrap">{text}</span> : collapsed}
+        {open ? <span className="whitespace-pre-wrap break-words">{text}</span> : collapsed}
       </button>
     </div>
   );
@@ -276,7 +276,7 @@ const AssistantBubble = ({
               <span className="text-ui/25">{reasoningOpen ? '▾' : '▸'}</span>
             </button>
             {reasoningOpen && (
-              <div className="px-3 pb-2.5 pt-0.5 text-[11px] sm:text-xs text-ui/55 whitespace-pre-wrap font-mono leading-relaxed border-t border-ui/[0.06]">
+              <div className="px-3 pb-2.5 pt-0.5 text-[11px] sm:text-xs text-ui/55 whitespace-pre-wrap break-words font-mono leading-relaxed border-t border-ui/[0.06]">
                 {msg.reasoningContent}
               </div>
             )}
@@ -285,7 +285,7 @@ const AssistantBubble = ({
 
         {/* Text content */}
         {displayText && (
-          <div className="bubble-assistant px-3 py-2 sm:px-4 sm:py-3 whitespace-pre-wrap text-xs sm:text-sm">
+          <div className="bubble-assistant px-3 py-2 sm:px-4 sm:py-3 whitespace-pre-wrap break-words text-xs sm:text-sm">
             {wordyMode && msg.modelId && (
               <div className="text-[9px] sm:text-[10px] text-ui/25 mb-1">{modelNames[msg.modelId] ?? msg.modelId}</div>
             )}
@@ -1536,7 +1536,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
             if (!wordyMode && isOwnerAlertSystemNote(trimmedSys)) {
               return (
                 <div key={msg.id} className="flex justify-start my-1">
-                  <div className="max-w-[92%] sm:max-w-[75%] rounded-lg border border-ui/[0.06] bg-ui/[0.03] px-3 py-2 text-[11px] sm:text-xs text-ui/55 whitespace-pre-wrap leading-relaxed">
+                  <div className="max-w-[92%] sm:max-w-[75%] rounded-lg border border-ui/[0.06] bg-ui/[0.03] px-3 py-2 text-[11px] sm:text-xs text-ui/55 whitespace-pre-wrap break-words leading-relaxed">
                     {ownerAlertDisplayText(trimmedSys)}
                   </div>
                 </div>

@@ -30,7 +30,7 @@ function isVideo(mime: string): boolean {
   return VIDEO_TYPES.has(mime) || mime.startsWith('video/');
 }
 
-function getFileIcon(category: string, _ext: string): string {
+function getFileIcon(category: string): string {
   switch (category) {
     case 'pdf': return '\uD83D\uDCC4';
     case 'text': return '\uD83D\uDCDD';
@@ -180,15 +180,19 @@ const ImageLightbox = ({
         </div>
       )}
 
-      {/* Keyboard hint */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-[10px] text-ui/25">
-        Press <kbd className="px-1 py-0.5 rounded bg-ui/[0.08] border border-ui/[0.15] text-ui/40">D</kbd> to download ·
-        <kbd className="ml-1 px-1 py-0.5 rounded bg-ui/[0.08] border border-ui/[0.15] text-ui/40">Esc</kbd> to close
-      </div>
     </div>,
     document.body,
   );
 };
+
+// A file the dock cannot preview: its name and size.
+const FileChip = ({ att }: { att: Attachment }) => (
+  <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-ui/[0.08] border border-ui/[0.10] text-[11px] max-w-full">
+    <span>{getFileIcon(att.category)}</span>
+    <span className="text-ui/70 min-w-0 break-all">{att.filename}</span>
+    <span className="text-ui/25 shrink-0">{formatFileSize(att.size)}</span>
+  </div>
+);
 
 // Inline audio chip. Compact filename + size header above a native
 // <audio controls> element. The /api/upload/file route streams with
@@ -200,7 +204,7 @@ const AudioChip = ({ att }: { att: Attachment }) => {
     <div className="flex flex-col gap-1 px-2 py-1.5 rounded-lg bg-ui/[0.08] border border-ui/[0.10] min-w-[260px] max-w-[420px]">
       <div className="flex items-center gap-1.5 text-[11px]">
         <span>🎵</span>
-        <span className="text-ui/70 truncate flex-1">{att.filename}</span>
+        <span className="text-ui/70 min-w-0 break-all flex-1">{att.filename}</span>
         <span className="text-ui/25">{formatFileSize(att.size)}</span>
       </div>
       <audio controls preload="metadata" src={url} className="w-full h-8" />
@@ -223,7 +227,7 @@ const VideoChip = ({ att }: { att: Attachment }) => {
       />
       <div className="flex items-center gap-1.5 px-2 py-1 text-[11px]">
         <span>🎬</span>
-        <span className="text-ui/70 truncate flex-1">{att.filename}</span>
+        <span className="text-ui/70 min-w-0 break-all flex-1">{att.filename}</span>
         <span className="text-ui/25">{formatFileSize(att.size)}</span>
       </div>
     </div>
@@ -377,20 +381,7 @@ export const AttachmentChips = ({
               {audios.map((att, i) => (
                 <AudioChip key={att.fileId || `a-${i}`} att={att} />
               ))}
-              {files.map((att, i) => {
-                const ext = att.filename.split('.').pop()?.toUpperCase() || '?';
-                const icon = getFileIcon(att.category, ext);
-                return (
-                  <div
-                    key={att.fileId || `f-${i}`}
-                    className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-ui/[0.08] border border-ui/[0.10] text-[11px]"
-                  >
-                    <span>{icon}</span>
-                    <span className="text-ui/70 truncate max-w-[120px]">{att.filename}</span>
-                    <span className="text-ui/25">{formatFileSize(att.size)}</span>
-                  </div>
-                );
-              })}
+              {files.map((att, i) => <FileChip key={att.fileId || `f-${i}`} att={att} />)}
             </div>
           )}
         </div>
@@ -419,7 +410,9 @@ export const AttachmentChips = ({
               // Stack effect for multiple images
               const isStacked = images.length > 1;
               return (
-                <div
+                <button
+                  type="button"
+                  aria-label={`Open ${att.filename}`}
                   key={att.fileId || i}
                   className="relative cursor-pointer group"
                   style={isStacked && i > 0 ? { marginLeft: '-8px' } : undefined}
@@ -437,7 +430,7 @@ export const AttachmentChips = ({
                       {images.length}
                     </div>
                   )}
-                </div>
+                </button>
               );
             })}
           </div>
@@ -454,20 +447,7 @@ export const AttachmentChips = ({
         ))}
 
         {/* File chips */}
-        {files.map((att, i) => {
-          const ext = att.filename.split('.').pop()?.toUpperCase() || '?';
-          const icon = getFileIcon(att.category, ext);
-          return (
-            <div
-              key={att.fileId || i}
-              className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-ui/[0.08] border border-ui/[0.10] text-[11px]"
-            >
-              <span>{icon}</span>
-              <span className="text-ui/70 truncate max-w-[120px]">{att.filename}</span>
-              <span className="text-ui/25">{formatFileSize(att.size)}</span>
-            </div>
-          );
-        })}
+        {files.map((att, i) => <FileChip key={att.fileId || i} att={att} />)}
       </div>
     </>
   );

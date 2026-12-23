@@ -3,7 +3,7 @@
 // style from drifting across chat pages. Effectful turns read a touch more
 // present, retrieval is muted, and bookkeeping turns never reach here.
 import { useState } from 'react';
-import type { ToolTurnSummary } from '../lib/tool-display';
+import { toolFriendlyLabel, type ToolTurnSummary } from '../lib/tool-display';
 import { ToolCallCard, ToolResultBlock } from './ToolCallBlock';
 
 export const ToolBadge = ({ summary }: { summary: ToolTurnSummary }) => {
@@ -17,7 +17,7 @@ export const ToolBadge = ({ summary }: { summary: ToolTurnSummary }) => {
   );
 };
 
-// One raw tool call as a mono pill (.chip-tool, styled only under the dojo3
+// One tool call as a mono pill (.chip-tool, styled only under the dojo3
 // stage); clicking expands the canonical args card plus the result block.
 export interface ToolChipData {
   key: string;
@@ -30,7 +30,8 @@ export interface ToolChipData {
   isError?: boolean;
 }
 
-const chipLabel = (c: ToolChipData) => c.label ?? c.name;
+// A label that is only the tool's raw name is said in plain words; a derived one (a command, an app) stays.
+const chipLabel = (c: ToolChipData) => (c.label && c.label !== c.name ? c.label : toolFriendlyLabel(c.name));
 
 const ToolChip = ({ chip }: { chip: ToolChipData }) => {
   const [open, setOpen] = useState(false);

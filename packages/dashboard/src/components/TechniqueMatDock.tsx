@@ -54,7 +54,7 @@ export function TechniqueMatDock() {
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-ui/70">Technique Mat</h2>
           <div className="flex items-center gap-2">
-            <span className="glass-badge glass-badge-amber text-[10px]">Draft, not yet published</span>
+            <span className="pill pill--draft">Draft</span>
             <button
               type="button"
               onClick={closeMat}
@@ -71,7 +71,7 @@ export function TechniqueMatDock() {
       </div>
 
       {error && (
-        <div className="shrink-0 mx-4 mt-3 px-3 py-2 rounded-lg bg-cp-coral/10 border border-cp-coral/30 text-cp-coral text-xs">
+        <div className="note--bad shrink-0 mx-4 mt-3">
           {error}
         </div>
       )}
@@ -79,27 +79,27 @@ export function TechniqueMatDock() {
       {/* Fields */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         <div>
-          <label className="text-xs text-ui/40 block mb-1">Technique Name</label>
+          <label className="flabel">Name</label>
           <input
             value={canvas.displayName}
             onChange={(e) => onChange({ displayName: e.target.value })}
             placeholder="e.g. Git Branch Cleanup"
-            className="glass-input w-full px-3 py-2 text-sm"
+            className="finput"
           />
         </div>
 
         <div>
-          <label className="text-xs text-ui/40 block mb-1">Slug (directory name)</label>
+          <label className="flabel">Folder name</label>
           <input
             value={canvas.name}
             onChange={(e) => onChange({ name: e.target.value })}
             placeholder="e.g. git-branch-cleanup"
-            className="glass-input w-full px-3 py-2 text-xs font-mono"
+            className="finput font-mono"
           />
         </div>
 
         <div>
-          <label className="text-xs text-ui/40 block mb-1">Description</label>
+          <label className="flabel">Description</label>
           <textarea
             value={canvas.description}
             onChange={(e) => onChange({ description: e.target.value })}
@@ -110,12 +110,12 @@ export function TechniqueMatDock() {
         </div>
 
         <div>
-          <label className="text-xs text-ui/40 block mb-1">Tags</label>
+          <label className="flabel">Tags</label>
           <div className="flex flex-wrap gap-1.5 mb-2">
             {canvas.tags.map((tag) => (
               <span key={tag} className="glass-badge glass-badge-blue text-xs flex items-center gap-1">
                 {tag}
-                <button onClick={() => removeTag(tag)} className="text-ui/40 hover:text-ui ml-0.5">&times;</button>
+                <button onClick={() => removeTag(tag)} aria-label={`Remove tag ${tag}`} className="text-ui/40 hover:text-ui ml-0.5">&times;</button>
               </span>
             ))}
           </div>
@@ -125,14 +125,15 @@ export function TechniqueMatDock() {
               onChange={(e) => setTagInput(e.target.value)}
               onKeyDown={(e) => isEnterNotComposing(e) && (e.preventDefault(), addTag())}
               placeholder="Add tag..."
-              className="glass-input px-3 py-1.5 text-xs flex-1"
+              aria-label="Add tag"
+              className="finput flex-1 min-w-0"
             />
-            <button onClick={addTag} className="glass-btn glass-btn-secondary text-xs">Add</button>
+            <button onClick={addTag} className="btn btn--sm">Add</button>
           </div>
         </div>
 
         <div>
-          <label className="text-xs text-ui/40 block mb-1">TECHNIQUE.md (Instructions)</label>
+          <label className="flabel">Instructions</label>
           <textarea
             value={canvas.instructions}
             onChange={(e) => onChange({ instructions: e.target.value })}
@@ -144,18 +145,19 @@ export function TechniqueMatDock() {
         </div>
 
         <div>
-          <label className="text-xs text-ui/40 block mb-1">Supporting Files ({canvas.files.length})</label>
+          <label className="flabel">Supporting files ({canvas.files.length})</label>
           <div className="glass-card p-3 space-y-1.5">
             {canvas.files.map((f, i) => (
-              <div key={i} className="text-xs text-ui/55 flex items-center justify-between group">
+              <div key={i} className="text-xs text-ui/55 flex items-center justify-between">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-ui/25 shrink-0">{'\u{1F4C4}'}</span>
-                  <span className="font-mono truncate">{f.path}</span>
+                  <span className="font-mono min-w-0 break-all">{f.path}</span>
                 </div>
                 <button
                   onClick={() => onChange({ files: canvas.files.filter((_, idx) => idx !== i) })}
-                  className="text-ui/25 hover:text-cp-coral transition-colors shrink-0 ml-2 text-sm opacity-0 group-hover:opacity-100"
+                  className="text-ui/25 hover:text-cp-coral transition-colors shrink-0 ml-2 text-sm"
                   title="Remove file"
+                  aria-label={`Remove ${f.path}`}
                 >
                   &times;
                 </button>
@@ -192,14 +194,14 @@ export function TechniqueMatDock() {
         <button
           onClick={() => saveTechnique(false)}
           disabled={saving || !canvas.displayName.trim()}
-          className="glass-btn glass-btn-secondary text-sm flex-1"
+          className="btn flex-1"
         >
-          {saving ? 'Saving...' : 'Save Draft'}
+          {saving ? 'Saving...' : 'Save draft'}
         </button>
         <button
           onClick={() => saveTechnique(true)}
           disabled={saving || !canPublish}
-          className="glass-btn glass-btn-primary text-sm flex-1"
+          className="btn btn--primary flex-1"
         >
           {saving ? 'Publishing...' : 'Publish'}
         </button>

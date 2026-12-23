@@ -100,19 +100,21 @@ export const ToolCallCard = ({ name, input }: ToolCallCardProps) => {
 
   return (
     <div className="my-1.5 rounded-lg border border-ui/[0.10] bg-ui/[0.05]/60 overflow-hidden">
-      <div
-        className="flex items-center gap-2 px-3 py-1.5 cursor-pointer hover:bg-ui/[0.05]/40 transition-colors"
+      <button
+        type="button"
+        className="w-full text-left flex items-center gap-2 px-3 py-1.5 cursor-pointer hover:bg-ui/[0.05]/40 transition-colors"
+        aria-expanded={showRaw}
         onClick={() => setShowRaw(!showRaw)}
       >
         <span className="w-6 h-6 rounded bg-ui/[0.08] text-cp-blue text-xs font-mono flex items-center justify-center shrink-0">
           {icon}
         </span>
         <span className="text-xs font-semibold text-ui/70">{headline}</span>
-        <span className="text-xs text-ui/40 truncate flex-1 font-mono">
+        <span className="text-xs text-ui/40 truncate min-w-0 flex-1 font-mono" title={summary}>
           {summary}
         </span>
         <span className="text-xs text-ui/25 shrink-0">{showRaw ? '-' : '+'}</span>
-      </div>
+      </button>
       {showRaw && (
         <pre className="px-3 py-2 text-xs text-ui/55 font-mono border-t border-ui/[0.10]/50 overflow-x-auto max-h-48 overflow-y-auto whitespace-pre-wrap break-all">
           {JSON.stringify(input, null, 2)}
@@ -148,13 +150,13 @@ export const ToolResultBlock = ({ content: raw, isError }: ToolResultBlockProps)
       }`}
     >
       <div className="px-3 py-1 flex items-center gap-1.5">
-        <span className={`text-xs font-medium ${isError ? 'text-cp-coral' : 'text-cp-teal'}`}>
+        <span className={`text-xs font-medium ${isError ? 'text-[var(--dojo3-rust)]' : 'text-[var(--dojo3-green-ink)]'}`}>
           {isError ? 'error' : 'result'}
         </span>
       </div>
       <pre
         className={`px-3 pb-2 text-xs font-mono whitespace-pre-wrap break-words max-h-64 overflow-y-auto ${
-          isError ? 'text-cp-coral/80' : 'text-ui/55'
+          isError ? 'text-[var(--dojo3-rust)]' : 'text-ui/55'
         }`}
       >
         {displayContent}
@@ -164,7 +166,7 @@ export const ToolResultBlock = ({ content: raw, isError }: ToolResultBlockProps)
           onClick={() => setExpanded(!expanded)}
           className="w-full px-3 py-1 text-xs text-ui/40 hover:text-ui/70 border-t border-ui/[0.10]/30 transition-colors"
         >
-          {expanded ? 'Show less' : `Show all (${content.length} chars)`}
+          {expanded ? 'Show less' : 'Show all'}
         </button>
       )}
     </div>
