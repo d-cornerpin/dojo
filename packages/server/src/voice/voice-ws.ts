@@ -1198,23 +1198,26 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
     if (!setup.done) { setup.error = err; return; }
     abort.abort();
     unsubscribe();
-    // Held raw text (a word, URL or control mark split across chunks) joins with no separator so the
-    // local burst sees it whole once the next chunk arrives.
-    // An incomplete opening cue leads, so the local burst's cue extractor still sees it at the start.
-    const held = sanitizer.takeRaw() + bracketPending;
-    const unsaid = `${cueExtractor.held()}${unspoken ? `${unspoken} ` : ''}${held}`;
-    if (!unsaid && finishing) {
+    // The running bubble's raw text: an incomplete cue, or a word, URL or control mark split across chunks.
+    const held = cueExtractor.held() + sanitizer.takeRaw() + bracketPending;
+    if (!unspoken && !held && finishing) {
       logger.warn('Cloud TTS failed after the reply was spoken', { error: err.message }, session.agentId);
       releaseVoiceClient(session, messageId);
       retireBurst(session, abort);
       return;
     }
     logger.warn('Cloud TTS failed mid-reply, continuing in the local voice', { error: err.message }, session.agentId);
-    const replay: WsEvent[] = finishing
-      ? [{ type: 'agent:status', agentId: session.agentId, status: 'idle' }]
-      : [{ type: 'chat:chunk', agentId: session.agentId, messageId: session.activeTts?.bubble ?? '', content: '',
-        done: bubbleDoneSeen && toolsInFlight === 0 }];   // a chunk not done only names the bubble for the local burst
-    startTtsForAgent(session, unsaid || undefined, { forceLocal: true, replayEvents: replay });
+    const chunk = (content: string, done: boolean): WsEvent =>
+      ({ type: 'chat:chunk', agentId: session.agentId, messageId: session.activeTts?.bubble ?? '', content, done });
+    // The unspoken words go as a bubble of their own, so the running bubble's cue is still looked for. The
+    // tools in flight go along, or the local burst's quiet timer would close it under them.
+    const replay: WsEvent[] = [
+      ...(unspoken ? [chunk(`${unspoken} `, true)] : []),
+      ...Array.from({ length: toolsInFlight }, () => ({ type: 'chat:tool_call', agentId: session.agentId }) as WsEvent),
+      chunk(held, bubbleDoneSeen),
+      ...(finishing ? [{ type: 'agent:status', agentId: session.agentId, status: 'idle' } as WsEvent] : []),
+    ];
+    startTtsForAgent(session, undefined, { forceLocal: true, replayEvents: replay });
   };
   hume.onDrop = hume.onError;
 

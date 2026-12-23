@@ -8,8 +8,8 @@ const emit = (e: WsEvent): void => { for (const h of [...bus]) h(e); };
 
 // The cloud stand-in: each pushed utterance finishes ('ok'), fails with no audio ('fail'), is cut
 // part-way ('cut'), is split into two snippets with the failure after the first ('split'), or fails at
-// once inside the send ('send').
-type Step = 'ok' | 'fail' | 'cut' | 'split' | 'send';
+// once inside the send ('send'), or is still unfinished ('hang').
+type Step = 'ok' | 'fail' | 'cut' | 'split' | 'send' | 'hang';
 let script: Step[] = [];
 let pushes = 0;
 let openFails = false;
@@ -142,14 +142,14 @@ describe('a cloud voice that breaks mid-reply continues in the local voice', () 
   it('a failure before any audio: the whole reply is spoken locally, with one notice', async () => {
     script = ['fail'];
     await speak('First part. ', 'Second part.');
-    expect(localSaid.join('')).toBe('First part. Second part.');
+    expect(said()).toBe('First part. Second part.');
     expect(types('voice:notice')).toHaveLength(1);
   });
 
   it('a failure after some audio, even mid-sentence: only what was not finished is said locally', async () => {
     script = ['ok', 'cut'];
     await speak('First part. ', 'Second part. ', 'Third part.');
-    expect(localSaid.join('')).toBe('Second part. Third part.');
+    expect(said()).toBe('Second part. Third part.');
     expect(types('voice:notice')).toHaveLength(1);
   });
 
@@ -189,6 +189,53 @@ describe('a cloud voice that breaks mid-reply continues in the local voice', () 
     expect(said()).toContain('Hello there.');
     expect(said()).not.toContain('deliver');
   });
+
+  // A whole bubble as the model streams it: the words, then its end.
+  const stream = (words: string): void => { emit(chunk(words)); emit(chunk('', true)); };
+  const toolCall = { type: 'chat:tool_call', agentId: A } as WsEvent;
+  const toolResult = { type: 'chat:tool_result', agentId: A } as WsEvent;
+  const breakNow = async (): Promise<void> => { await settle(); live?.onError?.(new Error('dropped')); };
+
+  it('a break while a tool runs: the next bubble\'s delivery cue is not spoken', async () => {
+    script = ['hang'];
+    await openCloudSession();
+    stream('Let me check that.');
+    emit(toolCall);
+    await breakNow();
+    emit(toolResult);
+    stream('((deliver: calm)) The shop is off.');
+    emit(idle());
+    await localReplyEnded();
+    expect(said()).toBe('Let me check that. The shop is off.');
+  });
+
+  it('a break while a later delivery cue is half streamed: the earlier words are spoken, the cue is not', async () => {
+    script = ['hang'];
+    await openCloudSession();
+    stream('Let me check that.');
+    emit(chunk('((deliver: ca'));
+    await breakNow();
+    emit(chunk('lm)) The shop is off.', true));
+    emit(idle());
+    await localReplyEnded();
+    expect(said()).toBe('Let me check that. The shop is off.');
+  });
+
+  it('a break while two tools run: the local voice waits for the second and speaks what follows', async () => {
+    script = ['hang'];
+    await openCloudSession();
+    stream('Let me check that.');
+    emit(toolCall);
+    emit(toolCall);
+    await breakNow();
+    emit(toolResult);
+    await new Promise((r) => setTimeout(r, 4200));   // past the quiet close
+    emit(toolResult);
+    stream('The shop is off.');
+    emit(idle());
+    await localReplyEnded();
+    await vi.waitFor(() => expect(said()).toBe('Let me check that. The shop is off.'));
+  }, 10000);
 
   it('a send that fails during the setup still hands over the whole reply, buffered chunks included', async () => {
     script = ['send'];
