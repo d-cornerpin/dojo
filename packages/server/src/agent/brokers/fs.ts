@@ -108,7 +108,9 @@ export function authorizeFs(
     );
   }
 
-  const verdict = evaluateRules(grant, kind, (pattern) => matchPathPattern(pattern, resource.lexical));
+  // A listing also asks for the folder with its slash, so `X/**` covers listing X; publishing X stays apart.
+  const verdict = evaluateRules(grant, kind, (pattern) =>
+    matchPathPattern(pattern, resource.lexical) || (surface === 'list' && matchPathPattern(pattern, `${resource.lexical}/`)));
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);
   if (verdict.decided && !verdict.allowed) {
     return deny(verdict.pattern, `${kind} denied by agent policy for path: ${resource.raw}`);

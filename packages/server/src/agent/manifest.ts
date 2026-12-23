@@ -34,7 +34,7 @@ export function artifactPathFor(agentId: string): string {
   return path.join(homeDir(), '.dojo', 'uploads', agentId, '**');
 }
 
-// `X/**` misses the dir node (`file_list` needs it): granted on `file_read` only; matcher stays strict.
+// `X/**` misses the folder itself, which an agent may read and publish when it is its own: on `file_read` only.
 function withArtifactPath(value: string[] | '*' | 'none', agentId: string, alsoTheDirectory = false): string[] | '*' | 'none' {
   if (value === '*') return '*';
   if (value === 'none') return 'none';   // deny-all has nothing to widen
