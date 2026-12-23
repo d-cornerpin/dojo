@@ -52,6 +52,7 @@ import {
 import { voiceAssetsRouter } from '../voice/voice-assets.js';
 import { voiceRouter } from '../voice/voice-routes.js';
 import { getPrimaryAgentId, getPMAgentId } from '../config/platform.js';
+import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('server');
@@ -222,17 +223,13 @@ export function createServer() {
     const path = url.pathname;
 
     // Match patterns like /api/chat/primary/... or /api/agents/primary or /api/memory/primary/...
-    const aliasMatch = path.match(/^\/api\/(chat|agents|memory)\/(?:primary|pm)(\/.*)?$/);
+    const aliasMatch = path.match(/^\/api\/(chat|agents|memory)\/(primary|pm)(\/.*)?$/);
     if (aliasMatch) {
-      const segment = aliasMatch[1];
-      const rest = aliasMatch[2] ?? '';
-      const isPm = path.includes('/pm/') || path.endsWith('/pm');
-      const realId = isPm ? getPMAgentId() : getPrimaryAgentId();
+      const [, segment, alias, rest = ''] = aliasMatch;
+      const realId = alias === 'pm' ? getPMAgentId() : getPrimaryAgentId();
 
-      // Prevent redirect loop if the real ID is the same as the alias
-      if (realId === 'primary' || realId === 'pm') {
-        return c.json({ ok: false, error: 'Agent not configured yet' }, 404);
-      }
+      // An agent can be named with one of these words: its own id is served as asked.
+      if (realId === alias || getDb().prepare('SELECT 1 FROM agents WHERE id = ?').get(alias)) return next();
 
       const newPath = `/api/${segment}/${realId}${rest}`;
       const newUrl = new URL(newPath, url.origin);
