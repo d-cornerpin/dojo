@@ -71,6 +71,7 @@ vi.mock('../../services/imessage-bridge.js', () => ({
   // it); only the parse is restated, in the stored JSON shape the settings page writes.
   parseSafeSenders: (raw: string | null) => (raw ? (JSON.parse(raw) as Array<{ address: string }>) : []),
   sendIMessageWithAttachment: vi.fn(), addressesMatch: (a: string, b: string) => a.toLowerCase() === b.toLowerCase(),
+  findSafeSenderByAddress: (list: Array<{ address: string }>, address: string) => list.find((s) => s.address === address),
   getInboundSenderFor: () => null, sendAlert: vi.fn(),
   getTurnScopedImRecipient: () => null, getDefaultSender: () => null,
 }));
@@ -371,7 +372,7 @@ describe('t141 witness — two email threads from one sender', () => {
   it('W3: each thread\'s rows carry their OWN thread label, so one tail never reads as one conversation', async () => {
     setMailbox('agent', 'agent.box@example.com');
     mockDb.current!.prepare(`INSERT INTO config (key, value, updated_at) VALUES ('gmail_approved_senders_agent', ?, datetime('now'))`)
-      .run(JSON.stringify([{ address: 'colleague@example.com', name: 'A Colleague' }]));
+      .run(JSON.stringify([{ address: 'colleague@example.com', name: 'A Colleague', sharing_level: 'open_book' }]));
     await mailArrives([
       { id: 'gm-a', threadId: 'th-alpha', from: 'A Colleague <colleague@example.com>', subject: 'ALPHA budget', snippet: 'Can you check the ALPHA budget?' },
       { id: 'gm-b', threadId: 'th-beta', from: 'A Colleague <colleague@example.com>', subject: 'BETA offsite', snippet: 'Is the BETA offsite still on?' },
@@ -498,7 +499,7 @@ describe('fix round 1 — I-1 (ruling R-V333-6, option a): a thread answered els
   it('on thread B\'s turn, the answer already given on thread A sits next to A\'s question, labelled with thread A', async () => {
     setMailbox('agent', 'agent.box@example.com');
     mockDb.current!.prepare(`INSERT INTO config (key, value, updated_at) VALUES ('gmail_approved_senders_agent', ?, datetime('now'))`)
-      .run(JSON.stringify([{ address: 'colleague@example.com', name: 'A Colleague' }]));
+      .run(JSON.stringify([{ address: 'colleague@example.com', name: 'A Colleague', sharing_level: 'open_book' }]));
     await mailArrives([{ id: 'gm-a', threadId: 'th-alpha', from: 'A Colleague <colleague@example.com>', subject: 'ALPHA budget', snippet: 'Can you check the ALPHA budget?' }]);
     await turn({ content: 'ALPHA budget is approved by finance, 12k.' });
     await mailArrives([{ id: 'gm-b', threadId: 'th-beta', from: 'A Colleague <colleague@example.com>', subject: 'BETA offsite', snippet: 'Is the BETA offsite still on?' }]);
