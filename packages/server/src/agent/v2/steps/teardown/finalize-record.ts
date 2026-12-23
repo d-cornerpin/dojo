@@ -85,8 +85,8 @@ export async function finalizeTurnRecord(
       retryAt: turnCtx.retryAt, paidBeforeLimit: turnCtx.retryAt !== null && state.loopCount > 1,
       parkedTask: turnParkedTheJob(agentId) ? turnCtx.jobParked : null, jobTurn: turnCtx.servedJob !== null,
       // The required call returned (a throw or a Stop leaves it pending), nothing cut the turn after it, no answer.
-      forcedEmpty: turnCtx.forcedReplySpent && !turnCtx.forceReplyPending && state.engineCutExit === null && !answerRow,
-      silenceAllowed: silenceIsAnAnswer(turnCtx, ctx.counterpartyIsAgentSender), peerBox: ctx.counterpartyIsAgentSender,
+      forcedEmpty: turnCtx.forcedReplySpent && !turnCtx.startLineWasAnswer && !turnCtx.forceReplyPending && state.engineCutExit === null && !answerRow,
+      silenceAllowed: silenceIsAnAnswer(turnCtx, ctx.counterpartyIsAgentSender) || turnCtx.startLineWasAnswer === 'yes', peerBox: ctx.counterpartyIsAgentSender,
     };
     const cause = handBackCauseOf(exitReason, turnEnd);
     // A job turn the engine cut: a job that moved resumes at the provider's reset or in a minute, as does one whose

@@ -670,7 +670,7 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
   if ((ctx.askedNothing === true || ctx.silenceAllowed === true) && turnEndedInModelSilence(ask.agent_id, ctx.turnNumber)) {
     // A helper's answer owed to another Dojo box's request is still sent (the answer only): it wins over the silence.
     if (ctx.peerBox && (joinState(workId)?.landed ?? 0) > 0) return standDownReServe(ask, ctx, actorId, reServesSpent(workId, 'silence'), out);
-    const why = ctx.silenceAllowed ? 'settled: the agent chose not to answer, and silence is an allowed answer here (another Dojo box, or mail)'
+    const why = ctx.silenceAllowed ? 'settled: the agent chose not to answer, and silence is an allowed answer here (another Dojo box, mail, or a line already given that says it all)'
       : 'settled: the message asked for nothing (it only declined or acknowledged) and the agent stayed silent';
     const r = transition(workId, { to: 'abandoned', by: 'agent', actorId, expectedState: ask.state, reason: why, note: SETTLED_BY_SILENCE });
     return r.kind === 'applied' ? out('closed', why) : out('unchanged', `settle refused: ${r.kind}`);

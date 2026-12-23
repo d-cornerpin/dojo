@@ -2,7 +2,7 @@
 // waits on it. The ack pair is written on `turnCtx`, not returned, because the timer and later gates read it.
 
 import { v4 as uuidv4 } from 'uuid';
-import { INTERNAL_WORKING_NOTE_PREFIX, WORKING_NOTE_PREFIX, stripMoodMarker } from '@dojo/shared';
+import { INTERNAL_WORKING_NOTE_PREFIX, WORKING_NOTE_PREFIX, isBareNoReplySentinel, stripMoodMarker } from '@dojo/shared';
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
 import { redactHandedCredentials } from '../../../../credentials/secret-fields.js';
@@ -56,6 +56,7 @@ export async function runTerminalText(
     const destamped = stripLeadingTimeStamp(persistedContent).trim();
     persistedContent = destamped.length > 0 ? destamped : null;
   }
+  if (persistedContent && turnCtx.startLineWasAnswer === 'asked') turnCtx.startLineWasAnswer = isBareNoReplySentinel(persistedContent) ? 'yes' : 'no';
   // Inter-agent turns suppress text even beside tool calls; other turns only standalone trailing text.
   if (persistenceDecision.decision === 'suppress' && (result.toolCalls.length === 0 || interAgentTurn)) {
     logger.debug('v2: suppressed trailing text', {

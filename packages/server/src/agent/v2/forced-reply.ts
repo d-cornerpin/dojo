@@ -4,7 +4,7 @@ import { DELIVERABLE_OWING_TASK_KINDS } from '../../work/deliverable-declaration
 import type { TurnContext } from '../turn-context.js';
 import { turnDeliveredToPerson } from './answered-edge.js';
 import { inboundAsksNothing } from './classifiers/inbound-routing.js';
-import { personShownALineThisTurn } from './person-shown-this-turn.js';
+import { personShownALineThisTurn, startLineHeard } from './person-shown-this-turn.js';
 import { persistEngineSteer } from './engine-steer.js';
 import { turnParkedTheJob } from './engine-exit.js';
 import { advance } from './state.js';
@@ -22,15 +22,16 @@ export const silenceIsAnAnswer = (turn: TurnRequest, peerBox: boolean): boolean 
 export const replyCanBeRequired = (latestUserSource: string | null, inboundChannel: string | null, turn: TurnRequest, peerBox: boolean): boolean =>
   latestUserSource !== 'voice' && inboundChannel !== 'phone' && !silenceIsAnAnswer(turn, peerBox);
 
-/** The required reply: a turn ending silent with someone owed makes one more call requiring the answer, steered so
- *  the model writes it. Armed spent first, so a pass that leaves early never arms a second; it re-enters past the gates. */
+/** The required reply: a turn ending silent with someone owed makes one more call, steered so the model writes the answer; after a
+ *  start line it is asked with that line quoted, and may choose silence. Armed spent first, so it never arms twice; it re-enters past the gates. */
 export async function forcedReplyDue(
   turnCtx: TurnContext,
   p: { agentId: string; turnNumber: number; latestUserSource: string | null; counterpartyIsAgentSender: boolean },
 ): Promise<boolean> {
   const state = turnCtx.state!;
   if (turnCtx.forcedReplySpent || state.engineCutExit !== null || turnParkedTheJob(p.agentId)) return false;
-  if (state.lastAssistantTextForIM || turnCtx.deferredUserReplyWithTools || personShownALineThisTurn(p.agentId, p.turnNumber) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
+  const told = startLineHeard(p.agentId, p.turnNumber);
+  if (state.lastAssistantTextForIM || turnCtx.deferredUserReplyWithTools || (told === null && personShownALineThisTurn(p.agentId, p.turnNumber)) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
   if (!replyCanBeRequired(p.latestUserSource, state.inboundChannel, turnCtx, p.counterpartyIsAgentSender)) return false;
   const owesItsDeliverable = turnCtx.root?.kind === 'occurrence'
     && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '')
@@ -44,9 +45,12 @@ export async function forcedReplyDue(
   turnCtx.forcedReplySpent = true;
   turnCtx.state = persistEngineSteer(advance(state, { phase: 'preCallGates' }), {
     agentId: p.agentId, turnNumber: p.turnNumber, floor: 'forced-reply', atLoop: state.loopCount,
-    content: `[Engine: ${owed}. Write it now.]`,
+    content: told === null ? `[Engine: ${owed}. Write it now.]`
+      : `[Engine: all ${userWords(turnCtx.address)} has from you on their message is this line: "${told}" If it only says you are starting or looking, they still have nothing: `
+        + 'write the answer or the result now. If it already confirms what they asked for, they need nothing more: reply [no-reply], do not confirm it again.]',
   }, { broadcast });
-  turnCtx.forceReplyPending = true;
+  turnCtx.forceReplyPending = told === null;
+  if (told !== null) { turnCtx.startLineWasAnswer = 'asked'; turnCtx.deferredDeliveredByAck = false; }
   turnCtx.repeatGraceCalls = 0;
   return true;
 }

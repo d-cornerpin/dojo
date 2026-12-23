@@ -10,6 +10,7 @@ import { isRowLabelOnly } from '../../../../memory/message-stamp.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { turnDeliveredToPerson } from '../../answered-edge.js';
 import { wordsSentTo, wordsNotYetSent } from '../../deliveries.js';
+import { startLineHeard } from '../../person-shown-this-turn.js';
 import { PROACTIVE_SEND_DEMOTE_THRESHOLD, bumpProactiveSendStreak, getProactiveSendStreak } from '../../proactive-budget.js';
 import { continueLoop, proceed, type StepOutcome } from '../step-outcome.js';
 import { steerFired, type SteerFloorId } from '../../steer-queue.js';
@@ -87,7 +88,7 @@ export function runCloseoutFloors(
   // Redundant closeout: hold once on a whole repeat of the words this turn already texted the person, a short closing
   // line after a delivered answer, or a reply on the channel one of this turn's send tools already reached them on.
   const wholeRepeat = persistedContent !== null
-    && wordsNotYetSent(persistedContent, wordsSentTo(agentId, turnNumber, turnCtx.root?.conversationId ?? null)) === '';
+    && wordsNotYetSent(persistedContent, turnCtx.startLineWasAnswer ? [startLineHeard(agentId, turnNumber) ?? ''] : wordsSentTo(agentId, turnNumber, turnCtx.root?.conversationId ?? null)) === '';
   const replyChannel = turnCtx.address?.deliveryChannel;
   const sendReachedPerson = !!replyChannel && !!state.repliedToCounterpartyThisTurn[replyChannel];
   if (
@@ -98,8 +99,8 @@ export function runCloseoutFloors(
       || (persistedContent.trim().length <= REDUNDANT_CLOSEOUT_MAX_CHARS
         && turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null)))
   ) {
-    // A hold returns before the persist step: carry the held words as the turn's iMessage text, so the end router still promotes and settles them.
-    const heldState = wholeRepeat ? advance(state, { lastAssistantTextForIM: persistedContent }) : state;
+    // A hold returns before the persist step: carry the held words as the turn's iMessage text, so the end router still promotes and settles them; a start line the agent was asked about settles nothing by being repeated.
+    const heldState = wholeRepeat && !turnCtx.startLineWasAnswer ? advance(state, { lastAssistantTextForIM: persistedContent }) : state;
     const firstSentence = wholeRepeat
       ? `this turn already gave the person "${quoteOf(persistedContent)}".`
       : sendReachedPerson
