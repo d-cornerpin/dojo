@@ -70,7 +70,8 @@ export function sendReachedOwner(): (channel: string, recipient: string | null) 
 }
 
 /** The ONE reader of "what did the main agent send the owner in turns that did not serve him": his own rows since
- *  `sinceMs`, newest first, at most 200. A turn served him when its source row is his own words. */
+ *  `sinceMs`, newest first, at most 200. A turn served him when its source row is his own words; a `dashboard` row
+ *  is a send only as its turn's answer on the dashboard, not a round of tool calls or a contact's reply. */
 export function unpromptedSendsToOwner(sinceMs: number): UnpromptedSend[] {
   try {
     const rows = getDb().prepare(
@@ -81,6 +82,8 @@ export function unpromptedSendsToOwner(sinceMs: number): UnpromptedSend[] {
          LEFT JOIN turns t ON t.agent_id = d.agent_id AND t.turn_number = d.turn_number
          LEFT JOIN (SELECT id AS sourceId, ${ROW_COLS} FROM messages) m ON m.sourceId = t.source_message_id
         WHERE d.agent_id = ? AND d.outcome IN ('delivered', 'failed') AND unixepoch(d.created_at) * 1000 > ?
+          AND (d.tool <> 'dashboard' OR EXISTS (SELECT 1 FROM messages a LEFT JOIN conversations c ON c.id = a.conversation_id
+            WHERE a.id = d.message_id AND a.id = t.answer_message_id AND (a.conversation_id IS NULL OR c.channel = 'dashboard')))
         ORDER BY d.created_at DESC, d.rowid DESC LIMIT 200`,
     ).all(getPrimaryAgentId(), sinceMs) as LedgerRow[];
     const sends: UnpromptedSend[] = [];
