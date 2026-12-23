@@ -39,7 +39,6 @@ const jobParked = (): boolean => !!mockDb.current!.prepare("SELECT 1 FROM work W
 const broadcastSpy = vi.fn();
 const callModelSpy = vi.fn();
 const executeToolSpy = vi.fn();
-const injectAttachmentBlocksSpy = vi.fn();
 const handleMessageSpy = vi.fn();
 const onAgentInjuredSpy = vi.fn();
 const isContextOverflowErrorMock = vi.fn<(s: string) => boolean>(() => false);
@@ -112,9 +111,10 @@ vi.mock('../../tools/index.js', async () => {
   };
 });
 
-vi.mock('../../runtime.js', () => ({
-  injectAttachmentBlocks: (...args: unknown[]) => injectAttachmentBlocksSpy(...args),
+vi.mock('../steps/call-llm/vision-gate.js', () => ({
   enforceModelCapabilities: (...args: unknown[]) => enforceModelCapabilitiesSpy(...args),
+}));
+vi.mock('../../runtime.js', () => ({
   getAgentRuntime: () => ({ handleMessage: (...args: unknown[]) => handleMessageSpy(...args) }),
   // PHASE-3 T3 / S3: the turn clears the one-shot markers the assembly reported consuming.
   // The loop imports this statically, so a mock that omits it makes every turn throw.
@@ -430,7 +430,7 @@ function setupTestDb(): Database.Database {
 
 beforeEach(() => {
   mockDb.current = setupTestDb();
-  for (const s of [broadcastSpy, callModelSpy, executeToolSpy, injectAttachmentBlocksSpy, handleMessageSpy,
+  for (const s of [broadcastSpy, callModelSpy, executeToolSpy, handleMessageSpy,
     onAgentInjuredSpy, recordCostSpy, queueEmbeddingSpy, sendIMessageSpy, checkAndCompactSpy,
     enqueueSteerSpy, stampTasksSpy, terminalDeliveryForTurnSpy, pauseDriveWorkWaitingOnOwnerSpy,
     loggerWarnSpy, loggerErrorSpy, removeCapabilitySpy, drainPendingAttachmentsSpy, clearConsumedOneShotFlagsSpy]) {

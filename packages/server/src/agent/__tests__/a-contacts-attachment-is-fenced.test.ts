@@ -3,7 +3,7 @@
 //
 // The iMessage bridge and the SMS route fence a contact's TEXT at ingest, but the image or PDF they
 // send is stored as the row's attachment and turned into model blocks each turn by
-// `injectAttachmentBlocks` (runtime.ts) — bare, with the sender's file name as the PDF's title.
+// `injectAttachmentBlocks` (the assemble step) — bare, with the sender's file name as the PDF's title.
 // Each attachment from anyone but the owner is now bracketed by its fence's head and end (the same
 // shape the tool door gives a received file), so every provider's builder carries it fenced
 // (an-attachment-stays-fenced-on-every-provider.test.ts holds the builders). The owner's own
@@ -25,7 +25,7 @@ vi.mock('../../services/safe-senders.js', async (importOriginal) => ({
   isOwnerIMessageRecipient: (r: string | null | undefined) => r === OWNER,
 }));
 
-import { injectAttachmentBlocks } from '../runtime.js';
+import { injectAttachmentBlocks } from '../v2/steps/assemble/attachments.js';
 import { attachmentBrackets, fenceRanges } from '../../tools/external-content.js';
 
 const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');

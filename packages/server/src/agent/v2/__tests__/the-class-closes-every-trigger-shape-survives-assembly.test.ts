@@ -44,7 +44,6 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => { /* not exercised *
 
 vi.mock('../../runtime.js', () => ({
   clearConsumedOneShotFlags: () => { /* not exercised */ },
-  injectAttachmentBlocks: () => [],
 }));
 
 vi.mock('../../../techniques/store.js', () => ({

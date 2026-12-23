@@ -237,7 +237,7 @@ describe('T82c — the steering note for size-class injuries carries the orderin
     const deliverA2AMessage = vi.fn(async () => ({ delivered: true }));
     vi.doMock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage }));
     vi.doMock('../../agent/runtime.js', () => ({
-      getAgentRuntime: () => ({ notifyPrimaryOfInjury: vi.fn(async () => undefined), handleMessage: vi.fn(async () => undefined) }),
+      getAgentRuntime: () => ({ handleMessage: vi.fn(async () => undefined) }),
     }));
 
     const { onAgentInjured } = await import('../injury-recovery.js');
@@ -260,7 +260,7 @@ describe('T82c — the steering note for size-class injuries carries the orderin
     const deliverA2AMessage = vi.fn(async () => ({ delivered: true }));
     vi.doMock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage }));
     vi.doMock('../../agent/runtime.js', () => ({
-      getAgentRuntime: () => ({ notifyPrimaryOfInjury: vi.fn(async () => undefined), handleMessage: vi.fn(async () => undefined) }),
+      getAgentRuntime: () => ({ handleMessage: vi.fn(async () => undefined) }),
     }));
 
     const { onAgentInjured } = await import('../injury-recovery.js');

@@ -66,7 +66,7 @@ vi.mock('../../../outbound-ledger.js', async (importOriginal) => ({
 vi.mock('../../../../../memory/deliveries-lane.js', () => ({ renderDeliveriesLaneMessage: () => null }));
 vi.mock('../../../../../work/obligations.js', () => ({ buildOpenWorkInjection: () => null }));
 vi.mock('../../../receipt.js', () => ({ writeContextReceipt: () => undefined }));
-vi.mock('../../../../runtime.js', () => ({ enforceModelCapabilities: async () => undefined }));
+vi.mock('../vision-gate.js', () => ({ enforceModelCapabilities: async () => undefined }));
 // The router is a DOOR too. The auto-routed arms exist to count ATTEMPTS, not to
 // re-test tier selection, so the selector answers with one model and no fallbacks.
 vi.mock('../../../../../router/decide.js', () => ({ decideTier: () => ({ tier: 'standard', confidence: 0.9, scores: [], rawScore: 0, latencyMs: 0 }) }));

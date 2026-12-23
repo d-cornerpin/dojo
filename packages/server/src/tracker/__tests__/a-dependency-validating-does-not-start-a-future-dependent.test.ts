@@ -34,7 +34,7 @@ vi.mock('../../db/connection.js', async () => {
 
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => { /* no-op */ }, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../agent/runtime.js', () => ({
-  getAgentRuntime: () => ({ notifyPrimaryOfInjury: vi.fn(async () => undefined), handleMessage: vi.fn(async () => undefined), getAgentUptime: () => 0 }),
+  getAgentRuntime: () => ({ handleMessage: vi.fn(async () => undefined), getAgentUptime: () => 0 }),
   stopAgent: vi.fn(),
 }));
 vi.mock('../../agent/a2a-transport.js', () => ({

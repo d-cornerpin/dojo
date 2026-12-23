@@ -1,5 +1,5 @@
 // The turn's attachments are counted inside the fit. The block is injected after assembly
-// (`agent/runtime.ts` `injectAttachmentBlocks`), so each row it will fill carries `attachmentTokens`, which
+// (`agent/v2/steps/assemble/attachments.ts` `injectAttachmentBlocks`), so each row it will fill carries `attachmentTokens`, which
 // `storedRowCost` adds. Rows charged follow the injection's rule: current-turn user rows among the ten
 // newest with attachments.
 

@@ -13,8 +13,6 @@ vi.mock('../../db/connection.js', () => ({
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../agent/runtime.js', () => ({
-  enforceModelCapabilities: vi.fn(),
-  injectAttachmentBlocks: vi.fn(),
   getAgentRuntime: () => ({ handleMessage: vi.fn(async () => {}) }),
 }));
 vi.mock('../../memory/embeddings.js', () => ({ generateEmbedding: vi.fn(async () => new Float32Array(8)), queueEmbedding: vi.fn() }));

@@ -12,8 +12,6 @@ vi.mock('../../db/connection.js', () => ({
 const frames = vi.hoisted(() => [] as Array<{ error?: string; cardKey?: string }>);
 vi.mock('../../gateway/ws.js', () => ({ broadcast: (f: object) => { frames.push(f); }, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../agent/runtime.js', () => ({
-  enforceModelCapabilities: vi.fn(),
-  injectAttachmentBlocks: vi.fn(),
   getAgentRuntime: () => ({ handleMessage: vi.fn(async () => {}), getAgentUptime: () => 0 }),
   stopAgent: vi.fn(),
 }));

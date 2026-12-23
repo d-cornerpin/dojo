@@ -34,7 +34,7 @@ vi.mock('../../../gateway/ws.js', () => ({
   stampPersistedRow: (e: unknown) => e,
 }));
 vi.mock('../../runtime.js', () => ({
-  getAgentRuntime: () => ({ notifyPrimaryOfInjury: vi.fn(async () => undefined), handleMessage: vi.fn(async () => { seen.wakes++; }) }),
+  getAgentRuntime: () => ({ handleMessage: vi.fn(async () => { seen.wakes++; }) }),
 }));
 // The one clock is not driven here: a park's due time on the task row is what each round reads.
 vi.mock('../owed.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), armOwedClock: () => undefined }));

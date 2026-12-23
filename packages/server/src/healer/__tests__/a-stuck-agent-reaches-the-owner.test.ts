@@ -48,7 +48,6 @@ vi.mock('../../db/connection.js', async () => {
 const { transport } = vi.hoisted(() => ({ transport: [] as string[] }));
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async () => undefined),
     handleMessage: vi.fn(async () => undefined),
   }),
 }));

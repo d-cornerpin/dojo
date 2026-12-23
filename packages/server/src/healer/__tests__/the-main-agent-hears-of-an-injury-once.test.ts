@@ -10,9 +10,11 @@ vi.mock('../../db/connection.js', () => ({
   closeDb: vi.fn(),
 }));
 const { told } = vi.hoisted(() => ({ told: [] as boolean[] }));
+vi.mock('../injury-notice.js', () => ({
+  notifyPrimaryOfInjury: vi.fn(async (_id: string, _e: string, paused: boolean) => { told.push(paused); }),
+}));
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async (_id: string, _e: string, paused: boolean) => { told.push(paused); }),
     handleMessage: vi.fn(async () => undefined),
   }),
 }));

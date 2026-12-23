@@ -43,7 +43,6 @@ export const wsMock = () => ({
 });
 export const runtimeMock = () => ({
   getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async () => undefined),
     handleMessage: vi.fn(async () => undefined),
   }),
 });

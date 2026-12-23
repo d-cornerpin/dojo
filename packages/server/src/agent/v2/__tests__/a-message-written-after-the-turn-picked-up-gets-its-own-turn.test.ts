@@ -21,7 +21,6 @@ vi.mock('../../model.js', async () => {
   return { ...actual, callModel: (...a: unknown[]) => callModelSpy(...a), getContextWindow: () => 200000 };
 });
 vi.mock('../../runtime.js', () => ({
-  injectAttachmentBlocks: vi.fn(), enforceModelCapabilities: () => undefined,
   getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
 }));
 vi.mock('../../../memory/assembler.js', () => ({

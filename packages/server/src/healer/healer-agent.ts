@@ -573,7 +573,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
   appendToHealerLog(report, autoFixCount);
 
   // Step 5: ONE daily heartbeat to the primary: "all systems operational" or what needs attention (real-time
-  // injury alerts are separate, runtime.notifyPrimaryOfInjury). Re-compiled AFTER the auto-fixes so it reports
+  // injury alerts are separate, healer/injury-notice.ts). Re-compiled AFTER the auto-fixes so it reports
   // the true remaining state. A manual dashboard-triggered cycle also posts, since a reply to a run is expected.
   try {
     const finalReport = compileDiagnosticReport();

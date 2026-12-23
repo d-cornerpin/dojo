@@ -9,9 +9,11 @@ vi.mock('../../db/connection.js', () => ({
   closeDb: vi.fn(),
 }));
 const { primaryTold, delivered } = vi.hoisted(() => ({ primaryTold: [] as string[], delivered: [] as Array<{ toAgent: string; intent: string }> }));
+vi.mock('../injury-notice.js', () => ({
+  notifyPrimaryOfInjury: vi.fn(async (id: string) => { primaryTold.push(id); }),
+}));
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async (id: string) => { primaryTold.push(id); }),
     handleMessage: vi.fn(async () => undefined),
   }),
 }));

@@ -31,7 +31,7 @@ const jobParked = (): boolean => !!mockDb.current!.prepare("SELECT 1 FROM work W
 const broadcastSpy = vi.fn();
 const callModelSpy = vi.fn();
 const executeToolSpy = vi.fn();
-const injectAttachmentBlocksSpy = vi.fn();
+const injectAttachmentsSpy = vi.fn(async () => undefined);
 const handleMessageSpy = vi.fn();
 const onAgentInjuredSpy = vi.fn();
 const isContextOverflowErrorMock = vi.fn<(s: string) => boolean>(() => false);
@@ -96,9 +96,11 @@ vi.mock('../../tools/index.js', async () => {
   };
 });
 
-vi.mock('../../runtime.js', () => ({
-  injectAttachmentBlocks: (...args: unknown[]) => injectAttachmentBlocksSpy(...args),
+vi.mock('../steps/call-llm/vision-gate.js', () => ({
   enforceModelCapabilities: (...args: unknown[]) => enforceModelCapabilitiesSpy(...args),
+}));
+vi.mock('../steps/assemble/attachments.js', () => ({ injectAttachments: (...args: unknown[]) => injectAttachmentsSpy(...(args as [])) }));
+vi.mock('../../runtime.js', () => ({
   getAgentRuntime: () => ({ handleMessage: (...args: unknown[]) => handleMessageSpy(...args) }),
   // PHASE-3 T3 / S3: the turn clears the one-shot markers the assembly reported consuming.
   // The loop imports this statically, so a mock that omits it makes every turn throw.
@@ -504,7 +506,7 @@ beforeEach(() => {
   broadcastSpy.mockClear();
   callModelSpy.mockClear();
   executeToolSpy.mockClear();
-  injectAttachmentBlocksSpy.mockClear();
+  injectAttachmentsSpy.mockClear();
   handleMessageSpy.mockClear();
   onAgentInjuredSpy.mockClear();
   isContextOverflowErrorMock.mockReset();
@@ -605,7 +607,7 @@ describe('runV2Turn integration', () => {
 
     // The bug we hit: injectAttachmentBlocks was never called from v2 loop.
     // This test catches it.
-    expect(injectAttachmentBlocksSpy).toHaveBeenCalled();
+    expect(injectAttachmentsSpy).toHaveBeenCalled();
   });
 
   it('PRESERVATION #36: enforceModelCapabilities IS called before model', async () => {

@@ -68,7 +68,6 @@ vi.mock('../../gateway/ws.js', () => ({
 // The engine downstream of the Healer (it would wake the Healer agent); only the notice is measured.
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async () => undefined),
     handleMessage: vi.fn(async () => undefined),
   }),
 }));

@@ -10,7 +10,7 @@ vi.mock('../../../../../db/connection.js', async () => (await import('../../../.
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../../../../twilio/call-session.js', () => ({ getCallSession: () => null }));
 vi.mock('../../../receipt.js', () => ({ writeContextReceipt: () => undefined }));
-vi.mock('../../../../runtime.js', () => ({ enforceModelCapabilities: async () => undefined }));
+vi.mock('../vision-gate.js', () => ({ enforceModelCapabilities: async () => undefined }));
 
 /** One queued step per dial: text the model streams, then the error it throws, if any. */
 const dialQueue = vi.hoisted(() => [] as Array<{ text?: string; err?: AgentError }>);

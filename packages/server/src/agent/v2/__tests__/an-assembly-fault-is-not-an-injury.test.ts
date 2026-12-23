@@ -26,7 +26,6 @@ const seen = vi.hoisted(() => ({
 vi.mock('../../../gateway/ws.js', async () => (await import('../../__tests__/helpers/recovery-door.js')).wsMock());
 vi.mock('../../runtime.js', () => ({
   getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async () => undefined),
     handleMessage: vi.fn(async () => { seen.reruns++; }),
   }),
 }));

@@ -16,7 +16,6 @@ vi.mock('../../../../../memory/assembler.js', () => ({
 }));
 vi.mock('../../../../runtime.js', () => ({
   clearConsumedOneShotFlags: () => undefined,
-  injectAttachmentBlocks: () => [],
 }));
 const broadcastSpy = vi.fn();
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: (...a: unknown[]) => broadcastSpy(...(a as [])) }));

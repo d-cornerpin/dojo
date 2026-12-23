@@ -25,7 +25,7 @@ vi.mock('../../../../../db/connection.js', () => ({
 }));
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 vi.mock('../../../receipt.js', () => ({ writeContextReceipt: () => undefined }));
-vi.mock('../../../../runtime.js', () => ({ enforceModelCapabilities: async () => undefined }));
+vi.mock('../vision-gate.js', () => ({ enforceModelCapabilities: async () => undefined }));
 vi.mock('../../../../../prompt/registry/assembler.js', () => ({ injectRegistryMessage: () => false }));
 
 import { runMigrations } from '../../../../../db/migrations.js';

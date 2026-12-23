@@ -11,8 +11,6 @@ vi.mock('../../../db/connection.js', () => ({
 }));
 vi.mock('../../ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../../agent/runtime.js', () => ({
-  enforceModelCapabilities: vi.fn(),
-  injectAttachmentBlocks: vi.fn(),
   getAgentRuntime: () => ({ handleMessage: vi.fn(async () => {}) }),
 }));
 

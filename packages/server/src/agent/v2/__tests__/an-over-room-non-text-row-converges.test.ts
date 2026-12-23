@@ -33,7 +33,7 @@ vi.mock('../../../gateway/ws.js', () => ({
 }));
 vi.mock('../../runtime.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  getAgentRuntime: () => ({ notifyPrimaryOfInjury: vi.fn(async () => undefined), handleMessage: vi.fn(async () => { seen.wakes++; }) }),
+  getAgentRuntime: () => ({ handleMessage: vi.fn(async () => { seen.wakes++; }) }),
 }));
 vi.mock('../../../services/imessage-bridge.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

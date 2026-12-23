@@ -61,8 +61,6 @@ vi.mock('../../../tools/tool-docs.js', async () => {
 });
 vi.mock('../../runtime.js', () => ({
   clearConsumedOneShotFlags: () => undefined,
-  injectAttachmentBlocks: () => [],
-  enforceModelCapabilities: async () => undefined,
 }));
 vi.mock('../outbound-ledger.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../outbound-ledger.js')>()),

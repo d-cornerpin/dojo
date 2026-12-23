@@ -15,7 +15,7 @@ const mockDb: { current: Database.Database | null } = { current: null };
 vi.mock('../../db/connection.js', () => ({ getDb: () => mockDb.current!, closeDb: () => {}, getDbPath: () => ':memory:' }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 const wake = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: wake, notifyPrimaryOfInjury: async () => undefined }) }));
+vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: wake }) }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { clearSecretsCache, setProviderCredential } from '../../config/loader.js';

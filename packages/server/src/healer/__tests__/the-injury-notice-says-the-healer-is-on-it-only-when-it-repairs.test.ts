@@ -11,7 +11,7 @@ vi.stubEnv('DOJO_HOME', home);
 const { getDb, closeDb } = await import('../../db/connection.js');
 const { runMigrations } = await import('../../db/migrations.js');
 const { clearPlatformConfigCache } = await import('../../config/platform.js');
-const { getAgentRuntime } = await import('../../agent/runtime.js');
+const { notifyPrimaryOfInjury } = await import('../injury-notice.js');
 
 beforeAll(() => {
   runMigrations();
@@ -28,7 +28,7 @@ afterAll(() => {
 
 const noticeIn = async (mode: 'active' | 'monitor'): Promise<string> => {
   getDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('healer_mode', ?)").run(mode);
-  await getAgentRuntime().notifyPrimaryOfInjury('agent-hurt', 'provider failed', false);
+  await notifyPrimaryOfInjury('agent-hurt', 'provider failed', false);
   const row = getDb().prepare("SELECT content FROM messages WHERE agent_id = 'agent-main' ORDER BY seq DESC LIMIT 1").get() as { content: string };
   return row.content;
 };

@@ -45,7 +45,6 @@ export const toolsMock = (orig: object) => ({
   },
 });
 export const runtimeMock = () => ({
-  injectAttachmentBlocks: () => {}, enforceModelCapabilities: () => undefined,
   getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: () => {},
 });
 export const assemblerMock = () => ({

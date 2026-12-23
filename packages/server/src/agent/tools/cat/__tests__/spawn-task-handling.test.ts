@@ -31,8 +31,6 @@ vi.mock('../../../../config/platform.js', () => ({
   getOwnerName: () => 'the owner',
 }));
 vi.mock('../../../runtime.js', () => ({
-  enforceModelCapabilities: vi.fn(),
-  injectAttachmentBlocks: vi.fn(),
   getAgentRuntime: () => ({ handleMessage: vi.fn() }),
 }));
 const spawned = vi.hoisted(() => [] as Array<Record<string, unknown>>);

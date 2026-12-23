@@ -22,7 +22,7 @@ vi.mock('../../db/connection.js', async () => {
   };
 });
 vi.mock('../../agent/runtime.js', () => ({
-  getAgentRuntime: () => ({ notifyPrimaryOfInjury: vi.fn(async () => undefined), handleMessage: vi.fn(async () => undefined) }),
+  getAgentRuntime: () => ({ handleMessage: vi.fn(async () => undefined) }),
 }));
 vi.mock('../../services/imessage-bridge.js', () => ({ sendAlert: vi.fn() }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));

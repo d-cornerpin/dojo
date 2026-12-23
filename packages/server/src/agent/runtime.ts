@@ -1,21 +1,14 @@
 // The v2 dispatch shell, helpers re-exported via getAgentRuntime, and run lifecycle state shared with v2.
 import { orphanedModelRepairText } from './engine-lines.js';
 import { tellAgentWhatDojoSent } from './dojo-voice.js';
-import fs from 'node:fs';
-import { v4 as uuidv4 } from 'uuid';
-import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentStatus } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
-import { getPrimaryAgentId, isPrimaryAgent } from '../config/platform.js';
-import { postAgentNotice } from './agent-notice.js';
+import { getPrimaryAgentId } from '../config/platform.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { getModelCapabilities } from '../services/capabilities.js';
 import { cancelAgentGenerationJobs } from '../services/generation-jobs.js';
 import { notifyUserStop } from './stop-waiters.js';
-import { insertMessageIfAbsent, sweepByRowid } from '../memory/message-store.js';
-import { tagMessageLane } from '../memory/message-lane-tag.js';
-import { rectifyAttachment, type AttachmentInput } from './input-rectification.js';
+import { sweepByRowid } from '../memory/message-store.js';
 import { runV2Turn } from './v2/loop.js';
 import { engineMayWake, writeAgentStatus } from './agent-status.js';
 import { STOPPED_RUN_UNWIND_MINUTES } from './stuck-thresholds.js';
@@ -27,248 +20,16 @@ import { setAgentModel } from './model-switch.js';
 
 // Recoverable provider 4xx classification lives in agent/v2/recovery.ts: telling beats injuring.
 
-export async function enforceModelCapabilities(
-  agentId: string,
-  modelId: string,
-  messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] }>,
-): Promise<void> {
-  const caps = getModelCapabilities(modelId);
-
-  // Unknown capability set must not gate: better a provider error than locking out a working model.
-  if (caps.length === 0) {
-    return;
-  }
-
-  // No vision: describe each image via the configured fallback model; with none, strip and keep text.
-  // PDF document blocks are NOT stripped here: every provider translator extracts or passes through.
-  if (!caps.includes('vision')) {
-    // Resolve the fallback vision model once per call; the helper checks validity itself.
-    const { getEffectiveVisionModel } = await import('../services/vision-model.js');
-    const fallback = getEffectiveVisionModel(agentId);
-    // The agent's model lacks vision in this branch, so only 'fallback' or null returns; be defensive.
-    const fallbackUsable = !!fallback && fallback.source === 'fallback';
-
-    let imagesStripped = 0;
-    let imagesCaptioned = 0;
-    // imagesRecalled counts STORE-resolved images: they force the rewrite, never the toast or nudge.
-    let imagesRecalled = 0;
-    const { imageFingerprint, lookupVisionCaption, recordVisionCaption, UNCAPTIONED_IMAGE_STUB } =
-      await import('../services/vision-captions.js');
-
-    function extractImageSource(block: Record<string, unknown>): {
-      base64?: string; mediaType?: string; url?: string;
-    } | null {
-      const src = block.source as Record<string, unknown> | undefined;
-      if (!src) return null;
-      if (src.type === 'base64' && typeof src.data === 'string') {
-        return {
-          base64: src.data,
-          mediaType: typeof src.media_type === 'string' ? src.media_type : 'image/png',
-        };
-      }
-      if (src.type === 'url' && typeof src.url === 'string') {
-        return { url: src.url };
-      }
-      return null;
-    }
-
-    // One image through the fallback for a short description; null means fall through to strip.
-    async function captionOne(block: Record<string, unknown>): Promise<string | null> {
-      if (!fallbackUsable || !fallback) return null;
-      const src = extractImageSource(block);
-      if (!src) return null;
-      try {
-        // Mutual recursion is safe: callModel re-enters with the fallback's own (vision-capable) modelId.
-        const { callModel } = await import('./model.js');
-        const captionMsg = [{
-          role: 'user' as const,
-          content: [
-            (src.base64
-              ? {
-                  type: 'image' as const,
-                  source: {
-                    type: 'base64' as const,
-                    media_type: (src.mediaType as 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp') ?? 'image/png',
-                    data: src.base64,
-                  },
-                }
-              : {
-                  type: 'image' as const,
-                  source: { type: 'url' as const, url: src.url as string },
-                }
-            ) as Anthropic.ContentBlockParam,
-            {
-              type: 'text' as const,
-              text:
-                `Describe this image in detail for an assistant who cannot see it but will use your description to discuss it with ${userWords(currentAddress(agentId))}. ` +
-                'Include: what is shown, notable text and signage, layout / composition, mood or context, anything else relevant. ' +
-                'Plain text only, no preamble like "This image shows", just the description.',
-            },
-          ],
-        }];
-        const result = await callModel({
-          agentId,
-          modelId: fallback.modelId,
-          messages: captionMsg,
-          systemPrompt: 'You are an accessibility describer producing concise, useful image descriptions for a downstream agent.',
-          tools: false,
-        });
-        const text = (result.content ?? '').trim();
-        return text.length > 0 ? text : null;
-      } catch (err) {
-        logger.warn('Fallback vision caption failed, falling back to strip for this image', {
-          modelId, fallbackModelId: fallback.modelId,
-          error: err instanceof Error ? err.message : String(err),
-        }, agentId);
-        return null;
-      }
-    }
-
-    async function processBlocks(blocks: Array<Record<string, unknown>>): Promise<Array<Record<string, unknown>>> {
-      const kept: Array<Record<string, unknown>> = [];
-      for (const b of blocks) {
-        if (b.type === 'image') {
-          // Store first: a stored verdict is REPLAYED, never re-litigated; first sighting is 'this turn'.
-          const fp = imageFingerprint(b);
-          const prior = fp ? lookupVisionCaption(fp) : null;
-          if (prior) {
-            kept.push(prior.outcome === 'captioned' && prior.caption
-              ? {
-                  type: 'text',
-                  text: `[Image content (described by fallback vision model "${prior.modelId ?? fallback?.apiModelId}"): ${prior.caption}]`,
-                }
-              : { type: 'text', text: UNCAPTIONED_IMAGE_STUB });
-            imagesRecalled++;
-            continue;
-          }
-          const caption = await captionOne(b);
-          if (caption) {
-            if (fp) recordVisionCaption(fp, 'captioned', caption, fallback?.apiModelId ?? null);
-            kept.push({
-              type: 'text',
-              text: `[Image content (described by fallback vision model "${fallback?.apiModelId}"): ${caption}]`,
-            });
-            imagesCaptioned++;
-          } else {
-            // Never strip silently: the model would invent limits; leave the honest stub in its place.
-            if (fp) recordVisionCaption(fp, 'failed', null, fallback?.apiModelId ?? null);
-            kept.push({ type: 'text', text: UNCAPTIONED_IMAGE_STUB });
-            imagesStripped++;
-          }
-          continue;
-        }
-        if (b.type === 'tool_result' && Array.isArray(b.content)) {
-          const innerKept = await processBlocks(b.content as Array<Record<string, unknown>>);
-          if (innerKept.length === 0) {
-            kept.push({
-              ...b,
-              content: [{
-                type: 'text',
-                text: fallbackUsable
-                  ? '(Image attachment could not be described, fallback vision model returned no useful text)'
-                  : '(Image attachment removed, this model does not support vision input)',
-              }],
-            });
-          } else {
-            kept.push({ ...b, content: innerKept });
-          }
-          continue;
-        }
-        kept.push(b);
-      }
-      return kept;
-    }
-
-    // Track the LAST user message with touched images: the nudge goes after it; weak models else invent.
-    let lastTouchedUserIdx = -1;
-
-    for (let i = 0; i < messages.length; i++) {
-      const m = messages[i];
-      if (m.role !== 'user' || typeof m.content === 'string' || !Array.isArray(m.content)) continue;
-
-      const blocks = m.content as unknown as Array<Record<string, unknown>>;
-      const beforeTouches = imagesStripped + imagesCaptioned;
-      const beforeAny = beforeTouches + imagesRecalled;
-      const kept = await processBlocks(blocks);
-      // The array is rewritten whenever ANY image resolved; the nudge index moves only for a fresh one.
-      const changed = (imagesStripped + imagesCaptioned + imagesRecalled) !== beforeAny;
-      const fresh = (imagesStripped + imagesCaptioned) !== beforeTouches;
-      if (!changed) continue;
-
-      // All-text result collapses to a plain string: older call paths choke on arrays.
-      if (kept.length === 0) {
-        messages[i] = { role: 'user', content: '(image attached, see system note)' };
-      } else if (kept.every(b => b.type === 'text')) {
-        const text = kept.map(b => (b.text as string) ?? '').join('\n');
-        messages[i] = { role: 'user', content: text };
-      } else {
-        messages[i] = { role: 'user', content: kept as unknown as Anthropic.ContentBlockParam[] };
-      }
-      if (fresh) lastTouchedUserIdx = i;
-    }
-
-    if (imagesStripped + imagesCaptioned > 0) {
-      if (lastTouchedUserIdx >= 0) {
-        let nudge: string;
-        if (imagesCaptioned > 0 && imagesStripped === 0) {
-          // Pure success: captions are the authoritative account; tell the agent not to go beyond them.
-          nudge = (
-            `[System: Your current model can't see images directly, but ${userWords(currentAddress(agentId))} sent ${imagesCaptioned} image${imagesCaptioned === 1 ? '' : 's'} and the platform's fallback vision model (` +
-            `${fallback?.apiModelId}` +
-            `) described ${imagesCaptioned === 1 ? 'it' : 'them'} for you above. ` +
-            `Respond based on those descriptions. Treat them as the authoritative account of what the image${imagesCaptioned === 1 ? '' : 's'} contain${imagesCaptioned === 1 ? 's' : ''}, do NOT speculate about details outside what was described. ` +
-            `If ${userWords(currentAddress(agentId))} asks something the description doesn't cover, say so and offer to ask the fallback for a more specific look (re-uploading helps).]`
-          );
-        } else if (imagesCaptioned > 0 && imagesStripped > 0) {
-          nudge = (
-            `[System: Your current model can't see images directly. The platform's fallback vision model (${fallback?.apiModelId}) described ${imagesCaptioned} of ${userWords(currentAddress(agentId))}'s image${imagesCaptioned === 1 ? '' : 's'} (you can see those descriptions in the messages above), but ${imagesStripped} other image${imagesStripped === 1 ? '' : 's'} could not be captioned (network or model error). ` +
-            `Respond based on the descriptions you DO have. For the missing one${imagesStripped === 1 ? '' : 's'}, tell ${userWords(currentAddress(agentId))} you couldn't read ${imagesStripped === 1 ? 'it' : 'them'} and suggest they re-upload.]`
-          );
-        } else {
-          nudge = (
-            `[System: ${userWords(currentAddress(agentId), true)} just sent ${imagesStripped} image${imagesStripped === 1 ? '' : 's'} but your current model does NOT support vision input. ` +
-            `The image${imagesStripped === 1 ? '' : 's'} ${imagesStripped === 1 ? 'was' : 'were'} dropped, you literally cannot see ${imagesStripped === 1 ? 'it' : 'them'}. ` +
-            (fallbackUsable
-              ? `The platform's fallback vision model is configured but every caption attempt failed (network or provider error). `
-              : `The platform also has no fallback vision model configured, once one is set in Settings → Models → Fallback Vision Model, future uploads will be auto-captioned for you. `) +
-            `Reply briefly telling ${userWords(currentAddress(agentId))} you couldn't read the image${imagesStripped === 1 ? '' : 's'} this turn. ` +
-            `Do NOT try to describe the image. Do NOT continue any prior topic, respond ONLY about the image${imagesStripped === 1 ? '' : 's'} they just sent.]`
-          );
-        }
-        // Raw positional splice, not pushEngineMessage (that channel only appends). The lane tag is a symbol
-        // JSON.stringify drops, so no prompt bytes carry it, and the stored row is stripped.
-        const sysMsg = tagMessageLane({ role: 'user' as const, content: nudge }, 'engine.vision-gate');
-        messages.splice(lastTouchedUserIdx + 1, 0, sysMsg);
-        try { insertMessageIfAbsent({ id: uuidv4(), agentId, role: 'system', content: nudge, turnNumber: null }); } catch { /* best effort */ }
-      }
-
-      if (imagesStripped > 0) {
-        const userMsg = fallbackUsable
-          ? `Couldn't describe ${imagesStripped} image${imagesStripped === 1 ? '' : 's'} via the fallback vision model, check Settings → Models → Fallback Vision Model and the model's provider status.`
-          : `This model can't see images. ${imagesStripped} image${imagesStripped === 1 ? '' : 's'} skipped, pick a fallback vision model in Settings → Models → Fallback Vision Model or switch this agent to a vision-capable model in Settings → Models.`;
-        logger.warn('Vision gate: stripped images from turn', {
-          modelId, imagesStripped, imagesCaptioned, fallbackUsable,
-        }, agentId);
-        broadcast({ type: 'chat:error', cardClass: 'informational', agentId, error: userMsg, severity: 'warning', retryable: false });
-      } else if (imagesCaptioned > 0) {
-        logger.info('Vision gate: captioned images via fallback', {
-          modelId, imagesCaptioned, fallbackModelId: fallback?.modelId,
-        }, agentId);
-      }
-    }
-  }
-}
-
 const logger = createLogger('runtime');
 
 // Shared with v2; canonical defs live in agent/shared-state.ts; runtime still owns the run lifecycle.
 import {
+  stopStatusHeartbeat,
   activeRuns, isRunUnwinding,
   pendingWakeups,
   stoppedAgents,
   preemptedAgents,
   agentStartTimes,
-  statusHeartbeats,
   // Run-scoped stop fence + the registry's ONLY THREE doors; raised by stopAgent, retired by its finally.
   stopFencedRuns,
   isStopFenced,
@@ -296,22 +57,9 @@ import { runIsLive } from './ended-mid-run.js';
 import { announceLiveWork } from './live-work.js';
 import { noteOwnerStop } from '../migration/import-agents.js';
 import { serveLater } from './v2/serve-later.js';
-import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
-import { attachmentFenceOf, bracketed, droppedAttachmentNote } from '../tools/inbound-fences.js';
-import { userWords, currentAddress } from './v2/turn-address.js';
 import { messageKeptWords } from './v2/error-format.js';
 import { setHold } from '../work/done/hold.js';
-import { workingExpr } from '../work/terminal-states.js';
-import { healerRepairs } from '../healer/healer-mode.js';
 
-
-export function stopStatusHeartbeat(agentId: string): void {
-  const timer = statusHeartbeats.get(agentId);
-  if (timer) {
-    clearInterval(timer);
-    statusHeartbeats.delete(agentId);
-  }
-}
 
 // Stop a running agent: abort in-flight calls and halt the loop. A request it ended says so on its own row's label.
 export function stopAgent(agentId: string): void {
@@ -629,223 +377,11 @@ class AgentRuntime {
     return 'ran';
   }
 
-
-  // When a sub-agent enters 'error'/'paused', make the primary AWARE via postAgentNotice, the
-  // awareness lane (role='user'): a role='system' row is stripped by the model-message builder,
-  // so it could not reach the model at all. The model may act or surface it, never forced to reply.
-  // Called only after the auto-wake grace period: errors that self-resolve never alert the primary.
-  public async notifyPrimaryOfInjury(
-    injuredAgentId: string,
-    errorMessage: string,
-    pausedByLoop: boolean,
-  ): Promise<void> {
-    // The user sees the primary's own error banner; never notify the primary about itself.
-    if (isPrimaryAgent(injuredAgentId)) return;
-
-    const primaryId = getPrimaryAgentId();
-    if (!primaryId || primaryId === injuredAgentId) return;
-
-    try {
-      const db = getDb();
-      const injured = db.prepare('SELECT name, classification FROM agents WHERE id = ?').get(injuredAgentId) as
-        | { name: string; classification: string }
-        | undefined;
-      if (!injured) return;
-
-      interface StalledTaskRow { id: string; title: string; status: string }
-      const stalledTasks = db.prepare(`
-        SELECT w.id AS id, w.title AS title, ${STATE_TO_STATUS_SQL('w.state')} AS status FROM work w
-        WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w', true)}
-        ORDER BY w.updated_at DESC
-        LIMIT 5
-      `).all(injuredAgentId) as StalledTaskRow[];
-
-      const stateLabel = pausedByLoop ? 'paused (hit an error loop)' : 'injured';
-      const firstLineOfError = errorMessage.split('\n')[0].slice(0, 80);
-      const errorHint = firstLineOfError ? ` ("${firstLineOfError}")` : '';
-      const stalledNote = stalledTasks.length > 0
-        ? ` ${stalledTasks.length} of its task${stalledTasks.length === 1 ? '' : 's'} stalled.`
-        : '';
-
-      // Brief, self-attributed, never the firehose: full error, task list and options stay on the Healer.
-      postAgentNotice({
-        toAgentId: primaryId,
-        fromName: 'Healer',
-        brief: `${injured.name} got ${stateLabel}${errorHint} and auto-recovery couldn't unstick it.${stalledNote} Want me to reset it or hand its work to another agent?${healerRepairs() ? " I'm also on it in parallel." : ''}`,
-        intent: 'agent_health',
-      });
-
-      logger.info('Primary agent notified of sub-agent injury', {
-        injuredAgentId,
-        injuredName: injured.name,
-        stalledTaskCount: stalledTasks.length,
-      }, primaryId);
-    } catch (err) {
-      logger.warn('Failed to notify primary of injury', {
-        injuredAgentId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-
   getAgentUptime(agentId: string): number {
     const startTime = agentStartTimes.get(agentId);
     if (!startTime) return 0;
     return Math.floor((Date.now() - startTime) / 1000);
   }
-}
-
-// One attachment the engine rectified at injection time (downscaled image, dropped oversized PDF).
-// Returned so the caller persists a one-shot note; it carries the rectifier's own `note` verbatim.
-export interface AttachmentResizeEvent {
-  filename: string;
-  /** Plain-language note from the rectifier, persisted as a `[System: …]` message for the agent. */
-  note: string;
-  /** Back-compat only: notes are formatted from `note`, not from these sizes. */
-  originalSize?: number;
-  finalSize?: number;
-}
-
-export function injectAttachmentBlocks(
-  messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] }>,
-  agentId: string,
-): AttachmentResizeEvent[] {
-  const db = getDb();
-  const freshResizes: AttachmentResizeEvent[] = [];
-
-  // Exact-content matching is unreliable: framing is prepended after the row is stored, so match by
-  // content SUFFIX (the DB content is the END of the wrapped message), which also covers rows from
-  // before resets and stops. Fetch recent 10, reverse: processing is oldest-first, so two
-  // byte-identical texts with DIFFERENT attachments pair oldest-message to oldest-row: no file swap.
-  const recentDbMsgs = (db.prepare(`
-    SELECT id, content, attachments, inbound_meta FROM messages
-    WHERE agent_id = ? AND role = 'user' AND attachments IS NOT NULL
-    ORDER BY created_at DESC, rowid DESC LIMIT 10
-  `).all(agentId) as Array<{ id: string; content: string; attachments: string; inbound_meta: string | null }>).reverse();
-
-  if (recentDbMsgs.length === 0) return freshResizes;
-
-  // Rows already injected: a cheap defense against the same row's files attaching twice.
-  const usedDbIds = new Set<string>();
-
-  // Index of the earliest message still in THIS turn: a clean text-only assistant ends a turn;
-  // an assistant holding tool_use is mid-loop (a tool_result and another model call follow), so
-  // anything before it is in-turn. Scoping by "next assistant" instead is the bug: it reads a
-  // mid-loop assistant as a boundary and drops the image, so the model answers that none came.
-  let turnStartIndex = 0;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m.role !== 'assistant') continue;
-    const content = m.content;
-    const hasToolUse = Array.isArray(content)
-      && content.some((b) => (b as { type?: string }).type === 'tool_use');
-    if (!hasToolUse) {
-      // Plain assistant text: the prior turn ended here; anything after index i is the current turn.
-      turnStartIndex = i + 1;
-      break;
-    }
-  }
-
-  for (let i = 0; i < messages.length; i++) {
-    const msg = messages[i];
-    if (msg.role !== 'user' || typeof msg.content !== 'string') continue;
-
-    // Only this turn's user messages get attachments: older ones shaped a prior reply, re-injecting
-    // floods context. Within the turn every message keeps its files, the trigger message included.
-    if (i < turnStartIndex) continue;
-
-    const exact = recentDbMsgs.find(
-      (r) => !usedDbIds.has(r.id) && r.content === msg.content,
-    );
-    const dbMsg =
-      exact ??
-      recentDbMsgs.find(
-        (r) =>
-          !usedDbIds.has(r.id) &&
-          r.content.length > 0 &&
-          (msg.content as string).endsWith(r.content),
-      );
-
-    if (!dbMsg) continue;
-    usedDbIds.add(dbMsg.id);
-
-    let attachments: AttachmentInput[];
-    try {
-      attachments = JSON.parse(dbMsg.attachments);
-    } catch { continue; }
-
-    const imageAttachments = attachments.filter(a => a.category === 'image');
-    const pdfAttachments = attachments.filter(a => a.category === 'pdf');
-
-    if (imageAttachments.length === 0 && pdfAttachments.length === 0) continue;
-    const fence = attachmentFenceOf(dbMsg.inbound_meta, dbMsg.id);   // a contact's file is fenced (tools/inbound-fences.ts)
-
-    const blocks: Anthropic.ContentBlockParam[] = [];
-
-    if (msg.content) {
-      blocks.push({ type: 'text', text: msg.content });
-    }
-
-    // Image blocks go through the rectification registry: a new rectifier plugs in without a call-site edit.
-    for (const img of imageAttachments) {
-      try {
-        if (!fs.existsSync(img.path)) {
-          blocks.push(droppedAttachmentNote(fence, 'image', img.filename, 'is missing on disk'));
-          continue;
-        }
-        const result = rectifyAttachment(img);
-        if (!result || !result.kept || !result.data || !result.mediaType) {
-          blocks.push(droppedAttachmentNote(fence, 'image', img.filename, 'could not be processed'));
-          continue;
-        }
-        blocks.push(...bracketed(fence, {
-          type: 'image',
-          source: {
-            type: 'base64',
-            media_type: result.mediaType,
-            data: result.data.toString('base64'),
-          },
-        }));
-        if (result.freshlyApplied && result.agentNote) {
-          // Surface fresh rectifications so the caller persists a one-shot note for the user;
-          // the rectifier formatted the message, the caller only wraps and broadcasts it.
-          freshResizes.push({
-            filename: img.filename,
-            note: result.agentNote,
-          });
-        }
-      } catch {
-        blocks.push(droppedAttachmentNote(fence, 'image', img.filename, 'could not be read'));
-      }
-    }
-
-    // PDF blocks; `title` labels extracted-text sections so the model knows which file a passage is from.
-    for (const pdf of pdfAttachments) {
-      try {
-        if (!fs.existsSync(pdf.path)) {
-          blocks.push(droppedAttachmentNote(fence, 'PDF', pdf.filename, 'is missing on disk'));
-          continue;
-        }
-        const data = fs.readFileSync(pdf.path).toString('base64');
-        blocks.push(...bracketed(fence, {
-          type: 'document',
-          source: {
-            type: 'base64',
-            media_type: 'application/pdf',
-            data,
-          },
-          title: pdf.filename,
-        } as Anthropic.ContentBlockParam));
-      } catch {
-        blocks.push(droppedAttachmentNote(fence, 'PDF', pdf.filename, 'could not be read'));
-      }
-    }
-
-    messages[i] = { role: 'user', content: blocks };
-  }
-
-  return freshResizes;
 }
 
 // The one place a stale `working` row is reset: every 5 minutes, whatever the row's age.

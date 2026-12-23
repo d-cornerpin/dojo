@@ -65,7 +65,6 @@ vi.mock('../../gateway/ws.js', () => ({
 }));
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async () => undefined),
     handleMessage: vi.fn(async () => {
       if (runtime.limited) throw Object.assign(new Error('429 rate limited'), { provider: { class: 'rate_limit' } });
     }),

@@ -34,6 +34,7 @@ import type { TurnContext } from '../../../turn-context.js';
 import type { Database } from 'better-sqlite3';
 import { getDb } from '../../../../db/connection.js';
 import { createLogger } from '../../../../logger.js';
+import { enforceModelCapabilities } from './vision-gate.js';
 
 const logger = createLogger('v2-loop');
 
@@ -78,7 +79,6 @@ export async function injectAndRecord(
   const { agentId, turnNumber, modelId, messages, systemPrompt, ctx, mctx, volatileFrom, counterparty, steerAwaitingConfirm, turnCtx } = input;
   let state = stateIn;
   // Captions or strips images the model cannot see.
-  const { enforceModelCapabilities } = await import('../../../runtime.js');
   await enforceModelCapabilities(agentId, modelId, messages);
 
   mctx.modelChange = state.loopCount === 1 ? modelChangeSinceLastReply(agentId, modelId) : null;

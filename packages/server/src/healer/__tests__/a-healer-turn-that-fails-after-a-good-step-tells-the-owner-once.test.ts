@@ -23,8 +23,7 @@ vi.mock('../../agent/tools/index.js', async () => {
   return { ...actual, executeTool: async (_a: string, tc: { id: string; name: string }) => classifyToolResult({ toolCallId: tc.id, name: tc.name, content: 'ok', isError: false }) };
 });
 vi.mock('../../agent/runtime.js', () => ({
-  injectAttachmentBlocks: vi.fn(), enforceModelCapabilities: () => undefined,
-  getAgentRuntime: () => ({ handleMessage: async () => undefined, notifyPrimaryOfInjury: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
+  getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
 }));
 vi.mock('../../memory/assembler.js', () => ({
   assembleContext: async () => ({ systemPrompt: '<system prompt>', messages: [{ role: 'user', content: 'hello' }] }),

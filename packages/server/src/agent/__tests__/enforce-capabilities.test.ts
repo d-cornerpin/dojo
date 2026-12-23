@@ -61,7 +61,7 @@ vi.mock('../../services/vision-captions.js', async () => {
   };
 });
 
-import { enforceModelCapabilities } from '../runtime.js';
+import { enforceModelCapabilities } from '../v2/steps/call-llm/vision-gate.js';
 
 beforeEach(() => {
   broadcastSpy.mockClear();

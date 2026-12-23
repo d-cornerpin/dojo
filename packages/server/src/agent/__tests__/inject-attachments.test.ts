@@ -21,7 +21,7 @@ vi.mock('../../db/connection.js', () => ({
   },
 }));
 
-import { injectAttachmentBlocks } from '../runtime.js';
+import { injectAttachmentBlocks } from '../v2/steps/assemble/attachments.js';
 
 // 67-byte 1x1 transparent PNG (smallest valid PNG)
 const TINY_PNG = Buffer.from(

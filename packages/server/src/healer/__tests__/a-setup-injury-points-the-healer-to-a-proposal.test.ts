@@ -18,7 +18,7 @@ vi.mock('../../agent/a2a-transport.js', () => ({
   deliverA2AMessage: vi.fn(async (msg: { toAgent: string; payload: string }) => { delivered.push(msg); return { delivered: true }; }),
 }));
 vi.mock('../../agent/runtime.js', () => ({
-  getAgentRuntime: () => ({ notifyPrimaryOfInjury: vi.fn(async () => undefined), handleMessage: vi.fn(async () => undefined) }),
+  getAgentRuntime: () => ({ handleMessage: vi.fn(async () => undefined) }),
 }));
 vi.mock('../../services/imessage-bridge.js', () => ({ sendAlert: vi.fn(async () => undefined) }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));

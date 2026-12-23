@@ -30,7 +30,6 @@ vi.mock('../../agent/model.js', async () => {
   return { ...actual, callModel: (...a: unknown[]) => callModelSpy(...a), getContextWindow: () => 200000 };
 });
 vi.mock('../../agent/runtime.js', () => ({
-  injectAttachmentBlocks: vi.fn(), enforceModelCapabilities: () => undefined,
   getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
 }));
 vi.mock('../../agent/pending-attachments.js', async () => {

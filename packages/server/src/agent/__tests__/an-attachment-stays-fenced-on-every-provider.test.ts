@@ -116,7 +116,7 @@ describe('K33 fix round 3 — a received attachment stays fenced on every provid
   });
 
   // Fix round 4 (ruling 3): a contact's image or PDF arrives in a USER message (the shape
-  // runtime.ts injectAttachmentBlocks builds): the message's text, then each attachment bracketed.
+  // injectAttachmentBlocks builds): the message's text, then each attachment bracketed.
   it.each(['OpenAI-compatible', 'Ollama'] as const)('%s: a contact\'s image and PDF in a user message each stay inside their own fence', async (provider) => {
     extractPdf.mockResolvedValue({ text: ORDERS, pageCount: 1, charCount: ORDERS.length, truncated: false, pagesExtracted: 1 });
     const i = fenceAttachment('text message', 'an attachment from +14045550101');

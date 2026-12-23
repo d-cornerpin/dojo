@@ -22,7 +22,6 @@ vi.mock('../../db/connection.js', async () => {
 // Stubbed so the clauses test the re-armed schedule, not the runtime engine the timer would wake.
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async () => undefined),
     handleMessage: vi.fn(async () => undefined),
   }),
 }));

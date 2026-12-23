@@ -16,6 +16,7 @@ import { healerRepairs } from './healer-mode.js';
 import * as told from './owner-notices.js'; // once per condition, and the owner's cards
 import { brokenWords, noteNoticeOnce, readNotice } from '../agent/agent-owner-cards.js';
 import { deliverA2ANotice } from '../agent/a2a-notice.js';
+import { notifyPrimaryOfInjury } from './injury-notice.js';
 
 const logger = createLogger('injury-recovery');
 
@@ -513,8 +514,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string): Prom
     const prior = primaryTold.get(agentId);
     if (!prior || (prior === 'injured' && pausedByLoop)) try {
       primaryTold.set(agentId, pausedByLoop ? 'paused' : 'injured');
-      const { getAgentRuntime } = await import('../agent/runtime.js');
-      await getAgentRuntime().notifyPrimaryOfInjury(agentId, agent.last_error ?? errorMessage, pausedByLoop);
+      await notifyPrimaryOfInjury(agentId, agent.last_error ?? errorMessage, pausedByLoop);
     } catch (err) {
       logger.warn('Primary-agent injury notification failed', {
         agentId, error: err instanceof Error ? err.message : String(err),

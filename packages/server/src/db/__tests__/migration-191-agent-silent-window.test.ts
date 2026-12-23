@@ -50,7 +50,7 @@ vi.mock('../../db/connection.js', async () => {
 const { transport } = vi.hoisted(() => ({ transport: [] as string[] }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../agent/runtime.js', () => ({
-  getAgentRuntime: () => ({ handleMessage: vi.fn(async () => undefined), notifyPrimaryOfInjury: vi.fn(async () => undefined) }),
+  getAgentRuntime: () => ({ handleMessage: vi.fn(async () => undefined) }),
 }));
 vi.mock('../../agent/a2a-transport.js', () => ({
   deliverA2AMessage: vi.fn(async () => ({ delivered: true, threadId: 't' })),

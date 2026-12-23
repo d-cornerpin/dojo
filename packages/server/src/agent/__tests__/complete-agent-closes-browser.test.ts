@@ -44,8 +44,6 @@ vi.mock('../../config/platform.js', () => ({
 }));
 
 vi.mock('../runtime.js', () => ({
-  enforceModelCapabilities: vi.fn(),
-  injectAttachmentBlocks: vi.fn(),
   getAgentRuntime: () => ({ handleMessage: vi.fn() }),
 }));
 

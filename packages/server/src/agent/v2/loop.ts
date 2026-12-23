@@ -9,7 +9,7 @@ import { markTurnDied } from './turn-record.js';
 // agent-status.ts owns the agents.status transition; never re-export setAgentStatus from this module.
 import { setAgentStatus } from '../agent-status.js';
 
-import { statusHeartbeats } from '../shared-state.js';
+import { stopStatusHeartbeat, statusHeartbeats } from '../shared-state.js';
 
 import { advance } from './state.js';
 import { runPostExecution } from './steps/post-execution/index.js';
@@ -44,14 +44,6 @@ function startStatusHeartbeat(agentId: string): void {
     }
   }, STATUS_HEARTBEAT_INTERVAL_MS);
   statusHeartbeats.set(agentId, timer);
-}
-
-function stopStatusHeartbeat(agentId: string): void {
-  const timer = statusHeartbeats.get(agentId);
-  if (timer) {
-    clearInterval(timer);
-    statusHeartbeats.delete(agentId);
-  }
 }
 
 /** Run one turn on the v2 runtime. This wrapper is the turn's lifetime: it opens and always ends the turn

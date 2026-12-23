@@ -54,10 +54,8 @@ vi.mock('../../../../../memory/assembler.js', () => ({
   assembleContext: (...a: unknown[]) => assembleContextSpy(...(a as [])),
 }));
 const clearConsumedOneShotFlagsSpy = vi.fn();
-const injectAttachmentBlocksSpy = vi.fn(() => []);
 vi.mock('../../../../runtime.js', () => ({
   clearConsumedOneShotFlags: (...a: unknown[]) => clearConsumedOneShotFlagsSpy(...(a as [])),
-  injectAttachmentBlocks: (...a: unknown[]) => injectAttachmentBlocksSpy(...(a as [])),
 }));
 const broadcastSpy = vi.fn();
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: (...a: unknown[]) => broadcastSpy(...(a as [])) }));

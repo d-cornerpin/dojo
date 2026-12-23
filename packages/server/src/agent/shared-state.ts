@@ -149,6 +149,14 @@ export const agentStartTimes = new Map<string, number>();
 
 export const statusHeartbeats = new Map<string, ReturnType<typeof setInterval>>();
 
+export function stopStatusHeartbeat(agentId: string): void {
+  const timer = statusHeartbeats.get(agentId);
+  if (timer) {
+    clearInterval(timer);
+    statusHeartbeats.delete(agentId);
+  }
+}
+
 // Keyed by (kind, inputsFingerprint): the cap fires only on REPEATED identical inputs, else adapt freely.
 export const recoveryRunStreak = new Map<
   string,

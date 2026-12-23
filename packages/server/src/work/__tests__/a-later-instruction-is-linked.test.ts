@@ -79,8 +79,6 @@ vi.mock('../../agent/v2/steps/teardown/index.js', async () => {
   };
 });
 vi.mock('../../agent/runtime.js', () => ({
-  injectAttachmentBlocks: vi.fn(),
-  enforceModelCapabilities: () => undefined,
   getAgentRuntime: () => ({ handleMessage: (...args: unknown[]) => handleMessageSpy(...args) }),
   clearConsumedOneShotFlags: vi.fn(),
 }));

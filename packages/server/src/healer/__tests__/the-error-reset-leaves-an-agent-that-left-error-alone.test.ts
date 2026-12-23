@@ -8,7 +8,7 @@ vi.mock('../../db/connection.js', () => ({
   closeDb: vi.fn(),
 }));
 vi.mock('../../agent/runtime.js', () => ({
-  getAgentRuntime: () => ({ notifyPrimaryOfInjury: vi.fn(async () => {}), handleMessage: vi.fn(async () => undefined) }),
+  getAgentRuntime: () => ({ handleMessage: vi.fn(async () => undefined) }),
 }));
 vi.mock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage: vi.fn(async () => ({ delivered: true })) }));
 vi.mock('../../services/imessage-bridge.js', () => ({ sendAlert: vi.fn() }));

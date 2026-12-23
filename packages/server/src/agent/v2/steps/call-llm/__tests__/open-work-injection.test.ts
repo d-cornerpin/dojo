@@ -52,7 +52,7 @@ vi.mock('../../../../../work/obligations.js', () => ({
   buildOpenWorkInjection: (...a: unknown[]) => openWorkImpl(...(a as [])),
 }));
 vi.mock('../../../receipt.js', () => ({ writeContextReceipt: () => undefined }));
-vi.mock('../../../../runtime.js', () => ({ enforceModelCapabilities: async () => undefined }));
+vi.mock('../vision-gate.js', () => ({ enforceModelCapabilities: async () => undefined }));
 // The registry's own injections are a separate door; this file is about ONE of them.
 vi.mock('../../../../../prompt/registry/assembler.js', () => ({ injectRegistryMessage: () => false }));
 

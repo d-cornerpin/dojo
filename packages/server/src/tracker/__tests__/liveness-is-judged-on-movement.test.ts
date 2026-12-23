@@ -53,7 +53,6 @@ vi.mock('../../gateway/ws.js', () => ({
 }));
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async () => undefined),
     handleMessage: vi.fn(async () => undefined),
     getAgentUptime: () => 0,
   }),

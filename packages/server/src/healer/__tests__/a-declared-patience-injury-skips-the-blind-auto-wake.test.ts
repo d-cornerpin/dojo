@@ -36,7 +36,6 @@ vi.mock('../../db/connection.js', async () => {
 const handleMessage = vi.fn(async () => undefined);
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async () => undefined),
     handleMessage,
   }),
 }));

@@ -25,7 +25,6 @@ const summariser = vi.hoisted(() => ({ calls: 0 }));
 
 vi.mock('../../runtime.js', () => ({
   clearConsumedOneShotFlags: () => { /* not exercised */ },
-  injectAttachmentBlocks: () => [],
 }));
 
 vi.mock('../../../techniques/store.js', () => ({

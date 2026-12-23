@@ -60,7 +60,7 @@ vi.mock('../model.js', () => ({
 }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { enforceModelCapabilities } from '../runtime.js';
+import { enforceModelCapabilities } from '../v2/steps/call-llm/vision-gate.js';
 import { lookupVisionCaption, imageFingerprint, UNCAPTIONED_IMAGE_STUB } from '../../services/vision-captions.js';
 
 type Msg = { role: 'user' | 'assistant'; content: string | unknown[] };
