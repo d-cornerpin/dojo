@@ -32,7 +32,7 @@ const PROMPTS_DIR = path.join(homeDir(), '.dojo', 'prompts');
 const __assemblerDir = path.dirname(fileURLToPath(import.meta.url));
 
 /** How choices are offered: one sentence, rendered by the rules bullet and quoted back by the reply check. */
-export const CHOICES_RULE = 'When you ask the person to choose, put your recommendation first and say any other answer is fine: in text give the options as a short numbered list; on a voice turn say them aloud as first, second, third.';
+export const CHOICES_RULE = 'Whenever you offer options, even ones they asked for, begin with "My pick:", then number the choices (on a voice turn say first, second, third), and close with "Or something else?".';
 
 /** Shipped templates directory in the repo and installed layouts; exported so a test can assert both. */
 export function platformTemplateSearchPaths(file: string): string[] {

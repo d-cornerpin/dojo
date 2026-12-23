@@ -25,7 +25,7 @@ describe('an inline choice is sent back once to be numbered', () => {
     expect(out.directive).toBe('continue');
     expect(inlineSteers(out)).toHaveLength(1);
     expect(inlineSteers(out)[0]).toContain('Monday, Tuesday, or Wednesday?');
-    expect(inlineSteers(out)[0]).toContain('numbered');
+    expect(inlineSteers(out)[0]).toContain('number the choices');
   });
 
   it('the same question offered as a numbered list goes', async () => {
