@@ -397,10 +397,10 @@ describe('t140 round 4 — F1: never two notes for one row', () => {
     const throughSeq = (await assembleContext(AGENT, OWN)).outOfViewThroughSeq ?? 0;
     expect(throughSeq).toBeGreaterThan(0);
     // A fold of the same rows that holds the lock longer than the turn's patience (round 5: the
-    // standing 90 s here), and that the door cannot set aside (not launched by the gate: a manual
+    // standing 300 s here), and that the door cannot set aside (not launched by the gate: a manual
     // or recovery compaction's shape).
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    writers.mode = { [OWN]: 'slow:120000', [CHEAP]: 'slow:120000', [NEXT]: 'slow:120000' };
+    writers.mode = { [OWN]: 'slow:400000', [CHEAP]: 'slow:400000', [NEXT]: 'slow:400000' };
     const pressure = compaction.checkAndCompact(AGENT, OWN, 32_000, { leaving: { cause: 'full', throughSeq, rowsLeaving: 40 } });
     await realTurn();
     const ctx = await onTheClock(door());
@@ -476,8 +476,8 @@ describe('t140 round 4 — F3: the six behaviours the round-3 witnesses missed',
     const held = withLock(`compact:${AGENT}`, () => new Promise<void>((r) => { release = r; }), { ifBusy: 'wait' });
     const started = Date.now();
     const ctx = await onTheClock(door());
-    // The turn's patience: the agent's provider declares none, so the transport's standing 90 s.
-    expect(Date.now() - started, 'the door returned at the turn\'s patience, not when the holder let go').toBeLessThan(90_000 + 30_000);
+    // The turn's patience: the agent's provider declares none, so the standing 300 s of a server on this machine.
+    expect(Date.now() - started, 'the door returned at the turn\'s patience, not when the holder let go').toBeLessThan(300_000 + 30_000);
     expect(lostRows(JSON.stringify(ctx.messages))).toEqual([]);
     release();
     await held;
@@ -506,7 +506,7 @@ describe('t140 round 4 — F3: the six behaviours the round-3 witnesses missed',
 describe('t140 round 4 (re-aimed round 5) — F4: running past the turn\'s patience is not a writer failure', () => {
   it('a writer slower than the turn\'s patience raises no card; the turn does not wait on it again; the background, with no clock, uses it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    writers.mode = { [OWN]: 'slow:120000', [CHEAP]: 'slow:120000', [NEXT]: 'slow:120000' };
+    writers.mode = { [OWN]: 'slow:400000', [CHEAP]: 'slow:400000', [NEXT]: 'slow:400000' };
     seedACut();
     const ctx = await onTheClock(door());
     expect(lostRows(JSON.stringify(ctx.messages))).toEqual([]);

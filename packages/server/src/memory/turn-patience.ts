@@ -9,9 +9,9 @@ export function turnPatienceMs(agentId: string, dialedModelId?: string): number 
     const db = getDb();
     const modelId = dialedModelId ?? ownModel(agentId);
     const row = modelId ? db.prepare(
-      'SELECT p.first_chunk_timeout_ms AS ms FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?',
-    ).get(modelId) as { ms: number | null } | undefined : undefined;
-    return resolveStreamPatience({ firstChunkTimeoutMs: row?.ms ?? null, streamIdleTimeoutMs: null }).firstChunkMs;
+      'SELECT p.first_chunk_timeout_ms AS ms, p.type AS providerType, p.base_url AS providerBaseUrl FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?',
+    ).get(modelId) as { ms: number | null; providerType: string | null; providerBaseUrl: string | null } | undefined : undefined;
+    return resolveStreamPatience({ ...row, firstChunkTimeoutMs: row?.ms ?? null, streamIdleTimeoutMs: null }).firstChunkMs;
   } catch {
     return resolveStreamPatience(null).firstChunkMs;
   }

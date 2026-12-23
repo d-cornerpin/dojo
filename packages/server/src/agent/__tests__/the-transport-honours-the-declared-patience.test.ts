@@ -390,15 +390,13 @@ describe('T73b §3 — the client the engine builds for a real provider row', ()
     expect(agent.connects()).toBeGreaterThanOrEqual(1);
   });
 
-  it('CONTROL: a NULL row builds no dispatcher at all', async () => {
+  it('a NULL row on this machine gets a transport clock just past its 300s', async () => {
     const before = built.agents.length;
     seedProvider(null, null);
     const result = await call();
     expect(result.content).toBe('It is done.');
-    // Nothing constructed means no `fetchOptions` and no `timeout` were passed either — the
-    // client is built from exactly the arguments it was built from before T73b, and the call
-    // goes out on the shared global pool exactly as it did.
-    expect(built.agents.length).toBe(before);
+    // The watchdog waits 300s for a box on this machine, so the transport must not cut first.
+    expect(built.agents.slice(before).map(a => a.options)).toEqual([{ headersTimeout: 330_000, bodyTimeout: 330_000 }]);
   });
 
   it('the watchdog still wins: a lifted transport does not loosen the declared bound', async () => {

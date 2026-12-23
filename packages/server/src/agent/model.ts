@@ -14,7 +14,7 @@ import { apiRootIsBareHost, contractForModel, contractForModelId, type ModelCont
 import { classifyProviderError, classifyProviderErrorText, isRetryableProviderClass } from './provider-error.js';
 import {
   resolveStreamPatience, resolveTransportTimeouts, resolveDoomCeiling, doomGuardApplies, LOCAL_PROVIDER_TYPES,
-  STREAM_FIRST_CHUNK_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS, TRANSPORT_DEFAULT_TIMEOUT_MS,
+  STREAM_FIRST_CHUNK_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS,
   DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_IDLE_TIMEOUT_CODE, STREAM_NO_FINISH_CODE,
   type StreamPatience,
 } from './stream-patience.js';
@@ -270,8 +270,8 @@ function getProviderAuthType(providerId: string): 'api_key' | 'oauth' | 'agent-s
   return (row?.auth_type === 'oauth' ? 'oauth' : 'api_key');
 }
 
-// The one place patience becomes client options: a provider that declares nothing gets NEITHER
-// OPTION PASSED. `undici`'s `Agent` is the only way to move `headersTimeout`/`bodyTimeout`.
+// The one place patience becomes client options: a resolved patience the transport already covers gets
+// NEITHER OPTION PASSED. `undici`'s `Agent` is the only way to move `headersTimeout`/`bodyTimeout`.
 
 const transportAgentCache = new Map<string, Agent>();
 
@@ -282,8 +282,8 @@ interface TransportClientOptions {
   key: string;
 }
 
-/** The client options this provider's declared patience requires, or `null` for "nothing to
- *  configure": any provider declaring no bound past the transport's standing 300 s. */
+/** The client options this provider's patience requires, declared or not, or `null` for "nothing to
+ *  configure": no bound reaches past the transport's standing 300 s. */
 function transportClientOptions(patience: StreamPatience): TransportClientOptions | null {
   const t = resolveTransportTimeouts(patience);
   if (!t) return null;
@@ -292,7 +292,7 @@ function transportClientOptions(patience: StreamPatience): TransportClientOption
   if (!agent) {
     agent = new Agent({ headersTimeout: t.headersTimeoutMs, bodyTimeout: t.bodyTimeoutMs });
     transportAgentCache.set(key, agent);
-    logger.info('Transport clock lifted for a provider-declared patience', {
+    logger.info("Transport clock lifted for this provider's patience", {
       headersTimeoutMs: t.headersTimeoutMs,
       bodyTimeoutMs: t.bodyTimeoutMs,
       requestTimeoutMs: t.requestTimeoutMs,
@@ -891,33 +891,23 @@ async function callOllamaModel(
   ).tokens;
   refuseIfDoomed(agentId, nativeEstimate, patience, modelInfo);
 
-  // `resolveStreamPatience`'s 90s/60s come from HOSTED behaviour; an undeclared local box keeps the
-  // 300s default per phase (arming 90s there is LESS patient), a declared row is exact; `patience`
-  // stays raw elsewhere; accepted exception: a NULL row's 300s watchdog ties undici's headersTimeout.
-  const bounds: StreamPatience = {
-    firstChunkMs: patience.firstChunkDeclared ? patience.firstChunkMs : TRANSPORT_DEFAULT_TIMEOUT_MS,
-    idleMs: patience.idleDeclared ? patience.idleMs : TRANSPORT_DEFAULT_TIMEOUT_MS,
-    firstChunkDeclared: patience.firstChunkDeclared,
-    idleDeclared: patience.idleDeclared,
-  };
-
   // Model lock: waits if a different model is in use on the SAME provider; remote hosts pool their own.
   const lock = getOllamaLock();
   // THE WAIT BOUND IS THE NUMBER THE OCCUPANT IS ENTITLED TO: the lock gets the identical number
   // the watchdog arms below, so a queued call is never rejected at 90s while the holder gets 300s.
   await refuseUncheckedAtFirstLoad(modelId);   // a model picked while it could not be sized is judged now
-  await lock.acquire(modelInfo.providerId, ollamaModelName, bounds.firstChunkMs, pinned);
+  await lock.acquire(modelInfo.providerId, ollamaModelName, patience.firstChunkMs, pinned);
 
   const startTime = Date.now();
 
   // The SAME `makeStreamWatchdog` the other two transports arm: bumped per chunk,
   // `contentStarted()` on the first delta. External stop rides `AbortSignal.any`.
-  const watchdog = makeStreamWatchdog(params.abortSignal, bounds.firstChunkMs, bounds.idleMs);
+  const watchdog = makeStreamWatchdog(params.abortSignal, patience.firstChunkMs, patience.idleMs);
 
   try {
     // THE WATCHDOG ALONE IS NOT ENOUGH: built-in `fetch` rides undici's GLOBAL dispatcher, whose 300s
-    // `headersTimeout`/`bodyTimeout` cut a declared 600s row at ~300s unless a `transportClientOptions`
-    // Agent is attached; a NULL row sets no `dispatcher` key and rides the global one unchanged.
+    // `headersTimeout`/`bodyTimeout` would cut a longer patience at ~300s unless a `transportClientOptions`
+    // Agent is attached; a patience it already covers sets no `dispatcher` key and rides the global one.
     const transport = transportClientOptions(patience);
     // Node's `RequestInit.dispatcher` types off separately-versioned `undici-types`, drifted from the
     // `undici` package importing `Agent` here; the cast is narrow: this one field, not a blanket `any`.
@@ -1141,10 +1131,10 @@ async function callOllamaModel(
     // THE TRIP'S IDENTITY IS MEASURED, NOT ASSERTED: the shared helper reads a clock that actually watched,
     // and `timedOut()` is set only in the timer callback: an external stop cannot mint a patience code.
     if (streamWasCutByWatchdog(watchdog, params.abortSignal)) {
-      const code = streamTimeoutCode(watchdog, bounds);
-      const declaredMsg = `${streamTimeoutPhrase(watchdog, bounds)}: no data from provider for too long (elapsed ${watchdog.elapsedMs()}ms)${declaredPatienceClause(watchdog, bounds, nativeEstimate)}`;
+      const code = streamTimeoutCode(watchdog, patience);
+      const declaredMsg = `${streamTimeoutPhrase(watchdog, patience)}: no data from provider for too long (elapsed ${watchdog.elapsedMs()}ms)${declaredPatienceClause(watchdog, patience, nativeEstimate)}`;
       recordFailedCall({ providerId: modelInfo.providerId, agentId, modelId, code });
-      logger.warn(`Ollama call aborted by ${streamTripBound(watchdog, bounds)}: ${declaredMsg}`, {
+      logger.warn(`Ollama call aborted by ${streamTripBound(watchdog, patience)}: ${declaredMsg}`, {
         model: ollamaModelName, baseUrl, latencyMs,
       }, agentId);
       // Declared-patience exhaustion is never retryable; a plain idle timeout keeps its retry.

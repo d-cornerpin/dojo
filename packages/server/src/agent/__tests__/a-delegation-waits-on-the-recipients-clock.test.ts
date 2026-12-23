@@ -61,7 +61,7 @@ beforeEach(() => {
       id TEXT PRIMARY KEY, name TEXT, status TEXT, model_id TEXT, updated_at TEXT);
     CREATE TABLE providers (
       id TEXT PRIMARY KEY, name TEXT,
-      first_chunk_timeout_ms INTEGER, stream_idle_timeout_ms INTEGER);
+      first_chunk_timeout_ms INTEGER, stream_idle_timeout_ms INTEGER, type TEXT, base_url TEXT);
     CREATE TABLE models (id TEXT PRIMARY KEY, provider_id TEXT, name TEXT);
   `);
 });

@@ -252,8 +252,8 @@ describe('T79e §A — the mechanism: the ATTACHED dispatcher governs, not the A
   });
 });
 
-// Proves the real call attaches the Agent its row's timeouts derive, or none for a NULL row.
-describe('T79e §B — the real call attaches the derived dispatcher, or none for a NULL row', () => {
+// Proves the real call attaches the Agent its provider's patience derives.
+describe('T79e §B — the real call attaches the derived dispatcher', () => {
   it('a declared row\'s fetch is carried by an Agent built with the derived clock', async () => {
     const before = built.agents.length;
     // Both bounds land on 930_000, a clock no other test here declares, so the cache cannot answer.
@@ -268,15 +268,13 @@ describe('T79e §B — the real call attaches the derived dispatcher, or none fo
     expect(agent.connects()).toBeGreaterThanOrEqual(1);
   });
 
-  it('CONTROL: a NULL row attaches no dispatcher at all — the call rides the global default', async () => {
-    // Anchor on the row first: "no Agent built" must be about the row, not about run order.
-    expect(resolveTransportTimeouts(resolveStreamPatience(null)), 'a NULL row has nothing to lift').toBeNull();
+  it('a NULL row on this machine gets a transport clock just past its 300s', async () => {
     const before = built.agents.length;
     seedProvider(null, null);
     const result = await call();
     expect(result.content).toBe('It is done.');
-    // No Agent constructed means no dispatcher key reached fetch: the call rode the global one.
-    expect(built.agents.length).toBe(before);
+    // The watchdog waits 300s for a box on this machine, so the transport must not cut first.
+    expect(built.agents.slice(before).map(a => a.options)).toEqual([{ headersTimeout: 330_000, bodyTimeout: 330_000 }]);
   });
 });
 

@@ -89,8 +89,10 @@ export const ProvidersTab = () => {
                   {/* Patience is still readable at a glance here: its editor lives in Edit now. */}
                   {(provider.firstChunkTimeoutMs !== null || provider.streamIdleTimeoutMs !== null) && (
                     <span className="text-cp-teal">
-                      {' '}· waits {msToSecInput(provider.firstChunkTimeoutMs) || STANDARD_FIRST_CHUNK_SEC}s for the
-                      first word, {msToSecInput(provider.streamIdleTimeoutMs) || STANDARD_IDLE_SEC}s during
+                      {' '}· waits {[
+                        provider.firstChunkTimeoutMs !== null && `${msToSecInput(provider.firstChunkTimeoutMs)}s for the first word`,
+                        provider.streamIdleTimeoutMs !== null && `${msToSecInput(provider.streamIdleTimeoutMs)}s during an answer`,
+                      ].filter(Boolean).join(', ')}
                     </span>
                   )}
                 </p>
@@ -183,8 +185,6 @@ const BEHAVES_LIKE_CHOICES = [
 // the unit the field is typed in: seconds in the form, milliseconds in the column.
 const PATIENCE_MIN_SEC = 10;
 const PATIENCE_MAX_SEC = 30 * 60;
-const STANDARD_FIRST_CHUNK_SEC = 90;
-const STANDARD_IDLE_SEC = 60;
 
 /** Typed seconds → milliseconds for the wire. `''` is "declare nothing" (null). */
 type PatienceParse = { ok: true; ms: number | null } | { ok: false; error: string };
@@ -216,7 +216,7 @@ const PatienceFields = ({
         <label className="flabel">Wait for the first word</label>
         <input
           type="number" step="1" min={PATIENCE_MIN_SEC} max={PATIENCE_MAX_SEC}
-          placeholder={`${STANDARD_FIRST_CHUNK_SEC} (standard)`}
+          placeholder="standard"
           value={firstChunkSec}
           onChange={(e) => onFirstChunk(e.target.value)}
           disabled={disabled}
@@ -224,16 +224,15 @@ const PatienceFields = ({
         />
         <p className="text-[11px] text-ui/40 mt-1">
           Seconds. A model running on your own machine reads the whole prompt before it can say
-          anything, and on a long one that can take several minutes, far past the{' '}
-          {STANDARD_FIRST_CHUNK_SEC}-second standard, which was set for services on the
-          internet. Raise this if long messages fail but short ones work.
+          anything, and on a long one that can take several minutes. Raise this if long messages
+          fail but short ones work.
         </p>
       </div>
       <div>
         <label className="flabel">Wait during an answer</label>
         <input
           type="number" step="1" min={PATIENCE_MIN_SEC} max={PATIENCE_MAX_SEC}
-          placeholder={`${STANDARD_IDLE_SEC} (standard)`}
+          placeholder="standard"
           value={idleSec}
           onChange={(e) => onIdle(e.target.value)}
           disabled={disabled}
@@ -246,8 +245,8 @@ const PatienceFields = ({
       </div>
     </div>
     <p className="text-[11px] text-ui/25 italic">
-      Leave both blank to use the standard {STANDARD_FIRST_CHUNK_SEC}s / {STANDARD_IDLE_SEC}s.
-      Anything from {PATIENCE_MIN_SEC} seconds to {PATIENCE_MAX_SEC / 60} minutes is allowed.
+      Blank means 90s / 60s for a service on the internet, and 300s / 300s for Ollama or a server
+      on your own network. Anything from {PATIENCE_MIN_SEC} seconds to {PATIENCE_MAX_SEC / 60} minutes is allowed.
     </p>
   </>
 );

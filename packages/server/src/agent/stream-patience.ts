@@ -14,6 +14,9 @@ export const STREAM_PATIENCE_MAX_MS = 30 * 60_000;
 export interface DeclaredPatience {
   firstChunkTimeoutMs: number | null;
   streamIdleTimeoutMs: number | null;
+  /** Where the server runs: it decides what an undeclared bound stands at. */
+  providerType?: string | null;
+  providerBaseUrl?: string | null;
 }
 
 export interface StreamPatience {
@@ -22,7 +25,7 @@ export interface StreamPatience {
   /** True iff `firstChunkMs` came from the provider's own declaration, not the standing default.
    *  Blowing through a self-declared bound forfeits the same-model retry: it re-dials cold. */
   firstChunkDeclared: boolean;
-  /** The same fact for `idleMs`: the Ollama native path and the log line must not take a default for a declaration. */
+  /** The same fact for `idleMs`: the log line must not take a default for a declaration. */
   idleDeclared: boolean;
 }
 
@@ -37,11 +40,13 @@ function honour(stored: unknown, standing: number): number {
   return isCoherent(stored) ? stored : standing;
 }
 
-/** Reads the declared-patience columns (NULL = standing constants); bounds resolve INDEPENDENTLY. */
+/** Reads the declared-patience columns; bounds resolve INDEPENDENTLY. Undeclared, the standing constants
+ *  (hosted behaviour) apply, except that a server on the owner's network keeps the transport's 300s. */
 export function resolveStreamPatience(declared?: DeclaredPatience | null): StreamPatience {
+  const own = !!declared && doomGuardApplies(declared);
   return {
-    firstChunkMs: honour(declared?.firstChunkTimeoutMs, STREAM_FIRST_CHUNK_TIMEOUT_MS),
-    idleMs: honour(declared?.streamIdleTimeoutMs, STREAM_IDLE_TIMEOUT_MS),
+    firstChunkMs: honour(declared?.firstChunkTimeoutMs, own ? TRANSPORT_DEFAULT_TIMEOUT_MS : STREAM_FIRST_CHUNK_TIMEOUT_MS),
+    idleMs: honour(declared?.streamIdleTimeoutMs, own ? TRANSPORT_DEFAULT_TIMEOUT_MS : STREAM_IDLE_TIMEOUT_MS),
     firstChunkDeclared: isCoherent(declared?.firstChunkTimeoutMs),
     idleDeclared: isCoherent(declared?.streamIdleTimeoutMs),
   };
@@ -158,7 +163,7 @@ export function isOwnersNetworkUrl(baseUrl: string): boolean {
   return ownNames().has(host);   // a bare single-word host is NOT local by its name
 }
 
-export function doomGuardApplies(provider: { providerType: string | null | undefined; providerBaseUrl: string | null | undefined }): boolean {
+export function doomGuardApplies(provider: { providerType?: string | null; providerBaseUrl?: string | null }): boolean {
   if (provider.providerType && LOCAL_PROVIDER_TYPES.has(provider.providerType)) return true;
   return typeof provider.providerBaseUrl === 'string' && isOwnersNetworkUrl(provider.providerBaseUrl);
 }

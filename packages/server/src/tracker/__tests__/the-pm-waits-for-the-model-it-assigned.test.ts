@@ -117,7 +117,7 @@ function createModelTables(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS providers (
       id TEXT PRIMARY KEY, name TEXT,
-      first_chunk_timeout_ms INTEGER, stream_idle_timeout_ms INTEGER);
+      first_chunk_timeout_ms INTEGER, stream_idle_timeout_ms INTEGER, type TEXT, base_url TEXT);
     CREATE TABLE IF NOT EXISTS models (
       id TEXT PRIMARY KEY, provider_id TEXT, name TEXT);
   `);

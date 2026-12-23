@@ -92,7 +92,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: 
 import { runMigrations } from '../../db/migrations.js';
 import { clearSecretsCache, setProviderCredential } from '../../config/loader.js';
 import { callModel, clearClientCache, type ModelCallResult } from '../model.js';
-import { DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_FIRST_CHUNK_TIMEOUT_MS } from '../stream-patience.js';
+import { DECLARED_PATIENCE_EXCEEDED_CODE, TRANSPORT_DEFAULT_TIMEOUT_MS } from '../stream-patience.js';
 import { PRE_DIAL_REFUSAL_PHRASE } from '../model.js';
 import { AgentError } from '../errors.js';
 
@@ -336,7 +336,7 @@ describe('T81 fix wave — refuseIfDoomed\'s wording is honest about standing vs
 
   it('RED: says "standing", not "declared", when only prefill throughput was declared', async () => {
     // `first_chunk_timeout_ms` is left NULL: `patience.firstChunkMs` resolves to the STANDING
-    // `STREAM_FIRST_CHUNK_TIMEOUT_MS` (90s) default, not anything this row declared. A
+    // `TRANSPORT_DEFAULT_TIMEOUT_MS` (300s on this machine), not anything this row declared. A
     // throughput of 1 tok/s (the module's own floor) keeps the ceiling small enough that
     // `LONG_MESSAGE` still refuses.
     seedOpenAICompatibleUndeclaredFirstChunk(1);
@@ -344,7 +344,7 @@ describe('T81 fix wave — refuseIfDoomed\'s wording is honest about standing vs
     expect(err).toBeInstanceOf(AgentError);
     expect((err as AgentError).preDialRefusal).toBe(true);
     const msg = (err as AgentError).message;
-    expect(msg).toContain(`the standing ${STREAM_FIRST_CHUNK_TIMEOUT_MS}ms first-chunk patience`);
+    expect(msg).toContain(`the standing ${TRANSPORT_DEFAULT_TIMEOUT_MS}ms first-chunk patience`);
     expect(msg, 'must not claim a number nobody declared').not.toMatch(/its declared \d+ms first-chunk patience/);
   });
 });
@@ -358,7 +358,7 @@ describe('a declared throughput refuses even on the standing patience', () => {
     const err = await callOpenAICompatible(LONG_MESSAGE).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AgentError);
     expect((err as AgentError).preDialRefusal).toBe(true);
-    expect((err as AgentError).message).toContain(`the standing ${STREAM_FIRST_CHUNK_TIMEOUT_MS}ms first-chunk patience`);
+    expect((err as AgentError).message).toContain(`the standing ${TRANSPORT_DEFAULT_TIMEOUT_MS}ms first-chunk patience`);
     expect(openaiRequests).toBe(0);
   });
 });

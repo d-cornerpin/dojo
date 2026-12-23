@@ -52,7 +52,8 @@ function declaredPatienceFloorFor(agentId: string | null | undefined): PatienceF
     const row = getDb().prepare(
       `SELECT m.id AS model_id,
               p.first_chunk_timeout_ms AS first_chunk_timeout_ms,
-              p.stream_idle_timeout_ms AS stream_idle_timeout_ms
+              p.stream_idle_timeout_ms AS stream_idle_timeout_ms,
+              p.type AS providerType, p.base_url AS providerBaseUrl
          FROM agents a
          JOIN models m ON m.id = a.model_id
          JOIN providers p ON p.id = m.provider_id
@@ -61,9 +62,12 @@ function declaredPatienceFloorFor(agentId: string | null | undefined): PatienceF
       model_id: string;
       first_chunk_timeout_ms: number | null;
       stream_idle_timeout_ms: number | null;
+      providerType: string | null;
+      providerBaseUrl: string | null;
     } | undefined;
     if (!row) return fallback;
     const patience = resolveStreamPatience({
+      ...row,
       firstChunkTimeoutMs: row.first_chunk_timeout_ms,
       streamIdleTimeoutMs: row.stream_idle_timeout_ms,
     });
