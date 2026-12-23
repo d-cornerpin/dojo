@@ -45,7 +45,7 @@ export async function forcedReplyDue(
   // Words beside a call may be the answer or only a working line: the agent is asked, with all a caller heard quoted.
   const beside = state.replyHeld ? '' : await heardBeside(p.agentId, turnCtx, line);
   const told = [line, beside].filter(Boolean).join(' ') || null;
-  if (state.lastAssistantTextForIM || (turnCtx.deferredUserReplyWithTools && told === null) || (told === null && !state.replyHeld && personShownALineThisTurn(p.agentId, p.turnNumber)) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
+  if (state.lastAssistantTextForIM || (told === null && !turnCtx.phoneStreamFlushedAny && (turnCtx.deferredUserReplyWithTools || (!state.replyHeld && personShownALineThisTurn(p.agentId, p.turnNumber)))) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
   if (!silenceIsAsked(turnCtx, p, state.inboundChannel)) return false;
   const owesItsDeliverable = turnCtx.root?.kind === 'occurrence'
     && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '')

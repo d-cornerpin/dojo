@@ -178,3 +178,40 @@ it('by phone with no start line, an answer beside the call and then only empty a
   expect(shown).not.toContain('chat:error');
   expect(askState()).toBe('done');
 });
+
+// With no start line, words the caller talked over are not theirs: the request is still owed.
+describe.each([['[no-reply]', [SILENT]], ['empty answers', [{}, {}]]])('by phone with no start line, ending in %s', (_end, end) => {
+  async function run(beside: string[], talksOver: string, then: typeof model.script): Promise<void> {
+    await arrive('phone', ASK);
+    caller.talksOver = talksOver;
+    model.script.push(...beside.map((content, i) => ({ content, toolCalls: [call(i ? 'work_update' : 'vault_search')] })), ...end, ...then);
+    await runV2Turn(AGENT);
+  }
+
+  it('an answer talked over whole is given', async () => {
+    await run(['Take the second one, I think.'], 'Take the second one, I think.', [ANSWER]);
+    expect(heard()).toEqual(['Take the second.']);
+    expect(told()).toEqual(['Take the second.']);
+    expect(askState()).toBe('done');
+  });
+
+  it('an answer talked over in the middle is given, after what was heard', async () => {
+    await run(['Two quotes came in.', 'The second is the better one.'], 'The second is the better one.', [ANSWER]);
+    expect(heard()).toEqual(['Two quotes came in.', 'Take the second.']);
+    expect(askState()).toBe('done');
+  });
+
+  it('an answer not talked over is heard once', async () => {
+    await run(['Take the second.'], '', [SILENT]);
+    expect(heard()).toEqual(['Take the second.']);
+    expect(told()).toEqual(['Take the second.']);
+    expect(askState()).toBe('done');
+  });
+
+  it('an answer talked over is never recorded as given when the agent then says nothing', async () => {
+    await run(['Take the second one, I think.'], 'Take the second one, I think.', [SILENT, SILENT]);
+    expect(heard()).toEqual([]);
+    expect(told()).toEqual([]);
+    expect(askState()).not.toBe('done');
+  });
+});
