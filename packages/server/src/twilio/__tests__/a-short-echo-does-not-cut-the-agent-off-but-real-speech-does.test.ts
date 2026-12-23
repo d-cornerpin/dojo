@@ -114,6 +114,7 @@ describe('a short echo does not cut the agent off, but real speech does', () => 
     expect(transcript(s).some((e) => e.speaker === 'agent' && e.text.includes('not heard') && e.text.includes(say))).toBe(true);
     await vi.advanceTimersByTimeAsync(200);
     expect(mediaFrames()).toBe(before);   // no audio follows the cut-off
+    expect(JSON.parse(sent.at(-1)!)).toEqual({ event: 'clear', streamSid: 'MZ7' });   // and the phone drops what it still holds
     await frames(s, quiet, 35);
     expect(handleMessageMock).toHaveBeenCalledTimes(1);
     expect(String(handleMessageMock.mock.calls[0][1])).toContain(request);

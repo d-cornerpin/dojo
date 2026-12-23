@@ -83,6 +83,23 @@ describe('an interrupted sentence is recorded as not heard', () => {
     expect(lines.at(-1)).toContain('The second part never plays.');
   });
 
+  // The voice of the mock speaks each sentence for one second.
+  it.each([
+    { at: 900, heard: false, title: 'cut off in its last sounds, already sent to the phone, is named as not heard' },
+    { at: 1100, heard: true, title: 'played to its end before the caller spoke is heard' },
+  ])('a sentence $title', async ({ at, heard }) => {
+    vi.useFakeTimers();
+    try {
+      delivered.length = 0; runs.length = 0;
+      const s = call();
+      await s.queueAgentSay('Dinner is at seven.');
+      await vi.advanceTimersByTimeAsync(at);
+      for (let i = 0; i < 10; i++) await s.frame(loud);
+      s.end('completed');
+      expect(transcriptOf().includes('(not heard, the caller spoke over it: Dinner is at seven.)')).toBe(!heard);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a hang-up with audio still queued adds one line saying the caller hung up', async () => {
     delivered.length = 0; runs.length = 0;
     const s = call();

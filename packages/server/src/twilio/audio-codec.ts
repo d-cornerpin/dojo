@@ -53,8 +53,6 @@ export function muLawEncode(input: Int16Array): Buffer {
   return out;
 }
 
-// Sample-rate conversion: speech sits well below 4 kHz, so interpolation and pair averaging are enough.
-
 /** Upsample 8 kHz mono Int16 → 16 kHz mono Float32 in [-1, 1]. */
 export function int16At8kToFloat32At16k(input: Int16Array): Float32Array {
   const out = new Float32Array(input.length * 2);
@@ -101,25 +99,34 @@ export function applyAntiAliasLP(input: Float32Array, state: BiquadState): Float
   return out;
 }
 
-/** Downsample arbitrary mono Float32 → 8 kHz mono Int16. */
+/**
+ * Low-pass for a step down by `ratio`: a windowed sinc (Hamming) with its edge at 3600 Hz of the 8 kHz result,
+ * 16 output samples to each side. Its weights add up to 1, so the volume stays the same.
+ */
+function lowPassKernel(ratio: number): Float64Array {
+  if (ratio === 1) return Float64Array.of(1);
+  const half = 16 * ratio;
+  const edge = (2 * 3600) / (8000 * ratio);
+  const kernel = Float64Array.from({ length: 2 * half + 1 }, (_, i) => {
+    const x = Math.PI * edge * (i - half);
+    return (x === 0 ? 1 : Math.sin(x) / x) * (0.54 + 0.46 * Math.cos((Math.PI * (i - half)) / half));
+  });
+  const sum = kernel.reduce((a, b) => a + b, 0);
+  return kernel.map((k) => k / sum);
+}
+
+/** Downsample mono Float32 at a whole multiple of 8 kHz → 8 kHz mono Int16, filtered so nothing above 4 kHz folds back as noise. */
 export function float32ToInt16At8k(input: Float32Array, sourceSampleRate: number): Int16Array {
-  if (sourceSampleRate === 8000) {
-    const out = new Int16Array(input.length);
-    for (let i = 0; i < input.length; i++) {
-      out[i] = clampInt16(input[i] * 32768);
-    }
-    return out;
-  }
   const ratio = sourceSampleRate / 8000;
-  const outLen = Math.floor(input.length / ratio);
-  const out = new Int16Array(outLen);
-  for (let i = 0; i < outLen; i++) {
-    const srcPos = i * ratio;
-    const srcIdx = Math.floor(srcPos);
-    const frac = srcPos - srcIdx;
-    const a = input[srcIdx] ?? 0;
-    const b = input[srcIdx + 1] ?? a;
-    const sample = a * (1 - frac) + b * frac;
+  const kernel = lowPassKernel(ratio);
+  const half = (kernel.length - 1) / 2;
+  const out = new Int16Array(Math.floor(input.length / ratio));
+  for (let i = 0; i < out.length; i++) {
+    const first = i * ratio - half;
+    let sample = 0;
+    for (let k = Math.max(0, -first); k < kernel.length && first + k < input.length; k++) {
+      sample += input[first + k] * kernel[k];
+    }
     out[i] = clampInt16(sample * 32768);
   }
   return out;

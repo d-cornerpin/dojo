@@ -85,6 +85,17 @@ describe('float32ToInt16At8k', () => {
     expect(float32ToInt16At8k(new Float32Array(16000), 16000).length).toBe(8000);
   });
 
+  it.each([24000, 48000])('takes out what a phone cannot carry and keeps the rest at its level, from %i Hz', (rate) => {
+    const level = (hz: number): number => {
+      const tone = Float32Array.from({ length: rate }, (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / rate));
+      const middle = float32ToInt16At8k(tone, rate).subarray(800, 7200);
+      return Math.sqrt(middle.reduce((sum, v) => sum + v * v, 0) / middle.length) / (0.5 * 32768 * Math.SQRT1_2);
+    };
+    expect(level(1000)).toBeCloseTo(1, 2);
+    expect(level(3000)).toBeCloseTo(1, 1);
+    for (const hz of [4500, 6000, 9000]) expect(level(hz)).toBeLessThan(0.01);
+  });
+
   it('gives an empty output for empty input', () => {
     expect(float32ToInt16At8k(new Float32Array(0), 16000).length).toBe(0);
   });

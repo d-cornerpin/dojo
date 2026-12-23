@@ -48,6 +48,8 @@ const MIN_SPEECH_MS = 200;
 const LOOKBACK_FRAMES = 10;
 
 const TWILIO_FRAME_INTERVAL_MS = 20;
+// Sound the phone holds ahead of what it plays, so a late timer never leaves it empty.
+const TTS_LEAD_MS = 200;
 
 export interface CallSessionInit {
   callSid: string;
@@ -106,9 +108,12 @@ export class CallSession {
 
   private ttsQueue: PendingTtsChunk[] = [];
   private ttsTimer: ReturnType<typeof setTimeout> | null = null;
-  private ttsCarry: Buffer = Buffer.alloc(0);
-  /** The words of the audio in ttsCarry, being sent now. */
-  private playingText = '';
+  /** The frames of the sentence being sent now. */
+  private ttsFrames: Buffer[] = [];
+  /** When the phone has played all it was sent, on the performance.now() clock. */
+  private playsUntil = 0;
+  /** Sentences sent, or being sent, and when the phone has played each to its end. */
+  private playing: Array<{ text: string; until: number }> = [];
 
   // Serial sentence-text queue: streaming TTS feeds one sentence at a time; one drain worker synthesizes
   // in FIFO order and pushes PCM to ttsQueue in submission order, so audio never plays out of order.
@@ -193,7 +198,7 @@ export class CallSession {
     this.started = true;
     // Pump any TTS queued before the WS `start` event bound `send` (the outbound opening_message is
     // queued immediately).
-    if (this.ttsQueue.length > 0 && !this.ttsTimer) this.scheduleTtsPump();
+    this.kickTtsPump();
 
     // Pre-warm STT (Moonshine's first load takes ~600 ms) so the first utterance does not pay for it.
     // Fire-and-forget; a no-op once loaded.
@@ -279,9 +284,11 @@ export class CallSession {
           this.spokeOver = true;
           if (this.voiceSettings.bargeIn) {
             const drained = this.ttsQueue.length;
-            const carryBytes = this.ttsCarry.length;
+            const droppedFrames = this.ttsFrames.length;
             const droppedTexts = this.pendingSpeechTexts.length;
             this.dropUnplayed('the caller spoke over it');
+            // Empties the sound the phone already holds, so the voice stops at once.
+            this.send(JSON.stringify({ event: 'clear', streamSid: this.streamSid }));
             this.dropQueuedSpeech();
             this.speechGeneration += 1;
             if (this.ttsTimer) {
@@ -291,7 +298,7 @@ export class CallSession {
             logger.info('Barge-in: yielded TTS to caller', {
               callSid: this.callSid,
               droppedChunks: drained,
-              droppedCarryBytes: carryBytes,
+              droppedFrames,
               droppedPendingTexts: droppedTexts,
               newGeneration: this.speechGeneration,
             });
@@ -570,7 +577,7 @@ export class CallSession {
           } else {
             this.ttsQueue.push({ ...pcm, text: item.text });
             queued = true;
-            if (this.started && !this.ttsTimer) this.kickTtsPump();
+            if (this.started) this.kickTtsPump();
           }
         } catch (err) {
           logger.warn('TTS for call utterance failed (skipped)', {
@@ -584,50 +591,42 @@ export class CallSession {
     }
   }
 
-  private scheduleTtsPump(): void {
-    this.ttsTimer = setTimeout(() => this.pumpTts(), TWILIO_FRAME_INTERVAL_MS);
-  }
-
   /** Send the first frame on the current tick instead of waiting one frame interval for the timer. */
   private kickTtsPump(): void {
     if (this.ttsTimer) return;
     this.pumpTts();
   }
 
+  /** Send every frame that is due by the clock, up to the lead; after a silence the clock starts again from now. */
   private pumpTts(): void {
-    if (this.ended) {
-      this.ttsTimer = null;
-      return;
+    this.ttsTimer = null;
+    if (this.ended) return;
+    const now = performance.now();
+    this.playsUntil = Math.max(this.playsUntil, now);
+    while (this.playsUntil - now < TTS_LEAD_MS) {
+      const frame = this.ttsFrames.shift();
+      if (!frame) {
+        const chunk = this.ttsQueue.shift();
+        if (!chunk) return;
+        this.ttsFrames = chunkForTwilio(muLawEncode(float32ToInt16At8k(chunk.pcm, chunk.sampleRate)));
+        this.playing = [...this.playing.filter((p) => p.until > now), { text: chunk.text, until: Infinity }];
+        continue;
+      }
+      try {
+        this.send(JSON.stringify({
+          event: 'media',
+          streamSid: this.streamSid,
+          media: { payload: frame.toString('base64') },
+        }));
+      } catch {
+        // WS closed under us - mark ended and stop pacing.
+        this.end('ws_closed');
+        return;
+      }
+      this.playsUntil += TWILIO_FRAME_INTERVAL_MS;
+      if (this.ttsFrames.length === 0) this.playing.at(-1)!.until = this.playsUntil;
     }
-    // Convert one chunk to μ-law, prepend the prior chunk's tail, send one 160-byte frame per tick.
-    if (this.ttsCarry.length < 160 && this.ttsQueue.length > 0) {
-      const chunk = this.ttsQueue.shift()!;
-      this.playingText = chunk.text;
-      const pcm8k = float32ToInt16At8k(chunk.pcm, chunk.sampleRate);
-      const muLaw = muLawEncode(pcm8k);
-      this.ttsCarry = Buffer.concat([this.ttsCarry, muLaw]);
-    }
-    if (this.ttsCarry.length === 0) {
-      this.ttsTimer = null;
-      return;
-    }
-    const frames = chunkForTwilio(this.ttsCarry);
-    const frame = frames.shift()!;
-    this.ttsCarry = frames.length > 0
-      ? Buffer.concat(frames)
-      : Buffer.alloc(0);
-    try {
-      this.send(JSON.stringify({
-        event: 'media',
-        streamSid: this.streamSid,
-        media: { payload: frame.toString('base64') },
-      }));
-    } catch {
-      // WS closed under us - mark ended and stop pacing.
-      this.end('ws_closed');
-      return;
-    }
-    this.scheduleTtsPump();
+    this.ttsTimer = setTimeout(() => this.pumpTts(), TWILIO_FRAME_INTERVAL_MS);
   }
 
   // ── End handling ───────────────────────────────────────────────
@@ -675,15 +674,18 @@ export class CallSession {
 
   /** Drop audio queued to the caller but not yet played; it was recorded as said, so one line names it. */
   private dropUnplayed(why: string): void {
-    const unheard = [...(this.ttsCarry.length > 0 ? [this.playingText] : []), ...this.ttsQueue.map((c) => c.text)];
+    const now = performance.now();
+    const unheard = [...this.playing.filter((p) => p.until > now), ...this.ttsQueue].map((c) => c.text);
     if (unheard.length > 0) this.transcript.push({ at: new Date().toISOString(), speaker: 'agent', text: `(not heard, ${why}: ${unheard.join(' ')})` });
     this.ttsQueue = [];
-    this.ttsCarry = Buffer.alloc(0);
+    this.ttsFrames = [];
+    this.playing = [];
+    this.playsUntil = 0;
   }
 
   /** Talking now: playing, queued, or being shaped by the voice. */
   private isAgentSpeaking(): boolean {
-    return this.ttsQueue.length > 0 || this.ttsCarry.length > 0 || this.pendingSpeechTexts.length > 0 || this.speechSynthRunning;
+    return this.ttsQueue.length > 0 || this.ttsFrames.length > 0 || performance.now() < this.playsUntil || this.pendingSpeechTexts.length > 0 || this.speechSynthRunning;
   }
 
   isEnded(): boolean { return this.ended; }
