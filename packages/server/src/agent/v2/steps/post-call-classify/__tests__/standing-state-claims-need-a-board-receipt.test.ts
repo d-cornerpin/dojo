@@ -47,19 +47,6 @@ vi.mock('../../../../../db/connection.js', async () => {
 });
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => {} }));
 
-// T53 (owner ruling 5): the observation point moved with the carrier. The floor used to
-// write its steer to the events lane as well as the queue, and these clauses watched that
-// events-lane write to read what the model was told. The floor now steers through the RC-19
-// door, so the durable record is a `role='system'` row and the model-facing delivery is the
-// queue entry — both carrying the SAME bytes. Watching the row keeps every assertion below
-// about the steer's WORDS exactly as it was; the clause that pins the two together against
-// drift is in `agent/v2/__tests__/the-second-channel-stops-double-writing.test.ts`.
-const steerRowSpy = vi.fn();
-vi.mock('../../../../../memory/message-store.js', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  insertMessageIfAbsent: (...a: unknown[]) => steerRowSpy(...(a as [])),
-}));
-
 import { runMigrations } from '../../../../../db/migrations.js';
 import { advance, initState, type AgentTurnState } from '../../../state.js';
 import { enqueueSteer } from '../../../steer-queue.js';
@@ -139,7 +126,12 @@ function withToolCall(state: AgentTurnState, name: string, args: Record<string, 
   });
 }
 
-const steerText = () => (steerRowSpy.mock.calls[0][0] as { content: string }).content;
+// The steer is read where it is stored: this agent's `role='system'` rows in the board DB.
+const steerRows = () => mockDb.current!
+  .prepare(`SELECT content FROM messages WHERE agent_id = ? AND role = 'system'`)
+  .all(AGENT) as { content: string }[];
+
+const steerText = () => steerRows()[0].content;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -155,8 +147,7 @@ describe('T36: a reply that asserts standing state without reading the board is 
   it('THE S5 REPLAY: the week recap, zero tool calls → one steer', async () => {
     const out = await floor(stateWith(), ctxFor(), scratch(S5_RECAP));
     expect(out.directive, 'a recap that asserts what is scheduled and owed must not end the turn unchecked').toBe('continue');
-    expect(steerRowSpy).toHaveBeenCalledTimes(1);
-    expect((steerRowSpy.mock.calls[0][0] as { role: string }).role).toBe('system');
+    expect(steerRows()).toHaveLength(1);
   });
 
   it('the steer names the door that answers the question, and never speaks to the user', async () => {
@@ -191,7 +182,7 @@ describe('T36: the exemption is a BOARD RECEIPT, never prose', () => {
     const out = await floor(
       withToolCall(stateWith(), 'work_update', { action: 'list' }), ctxFor(), scratch(S5_RECAP));
     expect(out.directive).toBe('proceed');
-    expect(steerRowSpy).not.toHaveBeenCalled();
+    expect(steerRows()).toHaveLength(0);
   });
 
   it('a work_update get on one row is a read too', async () => {
@@ -260,7 +251,7 @@ describe('T36 controls: every UNTOUCHED bound still bounds the floor', () => {
     });
     const out = await floor(st, ctxFor(), scratch(S5_RECAP));
     expect(out.directive).toBe('proceed');
-    expect(steerRowSpy).not.toHaveBeenCalled();
+    expect(steerRows()).toHaveLength(0);
   });
 
   it('a floor does not steer into a due checkpoint', async () => {
