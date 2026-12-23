@@ -4,7 +4,7 @@
 
 import type { WsEvent } from '@dojo/shared';
 import type { getDb } from '../../../../db/connection.js';
-import { recoveryRunStreak, doomedPrefillCompactionSpent } from '../../../shared-state.js';
+import { isStopFenced, recoveryRunStreak, doomedPrefillCompactionSpent } from '../../../shared-state.js';
 import type { TurnContext } from '../../../turn-context.js';
 import type { AgentTurnState, TurnPhase } from '../../state.js';
 import type { TurnCounterparty } from '../../counterparty.js';
@@ -38,8 +38,11 @@ export interface FinalizeContext {
 export async function runFinalize(state: AgentTurnState, ctx: FinalizeContext): Promise<StepOutcome> {
   const { agentId, db, stopStatusHeartbeat } = ctx;
 
-  state = recoverDeferredReply(state, ctx);
-  state = await surfaceStrandedAttachments(state, ctx);
+  // Words beside a tool call are not made the reply of a stopped turn; an answer already finished still goes.
+  if (!isStopFenced(agentId)) {
+    state = recoverDeferredReply(state, ctx);
+    state = await surfaceStrandedAttachments(state, ctx);
+  }
   state = await routeTerminalReply(state, ctx);
   await scheduleCompletionReport(ctx);
   askWhetherOwnerShouldKnow(ctx);

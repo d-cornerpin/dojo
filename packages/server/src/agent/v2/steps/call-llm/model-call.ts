@@ -1,6 +1,6 @@
 // The model call: the retry-and-fallback ladder, the streaming sinks, and the turn's only two abandon
 // exits (stop, preempt). A module cannot return from its caller, so each is an `abandonTurn(...)` the
-// driver honours by returning; finalize does not run for them, only the `finally`.
+// driver honours by returning, past finalize (after a Stop, only when no answer was finished before it).
 
 import type { ModelCallParams } from '../../../model.js';
 

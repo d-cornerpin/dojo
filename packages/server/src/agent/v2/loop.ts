@@ -9,7 +9,7 @@ import { markTurnDied } from './turn-record.js';
 // agent-status.ts owns the agents.status transition; never re-export setAgentStatus from this module.
 import { setAgentStatus } from '../agent-status.js';
 
-import { stopStatusHeartbeat, statusHeartbeats } from '../shared-state.js';
+import { isStopFenced, stopStatusHeartbeat, statusHeartbeats } from '../shared-state.js';
 
 import { advance } from './state.js';
 import { runPostExecution } from './steps/post-execution/index.js';
@@ -137,8 +137,9 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
         };
         const callLLM = await runCallLLM(turnCtx.state!, callLLMContext);
         turnCtx.state = callLLM.state;
-        if (callLLM.directive === 'abandon') return;
-        if (callLLM.directive === 'exit') break;
+        // A Stop leaves here without finalize, unless an answer was finished before it: that one still goes.
+        if (callLLM.directive === 'abandon' && !(isStopFenced(agentId) && turnCtx.state.lastAssistantTextForIM)) return;
+        if (callLLM.directive === 'abandon' || callLLM.directive === 'exit') break;
         if (callLLM.directive === 'continue') continue;
         const { messageId, result } = callLLM;
 
