@@ -1,0 +1,3 @@
+#!/bin/sh
+# The last gate before anything is public: every commit, tag and ref name this push would add.
+exec node "$(dirname "$0")/check-no-personal-names.mjs" --push "$2"

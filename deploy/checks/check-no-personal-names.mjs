@@ -2,17 +2,39 @@
 // ════════════════════════════════════════
 // THE NAMES / PII GATE: a person's or an agent's name, or the shape of personal data,
 // must appear nowhere in what ships or in this public repository.
-// It holds no list of names: the patterns cover shapes only, and this checkout's own git
-// identity is the one instance it looks for.
-// Two corpora are scanned: what reaches a user's disk, and the public repository.
+// It holds no list of names: the patterns cover shapes only, and the instances it looks for are
+// this checkout's own git identity and the owner's never-publish file, which lies outside the
+// repository (DOJO_NEVER_PUBLISH or git config dojo.neverPublish; one value a line, and
+// `author <address>` for one that may stand on an author line and nowhere else).
 // Usage: node deploy/checks/check-no-personal-names.mjs [--verbose] [--self-test]
+//   (no mode)         the tracked files: what reaches a user's disk, and the public repository
+//   --commit <file>   the staged lines, the identity and the message in <file> (hook commit-msg)
+//   --push <remote>   every commit and tag the push would publish, refs on stdin (hook pre-push)
+//   --release <file>  the tracked files, the commits not yet published, and the notes in <file>
 // ════════════════════════════════════════
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 
+// A push sends the real objects, so those are what must be read, never a replace ref's stand-in.
+process.env.GIT_NO_REPLACE_OBJECTS = '1';
 const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+/** A git call that fails refuses the run: what could not be read was not checked. */
+function git(...args) {
+  try {
+    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] });
+  } catch {
+    console.error(`✗ names gate: git ${args[0]} failed, so nothing is known to be clean.`);
+    process.exit(1);
+  }
+}
 const VERBOSE = process.argv.includes('--verbose');
+const [MODE, TARGET] = process.argv.slice(2).filter((a) => a !== '--verbose');
+if (MODE && !['--self-test', '--commit', '--push', '--release'].includes(MODE)) {
+  console.error(`✗ names gate: ${MODE} is no mode of this check.`);
+  process.exit(2);
+}
 
 // Corpus one: what reaches a user's disk
 const SHIPPED = [
@@ -34,7 +56,7 @@ const PUBLIC = [
 ];
 
 function scannedFiles() {
-  return execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  return git('ls-files', '-z')
     .split('\0').filter(Boolean)
     .filter((rel) => PUBLIC.some((re) => re.test(rel)) || SHIPPED.some((re) => re.test(rel)));
 }
@@ -53,15 +75,19 @@ function roleNames() {
   }
   return new Set([...names, ...RETIRED_ROLE_NAMES].map((n) => n.toLowerCase()));
 }
+function gitConfig(key) {
+  try {
+    return execSync(`git config --get ${key}`, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch { return ''; }
+}
+/** The product's own org and repo; a branch without the file that names them has its remote. */
 function publicSlug() {
-  const src = fs.readFileSync(path.join(ROOT, 'packages/server/src/report/repo.ts'), 'utf8');
-  const m = src.match(/DOJO_REPORT_REPO_DEFAULT\s*=\s*'([^']+)'/);
+  const file = path.join(ROOT, 'packages/server/src/report/repo.ts');
+  const m = fs.existsSync(file)
+    ? fs.readFileSync(file, 'utf8').match(/DOJO_REPORT_REPO_DEFAULT\s*=\s*'([^']+)'/)
+    : gitConfig('remote.origin.url').match(/github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?$/);
   return m ? m[1] : null;
 }
-
-// Findings explained rather than ignored: path, date, owner, reason. A stale entry fails the run.
-const ALLOWLIST = [];
-
 
 // Words that occupy the handle position but name nobody: the gate's own placeholder vocabulary.
 const HANDLE_PLACEHOLDERS = new Set([
@@ -73,7 +99,7 @@ const HANDLE_PLACEHOLDERS = new Set([
 const PATH_PLACEHOLDERS = new Set([
   'me', 'you', 'your-user', 'your-handle', 'username', 'user', 'a-user', 'the-user', 'someone',
   'somebody', 'anyone', 'owner', 'the-owner', 'an-owner', 'a-person', 'the-person', 'person',
-  'redacted', 'example', 'name', 'firstname-lastname', 'nobody', 'shared',
+  'redacted', 'example', 'name', 'firstname-lastname', 'nobody', 'shared', 'lodger', 'x.png',
 ]);
 
 const NOT_AN_ACCOUNT = new Set([
@@ -94,31 +120,74 @@ const CORPUS_FENCE = {
 function derivedIdentities() {
   const out = new Set();
   for (const key of ['user.name', 'user.email']) {
-    try {
-      const v = execSync(`git config --get ${key}`, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-      if (!v) continue;
-      out.add(key === 'user.email' ? v.split('@')[0] : v);
-    } catch { /* unset */ }
+    const v = gitConfig(key);
+    if (v) out.add(key === 'user.email' ? v.split('@')[0] : v);
   }
+  const login = os.userInfo().username;
+  if (!PATH_PLACEHOLDERS.has(login.toLowerCase())) out.add(login);
   const slug = publicSlug();
   if (slug) for (const part of slug.split('/')) out.delete(part);
   return [...out].filter((n) => n.length >= 3 && /^[A-Za-z0-9._-]+$/.test(n));
+}
+
+const authorAddresses = [];
+/** The owner's private values as matchers. A number is found in every way of writing it, a plain
+ *  word only as a whole word. */
+function neverPublish() {
+  const file = process.env.DOJO_NEVER_PUBLISH || gitConfig('dojo.neverPublish');
+  if (!file && MODE && MODE !== '--self-test') {
+    console.error('✗ names gate: no never-publish file is configured here, so nothing is known to be clean.');
+    process.exit(1);
+  }
+  if (!file) {
+    console.log('  ⚠ names gate: no never-publish file is configured here, so only shapes are checked');
+    return [];
+  }
+  const values = fs.existsSync(file)
+    ? fs.readFileSync(file, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')) : [];
+  if (values.length === 0) {
+    console.error('✗ names gate: the never-publish file this checkout is configured with is missing or empty.');
+    process.exit(1);
+  }
+  return values.map((line) => {
+    const author = line.match(/^author\s+<?([^\s<>]+@[^\s<>]+)>?$/)?.[1];
+    if (author) authorAddresses.push(author);
+    const v = author ?? line;
+    const digits = v.replace(/\D/g, '');
+    if (digits.length >= 7 && !/[A-Za-z]/.test(v)) return new RegExp([...digits].join('[^0-9A-Za-z]{0,8}'), 'g');
+    const literal = v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(/^[A-Za-z]+$/.test(v) ? `\\b${literal}\\b` : literal, 'gi');
+  });
 }
 
 // The pattern set: shapes only, never instances
 const PATTERNS = [
   {
     id: 'home-path-username',
-    // /Users/<name>/ where <name> is not a placeholder; the placeholder list is checked on the capture.
-    re: /\/Users\/(?!<|\.\.\.)([A-Za-z][A-Za-z0-9._-]{1,31})\//g,
+    // /Users/<name> or /home/<name> where <name> is not a placeholder, checked on the capture.
+    re: /(?:\/Users|(?<![\w.])\/home)\/(?!<|\.\.\.)([A-Za-z][A-Za-z0-9._-]{1,31})(?![A-Za-z0-9._-])/g,
     why: 'a real account name in a home-directory path identifies the machine\'s owner',
   },
   {
     id: 'email-address',
-    // A real-looking address; placeholder local parts, example domains and reserved TLDs are exempt.
-    re: /\b(?!name@|user@|you@|someone@|anyone@|noreply@|no-reply@)[A-Za-z0-9._%+-]+@(?![A-Za-z0-9.-]*example\.(?:com|org|net)\b|[A-Za-z0-9.-]*\.(?:test|example|invalid|localhost)\b|odata\.bind\b|anthropic\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gi,
+    // A real-looking address; placeholder local parts, example domains, reserved TLDs and @2x pictures are
+    // exempt. The bound on the local part keeps one long unbroken line from taking minutes.
+    re: /\b(?!name@|user@|you@|someone@|anyone@|noreply@|no-reply@|git@)[A-Za-z0-9._%+-]{1,64}@(?![23]x\.(?:png|jpe?g|gif|webp|svg|icns)\b|[A-Za-z0-9.-]*example\.(?:com|org|net)\b|[A-Za-z0-9.-]*\.(?:test|example|invalid|localhost)\b|odata\.bind\b|anthropic\.com\b|users\.noreply\.github\.com\b|[a-z]\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gi,
     // Case-insensitive so the exemptions read `Example.com` as well as `example.com`.
     why: 'an address that is not one of the documented example domains is somebody\'s real inbox',
+  },
+  {
+    id: 'phone-number',
+    // North American or international; 555 numbers, the reserved UK range and well-known integers are exempt.
+    // Groups part by a dash or space, spaced or not; a dot or slash only unspaced, so a list of sizes passes.
+    re: /(?:(?<![\w.+-])|(?<=[A-Za-z][-_]))(?!2147483\d{3}\b|(?:2166136261|4294967296|8589934592)\b)(?:\+?1(?: ?[-\u2010-\u2015 \u00a0] ?|[./])?)?\(?(?!555)[2-9]\d\d\)?(?: ?[-\u2010-\u2015 \u00a0] ?|[./])?(?!555)[2-9]\d\d(?: ?[-\u2010-\u2015 \u00a0] ?|[./])?\d{4}(?![\w-]|\.\d)|(?<!\w)\+(?!1|44[ \u00a0-]?7700[ \u00a0-]?900)(?!\d+ ?\(?\d{4}-\d\d-\d\d)[1-9](?:(?:[-\u2010-\u2015 \u00a0.]| ?\(|\)[- ]?)?\d){8,13}(?!\w)/g,
+    why: 'a number that is not a made-up 555 one rings somebody\'s real phone',
+  },
+  {
+    id: 'secret-key',
+    // The issued forms at their issued lengths, so a made-up key in a test stays below them.
+    re: /\bsk-(?:[A-Za-z0-9]{32,}|(?:ant|proj|or|svcacct)-[\w-]{60,})|\b[sr]k_(?:live_\w{20,}|[0-9a-f]{40,})|\bgh[pousr]_\w{30,}|\bgithub_pat_\w{30,}|\bAKIA(?!\w*EXAMPLE)[A-Z0-9]{16}\b|\bxox[abprs]-[\w-]{20,}|\bGOCSPX-[\w-]{20,}|\bAIza[\w-]{30,}|\b(?:AC|SK)[0-9a-f]{32}\b|^\s*-----BEGIN [A-Z ]*PRIVATE KEY-----\s*$|-----BEGIN [A-Z ]*PRIVATE KEY-----\s*[A-Za-z0-9+/]{40}/g,
+    why: 'a key in a public repository is a key everybody has',
   },
   {
     id: 'github-handle-beside-our-org',
@@ -227,6 +296,49 @@ const FIXTURES = [
   ['// the releases API: https://api.github.com/repos/someorg/their-tool/releases', null],
   ['// an account page on the real host is still an account: github.com/someperson', 'personal-github-handle'],
 
+  // A home folder without a closing slash, and `home` inside a longer path:
+  ['HOME=/Users/qwertyuser', 'home-path-username'],
+  ['on the Linux box: /home/qwertyuser/models', 'home-path-username'],
+  ['const OLD = "/old/home/qwertyuser";', null],
+  ['the file lives under /Users/you.', null],
+
+  // Phone numbers: the ways of writing one, and the digits that are none:
+  ['call me on (212) 867-5309', 'phone-number'],
+  ['const to = "+12128675309";', 'phone-number'],
+  ['sender: 2128675309', 'phone-number'],
+  ['reach the office at +4930901820000', 'phone-number'],
+  ['const to = "+12025550100"; // or 555-867-5309', null],
+  ['const MAX = 2147483647; const at = 1766441234567; const id = 7f2128675309;', null],
+
+  ['call 212 - 867 - 5309', 'phone-number'],
+  ['call 212 \u2013 867 \u2013 5309', 'phone-number'],
+  ['call 212\u00a0867\u00a05309', 'phone-number'],
+  ['call 212/867/5309', 'phone-number'],
+  ['reach the office at +49 30 9018 2000', 'phone-number'],
+  ['the reserved range: +44 7700 900123', null],
+  ['the sizes 600 / 800 / 1050 are no number', null],
+  ['+12 (2026-12-22, two files) and +24883 -12000, net', null],
+  ['reach the office at +49 (30) 9018-2000', 'phone-number'],
+  ['From=%2B12128675309&To=x', 'phone-number'],
+  ['chat imessage-+12128675309', 'phone-number'],
+  ['saved as call-2128675309.wav', 'phone-number'],
+  ['to=a.person%40somewhere.net', 'email-address'],
+  ['file=%2FUsers%2Fqwertyuser%2Fnotes', 'home-path-username'],
+  ['const WORD = 4294967296; const HEAP = 8589934592;', null],
+  ['<img src="icon@2x.png" srcset="icon@3x.png 3x">', null],
+
+  // Keys at their issued length, and the made-up ones a test writes:
+  [`key: sk-ant-${'aB3d-'.repeat(16)}`, 'secret-key'],
+  [`client_secret=GOCSPX-${'aB3d'.repeat(7)}`, 'secret-key'],
+  [`token = ghp_${'aB3d'.repeat(9)}`, 'secret-key'],
+  ['-----BEGIN RSA PRIVATE KEY-----', 'secret-key'],
+  ['sk-live-not-a-key, sk-proj-Synthetic000000, AKIAIOSFODNN7EXAMPLE', null],
+  ['a test may name the header `-----BEGIN PRIVATE KEY-----` in a sentence', null],
+
+  // The addresses git itself writes:
+  ['Author: someorg <1234567+someorg@users.noreply.github.com>', null],
+  ['git clone git@github.com:someorg/their-tool.git', null],
+
   // Name-keyed logic, and the identifier shapes that must not fire:
   ["if (agent.name === 'Ipsum') return true;", 'logic-keyed-on-a-name'],
   ['if (ownerName === "Qwertyuser") skip();', 'logic-keyed-on-a-name'],
@@ -262,6 +374,10 @@ const FIX_THROUGH_CASE_CLASS = [
   ['const re = /[Tt]he user/;', 'Dolor', false],
 ];
 // END NAMES-GATE TEST CORPUS
+
+/** Text out of a log, a web request or a page, read as what its encoded forms stand for. */
+const WRITTEN = { '%2b': ' +', '%2f': '/', '%40': '@', '%20': ' ', '\\/': '/', '&nbsp;': ' ' };
+const decoded = (text) => text.replace(/%(?:2[bf0]|40)|\\\/|&nbsp;/gi, (m) => WRITTEN[m.toLowerCase()]);
 
 /** A literal `\n` is two characters and `n` is a word character, so a needle finds no boundary
  *  before a name written straight after one. */
@@ -320,7 +436,7 @@ function runPatterns(text, codeText) {
         if (roleNames().has((m[1] ?? '').toLowerCase())) continue;
       }
       if (p.id === 'home-path-username') {
-        const got = (m[1] ?? '').toLowerCase();
+        const got = (m[1] ?? '').toLowerCase().replace(/[._-]+$/, '');
         if (PATH_PLACEHOLDERS.has(got) || got.startsWith('<')) continue;
       }
       if (p.needsOrgOnLine) {
@@ -353,92 +469,161 @@ function runPatterns(text, codeText) {
   return hits;
 }
 
+/** The fixture tables against the matchers: every row with --self-test, otherwise only the failed ones. */
 function selfTest() {
   const slug = publicSlug() ?? 'org/repo';
   let bad = 0;
-  console.log('── fixture table: the pattern half, caught and ignored ──');
-  for (const [textRaw, want] of FIXTURES) {
-    const text = textRaw.replaceAll('<SLUG>', slug).replaceAll('<ORG>', slug.split('/')[0]);
-    const hits = runPatterns(text, stripComments(text));
-    const got = hits.length ? hits[0].id : null;
-    const ok = got === want;
-    if (!ok) bad++;
-    console.log(`  ${ok ? '✓' : '✗'} ${String(got ?? 'ignored').padEnd(24)} want ${String(want ?? 'ignored').padEnd(24)} ${text.slice(0, 62)}`);
+  const row = (got, want, line) => {
+    if (got !== want) bad++;
+    if (got !== want || MODE === '--self-test') console.log(`  ${got === want ? '✓' : '✗'} ${String(got).padEnd(24)} want ${String(want).padEnd(24)} ${line.slice(0, 62)}`);
+  };
+  for (const [raw, want] of FIXTURES) {
+    const line = decoded(raw.replaceAll('<SLUG>', slug).replaceAll('<ORG>', slug.split('/')[0]));
+    row(runPatterns(line, stripComments(line))[0]?.id ?? null, want, line);
   }
-  console.log('── a name after a literal \\n escape is still a name (whole-word would miss it) ──');
-  for (const [line, name, want] of FIX_THROUGH_ESCAPE) {
-    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const got = new RegExp(`\\b${esc}\\b`, 'i').test(unescapeForMatching(line));
-    const ok = got === want;
-    if (!ok) bad++;
-    console.log(`  ${ok ? '✓' : '✗'} ${String(got).padEnd(5)} want ${String(want).padEnd(5)} "${name}" in ${line.trim().slice(0, 52)}`);
-  }
-  console.log('── a name split by a case-pair class [Xx] inside a regex is still a name ──');
-  for (const [line, name, want] of FIX_THROUGH_CASE_CLASS) {
-    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const got = new RegExp(`\\b${esc}\\b`).test(unescapeForMatching(line));
-    const ok = got === want;
-    if (!ok) bad++;
-    console.log(`  ${ok ? '✓' : '✗'} ${String(got).padEnd(5)} want ${String(want).padEnd(5)} "${name}" in ${line.trim().slice(0, 52)}`);
-  }
+  for (const [line, name, want] of FIX_THROUGH_ESCAPE) row(new RegExp(`\\b${name}\\b`, 'i').test(unescapeForMatching(line)), want, line);
+  for (const [line, name, want] of FIX_THROUGH_CASE_CLASS) row(new RegExp(`\\b${name}\\b`).test(unescapeForMatching(line)), want, line);
   return bad;
 }
 
 // The scan
+console.log('── names gate ──');
 const handles = derivedIdentities();
-const files = scannedFiles();
-
-const selfTestBad = selfTest();
-if (selfTestBad > 0) {
-  console.error(`\n✗ names gate: its OWN fixture table has ${selfTestBad} failure(s). A matcher that `
-    + 'cannot pass its own table cannot be trusted to read the tree.');
-  process.exit(1);
-}
-if (process.argv.includes('--self-test')) process.exit(0);
-
+const privateValues = neverPublish();
 const findings = [];
-for (const rel of files) {
-  const abs = path.join(ROOT, rel);
-  if (!fs.existsSync(abs)) continue;
-  const text = fs.readFileSync(abs, 'utf8');
-  const lines = text.split('\n');
-  // Comments stripped ONCE per file, newlines preserved, so `codeLines[i]` is still line i + 1.
-  const codeLines = stripComments(text).split('\n');
-  // Inside this file's fence, a shape is the test rather than the defect: every half skips those lines.
-  const fenced = rel === CORPUS_FENCE.file
-    ? (() => {
-        const o = lines.findIndex((l) => l.includes(CORPUS_FENCE.open));
-        const c = lines.findIndex((l) => l.includes(CORPUS_FENCE.close));
-        if (o < 0 || c < 0 || c < o) {
-          console.error(`✗ names gate: ${CORPUS_FENCE.file} has lost its corpus sentinels `
-            + `("${CORPUS_FENCE.open}" / "${CORPUS_FENCE.close}"). The fixture table is the one place `
-            + 'a shape is allowed to be an instance, and a fence that cannot be found silently '
-            + 'either blinds the gate or reports its own test suite.');
-          process.exit(1);
-        }
-        return { from: o, to: c };
-      })()
-    : null;
-  lines.forEach((rawLine, i) => {
-    if (fenced && i >= fenced.from && i <= fenced.to) return;
-    // A literal `\n` in a one-line string hides the name after it from a whole-word needle.
-    const line = unescapeForMatching(rawLine);
-    for (const h of handles) {
-      if (new RegExp(`\\b${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(line)) {
-        findings.push({ rel, line: i + 1, kind: 'derived-identity', detail: h, text: rawLine.trim() });
-      }
-    }
-    for (const h of runPatterns(line, codeLines[i] ?? '')) {
-      findings.push({ rel, line: i + 1, kind: h.id, detail: h.captured ?? h.match, text: rawLine.trim() });
-    }
+
+let previous = {};
+/** One line of anything, wherever it was read. `shapes: false` looks for the private values only; an
+ *  `identity` line is where this checkout's own identity belongs. */
+function scanLine(rel, line, written, { codeLine = '', shapes = true, identity = false } = {}) {
+  const rawLine = decoded(written);
+  // A listed value may wrap: the end of the line before is read together with this one.
+  const joined = previous.rel === rel && previous.line === line - 1 ? `${previous.text}\n${rawLine}`.slice(0, 200) : '';
+  previous = { rel, line, text: rawLine.slice(-60) };
+  let text = identity ? authorAddresses.reduce((l, a) => l.replaceAll(`<${a}>`, ''), rawLine) : rawLine;
+  privateValues.forEach((re, i) => {
+    const cut = text.replace(re, '[never-publish]');
+    if (cut !== text) findings.push({ rel, line, kind: 'never-publish', detail: `value ${i + 1}`, text: '' });
+    text = cut;
+    if ([...joined.matchAll(re)].some((m) => m[0].includes('\n'))) findings.push({ rel, line, kind: 'never-publish', detail: `value ${i + 1}`, text: '' });
   });
+  if (!shapes || /[\0-\x08\x0e-\x1a\x1c-\x1f]/.test(text)) return;   // bytes that are no text have no shape
+  // A literal `\n` in a one-line string hides the name after it from a whole-word needle.
+  const plain = unescapeForMatching(text);
+  for (const h of identity ? [] : handles) {
+    if (new RegExp(`\\b${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(plain)) {
+      findings.push({ rel, line, kind: 'derived-identity', detail: h, text: text.trim() });
+    }
+  }
+  for (const h of runPatterns(plain, codeLine)) {
+    findings.push({ rel, line, kind: h.id, detail: h.captured ?? h.match, text: text.trim() });
+  }
+}
+const scanText = (rel, text) => text.split('\n').forEach((l, i) => scanLine(rel, i + 1, l));
+
+/** Where a shape is not a defect: inside this file's own fixture table, and in the package lock,
+ *  whose text is other people's published packages. */
+function shapelessLines(rel, read) {
+  if (rel === 'package-lock.json') return () => true;
+  if (rel !== CORPUS_FENCE.file) return () => false;
+  const lines = read().split('\n');
+  const from = lines.findIndex((l) => l.includes(CORPUS_FENCE.open));
+  const to = lines.findIndex((l) => l.includes(CORPUS_FENCE.close));
+  return (line) => from >= 0 && line - 1 >= from && line - 1 <= to;
+}
+
+function scanTree() {
+  const files = scannedFiles().filter((rel) => fs.existsSync(path.join(ROOT, rel)));
+  for (const rel of files) {
+    const text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    // Comments stripped ONCE per file, newlines preserved, so `codeLines[i]` is still line i + 1.
+    const codeLines = stripComments(text).split('\n');
+    const shapeless = shapelessLines(rel, () => text);
+    text.split('\n').forEach((l, i) => scanLine(rel, i + 1, l, { codeLine: codeLines[i], shapes: !shapeless(i + 1) }));
+  }
+  return `${files.length} tracked file(s)`;
+}
+
+const PATCH = ['-p', '-U0', '-M', '--text', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/'];
+/** Every added line and new path of a patch, and with COMMIT_FORMAT every identity and message line. A
+ *  merge shows only what none of its parents has: the rest is read in the commit it came from. */
+function scanPatch(patch) {
+  let commit = '', file = '', place = '', n = 0, inMessage = false, parents = 0, shapeless;
+  for (const l of patch.split('\n')) {
+    if (l.startsWith('\0C ')) { commit = l.slice(3); place = `commit ${commit.slice(0, 9)}, message`; n = -2; inMessage = true; continue; }
+    if (l === '\0E') { inMessage = false; parents = 0; continue; }
+    if (inMessage) { n++; scanLine(place, Math.max(n, 0), l, { identity: n < 1 }); continue; }
+    if (l.startsWith('diff --')) {
+      file = l.replace(/^diff --(?:git .* b\/|(?:cc|combined) )/, '');
+      place = commit ? `${file} (commit ${commit.slice(0, 9)})` : file;
+      shapeless = null;
+      parents = 0;
+    } else if (/^(?:new file mode|rename to) /.test(l)) {
+      scanLine(place, 0, file);
+    } else if (l.startsWith('@@')) {
+      parents = l.match(/^@+/)[0].length - 1;
+      n = Number(l.match(/ \+(\d+)/)[1]) - 1;
+    } else if (parents && !/[-\\]/.test(l.slice(0, parents))) {
+      n++;
+      if (!l.startsWith('+'.repeat(parents))) continue;
+      shapeless ??= shapelessLines(file, () => git('show', `${commit}:${file}`));
+      scanLine(place, n, l.slice(parents), { shapes: !shapeless(n) });
+    }
+  }
+}
+
+const COMMIT_FORMAT = '--format=%x00C %H%n%an <%ae>%n%cn <%ce>%n%B%n%x00E';
+/** The commits and tag objects that `tips` would add to `remote`, asked of the remote itself: the
+ *  local copy of its refs may still hold a history it no longer has. */
+function scanUnpublished(tips, remote) {
+  const commits = tips.map(({ ref, sha }) => {
+    scanLine('the ref name', 0, ref);
+    let id = sha;
+    while (git('cat-file', '-t', id).trim() === 'tag') {
+      const tag = git('cat-file', 'tag', id);
+      tag.split('\n').forEach((l, i) => scanLine(`tag ${ref}`, i + 1, l, { identity: l.startsWith('tagger ') }));
+      id = tag.match(/^object (\w+)/)[1];
+    }
+    const type = git('cat-file', '-t', id).trim();
+    if (type === 'commit') return id;
+    findings.push({ rel: `tag ${ref}`, line: 0, kind: 'unread-tip', detail: `a ${type}, not a commit`, text: '' });
+    return null;
+  }).filter(Boolean);
+  if (commits.length === 0) return 'nothing new';
+  const published = git('ls-remote', '--heads', '--tags', remote).split('\n').filter(Boolean).map((l) => l.split('\t')[0]);
+  const patch = git('-c', 'core.quotePath=false', '-c', 'log.showRoot=true', 'log', '--ignore-missing', '--cc', COMMIT_FORMAT, ...PATCH, ...commits, '--not', ...published, '--');
+  scanPatch(patch);
+  return `${patch.split('\0C ').length - 1} unpublished commit(s)`;
+}
+
+const read = [];
+if (MODE === '--commit') {
+  for (const who of ['AUTHOR', 'COMMITTER']) scanLine(`the ${who.toLowerCase()} line`, 0, git('var', `GIT_${who}_IDENT`), { identity: true });
+  // Below the scissors line is the diff `git commit -v` shows, which is not part of the message.
+  scanText('the commit message', fs.readFileSync(TARGET, 'utf8').split(/^# -+ >8 -+$/m)[0]);
+  scanPatch(git('-c', 'core.quotePath=false', 'diff', '--cached', ...PATCH));
+  read.push('the staged lines, the identity and the message');
+} else if (MODE === '--push') {
+  const refs = fs.readFileSync(0, 'utf8').split('\n').filter(Boolean).map((l) => l.split(' '));
+  read.push(scanUnpublished(refs.filter(([, sha]) => !/^0+$/.test(sha)).map(([, sha, ref]) => ({ ref, sha })), TARGET));
+} else {
+  const selfTestBad = selfTest();
+  if (selfTestBad > 0) {
+    console.error(`\n✗ names gate: its OWN fixture table has ${selfTestBad} failure(s). A matcher that `
+      + 'cannot pass its own table cannot be trusted to read the tree.');
+    process.exit(1);
+  }
+  if (MODE === '--self-test') process.exit(0);
+  read.push(scanTree());
+  if (MODE === '--release') {
+    read.push(scanUnpublished([{ ref: 'HEAD', sha: git('rev-parse', 'HEAD').trim() }], 'origin'));
+    if (fs.existsSync(TARGET)) { scanText('the release notes', fs.readFileSync(TARGET, 'utf8')); read.push('the release notes'); }
+  }
 }
 
 // The report gives file and line; the token only as a length and a class: this output gets pasted.
-console.log(`\n── scanned ${files.length} file(s): what reaches a user's disk AND what reaches the `
-  + 'public repository (tests, deploy/checks, the pin files) ──');
-console.log(`  identities derived at check time: ${handles.length} handle(s) (git config, product org/repo subtracted)`
-  + (handles.length === 0 ? ' — ⚠ NO handle derivable here, so the structural `github-handle-beside-our-org` shape is the only handle cover' : ''));
+console.log(`  read: ${read.join(', ')}`);
+console.log(`  looked for: every shape, ${handles.length} derived identit(y/ies), ${privateValues.length} never-publish value(s)`);
 
 // Rule overlap is intended, so each (file, line, kind, detail) is reported once.
 const deduped = [];
@@ -450,27 +635,8 @@ for (const f of findings) {
   deduped.push(f);
 }
 
-const allowed = new Map(ALLOWLIST.map((a) => [a.path, a]));
-const honoured = new Set(deduped.filter((f) => allowed.has(f.rel)).map((f) => f.rel));
-const live = deduped.filter((f) => !allowed.has(f.rel));
-const stale = ALLOWLIST.filter((a) => !honoured.has(a.path));
-
-if (ALLOWLIST.length > 0) {
-  console.log(`  ── ${ALLOWLIST.length} allowlisted file(s), each with a date and an owner ──`);
-  for (const a of ALLOWLIST) {
-    console.log(`     ${a.path}  (${a.date}, ${a.owner})`);
-    console.log(`       ${a.reason.slice(0, 160)}…`);
-  }
-}
-if (stale.length > 0) {
-  console.error(`\n✗ names gate: ${stale.length} STALE allowlist entr(y/ies) — the file is clean now or `
-    + 'gone, so the exemption is a lie somebody must delete:');
-  for (const a of stale) console.error(`    ${a.path} (${a.date}, ${a.owner})`);
-  process.exit(1);
-}
-
 const byFile = new Map();
-for (const f of live) {
+for (const f of deduped) {
   if (!byFile.has(f.rel)) byFile.set(f.rel, []);
   byFile.get(f.rel).push(f);
 }
@@ -481,23 +647,27 @@ if (trackedWorkspace) {
   for (const f of trackedWorkspace.split('\n').slice(0, 5)) console.error('    ' + f);
   process.exit(1);
 }
-if (live.length === 0) {
-  console.log(`✓ no personal or agent names in the shipped surfaces`
-    + (ALLOWLIST.length ? ` (${ALLOWLIST.length} allowlisted above, each with its adjudication)` : ''));
+if (deduped.length === 0) {
+  console.log('✓ nothing personal in what was read');
   process.exit(0);
 }
-console.error(`\n✗ names gate: ${live.length} finding(s) in ${byFile.size} shipped file(s).`);
+console.error(`\n✗ names gate: ${deduped.length} finding(s) in ${byFile.size} place(s).`);
+/** A path or ref name that is itself a finding is masked where it is printed as the place. */
+const maskPlace = (place) => privateValues.reduce((p, re) => p.replace(re, '[never-publish]'),
+  deduped.filter((f) => f.line === 0).reduce((p, f) => p.replaceAll(f.detail, `${f.detail[0]}…`), place));
 for (const [rel, list] of byFile) {
-  console.error(`  ${rel}`);
+  console.error(`  ${maskPlace(rel)}`);
   for (const f of list) {
-    const shown = VERBOSE ? `${f.kind} → ${f.detail}` : `${f.kind}, ${String(f.detail).length} chars`;
+    const shown = f.kind === 'never-publish' || f.kind === 'unread-tip' ? `${f.kind}, ${f.detail}`
+      : VERBOSE ? `${f.kind} → ${f.detail}` : `${f.kind}, ${f.detail[0]}…, ${f.detail.length} chars`;
     console.error(`    :${f.line}  ${shown}`);
-    if (VERBOSE) console.error(`        ${f.text.slice(0, 120)}`);
+    if (VERBOSE && f.text) console.error(`        ${f.text.slice(0, 120)}`);
   }
 }
 console.error('\n  Comments SHIP: `tsconfig.base.json` does not set `removeComments`, so a note naming');
 console.error('  an agent or a person reaches every user\'s disk, and this repository is public.');
 console.error('  Replace the name with the ROLE it played — the primary agent, the harness bot, a');
 console.error('  sub-agent, a contact — or with a placeholder. The doctrine never needs the name.');
+console.error('  A commit not yet pushed is amended or rewritten; going round this check publishes for ever.');
 console.error('  Re-run with --verbose to see the tokens (locally only; do not paste that output).');
 process.exit(1);

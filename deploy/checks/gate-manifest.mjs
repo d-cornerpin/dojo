@@ -30,9 +30,10 @@ export const GATES = [
     tier: 'blocking',
     phase: 'pre-build',
     script: 'deploy/checks/check-no-personal-names.mjs',
-    title: 'Names/PII gate (no person or agent name in anything that ships)',
-    fail: 'Names/PII gate: a shipped surface carries a person\'s or an agent\'s name. NOT publishing.',
-    why: 'A name or a personal address in a shipped file reaches every user\'s disk (comments ship: `tsconfig.base.json` sets no `removeComments`), and the repository is public. The check holds no list of names: it matches SHAPES only (a home-path username, an email address outside the example domains, a GitHub handle, logic keyed on a name) plus this checkout\'s own git identity, each shape with fixture rows proving what it catches and what it ignores, and it refuses if its own fixture table fails. Pre-build: it is a text scan over tracked files.',
+    releaseArgs: ['--release', '"$NOTES_FILE"'],
+    title: 'Names/PII gate (nothing personal in what ships, in the unpublished commits or in the notes)',
+    fail: 'Names/PII gate: a shipped file, a commit not yet published or the release notes carry something personal. NOT publishing.',
+    why: 'A name or a personal address in a shipped file reaches every user\'s disk (comments ship: `tsconfig.base.json` sets no `removeComments`), and the repository, its commit messages and its release notes are public for ever. The check holds no list of names: it matches SHAPES (a home folder, an email address, a phone number, a key, a GitHub handle, logic keyed on a name), this checkout\'s own git identity and the values of the owner\'s never-publish file, which lies outside the repository. Each shape has fixture rows proving what it catches and what it ignores, and it refuses if its own table fails. The hooks run the same check at commit and at push. Pre-build: it reads text only.',
   },
   {
     id: 'migration-freeze',

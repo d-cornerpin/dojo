@@ -243,6 +243,7 @@ __GATE_ROWS__
   echo ""
   echo "  ✓ $n/$total $1 blocking gates green (declared in deploy/checks/gate-manifest.mjs)"
 }
+sh "$ROOT/scripts/install-hooks.sh"   # the commit and the pushes below pass through the tracked hooks
 run_blocking_gates pre-build 5
 
 # ── The report tier, read from the same manifest ──

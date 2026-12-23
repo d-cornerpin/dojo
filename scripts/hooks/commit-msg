@@ -1,0 +1,12 @@
+#!/bin/sh
+# Every commit off `main` names its feature (deploy/RELEASES.md); release.sh's own commit is exempt.
+if [ "$(git branch --show-current)" != "main" ] \
+  && ! head -n1 "$1" | grep -q '^release: v' \
+  && ! grep -q '^Preflight-Feature: [A-Za-z0-9._-]\{1,\}$' "$1"; then
+  echo "commit-msg: REFUSED - no 'Preflight-Feature: <slug>' trailer." >&2
+  echo "  Put it on its own line, directly above Co-Authored-By. See deploy/RELEASES.md." >&2
+  exit 1
+fi
+# The staged lines, the identity and the message. The check beside this hook is the installed copy,
+# so a branch that lacks it is read too.
+exec node "$(dirname "$0")/check-no-personal-names.mjs" --commit "$1"
