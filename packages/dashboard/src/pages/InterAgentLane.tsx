@@ -1,3 +1,4 @@
+import { PanelHead } from '../components/PanelHead';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { WsEvent, InterAgentMessage } from '@dojo/shared';
@@ -7,10 +8,8 @@ import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { formatDate } from '../lib/dates';
 import { withoutFence } from '../lib/channel-display';
 
-// Dedicated surface for agent-to-agent traffic and engine notices; rows ride the
-// lane column on `messages`, and the human side reads the fail-closed
-// chat_messages view (lane='owner'). Scope is the viewed agent as recipient:
-// each agent's store holds the messages IT received. Live: `interagent:message`.
+// What the viewed agent received from other agents and the engine, apart from the owner's chat.
+// Live rows arrive as `interagent:message`.
 
 // Drop a leading [A2A: …] / [SOURCE: …] envelope line: the sender and intent
 // render as chips, so the raw marker is noise in the lane. Falls back to the
@@ -32,26 +31,14 @@ interface ThreadGroup {
   lastAt: string;
 }
 
-// Intent chip. Peer A2A intents (QUESTION/ASSIGN/ANSWER/…) and engine intents
-// (agent_notice/tracker/scheduler/…) both render as a compact pill, copying the
-// badge style used on the chat bubbles.
 const IntentChip = ({ intent, engine }: { intent: string | null; engine: boolean }) => {
   if (!intent) return null;
-  const label = intent.replace(/[_-]+/g, ' ').toUpperCase();
-  return (
-    <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono ${
-        engine ? 'bg-cp-teal/10 text-cp-teal' : 'bg-ui/[0.06] text-tertiary'
-      }`}
-    >
-      {label}
-    </span>
-  );
+  return <span className={`pill ${engine ? 'pill--draft' : 'pill--norm'}`}>{intent.replace(/[_-]+/g, ' ')}</span>;
 };
 
 const MessageRow = ({ msg, recipientFallback }: { msg: InterAgentMessage; recipientFallback: string }) => {
   const engine = msg.originKind === 'engine';
-  const sender = msg.senderName ?? msg.sourceAgentId ?? (engine ? 'Engine' : 'an agent');
+  const sender = msg.senderName ?? msg.sourceAgentId ?? (engine ? 'The dojo' : 'an agent');
   const recipient = msg.recipientName ?? recipientFallback;
   const body = cleanContent(msg.content);
   return (
@@ -61,9 +48,7 @@ const MessageRow = ({ msg, recipientFallback }: { msg: InterAgentMessage; recipi
         <span className="text-tertiary text-[11px]">to {recipient}</span>
         <IntentChip intent={msg.intent} engine={engine} />
         {msg.requiresResponse && (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono bg-ui/[0.06] text-tertiary">
-            REPLY NEEDED
-          </span>
+          <span className="pill pill--norm">Reply needed</span>
         )}
         <span className="text-tertiary text-[10px] ml-auto">{formatDate(msg.createdAt)}</span>
       </div>
@@ -170,7 +155,7 @@ export function InterAgentLane() {
       group.messages.push(m);
       if (m.createdAt > group.lastAt) group.lastAt = m.createdAt;
     }
-    // Label each thread from its participants (senders seen on it) + short id.
+    // Each thread is named by who wrote in it.
     for (const group of byKey.values()) {
       if (group.isEngine) {
         group.label = 'Notices';
@@ -179,8 +164,7 @@ export function InterAgentLane() {
       const senders = Array.from(
         new Set(group.messages.map((m) => m.senderName ?? m.sourceAgentId).filter((s): s is string => !!s)),
       );
-      const short = group.key.slice(0, 8);
-      group.label = senders.length > 0 ? `${senders.join(', ')} · ${short}` : `Thread ${short}`;
+      group.label = senders.join(', ') || 'Thread';
     }
     return Array.from(byKey.values()).sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1));
   }, [messages]);
@@ -191,19 +175,18 @@ export function InterAgentLane() {
 
   return (
     <>
-      <header className="phead">
-        <h2 className="phead__title">Agent Threads</h2>
-        <span className="phead__meta">Inter-agent</span>
-      </header>
+      <PanelHead title="Agent Threads" back={{ to: '/agents', label: 'Agents' }} />
 
       {loading ? (
-        <p className="text-tertiary" style={{ fontSize: 12 }}>Loading…</p>
+        <p className="text-tertiary" style={{ fontSize: 12 }}>Loading...</p>
       ) : loadError !== null && groups.length === 0 ? (
-        <div className="text-tertiary" style={{ fontSize: 12 }}>
-          <p>Could not load inter-agent messages: {loadError}</p><button type="button" className="btn btn--sm mt-2" onClick={() => void loadHistory()}>Retry</button></div>
+        <div className="note--bad">
+          <p>Could not load these messages: {loadError}</p>
+          <button type="button" className="btn btn--sm mt-2" onClick={() => void loadHistory()}>Retry</button>
+        </div>
       ) : groups.length === 0 ? (
         <p className="text-tertiary" style={{ fontSize: 12 }}>
-          No inter-agent messages yet. Agent-to-agent coordination and engine notices for {agentName || 'this agent'} show up here.
+          No messages yet. What other agents and the dojo send {agentName || 'this agent'} shows up here.
         </p>
       ) : (
         <>

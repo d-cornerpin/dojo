@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import type { AgentDetail as AgentDetailType, Model } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
@@ -11,21 +11,11 @@ import { useGuardedLoad } from '../lib/load-guard';
 import { saveBlobAs } from '../lib/save-file';
 import { AgentModelOption } from '../components/AgentModelOption';
 import { isListedAgentModel } from '../lib/role-models';
+import { PanelHead } from '../components/PanelHead';
 
-// Agent config overlay. This is the element for the /agents/:id route and
-// renders as a self-headered dojo3 panel (an overlay over the chat in the
-// persistent stage), not a full page. It re-skins AgentDetail's ConfigTab
-// logic onto the prototype settings-card primitives so the user can
-// configure an agent without leaving the stage.
-//
-// The mounting contract matches the rebuilt Settings panel: first child is
-// the .phead header, and no full-height / scroll / padding root is added -
-// the stage panel (.dojo3-pbody) supplies padding, scrolling, and the
-// floating close button.
+// One agent's page (/agents/:id): a panel over the chat, built from the Settings card parts.
 
-// The .finput primitive is sized for single-line inputs (fixed height,
-// 32px line-height). For the multi-row system-prompt textarea we override
-// those so it grows with rows and wraps as a mono editor.
+// .finput is one line tall; the prompt editor grows.
 const TEXTAREA_STYLE: React.CSSProperties = {
   height: 'auto',
   minHeight: 240,
@@ -41,21 +31,9 @@ const CLASSIFICATION_LABELS: Record<string, string> = {
   apprentice: 'Apprentice',
 };
 
-// Equipped techniques live inside the Access panel (the same `TechniqueSelector` and
-// `updateAgentConfig({equippedTechniques})`), so one field has one control.
-//
-// The permission toggles are rows two and five of the Access panel, "What it can reach" and
-// "What it may manage". They write the same `permissions` blob, `tools_policy` column and
-// `config.shareUserProfile` through the same PUT.
-//
-// A platform agent's manifest is not editable here. That rule rides one prop
-// (`manifestEditable`), decided HERE from the sensei classification (the dojo's built-in
-// agents), so the panel never has to classify an agent to draw itself.
+// Whether the manifest is editable is decided here (built-in agents: no), so AccessPanel never reads a rank.
 
-// ── Memory card ──
-//
-// The Dreamer-ignore toggle. When on, the vault archive layer skips this
-// agent entirely - Dreamer never extracts memories from its conversations.
+// The Dreamer-ignore switch: on, the vault never archives this agent's conversations.
 const MemoryCard = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: () => void }) => {
   const [enabled, setEnabled] = useState(agent.dreamerIgnore === true);
   const [saving, setSaving] = useState(false);
@@ -71,7 +49,7 @@ const MemoryCard = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
     const result = await api.updateAgentConfig(agent.id, { dreamerIgnore: next });
     setSaving(false);
     if (result.ok) {
-      toast.success(next ? 'Skipping Dreamer cycle' : 'Dreamer cycle re-enabled');
+      toast.success(next ? 'Kept out of the Vault' : 'Back in the Vault');
       onUpdated();
     } else {
       setEnabled(!next);
@@ -83,15 +61,15 @@ const MemoryCard = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
     <div className="tile">
       <div className="scard__title">Memory</div>
       <div className="scard__desc">
-        When on, this agent's conversations are NOT archived for the Dreamer to process. Useful for
-        ephemeral test agents and any agent whose chatter you don't want extracted into long-term memory.
-        The agent's own memory and chat history are unaffected.
+        On: the Dreamer learns nothing from this agent's chats. Its own history stays.
       </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
-        <label className="flabel" style={{ marginBottom: 0 }}>Skip in Dreamer cycle</label>
+        <span className="flabel" style={{ marginBottom: 0 }}>Keep out of the Vault</span>
         <button
           type="button"
-          aria-pressed={enabled}
+          role="switch"
+          aria-checked={enabled}
+          aria-label="Keep out of the Vault"
           onClick={toggle}
           disabled={saving}
           className={`switch ${enabled ? 'is-on' : ''}`}
@@ -101,15 +79,9 @@ const MemoryCard = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
   );
 };
 
-// ── Config body ──
-//
-// Loaded once the agent is available. Holds the card stack and reuses the
-// state / handlers / API calls from AgentDetail's ConfigTab.
 const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: () => void }) => {
   const toast = useToast();
-  // `isSensei` is the CLASSIFICATION, which many agents carry while exactly one is the
-  // primary. Claims about "the primary agent" must key off `primaryId`, which comes from
-  // the platform through the provider the agent card already uses.
+  // Many agents are Sensei but only one is the main agent: claims about that one key off `primaryId`.
   const isSensei = agent.classification === 'sensei';
   const { primaryId } = useActiveAgent();
   const isThisPrimary = primaryId != null && agent.id === primaryId;
@@ -178,8 +150,8 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
 
   const saveClassification = async (value: string) => {
     const result = await api.updateAgentConfig(agent.id, { classification: value } as Record<string, unknown>);
-    if (result.ok) { toast.success('Classification updated'); onUpdated(); }
-    else { toast.error(result.error || 'Could not update classification.'); }
+    if (result.ok) { toast.success('Rank updated'); onUpdated(); }
+    else { toast.error(result.error || 'Could not update the rank.'); }
   };
 
   const saveSystemPrompt = async () => {
@@ -196,25 +168,22 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
   };
 
   if (loading) {
-    return <div className="stub"><p className="stub__line">Loading config...</p></div>;
+    return <div className="stub"><p className="stub__line">Loading...</p></div>;
   }
 
   const modelDirty = selectedModelId !== (agent.modelId === 'auto' ? 'auto' : (agent.modelId ?? ''));
 
   return (
     <>
-    {/* ── ACCESS ──
-        Full width rather than a masonry sibling: one row alone is 38 checkboxes,
-        and a 310px column would make the owner's most consequential card the
-        hardest one to read. Everything else keeps its column. */}
+    {/* Access is full width: one of its rows alone holds dozens of checkboxes. */}
     <div style={{ maxWidth: '56rem', marginBottom: 14 }}>
       <AccessPanel
         agent={agent}
         onUpdated={onUpdated}
         manifestEditable={!isSensei}
         manifestNote={isThisPrimary
-          ? 'This is your main agent. It already has full access to your files, commands and system controls, and that is not changed from here.'
-          : 'This is one of the dojo’s built-in agents. Its file, command and system-control settings are set by the dojo and are not changed from here.'}
+          ? 'Your main agent already has full access to your files, commands and system. That is not changed here.'
+          : 'A built-in agent: the dojo sets its file, command and system settings.'}
       />
     </div>
 
@@ -222,11 +191,11 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
       {/* Name */}
       <div className="tile">
         <div className="scard__title">Name</div>
-        <div className="scard__desc">The agent's display name across the dojo.</div>
         <div className="srow">
           <input
             className="finput"
-            style={{ flex: 1, width: 'auto' }}
+            aria-label="Name"
+            style={{ flex: 1, width: 'auto', minWidth: 0 }}
             value={editedName}
             onChange={(e) => setEditedName(e.target.value)}
           />
@@ -240,7 +209,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
           </button>
         </div>
         {isSensei && (
-          <div className="fhelp">Changing a Sensei's name updates the platform config.</div>
+          <div className="fhelp">This renames it across the whole dojo.</div>
         )}
       </div>
 
@@ -257,13 +226,11 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
             <button type="button" className="btn btn--sm" onClick={() => setListsTry((n) => n + 1)}>Retry</button>
           </div>
         )}
-        <label className="flabel">Model</label>
         <div className="srow">
           <select
             className="finput field--select"
-            // minWidth 0: a flex child refuses to shrink below its intrinsic
-            // min-content width, and long model names ("Vendor: Model (Provider)")
-            // made the select overflow the card's right edge and push Save out.
+            aria-label="Model"
+            // minWidth 0 lets a long model name shrink instead of pushing Save out of the card.
             style={{ flex: 1, width: 'auto', minWidth: 0 }}
             value={selectedModelId}
             onChange={(e) => setSelectedModelId(e.target.value)}
@@ -283,26 +250,24 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
         </div>
       </div>
 
-      {/* Classification */}
+      {/* Rank */}
       <div className="tile">
-        <div className="scard__title">Classification</div>
+        <div className="scard__title">Rank</div>
         {isSensei ? (
           <>
-            <div className="scard__desc">
-              A Sensei's classification is locked. Cannot be dismissed or deleted. Set programmatically.
-            </div>
+            <div className="scard__desc">Built in: it cannot be dismissed or deleted.</div>
             <span className="pill pill--draft"><i className="dot" />Sensei (locked)</span>
           </>
         ) : (
           <>
             <div className="scard__desc">
               {agent.classification === 'ronin'
-                ? 'Persists across restarts. Only you can dismiss from the dashboard.'
-                : 'Can be dismissed by other agents. Subject to timeouts.'}
+                ? 'Stays after restarts. Only you can dismiss it.'
+                : 'Other agents can dismiss it, and it can time out.'}
             </div>
-            <label className="flabel">Rank</label>
             <select
               className="finput field--select"
+              aria-label="Rank"
               value={agent.classification}
               onChange={(e) => saveClassification(e.target.value)}
             >
@@ -315,15 +280,13 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
 
       {/* System Prompt */}
       <div className="tile">
-        <div className="scard__title">
-          System Prompt{isThisPrimary ? ' (SOUL.md)' : ''}
-        </div>
+        <div className="scard__title">System prompt</div>
         <div className="scard__desc">
           {isThisPrimary
-            ? "The primary agent's soul. Edits here rewrite SOUL.md."
+            ? "Your main agent's soul. Saving rewrites SOUL.md."
             : isSensei
-              ? "This Sensei's stored soul. Edits here rewrite the file the model actually reads."
-              : 'Instructions that shape how this agent behaves.'}
+              ? "This agent's soul. Saving rewrites the file it reads."
+              : 'How this agent behaves.'}
         </div>
         {promptLoad.status === 'failed' ? (
           <>
@@ -338,6 +301,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
           <>
             <textarea
               className="finput"
+              aria-label="System prompt"
               style={TEXTAREA_STYLE}
               value={systemPrompt}
               onChange={(e) => { setSystemPrompt(e.target.value); setPromptTouched(true); }}
@@ -351,14 +315,14 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
                 </button>
               )}
               <button type="button" onClick={saveSystemPrompt} className="btn btn--sm">
-                Save Prompt
+                Save prompt
               </button>
             </div>
           </>
         )}
       </div>
 
-      {/* Memory. The main agent always dreams, so it has no Skip-in-Dreamer toggle. */}
+      {/* The main agent always dreams, so it has no such switch. */}
       {!isThisPrimary && <MemoryCard agent={agent} onUpdated={onUpdated} />}
       <QuietTimeCard agent={agent} onUpdated={onUpdated} />
       <SoFarCard agent={agent} />
@@ -379,6 +343,8 @@ const AgentConfigFor = ({ id }: { id: string | undefined }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
+  const navigate = useNavigate();
+  const { selectAgent } = useActiveAgent();
 
   const loadAgent = useCallback(async () => {
     if (!id) return;
@@ -396,10 +362,6 @@ const AgentConfigFor = ({ id }: { id: string | undefined }) => {
     loadAgent();
   }, [loadAgent]);
 
-  const metaLabel = agent
-    ? `${CLASSIFICATION_LABELS[agent.classification] ?? 'Agent'} config`
-    : 'Agent config';
-
   const exportChat = async () => {
     if (!agent) return;
     const result = await api.exportConversation(agent.id);
@@ -409,22 +371,20 @@ const AgentConfigFor = ({ id }: { id: string | undefined }) => {
 
   return (
     <>
-      <header className="phead">
-        <h2 className="phead__title">{agent?.name ?? 'Agent'}</h2>
-        <span className="phead__meta">{metaLabel}</span>
-        {agent && (
-          <button type="button" className="btn btn--sm" onClick={exportChat}>
-            Export conversation
-          </button>
-        )}
-      </header>
+      <PanelHead title={agent?.name ?? 'Agent'} meta={agent && CLASSIFICATION_LABELS[agent.classification]} back={{ to: '/agents', label: 'Agents' }}>
+        {agent && <button type="button" className="btn btn--sm" onClick={exportChat}>Export conversation</button>}
+        {agent && <button type="button" className="btn btn--sm btn--primary" onClick={() => { selectAgent({ id: agent.id, name: agent.name }); navigate('/'); }}>Chat</button>}
+      </PanelHead>
 
       {loading && (
-        <div className="stub"><p className="stub__line">Loading agent...</p></div>
+        <div className="stub"><p className="stub__line">Loading...</p></div>
       )}
 
       {!loading && (error || !agent) && (
-        <div className="stub"><p className="stub__line">{error || 'Agent not found.'}</p></div>
+        <div className="stub">
+          <p className="stub__line">{error ? `Could not load this agent: ${error}` : 'Agent not found.'}</p>
+          {error && <button type="button" className="btn btn--sm" onClick={() => void loadAgent()}>Retry</button>}
+        </div>
       )}
 
       {!loading && agent && (

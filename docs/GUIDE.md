@@ -12,8 +12,8 @@ The home screen is your chat with an agent, under an animated orb. The orb shows
 ## Agents
 
 The page where you make, change, stop and remove agents.
-- "+ Recruit Agent" makes a new agent. "+ Form Squad" makes a group of agents.
-- Click an agent to open its page: its personality, its model, and its Access panel, which sets what it can do, reach, speak with, know and manage.
+- "+ Recruit agent" makes a new agent. "+ Form squad" makes a group of agents.
+- On an agent's card, "Chat" talks to it and "Settings" opens its page: its personality, its model, and its Access panel, which sets what it can do, reach, speak with, know and manage.
 - "Agent Threads" shows the messages the agent received from other agents and from the Dojo itself.
 - On an agent's page, the "So far" card counts what it has done and "Export conversation" saves its chat to a file. On the Access panel, "What would happen if it tried this?" says whether one action would run, wait for approval or be refused. An agent's card shows the face you pick for it.
 - On an agent's page, the "Long jobs" card sets how long an agent may show no sign of work before you are told. The default is 2 hours.
@@ -171,7 +171,7 @@ Settings → Providers → Add provider. Enter the key or address, save, then sw
 Settings → Models to allow models. Then open the agent from Agents and pick its model. To let the Dojo choose per message, set the agent to automatic and tune it under Settings → Router.
 
 ### Make a helper
-Agents → "+ Recruit Agent". Name it, say what it is for, pick its model, then set what it may do in its Access panel. Or ask your main agent to make one for you.
+Agents → "+ Recruit agent". Name it, say what it is for, pick its model, then set what it may do in its Access panel. Or ask your main agent to make one for you.
 
 ### Set up a routine
 Tracker → "+ Create Task", then set its schedule (once, or repeating). A starter routine can fill in the schedule for you. You can also ask your agent to set one up.

@@ -56,7 +56,7 @@ describe('The Threads page opens at a linked thread', () => {
     render(
       <MemoryRouter initialEntries={['/interagent?thread=gone']}><InterAgentLane /></MemoryRouter>,
     );
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(screen.getByText('Loading...')).toBeTruthy();
     expect(screen.queryByText(OLDER_LINE)).toBeNull();
   });
 });

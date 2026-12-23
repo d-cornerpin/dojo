@@ -199,27 +199,13 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
     opacity: agent.status === 'terminated' ? 0.55 : 1,
   } as CSSProperties;
 
-  // Light scrim for the confirm overlays, sized to the card radius.
-  const scrimStyle: CSSProperties = {
-    position: 'absolute',
-    inset: 0,
-    borderRadius: 18,
-    background: 'rgba(60,46,30,0.55)',
-    color: '#fdf6ea',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-    padding: '0 12px',
-    zIndex: 10,
-  };
+  const openChat = () => { selectAgent({ id: agent.id, name: agent.name, hue: isThisPrimary ? undefined : hue }); navigate('/'); };
 
   return (
     <article
       className="agent-card"
       style={cardStyle}
-      onClick={() => { selectAgent({ id: agent.id, name: agent.name, hue: isThisPrimary ? undefined : hue }); navigate('/'); }}
+      onClick={openChat}
       draggable={agent.classification !== 'sensei' && window.innerWidth >= 768}
       onDragStart={(e) => {
         if (agent.classification === 'sensei' || window.innerWidth < 768) { e.preventDefault(); return; }
@@ -255,7 +241,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
         <div className="agent-card__id min-w-0">
           <div className="agent-card__name min-w-0">
             <span className={`badge ${badge.cls} shrink-0`}>{badge.label}</span>
-            <span className="truncate" title={agent.name}>{agent.name}</span>
+            <span>{agent.name}</span>
           </div>
           {senseiRole && <div className="agent-card__role">{senseiRole}</div>}
           {agent.status === 'working' && nowDoing && <div className="agent-card__role">{nowDoing}</div>}
@@ -264,18 +250,6 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
           <i style={status.color ? { background: status.color, boxShadow: 'none' } : undefined} />
           {status.label}
         </span>
-        <button
-          type="button"
-          className="agent-card__cog"
-          title="Agent details and settings"
-          aria-label={`${agent.name} details and settings`}
-          onClick={(e) => { e.stopPropagation(); navigate(`/agents/${agent.id}`); }}
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-        </button>
       </header>
 
       <dl className="agent-card__stats">
@@ -320,85 +294,42 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
         </div>
       </dl>
 
-      {/* Inline actions: stop (working), dismiss (non-sensei active) */}
-      {(stop.show || canDismiss) && (
-        <div className="tagrow" style={{ marginTop: 11 }} onClick={(e) => e.stopPropagation()}>
-          {stop.show && (
-            <button
-              type="button"
-              className="group__action"
-              title={stop.why}
-              onClick={async (e) => { e.stopPropagation(); const r = await api.stopAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The stop did not go through.'); else toast.info(r.data.said); onModelChanged(); }}
-            >
-              {stop.label}
-            </button>
-          )}
-          {canDismiss && (
-            <button
-              type="button"
-              className="group__action"
-              style={{ color: 'var(--dojo3-rust)' }}
-              onClick={(e) => { e.stopPropagation(); setConfirmTerminate(true); }}
-            >
-              Dismiss
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Delete for terminated non-sensei */}
-      {canDelete && (
-        <div className="tagrow" style={{ marginTop: 11 }} onClick={(e) => e.stopPropagation()}>
+      <div className="agent-card__foot" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="btn btn--sm btn--primary" onClick={openChat}>Chat</button>
+        <button type="button" className="btn btn--sm" onClick={() => navigate(`/agents/${agent.id}`)}>Settings</button>
+        {stop.show && (
           <button
             type="button"
-            className="group__action"
-            style={{ color: 'var(--dojo3-rust)' }}
-            onClick={(e) => { e.stopPropagation(); setConfirmDelete(true); }}
+            className="btn btn--sm"
+            title={stop.why}
+            onClick={async () => { const r = await api.stopAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The stop did not go through.'); else toast.info(r.data.said); onModelChanged(); }}
           >
-            Delete agent
+            {stop.label}
           </button>
-        </div>
-      )}
+        )}
+        {canDismiss && <button type="button" className="btn btn--sm btn--danger" onClick={() => setConfirmTerminate(true)}>Dismiss</button>}
+        {canDelete && <button type="button" className="btn btn--sm btn--danger" onClick={() => setConfirmDelete(true)}>Delete agent</button>}
+      </div>
 
-      {/* Dismiss/terminate confirm */}
       {confirmTerminate && (
-        <div style={scrimStyle} onClick={(e) => e.stopPropagation()}>
-          <span style={{ fontSize: 12 }}>Dismiss {agent.name}?</span>
+        <div className="card-confirm" onClick={(e) => e.stopPropagation()}>
+          <span>Dismiss {agent.name}?</span>
+          <button type="button" className="btn btn--sm" onClick={() => setConfirmTerminate(false)}>Cancel</button>
           <button
             type="button"
-            className="btn btn--primary btn--sm"
-            onClick={async (e) => { e.stopPropagation(); const r = await api.terminateAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The agent could not be dismissed.'); onModelChanged(); setConfirmTerminate(false); }}
+            className="btn btn--sm btn--danger"
+            onClick={async () => { const r = await api.terminateAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The agent could not be dismissed.'); onModelChanged(); setConfirmTerminate(false); }}
           >
-            Yes
-          </button>
-          <button
-            type="button"
-            className="btn btn--sm"
-            onClick={(e) => { e.stopPropagation(); setConfirmTerminate(false); }}
-          >
-            No
+            Yes, dismiss
           </button>
         </div>
       )}
 
-      {/* Delete confirm */}
       {confirmDelete && (
-        <div style={scrimStyle} onClick={(e) => e.stopPropagation()}>
-          <span style={{ fontSize: 12 }}>Delete permanently?</span>
-          <button
-            type="button"
-            className="btn btn--primary btn--sm"
-            onClick={handlePurge}
-          >
-            Yes
-          </button>
-          <button
-            type="button"
-            className="btn btn--sm"
-            onClick={(e) => { e.stopPropagation(); setConfirmDelete(false); }}
-          >
-            Cancel
-          </button>
+        <div className="card-confirm" onClick={(e) => e.stopPropagation()}>
+          <span>Delete {agent.name} for good?</span>
+          <button type="button" className="btn btn--sm" onClick={() => setConfirmDelete(false)}>Cancel</button>
+          <button type="button" className="btn btn--sm btn--danger" onClick={handlePurge}>Yes, delete</button>
         </div>
       )}
     </article>

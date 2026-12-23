@@ -61,7 +61,7 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
   return (
     <section
       className="group"
-      style={dragOver && !isSystem ? { outline: '2px solid rgba(217,165,92,.5)', outlineOffset: 6, borderRadius: 8 } : undefined}
+      style={dragOver && !isSystem ? { outline: '2px solid var(--dojo3-focus)', outlineOffset: 6, borderRadius: 8 } : undefined}
       onDragOver={(e) => { if (!isSystem) { e.preventDefault(); setDragOver(true); } }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
@@ -73,8 +73,9 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoFocus
+              aria-label="Squad name"
               className="field"
-              style={{ width: 240, marginBottom: 8 }}
+              style={{ width: 240, maxWidth: '100%', marginBottom: 8 }}
             />
           ) : (
             <div className="group__title">{group.name}</div>
@@ -83,6 +84,7 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              aria-label="Squad description"
               className="field"
               rows={2}
               style={{ width: '100%', maxWidth: 420, height: 'auto', borderRadius: 12, padding: '8px 12px', lineHeight: 1.5, display: 'block' }}
@@ -97,11 +99,11 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
                 checked={dreamerIgnore}
                 onChange={(e) => setDreamerIgnore(e.target.checked)}
               />
-              Skip in Dreamer cycle (members' chats won't enter the vault)
+              Keep out of the Vault (the Dreamer learns nothing from these chats)
             </label>
           )}
           {!editing && group.dreamerIgnore === true && (
-            <div className="group__note">Dreamer ignore: ON · members' chats are not archived for the nightly cycle.</div>
+            <div className="group__note">Kept out of the Vault.</div>
           )}
         </div>
 
@@ -117,8 +119,9 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
               <button type="button" className="group__action" onClick={() => setEditing(true)}>Edit</button>
               {confirmDelete ? (
                 <>
-                  <button type="button" className="group__action" style={{ color: 'var(--dojo3-rust)' }} onClick={handleDelete}>Confirm delete</button>
+                  <span>Delete this squad?</span>
                   <button type="button" className="group__action" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                  <button type="button" className="group__action" style={{ color: 'var(--dojo3-rust)' }} onClick={handleDelete}>Yes, delete</button>
                 </>
               ) : (
                 <button type="button" className="group__action" onClick={() => setConfirmDelete(true)}>Delete</button>
@@ -130,7 +133,7 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
 
       {agents.length === 0 ? (
         <p className="text-tertiary" style={{ fontSize: 12, padding: '16px 2px 2px' }}>
-          {dragOver && !isSystem ? 'Drop here to add to this squad' : 'No agents in this group'}
+          {isSystem ? 'No agents in this squad.' : dragOver ? 'Drop here to add to this squad' : 'No agents yet. Drag one here.'}
         </p>
       ) : (
         <div className="cards">

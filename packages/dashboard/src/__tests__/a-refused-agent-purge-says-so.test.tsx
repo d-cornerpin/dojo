@@ -1,4 +1,4 @@
-// A refused agent purge must say so — clicking "Yes" on "Delete permanently?"
+// A refused agent purge must say so — clicking "Yes, delete"
 // used to swallow the answer of `purgeAgent`, so a refusal (agent still running,
 // a server error) reloaded the list unchanged and the owner believed the delete
 // happened. The row now says the server's reason and keeps the confirm open.
@@ -66,7 +66,7 @@ const openConfirm = async () => {
   fireEvent.click(await screen.findByRole('button', { name: /recent history/i }));
   fireEvent.click(screen.getByText('Old Dock'));
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-  expect(screen.getByText('Delete permanently?')).toBeTruthy();
+  expect(screen.getByText(/for good\?/)).toBeTruthy();
 };
 
 beforeEach(() => {
@@ -82,14 +82,14 @@ describe('a refused agent purge says so', () => {
 
     const getAgents = vi.mocked(api.getAgents);
     const before = getAgents.mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('still busy');
     // a refusal must not re-fetch the list
     expect(getAgents.mock.calls.length).toBe(before);
     // ...and the confirm row must stay open for the owner to see it and retry
-    expect(screen.getByText('Delete permanently?')).toBeTruthy();
+    expect(screen.getByText(/for good\?/)).toBeTruthy();
   });
 
   it('an accepted purge closes the confirm row', async () => {
@@ -97,7 +97,7 @@ describe('a refused agent purge says so', () => {
     renderAgents();
     await openConfirm();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     await waitFor(() => expect(screen.queryByText('Delete permanently?')).toBeNull());
   });
 });

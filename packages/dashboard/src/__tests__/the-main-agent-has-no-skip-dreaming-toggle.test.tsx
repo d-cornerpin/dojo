@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 // Rulings audit #14 (M20). The owner: "Dreaming is a core principal of the Dojo and I don't believe it can run
-// effectively without dreaming." The main agent's config page offered "Skip in Dreamer cycle"; it no longer does.
+// effectively without dreaming." The main agent's config page offered "Keep out of the Vault"; it no longer does.
 // Other agents keep the toggle (ephemeral test agents).
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -44,18 +44,18 @@ const arrange = () => {
 afterEach(() => { vi.resetAllMocks(); });
 
 describe('the main agent always dreams: no Skip-in-Dreamer toggle on its page', () => {
-  it('the main agent\'s page has no "Skip in Dreamer cycle"', async () => {
+  it('the main agent\'s page has no "Keep out of the Vault"', async () => {
     arrange();
     open('main');
     await waitFor(() => expect(screen.queryAllByText('Main-Agent').length).toBeGreaterThan(0));
     await waitFor(() => expect(api.getSetting).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 20));
-    expect(screen.queryByText('Skip in Dreamer cycle')).toBeNull();
+    expect(screen.queryByText('Keep out of the Vault')).toBeNull();
   });
 
   it('CONTROL: another agent\'s page keeps it', async () => {
     arrange();
     open('helper');
-    await waitFor(() => expect(screen.queryByText('Skip in Dreamer cycle')).not.toBeNull());
+    await waitFor(() => expect(screen.queryByText('Keep out of the Vault')).not.toBeNull());
   });
 });

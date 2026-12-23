@@ -36,7 +36,7 @@ beforeEach(() => {
 
 const openForm = async () => {
   render(<MemoryRouter><AuthProvider><ActiveAgentProvider><Agents /></ActiveAgentProvider></AuthProvider></MemoryRouter>);
-  fireEvent.click(await screen.findByRole('button', { name: '+ Recruit Agent' }));
+  fireEvent.click(await screen.findByRole('button', { name: '+ Recruit agent' }));
   fireEvent.change(screen.getByPlaceholderText('Agent name'), { target: { value: 'Researcher' } });
   fireEvent.change(screen.getByPlaceholderText('Instructions for the agent...'), { target: { value: 'Read the docs.' } });
 };
@@ -44,7 +44,7 @@ const openForm = async () => {
 describe('the new-agent form and a refused model', () => {
   it('toasts the server sentence and leaves no banner in the form', async () => {
     await openForm();
-    fireEvent.click(screen.getByRole('button', { name: 'Recruit Agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Recruit agent' }));
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });

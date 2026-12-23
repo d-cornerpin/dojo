@@ -152,7 +152,7 @@ describe('the agent card delete', () => {
     vi.mocked(api.purgeAgent).mockResolvedValueOnce({ ok: false, error: 'locked' });
     show(onModelChanged);
     fireEvent.click(screen.getByRole('button', { name: 'Delete agent' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     await screen.findByText('locked');
     expect(onModelChanged).not.toHaveBeenCalled();
   });
@@ -162,7 +162,7 @@ describe('the agent card delete', () => {
     vi.mocked(api.purgeAgent).mockResolvedValueOnce({ ok: true, data: undefined } as any);
     show(onModelChanged);
     fireEvent.click(screen.getByRole('button', { name: 'Delete agent' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     await waitFor(() => expect(onModelChanged).toHaveBeenCalledTimes(1));
   });
 });

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { AgentDetail, Model } from '@dojo/shared';
 import { DEFAULT_SUBAGENT_PERMISSIONS } from '@dojo/shared';
 import type { WsEvent, AgentStatusEvent, AgentTerminatedEvent } from '@dojo/shared';
@@ -13,6 +13,7 @@ import { PermissionsEditor } from '../components/PermissionsEditor';
 import { createAgentAccess, readLegacyAccess } from '../lib/manifest-edits';
 import { TechniqueSelector } from '../components/TechniqueSelector';
 import { ModalShell } from '../components/ModalShell';
+import { PanelHead } from '../components/PanelHead';
 import { AgentModelOption } from '../components/AgentModelOption';
 import { isListedAgentModel } from '../lib/role-models';
 
@@ -38,8 +39,7 @@ const CreateAgentModal = ({
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [classification, setClassification] = useState<'apprentice' | 'ronin'>('apprentice');
   const [showPerms, setShowPerms] = useState(false);
-  // The form starts from the server's one helper default (no Web tool group, hence null grants); it sends
-  // permissions only once the owner changes one.
+  // Starts from the server's helper default and sends permissions only if the owner changes one.
   const [initialAccess] = useState(() => readLegacyAccess(DEFAULT_SUBAGENT_PERMISSIONS, undefined, false, null));
   const [access, setAccess] = useState(initialAccess);
   const [saving, setSaving] = useState(false);
@@ -74,125 +74,96 @@ const CreateAgentModal = ({
   return (
     <ModalShell
       onClose={onClose}
-      label="Recruit Agent"
+      label="Recruit agent"
       backdropClassName="glass-modal-backdrop"
       panelClassName="glass-modal p-6 max-w-2xl w-full mx-4 max-h-[85vh] overflow-y-auto"
       closeOnEscape={!saving}
       closeOnBackdrop={false}
     >
-        <h3 className="text-lg font-semibold text-ui mb-4">Recruit Agent</h3>
+        <h3 className="text-lg font-semibold text-ui mb-4 pr-8">Recruit agent</h3>
 
         <div className="space-y-4">
-          <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Name</label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Agent name"
-              className="glass-input w-full"
-            />
-          </div>
+          <label className="block">
+            <span className="flabel">Name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Agent name" className="finput" />
+          </label>
 
-          <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">System Prompt</label>
+          <label className="block">
+            <span className="flabel">System prompt</span>
             <textarea
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
               placeholder="Instructions for the agent..."
               rows={6}
-              className="glass-textarea w-full resize-none font-mono"
+              className="finput"
+              style={{ height: 'auto', lineHeight: 1.55, padding: '10px 12px', resize: 'vertical' }}
             />
-          </div>
+          </label>
 
-          <div className="flex gap-4">
-            <div className="flex-1">
-              <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Model</label>
-              <select
-                value={modelId}
-                onChange={(e) => setModelId(e.target.value)}
-                className="glass-select w-full"
-              >
+          <div className="flex flex-wrap gap-4">
+            <label className="flex-1 min-w-0">
+              <span className="flabel">Model</span>
+              <select value={modelId} onChange={(e) => setModelId(e.target.value)} className="finput field--select">
                 <option value="">No model selected</option>
                 <option value="auto">Auto (Smart Router)</option>
                 {models.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name}${providerNameById[m.providerId] ? ` (${providerNameById[m.providerId]})` : ''}`} />)}
               </select>
-            </div>
-            <div className="w-36">
-              <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Timeout (sec)</label>
-              <input
-                value={timeout}
-                onChange={(e) => setTimeout_(e.target.value)}
-                placeholder="No timeout"
-                type="number"
-                min="0"
-                className="glass-input w-full"
-              />
-            </div>
+            </label>
+            <label className="w-40">
+              <span className="flabel">Time limit (seconds)</span>
+              <input value={timeout} onChange={(e) => setTimeout_(e.target.value)} placeholder="None" type="number" min="0" className="finput" />
+            </label>
           </div>
 
-          {/* Classification */}
-          <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Classification</label>
-            <div className="flex gap-2">
+          <div role="group" aria-label="Rank">
+            <span className="flabel">Rank</span>
+            {([
+              ['apprentice', 'Apprentice', 'Dismisses itself, and can time out.'],
+              ['ronin', 'Ronin', 'Stays after restarts. Only you can dismiss it.'],
+            ] as const).map(([value, rank, about]) => (
               <button
-                onClick={() => setClassification('apprentice')}
-                className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors border ${
-                  classification === 'apprentice'
-                    ? 'bg-ui/[0.08] text-ui text-ui/25'
-                    : 'bg-ui/[0.05] text-ui/40 text-ui/25 hover:text-ui/70'
-                }`}
+                key={value}
+                type="button"
+                aria-pressed={classification === value}
+                onClick={() => setClassification(value)}
+                className={`radio-card w-full text-left border-0 ${classification === value ? 'is-selected' : ''}`}
               >
-                <div>Apprentice</div>
-                <div className="text-[10px] font-normal text-ui/40 mt-0.5">Auto-dismisses, subject to timeouts</div>
+                <span className="radio-card__dot" />
+                <span>
+                  <span className="radio-card__name block">{rank}</span>
+                  <span className="radio-card__desc block">{about}</span>
+                </span>
               </button>
-              <button
-                onClick={() => setClassification('ronin')}
-                className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors border ${
-                  classification === 'ronin'
-                    ? 'bg-cp-amber/20 text-cp-amber border-cp-amber/30'
-                    : 'bg-ui/[0.05] text-ui/40 text-ui/25 hover:text-ui/70'
-                }`}
-              >
-                <div>Ronin</div>
-                <div className="text-[10px] font-normal text-ui/40 mt-0.5">Persists across restarts, only you can dismiss</div>
-              </button>
-            </div>
+            ))}
           </div>
 
-          {/* Group */}
           {availableGroups.length > 0 && (
-            <div>
-              <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Squad</label>
-              <select value={selectedGroupId} onChange={(e) => setSelectedGroupId(e.target.value)} className="glass-select w-full">
+            <label className="block">
+              <span className="flabel">Squad</span>
+              <select value={selectedGroupId} onChange={(e) => setSelectedGroupId(e.target.value)} className="finput field--select">
                 <option value="">No squad</option>
                 {availableGroups.filter(g => g.id !== 'system-group').map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}
               </select>
-            </div>
+            </label>
           )}
 
-          {/* Permissions (collapsible) */}
           <div>
-            <button
-              onClick={() => setShowPerms(!showPerms)}
-              className="flex items-center gap-2 text-xs font-semibold text-ui/55 uppercase tracking-wide hover:text-ui/70 transition-colors"
-            >
-              <span className="text-ui/25">{showPerms ? '\u25BC' : '\u25B6'}</span>
-              Permissions {!showPerms && <span className="normal-case font-normal text-ui/25">(restrictive defaults, click to customize)</span>}
+            <button type="button" aria-expanded={showPerms} onClick={() => setShowPerms(!showPerms)} className="link">
+              {showPerms ? '\u25BE' : '\u25B8'} Permissions{!showPerms && ' (careful defaults)'}
             </button>
             {showPerms && (
-              <div className="mt-3 glass-nested rounded-xl p-4">
-                <PermissionsEditor state={access} onChange={setAccess} compact />
+              <div className="tile mt-3">
+                <PermissionsEditor state={access} onChange={setAccess} />
               </div>
             )}
           </div>
-        </div>
 
-        {/* Equipped Techniques */}
-        <div>
-          <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Equipped Techniques</label>
-          <TechniqueSelector selected={equippedTechniques} onChange={setEquippedTechniques} />
+          <div>
+            <span className="flabel">Always in its head (techniques)</span>
+            <TechniqueSelector selected={equippedTechniques} onChange={setEquippedTechniques} />
+          </div>
         </div>
 
         <div className="flex gap-3 justify-end mt-6">
@@ -205,14 +176,14 @@ const CreateAgentModal = ({
             disabled={saving || !name.trim() || !systemPrompt.trim()}
             className="btn btn--primary"
           >
-            {saving ? 'Creating...' : 'Recruit Agent'}
+            {saving ? 'Creating...' : 'Recruit agent'}
           </button>
         </div>
     </ModalShell>
   );
 };
 
-// ── Terminated Agent Compact Row ──
+// ── Ended agent row ──
 
 const TerminatedAgentRow = ({
   agent,
@@ -239,35 +210,43 @@ const TerminatedAgentRow = ({
 
   return (
     <div style={{ borderBottom: '1px solid rgba(140,116,84,.12)' }}>
-      <div
+      <button
+        type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
-        style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', cursor: 'pointer' }}
+        className="w-full flex flex-wrap items-center gap-3 px-4 py-2.5 text-left bg-transparent border-0 cursor-pointer"
       >
         <span className="text-tertiary" style={{ fontSize: 11, width: 12 }}>{expanded ? '-' : '+'}</span>
-        <span style={{ width: 144, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13, color: 'var(--dojo3-ink-2)' }}>{agent.name}</span>
+        <span className="flex-1 min-w-0 break-words" style={{ fontSize: 13, color: 'var(--dojo3-ink-2)' }}>{agent.name}</span>
         <span className={`pill ${pillClass}`}><i className="dot" />{statusLabel}</span>
-        <span className="text-tertiary" style={{ fontSize: 11, width: 64 }}>{duration}</span>
-        <span className="text-tertiary" style={{ fontSize: 11, width: 64 }}>{agent.messageCount} msgs</span>
-        <span className="text-tertiary" style={{ fontSize: 11, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{agent.taskId || ''}</span>
+        <span className="text-tertiary" style={{ fontSize: 11 }}>{duration}</span>
+        <span className="text-tertiary" style={{ fontSize: 11 }}>{agent.messageCount} msgs</span>
         <span className="text-tertiary" style={{ fontSize: 11 }}>{formatDateShort(agent.updatedAt)}</span>
-      </div>
+      </button>
 
       {expanded && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '2px 16px 12px' }}>
+        <div className="flex flex-wrap items-center gap-3.5 px-4 pb-3 pt-0.5">
           <button
             type="button"
             className="link"
             onClick={(e) => { e.stopPropagation(); navigate(`/agents/${agent.id}`); }}
           >
-            View Detail
+            View
           </button>
           {agent.classification !== 'sensei' && (
             confirmDelete ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 11, color: 'var(--dojo3-rust)' }}>Delete permanently?</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span style={{ fontSize: 11, color: 'var(--dojo3-rust)' }}>Delete {agent.name} for good?</span>
                 <button
                   type="button"
-                  className="btn btn--primary btn--sm"
+                  className="btn btn--sm"
+                  onClick={(e) => { e.stopPropagation(); setConfirmDelete(false); setDeleteError(null); }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--danger btn--sm"
                   onClick={async (e) => {
                     e.stopPropagation();
                     setDeleteError(null);
@@ -280,14 +259,7 @@ const TerminatedAgentRow = ({
                     }
                   }}
                 >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--sm"
-                  onClick={(e) => { e.stopPropagation(); setConfirmDelete(false); setDeleteError(null); }}
-                >
-                  No
+                  Yes, delete
                 </button>
               </div>
             ) : (
@@ -305,7 +277,7 @@ const TerminatedAgentRow = ({
             <span role="alert" style={{ fontSize: 11, color: 'var(--dojo3-rust)' }}>{deleteError}</span>
           )}
           <span className="text-tertiary" style={{ fontSize: 11, marginLeft: 'auto' }}>
-            Model: {agent.model?.name || 'None'} | Type: {agent.agentType}
+            Model: {agent.model?.name || 'None'}
           </span>
         </div>
       )}
@@ -427,58 +399,37 @@ export const Agents = () => {
   if (error && agents.length === 0) {
     return (
       <div className="stub">
+        <p className="stub__line">Could not load your agents.</p>
         <p className="stub__line" style={{ color: 'var(--dojo3-rust)' }}>{error}</p>
+        <button type="button" className="btn btn--sm" onClick={() => void loadAgents()}>Retry</button>
       </div>
     );
   }
 
   return (
     <>
-      {/* Header */}
-      <header className="phead">
-        <h2 className="phead__title">Agents</h2>
-        <span className="phead__meta">{activeAgents.length} agent{activeAgents.length !== 1 ? 's' : ''}</span>
-        <div className="phead__actions">
-          <button type="button" className="btn" onClick={() => navigate('/interagent')}>Agent Threads</button>
-          <button type="button" className="btn" onClick={() => setShowCreateGroup(true)}>+ Form Squad</button>
-          <button type="button" className="btn btn--primary" onClick={() => setShowCreate(true)}>+ Recruit Agent</button>
-        </div>
-      </header>
+      <PanelHead title="Agents" meta={`${activeAgents.length} agent${activeAgents.length !== 1 ? 's' : ''}`}>
+        <button type="button" className="btn" onClick={() => navigate('/interagent')}>Agent Threads</button>
+        <button type="button" className="btn" onClick={() => setShowCreateGroup(true)}>+ Form squad</button>
+        <button type="button" className="btn btn--primary" onClick={() => setShowCreate(true)}>+ Recruit agent</button>
+      </PanelHead>
 
       {error && <div className="note--warn">Could not refresh the agent list: {error}</div>}
 
-      {/* Ollama model concurrency warnings, one per over-limit provider */}
+      {/* One warning per machine with more local models in use than it can hold */}
       {ollamaWarnings.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
+        <div className="mb-4">
           {ollamaWarnings.map((w) => (
-            <div key={w.providerId} className="note--warn" style={{ marginBottom: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-                <span>
-                  {w.count} different local models in use on <b>{w.providerName}</b> · supports {w.maxConcurrentModels} concurrent. Some agents may queue.
-                </span>
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => setOllamaWarningExpanded(!ollamaWarningExpanded)}
-                  style={{ flexShrink: 0 }}
-                >
-                  {ollamaWarningExpanded ? 'Hide' : 'Learn more'}
-                </button>
-              </div>
+            <div key={w.providerId} className="note--warn">
+              {w.count} local models are in use on <b>{w.providerName}</b>, which runs {w.maxConcurrentModels} at a time. Some agents may wait.{' '}
+              <button type="button" className="link" aria-expanded={ollamaWarningExpanded} onClick={() => setOllamaWarningExpanded(!ollamaWarningExpanded)}>
+                {ollamaWarningExpanded ? 'Hide' : 'Learn more'}
+              </button>
               {ollamaWarningExpanded && (
-                <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6, textTransform: 'none', letterSpacing: 'normal' }}>
-                  <p>
-                    <b>{w.providerName}</b> can only keep {w.maxConcurrentModels} Ollama model{w.maxConcurrentModels > 1 ? 's' : ''} loaded in RAM at once.
-                    When agents assigned to this provider use different models, they have to wait for the current one to finish before swapping.
-                    Other Ollama providers on your network aren't affected, each machine has its own slot pool.
-                  </p>
-                  <p>
-                    Current models on {w.providerName}: {w.models.join(', ')}
-                  </p>
-                  <p>
-                    To avoid delays: assign all agents on this provider to the same model, route some agents to a different Ollama provider (or a cloud model), or <a href="/settings?tab=platform" className="link">increase the concurrent model limit</a> if the host has enough RAM.
-                  </p>
-                </div>
+                <p className="mt-2">
+                  In use there: {w.models.join(', ')}. To avoid waiting, give those agents one model, move some elsewhere,
+                  or <Link to="/settings?tab=platform" className="link">raise the limit</Link> if that machine has enough memory.
+                </p>
               )}
             </div>
           ))}
@@ -498,12 +449,10 @@ export const Agents = () => {
       {/* Ungrouped at the bottom, also a drop zone to remove from groups */}
       <UngroupedSection agents={activeAgents.filter(a => !a.groupId)} models={models} providerNameById={providerNameById} onReload={loadAgents} />
 
-      {/* Create Group Modal */}
       {showCreateGroup && (
         <CreateGroupModal onClose={() => setShowCreateGroup(false)} onCreated={loadAgents} />
       )}
 
-      {/* Recent History */}
       {terminatedAgents.length > 0 && (
         <section className="group">
           <div className="group__head">
@@ -515,7 +464,7 @@ export const Agents = () => {
                 style={{ background: 'transparent', border: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
                 <span style={{ fontSize: 10 }}>{historyExpanded ? '\u25BC' : '\u25B6'}</span>
-                Recent History
+                Recent history
               </button>
             </div>
             <div className="group__side">
@@ -563,7 +512,7 @@ export const Agents = () => {
   );
 };
 
-// ── Create Group Modal ──
+// ── New squad ──
 
 const CreateGroupModal = ({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) => {
   const [name, setName] = useState('');
@@ -587,39 +536,39 @@ const CreateGroupModal = ({ onClose, onCreated }: { onClose: () => void; onCreat
   return (
     <ModalShell
       onClose={onClose}
-      label="Form Squad"
+      label="Form squad"
       backdropClassName="glass-modal-backdrop"
       panelClassName="glass-modal p-6 max-w-md w-full mx-4"
       closeOnEscape={!saving}
       closeOnBackdrop={false}
     >
-        <h3 className="text-lg font-semibold text-ui mb-4">Form Squad</h3>
-        <p className="text-sm text-ui/40 mb-4">A squad gathers agents around a shared purpose. Every agent in the squad is told its description.</p>
+        <h3 className="text-lg font-semibold text-ui mb-4 pr-8">Form squad</h3>
+        <p className="fhelp mb-4">A squad gathers agents around a shared purpose. Each of them is told its description.</p>
 
-        {error && <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }}>{error}</div>}
+        {error && <div className="note--bad">{error}</div>}
 
         <div className="space-y-4">
-          <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Squad name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Research Team" className="glass-input" autoFocus />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Description</label>
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this squad does..." className="glass-textarea" rows={3} />
-          </div>
+          <label className="block">
+            <span className="flabel">Squad name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Research Team" className="finput" autoFocus />
+          </label>
+          <label className="block">
+            <span className="flabel">Description</span>
+            <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this squad does..." className="finput" style={{ height: 'auto', lineHeight: 1.5, padding: '8px 12px' }} rows={3} />
+          </label>
         </div>
 
         <div className="flex gap-3 justify-end mt-6">
           <button type="button" onClick={onClose} className="btn">Cancel</button>
           <button type="button" onClick={handleCreate} disabled={saving || !name.trim()} className="btn btn--primary">
-            {saving ? 'Creating...' : 'Form Squad'}
+            {saving ? 'Creating...' : 'Form squad'}
           </button>
         </div>
     </ModalShell>
   );
 };
 
-// ── Ungrouped Section (also a drop zone to remove from groups) ──
+// ── Agents in no squad (dropping one here takes it out of its squad) ──
 
 const UngroupedSection = ({
   agents,
@@ -649,7 +598,7 @@ const UngroupedSection = ({
   return (
     <section
       className="group"
-      style={dragOver ? { outline: '2px solid rgba(152,126,92,.4)', outlineOffset: 6, borderRadius: 8 } : undefined}
+      style={dragOver ? { outline: '2px solid var(--dojo3-focus)', outlineOffset: 6, borderRadius: 8 } : undefined}
       onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
@@ -657,7 +606,7 @@ const UngroupedSection = ({
       <div className="group__head">
         <div>
           <div className="group__title">Unassigned</div>
-          <div className="group__desc">Agents that don't belong to a squad. Drop an agent here to remove it from its squad.</div>
+          <div className="group__desc">Agents in no squad. Drag one here to take it out of its squad.</div>
         </div>
         <div className="group__side">
           <span>{agents.length} agent{agents.length !== 1 ? 's' : ''}</span>

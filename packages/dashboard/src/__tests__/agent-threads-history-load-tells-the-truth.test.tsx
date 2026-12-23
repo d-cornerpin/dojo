@@ -24,11 +24,11 @@ const msg = (id: string, content: string) => ({
 beforeEach(() => { getMsgs.mockReset(); });
 
 describe('Agent Threads history load', () => {
-  it('a failed load says so, with Retry, and not "No inter-agent messages yet"', async () => {
+  it('a failed load says so, with Retry, and not "No messages yet"', async () => {
     getMsgs.mockResolvedValueOnce({ ok: false, error: 'boom' });
     render(<MemoryRouter><InterAgentLane /></MemoryRouter>);
-    expect(await screen.findByText(/Could not load inter-agent messages: boom/)).toBeTruthy();
-    expect(screen.queryByText(/No inter-agent messages yet/)).toBeNull();
+    expect(await screen.findByText(/Could not load these messages: boom/)).toBeTruthy();
+    expect(screen.queryByText(/No messages yet/)).toBeNull();
     getMsgs.mockResolvedValueOnce({ ok: true, data: [msg('m1', 'hello there')] });
     fireEvent.click(screen.getByText('Retry'));
     expect(await screen.findByText(/hello there/)).toBeTruthy();

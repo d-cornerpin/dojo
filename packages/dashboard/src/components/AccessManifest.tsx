@@ -1,20 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════
-// THE FOLDED-IN PERMISSION TOGGLES.
-//
-// These controls live in the Access panel: the two reach toggles under "What it
-// can reach", files / this Mac / other agents under "What it may manage". The
-// agent editor has ONE door onto what an agent may do.
-//
-// THE STORAGE IS NOT HERE. Every switch writes the `PermissionManifest` inside
-// `agents.permissions`, the `tools_policy` column, or `config.shareUserProfile`,
-// through the Access panel's one save (a PUT to `/agents/:id`). The arithmetic is
-// `lib/manifest-edits.ts`, pure; this file only renders and asks.
-//
-// ── A BUILT-IN AGENT'S MANIFEST IS NOT EDITABLE ──
-// A NOTE is rendered instead of the editor for every platform agent: `editable`
-// is decided by the agent config page from the sensei classification and passed through
-// AccessPanel. Neither the panel nor this file classifies an agent.
-// ════════════════════════════════════════════════════════════════════════════
+// The permission switches inside the Access panel. Its one save writes them (lib/manifest-edits.ts).
+// `editable` is false for the dojo's built-in agents, who get `note` instead of the switches.
 
 import { useState } from 'react';
 import { programsAreEmpty, type LegacyAccess } from '../lib/manifest-edits';
@@ -37,14 +22,12 @@ const Locked = ({ note }: { note: string }) => (
 
 /** One switch over one boolean of the state. */
 const Flag = ({ name, help, risk, on, set, children }: {
-  name: string; help: string; risk?: boolean; on: boolean; set: (v: boolean) => void; children?: React.ReactNode;
+  name: string; help?: string; risk?: boolean; on: boolean; set: (v: boolean) => void; children?: React.ReactNode;
 }) => (
   <Item name={name} help={help} risk={risk} control={<Toggle label={name} on={on} onChange={set} />}>
     {on && children}
   </Item>
 );
-
-// ── "What it can reach": the two the owner named ──
 
 export const ReachManifestItems = ({ state, onChange, editable, note }: Props) => {
   if (!editable) return <Locked note={note} />;
@@ -53,13 +36,12 @@ export const ReachManifestItems = ({ state, onChange, editable, note }: Props) =
     <>
       <Flag
         name="Search the web"
-        help="Look things up with a web search."
         on={state.searchOn}
         set={(v) => edit({ searchOn: v })}
       />
       <Flag
         name="Open web pages"
-        help="Open a page in a background browser and read what is on it."
+        help="Reads pages in a hidden browser."
         on={state.browseOn}
         set={(v) => edit(v && !state.domainsAll && !state.domainsList.trim() ? { browseOn: v, domainsAll: true } : { browseOn: v })}
       >
@@ -99,30 +81,24 @@ export const ReachManifestItems = ({ state, onChange, editable, note }: Props) =
   );
 };
 
-// ── "What it knows": your profile ──
-
 export const KnowsManifestItem = ({ state, onChange, editable }: Props) => {
-  // Not the same note as the other two rows: this row's OTHER control (the
-  // techniques) is editable for every agent, so the row must say which half is
-  // not, in a sentence about the half that is not.
+  // Its own sentence: the techniques in this row stay editable.
   if (!editable) {
     return (
       <div className="fhelp">
-        Whether this agent knows who you are is set by the dojo, and it does{state.shareProfile ? '' : ' not'}.
+        The dojo sets whether this agent knows who you are. It does{state.shareProfile ? '' : ' not'}.
       </div>
     );
   }
   return (
     <Flag
       name="Knows who you are"
-      help="Puts your profile (About You) in this agent's context."
+      help="Shares your profile (About You) with it."
       on={state.shareProfile}
       set={(v) => onChange({ ...state, shareProfile: v })}
     />
   );
 };
-
-// ── "What it may manage": files, this Mac, other agents ──
 
 export const ManageManifestItems = ({ state, onChange, editable, note }: Props) => {
   const [advanced, setAdvanced] = useState(false);
@@ -131,7 +107,7 @@ export const ManageManifestItems = ({ state, onChange, editable, note }: Props) 
   return (
     <>
       <div className="acx-sub">Your files</div>
-      <Flag name="Read your files" help="Open and read files on this Mac." on={state.readOn} set={(v) => edit({ readOn: v })}>
+      <Flag name="Read your files" on={state.readOn} set={(v) => edit({ readOn: v })}>
         <Scope
           id="acx-read" allLabel="Anywhere" someLabel="Only these folders"
           isAll={state.readAll} list={state.readList}
@@ -139,7 +115,7 @@ export const ManageManifestItems = ({ state, onChange, editable, note }: Props) 
           placeholder="~/Projects/**, ~/Desktop/*"
         />
       </Flag>
-      <Flag name="Change and create files" help="Write new files and edit existing ones." on={state.writeOn} set={(v) => edit({ writeOn: v })}>
+      <Flag name="Change and create files" on={state.writeOn} set={(v) => edit({ writeOn: v })}>
         <Scope
           id="acx-write" allLabel="Anywhere" someLabel="Only these folders"
           isAll={state.writeAll} list={state.writeList}
@@ -149,16 +125,16 @@ export const ManageManifestItems = ({ state, onChange, editable, note }: Props) 
       </Flag>
 
       <div className="acx-sub">This Mac</div>
-      <Flag name="See your screen" help="Take screenshots and read what is on screen." on={state.screenOn} set={(v) => edit({ screenOn: v })} />
-      <Flag name="Move the mouse" help="Move and click the pointer." on={state.mouseOn} set={(v) => edit({ mouseOn: v })} />
-      <Flag name="Type on the keyboard" help="Type text and press shortcuts." on={state.keyboardOn} set={(v) => edit({ keyboardOn: v })} />
-      <Flag name="Automate Mac apps" help="Drive apps and system features with AppleScript." risk on={state.applescriptOn} set={(v) => edit({ applescriptOn: v })} />
+      <Flag name="See your screen" help="Takes screenshots." on={state.screenOn} set={(v) => edit({ screenOn: v })} />
+      <Flag name="Move the mouse" on={state.mouseOn} set={(v) => edit({ mouseOn: v })} />
+      <Flag name="Type on the keyboard" on={state.keyboardOn} set={(v) => edit({ keyboardOn: v })} />
+      <Flag name="Automate Mac apps" help="Uses AppleScript." risk on={state.applescriptOn} set={(v) => edit({ applescriptOn: v })} />
 
       <div className="acx-sub">Other agents</div>
-      <Flag name="Create helper agents" help="Start new agents to hand work to." on={state.spawnOn} set={(v) => edit({ spawnOn: v })} />
+      <Flag name="Create helper agents" on={state.spawnOn} set={(v) => edit({ spawnOn: v })} />
       <Flag
         name="Set what other agents may do"
-        help="Change the access of the agents it creates or manages."
+        help="For agents it creates or manages."
         risk
         on={state.assignOn}
         set={(v) => edit({ assignOn: v })}
@@ -172,7 +148,7 @@ export const ManageManifestItems = ({ state, onChange, editable, note }: Props) 
           <div className="acx-adv__body">
             <Item
               name="Commands it may never run"
-              help="On top of the dojo's own block list, which always applies."
+              help="On top of the dojo's block list."
               control={(
                 <input
                   className="finput acx-list" aria-label="Commands it may never run"
@@ -183,7 +159,7 @@ export const ManageManifestItems = ({ state, onChange, editable, note }: Props) 
             />
             <Item
               name="Tools it may use, by name"
-              help="Leave empty for every tool its groups allow."
+              help="Empty means all its groups allow."
               control={(
                 <input
                   className="finput acx-list" aria-label="Tools it may use, by name"
@@ -210,5 +186,3 @@ export const ManageManifestItems = ({ state, onChange, editable, note }: Props) 
   );
 };
 
-// There is no raw "Network Domains" field: `network_domains` is owned by the "Open web pages"
-// scope above, and a second control over it could disagree on screen.

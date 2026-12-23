@@ -38,12 +38,12 @@ const setup = (prompt: unknown, update?: unknown) => {
 afterEach(() => { vi.resetAllMocks(); });
 
 describe('the system prompt card', () => {
-  it('a failed prompt read says so, offers Retry and no Save Prompt, and sends nothing', async () => {
+  it('a failed prompt read says so, offers Retry and no Save prompt, and sends nothing', async () => {
     setup({ ok: false, error: 'down' });
     render(tree());
     await screen.findByText(/Could not load this agent’s prompt/);
     expect(screen.getByText('Retry')).toBeTruthy();
-    expect(screen.queryByText('Save Prompt')).toBeNull();
+    expect(screen.queryByText('Save prompt')).toBeNull();
     expect(vi.mocked(api).updateAgentConfig).not.toHaveBeenCalled();
   });
 
@@ -55,7 +55,7 @@ describe('the system prompt card', () => {
     fireEvent.click(retry);
     const box = await screen.findByDisplayValue('REAL');
     fireEvent.change(box, { target: { value: 'REAL plus' } });
-    fireEvent.click(screen.getByText('Save Prompt'));
+    fireEvent.click(screen.getByText('Save prompt'));
     await waitFor(() => expect(vi.mocked(api).updateAgentConfig).toHaveBeenCalled());
     expect(vi.mocked(api).updateAgentConfig.mock.calls[0][1]).toMatchObject({ systemPrompt: 'REAL plus', systemPromptBase: 'REAL' });
   });
@@ -74,7 +74,7 @@ describe('a failed save keeps what the owner typed', () => {
     render(tree());
     const box = await screen.findByDisplayValue('SAVED');
     fireEvent.change(box, { target: { value: 'MY LONG EDIT' } });
-    fireEvent.click(screen.getByText('Save Prompt'));
+    fireEvent.click(screen.getByText('Save prompt'));
     await waitFor(() => expect(vi.mocked(api).updateAgentConfig).toHaveBeenCalled());
     await screen.findByText('Load the saved version');
     expect(screen.getByDisplayValue('MY LONG EDIT')).toBeTruthy();
@@ -89,7 +89,7 @@ describe('loading the saved version on request', () => {
     setup({ ok: true, data: { content: 'SAVED' } }, { ok: false, error: 'down' });
     render(tree());
     fireEvent.change(await screen.findByDisplayValue('SAVED'), { target: { value: 'TYPED' } });
-    fireEvent.click(screen.getByText('Save Prompt'));
+    fireEvent.click(screen.getByText('Save prompt'));
     fireEvent.click(await screen.findByText('Load the saved version'));
     await screen.findByDisplayValue('SAVED');
   });

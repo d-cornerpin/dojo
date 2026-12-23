@@ -47,7 +47,7 @@ export const AccessTryCall = ({ agentId }: { agentId: string }) => {
         </button>
       </div>
       {answer && <div className="fhelp" role="status">{answer}</div>}
-      <div className="fhelp">Checks the saved settings. Save first to try a change.</div>
+      <div className="fhelp">Checks the saved settings only.</div>
     </div>
   );
 };

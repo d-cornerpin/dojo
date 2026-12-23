@@ -60,7 +60,7 @@ describe('a refusal on the agent card says why', () => {
     vi.mocked(api.terminateAgent).mockResolvedValue({ ok: false, error: 'Not allowed.' } as never);
     show(agent());
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, dismiss' }));
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'Not allowed.' }));
   });
 });

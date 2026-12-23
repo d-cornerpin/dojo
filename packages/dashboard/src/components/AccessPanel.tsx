@@ -22,13 +22,8 @@ import {
   buildLegacyAccess, legacyDirty, legacyReachSummary, manageSummary, readLegacyAccess, type LegacyAccess,
 } from '../lib/manifest-edits';
 
-// The access panel: the owner's one door onto what an agent may do. The card opens COLLAPSED
-// with a one-line digest of the stored setup; inside are five folded rows, each a question a
-// person would actually ask (can do / can reach / can talk to / knows / may manage). Nothing
-// on it speaks the dojo's internal language: an agent with no switch of its own is described
-// by what that means, it talks through your main agent, because that is the sentence the owner
-// can act on. It computes nothing: every control is a field a door already reads, it saves
-// through the validated resolver, and the audit row is written by the route.
+// The one place the owner sets what an agent may do: a collapsed digest, then five folded questions.
+// It computes nothing: every control is a field one save sends to the validated resolver.
 
 const LEVELS: Array<{ value: IntegrationLevel; label: string }> = [
   { value: 'none', label: 'No access' },
@@ -135,7 +130,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
             ? 'Loading this agent’s access…'
             : collapsed
               ? `${accessDigest(stored, { runsPrograms: storedLegacy.execOn })}${dirty ? ' · unsaved changes' : ''}`
-              : `Everything ${agent.name} may reach is denied unless you grant it here. Changes apply when you press Save.`}
+              : `${agent.name} may use only what is turned on here. Changes apply when you press Save.`}
         </div>
       </div>
       <CollapseToggle collapsed={collapsed} onClick={() => toggle('access')} label="Access" />
@@ -192,7 +187,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
         <Item
           key={kind}
           name={`${kind === 'user' ? 'Your' : 'The dojo’s'} ${PROVIDER_LABEL[provider]} account`}
-          help="Nothing is connected yet, this applies once one is."
+          help="Nothing is connected yet. This applies once one is."
           control={(
             <select
               className="finput field--select acx-level"
@@ -225,7 +220,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
           </button>
         ))}
       </div>
-      <div className="fhelp">A profile fills the boxes below. Nothing is saved until you press Save.</div>
+      <div className="fhelp">A profile fills the boxes. Press Save to keep it.</div>
 
       {/* ── 1 ── */}
       <Row question="What it can do" state={toolsSummary(draft)} {...row('do')}>
@@ -243,8 +238,8 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
         )}
         <div className="fhelp">
           {mode === 'full'
-            ? 'Every tool group, including ones added by future updates.'
-            : 'Only the groups ticked below, untick what this agent should not have.'}
+            ? 'Every tool group, including new ones.'
+            : 'Only the ticked groups.'}
         </div>
         {toolMode(draft) === 'individual' && (
           <div className="acx-grid">
@@ -275,11 +270,8 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
         {accountRows('microsoft', microsoft, microsoftLoad)}
         {mailWriteWithoutSend(draft).map((w) => (
           <div className="note--warn" key={w.provider} style={{ marginTop: 10, marginBottom: 0 }}>
-            {PROVIDER_LABEL[w.provider]} is granted read &amp; write, but the agent cannot send mail from it:
- {w.missing === 'master' ? '“Can talk to people” is off' : 'Email is off under “Can talk to people”'}.
-            Reading and drafts still work: it can leave a finished message in your Drafts folder for you
-            to send. To let it send for itself, turn on{' '}
-            {w.missing === 'master' ? '“Can talk to people” → Email' : 'Email'} below.
+            {PROVIDER_LABEL[w.provider]} is read &amp; write, but this agent cannot send its mail. It can leave
+            drafts for you to send. To let it send, turn on {w.missing === 'master' ? '“Can talk to people” → Email' : 'Email under “Can talk to people”'} below.
           </div>
         ))}
         <ReachManifestItems state={legacy} onChange={setLegacy} editable={manifestEditable} note={manifestNote} />
@@ -303,7 +295,6 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
           <>
             <Item
               name="Can talk to people"
-              help="Nothing below works until this is on."
               control={<Toggle label="Can talk to people" on={on} onChange={(v) => edit(setMaster(draft, v))} />}
             />
             {on && (
@@ -332,37 +323,31 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
                 ))}
               </div>
             )}
-            {!on && <div className="fhelp">This agent cannot reach a person at all. Turn it on to choose how.</div>}
+            {!on && <div className="fhelp">Off: this agent cannot reach any person.</div>}
             {on && inert.map((r) => (
               <div className="note--warn" key={r.channel} style={{ marginTop: 10, marginBottom: 0 }}>
-                {CHANNEL_LABEL[r.channel]} is granted, but the “{splitLabel(r.groups[0]).name}” tool group is
-                not, the agent would be refused when it tried. Tick that group above.
+                {CHANNEL_LABEL[r.channel]} is on, but the “{splitLabel(r.groups[0]).name}” tool group is off,
+                so the agent would be refused. Tick that group above.
               </div>
             ))}
           </>
         ) : (
           <div className="note--warn" style={{ marginBottom: 0 }}>
-            This is a helper agent that talks through your main agent, so it has no switch of its own.
-            Everything else here is still yours to set.
+            This helper talks through your main agent, so it has no switch of its own.
           </div>
         )}
       </Row>
 
-      {/* ── 4 ──
-          The techniques half is two honest halves: the GRANT (may run: the index, the
-          matcher that would otherwise inject a body unasked, and the door), saved with
-          the panel, and the PRE-LOAD (equipping), which saves on change by itself. The
-          grant list gates the equip list on screen exactly as the renderer gates it on
-          the server, because equipping something ungranted loads nothing. */}
+      {/* 4. Techniques: the grant saves with the panel; equipping saves at once and offers only granted ones. */}
       <Row question="What it knows" state={knowsSummary(draft, legacy.shareProfile)} {...row('knows')}>
         <KnowsManifestItem state={legacy} onChange={setLegacy} editable={manifestEditable} note={manifestNote} />
         {techniqueCatalog.length === 0 ? (
-          <div className="fhelp">No published techniques on this dojo yet. Publish one and it will appear here.</div>
+          <div className="fhelp">No published techniques yet. Publish one and it shows here.</div>
         ) : (
           <>
             <Item
               name="Can use techniques"
-              help="Step-by-step procedures it may follow when a task matches one."
+              help="Step-by-step recipes it may follow."
               control={(
                 <Toggle
                   label="Can use techniques"
@@ -394,11 +379,11 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
                       else { toast.error(result.error || 'Could not update techniques.'); }
                     }}
                   />
-                  <div className="fhelp">These are pasted into every turn, and save as soon as you change them.</div>
+                  <div className="fhelp">Added to every turn. Saves as soon as you change it.</div>
                 </div>
               </div>
             ) : (
-              <div className="fhelp">This agent may run no techniques. Turn it on to choose which.</div>
+              <div className="fhelp">Off: it runs no techniques.</div>
             )}
           </>
         )}
