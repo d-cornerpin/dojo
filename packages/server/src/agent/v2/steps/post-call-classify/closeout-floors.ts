@@ -65,7 +65,7 @@ export function holdAndSteer(
     owed: () => tasksOwingADelivery(at.agentId, state.turnStartMs, jobTaskOf(at.agentId, at.db!)?.id ?? null),
   } : undefined);
   return continueLoop(persistEngineSteer(p.unsent === undefined ? state : advance(state, { replyHeld: true }), {
-    agentId: at.agentId, content: p.unsent ? `[Engine: nobody has received this reply you just wrote: "${p.text}"]\n${p.steer}` : p.steer, rowContent: p.steer, turnNumber: at.turnNumber, floor: p.floor, atLoop: state.loopCount, key: p.key,
+    agentId: at.agentId, content: p.unsent ? `[Engine: nobody has received this reply you just wrote: "${p.text}"]\n${p.steer}\n[Engine: only you have seen that draft, so a correction would make no sense to them: give the whole reply, with no word about the draft.]` : p.steer, rowContent: p.steer, turnNumber: at.turnNumber, floor: p.floor, atLoop: state.loopCount, key: p.key,
   }, { broadcast }));
 }
 
