@@ -41,8 +41,8 @@ export async function runNoReply(
     !turnCtx.deferredDeliveredByAck &&
     turnCtx.deferredUserReplyWithTools &&
     turnCtx.deferredUserReplyWithTools.trim().length > 0 &&
-    // Words beside a call after a start line are its echo or its answer: only the agent, once asked, can say.
-    (turnCtx.startLineWasAnswer || startLineHeard(agentId, turnNumber) === null)
+    // Words beside a call after a start line, or already spoken on a call, may be no answer: only the agent, once asked, can say.
+    (turnCtx.startLineWasAnswer || (startLineHeard(agentId, turnNumber) === null && !turnCtx.phoneStreamFlushedAny))
   ) {
     persistedContent = turnCtx.deferredUserReplyWithTools.trim();
     turnCtx.deferredUserReplyWithTools = null;
@@ -53,8 +53,9 @@ export async function runNoReply(
   }
   if (!noReplyOverridden && isBareNoReply) {
     persistedContent = null;
-    // Intentional silence: drop deferred narration so the finalize recovery cannot resurrect it.
-    turnCtx.deferredUserReplyWithTools = null;
+    // Intentional silence: drop deferred narration so the finalize recovery cannot resurrect it. On a call it was
+    // spoken already, so it stays: the agent is asked about it.
+    if (!turnCtx.phoneStreamFlushedAny || state.replyHeld) turnCtx.deferredUserReplyWithTools = null;
 
     // A silent turn that opened a canvas or queued attachments still surfaces them on this bubble; draining
     // here pre-empts the end-of-turn safety net, so the chip is surfaced exactly once.

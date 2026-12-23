@@ -353,7 +353,7 @@ describe('an answer the caller interrupts stays silent on the call', () => {
     const outcome2 = await startAnswer(t2);
     const said2 = await Promise.all(t2.turnCtx.phoneStreamSaid);
     wholeAnswerShown(outcome2, PLAN_ANSWER);
-    expect(said2).toEqual([true, true, true, true, true]);
+    expect(said2.filter(Boolean)).toHaveLength(5);
     expect(tts.asked.slice(1)).toEqual([
       'I checked both stores this morning,',
       'the one on Fifth has the tiles you liked,',

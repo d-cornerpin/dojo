@@ -130,10 +130,10 @@ export async function callWithRetryAndFallback(
         try {
           const { getCallSession } = await (callModule ??= import('../../../../twilio/call-session.js'));
           const session = getCallSession(turnCtx.phoneStreamCallSid as string);
-          if (!session || session.isEnded() || abortController.signal.aborted) return false;
+          if (!session || session.isEnded() || abortController.signal.aborted) return '';
           answerGeneration ??= session.getSpeechGeneration();
-          return await session.queueAgentSay(part, answerGeneration);
-        } catch { return false; /* best effort; one-shot fallback runs at turn end */ }
+          return await session.queueAgentSay(part, answerGeneration) ? part : '';
+        } catch { return ''; /* best effort; one-shot fallback runs at turn end */ }
       })());
     };
     if (attempt > 0) forgetTurnArray(turnCtx);

@@ -56,8 +56,8 @@ export interface TurnContext {
 
   phoneStreamFlushedAny: boolean;
 
-  // What each streamed sentence came to: the promises `queueAgentSay` returned, read once at the turn's end.
-  phoneStreamSaid: Promise<boolean>[];
+  // What the caller heard of each streamed part: its words, or nothing when they were talked over or the call had ended.
+  phoneStreamSaid: Promise<string>[];
 
   phoneStreamCallSid: string | null;
   // Early words the caller interrupted before they sounded: they stay in the chat, unspoken at the turn's end.

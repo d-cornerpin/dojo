@@ -4,7 +4,7 @@ import { DELIVERABLE_OWING_TASK_KINDS } from '../../work/deliverable-declaration
 import type { TurnContext } from '../turn-context.js';
 import { turnDeliveredToPerson } from './answered-edge.js';
 import { inboundAsksNothing } from './classifiers/inbound-routing.js';
-import { personShownALineThisTurn, startLineHeard } from './person-shown-this-turn.js';
+import { heardBeside, personShownALineThisTurn, startLineHeard } from './person-shown-this-turn.js';
 import { persistEngineSteer } from './engine-steer.js';
 import { turnParkedTheJob } from './engine-exit.js';
 import { advance } from './state.js';
@@ -28,9 +28,10 @@ interface AskAt { agentId: string; turnNumber: number; latestUserSource: string 
 const lineAlone = (turnCtx: TurnContext, p: AskAt): string | null => (turnCtx.state?.replyHeld ? null : startLineHeard(p.agentId, p.turnNumber));
 
 /** Does a silent end get its one question: the required reply (never on a live call, nor where silence is an answer), or
- *  whether a start line said it all. */
+ *  whether a start line, or on a phone call the words spoken beside a tool call, said it all. */
 export const silenceIsAsked = (turnCtx: TurnContext, p: AskAt, inboundChannel: string | null): boolean =>
-  (!onLiveCall(p.latestUserSource, inboundChannel) && !silenceIsAnAnswer(turnCtx, p.counterpartyIsAgentSender)) || lineAlone(turnCtx, p) !== null;
+  (!onLiveCall(p.latestUserSource, inboundChannel) && !silenceIsAnAnswer(turnCtx, p.counterpartyIsAgentSender)) || lineAlone(turnCtx, p) !== null
+    || (turnCtx.phoneStreamFlushedAny && !!turnCtx.deferredUserReplyWithTools && !turnCtx.state?.replyHeld);
 
 /** The required reply: a turn ending silent with someone owed makes one more call, steered so the model writes the answer; after a
  *  start line it is asked with that line quoted, and may choose silence. Armed spent first, so it never arms twice; it re-enters past the gates. */
@@ -40,10 +41,11 @@ export async function forcedReplyDue(
 ): Promise<boolean> {
   const state = turnCtx.state!;
   if (turnCtx.forcedReplySpent || state.engineCutExit !== null || turnParkedTheJob(p.agentId)) return false;
-  const told = lineAlone(turnCtx, p);
-  // Words beside a call do not stop the question about a start line (only the agent can say if they are its echo or its
-  // answer), except on a phone call, where the caller has already heard them.
-  if (state.lastAssistantTextForIM || (turnCtx.deferredUserReplyWithTools && (told === null || turnCtx.phoneStreamCallSid)) || (told === null && !state.replyHeld && personShownALineThisTurn(p.agentId, p.turnNumber)) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
+  const line = lineAlone(turnCtx, p);
+  // Words beside a call may be the answer or only a working line: the agent is asked, with all a caller heard quoted.
+  const beside = state.replyHeld ? '' : await heardBeside(p.agentId, turnCtx, line);
+  const told = [line, beside].filter(Boolean).join(' ') || null;
+  if (state.lastAssistantTextForIM || (turnCtx.deferredUserReplyWithTools && told === null) || (told === null && !state.replyHeld && personShownALineThisTurn(p.agentId, p.turnNumber)) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
   if (!silenceIsAsked(turnCtx, p, state.inboundChannel)) return false;
   const owesItsDeliverable = turnCtx.root?.kind === 'occurrence'
     && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '')
@@ -63,6 +65,7 @@ export async function forcedReplyDue(
   }, { broadcast });
   turnCtx.forceReplyPending = told === null;
   if (told !== null) { turnCtx.startLineWasAnswer = 'asked'; turnCtx.deferredDeliveredByAck = false; }
+  if (turnCtx.phoneStreamFlushedAny) turnCtx.deferredUserReplyWithTools = beside || null;   // the reply, if the agent adds nothing
   turnCtx.repeatGraceCalls = 0;
   return true;
 }

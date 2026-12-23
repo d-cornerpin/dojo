@@ -1,6 +1,8 @@
-import { WORKING_NOTE_PREFIX, stripMoodMarker } from '@dojo/shared';
+import { WORKING_NOTE_PREFIX, stripMoodMarker, stripNoReplySentinel } from '@dojo/shared';
+import { redactHandedCredentials } from '../../credentials/secret-fields.js';
 import { getDb } from '../../db/connection.js';
 import { START_ACK_ORIGIN_INTENT } from '../../memory/origin-intents.js';
+import type { TurnContext } from '../turn-context.js';
 
 /** Was the person shown a plain working note or the delivered start line this turn? Internal notes don't
  *  count; startAckRepliedNow asks about delivery. An unreadable store answers no, so the line is asked. */
@@ -26,4 +28,10 @@ export function startLineHeard(agentId: string, turnNumber: number): string | nu
     ORDER BY turn_number DESC, seq DESC LIMIT 1`)
     .get(agentId, START_ACK_ORIGIN_INTENT, turnNumber) as { content: string } | undefined;
   return row ? stripMoodMarker(row.content).trim() : null;
+}
+
+/** What a caller heard of this turn's words beside the start line `line`; empty off a call. */
+export async function heardBeside(agentId: string, turnCtx: TurnContext, line: string | null): Promise<string> {
+  const heard = stripNoReplySentinel(stripMoodMarker((await Promise.all(turnCtx.phoneStreamSaid)).filter(Boolean).join(' ')));
+  return redactHandedCredentials(agentId, heard).replaceAll(line ?? '', '').trim();
 }

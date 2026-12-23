@@ -61,9 +61,11 @@ export async function runTerminalText(
   if (persistedContent && (result.toolCalls.length > 0 || !isBareNoReplySentinel(persistedContent))) {
     persistedContent = persistedContent.replace(NO_REPLY_TAIL_RE, '').trimEnd() || null;
   }
-  // A final reply, or any words answering the start-line question, replaces the words that rode an earlier tool call, also when a check then holds it.
-  if (persistedContent && (turnCtx.startLineWasAnswer === 'asked' || (result.toolCalls.length === 0 && !isBareNoReplySentinel(persistedContent)))) turnCtx.deferredUserReplyWithTools = null;
-  if (persistedContent && turnCtx.startLineWasAnswer === 'asked') turnCtx.startLineWasAnswer = isBareNoReplySentinel(persistedContent) ? 'yes' : 'no';
+  // A final reply, or any answer to the start-line question, replaces the words that rode an earlier tool call, also when a check then holds it;
+  // [no-reply] to that question keeps those a caller heard: they are the reply.
+  const silent = isBareNoReplySentinel(persistedContent ?? '');
+  if (persistedContent && (silent ? turnCtx.startLineWasAnswer === 'asked' && !turnCtx.phoneStreamFlushedAny : turnCtx.startLineWasAnswer === 'asked' || result.toolCalls.length === 0)) turnCtx.deferredUserReplyWithTools = null;
+  if (persistedContent && turnCtx.startLineWasAnswer === 'asked') turnCtx.startLineWasAnswer = silent ? 'yes' : 'no';
   // Inter-agent turns suppress text even beside tool calls; other turns only standalone trailing text.
   if (persistenceDecision.decision === 'suppress' && (result.toolCalls.length === 0 || interAgentTurn)) {
     logger.debug('v2: suppressed trailing text', {
