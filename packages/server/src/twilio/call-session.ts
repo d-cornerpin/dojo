@@ -259,7 +259,7 @@ export class CallSession {
       if (!this.hasSpeech) {
         // Onset starts buffering only: whether this sound really speaks, and what it may cut off, waits
         // until it has lasted MIN_SPEECH_MS.
-        this.spokeOver = this.ttsQueue.length > 0 || this.ttsCarry.length > 0 || this.pendingSpeechTexts.length > 0;
+        this.spokeOver = this.isAgentSpeaking();
         this.voiceSettings = loadVoiceSettings('phone');
         // Prepend the lookback ring (it already ends with the current frame) so the first phoneme is not clipped.
         for (const c of this.lookbackRing) {
@@ -274,7 +274,7 @@ export class CallSession {
       if (!this.speechConfirmed && this.voiceSettings && this.speechMs >= MIN_SPEECH_MS) {
         this.speechConfirmed = true;
         logger.info('VAD: speech started', { callSid: this.callSid, energy: Number(energy.toFixed(4)) });
-        const overAgent = this.ttsQueue.length > 0 || this.ttsCarry.length > 0 || this.pendingSpeechTexts.length > 0;
+        const overAgent = this.isAgentSpeaking();
         if (overAgent) {
           this.spokeOver = true;
           if (this.voiceSettings.bargeIn) {
@@ -501,8 +501,9 @@ export class CallSession {
    * Speak text to the caller, cleaned for speech: sentences are synthesized in order, stitched into 20 ms
    * μ-law frames and paced out over the Media Streams WebSocket. Resolves once the audio is queued to the
    * caller, or dropped; only queued words are recorded as said. True only when the words were queued.
+   * Parts of one streamed answer pass the generation of their first, so a barge-in hushes words still being written.
    */
-  async queueAgentSay(text: string): Promise<boolean> {
+  async queueAgentSay(text: string, generation = this.speechGeneration): Promise<boolean> {
     if (this.ended) return false;
     const trimmed = sanitizeForSpeech(text).trim();
     if (!trimmed) return false;
@@ -520,10 +521,10 @@ export class CallSession {
       return false;
     }
     logger.debug('Agent says', { callSid: this.callSid, text: trimmed.slice(0, 200) });
-    // Enqueue with the current generation and kick the single-flight drain worker, which synthesizes
-    // in FIFO order and skips sentences from before a barge-in.
+    // Enqueue with the generation these words belong to and kick the single-flight drain worker, which
+    // synthesizes in FIFO order and skips sentences from before a barge-in.
     const queued = await new Promise<boolean>((heard) => {
-      this.pendingSpeechTexts.push({ text: trimmed, generation: this.speechGeneration, heard });
+      this.pendingSpeechTexts.push({ text: trimmed, generation, heard });
       void this.drainSpeechTexts();
     });
     if (!queued) return false;
@@ -680,7 +681,15 @@ export class CallSession {
     this.ttsCarry = Buffer.alloc(0);
   }
 
+  /** Talking now: playing, queued, or being shaped by the voice. */
+  private isAgentSpeaking(): boolean {
+    return this.ttsQueue.length > 0 || this.ttsCarry.length > 0 || this.pendingSpeechTexts.length > 0 || this.speechSynthRunning;
+  }
+
   isEnded(): boolean { return this.ended; }
+
+  /** The speech generation an answer stamps its parts with; only a barge-in moves it. */
+  getSpeechGeneration(): number { return this.speechGeneration; }
 
   /** A goodbye hang-up a sound cancelled, when that sound said nothing to the agent, is scheduled again. */
   private resumeCancelledHangup(): void {

@@ -31,7 +31,7 @@ vi.mock('../../home.js', async () => {
 
 // The live call the streamed parts are queued to; null means no call session.
 const spoken: string[] = [];
-const callSession: { current: { isEnded: () => boolean; queueAgentSay: (t: string) => void } | null } = { current: null };
+const callSession: { current: { isEnded: () => boolean; queueAgentSay: (t: string) => void; getSpeechGeneration: () => number } | null } = { current: null };
 vi.mock('../../twilio/call-session.js', () => ({ getCallSession: () => callSession.current }));
 
 const mockDb: { current: Database.Database | null } = { current: null };
@@ -195,7 +195,7 @@ beforeEach(() => {
   script.openai = ['many-clauses'];
   requests.openai = 0;
   spoken.length = 0;
-  callSession.current = { isEnded: () => false, queueAgentSay: (t) => { spoken.push(t); return true; } };
+  callSession.current = { isEnded: () => false, queueAgentSay: (t) => { spoken.push(t); return true; }, getSpeechGeneration: () => 0 };
 });
 
 afterEach(() => {

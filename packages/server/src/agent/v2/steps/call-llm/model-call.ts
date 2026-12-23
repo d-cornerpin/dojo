@@ -93,6 +93,9 @@ export async function callWithRetryAndFallback(
     broadcast({ type: 'chat:retract', agentId, messageId });
   };
 
+  // One answer keeps the generation its FIRST handed part saw, across every attempt: words the model
+  // writes after a barge-in stay stamped with the silenced generation, and the drain already drops them.
+  let answerGeneration: number | undefined;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     // Read the stop fence right before the dial: a recorded stop never dials, and in flight `callModel`'s
     // stop-linked controller aborts the fetch. The controller below also mutes an abandoned stream's sinks.
@@ -127,7 +130,8 @@ export async function callWithRetryAndFallback(
           const { getCallSession } = await (callModule ??= import('../../../../twilio/call-session.js'));
           const session = getCallSession(turnCtx.phoneStreamCallSid as string);
           if (!session || session.isEnded() || abortController.signal.aborted) return false;
-          return await session.queueAgentSay(part);
+          answerGeneration ??= session.getSpeechGeneration();
+          return await session.queueAgentSay(part, answerGeneration);
         } catch { return false; /* best effort; one-shot fallback runs at turn end */ }
       })());
     };

@@ -40,7 +40,7 @@ vi.mock('../../../../../home.js', async () => {
 
 // The live call the streamed sentences are queued to; null means no call session.
 const spoken: string[] = [];
-const callSession: { current: { isEnded: () => boolean; queueAgentSay: (t: string) => void } | null } = { current: null };
+const callSession: { current: { isEnded: () => boolean; queueAgentSay: (t: string) => void; getSpeechGeneration: () => number } | null } = { current: null };
 vi.mock('../../../../../twilio/call-session.js', () => ({ getCallSession: () => callSession.current }));
 
 const mockDb: { current: Database.Database | null } = { current: null };
@@ -232,7 +232,7 @@ describe('T65b — the phone buffer is cleared on the idle retry', () => {
     script.openai = ['half-then-stall', 'complete'];
     seedOpenAI(6_000, 300);
     spoken.length = 0;
-    callSession.current = { isEnded: () => false, queueAgentSay: (t) => { spoken.push(t); } };
+    callSession.current = { isEnded: () => false, queueAgentSay: (t) => { spoken.push(t); }, getSpeechGeneration: () => 0 };
     const outcome = await callWithRetryAndFallback(
       { modelId: 'm-local' } as unknown as AgentTurnState,
       'm-local',
@@ -308,7 +308,7 @@ describe('T65b — the phone buffer is cleared on the idle retry', () => {
     script.openai = ['echoes-a-stamp'];
     seedOpenAI(6_000, 5_000);
     spoken.length = 0;
-    callSession.current = { isEnded: () => false, queueAgentSay: (t) => { spoken.push(t); } };
+    callSession.current = { isEnded: () => false, queueAgentSay: (t) => { spoken.push(t); }, getSpeechGeneration: () => 0 };
     await callWithRetryAndFallback({ modelId: 'm-local' } as unknown as AgentTurnState, 'm-local', inputs());
     await vi.waitFor(() => expect(spoken.length).toBeGreaterThan(0));
     expect(spoken[0]).toBe('Saved.');
