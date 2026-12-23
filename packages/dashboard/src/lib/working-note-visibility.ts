@@ -1,7 +1,10 @@
 // Demoted notes render dimmed, hidden, or as a full reply; the rules live in lib so vitest drives them.
 
 // Markers come from @dojo/shared (census: one client copy); a drifted copy shows raw note text.
-import { parseWorkingNote } from '@dojo/shared';
+import { NO_REPLY_CLOSED_MARKER, parseInboundChannel, parseWorkingNote } from '@dojo/shared';
+
+/** A length, never a reading of the text: a longer note may hold the answer. */
+const LONG_NOTE_CHARS = 1000;
 
 export type WorkingNoteArm = 'plain' | 'internal';
 
@@ -16,6 +19,7 @@ export interface NoteRow {
   readonly displayKind?: string | null;
   /** `messages.conversation_id`, as stored: on the run's anchor row, non-empty means a person opened it. */
   readonly conversationId?: string | null;
+  readonly isStreaming?: boolean;
 }
 
 function armOf(content: string): { text: string; arm: WorkingNoteArm } | null {
@@ -100,6 +104,14 @@ export function workingNoteVerdict(rows: readonly NoteRow[], index: number): Not
 
   // A person opened the run and nothing else was shown: the note is the reply, in either arm.
   if (answers.length === 0 && askedByAPerson(rows, index)) return 'answer';
+
+  // On the dashboard the last long note is the answer when each thing said after it is less than half as long.
+  const lengthOf = (row: NoteRow): number => textOf(noteOn(row)?.text ?? '').length;
+  const long = textOf(note.text).length;
+  const after = rows.slice(index + 1, end);
+  if (long > LONG_NOTE_CHARS && note.arm === 'plain' && askedByAPerson(rows, index) && parseInboundChannel(rows[start - 1]?.content ?? '') === null
+    && after.some((r) => visibleAgentText(r) !== '' || r.content.trim() === NO_REPLY_CLOSED_MARKER)
+    && after.every((r) => !r.isStreaming && lengthOf(r) <= LONG_NOTE_CHARS && visibleAgentText(r).length * 2 < long)) return 'answer';
 
   // A routed-channel note: hidden only beside a visible reply; alone it renders dimmed.
   if (note.arm === 'internal') return answers.length > 0 ? 'wordyOnly' : 'dimmed';
