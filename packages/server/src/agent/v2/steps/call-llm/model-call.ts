@@ -14,7 +14,7 @@ import { latchEngineCut } from '../../engine-exit.js';
 import { isOutputCut } from '../../classifiers/output.js';
 import { broadcast } from '../../../../gateway/ws.js';
 import { isStopFenced, preemptedAgents } from '../../../shared-state.js';
-import { stripNoReplySentinel } from '@dojo/shared';
+import { isBareNoReplySentinel, stripMoodMarker, stripNoReplySentinel } from '@dojo/shared';
 import { noteDeclaredSecretsFromToolCalls, redactHandedCredentials } from '../../../../credentials/secret-fields.js';
 import { revetOpenAskTitles } from '../../../../work/ask-title.js';
 import { AgentError } from '../../../errors.js';
@@ -25,7 +25,8 @@ import type { PromptTurnContext } from '../../../../prompt/assembler.js';
 import { reassembleForFitIfNeeded, estimateAssembledArrayTokens } from './reassemble-for-fit.js';
 import { forgetTurnArray } from './append-only-turn.js';
 import { SystemPromptTooLargeError } from '../../../../memory/budget.js';
-import { stripLeadingTimeStamp } from '../../../../memory/message-stamp.js';
+import { isRowLabelOnly, stripLeadingTimeStamp } from '../../../../memory/message-stamp.js';
+import { parseDeliveryCue } from '../../../../voice/cue-parser.js';
 import { freeFallbackDown } from './free-fallback-down.js';
 import { createLogger } from '../../../../logger.js';
 
@@ -200,6 +201,10 @@ export async function callWithRetryAndFallback(
       if (!loopCut && streamed && isLooped(result.content)) cutTheStream();
       const callArgumentText = result.toolCalls.map((call) => Object.values(call.arguments).filter((v) => typeof v === 'string').join('')).join('');
       if (loopCut || isLooped(result.content) || (isOutputCut(result.stopReason) && isLooped(callArgumentText))) throw loopCutAnswer();
+      // A mood mark or delivery cue is no word: alone it is an empty answer, with [no-reply] that choice. A lone echoed stamp stays.
+      const words = isRowLabelOnly(result.content) ? result.content : parseDeliveryCue(stripMoodMarker(result.content)).body.trim();
+      if (!words || isBareNoReplySentinel(words)) result.content = words;
+      if (streamed && !words && result.toolCalls.length === 0) retractTheText();
       // The last words wait for no one, as dashboard voice proves: the call hears the rest of the buffer the
       // moment the answer ends, not at turn end behind the reply checks. A required reply was never streamed,
       // so its own text is the rest; a turn that ends `[no-reply]` strips to nothing and keeps the latch down.

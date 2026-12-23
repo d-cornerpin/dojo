@@ -77,11 +77,6 @@ describe("no filler follows the agent's own line", () => {
     expect(queued).toHaveLength(1);
   });
 
-  it('a mood mark beside the tool call is not a spoken line, so the filler still plays', async () => {
-    await toolRound('((mood: calm))', phoneCtx(), PHONE);
-    expect(queued).toHaveLength(1);
-  });
-
   it('on dashboard voice, text beside the tool call needs no push; a silent round gets exactly one', async () => {
     await toolRound('Let me check that.', voiceCtx(), DASH_VOICE);
     expect(pushed).toEqual([]);

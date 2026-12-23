@@ -1,7 +1,6 @@
 // One more model step after a generator starts with no words beside the call, so the agent's words go with
 // the media (no engine caption). Never toward an agent (text suppressed); the turn ends after the step.
 
-import { stripMoodMarker } from '@dojo/shared';
 import type { TurnContext } from '../../../turn-context.js';
 import type { AgentTurnState } from '../../state.js';
 import { requestExit, type StepOutcome } from '../step-outcome.js';
@@ -23,7 +22,7 @@ export function wordsStepRefusal(turnCtx: TurnContext, toolName: string): string
 export function endAfterGenerator(state: AgentTurnState, ctx: ExecuteContext, calledGenerator: boolean): StepOutcome | null {
   const { turnCtx, counterparty, result } = ctx;
   const inWordsStep = turnCtx.mediaWordsStepOwed;
-  const wordsBesideCall = stripMoodMarker(result.content ?? '').trim().length > 0;
+  const wordsBesideCall = !!result.content?.trim();
   const grant = calledGenerator && !inWordsStep && !wordsBesideCall && counterparty.kind !== 'agent' && !ctx.interAgentTurn;
   if (grant) turnCtx.mediaWordsStepOwed = true;
   if (!(calledGenerator || inWordsStep) || grant) return null;

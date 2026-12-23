@@ -64,8 +64,8 @@ export async function runPersistAssistant(
 
   if (result.toolCalls.length > 0 && !hasXmlFallbackTools) {
     // Words the agent wrote beside the tool call are its own opener, so the latch stands both fillers below off
-    // for the rest of the turn. A mood mark alone is not a spoken line.
-    if (stripMoodMarker(result.content ?? '').trim().length > 0) turnCtx.voiceFillerFired = true;
+    // for the rest of the turn.
+    if (result.content?.trim()) turnCtx.voiceFillerFired = true;
     // A voice turn the agent has said nothing on yet gets a short spoken filler, once per turn,
     // so the user is not left in silence.
     if (!turnCtx.voiceFillerFired && latestUserSource === 'voice') {

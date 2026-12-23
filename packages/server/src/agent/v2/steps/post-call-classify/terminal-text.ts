@@ -96,7 +96,6 @@ export async function runTerminalText(
       if (
         turnCtx.startAckSteerRequested &&
         !turnCtx.engineStartAckDeliveredThisTurn &&
-        stripMoodMarker(turnCtx.deferredUserReplyWithTools ?? '').trim() && !isRowLabelOnly(turnCtx.deferredUserReplyWithTools) &&   // a mood tag alone is no start line
         !startAckRepliedNow()
       ) {
         turnCtx.engineStartAckDeliveredThisTurn = true;
