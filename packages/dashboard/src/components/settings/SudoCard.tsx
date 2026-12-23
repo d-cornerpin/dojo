@@ -11,6 +11,7 @@ export const SudoCard = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [check, setCheck] = useState<{ works?: boolean; unchecked?: string }>({}); // of a save made on this visit
   const mac = (logins.data?.credentials ?? []).find((c) => c.service_name === 'mac');
 
   const save = async (): Promise<void> => {
@@ -20,7 +21,7 @@ export const SudoCard = () => {
       : await api.createCredential({ service_name: 'mac', credentials: { password }, description: 'The Mac password for sudo (set in Settings, Security)' });
     setPassword(''); // the typed password never stays in the card, whatever the answer was
     // The list is read again quietly, so the tick stays where it is until the new answer is in.
-    if (res.ok) { setEditing(false); await logins.refresh(); } else setError(res.error);
+    if (res.ok) { setCheck(res.data); setEditing(false); await logins.refresh(); } else setError(res.error);
     setBusy(false);
   };
 
@@ -46,10 +47,11 @@ export const SudoCard = () => {
           {/* Ticking is only an intent to type a password; the switch shows on once the reload has the login. */}
           <div className="srow flex-wrap justify-between">
             <label htmlFor="sudo-on" className="text-sm">On</label>
-            {mac && !editing && <span className="pill pill--ok">Saved</span>}
+            {mac && !editing && !check.unchecked && <span className="pill pill--ok">{check.works ? 'Works' : 'Saved'}</span>}
             {mac && !editing && <button className="btn btn--sm" onClick={() => { setError(null); setEditing(true); }}>Change password</button>}
             <input id="sudo-on" type="checkbox" checked={Boolean(mac)} disabled={logins.status !== 'ready' || busy} onChange={(e) => { if (e.target.checked) { setError(null); setEditing(true); } else void turnOff(); }} />
           </div>
+          {mac && !editing && check.unchecked && <div className="scard__desc">{check.unchecked}</div>}
           {editing && (<>
             <div>
               <label className="flabel">Mac password</label>

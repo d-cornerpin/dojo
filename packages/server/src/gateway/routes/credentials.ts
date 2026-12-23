@@ -11,6 +11,7 @@ import {
   updateCredential,
   deleteCredentialById,
 } from '../../credentials/store.js';
+import { checkMacPassword, type MacCheck } from '../../credentials/mac-password.js';
 import { routeFailure } from './route-failure.js';
 import { createLogger } from '../../logger.js';
 
@@ -25,6 +26,12 @@ credentialsRouter.use('*', async (c, next) => {
   c.res.headers.set('Cache-Control', 'no-store');
   c.res.headers.set('Pragma', 'no-cache');
 });
+
+/** A password typed for the login `mac` is tried on the Mac before anything is stored. */
+async function macAnswer(serviceName: string, fields: Record<string, unknown>): Promise<MacCheck> {
+  const { password } = fields;
+  return serviceName === 'mac' && typeof password === 'string' && password ? checkMacPassword(password) : {};
+}
 
 credentialsRouter.get('/', (c) => {
   const records = listCredentials().map(r => ({
@@ -74,6 +81,8 @@ credentialsRouter.post('/', async (c) => {
   if (!credentials || typeof credentials !== 'object' || Array.isArray(credentials)) {
     return c.json({ ok: false, error: 'credentials must be an object.' }, 400);
   }
+  const mac = await macAnswer(serviceName, credentials);
+  if (mac.refused) return c.json({ ok: false, error: mac.refused }, 400);
   const result = addCredential(serviceName, credentials, description, null);
   if (!result.ok) return c.json({ ok: false, error: result.error }, 409);
   return c.json({
@@ -83,6 +92,7 @@ credentialsRouter.post('/', async (c) => {
       service_name: result.record.serviceName,
       description: result.record.description,
       created_at: result.record.createdAt,
+      ...mac,
     },
   });
 });
@@ -103,6 +113,9 @@ credentialsRouter.patch('/:id', async (c) => {
     return c.json({ ok: false, error: 'credentials must be an object.' }, 400);
   }
 
+  const mac = await macAnswer(existing.serviceName, credentials);
+  if (mac.refused) return c.json({ ok: false, error: mac.refused }, 400);
+
   // This is a PATCH: a field the caller did not mention keeps its stored value and an explicit
   // `null` removes it. The agent tool replaces the whole blob; the HTTP verb is the partial one,
   // so the merge belongs here.
@@ -114,7 +127,7 @@ credentialsRouter.patch('/:id', async (c) => {
   // in their own Credentials tab, so the click is the confirmation the flag exists to capture.
   const result = updateCredential(existing.serviceName, merged, description, null, { overwrite: true });
   if (!result.ok) return c.json({ ok: false, error: result.error }, 404);
-  return c.json({ ok: true, data: { id: result.record.id, service_name: result.record.serviceName } });
+  return c.json({ ok: true, data: { id: result.record.id, service_name: result.record.serviceName, ...mac } });
 });
 
 credentialsRouter.delete('/:id', (c) => {

@@ -26,6 +26,9 @@ vi.mock('../../config/loader.js', async (importOriginal) => {
   return { ...actual, getCredentialMasterKey: () => Buffer.from(KEY, 'hex') };
 });
 
+// The routes try a `mac` password on the Mac; here the Mac takes every one. No test runs sudo.
+vi.mock('../../credentials/mac-password.js', () => ({ checkMacPassword: vi.fn(async () => ({ works: true })) }));
+
 import { runMigrations } from '../../db/migrations.js';
 import { getCredentialByService } from '../../credentials/store.js';
 import { credentialsRouter } from '../routes/credentials.js';

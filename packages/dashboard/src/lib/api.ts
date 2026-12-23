@@ -776,13 +776,13 @@ export const listCredentials = async (): Promise<ApiResponse<{ count: number; cr
 export const revealCredential = async (id: string): Promise<ApiResponse<Pick<CredentialRevealed, 'id' | 'service_name' | 'description' | 'credentials'>>> => {
   return request<Pick<CredentialRevealed, 'id' | 'service_name' | 'description' | 'credentials'>>(`/credentials/${encodeURIComponent(id)}/reveal`);
 };
-export const createCredential = async (input: { service_name: string; credentials: Record<string, unknown>; description?: string | null }): Promise<ApiResponse<{ id: string; service_name: string; description: string | null; created_at: string }>> => {
-  return request<{ id: string; service_name: string; description: string | null; created_at: string }>('/credentials', {
+export const createCredential = async (input: { service_name: string; credentials: Record<string, unknown>; description?: string | null }): Promise<ApiResponse<{ id: string; service_name: string; description: string | null; created_at: string; works?: boolean; unchecked?: string }>> => {
+  return request<{ id: string; service_name: string; description: string | null; created_at: string; works?: boolean; unchecked?: string }>('/credentials', {
     method: 'POST', body: JSON.stringify(input),
   });
 };
-export const updateCredentialApi = async (id: string, input: { credentials: Record<string, unknown>; description?: string }): Promise<ApiResponse<{ id: string; service_name: string }>> => {
-  return request<{ id: string; service_name: string }>(`/credentials/${encodeURIComponent(id)}`, {
+export const updateCredentialApi = async (id: string, input: { credentials: Record<string, unknown>; description?: string }): Promise<ApiResponse<{ id: string; service_name: string; works?: boolean; unchecked?: string }>> => {
+  return request<{ id: string; service_name: string; works?: boolean; unchecked?: string }>(`/credentials/${encodeURIComponent(id)}`, {
     method: 'PATCH', body: JSON.stringify(input),
   });
 };
