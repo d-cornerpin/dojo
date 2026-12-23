@@ -12,6 +12,7 @@ import { clauseFor, requestForAnotherTurn } from './awaiting-own-turn.js';
 import { charBoundary } from './tool-result-view.js';
 import { renderInstant } from './message-stamp.js';
 import { sessionBoundaryText } from './session-boundary.js';
+import { findMessage } from '../inspect/scope.js';
 
 const logger = createLogger('memory-recall');
 
@@ -239,12 +240,8 @@ export function recallRecentThread(agentId: string, opts: RecallOptions): string
     // insertion key, cannot tie), not second-granular created_at, so a page boundary never repeats or skips rows.
     let beforeSeq: number | null = null;
     if (opts.beforeId) {
-      const cursorRow = db
-        .prepare('SELECT seq FROM messages WHERE id = ? AND agent_id = ?')
-        .get(opts.beforeId, agentId) as { seq: number } | undefined;
-      if (cursorRow) {
-        beforeSeq = cursorRow.seq;
-      }
+      const cursor = findMessage(db, opts.beforeId, agentId);
+      if (cursor?.agent_id === agentId) beforeSeq = cursor.seq;
     }
 
     // Roles selected: include 'tool' when caller wants tool results.

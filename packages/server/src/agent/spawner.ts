@@ -773,7 +773,7 @@ export function fireSpawnTimeoutUndecided(agentId: string): void {
     fromName: 'Spawn control',
     selfIntro: false,
     intent: 'spawn_timeout_undecided',
-    brief: `Sub-agent "${agent.name}" (id ${agentId.slice(0, 8)}) passed its timeout about 15 minutes ago and its creator still hasn't decided whether to extend or stop it. It ${helperStateWords(agent.status, workerBusy(agentId, {}))}. Resolve it with spawn_timeout_decision, or the owner can dismiss it from the dashboard.`,
+    brief: `Sub-agent "${agent.name}" (id ${agentId}) passed its timeout about 15 minutes ago and its creator still hasn't decided whether to extend or stop it. It ${helperStateWords(agent.status, workerBusy(agentId, {}))}. Resolve it with spawn_timeout_decision, or the owner can dismiss it from the dashboard.`,
   });
   if (engineMayWake(primaryId)) try {
     getAgentRuntime().handleMessage(primaryId, '[spawn: timeout still undecided]').catch(() => { /* stored, read next turn */ });

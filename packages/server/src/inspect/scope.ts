@@ -92,9 +92,13 @@ function bracket(db: Database.Database, at: number, agentId: string | null): Tur
   return { start: started ?? at, end };
 }
 
-export function findMessage(db: Database.Database, id: string): { id: string; agent_id: string; turn_number: number | null; created_at: number; seq: number } | null {
-  const row = db.prepare(`SELECT id, agent_id, turn_number, created_at, seq FROM messages WHERE id = ? OR (length(?) >= ${SHORT_ID_CHARS} AND id LIKE ? || '%') ORDER BY seq LIMIT 1`)
-    .get(id, id, id) as { id: string; agent_id: string; turn_number: number | null; created_at: number; seq: number } | undefined;
+/** The message an id names, whole or as short as a view prints it; `agentId`'s own row wins a tie. A range on
+ *  the key, so a miss never reads the table. */
+export function findMessage(db: Database.Database, id: string, agentId: string | null = null): { id: string; agent_id: string; turn_number: number | null; created_at: number; seq: number } | null {
+  const row = db.prepare(`SELECT id, agent_id, turn_number, created_at, seq FROM messages
+      WHERE id >= @id AND id < @id || char(1114111) AND (id = @id OR length(@id) >= ${SHORT_ID_CHARS})
+      ORDER BY agent_id IS @agentId DESC, seq LIMIT 1`)
+    .get({ id, agentId }) as { id: string; agent_id: string; turn_number: number | null; created_at: number; seq: number } | undefined;
   return row ?? null;
 }
 

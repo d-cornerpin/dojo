@@ -14,6 +14,7 @@ import { callModel } from '../agent/model.js';
 import { CHARS_PER_TOKEN, estimateTokens } from './budget.js';
 import { getSummary, getDescendantMessages } from './dag.js';
 import { getLargeFile } from './large-files.js';
+import { findMessage } from '../inspect/scope.js';
 import { clauseFor, requestForAnotherTurn } from './awaiting-own-turn.js';
 import { NO_RESULTS } from '../agent/tool-outcome.js';
 
@@ -554,14 +555,13 @@ export function memoryDescribe(agentId: string, params: { id: string }): string 
     return parts.join('\n');
   }
 
-  // Otherwise treat it as a message ID: history_search emits message IDs (with a "snippet only" hint when truncated),
-  // so this is the path to a hit's full content.
+  // Otherwise treat it as a message ID, whole or the short one a search line starts with.
   try {
     const db = getDb();
     // One table, one lookup: every lane lives in messages, so a history_get pointer fetches a full body on any lane.
     const row = db.prepare(
       `SELECT id, agent_id, role, content, datetime(created_at/1000,'unixepoch') AS created_at, attachments FROM messages WHERE id = ?`,
-    ).get(id) as
+    ).get(findMessage(db, id, agentId)?.id) as
       | { id: string; agent_id: string; role: string; content: string; created_at: string; attachments: string | null }
       | undefined;
     if (row) {
@@ -581,7 +581,7 @@ export function memoryDescribe(agentId: string, params: { id: string }): string 
     }
   } catch { /* fall through to unknown-ID error */ }
 
-  return `Unknown ID format: ${id}. Expected sum_* (summary), file_* (large file), or a message UUID from history_search output.`;
+  return `Unknown ID format: ${id}. Expected sum_* (summary), file_* (large file), or a message id as history_search prints it.`;
 }
 
 // ── history_expand: deep recall with DAG walking and LLM ──
