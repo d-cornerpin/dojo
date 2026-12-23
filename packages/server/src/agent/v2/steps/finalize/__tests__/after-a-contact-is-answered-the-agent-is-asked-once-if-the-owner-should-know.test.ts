@@ -67,10 +67,10 @@ const sends = (tool: string, channel: string, recipientId?: string) => ({
 });
 
 /** A send by the agent's own tool, recorded by the real send door. */
-const texts = (to: string) => ({
+const texts = (to: string, what: Record<string, string> = { message: 'On it.' }) => ({
   toolCalls: [{ id: 'c2', name: 'imessage_send', arguments: {} }],
   during: () => {
-    void withOutboundAsync(outboundIntentForTool(AGENT, 'imessage_send', { to, message: 'On it.' }, null)!,
+    void withOutboundAsync(outboundIntentForTool(AGENT, 'imessage_send', { to, ...what }, null)!,
       async () => recordAtDoor({ channel: 'imessage', outcome: 'delivered' }));
   },
 });
@@ -89,6 +89,15 @@ describe('a contact was answered and nothing told the owner', () => {
     arrives();
     await turn(texts(CONTACT), { content: '[no-reply]' });
 
+    expect(questions()).toHaveLength(1);
+  });
+
+  it('asks when the answer was only a file', async () => {
+    arrives();
+    await turn(texts(CONTACT, { file_path: '/tmp/insurance-card.jpg' }), { content: '[no-reply]' });
+
+    expect(db().prepare("SELECT outcome, payload_json AS words FROM deliveries WHERE tool = 'imessage_send'").all())
+      .toEqual([{ outcome: 'delivered', words: null }]);
     expect(questions()).toHaveLength(1);
   });
 
