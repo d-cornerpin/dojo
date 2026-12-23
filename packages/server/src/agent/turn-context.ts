@@ -60,6 +60,8 @@ export interface TurnContext {
   phoneStreamSaid: Promise<boolean>[];
 
   phoneStreamCallSid: string | null;
+  // Early words the caller interrupted before they sounded: they stay in the chat, unspoken at the turn's end.
+  phoneHushedAnswer: string | null;
 
   // execute latches the flag, callLLM reads it and writes the grace: one mechanism across two spans.
   toolPhaseEndedByRepeats: boolean;
@@ -143,6 +145,7 @@ export function openTurnContext(agentId: string): TurnContext {
     phoneStreamFlushedAny: false,
     phoneStreamSaid: [],
     phoneStreamCallSid: null,
+    phoneHushedAnswer: null,
     toolPhaseEndedByRepeats: false,
     mediaWordsStepOwed: false,
     jobParked: null,

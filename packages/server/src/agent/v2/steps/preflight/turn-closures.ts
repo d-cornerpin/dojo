@@ -2,7 +2,7 @@
 // setter and the engine ack. Functions, not values, because they read the bag live.
 
 import { v4 as uuidv4 } from 'uuid';
-import { withRoutingState, type DisplayKind } from '@dojo/shared';
+import { stripMoodMarker, withRoutingState, type DisplayKind } from '@dojo/shared';
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
 import { insertMessageIfAbsent, START_ACK_ORIGIN_INTENT } from '../../../../memory/message-store.js';
@@ -103,22 +103,27 @@ export function runTurnClosures(
         return;
       }
       const inbound = turnCtx.state!.inboundContext;
+      const startLine = originIntent === START_ACK_ORIGIN_INTENT;
       if (counterparty.channel === 'phone' && inbound?.phoneCallSid) {
         const { getCallSession } = await import('../../../../twilio/call-session.js');
         const session = getCallSession(inbound.phoneCallSid);
         if (session && !session.isEnded()) {
+          const generation = session.getSpeechGeneration();
           // This line already went to the call as the model wrote it when the turn is a streamed one: it
-          // was heard when a handed-over part was; a continued job's line is spoken here.
+          // was heard when a handed-over part was; a continued job's line is spoken here, and its row keeps
+          // the words so the turn's end says only what follows them.
           const heard = turnCtx.phoneStreamCallSid
             ? (await Promise.all([...turnCtx.phoneStreamSaid])).some(Boolean)
             : await withOutboundAsync(
               {
-                agentId, tool: 'engine-ack', channel: 'phone',
+                agentId, tool: startLine ? 'engine-ack' : 'auto-route', channel: 'phone', text,
                 recipientId: inbound.phoneFromNumber ?? counterparty.senderId ?? null,
                 conversationId: turnCtx.root?.conversationId ?? null,
               },
               () => session.queueAgentSay(text),
             );
+          // Only the caller speaking moves the generation.
+          if (!heard && session.getSpeechGeneration() !== generation) turnCtx.phoneHushedAnswer = stripMoodMarker(text);
           const label = `phone call to ${resolveRecipientDisplay('phone', inbound.phoneFromNumber ?? counterparty.senderId ?? '(unknown)')}`;
           persistRoutingMarker(heard ? label : withRoutingState(label, 'not delivered', 'the caller did not hear it'));
         }
@@ -127,7 +132,6 @@ export function runTurnClosures(
       if (!engineAckReachesTheirChannel(counterparty) || !counterparty.senderId) return;
       const address = replyAddressFor({ ...inbound, channel: counterparty.channel, sender: counterparty.senderId });
       if (!address) return;
-      const startLine = originIntent === START_ACK_ORIGIN_INTENT;
       await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text, address, kind: startLine ? 'start-line' : 'reply' });
     } catch (err) {
       logger.warn('v2: engine user-ack channel delivery failed (non-fatal)', {

@@ -36,6 +36,7 @@ const THE_DRIVER_CARRIES = [
   'phoneStreamFlushedAny',
   'phoneStreamSaid',
   'phoneStreamCallSid',
+  'phoneHushedAnswer',
   'toolPhaseEndedByRepeats',
   'repeatGraceCalls',
   'mediaWordsStepOwed',

@@ -50,12 +50,13 @@ export async function routeTerminalReply(
       if (state.lastAssistantTextForIM === null) state = advance(state, { lastAssistantTextForIM: '' });
       const own = state.lastAssistantTextForIM!;
       const sent = wordsSentTo(agentId, turnNumber, turnCtx.root?.conversationId ?? null);
+      if (turnCtx.phoneHushedAnswer) sent.push(turnCtx.phoneHushedAnswer);
       // Whether the model's own words are a whole repeat, asked before finalize's links join them.
       const wholeRepeat = own !== '' && wordsNotYetSent(own, sent) === '';
       // Nothing else is queued, so the start line that carried those words is written as the answer itself.
       if (wholeRepeat) promoteStartLineToAnswer(agentId, turnNumber, turnCtx.root?.conversationId ?? null);
       state = await appendUndeliveredLinks(state, ctx, destination, files);
-      // Words already texted this turn are not texted again: only what follows them is queued.
+      // Words the person already has from this turn are not sent or spoken again: only what follows them goes.
       const unsent = wordsNotYetSent(state.lastAssistantTextForIM!, sent);
       // A user-facing CHANNEL PUSH needs an affirmative root (`outbound-root.ts`); with none it is held.
       // Only the push is withheld: the reply stays persisted and visible in the dashboard.
@@ -107,9 +108,7 @@ const TEXT_CHANNELS = ['imessage', 'sms', 'email', 'teams'] as const;
 const isTextChannel = (d: ReplyDestination): d is typeof TEXT_CHANNELS[number] => (TEXT_CHANNELS as readonly string[]).includes(d);
 
 /** Queues, speaks or holds the terminal reply. It never advances the state. */
-async function sendOrHold(stateIn: AgentTurnState, ctx: FinalizeContext, r: RouteDecision): Promise<void> {
-  // The caller already asserted this non-null at run time (`link-backstop.ts`); restated as a type only.
-  const state = stateIn as AgentTurnState & { lastAssistantTextForIM: string };
+async function sendOrHold(state: AgentTurnState, ctx: FinalizeContext, r: RouteDecision): Promise<void> {
   const { agentId, turnNumber, turnCtx, counterparty, persistRoutingMarker } = ctx;
   const { destination, settledContextHold, routeRoot } = r;
   const conversationId = turnCtx.root?.conversationId ?? null;
@@ -135,7 +134,7 @@ async function sendOrHold(stateIn: AgentTurnState, ctx: FinalizeContext, r: Rout
     }, agentId);
     tellAgentReplyHeld(agentId, destination, 'you have no permission to send on that channel');
   } else if (destination === 'phone' && state.inboundContext?.phoneCallSid) {
-    await speakOnCall(state, ctx);
+    if (r.unsent) await speakOnCall(state, ctx, r.unsent);
   } else if (isTextChannel(destination)) {
     if (!r.unsent && r.files.length === 0) return;
     // An iMessage reply goes to this turn's iMessage counterparty; with none, to the owner.
@@ -163,12 +162,12 @@ function tellAgentReplyHeld(agentId: string, destination: ReplyDestination, why:
 }
 
 /** Speaks the reply on the active call. Streaming TTS already handed over the body and its last piece as
- *  they ended; here the turn only waits for those parts. Otherwise the whole reply is queued, so it is
- *  never silently dropped. */
-async function speakOnCall(state: AgentTurnState & { lastAssistantTextForIM: string }, ctx: FinalizeContext): Promise<void> {
+ *  they ended; here the turn only waits for those parts. Otherwise `unsent`, the words the caller does not
+ *  have yet, is queued, so nothing is silently dropped. */
+async function speakOnCall(state: AgentTurnState, ctx: FinalizeContext, unsent: string): Promise<void> {
   const { agentId, turnCtx, persistRoutingMarker } = ctx;
   const inbound = state.inboundContext!;
-  const replyOut = redactHandedCredentials(agentId, state.lastAssistantTextForIM);
+  const replyOut = redactHandedCredentials(agentId, unsent);
   try {
     const label = `phone call to ${resolveRecipientDisplay('phone', inbound.phoneFromNumber ?? '(unknown)')}`;
     const pill = (heard: boolean): string => (heard ? label : withRoutingState(label, 'not delivered', 'the caller did not hear it'));

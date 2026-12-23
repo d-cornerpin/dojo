@@ -50,7 +50,7 @@ describe('the short closing line is held and the answer goes by iMessage', () =>
       "SELECT content FROM messages WHERE agent_id = ? AND role = 'system' AND content LIKE '[Engine record:%'",
     ).get(AGENT) as { content: string } | undefined;
     expect(steerRow).toBeDefined();
-    expect(steerRow?.content).not.toContain('already texted the person');
+    expect(steerRow?.content).not.toContain('already gave the person');
 
     await routeTerminalReply(...personTurn(ANSWER, { channel: 'imessage' }, 7));
     await deliverDueReplies(Date.now());

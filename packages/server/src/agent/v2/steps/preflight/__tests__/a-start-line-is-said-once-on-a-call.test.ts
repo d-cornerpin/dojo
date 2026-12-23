@@ -19,6 +19,7 @@ vi.mock('../../../../access/engine-route.js', () => ({ engineMayRouteTo: () => t
 vi.mock('../../../../../twilio/call-session.js', () => ({
   getCallSession: () => ({
     isEnded: () => false,
+    getSpeechGeneration: () => 0,
     queueAgentSay: async (text: string) => { call.said.push(text); return true; },
   }),
 }));

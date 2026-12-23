@@ -101,7 +101,7 @@ export function runCloseoutFloors(
     // A hold returns before the persist step: carry the held words as the turn's iMessage text, so the end router still promotes and settles them.
     const heldState = wholeRepeat ? advance(state, { lastAssistantTextForIM: persistedContent }) : state;
     const firstSentence = wholeRepeat
-      ? `this turn already texted the person "${quoteOf(persistedContent)}".`
+      ? `this turn already gave the person "${quoteOf(persistedContent)}".`
       : sendReachedPerson
         ? 'this turn already sent the person a message with a send tool; if the reply holds anything they do not have yet, write that part again as the final reply and it is sent.'
         : `this turn already delivered its answer to the person, and the line "${quoteOf(persistedContent)}" has not been sent.`;

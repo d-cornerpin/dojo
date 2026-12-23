@@ -1,4 +1,4 @@
-// A person's iMessage turn driven through its own steps: the turn's closures (`deliverEngineUserAck`), the
+// A person's turn (iMessage, or a live call with `channel: 'phone'`) driven through its own steps: the turn's closures (`deliverEngineUserAck`), the
 // terminal-text step, the reply's persist step and finalize. The reply-sender fakes (`./reply-sender.ts`) must be mocked by the file.
 import type { ToolCall } from '@dojo/shared';
 import { START_ACK_ORIGIN_INTENT } from '../../../../memory/message-store.js';
@@ -11,12 +11,12 @@ import { routeTerminalReply } from '../../steps/finalize/route-reply.js';
 import { runFinalize } from '../../steps/finalize/index.js';
 import { testDb, AGENT, PERSON } from './reply-sender.js';
 
-export function imessageTurn(turnNumber = 1) {
-  const counterparty = { kind: 'user', name: 'a person', relation: 'known_contact', channel: 'imessage', senderId: PERSON, threadId: null, senderIsAgent: false };
+export function imessageTurn(turnNumber = 1, channel: 'imessage' | 'phone' = 'imessage', inboundContext: object = { recipientAddress: PERSON }) {
+  const counterparty = { kind: 'user', name: 'a person', relation: 'known_contact', channel, senderId: PERSON, threadId: null, senderIsAgent: false };
   const root = { kind: 'ask', id: `ask-${turnNumber}`, sourceMessageId: `m-${turnNumber}`, conversationId: `conv-${PERSON}` };
-  const address = { kind: 'person', isOwner: false, boundChannel: 'imessage', autoRoutes: true, deliveryChannel: 'imessage', routed: true, inboundChannel: 'imessage', senderId: PERSON };
+  const address = { kind: 'person', isOwner: false, boundChannel: channel, autoRoutes: true, deliveryChannel: channel, routed: true, inboundChannel: channel, senderId: PERSON };
   let state: AgentTurnState = advance(initState({ agentId: AGENT, turnNumber } as Parameters<typeof initState>[0]), {
-    inboundChannel: 'imessage', inboundContext: { recipientAddress: PERSON },
+    inboundChannel: channel, inboundContext,
   } as Partial<AgentTurnState>);
   const turnCtx = {
     agentId: AGENT, kind: 'user', root, address, servedWork: undefined,
@@ -31,7 +31,7 @@ export function imessageTurn(turnNumber = 1) {
     agentId: AGENT, turnCtx, turnNumber, db: testDb(), counterparty, hasUnansweredUser: true, isHumanContinuation: true, messageId: `msg-${turnNumber}`,
     deliverEngineUserAck, noteTerminalAnswer: (rowId: string) => { answerKey = rowId; }, startAckRepliedNow: () => false,
     chosenConvKey: 'c', settledContextWakeTurn: false, isEngineTurn: false, persistRoutingMarker: () => {}, broadcast: () => {},
-    agent: { id: AGENT, name: AGENT }, configuredModelId: 'm', latestUserSource: null, inboundChannel: 'imessage',
+    agent: { id: AGENT, name: AGENT }, configuredModelId: 'm', latestUserSource: null, inboundChannel: channel,
     isA2ATurn: false, turnStartedAt: new Date().toISOString(), stopStatusHeartbeat: () => {},
   };
   return {

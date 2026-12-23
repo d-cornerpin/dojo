@@ -10,7 +10,7 @@ import { noSuchWorkDetail } from '../../work/store.js';
 import { asksAnsweredBy, settleAsksForDelivery } from '../../work/ask-settlement.js';
 import { afterCommit, withUnit } from '../../db/unit.js';
 import { isMidTry, pillLabel, writeRoutingPill, type ReplyAddress } from './channel-sender.js';
-import { withRoutingState } from '@dojo/shared';
+import { stripMoodMarker, withRoutingState } from '@dojo/shared';
 import { deliveryIdOf, type LedgerOutcome } from './delivery-outcome.js';
 import { redactHandedCredentials } from '../../credentials/secret-values.js';
 export { deliveryIdOf, recordedId, type LedgerOutcome } from './delivery-outcome.js';
@@ -195,7 +195,8 @@ export function queueReply(r: QueuedReply): { id: string; held: boolean } | null
 }
 
 /** The words this turn already sent to this conversation, queued or by the agent's own tool, in the order they went: a
- *  failed row never reached the person; a row on another channel than its conversation's was not shown there. */
+ *  failed row never reached the person; a row on another channel than its conversation's was not shown there. A
+ *  mood mark is no word of the reply. */
 export function wordsSentTo(agentId: string, turnNumber: number, conversationId: string | null): string[] {
   if (conversationId === null) return [];
   return getDb().prepare(
@@ -206,7 +207,7 @@ export function wordsSentTo(agentId: string, turnNumber: number, conversationId:
       ORDER BY rowid`,
   ).all({ agentId, turnNumber, conversationId, channel: channelOfConversation(conversationId) })
     .map((row) => (row as { text: unknown }).text)
-    .filter((text): text is string => typeof text === 'string');
+    .filter((text): text is string => typeof text === 'string').map(stripMoodMarker);
 }
 
 /** The start line becomes the answer when the model's whole reply is those same words: its row is written as an
