@@ -80,10 +80,16 @@ beforeEach(() => {
   vi.stubGlobal('confirm', () => true);
 });
 
+// Opens the panel and waits out its second opening load (the search debounce), which puts it back on page 1.
+const openPanel = async () => {
+  render(<ContactsPanel />);
+  await waitFor(() => expect(api.listContactsApi).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.getByText('Contact 0')).toBeTruthy());
+};
+
 describe('a page emptied by a delete', () => {
   it('⚠ deleting the only contact on page 2 steps back to the last page that has rows', async () => {
-    render(<ContactsPanel />);
-    await waitFor(() => expect(screen.getByText('Contact 0')).toBeTruthy());
+    await openPanel();
 
     // Page 2 holds the 51st contact alone.
     fireEvent.click(screen.getByRole('button', { name: /Last/ }));
@@ -103,16 +109,14 @@ describe('a page emptied by a delete', () => {
   });
 
   it('⚠ the reload the delete triggered asks for the last valid page, not the vanished one', async () => {
-    render(<ContactsPanel />);
-    await waitFor(() => expect(screen.getByText('Contact 0')).toBeTruthy());
+    await openPanel();
     fireEvent.click(screen.getByRole('button', { name: /Last/ }));
     await waitFor(() => expect(screen.getByText('Contact 50')).toBeTruthy());
     fireEvent.click(screen.getByText('Contact 50'));
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
     // Wait on the deleted row leaving the screen, not on a new page arriving:
-    // ask the reload what it asked for the moment it has drawn, long before the
-    // panel's own search debounce could fire.
+    // ask the reload what it asked for once it has drawn.
     await waitFor(() => expect(screen.queryByText('Contact 50')).toBeNull());
     const lastParams = vi.mocked(api.listContactsApi).mock.calls.at(-1)?.[0];
     expect(lastParams?.offset).toBe(0);
