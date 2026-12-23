@@ -52,6 +52,9 @@ function askOnce(agentId: string, key: string): boolean {
   return true;
 }
 
+/** The owner's first message after a tell, worded as no more than that: it need not be his answer to it. */
+const nextWords = (words: string): string => `His next message, which may be about this or about something else: "${words}".`;
+
 /** Two raise topics this alike are the same thing. */
 export const SAME_TOPIC = 0.85;
 
@@ -156,8 +159,18 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
   // needs no channel and no door. His sentence has to postdate the last time this same thing was told, if it ever was.
   if (args.decision === 'never') {
     const since = refTell(agentId, refs)?.atMs ?? Date.now() - 14 * 24 * 60 * 60 * 1000;
-    if (!ownerSaidSince(since, normalizeQuote(args.why as string), agentId)) {
+    const sentence = normalizeQuote(args.why as string);
+    if (!ownerSaidSince(since, sentence, agentId)) {
       return { content: `These are not words ${getOwnerName()} wrote to you. Quote a whole sentence of ${getOwnerName()}'s message in why.`, isError: true };
+    }
+    // His words being his says nothing about what they are about: the two are put side by side once before it counts.
+    if (askOnce(agentId, `raise|never|${sentence}`)) {
+      return {
+        content: `Nothing recorded yet. This would keep "${args.topic as string}" from ${getOwnerName()} from now on, on this sentence`
+          + ` of theirs: "${args.why as string}". If the sentence is about this very thing, repeat the same call;`
+          + ' if it is about something else, name that as the topic.',
+        isError: false,
+      };
     }
     const id = uuidv4();
     getDb().prepare(`INSERT INTO raises (id, agent_id, topic, refs, state, channel, why, turn_number) VALUES (?, ?, ?, ?, 'never', NULL, ?, ?)`)
@@ -202,7 +215,7 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
     const notSent = wasSent(agentId, { channel: earlier.channel, turnNumber: earlier.turn_number })
       ? '' : ' It was recorded but not sent.';
     const wrote = ownerWroteAfter(agentId, earlier.atMs, { limit: 1 })[0];
-    const his = wrote ? `He wrote: "${wrote.words.slice(0, 80)}".` : `No word from ${getOwnerName()} since.`;
+    const his = wrote ? nextWords(wrote.words.slice(0, 80)) : `No word from ${getOwnerName()} since.`;
     return {
       content: `You already raised this on ${renderInstant(earlier.atMs)} by ${earlier.channel}: "${earlier.topic}".`
         + `${notSent} ${his} Raise it again only if something is new; repeat the same call to record it anyway.`,
@@ -339,7 +352,7 @@ export function raisedLines(agentId: string, sinceMs: number, limit: number): st
       ? `${renderInstant(r.atMs)} by ${r.channel}: ${r.topic}. Why: ${r.why}.`
       : `${renderInstant(r.atMs)} by ${r.channel}: sent with ${r.tool}, no raise recorded.`;
     const sent = r.sent ? '' : ' Recorded, not sent.';
-    const his = r.reply === null ? ' No word from him since.' : ` He wrote: "${r.reply}".`;
+    const his = r.reply === null ? ' No word from him since.' : ` ${nextWords(r.reply)}`;
     return `${head}${sent}${his}`;
   });
 }

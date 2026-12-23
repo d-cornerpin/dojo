@@ -212,7 +212,7 @@ describe('a repeat is questioned', () => {
     ownerWrite('keep the 20th');
     openTurn(3);
     const asked = await tell({ topic: PERMIT_FEE, why: 'the clerk asked once more', about: [ref] });
-    expect(asked).toContain('He wrote: "keep the 20th".');
+    expect(asked).toContain('His next message, which may be about this or about something else: "keep the 20th".');
     expect(asked).not.toContain('No word from');
   });
 
@@ -267,6 +267,34 @@ describe('a repeat is questioned', () => {
 });
 
 describe('a never is kept', () => {
+  it('a never is first asked, with the topic beside his sentence, and the right topic then records at once', async () => {
+    const HOSPITAL = 'The hospital text about a relative';
+    ownerWrite(STOP_DEALS);
+    openTurn(1);
+    const asked = await never({ topic: HOSPITAL, why: STOP_DEALS });
+    expect(raiseRows()).toHaveLength(0);
+    expect(asked).toContain(`"${HOSPITAL}"`);
+    expect(asked).toContain(`"${STOP_DEALS}"`);
+    expect(await never({ topic: DEALS, why: STOP_DEALS })).toBe(RECORDED_NEVER);
+    expect(raiseRows()).toMatchObject([{ state: 'never', topic: DEALS }]);
+  });
+
+  it('a never asked once is recorded when the topic comes back in other words', async () => {
+    ownerWrite(STOP_DEALS);
+    openTurn(1);
+    await never({ topic: DEALS, why: STOP_DEALS });
+    expect(await never({ topic: 'Offers from the deals shop', why: STOP_DEALS })).toBe(RECORDED_NEVER);
+    expect(raiseRows()).toHaveLength(1);
+  });
+
+  it('the same never called twice records on the second call', async () => {
+    ownerWrite(STOP_DEALS);
+    openTurn(1);
+    expect(await never({ topic: DEALS, why: STOP_DEALS })).toContain('Nothing recorded yet.');
+    expect(await never({ topic: DEALS, why: STOP_DEALS })).toBe(RECORDED_NEVER);
+    expect(raiseRows()).toHaveLength(1);
+  });
+
   it('a never quoting words the owner never wrote is refused, and nothing is recorded', async () => {
     const first = dealMail();
     expect(await never({ about: [first], topic: DEALS, why: STOP_DEALS })).toBe(NOT_HIS_WORDS);
@@ -366,6 +394,7 @@ describe('a tell under a never', () => {
     openTurn(2);
     const first = dealMail();
     ownerWrite(STOP_DEALS);
+    await never({ about: [first], topic: DEALS, why: STOP_DEALS });
     expect(await never({ about: [first], topic: DEALS, why: STOP_DEALS })).toBe(RECORDED_NEVER);
     const sent = await text(MAIN, 'imessage_send', { recipient: '+15550009999', message: 'the deals shop has promotions again' });
     expect(sent).not.toContain('NOT sent');
