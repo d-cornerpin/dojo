@@ -107,14 +107,18 @@ export function runTurnClosures(
         const { getCallSession } = await import('../../../../twilio/call-session.js');
         const session = getCallSession(inbound.phoneCallSid);
         if (session && !session.isEnded()) {
-          const heard = await withOutboundAsync(
-            {
-              agentId, tool: 'engine-ack', channel: 'phone',
-              recipientId: inbound.phoneFromNumber ?? counterparty.senderId ?? null,
-              conversationId: turnCtx.root?.conversationId ?? null,
-            },
-            () => session.queueAgentSay(text),
-          );
+          // This line already went to the call as the model wrote it when the turn is a streamed one: it
+          // was heard when a handed-over part was; a continued job's line is spoken here.
+          const heard = turnCtx.phoneStreamCallSid
+            ? (await Promise.all([...turnCtx.phoneStreamSaid])).some(Boolean)
+            : await withOutboundAsync(
+              {
+                agentId, tool: 'engine-ack', channel: 'phone',
+                recipientId: inbound.phoneFromNumber ?? counterparty.senderId ?? null,
+                conversationId: turnCtx.root?.conversationId ?? null,
+              },
+              () => session.queueAgentSay(text),
+            );
           const label = `phone call to ${resolveRecipientDisplay('phone', inbound.phoneFromNumber ?? counterparty.senderId ?? '(unknown)')}`;
           persistRoutingMarker(heard ? label : withRoutingState(label, 'not delivered', 'the caller did not hear it'));
         }
