@@ -6,7 +6,7 @@ import { useRightDock } from '../components/RightDockProvider';
 import { formatFileSize } from '../components/composer-restore';
 import { formatDate } from '../lib/dates';
 import { PanelHead } from '../components/PanelHead';
-import { Button, Note } from '../components/ui';
+import { Button, Icon, LoadFailed, Loading, Row } from '../components/ui';
 
 export function Files() {
   const { agentId, agentName } = useActiveAgent();
@@ -30,35 +30,36 @@ export function Files() {
   useEffect(() => { void load(); }, [load]);
 
   return (
-    <>
+    <div className="files">
       <PanelHead title="Files" meta={agentName} />
 
       {loading ? (
-        <p className="t-desc mt-1.5">Loading...</p>
+        <Loading />
       ) : loadError !== null && files.length === 0 ? (
-        <Note kind="error" className="mb-3">
-          Could not load files: {loadError}{' '}<Button small onClick={() => void load()}>Retry</Button>
-        </Note>
+        <LoadFailed what="files" error={loadError} onRetry={() => void load()} />
       ) : files.length === 0 ? (
-        <p className="t-desc mt-1.5">
-          Nothing yet. Files {agentName} makes or shows you appear here.
-        </p>
+        <div className="empty">Nothing yet. Files {agentName} makes or shows you appear here.</div>
       ) : (
-        <div className="card anim">
+        <div className="card card--rows anim">
           {files.map((f) => (
-            <div key={f.id} className="py-2 border-t border-hair first:border-t-0">
-              <div className="t-field break-all">{f.filename}</div>
-              <div className="text-ink-4 t-desc">
-                {formatFileSize(f.size)} · {formatDate(f.createdAt)}
-                {' · '}<button type="button" className="link" onClick={() =>
-                  open({ kind: 'canvas', title: f.filename, url: `/api/upload/download/${f.id}?inline=1`, path: f.path })
-                }>Open</button>
-                {' · '}<a className="link" href={`/api/upload/download/${f.id}`} download>Download</a>
-              </div>
-            </div>
+            <Row
+              key={f.id}
+              name={f.filename}
+              help={`${formatFileSize(f.size)} · ${formatDate(f.createdAt)}`}
+              control={
+                <span className="flex items-center gap-1">
+                  <Button kind="word" small onClick={() =>
+                    open({ kind: 'canvas', title: f.filename, url: `/api/upload/download/${f.id}?inline=1`, path: f.path })
+                  }>Open</Button>
+                  <a className="btn btn--icon btn--s" href={`/api/upload/download/${f.id}`} download aria-label="Download" data-tip="Download">
+                    <Icon name="download" />
+                  </a>
+                </span>
+              }
+            />
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }

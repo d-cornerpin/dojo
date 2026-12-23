@@ -103,6 +103,7 @@ describe('a refused budget is not saved', () => {
     }) as never);
     await renderCosts();
 
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter balance' }));
     const input = await screen.findByDisplayValue('5');   // the threshold is read: Save stays disabled until then
     fireEvent.click(within(input.closest('.flex') as HTMLElement).getByRole('button', { name: 'Save' }));
 

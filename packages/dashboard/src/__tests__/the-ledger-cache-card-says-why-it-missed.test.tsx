@@ -5,7 +5,7 @@
 
 import type { ReactElement } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { resetFrames } from './helpers/frames';
 
 // The shared api stub: functions answer `{ ok: true, data: [] }`, constants stay real; the summary's `cacheShare` is this file's only override.
@@ -52,6 +52,7 @@ describe('the ledger cache card says why it missed', () => {
 
     expect(screen.getByText('Cache share')).toBeTruthy();
     expect(screen.getByText('82%')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cache share' }));
     expect(screen.getByText(/pause of more than 5 minutes/).textContent).toContain('14 times');
     expect(screen.getByText(/pause of more than 5 minutes/).textContent).toContain('that message costs more');
   });
@@ -62,6 +63,7 @@ describe('the ledger cache card says why it missed', () => {
     }));
     await renderCosts();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Cache share' }));
     expect(screen.getByText('After a model change: 1 time.')).toBeTruthy();
     expect(screen.queryByText(/1 times/)).toBeNull();
   });

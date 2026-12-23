@@ -85,14 +85,14 @@ export const HealerVitals = () => {
   const severityDot = (s: string) => (s === 'critical' ? 'dot--error' : s === 'warning' ? 'dot--warn' : 'dot--busy');
 
   return (
-    <div className="mb-6">
+    <div>
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
         aria-expanded={expanded}
         className="flex flex-wrap items-center gap-2 w-full text-left"
       >
-        <span className="t-title">Healer</span>
+        <span className="t-label">Healer</span>
         {pendingCount > 0 && (
           <span className="badge badge--warn">{pendingCount} {pendingCount === 1 ? 'suggestion' : 'suggestions'} for you</span>
         )}

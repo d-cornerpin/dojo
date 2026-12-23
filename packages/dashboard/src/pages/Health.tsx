@@ -10,7 +10,7 @@ import { HealerVitals } from '../components/HealerVitals';
 import { WatcherCards } from '../components/WatcherCards';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { PanelHead } from '../components/PanelHead';
-import { Button, Note, Select } from '../components/ui';
+import { Button, Loading, Note, Row, Select } from '../components/ui';
 
 // There is no server-push health feed, so a mount-time snapshot would go stale; we poll on this cadence.
 
@@ -63,7 +63,7 @@ interface IMBridgeStatus {
 
 type TunnelCardStatus = { enabled: boolean; mode: string; status: string; url: string | null; startedAt: number | null };
 
-const RemoteAccessCard = () => {
+const RemoteAccessRow = () => {
   const [tunnel, setTunnel] = useState<TunnelCardStatus | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -93,33 +93,24 @@ const RemoteAccessCard = () => {
   };
 
   return (
-    <section className="group">
-      <div className="group__head">
-        <div><div className="t-title">Remote access</div></div>
-      </div>
-      <div className="card anim" style={{ ['--ci' as string]: '120ms', marginTop: 14 }}>
-        <div className="tech__head">
-          <span className={pillClass}>{statusLabel}</span>
-          <span className="t-label" style={{ paddingTop: 4 }}>
-            {tunnel.mode === 'quick' ? 'Temporary address' : 'Your own address'}
-          </span>
-          <span className="toolbar__spacer" />
-          {isActive && <span className="phead__meta">up {uptime}m</span>}
+    <Row
+      name="Remote access"
+      help={`${tunnel.mode === 'quick' ? 'Temporary address' : 'Your own address'}${isActive ? ` · up ${uptime}m` : ''}`}
+      control={<span className={pillClass}>{statusLabel}</span>}
+    >
+      {tunnel.url && (
+        <div className="flex items-center gap-3">
+          <a className="mono-url min-w-0" href={tunnel.url} target="_blank" rel="noreferrer">{tunnel.url}</a>
+          <button type="button" className="link shrink-0" onClick={handleCopy}>
+            {copied ? 'Copied' : 'Copy'}
+          </button>
         </div>
-        {tunnel.url && (
-          <div style={{ marginTop: 11, display: 'flex', alignItems: 'center', gap: 10 }}>
-            <a className="mono-url" href={tunnel.url} target="_blank" rel="noreferrer">{tunnel.url}</a>
-            <button type="button" className="link" onClick={handleCopy} style={{ flexShrink: 0 }}>
-              {copied ? 'Copied' : 'Copy'}
-            </button>
-          </div>
-        )}
-      </div>
-    </section>
+      )}
+    </Row>
   );
 };
 
-const GoogleWorkspaceCard = () => {
+const GoogleWorkspaceRow = () => {
   const [status, setStatus] = useState<{
     connected: boolean;
     email: string | null;
@@ -140,36 +131,21 @@ const GoogleWorkspaceCard = () => {
     .filter(([, v]) => v)
     .map(([k]) => k.charAt(0).toUpperCase() + k.slice(1));
 
+  const today = `${status.todayActivity.reads} reads, ${status.todayActivity.writes} changes today`;
+  const last = status.lastActivity ? ` · last activity ${formatTimeOnly(status.lastActivity)}` : '';
+
   return (
-    <section className="group">
-      <div className="group__head">
-        <div><div className="t-title">Google Workspace</div></div>
-      </div>
-      <div className="card anim" style={{ ['--ci' as string]: '120ms', marginTop: 14 }}>
-        <div className="tech__head">
-          <span className="badge badge--good">Connected</span>
-          <span className="toolbar__spacer" />
-          <span className="phead__meta break-all">{status.email}</span>
+    <Row
+      name="Google Workspace"
+      help={`${status.email ? `${status.email} · ` : ''}${today}${last}`}
+      control={<span className="badge badge--good">Connected</span>}
+    >
+      {enabledServices.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {enabledServices.map(svc => <span key={svc} className="badge">{svc}</span>)}
         </div>
-        <div className="tagrow">
-          {enabledServices.map(svc => (
-            <span key={svc} className="badge">{svc}</span>
-          ))}
-        </div>
-        <div className="rows">
-          <div>
-            <span className="k">Today</span>
-            <span className="v">{status.todayActivity.reads} reads, {status.todayActivity.writes} changes</span>
-          </div>
-          {status.lastActivity && (
-            <div>
-              <span className="k">Last activity</span>
-              <span className="v">{formatTimeOnly(status.lastActivity)}</span>
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
+      )}
+    </Row>
   );
 };
 
@@ -311,7 +287,7 @@ export const Health = () => {
     setSendingTest(false);
   };
 
-  if (loading) return <div className="empty"><p>Loading...</p></div>;
+  if (loading) return <Loading />;
 
   // The Mac's memory comes only from the resources read; the health read's figure is the Dojo's own heap.
   const memUsedMb = resources ? resources.memory.used : null;
@@ -334,235 +310,132 @@ export const Health = () => {
     ? (dbDown ? 'Database error' : anyProviderDown ? 'Provider issue' : 'Tool manuals incomplete')
     : 'All good';
 
+  const lock = resources?.ollamaLock;
+  const ollama = resources?.ollama;
+  const bar = (pct: number) => <div className="bar"><i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>;
+  const value = (text: string, tone = '') => <span className={`t-value ${tone}`}>{text}</span>;
+
   return (
-    <>
-      <PanelHead title="Vitals" meta="System health">
-          <span className={`badge ${overallDown || unreachable ? 'badge--error' : 'badge--good'}`}>{overallLabel}
-          </span>
+    <div className="vitals">
+      <PanelHead title="Vitals">
+        <span className={`badge ${overallDown || unreachable ? 'badge--error' : 'badge--good'}`}>{overallLabel}</span>
       </PanelHead>
 
       {pollFailed && health !== null && lastOk !== null && (
-        <Note kind="warn" className="mb-3">Showing the last good reading from {formatTimeOnly(new Date(Number(lastOk)).toISOString())}; the latest check failed.</Note>
+        <Note kind="warn">Showing the last good reading from {formatTimeOnly(new Date(Number(lastOk)).toISOString())}; the latest check failed.</Note>
       )}
-
-      {/* Stat tiles */}
-      <div className="stats">
-        <div className="card anim" style={{ ['--ci' as string]: '0ms' }}>
-          <div className="t-label mb-2">Uptime</div>
-          <div className="stat__value">{health ? formatUptime(health.uptime) : '--'}</div>
-        </div>
-        <div className="card anim" style={{ ['--ci' as string]: '30ms' }}>
-          <div className="t-label mb-2">Memory</div>
-          <div className="stat__value">
-            {memUsedMb != null && memTotalMb != null
-              ? `${formatBytes(memUsedMb * 1024 * 1024)} / ${formatBytes(memTotalMb * 1024 * 1024)}`
-              : '--'}
-          </div>
-        </div>
-        <div className="card anim" style={{ ['--ci' as string]: '60ms' }}>
-          <div className="t-label mb-2">Database</div>
-          <div className={`stat__value ${health?.db === 'ok' ? 'text-good-ink' : ''}`}>
-            {health?.db === 'ok' ? 'OK' : health ? 'Error' : '--'}
-          </div>
-        </div>
-        <div className="card anim" style={{ ['--ci' as string]: '90ms' }}>
-          <div className="t-label mb-2">Agents</div>
-          <div className="stat__value">{health ? String(health.agents) : '--'}</div>
-        </div>
-      </div>
 
       {/* Tool manuals, shown ONLY when something is missing. A complete set needs no row;
           the rule itself is silent both when nothing is missing and before boot has measured. */}
       {toolDocsWarning && (
-        <Note kind="warn" className="mb-3">
+        <Note kind="warn">
           <strong>Tool manuals incomplete.</strong> {toolDocsWarning}
         </Note>
       )}
 
-      {/* Healer Vitals */}
       <HealerVitals />
 
-      {/* Email & Teams Watchers */}
+      <div className="card card--rows anim">
+        <Row name="Uptime" control={value(health ? formatUptime(health.uptime) : '--')} />
+        <Row name="Agents" control={value(health ? String(health.agents) : '--')} />
+        <Row name="Database" control={value(health?.db === 'ok' ? 'OK' : health ? 'Error' : '--', health?.db === 'error' ? 'text-error-ink' : '')} />
+        <Row name="Memory" control={value(memUsedMb != null && memTotalMb != null
+          ? `${formatBytes(memUsedMb * 1024 * 1024)} / ${formatBytes(memTotalMb * 1024 * 1024)}${memPct != null ? ` · ${memPct.toFixed(0)}%` : ''}`
+          : '--')}>
+          {memPct != null && bar(memPct)}
+        </Row>
+        {cpuPct != null && <Row name="CPU" control={value(`${cpuPct.toFixed(0)}%`)}>{bar(cpuPct)}</Row>}
+        {ollama && (
+          <Row
+            name="Ollama"
+            help={lock && lock.slots.length > 0
+              ? `In memory: ${lock.slots.map(s => s.activeRequests > 0 ? `${s.modelName} (busy)` : s.modelName).join(', ')}`
+              : undefined}
+            control={value(
+              ollama.running
+                ? `Running${ollama.models.length > 0 ? ` · ${ollama.models.length} model${ollama.models.length !== 1 ? 's' : ''} installed` : ''}`
+                : 'Stopped',
+              ollama.running ? 'text-good-ink' : 'text-error-ink',
+            )}
+          />
+        )}
+        {lock && lock.queuedRequests > 0 && (
+          <Note kind="warn" className="mb-3">
+            {lock.queuedRequests} request{lock.queuedRequests !== 1 ? 's' : ''} waiting
+            {lock.queuedModels.length > 0 && <> for {lock.queuedModels.map(m => m.modelName).join(', ')}</>}
+            . Using one local model would be faster.
+          </Note>
+        )}
+        {lock && lock.sameModelWaiters > 0 && (
+          <Note kind="warn" className="mb-3">
+            {lock.sameModelWaiters} request{lock.sameModelWaiters !== 1 ? 's' : ''} waiting their turn
+            {lock.sameModelWaitingModels.length > 0 && (
+              <> ({lock.sameModelWaitingModels.map(m => `${m.modelName} · ${m.count}`).join(', ')})</>
+            )}
+            . A local model answers one at a time.
+          </Note>
+        )}
+      </div>
+
       <WatcherCards />
 
-      {/* Resources */}
-      <section className="group">
-        <div className="group__head">
-          <div><div className="t-title">Resources</div></div>
-        </div>
-        <div className="card anim" style={{ ['--ci' as string]: '90ms', marginTop: 14 }}>
-          <div className="rows" style={{ marginTop: 0 }}>
-            <div>
-              <span className="k">
-                Memory{memUsedMb != null ? ` · ${formatBytes(memUsedMb * 1024 * 1024)} used` : ''}
-              </span>
-              <span className="v">
-                {memTotalMb != null ? `${formatBytes(memTotalMb * 1024 * 1024)} total · ` : ''}{memPct != null ? `${memPct.toFixed(0)}%` : '--'}
-              </span>
-            </div>
-          </div>
-          <div className="bar" style={{ margin: '9px 0 14px' }}>
-            <i className="is-green" style={{ width: `${Math.min(100, Math.max(0, memPct ?? 0))}%` }} />
-          </div>
-
-          {cpuPct != null && (
-            <>
-              <div className="rows" style={{ marginTop: 0 }}>
-                <div>
-                  <span className="k">CPU</span>
-                  <span className="v">{cpuPct.toFixed(0)}%</span>
-                </div>
-              </div>
-              <div className="bar" style={{ margin: '9px 0 14px' }}>
-                <i className="is-blue" style={{ width: `${Math.min(100, Math.max(0, cpuPct))}%` }} />
-              </div>
-            </>
-          )}
-
-          {resources?.ollama && (
-            <div className="rows" style={{ marginTop: 0 }}>
-              <div>
-                <span className="k">Ollama</span>
-                <span className="v" style={{ color: resources.ollama.running ? 'var(--good-ink)' : 'var(--error-ink)' }}>
-                  {resources.ollama.running ? 'Running' : 'Stopped'}
-                  {resources.ollama.running && resources.ollama.models.length > 0
-                    ? ` · ${resources.ollama.models.length} model${resources.ollama.models.length !== 1 ? 's' : ''} installed`
-                    : ''}
-                </span>
-              </div>
-              {resources.ollamaLock && resources.ollamaLock.slots.length > 0 && (
-                <div>
-                  <span className="k shrink-0">In memory</span>
-                  <span className="v">
-                    {resources.ollamaLock.slots.map(s => s.activeRequests > 0 ? `${s.modelName} (busy)` : s.modelName).join(', ')}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {resources?.ollamaLock && resources.ollamaLock.queuedRequests > 0 && (
-            <Note kind="warn" className="mb-3">
-              {resources.ollamaLock.queuedRequests} request{resources.ollamaLock.queuedRequests !== 1 ? 's' : ''} waiting
-              {resources.ollamaLock.queuedModels.length > 0 && <> for {resources.ollamaLock.queuedModels.map(m => m.modelName).join(', ')}</>}
-              . Using one local model would be faster.
-            </Note>
-          )}
-
-          {resources?.ollamaLock && resources.ollamaLock.sameModelWaiters > 0 && (
-            <Note kind="warn" className="mb-3">
-              {resources.ollamaLock.sameModelWaiters} request{resources.ollamaLock.sameModelWaiters !== 1 ? 's' : ''} waiting their turn
-              {resources.ollamaLock.sameModelWaitingModels.length > 0 && (
-                <> ({resources.ollamaLock.sameModelWaitingModels.map(m => `${m.modelName} · ${m.count}`).join(', ')})</>
-              )}
-              . A local model answers one at a time.
-            </Note>
-          )}
-        </div>
-      </section>
-
-      {/* Provider Health */}
-      <section className="group">
-        <div className="group__head">
-          <div><div className="t-title">Provider health</div></div>
-        </div>
+      <section>
+        <div className="t-label mb-2">Providers</div>
         <ProviderHealth providers={providerStatuses} />
       </section>
 
-      {/* Remote Access */}
-      <RemoteAccessCard />
-
-      {/* Google Workspace */}
-      <GoogleWorkspaceCard />
-
-      {/* Watchdog + iMessage status */}
-      <section className="group">
-        <div className="group__head">
-          <div><div className="t-title">Watchdog &amp; iMessage</div></div>
-        </div>
-        <div className="cards" style={{ marginTop: 14 }}>
-          {/* Watchdog */}
-          <article className="card">
-            <div className="tech__head">
-              <div className="t-title">Watchdog</div>
-              {watchdog && (
-                <span className={`badge ${watchdog.running ? 'badge--good' : 'badge--error'}`}>{watchdog.running ? 'Running' : 'Stopped'}
-                </span>
-              )}
+      <div className="card card--rows anim">
+        <Row
+          name="Watchdog"
+          help={watchdog ? `Last check ${formatTimestamp(watchdog.lastHeartbeat)}` : undefined}
+          control={watchdog
+            ? <span className={`badge ${watchdog.running ? 'badge--good' : 'badge--error'}`}>{watchdog.running ? 'Running' : 'Stopped'}</span>
+            : <span className="t-desc">Unavailable</span>}
+        >
+          {watchdog?.lastAlert && (
+            <p className="t-desc">Last alert: {watchdog.lastAlert.message} · {formatTimestamp(watchdog.lastAlert.at)}</p>
+          )}
+        </Row>
+        {/* No "Last received" / "Last sent": getIMBridgeStatus() carries neither; the pill is the real status. */}
+        <Row
+          name="iMessage"
+          control={imBridge
+            ? <span className={`badge ${imBridge.connected ? 'badge--good' : imBridge.enabled ? 'badge--warn' : 'badge--error'}`}>{imBridge.connected ? 'Connected' : imBridge.enabled ? 'Disconnected' : 'Off'}</span>
+            : <span className="t-desc">Unavailable</span>}
+        >
+          {imBridge?.enabled && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={testTo}
+                onChange={(e) => { setTestTo(e.target.value); setTestResult(null); }}
+                placeholder="To (phone or email)"
+                aria-label="Send the test to"
+                className="flex-1 basis-40"
+              />
+              <input
+                type="text"
+                value={testMsg}
+                onChange={(e) => { setTestMsg(e.target.value); setTestResult(null); }}
+                placeholder="Test message..."
+                aria-label="Test message"
+                className="flex-[2] basis-40"
+              />
+              <Button small busy={sendingTest} onClick={handleSendTest} disabled={sendingTest || !testTo.trim() || !testMsg.trim()}>Send</Button>
+              {testResult && <span className={`t-desc ${testResult.ok ? 'text-good-ink' : 'text-error-ink'}`}>{testResult.text}</span>}
             </div>
-            {watchdog ? (
-              <div className="rows">
-                <div><span className="k">Last check</span><span className="v">{formatTimestamp(watchdog.lastHeartbeat)}</span></div>
-                <div>
-                  <span className="k shrink-0">Last alert</span>
-                  <span className="v">
-                    {watchdog.lastAlert
-                      ? `${watchdog.lastAlert.message} · ${formatTimestamp(watchdog.lastAlert.at)}`
-                      : 'None'}
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="rows"><div><span className="k">Status</span><span className="v">Unavailable</span></div></div>
-            )}
-          </article>
+          )}
+        </Row>
+        <RemoteAccessRow />
+        <GoogleWorkspaceRow />
+      </div>
 
-          {/* iMessage bridge */}
-          <article className="card">
-            <div className="tech__head">
-              <div className="t-title">iMessage</div>
-              {imBridge && (
-                <span className={`badge ${imBridge.connected ? 'badge--good' : imBridge.enabled ? 'badge--warn' : 'badge--error'}`}>{imBridge.connected ? 'Connected' : imBridge.enabled ? 'Disconnected' : 'Off'}
-                </span>
-              )}
-            </div>
-            {imBridge ? (
-              <>
-                {/* No "Last received" / "Last sent" rows: getIMBridgeStatus() carries
-                    neither field and the bridge records no such instant; the pill is the real status. */}
-                {imBridge.enabled && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 12 }}>
-                    <input
-                      type="text"
-                      value={testTo}
-                      onChange={(e) => { setTestTo(e.target.value); setTestResult(null); }}
-                      placeholder="To (phone or email)"
-                      aria-label="Send the test to"
-
-                      style={{ flex: '1 1 180px' }}
-                    />
-                    <input
-                      type="text"
-                      value={testMsg}
-                      onChange={(e) => { setTestMsg(e.target.value); setTestResult(null); }}
-                      placeholder="Test message..."
-                      aria-label="Test message"
-
-                      style={{ flex: '2 1 180px' }}
-                    />
-                    <Button kind="main" small busy={sendingTest} onClick={handleSendTest} disabled={sendingTest || !testTo.trim() || !testMsg.trim()}>Send</Button>
-                    {testResult && <span className="t-desc" style={{ color: testResult.ok ? 'var(--good-ink)' : 'var(--error-ink)' }}>{testResult.text}</span>}
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="rows"><div><span className="k">Status</span><span className="v">Unavailable</span></div></div>
-            )}
-          </article>
+      <section>
+        <div className="flex items-center gap-2 mb-2">
+          <span className="t-label">Logs</span>
+          <span className="t-desc ml-auto">{filteredLogs.length} entries</span>
         </div>
-      </section>
-
-      {/* Logs */}
-      <section className="group">
-        <div className="group__head">
-          <div><div className="t-title">Logs</div></div>
-          <div className="group__side">
-            <span>{filteredLogs.length} entries</span>
-          </div>
-        </div>
-
-        <div className="toolbar" style={{ marginTop: 14, marginBottom: 0 }}>
-          <span className="t-label">Level</span>
+        <div className="toolbar">
           <Select aria-label="Level" value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)}>
             <option value="">All levels</option>
             <option value="debug">Debug</option>
@@ -570,7 +443,6 @@ export const Health = () => {
             <option value="warn">Warn</option>
             <option value="error">Error</option>
           </Select>
-          <span className="t-label">Source</span>
           <Select aria-label="Source" value={componentFilter} onChange={(e) => setComponentFilter(e.target.value)}>
             <option value="">All sources</option>
             {components.map((c) => (
@@ -578,22 +450,15 @@ export const Health = () => {
             ))}
           </Select>
         </div>
-
-        <div className="card" style={{ marginTop: 14, padding: 0, overflow: 'hidden' }}>
-          <div style={{ maxHeight: 520, overflowY: 'auto' }}>
-            {filteredLogs.length === 0 ? (
-              <div style={{ padding: '32px 16px', textAlign: 'center' }}>
-                <span className="phead__meta">No log entries</span>
-              </div>
-            ) : (
-              filteredLogs.map((log, i) => (
-                <LogRow key={`${log.timestamp}-${i}`} log={log} />
-              ))
-            )}
+        {filteredLogs.length === 0 ? (
+          <div className="empty">No log entries</div>
+        ) : (
+          <div className="card vlog">
+            {filteredLogs.map((log, i) => <LogRow key={`${log.timestamp}-${i}`} log={log} />)}
           </div>
-        </div>
+        )}
       </section>
-    </>
+    </div>
   );
 };
 
@@ -602,36 +467,21 @@ const LogRow = ({ log }: { log: LogEntry }) => {
   const hasMeta = log.meta && Object.keys(log.meta).length > 0;
 
   return (
-    <div style={{ borderTop: '1px solid var(--hair)' }}>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1" style={{ padding: '8px 16px' }}>
-        <span className="phead__meta whitespace-nowrap" style={{ minWidth: 150 }}>{formatDate(log.timestamp)}</span>
-        <span style={{ width: 58 }}><span className={`badge ${levelPill[log.level] ?? ''}`}>{log.level}</span></span>
-        <span className="phead__meta break-words" style={{ width: 120 }}>{log.component}</span>
-        <span className="flex-1 break-words text-ink-2 t-desc" style={{ minWidth: 200 }}>
+    <div className="vlog__row">
+      <div className="vlog__line">
+        <span className="vlog__when t-desc whitespace-nowrap">{formatDate(log.timestamp)}</span>
+        <span className="vlog__level"><span className={`badge ${levelPill[log.level] ?? ''}`}>{log.level}</span></span>
+        <span className="vlog__source t-desc break-words">{log.component}</span>
+        <span className="vlog__text t-desc text-ink-2">
           {log.message}
           {hasMeta && (
-            <button type="button" className="link" style={{ marginLeft: 6 }} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+            <button type="button" className="link ml-2" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
               {expanded ? 'less' : 'more'}
             </button>
           )}
         </span>
       </div>
-      {expanded && hasMeta && (
-        <pre
-          style={{
-            margin: 0,
-            padding: '8px 16px 12px',
-            font: 'var(--t-value)',
-            color: 'var(--ink-3)',
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-all',
-            maxHeight: 192,
-            overflowY: 'auto',
-          }}
-        >
-          {JSON.stringify(log.meta, null, 2)}
-        </pre>
-      )}
+      {expanded && hasMeta && <pre className="vlog__meta">{JSON.stringify(log.meta, null, 2)}</pre>}
     </div>
   );
 };

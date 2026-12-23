@@ -1,7 +1,7 @@
 // The setup wizard steps and the cost warning thresholds follow the same rule as every other editor:
 // a failed read of the saved value shows a plain message with Retry, and no Save.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 
@@ -62,6 +62,7 @@ describe('cost warning thresholds', () => {
       fns.request.mockImplementation(async (path: string) => path === balancePath ? ok(balance) : path === thresholdPath ? FAIL : ok({}));
       const C = Comp as () => JSX.Element;
       render(<C />);
+      fireEvent.click(await screen.findByRole('button', { name: `${_n} balance` }));
       await screen.findByText(/Could not load the warning threshold/);
       expect(screen.queryByLabelText('Warning threshold')).toBeNull();
     });

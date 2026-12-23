@@ -110,7 +110,7 @@ describe('the budget tile uses the server’s numbers', () => {
     expect(screen.getByText(/\$0\.00 used/)).toBeTruthy();
   });
 
-  it('the top model tile reads the server totalCost, not a stray spend field', async () => {
+  it('the dearest model, at the top of the list, reads the server totalCost, not a stray spend field', async () => {
     mocked().getCostSummary.mockResolvedValue({
       ok: true,
       data: {
@@ -121,7 +121,7 @@ describe('the budget tile uses the server’s numbers', () => {
     } as never);
     await renderCosts();
 
-    const tile = screen.getByText('Top Model').parentElement as HTMLElement;
+    const tile = screen.getByText('Big').parentElement as HTMLElement;
     expect(tile.textContent).toContain('Big');
     expect(tile.textContent, 'the server’s totalCost, not the stray spend').toContain('$4.50');
     expect(tile.textContent).not.toContain('$1.00');

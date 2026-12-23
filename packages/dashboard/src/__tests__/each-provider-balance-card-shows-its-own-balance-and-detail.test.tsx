@@ -1,4 +1,4 @@
-// The OpenRouter and DeepSeek cards on the Costs page each show their balance, their one detail row and their top-up link.
+// The OpenRouter and DeepSeek rows on the Costs page each show their balance, their one detail line and their top-up link.
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
@@ -15,17 +15,17 @@ import { byTip } from './helpers/by-tip';
 describe('each provider balance card', () => {
   it('OpenRouter: balance, lifetime spend and its credits link', async () => {
     render(<OpenRouterBudget />);
-    expect(await screen.findByText('OpenRouter Balance')).toBeTruthy();
+    expect(await screen.findByText('OpenRouter balance')).toBeTruthy();
     expect(screen.getByText('$37.66')).toBeTruthy();
-    expect(screen.getByText('Lifetime spend').nextSibling?.textContent).toBe('$12.35');
+    expect(screen.getByText('Lifetime spend $12.35')).toBeTruthy();
     expect(byTip('Open OpenRouter credits page in a new tab').getAttribute('href')).toBe('https://openrouter.ai/settings/credits');
   });
 
   it('DeepSeek: balance, topped up with granted, and its top-up link', async () => {
     render(<DeepSeekBudget />);
-    expect(await screen.findByText('DeepSeek Balance')).toBeTruthy();
+    expect(await screen.findByText('DeepSeek balance')).toBeTruthy();
     expect(screen.getByText('$120.00')).toBeTruthy();
-    expect(screen.getByText('Topped up').nextSibling?.textContent).toBe('$118.00 · Granted $2.00');
+    expect(screen.getByText('Topped up $118.00 · Granted $2.00')).toBeTruthy();
     expect(byTip('Open DeepSeek top-up page in a new tab').getAttribute('href')).toBe('https://platform.deepseek.com/top_up');
   });
 });

@@ -6,7 +6,7 @@ import { formatDate } from '../lib/dates';
 import { useGuardedLoad } from '../lib/load-guard';
 import { formatUsd } from '../lib/money';
 import { PanelHead } from '../components/PanelHead';
-import { Button, Loading, Note, Select, Tabs, Icon } from '../components/ui';
+import { Button, LoadFailed, Loading, Note, Row, Select, Tabs, Icon } from '../components/ui';
 
 type Period = '24h' | '7d' | '30d' | 'all';
 
@@ -30,29 +30,20 @@ const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
 
 // ── Spend breakdown rows (.brow shape) ──
 
-const BrowList = ({
-  rows,
-  barClass,
-  formatVal,
-}: {
-  rows: Array<{ label: string; value: number }>;
-  barClass?: string;
-  formatVal: (v: number) => string;
-}) => {
-  if (rows.length === 0) return <p className="t-desc mt-1.5">Nothing spent yet.</p>;
+const Spend = ({ title, rows }: { title: string; rows: Array<{ label: string; value: number }> }) => {
+  if (rows.length === 0) return null;
   const max = Math.max(...rows.map((r) => r.value), 1);
   return (
-    <>
+    <div className="card anim">
+      <div className="t-title mb-3">{title}</div>
       {rows.map((r) => (
         <div className="brow" key={r.label}>
           <span className="brow__label">{r.label}</span>
-          <span className="bar">
-            <i className={barClass} style={{ width: `${Math.max((r.value / max) * 100, 1)}%` }} />
-          </span>
-          <span className="brow__val">{formatVal(r.value)}</span>
+          <span className="brow__val">{formatUsd(r.value)}</span>
+          <span className="bar"><i style={{ width: `${Math.max((r.value / max) * 100, 1)}%` }} /></span>
         </div>
       ))}
-    </>
+    </div>
   );
 };
 
@@ -72,11 +63,12 @@ const useWarningThreshold = (path: string) => {
 
 const cents = (v: unknown): number => Math.round(num(v) * 100) / 100;
 
-// One provider's balance card: balance, top-up link, one detail row and the warning threshold; hidden when the balance cannot be read.
-const BalanceCard = ({ name, balancePath, thresholdPath, addHref, addTitle, detail }: {
+// One provider's balance row: balance and top-up link, the warning threshold behind its name; hidden when the balance cannot be read.
+const BalanceRow = ({ name, balancePath, thresholdPath, addHref, addTitle, detail }: {
   name: string; balancePath: string; thresholdPath: string; addHref: string; addTitle: string;
-  detail: (c: Record<string, unknown>) => { k: string; v: string };
+  detail: (c: Record<string, unknown>) => string;
 }) => {
+  const [open, setOpen] = useState(false);
   const [credits, setCredits] = useState<Record<string, unknown> | null>(null);
   const { threshold, setThreshold, failed: thresholdFailed, retry: retryThreshold } = useWarningThreshold(thresholdPath);
   const [savingThreshold, setSavingThreshold] = useState(false);
@@ -112,30 +104,28 @@ const BalanceCard = ({ name, balancePath, thresholdPath, addHref, addTitle, deta
   if (!credits) return null;
 
   const balance = cents(credits.balance);
-  const balanceColor = balance >= 100 ? 'var(--good-ink)' : balance >= 25 ? 'var(--warn-ink)' : 'var(--error-ink)';
-  const row = detail(credits);
+  const tone = balance >= 100 ? 'text-good-ink' : balance >= 25 ? 'text-warn-ink' : 'text-error-ink';
 
   return (
-    <div className="card anim" style={{ marginTop: 14 }}>
-      <div className="tech__head">
-        <div className="t-title mb-1.5" style={{ margin: 0 }}>{name} Balance</div>
-        <span className="stat__value" style={{ color: balanceColor }}>{formatUsd(balance)}</span>
-        <a href={addHref} target="_blank" rel="noopener noreferrer" className="link" data-tip={addTitle}>
-          Add <Icon name="external" small />
-        </a>
-      </div>
-      <div className="rows">
-        <div><span className="k">{row.k}</span><span className="v">{row.v}</span></div>
-      </div>
-      <div className="tech__foot">
-        <span>Warning threshold</span>
-        {thresholdFailed ? (
-          <span className="flex items-center gap-2">
-            <Note kind="error">Could not load the warning threshold, so it can&apos;t be changed.</Note>
-            <Button small onClick={retryThreshold}>Retry</Button>
-          </span>
-        ) : (
-        <span className="flex items-center gap-2">
+    <Row
+      name={`${name} balance`}
+      help={detail(credits)}
+      open={open}
+      onToggle={() => setOpen((o) => !o)}
+      control={
+        <span className="flex items-center gap-3">
+          <span className={`t-title ${tone}`}>{formatUsd(balance)}</span>
+          <a href={addHref} target="_blank" rel="noopener noreferrer" className="link" data-tip={addTitle}>
+            Add <Icon name="external" small />
+          </a>
+        </span>
+      }
+    >
+      {thresholdFailed ? (
+        <LoadFailed what="the warning threshold, so it can't be changed" onRetry={retryThreshold} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="t-desc">Warning threshold</span>
           <input
             type="number"
             step="1"
@@ -145,31 +135,30 @@ const BalanceCard = ({ name, balancePath, thresholdPath, addHref, addTitle, deta
             placeholder="e.g. 10"
             aria-label="Warning threshold"
           />
-          <Button kind="main" small busy={savingThreshold} onClick={handleSaveThreshold} disabled={savingThreshold || !threshold}>Save</Button>
+          <Button small busy={savingThreshold} onClick={handleSaveThreshold} disabled={savingThreshold || !threshold}>Save</Button>
           {savedThreshold && <span className="t-desc text-good-ink">Saved</span>}
           {thresholdError && <span className="t-desc text-error-ink">{thresholdError}</span>}
-        </span>
-        )}
-      </div>
-    </div>
+        </div>
+      )}
+    </Row>
   );
 };
 
 export const OpenRouterBudget = () => (
-  <BalanceCard name="OpenRouter" balancePath="/config/openrouter/credits" thresholdPath="/config/openrouter/threshold"
+  <BalanceRow name="OpenRouter" balancePath="/config/openrouter/credits" thresholdPath="/config/openrouter/threshold"
     addHref="https://openrouter.ai/settings/credits" addTitle="Open OpenRouter credits page in a new tab"
-    detail={(c) => ({ k: 'Lifetime spend', v: formatUsd(cents(c.total_usage)) })} />
+    detail={(c) => `Lifetime spend ${formatUsd(cents(c.total_usage))}`} />
 );
 
 export const DeepSeekBudget = () => (
-  <BalanceCard name="DeepSeek" balancePath="/config/deepseek/balance" thresholdPath="/config/deepseek/threshold"
+  <BalanceRow name="DeepSeek" balancePath="/config/deepseek/balance" thresholdPath="/config/deepseek/threshold"
     addHref="https://platform.deepseek.com/top_up" addTitle="Open DeepSeek top-up page in a new tab"
-    detail={(c) => ({ k: 'Topped up', v: `${formatUsd(cents(c.topped_up_balance))}${cents(c.granted_balance) > 0 ? ` · Granted ${formatUsd(cents(c.granted_balance))}` : ''}` })} />
+    detail={(c) => `Topped up ${formatUsd(cents(c.topped_up_balance))}${cents(c.granted_balance) > 0 ? ` · Granted ${formatUsd(cents(c.granted_balance))}` : ''}`} />
 );
 
-// ── Pricing index hygiene banner ──
+// ── When the model prices were last read ──
 
-const PricingSyncBadge = () => {
+const PricesRow = () => {
   const [status, setStatus] = useState<api.LitellmSyncStatus | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -190,26 +179,49 @@ const PricingSyncBadge = () => {
     setRefreshing(false);
   };
 
-  const ok = status?.lastStatus === 'success';
   const failed = status?.lastStatus === 'failure';
   const when = status?.lastRunAt ? formatDate(status.lastRunAt) : null;
+  const last = status?.lastStatus === 'success' && when ? `Updated ${when}`
+    : failed && when ? `Failed ${when}${status?.lastError ? ` · ${status.lastError}` : ''}`
+    : 'Has not run yet';
 
   return (
-    <div className="card hygiene anim" style={{ '--ci': '0ms' } as React.CSSProperties}>
-      <span className="hygiene__title">
-        {ok && <span className="badge badge--good">OK</span>}
-        {failed && <span className="badge badge--error">Failed</span>}
-        {!ok && !failed && <span className="badge">Not run</span>}
-        Model prices
-      </span>
-      <span className="hygiene__stats" style={{ textTransform: 'none', letterSpacing: '.02em' }}>
-        {ok && when && <span>Updated {when}</span>}
-        {failed && when && <span className="bad">Failed {when}{status?.lastError ? ` · ${status.lastError}` : ''}</span>}
-        {!ok && !failed && <span>Has not run yet</span>}
-      </span>
-      {refreshError && <span className="bad">Refresh failed: {refreshError}</span>}
-      <Button small busy={refreshing} style={{ marginLeft: 'auto' }} onClick={handleRefresh}>Refresh</Button>
-    </div>
+    <Row
+      name="Model prices"
+      help={last}
+      control={
+        <span className="flex items-center gap-2">
+          {failed && <span className="badge badge--error">Failed</span>}
+          <Button small busy={refreshing} onClick={handleRefresh}>Refresh</Button>
+        </span>
+      }
+    >
+      {refreshError && <Note kind="error">Refresh failed: {refreshError}</Note>}
+    </Row>
+  );
+};
+
+// ── Prompt cache ──
+
+const CacheRow = ({ share, misses }: NonNullable<CostSummary['cacheShare']>) => {
+  const [open, setOpen] = useState(false);
+  // The miss reasons in fixed order; only counts above zero get a line.
+  const lines = ([
+    [misses.pause, 'After a pause of more than 5 minutes: the whole conversation is sent again, so that message costs more'],
+    [misses.model, 'After a model change'],
+    [misses.other, 'Unknown cause'],
+  ] as Array<[number, string]>).filter(([n]) => n > 0);
+  return (
+    <Row
+      name="Cache share"
+      control={<span className="t-value">{Math.round(share * 100)}%</span>}
+      open={open}
+      onToggle={lines.length > 0 ? () => setOpen((o) => !o) : undefined}
+    >
+      {lines.length > 0 && lines.map(([n, why]) => (
+        <p className="t-desc" key={why}>{why}: {n} {n === 1 ? 'time' : 'times'}.</p>
+      ))}
+    </Row>
   );
 };
 
@@ -258,77 +270,46 @@ const BudgetConfigTile = ({
     setTimeout(() => setSavedGlobal(false), 2000);
   };
 
-  const spent = budgets.global?.spentUsd ?? 0;
-  const limit = budgets.global?.limitUsd ?? 0;
-  const pct = limit > 0 ? Math.min((spent / limit) * 100, 100) : 0;
+  const today = budgets.global;
 
   // Agents not yet given an explicit budget still get a row, so every agent is budgetable here.
   const explicitIds = new Set(budgets.agents.map((a) => a.agentId));
-  const extraAgents = agents.filter((a) => !explicitIds.has(a.id));
+  const rows = [
+    ...budgets.agents,
+    ...agents.filter((a) => !explicitIds.has(a.id)).map((a) => ({ agentId: a.id, agentName: a.name, limitUsd: 0, period: 'daily', spentUsd: 0 })),
+  ];
 
   return (
-    <div className="card anim" style={{ marginTop: 14 }}>
-      <div className="t-title mb-1.5">Budgets</div>
-      <div className="rows" style={{ marginTop: 6 }}>
-        <div>
-          <span className="k">Daily budget &middot; {formatUsd(spent)} spent today</span>
-          <span className="v">{budgets.global ? <>Limit: {formatUsd(limit)} &middot; {pct.toFixed(0)}%</> : 'No limit'}</span>
-        </div>
-      </div>
-      <div className="bar" style={{ margin: '10px 0 14px' }}>
-        <i className="is-green" style={{ width: `${Math.max(pct, 0)}%` }} />
-      </div>
-      <div className="flex items-center gap-2">
-        <input
-          type="number"
-          step="0.01"
-          min="0"
-          value={globalLimit}
-          onChange={(e) => { setGlobalLimit(e.target.value); setGlobalError(null); }}
-          placeholder="No limit"
-          aria-label="Daily budget"
-        />
-        <Button kind="main" small busy={savingGlobal} onClick={handleSaveGlobal}>Save</Button>
-        {savedGlobal && <span className="t-desc text-good-ink">Saved</span>}
-        {globalError && <span className="t-desc text-error-ink">{globalError}</span>}
-        <span className="toolbar__spacer" />
-        <Button small onClick={() => setAgentsOpen((o) => !o)} aria-expanded={agentsOpen}>
-          Per agent <Icon name={agentsOpen ? 'down' : 'right'} small />
-        </Button>
-      </div>
-
-      {agentsOpen && (
-        <div className="rows" style={{ marginTop: 14 }}>
-          {budgets.agents.length === 0 && extraAgents.length === 0 ? (
-            <div><span className="k">No agents yet.</span></div>
-          ) : (
-            <>
-              {budgets.agents.map((ab) => (
-                <AgentBudgetRow
-                  key={ab.agentId}
-                  agentId={ab.agentId}
-                  agentName={ab.agentName}
-                  limitUsd={ab.limitUsd}
-                  period={ab.period}
-                  spentUsd={ab.spentUsd}
-                  onSave={onUpdateAgent}
-                />
-              ))}
-              {extraAgents.map((a) => (
-                <AgentBudgetRow
-                  key={a.id}
-                  agentId={a.id}
-                  agentName={a.name}
-                  limitUsd={0}
-                  period="daily"
-                  spentUsd={0}
-                  onSave={onUpdateAgent}
-                />
-              ))}
-            </>
-          )}
-        </div>
+    <div className="card card--rows anim">
+      {/* The server counts today's spend only against a limit, so with none there is no figure to show. */}
+      {today && (
+        <Row name="Spent today" control={<span className="t-title">{`${formatUsd(today.spentUsd)} / ${formatUsd(today.limitUsd)}`}</span>}>
+          <div className="bar"><i style={{ width: `${Math.max(0, Math.min((today.spentUsd / today.limitUsd) * 100, 100))}%` }} /></div>
+        </Row>
       )}
+      <Row
+        name="Daily budget"
+        control={
+          <span className="flex flex-wrap items-center gap-2">
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={globalLimit}
+              onChange={(e) => { setGlobalLimit(e.target.value); setGlobalError(null); }}
+              placeholder="No limit"
+              aria-label="Daily budget"
+            />
+            <Button small busy={savingGlobal} onClick={handleSaveGlobal}>Save</Button>
+            {savedGlobal && <span className="t-desc text-good-ink">Saved</span>}
+          </span>
+        }
+      >
+        {globalError && <p className="t-desc text-error-ink">{globalError}</p>}
+      </Row>
+      <Row name="Per agent" open={agentsOpen} onToggle={() => setAgentsOpen((o) => !o)}>
+        {rows.length === 0 ? <p className="t-desc">No agents yet.</p> : rows.map((r) => <AgentBudgetRow key={r.agentId} {...r} onSave={onUpdateAgent} />)}
+      </Row>
     </div>
   );
 };
@@ -373,31 +354,32 @@ const AgentBudgetRow = ({
   };
 
   return (
-    <div style={{ alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-      <span className="k break-words" style={{ minWidth: 120 }}>
-        {agentName}
-        {limitUsd > 0 ? <span className="text-ink-4"> &middot; {formatUsd(spentUsd)} used</span> : null}
-      </span>
-      <span className="flex items-center gap-2">
-        <input
-          type="number"
-          step="0.01"
-          min="0"
-          value={limit}
-          onChange={(e) => { setLimit(e.target.value); setError(null); }}
-          placeholder="No limit"
-          aria-label={`${agentName} budget`}
-        />
-        <Select value={selectedPeriod} aria-label={`${agentName} budget period`} onChange={(e) => setSelectedPeriod(e.target.value)} style={{ height: 34 }}>
-          <option value="daily">Daily</option>
-          <option value="weekly">Weekly</option>
-          <option value="monthly">Monthly</option>
-        </Select>
-        <Button kind="main" small busy={saving} onClick={handleSave}>Set</Button>
-        {saved && <span className="t-desc text-good-ink">Saved</span>}
-        {error && <span className="t-desc text-error-ink">{error}</span>}
-      </span>
-    </div>
+    <Row
+      name={agentName}
+      help={limitUsd > 0 ? `${formatUsd(spentUsd)} used` : undefined}
+      control={
+        <span className="flex flex-wrap items-center gap-2">
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            value={limit}
+            onChange={(e) => { setLimit(e.target.value); setError(null); }}
+            placeholder="No limit"
+            aria-label={`${agentName} budget`}
+          />
+          <Select value={selectedPeriod} aria-label={`${agentName} budget period`} onChange={(e) => setSelectedPeriod(e.target.value)}>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </Select>
+          <Button small busy={saving} onClick={handleSave}>Set</Button>
+          {saved && <span className="t-desc text-good-ink">Saved</span>}
+        </span>
+      }
+    >
+      {error && <p className="t-desc text-error-ink">{error}</p>}
+    </Row>
   );
 };
 
@@ -474,137 +456,48 @@ export const Costs = () => {
     return () => { if (timer) clearTimeout(timer); unsub(); };
   }, [subscribe, loadData]);
 
-  const mostExpensiveModel = summary?.byModel?.length
-    ? summary.byModel.reduce((a, b) => (a.totalCost > b.totalCost ? a : b))
-    : null;
-  const mostExpensiveAgent = summary?.byAgent?.length
-    ? summary.byAgent.reduce((a, b) => (a.totalCost > b.totalCost ? a : b))
-    : null;
-
   if (loading) return <Loading />;
 
   const totalSpend = summary?.totalSpend ?? 0;
   const dailyAvg = summary?.dailyAvg ?? 0;
-  const budgetLimit = budgets?.global?.limitUsd ?? 0;
-  const budgetSpent = budgets?.global?.spentUsd ?? 0;
-  const budgetPct = budgetLimit > 0 ? Math.min((budgetSpent / budgetLimit) * 100, 100) : 0;
 
-  const topModelName = mostExpensiveModel
-    ? mostExpensiveModel.modelName || mostExpensiveModel.modelId || '--'
-    : '--';
-  const topAgentName = mostExpensiveAgent
-    ? mostExpensiveAgent.agentName || mostExpensiveAgent.agentId || '--'
-    : '--';
-
-  const modelRows = (summary?.byModel ?? []).map((m) => ({
-    label: m.modelName || m.modelId || 'Unknown',
-    value: m.totalCost,
-  }));
-  const agentRows = (summary?.byAgent ?? []).map((a) => ({
-    label: a.agentName || a.agentId || 'Unknown',
-    value: a.totalCost,
-  }));
-  const tierRows = (summary?.byTier ?? []).map((t) => ({
-    label: t.tier ? t.tier.charAt(0).toUpperCase() + t.tier.slice(1) : t.tier,
-    value: t.totalCost,
-  }));
-
-  const usd = (v: number) => formatUsd(v);
+  // Dearest first: the top of each list is the answer to "what costs most".
+  const spendRows = <T extends { totalCost: number }>(list: T[] | undefined, label: (item: T) => string) =>
+    (list ?? []).map((item) => ({ label: label(item), value: item.totalCost }));
+  const dearest = (a: { value: number }, b: { value: number }) => b.value - a.value;
+  const modelRows = spendRows(summary?.byModel, (m) => m.modelName || m.modelId || 'Unknown').sort(dearest);
+  const agentRows = spendRows(summary?.byAgent, (a) => a.agentName || a.agentId || 'Unknown').sort(dearest);
+  const tierRows = spendRows(summary?.byTier, (t) => (t.tier ? t.tier.charAt(0).toUpperCase() + t.tier.slice(1) : t.tier));
 
   const cacheShare = summary?.cacheShare ?? null;
   const localWork = summary?.localWork ?? null;
-  // The miss reasons in fixed order; only counts above zero get a line.
-  const cacheMissLines: Array<[number, string]> = cacheShare
-    ? [
-        [cacheShare.misses.pause, 'After a pause of more than 5 minutes: the whole conversation is sent again, so that message costs more'],
-        [cacheShare.misses.model, 'After a model change'],
-        [cacheShare.misses.other, 'Unknown cause'],
-      ]
-    : [];
 
   return (
-    <>
-      <PanelHead title="Ledger" meta="Costs">
-          <Tabs value={period} options={(['24h', '7d', '30d', 'all'] as const).map((p) => ({ v: p, l: p === 'all' ? 'All' : p.toUpperCase() }))} onChange={setPeriod} />
+    <div className="ledger">
+      <PanelHead title="Ledger">
+        <Tabs value={period} options={(['24h', '7d', '30d', 'all'] as const).map((p) => ({ v: p, l: p === 'all' ? 'All' : p.toUpperCase() }))} onChange={setPeriod} />
       </PanelHead>
 
-      {/* Pricing-index sync status, boot-time + on-demand LiteLLM refresh */}
-      <PricingSyncBadge />
+      {loadError && <LoadFailed what="the costs" error={loadError} onRetry={() => void loadData()} />}
 
-      {loadError && (
-        <Note kind="warn" className="mb-3">
-          Could not load the costs: {loadError}{' '}<Button small onClick={() => void loadData()}>Retry</Button>
-        </Note>
-      )}
-
-      {/* Summary stat cells */}
       <div className="stats">
-        <div className="card anim" style={{ '--ci': '40ms' } as React.CSSProperties}>
+        <div className="card anim">
           <div className="t-label mb-2">Total Spend</div>
-          <div className="stat__value">{loadError ? '--' : usd(totalSpend)}</div>
+          <div className="stat__value">{loadError ? '--' : formatUsd(totalSpend)}</div>
         </div>
-        <div className="card anim" style={{ '--ci': '70ms' } as React.CSSProperties}>
+        <div className="card anim">
           <div className="t-label mb-2">Daily Average</div>
-          <div className="stat__value">{loadError ? '--' : usd(dailyAvg)}</div>
-        </div>
-        <div className="card anim" style={{ '--ci': '100ms' } as React.CSSProperties}>
-          <div className="t-label mb-2">Top Model</div>
-          <div className="stat__value break-words">{topModelName}</div>
-          {mostExpensiveModel && <div className="stat__sub">{usd(mostExpensiveModel.totalCost)}</div>}
-        </div>
-        <div className="card anim" style={{ '--ci': '130ms' } as React.CSSProperties}>
-          <div className="t-label mb-2">Top Agent</div>
-          <div className="stat__value break-words">{topAgentName}</div>
-          {mostExpensiveAgent && <div className="stat__sub">{usd(mostExpensiveAgent.totalCost)}</div>}
-        </div>
-        <div className="card anim" style={{ '--ci': '160ms' } as React.CSSProperties}>
-          <div className="t-label mb-2">Budget</div>
-          {budgetLimit > 0 ? (
-            <>
-              <div className="stat__value">{usd(budgetSpent)} / {usd(budgetLimit)}</div>
-              <div className="bar" style={{ marginTop: 9 }}>
-                <i style={{ width: `${Math.max(budgetPct, 0)}%` }} />
-              </div>
-            </>
-          ) : (
-            <div className="stat__value">No limit</div>
-          )}
+          <div className="stat__value">{loadError ? '--' : formatUsd(dailyAvg)}</div>
         </div>
         {localWork && (
-          <div className="card anim" style={{ '--ci': '190ms' } as React.CSSProperties}>
+          <div className="card anim">
             <div className="t-label mb-2">Local work</div>
-            <div className="stat__value">{usd(localWork.usd)}</div>
+            <div className="stat__value">{formatUsd(localWork.usd)}</div>
             <div className="stat__sub">{`at ${localWork.priceModelName}'s rate`}</div>
           </div>
         )}
       </div>
 
-      {/* Spend breakdown cards */}
-      <div className="cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))' }}>
-        <div className="card anim" style={{ '--ci': '190ms' } as React.CSSProperties}>
-          <div className="t-title mb-1.5">Spend by Model</div>
-          <BrowList rows={modelRows} barClass="is-blue" formatVal={usd} />
-        </div>
-        <div className="card anim" style={{ '--ci': '220ms' } as React.CSSProperties}>
-          <div className="t-title mb-1.5">Spend by Agent</div>
-          <BrowList rows={agentRows} barClass="is-green" formatVal={usd} />
-        </div>
-        <div className="card anim" style={{ '--ci': '250ms' } as React.CSSProperties}>
-          <div className="t-title mb-1.5">Spend by Tier</div>
-          <BrowList rows={tierRows} barClass="is-dim" formatVal={usd} />
-        </div>
-        {cacheShare && (
-          <div className="card anim" style={{ '--ci': '280ms' } as React.CSSProperties}>
-            <div className="t-title mb-1.5">Cache share</div>
-            <div className="stat__value">{Math.round(cacheShare.share * 100)}%</div>
-            {cacheMissLines.map(([n, why]) => n > 0 && (
-              <p className="t-desc" key={why}>{why}: {n} {n === 1 ? 'time' : 'times'}.</p>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Budget configuration */}
       {budgets && (
         <BudgetConfigTile
           budgets={budgets}
@@ -622,9 +515,22 @@ export const Costs = () => {
         />
       )}
 
-      {/* Provider balances */}
-      <OpenRouterBudget />
-      <DeepSeekBudget />
-    </>
+      {!loadError && modelRows.length + agentRows.length + tierRows.length === 0 ? (
+        <div className="empty">Nothing spent yet.</div>
+      ) : (
+        <div className="cards">
+          <Spend title="By model" rows={modelRows} />
+          <Spend title="By agent" rows={agentRows} />
+          <Spend title="By tier" rows={tierRows} />
+        </div>
+      )}
+
+      <div className="card card--rows anim">
+        <OpenRouterBudget />
+        <DeepSeekBudget />
+        {cacheShare && <CacheRow {...cacheShare} />}
+        <PricesRow />
+      </div>
+    </div>
   );
 };

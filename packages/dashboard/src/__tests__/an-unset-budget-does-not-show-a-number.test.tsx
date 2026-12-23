@@ -1,7 +1,7 @@
 // An empty budget field says "No limit", never a bare number that reads as a limit that is set.
 import type { ReactElement } from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 // The shared api stub: functions answer `{ ok: true, data: [] }`, constants stay real; the summary's `cacheShare` is this file's only override.
 vi.mock('../lib/api', async () => {
@@ -27,6 +27,7 @@ describe('an unset budget', () => {
     render(<Costs />);
 
     expect((await screen.findByLabelText('Daily budget')).getAttribute('placeholder')).toBe('No limit');
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter balance' }));
     const thresholds = await screen.findAllByLabelText('Warning threshold');
     expect(thresholds[0].getAttribute('placeholder')).toBe('e.g. 10');
   });

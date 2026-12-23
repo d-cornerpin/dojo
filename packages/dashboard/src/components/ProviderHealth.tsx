@@ -1,6 +1,7 @@
-// One card for each provider: is it answering, when it last did, and how often it failed.
+// One row for each provider: is it answering, when it last did, and how often it failed.
 
 import { formatTimestamp } from '../lib/dates';
+import { Row } from './ui';
 
 interface ProviderStatus {
   id: string;
@@ -22,36 +23,21 @@ const getStatusInfo = (provider: ProviderStatus): { label: string; down: boolean
 
 export const ProviderHealth = ({ providers }: ProviderHealthProps) => {
   if (providers.length === 0) {
-    return <div className="empty"><p>No providers configured.</p></div>;
+    return <div className="empty">No providers configured.</div>;
   }
 
   return (
-    <div className="cards" style={{ marginTop: 14 }}>
-      {providers.map((provider, i) => {
+    <div className="card card--rows anim">
+      {providers.map((provider) => {
         const status = getStatusInfo(provider);
+        const errors = provider.errorCount > 0 ? ` · ${provider.errorCount} error${provider.errorCount === 1 ? '' : 's'}` : '';
         return (
-          <article
+          <Row
             key={provider.id}
-            className={`card ${status.down ? '' : ''} anim`}
-            style={{ ['--ci' as string]: `${120 + i * 30}ms` }}
-          >
-            <div className="tech__head">
-              <div className="t-title" style={{ whiteSpace: 'normal' }}>{provider.name}</div>
-              <span className={`badge ${status.down ? 'badge--error' : 'badge--good'}`}>
-                {status.label}
-              </span>
-            </div>
-            <div className="rows">
-              <div>
-                <span className="k">Last success</span>
-                <span className="v">{formatTimestamp(provider.lastSuccess)}</span>
-              </div>
-              <div>
-                <span className="k">Errors</span>
-                <span className="v">{provider.errorCount}</span>
-              </div>
-            </div>
-          </article>
+            name={provider.name}
+            help={`Last success ${formatTimestamp(provider.lastSuccess)}${errors}`}
+            control={<span className={`badge ${status.down ? 'badge--error' : status.label === 'Degraded' ? 'badge--warn' : 'badge--good'}`}>{status.label}</span>}
+          />
         );
       })}
     </div>

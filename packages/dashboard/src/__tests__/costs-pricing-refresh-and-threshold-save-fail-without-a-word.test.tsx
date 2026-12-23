@@ -53,6 +53,7 @@ describe('Costs page silent failures', () => {
 
   it('says so when the OpenRouter warning threshold is not a number of 0 or more', async () => {
     render(<Costs />);
+    fireEvent.click(await screen.findByRole('button', { name: 'OpenRouter balance' }));
     const input = await screen.findByDisplayValue('5');   // the threshold is read: a late read would reset the typed value
     fireEvent.change(input, { target: { value: '-3' } });
     fireEvent.click(within(input.closest('.flex') as HTMLElement).getByRole('button', { name: 'Save' }));
