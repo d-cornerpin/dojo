@@ -330,6 +330,9 @@ interface RecallRow {
  *  chronological order so a stale statement of a since-corrected fact is never shown first. */
 export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLanePayload> | null {
   const db = getDb();
+  // A view kept to one conversation is brought no line of another.
+  const kept = turnContext(ctx.agentId)?.keptTo ?? null;
+  const elsewhere = (conversationId: string | null): boolean => kept !== null && conversationId !== kept;
   const ids = ctx.msgHits.map((h) => h.sourceId).filter((id) => !ctx.excludeIds.has(id));
   const pairs = ids.length > 0 ? answeredPairsForMessages(ctx.agentId, ids) : new Map<string, AnsweredPair>();
   const boundaryMs = sessionBoundaryMs(ctx.agentId);  // read once here, so the renderer stays a pure function of the payload
@@ -351,7 +354,7 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
       if (ctx.alreadyAnsweredAskIds.has(pair.askId)) continue;
       if (ctx.excludeIds.has(pair.askId) || ctx.excludeIds.has(pair.answerId)) continue;
       const askRow = recallRow.get(pair.askId) as RecallRow | undefined;
-      if (!askRow) continue;
+      if (!askRow || elsewhere(askRow.conversation_id)) continue;
       const ask = recalledText(askRow);
       if (ask === null) continue;
       seenPairs.add(pair.answerId);
@@ -369,7 +372,7 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
     if (msgCandidates.length >= msgRowCap()) continue;
     const row = recallRow.get(id) as RecallRow | undefined;
     if (!row || typeof row.content !== 'string') continue;
-    if (row.agent_id !== ctx.agentId) continue;
+    if (row.agent_id !== ctx.agentId || elsewhere(row.conversation_id)) continue;
     if (row.content.trim().startsWith('[') && row.content.includes('"type"')) continue; // tool JSON rows
     const text = recalledText(row);
     if (text === null) continue;
@@ -383,9 +386,9 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
   // the newest message it covers, in the messages' `at` form, so the order holds whenever it was written.
   for (const h of ctx.summaryHits ?? []) {
     if (msgCandidates.length >= msgRowCap()) break;
-    const s = db.prepare('SELECT content, COALESCE(datetime(latest_at), created_at) AS at FROM summaries WHERE id = ? AND agent_id = ?')
-      .get(h.sourceId, ctx.agentId) as { content: string; at: string } | undefined;
-    if (s) msgCandidates.push({ at: s.at, line: `- ${recordedInstant(s.at)} summary: ${oneLine(s.content).slice(0, askChars())}` });
+    const s = db.prepare('SELECT content, subject_key, COALESCE(datetime(latest_at), created_at) AS at FROM summaries WHERE id = ? AND agent_id = ?')
+      .get(h.sourceId, ctx.agentId) as { content: string; subject_key: string | null; at: string } | undefined;
+    if (s && !elsewhere(s.subject_key?.startsWith('conv:') ? s.subject_key.slice(5) : null)) msgCandidates.push({ at: s.at, line: `- ${recordedInstant(s.at)} summary: ${oneLine(s.content).slice(0, askChars())}` });
   }
   msgCandidates.sort((a, b) => a.at.localeCompare(b.at));
 
@@ -443,7 +446,7 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
     // Siblings go last: truncation drops from the end, so a squeeze drops them before an ordinary line.
     vaultLines: [...vault.map((v) => v.line), ...siblings],
     vaultIds: vault.map((v) => v.id),
-    bridgeLines: ctx.bridgeLines ?? [],
+    bridgeLines: kept === null ? ctx.bridgeLines ?? [] : [],
     cut: false,
     snapshot,
   });

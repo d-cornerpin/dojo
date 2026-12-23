@@ -8,6 +8,7 @@ import { setConfigValue } from '../config/config-value.js';
 import { addressesMatch, parseSafeSenders, type SafeSender, findSafeSenderByAddress, getSafeSenders } from './imessage-bridge.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
 import { turnContext } from '../agent/turn-context.js';
+import { originOfTasks } from '../work/job-origin.js';
 import { configKeyToChannel, syncSafeSenderToContacts, syncSafeSendersToContacts } from '../contacts/from-safe-senders.js';
 import { listGoogleAccounts } from '../google/accounts.js';
 import { listMicrosoftAccounts } from '../microsoft/accounts.js';
@@ -102,6 +103,18 @@ export function sharingFor(channel: string, address: string): Sharing | null {
 // A sender on no list is still a person: the least the engine may show them.
 const unlisted = (name: string): Sharing => ({ name, description: undefined, sharing_level: 'dont_overshare' });
 
+// The message an engine turn's request came in: the ask it is rooted in, or on a run the one its task was asked by.
+function servedRequest(agentId: string) {
+  const live = turnContext(agentId);
+  let id = live?.root?.kind === 'ask' ? live.root.sourceMessageId : null;
+  if (live?.root?.kind === 'occurrence' && live.servedWork?.taskId) {
+    const origin = originOfTasks(agentId, [live.servedWork.taskId]);
+    if (origin?.kind === 'ask') id = origin.messageId;
+  }
+  return id ? getDb().prepare('SELECT role, channel, sender_id, source_agent_id, conversation_id FROM messages WHERE id = ?')
+    .get(id) as { role: string; channel: string | null; sender_id: string | null; source_agent_id: string | null; conversation_id: string | null } | undefined : undefined;
+}
+
 // The level of the person this turn serves: from its address, or on an engine turn from the request it serves.
 // Null on the owner's turns and on turns that serve no person's request.
 export function turnSharing(agentId: string): Sharing | null {
@@ -109,17 +122,24 @@ export function turnSharing(agentId: string): Sharing | null {
   if (address?.kind === 'person') {
     return address.isOwner ? null : sharingFor(address.inboundChannel, address.senderId ?? '') ?? unlisted(address.name);
   }
-  const root = turnContext(agentId)?.root;
-  if (root?.kind !== 'ask' || !root.sourceMessageId) return null;
   try {
-    const row = getDb().prepare('SELECT role, channel, sender_id, source_agent_id FROM messages WHERE id = ?')
-      .get(root.sourceMessageId) as { role: string; channel: string | null; sender_id: string | null; source_agent_id: string | null } | undefined;
+    const row = servedRequest(agentId);
     const sender = row && row.role === 'user' && !row.source_agent_id ? row.sender_id : null;
-    if (!sender || isOwnerAddress(sender) || isOwnerIMessageRecipient(sender)) return null;
+    // The dashboard and voice doors stamp their rows 'owner'.
+    if (!sender || sender === 'owner' || isOwnerAddress(sender) || isOwnerIMessageRecipient(sender)) return null;
     return sharingFor(row?.channel ?? '', sender) ?? unlisted(sender);
   } catch {
     return null;
   }
+}
+
+// The one conversation a turn's view is kept to: that of the person it serves, below Open Book. Null keeps nothing
+// back; an empty id, when the conversation cannot be told, so an unknown one never opens the view.
+export function keptConversation(agentId: string): string | null {
+  const level = turnSharing(agentId)?.sharing_level;
+  if (!level || level === 'open_book') return null;
+  const live = turnContext(agentId);
+  return (live?.address?.kind === 'person' ? live.conversationId : servedRequest(agentId)?.conversation_id) ?? '';
 }
 
 /** What a person's words are anchored on: their saved name and description in front of what they wrote, so the

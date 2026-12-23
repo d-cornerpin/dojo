@@ -11,7 +11,7 @@ import { measureAgentToolPayloadTokens } from '../tools/tool-docs.js';
 import { fenceExternal } from '../tools/external-content.js';
 import { stableFenceCode, KIND_OF } from '../tools/inbound-fences.js';
 import { formatSourceNote } from '../vault/entry-source.js';
-import { getRecentMessages, getMessagesByIds, shownOnlyAsGist } from './store.js';
+import { getRecentMessages, getMessagesByIds, inKeptView, shownOnlyAsGist } from './store.js';
 import {
   eventAddressee, labelRows, labelText, lastViewedTriggerSeq, renderRowLabel, withSubjectKinds,
 } from './row-label.js';
@@ -44,7 +44,7 @@ import {
   type LaneRender,
 } from './lanes.js';
 import { tagMessageLane, tagMessageLanes, collectMessageLaneIds } from './message-lane-tag.js';
-import { getContextSummaries } from './dag.js';
+import { summariesInView } from './dag.js';
 import { cachedToolPayloadTokens, toolSurfaceKey } from './assembled-estimate-cache.js';
 import { buildRecallLaneMessage } from './recall-lane.js';
 // The work-board blocks live in their own module so a post-budget lane can derive its reserve by calling its
@@ -349,7 +349,8 @@ interface LaneRenderCtx {
   contextWindow: number;
   policy: ReturnType<typeof contextWindowPolicy>;
   turnContext?: PromptTurnContext;
-  tail: () => { freshTail: Message[]; awarenessEvents: Message[] };
+  /** `keptOut`: rows were read and a kept view left them all out; the served ones still show. */
+  tail: () => { freshTail: Message[]; awarenessEvents: Message[]; keptOut: boolean };
   summaries: () => Summary[];
 }
 
@@ -457,7 +458,7 @@ function buildContentLanes(
       // Only a briefing made today renders: yesterday's tells the agent stale news. It drops out once at local
       // midnight; within the day its stamp is its own date, so it holds still. It ranks last (priority 110), so it drops first.
       render: (ctx) => {
-        const briefing = todaysBriefing(ctx.agentId);
+        const briefing = liveTurnContext(ctx.agentId)?.keptTo == null ? todaysBriefing(ctx.agentId) : null;
         return briefing ? textRender(`<briefing generated="${briefing.day}">\n${briefing.content}\n</briefing>`) : null;
       },
     },
@@ -568,8 +569,8 @@ function buildContentLanes(
         return tailRender({ rows: kept, agentId: p.agentId, dropped: p.dropped + dropped, droppedThroughSeq, served, inEvents: p.inEvents, charge: p.charge });
       },
       render: (ctx) => {
-        const { freshTail, awarenessEvents } = ctx.tail();
-        if (freshTail.length === 0) return null;
+        const { freshTail, awarenessEvents, keptOut } = ctx.tail();
+        if (freshTail.length === 0 && !keptOut) return null;
         const rows = capLargeToolResultStrings(freshTail);
         const inEvents = awarenessEvents.slice(-laneLimit('lane.events', 'rows', 'events'));
         const charge = (r: Message[]): Message[] => chargeTurnAttachments(ctx.agentId, ctx.modelId, r, contentBudget);
@@ -776,6 +777,9 @@ async function assembleMessageContext(
     throw err;
   }
 
+  const { keptConversation } = await import('../services/channel-safe-senders.js');
+  const assembling = liveTurnContext(agentId);
+  if (assembling) assembling.keptTo = keptConversation(agentId);
   // Reservations taken off the top: the generated ack (slot 1000) and the post-budget lanes. A flat sum would
   // clamp a small window's content budget to zero, so `reserveLadderFor` holds the bound and floor.
   const loopTailExtra = otherThreadsReserveExtra(agentId, liveTurnContext(agentId)?.conversationId ?? null, otherThreadsRoomTokens(maxTokens, systemPrompt))
@@ -797,7 +801,7 @@ async function assembleMessageContext(
   // continuity-brief horizon gave the prefix two shapes and re-billed the history each flip. `fitLanes`
   // still drops them first under pressure.
 
-  let tailCache: { freshTail: Message[]; awarenessEvents: Message[] } | null = null;
+  let tailCache: ReturnType<LaneRenderCtx['tail']> | null = null;
   // The front as the tail read it, before the trim: the seq of its oldest row. Recall skips the rows from it on.
   let viewFromSeq: number | undefined;
   let horizonSkippedRows = 0;
@@ -811,7 +815,7 @@ async function assembleMessageContext(
     turnContext,
     summaries: () => {
       if (summaryCache) return summaryCache;
-      const rawSummaries = getContextSummaries(agentId);
+      const rawSummaries = summariesInView(agentId);
       // Scrub summaries describing an earlier version of a technique freshly re-read this session. The window is
       // the session, not the last N rows, so a scrolled-out read cannot bring the stale summary back.
       let freshlyReadTechniques: Set<string> = new Set();
@@ -838,17 +842,16 @@ async function assembleMessageContext(
         horizon.keepFromSeq > 0 ? horizon.requestRows + policy.freshTailCount : horizon.requestRows,
         turnCutoff,
       );
-      const freshTailRaw = withSubjectKinds(agentId, horizon.keepFromSeq > 0
-        ? freshTailRows.filter((m) => (m.rowid ?? 0) >= horizon.keepFromSeq)
-        : freshTailRows);
+      const read = horizon.keepFromSeq > 0 ? freshTailRows.filter((m) => (m.rowid ?? 0) >= horizon.keepFromSeq) : freshTailRows;
+      const freshTailRaw = withSubjectKinds(agentId, read.filter(inKeptView(agentId)));
       viewFromSeq = freshTailRaw[0]?.rowid;
-      // One tail for every turn kind: every conversation's rows are in view, each labelled with the one it belongs to.
+      // Every conversation's rows are in view, each labelled, unless the view is kept to a contact's own.
       // EVENTS lane: engine notices and unauthorized human inbound, gisted at 400. This turn's own trigger row stays whole.
       const keepFullId = turnContext?.engineEventKeepFullId ?? null;
       const awarenessEvents = freshTailRaw.filter((m) =>
         shownOnlyAsGist(m) && (keepFullId ? m.id !== keepFullId : true));
       const awarenessIds = new Set(awarenessEvents.map((m) => m.id));
-      tailCache = { freshTail: chargeTurnAttachments(agentId, modelId, freshTailRaw.filter((m) => !awarenessIds.has(m.id)), contentBudget), awarenessEvents };
+      tailCache = { freshTail: chargeTurnAttachments(agentId, modelId, freshTailRaw.filter((m) => !awarenessIds.has(m.id)), contentBudget), awarenessEvents, keptOut: read.length > 0 && freshTailRaw.length === 0 };
       return tailCache;
     },
   };
@@ -1198,6 +1201,7 @@ export function renderScratchpadBlock(pad: string): string | null {
 }
 
 function renderScratchpadLane(agentId: string): string | null {
+  if (liveTurnContext(agentId)?.keptTo != null) return null;
   try {
     const cfgRow = getDb().prepare('SELECT config FROM agents WHERE id = ?').get(agentId) as
       { config: string } | undefined;

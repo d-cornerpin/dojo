@@ -3,6 +3,7 @@
 // A tail lane after `volatileFrom`: it moves whenever any thread moves, so it must never sit in the cached prefix.
 
 import { getDb } from '../db/connection.js';
+import { turnContext } from '../agent/turn-context.js';
 import { createLogger } from '../logger.js';
 import { conversationLabel } from './party-label.js';
 import { recordedInstant } from './message-stamp.js';
@@ -127,6 +128,8 @@ export function renderOtherThreads(read: OtherThreadsRead, roomTokens?: number):
 
 /** Never throws: a lane that cannot build must not cost the turn its other lanes. */
 export function buildOtherThreadsInjection(agentId: string, currentConversationId: string | null, roomTokens?: number): string | null {
+  // A view kept to one conversation holds no other, so the headline would be false there.
+  if ((turnContext(agentId)?.keptTo ?? null) !== null) return null;
   try {
     return renderOtherThreads(readOtherThreads(agentId, currentConversationId), roomTokens);
   } catch (err) {

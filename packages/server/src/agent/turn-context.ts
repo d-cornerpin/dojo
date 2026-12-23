@@ -80,6 +80,8 @@ export interface TurnContext {
   freshTailDropWarned: boolean;
   // The seq of the oldest row this turn's view shows after the trim; undefined until an assembly sets it.
   viewFromSeq: number | undefined;
+  // The one conversation this turn's view is kept to (`keptConversation`); null until an assembly keeps it to one.
+  keptTo: string | null;
 
   startAckSteerRequested: boolean;
   startAckSteersInjected: number;
@@ -156,6 +158,7 @@ export function openTurnContext(agentId: string): TurnContext {
     pickupSeq: null,
     freshTailDropWarned: false,
     viewFromSeq: undefined,
+    keptTo: null,
     startAckSteerRequested: false,
     startAckSteersInjected: 0,
     startAckSteerInjectedAtLoop: 0,

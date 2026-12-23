@@ -13,7 +13,7 @@ import type { PromptTurnContext } from '../prompt/assembler.js';
 import { boardAgentRows } from './store.js';
 import { contextOverflowSince } from './compaction.js';
 import { onCall } from '../agent/v2/turn-address.js';
-import { getContextSummaries } from './dag.js';
+import { summariesInView } from './dag.js';
 import { renderSummariesLane, truncateSummariesLane } from './summaries-lane.js';
 
 /** Which view the agent's context is built as: the PM's memory is its board, a look's turn is its own page,
@@ -77,7 +77,7 @@ export async function callViewParts(
   const pinned = turnSharing(agentId)?.sharing_level === 'project_only' ? '' : pinnedContextSection(agentId).section;
   // The newest top-level note stands in for the other conversations, held to the share a task's file gets in the PM's view.
   const share = Math.floor(contentBudget / 4);
-  const newest = getContextSummaries(agentId).at(-1);
+  const newest = summariesInView(agentId).at(-1);
   const render = newest ? renderSummariesLane([newest], agentId, share) : null;
   const kept = render ? truncateSummariesLane(render, share) : null;
   const summary = (kept?.messages ?? []).map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n');

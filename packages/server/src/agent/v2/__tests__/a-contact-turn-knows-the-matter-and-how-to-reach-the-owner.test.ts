@@ -277,7 +277,7 @@ describe('a contact turn knows the matter and how to reach the owner', () => {
     expect(recall).toContain('Dentist');
   });
 
-  it('on the mail and dashboard box, a month-old waiting mail comes back and the mail door is named', async () => {
+  it('on the mail and dashboard box, the mail door is named and a month-old mail to the owner stays out of her turn', async () => {
     await seedBox(true);
     live.bridge = false;
     mailBox(true);
@@ -298,7 +298,7 @@ describe('a contact turn knows the matter and how to reach the owner', () => {
     // Short on purpose so they get no vector: only the mail's own words can be found by meaning.
     for (let i = 0; i < 150; i++) insertMessage({ agentId: AGENT, role: 'assistant', content: `noted ${i}` });
     const { recall, ctxText } = await coordinatorTurn('the client wants the shoot moved up to March 12 (box three)');
-    expect(recall).toContain('Subject: Film permit for the campaign shoot');
+    expect(recall).not.toContain('Subject: Film permit for the campaign shoot');
     const lines = ctxLines(ctxText);
     expect(lines.some((l) => l.startsWith('- Mail:'))).toBe(true);
     expect(lines.some((l) => l.startsWith('- iMessage text:'))).toBe(false);

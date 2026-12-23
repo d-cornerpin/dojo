@@ -7,6 +7,7 @@
 import { unscheduled } from './unscheduled-task.js';
 import { attemptLedgerFrom, attemptLedgerWorstCaseTokens } from './attempt-ledger.js';
 import { getDb } from '../db/connection.js';
+import { turnContext } from '../agent/turn-context.js';
 import { taskScope, stampColumns } from '../work/tracker-view.js';
 import { renderTaskStamps, renderStepFacts, type TaskStampFields } from '../tracker/task-stamps.js';
 import { listTaskLog } from '../tracker/task-log.js';
@@ -343,6 +344,15 @@ export async function buildWorkBoardLane(agentId: string, view?: TaskListView): 
     tasks.push(...(listTasks({ status: 'on_deck', assignedTo: agentId }) as unknown as BoardTask[]).filter((t) => !t.hold && unscheduled(t.id)).sort(newestFirst));
   } catch {
     return { attemptLedger: null, activeTasks: null };   // tracker may not be available
+  }
+  // A Project Only turn is shown the tasks asked for in the conversation it serves alone.
+  const { turnSharing } = await import('../services/channel-safe-senders.js');
+  if (turnSharing(agentId)?.sharing_level === 'project_only') {
+    const askedHere = getDb().prepare(
+      'SELECT 1 FROM work w JOIN messages m ON m.id = w.source_message_id WHERE w.id = ? AND m.conversation_id = ?',
+    );
+    const kept = turnContext(agentId)?.keptTo ?? '';
+    tasks = tasks.filter((t) => askedHere.get(t.id, kept));
   }
   if (tasks.length === 0) return { attemptLedger: null, activeTasks: null };
 

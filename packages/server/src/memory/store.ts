@@ -131,13 +131,26 @@ export function shownOnlyAsGist(m: Message): boolean {
     (m.origin?.kind === 'engine' || (m.origin?.kind === 'user' && m.origin?.authorized === false));
 }
 
+/** Which rows a view shows: on one kept to a conversation, that conversation's, this turn's own and the message
+ *  that started the turn. */
+export function inKeptView(agentId: string): (row: Pick<Message, 'id' | 'conversationId' | 'turnNumber'>) => boolean {
+  const live = turnContext(agentId);
+  const kept = live?.keptTo ?? null;
+  if (!live || kept === null) return () => true;
+  const started = [live.triggerMessageId, live.root?.sourceMessageId];
+  return (row) => row.conversationId === kept || started.includes(row.id)
+    || (live.turnNumber !== undefined && row.turnNumber === live.turnNumber);
+}
+
 // The one answer to "which rows are in view", for recall and for history search. `dropGist` leaves the gist-only
 // rows out, so a search hit on one prints its snippet instead of claiming the agent saw the whole text.
 export function idsInView(agentId: string, fromSeq = turnContext(agentId)?.viewFromSeq, dropGist = false): Set<string> {
   if (fromSeq === undefined) return new Set();
-  const rows = getDb().prepare(`SELECT ${dropGist ? SELECT_COLS : 'id'} FROM messages WHERE agent_id = @agentId AND seq >= @fromSeq AND ${NOT_PICKED_UP} AND ${IN_MAIN_VIEW}`)
+  const rows = getDb().prepare(`SELECT ${dropGist ? SELECT_COLS : 'id, conversation_id, turn_number'} FROM messages WHERE agent_id = @agentId AND seq >= @fromSeq AND ${NOT_PICKED_UP} AND ${IN_MAIN_VIEW}`)
     .all({ agentId, fromSeq, pickupSeq: pickupOf(agentId) }) as MessageRow[];
-  return idSet(dropGist ? rows.filter((row) => !shownOnlyAsGist(rowToMessage(row))) : rows);
+  const shows = inKeptView(agentId);
+  const inView = rows.filter((row) => shows({ id: row.id, conversationId: row.conversation_id, turnNumber: row.turn_number }));
+  return idSet(dropGist ? inView.filter((row) => !shownOnlyAsGist(rowToMessage(row))) : inView);
 }
 
 /** User rows written after this turn picked up: not in view yet, and not for recall to show early. */

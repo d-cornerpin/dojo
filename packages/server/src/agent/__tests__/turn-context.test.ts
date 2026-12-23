@@ -24,6 +24,7 @@ const THE_TURN_OWNS = [
   'dialledModelId',   // the model this turn's own call really dialled; the reply's writer is named from it
   'address',   // who this turn talks to and where the reply lands
   'turnNumber', 'root', 'servedWork', 'triggerMessageId',
+  'keptTo',   // the one conversation this turn's view is kept to; null shows them all
   'pickupSeq',   // the sequence high-water at pickup, read by the delegate-reply link
   'jobParked',   // the task `parkJob` parked the job on, read by `turnParkedTheJob` and finalize
   'servedJob',   // the task a job's turn starts from; the job's readers and finalize read it

@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
+import { turnContext } from '../agent/turn-context.js';
 import { createLogger } from '../logger.js';
 import { getMessagesByIds } from './store.js';
 import { queueEmbedding } from './embeddings.js';
@@ -262,4 +263,11 @@ export function getContextSummaries(agentId: string): Summary[] {
     ORDER BY s.earliest_at ASC, s.id ASC
   `).all(agentId) as SummaryRow[];
   return rows.map(rowToSummary);
+}
+
+/** The context summaries a turn's view shows: on one kept to a conversation, only those about it. */
+export function summariesInView(agentId: string): Summary[] {
+  const kept = turnContext(agentId)?.keptTo;
+  const all = getContextSummaries(agentId);
+  return kept == null ? all : all.filter((s) => s.subjectKey === `conv:${kept}`);
 }
