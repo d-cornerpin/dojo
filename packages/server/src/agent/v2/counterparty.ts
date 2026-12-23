@@ -3,7 +3,7 @@
 import type { TurnAddress } from './turn-address.js';
 import { relationWords, deliveryLabel } from './turn-address.js';
 import { deriveOrigin, legacyOriginInputs, FINAL_REPLY_SQL, type Channel, type Relation, type InboundMeta, type ChannelKind } from '@dojo/shared';
-import { getOwnerName } from '../../config/platform.js';
+import { getOwnerName, getPrimaryAgentName } from '../../config/platform.js';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { rehomeUndeliveredCreatedAt, sweepByReferent, sweepByRowid } from '../../memory/message-store.js';
@@ -580,8 +580,13 @@ export function renderCounterpartyHeader(
   const replyChannel = deliveryLabel(replyChannelKey);
   // The sharing line is worded only by sharingWords and built once here. The person arm ends with it; the engine
   // arms that serve a person's request end with it after saying whose request the turn serves. Null sharing: no arm changes.
+  // It opens with who the agent is to that person: they often write to it as if it were the owner.
+  const owner = getOwnerName();
   const sharingLine = opts?.sharing
-    ? `\nSharing with this person: ${sharingWords(opts.sharing.sharing_level, opts.sharing.description)}`
+    ? `\nYou answer as ${getPrimaryAgentName()}, ${owner}'s assistant. What this person shares with ${owner} (a visit, a plan, a home, a family) is ${owner}'s, not yours: ` +
+      `you were not there and will not be there. Write about ${owner} by name, and say yes for ${owner} only to what ${owner} has said; ` +
+      `otherwise tell them you will ask. If ${owner} told you to write in ${owner}'s name, do that.` +
+      `\nSharing with this person: ${sharingWords(opts.sharing.sharing_level, opts.sharing.description)}`
     : '';
   const servingLine = opts?.sharing
     ? `\nThis turn serves the request of **${opts.sharing.name}**.`

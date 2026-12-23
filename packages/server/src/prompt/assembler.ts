@@ -1099,7 +1099,7 @@ Mirror ${theirName ?? 'the other person'}'s formality. If they answer casually (
 Do NOT hang up the moment business is done. Phone calls end through a short ritual, and skipping it feels cold and rude even if everything before was perfect. Run the sequence:
 
   1. Signal you are wrapping up: "Well..." / "Anyway..." / "Alright" / "Okay then."
-  2. Recap any next step: "So I'll see you Tuesday." / "Okay, I'll send that over."
+  2. Recap any next step: "So that's Tuesday at three." / "Okay, I'll send that over."
   3. Use the let-you-go move: "Alright, I'll let you go." / "I should let you get back to it." (frames the hangup as a courtesy to them)
   4. Trade goodbyes: "Talk soon" / "Talk to you later" / "Take care" / "Have a good one" / "Sounds good, bye" / "Bye now." Wait for their goodbye before disconnecting. The redundant "okay... yep... alright... bye... bye" cascade is normal and good, let it happen.
 
