@@ -16,8 +16,17 @@ describe('a numbered list after a question is read as choices', () => {
     ]);
   });
 
+  it('reads a list whose closing line offers something else, with one line after it or none', () => {
+    const offer = 'My pick: A, it is quicker.\n\n1. A\n2. B\n\nOr something else?';
+    expect(offeredChoices(offer)).toEqual(['A', 'B']);
+    expect(offeredChoices(`${offer}\nAssumed: this week.`)).toEqual(['A', 'B']);
+    expect(offeredChoices(`Which one?\n${offer}\nAssumed: this week.`)).toEqual(['A', 'B']);
+    expect(offeredChoices(`${offer}\nAssumed: this week.\nMore later.`)).toBeNull();
+  });
+
   it('ignores a numbered how-to with no question before it', () => {
     expect(offeredChoices('To set up:\n1. Do this\n2. Do that\n3. Done')).toBeNull();
+    expect(offeredChoices('To set up:\n1. Do this\n2. Do that\nDid that work for you?')).toBeNull();
   });
 
   it('ignores a list that is not 2 to 5 options numbered from 1', () => {
