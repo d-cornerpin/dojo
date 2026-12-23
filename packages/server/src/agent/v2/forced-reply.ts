@@ -41,7 +41,9 @@ export async function forcedReplyDue(
   const state = turnCtx.state!;
   if (turnCtx.forcedReplySpent || state.engineCutExit !== null || turnParkedTheJob(p.agentId)) return false;
   const told = lineAlone(turnCtx, p);
-  if (state.lastAssistantTextForIM || turnCtx.deferredUserReplyWithTools || (told === null && !state.replyHeld && personShownALineThisTurn(p.agentId, p.turnNumber)) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
+  // Words beside a call do not stop the question about a start line (only the agent can say if they are its echo or its
+  // answer), except on a phone call, where the caller has already heard them.
+  if (state.lastAssistantTextForIM || (turnCtx.deferredUserReplyWithTools && (told === null || turnCtx.phoneStreamCallSid)) || (told === null && !state.replyHeld && personShownALineThisTurn(p.agentId, p.turnNumber)) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
   if (!silenceIsAsked(turnCtx, p, state.inboundChannel)) return false;
   const owesItsDeliverable = turnCtx.root?.kind === 'occurrence'
     && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '')

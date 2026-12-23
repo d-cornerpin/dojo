@@ -61,8 +61,8 @@ export async function runTerminalText(
   if (persistedContent && (result.toolCalls.length > 0 || !isBareNoReplySentinel(persistedContent))) {
     persistedContent = persistedContent.replace(NO_REPLY_TAIL_RE, '').trimEnd() || null;
   }
-  // A final reply replaces the words that rode an earlier tool call, also when a check then holds it.
-  if (persistedContent && result.toolCalls.length === 0 && !isBareNoReplySentinel(persistedContent)) turnCtx.deferredUserReplyWithTools = null;
+  // A final reply, or any words answering the start-line question, replaces the words that rode an earlier tool call, also when a check then holds it.
+  if (persistedContent && (turnCtx.startLineWasAnswer === 'asked' || (result.toolCalls.length === 0 && !isBareNoReplySentinel(persistedContent)))) turnCtx.deferredUserReplyWithTools = null;
   if (persistedContent && turnCtx.startLineWasAnswer === 'asked') turnCtx.startLineWasAnswer = isBareNoReplySentinel(persistedContent) ? 'yes' : 'no';
   // Inter-agent turns suppress text even beside tool calls; other turns only standalone trailing text.
   if (persistenceDecision.decision === 'suppress' && (result.toolCalls.length === 0 || interAgentTurn)) {
