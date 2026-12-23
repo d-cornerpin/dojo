@@ -259,6 +259,7 @@ const tableOfHandlers: ToolHandlerMap = {
         repeat_days_of_week: repeatDaysOfWeek,
         anchor_time: args.anchor_time,
         local_timezone: args.local_timezone,
+        allow_duplicate: args.allow_duplicate,
         watch: args.watch,
       });
     } catch (err) {

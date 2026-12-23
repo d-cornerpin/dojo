@@ -339,7 +339,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     }
 
     // Duplicate guard: the request this turn serves is already a helper's task, or a tool-error loop re-creates a
-    // task with the exact title by the same creator and assignee within 5 minutes. allow_duplicate=true overrides it.
+    // task with the exact title and time by the same creator and assignee within 5 minutes. allow_duplicate=true overrides it.
     const allowDuplicate = (args.allow_duplicate as boolean) ?? false;
     if (!allowDuplicate) {
       const delegated = args.kind === 'reminder' ? null : delegatedTaskOf(agentId, requestOfTurn(agentId));
@@ -349,15 +349,16 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
         SELECT w.id AS id, substr(w.id, 1, 8) as id8 FROM work w
         WHERE ${taskScope('w')} AND w.requester_id = ?
           AND LOWER(w.title) = LOWER(?)
+          AND (w.scheduled_start IS ? OR (? AND w.watch_json IS NOT NULL))
           AND COALESCE(w.assignee_agent, '') = COALESCE(?, '')
           AND ${workingExpr('w', true)}
           AND w.opened_at >= ?
         ORDER BY w.opened_at DESC
         LIMIT 1
-      `).get(agentId, title, assignedTo ?? null, Date.now() - 5 * 60_000) as { id: string; id8: string } | undefined;
+      `).get(agentId, title, tsToMs(args.scheduled_start as string | undefined), watch ? 1 : 0, assignedTo ?? null, Date.now() - 5 * 60_000) as { id: string; id8: string } | undefined;
       if (exact) {
         return (
-          `Error: a task with this exact title was created by you in the last 5 minutes (id=${exact.id8}, assigned to the same agent). ` +
+          `Error: a task with this exact title and time was created by you in the last 5 minutes (id=${exact.id8}, assigned to the same agent). ` +
           `If you meant to update that task, call work_update(action="status") / work_update(action="edit") on id=${exact.id8}. ` +
           `If this is genuinely separate work that happens to share a title, re-call with allow_duplicate=true.`
         );
@@ -387,6 +388,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
           repeatInterval: (args.repeat_interval as number | undefined) ?? null,
           repeatUnit: (args.repeat_unit as string | undefined) ?? null,
           repeatDaysOfWeek: (args.repeat_days_of_week as string | undefined) ?? null,
+          words: shape.shape === 'reminder' ? { title, zone: resolvedScheduleZone ?? getBoxTimeZone(), at: watch ? null : tsToMs((args.anchor_time ?? args.scheduled_start) as string | undefined) } : undefined,
         });
         if (twin) {
           const id8 = twin.id.slice(0, 8);
@@ -397,7 +399,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
             + `Creating this one would deliver the same thing twice, every time, for ever.\n\n`
             + `If you are FIXING the existing one (wrong time, wrong wording, wrong timezone), edit it: `
             + `work_update(action="edit") on id=${id8}. If you are REPLACING it, stop the old one first: `
-            + `work_schedule(action="pause") or work_update(action="status", status="cancelled") on id=${id8}, `
+            + `work_schedule(action="pause") on id=${id8}, `
             + `then create this. If you genuinely want both to fire, re-call with allow_duplicate=true.`
           );
         }
@@ -575,6 +577,7 @@ export async function reminderCreate(agentId: string, args: Record<string, unkno
     repeat_days_of_week: args.repeat_days_of_week,
     anchor_time: args.anchor_time,
     watch: args.watch,
+    allow_duplicate: args.allow_duplicate,
   });
 }
 

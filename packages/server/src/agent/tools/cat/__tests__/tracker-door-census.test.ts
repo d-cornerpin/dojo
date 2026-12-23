@@ -89,7 +89,6 @@ const SPECS: DoorSpec[] = [
       depends_on: 'Task only — dependency edges are a project concept',
       phase: 'Task only — phases are a project concept',
       scheduled_start: 'Task only — the reminder equivalent is `when`',
-      allow_duplicate: 'Task/Project only — the near-duplicate guard runs on titles, and a reminder has none',
       level: 'Project only',
       tasks: 'Project only',
       plan: 'Project only',
