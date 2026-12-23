@@ -31,17 +31,25 @@ export interface ClaimedSendInput {
  *  the last send to that recipient in the day before the request, which a true reply may be about. */
 export interface ClaimedSend { latchKey: string; failedOutcome: string | null; earlier?: string }
 
-const isSendTool = (name: string): boolean => channelOfSendTool(name) !== null || name === 'send_to_agent' || name === 'broadcast_to_group';
+// Only an invitation's receipt brings a calendar_create name into these rows: no delivery row carries one.
+const isSendTool = (name: string): boolean => channelOfSendTool(name) !== null || name === 'send_to_agent' || name === 'broadcast_to_group'
+  || name.startsWith('calendar_create');
 
 export function decideClaimedSend(i: ClaimedSendInput): ClaimedSend | null {
   if (i.claimsSend.thirdParty !== true && i.claimsSend.counterparty !== true) return null;
   const opened = i.request ? (getDb().prepare('SELECT opened_at FROM work WHERE id = ?').get(askIdForMessage(i.request)) as { opened_at: number } | undefined)?.opened_at : undefined;
   const since = sqlTime(opened ?? i.turnStartedMs);
+  // An invitation emailed to an event's guests has no delivery row: its receipt is the record that it went.
+  const from = sqlTime((opened ?? i.turnStartedMs) - 86_400_000);
   const all = getDb().prepare(
-    `SELECT id, tool, outcome, channel, recipient_id, turn_number, created_at FROM deliveries
+    `SELECT id, tool, outcome, channel, recipient_id, turn_number, created_at, rowid AS seq FROM deliveries
       WHERE agent_id = ? AND created_at >= ? AND channel NOT IN ('dashboard', 'voice')
-        AND outcome IN ('delivered', 'pending', 'failed', 'suppressed', 'held') ORDER BY rowid DESC`,
-  ).all(i.agentId, sqlTime((opened ?? i.turnStartedMs) - 86_400_000)) as Array<{ id: string; tool: string; outcome: string; channel: string; recipient_id: string | null; turn_number: number | null; created_at: string }>;
+        AND outcome IN ('delivered', 'pending', 'failed', 'suppressed', 'held')
+     UNION ALL
+     SELECT id, tool, 'delivered', 'email', recipient, turn_number, created_at, rowid FROM tool_receipts
+      WHERE agent_id = ? AND created_at >= ? AND json_extract(detail, '$.invited') = 1
+      ORDER BY created_at DESC, seq DESC`,
+  ).all(i.agentId, from, i.agentId, from) as Array<{ id: string; tool: string; outcome: string; channel: string; recipient_id: string | null; turn_number: number | null; created_at: string }>;
   const toThem = (r: { channel: string; recipient_id: string | null }): boolean => !!(i.counterpartyId && r.recipient_id
     && (recipientIdsMatch(r.recipient_id, i.counterpartyId) || (i.counterpartyIsOwner && isOwnerOn(r.channel, r.recipient_id))));
   // For their own claim a row counts unless it is known to be someone else's: their other address may be in no store.
