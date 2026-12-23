@@ -48,6 +48,8 @@ vi.mock('../../services/imessage-bridge.js', () => ({
   getPendingIMSenderRaw: () => null, stripSystemTags: (s: string) => s,
   parseSafeSenders: (raw: string | null) => (raw ? (JSON.parse(raw) as Array<{ address: string }>) : []),
   sendIMessageWithAttachment: vi.fn(), addressesMatch: (a: string, b: string) => a.toLowerCase() === b.toLowerCase(),
+  findSafeSenderByAddress: (list: Array<{ address: string }>, address: string) => list.find((s) => s.address === address),
+  getSafeSenders: () => JSON.parse((mockDb.current!.prepare("SELECT value FROM config WHERE key = 'imessage_approved_senders'").get() as { value: string }).value),
   getInboundSenderFor: () => null, sendAlert: vi.fn(),
   getTurnScopedImRecipient: () => null, getDefaultSender: () => null,
 }));
@@ -156,7 +158,10 @@ beforeEach(() => {
               VALUES ('m', 'p', 'M', 'm-1', '["tools"]', 200000, 1)`).run();
   db.prepare(`INSERT INTO agents (id, name, model_id, status, config, classification)
               VALUES ('primary', 'Primary', 'm', 'idle', '{}', 'sensei')`).run();
-  db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)").run('[{"address":"+16065550100","name":"Owner","is_primary":true}]');
+  db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)").run(JSON.stringify([
+    { address: '+16065550100', name: 'Owner', is_primary: true },
+    ...['+12025550100', '+12025550177'].map((address) => ({ address, name: 'A Contact', sharing_level: 'open_book' })),
+  ]));
   seen.length = 0;
   callModelSpy.mockReset();
 });
