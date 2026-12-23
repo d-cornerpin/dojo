@@ -16,6 +16,7 @@ The page where you make, change, stop and remove agents.
 - Click an agent to open its page: its personality, its model, and its Access panel, which sets what it can do, reach, speak with, know and manage.
 - "Agent Threads" shows the messages the agent received from other agents and from the Dojo itself.
 - On an agent's page, the "So far" card counts what it has done and "Export conversation" saves its chat to a file. On the Access panel, "What would happen if it tried this?" says whether one action would run, wait for approval or be refused. An agent's card shows the face you pick for it.
+- On an agent's page, the "Long jobs" card sets how long an agent may show no sign of work before you are told. The default is 2 hours.
 
 To make your agent's personality shorter and plainer, send it: "Read your personality file and rewrite it shorter and plainer. Keep my Rules section word for word. Show me the new text before you save it."
 
@@ -65,7 +66,6 @@ The condition of the Dojo.
 - See whether everything is running, and read the log.
 - Approve a repair when the Dojo asks.
 - Send a test iMessage to check the connection.
-- "While you were away" lists what the agents did on their own in the last 7 days.
 
 ## Settings
 
@@ -74,12 +74,15 @@ House rules. The tabs are Dojo, Providers, Models, Router, Profile, Security, Se
 ### Settings → Dojo
 
 The Dojo's own machinery.
+- Your agent acts on its own: off until you turn it on. On, the agent looks over what changed by itself and comes back to what it promised. The card shows what that cost in the last 7 days.
 - Server: a Restart server button, for when the Dojo looks stuck or asks for a restart.
 - Migration: move your Dojo to another Mac, or bring one in.
-- Ollama (Local Models): the free models that run on this Mac.
-- Dojo Capacity: how many models run at once.
+- Ollama (Local Models): the free models that run on this Mac, and how many stay loaded at once ("Max Concurrent Models").
+- Dojo Capacity: how many helpers one agent may have at once, and how deep helpers may make helpers.
 - Web Search Provider: which search service the agents use.
 - Tour: the "How the Dojo works" card reopens the short tour.
+- Remote Access: reach your Dojo from anywhere through a Cloudflare tunnel.
+- Orb: how much effort the animated orb spends drawing.
 
 ### Settings → Providers
 
@@ -92,7 +95,7 @@ The companies whose models the Dojo can use.
 The models you allow the agents to use.
 - Browse and switch on the models you want.
 - Add a model that is not on the list.
-- Choose the model for each agent. The Fallback Vision Model card picks the model that reads pictures when the agent's own model cannot.
+- The Fallback Vision Model card picks the model that reads pictures when the agent's own model cannot. Each agent's own model is chosen on its page under Agents.
 
 ### Settings → Router
 
@@ -111,14 +114,15 @@ Who you are, so the agents know.
 ### Settings → Security
 
 - Where your data can leave this Mac: a list of what is sent out and to whom.
+- Let your agent use sudo: off until you turn it on. On, your Mac password is saved and the Dojo types it in for your main agent's admin commands. The agent never sees it.
 - Change Password: needs at least 8 characters.
-- Sign out clears your sign-in in this browser. A sign-in lasts 30 days.
+- Sign out clears your sign-in in this browser. A sign-in lasts while you keep using the Dojo and ends after 30 days unused.
 
 ### Settings → Sensei
 
-The Dreamer, the service agent that tidies memory while you are away.
-- Choose the Dreamer's model and the time it dreams.
-- Wake it now to process what has not been processed yet.
+Two service agents: the Dreamer, which tidies memory while you are away, and the Healer, which looks after the Dojo's health.
+- Dreaming: choose the Dreamer's model and the time it dreams. Wake it now to process what has not been processed yet.
+- Healing: choose the Healer's model and time. What it proposes to fix waits on Vitals for your approval.
 
 ### Settings → Channels
 
@@ -128,7 +132,6 @@ How people reach your agent, and how the agent reaches your accounts.
 - Agent's Google Accounts and User's Google Accounts, and the Microsoft accounts: connect mail, calendar and files.
 - Connect a Google or Microsoft account from the dashboard on the Mac that runs the Dojo. Once connected, it works from anywhere.
 - Each channel has a list of who may use it. The agent replies by itself only to people on the list. A message from anyone else still reaches the agent, without attachments and without an automatic reply, and the agent decides whether to tell you.
-- The first card, "Your agent acts on its own", is off until you turn it on. On, the agent looks over what changed by itself and comes back to what it promised.
 
 ### Settings → Integrations
 
@@ -142,6 +145,7 @@ Other services the agent can use.
 How the agent sounds and listens.
 - Pick the voice, the speed and the speech models.
 - Set how long the Dojo waits before it thinks you have finished speaking.
+- Voice interruption: off until you turn it on. On, talking while the agent speaks stops its reply, in dashboard voice and on phone calls.
 - Turn on sound effects and the hands-free wake word.
 - Import a custom voice.
 - A change of voice, speed, patience or speech model shows in the dashboard after you reload the page.
