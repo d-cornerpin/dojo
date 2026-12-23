@@ -123,7 +123,7 @@ export const CredentialsPanel = () => {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-baseline gap-2">
-                      <span className="text-sm font-medium text-ui/90 font-mono break-all">{c.service_name}</span>
+                      <span className="text-sm font-medium text-ink font-mono break-all">{c.service_name}</span>
                       <span className="fhelp">used {c.access_count}×{c.last_accessed_at && `, last ${formatDate(c.last_accessed_at)}`}</span>
                     </div>
                     {c.description && <p className="fhelp">{c.description}</p>}
@@ -140,11 +140,11 @@ export const CredentialsPanel = () => {
                 </div>
 
                 {revealed[c.id] && (
-                  <div className="bg-ui/[0.04] rounded p-2 font-mono text-xs space-y-1">
+                  <div className="bg-tint rounded p-2 font-mono text-xs space-y-1">
                     {Object.entries(revealed[c.id]).map(([k, v]) => (
                       <div key={k}>
-                        <span className="text-ui/40">{k}:</span>{' '}
-                        <span className="text-ui/90 break-all">{typeof v === 'string' ? v : JSON.stringify(v)}</span>
+                        <span className="text-ink-3">{k}:</span>{' '}
+                        <span className="text-ink break-all">{typeof v === 'string' ? v : JSON.stringify(v)}</span>
                       </div>
                     ))}
                   </div>

@@ -33,13 +33,13 @@ export const ProviderModelGroup = ({
     <div className="tile overflow-hidden">
       <button
         onClick={() => setOpen(!open)}
-        className="w-full px-4 py-3 flex items-center justify-between text-sm font-medium text-ui/70 hover:bg-ui/[0.03] transition-colors"
+        className="w-full px-4 py-3 flex items-center justify-between text-sm font-medium text-ink-2 hover:bg-tint transition-colors"
       >
         <div className="flex items-center gap-2">
           <span className="break-words min-w-0">{provider.name}</span>
-          <span className="text-xs text-ui/25">{enabledCount}/{models.length} on</span>
+          <span className="text-xs text-ink-3">{enabledCount}/{models.length} on</span>
         </div>
-        <CollapseChevron collapsed={!open} className="text-ui/40" />
+        <CollapseChevron collapsed={!open} className="text-ink-3" />
       </button>
       {open && (
         <div className="px-4 pb-4 space-y-2">
@@ -483,9 +483,9 @@ export const ModelRow = ({
                 type="checkbox"
                 checked={thinkingEnabled}
                 onChange={handleThinkingToggle}
-                className="h-3.5 w-3.5 rounded border-ui/[0.15] bg-ui/[0.05] accent-amber-500 cursor-pointer"
+                className="h-3.5 w-3.5 rounded border-hair bg-tint cursor-pointer"
               />
-              <span className="text-[11px] text-ui/55">Enable thinking</span>
+              <span className="text-[11px] text-ink-2">Enable thinking</span>
             </label>
           )}
           {supportsThinking && thinkingLevels.length > 0 && (
@@ -493,12 +493,12 @@ export const ModelRow = ({
               className="mt-2 ml-3 inline-flex items-center gap-2 select-none"
               title="Low is quicker and cheaper. Max thinks longest."
             >
-              <span className="text-[11px] text-ui/55">Thinking level</span>
+              <span className="text-[11px] text-ink-2">Thinking level</span>
               <select
                 value={thinkingLevel}
                 disabled={!thinkingEnabled}
                 onChange={(e) => handleThinkingLevel(e.target.value)}
-                className="rounded border border-ui/[0.15] bg-ui/[0.05] px-1.5 py-0.5 text-[11px] text-ui/70 disabled:opacity-40"
+                className="rounded border border-hair bg-tint px-1.5 py-0.5 text-[11px] text-ink-2 disabled:opacity-40"
               >
                 {thinkingLevels.map((lv) => (
                   <option key={lv} value={lv}>{lv.charAt(0).toUpperCase() + lv.slice(1)}</option>
@@ -866,11 +866,11 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
   };
 
   return (
-    <div className="mt-3 border-t border-ui/[0.08] pt-2.5">
+    <div className="mt-3 border-t border-hair pt-2.5">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="text-[11px] text-ui/55 hover:text-ui/80 transition-colors flex items-center gap-1"
+        className="text-[11px] text-ink-2 hover:text-ink transition-colors flex items-center gap-1"
         title="The choices an agent has when it makes a video."
       >
         <span>{open ? '▾' : '▸'}</span>
@@ -878,7 +878,7 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
       </button>
       {open && (
         <div className="mt-2 space-y-2 overflow-x-auto">
-          <div className="grid grid-cols-[80px_1fr_52px_52px_64px_84px_70px] gap-1.5 text-[9px] uppercase tracking-wide text-ui/30 px-0.5">
+          <div className="grid grid-cols-[80px_1fr_52px_52px_64px_84px_70px] gap-1.5 text-[9px] uppercase tracking-wide text-ink-3 px-0.5">
             <span>Param</span>
             <span>Allowed values</span>
             <span>Min</span>
@@ -891,12 +891,12 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
             const d = draft[name];
             return (
               <div key={name} className="grid grid-cols-[80px_1fr_52px_52px_64px_84px_70px] gap-1.5 items-center">
-                <label className="inline-flex items-center gap-1 text-[11px] text-ui/60" title="Untick to leave this out of the request to the model.">
+                <label className="inline-flex items-center gap-1 text-[11px] text-ink-2" title="Untick to leave this out of the request to the model.">
                   <input
                     type="checkbox"
                     checked={d.accepted}
                     onChange={(e) => setField(name, 'accepted', e.target.checked)}
-                    className="h-3 w-3 rounded border-ui/[0.15] bg-ui/[0.05] accent-amber-500"
+                    className="h-3 w-3 rounded border-hair bg-tint"
                   />
                   <span className="break-all">{name}</span>
                 </label>
@@ -1022,11 +1022,11 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
   };
 
   return (
-    <div className="mt-3 border-t border-ui/[0.08] pt-2.5">
+    <div className="mt-3 border-t border-hair pt-2.5">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="text-[11px] text-ui/55 hover:text-ui/80 transition-colors flex items-center gap-1"
+        className="text-[11px] text-ink-2 hover:text-ink transition-colors flex items-center gap-1"
         title="The voices your agent can choose from."
       >
         <span>{open ? '▾' : '▸'}</span>
@@ -1034,7 +1034,7 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
       </button>
       {open && (
         <div className="mt-2 space-y-2">
-          <div className="grid grid-cols-[96px_1fr_84px_28px] gap-1.5 text-[9px] uppercase tracking-wide text-ui/30 px-0.5">
+          <div className="grid grid-cols-[96px_1fr_84px_28px] gap-1.5 text-[9px] uppercase tracking-wide text-ink-3 px-0.5">
             <span>Voice id</span>
             <span>Character</span>
             <span>Gender</span>

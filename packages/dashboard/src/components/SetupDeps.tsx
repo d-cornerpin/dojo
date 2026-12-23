@@ -52,7 +52,7 @@ const DepItem = ({ label, status, detail, error, onRetry }: {
       <div className="flex items-center gap-3 min-w-0">
         <span className={`text-lg ${status === 'installing' ? 'animate-spin' : ''}`} aria-hidden="true">{icon}</span>
         <div className="min-w-0 break-words">
-          <span className="text-sm text-ui/90">{label}</span>
+          <span className="text-sm text-ink">{label}</span>
           {detail && <p className="fhelp">{detail}</p>}
           {error && <p className="note--bad">{error}</p>}
         </div>
@@ -310,7 +310,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
     <div className="space-y-6">
       <div>
         <h3 className="scard__title">What the Dojo needs</h3>
-        <div className="glass-nested rounded-xl p-4 divide-y divide-gray-700">
+        <div className="glass-nested rounded-xl p-4 divide-y divide-hair">
           <DepItem label="Node.js" status={deps.node} detail="Runs the Dojo" />
           <DepItem label="Homebrew" status={deps.brew} detail="Installs the other tools" />
           <DepItem
@@ -378,7 +378,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
             The Dojo installs two small local models of its own: one answers its yes/no questions, the other writes
             titles, and memory summaries when an agent's own model cannot be reached. They download by themselves.
           </p>
-          <div className="glass-nested rounded-xl p-4 mb-5 border border-ui/[0.10]">
+          <div className="glass-nested rounded-xl p-4 mb-5 border border-hair">
             <StandardModels repair />
           </div>
 
@@ -425,8 +425,8 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
                   </span>
                 </div>
 
-                <div className="w-full h-2 rounded-full bg-ui/[0.08] overflow-hidden mb-1.5">
-                  <div className="h-full rounded-full bg-cp-amber transition-all duration-300" style={{ width: `${pct ?? 0}%` }} />
+                <div className="w-full h-2 rounded-full bg-tint overflow-hidden mb-1.5">
+                  <div className="h-full rounded-full bg-warn transition-all duration-300" style={{ width: `${pct ?? 0}%` }} />
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
@@ -449,14 +449,14 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
           {installedModels.length > 0 && (
             <div>
               <h4 className="flabel">Installed models</h4>
-              <div className="glass-nested rounded-xl divide-y divide-gray-700">
+              <div className="glass-nested rounded-xl divide-y divide-hair">
                 {installedModels.map((m) => {
                   const sizeMb = Math.round(m.size / (1024 * 1024));
                   const isEmbedding = m.name.includes('nomic-embed') || m.name.includes('embed');
                   return (
                     <div key={m.name} className="flex items-center justify-between gap-2 px-4 py-2">
                       <div className="min-w-0 break-all">
-                        <span className="text-sm text-ui/90">{m.name}</span>
+                        <span className="text-sm text-ink">{m.name}</span>
                         <span className="fhelp ml-2">{sizeMb > 1024 ? `${(sizeMb / 1024).toFixed(1)}GB` : `${sizeMb}MB`}</span>
                         {isEmbedding && <span className="fhelp ml-2">(for memory search)</span>}
                       </div>
@@ -543,7 +543,7 @@ export const SetupPermissions = () => {
 
       <p className="fhelp">The Dojo runs as "node", so grant them to node, not Terminal.</p>
 
-      <div className="glass-nested rounded-xl p-4 divide-y divide-gray-700">
+      <div className="glass-nested rounded-xl p-4 divide-y divide-hair">
         {permItems.map((item) => {
           const status = permissions[item.key] ?? 'unknown';
           const icon = status === 'granted' ? '\u2705' : status === 'denied' ? '\u274C' : '\u2753';
@@ -555,7 +555,7 @@ export const SetupPermissions = () => {
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="text-lg" aria-hidden="true">{icon}</span>
                   <div className="min-w-0 break-words">
-                    <span className="text-sm text-ui/90">{item.label}</span>
+                    <span className="text-sm text-ink">{item.label}</span>
                     <p className="fhelp">{item.description}</p>
                   </div>
                 </div>

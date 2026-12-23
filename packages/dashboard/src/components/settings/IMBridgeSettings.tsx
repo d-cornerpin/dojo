@@ -303,7 +303,7 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
       className="flex items-center gap-2 cursor-pointer select-none"
       title="For another AI agent, like a family member's assistant. Your agent skips the automatic 'on it' texts and courtesy replies."
     >
-      <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} className="accent-cp-amber shrink-0" />
+      <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} className="shrink-0" />
       <span className="fhelp">This contact is an AI agent, not a person</span>
     </label>
   );
@@ -316,7 +316,7 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
       </div>
 
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm text-ui">Enable iMessage Bridge</span>
+        <span className="text-sm text-ink">Enable iMessage Bridge</span>
         <button
           type="button"
           aria-pressed={enabled}
@@ -340,11 +340,11 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
                     onClick={() => setPrimary(i)}
                     title={sender.is_primary ? 'Primary user (you)' : 'Set as primary user'}
                     aria-label={sender.is_primary ? 'Primary user (you)' : 'Set as primary user'}
-                    className={`text-lg leading-none shrink-0 ${sender.is_primary ? 'text-cp-amber' : 'text-ui/55 hover:text-cp-amber'}`}
+                    className={`text-lg leading-none shrink-0 ${sender.is_primary ? 'text-warn-ink' : 'text-ink-2 hover:text-warn-ink'}`}
                   >
                     {sender.is_primary ? '\u2605' : '\u2606'}
                   </button>
-                  <span className="text-sm text-ui font-mono min-w-0 break-all">{sender.address}</span>
+                  <span className="text-sm text-ink font-mono min-w-0 break-all">{sender.address}</span>
                 </div>
                 <button type="button" onClick={() => removeSender(i)} aria-label={`Remove ${sender.name}`} className="btn btn--sm btn--danger ml-2 shrink-0">
                   &times;

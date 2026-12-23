@@ -50,15 +50,15 @@ export function TechniqueMatDock() {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Header */}
-      <div className="shrink-0 px-4 py-3 border-b border-ui/[0.06]">
+      <div className="shrink-0 px-4 py-3 border-b border-hair">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ui/70">Technique Mat</h2>
+          <h2 className="text-sm font-semibold text-ink-2">Technique Mat</h2>
           <div className="flex items-center gap-2">
             <span className="pill pill--draft">Draft</span>
             <button
               type="button"
               onClick={closeMat}
-              className="text-ui/40 hover:text-ui transition-colors"
+              className="text-ink-3 hover:text-ink transition-colors"
               title="Close"
               aria-label="Close technique mat"
             >
@@ -115,7 +115,7 @@ export function TechniqueMatDock() {
             {canvas.tags.map((tag) => (
               <span key={tag} className="glass-badge glass-badge-blue text-xs flex items-center gap-1">
                 {tag}
-                <button onClick={() => removeTag(tag)} aria-label={`Remove tag ${tag}`} className="text-ui/40 hover:text-ui ml-0.5">&times;</button>
+                <button onClick={() => removeTag(tag)} aria-label={`Remove tag ${tag}`} className="text-ink-3 hover:text-ink ml-0.5">&times;</button>
               </span>
             ))}
           </div>
@@ -148,14 +148,14 @@ export function TechniqueMatDock() {
           <label className="flabel">Supporting files ({canvas.files.length})</label>
           <div className="glass-card p-3 space-y-1.5">
             {canvas.files.map((f, i) => (
-              <div key={i} className="text-xs text-ui/55 flex items-center justify-between">
+              <div key={i} className="text-xs text-ink-2 flex items-center justify-between">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-ui/25 shrink-0">{'\u{1F4C4}'}</span>
+                  <span className="text-ink-3 shrink-0">{'\u{1F4C4}'}</span>
                   <span className="font-mono min-w-0 break-all">{f.path}</span>
                 </div>
                 <button
                   onClick={() => onChange({ files: canvas.files.filter((_, idx) => idx !== i) })}
-                  className="text-ui/25 hover:text-cp-coral transition-colors shrink-0 ml-2 text-sm"
+                  className="text-ink-3 hover:text-error-ink transition-colors shrink-0 ml-2 text-sm"
                   title="Remove file"
                   aria-label={`Remove ${f.path}`}
                 >
@@ -165,12 +165,12 @@ export function TechniqueMatDock() {
             ))}
 
             <label
-              className="block mt-2 border border-dashed border-ui/[0.10] hover:border-ui/[0.15] rounded-lg p-3 text-center cursor-pointer transition-colors"
-              onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('border-cp-amber/40', 'bg-cp-amber/5'); }}
-              onDragLeave={(e) => { e.currentTarget.classList.remove('border-cp-amber/40', 'bg-cp-amber/5'); }}
+              className="block mt-2 border border-dashed border-hair rounded-lg p-3 text-center cursor-pointer transition-colors"
+              onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('border-warn-line', 'bg-warn-soft'); }}
+              onDragLeave={(e) => { e.currentTarget.classList.remove('border-warn-line', 'bg-warn-soft'); }}
               onDrop={(e) => {
                 e.preventDefault();
-                e.currentTarget.classList.remove('border-cp-amber/40', 'bg-cp-amber/5');
+                e.currentTarget.classList.remove('border-warn-line', 'bg-warn-soft');
                 handleFileUpload(Array.from(e.dataTransfer.files));
               }}
             >
@@ -183,14 +183,14 @@ export function TechniqueMatDock() {
                   e.target.value = '';
                 }}
               />
-              <span className="text-xs text-ui/25">Drop files here or click to upload</span>
+              <span className="text-xs text-ink-3">Drop files here or click to upload</span>
             </label>
           </div>
         </div>
       </div>
 
       {/* Actions */}
-      <div className="shrink-0 p-4 border-t border-ui/[0.06] flex gap-2">
+      <div className="shrink-0 p-4 border-t border-hair flex gap-2">
         <button
           onClick={() => saveTechnique(false)}
           disabled={saving || !canvas.displayName.trim()}

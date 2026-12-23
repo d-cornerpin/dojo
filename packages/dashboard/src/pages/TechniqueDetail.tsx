@@ -214,7 +214,7 @@ const OverviewTab = ({ technique, navigate }: { technique: TechniqueData; naviga
 const InstructionsTab = ({ technique }: { technique: TechniqueData }) => (
   <div className="tile">
     {technique.instructions ? (
-      <pre className="text-sm text-secondary font-mono whitespace-pre-wrap break-words overflow-auto max-h-[600px]">
+      <pre className="text-sm text-ink-2 font-mono whitespace-pre-wrap break-words overflow-auto max-h-[600px]">
         {technique.instructions}
       </pre>
     ) : (

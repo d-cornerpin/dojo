@@ -52,15 +52,15 @@ export const ReportConnectOffer = ({ github, onChanged }: {
   };
 
   return (
-    <div className="space-y-2 rounded-lg border border-ui/10 p-2">
-      {problem && <div className="text-xs text-cp-coral">{problem}</div>}
+    <div className="space-y-2 rounded-lg border border-hair p-2">
+      {problem && <div className="text-xs text-error-ink">{problem}</div>}
       {github.loginInProgress ? (
         <>
-          <p className="text-xs text-ui/80">Open this page and type the code. This card updates on its own.</p>
-          <div className="font-mono text-xl tracking-widest text-ui/90 select-all">{github.userCode}</div>
+          <p className="text-xs text-ink">Open this page and type the code. This card updates on its own.</p>
+          <div className="font-mono text-xl tracking-widest text-ink select-all">{github.userCode}</div>
           <a
             href={github.verificationUri ?? undefined} target="_blank" rel="noopener noreferrer"
-            className="text-xs text-cp-teal underline break-all"
+            className="text-xs text-good-ink underline break-all"
           >{github.verificationUri}</a>
           <div>
             <button className="px-3 py-1 text-xs rounded glass-btn-secondary" onClick={() => { void cancel(); }} disabled={busy}>
@@ -70,7 +70,7 @@ export const ReportConnectOffer = ({ github, onChanged }: {
         </>
       ) : (
         <>
-          <p className="text-xs text-ui/70">{connectOfferSentence()}</p>
+          <p className="text-xs text-ink-2">{connectOfferSentence()}</p>
           <button className="px-3 py-1 text-xs rounded glass-btn-secondary" onClick={() => { void start(); }} disabled={busy}>
             {connectLabel(github)}
           </button>

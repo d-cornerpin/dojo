@@ -343,7 +343,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
   // ── Step bodies ──
   const StatusRow = ({ ok, label, sub }: { ok: boolean | 'pending'; label: string; sub?: string }) => (
     <div className="flex items-start gap-3 py-1.5">
-      <span className={`w-5 text-center shrink-0 ${ok === 'pending' ? 'text-[var(--dojo3-indigo)] animate-pulse' : ok ? 'text-[var(--dojo3-green-ink)]' : 'text-[var(--dojo3-rust)]'}`}>
+      <span className={`w-5 text-center shrink-0 ${ok === 'pending' ? 'text-busy-ink animate-pulse' : ok ? 'text-good-ink' : 'text-error-ink'}`}>
         {ok === 'pending' ? '⏳' : ok ? '✓' : '✗'}
       </span>
       <div className="min-w-0">
@@ -365,7 +365,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
             onDragLeave={() => setDragOver(false)}
             onDrop={onDrop}
             onClick={() => fileInputRef.current?.click()}
-            className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${dragOver ? 'border-[var(--dojo3-indigo)]' : 'border-ui/[0.10] hover:border-ui/[0.15]'}`}
+            className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${dragOver ? 'border-busy-ink' : 'border-hair'}`}
           >
             <p className="text-sm">Drop your <strong>dojo-export.zip</strong></p>
             <p className="fhelp">or click to choose it</p>
@@ -434,8 +434,8 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
     body = (
       <div className="space-y-4">
         <p className="scard__desc">Restoring your agents, files and keys.</p>
-        <div className="relative h-2 bg-ui/[0.12] rounded-full overflow-hidden">
-          <div className="absolute inset-y-0 left-0 bg-[var(--dojo3-indigo)] rounded-full transition-all duration-300" style={{ width: `${Math.max(2, restoreProgress.progress)}%` }} />
+        <div className="relative h-2 bg-tint-2 rounded-full overflow-hidden">
+          <div className="absolute inset-y-0 left-0 bg-busy-ink rounded-full transition-all duration-300" style={{ width: `${Math.max(2, restoreProgress.progress)}%` }} />
         </div>
         <p className="fhelp text-center break-words">{restoreProgress.message || (restoring ? 'Working…' : '')}</p>
         {error && (
@@ -451,7 +451,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
       <div className="space-y-4">
         <p className="scard__desc">Installing what your Dojo and its techniques need. This can take a few minutes.</p>
         <div className="flex items-center gap-3">
-          <span className={`w-5 text-center ${depDone ? 'text-[var(--dojo3-green-ink)]' : 'text-[var(--dojo3-indigo)] animate-pulse'}`}>{depDone ? '✓' : '⏳'}</span>
+          <span className={`w-5 text-center ${depDone ? 'text-good-ink' : 'text-busy-ink animate-pulse'}`}>{depDone ? '✓' : '⏳'}</span>
           <span className="text-sm">{depDone ? 'Installed.' : 'Installing…'}</span>
           <button onClick={() => setShowLog((s) => !s)} type="button" className="link ml-auto">{showLog ? 'Hide log' : 'Show log'}</button>
         </div>
@@ -499,7 +499,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
               const ok = c.status === 'ok';
               return (
                 <div key={c.id} className="glass-nested rounded-lg p-3 flex items-start gap-3">
-                  <span className={ok ? 'text-[var(--dojo3-green-ink)] mt-0.5' : 'mt-0.5'}>{ok ? '✓' : '⚠️'}</span>
+                  <span className={ok ? 'text-good-ink mt-0.5' : 'mt-0.5'}>{ok ? '✓' : '⚠️'}</span>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm break-words">{c.label}</div>
                     {c.detail && <div className="fhelp break-words">{ok ? 'Signed in on this Mac.' : c.detail}</div>}
@@ -529,7 +529,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
                 <div className="mt-2 space-y-1">
                   {(c.detailItems ?? []).map((it, i) => (
                     <div key={i} className="flex items-start gap-2 text-xs">
-                      <span className={`shrink-0 ${it.kind === 'install' ? 'text-[var(--dojo3-green-ink)]' : ''}`}>{it.kind === 'install' ? '✓' : '•'}</span>
+                      <span className={`shrink-0 ${it.kind === 'install' ? 'text-good-ink' : ''}`}>{it.kind === 'install' ? '✓' : '•'}</span>
                       <span className="min-w-0 break-words">
                         {it.kind === 'install' ? <>Installed: <span className="font-mono break-all">{it.text}</span></> : it.text}
                       </span>
@@ -564,7 +564,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
               return (
                 <div key={m.id} className="glass-nested rounded-lg p-2.5">
                   <div className="flex items-center gap-2 text-sm">
-                    <span className={done ? 'text-[var(--dojo3-green-ink)]' : active ? 'text-[var(--dojo3-indigo)] animate-pulse' : err ? 'text-[var(--dojo3-rust)]' : ''}>
+                    <span className={done ? 'text-good-ink' : active ? 'text-busy-ink animate-pulse' : err ? 'text-error-ink' : ''}>
                       {done ? '✓' : active ? '⏳' : err ? '✗' : '•'}
                     </span>
                     <span className="font-mono min-w-0 break-all">{name}</span>
@@ -583,11 +583,11 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
                     </span>
                   </div>
                   {active && (
-                    <div className="relative h-1.5 bg-ui/[0.12] rounded-full overflow-hidden mt-2">
-                      <div className="absolute inset-y-0 left-0 bg-[var(--dojo3-indigo)] rounded-full transition-all" style={{ width: `${Math.max(3, pct)}%` }} />
+                    <div className="relative h-1.5 bg-tint-2 rounded-full overflow-hidden mt-2">
+                      <div className="absolute inset-y-0 left-0 bg-busy-ink rounded-full transition-all" style={{ width: `${Math.max(3, pct)}%` }} />
                     </div>
                   )}
-                  {err && !active && <div className="text-xs text-[var(--dojo3-rust)] mt-1 break-words">{err}</div>}
+                  {err && !active && <div className="text-xs text-error-ink mt-1 break-words">{err}</div>}
                 </div>
               );
             })}
@@ -610,7 +610,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
           <div className="mt-2 space-y-1">
             {automated.map((c) => (
               <div key={c.id} className="flex items-center gap-2 text-xs">
-                <span className={c.status === 'ok' ? 'text-[var(--dojo3-green-ink)]' : c.status === 'in_progress' ? 'text-[var(--dojo3-indigo)] animate-pulse' : ''}>
+                <span className={c.status === 'ok' ? 'text-good-ink' : c.status === 'in_progress' ? 'text-busy-ink animate-pulse' : ''}>
                   {c.status === 'ok' ? '✓' : c.status === 'in_progress' ? '⏳' : '⚠️'}
                 </span>
                 <span className="min-w-0 break-words">{c.label}</span>
@@ -674,7 +674,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
     <ModalShell
       onClose={() => onClose?.()}
       label="Import a Dojo"
-      backdropClassName="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4"
+      backdropClassName="fixed inset-0 bg-veil flex items-center justify-center z-[100] p-4"
       panelClassName="glass-modal-bg rounded-xl p-6 max-w-2xl w-full max-h-[88vh] overflow-y-auto"
       closeOnEscape={!(scanning || restoring || depRunning || pullingModel !== null)}
       closeOnBackdrop={false}

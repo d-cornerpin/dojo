@@ -89,10 +89,10 @@ const AvatarPicker = ({ current, face, letter, showHues, onPickHue, onPickFace, 
 // Status pill: green "Ready" by default; override colour inline for the rest.
 const statusPresentation: Record<string, { label: string; color?: string }> = {
   idle: { label: 'Ready' },
-  paused: { label: 'Paused', color: '#a4762e' },   // never "Ready" for an agent the platform parked
-  working: { label: 'Working', color: '#a4762e' },
-  error: { label: 'Error', color: '#9c4434' },
-  terminated: { label: 'Ended', color: 'var(--dojo3-ink-4)' },
+  paused: { label: 'Paused', color: 'var(--warn-ink)' },   // never "Ready" for an agent the platform parked
+  working: { label: 'Working', color: 'var(--warn-ink)' },
+  error: { label: 'Error', color: 'var(--error-ink)' },
+  terminated: { label: 'Ended', color: 'var(--ink-4)' },
 };
 
 const formatUptime = (seconds: number): string => {

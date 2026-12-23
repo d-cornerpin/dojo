@@ -739,9 +739,9 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
                 <div className="fhelp space-y-1">
                   <p>Get a token with the Claude Code tool:</p>
                   <p>1. Install it:</p>
-                  <code className="block break-all bg-ui/[0.05] px-2 py-1 rounded font-mono text-[10px]">curl -fsSL https://claude.ai/install.sh | bash</code>
+                  <code className="block break-all bg-tint px-2 py-1 rounded font-mono text-[10px]">curl -fsSL https://claude.ai/install.sh | bash</code>
                   <p>2. Make the token:</p>
-                  <code className="block bg-ui/[0.05] px-2 py-1 rounded font-mono text-[10px]">claude setup-token</code>
+                  <code className="block bg-tint px-2 py-1 rounded font-mono text-[10px]">claude setup-token</code>
                   <p>
                     3. Paste it above. Needs a Claude{' '}
                     <a href="https://claude.ai/upgrade" target="_blank" rel="noopener noreferrer" className="link">Pro/Max plan ↗</a>.

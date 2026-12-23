@@ -338,8 +338,8 @@ export const Memory = () => {
       {/* Side by side on a wide window, stacked on a phone. */}
       {mainTab === 'dag' && (
         <div className="flex flex-col sm:flex-row min-h-0 sm:h-[560px]">
-          <div className="w-full sm:w-80 max-h-64 sm:max-h-none border-r border-ui/[0.06] flex flex-col bg-ui/[0.03]">
-            <div className="px-4 py-2 border-b border-ui/[0.06] flex items-center justify-between">
+          <div className="w-full sm:w-80 max-h-64 sm:max-h-none border-r border-hair flex flex-col bg-tint">
+            <div className="px-4 py-2 border-b border-hair flex items-center justify-between">
               <span className="flabel">Summaries</span>
               {!dagError && <span className="flabel">{summaries.length}</span>}
             </div>
@@ -424,7 +424,7 @@ export const Memory = () => {
                   {formatDate(report.createdAt)}
                   {report.durationMs ? ` · took ${(report.durationMs / 1000).toFixed(1)}s` : ''}
                 </p>
-                <pre className="text-xs text-ui/70 whitespace-pre-wrap break-words font-mono leading-relaxed">
+                <pre className="text-xs text-ink-2 whitespace-pre-wrap break-words font-mono leading-relaxed">
                   {report.reportText}
                 </pre>
               </article>

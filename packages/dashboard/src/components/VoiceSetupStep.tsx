@@ -193,14 +193,14 @@ export const VoiceSetupStep = () => {
               return (
                 <div key={`${item.kind}/${item.id}`} className="text-xs space-y-1">
                   <div className="flex justify-between gap-2">
-                    <span className="text-ui min-w-0 break-words">{item.label}</span>
+                    <span className="text-ink min-w-0 break-words">{item.label}</span>
                     <span className="fhelp shrink-0">
                       {dl ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : `about ${formatBytes(item.approxBytes)}`}
                     </span>
                   </div>
                   {dl && (
-                    <div className="h-1.5 bg-ui/[0.08] rounded-full overflow-hidden">
-                      <div className="h-full bg-cp-teal transition-all" style={{ width: `${pct}%` }} />
+                    <div className="h-1.5 bg-tint rounded-full overflow-hidden">
+                      <div className="h-full bg-good-ink transition-all" style={{ width: `${pct}%` }} />
                     </div>
                   )}
                 </div>

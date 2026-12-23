@@ -15,7 +15,7 @@ export const UnsetWindowNote = ({ model }: { model: Model }) => {
       {' | '}
       <button
         type="button"
-        className="underline text-cp-amber hover:text-cp-amber/80"
+        className="underline text-warn-ink hover:text-warn-ink"
         onClick={() => document.getElementById(contextInputId(model.id))?.focus()}
       >
         context not reported by the provider, set it

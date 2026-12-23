@@ -45,9 +45,9 @@ export function Files() {
       ) : (
         <div className="tile anim">
           {files.map((f) => (
-            <div key={f.id} className="py-2 border-t border-ui/[0.06] first:border-t-0">
+            <div key={f.id} className="py-2 border-t border-hair first:border-t-0">
               <div className="text-xs font-medium break-all">{f.filename}</div>
-              <div className="text-tertiary text-[10px]">
+              <div className="text-ink-4 text-[10px]">
                 {formatFileSize(f.size)} · {formatDate(f.createdAt)}
                 {' · '}<button type="button" className="link" onClick={() =>
                   open({ kind: 'canvas', title: f.filename, url: `/api/upload/download/${f.id}?inline=1`, path: f.path })

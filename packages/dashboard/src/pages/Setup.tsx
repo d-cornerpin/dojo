@@ -307,8 +307,8 @@ const WelcomeStep = () => {
 
   return (
     <div className="space-y-6">
-      <p className="text-center text-ui/90">
-        Prepare to enter the <strong className="text-ui">DOJO</strong>.
+      <p className="text-center text-ink">
+        Prepare to enter the <strong className="text-ink">DOJO</strong>.
       </p>
 
       {loading ? (
@@ -321,13 +321,13 @@ const WelcomeStep = () => {
           ].map((check) => (
             <div key={check.label} className="flex items-center gap-3">
               <span className="text-lg" aria-label={check.ok ? 'OK' : 'Not working'}>{check.ok ? '\u2705' : '\u274C'}</span>
-              <span className="text-ui/90">{check.label}</span>
+              <span className="text-ink">{check.label}</span>
             </div>
           ))}
         </div>
       )}
 
-      <p className="border-t border-ui/[0.10] pt-4 text-center fhelp">
+      <p className="border-t border-hair pt-4 text-center fhelp">
         Moving from another Mac?{' '}
         <button type="button" onClick={() => setShowImport(true)} className="link">
           Import your Dojo
@@ -375,7 +375,7 @@ export const ProviderStep = ({ onReady, onCloudProviderChange }: { onReady?: (re
           <div className="space-y-1.5">
             {providers.map((p) => (
               <div key={p.id} className="flex items-center justify-between gap-2 glass-nested px-3 py-2 rounded-lg">
-                <span className="text-sm text-ui/90 min-w-0 break-words">{p.name}</span>
+                <span className="text-sm text-ink min-w-0 break-words">{p.name}</span>
                 <span className="fhelp shrink-0">{p.isValidated ? '\u2713 Connected' : 'Not connected'}</span>
               </div>
             ))}
@@ -475,7 +475,7 @@ export const SetupBrowseModels = ({ providerId, providerName, onModelsAdded }: {
           {results.map((model) => (
             <div key={model.apiModelId} className="flex items-center justify-between glass-nested p-2.5 rounded-lg">
               <div className="min-w-0 flex-1">
-                <div className="text-sm text-ui/90 break-words">{model.name}</div>
+                <div className="text-sm text-ink break-words">{model.name}</div>
                 <div className="fhelp flex flex-wrap items-center gap-x-2">
                   <span className="break-all">{model.apiModelId}</span>
                   {model.contextWindow && <span>{(model.contextWindow / 1000).toFixed(0)}k context</span>}
@@ -574,11 +574,11 @@ export const ModelsStep = () => {
             {models.map((model) => {
               const providerName = providers.find((p) => p.id === model.providerId)?.name;
               return (
-              <label key={model.id} className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-ui/[0.05] cursor-pointer">
+              <label key={model.id} className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-tint cursor-pointer">
                 <input type="checkbox" checked={selected.has(model.id)} onChange={() => toggleModel(model.id)}
                   className="w-4 h-4 rounded shrink-0" />
                 <div className="min-w-0 break-words">
-                  <span className="text-sm text-ui/90">{model.name}</span>
+                  <span className="text-sm text-ink">{model.name}</span>
                   {providerName && (
                     <span className="fhelp ml-2">{providerName}</span>
                   )}
@@ -712,7 +712,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
   return (
     <div className="space-y-4">
       <p className="scard__desc">
-        Your <strong className="text-ui/90">main agent</strong> is the one you talk to. It manages other agents, does tasks, searches the web, controls your Mac, and messages you here or by iMessage.
+        Your <strong className="text-ink">main agent</strong> is the one you talk to. It manages other agents, does tasks, searches the web, controls your Mac, and messages you here or by iMessage.
       </p>
 
       <div>
@@ -738,7 +738,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
             <label key={s} className="flex items-center gap-2 cursor-pointer">
               <input type="radio" name="style" value={s} checked={style === s} onChange={() => { setStyle(s); setStyleChosen(true); setRestyled(true); setSaved(false); }}
                 className="w-4 h-4" />
-              <span className="text-sm text-ui/90 capitalize">{s}</span>
+              <span className="text-sm text-ink capitalize">{s}</span>
             </label>
           ))}
         </div>
@@ -814,7 +814,7 @@ export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void })
   return (
     <div className="space-y-4">
       <p className="scard__desc">
-        The <strong className="text-ui/90">project manager</strong> tracks tasks, reminds agents about work that has stopped moving, and tells you about problems.
+        The <strong className="text-ink">project manager</strong> tracks tasks, reminds agents about work that has stopped moving, and tells you about problems.
       </p>
 
       <div>
@@ -890,7 +890,7 @@ export const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
   return (
     <div className="space-y-4">
       <p className="scard__desc">
-        The <strong className="text-ui/90">technique trainer</strong> turns repeated work into techniques your agents can reuse.
+        The <strong className="text-ink">technique trainer</strong> turns repeated work into techniques your agents can reuse.
       </p>
 
       <div>
@@ -967,7 +967,7 @@ export const DreamerStep = ({ onReady }: { onReady?: (ready: boolean) => void })
   return (
     <div className="space-y-4">
       <p className="scard__desc">
-        Each night the <strong className="text-ui/90">Dreamer</strong> reads the day's conversations and saves what matters to the Vault, so your agents do not forget it.
+        Each night the <strong className="text-ink">Dreamer</strong> reads the day's conversations and saves what matters to the Vault, so your agents do not forget it.
       </p>
 
       <div>
@@ -1214,7 +1214,7 @@ const CompleteStep = () => {
 
   return (
     <div className="text-center space-y-4">
-      <h3 className="text-xl font-semibold text-ui">You're all set!</h3>
+      <h3 className="text-xl font-semibold text-ink">You're all set!</h3>
       <p className="scard__desc">New to the Dojo? Take a short tour.</p>
       <div>
         <button type="button" onClick={() => setShowTutorial(true)} className="btn dojo3-tut-open">
@@ -1222,7 +1222,7 @@ const CompleteStep = () => {
         </button>
       </div>
       <p className="fhelp">
-        Click <strong className="text-ui/90">Enter</strong>, then tap a suggestion in your first chat.
+        Click <strong className="text-ink">Enter</strong>, then tap a suggestion in your first chat.
         A tap sends one normal message; a suggestion that sets up a routine then runs on its own schedule, and each run costs a message.
       </p>
       {showTutorial && <DojoTutorial onClose={() => setShowTutorial(false)} />}

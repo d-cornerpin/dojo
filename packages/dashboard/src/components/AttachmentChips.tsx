@@ -116,7 +116,7 @@ const ImageLightbox = ({
   return createPortal(
     <div
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center cursor-pointer"
-      style={{ background: 'var(--overlay-dark)' }}
+      style={{ background: 'color-mix(in srgb, var(--screen) 88%, transparent)' }}
       onClick={onClose}
     >
       {/* Image + overlay controls wrapper. `relative inline-block`
@@ -137,7 +137,7 @@ const ImageLightbox = ({
             maxHeight: caption ? '80vh' : '88vh',
             objectFit: 'contain',
             borderRadius: '8px',
-            boxShadow: '0 20px 60px rgba(0,0,0,0.6)',
+            boxShadow: '0 20px 60px var(--shadow)',
             cursor: 'default',
             display: 'block',
           }}
@@ -150,14 +150,14 @@ const ImageLightbox = ({
           <button
             onClick={handleDownload}
             title="Download image (D)"
-            className="px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/75 border border-white/20 text-xs text-white font-medium backdrop-blur transition-colors"
+            className="px-3 py-1.5 rounded-lg bg-screen border border-shine text-xs text-on-stop font-medium backdrop-blur transition-colors"
           >
             <span aria-hidden>⬇</span> Download
           </button>
           <button
             onClick={onClose}
             title="Close (Esc)"
-            className="w-9 h-9 flex items-center justify-center rounded-lg bg-black/60 hover:bg-black/75 border border-white/20 text-white backdrop-blur transition-colors"
+            className="w-9 h-9 flex items-center justify-center rounded-lg bg-screen border border-shine text-on-stop backdrop-blur transition-colors"
             aria-label="Close"
           >
             <span className="text-xl leading-none">×</span>
@@ -168,7 +168,7 @@ const ImageLightbox = ({
       {/* Optional caption */}
       {caption && (
         <div
-          className="mt-4 max-w-3xl text-center text-xs text-ui/55 px-4"
+          className="mt-4 max-w-3xl text-center text-xs text-ink-2 px-4"
           onClick={(e) => e.stopPropagation()}
           style={{ cursor: 'default' }}
         >
@@ -183,10 +183,10 @@ const ImageLightbox = ({
 
 // A file the dock cannot preview: its name and size.
 const FileChip = ({ att }: { att: Attachment }) => (
-  <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-ui/[0.08] border border-ui/[0.10] text-[11px] max-w-full">
+  <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-tint border border-hair text-[11px] max-w-full">
     <span>{getFileIcon(att.category)}</span>
-    <span className="text-ui/70 min-w-0 break-all">{att.filename}</span>
-    <span className="text-ui/25 shrink-0">{formatFileSize(att.size)}</span>
+    <span className="text-ink-2 min-w-0 break-all">{att.filename}</span>
+    <span className="text-ink-3 shrink-0">{formatFileSize(att.size)}</span>
   </div>
 );
 
@@ -197,11 +197,11 @@ const FileChip = ({ att }: { att: Attachment }) => (
 const AudioChip = ({ att }: { att: Attachment }) => {
   const url = getImageUrl(att); // same path-derivation as images
   return (
-    <div className="flex flex-col gap-1 px-2 py-1.5 rounded-lg bg-ui/[0.08] border border-ui/[0.10] min-w-[260px] max-w-[420px]">
+    <div className="flex flex-col gap-1 px-2 py-1.5 rounded-lg bg-tint border border-hair min-w-[260px] max-w-[420px]">
       <div className="flex items-center gap-1.5 text-[11px]">
         <span>🎵</span>
-        <span className="text-ui/70 min-w-0 break-all flex-1">{att.filename}</span>
-        <span className="text-ui/25">{formatFileSize(att.size)}</span>
+        <span className="text-ink-2 min-w-0 break-all flex-1">{att.filename}</span>
+        <span className="text-ink-3">{formatFileSize(att.size)}</span>
       </div>
       <audio controls preload="metadata" src={url} className="w-full h-8" />
     </div>
@@ -214,17 +214,17 @@ const AudioChip = ({ att }: { att: Attachment }) => {
 const VideoChip = ({ att }: { att: Attachment }) => {
   const url = getImageUrl(att);
   return (
-    <div className="flex flex-col gap-1 rounded-lg overflow-hidden bg-ui/[0.06] border border-ui/[0.10] max-w-[480px]">
+    <div className="flex flex-col gap-1 rounded-lg overflow-hidden bg-tint border border-hair max-w-[480px]">
       <video
         controls
         preload="metadata"
         src={url}
-        className="w-full max-h-[360px] bg-black/30"
+        className="w-full max-h-[360px] bg-screen"
       />
       <div className="flex items-center gap-1.5 px-2 py-1 text-[11px]">
         <span>🎬</span>
-        <span className="text-ui/70 min-w-0 break-all flex-1">{att.filename}</span>
-        <span className="text-ui/25">{formatFileSize(att.size)}</span>
+        <span className="text-ink-2 min-w-0 break-all flex-1">{att.filename}</span>
+        <span className="text-ink-3">{formatFileSize(att.size)}</span>
       </div>
     </div>
   );
@@ -268,7 +268,7 @@ const VideoMediaCard = ({ att }: { att: Attachment }) => {
   return (
     <div className="media">
       <div className="media__poster">
-        <video controls preload="metadata" src={url} className="w-full h-full object-contain bg-black/30" style={{ position: 'absolute', inset: 0 }} />
+        <video controls preload="metadata" src={url} className="w-full h-full object-contain bg-screen" style={{ position: 'absolute', inset: 0 }} />
       </div>
       <div className="media__meta">
         <span>{att.filename}</span>
@@ -417,12 +417,12 @@ export const AttachmentChips = ({
                   <img
                     src={url}
                     alt={att.filename}
-                    className="w-14 h-14 rounded-lg object-cover border-2 border-ui/[0.10] group-hover:border-ui/[0.15] transition-colors shadow-md"
-                    style={isStacked ? { boxShadow: '0 2px 8px rgba(0,0,0,0.4)' } : undefined}
+                    className="w-14 h-14 rounded-lg object-cover border-2 border-hair transition-colors"
+                    style={isStacked ? { boxShadow: '0 2px 8px var(--shadow)' } : undefined}
                   />
                   {/* Count badge for stacked images */}
                   {isStacked && i === images.length - 1 && images.length > 2 && (
-                    <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-ui/[0.12] backdrop-blur-sm text-[9px] text-ui font-bold flex items-center justify-center border border-ui/[0.15]">
+                    <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-tint-2 backdrop-blur-sm text-[9px] text-ink font-bold flex items-center justify-center border border-hair">
                       {images.length}
                     </div>
                   )}

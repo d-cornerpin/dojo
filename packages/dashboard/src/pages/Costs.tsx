@@ -111,7 +111,7 @@ const BalanceCard = ({ name, balancePath, thresholdPath, addHref, addTitle, deta
   if (!credits) return null;
 
   const balance = cents(credits.balance);
-  const balanceColor = balance >= 100 ? 'var(--dojo3-green-ink)' : balance >= 25 ? 'var(--dojo3-amber-ink)' : 'var(--dojo3-rust)';
+  const balanceColor = balance >= 100 ? 'var(--good-ink)' : balance >= 25 ? 'var(--warn-ink)' : 'var(--error-ink)';
   const row = detail(credits);
 
   return (
@@ -153,8 +153,8 @@ const BalanceCard = ({ name, balancePath, thresholdPath, addHref, addTitle, deta
           >
             {savingThreshold ? 'Saving...' : 'Save'}
           </button>
-          {savedThreshold && <span className="link" style={{ color: 'var(--dojo3-green-ink)' }}>Saved</span>}
-          {thresholdError && <span className="link" style={{ color: 'var(--dojo3-rust)' }}>{thresholdError}</span>}
+          {savedThreshold && <span className="link" style={{ color: 'var(--good-ink)' }}>Saved</span>}
+          {thresholdError && <span className="link" style={{ color: 'var(--error-ink)' }}>{thresholdError}</span>}
         </span>
         )}
       </div>
@@ -312,8 +312,8 @@ const BudgetConfigTile = ({
         >
           {savingGlobal ? 'Saving...' : 'Save'}
         </button>
-        {savedGlobal && <span className="link" style={{ color: 'var(--dojo3-green-ink)' }}>Saved</span>}
-        {globalError && <span className="link" style={{ color: 'var(--dojo3-rust)' }}>{globalError}</span>}
+        {savedGlobal && <span className="link" style={{ color: 'var(--good-ink)' }}>Saved</span>}
+        {globalError && <span className="link" style={{ color: 'var(--error-ink)' }}>{globalError}</span>}
         <span className="toolbar__spacer" />
         <button
           type="button"
@@ -404,7 +404,7 @@ const AgentBudgetRow = ({
     <div style={{ alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
       <span className="k break-words" style={{ minWidth: 120 }}>
         {agentName}
-        {limitUsd > 0 ? <span className="text-tertiary"> &middot; {formatUsd(spentUsd)} used</span> : null}
+        {limitUsd > 0 ? <span className="text-ink-4"> &middot; {formatUsd(spentUsd)} used</span> : null}
       </span>
       <span className="srow">
         <input
@@ -436,8 +436,8 @@ const AgentBudgetRow = ({
         >
           {saving ? 'Saving...' : 'Set'}
         </button>
-        {saved && <span className="link" style={{ color: 'var(--dojo3-green-ink)' }}>Saved</span>}
-        {error && <span className="link" style={{ color: 'var(--dojo3-rust)' }}>{error}</span>}
+        {saved && <span className="link" style={{ color: 'var(--good-ink)' }}>Saved</span>}
+        {error && <span className="link" style={{ color: 'var(--error-ink)' }}>{error}</span>}
       </span>
     </div>
   );
@@ -653,7 +653,7 @@ export const Costs = () => {
             <div className="scard__title">Cache share</div>
             <div className="stat__value">{Math.round(cacheShare.share * 100)}%</div>
             {cacheMissLines.map(([n, why]) => n > 0 && (
-              <p className="text-tertiary" style={{ fontSize: 12 }} key={why}>{why}: {n} {n === 1 ? 'time' : 'times'}.</p>
+              <p className="text-ink-4" style={{ fontSize: 12 }} key={why}>{why}: {n} {n === 1 ? 'time' : 'times'}.</p>
             ))}
           </div>
         )}

@@ -79,7 +79,7 @@ export const ActivityLog = ({ source, byAgent }: { source: 'google' | 'microsoft
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
-              <tr className="text-ui/55 border-b border-ui/[0.06]">
+              <tr className="text-ink-2 border-b border-hair">
                 {['Time', 'Agent', 'Action', 'Type', 'Details'].map((h) => (
                   <th key={h} className="text-left py-1.5 pr-2 font-medium">{h}</th>
                 ))}
@@ -87,15 +87,15 @@ export const ActivityLog = ({ source, byAgent }: { source: 'google' | 'microsoft
             </thead>
             <tbody>
               {entries.map(entry => (
-                <tr key={entry.id} className="border-b border-ui/[0.06] align-top">
-                  <td className="py-1.5 pr-2 text-ui/55">{formatTimeOnly(entry.createdAt)}</td>
-                  <td className="py-1.5 pr-2 text-ui/70">{entry.agentName ?? entry.agentId.slice(0, 8)}</td>
-                  <td className="py-1.5 pr-2 text-ui">{formatAction(entry.action)}</td>
+                <tr key={entry.id} className="border-b border-hair align-top">
+                  <td className="py-1.5 pr-2 text-ink-2">{formatTimeOnly(entry.createdAt)}</td>
+                  <td className="py-1.5 pr-2 text-ink-2">{entry.agentName ?? entry.agentId.slice(0, 8)}</td>
+                  <td className="py-1.5 pr-2 text-ink">{formatAction(entry.action)}</td>
                   <td className="py-1.5 pr-2">
-                    <span className={`badge ${entry.actionType === 'write' ? 'badge--sensei' : 'text-ui/55'}`}>{entry.actionType}</span>
-                    {!entry.success && <span className="badge text-cp-coral">failed</span>}
+                    <span className={`badge ${entry.actionType === 'write' ? 'badge--sensei' : 'text-ink-2'}`}>{entry.actionType}</span>
+                    {!entry.success && <span className="badge text-error-ink">failed</span>}
                   </td>
-                  <td className="py-1.5 text-ui/70 break-all">{formatDetails(entry)}</td>
+                  <td className="py-1.5 text-ink-2 break-all">{formatDetails(entry)}</td>
                 </tr>
               ))}
             </tbody>

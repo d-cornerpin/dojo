@@ -59,12 +59,12 @@ export const RouterWindowSection = ({ routerWindow }: { routerWindow: RouterWind
               onMouseUp={() => void save()}
               onTouchEnd={() => void save()}
               onKeyUp={() => void save()}
-              className="flex-1 accent-cp-teal"
+              className="flex-1"
             />
             {saved && <span className="fhelp">Saved</span>}
           </div>
           {error && <p className="note--bad break-words">{error}</p>}
-          <p className="text-sm font-mono text-ui break-words">{k(value)}: the smallest model on the router is {routerWindow.floorModelName} ({k(routerWindow.floorTokens)})</p>
+          <p className="text-sm font-mono text-ink break-words">{k(value)}: the smallest model on the router is {routerWindow.floorModelName} ({k(routerWindow.floorTokens)})</p>
           {routerWindow.minAgentName && routerWindow.minTokens > routerWindow.floorTokens && (
             <p className="note--warn break-words">
               {routerWindow.minAgentName} needs more room than {routerWindow.floorModelName} has; it cannot run on automatic until that model is raised or taken off the router.

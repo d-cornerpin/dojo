@@ -143,7 +143,7 @@ export const ReportPreviewCard = () => {
     <div className="fixed bottom-4 right-4 z-[200] w-[min(30rem,calc(100vw-2rem))] max-h-[80vh] overflow-y-auto glass-card p-4 space-y-3">
       <h3 className="card-header">A problem report is waiting for you</h3>
 
-      <p className="text-xs text-ui/80 bg-cp-amber/10 border border-cp-amber/25 rounded-lg p-2">
+      <p className="text-xs text-ink bg-warn-soft border border-warn-line rounded-lg p-2">
         {postTargetSentence({
           connected: github?.connected ?? false,
           login: github?.login ?? null,
@@ -154,15 +154,15 @@ export const ReportPreviewCard = () => {
 
       <ReportConnectOffer github={github} onChanged={() => { void load(); }} />
 
-      {problem && <div className="text-xs text-cp-coral">{problem}</div>}
+      {problem && <div className="text-xs text-error-ink">{problem}</div>}
 
       {form === null ? (
         <div className="space-y-2">
-          <p className="text-sm text-ui font-medium whitespace-pre-wrap">{brief.title}</p>
+          <p className="text-sm text-ink font-medium whitespace-pre-wrap">{brief.title}</p>
           {SECTIONS.map(([key, heading]) => (
             <div key={key}>
               <p className="section-label">{heading}</p>
-              <p className="text-xs text-ui/75 whitespace-pre-wrap">{brief[key]}</p>
+              <p className="text-xs text-ink-2 whitespace-pre-wrap">{brief[key]}</p>
             </div>
           ))}
         </div>
@@ -185,10 +185,10 @@ export const ReportPreviewCard = () => {
       )}
 
       <details className="mt-0.5">
-        <summary className="text-[11px] text-ui/40 cursor-pointer hover:text-ui/60 select-none">
+        <summary className="text-[11px] text-ink-3 cursor-pointer hover:text-ink-2 select-none">
           Technical details (no conversation content)
         </summary>
-        <pre className="mt-1 text-[11px] text-ui/70 whitespace-pre-wrap break-all bg-ui/[0.04] rounded p-2 max-h-64 overflow-y-auto">
+        <pre className="mt-1 text-[11px] text-ink-2 whitespace-pre-wrap break-all bg-tint rounded p-2 max-h-64 overflow-y-auto">
           {JSON.stringify(report.telemetry ?? {}, null, 2)}
         </pre>
       </details>
@@ -218,7 +218,7 @@ export const ReportPreviewCard = () => {
       )}
 
       {reports.length > 1 && (
-        <p className="text-[11px] text-ui/40">{reports.length - 1} more waiting after this one.</p>
+        <p className="text-[11px] text-ink-3">{reports.length - 1} more waiting after this one.</p>
       )}
     </div>
   );

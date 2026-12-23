@@ -73,7 +73,7 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-ui/[0.06]">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-hair">
         <div>
           <h3 className="scard__title">Morning briefing</h3>
           <p className="fhelp">Written {formatDate(briefing.generatedAt)}</p>
@@ -107,7 +107,7 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
             </div>
           </div>
         ) : (
-          <pre className="text-sm text-ui/90 whitespace-pre-wrap break-words font-mono leading-relaxed">
+          <pre className="text-sm text-ink whitespace-pre-wrap break-words font-mono leading-relaxed">
             {briefing.content}
           </pre>
         )}

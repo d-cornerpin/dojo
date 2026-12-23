@@ -177,9 +177,9 @@ const TierPanel = ({
           {sortedModels.map((model, index) => (
             <div key={model.modelId} className="flex items-center gap-1 py-1">
               <span className="fhelp w-4 text-center font-mono" style={{ marginTop: 0 }}>{index + 1}</span>
-              <div className="flex-1 min-w-0 break-words text-xs text-ui/70">
+              <div className="flex-1 min-w-0 break-words text-xs text-ink-2">
                 {model.modelName}
-                {model.providerName && <span className="text-ui/40"> ({model.providerName})</span>}
+                {model.providerName && <span className="text-ink-3"> ({model.providerName})</span>}
               </div>
               <button type="button" onClick={() => handleMoveUp(index)} disabled={index === 0 || saving} className="btn btn--sm" title="Move up" aria-label={`Move ${model.modelName} up`}>
                 &#9650;
@@ -251,9 +251,9 @@ const DimensionRow = ({
   };
 
   return (
-    <tr className="border-t border-ui/[0.06]">
+    <tr className="border-t border-hair">
       <td className="py-2 pr-2 break-words">
-        <span className={`text-sm ${dimension.isEnabled ? 'text-ui/70' : 'text-ui/40'}`}>
+        <span className={`text-sm ${dimension.isEnabled ? 'text-ink-2' : 'text-ink-3'}`}>
           {dimension.name}
         </span>
       </td>

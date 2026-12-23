@@ -162,8 +162,8 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
     // A note over the message box, drawn on the stage like the windows are.
     return createPortal(
       <div className="fixed inset-x-2 bottom-36 z-30 flex justify-center">
-        <div className="glass-modal-bg rounded-full px-3 sm:px-4 py-2 w-fit max-w-full shadow-lg flex items-center gap-2 sm:gap-3 text-ui">
-          <div className="w-2.5 h-2.5 rounded-full bg-cp-teal animate-pulse shrink-0" />
+        <div className="glass-modal-bg rounded-full px-3 sm:px-4 py-2 w-fit max-w-full flex items-center gap-2 sm:gap-3 text-ink">
+          <div className="w-2.5 h-2.5 rounded-full bg-good-ink animate-pulse shrink-0" />
           <span className="text-[11px] sm:text-xs min-w-0 break-words">Voice models downloading… {pct.toFixed(0)}%</span>
           <button onClick={() => setMinimized(false)} className="link shrink-0">Show</button>
         </div>
@@ -190,27 +190,27 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
             <div key={`${m.kind}/${m.id}`} className="space-y-1">
               {/* Stack label + size on phones (avoids overflow with long whisper ids); inline on sm+ */}
               <div className="flex flex-col sm:flex-row sm:justify-between sm:items-baseline text-xs gap-0.5 sm:gap-2">
-                <span className="text-ui min-w-0 break-words">{m.label}</span>
-                <span className="text-ui/40 sm:ml-2 shrink-0 tabular-nums">
+                <span className="text-ink min-w-0 break-words">{m.label}</span>
+                <span className="text-ink-3 sm:ml-2 shrink-0 tabular-nums">
                   {dl ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : (m.approxBytes ? `~${formatBytes(m.approxBytes)}` : 'unknown')}
                 </span>
               </div>
               {installing && (
-                <div className="h-1.5 bg-ui/[0.08] rounded-full overflow-hidden">
-                  <div className="h-full bg-cp-teal transition-all" style={{ width: `${pct}%` }} />
+                <div className="h-1.5 bg-tint rounded-full overflow-hidden">
+                  <div className="h-full bg-good-ink transition-all" style={{ width: `${pct}%` }} />
                 </div>
               )}
             </div>
           );
         })}
-        <div className="flex justify-between text-xs pt-2 border-t border-ui/[0.06]">
-          <span className="text-ui/55">Total</span>
-          <span className="text-ui tabular-nums">~{formatBytes(totalBytes)}</span>
+        <div className="flex justify-between text-xs pt-2 border-t border-hair">
+          <span className="text-ink-2">Total</span>
+          <span className="text-ink tabular-nums">~{formatBytes(totalBytes)}</span>
         </div>
         {freeGb !== null && (
           <div className="flex justify-between text-xs">
-            <span className="text-ui/55">Free disk</span>
-            <span className={`${lowDisk ? 'text-cp-coral' : 'text-ui/55'} tabular-nums`}>{freeGb.toFixed(1)} GB</span>
+            <span className="text-ink-2">Free disk</span>
+            <span className={`${lowDisk ? 'text-error-ink' : 'text-ink-2'} tabular-nums`}>{freeGb.toFixed(1)} GB</span>
           </div>
         )}
       </div>

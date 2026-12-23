@@ -126,8 +126,8 @@ export const ContactsPanel = () => {
 
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="border-b border-ui/[0.06]">
-            <tr className="text-left text-xs text-ui/55">
+          <thead className="border-b border-hair">
+            <tr className="text-left text-xs text-ink-2">
               {sortHead('name', 'Name')}
               {sortHead('company', 'Company')}
               <th className="px-4 py-2 font-medium">Channels</th>
@@ -142,19 +142,19 @@ export const ContactsPanel = () => {
                 onClick={() => setEditing(c)}
                 tabIndex={0}
                 onKeyDown={e => { if (e.key === 'Enter') setEditing(c); }}
-                className="border-b border-ui/[0.04] hover:bg-ui/[0.04] cursor-pointer transition-colors"
+                className="border-b border-hair hover:bg-tint cursor-pointer transition-colors"
               >
                 <td className="px-4 py-2">
-                  <div className="text-ui">{c.display_name}</div>
+                  <div className="text-ink">{c.display_name}</div>
                   {c.preferred_name && c.preferred_name !== c.display_name && (
-                    <div className="text-xs text-ui/40">{c.preferred_name}</div>
+                    <div className="text-xs text-ink-3">{c.preferred_name}</div>
                   )}
                 </td>
-                <td className="px-4 py-2 text-ui/70">
+                <td className="px-4 py-2 text-ink-2">
                   {c.company ?? ''}
-                  {c.role && <span className="text-ui/40 text-xs"> · {c.role}</span>}
+                  {c.role && <span className="text-ink-3 text-xs"> · {c.role}</span>}
                 </td>
-                <td className="px-4 py-2 text-xs text-ui/55">
+                <td className="px-4 py-2 text-xs text-ink-2">
                   {([['📧', c.emails], ['📞', c.phones], ['💬', c.imessage_handles]] as const).map(([icon, list]) => list.length > 0 && (
                     <div key={icon}>{icon} {list[0]}{list.length > 1 && ` +${list.length - 1}`}</div>
                   ))}
@@ -166,7 +166,7 @@ export const ContactsPanel = () => {
                     ))}
                   </div>
                 </td>
-                <td className="px-4 py-2 text-xs text-ui/40">{formatDate(c.updated_at)}</td>
+                <td className="px-4 py-2 text-xs text-ink-3">{formatDate(c.updated_at)}</td>
               </tr>
             ))}
           </tbody>
@@ -181,7 +181,7 @@ export const ContactsPanel = () => {
       </div>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-between px-4 py-2 border-t border-ui/[0.06] text-xs text-ui/55">
+        <div className="flex items-center justify-between px-4 py-2 border-t border-hair text-xs text-ink-2">
           <span>Page {page + 1} of {totalPages}</span>
           <div className="flex items-center gap-1">
             {pages.map(([label, to, off]) => (
@@ -308,13 +308,13 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
       <ModalShell
         onClose={onClose}
         label={contact ? 'Edit contact' : 'New contact'}
-        backdropClassName="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50"
-        panelClassName="glass-modal-bg w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-t-xl sm:rounded-xl border border-ui/[0.08] shadow-xl"
+        backdropClassName="fixed inset-0 bg-veil flex items-end sm:items-center justify-center z-50"
+        panelClassName="glass-modal-bg w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-t-xl sm:rounded-xl border border-hair"
         closeOnEscape={!saving && !deleting}
         closeOnBackdrop={!saving && !deleting}
       >
-        <div className="px-5 py-4 border-b border-ui/[0.06]">
-          <h3 className="text-base font-semibold text-ui pr-8">{contact ? 'Edit contact' : 'New contact'}</h3>
+        <div className="px-5 py-4 border-b border-hair">
+          <h3 className="text-base font-semibold text-ink pr-8">{contact ? 'Edit contact' : 'New contact'}</h3>
         </div>
 
         <div className="px-5 py-4 space-y-3">
@@ -354,14 +354,14 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
             />
           </FieldRow>
           {contact && (
-            <div className="text-xs text-ui/40 pt-2 border-t border-ui/[0.04]">
+            <div className="text-xs text-ink-3 pt-2 border-t border-hair">
               <div>Created {formatDate(contact.created_at)}{contact.created_by_agent_id ? ` by ${contact.created_by_agent_id}` : ''}</div>
               <div>Updated {formatDate(contact.updated_at)}{contact.last_updated_by_agent_id ? ` by ${contact.last_updated_by_agent_id}` : ''}</div>
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-ui/[0.06]">
+        <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-hair">
           {contact ? (
             <button type="button" className="btn btn--sm btn--danger" onClick={handleDelete} disabled={deleting}>
               {deleting ? 'Deleting...' : 'Delete'}
@@ -380,12 +380,12 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
         <ModalShell
           onClose={() => setConflictCurrent(null)}
           label="Contact changed while you were editing"
-          backdropClassName="fixed inset-0 bg-black/70 flex items-center justify-center z-[60]"
-          panelClassName="glass-modal-bg max-w-md w-[92vw] rounded-xl border border-ui/[0.12] shadow-2xl p-5 space-y-3"
+          backdropClassName="fixed inset-0 bg-veil flex items-center justify-center z-[60]"
+          panelClassName="glass-modal-bg max-w-md w-[92vw] rounded-xl border border-hair p-5 space-y-3"
         >
-            <h4 className="text-sm font-semibold text-ui pr-8">Contact changed while you were editing</h4>
+            <h4 className="text-sm font-semibold text-ink pr-8">Contact changed while you were editing</h4>
             <p className="fhelp">
-              <span className="font-medium text-ui">{conflictCurrent.display_name}</span> was changed {formatDate(conflictCurrent.updated_at)}, after you opened it. Reload to see it (your edits are lost), or save yours over it.
+              <span className="font-medium text-ink">{conflictCurrent.display_name}</span> was changed {formatDate(conflictCurrent.updated_at)}, after you opened it. Reload to see it (your edits are lost), or save yours over it.
             </p>
             <div className="flex flex-wrap gap-2 justify-end">
               <button type="button" className="btn btn--sm" onClick={() => setConflictCurrent(null)}>Cancel</button>

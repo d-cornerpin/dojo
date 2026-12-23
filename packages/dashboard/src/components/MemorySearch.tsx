@@ -112,12 +112,12 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
   const highlightMatch = (text: string, q: string) => {
     if (!q.trim()) return text;
     const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
-    return parts.map((part, i) => (i % 2 ? <mark key={i} className="bg-cp-amber/30 rounded px-0.5">{part}</mark> : part));
+    return parts.map((part, i) => (i % 2 ? <mark key={i} className="bg-warn-soft rounded px-0.5">{part}</mark> : part));
   };
 
   return (
     <div className="flex flex-col h-full">
-      <div className="px-4 py-3 border-b border-ui/[0.06] space-y-2">
+      <div className="px-4 py-3 border-b border-hair space-y-2">
         <input
           type="text"
           value={query}
@@ -159,7 +159,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
           <button
             key={`${result.id}-${idx}`}
             onClick={() => onSelectResult(result.id, result.type)}
-            className="w-full text-left px-4 py-3 border-b border-ui/[0.06] hover:bg-ui/[0.05] transition-colors"
+            className="w-full text-left px-4 py-3 border-b border-hair hover:bg-tint transition-colors"
           >
             <div className="flex items-center gap-2 mb-1">
               <span className="tag">{result.type}</span>
@@ -167,7 +167,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
               {result.timestamp && <span className="fhelp">{formatDate(result.timestamp)}</span>}
             </div>
             {/* Only a summary opens in full, so only a summary is clipped. */}
-            <div className={`text-xs text-ui/70 break-words${result.type === 'summary' ? ' line-clamp-2' : ''}`}>
+            <div className={`text-xs text-ink-2 break-words${result.type === 'summary' ? ' line-clamp-2' : ''}`}>
               {mode === 'text' ? highlightMatch(result.snippet, query) : result.snippet}
             </div>
           </button>

@@ -72,7 +72,7 @@ export const MigrationExport = () => {
         <ModalShell
           onClose={() => setShowModal(false)}
           label="Export your Dojo"
-          backdropClassName="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4"
+          backdropClassName="fixed inset-0 bg-veil flex items-center justify-center z-[100] p-4"
           panelClassName="glass-modal-bg rounded-xl p-6 max-w-md w-full"
           closeOnEscape={!exporting}
           closeOnBackdrop={false}
@@ -117,8 +117,8 @@ export const MigrationExport = () => {
               </form>
             ) : (
               <div className="space-y-3">
-                <div className="h-2 bg-ui/[0.12] rounded-full overflow-hidden">
-                  <div className="h-full bg-[var(--dojo3-indigo)] rounded-full animate-pulse" style={{ width: '60%' }} />
+                <div className="h-2 bg-tint-2 rounded-full overflow-hidden">
+                  <div className="h-full bg-busy-ink rounded-full animate-pulse" style={{ width: '60%' }} />
                 </div>
                 <p className="fhelp text-center">{stage}</p>
               </div>

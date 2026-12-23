@@ -48,8 +48,8 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
       <div
         className={`dag-row flex items-start gap-2 px-2 py-1.5 rounded cursor-pointer transition-colors ${
           isSelected
-            ? 'bg-ui/[0.08] ring-1 ring-cp-blue'
-            : 'hover:bg-ui/[0.05]'
+            ? 'bg-tint ring-1 ring-busy'
+            : 'hover:bg-tint-2'
         }`}
         style={{ paddingLeft: `${level * 16 + 8}px` }}
       >
@@ -61,8 +61,8 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
             e.stopPropagation();
             if (hasChildren) setExpanded(!expanded);
           }}
-          className={`w-4 h-4 flex items-center justify-center text-ui/40 flex-shrink-0 mt-0.5 ${
-            hasChildren ? 'hover:text-ui/70' : 'invisible'
+          className={`w-4 h-4 flex items-center justify-center text-ink-3 flex-shrink-0 mt-0.5 ${
+            hasChildren ? 'hover:text-ink-2' : 'invisible'
           }`}
         >
           {hasChildren ? (expanded ? '\u25BC' : '\u25B6') : ''}
@@ -71,9 +71,9 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
         <button type="button" className="flex-1 min-w-0 text-left" onClick={() => onSelect(summary.id)}>
           <span className="flex items-center gap-2">
             <span className="tag flex-shrink-0" title={`Depth ${summary.depth}`}>d{summary.depth}</span>
-            <span className="text-xs text-ui/70 truncate" title={snippet}>{snippet}</span>
+            <span className="text-xs text-ink-2 truncate" title={snippet}>{snippet}</span>
           </span>
-          <span className="flex flex-wrap gap-3 mt-0.5 text-[10px] text-ui/40">
+          <span className="flex flex-wrap gap-3 mt-0.5 text-[10px] text-ink-3">
             <span>{formatTimeRange(summary.earliestAt, summary.latestAt)}</span>
             {summary.depth === 0 && <span>{summary.descendantCount} messages</span>}
           </span>

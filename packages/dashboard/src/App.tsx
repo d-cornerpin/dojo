@@ -34,8 +34,8 @@ const RequireAuth = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#f0e6d2] flex items-center justify-center">
-        <div className="text-[#7a6a52]">{isWaiting ? 'Waiting for your Dojo...' : 'Loading...'}</div>
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-ink-2">{isWaiting ? 'Waiting for your Dojo...' : 'Loading...'}</div>
       </div>
     );
   }
@@ -67,8 +67,8 @@ const SetupGate = () => {
 
   if (!checked) {
     return (
-      <div className="min-h-screen bg-[#f0e6d2] flex items-center justify-center">
-        <div className="text-[#7a6a52]">Loading...</div>
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-ink-2">Loading...</div>
       </div>
     );
   }
@@ -145,15 +145,15 @@ const SystemRestartOverlay = () => {
   return (
     <div
       className="fixed inset-0 z-[9999] flex flex-col items-center justify-center gap-4"
-      style={{ background: 'var(--overlay-dark)' }}
+      style={{ background: 'color-mix(in srgb, var(--screen) 88%, transparent)' }}
     >
       <div className="glass-panel rounded-2xl px-8 py-6 flex flex-col items-center gap-3">
-        <svg width="28" height="28" className="animate-spin text-ui/70" viewBox="0 0 24 24" fill="none">
+        <svg width="28" height="28" className="animate-spin text-ink-2" viewBox="0 0 24 24" fill="none">
           <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
           <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
         </svg>
-        <div className="text-sm font-medium text-ui/90">Restarting…</div>
-        <div className="text-xs text-ui/55">The dashboard will reconnect automatically once it's back up.</div>
+        <div className="text-sm font-medium text-ink">Restarting…</div>
+        <div className="text-xs text-ink-2">The dashboard will reconnect automatically once it's back up.</div>
       </div>
     </div>
   );

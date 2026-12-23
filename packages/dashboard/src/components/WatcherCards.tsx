@@ -60,8 +60,8 @@ const WatcherCard = ({ status, label, ci }: { status: api.WatcherStatusDto; labe
       {status.lastPollError && (
         <div className="rows" style={{ marginTop: 10 }}>
           <div>
-            <span className="k shrink-0" style={{ color: 'var(--dojo3-rust)' }}>Last error</span>
-            <span className="v" style={{ color: 'var(--dojo3-rust)' }}>{status.lastPollError}</span>
+            <span className="k shrink-0" style={{ color: 'var(--error-ink)' }}>Last error</span>
+            <span className="v" style={{ color: 'var(--error-ink)' }}>{status.lastPollError}</span>
           </div>
         </div>
       )}

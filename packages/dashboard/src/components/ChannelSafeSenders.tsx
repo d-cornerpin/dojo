@@ -176,7 +176,7 @@ export const ChannelSafeSenders = ({
 
   if (loadFailed) {
     return (
-      <div className="mt-3 pt-3 border-t border-ui/[0.08] space-y-2">
+      <div className="mt-3 pt-3 border-t border-hair space-y-2">
         <span className="flabel">Safe {channelLabel} senders</span>
         <p className="note--bad">
           Could not load your {channelLabel} safe senders, so they can&apos;t be edited right now. Your saved list has not been changed.
@@ -194,7 +194,7 @@ export const ChannelSafeSenders = ({
   );
 
   return (
-    <div className="mt-3 pt-3 border-t border-ui/[0.08] space-y-2">
+    <div className="mt-3 pt-3 border-t border-hair space-y-2">
       <div className="flex items-center justify-between gap-2">
         <span className="flabel">Safe {channelLabel} senders</span>
         {saved && <span className="fhelp">Saved</span>}
@@ -209,7 +209,7 @@ export const ChannelSafeSenders = ({
           {senders.map((s) => (
             <li key={s.address} className="flex flex-wrap items-center gap-2 px-2 py-1.5 rounded glass-nested">
               <div className="flex-1 min-w-0 break-words">
-                <div className="text-sm text-ui">{s.name}</div>
+                <div className="text-sm text-ink">{s.name}</div>
                 <div className="fhelp">{s.address}</div>
                 {s.description && <div className="fhelp">{s.description}</div>}
               </div>

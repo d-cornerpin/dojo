@@ -92,11 +92,11 @@ export const RouterTest = ({ onTest }: RouterTestProps) => {
               </thead>
               <tbody>
                 {result.scores.map((s) => (
-                  <tr key={s.dimension} className="border-t border-ui/[0.06]">
-                    <td className="py-1 text-ui/70 break-words">{s.dimension}</td>
-                    <td className="py-1 text-ui/55 text-right font-mono">{s.score.toFixed(3)}</td>
-                    <td className="py-1 text-ui/40 text-right font-mono">{s.weight.toFixed(2)}</td>
-                    <td className="py-1 text-ui/70 text-right font-mono">{s.weighted.toFixed(3)}</td>
+                  <tr key={s.dimension} className="border-t border-hair">
+                    <td className="py-1 text-ink-2 break-words">{s.dimension}</td>
+                    <td className="py-1 text-ink-2 text-right font-mono">{s.score.toFixed(3)}</td>
+                    <td className="py-1 text-ink-3 text-right font-mono">{s.weight.toFixed(2)}</td>
+                    <td className="py-1 text-ink-2 text-right font-mono">{s.weighted.toFixed(3)}</td>
                   </tr>
                 ))}
               </tbody>

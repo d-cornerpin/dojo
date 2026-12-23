@@ -16,8 +16,8 @@ export const CopyReportButton = ({ text }: { text: string }) => {
         <button className="px-3 py-1 text-xs rounded glass-btn-primary" onClick={() => { void copy(); }}>
           Copy report
         </button>
-        {state === 'copied' && <span className="text-xs text-cp-teal">Copied</span>}
-        {state === 'failed' && <span className="text-xs text-cp-coral">Your browser would not copy it. Select the text below and copy it yourself.</span>}
+        {state === 'copied' && <span className="text-xs text-good-ink">Copied</span>}
+        {state === 'failed' && <span className="text-xs text-error-ink">Your browser would not copy it. Select the text below and copy it yourself.</span>}
       </div>
       {state === 'failed' && (
         <textarea

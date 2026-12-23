@@ -179,7 +179,7 @@ export const PlaudSettings = () => {
 
       {status.connected && !connecting && (
         <>
-          <div className="text-sm text-ui break-words">
+          <div className="text-sm text-ink break-words">
             Connected as <span className="font-medium">{status.email ?? '(unknown email)'}</span>
             {status.connectedAt && <span className="fhelp ml-2">since {formatDateShort(status.connectedAt)}</span>}
           </div>

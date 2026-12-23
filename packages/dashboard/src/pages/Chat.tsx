@@ -113,7 +113,7 @@ const WorkingNoteBubble = ({ text }: { text: string }) => {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="max-w-[92%] sm:max-w-[75%] rounded-lg border border-ui/[0.06] bg-ui/[0.03] px-3 py-1.5 text-left text-[11px] sm:text-xs text-ui/35 italic leading-relaxed"
+        className="max-w-[92%] sm:max-w-[75%] rounded-lg border border-hair bg-tint px-3 py-1.5 text-left text-[11px] sm:text-xs text-ink-3 italic leading-relaxed"
       >
         {open ? <span className="whitespace-pre-wrap break-words">{text}</span> : collapsed}
       </button>
@@ -148,13 +148,13 @@ const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
   return (
     <div className="flex flex-col items-end">
       {badge && !mailbox && (
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-ui/[0.05] text-tertiary text-[10px] font-mono mb-1 mr-1">
-          <span className="text-ui/40">{badge.emoji}</span>
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint text-ink-4 text-[10px] font-mono mb-1 mr-1">
+          <span className="text-ink-3">{badge.emoji}</span>
           <span>{badge.label}</span>
         </div>
       )}
       {fromVoice && !badge && (
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cp-teal/10 text-cp-teal text-[10px] font-mono mb-1 mr-1">
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-good-soft text-good-ink text-[10px] font-mono mb-1 mr-1">
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
             <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
@@ -164,18 +164,18 @@ const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
           <span>via voice</span>
         </div>
       )}
-      <div className="bubble-user max-w-[92%] sm:max-w-[75%] px-3 py-2 sm:px-4 sm:py-3 text-ui">
+      <div className="bubble-user max-w-[92%] sm:max-w-[75%] px-3 py-2 sm:px-4 sm:py-3 text-ink">
         {mailbox ? (
           <div className="text-xs sm:text-sm leading-relaxed break-words space-y-1">
-            <div className="flex items-center gap-1.5 font-mono text-[10px] sm:text-[11px] text-tertiary mb-0.5">
+            <div className="flex items-center gap-1.5 font-mono text-[10px] sm:text-[11px] text-ink-4 mb-0.5">
               <span>{'✉️'}</span>
               <span>Email{mailbox.account ? ` · ${mailbox.account}` : ''}</span>
             </div>
             {mailbox.from && (
-              <div><span className="text-tertiary">From: </span>{mailbox.from}</div>
+              <div><span className="text-ink-4">From: </span>{mailbox.from}</div>
             )}
             {mailbox.subject && (
-              <div><span className="text-tertiary">Subject: </span>{mailbox.subject}</div>
+              <div><span className="text-ink-4">Subject: </span>{mailbox.subject}</div>
             )}
             {mailbox.body && (
               <pre className="whitespace-pre-wrap font-sans break-words mt-1 opacity-80">{mailbox.body}</pre>
@@ -191,7 +191,7 @@ const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
         {msg.attachments && msg.attachments.length > 0 && (
           <AttachmentChips attachments={msg.attachments} />
         )}
-        <div className="text-[9px] sm:text-[10px] mt-1.5 sm:mt-2 text-tertiary">
+        <div className="text-[9px] sm:text-[10px] mt-1.5 sm:mt-2 text-ink-4">
           {formatDate(msg.createdAt)}
         </div>
       </div>
@@ -234,8 +234,8 @@ const AssistantBubble = ({
             email. The standalone routing-marker system message is
             hidden in the feed; the info rides this bubble instead. */}
         {outboundChannel && (
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-ui/[0.05] text-tertiary text-[10px] font-mono mb-1 ml-1">
-            <span className="text-ui/40">{outboundChannel.emoji}</span>
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint text-ink-4 text-[10px] font-mono mb-1 ml-1">
+            <span className="text-ink-3">{outboundChannel.emoji}</span>
             <span>{outboundChannel.label}</span>
           </div>
         )}
@@ -243,7 +243,7 @@ const AssistantBubble = ({
             stamped by the server when voice-mode TTS routes this message
             through Kokoro or Hume. */}
         {spokenAloud && (
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cp-teal/10 text-cp-teal text-[10px] font-mono mb-1 ml-1">
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-good-soft text-good-ink text-[10px] font-mono mb-1 ml-1">
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
               <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
@@ -257,26 +257,26 @@ const AssistantBubble = ({
             open once they have. Wordy-mode only: in regular chat we just see the
             standard three bouncing dots from the streaming bubble below. */}
         {hasReasoning && wordyMode && (
-          <div className="mb-1.5 rounded-lg border border-ui/[0.06] bg-ui/[0.03] overflow-hidden">
+          <div className="mb-1.5 rounded-lg border border-hair bg-tint overflow-hidden">
             <button
               type="button"
               onClick={() => setReasoningOpen((v) => !v)}
-              className="w-full flex items-center justify-between gap-2 px-3 py-1.5 text-[10px] sm:text-[11px] text-ui/40 hover:text-ui/70 transition-colors"
+              className="w-full flex items-center justify-between gap-2 px-3 py-1.5 text-[10px] sm:text-[11px] text-ink-3 hover:text-ink-2 transition-colors"
             >
               <span className="inline-flex items-center gap-1.5">
                 <span>{msg.isReasoningStreaming ? 'Thinking…' : 'Thought'}</span>
                 {msg.isReasoningStreaming && (
                   <span className="inline-flex gap-0.5">
-                    <span className="w-1 h-1 rounded-full bg-ui/[0.12] animate-bounce" style={{ animationDelay: '0ms' }} />
-                    <span className="w-1 h-1 rounded-full bg-ui/[0.12] animate-bounce" style={{ animationDelay: '150ms' }} />
-                    <span className="w-1 h-1 rounded-full bg-ui/[0.12] animate-bounce" style={{ animationDelay: '300ms' }} />
+                    <span className="w-1 h-1 rounded-full bg-tint-2 animate-bounce" style={{ animationDelay: '0ms' }} />
+                    <span className="w-1 h-1 rounded-full bg-tint-2 animate-bounce" style={{ animationDelay: '150ms' }} />
+                    <span className="w-1 h-1 rounded-full bg-tint-2 animate-bounce" style={{ animationDelay: '300ms' }} />
                   </span>
                 )}
               </span>
-              <span className="text-ui/25">{reasoningOpen ? '▾' : '▸'}</span>
+              <span className="text-ink-3">{reasoningOpen ? '▾' : '▸'}</span>
             </button>
             {reasoningOpen && (
-              <div className="px-3 pb-2.5 pt-0.5 text-[11px] sm:text-xs text-ui/55 whitespace-pre-wrap break-words font-mono leading-relaxed border-t border-ui/[0.06]">
+              <div className="px-3 pb-2.5 pt-0.5 text-[11px] sm:text-xs text-ink-2 whitespace-pre-wrap break-words font-mono leading-relaxed border-t border-hair">
                 {msg.reasoningContent}
               </div>
             )}
@@ -287,14 +287,14 @@ const AssistantBubble = ({
         {displayText && (
           <div className="bubble-assistant px-3 py-2 sm:px-4 sm:py-3 whitespace-pre-wrap break-words text-xs sm:text-sm">
             {wordyMode && msg.modelId && (
-              <div className="text-[9px] sm:text-[10px] text-ui/25 mb-1">{modelNames[msg.modelId] ?? msg.modelId}</div>
+              <div className="text-[9px] sm:text-[10px] text-ink-3 mb-1">{modelNames[msg.modelId] ?? msg.modelId}</div>
             )}
             <Markdown content={displayText} />
             {msg.isStreaming && (
               <span className="inline-flex gap-1 ml-1 align-middle">
-                <span className="w-1.5 h-1.5 rounded-full bg-cp-amber animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-1.5 h-1.5 rounded-full bg-cp-amber animate-bounce" style={{ animationDelay: '150ms' }} />
-                <span className="w-1.5 h-1.5 rounded-full bg-cp-amber animate-bounce" style={{ animationDelay: '300ms' }} />
+                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '0ms' }} />
+                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '150ms' }} />
+                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '300ms' }} />
               </span>
             )}
           </div>
@@ -304,9 +304,9 @@ const AssistantBubble = ({
         {!text && msg.isStreaming && (
           <div className="bubble-assistant px-4 py-3">
             <span className="inline-flex gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-cp-amber animate-bounce" style={{ animationDelay: '0ms' }} />
-              <span className="w-1.5 h-1.5 rounded-full bg-cp-amber animate-bounce" style={{ animationDelay: '150ms' }} />
-              <span className="w-1.5 h-1.5 rounded-full bg-cp-amber animate-bounce" style={{ animationDelay: '300ms' }} />
+              <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '0ms' }} />
+              <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '150ms' }} />
+              <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '300ms' }} />
             </span>
           </div>
         )}
@@ -343,7 +343,7 @@ const AssistantBubble = ({
 
         {/* Timestamp */}
         {!msg.isStreaming && (
-          <div className="text-[10px] mt-1 px-1 text-tertiary">
+          <div className="text-[10px] mt-1 px-1 text-ink-4">
             {formatDate(msg.createdAt)}
           </div>
         )}
@@ -460,18 +460,18 @@ const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; to
   const badge = serverBadge ?? outboundBadge(channel, sendToolRecipient(name, (toolUse.input as Record<string, unknown>) ?? {}));
   return (
     <div className="flex flex-col items-start">
-      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-ui/[0.05] text-tertiary text-[10px] font-mono mb-1 ml-1">
-        <span className="text-ui/40">{badge.emoji}</span>
+      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint text-ink-4 text-[10px] font-mono mb-1 ml-1">
+        <span className="text-ink-3">{badge.emoji}</span>
         <span>{badge.label}</span>
       </div>
-      <div className="bubble-assistant max-w-[75%] px-4 py-3 text-ui">
+      <div className="bubble-assistant max-w-[75%] px-4 py-3 text-ink">
         {messageText && (
           <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed break-words">
             {messageText}
           </pre>
         )}
         {files.length > 0 && <AttachmentChips attachments={files} variant="media" />}
-        <div className="text-xs mt-2 text-tertiary">
+        <div className="text-xs mt-2 text-ink-4">
           {formatDate(msg.createdAt)}
         </div>
       </div>
@@ -1417,7 +1417,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       <div ref={messagesContainerRef} className="dojo3-chat-scroll px-2 sm:px-4 md:px-6 py-3 sm:py-6 space-y-2 sm:space-y-4">
         {loadingMore && (
           <div className="text-center py-2">
-            <span className="text-xs text-ui/25">Loading older messages...</span>
+            <span className="text-xs text-ink-3">Loading older messages...</span>
           </div>
         )}
         {/* Brief in-stage loader while the switched-to agent's history loads.
@@ -1425,7 +1425,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
             reads as a transition, not a cut. */}
         {loading && (
           <div className="flex-1 flex items-center justify-center h-full">
-            <span className="text-xs text-ui/25 animate-pulse">Loading…</span>
+            <span className="text-xs text-ink-3 animate-pulse">Loading…</span>
           </div>
         )}
 
@@ -1433,8 +1433,8 @@ export const Chat = ({ panel = null }: ChatProps) => {
           <div className="flex-1 flex items-center justify-center h-full">
             <div className="text-center animate-fade-up">
               <div className="text-4xl mb-4">{'\u{1F4AC}'}</div>
-              <h2 className="text-xl font-semibold text-ui/70 mb-2">Chat with {agentName || 'your agent'}</h2>
-              <p className="text-sm text-secondary">Send a message to get started.</p>
+              <h2 className="text-xl font-semibold text-ink-2 mb-2">Chat with {agentName || 'your agent'}</h2>
+              <p className="text-sm text-ink-2">Send a message to get started.</p>
               {isPrimary && !techSession.active && <PurposePicks onPick={(s) => { void handleSend(s); }} />}
             </div>
           </div>
@@ -1508,9 +1508,9 @@ export const Chat = ({ panel = null }: ChatProps) => {
               if (isCompactionDivider && !wordyMode) return null;
               return (
                 <div key={msg.id} className="dojo3-divider flex items-center gap-3 my-4 px-4">
-                  <div className="dojo3-divider__rule dojo3-divider__rule--l flex-1 h-px bg-ui/[0.12]" />
-                  <span className="dojo3-divider__label text-xs text-ui/25 shrink-0">{dividerMatch[1]}</span>
-                  <div className="dojo3-divider__rule dojo3-divider__rule--r flex-1 h-px bg-ui/[0.12]" />
+                  <div className="dojo3-divider__rule dojo3-divider__rule--l flex-1 h-px bg-tint-2" />
+                  <span className="dojo3-divider__label text-xs text-ink-3 shrink-0">{dividerMatch[1]}</span>
+                  <div className="dojo3-divider__rule dojo3-divider__rule--r flex-1 h-px bg-tint-2" />
                 </div>
               );
             }
@@ -1524,8 +1524,8 @@ export const Chat = ({ panel = null }: ChatProps) => {
               const badge = outboundBadge(routed.channel, routed.recipient, routed.state);
               return (
                 <div key={msg.id} className="flex justify-start my-1 px-1">
-                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-ui/[0.05] text-tertiary text-[10px] font-mono">
-                    <span className="text-ui/40">{badge.emoji}</span>
+                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint text-ink-4 text-[10px] font-mono">
+                    <span className="text-ink-3">{badge.emoji}</span>
                     <span>{badge.label}</span>
                   </div>
                 </div>
@@ -1537,7 +1537,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
             if (!wordyMode && isOwnerAlertSystemNote(trimmedSys)) {
               return (
                 <div key={msg.id} className="flex justify-start my-1">
-                  <div className="max-w-[92%] sm:max-w-[75%] rounded-lg border border-ui/[0.06] bg-ui/[0.03] px-3 py-2 text-[11px] sm:text-xs text-ui/55 whitespace-pre-wrap break-words leading-relaxed">
+                  <div className="max-w-[92%] sm:max-w-[75%] rounded-lg border border-hair bg-tint px-3 py-2 text-[11px] sm:text-xs text-ink-2 whitespace-pre-wrap break-words leading-relaxed">
                     {ownerAlertDisplayText(trimmedSys)}
                   </div>
                 </div>

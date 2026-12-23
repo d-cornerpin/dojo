@@ -27,7 +27,7 @@ export const LaunchButton = () => {
         className="btn btn--primary disabled:opacity-30 disabled:cursor-not-allowed">
         {launching ? 'Entering…' : 'Enter'}
       </button>
-      {launchError && <div className="mt-3 px-3 py-2 rounded-lg bg-cp-coral/10 border border-cp-coral/20 text-cp-coral text-sm">{launchError}</div>}
+      {launchError && <div className="mt-3 px-3 py-2 rounded-lg bg-error-soft border border-error-line text-error-ink text-sm">{launchError}</div>}
     </>
   );
 };

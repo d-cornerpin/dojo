@@ -38,7 +38,7 @@ describe('the chat shows how full the context window is', () => {
   it('shows the kept percent with the fill that wide', async () => {
     const { container } = render(<ContextGauge agentId="a1" />);
     expect(await screen.findByText('42%')).toBeTruthy();
-    const fill = container.querySelector('.bg-cp-teal') as HTMLElement | null;
+    const fill = container.querySelector('.bg-good-ink') as HTMLElement | null;
     expect(fill, 'the fill carries the percent').toBeTruthy();
     expect(fill!.style.width).toBe('42%');
   });

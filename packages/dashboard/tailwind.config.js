@@ -15,43 +15,13 @@ export default {
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
         mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
       },
-      colors: {
-        // Foreground / UI accent over the page bg: the ink color, see
-        // --ui-on-base-ch in index.css. Use text-ui/X, bg-ui/X, border-ui/X,
-        // ring-ui/X everywhere instead of the literal text-white/X.
-        'ui': 'rgb(var(--ui-on-base-ch) / <alpha-value>)',
-        // Backgrounds — use channel vars for opacity modifier support
-        'cp-bg': 'rgb(var(--cp-bg-ch) / <alpha-value>)',
-        'cp-bg-secondary': 'rgb(var(--cp-bg-secondary-ch) / <alpha-value>)',
-        'cp-sidebar': 'rgb(var(--cp-sidebar-ch) / <alpha-value>)',
-        // Accents
-        'cp-amber': 'rgb(var(--cp-amber-ch) / <alpha-value>)',
-        'cp-amber-light': 'rgb(var(--cp-amber-light-ch) / <alpha-value>)',
-        'cp-teal': 'rgb(var(--cp-teal-ch) / <alpha-value>)',
-        'cp-teal-light': 'rgb(var(--cp-teal-light-ch) / <alpha-value>)',
-        'cp-coral': 'rgb(var(--cp-coral-ch) / <alpha-value>)',
-        'cp-blue': 'rgb(var(--cp-blue-ch) / <alpha-value>)',
-        'cp-blue-light': 'rgb(var(--cp-blue-light-ch) / <alpha-value>)',
-        'cp-purple': 'rgb(var(--cp-purple-ch) / <alpha-value>)',
-        'cp-purple-deep': 'rgb(var(--cp-purple-deep-ch) / <alpha-value>)',
-      },
-      backdropBlur: {
-        glass: '20px',
-        'glass-heavy': '30px',
-      },
-      borderRadius: {
-        glass: '16px',
-        'glass-sm': '12px',
-        'glass-xs': '8px',
-      },
-      boxShadow: {
-        glass: '0 8px 32px rgba(0, 0, 0, 0.3)',
-        'glass-hover': '0 8px 32px rgba(0, 0, 0, 0.4)',
-        'glass-glow': '0 0 20px rgba(245, 166, 35, 0.15)',
-      },
+      // Every name is a value in index.css; a class says which one, never a shade of its own.
+      colors: Object.fromEntries([
+        'ink', 'ink-2', 'ink-3', 'ink-4', 'tint', 'tint-2', 'hair', 'veil', 'accent', 'shine', 'on-stop', 'screen',
+        ...['good', 'warn', 'error', 'busy'].flatMap((s) => [s, `${s}-ink`, `${s}-soft`, `${s}-line`]),
+      ].map((name) => [name, `var(--${name})`])),
       animation: {
         'fade-up': 'fadeUp 0.4s ease-out',
-        'pulse-slow': 'pulse 3s ease-in-out infinite',
       },
       keyframes: {
         fadeUp: {

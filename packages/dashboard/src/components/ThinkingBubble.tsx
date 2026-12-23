@@ -7,7 +7,7 @@ export const ThinkingBubble = ({ step }: { step?: string | null }) => (
           <div className="thinking-dot" />
           <div className="thinking-dot" />
         </div>
-        {step && <span className="text-secondary text-[11px] font-sans ml-3">{step}</span>}
+        {step && <span className="text-ink-2 text-[11px] font-sans ml-3">{step}</span>}
       </div>
     </div>
   </div>

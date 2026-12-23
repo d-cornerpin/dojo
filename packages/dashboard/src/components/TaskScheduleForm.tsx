@@ -122,7 +122,7 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <span className="text-sm text-ui/70">Schedule this task</span>
+        <span className="text-sm text-ink-2">Schedule this task</span>
         <button
           type="button"
           role="switch"
@@ -134,7 +134,7 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
       </div>
 
       {enabled && (
-        <div className="space-y-3 pl-2 border-l-2 border-ui/[0.06]">
+        <div className="space-y-3 pl-2 border-l-2 border-hair">
           <div>
             <label className="flabel">Starts</label>
             <input
@@ -152,7 +152,7 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
           </div>
 
           <div className="flex items-center justify-between">
-            <span className="text-xs text-ui/55">Repeat</span>
+            <span className="text-xs text-ink-2">Repeat</span>
             <button
               type="button"
               role="switch"
@@ -194,7 +194,7 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
               <div className="flex flex-wrap items-center gap-2">
                 {value.repeatUnit !== 'specific_days' && (
                   <>
-                    <span className="text-xs text-ui/55">Every</span>
+                    <span className="text-xs text-ink-2">Every</span>
                     <input
                       type="number"
                       min={1}
@@ -267,21 +267,21 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
                 <div className="space-y-1.5">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="radio" checked={value.repeatEndType === 'never'} onChange={() => update({ repeatEndType: 'never', repeatEndValue: null })} />
-                    <span className="text-xs text-ui/55">Never</span>
+                    <span className="text-xs text-ink-2">Never</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="radio" checked={value.repeatEndType === 'after_count'} onChange={() => update({ repeatEndType: 'after_count', repeatEndValue: '10' })} />
-                    <span className="text-xs text-ui/55">After</span>
+                    <span className="text-xs text-ink-2">After</span>
                     {value.repeatEndType === 'after_count' && (
                       <input type="number" min={1} value={value.repeatEndValue ?? '10'}
                         onChange={(e) => update({ repeatEndValue: e.target.value })}
                         aria-label="Number of runs" className="finput !w-20 text-center" />
                     )}
-                    <span className="text-xs text-ui/55">runs</span>
+                    <span className="text-xs text-ink-2">runs</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="radio" checked={value.repeatEndType === 'on_date'} onChange={() => update({ repeatEndType: 'on_date', repeatEndValue: localDateDaysFromNow(30) })} />
-                    <span className="text-xs text-ui/55">On</span>
+                    <span className="text-xs text-ink-2">On</span>
                     {value.repeatEndType === 'on_date' && (
                       <input type="date" value={value.repeatEndValue ?? ''}
                         onChange={(e) => update({ repeatEndValue: e.target.value })}

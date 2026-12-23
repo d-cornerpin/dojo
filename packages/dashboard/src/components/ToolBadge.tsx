@@ -10,8 +10,8 @@ export const ToolBadge = ({ summary }: { summary: ToolTurnSummary }) => {
   const retrieval = summary.primaryClass === 'retrieval';
   const icon = retrieval ? '\u{1F50D}' : '⚙';
   return (
-    <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-ui/[0.05] ${retrieval ? 'text-tertiary' : 'text-secondary'} text-[11px] font-sans`}>
-      <span className="text-ui/40">{icon}</span>
+    <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint ${retrieval ? 'text-ink-4' : 'text-ink-2'} text-[11px] font-sans`}>
+      <span className="text-ink-3">{icon}</span>
       <span>{summary.label}</span>
     </div>
   );

@@ -38,13 +38,13 @@ export function ContextGauge({ agentId }: { agentId: string }) {
       onClick={() => setRevealed((v) => !v)}
     >
       <span className="flex items-center gap-1.5">
-        <span className="relative h-1 w-16 bg-ui/[0.06] rounded-full overflow-hidden">
-          <span className="block h-full bg-cp-teal transition-all" style={{ width: `${percent}%` }} />
-          <span className="absolute top-0 h-full w-px bg-ui/40" style={{ left: `${SUMMARISE_AT}%` }} />
+        <span className="relative h-1 w-16 bg-tint rounded-full overflow-hidden">
+          <span className="block h-full bg-good-ink transition-all" style={{ width: `${percent}%` }} />
+          <span className="absolute top-0 h-full w-px bg-ink-4" style={{ left: `${SUMMARISE_AT}%` }} />
         </span>
-        <span className="text-[10px] text-ui/40">{percent}%</span>
+        <span className="text-[10px] text-ink-3">{percent}%</span>
       </span>
-      {revealed && <span className="mt-1 block max-w-[240px] text-[10px] text-ui/40">{sentence}</span>}
+      {revealed && <span className="mt-1 block max-w-[240px] text-[10px] text-ink-3">{sentence}</span>}
     </button>
   );
 }

@@ -181,7 +181,7 @@ export const GoogleWorkspaceSettings = () => {
       : [];
 
     return (
-      <div key={acc.id} className="rounded-lg bg-ui/[0.03] border border-ui/[0.08] p-4 space-y-4">
+      <div key={acc.id} className="rounded-lg bg-tint border border-hair p-4 space-y-4">
         {missing.length > 0 && (
           <div className="note--warn flex items-center justify-between gap-3 flex-wrap">
             <p className="min-w-0">New permissions available. Reconnect to enable: {missing.join(', ')}</p>
@@ -193,9 +193,9 @@ export const GoogleWorkspaceSettings = () => {
         )}
 
         <div className="flex items-center gap-3">
-          <span className={`w-2 h-2 rounded-full shrink-0 ${acc.connected ? 'bg-cp-teal animate-pulse' : 'bg-cp-coral'}`} />
+          <span className={`w-2 h-2 rounded-full shrink-0 ${acc.connected ? 'bg-good-ink animate-pulse' : 'bg-error'}`} />
           <div className="min-w-0 flex-1">
-            <p className="text-sm text-ui break-all">{acc.email ?? '(no email)'}</p>
+            <p className="text-sm text-ink break-all">{acc.email ?? '(no email)'}</p>
             <p className="fhelp">
               {!acc.connected ? 'Disconnected' : acc.lastVerified ? `Verified ${formatDateShort(acc.lastVerified)}` : 'Connected'}
               {isPrimary ? ' · primary' : ''}
@@ -210,38 +210,38 @@ export const GoogleWorkspaceSettings = () => {
               {services.map(svc => (
                 <label key={svc.key} className="flex items-center justify-between py-1.5 cursor-pointer">
                   <div>
-                    <span className="text-sm text-ui">{svc.label}</span>
+                    <span className="text-sm text-ink">{svc.label}</span>
                     <span className="fhelp ml-2">{svc.desc}</span>
                   </div>
                   <input type="checkbox" checked={acc.services[svc.key] ?? true}
                     onChange={(e) => handleToggle('services', acc, { [svc.key]: e.target.checked })}
-                    className="accent-cp-amber shrink-0" />
+                    className="shrink-0" />
                 </label>
               ))}
             </div>
 
             <label className="flex items-center justify-between py-1.5 cursor-pointer">
               <div className="min-w-0 pr-3 break-words">
-                <span className="text-sm text-ui">Monitor incoming email</span>
+                <span className="text-sm text-ink">Monitor incoming email</span>
                 <span className="fhelp block">
                   {gmailOn ? 'Your agent is told when new mail arrives here.' : 'Turn Gmail on first.'}
                 </span>
               </div>
               <input type="checkbox" checked={acc.watchEmail && gmailOn} disabled={!gmailOn}
                 onChange={(e) => handleToggle('watch-email', acc, { enabled: e.target.checked })}
-                className="accent-cp-amber shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
+                className="shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
             </label>
 
             <label className="flex items-center justify-between py-1.5 cursor-pointer">
               <div className="min-w-0 pr-3 break-words">
-                <span className="text-sm text-ui">{acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}</span>
+                <span className="text-sm text-ink">{acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}</span>
                 <span className="fhelp block">
                   {gmailOn ? `Lets your agent send, reply, forward, answer invitations and invite guests from ${acc.email ?? 'this account'}.` : 'Turn Gmail on first.'}
                 </span>
               </div>
               <input type="checkbox" checked={acc.sendEmail && gmailOn} disabled={!gmailOn}
                 onChange={(e) => handleToggle('send-email', acc, { enabled: e.target.checked })}
-                className="accent-cp-amber shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
+                className="shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
             </label>
 
             {acc.sendEmail && gmailOn && (
@@ -300,10 +300,10 @@ export const GoogleWorkspaceSettings = () => {
                 {hasRows ? (
                   <>
                     {accounts.map(a => (
-                      <div key={a.id} className="flex items-center gap-2 text-sm text-ui/60">
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${a.connected ? 'bg-cp-teal' : 'bg-cp-coral'}`} />
+                      <div key={a.id} className="flex items-center gap-2 text-sm text-ink-2">
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${a.connected ? 'bg-good-ink' : 'bg-error'}`} />
                         <span className="min-w-0 break-all">{a.email ?? a.id}</span>
-                        {!a.connected && <span className="text-[11px] text-cp-coral shrink-0">disconnected</span>}
+                        {!a.connected && <span className="text-[11px] text-error-ink shrink-0">disconnected</span>}
                       </div>
                     ))}
                     <button onClick={() => handleAdd(kind, false)} disabled={adding || atCap}

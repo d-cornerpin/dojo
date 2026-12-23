@@ -449,7 +449,6 @@ export const VoiceTab = () => {
     <label className="flex items-center gap-3 cursor-pointer">
       <input
         type="checkbox"
-        className="accent-cp-teal"
         checked={on}
         onChange={(e) => {
           const next = e.target.checked;
@@ -458,7 +457,7 @@ export const VoiceTab = () => {
           invalidateSavedVoiceSettings();
         }}
       />
-      <span className="text-sm text-ui">{label}</span>
+      <span className="text-sm text-ink">{label}</span>
     </label>
   );
 
@@ -475,9 +474,9 @@ export const VoiceTab = () => {
           onChange={(e) => set(Number(e.target.value))}
           onPointerUp={() => void saveSetting(settingKey, String(value), key)}
           onKeyUp={(e) => { if (movesSlider(e.key)) void saveSetting(settingKey, String(value), key); }}
-          className="flex-1 min-w-0 accent-cp-teal"
+          className="flex-1 min-w-0"
         />
-        <span className="text-sm font-mono text-ui w-12 text-right">{value.toFixed(2)}x</span>
+        <span className="text-sm font-mono text-ink w-12 text-right">{value.toFixed(2)}x</span>
         {savedMark(key)}
       </div>
     </div>
@@ -510,8 +509,8 @@ export const VoiceTab = () => {
           <span>{bytes ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : ''}</span>
           <span>{pct.toFixed(0)}%</span>
         </div>
-        <div className="h-1.5 bg-ui/[0.08] rounded-full overflow-hidden">
-          <div className="h-full bg-cp-teal transition-all" style={{ width: `${pct}%` }} />
+        <div className="h-1.5 bg-tint rounded-full overflow-hidden">
+          <div className="h-full bg-good-ink transition-all" style={{ width: `${pct}%` }} />
         </div>
       </div>
     );
@@ -538,13 +537,13 @@ export const VoiceTab = () => {
     return (
       <div
         key={m.id}
-        className={`glass-nested px-3 py-2.5 rounded-lg space-y-2 ${isActive ? 'ring-1 ring-cp-teal/40' : ''} ${disabled ? 'opacity-50 pointer-events-none' : ''}`}
+        className={`glass-nested px-3 py-2.5 rounded-lg space-y-2 ${isActive ? 'ring-1 ring-good-line' : ''} ${disabled ? 'opacity-50 pointer-events-none' : ''}`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
-            <input type="radio" name="stt-model" checked={isActive} onChange={setAsDefault} disabled={disabled} className="mt-1 shrink-0 accent-cp-teal" />
+            <input type="radio" name="stt-model" checked={isActive} onChange={setAsDefault} disabled={disabled} className="mt-1 shrink-0" />
             <div className="min-w-0 break-words">
-              <div className="text-sm text-ui">
+              <div className="text-sm text-ink">
                 {STT_LABELS[m.id] ?? m.id}
                 {isActive && <span className="badge badge--sensei ml-2">Default</span>}
               </div>
@@ -621,7 +620,7 @@ export const VoiceTab = () => {
         <p className="scard__desc">Add your own Kokoro voice from a .bin file.</p>
         {voices.filter((v) => v.custom).map((v) => (
           <div key={v.id} className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="flex-1 min-w-0 break-words text-ui">{v.name} <span className="fhelp">· {v.id}</span></span>
+            <span className="flex-1 min-w-0 break-words text-ink">{v.name} <span className="fhelp">· {v.id}</span></span>
             <button type="button" onClick={() => void handlePreview(v.id)} disabled={previewing} className="btn btn--sm">Preview</button>
             <button type="button" onClick={() => void handleDeleteCustomVoice(v.id, v.name)} className="btn btn--sm btn--danger">Delete</button>
           </div>
@@ -781,10 +780,10 @@ export const VoiceTab = () => {
                 value={opt.id}
                 checked={vad === opt.id}
                 onChange={() => { setVad(opt.id); void saveSetting('voice.vad_sensitivity', opt.id, 'vad'); }}
-                className="mt-1 shrink-0 accent-cp-teal"
+                className="mt-1 shrink-0"
               />
               <div className="min-w-0">
-                <div className="text-sm text-ui">{opt.label}</div>
+                <div className="text-sm text-ink">{opt.label}</div>
                 <div className="fhelp">{opt.hint}</div>
               </div>
             </label>
@@ -844,7 +843,7 @@ export const VoiceTab = () => {
           <div className="glass-nested px-3 py-2.5 rounded-lg space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-sm text-ui">Kokoro 82M</div>
+                <div className="text-sm text-ink">Kokoro 82M</div>
                 <div className="fhelp">
                   {models.kokoro.installed
                     ? `${formatBytes(models.kokoro.bytes)} on disk${models.kokoroLoaded ? ' · in memory' : ''}`

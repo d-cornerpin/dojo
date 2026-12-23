@@ -424,7 +424,7 @@ export const Health = () => {
             <div className="rows" style={{ marginTop: 0 }}>
               <div>
                 <span className="k">Ollama</span>
-                <span className="v" style={{ color: resources.ollama.running ? 'var(--dojo3-green-ink)' : 'var(--dojo3-rust)' }}>
+                <span className="v" style={{ color: resources.ollama.running ? 'var(--good-ink)' : 'var(--error-ink)' }}>
                   {resources.ollama.running ? 'Running' : 'Stopped'}
                   {resources.ollama.running && resources.ollama.models.length > 0
                     ? ` · ${resources.ollama.models.length} model${resources.ollama.models.length !== 1 ? 's' : ''} installed`
@@ -551,7 +551,7 @@ export const Health = () => {
                     >
                       {sendingTest ? 'Sending...' : 'Send'}
                     </button>
-                    {testResult && <span className="text-xs" style={{ color: testResult.ok ? 'var(--dojo3-green-ink)' : 'var(--dojo3-rust)' }}>{testResult.text}</span>}
+                    {testResult && <span className="text-xs" style={{ color: testResult.ok ? 'var(--good-ink)' : 'var(--error-ink)' }}>{testResult.text}</span>}
                   </div>
                 )}
               </>
@@ -622,12 +622,12 @@ const LogRow = ({ log }: { log: LogEntry }) => {
   const hasMeta = log.meta && Object.keys(log.meta).length > 0;
 
   return (
-    <div style={{ borderTop: '1px solid rgba(140,116,84,.14)' }}>
+    <div style={{ borderTop: '1px solid var(--hair)' }}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1" style={{ padding: '8px 16px' }}>
         <span className="phead__meta whitespace-nowrap" style={{ minWidth: 150 }}>{formatDate(log.timestamp)}</span>
         <span style={{ width: 58 }}><span className={`pill ${levelPill[log.level] ?? ''}`}>{log.level}</span></span>
         <span className="phead__meta break-words" style={{ width: 120 }}>{log.component}</span>
-        <span className="flex-1 break-words text-secondary text-xs" style={{ minWidth: 200 }}>
+        <span className="flex-1 break-words text-ink-2 text-xs" style={{ minWidth: 200 }}>
           {log.message}
           {hasMeta && (
             <button type="button" className="link" style={{ marginLeft: 6 }} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
@@ -642,7 +642,7 @@ const LogRow = ({ log }: { log: LogEntry }) => {
             margin: 0,
             padding: '8px 16px 12px',
             font: '500 11px/1.5 var(--dojo3-font-mono)',
-            color: 'var(--dojo3-ink-3)',
+            color: 'var(--ink-3)',
             whiteSpace: 'pre-wrap',
             wordBreak: 'break-all',
             maxHeight: 192,

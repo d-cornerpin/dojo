@@ -109,10 +109,10 @@ export const VaultStats = ({ stats, loading, onArchivesDiscarded }: VaultStatsPr
           className="glass-modal-bg rounded py-1 min-w-[200px]"
         >
           {[30, 7, 1].map((days) => (
-            <button key={days} onClick={() => runDiscard({ olderThanDays: days }, `conversations older than ${days === 1 ? '1 day' : `${days} days`}`)} className="w-full text-left px-3 py-1.5 text-[11px] text-ui/70 hover:bg-ui/[0.05]">Older than {days === 1 ? '1 day' : `${days} days`}</button>
+            <button key={days} onClick={() => runDiscard({ olderThanDays: days }, `conversations older than ${days === 1 ? '1 day' : `${days} days`}`)} className="w-full text-left px-3 py-1.5 text-[11px] text-ink-2 hover:bg-tint">Older than {days === 1 ? '1 day' : `${days} days`}</button>
           ))}
-          <div className="border-t border-ui/[0.06] my-1" />
-          <button onClick={() => runDiscard({ all: true }, 'ALL unread conversations')} className="w-full text-left px-3 py-1.5 text-[11px] text-cp-coral hover:bg-cp-coral/10">Discard all</button>
+          <div className="border-t border-hair my-1" />
+          <button onClick={() => runDiscard({ all: true }, 'ALL unread conversations')} className="w-full text-left px-3 py-1.5 text-[11px] text-error-ink hover:bg-error-soft">Discard all</button>
         </div>,
         document.body
       )}

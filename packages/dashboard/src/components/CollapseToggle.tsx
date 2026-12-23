@@ -22,7 +22,7 @@ export function CollapseToggle({ collapsed, onClick, label }: { collapsed: boole
       aria-expanded={!collapsed}
       aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
       title={collapsed ? 'Expand' : 'Collapse'}
-      className="shrink-0 p-1 -m-1 rounded text-ui/35 hover:text-ui/70 transition-colors"
+      className="shrink-0 p-1 -m-1 rounded text-ink-3 hover:text-ink-2 transition-colors"
     >
       <CollapseChevron collapsed={collapsed} />
     </button>

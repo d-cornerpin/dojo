@@ -104,7 +104,7 @@ export const SummaryDetail = ({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="relative flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-ui/[0.06]">
+      <div className="relative flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-hair">
         <div className="flex items-center gap-2">
           <span className="scard__title">Depth {detail.depth}</span>
           <span className="tag">{detail.kind}</span>
@@ -145,7 +145,7 @@ export const SummaryDetail = ({
             </div>
           </div>
         ) : (
-          <pre className="text-sm text-ui/90 whitespace-pre-wrap break-words font-mono leading-relaxed">{detail.content}</pre>
+          <pre className="text-sm text-ink whitespace-pre-wrap break-words font-mono leading-relaxed">{detail.content}</pre>
         )}
 
         <p className="fhelp">

@@ -132,7 +132,7 @@ export const GitHubSettings = () => {
       {state === 'connecting' && (
         <>
           <p className="fhelp">Open this page and type the code. This updates on its own.</p>
-          <div className="font-mono text-2xl tracking-widest text-ui select-all">
+          <div className="font-mono text-2xl tracking-widest text-ink select-all">
             {status.userCode}
           </div>
           <a

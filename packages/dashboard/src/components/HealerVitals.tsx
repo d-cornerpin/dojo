@@ -100,7 +100,7 @@ export const HealerVitals = () => {
         {pendingCount > 0 && (
           <span className="pill pill--draft">{pendingCount} {pendingCount === 1 ? 'suggestion' : 'suggestions'} for you</span>
         )}
-        <span className="text-tertiary text-xs ml-auto" aria-hidden="true">{expanded ? '▲' : '▼'}</span>
+        <span className="text-ink-4 text-xs ml-auto" aria-hidden="true">{expanded ? '▲' : '▼'}</span>
       </button>
 
       {expanded && (
@@ -117,7 +117,7 @@ export const HealerVitals = () => {
                         <span>{severityIcon(p.severity)}</span>
                         <span className="text-sm font-medium">{p.title}</span>
                       </div>
-                      <p className="text-xs text-secondary mb-1">{p.description}</p>
+                      <p className="text-xs text-ink-2 mb-1">{p.description}</p>
                       {p.category !== 'destructive_action' && (
                         <p className="text-xs">
                           <strong>Suggested fix:</strong> {p.proposed_fix}
@@ -133,16 +133,16 @@ export const HealerVitals = () => {
                         if (bullets.length === 0) return null;
                         return (
                           <div className="mt-2">
-                            <p className="text-[10px] text-tertiary mb-0.5">Evidence:</p>
+                            <p className="text-[10px] text-ink-4 mb-0.5">Evidence:</p>
                             <ul className="list-disc list-inside space-y-0.5">
                               {bullets.map((b, i) => (
-                                <li key={i} className="text-[11px] text-secondary">{b}</li>
+                                <li key={i} className="text-[11px] text-ink-2">{b}</li>
                               ))}
                             </ul>
                           </div>
                         );
                       })()}
-                      <p className="text-[10px] text-tertiary mt-1">
+                      <p className="text-[10px] text-ink-4 mt-1">
                         Flagged {formatDate(p.created_at)}
                         {p.confidence !== null && <span> · {p.confidence}% sure</span>}
                       </p>
@@ -194,10 +194,10 @@ export const HealerVitals = () => {
                 const isApprovedPending = p.status === 'approved' && !p.applied_at;
                 const isDenied = p.status === 'denied';
                 const isAutoResolved = p.status === 'auto_resolved';
-                const iconColor = isApplied || isAutoResolved ? 'text-cp-teal'
-                  : isApprovedPending ? 'text-cp-amber'
-                  : isDenied ? 'text-cp-coral'
-                  : 'text-tertiary';
+                const iconColor = isApplied || isAutoResolved ? 'text-good-ink'
+                  : isApprovedPending ? 'text-warn-ink'
+                  : isDenied ? 'text-error-ink'
+                  : 'text-ink-4';
                 const icon = isApplied ? '✓'
                   : isAutoResolved ? '✓'
                   : isApprovedPending ? '⋯'
@@ -210,11 +210,11 @@ export const HealerVitals = () => {
                 // Show resolved-at if we have one, otherwise created-at.
                 const stamp = p.resolved_at ?? p.created_at;
                 return (
-                  <div key={p.id} className="flex flex-wrap items-baseline gap-2 text-xs text-secondary py-1">
+                  <div key={p.id} className="flex flex-wrap items-baseline gap-2 text-xs text-ink-2 py-1">
                     <span className={iconColor}>{icon}</span>
                     <span className="flex-1 min-w-0 break-words">{p.title}</span>
-                    <span className="text-tertiary">({label})</span>
-                    <span className="text-tertiary text-[10px] shrink-0">{formatDate(stamp)}</span>
+                    <span className="text-ink-4">({label})</span>
+                    <span className="text-ink-4 text-[10px] shrink-0">{formatDate(stamp)}</span>
                   </div>
                 );
               })}
@@ -226,16 +226,16 @@ export const HealerVitals = () => {
           {recentActions.length > 0 && (
             <div className="space-y-1">
               <p className="flabel">
-                Done on its own {recentActions.length >= 50 && <span className="text-tertiary">(last 50)</span>}
+                Done on its own {recentActions.length >= 50 && <span className="text-ink-4">(last 50)</span>}
               </p>
               <div className="max-h-64 overflow-y-auto pr-1 space-y-0.5">
                 {recentActions.map(a => (
                   <div key={a.id} className="flex items-baseline gap-2 text-xs py-1">
-                    <span title={a.result ?? ''} className={a.result === 'success' ? 'text-cp-teal' : a.result === 'failed' ? 'text-cp-coral' : 'text-cp-amber'}>
+                    <span title={a.result ?? ''} className={a.result === 'success' ? 'text-good-ink' : a.result === 'failed' ? 'text-error-ink' : 'text-warn-ink'}>
                       {a.result === 'success' ? '✓' : a.result === 'failed' ? '✗' : '~'}
                     </span>
-                    <span className="text-secondary flex-1 min-w-0 break-words">{a.description}</span>
-                    <span className="text-tertiary text-[10px] shrink-0">{formatDate(a.created_at)}</span>
+                    <span className="text-ink-2 flex-1 min-w-0 break-words">{a.description}</span>
+                    <span className="text-ink-4 text-[10px] shrink-0">{formatDate(a.created_at)}</span>
                   </div>
                 ))}
               </div>

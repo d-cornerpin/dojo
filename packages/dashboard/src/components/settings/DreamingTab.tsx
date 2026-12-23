@@ -124,13 +124,13 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
 
         {/* Last dream report: inside the Dreamer panel, not its own card. */}
         {lastDream && (
-          <div className="border-t border-ui/[0.06] pt-3 space-y-2">
+          <div className="border-t border-hair pt-3 space-y-2">
             <div className="flabel">Last dream</div>
             <p className="fhelp">
               {formatDate(lastDream.createdAt)}
               {lastDream.durationMs && ` (${(lastDream.durationMs / 1000).toFixed(1)}s)`}
             </p>
-            <pre className="text-xs text-ui/55 whitespace-pre-wrap break-words font-mono bg-ui/[0.03] rounded p-2">
+            <pre className="text-xs text-ink-2 whitespace-pre-wrap break-words font-mono bg-tint rounded p-2">
               {lastDream.reportText ?? 'No report text'}
             </pre>
           </div>

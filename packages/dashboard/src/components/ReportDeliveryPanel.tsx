@@ -17,20 +17,20 @@ export const DeliveredPanel = ({ delivery, onDone }: {
     <h3 className="card-header">{delivery.issueUrl ? 'Your report is posted' : 'Your report is ready to post'}</h3>
     {delivery.issueUrl ? (
       <div className="space-y-2">
-        <p className="text-xs text-ui/80">
-          Posted. <a className="text-cp-teal underline" href={delivery.issueUrl} target="_blank" rel="noreferrer">Open the issue</a>
+        <p className="text-xs text-ink">
+          Posted. <a className="text-good-ink underline" href={delivery.issueUrl} target="_blank" rel="noreferrer">Open the issue</a>
         </p>
         {/* GitHub drops an outside reporter's labels when filing; the server measures which
             survived and writes this sentence, shown here verbatim. A notice, not an error. */}
         {delivery.labelsDropped && (
-          <p className="text-xs text-ui/80 bg-cp-amber/10 border border-cp-amber/25 rounded-lg p-2 whitespace-pre-wrap">
+          <p className="text-xs text-ink bg-warn-soft border border-warn-line rounded-lg p-2 whitespace-pre-wrap">
             {delivery.labelsDropped}
           </p>
         )}
       </div>
     ) : (
       <div className="space-y-2">
-        <p className="text-xs text-ui/80">
+        <p className="text-xs text-ink">
           {delivery.bodyWasTrimmed
             ? 'Too long for a link. Copy it, then paste it into the new issue.'
             : 'The link opens a new issue with your report filled in. You can also copy it all, diagnostics included.'}
@@ -40,7 +40,7 @@ export const DeliveredPanel = ({ delivery, onDone }: {
         )}
         {delivery.reportText && <CopyReportButton text={delivery.reportText} />}
         {delivery.newIssueUrl && (
-          <a className="text-xs text-cp-teal underline break-all" href={delivery.newIssueUrl} target="_blank" rel="noreferrer">
+          <a className="text-xs text-good-ink underline break-all" href={delivery.newIssueUrl} target="_blank" rel="noreferrer">
             {delivery.bodyWasTrimmed ? 'Open GitHub to paste it' : 'Open a new issue with this text'}
           </a>
         )}
@@ -58,8 +58,8 @@ export const DuplicatePanel = ({ match, busy, onAdd, onSeparate, onDismiss }: {
 }) => (
   <div className="fixed bottom-4 right-4 z-[200] w-[min(30rem,calc(100vw-2rem))] glass-card p-4 space-y-3">
     <h3 className="card-header">This looks like a known problem</h3>
-    <p className="text-xs text-ui/80 whitespace-pre-wrap">{duplicateQuestion(match)}</p>
-    <a className="text-xs text-cp-teal underline break-all" href={match.url} target="_blank" rel="noreferrer">
+    <p className="text-xs text-ink whitespace-pre-wrap">{duplicateQuestion(match)}</p>
+    <a className="text-xs text-good-ink underline break-all" href={match.url} target="_blank" rel="noreferrer">
       Read it first
     </a>
     <div className="flex items-center gap-2">

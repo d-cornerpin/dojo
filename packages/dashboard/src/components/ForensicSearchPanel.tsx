@@ -191,23 +191,23 @@ export const ForensicSearchPanel = () => {
                         key={key}
                         className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
                           isSelected
-                            ? 'border-cp-amber/40 bg-cp-amber/[0.06]'
-                            : 'border-ui/[0.06] bg-ui/[0.02] hover:bg-ui/[0.04]'
+                            ? 'border-warn-line bg-warn-soft'
+                            : 'border-hair bg-tint hover:bg-tint-2'
                         }`}
                       >
                         <input
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => handleToggle(key)}
-                          className="mt-1 rounded border-ui/[0.15] bg-ui/[0.05] text-cp-amber focus:ring-cp-amber focus:ring-offset-0"
+                          className="mt-1 rounded border-hair bg-tint text-warn-ink focus:ring-warn focus:ring-offset-0"
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            {hit.title && <span className="text-ui/70 font-medium">{hit.title}</span>}
-                            {hit.agentId && <span className="text-ui/40">{hit.agentId}</span>}
-                            {hit.createdAt && <span className="text-ui/40">{formatDate(hit.createdAt)}</span>}
+                            {hit.title && <span className="text-ink-2 font-medium">{hit.title}</span>}
+                            {hit.agentId && <span className="text-ink-3">{hit.agentId}</span>}
+                            {hit.createdAt && <span className="text-ink-3">{formatDate(hit.createdAt)}</span>}
                           </div>
-                          <p className="text-xs text-ui/55 mt-1 break-words whitespace-pre-wrap">
+                          <p className="text-xs text-ink-2 mt-1 break-words whitespace-pre-wrap">
                             {hit.preview}
                           </p>
                         </div>

@@ -423,10 +423,10 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
                 value={option.value}
                 checked={healerMode === option.value}
                 onChange={() => setHealerMode(option.value)}
-                className="mt-1 accent-cp-amber"
+                className="mt-1"
               />
               <div>
-                <span className="text-sm text-ui/70">{option.label}</span>
+                <span className="text-sm text-ink-2">{option.label}</span>
                 <p className="fhelp" style={{ marginTop: 0 }}>{option.desc}</p>
               </div>
             </label>
@@ -452,7 +452,7 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
       </div>
 
       {lastDiagnostic && (
-        <p className="fhelp pt-2 border-t border-ui/[0.06]">
+        <p className="fhelp pt-2 border-t border-hair">
           Last check: {formatDate(lastDiagnostic.created_at)}
           {' · '}
           {[

@@ -22,7 +22,7 @@ export function PurposePicks({ onPick }: { onPick: (sentence: string) => void })
   }, []);
   return (
     <>
-      <p className="text-sm text-secondary mt-3">Or start with one of these:</p>
+      <p className="text-sm text-ink-2 mt-3">Or start with one of these:</p>
       <ChoiceChips
         options={STARTER_ROUTINES.filter((s) => needMet(reach, s.needs)).map((s) => ({ label: s.label, sentence: s.sentence ?? starterSentence(s) }))}
         onPick={onPick}

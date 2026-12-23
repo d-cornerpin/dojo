@@ -84,7 +84,7 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
           {results.map((model) => (
             <div key={model.apiModelId} className="flex items-center justify-between gap-2 glass-nested p-2.5 rounded-lg">
               <div className="min-w-0 flex-1 break-words">
-                <div className="text-sm text-ui/90">{model.name}</div>
+                <div className="text-sm text-ink">{model.name}</div>
                 <div className="fhelp flex flex-wrap items-center gap-x-2">
                   <span className="break-all">{model.apiModelId}</span>
                   {model.contextWindow && <span>{(model.contextWindow / 1000).toFixed(0)}k context</span>}
@@ -192,12 +192,12 @@ const AddModelPricingModal = ({
     <>
       {/* The dim stays its own layer: the `.dojo3-stage` backdrop reset only ever
           makes the backdrop transparent, so folding it in would dim nothing. */}
-      <div className="fixed inset-0 bg-black/50" />
+      <div className="fixed inset-0 bg-veil" />
       <ModalShell
         onClose={onClose}
         label="Add model"
         backdropClassName="fixed inset-0 z-50 flex items-center justify-center p-4"
-        panelClassName="glass-modal-bg relative z-10 w-full max-w-md p-5 rounded-2xl shadow-xl"
+        panelClassName="glass-modal-bg relative z-10 w-full max-w-md p-5 rounded-2xl"
         closeOnEscape={!adding}
         closeOnBackdrop={!adding}
       >
@@ -357,7 +357,7 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
   };
 
   return (
-    <div className="border-t border-ui/[0.06] pt-3 mt-3">
+    <div className="border-t border-hair pt-3 mt-3">
       <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="link">
         {expanded ? '▾' : '▸'} Add a model by its ID
       </button>

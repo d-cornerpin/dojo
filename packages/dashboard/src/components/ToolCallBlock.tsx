@@ -99,24 +99,24 @@ export const ToolCallCard = ({ name, input }: ToolCallCardProps) => {
   const headline = deriveChipLabel(name, input);
 
   return (
-    <div className="my-1.5 rounded-lg border border-ui/[0.10] bg-ui/[0.05]/60 overflow-hidden">
+    <div className="my-1.5 rounded-lg border border-hair overflow-hidden">
       <button
         type="button"
-        className="w-full text-left flex items-center gap-2 px-3 py-1.5 cursor-pointer hover:bg-ui/[0.05]/40 transition-colors"
+        className="w-full text-left flex items-center gap-2 px-3 py-1.5 cursor-pointer transition-colors"
         aria-expanded={showRaw}
         onClick={() => setShowRaw(!showRaw)}
       >
-        <span className="w-6 h-6 rounded bg-ui/[0.08] text-cp-blue text-xs font-mono flex items-center justify-center shrink-0">
+        <span className="w-6 h-6 rounded bg-tint text-busy-ink text-xs font-mono flex items-center justify-center shrink-0">
           {icon}
         </span>
-        <span className="text-xs font-semibold text-ui/70">{headline}</span>
-        <span className="text-xs text-ui/40 truncate min-w-0 flex-1 font-mono" title={summary}>
+        <span className="text-xs font-semibold text-ink-2">{headline}</span>
+        <span className="text-xs text-ink-3 truncate min-w-0 flex-1 font-mono" title={summary}>
           {summary}
         </span>
-        <span className="text-xs text-ui/25 shrink-0">{showRaw ? '-' : '+'}</span>
+        <span className="text-xs text-ink-3 shrink-0">{showRaw ? '-' : '+'}</span>
       </button>
       {showRaw && (
-        <pre className="px-3 py-2 text-xs text-ui/55 font-mono border-t border-ui/[0.10]/50 overflow-x-auto max-h-48 overflow-y-auto whitespace-pre-wrap break-all">
+        <pre className="px-3 py-2 text-xs text-ink-2 font-mono border-t border-hair overflow-x-auto max-h-48 overflow-y-auto whitespace-pre-wrap break-all">
           {JSON.stringify(input, null, 2)}
         </pre>
       )}
@@ -145,18 +145,18 @@ export const ToolResultBlock = ({ content: raw, isError }: ToolResultBlockProps)
     <div
       className={`my-1.5 rounded-lg border overflow-hidden ${
         isError
-          ? 'border-cp-coral/30 bg-cp-coral/5'
-          : 'border-cp-teal/20 bg-cp-teal/5'
+          ? 'border-error-line bg-error-soft'
+          : 'border-good-line bg-good-soft'
       }`}
     >
       <div className="px-3 py-1 flex items-center gap-1.5">
-        <span className={`text-xs font-medium ${isError ? 'text-[var(--dojo3-rust)]' : 'text-[var(--dojo3-green-ink)]'}`}>
+        <span className={`text-xs font-medium ${isError ? 'text-error-ink' : 'text-good-ink'}`}>
           {isError ? 'error' : 'result'}
         </span>
       </div>
       <pre
         className={`px-3 pb-2 text-xs font-mono whitespace-pre-wrap break-words max-h-64 overflow-y-auto ${
-          isError ? 'text-[var(--dojo3-rust)]' : 'text-ui/55'
+          isError ? 'text-error-ink' : 'text-ink-2'
         }`}
       >
         {displayContent}
@@ -164,7 +164,7 @@ export const ToolResultBlock = ({ content: raw, isError }: ToolResultBlockProps)
       {content.length > TRUNCATE_LENGTH && (
         <button
           onClick={() => setExpanded(!expanded)}
-          className="w-full px-3 py-1 text-xs text-ui/40 hover:text-ui/70 border-t border-ui/[0.10]/30 transition-colors"
+          className="w-full px-3 py-1 text-xs text-ink-3 hover:text-ink-2 border-t border-hair transition-colors"
         >
           {expanded ? 'Show less' : 'Show all'}
         </button>

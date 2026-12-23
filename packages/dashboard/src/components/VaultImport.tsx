@@ -54,8 +54,8 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
       closeOnEscape={!reading}
       closeOnBackdrop={false}
     >
-      <div className="px-5 py-4 border-b border-ui/[0.06]">
-        <h3 className="text-sm font-medium text-ui pr-8">Bring in memories</h3>
+      <div className="px-5 py-4 border-b border-hair">
+        <h3 className="text-sm font-medium text-ink pr-8">Bring in memories</h3>
         <p className="fhelp">
           {facts
             ? 'Untick anything you do not want kept.'
@@ -71,13 +71,13 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
             className="glass-textarea w-full h-40 font-mono resize-y"
           />
         ) : facts.length === 0 ? (
-          <p className="text-sm text-ui/60">No facts found in that text.</p>
+          <p className="text-sm text-ink-2">No facts found in that text.</p>
         ) : (
           <div className="flex flex-col gap-2 max-h-72 overflow-y-auto">
             {facts.map((fact, i) => (
               <div key={i} className="flex items-start gap-2">
                 <span className={`tbadge ${TBADGE_BY_TYPE[fact.type] ?? 'tbadge--fact'}`}>{fact.type}</span>
-                <label className="text-sm text-ui flex items-start gap-2 min-w-0 break-words">
+                <label className="text-sm text-ink flex items-start gap-2 min-w-0 break-words">
                   <input
                     type="checkbox"
                     checked={ticked[i] ?? false}
@@ -93,7 +93,7 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
           <p role="alert" className="note--bad mt-2">Error: {error}</p>
         )}
       </div>
-      <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-ui/[0.06]">
+      <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-hair">
         <button
           type="button"
           className="btn btn--sm"

@@ -112,8 +112,8 @@ export const TwilioSettings = () => {
           {config.configured ? (
             config.numbers.length > 0 ? (
               config.numbers.map(n => (
-                <div key={n.number} className="flex items-center gap-2 text-sm text-ui/70">
-                  <span className="w-1.5 h-1.5 rounded-full bg-cp-teal shrink-0" />
+                <div key={n.number} className="flex items-center gap-2 text-sm text-ink-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-good-ink shrink-0" />
                   <span>{n.number}</span>
                   {n.isDefault && <span className="fhelp">default</span>}
                 </div>
@@ -133,7 +133,7 @@ export const TwilioSettings = () => {
 
       {!collapsed && (
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-ui">Enable Twilio</span>
+          <span className="text-sm text-ink">Enable Twilio</span>
           <button
             type="button"
             role="switch"
@@ -162,7 +162,7 @@ export const TwilioSettings = () => {
 
           {config.configured && (
             <>
-              <div className="flex flex-wrap items-center gap-2 text-sm text-ui">
+              <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
                 <span>Account SID: <code className="text-xs">{config.accountSid?.slice(0, 12)}...</code></span>
                 <button type="button" onClick={handleDisconnect} disabled={disconnecting} className="btn btn--sm btn--danger">
                   {disconnecting ? 'Disconnecting...' : 'Disconnect'}
@@ -228,7 +228,7 @@ const ConnectForm = ({
 );
 
 const FeatureToggles = ({ config, onPatch }: { config: api.TwilioConfigDto; onPatch: (p: api.TwilioSettingsPatchDto) => void }) => (
-  <div className="border-t border-ui/[0.06] pt-3 space-y-2">
+  <div className="border-t border-hair pt-3 space-y-2">
     <h4 className="flabel">Features</h4>
     <ToggleRow
       label="SMS"
@@ -290,7 +290,7 @@ const NumbersSection = ({ config, reload }: { config: api.TwilioConfigDto; reloa
   };
 
   return (
-    <div className="border-t border-ui/[0.06] pt-3 space-y-2">
+    <div className="border-t border-hair pt-3 space-y-2">
       <h4 className="flabel">Phone numbers</h4>
       <p className="fhelp">Add the Twilio numbers you own, like +12025550110.</p>
       {config.numbers.length === 0 && <p className="fhelp">No numbers yet.</p>}
@@ -299,7 +299,7 @@ const NumbersSection = ({ config, reload }: { config: api.TwilioConfigDto; reloa
           {config.numbers.map(n => (
             <div key={n.number} className="flex flex-wrap items-center gap-2 px-2 py-1.5 rounded glass-nested text-xs">
               <span className="font-mono">{n.number}</span>
-              {n.label && <span className="text-ui/70 min-w-0 break-words">· {n.label}</span>}
+              {n.label && <span className="text-ink-2 min-w-0 break-words">· {n.label}</span>}
               {n.isDefault ? (
                 <span className="badge badge--sensei">default</span>
               ) : (
@@ -338,7 +338,7 @@ export const VoiceSettingsSection = ({ config, onPatch }: { config: api.TwilioCo
   useEffect(() => setMinutes(String(config.voiceMaxMinutesPerCall)), [config.voiceMaxMinutesPerCall]);
   useEffect(() => setGreeting(config.voiceVoicemailGreeting), [config.voiceVoicemailGreeting]);
   return (
-    <div className="border-t border-ui/[0.06] pt-3 space-y-2">
+    <div className="border-t border-hair pt-3 space-y-2">
       <h4 className="flabel">Calls</h4>
       <FieldRow label="Unknown callers">
         <select
@@ -419,7 +419,7 @@ const SafeSenderSection = ({ kind }: { kind: 'sms' | 'voice' }) => {
   };
 
   return (
-    <div className="border-t border-ui/[0.06] pt-3 space-y-2">
+    <div className="border-t border-hair pt-3 space-y-2">
       <h4 className="flabel">{kind === 'sms' ? 'People your agent may text' : 'Safe callers'}</h4>
       <p className="fhelp">
         {kind === 'sms'
@@ -433,7 +433,7 @@ const SafeSenderSection = ({ kind }: { kind: 'sms' | 'voice' }) => {
           {list.map(s => (
             <div key={s.address} className="flex flex-wrap items-center gap-2 px-2 py-1.5 rounded glass-nested text-xs">
               <span className="min-w-0 break-words">{s.name}</span>
-              <span className="font-mono text-ui/70">{s.address}</span>
+              <span className="font-mono text-ink-2">{s.address}</span>
               {s.is_primary && <span className="badge badge--ronin">primary</span>}
               <button type="button" onClick={() => handleRemove(s.address)} aria-label={`Remove ${s.name}`} className="btn btn--sm btn--danger ml-auto">×</button>
             </div>
@@ -459,7 +459,7 @@ const WebhookSection = ({ config }: { config: api.TwilioConfigDto }) => {
     else toast.error('Clipboard copy failed.');
   };
   return (
-    <div className="border-t border-ui/[0.06] pt-3 space-y-2">
+    <div className="border-t border-hair pt-3 space-y-2">
       <h4 className="flabel">Webhook URLs</h4>
       <p className="fhelp">Paste these into each number's page in the Twilio console. They use your remote access address.</p>
       {config.webhookError && <p className="note--warn">{config.webhookError}</p>}
@@ -478,7 +478,7 @@ const WebhookRow = ({ label, url, onCopy }: { label: string; url: string; onCopy
   <div className="text-xs space-y-1">
     <div className="fhelp">{label}</div>
     <div className="flex items-center gap-2">
-      <code className="flex-1 min-w-0 px-2 py-1 rounded bg-ui/[0.04] text-[10px] font-mono break-all">{url}</code>
+      <code className="flex-1 min-w-0 px-2 py-1 rounded bg-tint text-[10px] font-mono break-all">{url}</code>
       <button type="button" onClick={() => onCopy(url)} className="btn btn--sm">Copy</button>
     </div>
   </div>
@@ -494,7 +494,7 @@ const ToggleRow = ({ label, hint, checked, onChange, disabled }: { label: string
       className="mt-0.5 shrink-0"
     />
     <div className="flex-1 min-w-0">
-      <div className="text-xs text-ui">{label}</div>
+      <div className="text-xs text-ink">{label}</div>
       {hint && <div className="fhelp">{hint}</div>}
     </div>
   </label>

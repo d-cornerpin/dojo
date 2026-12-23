@@ -101,7 +101,7 @@ export const TaskDetailPanel = ({
     >
         <div className="p-6 space-y-6">
           <div className="pr-8">
-            <h2 className="text-lg font-semibold text-ui">{task.title}</h2>
+            <h2 className="text-lg font-semibold text-ink">{task.title}</h2>
             {task.status === 'complete' && (
               <Link to={`/techniques/new?task=${task.id}`} className="btn btn--sm mt-2">Save as technique</Link>
             )}
@@ -111,23 +111,23 @@ export const TaskDetailPanel = ({
           {task.description && (
             <div>
               <h3 className="flabel">Description</h3>
-              <p className="text-sm text-ui/70 whitespace-pre-wrap">{task.description}</p>
+              <p className="text-sm text-ink-2 whitespace-pre-wrap">{task.description}</p>
             </div>
           )}
 
           {/* Goal, result and evidence: what a decider reads before deciding. */}
           {(task.goal || task.result || task.evidence.length > 0) && (
-            <div className="space-y-3 glass-nested rounded-lg p-3 border border-ui/10">
+            <div className="space-y-3 glass-nested rounded-lg p-3 border border-hair">
               {task.goal && (
                 <div>
                   <h3 className="flabel">Goal</h3>
-                  <p className="text-sm text-ui/80 whitespace-pre-wrap">{task.goal}</p>
+                  <p className="text-sm text-ink whitespace-pre-wrap">{task.goal}</p>
                 </div>
               )}
               {task.result && (
                 <div>
                   <h3 className="flabel">Result</h3>
-                  <p className="text-sm text-ui/80 whitespace-pre-wrap">{task.result}</p>
+                  <p className="text-sm text-ink whitespace-pre-wrap">{task.result}</p>
                 </div>
               )}
               {task.evidence.length > 0 && (
@@ -141,8 +141,8 @@ export const TaskDetailPanel = ({
                         .join(' / ');
                       return (
                         <div key={i} className="text-xs">
-                          <span className="uppercase tracking-wide text-ui/55 mr-2">{kind}</span>
-                          <span className="text-ui/70 whitespace-pre-wrap">{detail || '(no detail)'}</span>
+                          <span className="uppercase tracking-wide text-ink-2 mr-2">{kind}</span>
+                          <span className="text-ink-2 whitespace-pre-wrap">{detail || '(no detail)'}</span>
                         </div>
                       );
                     })}
@@ -180,7 +180,7 @@ export const TaskDetailPanel = ({
               <div className="note--warn mt-2">
                 <div className="mb-1">Handed in: waiting for a decision</div>
                 {task.handIn && (
-                  <div className="text-xs text-ui/70 mb-2 space-y-1">
+                  <div className="text-xs text-ink-2 mb-2 space-y-1">
                     <div className="whitespace-pre-wrap">{task.handIn.outcome === 'finished' ? 'Finished' : "Can't be done"}: {task.handIn.note}</div>
                     {task.handIn.proof.map((line, i) => <div key={i} className="whitespace-pre-wrap">{i + 1}. {line}</div>)}
                   </div>
@@ -275,7 +275,7 @@ export const TaskDetailPanel = ({
                 {task.dependsOn.map((depId) => {
                   const depTask = allTasks.find(t => t.id === depId);
                   return (
-                    <div key={depId} className="text-sm text-ui/70">
+                    <div key={depId} className="text-sm text-ink-2">
                       {depTask ? `${depTask.title} (${statusWords(depTask.status)})` : 'A task not shown here'}
                     </div>
                   );
@@ -296,7 +296,7 @@ export const TaskDetailPanel = ({
           )}
 
           {/* Meta */}
-          <div className="text-xs text-ui/40 space-y-1">
+          <div className="text-xs text-ink-3 space-y-1">
             {task.stepNumber && (
               <div>Step {task.stepNumber}{task.totalSteps ? ` of ${task.totalSteps}` : ''}</div>
             )}
@@ -318,22 +318,22 @@ export const TaskDetailPanel = ({
               <div className="glass-nested rounded-xl p-3 mb-3 max-h-72 overflow-y-auto space-y-2">
                 {logEntries.map((e) => {
                   const kindColor: Record<string, string> = {
-                    reject: 'text-[var(--dojo3-rust)]',
+                    reject: 'text-error-ink',
                   };
-                  const k = kindColor[e.entryKind] ?? 'text-ui/80';
+                  const k = kindColor[e.entryKind] ?? 'text-ink';
                   return (
-                    <div key={e.id} className="text-xs text-ui/70 border-l-2 border-ui/20 pl-2 break-words">
+                    <div key={e.id} className="text-xs text-ink-2 border-l-2 border-hair pl-2 break-words">
                       <div className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="text-ui/55">{formatDate(e.createdAt)}</span>
-                        <span className="text-ui/55">{whoWords(e.fromEntity, (id) => agents.find((a) => a.id === id)?.name)}</span>
+                        <span className="text-ink-2">{formatDate(e.createdAt)}</span>
+                        <span className="text-ink-2">{whoWords(e.fromEntity, (id) => agents.find((a) => a.id === id)?.name)}</span>
                         <span className={`font-semibold ${k}`}>{entryWords(e.entryKind)}</span>
                         {e.fromStatus && e.toStatus && (
-                          <span className="text-ui/55">{statusWords(e.fromStatus)} → {statusWords(e.toStatus)}</span>
+                          <span className="text-ink-2">{statusWords(e.fromStatus)} → {statusWords(e.toStatus)}</span>
                         )}
                       </div>
-                      {e.actionTaken && <div className="text-ui/70 mt-0.5">{e.actionTaken}</div>}
-                      {e.reason && <div className="text-ui/70 italic mt-0.5">reason: {e.reason}</div>}
-                      {e.note && <div className="text-ui/80 mt-1 whitespace-pre-wrap">{e.note}</div>}
+                      {e.actionTaken && <div className="text-ink-2 mt-0.5">{e.actionTaken}</div>}
+                      {e.reason && <div className="text-ink-2 italic mt-0.5">reason: {e.reason}</div>}
+                      {e.note && <div className="text-ink mt-1 whitespace-pre-wrap">{e.note}</div>}
                     </div>
                   );
                 })}
@@ -356,8 +356,8 @@ export const TaskDetailPanel = ({
             </button>
             {task.notes && (
               <details className="mt-3">
-                <summary className="text-xs text-ui/55 cursor-pointer">Earlier notes</summary>
-                <pre className="text-xs text-ui/55 whitespace-pre-wrap font-sans mt-2 p-2 glass-nested rounded">{task.notes}</pre>
+                <summary className="text-xs text-ink-2 cursor-pointer">Earlier notes</summary>
+                <pre className="text-xs text-ink-2 whitespace-pre-wrap font-sans mt-2 p-2 glass-nested rounded">{task.notes}</pre>
               </details>
             )}
           </div>
@@ -442,7 +442,7 @@ const CreateProjectModal = ({
       closeOnEscape={!saving}
       closeOnBackdrop={false}
     >
-        <h3 className="text-lg font-semibold text-ui mb-4 pr-8">Create project</h3>
+        <h3 className="text-lg font-semibold text-ink mb-4 pr-8">Create project</h3>
 
         {error && (
           <div className="note--bad mb-4">
@@ -495,8 +495,8 @@ const CreateProjectModal = ({
               <div className="space-y-1 mb-2">
                 {tasks.map((t, i) => (
                   <div key={i} className="flex items-center gap-2 glass-nested rounded-xl px-3 py-2">
-                    <span className="text-xs text-ui/40 font-mono w-6">{i + 1}.</span>
-                    <span className="text-sm text-ui/90 flex-1 min-w-0 break-words">{t.title}</span>
+                    <span className="text-xs text-ink-3 font-mono w-6">{i + 1}.</span>
+                    <span className="text-sm text-ink flex-1 min-w-0 break-words">{t.title}</span>
                     <select
                       value={t.assignedTo}
                       onChange={(e) => {
@@ -514,7 +514,7 @@ const CreateProjectModal = ({
                     </select>
                     <button
                       onClick={() => removeTask(i)}
-                      className="text-ui/55 hover:text-[var(--dojo3-rust)] text-sm px-1"
+                      className="text-ink-2 hover:text-error-ink text-sm px-1"
                       aria-label={`Remove ${t.title}`}
                     >
                       &times;
@@ -763,9 +763,9 @@ export const Tracker = () => {
       {/* Project action bar, shows when a specific project is selected. */}
       {selectedProjectId !== 'all' && (
         <div className="tile" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '11px 16px', margin: '0 2px 16px' }}>
-          <div style={{ font: '400 12px/1.4 var(--dojo3-font-body)', color: 'var(--dojo3-ink-2)' }}>
-            Project: <b style={{ color: 'var(--dojo3-ink)' }}>{selectedProjectTitle}</b>
-            {progress && <span style={{ marginLeft: 12, color: 'var(--dojo3-ink-4)' }}>{progress.done} of {progress.total} done</span>}
+          <div style={{ font: '400 12px/1.4 var(--dojo3-font-body)', color: 'var(--ink-2)' }}>
+            Project: <b style={{ color: 'var(--ink)' }}>{selectedProjectTitle}</b>
+            {progress && <span style={{ marginLeft: 12, color: 'var(--ink-4)' }}>{progress.done} of {progress.total} done</span>}
             {progress && progress.total > 0 && (
               <div className="bar" style={{ margin: '8px 0 0' }}><i className="is-green" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
             )}
@@ -783,7 +783,7 @@ export const Tracker = () => {
 
             {confirmDeleteProject ? (
               <Question className="srow" onCancel={() => setConfirmDeleteProject(false)}>
-                <span style={{ font: '500 11px/1 var(--dojo3-font-mono)', color: 'var(--dojo3-rust)' }}>Delete this project and all its tasks?</span>
+                <span style={{ font: '500 11px/1 var(--dojo3-font-mono)', color: 'var(--error-ink)' }}>Delete this project and all its tasks?</span>
                 <button type="button" className="btn btn--sm" onClick={() => setConfirmDeleteProject(false)}>
                   Cancel
                 </button>
@@ -916,13 +916,13 @@ const CloseProjectModal = ({
       closeOnEscape={!saving}
       closeOnBackdrop={false}
     >
-        <h3 className="text-lg font-semibold text-ui mb-4 pr-8">Close project: {projectTitle}</h3>
+        <h3 className="text-lg font-semibold text-ink mb-4 pr-8">Close project: {projectTitle}</h3>
 
         {error && (
           <div className="note--bad mb-4">{error}</div>
         )}
 
-        <div className="text-sm text-ui/70 mb-4">
+        <div className="text-sm text-ink-2 mb-4">
           This also closes its open tasks ({openTaskCount}). Each one records who closed it and why.
         </div>
 
@@ -1040,7 +1040,7 @@ const CreateTaskModal = ({
       closeOnEscape={!saving}
       closeOnBackdrop={false}
     >
-        <h3 className="text-lg font-semibold text-ui mb-4 pr-8">Create task</h3>
+        <h3 className="text-lg font-semibold text-ink mb-4 pr-8">Create task</h3>
 
         {error && <div className="note--bad mb-4">{error}</div>}
 
@@ -1189,20 +1189,20 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
         <TaskScheduleForm value={schedule} onChange={handleChange} />
 
         {task.scheduleStatus && task.scheduleStatus !== 'unscheduled' && (
-          <div className="mt-3 pt-3 border-t border-ui/[0.06] space-y-1 text-xs">
+          <div className="mt-3 pt-3 border-t border-hair space-y-1 text-xs">
             {task.nextRunAt && (
-              <div className="flex justify-between text-ui/55">
+              <div className="flex justify-between text-ink-2">
                 <span>Next run</span>
                 <span>{formatShortDateTime(task.nextRunAt)}</span>
               </div>
             )}
-            <div className="flex justify-between text-ui/55">
+            <div className="flex justify-between text-ink-2">
               <span>Status</span>
               <span className="capitalize">
                 {task.isPaused ? 'Paused' : task.scheduleStatus}
               </span>
             </div>
-            <div className="flex justify-between text-ui/55">
+            <div className="flex justify-between text-ink-2">
               <span>Runs so far</span>
               <span>{task.runCount}</span>
             </div>

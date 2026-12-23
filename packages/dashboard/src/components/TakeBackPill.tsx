@@ -1,4 +1,4 @@
-const PILL_CLASS = 'mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-ui/[0.05] text-tertiary text-[10px] font-mono';
+const PILL_CLASS = 'mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint text-ink-4 text-[10px] font-mono';
 
 /** Under an owner's bubble: the offer to take a waiting send back, then the mark that says it
  *  was taken back. Nothing is ever deleted, so "taken back" is a mark on the bubble. */

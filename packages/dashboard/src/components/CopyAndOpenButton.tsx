@@ -16,10 +16,10 @@ export const CopyAndOpenButton = ({ text, url }: { text: string; url: string }) 
       <button className="px-3 py-1 text-xs rounded glass-btn-primary" onClick={() => { void go(); }}>
         Copy the report and open GitHub
       </button>
-      {state === 'copied' && <p className="text-xs text-cp-teal">The report is copied. Paste it into the new issue.</p>}
+      {state === 'copied' && <p className="text-xs text-good-ink">The report is copied. Paste it into the new issue.</p>}
       {state === 'failed' && (
         <>
-          <p className="text-xs text-cp-coral">Your browser would not copy it. Select the text below and copy it yourself.</p>
+          <p className="text-xs text-error-ink">Your browser would not copy it. Select the text below and copy it yourself.</p>
           <textarea readOnly rows={6} value={text} className="glass-textarea w-full text-[11px]" onFocus={e => e.currentTarget.select()} />
         </>
       )}

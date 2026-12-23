@@ -168,11 +168,11 @@ export const MicrosoftWorkspaceSettings = () => {
     const outlookOn = acc.services.outlook ?? true;
 
     return (
-      <div key={acc.id} className="rounded-lg bg-ui/[0.03] border border-ui/[0.08] p-4 space-y-4">
+      <div key={acc.id} className="rounded-lg bg-tint border border-hair p-4 space-y-4">
         <div className="flex items-center gap-3">
-          <span className={`w-2 h-2 rounded-full shrink-0 ${acc.connected ? 'bg-cp-teal animate-pulse' : 'bg-cp-coral'}`} />
+          <span className={`w-2 h-2 rounded-full shrink-0 ${acc.connected ? 'bg-good-ink animate-pulse' : 'bg-error'}`} />
           <div className="min-w-0 flex-1">
-            <p className="text-sm text-ui break-all">{acc.email ?? '(no email)'}</p>
+            <p className="text-sm text-ink break-all">{acc.email ?? '(no email)'}</p>
             <p className="fhelp">
               {acc.accountType === 'entra' ? 'Work/School' : 'Personal'}
               {!acc.connected ? ' · disconnected' : acc.lastVerified ? ` · Verified ${formatDateShort(acc.lastVerified)}` : ''}
@@ -190,13 +190,13 @@ export const MicrosoftWorkspaceSettings = () => {
                 return (
                   <label key={svc.key} className={`flex items-center justify-between py-1.5 ${blocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
                     <div>
-                      <span className="text-sm text-ui">{svc.label}</span>
+                      <span className="text-sm text-ink">{svc.label}</span>
                       <span className="fhelp ml-2">{svc.desc}</span>
                       {blocked && <span className="fhelp ml-2">(work or school only)</span>}
                     </div>
                     <input type="checkbox" checked={!blocked && (acc.services[svc.key] ?? true)} disabled={blocked}
                       onChange={(e) => !blocked && handleToggle('services', acc, { [svc.key]: e.target.checked })}
-                      className="accent-cp-amber shrink-0" />
+                      className="shrink-0" />
                   </label>
                 );
               })}
@@ -204,26 +204,26 @@ export const MicrosoftWorkspaceSettings = () => {
 
             <label className="flex items-center justify-between py-1.5 cursor-pointer">
               <div className="min-w-0 pr-3 break-words">
-                <span className="text-sm text-ui">Monitor incoming email</span>
+                <span className="text-sm text-ink">Monitor incoming email</span>
                 <span className="fhelp block">
                   {outlookOn ? 'Your agent is told when new mail arrives here.' : 'Turn Outlook on first.'}
                 </span>
               </div>
               <input type="checkbox" checked={acc.watchEmail && outlookOn} disabled={!outlookOn}
                 onChange={(e) => handleToggle('watch-email', acc, { enabled: e.target.checked })}
-                className="accent-cp-amber shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
+                className="shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
             </label>
 
             <label className="flex items-center justify-between py-1.5 cursor-pointer">
               <div className="min-w-0 pr-3 break-words">
-                <span className="text-sm text-ui">{acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}</span>
+                <span className="text-sm text-ink">{acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}</span>
                 <span className="fhelp block">
                   {outlookOn ? `Lets your agent send, reply, forward, answer invitations, invite guests, share files and post in Teams from ${acc.email ?? 'this account'}.` : 'Turn Outlook on first.'}
                 </span>
               </div>
               <input type="checkbox" checked={acc.sendEmail && outlookOn} disabled={!outlookOn}
                 onChange={(e) => handleToggle('send-email', acc, { enabled: e.target.checked })}
-                className="accent-cp-amber shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
+                className="shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
             </label>
 
             {acc.sendEmail && outlookOn && (
@@ -291,11 +291,11 @@ export const MicrosoftWorkspaceSettings = () => {
                 {hasRows ? (
                   <>
                     {accounts.map(a => (
-                      <div key={a.id} className="flex items-center gap-2 text-sm text-ui/60">
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${a.connected ? 'bg-cp-teal' : 'bg-cp-coral'}`} />
+                      <div key={a.id} className="flex items-center gap-2 text-sm text-ink-2">
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${a.connected ? 'bg-good-ink' : 'bg-error'}`} />
                         <span className="min-w-0 break-all">{a.email ?? a.id}</span>
                         {a.accountType && <span className="fhelp">{a.accountType === 'entra' ? 'Work/School' : 'Personal'}</span>}
-                        {!a.connected && <span className="text-[11px] text-cp-coral shrink-0">disconnected</span>}
+                        {!a.connected && <span className="text-[11px] text-error-ink shrink-0">disconnected</span>}
                       </div>
                     ))}
                     <button onClick={() => handleAdd(kind, false)} disabled={adding || atCap}
@@ -340,10 +340,10 @@ export const MicrosoftWorkspaceSettings = () => {
 
                 {/* Office Document Tools: machine-level install, shown once under the agent kind. */}
                 {kind === 'agent' && (
-                  <div className="border-t border-ui/[0.06] pt-3">
+                  <div className="border-t border-hair pt-3">
                     <div className="flex items-center justify-between mb-1">
                       <p className="flabel mb-0">Office documents</p>
-                      <span className={`badge ${status.officeTools.status === 'failed' ? 'text-cp-coral' : 'badge--sensei'}`}>
+                      <span className={`badge ${status.officeTools.status === 'failed' ? 'text-error-ink' : 'badge--sensei'}`}>
                         {status.officeTools.status === 'installed' ? 'Ready' :
                          status.officeTools.status === 'installing' ? 'Installing...' :
                          status.officeTools.status === 'failed' ? 'Failed' : 'Not installed'}

@@ -128,7 +128,7 @@ export function ScreenShareViewer() {
       }
       rfb.viewOnly = true;
       rfb.scaleViewport = true;
-      rfb.background = '#0b0b0f';
+      rfb.background = 'var(--screen)';
 
       armTimer('Could not reach the screen-sharing service. Is Screen Sharing enabled on the Mac?');
 
@@ -292,11 +292,11 @@ export function ScreenShareViewer() {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div className="tech__head" style={{ padding: '6px 10px', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         {status === 'connected' && <span className="pill pill--ok"><i className="dot" />Connected</span>}
-        {status === 'connecting' && <span className="text-xs text-ui/55">Connecting...</span>}
-        {status === 'credential' && <span className="text-xs text-ui/55">VNC password required</span>}
-        {status === 'disconnected' && <span className="text-xs text-ui/55">Disconnected</span>}
-        {status === 'error' && <span className="text-xs text-ui/55">Not connected</span>}
-        {noteError && <span className="text-xs text-[var(--dojo3-rust)]">{noteError}</span>}
+        {status === 'connecting' && <span className="text-xs text-ink-2">Connecting...</span>}
+        {status === 'credential' && <span className="text-xs text-ink-2">VNC password required</span>}
+        {status === 'disconnected' && <span className="text-xs text-ink-2">Disconnected</span>}
+        {status === 'error' && <span className="text-xs text-ink-2">Not connected</span>}
+        {noteError && <span className="text-xs text-error-ink">{noteError}</span>}
 
         {status === 'connected' && (
           <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
@@ -344,7 +344,7 @@ export function ScreenShareViewer() {
 
       {status === 'credential' && (
         <form onSubmit={submit} className="glass-nested rounded-xl p-3" style={{ margin: 10 }}>
-          <p className="text-xs text-ui/55" style={{ marginBottom: 8 }}>
+          <p className="text-xs text-ink-2" style={{ marginBottom: 8 }}>
             Enter the screen-sharing password set on this Mac.
           </p>
           {error && <p className="note--bad">{error}</p>}
@@ -353,7 +353,7 @@ export function ScreenShareViewer() {
           )}
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={!needsUsername} placeholder="VNC password" aria-label="VNC password" className="finput mb-2" />
           {!needsUsername && (
-            <label className="text-xs text-ui/55" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: 'pointer' }}>
+            <label className="text-xs text-ink-2" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: 'pointer' }}>
               <input type="checkbox" checked={savePref} onChange={(e) => setSavePref(e.target.checked)} />
               Save this password (encrypted, filled in next time)
             </label>
@@ -368,7 +368,7 @@ export function ScreenShareViewer() {
         </div>
       )}
 
-      <div ref={outerRef} style={{ flex: 1, minHeight: 0, overflow: 'auto', position: 'relative', background: '#0b0b0f' }}>
+      <div ref={outerRef} style={{ flex: 1, minHeight: 0, overflow: 'auto', position: 'relative', background: 'var(--screen)' }}>
         <div ref={screenRef} style={{ width: '100%', height: '100%' }} />
       </div>
     </div>

@@ -62,7 +62,7 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
   return (
     <section
       className="group"
-      style={dragOver && !isSystem ? { outline: '2px solid var(--dojo3-focus)', outlineOffset: 6, borderRadius: 8 } : undefined}
+      style={dragOver && !isSystem ? { outline: '2px solid var(--focus)', outlineOffset: 6, borderRadius: 8 } : undefined}
       onDragOver={(e) => { if (!isSystem) { e.preventDefault(); setDragOver(true); } }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
@@ -94,7 +94,7 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
             group.description && <div className="group__desc">{group.description}</div>
           )}
           {editing && (
-            <label style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, fontSize: 11 }} className="text-secondary">
+            <label style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, fontSize: 11 }} className="text-ink-2">
               <input
                 type="checkbox"
                 checked={dreamerIgnore}
@@ -122,7 +122,7 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
                 <Question onCancel={() => setConfirmDelete(false)}>
                   <span>Delete this squad?</span>
                   <button type="button" className="group__action" onClick={() => setConfirmDelete(false)}>Cancel</button>
-                  <button type="button" className="group__action" style={{ color: 'var(--dojo3-rust)' }} onClick={handleDelete}>Yes, delete</button>
+                  <button type="button" className="group__action" style={{ color: 'var(--error-ink)' }} onClick={handleDelete}>Yes, delete</button>
                 </Question>
               ) : (
                 <button type="button" className="group__action" onClick={() => setConfirmDelete(true)}>Delete</button>
@@ -133,7 +133,7 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
       </div>
 
       {agents.length === 0 ? (
-        <p className="text-tertiary" style={{ fontSize: 12, padding: '16px 2px 2px' }}>
+        <p className="text-ink-4" style={{ fontSize: 12, padding: '16px 2px 2px' }}>
           {isSystem ? 'No agents in this squad.' : dragOver ? 'Drop here to add to this squad' : 'No agents yet. Drag one here.'}
         </p>
       ) : (

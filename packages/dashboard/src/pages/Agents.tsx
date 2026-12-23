@@ -81,7 +81,7 @@ const CreateAgentModal = ({
       closeOnEscape={!saving}
       closeOnBackdrop={false}
     >
-        <h3 className="text-lg font-semibold text-ui mb-4 pr-8">Recruit agent</h3>
+        <h3 className="text-lg font-semibold text-ink mb-4 pr-8">Recruit agent</h3>
 
         <div className="space-y-4">
           <label className="block">
@@ -210,19 +210,19 @@ const TerminatedAgentRow = ({
     : '--';
 
   return (
-    <div style={{ borderBottom: '1px solid rgba(140,116,84,.12)' }}>
+    <div style={{ borderBottom: '1px solid var(--hair)' }}>
       <button
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
         className="w-full flex flex-wrap items-center gap-3 px-4 py-2.5 text-left bg-transparent border-0 cursor-pointer"
       >
-        <span className="text-tertiary" style={{ fontSize: 11, width: 12 }}>{expanded ? '-' : '+'}</span>
-        <span className="flex-1 min-w-0 break-words" style={{ fontSize: 13, color: 'var(--dojo3-ink-2)' }}>{agent.name}</span>
+        <span className="text-ink-4" style={{ fontSize: 11, width: 12 }}>{expanded ? '-' : '+'}</span>
+        <span className="flex-1 min-w-0 break-words" style={{ fontSize: 13, color: 'var(--ink-2)' }}>{agent.name}</span>
         <span className={`pill ${pillClass}`}><i className="dot" />{statusLabel}</span>
-        <span className="text-tertiary" style={{ fontSize: 11 }}>{duration}</span>
-        <span className="text-tertiary" style={{ fontSize: 11 }}>{agent.messageCount} msgs</span>
-        <span className="text-tertiary" style={{ fontSize: 11 }}>{formatDateShort(agent.updatedAt)}</span>
+        <span className="text-ink-4" style={{ fontSize: 11 }}>{duration}</span>
+        <span className="text-ink-4" style={{ fontSize: 11 }}>{agent.messageCount} msgs</span>
+        <span className="text-ink-4" style={{ fontSize: 11 }}>{formatDateShort(agent.updatedAt)}</span>
       </button>
 
       {expanded && (
@@ -237,7 +237,7 @@ const TerminatedAgentRow = ({
           {agent.classification !== 'sensei' && (
             confirmDelete ? (
               <Question className="flex flex-wrap items-center gap-2" onCancel={() => { setConfirmDelete(false); setDeleteError(null); }}>
-                <span style={{ fontSize: 11, color: 'var(--dojo3-rust)' }}>Delete {agent.name} for good?</span>
+                <span style={{ fontSize: 11, color: 'var(--error-ink)' }}>Delete {agent.name} for good?</span>
                 <button
                   type="button"
                   className="btn btn--sm"
@@ -267,7 +267,7 @@ const TerminatedAgentRow = ({
               <button
                 type="button"
                 className="group__action"
-                style={{ color: 'var(--dojo3-rust)' }}
+                style={{ color: 'var(--error-ink)' }}
                 onClick={(e) => { e.stopPropagation(); setConfirmDelete(true); }}
               >
                 Delete
@@ -275,9 +275,9 @@ const TerminatedAgentRow = ({
             )
           )}
           {deleteError && (
-            <span role="alert" style={{ fontSize: 11, color: 'var(--dojo3-rust)' }}>{deleteError}</span>
+            <span role="alert" style={{ fontSize: 11, color: 'var(--error-ink)' }}>{deleteError}</span>
           )}
-          <span className="text-tertiary" style={{ fontSize: 11, marginLeft: 'auto' }}>
+          <span className="text-ink-4" style={{ fontSize: 11, marginLeft: 'auto' }}>
             Model: {agent.model?.name || 'None'}
           </span>
         </div>
@@ -401,7 +401,7 @@ export const Agents = () => {
     return (
       <div className="stub">
         <p className="stub__line">Could not load your agents.</p>
-        <p className="stub__line" style={{ color: 'var(--dojo3-rust)' }}>{error}</p>
+        <p className="stub__line" style={{ color: 'var(--error-ink)' }}>{error}</p>
         <button type="button" className="btn btn--sm" onClick={() => void loadAgents()}>Retry</button>
       </div>
     );
@@ -489,7 +489,7 @@ export const Agents = () => {
               ))}
 
               {terminatedAgents.length > 20 && !showAllHistory && (
-                <div style={{ padding: '10px 16px', borderTop: '1px solid rgba(140,116,84,.14)' }}>
+                <div style={{ padding: '10px 16px', borderTop: '1px solid var(--hair)' }}>
                   <button type="button" className="link" onClick={() => setShowAllHistory(true)}>
                     Show all {terminatedAgents.length} ended agents
                   </button>
@@ -543,7 +543,7 @@ const CreateGroupModal = ({ onClose, onCreated }: { onClose: () => void; onCreat
       closeOnEscape={!saving}
       closeOnBackdrop={false}
     >
-        <h3 className="text-lg font-semibold text-ui mb-4 pr-8">Form squad</h3>
+        <h3 className="text-lg font-semibold text-ink mb-4 pr-8">Form squad</h3>
         <p className="fhelp mb-4">A squad gathers agents around a shared purpose. Each of them is told its description.</p>
 
         {error && <div className="note--bad">{error}</div>}
@@ -599,7 +599,7 @@ const UngroupedSection = ({
   return (
     <section
       className="group"
-      style={dragOver ? { outline: '2px solid var(--dojo3-focus)', outlineOffset: 6, borderRadius: 8 } : undefined}
+      style={dragOver ? { outline: '2px solid var(--focus)', outlineOffset: 6, borderRadius: 8 } : undefined}
       onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
@@ -614,7 +614,7 @@ const UngroupedSection = ({
         </div>
       </div>
       {agents.length === 0 ? (
-        <p className="text-tertiary" style={{ fontSize: 12, padding: '16px 2px 2px' }}>
+        <p className="text-ink-4" style={{ fontSize: 12, padding: '16px 2px 2px' }}>
           {dragOver ? 'Drop here to remove from squad' : 'No unassigned agents'}
         </p>
       ) : (

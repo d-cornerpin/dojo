@@ -79,24 +79,24 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
             type="button"
             onClick={() => setExpandedRun(expandedRun === run.id ? null : run.id)}
             aria-expanded={expandedRun === run.id}
-            className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 glass-nested rounded-lg text-left text-xs text-ui/70"
+            className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 glass-nested rounded-lg text-left text-xs text-ink-2"
           >
             <span className="font-mono">#{run.runNumber}</span>
             <span className={`pill ${statusColors[run.status] ?? 'pill--norm'}`}>{run.statusLabel ?? run.status}</span>
             <span>{formatShortDateTime(run.startedAt ?? run.scheduledFor)}</span>
             {run.startedAt && run.completedAt && <span>took {formatDuration(run.startedAt, run.completedAt)}</span>}
             {run.costUsd != null && <span>${run.costUsd.toFixed(2)}</span>}
-            {run.unpriced && <span className="text-[var(--dojo3-amber-ink)]">(set a rate)</span>}
+            {run.unpriced && <span className="text-warn-ink">(set a rate)</span>}
             <span className="min-w-0 break-words">{run.agentName ?? run.assignedTo}</span>
           </button>
 
           {expandedRun === run.id && (run.resultSummary || run.error) && (
             <div className="ml-4 mb-1 px-3 py-2 glass-nested rounded-lg text-xs break-words">
               {run.resultSummary && (
-                <div className="text-ui/70 whitespace-pre-wrap">{run.resultSummary}</div>
+                <div className="text-ink-2 whitespace-pre-wrap">{run.resultSummary}</div>
               )}
               {run.error && (
-                <div className="text-[var(--dojo3-rust)] mt-1">{run.error}</div>
+                <div className="text-error-ink mt-1">{run.error}</div>
               )}
             </div>
           )}
