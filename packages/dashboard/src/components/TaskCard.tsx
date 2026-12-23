@@ -1,3 +1,4 @@
+import { Question } from './Question';
 import { useState } from 'react';
 import type { Task } from '@dojo/shared';
 import * as api from '../lib/api';
@@ -84,7 +85,8 @@ export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardP
       className={`tile kcard${isDim ? ' kcard--dim' : ''}`}
     >
       <div className="kcard__top">
-        <div className="kcard__title">{task.title}</div>
+        {/* The keyboard's way in: its click bubbles to the card. */}
+        <button type="button" className="kcard__title text-left">{task.title}</button>
         {priorityLabel && <span className={`pill ${task.priority === 'high' ? 'pill--down' : 'pill--norm'}`}>{priorityLabel}</span>}
       </div>
 
@@ -131,11 +133,11 @@ export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardP
       </button>
 
       {confirmDelete && (
-        <div className="card-confirm" onClick={(e) => e.stopPropagation()}>
+        <Question className="card-confirm" onCancel={() => setConfirmDelete(false)}>
           <span>Delete this task?</span>
           <button type="button" onClick={(e) => { e.stopPropagation(); setConfirmDelete(false); }} className="btn btn--sm">Cancel</button>
           <button type="button" onClick={handleDelete} className="btn btn--sm btn--danger">Yes, delete</button>
-        </div>
+        </Question>
       )}
     </article>
   );

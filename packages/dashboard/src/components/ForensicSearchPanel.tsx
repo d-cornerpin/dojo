@@ -132,7 +132,7 @@ export const ForensicSearchPanel = () => {
       <div className="space-y-3">
         <div>
           <h3 className="scard__title">Exact text search</h3>
-          <p className="scard__desc">Finds exact words in every agent's memory, tracker and notes, so you can delete them.</p>
+          <p className="scard__desc">Finds exact words in every agent's memory, tracker and notes, so you can delete them. It also covers conversations the Dreamer has not read yet.</p>
         </div>
         <div className="flex items-center gap-2">
           <input

@@ -1,3 +1,4 @@
+import { Question } from './Question';
 import { useState, type DragEvent } from 'react';
 import type { AgentDetail, Model } from '@dojo/shared';
 import { AgentCard } from './AgentCard';
@@ -118,11 +119,11 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
             <>
               <button type="button" className="group__action" onClick={() => setEditing(true)}>Edit</button>
               {confirmDelete ? (
-                <>
+                <Question onCancel={() => setConfirmDelete(false)}>
                   <span>Delete this squad?</span>
                   <button type="button" className="group__action" onClick={() => setConfirmDelete(false)}>Cancel</button>
                   <button type="button" className="group__action" style={{ color: 'var(--dojo3-rust)' }} onClick={handleDelete}>Yes, delete</button>
-                </>
+                </Question>
               ) : (
                 <button type="button" className="group__action" onClick={() => setConfirmDelete(true)}>Delete</button>
               )}

@@ -1,3 +1,4 @@
+import { useEscape } from '../lib/escape';
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useRightDock } from './RightDockProvider';
@@ -86,16 +87,11 @@ const ImageLightbox = ({
     document.body.removeChild(a);
   }, [src, alt]);
 
-  // Global keyboard: Esc closes, D downloads. Also lock body scroll so
-  // the chat behind the lightbox doesn't scroll when the user wheels
-  // over the modal.
+  useEscape(true, onClose);
+  // D downloads. The body's scroll is locked so the chat behind does not move under the viewer.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      } else if ((e.key === 'd' || e.key === 'D') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if ((e.key === 'd' || e.key === 'D') && !e.metaKey && !e.ctrlKey && !e.altKey) {
         // Avoid hijacking browser devtools / Cmd+D bookmark shortcut
         e.preventDefault();
         handleDownload();

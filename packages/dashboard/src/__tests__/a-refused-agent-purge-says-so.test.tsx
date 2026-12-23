@@ -1,4 +1,4 @@
-// A refused agent purge must say so — clicking "Yes, delete"
+// A refused agent purge must say so, clicking "Yes, delete"
 // used to swallow the answer of `purgeAgent`, so a refusal (agent still running,
 // a server error) reloaded the list unchanged and the owner believed the delete
 // happened. The row now says the server's reason and keeps the confirm open.
@@ -10,8 +10,8 @@ import type { ReactElement } from 'react';
 import type { AgentDetail } from '@dojo/shared';
 import { resetFrames } from './helpers/frames';
 
-// The permissive factory the smoke floor uses — every exported FUNCTION answers
-// `{ ok: true, data: [] }`, every exported constant stays real — so the page
+// The permissive factory the smoke floor uses, every exported FUNCTION answers
+// `{ ok: true, data: [] }`, every exported constant stays real, so the page
 // mounts on its own terms and the doors this file is about are the only overrides.
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
@@ -98,6 +98,6 @@ describe('a refused agent purge says so', () => {
     await openConfirm();
 
     fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
-    await waitFor(() => expect(screen.queryByText('Delete permanently?')).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/for good\?/)).toBeNull());
   });
 });

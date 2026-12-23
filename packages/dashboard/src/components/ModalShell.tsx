@@ -1,17 +1,19 @@
 // MODALSHELL: the one frame every pop-up window hangs from. It gives backdrop > panel, a
 // modal dialog role, the same close button at the top right, Escape closing the topmost window
-// only, focus entering on open and returning to the opener on close, and Tab kept inside. The LOOK stays a call-site matter:
+// only, focus entering on open and returning to the opener on close, Tab kept inside, and a place on
+// the stage, so it opens inside the screen wherever it is opened from. The LOOK stays a call-site matter:
 // class names pass through, and a backdrop click closes only when target !== currentTarget.
 
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useEscape } from '../lib/escape';
 
 /** What `Tab` may visit inside a panel: the standard focusable set. */
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-// Panels in mount order. Windows stack and each listens on `document`; without the
-// topmost check one Escape would tear the confirm AND the form under it out at once.
-const openPanels: HTMLElement[] = [];
+/** Where a window or a floating note is drawn: the stage, or the page when there is no stage. */
+export const stageRoot = (): Element => document.querySelector('.dojo3-stage') ?? document.body;
 
 export const ModalShell = ({
   onClose,
@@ -39,7 +41,6 @@ export const ModalShell = ({
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel) return undefined;
-    openPanels.push(panel);
     const opener = document.activeElement as HTMLElement | null;
     // The close button comes first in the panel; the caret belongs in the window's own first control.
     const all = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
@@ -49,24 +50,12 @@ export const ModalShell = ({
     // would leave the window with nothing focused at all; the panel can.
     if (document.activeElement !== first) panel.focus();
     return () => {
-      const i = openPanels.indexOf(panel);
-      if (i >= 0) openPanels.splice(i, 1);
       opener?.focus();
     };
   }, []);
 
-  // Escape is heard on `document`, not the panel: with the window open the caret
-  // can be anywhere in it. A window told not to close on Escape never installs the listener.
-  useEffect(() => {
-    if (!closeOnEscape) return undefined;
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (openPanels[openPanels.length - 1] !== panelRef.current) return;
-      onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [closeOnEscape, onClose]);
+  // Always a layer of the one Escape: a window that may not close now still keeps Escape from what is behind it.
+  useEscape(true, () => { if (closeOnEscape) onClose(); });
 
   // Keep Tab inside the panel. The page behind a modal is unreachable, so the
   // focus ring must not walk out of it from either end.
@@ -85,7 +74,9 @@ export const ModalShell = ({
     }
   };
 
-  return (
+  // Drawn on the stage itself, never inside the thing that opened it: a parent that moves, clips or lays out in
+  // columns would carry the window off the screen. The stage keeps the theme's window styles.
+  return createPortal(
     <div
       className={[className, backdropClassName].filter(Boolean).join(' ')}
       onClick={(e) => {
@@ -104,6 +95,7 @@ export const ModalShell = ({
         <button type="button" className="modal-close" onClick={onClose} disabled={!closeOnEscape} aria-label="Close">×</button>
         {children}
       </div>
-    </div>
+    </div>,
+    stageRoot(),
   );
 };

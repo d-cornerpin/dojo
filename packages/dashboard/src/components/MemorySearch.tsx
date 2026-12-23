@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import type { SearchResult } from '@dojo/shared';
 import * as api from '../lib/api';
 import { formatDate } from '../lib/dates';
+import { LoadFailed } from './DagTree';
 
 type SearchScope = 'both' | 'messages' | 'summaries';
 type SearchMode = 'text' | 'semantic';
@@ -29,6 +30,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
   const [results, setResults] = useState<UnifiedResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [embeddingsAvailable, setEmbeddingsAvailable] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -43,6 +45,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
 
   const doSearch = useCallback(
     async (q: string) => {
+      setError(null);
       if (!q.trim()) {
         setResults([]);
         setSearched(false);
@@ -67,6 +70,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
           );
         } else {
           setResults([]);
+          setError(result.error);
         }
       } else {
         // FTS search
@@ -80,6 +84,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
           );
         } else {
           setResults([]);
+          setError(result.error);
         }
       }
 
@@ -148,7 +153,8 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
       <div className="flex-1 overflow-y-auto">
         {loading && <p className="p-4 text-center fhelp">Loading...</p>}
         {!searched && !loading && <p className="p-4 text-center fhelp">Search messages and summaries.</p>}
-        {searched && results.length === 0 && !loading && <p className="p-4 text-center fhelp">No matches.</p>}
+        {error && !loading && <LoadFailed what="search results" error={error} onRetry={() => void doSearch(query)} />}
+        {searched && !error && results.length === 0 && !loading && <p className="p-4 text-center fhelp">No matches.</p>}
         {results.map((result, idx) => (
           <button
             key={`${result.id}-${idx}`}

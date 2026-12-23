@@ -14,7 +14,7 @@ const FRIENDLY_LABELS: Record<string, string> = {
   file_write: 'wrote a file',
   file_patch: 'edited a file',
   exec: 'ran a command',
-  work_open: 'open work',
+  work_open: 'opened work',
   calendar_create: 'created a calendar event',
   calendar_create_ms: 'created a calendar event',
   calendar_update: 'updated a calendar event',
@@ -60,8 +60,18 @@ function humanize(name: string): string {
   return name.replace(/_/g, ' ');
 }
 
-export function toolFriendlyLabel(name: string): string {
-  return FRIENDLY_LABELS[name] ?? humanize(name);
+// While a tool still runs its chip says what is going on: the label's first word in its "-ing" form.
+const DOING: Record<string, string> = {
+  created: 'creating', generated: 'generating', wrote: 'writing', edited: 'editing', ran: 'running', opened: 'opening',
+  updated: 'updating', deleted: 'deleting', uploaded: 'uploading', shared: 'sharing', searched: 'searching',
+  fetched: 'fetching', browsed: 'browsing', read: 'reading', listed: 'listing', checked: 'checking',
+};
+
+export function toolFriendlyLabel(name: string, running = false): string {
+  const done = FRIENDLY_LABELS[name] ?? humanize(name);
+  if (!running) return done;
+  const [verb, ...rest] = done.split(' ');
+  return DOING[verb] ? [DOING[verb], ...rest].join(' ') : `running ${done}`;
 }
 
 // ── Chip pill labels for the "generic runner" tools ──
@@ -107,7 +117,7 @@ function appDrivenBy(script: string): string | null {
   return m ? m[1] : null;
 }
 
-// The pill text: tool name for most tools, a payload-derived label for generic runners.
+// A generic runner's label from its payload (a command, an app); every other tool's name, which the chip says in plain words.
 export function deriveChipLabel(name: string, input: Record<string, unknown>): string {
   if (name === 'exec' && typeof input.command === 'string') {
     return baseCommandOf(input.command) ?? name;

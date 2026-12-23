@@ -117,11 +117,11 @@ afterEach(() => { vi.clearAllMocks(); });
 describe('the memory page ignores late answers', () => {
   it('a late DAG answer for the previous agent does not replace the new agent\'s DAG', async () => {
     render(<Memory />);
-    await screen.findByRole('tab', { name: 'DAG' });
+    await screen.findByRole('tab', { name: 'Summaries' });
     // The page's first DAG load (agent A) is still in flight.
     await waitFor(() => expect(heldDagA).not.toBeNull());
 
-    fireEvent.click(screen.getByRole('tab', { name: 'DAG' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Summaries' }));
     fireEvent.change(screen.getByLabelText('Agent'), { target: { value: AGENT_B.id } });
     await screen.findByText('B-summary');
 

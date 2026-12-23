@@ -53,6 +53,7 @@ describe('the ledger cache card says why it missed', () => {
     expect(screen.getByText('Cache share')).toBeTruthy();
     expect(screen.getByText('82%')).toBeTruthy();
     expect(screen.getByText(/pause of more than 5 minutes/).textContent).toContain('14 times');
+    expect(screen.getByText(/pause of more than 5 minutes/).textContent).toContain('that message costs more');
   });
 
   it('says "time" not "times" when a cause happened once', async () => {

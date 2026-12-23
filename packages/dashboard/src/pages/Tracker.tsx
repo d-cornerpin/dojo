@@ -1,3 +1,4 @@
+import { Question } from '../components/Question';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { Project, ProjectDetail, Task, AgentDetail } from '@dojo/shared';
@@ -177,7 +178,7 @@ export const TaskDetailPanel = ({
             </select>
             {task.status === 'handed_in' && (
               <div className="note--warn mt-2">
-                <div className="mb-1">Handed in: waiting for your decision</div>
+                <div className="mb-1">Handed in: waiting for a decision</div>
                 {task.handIn && (
                   <div className="text-xs text-ui/70 mb-2 space-y-1">
                     <div className="whitespace-pre-wrap">{task.handIn.outcome === 'finished' ? 'Finished' : "Can't be done"}: {task.handIn.note}</div>
@@ -781,7 +782,7 @@ export const Tracker = () => {
             </button>
 
             {confirmDeleteProject ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Question className="srow" onCancel={() => setConfirmDeleteProject(false)}>
                 <span style={{ font: '500 11px/1 var(--dojo3-font-mono)', color: 'var(--dojo3-rust)' }}>Delete this project and all its tasks?</span>
                 <button type="button" className="btn btn--sm" onClick={() => setConfirmDeleteProject(false)}>
                   Cancel
@@ -807,7 +808,7 @@ export const Tracker = () => {
                 >
                   Yes, delete
                 </button>
-              </div>
+              </Question>
             ) : (
               <button type="button" className="btn btn--sm btn--danger" onClick={() => setConfirmDeleteProject(true)}>
                 Delete project

@@ -100,7 +100,7 @@ beforeEach(() => {
   // got nothing in production.
   mocked().request.mockImplementation((async (path: string) => (
     path === '/setup/permissions/check'
-      ? { ok: true, data: { serverExecPath: EXEC_PATH } }
+      ? { ok: true, data: { serverExecPath: EXEC_PATH, full_disk: 'denied' } }
       : { ok: false, error: 'not found' }
   )) as never);
   // The hint only renders when the bridge is ON, so say it is.

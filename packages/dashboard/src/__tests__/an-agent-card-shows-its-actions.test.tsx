@@ -1,7 +1,7 @@
 // An agent's card shows what can be done with it without a hover: talk to it, or open its page.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { AgentDetail } from '@dojo/shared';
 
@@ -14,6 +14,7 @@ vi.mock('../hooks/useWebSocket', async () => {
   return { useWebSocket: fakeUseWebSocket, WebSocketProvider: ({ children }: { children: unknown }) => children };
 });
 
+import * as api from '../lib/api';
 import { AgentCard } from '../components/AgentCard';
 import { AuthProvider } from '../hooks/useAuth';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
@@ -49,9 +50,13 @@ describe('an agent card', () => {
     expect(screen.getByText('The page of one agent')).toBeTruthy();
   });
 
-  it('opens the chat with the agent from its Chat button', () => {
+  it('opens the chat with the agent from its Chat button', async () => {
+    vi.mocked(api.getSetting).mockImplementation(async (key: string) => ({ ok: true, data: { value: key === 'primary_agent_id' ? 'main' : 'Main' } }));
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+    // Only once the main agent is known does the provider keep the address and the choice in step.
+    await waitFor(() => expect(api.getSetting).toHaveBeenCalledWith('primary_agent_id'));
+    await act(async () => {});
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Chat' })); });
     expect(screen.getByText('The chat')).toBeTruthy();
   });
 });

@@ -28,15 +28,17 @@ export interface ToolChipData {
   input: Record<string, unknown>;
   result?: string;
   isError?: boolean;
+  /** The call has no result yet and its turn is still going. */
+  running?: boolean;
 }
 
 // A label that is only the tool's raw name is said in plain words; a derived one (a command, an app) stays.
-const chipLabel = (c: ToolChipData) => (c.label && c.label !== c.name ? c.label : toolFriendlyLabel(c.name));
+const chipLabel = (c: ToolChipData) => (c.label && c.label !== c.name ? c.label : toolFriendlyLabel(c.name, c.running));
 
 const ToolChip = ({ chip }: { chip: ToolChipData }) => {
   const [open, setOpen] = useState(false);
   return (
-    <div className="flex flex-col items-start gap-1">
+    <div className="flex flex-col items-start gap-1 min-w-0 max-w-full">
       <button
         type="button"
         className="chip-tool"

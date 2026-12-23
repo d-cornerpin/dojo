@@ -1,3 +1,5 @@
+import { Question } from './Question';
+import { useEscape } from '../lib/escape';
 import { useNavigate } from 'react-router-dom';
 import { useState, useEffect, type CSSProperties } from 'react';
 import type { AgentDetail, Model } from '@dojo/shared';
@@ -7,7 +9,7 @@ import { useToast } from '../hooks/useToast';
 import { useNowDoing } from '../hooks/useNowDoing';
 import { useActiveAgent } from './ActiveAgentProvider';
 import { resolveAgentHue, ORB_PALETTE, CHAMPAGNE_HUE } from '../lib/agent-hue';
-import { AgentModelOption } from './AgentModelOption';
+import { AgentModelOption, modelLabel } from './AgentModelOption';
 
 interface AgentCardProps {
   agent: AgentDetail;
@@ -111,6 +113,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
   const [confirmTerminate, setConfirmTerminate] = useState(false);
   const [senseiRole, setSenseiRole] = useState<string | null>(null);
   const [colorOpen, setColorOpen] = useState(false);
+  useEscape(colorOpen, () => setColorOpen(false));
   // Local override so a freshly-picked colour shows immediately (the agent prop
   // only refreshes on reload). null = use the agent's stored/derived hue.
   const [localHue, setLocalHue] = useState<number | null>(null);
@@ -199,7 +202,9 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
     opacity: agent.status === 'terminated' ? 0.55 : 1,
   } as CSSProperties;
 
-  const openChat = () => { selectAgent({ id: agent.id, name: agent.name, hue: isThisPrimary ? undefined : hue }); navigate('/'); };
+  // An ended agent takes no messages: its card opens nothing and offers no Chat.
+  const ended = agent.status === 'terminated';
+  const openChat = () => { if (ended) return; selectAgent({ id: agent.id, name: agent.name, hue: isThisPrimary ? undefined : hue }); navigate('/'); };
 
   return (
     <article
@@ -268,7 +273,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
                 style={{ height: 28, lineHeight: '26px', fontSize: 11, maxWidth: 170 }}
               >
                 <option value="auto">Auto (Smart Router)</option>
-                {models.map((m) => <AgentModelOption key={m.id} model={m} helper={agent.isHelper} label={`${m.name}${providerNameById[m.providerId] ? ` (${providerNameById[m.providerId]})` : ''}`} />)}
+                {models.map((m) => <AgentModelOption key={m.id} model={m} helper={agent.isHelper} label={modelLabel(m, providerNameById)} />)}
               </select>
             </dd>
           ) : (
@@ -295,7 +300,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
       </dl>
 
       <div className="agent-card__foot" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="btn btn--sm btn--primary" onClick={openChat}>Chat</button>
+        {!ended && <button type="button" className="btn btn--sm btn--primary" onClick={openChat}>Chat</button>}
         <button type="button" className="btn btn--sm" onClick={() => navigate(`/agents/${agent.id}`)}>Settings</button>
         {stop.show && (
           <button
@@ -312,7 +317,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
       </div>
 
       {confirmTerminate && (
-        <div className="card-confirm" onClick={(e) => e.stopPropagation()}>
+        <Question className="card-confirm" onCancel={() => setConfirmTerminate(false)}>
           <span>Dismiss {agent.name}?</span>
           <button type="button" className="btn btn--sm" onClick={() => setConfirmTerminate(false)}>Cancel</button>
           <button
@@ -322,15 +327,15 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
           >
             Yes, dismiss
           </button>
-        </div>
+        </Question>
       )}
 
       {confirmDelete && (
-        <div className="card-confirm" onClick={(e) => e.stopPropagation()}>
+        <Question className="card-confirm" onCancel={() => setConfirmDelete(false)}>
           <span>Delete {agent.name} for good?</span>
           <button type="button" className="btn btn--sm" onClick={() => setConfirmDelete(false)}>Cancel</button>
           <button type="button" className="btn btn--sm btn--danger" onClick={handlePurge}>Yes, delete</button>
-        </div>
+        </Question>
       )}
     </article>
   );

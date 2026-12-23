@@ -18,15 +18,18 @@ export const SudoCard = () => {
     const res = mac
       ? await api.updateCredentialApi(mac.id, { credentials: { password } })
       : await api.createCredential({ service_name: 'mac', credentials: { password }, description: 'The Mac password for sudo (set in Settings, Security)' });
-    setBusy(false); setPassword(''); // the typed password never stays in the card, whatever the answer was
-    if (res.ok) { setEditing(false); logins.reload(); } else setError(res.error);
+    setPassword(''); // the typed password never stays in the card, whatever the answer was
+    // The list is read again quietly, so the tick stays where it is until the new answer is in.
+    if (res.ok) { setEditing(false); await logins.refresh(); } else setError(res.error);
+    setBusy(false);
   };
 
   const turnOff = async (): Promise<void> => {
     if (!mac) return;
     setBusy(true); setEditing(false); setPassword(''); setError(null);
     const res = await api.deleteCredential(mac.id);
-    setBusy(false); if (!res.ok) setError(res.error); logins.reload();
+    if (!res.ok) setError(res.error);
+    await logins.refresh(); setBusy(false);
   };
 
   return (

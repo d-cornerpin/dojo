@@ -44,7 +44,7 @@ const BrowList = ({
     <>
       {rows.map((r) => (
         <div className="brow" key={r.label}>
-          <span className="brow__label !whitespace-normal break-words">{r.label}</span>
+          <span className="brow__label">{r.label}</span>
           <span className="bar">
             <i className={barClass} style={{ width: `${Math.max((r.value / max) * 100, 1)}%` }} />
           </span>
@@ -142,7 +142,7 @@ const BalanceCard = ({ name, balancePath, thresholdPath, addHref, addTitle, deta
             min="0"
             value={threshold}
             onChange={(e) => { setThreshold(e.target.value); setThresholdError(null); }}
-            placeholder="10"
+            placeholder="e.g. 10"
             aria-label="Warning threshold"
           />
           <button
@@ -287,7 +287,7 @@ const BudgetConfigTile = ({
       <div className="rows" style={{ marginTop: 6 }}>
         <div>
           <span className="k">Daily budget &middot; {formatUsd(spent)} spent today</span>
-          <span className="v !whitespace-normal">{budgets.global ? <>Limit: {formatUsd(limit)} &middot; {pct.toFixed(0)}%</> : 'No limit'}</span>
+          <span className="v">{budgets.global ? <>Limit: {formatUsd(limit)} &middot; {pct.toFixed(0)}%</> : 'No limit'}</span>
         </div>
       </div>
       <div className="bar" style={{ margin: '10px 0 14px' }}>
@@ -301,7 +301,7 @@ const BudgetConfigTile = ({
           min="0"
           value={globalLimit}
           onChange={(e) => { setGlobalLimit(e.target.value); setGlobalError(null); }}
-          placeholder="300"
+          placeholder="No limit"
           aria-label="Daily budget"
         />
         <button
@@ -558,7 +558,7 @@ export const Costs = () => {
   // The miss reasons in fixed order; only counts above zero get a line.
   const cacheMissLines: Array<[number, string]> = cacheShare
     ? [
-        [cacheShare.misses.pause, 'After a pause of more than 5 minutes'],
+        [cacheShare.misses.pause, 'After a pause of more than 5 minutes: the whole conversation is sent again, so that message costs more'],
         [cacheShare.misses.model, 'After a model change'],
         [cacheShare.misses.other, 'Unknown cause'],
       ]

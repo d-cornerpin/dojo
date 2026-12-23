@@ -506,7 +506,7 @@ export function Dojo3Composer({
       // flow): mic access needs HTTPS or localhost, so on a plain http:// LAN
       // address it's blocked. A friendly notification beats a console error.
       if (typeof window !== 'undefined' && !window.isSecureContext) {
-        toastWarning('Voice needs a secure address. Open the Dojo over https, or on this Mac itself.');
+        toastWarning('Voice needs a secure address. Open the Dojo over https, or on the Mac it runs on.');
         return;
       }
       void voice.toggle();

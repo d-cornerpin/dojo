@@ -1,3 +1,4 @@
+import { useEscape } from '../lib/escape';
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -41,6 +42,7 @@ export const ReportPreviewCard = () => {
   const [delivery, setDelivery] = useState<api.ReportDelivery | null>(null);
   const [duplicate, setDuplicate] = useState<DuplicateMatch | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  useEscape(confirmCancel, () => setConfirmCancel(false));
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { subscribe } = useWebSocket();
@@ -199,7 +201,8 @@ export const ReportPreviewCard = () => {
           <button className="px-3 py-1 text-xs rounded glass-btn-secondary" onClick={() => { setProblem(null); setForm(brief); }} disabled={busy}>
             Edit
           </button>
-          <button className="px-3 py-1 text-xs rounded-lg glass-btn-destructive ml-auto" onClick={handleCancel} disabled={busy}>
+          {confirmCancel && <button className="px-3 py-1 text-xs rounded glass-btn-secondary ml-auto" onClick={() => setConfirmCancel(false)} disabled={busy}>Cancel</button>}
+          <button className={`px-3 py-1 text-xs rounded-lg glass-btn-destructive ${confirmCancel ? '' : 'ml-auto'}`} onClick={handleCancel} disabled={busy}>
             {confirmCancel ? 'Yes, discard' : 'Discard'}
           </button>
         </div>

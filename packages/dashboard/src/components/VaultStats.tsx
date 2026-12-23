@@ -1,3 +1,4 @@
+import { useEscape } from '../lib/escape';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { VaultStats as VaultStatsType } from '../lib/api';
@@ -28,21 +29,17 @@ export const VaultStats = ({ stats, loading, onArchivesDiscarded }: VaultStatsPr
       if (buttonRef.current?.contains(target)) return;
       setMenuOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
-    };
     const onScrollOrResize = () => setMenuOpen(false);
     document.addEventListener('mousedown', onPointer);
-    document.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScrollOrResize, true);
     window.addEventListener('resize', onScrollOrResize);
     return () => {
       document.removeEventListener('mousedown', onPointer);
-      document.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScrollOrResize, true);
       window.removeEventListener('resize', onScrollOrResize);
     };
   }, [menuOpen]);
+  useEscape(menuOpen, () => setMenuOpen(false));
 
   if (loading || !stats) {
     return (

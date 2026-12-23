@@ -18,7 +18,7 @@ import { formatCost } from '../lib/model-cost';
 
 import { ImportWizard } from '../components/ImportWizard';
 import { LaunchButton } from '../components/SetupLaunchButton';
-import { AgentModelOption } from '../components/AgentModelOption';
+import { AgentModelOption, modelLabel } from '../components/AgentModelOption';
 import { AddProviderForm } from '../components/settings/ProvidersTab';
 import { IMBridgeSettings } from '../components/settings/IMBridgeSettings';
 
@@ -33,7 +33,7 @@ const STEP_LABELS: Record<Step, string> = {
   provider: 'AI Providers',
   models: 'Enable Models',
   'your-profile': 'Your Profile',
-  'primary-agent': 'Primary Agent',
+  'primary-agent': 'Main Agent',
   'pm-agent': 'Project Manager',
   'trainer-agent': 'Technique Trainer',
   dreamer: 'Dreamer',
@@ -607,12 +607,22 @@ export const ModelsStep = () => {
   );
 };
 
-// What a role's model is called in a wizard list.
-const roleModelLabel = (m: Model) => `${m.name}${m.inputCostPerM === 0 || m.inputCostPerM === null ? ', free' : ''}`;
+// What a model is called in a wizard list: with its provider, as on the Agents pages.
+const useModelLabel = () => {
+  const [providerNames, setProviderNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    void api.getProviders().then((r) => {
+      if (r.ok) setProviderNames(Object.fromEntries((r.data as Provider[]).map((p) => [p.id, p.name])));
+    });
+  }, []);
+  return (m: Model) => modelLabel(m, providerNames);
+};
+const freeMark = (m: Model) => (m.inputCostPerM === 0 || m.inputCostPerM === null ? ', free' : '');
 
 // ── Primary Agent ──
 
 export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
+  const labelOf = useModelLabel();
   const toast = useToast();
   const [agentName, setAgentName] = useState('');
   const [models, setModels] = useState<Model[]>([]);
@@ -702,7 +712,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
   return (
     <div className="space-y-4">
       <p className="scard__desc">
-        Your <strong className="text-ui/90">primary agent</strong> is the one you talk to. It manages other agents, does tasks, searches the web, controls your Mac, and messages you here or by iMessage.
+        Your <strong className="text-ui/90">main agent</strong> is the one you talk to. It manages other agents, does tasks, searches the web, controls your Mac, and messages you here or by iMessage.
       </p>
 
       <div>
@@ -716,7 +726,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
           <label className="flabel" htmlFor="primary-model">Model</label>
           <select id="primary-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}
             className="finput field--select">
-            {models.map((m) => <AgentModelOption key={m.id} model={m} label={m.name} />)}
+            {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m)} />)}
           </select>
         </div>
       )}
@@ -757,6 +767,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
 // ── Project Manager ──
 
 export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
+  const labelOf = useModelLabel();
   const toast = useToast();
   const [pmName, setPmName] = useState('');
   const [models, setModels] = useState<Model[]>([]);
@@ -817,7 +828,7 @@ export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void })
           <label className="flabel" htmlFor="pm-model">Model</label>
           <select id="pm-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}
             className="finput field--select">
-            {models.map((m) => <AgentModelOption key={m.id} model={m} label={roleModelLabel(m)} />)}
+            {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + freeMark(m)} />)}
           </select>
           <p className="fhelp">A cheaper model is enough.</p>
         </div>
@@ -833,6 +844,7 @@ export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void })
 // ── Trainer Agent ──
 
 export const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
+  const labelOf = useModelLabel();
   const toast = useToast();
   const [trainerName, setTrainerName] = useState('');
   const [models, setModels] = useState<Model[]>([]);
@@ -892,7 +904,7 @@ export const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
           <label className="flabel" htmlFor="trainer-model">Model</label>
           <select id="trainer-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}
             className="finput field--select">
-            {models.map((m) => <AgentModelOption key={m.id} model={m} label={roleModelLabel(m)} />)}
+            {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + freeMark(m)} />)}
           </select>
           <p className="fhelp">A capable model works best: it writes detailed instructions.</p>
         </div>
@@ -908,6 +920,7 @@ export const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
 // ── Dreamer ──
 
 export const DreamerStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
+  const labelOf = useModelLabel();
   const toast = useToast();
   const [models, setModels] = useState<Model[]>([]);
   const [selectedModel, setSelectedModel] = useState('');
@@ -962,7 +975,7 @@ export const DreamerStep = ({ onReady }: { onReady?: (ready: boolean) => void })
         {models.length > 0 && (
           <select id="dreamer-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}
             className="finput field--select">
-            {models.map((m) => <AgentModelOption key={m.id} model={m} label={roleModelLabel(m)} />)}
+            {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + freeMark(m)} />)}
           </select>
         )}
         <p className="fhelp">It runs every night, so cost counts. A mid-size model such as Sonnet works well.</p>
@@ -1017,7 +1030,7 @@ export const IMessageStep = ({ onReady }: { onReady?: (ready: boolean) => void }
         onSaved={(enabled, primary) => { void afterSave(enabled, primary); }}
         onDirtyChange={setDirty}
         saveDisabled={sending}
-        saveLabel={(on) => (sending ? 'Sending...' : on ? 'Save and test' : 'Skip')}
+        saveLabel={(on) => (sending ? 'Sending...' : on ? 'Save and test' : 'Leave off')}
       />
       {welcome && (welcome.ok
         ? <div role="status" className="note--ok">{welcome.text}</div>

@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { programsAreEmpty, type LegacyAccess } from '../lib/manifest-edits';
-import { Item, Scope, Toggle } from './AccessControls';
+import { Flag, Item, Scope } from './AccessControls';
 
 interface Props {
   state: LegacyAccess;
@@ -18,15 +18,6 @@ const Locked = ({ note }: { note: string }) => (
   <div className="note--warn" style={{ marginBottom: 0 }}>
     {note}
   </div>
-);
-
-/** One switch over one boolean of the state. */
-const Flag = ({ name, help, risk, on, set, children }: {
-  name: string; help?: string; risk?: boolean; on: boolean; set: (v: boolean) => void; children?: React.ReactNode;
-}) => (
-  <Item name={name} help={help} risk={risk} control={<Toggle label={name} on={on} onChange={set} />}>
-    {on && children}
-  </Item>
 );
 
 export const ReachManifestItems = ({ state, onChange, editable, note }: Props) => {

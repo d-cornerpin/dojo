@@ -3,7 +3,7 @@
  * engines need (the server's `missing` list) aren't on disk.
  *
  *   - Lists what needs to download and the total size.
- *   - Refuses if free disk space is under 2 GB; Escape leaves or minimizes.
+ *   - Refuses if free disk space is under 2 GB; Escape and the x leave or minimize.
  *   - Kicks off the install via /api/voice/models/:kind/:id.
  *   - Progress bars driven by voice:model_download WS broadcasts.
  *   - "Run in background" hides the modal but lets the install keep going.
@@ -11,7 +11,9 @@
  */
 
 import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { ModalShell, stageRoot } from './ModalShell';
 import { useUnmountSignal } from '../lib/use-unmount-signal';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -36,12 +38,6 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
   const [minimized, setMinimized] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
   const closeSignal = useUnmountSignal();
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (installing) setMinimized(true); else onCancel(); } };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [installing, onCancel]);
 
   // Load model status on mount and on Retry.
   useEffect(() => {
@@ -127,29 +123,27 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
     if (!res.ok) { setError(res.error); setInstalling(false); }
   };
 
-  // Anchored to the bottom of the chat-input wrapper: upstream CSS transforms
-  // contain `position: fixed`, so viewport-fixed positioning renders offscreen.
-  // `inset-x-2` keeps a phone gutter; the card scrolls internally so a tall
-  // modal on a short viewport never pushes its top above the screen.
-  const anchorClasses = 'absolute bottom-full inset-x-2 sm:inset-x-0 mb-3 z-30';
-  const cardMaxH = 'max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain';
+  const dialog = (spacing: string, body: ReactNode) => (
+    <ModalShell
+      label="Set up voice mode"
+      backdropClassName="glass-modal-backdrop"
+      panelClassName={`glass-modal max-w-md w-full mx-4 max-h-[85vh] overflow-y-auto ${spacing}`}
+      closeOnBackdrop={false}
+      onClose={() => { if (installing) setMinimized(true); else onCancel(); }}
+    >
+      {body}
+    </ModalShell>
+  );
 
   if (loading || !models || !missing) {
-    return (
-      <div className={anchorClasses}>
-        <div className={`glass-modal-bg rounded-2xl p-4 mx-auto max-w-md text-ui shadow-xl ${cardMaxH}`}>
-          {error ? (
-            <div className="note--bad" role="alert">
-              Could not load the voice models. Nothing has been changed. {error}
-              <div className="flex gap-2 mt-2">
-                <button type="button" className="btn btn--sm" onClick={onCancel}>Close</button>
-                <button type="button" className="btn btn--sm" onClick={() => { setLoading(true); setLoadTry((n) => n + 1); }}>Retry</button>
-              </div>
-            </div>
-          ) : <div className="text-sm">Loading...</div>}
+    return dialog('p-4', error ? (
+      <div className="note--bad" role="alert">
+        Could not load the voice models. Nothing has been changed. {error}
+        <div className="flex gap-2 mt-2">
+          <button type="button" className="btn btn--sm" onClick={() => { setLoading(true); setLoadTry((n) => n + 1); }}>Retry</button>
         </div>
       </div>
-    );
+    ) : <div className="text-sm">Loading...</div>);
   }
 
   // Nothing to install: defer to caller (shouldn't normally render at all).
@@ -165,85 +159,85 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
       return s + (dl?.downloaded ?? 0);
     }, 0);
     const pct = totalBytes > 0 ? Math.min(100, (totalDone / totalBytes) * 100) : 0;
-    return (
-      <div className={anchorClasses}>
-        <div className="glass-modal-bg rounded-full px-3 sm:px-4 py-2 mx-auto w-fit max-w-full shadow-lg flex items-center gap-2 sm:gap-3 text-ui">
+    // A note over the message box, drawn on the stage like the windows are.
+    return createPortal(
+      <div className="fixed inset-x-2 bottom-36 z-30 flex justify-center">
+        <div className="glass-modal-bg rounded-full px-3 sm:px-4 py-2 w-fit max-w-full shadow-lg flex items-center gap-2 sm:gap-3 text-ui">
           <div className="w-2.5 h-2.5 rounded-full bg-cp-teal animate-pulse shrink-0" />
           <span className="text-[11px] sm:text-xs min-w-0 break-words">Voice models downloading… {pct.toFixed(0)}%</span>
           <button onClick={() => setMinimized(false)} className="link shrink-0">Show</button>
         </div>
-      </div>
+      </div>,
+      stageRoot(),
     );
   }
 
-  return (
-    <div className={anchorClasses}>
-      <div className={`glass-modal-bg rounded-2xl p-4 sm:p-6 mx-auto max-w-md text-ui space-y-3 sm:space-y-4 shadow-xl ${cardMaxH}`}>
-        <div>
-          <h2 className="scard__title">Set up voice mode</h2>
-          <p className="scard__desc">
-            Voice runs on this Mac and no data leaves it. It needs a one-time download of speech models.
-          </p>
-        </div>
-
-        {/* What's about to download */}
-        <div className="glass-nested rounded-lg p-3 space-y-2">
-          {missing.map((m) => {
-            const dl = downloads[`${m.kind}/${m.id}`];
-            const pct = dl && dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100) : 0;
-            return (
-              <div key={`${m.kind}/${m.id}`} className="space-y-1">
-                {/* Stack label + size on phones (avoids overflow with long whisper ids); inline on sm+ */}
-                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-baseline text-xs gap-0.5 sm:gap-2">
-                  <span className="text-ui min-w-0 break-words">{m.label}</span>
-                  <span className="text-ui/40 sm:ml-2 shrink-0 tabular-nums">
-                    {dl ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : (m.approxBytes ? `~${formatBytes(m.approxBytes)}` : 'unknown')}
-                  </span>
-                </div>
-                {installing && (
-                  <div className="h-1.5 bg-ui/[0.08] rounded-full overflow-hidden">
-                    <div className="h-full bg-cp-teal transition-all" style={{ width: `${pct}%` }} />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          <div className="flex justify-between text-xs pt-2 border-t border-ui/[0.06]">
-            <span className="text-ui/55">Total</span>
-            <span className="text-ui tabular-nums">~{formatBytes(totalBytes)}</span>
-          </div>
-          {freeGb !== null && (
-            <div className="flex justify-between text-xs">
-              <span className="text-ui/55">Free disk</span>
-              <span className={`${lowDisk ? 'text-cp-coral' : 'text-ui/55'} tabular-nums`}>{freeGb.toFixed(1)} GB</span>
-            </div>
-          )}
-        </div>
-
-        {lowDisk && <div className="note--bad">Not enough disk space. Voice needs at least {MIN_FREE_GB}&nbsp;GB free.</div>}
-
-        {error && <div className="note--bad break-words">{error}</div>}
-
-        <div className="flex justify-between items-center gap-2 pt-2">
-          {!installing ? (
-            <>
-              <button onClick={onCancel} className="btn">
-                Not now
-              </button>
-              <button onClick={() => void handleInstall()} disabled={lowDisk} className="btn btn--primary">
-                Download &amp; enable
-              </button>
-            </>
-          ) : (
-            <>
-              <button onClick={() => setMinimized(true)} className="btn">
-                Run in background
-              </button>
-              <div className="fhelp">Downloading…</div>
-            </>
-          )}
-        </div>
+  return dialog('p-4 sm:p-6 space-y-3 sm:space-y-4', (
+    <>
+      <div className="pr-10">
+        <h2 className="scard__title">Set up voice mode</h2>
+        <p className="scard__desc">
+          Voice runs on this Mac and no data leaves it. It needs a one-time download of speech models.
+        </p>
       </div>
-    </div>
-  );
+
+      {/* What's about to download */}
+      <div className="glass-nested rounded-lg p-3 space-y-2">
+        {missing.map((m) => {
+          const dl = downloads[`${m.kind}/${m.id}`];
+          const pct = dl && dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100) : 0;
+          return (
+            <div key={`${m.kind}/${m.id}`} className="space-y-1">
+              {/* Stack label + size on phones (avoids overflow with long whisper ids); inline on sm+ */}
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-baseline text-xs gap-0.5 sm:gap-2">
+                <span className="text-ui min-w-0 break-words">{m.label}</span>
+                <span className="text-ui/40 sm:ml-2 shrink-0 tabular-nums">
+                  {dl ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : (m.approxBytes ? `~${formatBytes(m.approxBytes)}` : 'unknown')}
+                </span>
+              </div>
+              {installing && (
+                <div className="h-1.5 bg-ui/[0.08] rounded-full overflow-hidden">
+                  <div className="h-full bg-cp-teal transition-all" style={{ width: `${pct}%` }} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div className="flex justify-between text-xs pt-2 border-t border-ui/[0.06]">
+          <span className="text-ui/55">Total</span>
+          <span className="text-ui tabular-nums">~{formatBytes(totalBytes)}</span>
+        </div>
+        {freeGb !== null && (
+          <div className="flex justify-between text-xs">
+            <span className="text-ui/55">Free disk</span>
+            <span className={`${lowDisk ? 'text-cp-coral' : 'text-ui/55'} tabular-nums`}>{freeGb.toFixed(1)} GB</span>
+          </div>
+        )}
+      </div>
+
+      {lowDisk && <div className="note--bad">Not enough disk space. Voice needs at least {MIN_FREE_GB}&nbsp;GB free.</div>}
+
+      {error && <div className="note--bad break-words">{error}</div>}
+
+      <div className="flex justify-between items-center gap-2 pt-2">
+        {!installing ? (
+          <>
+            <button onClick={onCancel} className="btn">
+              Not now
+            </button>
+            <button onClick={() => void handleInstall()} disabled={lowDisk} className="btn btn--primary">
+              Download &amp; enable
+            </button>
+          </>
+        ) : (
+          <>
+            <button onClick={() => setMinimized(true)} className="btn">
+              Run in background
+            </button>
+            <div className="fhelp">Downloading…</div>
+          </>
+        )}
+      </div>
+    </>
+  ));
 };

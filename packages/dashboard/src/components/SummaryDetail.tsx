@@ -1,3 +1,4 @@
+import { Question } from './Question';
 import { useState, useEffect, useCallback } from 'react';
 import type { SummaryDetail as SummaryDetailType } from '@dojo/shared';
 import * as api from '../lib/api';
@@ -115,13 +116,13 @@ export const SummaryDetail = ({
           <button type="button" className="btn btn--sm btn--danger" onClick={() => setShowDeleteConfirm(true)}>Delete</button>
         </div>
         {showDeleteConfirm && (
-          <div className="card-confirm">
+          <Question className="card-confirm" onCancel={() => setShowDeleteConfirm(false)}>
             Delete this summary?
             <button type="button" className="btn btn--sm" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
             <button type="button" className="btn btn--sm btn--danger" onClick={handleDelete} disabled={deleting}>
               {deleting ? 'Deleting...' : 'Yes, delete'}
             </button>
-          </div>
+          </Question>
         )}
       </div>
 

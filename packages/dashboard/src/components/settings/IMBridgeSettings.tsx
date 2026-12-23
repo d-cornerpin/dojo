@@ -80,7 +80,7 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
   hooks.current = { onLoaded, onSaved, onDirtyChange };
   const cleanSnapshot = useRef('');   // the switch and list as loaded or last saved: any difference is an unsaved edit
   const [enabled, setEnabled] = useState(false);
-  const [serverExecPath, setServerExecPath] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<Record<string, string> | null>(null);   // null until the server answers
   const [senders, setSenders] = useState<SafeSender[]>([]);
   const [newAddress, setNewAddress] = useState('');
   const [newName, setNewName] = useState('');
@@ -99,10 +99,10 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
 
   const load = useCallback(async () => {
       setLoading(true);
-      // `permissions/check` reports which executable does the reading; only the server knows it.
+      // `permissions/check` reports which Node does the reading and whether it can; only the server knows.
       // No leading `/api`: the door prepends it, so adding it here would 404 the read.
       void api.request<Record<string, string>>('/setup/permissions/check')
-        .then(r => { if (r.ok && r.data?.serverExecPath) setServerExecPath(r.data.serverExecPath); });
+        .then(r => setPermissions(r.ok && r.data ? r.data : {}));
       const [enabledResult, sendersResult, defaultResult] = await Promise.all([
         api.getSetting('imessage_enabled'),
         api.getSetting('imessage_approved_senders'),
@@ -425,9 +425,9 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
         {saved && <span className="fhelp">Saved</span>}
       </div>
 
-      {enabled && (
+      {enabled && permissions && permissions.full_disk !== 'granted' && (
         <div className="note--warn">
-          {fullDiskAccessInstructions(serverExecPath)} {FULL_DISK_ACCESS_VERIFY}
+          {fullDiskAccessInstructions(permissions.serverExecPath)} {FULL_DISK_ACCESS_VERIFY}
         </div>
       )}
     </div>

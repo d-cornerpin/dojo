@@ -84,7 +84,7 @@ export const PostMigrationBanner = () => {
 
   return (
     <>
-      <div className="glass-card mx-6 mt-4 flex flex-wrap items-center gap-3">
+      <div className="glass-card mx-6 mt-4 px-4 py-3 flex flex-wrap items-center gap-3">
         <p className="text-sm text-ui/80 flex-1 min-w-0">
           Finish setting up your imported Dojo: <strong className="text-ui">{remaining}</strong> item{remaining === 1 ? ' needs' : 's need'} you.
         </p>

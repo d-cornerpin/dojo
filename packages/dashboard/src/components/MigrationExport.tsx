@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { createPortal } from 'react-dom';
 import { requestRaw } from '../lib/api';
 import { localDateStamp } from '../lib/dates';
 import { saveBlobAs } from '../lib/save-file';
@@ -69,9 +68,7 @@ export const MigrationExport = () => {
         Export Dojo
       </button>
 
-      {/* Portaled out of .scards (its columns would trap the modal under other cards), into the
-          stage so the theme's modal styles still apply. */}
-      {showModal && createPortal(
+      {showModal && (
         <ModalShell
           onClose={() => setShowModal(false)}
           label="Export your Dojo"
@@ -126,8 +123,7 @@ export const MigrationExport = () => {
                 <p className="fhelp text-center">{stage}</p>
               </div>
             )}
-        </ModalShell>,
-        document.querySelector('.dojo3-stage') ?? document.body
+        </ModalShell>
       )}
     </>
   );

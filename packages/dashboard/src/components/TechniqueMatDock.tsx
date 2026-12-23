@@ -94,7 +94,7 @@ export function TechniqueMatDock() {
             value={canvas.name}
             onChange={(e) => onChange({ name: e.target.value })}
             placeholder="e.g. git-branch-cleanup"
-            className="finput font-mono"
+            className="finput"
           />
         </div>
 

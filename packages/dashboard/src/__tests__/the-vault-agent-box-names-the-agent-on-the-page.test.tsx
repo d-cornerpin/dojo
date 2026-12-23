@@ -37,7 +37,7 @@ afterEach(() => { vi.clearAllMocks(); });
 
 const openTree = async () => {
   render(<Memory />);
-  fireEvent.click(await screen.findByRole('tab', { name: 'DAG' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Summaries' }));
 };
 
 describe('the vault agent box names the agent on the page', () => {

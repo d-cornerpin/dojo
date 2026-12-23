@@ -1,3 +1,4 @@
+import { Question } from './Question';
 import { useState, useEffect, useRef } from 'react';
 import { formatDate } from '../lib/dates';
 import { request } from '../lib/api';
@@ -229,11 +230,11 @@ export const VersionsTab = ({ techniqueId, onRestored }: { techniqueId: string; 
               )}
             </div>
             {confirmRestore && (
-              <div className="card-confirm">
+              <Question className="card-confirm" onCancel={() => setConfirmRestore(false)}>
                 Restore version {selectedVersion.versionNumber}?
                 <button type="button" onClick={() => setConfirmRestore(false)} className="btn btn--sm">Cancel</button>
                 <button type="button" onClick={() => { setConfirmRestore(false); void restore(selectedVersion.versionNumber); }} className="btn btn--sm btn--primary">Yes, restore</button>
-              </div>
+              </Question>
             )}
             <pre className="text-xs text-secondary font-mono whitespace-pre-wrap break-words overflow-auto max-h-[500px]">
               {selectedVersion.techniqueMd}

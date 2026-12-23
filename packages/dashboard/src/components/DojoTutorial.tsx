@@ -2,13 +2,8 @@
  * "How the dojo works": a navigable text tour shown from the final
  * setup step. Two panes: a chapter list on the left, the selected chapter's
  * text on the right. Closes by the x, a backdrop click, "Got it" or Escape.
- *
- * Rendered through a portal into .dojo3-stage so it escapes the setup card's
- * backdrop-filter (which would otherwise trap position:fixed) while still
- * inheriting the dojo's tokens + .btn styling.
  */
 import { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { ModalShell } from './ModalShell';
 
 interface Chapter {
@@ -114,13 +109,10 @@ export const DojoTutorial = ({ onClose }: { onClose: () => void }) => {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const host = (typeof document !== 'undefined' && document.querySelector('.dojo3-stage')) || (typeof document !== 'undefined' ? document.body : null);
-  if (!host) return null;
-
   const chapter = CHAPTERS[active];
   const atEnd = active === CHAPTERS.length - 1;
 
-  return createPortal(
+  return (
     <ModalShell onClose={onClose} label="How the Dojo works" backdropClassName="dojo3-tut-backdrop" panelClassName="dojo3-tut dojo3-tut--wide [&>.modal-close]:self-end">
         <header className="dojo3-tut__head">
           <h2 className="dojo3-tut__title">How the Dojo works</h2>
@@ -165,7 +157,6 @@ export const DojoTutorial = ({ onClose }: { onClose: () => void }) => {
             <button type="button" className="btn btn--primary" onClick={() => setActive((i) => Math.min(i + 1, CHAPTERS.length - 1))}>Next</button>
           )}
         </footer>
-    </ModalShell>,
-    host,
+    </ModalShell>
   );
 };

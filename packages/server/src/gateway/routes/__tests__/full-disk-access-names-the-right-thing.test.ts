@@ -37,8 +37,8 @@ describe('the words name the right target', () => {
     expect(s).toContain(p);
     expect(s).toContain(FULL_DISK_ACCESS_PANE);
     // It must actively steer the user off both wrong answers.
-    expect(s).toMatch(/not to Terminal/i);
-    expect(s).toMatch(/just called\s*\n?\s*"node"|entry just called "node"/i);
+    expect(s).toMatch(/not Terminal/i);
+    expect(s).toContain('another "node"');
     // And name the restart, because the grant does not apply to a running process.
     expect(s).toMatch(/[Rr]estart/);
   });
@@ -53,14 +53,14 @@ describe('the words name the right target', () => {
     }
   });
 
-  it('the "why" line names the launchd-started binary, not Terminal', () => {
+  it('the "why" line names the Node that runs the Dojo, not Terminal', () => {
     const why = fullDiskAccessWhy();
-    expect(why).toMatch(/launchd/);
+    expect(why).toMatch(/Node that runs the Dojo/);
     expect(why).toMatch(/not Terminal/i);
   });
 
-  it('the verify line claims proof, and names the restart caveat', () => {
-    expect(FULL_DISK_ACCESS_VERIFY).toMatch(/proof, not a\s*\n?\s*guess|proof/i);
+  it('the verify line says a green check is a real read, and names the restart caveat', () => {
+    expect(FULL_DISK_ACCESS_VERIFY).toMatch(/green check means the Dojo really read your Messages/);
     expect(FULL_DISK_ACCESS_VERIFY).toMatch(/restart/i);
   });
 

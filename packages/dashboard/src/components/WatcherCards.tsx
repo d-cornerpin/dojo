@@ -19,9 +19,6 @@ function relativeTime(iso: string | null): string {
   return `${Math.floor(diffSec / 86400)}d ago`;
 }
 
-// A sender's words wrap instead of being cut at the card's edge.
-const WRAP = '!whitespace-normal break-words min-w-0';
-
 type PillVariant = 'pill--ok' | 'pill--down' | 'pill--draft';
 
 function statusInfo(status: api.WatcherStatusDto): { variant: PillVariant; label: string } {
@@ -64,7 +61,7 @@ const WatcherCard = ({ status, label, ci }: { status: api.WatcherStatusDto; labe
         <div className="rows" style={{ marginTop: 10 }}>
           <div>
             <span className="k shrink-0" style={{ color: 'var(--dojo3-rust)' }}>Last error</span>
-            <span className={`v ${WRAP}`} style={{ color: 'var(--dojo3-rust)' }}>{status.lastPollError}</span>
+            <span className="v" style={{ color: 'var(--dojo3-rust)' }}>{status.lastPollError}</span>
           </div>
         </div>
       )}
@@ -78,7 +75,7 @@ const WatcherCard = ({ status, label, ci }: { status: api.WatcherStatusDto; labe
             {status.recentNotifications.map((n, i) => (
               <div key={i}>
                 <span className="k break-all">{relativeTime(n.at)} {'·'} {n.from}</span>
-                <span className={`v ${WRAP}`}>{n.subject}</span>
+                <span className="v">{n.subject}</span>
               </div>
             ))}
           </div>
@@ -119,7 +116,7 @@ export const WatcherCards = () => {
   if (!data) {
     return error ? (
       <section className="group">
-        <div className="group__head"><div><div className="group__title">Email and Teams watchers</div></div></div>
+        <div className="group__head"><div><div className="group__title">Mail and Teams checks</div></div></div>
         <p className="note--bad" style={{ marginTop: 14 }}>Could not load watcher status: {error}</p>
       </section>
     ) : null;
@@ -130,7 +127,7 @@ export const WatcherCards = () => {
   return (
     <section className="group">
       <div className="group__head">
-        <div><div className="group__title">Email and Teams watchers</div></div>
+        <div><div className="group__title">Mail and Teams checks</div></div>
       </div>
       {/* Failed refresh: keep the cards, but label them stale; unlabeled
           silence reads as "still Healthy" while the box is unreachable. */}

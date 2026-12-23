@@ -42,6 +42,7 @@ describe('watcher cards after a failed refresh', () => {
     getWatchers().mockResolvedValueOnce({ ok: true, data: WATCHERS });
     render(<WatcherCards />);
     await screen.findByText('Gmail');
+    expect(screen.getByText('Mail and Teams checks')).toBeTruthy();
 
     getWatchers().mockResolvedValueOnce({ ok: false, error: 'down' });
     await step(30_000);

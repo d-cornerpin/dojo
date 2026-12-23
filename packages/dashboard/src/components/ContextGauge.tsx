@@ -31,7 +31,7 @@ export function ContextGauge({ agentId }: { agentId: string }) {
   return (
     <button
       type="button"
-      className="absolute z-[8] top-[46px] left-[var(--dojo3-wordmark-left)] text-left"
+      className="dojo3-gauge absolute z-[8] top-[46px] left-[var(--dojo3-wordmark-left)] text-left"
       title={sentence}
       aria-label={sentence}
       aria-expanded={revealed}

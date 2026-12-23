@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect, useCallback, type DragEvent } from 'react';
-import { createPortal } from 'react-dom';
 import type { PostMigrationCheck } from '@dojo/shared';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { request, getVersion } from '../lib/api';
@@ -671,7 +670,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
 
   if (!asModal) return content;
 
-  return createPortal(
+  return (
     <ModalShell
       onClose={() => onClose?.()}
       label="Import a Dojo"
@@ -681,7 +680,6 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
       closeOnBackdrop={false}
     >
       {content}
-    </ModalShell>,
-    document.querySelector('.dojo3-stage') ?? document.body,
+    </ModalShell>
   );
 };

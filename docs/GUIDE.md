@@ -26,9 +26,9 @@ The messages that pass between agents, and from the Dojo to an agent, for the ag
 
 ## Vault
 
-What the Dojo remembers, in tabs: Entries (the memories, which you can read and change), Recently hidden, DAG (how conversations are summarized), Dreams, Forensic (search through everything said), Contacts and Credentials.
+What the Dojo remembers, in tabs: Entries (the memories, which you can read and change), Recently hidden, Summaries (how conversations are summarized), Dreams, Find and delete (search through everything said), Contacts and Credentials.
 - Read, edit or delete a memory under Entries.
-- Look up an old conversation under Forensic.
+- Look up an old conversation under Find and delete.
 - Keep saved logins under Credentials.
 - Press "Bring back" under Recently hidden to restore a hidden memory. On Entries, "Keep" marks a memory the agent guessed as one you stand behind, and the type filter "Not yet kept by you" lists those. "Show older" loads more memories, and "Bring in memories" reads pasted notes into facts.
 

@@ -3,7 +3,7 @@ import { RECENTLY_HIDDEN_DAYS, type Summary } from '@dojo/shared';
 import * as api from '../lib/api';
 import type { VaultEntry, VaultStats as VaultStatsType } from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { DagTree } from '../components/DagTree';
+import { DagTree, LoadFailed } from '../components/DagTree';
 import { SummaryDetail } from '../components/SummaryDetail';
 import { MemorySearch } from '../components/MemorySearch';
 import { BriefingView } from '../components/BriefingView';
@@ -25,9 +25,9 @@ const VAULT_PAGE = 100;
 const TABS: { id: MainTab; label: string }[] = [
   { id: 'vault', label: 'Entries' },
   { id: 'hidden', label: 'Recently hidden' },
-  { id: 'dag', label: 'DAG' },
+  { id: 'dag', label: 'Summaries' },
   { id: 'dreams', label: 'Dreams' },
-  { id: 'forensic', label: 'Forensic' },
+  { id: 'forensic', label: 'Find and delete' },
   { id: 'contacts', label: 'Contacts' },
   { id: 'credentials', label: 'Credentials' },
 ];
@@ -41,6 +41,7 @@ export const Memory = () => {
   const [summaries, setSummaries] = useState<Summary[]>([]);
   const [links, setLinks] = useState<{ summaryId: string; parentIds: string[] }[]>([]);
   const [dagLoading, setDagLoading] = useState(true);
+  const [dagError, setDagError] = useState<string | null>(null);
 
   // Selection and panels
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -62,6 +63,7 @@ export const Memory = () => {
   const dreamNoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (dreamNoteTimer.current) clearTimeout(dreamNoteTimer.current); }, []);
   const [dreamReports, setDreamReports] = useState<api.DreamReport[]>([]);
+  const [dreamError, setDreamError] = useState<string | null>(null);
   // Always points at the latest loaders, so a dream finishing reloads with the search
   // words and filter on screen now, not the ones from when the subscription was made.
   const dreamRefresh = useRef<() => void>(() => {});
@@ -103,6 +105,11 @@ export const Memory = () => {
     if (result.ok) {
       setSummaries(result.data.summaries);
       setLinks(result.data.links);
+      setDagError(null);
+    } else {
+      setSummaries([]);
+      setLinks([]);
+      setDagError(result.error);
     }
     setDagLoading(false);
   }, [agentId]);
@@ -157,7 +164,8 @@ export const Memory = () => {
 
   const loadDreamReports = useCallback(async () => {
     const result = await api.getDreamHistory(5);
-    if (result.ok) setDreamReports(result.data);
+    if (result.ok) { setDreamReports(result.data); setDreamError(null); }
+    else { setDreamReports([]); setDreamError(result.error); }
   }, []);
   dreamRefresh.current = () => { loadVault(); loadDreamReports(); };
 
@@ -291,7 +299,7 @@ export const Memory = () => {
           {mainTab === 'vault' && (
             <VaultStats stats={vaultStats} loading={vaultLoading} onArchivesDiscarded={loadVault} />
           )}
-          {vaultError && <div className="note--bad" role="alert">Could not load vault entries: {vaultError}. Nothing was changed.{' '}<button type="button" className="btn btn--sm" onClick={loadVault}>Retry</button></div>}
+          {vaultError && <LoadFailed what="vault entries" error={vaultError} onRetry={loadVault} />}
           {vaultLoading && vaultEntries.length === 0 ? (
             <div className="stub"><p className="stub__line">Loading vault entries...</p></div>
           ) : vaultError ? null : vaultEntries.length === 0 ? (
@@ -333,11 +341,13 @@ export const Memory = () => {
           <div className="w-full sm:w-80 max-h-64 sm:max-h-none border-r border-ui/[0.06] flex flex-col bg-ui/[0.03]">
             <div className="px-4 py-2 border-b border-ui/[0.06] flex items-center justify-between">
               <span className="flabel">Summaries</span>
-              <span className="flabel">{summaries.length}</span>
+              {!dagError && <span className="flabel">{summaries.length}</span>}
             </div>
             <div className="flex-1 overflow-y-auto">
               {dagLoading ? (
                 <p className="p-4 text-center fhelp">Loading...</p>
+              ) : dagError ? (
+                <LoadFailed what="summaries" error={dagError} onRetry={loadDag} />
               ) : (
                 <DagTree summaries={summaries} links={links} selectedId={selectedId} onSelect={handleSelectSummary} />
               )}
@@ -395,7 +405,9 @@ export const Memory = () => {
             </button>
             {dreamNote && <span className="note--warn" role="status">{dreamNote}</span>}
           </div>
-          {dreamReports.length === 0 ? (
+          {dreamError ? (
+            <LoadFailed what="dream reports" error={dreamError} onRetry={loadDreamReports} />
+          ) : dreamReports.length === 0 ? (
             <div className="stub">
               <p className="stub__line">
                 No dream reports yet. Dreams run each night, or press Dream now.

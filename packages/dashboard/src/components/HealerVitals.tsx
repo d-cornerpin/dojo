@@ -1,3 +1,4 @@
+import { Question } from './Question';
 import { useState, useEffect, useCallback } from 'react';
 import * as api from '../lib/api';
 import { formatDate } from '../lib/dates';
@@ -149,7 +150,7 @@ export const HealerVitals = () => {
                   </div>
 
                   {denyingId === p.id ? (
-                    <div className="mt-2 space-y-2">
+                    <Question className="mt-2 space-y-2" onCancel={() => { setDenyingId(null); setDenyNote(''); }}>
                       <input
                         type="text"
                         value={denyNote}
@@ -167,7 +168,7 @@ export const HealerVitals = () => {
                           {resolving === p.id ? 'Denying...' : 'Confirm deny'}
                         </button>
                       </div>
-                    </div>
+                    </Question>
                   ) : (
                     <div className="flex flex-wrap gap-2 mt-2">
                       <button type="button" className="btn btn--sm btn--primary" onClick={() => handleApprove(p.id)} disabled={resolving === p.id}>

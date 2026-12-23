@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -152,7 +152,8 @@ export function ActiveAgentProvider({ children }: { children: ReactNode }) {
       primaryId,
       isPrimary,
       activeHue: isPrimary ? null : (selected?.hue ?? null),
-      selectAgent: setSelected,
+      // The router applies navigate() as a transition: the choice must land with it, not before it.
+      selectAgent: (agent) => startTransition(() => setSelected(agent)),
     };
   }, [selected, primaryId, primaryName]);
 

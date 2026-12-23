@@ -31,9 +31,6 @@ const formatUptime = (seconds: number): string => {
   return `${mins}m`;
 };
 
-// Alerts, names and addresses wrap instead of being cut at the card's edge.
-const WRAP = '!whitespace-normal break-words min-w-0 !max-w-none text-right';
-
 const levelPill: Record<string, string> = {
   debug: 'pill--norm',
   info: 'pill--ok',
@@ -427,7 +424,7 @@ export const Health = () => {
             <div className="rows" style={{ marginTop: 0 }}>
               <div>
                 <span className="k">Ollama</span>
-                <span className={`v ${WRAP}`} style={{ color: resources.ollama.running ? 'var(--dojo3-green-ink)' : 'var(--dojo3-rust)' }}>
+                <span className="v" style={{ color: resources.ollama.running ? 'var(--dojo3-green-ink)' : 'var(--dojo3-rust)' }}>
                   {resources.ollama.running ? 'Running' : 'Stopped'}
                   {resources.ollama.running && resources.ollama.models.length > 0
                     ? ` · ${resources.ollama.models.length} model${resources.ollama.models.length !== 1 ? 's' : ''} installed`
@@ -437,7 +434,7 @@ export const Health = () => {
               {resources.ollamaLock && resources.ollamaLock.slots.length > 0 && (
                 <div>
                   <span className="k shrink-0">In memory</span>
-                  <span className={`v ${WRAP}`}>
+                  <span className="v">
                     {resources.ollamaLock.slots.map(s => s.activeRequests > 0 ? `${s.modelName} (busy)` : s.modelName).join(', ')}
                   </span>
                 </div>
@@ -500,7 +497,7 @@ export const Health = () => {
                 <div><span className="k">Last check</span><span className="v">{formatTimestamp(watchdog.lastHeartbeat)}</span></div>
                 <div>
                   <span className="k shrink-0">Last alert</span>
-                  <span className={`v ${WRAP}`}>
+                  <span className="v">
                     {watchdog.lastAlert
                       ? `${watchdog.lastAlert.message} · ${formatTimestamp(watchdog.lastAlert.at)}`
                       : 'None'}
@@ -626,22 +623,19 @@ const LogRow = ({ log }: { log: LogEntry }) => {
 
   return (
     <div style={{ borderTop: '1px solid rgba(140,116,84,.14)' }}>
-      <button
-        type="button"
-        onClick={() => setExpanded(!expanded)}
-        disabled={!hasMeta}
-        aria-expanded={hasMeta ? expanded : undefined}
-        className="flex flex-wrap items-baseline gap-x-3 gap-y-1 w-full text-left"
-        style={{ padding: '8px 16px', cursor: hasMeta ? 'pointer' : 'default' }}
-      >
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1" style={{ padding: '8px 16px' }}>
         <span className="phead__meta whitespace-nowrap" style={{ minWidth: 150 }}>{formatDate(log.timestamp)}</span>
         <span style={{ width: 58 }}><span className={`pill ${levelPill[log.level] ?? ''}`}>{log.level}</span></span>
         <span className="phead__meta break-words" style={{ width: 120 }}>{log.component}</span>
         <span className="flex-1 break-words text-secondary text-xs" style={{ minWidth: 200 }}>
           {log.message}
-          {hasMeta && !expanded && <span className="phead__meta" style={{ marginLeft: 6 }}>more</span>}
+          {hasMeta && (
+            <button type="button" className="link" style={{ marginLeft: 6 }} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+              {expanded ? 'less' : 'more'}
+            </button>
+          )}
         </span>
-      </button>
+      </div>
       {expanded && hasMeta && (
         <pre
           style={{

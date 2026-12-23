@@ -1,6 +1,7 @@
 // ── Settings → The Dojo tab: the cards it stacks: the switch, agent limits, Ollama, remote access,
 // search, migration, orb quality, server control. Also exports AgentSdkSetup for the provider form.
 
+import { Question } from '../Question';
 import { SETTINGS_CARDS } from '@dojo/shared';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useState, useEffect } from 'react';
@@ -146,7 +147,7 @@ const ServerControlSettings = () => {
       )}
 
       {confirming && !restarting && (
-        <div>
+        <Question className="" onCancel={() => setConfirming(false)}>
           <div className="note--warn">
             This stops the Dojo now. The installed app starts it again by itself. If you started it with{' '}
             <code>npm run dev</code>, you must start it again yourself.
@@ -155,7 +156,7 @@ const ServerControlSettings = () => {
             <button type="button" onClick={() => setConfirming(false)} className="btn btn--sm">Cancel</button>
             <button type="button" onClick={doRestart} className="btn btn--primary btn--sm">Restart now</button>
           </div>
-        </div>
+        </Question>
       )}
 
       {restarting && <div className="note--warn">Restarting. This page reconnects by itself.</div>}

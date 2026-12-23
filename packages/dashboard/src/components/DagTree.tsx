@@ -99,6 +99,14 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
   );
 };
 
+/** What the Vault shows in place of a list it could not load. */
+export const LoadFailed = ({ what, error, onRetry }: { what: string; error: string; onRetry: () => void }) => (
+  <div className="note--bad" role="alert">
+    Could not load {what}: {error}. Nothing was changed.{' '}
+    <button type="button" className="btn btn--sm" onClick={onRetry}>Retry</button>
+  </div>
+);
+
 export const DagTree = ({ summaries, links, selectedId, onSelect }: DagTreeProps) => {
   const { roots, childrenMap } = useMemo(() => {
     // A link row says: `summaryId` is a condensed summary, `parentIds` are the

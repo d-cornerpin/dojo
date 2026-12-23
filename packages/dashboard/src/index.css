@@ -154,8 +154,14 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Whatever scrolls shows one thin bar, down or sideways. */
-  * { scrollbar-width: thin; scrollbar-color: rgb(var(--ui-on-base-ch) / 0.3) transparent; }
+  /* Whatever scrolls shows one thin bar, down or sideways, also at rest: a drawn bar does not hide the way the system's does. */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgb(var(--ui-on-base-ch) / 0.3); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgb(var(--ui-on-base-ch) / 0.45); }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: rgb(var(--ui-on-base-ch) / 0.3) transparent; }
+  }
 }
 
 @layer components {
@@ -1568,6 +1574,8 @@
 /* progress: champagne (current) / teal (done) dots joined by rails */
 .dojo3-setup__progress {
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 6px;
   align-items: center;
   justify-content: center;
 }
@@ -2078,7 +2086,6 @@
   z-index: 7;
   overflow-y: auto;
   overflow-x: hidden;
-  overflow-wrap: anywhere;
   /* padded so content scrolls under the orb at the top and clears the
      composer at the bottom (mirrors the chat scroller) */
   padding-top: calc(var(--dojo3-orb-top) + var(--dojo3-orb-size) + 60px);
@@ -2122,6 +2129,8 @@
 }
 .modal-close:hover:not(:disabled) { background: rgba(178, 120, 92, 0.18); color: var(--dojo3-rust); }
 .modal-close:disabled { opacity: .4; cursor: not-allowed; }
+/* A panel and a dialog dress alike, wherever the dialog is drawn: words wrap, and the rules below hold in both. */
+.dojo3-panel, .dojo3-stage [role="dialog"] { overflow-wrap: break-word; }
 .dojo3-panel__body {
   /* the panel itself scrolls now; the body is just the content region */
   color: var(--dojo3-ink);
@@ -2131,14 +2140,14 @@
 .dojo3-panel__body > .h-full {
   min-height: 100%;
 }
-.dojo3-panel__body .border-b,
-.dojo3-panel__body .border-t,
-.dojo3-panel__body .border-r {
+:is(.dojo3-panel__body, [role="dialog"]) .border-b,
+:is(.dojo3-panel__body, [role="dialog"]) .border-t,
+:is(.dojo3-panel__body, [role="dialog"]) .border-r {
   border-color: rgba(140, 116, 84, 0.14);
 }
-.dojo3-panel__body .glass-card,
-.dojo3-panel__body .glass-nested,
-.dojo3-panel__body .glass-modal-bg {
+:is(.dojo3-panel__body, [role="dialog"]) .glass-card,
+:is(.dojo3-panel__body, [role="dialog"]) .glass-nested,
+:is(.dojo3-panel__body, [role="dialog"]) .glass-modal-bg {
   background:
     linear-gradient(170deg, rgba(255, 253, 249, 0.54), rgba(251, 243, 229, 0.34)) padding-box,
     var(--dojo3-edge-soft) border-box;
@@ -2148,24 +2157,24 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.50),
     0 16px 34px -22px rgba(108, 80, 42, 0.34);
 }
-.dojo3-panel__body .glass-input,
-.dojo3-panel__body .glass-select,
-.dojo3-panel__body .glass-textarea {
+:is(.dojo3-panel__body, [role="dialog"]) .glass-input,
+:is(.dojo3-panel__body, [role="dialog"]) .glass-select,
+:is(.dojo3-panel__body, [role="dialog"]) .glass-textarea {
   background: rgba(255, 253, 248, 0.42);
   border-color: rgba(140, 116, 84, 0.18);
   color: var(--dojo3-ink);
 }
-.dojo3-panel__body .text-ui {
+:is(.dojo3-panel__body, [role="dialog"]) .text-ui {
   color: var(--dojo3-ink);
 }
-.dojo3-panel__body .text-secondary,
-.dojo3-panel__body .text-ui\/55,
-.dojo3-panel__body .text-ui\/70 {
+:is(.dojo3-panel__body, [role="dialog"]) .text-secondary,
+:is(.dojo3-panel__body, [role="dialog"]) .text-ui\/55,
+:is(.dojo3-panel__body, [role="dialog"]) .text-ui\/70 {
   color: var(--dojo3-ink-2);
 }
-.dojo3-panel__body .text-tertiary,
-.dojo3-panel__body .text-ui\/25,
-.dojo3-panel__body .text-ui\/40 {
+:is(.dojo3-panel__body, [role="dialog"]) .text-tertiary,
+:is(.dojo3-panel__body, [role="dialog"]) .text-ui\/25,
+:is(.dojo3-panel__body, [role="dialog"]) .text-ui\/40 {
   color: var(--dojo3-ink-3);
 }
 
@@ -2846,9 +2855,8 @@
     -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.5%, #000 95%, transparent 100%);
     mask-image: linear-gradient(to bottom, transparent 0, #000 2.5%, #000 95%, transparent 100%);
   }
-  /* On a phone the board shows one column and the edge of the next, and stops on a column. */
-  .dojo3-stage .kcol { flex-basis: 78vw; }
-  .dojo3-stage .kanban { scroll-snap-type: x mandatory; }
+  /* A panel fills a phone's screen, so what stands behind its header (orb, name, meter) steps out of the way. */
+  .dojo3-stage.panel-open :is(.dojo3-orb-glass-wrap, .dojo3-orb-hit, .dojo3-wordmark, .dojo3-gauge) { opacity: 0; pointer-events: none; }
   /* The close sits in the thin top strip, above the page's own header; the x alone on a phone. */
   .dojo3-panel__close { top: 11px; }
   .dojo3-panel__close span { display: none; }
@@ -3063,7 +3071,8 @@
 .dojo3-stage .phead__meta { font: 500 10px/1 var(--dojo3-font-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dojo3-ink-3); }
 .dojo3-stage .phead__back { flex-basis: 100%; font: 500 12px/1 var(--dojo3-font-ui); color: var(--dojo3-amber-deep); }
 .dojo3-stage .phead__back:hover { color: var(--dojo3-ink); }
-.dojo3-stage .phead__actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dojo3-stage .phead__actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 100%; }
+.dojo3-stage .phead__actions .field { max-width: 100%; }
 /* The one button family. Inside Settings the older glass-btn-* names are the same buttons. */
 .dojo3-stage :is(.btn, :where(.settings-page) :is(.glass-btn, .glass-btn-primary, .glass-btn-secondary, .glass-btn-destructive, .glass-btn-ghost)) {
   appearance: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -3153,7 +3162,7 @@
 .dojo3-stage .bar i.is-dim   { background: rgba(120,98,72,.45); box-shadow: none; }
 .dojo3-stage .brow { display: grid; grid-template-columns: minmax(86px, 126px) 1fr 52px; gap: 12px; align-items: center; }
 .dojo3-stage .brow + .brow { margin-top: 11px; }
-.dojo3-stage .brow__label { font: 400 11.5px/1.2 var(--dojo3-font-body); color: var(--dojo3-ink-2); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dojo3-stage .brow__label { font: 400 11.5px/1.2 var(--dojo3-font-body); color: var(--dojo3-ink-2); text-align: right; }
 .dojo3-stage .brow__val { font: 500 11px/1 var(--dojo3-font-mono); color: var(--dojo3-ink-2); text-align: right; font-variant-numeric: tabular-nums; }
 
 /* pills, badges, tags */
@@ -3180,7 +3189,7 @@
 .dojo3-stage .rows { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .dojo3-stage .rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .dojo3-stage .rows .k { font: 400 11.5px/1 var(--dojo3-font-body); color: var(--dojo3-ink-3); }
-.dojo3-stage .rows .v { font: 500 11.5px/1 var(--dojo3-font-mono); color: var(--dojo3-ink-2); font-variant-numeric: tabular-nums; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dojo3-stage .rows .v { font: 500 11.5px/1.3 var(--dojo3-font-mono); color: var(--dojo3-ink-2); font-variant-numeric: tabular-nums; max-width: 62%; text-align: right; }
 .dojo3-stage .link { color: var(--dojo3-amber-deep); font: 500 12px/1.3 var(--dojo3-font-ui); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; background: none; border: 0; padding: 0; }
 .dojo3-stage .link:hover { color: var(--dojo3-ink); }
 .dojo3-stage .mono-url { font: 500 11.5px/1.4 var(--dojo3-font-mono); color: var(--dojo3-green-ink); letter-spacing: .01em; word-break: break-all; }
@@ -3192,13 +3201,12 @@
 .dojo3-stage .vrow + .vrow { margin-top: 12px; }
 .dojo3-stage .vrow__body { min-width: 0; flex: 1; }
 .dojo3-stage .vrow__text { font: 400 13px/1.55 var(--dojo3-font-body); color: var(--dojo3-ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dojo3-stage .vrow__meta > * { min-width: 0; max-width: 100%; }
 .dojo3-stage .vrow__meta { margin-top: 9px; display: flex; gap: 14px; flex-wrap: wrap; font: 500 10px/1 var(--dojo3-font-mono); letter-spacing: .06em; color: var(--dojo3-ink-4); }
-.dojo3-stage .vrow > .pill { position: absolute; top: 13px; right: 14px; }
-.dojo3-stage .vrow--pinned .vrow__text { padding-right: 58px; }
 
 /* techniques */
-.dojo3-stage .tech__head { display: flex; align-items: flex-start; gap: 10px; }
-.dojo3-stage .tech__title { font: 600 14.5px/1.25 var(--dojo3-font-ui); color: var(--dojo3-ink); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dojo3-stage .tech__head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; }
+.dojo3-stage .tech__title { font: 600 14.5px/1.25 var(--dojo3-font-ui); color: var(--dojo3-ink); flex: 1 1 70%; min-width: 0; }
 .dojo3-stage .tech__desc { margin-top: 7px; font: 400 11.5px/1.5 var(--dojo3-font-body); color: var(--dojo3-ink-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dojo3-stage .tech__meta { margin-top: 12px; display: flex; justify-content: space-between; gap: 10px; font: 500 10.5px/1 var(--dojo3-font-mono); color: var(--dojo3-ink-3); }
 .dojo3-stage .tech__foot { margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(140,116,84,.14); display: flex; justify-content: space-between; align-items: center; font: 400 11.5px/1 var(--dojo3-font-body); color: var(--dojo3-ink-3); }
@@ -3219,7 +3227,12 @@
 .dojo3-stage .kscroll__thumb { position: absolute; top: 0; height: 100%; min-width: 40px; border-radius: 999px; background: rgba(152,126,92,.34); cursor: grab; transition: background .15s ease; touch-action: none; }
 .dojo3-stage .kscroll__thumb:hover { background: rgba(152,126,92,.52); }
 .dojo3-stage .kscroll__thumb:active { cursor: grabbing; background: rgba(152,126,92,.62); }
-.dojo3-stage .kcol { flex: 1 0 184px; min-width: 0; scroll-snap-align: start; }
+.dojo3-stage .kcol { flex: 1 0 180px; min-width: 0; scroll-snap-align: start; }
+@media (max-width: 768px) {
+  /* On a phone the board shows one column and the edge of the next, and stops on a column. */
+  .dojo3-stage .kcol { flex-basis: 78vw; }
+  .dojo3-stage .kanban { scroll-snap-type: x mandatory; }
+}
 .dojo3-stage .kcol__head { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; padding: 0 3px; }
 .dojo3-stage .kcol__title { font: 600 13px/1 var(--dojo3-font-ui); color: var(--dojo3-ink); }
 .dojo3-stage .kcol--progress .kcol__title { color: var(--dojo3-indigo); }
@@ -3253,7 +3266,7 @@
 .dojo3-stage .scard__desc { font: 400 12px/1.5 var(--dojo3-font-body); color: var(--dojo3-ink-2); margin-bottom: 14px; }
 .dojo3-stage .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
 /* A table's column headings wear the label look, each over its own column. */
-.dojo3-panel__body th { font: 500 9.5px/1.2 var(--dojo3-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dojo3-ink-3); }
+:is(.dojo3-panel__body, [role="dialog"]) th { font: 500 9.5px/1.2 var(--dojo3-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dojo3-ink-3); }
 /* A label that follows other content in a card keeps its distance from it. */
 .dojo3-stage .tile > * + .flabel { margin-top: 14px; }
 .dojo3-stage .flabel { display: block; font: 500 9.5px/1 var(--dojo3-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dojo3-ink-3); margin-bottom: 7px; }
@@ -3527,7 +3540,6 @@
 .dojo3-stage .chip-tool:hover,
 .dojo3-stage .chip-tool:focus-visible {
   color: var(--dojo3-ink-2);
-  outline: none;
 }
 .dojo3-stage .chip-tool::before {
   content: ""; width: 5px; height: 5px; border-radius: 50%;

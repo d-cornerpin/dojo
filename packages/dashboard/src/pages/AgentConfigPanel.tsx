@@ -9,9 +9,10 @@ import { QuietTimeCard } from '../components/QuietTimeCard';
 import { SoFarCard } from '../components/SoFarCard';
 import { useGuardedLoad } from '../lib/load-guard';
 import { saveBlobAs } from '../lib/save-file';
-import { AgentModelOption } from '../components/AgentModelOption';
+import { AgentModelOption, modelLabel } from '../components/AgentModelOption';
 import { isListedAgentModel } from '../lib/role-models';
 import { PanelHead } from '../components/PanelHead';
+import { resolveAgentHue } from '../lib/agent-hue';
 
 // One agent's page (/agents/:id): a panel over the chat, built from the Settings card parts.
 
@@ -237,7 +238,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
           >
             <option value="">No model selected</option>
             <option value="auto">Auto (Smart Router)</option>
-            {models.map((m) => <AgentModelOption key={m.id} model={m} helper={agent.isHelper} label={`${m.name}${providerNameById[m.providerId] ? ` (${providerNameById[m.providerId]})` : ''}`} />)}
+            {models.map((m) => <AgentModelOption key={m.id} model={m} helper={agent.isHelper} label={modelLabel(m, providerNameById)} />)}
           </select>
           <button
             type="button"
@@ -344,7 +345,7 @@ const AgentConfigFor = ({ id }: { id: string | undefined }) => {
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
   const navigate = useNavigate();
-  const { selectAgent } = useActiveAgent();
+  const { selectAgent, primaryId } = useActiveAgent();
 
   const loadAgent = useCallback(async () => {
     if (!id) return;
@@ -373,7 +374,7 @@ const AgentConfigFor = ({ id }: { id: string | undefined }) => {
     <>
       <PanelHead title={agent?.name ?? 'Agent'} meta={agent && CLASSIFICATION_LABELS[agent.classification]} back={{ to: '/agents', label: 'Agents' }}>
         {agent && <button type="button" className="btn btn--sm" onClick={exportChat}>Export conversation</button>}
-        {agent && <button type="button" className="btn btn--sm btn--primary" onClick={() => { selectAgent({ id: agent.id, name: agent.name }); navigate('/'); }}>Chat</button>}
+        {agent && agent.status !== 'terminated' && <button type="button" className="btn btn--sm btn--primary" onClick={() => { selectAgent({ id: agent.id, name: agent.name, hue: agent.id === primaryId ? undefined : resolveAgentHue(agent, false) }); navigate('/'); }}>Chat</button>}
       </PanelHead>
 
       {loading && (

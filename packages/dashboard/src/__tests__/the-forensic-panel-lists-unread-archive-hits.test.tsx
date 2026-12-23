@@ -51,6 +51,7 @@ beforeEach(() => {
 describe('the forensic panel lists unread archive hits', () => {
   it('after a search the archive group and its preview are shown', async () => {
     render(<ForensicSearchPanel />);
+    expect(screen.getByText(/also covers conversations the Dreamer has not read yet/)).toBeTruthy();
     fireEvent.change(searchBox(), { target: { value: 'the gate code' } });
     fireEvent.click(searchButton());
     await screen.findByText('Waiting for the Dreamer (1)');

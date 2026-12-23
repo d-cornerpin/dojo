@@ -1,3 +1,4 @@
+import { Question } from '../components/Question';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { AgentDetail, Model } from '@dojo/shared';
@@ -14,7 +15,7 @@ import { createAgentAccess, readLegacyAccess } from '../lib/manifest-edits';
 import { TechniqueSelector } from '../components/TechniqueSelector';
 import { ModalShell } from '../components/ModalShell';
 import { PanelHead } from '../components/PanelHead';
-import { AgentModelOption } from '../components/AgentModelOption';
+import { AgentModelOption, modelLabel } from '../components/AgentModelOption';
 import { isListedAgentModel } from '../lib/role-models';
 
 // ── Create Agent Modal ──
@@ -106,7 +107,7 @@ const CreateAgentModal = ({
               <select value={modelId} onChange={(e) => setModelId(e.target.value)} className="finput field--select">
                 <option value="">No model selected</option>
                 <option value="auto">Auto (Smart Router)</option>
-                {models.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name}${providerNameById[m.providerId] ? ` (${providerNameById[m.providerId]})` : ''}`} />)}
+                {models.map((m) => <AgentModelOption key={m.id} model={m} label={modelLabel(m, providerNameById)} />)}
               </select>
             </label>
             <label className="w-40">
@@ -235,7 +236,7 @@ const TerminatedAgentRow = ({
           </button>
           {agent.classification !== 'sensei' && (
             confirmDelete ? (
-              <div className="flex flex-wrap items-center gap-2">
+              <Question className="flex flex-wrap items-center gap-2" onCancel={() => { setConfirmDelete(false); setDeleteError(null); }}>
                 <span style={{ fontSize: 11, color: 'var(--dojo3-rust)' }}>Delete {agent.name} for good?</span>
                 <button
                   type="button"
@@ -261,7 +262,7 @@ const TerminatedAgentRow = ({
                 >
                   Yes, delete
                 </button>
-              </div>
+              </Question>
             ) : (
               <button
                 type="button"

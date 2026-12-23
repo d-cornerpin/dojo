@@ -410,6 +410,7 @@ const toolChips = (
           input,
           result: res?.content,
           isError: res?.isError,
+          running: !res && liveCutoff !== null && m.createdAt >= liveCutoff,
         };
       }),
   );

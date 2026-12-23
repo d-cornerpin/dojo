@@ -79,6 +79,15 @@ export const Item = ({ name, help, control, risk, children }: {
   </div>
 );
 
+/** One switch over one yes-or-no grant; `children` show while it is on. */
+export const Flag = ({ name, help, risk, on, set, children }: {
+  name: string; help?: string; risk?: boolean; on: boolean; set: (v: boolean) => void; children?: React.ReactNode;
+}) => (
+  <Item name={name} help={help} risk={risk} control={<Toggle label={name} on={on} onChange={set} />}>
+    {on && children}
+  </Item>
+);
+
 /** An "everything / only these" sub-option with its list box. */
 export const Scope = ({ id, allLabel, someLabel, isAll, list, onAll, onList, placeholder }: {
   id: string; allLabel: string; someLabel: string; isAll: boolean; list: string;

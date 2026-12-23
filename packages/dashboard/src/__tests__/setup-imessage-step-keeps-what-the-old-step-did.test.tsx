@@ -1,4 +1,4 @@
-// The wizard's iMessage step keeps what the old step did: Skip, Next locked while editing, an honest failed welcome text.
+// The wizard's iMessage step keeps what the old step did: Leave off, Next locked while editing, an honest failed welcome text.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -27,10 +27,10 @@ const enableAndAddOwner = async () => {
 };
 
 describe('the setup iMessage step', () => {
-  it('Skip saves the bridge off and opens Next', async () => {
+  it('Leave off saves the bridge off and opens Next', async () => {
     const onReady = vi.fn();
     render(<IMessageStep onReady={onReady} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave off' }));
     await waitFor(() => expect(lastReady(onReady)).toBe(true));
     expect(vi.mocked(api.setSetting).mock.calls.some((c) => c[0] === 'imessage_enabled' && c[1] === 'false')).toBe(true);
     expect(await screen.findByRole('status')).toBeTruthy();
@@ -38,7 +38,7 @@ describe('the setup iMessage step', () => {
   it('an edit after the save shuts Next again', async () => {
     const onReady = vi.fn();
     render(<IMessageStep onReady={onReady} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave off' }));
     await waitFor(() => expect(lastReady(onReady)).toBe(true));
     fireEvent.click(screen.getByRole('button', { pressed: false }));
     await waitFor(() => expect(lastReady(onReady)).toBe(false));

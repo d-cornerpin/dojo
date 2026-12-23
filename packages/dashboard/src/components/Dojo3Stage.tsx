@@ -1,3 +1,4 @@
+import { useEscape } from '../lib/escape';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -176,17 +177,7 @@ export function Dojo3Stage({
   }, [fanOpen]);
 
   /* Esc steps back up: close the panel (back to chat) or close the fan. */
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      // An open modal dialog owns its own Escape; the panel stays put behind it.
-      if (document.querySelector('[aria-modal="true"]')) return;
-      if (panel) { setFanOpen(false); navigate('/'); }
-      else if (fanOpen) { setFanOpen(false); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [panel, fanOpen, navigate]);
+  useEscape(!!panel || fanOpen, () => { setFanOpen(false); if (panel) navigate('/'); }, true);
 
   /* Click-away closes the front layer (throughout the dojo): an open fan folds
      back into the orb unless you click a lens or the orb; an open panel closes

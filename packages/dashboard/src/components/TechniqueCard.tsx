@@ -158,7 +158,7 @@ export const TechniqueCard = ({
       style={cardStyle}
     >
       <div className="tech__head">
-        <div className="tech__title !whitespace-normal break-words">{technique.name}</div>
+        <div className="tech__title">{technique.name}</div>
         <button
           type="button"
           onClick={handleShare}
