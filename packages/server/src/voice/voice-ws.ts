@@ -1012,7 +1012,8 @@ function startTtsForAgent(
   // Engine-agnostic push handle. It must go through pushContent, not splitter.push: only pushContent
   // calls startStreaming, and it also runs the sanitizer and bracket buffer on the filler text.
   session.activeBurstPush = (text: string) => {
-    try { pushContent(text); } catch { /* burst already torn down */ }
+    // A filler is no part of a reply, so the next words may still open with a cue.
+    try { pushContent(text); cueExtractor.flush(); } catch { /* burst already torn down */ }
   };
 
   // Proactive path: push the watcher's first chunk through the sanitizer and splitter before subscribing,
