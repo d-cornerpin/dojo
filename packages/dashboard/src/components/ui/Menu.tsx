@@ -19,8 +19,8 @@ export const Menu = ({ label, items, kind = 'icon', small, disabled, children }:
       </Button>
       {open && (
         <Popup anchor={button.current!.firstElementChild as HTMLElement} role="menu" label={label} onClose={() => setOpen(false)}>
-          {items.map((item) => (
-            <Fragment key={item.label}>
+          {items.map((item, i) => (
+            <Fragment key={i}>
               {item.line && <hr />}
               <button
                 type="button"
