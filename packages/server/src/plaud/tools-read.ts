@@ -7,7 +7,7 @@ import { runPlaudCommand } from './client.js';
 export const plaudReadToolDefinitions: ToolDefinition[] = [
   {
     name: 'plaud_list_recordings',
-    description: 'List recordings in the connected Plaud account, newest first. Returns each recording\'s id, title, date, duration, and a one-line preview. Use pagination via `page` + `page_size` if there are many recordings. For a targeted lookup by keyword, prefer plaud_search_recordings.',
+    description: 'List recordings in the connected Plaud account, newest first. Returns each recording\'s id, title, date, and duration. Use pagination via `page` + `page_size` if there are many recordings. For a targeted lookup by keyword, prefer plaud_search_recordings.',
     effects: [{ kind: 'proc', from: 'derived:npx -y @plaud-ai/cli (pinned package, run per call)' }],
     input_schema: {
       type: 'object',

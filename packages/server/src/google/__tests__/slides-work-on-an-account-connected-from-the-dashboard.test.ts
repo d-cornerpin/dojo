@@ -18,6 +18,7 @@ vi.mock('../accounts.js', () => ({
   resolveGoogleAccountForTool: (_kind: string, email?: string) => (email === 'nobody@example.com'
     ? { error: 'No connected agent Google account matches "nobody@example.com". Available: agent@example.com.' }
     : { account: { id: DASHBOARD_ID, email: 'agent@example.com', connected: true, enabledServices: null } }),
+  getPrimaryGoogleAccount: () => null,
 }));
 
 const { executeGoogleSlidesTool, slidesToolDefinitions } = await import('../tools-slides.js');

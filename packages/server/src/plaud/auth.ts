@@ -122,10 +122,7 @@ export async function refreshPlaudAccountInfo(): Promise<{ connected: boolean; e
     return { connected: true, email };
   }
   // Both failed - probably actually disconnected (no tokens, expired, etc).
-  if (plainResult.needsReauth || jsonResult.needsReauth) {
-    // Single owner of the expiry transition; the email survives so the card can name the account.
-    notePlaudReauthRequired(null);
-  } else {
+  if (!plainResult.needsReauth && !jsonResult.needsReauth) {
     logger.warn('Plaud `me` command failed (both --json and plain)', {
       jsonError: jsonResult.error,
       plainError: plainResult.error,
