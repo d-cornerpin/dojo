@@ -99,9 +99,9 @@ describe('the chat shows how full the context window is', () => {
     render(<ContextGauge agentId="a1" />);
     await screen.findByText('42%');
     const gauge = screen.getByRole('button', { name: /42% of this model/ });
-    expect(screen.queryByText(/Older conversation is summari[sz]ed/)).toBeNull();
+    expect(screen.queryByText(/Older conversation is summarized/)).toBeNull();
     fireEvent.click(gauge);
-    expect(await screen.findByText(/Older conversation is summari[sz]ed/)).toBeTruthy();
+    expect(await screen.findByText(/Older conversation is summarized/)).toBeTruthy();
     expect(gauge.getAttribute('aria-expanded')).toBe('true');
   });
 });

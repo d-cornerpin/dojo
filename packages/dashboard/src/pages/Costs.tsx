@@ -4,7 +4,7 @@ import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { formatDate } from '../lib/dates';
 import { useGuardedLoad } from '../lib/load-guard';
-import { formatUsd } from '../lib/money';
+import { formatMoney, formatUsd } from '../lib/money';
 import { PanelHead } from '../components/PanelHead';
 import { Button, Cards, LoadFailed, Loading, Note, Row, Select, Tabs, Icon, Saved } from '../components/ui';
 
@@ -63,6 +63,9 @@ const useWarningThreshold = (path: string) => {
 
 const cents = (v: unknown): number => Math.round(num(v) * 100) / 100;
 
+// The currency the account is held in; a provider that names none counts in US dollars.
+const currencyOf = (c: Record<string, unknown>): string => (typeof c.currency === 'string' && c.currency ? c.currency : 'USD');
+
 // One provider's balance row: balance and top-up link, the warning threshold behind its name; hidden when the balance cannot be read.
 const BalanceRow = ({ name, balancePath, thresholdPath, addHref, addTitle, detail }: {
   name: string; balancePath: string; thresholdPath: string; addHref: string; addTitle: string;
@@ -104,24 +107,27 @@ const BalanceRow = ({ name, balancePath, thresholdPath, addHref, addTitle, detai
   if (!credits) return null;
 
   const balance = cents(credits.balance);
-  const tone = threshold && balance <= Number(threshold) ? 'text-error-ink' : 'text-good-ink';
+  const currency = currencyOf(credits);
+  // The warning threshold is an amount of US dollars, so it judges no other currency.
+  const dollars = currency === 'USD';
+  const tone = !dollars ? '' : threshold && balance <= Number(threshold) ? 'text-error-ink' : 'text-good-ink';
 
   return (
     <Row
       name={`${name} balance`}
-      help={detail(credits)}
+      help={dollars ? detail(credits) : `${detail(credits)} · No warning: the threshold counts US dollars only`}
       open={open}
-      onToggle={() => setOpen((o) => !o)}
+      onToggle={dollars ? () => setOpen((o) => !o) : undefined}
       control={
         <span className="flex items-center gap-3">
-          <span className={`t-title ${tone}`}>{formatUsd(balance)}</span>
+          <span className={`t-title ${tone}`}>{formatMoney(balance, currency)}</span>
           <a href={addHref} target="_blank" rel="noopener noreferrer" className="link" data-tip={addTitle}>
             Add <Icon name="external" small />
           </a>
         </span>
       }
     >
-      {thresholdFailed ? (
+      {!dollars ? null : thresholdFailed ? (
         <LoadFailed what="the warning threshold, so it can't be changed" onRetry={retryThreshold} />
       ) : (
         <div className="flex flex-wrap items-center gap-2">
@@ -153,7 +159,10 @@ export const OpenRouterBudget = () => (
 export const DeepSeekBudget = () => (
   <BalanceRow name="DeepSeek" balancePath="/config/deepseek/balance" thresholdPath="/config/deepseek/threshold"
     addHref="https://platform.deepseek.com/top_up" addTitle="Open DeepSeek top-up page in a new tab"
-    detail={(c) => `Topped up ${formatUsd(cents(c.topped_up_balance))}${cents(c.granted_balance) > 0 ? ` · Granted ${formatUsd(cents(c.granted_balance))}` : ''}`} />
+    detail={(c) => {
+      const amount = (v: unknown) => formatMoney(cents(v), currencyOf(c));
+      return `Topped up ${amount(c.topped_up_balance)}${cents(c.granted_balance) > 0 ? ` · Granted ${amount(c.granted_balance)}` : ''}`;
+    }} />
 );
 
 // ── When the model prices were last read ──
@@ -281,9 +290,9 @@ const BudgetConfigTile = ({
 
   return (
     <div className="card card--rows anim">
-      {/* The server counts today's spend only against a limit, so with none there is no figure to show. */}
+      {/* The server counts the last 24 hours' spend only against a limit, so with none there is no figure to show. */}
       {today && (
-        <Row name="Spent today" control={<span className="t-title">{`${formatUsd(today.spentUsd)} / ${formatUsd(today.limitUsd)}`}</span>}>
+        <Row name="Spent, last 24 hours" control={<span className="t-title">{`${formatUsd(today.spentUsd)} / ${formatUsd(today.limitUsd)}`}</span>}>
           <div className="bar"><i style={{ width: `${Math.max(0, Math.min((today.spentUsd / today.limitUsd) * 100, 100))}%` }} /></div>
         </Row>
       )}

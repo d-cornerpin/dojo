@@ -1,6 +1,5 @@
 // ── Settings → The Voice tab. VAD options, STT labels and `formatBytes` come from voice-options.ts.
 
-import { noteVoiceInstallFailure } from '../../lib/voice-install-failures';
 import { useState, useEffect, useRef } from 'react';
 import { useUnmountSignal } from '../../lib/use-unmount-signal';
 import * as api from '../../lib/api';
@@ -257,7 +256,6 @@ export const VoiceTab = () => {
     const unsub = ws.subscribe('voice:model_install_error', (event) => {
       if (event.type !== 'voice:model_install_error') return;
       const { kind, modelId, error: reason } = event.data;
-      noteVoiceInstallFailure(kind, modelId, reason);
       const key = `${kind}/${modelId}`;
       setInstallError({ kind, text: `${kind} download failed: ${reason}` });
       setInstalling((cur) => (cur === key ? null : cur));

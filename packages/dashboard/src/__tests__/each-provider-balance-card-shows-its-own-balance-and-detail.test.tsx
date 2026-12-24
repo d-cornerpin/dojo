@@ -28,4 +28,13 @@ describe('each provider balance card', () => {
     expect(screen.getByText('Topped up $118.00 · Granted $2.00')).toBeTruthy();
     expect(byTip('Open DeepSeek top-up page in a new tab').getAttribute('href')).toBe('https://platform.deepseek.com/top_up');
   });
+
+  it('DeepSeek held in another currency: every figure in it', async () => {
+    request.mockImplementation(async (path: string) => (path === '/config/deepseek/balance'
+      ? { ok: true, data: { currency: 'CNY', balance: 100, granted_balance: 2, topped_up_balance: 98, is_available: true } }
+      : { ok: true, data: { value: '10' } }));
+    render(<DeepSeekBudget />);
+    expect(await screen.findByText('CN¥100.00')).toBeTruthy();
+    expect(screen.getByText(/^Topped up CN¥98\.00 · Granted CN¥2\.00/)).toBeTruthy();
+  });
 });

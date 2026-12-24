@@ -20,7 +20,11 @@ export const RemoteAccessSettings = () => {
 
   const active = status?.status === 'active';
   const starting = status?.status === 'starting';
-  const on = active || starting;
+  // Turned on stays on while a tunnel that is down waits for its next try; `live` is the tunnel itself.
+  const on = status?.enabled === true;
+  const live = active || starting;
+  // A live tunnel shows its own kind; the person's pick counts only while none is up.
+  const kind = live ? status!.mode : mode;
   const address = <input type="text" value={namedUrl} aria-label="Public address" placeholder="https://dojo.example.com" onChange={(e) => setNamedUrl(e.target.value)} />;
 
   // Turned on, the row opens: the address is what the person came for.
@@ -32,13 +36,13 @@ export const RemoteAccessSettings = () => {
       {/* only claimed when the status actually ARRIVED */}
       {status && !status.cloudflaredInstalled && <Button small busy={installing} onClick={handleInstall}>Install cloudflared</Button>}
       {status?.cloudflaredInstalled && <>
-        {on && <span className="dot dot--warn" role="img" aria-label="Reachable from the internet" data-tip="Reachable from the internet" />}
+        {live && <span className="dot dot--warn" role="img" aria-label="Reachable from the internet" data-tip="Reachable from the internet" />}
         <Switch label={SETTINGS_CARDS.remoteAccess.title} on={on} disabled={acting} onChange={turn} />
       </>}
     </>}>
       {loadError && <LoadFailed what="the tunnel status" error={loadError} onRetry={() => { void load(); }} />}
       {error && <Note kind="error">{error}</Note>}
-      {!on && <p className="t-desc">Reach your Dojo from anywhere, through a Cloudflare tunnel.</p>}
+      {!live && <p className="t-desc">Reach your Dojo from anywhere, through a Cloudflare tunnel.</p>}
 
       {status?.cloudflaredInstalled && <>
         {active && status.url && (
@@ -56,11 +60,11 @@ export const RemoteAccessSettings = () => {
           </div>
         </>}
 
-        <Choice label="Kind of tunnel" value={mode} onChange={setMode}
-          options={[{ v: 'quick' as const, l: 'Quick' }, { v: 'named' as const, l: 'Named' }].map((o) => ({ ...o, off: on && o.v !== mode }))} />
-        {on && <Note kind="warn">Reachable from the internet. Use a strong password.</Note>}
-        {!on && mode === 'quick' && <p className="t-desc">No account needed. A random address that changes at every restart.</p>}
-        {!on && mode === 'named' && <>
+        <Choice label="Kind of tunnel" value={kind} onChange={setMode}
+          options={[{ v: 'quick' as const, l: 'Quick' }, { v: 'named' as const, l: 'Named' }].map((o) => ({ ...o, off: live && o.v !== kind }))} />
+        {live && <Note kind="warn">Reachable from the internet. Use a strong password.</Note>}
+        {!live && mode === 'quick' && <p className="t-desc">No account needed. A random address that changes at every restart.</p>}
+        {!live && mode === 'named' && <>
           <p className="t-desc">
             The same address every time. Needs a free Cloudflare account and a domain on it.{' '}
             <Out href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/create-remote-tunnel/">Cloudflare guide</Out>

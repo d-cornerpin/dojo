@@ -6,7 +6,6 @@
  *
  * Entirely skippable. Settings → Voice can do all of this later.
  */
-import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
 import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -69,7 +68,6 @@ export const VoiceSetupStep = () => {
     const unsub = ws.subscribe('voice:model_install_error', (event) => {
       if (event.type !== 'voice:model_install_error') return;
       const { kind, modelId, error: reason } = event.data;
-      noteVoiceInstallFailure(kind, modelId, reason);
       setError(`${kind} download failed: ${reason}`);
       setDownloadStarted(false);
       setDownloads((prev) => {
@@ -100,7 +98,6 @@ export const VoiceSetupStep = () => {
     setDownloadStarted(true);
     setError(null);
     try {
-      // No unmount signal: the rest of the list is still asked for after the wizard is left.
       const res = await api.installMissingVoiceModels(models.missing);
       if (!res.ok) {
         setError(res.error);

@@ -268,7 +268,7 @@ export const Tracker = () => {
           onClose={() => setShowCreateTask(false)}
           onCreate={loadData}
           agents={agents}
-          projects={projects}
+          projects={liveProjects}
         />
       )}
 

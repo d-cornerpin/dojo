@@ -1,6 +1,6 @@
-// R25 (P13): a voice-model install has NO fixed give-up. It ends when the model is on disk, or when the
-// server says the install failed (the `voice:model_install_error` frame, handed over by the screens
-// that already listen for it) — never because 15 minutes went by while the download was still moving.
+// A voice-model install has NO fixed give-up. It ends when the model is on disk, or when the server says
+// the install failed (the `voice:model_install_error` frame, heard by the socket whatever screen is open),
+// never because time went by while the download was still moving.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../lib/door', async () => {
@@ -8,8 +8,10 @@ vi.mock('../lib/door', async () => {
   return { ...actual, request: vi.fn() };
 });
 
+import { createElement } from 'react';
+import { render } from '@testing-library/react';
 import * as api from '../lib/api';
-import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
+import { WebSocketProvider } from '../hooks/useWebSocket';
 import { request } from '../lib/door';
 
 let phononInstalled = false;
@@ -20,7 +22,7 @@ beforeEach(() => {
     return { ok: true, data: { whisper: [], phonon: { installed: phononInstalled }, moonshine: { installed: false } } };
   });
 });
-afterEach(() => { vi.mocked(request).mockReset(); vi.useRealTimers(); });
+afterEach(() => { vi.mocked(request).mockReset(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe('installVoiceModel has no clock', () => {
   it('is still waiting after an hour, and finishes when the model lands', async () => {
@@ -37,9 +39,13 @@ describe('installVoiceModel has no clock', () => {
 
   it('ends with the server\'s own reason when the install-failed frame arrives', async () => {
     vi.useFakeTimers();
+    let socket: { onmessage?: (e: { data: string }) => void } = {};
+    vi.stubGlobal('WebSocket', class { static OPEN = 1; static CONNECTING = 0; constructor() { socket = this; } close() {} });
+    localStorage.setItem('dojo_token', 't');
+    render(createElement(WebSocketProvider, { children: null }));   // the socket alone, no voice screen
     const p = api.installVoiceModel('phonon', 'k');
     await vi.advanceTimersByTimeAsync(3000);
-    noteVoiceInstallFailure('phonon', 'k', 'disk full');
+    socket.onmessage!({ data: JSON.stringify({ type: 'voice:model_install_error', data: { kind: 'phonon', modelId: 'k', error: 'disk full' } }) });
     await vi.advanceTimersByTimeAsync(2000);
     expect(await p).toEqual({ ok: false, error: 'disk full' });
   });

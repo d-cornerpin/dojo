@@ -22,4 +22,14 @@ describe('the colour of a provider balance', () => {
     render(<DeepSeekBudget />);
     await waitFor(() => expect(screen.getByText('$5.00').className).toContain('text-error-ink'));
   });
+
+  it('is neither for a balance that is not in dollars, and says why', async () => {
+    request.mockImplementation(async (path: string) => (path === '/config/deepseek/balance'
+      ? { ok: true, data: { currency: 'CNY', balance: 1 } }
+      : { ok: true, data: { value: '5' } }));
+    render(<DeepSeekBudget />);
+    const figure = await screen.findByText('CN¥1.00');
+    expect(figure.className).not.toMatch(/text-(error|good)-ink/);
+    expect(screen.getByText(/the threshold counts US dollars only/)).toBeTruthy();
+  });
 });

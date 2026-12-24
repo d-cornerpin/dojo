@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useCallback, useState, ty
 import React from 'react';
 import type { WsEvent } from '@dojo/shared';
 import { getToken } from '../lib/api';
+import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
 
 // ════════════════════════════════════════
 // WebSocket Hook
@@ -135,6 +136,10 @@ export const WebSocketProvider = ({ children }: { children: ReactNode }) => {
 
           // Each subscriber runs on its own: one that throws is logged and the rest still get the event.
           const wsEvent = data as WsEvent;
+          // Noted here so a waiting voice install ends even when no screen is listening.
+          if (wsEvent.type === 'voice:model_install_error') {
+            noteVoiceInstallFailure(wsEvent.data.kind, wsEvent.data.modelId, wsEvent.data.error);
+          }
           const deliver = (cb: EventCallback) => {
             try { cb(wsEvent); } catch (err) { console.error('[useWebSocket] a subscriber threw during dispatch', err); }
           };

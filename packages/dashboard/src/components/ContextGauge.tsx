@@ -3,7 +3,7 @@ import { getAgent } from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { CONTEXT_THRESHOLD } from '@dojo/shared';
 
-const SUMMARISE_AT = Math.round(CONTEXT_THRESHOLD * 100);
+const SUMMARIZE_AT = Math.round(CONTEXT_THRESHOLD * 100);
 
 // A slim meter of how full this agent's window is; it shows only the gate's kept measure.
 export function ContextGauge({ agentId }: { agentId: string }) {
@@ -27,7 +27,7 @@ export function ContextGauge({ agentId }: { agentId: string }) {
   }), [subscribe, agentId]);
 
   if (percent === null) return null;
-  const sentence = `${percent}% of this model's window is in use. Older conversation is summarised when it reaches about ${SUMMARISE_AT}%.`;
+  const sentence = `${percent}% of this model's window is in use. Older conversation is summarized when it reaches about ${SUMMARIZE_AT}%.`;
   return (
     <button
       type="button"
@@ -40,7 +40,7 @@ export function ContextGauge({ agentId }: { agentId: string }) {
       <span className="flex items-center gap-1.5">
         <span className="bar relative block w-16">
           <i className="is-green" style={{ width: `${percent}%` }} />
-          <span className="absolute top-0 h-full w-px bg-ink-4" style={{ left: `${SUMMARISE_AT}%` }} />
+          <span className="absolute top-0 h-full w-px bg-ink-4" style={{ left: `${SUMMARIZE_AT}%` }} />
         </span>
         <span className="t-desc text-ink-3">{percent}%</span>
       </span>

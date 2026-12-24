@@ -37,22 +37,24 @@ export const useTunnel = () => {
     }
     setLoadError(null);
     setStatus(result.data);
-    setMode(result.data.mode);
     // Pre-fill the named URL field from the saved value (when in named mode)
     // so the user can see what's stored without re-typing it.
-    if (result.data.mode === 'named' && result.data.url && !namedUrl) {
-      setNamedUrl(result.data.url);
-    }
+    const { mode: savedMode, url } = result.data;
+    if (savedMode === 'named' && url) setNamedUrl((typed) => typed || url);
   };
 
   useEffect(() => { load(); }, []);
 
-  // Poll while tunnel is starting
+  // Follows the server's kind only when that changes, so a re-read keeps the person's pick.
+  useEffect(() => { if (status?.mode) setMode(status.mode); }, [status?.mode]);
+
+  // Poll while the tunnel is starting, or is turned on and not up yet.
+  const waiting = status?.status === 'starting' || (status?.enabled === true && status.status !== 'active');
   useEffect(() => {
-    if (status?.status !== 'starting') return;
+    if (!waiting) return;
     const interval = setInterval(load, 2000);
     return () => clearInterval(interval);
-  }, [status?.status]);
+  }, [waiting]);
 
   const handleSaveNamedUrl = async () => {
     setActing(true);

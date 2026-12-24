@@ -74,6 +74,23 @@ describe('a refused remote-access action', () => {
     expect(calls).not.toContain('/system/tunnel/enable');
   });
 
+  it('(d) shows the switch on while a tunnel that is down waits, keeps the picked kind, and goes on reading', async () => {
+    const down = { ...stopped.data, enabled: true, status: 'error', error: 'tunnel exited' };
+    answers['/system/tunnel'] = { ok: true, data: down };
+    render(<PlatformTab />);
+    await screen.findByText('tunnel exited');
+    expect((await remote()).getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByRole('img', { name: 'Reachable from the internet' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Named' }));
+    const read = calls.filter((c) => c === '/system/tunnel').length;
+    await waitFor(() => expect(calls.filter((c) => c === '/system/tunnel').length).toBeGreaterThan(read), { timeout: 4000 });
+    expect(screen.getByRole('radio', { name: 'Named' }).getAttribute('aria-checked')).toBe('true');
+    answers['/system/tunnel'] = { ok: true, data: { ...down, status: 'active', error: null } };
+    expect(await screen.findByRole('img', { name: 'Reachable from the internet' }, { timeout: 4000 })).toBeTruthy();
+    // The tunnel that came up is the quick one: that is the kind shown, not the pick.
+    expect(screen.getByRole('radio', { name: 'Quick' }).getAttribute('aria-checked')).toBe('true');
+  }, 12000);
+
   it('(c) a later successful action clears the message', async () => {
     answers['/system/tunnel/enable'] = { ok: false, error: 'tunnel refused' };
     render(<PlatformTab />);

@@ -1028,9 +1028,9 @@ export const installVoiceModel = async (kind: VoiceKind, id: string, signal?: Ab
 
 // The one installer for the setup screens: one model at a time, since two downloads at once fight over the
 // model cache. The first refusal ends it.
-export const installMissingVoiceModels = async (missing: VoiceMissingModel[], signal?: AbortSignal): Promise<ApiResponse<null>> => {
+export const installMissingVoiceModels = async (missing: VoiceMissingModel[]): Promise<ApiResponse<null>> => {
   for (const m of missing) {
-    const res = await installVoiceModel(m.kind, m.id, signal);
+    const res = await installVoiceModel(m.kind, m.id);
     if (!res.ok) return res;
   }
   return { ok: true, data: null };

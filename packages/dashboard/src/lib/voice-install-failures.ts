@@ -1,5 +1,5 @@
-// The server's own "this install failed" word (the `voice:model_install_error` frame). Screens
-// that hear that frame hand it here, so a waiting install ends on the real signal, never a clock.
+// The server's own "this install failed" word (the `voice:model_install_error` frame). The socket
+// (hooks/useWebSocket.ts) hands it here, so a waiting install ends on the real signal, never a clock.
 const failures = new Map<string, string>();
 export const noteVoiceInstallFailure = (kind: string, modelId: string, reason: string): void => {
   failures.set(`${kind}/${modelId}`, reason);

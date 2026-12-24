@@ -10,7 +10,6 @@
  *   - On all-complete, auto-dismisses and signals the parent to start voice.
  */
 
-import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import * as api from '../lib/api';
@@ -69,7 +68,6 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
     const unsub = ws.subscribe('voice:model_install_error', (event) => {
       if (event.type !== 'voice:model_install_error') return;
       const { kind, modelId, error: reason } = event.data;
-      noteVoiceInstallFailure(kind, modelId, reason);
       setError(`${kind} download failed: ${reason}`);
       setInstalling(false);
       setDownloads((prev) => {

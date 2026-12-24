@@ -30,7 +30,6 @@ export const ContactsPanel = () => {
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [editing, setEditing] = useState<api.ContactDto | null>(null);
   const [creating, setCreating] = useState(false);
-  const toast = useToast();
   const searchDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = async (q: string, sb: SortKey, sd: SortDir, p: number) => {

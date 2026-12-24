@@ -142,6 +142,17 @@ describe('a starter fills the Create Task form', () => {
     expect(anchor.getMinutes()).toBe(30);
   });
 
+  it('offers only projects that have not ended', async () => {
+    mocked().getProjects.mockResolvedValue({ ok: true, data: [
+      { id: 'p1', title: 'Running work', status: 'active' },
+      { id: 'p2', title: 'Finished work', status: 'complete' },
+    ] } as never);
+    await openCreateTask();
+
+    const offered = within(screen.getByRole('combobox', { name: 'Project' })).getAllByRole('option').map((o) => o.textContent);
+    expect(offered).toEqual(['No project', 'Running work']);
+  });
+
   it('the row holds one pill per starter that has a schedule', async () => {
     await openCreateTask();
 
