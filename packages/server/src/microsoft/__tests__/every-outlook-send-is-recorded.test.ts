@@ -21,6 +21,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { msGraphRead, msGraphWrite } from '../client.js';
 import { executeMicrosoftWriteTool } from '../tools-write.js';
 import { isPlatformSent } from '../../services/platform-sends.js';
+import { getRecentOutbound } from '../../agent/v2/outbound-ledger.js';
 
 const ok = (data: unknown) => ({ ok: true, data, error: undefined, apiEndpoint: 'x' });
 beforeEach(() => {
@@ -58,5 +59,16 @@ describe('P44 fix round 2 (R3) — a send whose record cannot be saved is not ma
     const out = await executeMicrosoftWriteTool('user_outlook_reply', { message_id: 'm1', body: 'ok' }, 'a1', 'A Worker');
     expect(out).toMatch(/^Error.*Nothing was sent: the platform could not save its record/);
     expect(msGraphWrite).not.toHaveBeenCalled();
+  });
+});
+
+describe('a OneDrive invitation is a recorded send', () => {
+  it('names who was invited and stays off the list of recent messages', async () => {
+    mockDb.current!.prepare("INSERT INTO agents (id, name) VALUES ('a1', 'A Worker')").run();
+    vi.mocked(msGraphWrite).mockResolvedValue(ok({ value: [{ id: 'perm-1' }] }) as never);
+    await executeMicrosoftWriteTool('onedrive_share', { file_id: 'f1', email: 'friend@example.com' }, 'a1', 'A Worker');
+    const row = mockDb.current!.prepare("SELECT recipient, provider_id, detail FROM tool_receipts WHERE tool = 'onedrive_share'").get() as { recipient: string; provider_id: string; detail: string };
+    expect([row.recipient, row.provider_id, JSON.parse(row.detail).invited]).toEqual(['friend@example.com', 'perm-1', true]);
+    expect(getRecentOutbound('a1', 24, 10)).toEqual([]);
   });
 });

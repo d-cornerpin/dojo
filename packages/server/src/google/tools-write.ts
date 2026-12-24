@@ -520,8 +520,8 @@ export const googleWriteToolDefinitions: ToolDefinition[] = [
 
 // ── user_* send tool variants ──
 //
-// Mirror of the read-side USER_SLOT_READ_TOOLS pattern. Send/reply/forward from the user slot is gated by
-// isEmailSendingEnabled('user'), see the executor for the refusal path. The toggle defaults OFF so
+// Mirror of the read-side USER_SLOT_READ_TOOLS pattern. Send/reply/forward from the user slot is gated by the
+// account's own send switch (`sendEmail`), see the executor for the refusal path. The toggle defaults OFF so
 // connecting a personal Gmail doesn't silently grant the agent permission to send mail from it.
 const USER_SLOT_SEND_TOOLS: readonly string[] = ['gmail_send', 'gmail_reply', 'gmail_forward'];
 for (const canonical of USER_SLOT_SEND_TOOLS) {
@@ -633,10 +633,14 @@ function buildRfc2822Email(
 
   for (const att of attachments) {
     const safeName = sanitizeFilename(att.name);
+    const headerName = encodeHeaderValue(safeName);
+    // A name outside ASCII is percent-encoded in filename*= (RFC 2231), which also reserves ' ( ) *.
+    const fileName = headerName === safeName ? `filename="${safeName}"`
+      : `filename*=UTF-8''${encodeURIComponent(safeName).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
     parts.push(`--${boundary}`);
-    parts.push(`Content-Type: ${att.mimeType}; name="${safeName}"`);
+    parts.push(`Content-Type: ${att.mimeType}; name="${headerName}"`);
     parts.push('Content-Transfer-Encoding: base64');
-    parts.push(`Content-Disposition: attachment; filename="${safeName}"`);
+    parts.push(`Content-Disposition: attachment; ${fileName}`);
     parts.push('');
     parts.push(chunkBase64(att.content.toString('base64')));
   }
@@ -1464,12 +1468,13 @@ export async function executeGoogleWriteTool(
       if (!result.ok) return `Error updating event: ${result.error}`;
 
       // Google returns the patched event with its id; confirm it echoes back.
-      const updData = result.data as { id?: string; htmlLink?: string } | null;
+      const updData = result.data as { id?: string; htmlLink?: string; attendees?: Array<{ email?: string; self?: boolean }> } | null;
       if (!updData?.id) {
         writeToolReceipt({ agentId, tool: 'calendar_update', tier: 1, verified: false, basis: 'http-status', detail: { anomaly: 'calendar update 2xx but no event id', eventId, calendarId } });
         return `Error: the Calendar API accepted the update but returned no event id, so the change to event ${eventId} could not be verified. It may still have applied: check the event on the calendar FIRST, and re-apply only if it did not.`;
       }
-      writeToolReceipt({ agentId, tool: 'calendar_update', tier: 1, verified: true, basis: 'provider-id', providerId: updData.id, detail: { eventId, calendarId, htmlLink: updData.htmlLink ?? null } });
+      const told = (updData.attendees ?? []).flatMap((a) => (a.self ? [] : a.email ?? [])).join(', ');   // whom the update was emailed to
+      writeToolReceipt({ agentId, tool: 'calendar_update', tier: 1, verified: true, basis: 'provider-id', providerId: updData.id, recipient: told || null, detail: { eventId, calendarId, htmlLink: updData.htmlLink ?? null, ...(told ? { invited: true } : {}) } });
       return `Calendar event ${eventId} updated`;
     }
 

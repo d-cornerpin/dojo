@@ -31,15 +31,15 @@ export interface ClaimedSendInput {
  *  the last send to that recipient in the day before the request, which a true reply may be about. */
 export interface ClaimedSend { latchKey: string; failedOutcome: string | null; earlier?: string }
 
-// Only the receipt of an event that mailed its guests brings a calendar name into these rows: no delivery row carries one.
+// Only the receipt of a mailed invitation brings a calendar or file-share name into these rows: no delivery row carries one.
 const isSendTool = (name: string): boolean => channelOfSendTool(name) !== null || name === 'send_to_agent' || name === 'broadcast_to_group'
-  || /^calendar_(create|update)/.test(name);
+  || /^(calendar_(create|update)|onedrive_share$)/.test(name);
 
 export function decideClaimedSend(i: ClaimedSendInput): ClaimedSend | null {
   if (i.claimsSend.thirdParty !== true && i.claimsSend.counterparty !== true) return null;
   const opened = i.request ? (getDb().prepare('SELECT opened_at FROM work WHERE id = ?').get(askIdForMessage(i.request)) as { opened_at: number } | undefined)?.opened_at : undefined;
   const since = sqlTime(opened ?? i.turnStartedMs);
-  // An invitation emailed to an event's guests has no delivery row: its receipt is the record that it went.
+  // An emailed invitation (event guests, a shared file) has no delivery row: its receipt is the record that it went.
   const from = sqlTime((opened ?? i.turnStartedMs) - 86_400_000);
   const all = getDb().prepare(
     `SELECT id, tool, outcome, channel, recipient_id, turn_number, created_at, rowid AS seq FROM deliveries

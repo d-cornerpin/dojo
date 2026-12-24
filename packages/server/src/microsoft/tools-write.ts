@@ -47,7 +47,7 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'outlook_reply',
-    description: 'Reply to an existing Outlook email thread. **In-thread replies to "Re:" messages from known correspondents auto-route via the engine, you do NOT need to call this tool for those.** Just write your reply text; the engine sends it on the same thread. Call this tool when: replying to a DIFFERENT thread than the inbound, replying to a notification that the engine did NOT auto-route (e.g., a new email rather than a "Re:"), or when you need attachments / reply_all behavior. Supports attachments, same rules as outlook_send (files go inline while their total stays within 3MB; any file over 3MB, or past that total, is sent as a OneDrive link).',
+    description: 'Reply to an existing Outlook email thread. When the mail that started this turn came to your own mailbox from a known contact, new or a reply, do not call this for it: your written reply is sent on its thread. Call it for any other mail or thread, or for attachments or reply_all. Supports attachments, same rules as outlook_send (files go inline while their total stays within 3MB; any file over 3MB, or past that total, is sent as a OneDrive link).',
     effects: [
       { kind: 'send', from: 'derived:the sender of args.message_id' },
       { kind: 'fs_read', from: 'args.attachments[]', leaves: true },
@@ -682,9 +682,9 @@ for (const baseDef of microsoftWriteBaseTools) {
 
 // ── Helpers ──
 
-/** The invitation Graph emails to an event's guests is a send: recorded with whom, and whether the event id came back. */
-function recordInvitation(agentId: string, tool: string, eventId: string | undefined, guests: string[]): void {
-  writeToolReceipt({ agentId, tool, tier: 1, verified: !!eventId, basis: eventId ? 'provider-id' : 'http-status', providerId: eventId, recipient: guests.join(', '), detail: { invited: true } });
+/** The invitation Graph emails to an event's guests or a file's new reader is a send: recorded with whom, and whether an id came back. */
+function recordInvitation(agentId: string, tool: string, id: string | undefined, guests: string[]): void {
+  writeToolReceipt({ agentId, tool, tier: 1, verified: !!id, basis: id ? 'provider-id' : 'http-status', providerId: id, recipient: guests.join(', '), detail: { invited: true } });
 }
 
 function parseRecipients(str: string): Array<{ emailAddress: { address: string } }> {
@@ -1336,6 +1336,8 @@ export async function executeMicrosoftWriteTool(
         }, agentId, agentName, 'onedrive_share', { fileId: args.file_id, email, role, driveId }, slot);
 
         if (!result.ok) return `Error sharing file: ${result.error}`;
+        const granted = (result.data as { value?: Array<{ id?: string }> } | null)?.value;
+        recordInvitation(agentId, 'onedrive_share', granted?.[0]?.id, [email]);
         return `File shared with ${email} (${role} access). They'll receive an email invitation.`;
       }
       if (shareType === 'invite') return 'Error: type invite needs an email.';

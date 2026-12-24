@@ -36,3 +36,12 @@ describe('extractSlideText — entities in the slide', () => {
     expect(out).toEqual({ title: 'R&D plan', body: ['Profit & loss < 5%'] });
   });
 });
+
+describe('extractSlideText, a table on the slide', () => {
+  it('reads each row as one line of cells', () => {
+    const cell = (t: string): string => `<a:tc><a:txBody><a:p><a:r><a:t>${t}</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>`;
+    const slide = '<p:spTree><p:sp><p:nvPr><p:ph type="title"/></p:nvPr><a:p><a:r><a:t>Sales</a:t></a:r></a:p></p:sp>'
+      + `<p:graphicFrame><a:graphic><a:graphicData><a:tbl><a:tblPr/><a:tr h="1">${cell('Q&amp;A')}${cell('')}</a:tr><a:tr h="1">${cell('North')}${cell('12')}</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame></p:spTree>`;
+    expect(extractSlideText(slide)).toEqual({ title: 'Sales', body: ['Q&A | ', 'North | 12'] });
+  });
+});

@@ -744,7 +744,7 @@ export async function executeMicrosoftReadTool(
         return `-${unread} ${m.dateDisplay} | ${m.from}: ${m.subject}\n  ID: ${m.id}${conversationLine(m.conversationId, '\n  ')}`;
       });
 
-      const header = `Found ${fetched.items.length} email(s)${inAcct}:\n\n${emails.map((item) => outsideSpan(item)).join(verbose ? '\n\n---\n\n' : '\n')}`;
+      const header = `${fetched.items.length} email(s) listed${inAcct}:\n\n${emails.map((item) => outsideSpan(item)).join(verbose ? '\n\n---\n\n' : '\n')}`;
       if (verbose) return header + others;
       return `${header}\n\n${compactCountNote(emails.length)}. For full body of one: ${v}outlook_read(message_id=<id>${accountArg}). For previews on every result: re-call ${name} with verbose=true.${others}`;
     }
@@ -815,7 +815,7 @@ export async function executeMicrosoftReadTool(
         return `${unread}ID: ${m.id} | From: ${m.from?.emailAddress?.name} <${m.from?.emailAddress?.address}> | Subject: ${m.subject} | Date: ${fmtTime2(m.receivedDateTime)}${conversationLine(m.conversationId, ' | ')}`;
       });
 
-      return `Inbox${acctLabel ? ` for ${acctLabel}` : ''} (${data.value.length} messages):\n\n${emails.map((item) => outsideSpan(item)).join('\n')}`;
+      return `Inbox${acctLabel ? ` for ${acctLabel}` : ''} (${data.value.length} listed):\n\n${emails.map((item) => outsideSpan(item)).join('\n')}`;
     }
 
     case 'calendar_agenda_ms': {
@@ -922,7 +922,7 @@ export async function executeMicrosoftReadTool(
         const sender = m.from?.emailAddress?.name ?? m.from?.emailAddress?.address ?? 'unknown';
         return `- ${m.subject}\n  From: ${sender} (${m.from?.emailAddress?.address ?? '?'})\n  Received: ${fmtTime3(m.receivedDateTime)}\n  Message ID: ${m.id}${m.bodyPreview ? `\n  Preview: ${m.bodyPreview.slice(0, 200)}` : ''}`;
       });
-      return `${data.value.length} pending calendar share invitation(s):\n\n${outsideSpan(lines.join('\n\n'))}\n\nAccept one with ${v}calendar_accept_share_ms(message_id="<id from above>"${accountArg}).`;
+      return `${data.value.length} pending calendar share invitation(s) listed:\n\n${outsideSpan(lines.join('\n\n'))}\n\nAccept one with ${v}calendar_accept_share_ms(message_id="<id from above>"${accountArg}).`;
     }
 
     case 'onedrive_list': {
@@ -961,7 +961,7 @@ export async function executeMicrosoftReadTool(
         return `- ${f.name}${size} [${shortType}] (${f.id}), ${f.lastModifiedDateTime.slice(0, 10)}`;
       });
 
-      const header = `Found ${data.value.length} item(s)${acctLabel ? ` in ${acctLabel}` : ''}:\n\n${files.map((item) => outsideSpan(item)).join(verbose ? '\n\n' : '\n')}`;
+      const header = `${data.value.length} item(s) listed${acctLabel ? ` in ${acctLabel}` : ''}:\n\n${files.map((item) => outsideSpan(item)).join(verbose ? '\n\n' : '\n')}`;
       if (verbose) return header;
       return `${header}\n\n${compactCountNote(files.length)}. For file content: ${v}onedrive_read(file_id=<id>${driveId ? `, drive_id="${driveId}"` : ''}${accountArg}). For full mime types + URLs on every result: re-call ${name} with verbose=true.`;
     }
@@ -1119,7 +1119,7 @@ export async function executeMicrosoftReadTool(
         return line;
       });
 
-      return `Found ${data.value.length} result(s) for "${query}":\n\n${files.map((item) => outsideSpan(item)).join('\n\n')}`;
+      return `${data.value.length} result(s) listed for "${query}":\n\n${files.map((item) => outsideSpan(item)).join('\n\n')}`;
     }
 
     case 'onedrive_list_shared': {
@@ -1138,7 +1138,7 @@ export async function executeMicrosoftReadTool(
         const itemId = f.remoteItem?.id ?? f.id;
         return `- ${f.name}${size} [${type}]\n  drive_id: ${driveId}\n  file_id: ${itemId}${f.webUrl ? `\n  URL: ${f.webUrl}` : ''}`;
       });
-      return `${data.value.length} shared item(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse drive_id + file_id together with ${v}onedrive_read / ${v}onedrive_list / etc. to operate on a shared file.`;
+      return `${data.value.length} shared item(s) listed:\n\n${lines.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse drive_id + file_id together with ${v}onedrive_read / ${v}onedrive_list / etc. to operate on a shared file.`;
     }
 
     case 'onedrive_list_drives': {
@@ -1170,7 +1170,7 @@ export async function executeMicrosoftReadTool(
         const desc = s.description ? `\n  ${s.description.slice(0, 120)}` : '';
         return `- ${name}\n  site_id: ${s.id}\n  URL: ${s.webUrl}${desc}`;
       });
-      return `${data.value.length} site(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse ${v}sharepoint_list_drives(site_id${accountArg}) to find document libraries inside a site.`;
+      return `${data.value.length} site(s) listed:\n\n${lines.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse ${v}sharepoint_list_drives(site_id${accountArg}) to find document libraries inside a site.`;
     }
 
     case 'sharepoint_list_drives': {
@@ -1290,7 +1290,7 @@ export async function executeMicrosoftReadTool(
         const when = last ? ` | last message ${formatTimeForAgent(last)}` : '';
         return `- [${c.chatType}] ${label}${when}\n    ID: ${c.id}`;
       });
-      return `${chats.length} chat(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse ${v}teams_send_message(chat_id, message${accountArg}) to send to one.`;
+      return `${chats.length} chat(s) listed:\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse ${v}teams_send_message(chat_id, message${accountArg}) to send to one.`;
     }
 
     case 'online_meeting_list': {
@@ -1455,7 +1455,7 @@ export async function executeMicrosoftReadTool(
           : '';
         return `- [${flags.join(' | ')}] ${t.title}${dueStr}${completedStr}${bodyPreview}\n    ID: ${t.id}`;
       });
-      const header = status ? `${tasks.length} ${status} task(s):` : `${tasks.length} task(s):`;
+      const header = status ? `${tasks.length} ${status} task(s) listed:` : `${tasks.length} task(s) listed:`;
       return `${header}\n\n${outsideSpan(lines.join('\n'))}`;
     }
 
@@ -1468,7 +1468,7 @@ export async function executeMicrosoftReadTool(
       const data = result.data as { value?: Array<MicrosoftContact> };
       const contacts = data?.value ?? [];
       if (contacts.length === 0) return `No contacts matched "${query}".`;
-      return `${contacts.length} contact(s) matching "${query}":\n\n${contacts.map(formatContactLine).join('\n')}\n\nUse ${v}contacts_get(contact_id${accountArg}) for the full record.`;
+      return `${contacts.length} contact(s) listed matching "${query}":\n\n${contacts.map(formatContactLine).join('\n')}\n\nUse ${v}contacts_get(contact_id${accountArg}) for the full record.`;
     }
 
     case 'contacts_list': {
@@ -1479,7 +1479,7 @@ export async function executeMicrosoftReadTool(
       const data = result.data as { value?: Array<MicrosoftContact> };
       const contacts = data?.value ?? [];
       if (contacts.length === 0) return 'No contacts found in your Microsoft address book.';
-      return `${contacts.length} contact(s):\n\n${contacts.map(formatContactLine).join('\n')}\n\nUse ${v}contacts_get(contact_id${accountArg}) for the full record, or ${v}contacts_search(query${accountArg}) for a targeted lookup.`;
+      return `${contacts.length} contact(s) listed:\n\n${contacts.map(formatContactLine).join('\n')}\n\nUse ${v}contacts_get(contact_id${accountArg}) for the full record, or ${v}contacts_search(query${accountArg}) for a targeted lookup.`;
     }
 
     case 'contacts_get': {
@@ -1556,7 +1556,7 @@ export async function executeMicrosoftReadTool(
       if (pages.length === 0) return 'No pages in this section.';
       const { formatTimeForAgent } = await import('../services/format-time.js');
       const lines = pages.map(p => `- ${p.title || '(untitled)'} | modified ${formatTimeForAgent(p.lastModifiedDateTime)}\n    ID: ${p.id}`);
-      return `${pages.length} page(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse ${v}onenote_read_page(page_id${accountArg}) for content.`;
+      return `${pages.length} page(s) listed:\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse ${v}onenote_read_page(page_id${accountArg}) for content.`;
     }
 
     case 'onenote_read_page': {

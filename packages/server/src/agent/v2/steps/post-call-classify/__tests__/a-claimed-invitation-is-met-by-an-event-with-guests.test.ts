@@ -58,6 +58,11 @@ describe('a claimed invitation is met by an event with guests', () => {
     expect(await claimToThem()).not.toContain('ungrounded-claim');
   });
 
+  it('the person replied to was invited to a shared file: their claim is not questioned', async () => {
+    event(OWNER, 'onedrive_share');
+    expect(await claimToThem()).not.toContain('ungrounded-claim');
+  });
+
   it('the person replied to and an event with no guests: one steer', async () => {
     event(null);
     expect((await claimToThem()).filter((f) => f === 'ungrounded-claim')).toHaveLength(1);

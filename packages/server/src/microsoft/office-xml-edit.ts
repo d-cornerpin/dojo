@@ -71,20 +71,20 @@ export function paragraphPreview(blockXml: string): { text: string; isHeading: b
   };
 }
 
-/** Full text of a `<w:tbl>` block as rows of cell text, for office_read_word_document. */
+/** Full text of a Word `<w:tbl>` or slide `<a:tbl>` block as rows of cell text. */
 export function extractTableText(blockXml: string): string[][] {
   const rows: string[][] = [];
-  const rowRe = /<w:tr\b[^>]*>([\s\S]*?)<\/w:tr>/g;
+  const rowRe = /<[wa]:tr\b[^>]*>([\s\S]*?)<\/[wa]:tr>/g;
   let rowM: RegExpExecArray | null;
   while ((rowM = rowRe.exec(blockXml)) !== null) {
     const rowInner = rowM[1];
     const cells: string[] = [];
-    const cellRe = /<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/g;
+    const cellRe = /<[wa]:tc\b[^>]*>([\s\S]*?)<\/[wa]:tc>/g;
     let cellM: RegExpExecArray | null;
     while ((cellM = cellRe.exec(rowInner)) !== null) {
       const cellInner = cellM[1];
       const texts: string[] = [];
-      const tRe = /<w:t[^>]*>([^<]*)<\/w:t>/g;
+      const tRe = /<[wa]:t[^>]*>([^<]*)<\/[wa]:t>/g;
       let tM: RegExpExecArray | null;
       while ((tM = tRe.exec(cellInner)) !== null) texts.push(tM[1]);
       cells.push(xmlUnescape(texts.join('')).trim());
@@ -112,11 +112,13 @@ function slideShapes(slideXml: string): { shapes: string[]; titleShape?: string;
   return { shapes, titleShape, title: titleShape ? slideText(titleShape) : shapes.flatMap(slideLines)[0] ?? '' };
 }
 
-/** Slide text from slide XML, split into title and body (every shape but the title placeholder), for
- *  office_read_presentation. */
+/** Slide text from slide XML, split into title and body (every shape but the title placeholder, then each
+ *  table, one line a row), for office_read_presentation. */
 export function extractSlideText(slideXml: string): { title: string; body: string[] } {
   const { shapes, titleShape, title } = slideShapes(slideXml);
-  return { title, body: shapes.filter((sp) => sp !== titleShape).flatMap(slideLines) };
+  const rows = (slideXml.match(/<a:tbl>[\s\S]*?<\/a:tbl>/g) ?? []).flatMap(extractTableText);
+  const tableLines = rows.filter((cells) => cells.some(Boolean)).map((cells) => cells.join(' | '));
+  return { title, body: [...shapes.filter((sp) => sp !== titleShape).flatMap(slideLines), ...tableLines] };
 }
 
 /** Replace document.xml in an open .docx and return the repacked buffer. All other parts of the archive

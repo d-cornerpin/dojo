@@ -12,9 +12,9 @@ import { pendingReplies } from './channel-sender.js';
 
 const logger = createLogger('outbound-ledger');
 
-// Calendar writes are receipted but are not sends to a person: both receipt-lane readers exclude them, or a
-// calendar row would render as `agent -> unknown` and could ground a delivery-denial correction.
-const NON_SEND_RECEIPT_TOOLS = ['calendar_create', 'calendar_update', 'calendar_create_ms', 'calendar_update_ms'] as const;
+// Calendar writes and file shares are receipted but are not messages: the recent-outbound list leaves them out,
+// or such a row would be listed there as a message between agents.
+const NON_SEND_RECEIPT_TOOLS = ['calendar_create', 'calendar_update', 'calendar_create_ms', 'calendar_update_ms', 'onedrive_share'] as const;
 
 export interface OutboundDelivery {
   id?: string;

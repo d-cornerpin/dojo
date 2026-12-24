@@ -37,6 +37,7 @@ vi.mock('../../microsoft/accounts.js', async (orig) => ({
 }));
 
 import { runMigrations } from '../../db/migrations.js';
+import { googleWrite } from '../client.js';
 import { executeGoogleWriteTool } from '../tools-write.js';
 import { executeMicrosoftWriteTool } from '../../microsoft/tools-write.js';
 import { getRecentOutbound } from '../../agent/v2/outbound-ledger.js';
@@ -70,6 +71,16 @@ describe('a Google invitation is recorded with its guests', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].recipient).toBeNull();
     expect(JSON.parse(rows[0].detail ?? '{}').invited).toBeUndefined();
+  });
+});
+
+describe('a Google update emailed to guests is recorded', () => {
+  it('names the guests the update went to, not the mailbox itself', async () => {
+    vi.mocked(googleWrite).mockResolvedValueOnce({ ok: true, data: { id: 'ev1', attendees: [{ email: 'owner@example.com', self: true }, { email: GUESTS[0] }] }, apiEndpoint: 'x' } as never);
+    await executeGoogleWriteTool('user_calendar_update', { event_id: 'ev1', title: 'Moved' }, AGENT, 'Agent One');
+    const rows = receipts('calendar_update');
+    expect(rows[0].recipient).toBe(GUESTS[0]);
+    expect(JSON.parse(rows[0].detail ?? '{}').invited).toBe(true);
   });
 });
 
