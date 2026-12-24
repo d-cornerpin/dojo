@@ -5,7 +5,7 @@ import { getMessageEntries } from '../../../prompt/registry/registry.js';
 import { type TurnCounterparty } from '../counterparty.js';
 import { compileSteerText } from '../../../work/join-drive.js';
 import { compileAskerFromMeta } from '../../../work/compile-asker.js';
-import { startAckSteerText, START_ACK_STEER_TEXT } from '../steps/assemble/start-ack-door.js';
+import { startAckSteerText } from '../steps/assemble/start-ack-door.js';
 import { computeTurnAddress, deliveryLabel } from '../turn-address.js';
 
 const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+12025550100', threadId: null, senderIsAgent: false };
@@ -43,8 +43,10 @@ describe('the start-ack steer says who is waiting and where the line lands', () 
     expect(t).toContain('Patron Example has not heard anything');
     expect(t).toContain('reaches them by iMessage');
   });
-  it('with no person it is the generic text', () => {
-    expect(startAckSteerText({ address: undefined } as never)).toBe(START_ACK_STEER_TEXT);
+  it('with no person it names the user and no channel', () => {
+    const t = startAckSteerText({ address: undefined } as never);
+    expect(t).toContain('the user has not heard anything');
+    expect(t).not.toContain('reaches them by');
   });
 });
 

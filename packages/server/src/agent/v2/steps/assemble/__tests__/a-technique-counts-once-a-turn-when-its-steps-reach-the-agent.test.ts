@@ -80,7 +80,7 @@ describe('a technique counts once a turn when its steps reach the agent', () => 
     const ask = 'Write me the weekly summary.';
     const messages: Array<{ role: string; content: unknown }> = [{ role: 'user', content: ask }];
     const state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
-    await injectTechniqueAndGapHints(state, { agentId: AGENT, lastUserMessageContent: ask, mctx: {} as never, messages: messages as never });
+    await injectTechniqueAndGapHints(state, { agentId: AGENT, personSaid: ask, mctx: {} as never, messages: messages as never });
     expect(messages.slice(1).map((m) => String(m.content)).join('\n')).toContain('"Weekly summary"');
     expect(usageRows()).toBe(0);
     expect(usageCount()).toBe(0);
@@ -122,7 +122,7 @@ describe('a technique counts once a turn when its steps reach the agent', () => 
     const messages: TestMessage[] = [{ role: 'user', content: ask }];
     const mctx = {} as AssemblyContext;
     const state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
-    await injectTechniqueAndGapHints(state, { agentId: AGENT, lastUserMessageContent: ask, mctx, messages: messages as never });
+    await injectTechniqueAndGapHints(state, { agentId: AGENT, personSaid: ask, mctx, messages: messages as never });
     expect(mctx.techniqueStrong).toContain('--- TECHNIQUE: Weekly summary ---');
     mockDb.current!.prepare("DELETE FROM techniques WHERE id = 't-summary'").run();
     await expect(injectAndRecord(state, callInputs(messages, mctx))).resolves.toBeDefined();
@@ -137,7 +137,7 @@ describe('a technique counts once a turn when its steps reach the agent', () => 
     const messages: TestMessage[] = [{ role: 'user', content: ask }];
     const mctx = {} as AssemblyContext;
     let state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
-    await injectTechniqueAndGapHints(state, { agentId: AGENT, lastUserMessageContent: ask, mctx, messages: messages as never });
+    await injectTechniqueAndGapHints(state, { agentId: AGENT, personSaid: ask, mctx, messages: messages as never });
     expect(mctx.techniqueStrong).toContain('--- TECHNIQUE: Weekly summary ---');
     for (let call = 1; call <= 3; call++) {
       state = (await injectAndRecord(advance(state, { loopCount: call }), callInputs(messages, mctx))).state;
@@ -153,7 +153,7 @@ describe('a technique counts once a turn when its steps reach the agent', () => 
     const messages: TestMessage[] = [{ role: 'user', content: ask }];
     const mctx = {} as AssemblyContext;
     const state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
-    await injectTechniqueAndGapHints(state, { agentId: AGENT, lastUserMessageContent: ask, mctx, messages: messages as never });
+    await injectTechniqueAndGapHints(state, { agentId: AGENT, personSaid: ask, mctx, messages: messages as never });
     expect(mctx.techniqueStrong).toContain('too long to show here');
     await injectAndRecord(state, callInputs(messages, mctx));
     expect(usageCount()).toBe(0);

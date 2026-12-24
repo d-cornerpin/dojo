@@ -44,7 +44,7 @@ describe('no answer from the decision model', () => {
   it('the assemble step records the request as work', async () => {
     const calls = scriptDecisions(() => 'fail');
     const turnCtx = { inboundClassifiedAsWork: false };
-    await recordWorkVerdict({ agentId: 'a1', loopCount: 1, turnCtx: turnCtx as never, lastUserMessageContent: WORK });
+    await recordWorkVerdict({ agentId: 'a1', loopCount: 1, turnCtx: turnCtx as never, lastUserMessageContent: WORK, personSaid: WORK });
     expect(calls).toHaveLength(1);
     expect(turnCtx.inboundClassifiedAsWork).toBe(true);
   });

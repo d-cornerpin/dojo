@@ -94,8 +94,8 @@ const SYSTEM_ENTRIES: SystemInjection[] = [
     target: 'system',
     slot: SystemSlot.TechniquesDraft,
     reason:
-      'Draft-technique context for build-squad members: a technique under ' +
-      'evaluation the squad should follow but flag friction on.',
+      'Draft-technique context for build-squad members: the workspace, file and ' +
+      'state of the technique their group is building.',
     render: (ctx) => {
       const row = ctx.db
         .prepare('SELECT group_id FROM agents WHERE id = ?')
@@ -122,8 +122,7 @@ const SYSTEM_ENTRIES: SystemInjection[] = [
       'The canonical user-visibility law: the user sees only their own messages ' +
       'plus the reply/attachments the agent delivers; tool results, a2a messages, ' +
       'and engine notes are invisible to them. States the FACT (engine-owned) the ' +
-      'model keeps judgment over, killing the recurring "as you can see above" / ' +
-      'un-relayed-peer-answer bug. Umbrella for the per-item tool-result + a2a tags.',
+      'model keeps judgment over. Umbrella for the per-item tool-result + a2a tags.',
     render: () => renderVisibility(),
   },
   {
@@ -138,7 +137,7 @@ const SYSTEM_ENTRIES: SystemInjection[] = [
     target: 'system',
     slot: SystemSlot.VisionCap,
     reason:
-      'Honesty (Inv I): if the model lacks image input, tell it up front so it ' +
+      'Honesty: if the model lacks image input, tell it up front so it ' +
       'does not call image tools and hallucinate results it cannot see.',
     render: (ctx) => renderVisionCapBanner(ctx.agentId, ctx.modelId),
   },
@@ -306,7 +305,7 @@ const MESSAGE_ENTRIES: MessageInjection[] = [
     target: 'messages',
     slot: MessageSlot.ContextGap,
     reason:
-      'Ask-when-stuck (Layer 2): when an attachment/ambiguous ask arrives with ' +
+      'Ask-when-stuck: when an attachment/ambiguous ask arrives with ' +
       'no instruction, nudge the agent to ask one specific question instead of ' +
       'guessing. Advisory engine hint; the agent uses judgment.',
     render: (ctx) => {
@@ -322,7 +321,7 @@ const MESSAGE_ENTRIES: MessageInjection[] = [
     slot: MessageSlot.TechniqueStrong,
     reason:
       'Strong-match technique procedure injected as its OWN engine-marked message ' +
-      'adjacent to the ask (C12), at technique-notes precedence, the live user ' +
+      'adjacent to the ask, at technique-notes precedence, the live user ' +
       'message outranks it. Content (matcher + body) is computed by the loop; the ' +
       'entry renders + injects it.',
     render: (ctx) => (ctx.techniqueStrong ? { role: 'user', content: ctx.techniqueStrong } : null),
@@ -331,7 +330,7 @@ const MESSAGE_ENTRIES: MessageInjection[] = [
     id: 'msg.technique-weak',
     target: 'messages',
     slot: MessageSlot.TechniqueWeak,
-    reason: 'A weak-match "consider these techniques" hint, after the tail because its wording changes with each user message. The loop matcher computes it; the entry renders it.',
+    reason: 'The "may be relevant" note naming every matched technique whose steps are not shown, after the tail because its wording changes with each user message. The loop matcher computes it; the entry renders it.',
     render: (ctx) => {
       const h = ctx.techniqueWeakHint?.trimStart();
       return h ? { role: 'user', content: h } : null;
@@ -411,8 +410,8 @@ const MESSAGE_ENTRIES: MessageInjection[] = [
     slot: MessageSlot.CurrentTime,
     reason:
       'Precise clock time as the LAST (most volatile) message. The system prompt ' +
-      'carries date-only (stable, cacheable); the per-minute clock time lives here ' +
-      'so its per-call churn falls after the entire cached prefix (system + tools + ' +
+      'carries no date (stable, cacheable); the date and per-minute clock time live ' +
+      'here so their per-call churn falls after the entire cached prefix (system + tools + ' +
       'conversation history) instead of breaking it. Always rendered.',
     // On a routed channel the clock message also restates who the written reply goes to; it is
     // re-sent every call, already past the cache breakpoint, so the addition costs no extra cache.

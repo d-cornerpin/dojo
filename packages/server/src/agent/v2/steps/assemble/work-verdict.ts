@@ -1,5 +1,5 @@
 // Records on the turn whether a person's message is work (the decision model's verdict, or an explicit tracker ask).
-// The start line on a continued task and the pause side at turn end read it.
+// The pause side at turn end reads it.
 
 import { getDb } from '../../../../db/connection.js';
 import { isDreamerAgent, isHealerAgent, isPMAgent } from '../../../../config/platform.js';
@@ -14,11 +14,13 @@ export interface WorkVerdictInput {
   readonly agentId: string;
   readonly loopCount: number;
   readonly turnCtx: TurnContext;
+  /** The stored row, compared whole with a creation prompt. */
   readonly lastUserMessageContent: string | null;
+  readonly personSaid: string;
 }
 
 export async function recordWorkVerdict(input: WorkVerdictInput): Promise<void> {
-  const { agentId, loopCount, turnCtx, lastUserMessageContent } = input;
+  const { agentId, loopCount, turnCtx, lastUserMessageContent, personSaid } = input;
 
   // Engine classifies rather than trusting prompt instructions: first loop with a real user message.
   // PM/Healer/Dreamer skip: their engine-synthetic rows are not user asks; the Healer has no tracker tools.
@@ -29,9 +31,9 @@ export async function recordWorkVerdict(input: WorkVerdictInput): Promise<void> 
       const bootstrapTwin = db.prepare(
         `SELECT 1 FROM messages WHERE agent_id = ? AND role = 'system' AND content = ? LIMIT 1`,
       ).get(agentId, lastUserMessageContent);
-      if (!bootstrapTwin && !looksLikeEngineMessage(lastUserMessageContent)) {
-        const explicit = userExplicitlyAsksToCreateTracker(lastUserMessageContent);
-        const verdict = explicit || await inboundIsWork(turnCtx, agentId, lastUserMessageContent);
+      if (!bootstrapTwin && !looksLikeEngineMessage(personSaid)) {
+        const explicit = userExplicitlyAsksToCreateTracker(personSaid);
+        const verdict = explicit || await inboundIsWork(turnCtx, agentId, personSaid);
         turnCtx.inboundClassifiedAsWork = verdict;
         logger.info('v2 inbound judged', { agentId, verdict, explicit }, agentId);
       }

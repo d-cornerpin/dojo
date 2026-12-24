@@ -53,10 +53,6 @@ const assembleContextSpy = vi.fn();
 vi.mock('../../../../../memory/assembler.js', () => ({
   assembleContext: (...a: unknown[]) => assembleContextSpy(...(a as [])),
 }));
-const clearConsumedOneShotFlagsSpy = vi.fn();
-vi.mock('../../../../runtime.js', () => ({
-  clearConsumedOneShotFlags: (...a: unknown[]) => clearConsumedOneShotFlagsSpy(...(a as [])),
-}));
 const broadcastSpy = vi.fn();
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: (...a: unknown[]) => broadcastSpy(...(a as [])) }));
 // A unit test must not open the dev database. Every DB reader in this span is a
@@ -135,7 +131,6 @@ function freshState(loopCount = 2): AgentTurnState {
 const ASSEMBLED = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   systemPrompt: `you are courier`,
   messages: [{ role: 'user', content: 'hello' }],
-  consumedOneShotFlags: [],
   freshTailDropped: 0,
   reserveTokens: 100,
   systemEntryIds: [],
@@ -227,15 +222,6 @@ describe('PHASE-6 CUT 6: the `assemble` step\'s contract', () => {
     expect(out.messages[0]).toMatchObject({ content: 'older' });
     expect(out.messages[1]).toMatchObject({ content: 'reply' });
     expect(injectRegistryMessageSpy).toHaveBeenCalled();
-  });
-
-  it('S3: the one-shot markers the assembly reported consuming are cleared by the TURN, once per assembly', async () => {
-    assembleContextSpy.mockResolvedValue(ASSEMBLED({ consumedOneShotFlags: ['a2aPreempt'] }));
-
-    await runAssemble(freshState(), ctxFor());
-
-    expect(clearConsumedOneShotFlagsSpy).toHaveBeenCalledTimes(1);
-    expect(clearConsumedOneShotFlagsSpy).toHaveBeenCalledWith('courier', ['a2aPreempt']);
   });
 
   it('FA-M1: the overhead and the eviction latch are written to the TURN\'S BAG, not to the step', async () => {

@@ -46,7 +46,7 @@ function technique(id: string, name: string, description: string, md: string): v
 async function inject(ask: string): Promise<Array<{ role: string; content: unknown }>> {
   const messages: Array<{ role: string; content: unknown }> = [{ role: 'user', content: ask }];
   const state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
-  await injectTechniqueAndGapHints(state, { agentId: AGENT, lastUserMessageContent: ask, mctx: {} as never, messages: messages as never });
+  await injectTechniqueAndGapHints(state, { agentId: AGENT, personSaid: ask, mctx: {} as never, messages: messages as never });
   return messages.slice(1);
 }
 const text = (ms: Array<{ content: unknown }>): string => ms.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
@@ -82,6 +82,13 @@ describe('the technique note is a fact, for the integration the agent can use', 
     const out = text(await inject('Write me something for Friday.'));
     expect(out).toContain('"Weekly summary"');
     expect(out).not.toMatch(/the DOJO matched|Load any that fit|ignore otherwise|strong match|possible match/);
+  });
+
+  it('a second strong match is named beside the steps of the first', async () => {
+    search.hits = [{ sourceId: 't-gmail', similarity: 0.9 }, { sourceId: 't-plain', similarity: 0.7 }];
+    const out = text(await inject('File the receipts and write the weekly summary.'));
+    expect(out).toContain('--- TECHNIQUE: Receipt filing ---');
+    expect(out).toContain("use_technique('t-plain') loads it.");
   });
 
   it('an M365 technique never rides a Gmail ask: an agent with only Google gets no note for it', async () => {

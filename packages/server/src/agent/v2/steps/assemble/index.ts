@@ -8,8 +8,8 @@ import { buildAssemblyContext } from '../../../../prompt/registry/assembler.js';
 import type { AssemblyContext } from '../../../../prompt/registry/types.js';
 import type { PromptTurnContext } from '../../../../prompt/assembler.js';
 import { broadcast } from '../../../../gateway/ws.js';
-import { clearConsumedOneShotFlags } from '../../../runtime.js';
 import { inboundIsWork, wordListSaysWork } from '../../classifiers/inbound-routing.js';
+import { personWords } from '../../../../tracker/owner-words.js';
 import { onCall } from '../../turn-address.js';
 import type { AgentTurnState } from '../../state.js';
 import type { SteerEntry } from '../../steer-queue.js';
@@ -91,13 +91,18 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   } = ctxIn;
   let state = stateIn;
 
+  // What the person wrote, without the header, fence and notice the platform put around it.
+  const personSaid = lastUserMessageContent === null ? '' : personWords({
+    content: lastUserMessageContent, channel: null, inbound_meta: null,
+    ...(db.prepare('SELECT channel, inbound_meta FROM messages WHERE id = ?').get(turnCtx.root?.sourceMessageId ?? null) as object | undefined),
+  });
   // Intent companion: a quick conversational ask must not spin up a tracked task that then churns.
   // A live call waits for no small local model (the embedder law): on a call turn the word list
   // answers this one pre-model line at once, and the judgment's verdict is recorded unawaited below.
   const callTurn = onCall(agentId);
   const conversationalTurn = counterparty.kind === 'user'
-    && (callTurn ? !wordListSaysWork(lastUserMessageContent ?? '')
-      : await inboundIsWork(turnCtx, agentId, lastUserMessageContent ?? '') === false);
+    && (callTurn ? !wordListSaysWork(personSaid)
+      : await inboundIsWork(turnCtx, agentId, personSaid) === false);
   // Keep THIS turn's trigger row whole, by row identity, never a category (engine: `pendingEngineEvent`,
   // notification: `mostRecentInbound`): on a sparse tail gisting it empties the tail. Older notices still gist.
   let engineEventKeepFullId: string | null = null;
@@ -133,8 +138,6 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   // The assembly this turn dials never leaves a row out of view without a bounded, awaited summary.
   const ctx = await assembleWithNothingOutOfViewUnsummarised(agentId, dialWindow,
     () => assembleContext(agentId, modelId, sharedTurnContext));
-  // ASSEMBLY IS A READ; THE TURN OWNS THE WRITE: the assembler REPORTS what it consumed, this clears once.
-  clearConsumedOneShotFlags(agentId, ctx.consumedOneShotFlags);
   // THE VOLATILE BOUNDARY for the prefix gate: everything the ALLOCATOR produced is the cacheable region;
   // everything appended below is the volatile tail, re-emitted every iteration, never prefix churn.
   const volatileFrom = ctx.messages.length;
@@ -153,12 +156,12 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
     agentId,
     modelId,
     sharedTurnContext,
-    { loopCount: state.loopCount, turnNumber, lastUserMessageContent: lastUserMessageContent ?? '', pendingSteer: null },
+    { lastUserMessageContent: personSaid, pendingSteer: null },
   );
 
-  await injectTechniqueAndGapHints(state, { agentId, lastUserMessageContent, mctx, messages, roomTokens: techniqueRoomTokens(ctx) });
+  await injectTechniqueAndGapHints(state, { agentId, personSaid, mctx, messages, roomTokens: techniqueRoomTokens(ctx) });
 
-  const verdict = recordWorkVerdict({ agentId, loopCount: state.loopCount, turnCtx, lastUserMessageContent });
+  const verdict = recordWorkVerdict({ agentId, loopCount: state.loopCount, turnCtx, lastUserMessageContent, personSaid });
   if (!callTurn) await verdict;   // on a call the verdict is asked once and lands whenever it lands; it reads at turn end
 
   await injectAttachments({ agentId, turnNumber, messages, roomTokens: ctx.allocation?.budgetTokens });

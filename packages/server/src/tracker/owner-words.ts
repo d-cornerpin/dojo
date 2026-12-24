@@ -65,7 +65,8 @@ export const PERSON_INBOUND = "role = 'user' AND channel IS NOT NULL AND source_
 export const fencedWords = (content: string): string | null =>
   fenceRanges(content).map((r) => content.slice(r.bodyStart, r.bodyEnd)).join('\n') || null;
 
-/** The one answer to "what did this person write": a mail row as From/Subject/snippet, else the words alone. */
+/** The one answer to "what did this person write": a mail row as From/Subject and the owner's confirmed
+ *  words, or the snippet when it has none; any other row as the words alone. */
 export function personWords(row: { content: string; channel: string | null; inbound_meta: string | null }): string {
   if (row.channel === 'email') {
     let meta: Partial<InboundMeta> | null = null;
@@ -73,7 +74,8 @@ export function personWords(row: { content: string; channel: string | null; inbo
     if (meta && meta.sender) {
       // An older mail row has no snippet in its meta, but its notice still carries the body as a `Preview:` line.
       const preview = row.content.split('\n').map((l) => l.trim()).find((l) => l.startsWith('Preview: '))?.slice('Preview: '.length).trim() ?? '';
-      return [`From: ${meta.sender}`, `Subject: ${meta.emailSubject ?? ''}`, meta.emailSnippet ?? preview].join('\n').trim();
+      const text = confirmedOwnerEmailWords(row.inbound_meta, 0) ?? meta.emailSnippet ?? preview;
+      return [`From: ${meta.sender}`, `Subject: ${meta.emailSubject ?? ''}`, text].join('\n').trim();
     }
   }
   let base = fencedWords(row.content) ?? stripInboundChannelMarker(row.content);

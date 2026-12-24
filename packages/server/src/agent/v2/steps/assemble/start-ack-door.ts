@@ -1,5 +1,5 @@
-// One door: one text, one steer counter and its loop (written nowhere else), one ladder. Its one opener is the 30-second
-// timer's request (`startAckSteerRequested`, set in preflight/start-ack.ts).
+// One door: one text, one steer counter and its loop (written nowhere else), one ladder. Its opener is the request
+// (`startAckSteerRequested`) set in preflight/start-ack.ts, by the 30-second timer or by the first tool after it.
 
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
@@ -12,15 +12,12 @@ import { personShownALineThisTurn } from '../../person-shown-this-turn.js';
 
 const logger = createLogger('v2-loop');
 
-// Engine detects, agent speaks: the steer hands the mic to the model, whose line becomes the visible ack.
-export const START_ACK_STEER_TEXT =
-  '[Engine hint: the user has not heard anything from you yet this turn, and their request is being worked as a tracked job. In your next response, open with ONE short line in your own voice letting them know you are on it, then continue the work. Keep it to a single brief sentence; the full answer comes when the work is done.]';
-
-/** The same hint naming who is waiting and where the line lands; the generic text when no person is. */
+/** Engine detects, agent speaks: the steer hands the mic to the model, whose line becomes the visible ack. It names who
+ *  is waiting and where the line lands when a person is known. */
 export function startAckSteerText(turnCtx: TurnContext): string {
-  const addr = turnCtx.address;
-  if (!addr || addr.kind !== 'person') return START_ACK_STEER_TEXT;
-  return `[Engine hint: ${addr.name} has not heard anything from you yet this turn, and their request is being worked as a tracked job. In your next response, open with ONE short line in your own voice letting them know you are on it (it reaches them by ${deliveryLabel(addr.deliveryChannel)}), then continue the work. Keep it to a single brief sentence; the full answer comes when the work is done.]`;
+  const person = turnCtx.address?.kind === 'person' ? turnCtx.address : null;
+  const lands = person ? ` (it reaches them by ${deliveryLabel(person.deliveryChannel)})` : '';
+  return `[Engine hint: ${person ? person.name : 'the user'} has not heard anything from you yet this turn, and their request is still being worked on. In your next response, open with ONE short line in your own voice letting them know you are on it${lands}, then continue the work. Keep it to a single brief sentence; the full answer comes when the work is done.]`;
 }
 
 /** THE LADDER, one `if / else if` that must stay one: the hold of one pass (`runRefusalGates`) presumes the first

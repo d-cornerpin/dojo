@@ -26,7 +26,7 @@ const person = (channel: string, senderIsAgent = false): TurnCounterparty => ({
 /** The first call of a turn; true when it asked for a start line. */
 async function firstCall(turnCtx: Record<string, unknown> = {}): Promise<boolean> {
   Object.assign(turnCtx, { startAckSteerRequested: false, startAckSteersInjected: 0, startAckSteerInjectedAtLoop: null, inboundClassifiedAsWork: undefined });
-  await recordWorkVerdict({ agentId: 'the-agent', loopCount: 1, turnCtx: turnCtx as never, lastUserMessageContent: 'Did the internet go down?' });
+  await recordWorkVerdict({ agentId: 'the-agent', loopCount: 1, turnCtx: turnCtx as never, lastUserMessageContent: 'Did the internet go down?', personSaid: 'Did the internet go down?' });
   return turnCtx.startAckSteerRequested === true;
 }
 

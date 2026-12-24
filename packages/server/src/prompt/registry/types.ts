@@ -74,9 +74,6 @@ export interface AssemblyContext {
   db: Database.Database;
 
   isPrimary: boolean; // isPrimaryAgent(agentId)
-  isPM: boolean; // isPMAgent(agentId)
-  capabilities: string[]; // getModelCapabilities(modelId); [] if unknown
-  contextWindow: number; // context window for this agent and model
   ownerName: string; // getOwnerName()
   replyRecipientName: string;
 
@@ -87,9 +84,7 @@ export interface AssemblyContext {
   phoneFromNumber: string | null;
   replyDestination: ReplyDestination | null;
 
-  loopCount: number;
-  turnNumber: number;
-  /** Raw text of the latest real user message (attachment-blind). */
+  /** What the person wrote in the message this turn answers; '' when it answers none. */
   lastUserMessageContent: string;
   /** The one steer this iteration's drain chose from the ordered queue; null until chosen. */
   pendingSteer: string | null;
@@ -125,8 +120,6 @@ export const VOLATILE_TURN_FIELDS = [
   'smsFromNumber',
   'phoneFromNumber',
   'replyDestination',
-  'loopCount',
-  'turnNumber',
   'lastUserMessageContent',
   'pendingSteer',
   'modelChange',
@@ -147,12 +140,10 @@ export const VOLATILE_TURN_FIELDS = [
 export type VolatileTurnField = (typeof VOLATILE_TURN_FIELDS)[number];
 
 /** What a `target: 'system'` entry may read: AssemblyContext minus per-turn fields. An entry can still
- *  reach around it (`new Date()`, `ctx.db`); `sys.time` reads the date that way on purpose. */
+ *  reach around it (`new Date()`, `ctx.db`), which no type refuses: `sys.time` carries no date for that reason. */
 export type SystemAssemblyContext = Omit<AssemblyContext, VolatileTurnField>;
 
 export interface AssemblyTurnState {
-  loopCount: number;
-  turnNumber: number;
   lastUserMessageContent: string;
   pendingSteer: string | null;
 }

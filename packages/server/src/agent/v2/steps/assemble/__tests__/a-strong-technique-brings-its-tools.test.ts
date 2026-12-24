@@ -52,7 +52,7 @@ async function match(): Promise<void> {
   const ask = 'Fill in this form for me.';
   const messages = [{ role: 'user', content: ask }];
   const state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
-  await injectTechniqueAndGapHints(state, { agentId: AGENT, lastUserMessageContent: ask, mctx: {} as AssemblyContext, messages: messages as never });
+  await injectTechniqueAndGapHints(state, { agentId: AGENT, personSaid: ask, mctx: {} as AssemblyContext, messages: messages as never });
 }
 function partition() {
   return partitionToolsForApiCall(AGENT, permittedDefs as unknown as ToolDefinition[], getAgentAlwaysLoadedTools(AGENT));

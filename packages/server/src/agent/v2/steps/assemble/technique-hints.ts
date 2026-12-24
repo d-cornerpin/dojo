@@ -19,7 +19,7 @@ import { LOAD_TOOL_DOCS_MAX_PER_CALL, markToolsLoaded } from '../../../../tools/
 const logger = createLogger('v2-loop');
 export interface TechniqueHintsInput {
   readonly agentId: string;
-  readonly lastUserMessageContent: string | null;
+  readonly personSaid: string;   // the person's own words, without the platform's header, fence or notice
   readonly mctx: AssemblyContext;
   readonly messages: AssembledContext['messages'];
   readonly roomTokens?: number;   // what the array has left for this injection (`memory/technique-room.ts`)
@@ -27,11 +27,11 @@ export interface TechniqueHintsInput {
 
 /** Appends nothing to `state`: neither block writes it; both mutate `mctx` and the messages in place. */
 export async function injectTechniqueAndGapHints(state: AgentTurnState, input: TechniqueHintsInput): Promise<void> {
-  const { agentId, lastUserMessageContent, mctx, messages, roomTokens } = input;
+  const { agentId, personSaid, mctx, messages, roomTokens } = input;
 
   // Engine-side fuzzy matching of the ask against published techniques, not a prompt instruction.
   // Fires only: first loop iteration, a real user message, never the PM (its reports land as role='user').
-  if (state.loopCount === 1 && lastUserMessageContent && !isPMAgent(agentId)) {
+  if (state.loopCount === 1 && personSaid && !isPMAgent(agentId)) {
     try {
       // The candidate set is the agent's GRANT, not the box's: a strong match inlines the whole TECHNIQUE.md,
       // so this filter is the door, the same `mayUseTechnique` every technique reader asks.
@@ -46,17 +46,13 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
       // Semantic matching against technique-intent embeddings; no keyword fallback.
 
       // Attachment-aware query: keep filename/kind as intent signal, strip pointer boilerplate.
-      const matchQuery = buildTechniqueMatchQuery(lastUserMessageContent);
+      const matchQuery = buildTechniqueMatchQuery(personSaid);
       const matches = await fitsTheAgentsIntegrations(agentId, await semanticTechniqueMatches(matchQuery, techniques));
       if (matches.length > 0) {
-        // Strong match (score >= threshold): the technique body as its own message after the ask.
-        // Weak match: a "may be relevant" note, the agent decides. At most one technique inlined per turn.
-        const STRONG_MATCH_THRESHOLD = SEMANTIC_STRONG_THRESHOLD;
+        // A strong best match (score >= threshold): the technique body as its own message after the ask, at most one
+        // per turn. Every other match: a "may be relevant" note, the agent decides.
         const MAX_INLINE_CHARS = 25_000;
-        const strongMatch = matches[0].score >= STRONG_MATCH_THRESHOLD ? matches[0] : null;
-        const weakMatches = strongMatch
-          ? matches.slice(1).filter((m) => m.score < STRONG_MATCH_THRESHOLD)
-          : matches;
+        const strongMatch = matches[0].score >= SEMANTIC_STRONG_THRESHOLD ? matches[0] : null;
 
         let injectedTechniqueId: string | null = null;
         let techniqueInjection: string | null = null;
@@ -110,12 +106,10 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
           injectRegistryMessage('msg.technique-strong', messages, mctx);
         }
 
-        // Weak matches (and a failed strong load) get the "may be relevant" note.
-        const hintMatches = injectedTechniqueId === null
-          ? matches
-          : weakMatches;
-        if (hintMatches.length > 0) {
-          const lines = hintMatches.map((m) => {
+        // All matches but the one shown above.
+        const otherMatches = injectedTechniqueId === null ? matches : matches.slice(1);
+        if (otherMatches.length > 0) {
+          const lines = otherMatches.map((m) => {
             const desc = m.technique.description ? `: ${m.technique.description}` : '';
             return `- "${m.technique.name}"${desc}. use_technique('${m.technique.id}') loads it.`;
           });
@@ -146,7 +140,7 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
   }
 
   // Engine sees a gap (an attachment with no instruction): advisory nudge to ASK; the agent may ignore it.
-  if (state.loopCount === 1 && lastUserMessageContent && !isPMAgent(agentId)) {
+  if (state.loopCount === 1 && personSaid && !isPMAgent(agentId)) {
     try {
       // The guard is the loop's: it reads the live messages tail; the registry renders the gap message.
       if (messages.length === 0 || messages[messages.length - 1].role === 'user') {

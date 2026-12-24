@@ -65,7 +65,7 @@ let messageSide: string[];
 beforeAll(() => {
   // One negative fixture reads every volatile field, so tsc emits one diagnostic per read.
   const compiled = fixtureErrors({
-    positive: systemFixture(['ctx.agentId', 'ctx.modelId', 'ctx.isPM', 'ctx.ownerName']),
+    positive: systemFixture(['ctx.agentId', 'ctx.modelId', 'ctx.isPrimary', 'ctx.ownerName']),
     negative: systemFixture(VOLATILE_TURN_FIELDS.map((f) => `ctx.${f}`)),
     messageSide: `
 import type { MessageInjection } from '${TYPES}';
@@ -94,7 +94,7 @@ describe('D15 — target:"system" renders cannot see per-turn fields', () => {
   it('the volatile list is non-trivial and names what research 06 §4 named', () => {
     // A gutted field list would make every negative control pass while testing nothing.
     expect(VOLATILE_TURN_FIELDS.length).toBeGreaterThanOrEqual(10);
-    for (const named of ['turnContext', 'loopCount', 'turnNumber', 'pendingSteer']) {
+    for (const named of ['turnContext', 'lastUserMessageContent', 'pendingSteer']) {
       expect(VOLATILE_TURN_FIELDS as readonly string[]).toContain(named);
     }
   });

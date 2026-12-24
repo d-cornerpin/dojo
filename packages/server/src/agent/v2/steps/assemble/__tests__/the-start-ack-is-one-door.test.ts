@@ -33,7 +33,7 @@ vi.mock('../../../../../db/connection.js', () => ({ getDb: () => ({ prepare: () 
 
 import { advance, initState, type AgentTurnState } from '../../../state.js';
 import { runSteerCheckpoint } from '../steer-checkpoint.js';
-import { START_ACK_STEER_TEXT } from '../start-ack-door.js';
+import { startAckSteerText } from '../start-ack-door.js';
 const AGENT = 'courier';
 
 // ── The checkpoint's own inputs, at the one moment it runs: assemble, mid-array. ──
@@ -84,7 +84,7 @@ describe('§2 the checkpoint opener still arms exactly as it did', () => {
     expect(turnCtx.startAckSteersInjected).toBe(1);
     expect(turnCtx.startAckSteerInjectedAtLoop).toBe(4);
     expect(fired(state).map((e) => e.floor)).toEqual(['start-ack']);
-    expect(fired(state)[0].content).toBe(START_ACK_STEER_TEXT);
+    expect(fired(state)[0].content).toBe(startAckSteerText({} as never));
   });
 
   it('T41-B: a DELIVERED ack disarms the door — the model is not asked to say hello twice', () => {

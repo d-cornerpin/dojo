@@ -9,8 +9,6 @@ import { markSteerAttempted, nextSteer, type SteerEntry } from '../../steer-queu
 import type { TurnContext } from '../../../turn-context.js';
 import { runStartAckLadder } from './start-ack-door.js';
 
-export { START_ACK_STEER_TEXT } from './start-ack-door.js';
-
 export interface SteerCheckpointInput {
   readonly agentId: string;
   readonly turnCtx: TurnContext;

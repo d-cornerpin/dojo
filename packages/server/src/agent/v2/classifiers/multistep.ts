@@ -7,7 +7,6 @@ const ENGINE_MESSAGE_PREFIXES: readonly string[] = [
   '[ENGINE RENAME REQUEST]',
   '[PLATFORM MIGRATION]',
   '[TECHNIQUE IMPORT]',
-  '[SOURCE: ',
   '[A2A:',
   '[scheduler:',
   '[System:',

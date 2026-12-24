@@ -2,9 +2,7 @@
 // joined system prompt plus the entry id that produced each part (for the receipt).
 
 import { getDb } from '../../db/connection.js';
-import { isPrimaryAgent, isPMAgent, getOwnerName } from '../../config/platform.js';
-import { getModelCapabilities } from '../../services/capabilities.js';
-import { agentTurnWindow } from '../../router/router-window.js';
+import { isPrimaryAgent, getOwnerName } from '../../config/platform.js';
 import { resolveInboundContext, type InboundContext, type PromptTurnContext } from '../assembler.js';
 import { getSystemEntries, getMessageEntries } from './registry.js';
 import { pushEngineMessage } from '../../agent/v2/engine-message.js';
@@ -30,12 +28,6 @@ export function buildAssemblyContext(
   turnContext?: PromptTurnContext,
   turnState?: AssemblyTurnState,
 ): AssemblyContext {
-  let capabilities: string[] = [];
-  try {
-    capabilities = getModelCapabilities(modelId);
-  } catch {
-    capabilities = [];
-  }
   const isPrimary = isPrimaryAgent(agentId);
   // Inbound-channel resolution runs once, primary only; non-primary agents have no front-three.
   const inbound: InboundContext = isPrimary
@@ -57,9 +49,6 @@ export function buildAssemblyContext(
     turnContext,
     db: getDb(),
     isPrimary,
-    isPM: isPMAgent(agentId),
-    capabilities,
-    contextWindow: agentTurnWindow(agentId, modelId),
     ownerName: getOwnerName(),
     // The reply goes to THIS turn's counterparty, falling back to the owner for proactive/dashboard turns.
     replyRecipientName: turnContext?.counterparty?.name ?? getOwnerName(),
@@ -68,8 +57,6 @@ export function buildAssemblyContext(
     smsFromNumber: inbound.smsFromNumber,
     phoneFromNumber: inbound.phoneFromNumber,
     replyDestination: inbound.replyDestination,
-    loopCount: turnState?.loopCount ?? 1,
-    turnNumber: turnState?.turnNumber ?? 0,
     lastUserMessageContent: turnState?.lastUserMessageContent ?? '',
     pendingSteer: turnState?.pendingSteer ?? null,
   };

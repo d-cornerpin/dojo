@@ -166,7 +166,7 @@ async function wholeArray(window: number, techniqueChars: number): Promise<{ who
   whole.push({ role: 'user', content: 'x'.repeat(4 * reserveOf('lane.loop-tail')) });
   whole.push({ role: 'user', content: 'x'.repeat(4 * reserveOf('lane.deliveries')) });
   await injectTechniqueAndGapHints({ loopCount: 1 } as never, {
-    agentId: AGENT, turnCtx: {} as never, lastUserMessageContent: 'Reconcile the ledgers, please.',
+    agentId: AGENT, turnCtx: {} as never, personSaid: 'Reconcile the ledgers, please.',
     mctx: {} as never, messages: whole as never, roomTokens: room,
   });
   const text = whole.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n');
