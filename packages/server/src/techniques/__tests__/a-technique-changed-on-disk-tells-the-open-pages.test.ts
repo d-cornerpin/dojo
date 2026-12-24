@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
+import { Hono } from 'hono';
 
 const env = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -19,7 +20,8 @@ vi.mock('../../agent/effects/fs.js', async () => ({ ...(await import('node:fs'))
 
 import { runMigrations } from '../../db/migrations.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
-import { TECHNIQUES_DIR, createTechnique, getTechnique } from '../store.js';
+import { TECHNIQUES_DIR, createTechnique, getTechnique, getTechniqueDetail } from '../store.js';
+import { techniquesRouter } from '../../gateway/routes/techniques.js';
 import { techniqueHandlers } from '../../agent/tools/cat/techniques.js';
 
 beforeEach(() => {
@@ -52,6 +54,21 @@ describe('a technique changed on disk tells the open pages', () => {
     await call('agent-main', 'update_technique', { name: id, files: [{ path: 'a.sh', content: 'x' }] });
     expect(sent('technique:updated')).toEqual([{ id, name: 'files-only', version: 1 }]);
     expect(getTechnique(id)!.updatedAt).not.toBe('2000-01-01 00:00:00');
+  });
+
+  it('a file saved from the dashboard does the same', async () => {
+    const { id } = make('from-page');
+    (env.db as Database.Database).prepare("UPDATE techniques SET updated_at = '2000-01-01 00:00:00'").run();
+    env.events.length = 0;
+    const res = await new Hono().route('/techniques', techniquesRouter).request(`/techniques/${id}/files/a.sh`, { method: 'PUT', body: JSON.stringify({ content: 'x' }) });
+    expect(res.status).toBe(200);
+    expect(sent('technique:updated')).toEqual([{ id, name: 'from-page', version: 1 }]);
+    expect(getTechnique(id)!.updatedAt).not.toBe('2000-01-01 00:00:00');
+  });
+
+  it('the file list hides only the top metadata.json, not one in a sub-folder', () => {
+    const { id } = make('nested', { files: [{ path: 'data/metadata.json', content: '{}' }] });
+    expect(getTechniqueDetail(id)!.files.map((f) => f.path).filter((p) => p.endsWith('metadata.json'))).toEqual(['data/metadata.json']);
   });
 
   it('a refused update says which files it had already written', async () => {

@@ -26,7 +26,8 @@ let latest: TechniqueSessionApi;
 const Probe = () => { latest = useTechniqueSession(); return null; };
 let instructions = '';
 let state = 'draft';
-const detail = () => ({ ok: true, data: { id: 't1', name: 'Tech', description: 'd', tags: [], instructions, state, files: [{ path: 'logo.png', isDirectory: false }] } });
+let description = 'd';
+const detail = (id: string) => ({ ok: true, data: { id, name: 'Tech', description, tags: [], instructions, state, files: [{ path: 'logo.png', isDirectory: false }] } });
 const writes = () => request.mock.calls.filter((c) => c[1]?.method === 'PUT').map((c) => c[0]);
 
 async function openMat(mode: 'new' | 'edit' = 'edit') {
@@ -43,11 +44,12 @@ beforeEach(() => {
   resetFrames();
   instructions = 'Use {{NEEDS_FROM_USER:HOST}}';
   state = 'draft';
+  description = 'd';
   request.mockReset(); getSetting.mockReset(); getChatHistory.mockReset();
   getSetting.mockResolvedValue({ ok: true, data: { key: 'k', value: 'trainer-1' } });
   getChatHistory.mockResolvedValue({ ok: true, data: [] });
   request.mockImplementation(async (path: string, opts?: { method?: string }) =>
-    path === '/techniques/t1' && !opts?.method ? detail() : { ok: true, data: { content: 'bytes' } });
+    /^\/techniques\/t\d$/.test(path) && !opts?.method ? detail(path.slice(-2)) : { ok: true, data: { content: 'bytes' } });
 });
 
 describe('the Technique Mat', () => {
@@ -97,6 +99,43 @@ describe('the Technique Mat', () => {
     expect(latest.canvas.instructions).toBe(instructions);
     await act(async () => { await latest.saveTechnique(false); });
     expect(writes()).toEqual(['/techniques/t1/files/mine.md', '/techniques/t1']);
+  });
+
+  it('what was typed stays through a change of something else, and the text the change wrote is taken and said', async () => {
+    await openMat();
+    fireEvent.change(screen.getByPlaceholderText(/## Purpose/), { target: { value: 'typed steps' } });
+    fireEvent.change(screen.getByPlaceholderText(/What does this technique do/), { target: { value: 'typed words' } });
+    description = 'theirs';
+    await act(async () => { emitFrame('technique:updated', { data: { id: 't1' } }); });
+    await waitFor(() => expect(latest.canvas.description).toBe('theirs'));
+    expect(latest.canvas.instructions).toBe('typed steps');
+    expect(screen.getByText('A newer version replaced what you typed in: description')).toBeTruthy();
+    await act(async () => { await latest.saveTechnique(false); });
+    expect(writes()).toEqual(['/techniques/t1/instructions', '/techniques/t1']);
+  });
+
+  it('a refused save_technique leaves no id: Save creates and writes over nothing', async () => {
+    await openMat('new');
+    act(() => { emitFrame('chat:tool_call', { agentId: 'trainer-1', tool: 'save_technique', args: { name: 'taken', display_name: 'Taken', instructions: 'x' } }); });
+    await act(async () => { await latest.saveTechnique(false); });
+    expect(writes()).toEqual([]);
+    expect(request.mock.calls.some((c) => c[0] === '/techniques' && c[1]?.method === 'POST')).toBe(true);
+  });
+
+  it('a save under a second name reaches the Mat once it succeeded, and an unsaved file stays', async () => {
+    const { container } = await openMat('new');
+    const save = (name: string) => emitFrame('chat:tool_call', { agentId: 'trainer-1', tool: 'save_technique', args: { name, instructions: 'x' } });
+    act(() => save('t1'));
+    await act(async () => { emitFrame('technique:created', { data: { id: 't1' } }); });
+    await waitFor(() => expect(latest.canvas.state).toBe('draft'));
+    drop(container, [new File(['x'], 'mine.md')]);
+    await screen.findByText('mine.md');
+    act(() => save('t2'));
+    expect(latest.canvas.name).toBe('t1');
+    await act(async () => { emitFrame('technique:created', { data: { id: 't2' } }); });
+    await waitFor(() => expect(latest.canvas.name).toBe('t2'));
+    await act(async () => { await latest.saveTechnique(false); });
+    expect(writes()).toEqual(['/techniques/t2/files/mine.md', '/techniques/t2']);
   });
 
   it('an update of another technique does not reach the Mat', async () => {

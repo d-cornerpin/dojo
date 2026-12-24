@@ -19,16 +19,19 @@ import { filePathForUrl } from './TechniqueDetailTabs';
  * Default state is inactive: with no session, the chat behaves normally.
  */
 
-export interface CanvasState {
-  name: string;
+interface MatFields {
   displayName: string;
   description: string;
   tags: string[];
   instructions: string;
+}
+
+export interface CanvasState extends MatFields {
+  name: string;
+  /** What the Trainer or the server last wrote: a field that differs from it was changed on the Mat. */
+  written: MatFields;
   /** The stored state; unset until the technique exists. */
   state?: string;
-  /** Typed on the Mat since the last load: only then does Save write the instructions. */
-  instructionsEdited?: boolean;
   /** `added`: put on the Mat and not yet saved; `was`: the stored file it stands in for. */
   files: MatFile[];
 }
@@ -107,9 +110,21 @@ export function stripBuilderContext(content: string): string {
   return content.slice(sepIdx + '\n\n---\n\n'.length);
 }
 
-const EMPTY_CANVAS: CanvasState = {
-  name: '', displayName: '', description: '', tags: [], instructions: '', files: [],
-};
+const NO_FIELDS: MatFields = { displayName: '', description: '', tags: [], instructions: '' };
+const EMPTY_CANVAS: CanvasState = { ...NO_FIELDS, name: '', written: NO_FIELDS, files: [] };
+
+const FIELD_LABELS = { displayName: 'name', description: 'description', tags: 'tags', instructions: 'instructions' };
+const FIELDS = Object.keys(FIELD_LABELS) as Array<keyof MatFields>;
+
+/** Save trims text, so outer space is no difference. */
+const differs = (a: MatFields, b: MatFields, f: keyof MatFields) =>
+  JSON.stringify([a[f]].flat().map((t) => t.trim())) !== JSON.stringify([b[f]].flat().map((t) => t.trim()));
+
+/** The Mat after a write: a field the write changed takes it, every other keeps what is on the Mat. */
+function withWritten(onMat: CanvasState, written: MatFields): CanvasState {
+  const kept = FIELDS.filter((f) => !differs(written, onMat.written, f)).map((f) => [f, onMat[f]]);
+  return { ...onMat, ...written, ...Object.fromEntries(kept), written };
+}
 
 /** The stored list with the files still unsaved on the Mat laid over it. */
 function withUnsaved(stored: MatFile[], onMat: MatFile[]): MatFile[] {
@@ -165,7 +180,6 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
   const [canvas, setCanvas] = useState<CanvasState>(EMPTY_CANVAS);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [createdTechniqueId, setCreatedTechniqueId] = useState<string | null>(null);
 
   // Context-injection gate.
   const contextSentRef = useRef(false);
@@ -177,12 +191,23 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
 
   const trainerAgentIdRef = useRef(trainerAgentId);
   trainerAgentIdRef.current = trainerAgentId;
+  // The stored technique the Mat shows: the one opened for editing, or the one a save has created.
   const createdTechniqueIdRef = useRef<string | null>(null);
-  createdTechniqueIdRef.current = createdTechniqueId;
-  // Set true the moment the trainer calls save_technique in a NEW session, so
-  // the next technique:updated event can hand us the AUTHORITATIVE server id
-  // (which may differ from our client-derived slug after de-dupe/normalize).
-  const awaitingTechniqueIdRef = useRef(false);
+  // The id the trainer's last save_technique asked for in a new session; the Mat takes it once technique:created
+  // confirms it, so a refused save leaves no id behind.
+  const askedIdRef = useRef<string | null>(null);
+
+  // The Mat as it stands, for callbacks that must not change with every keystroke.
+  const canvasRef = useRef(canvas);
+  canvasRef.current = canvas;
+
+  // Lays a write over the Mat and says so when it replaces something typed there.
+  const showWritten = useCallback((written: MatFields, rest: (prev: CanvasState) => Partial<CanvasState>) => {
+    const onMat = canvasRef.current;
+    const lost = FIELDS.filter((f) => differs(written, onMat.written, f) && differs(onMat, onMat.written, f) && differs(written, onMat, f));
+    if (lost.length > 0) setError(`A newer version replaced what you typed in: ${lost.map((f) => FIELD_LABELS[f]).join(', ')}`);
+    setCanvas((prev) => ({ ...withWritten(prev, written), ...rest(prev) }));
+  }, []);
 
   // Trainer identity from settings (loaded once).
   useEffect(() => {
@@ -202,19 +227,16 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
       const files: MatFile[] = (data.data.files ?? [])
         .filter((f: { isDirectory: boolean }) => !f.isDirectory)
         .map((f: { path: string }) => ({ path: f.path }));
-      if (!startGuard.isCurrent(token)) return;   // the session this was started for is gone
-      setCanvas((prev) => ({
-        name: data.data.id,
+      if (!startGuard.isCurrent(token) || createdTechniqueIdRef.current !== id) return;   // the Mat shows another one by now
+      showWritten({
         displayName: data.data.name,
         description: data.data.description ?? '',
         tags: data.data.tags ?? [],
         instructions: data.data.instructions ?? '',
-        files: withUnsaved(files, prev.files),
-        state: data.data.state,
-      }));
+      }, (prev) => ({ name: data.data.id, files: withUnsaved(files, prev.files), state: data.data.state }));
       if (typeof data.data.directoryPath === 'string') techniqueDirectoryPathRef.current = data.data.directoryPath;
     }
-  }, [startGuard]);
+  }, [startGuard, showWritten]);
 
   // Decide whether to resume the trainer's existing conversation or start it on a fresh session. Only a
   // plain new-technique session resumes: an edit reloads from disk, and a task record must be sent.
@@ -246,17 +268,14 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     if (startGuard.isCurrent(token)) setReady(true);
   }, [startGuard]);
 
-  // Keep a ref of canvas for resolveSession (avoids re-creating it per keystroke).
-  const canvasRef = useRef(canvas);
-  canvasRef.current = canvas;
-
   const start = useCallback((mode: 'new' | 'edit', editId?: string, from?: string) => {
     const token = startGuard.begin();
     contextSentRef.current = false;
     techniqueDirectoryPathRef.current = null;
+    askedIdRef.current = null;
     setError(null);
     setReady(false);
-    setCreatedTechniqueId(editId ?? null);
+    createdTechniqueIdRef.current = editId ?? null;
     setCanvas(EMPTY_CANVAS);
     setSession({ mode, editId, from });
 
@@ -275,40 +294,31 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     setReady(false);
     setCanvas(EMPTY_CANVAS);
     setError(null);
-    setCreatedTechniqueId(null);
+    createdTechniqueIdRef.current = null;
   }, [startGuard]);
 
   const handleCanvasChange = useCallback((updates: Partial<CanvasState>) => {
-    setCanvas((prev) => ({ ...prev, ...updates, ...(updates.instructions !== undefined && { instructionsEdited: true }) }));
+    setCanvas((prev) => ({ ...prev, ...updates }));
   }, []);
 
   // Canvas <- the trainer's save_technique: the Mat shows a new technique while it is being written.
   // Later changes arrive through the technique events below.
   const showSavedTechnique = useCallback((args: Record<string, unknown>) => {
     const techName = (args.name as string) || '';
-    const slug = techName.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
-    // A second save of a stored technique is refused: the Mat keeps showing what is stored.
-    const stored = canvasRef.current.state ? createdTechniqueIdRef.current : null;
-    if (stored === slug) return;
-    // Provisional id for immediate UI. The server may persist under a
-    // different id; the technique:created handler upgrades us to the real one.
-    if (slug) setCreatedTechniqueId(slug);
-    awaitingTechniqueIdRef.current = true;
-    setCanvas((prev) => ({
-      ...prev,
+    askedIdRef.current = techName.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
+    // A stored technique stays on the Mat until a save under another name has succeeded.
+    if (createdTechniqueIdRef.current) return;
+    const { written } = canvasRef.current;
+    showWritten({
+      displayName: (args.display_name as string) || (args.displayName as string) || written.displayName,
+      description: (args.description as string) || written.description,
+      instructions: (args.instructions as string) || written.instructions,
+      tags: Array.isArray(args.tags) ? (args.tags as string[]) : written.tags,
+    }, (prev) => ({
       name: techName || prev.name,
-      displayName: (args.display_name as string) || (args.displayName as string) || prev.displayName,
-      description: (args.description as string) || prev.description,
-      instructions: (args.instructions as string) || prev.instructions,
-      instructionsEdited: !args.instructions && prev.instructionsEdited,
-      tags: Array.isArray(args.tags) ? (args.tags as string[]) : prev.tags,
-      // Another technique than the stored one starts without that one's state and files.
-      state: stored ? undefined : prev.state,
-      files: Array.isArray(args.files)
-        ? withUnsaved(args.files as MatFile[], stored ? [] : prev.files)
-        : stored ? [] : prev.files,
+      files: Array.isArray(args.files) ? withUnsaved(args.files as MatFile[], prev.files) : prev.files,
     }));
-  }, []);
+  }, [showWritten]);
 
   // Trainer-driven canvas sync, active only during a session.
   useEffect(() => {
@@ -321,22 +331,13 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     });
     const reload = (event: WsEvent) => {
       const e = event as { type: string; data: { id: string } };
-      const serverId = e.data?.id;
-      if (!serverId) return;
-      const currentId = createdTechniqueIdRef.current || session.editId;
-      const exact = !!currentId && serverId === currentId;
-      // In a NEW session right after save_technique, the first technique:created
-      // is ours even if the server id differs from our provisional slug, adopt
-      // the authoritative id so Save updates the right technique (and we don't
-      // PUT/POST a dead slug). Edit mode always has a real editId, so never adopt.
-      const adopt = !exact && e.type === 'technique:created' && session.mode !== 'edit' && awaitingTechniqueIdRef.current;
-      if (!exact && !adopt) return;
-      awaitingTechniqueIdRef.current = false;
-      if (adopt) {
-        setCreatedTechniqueId(serverId);
-        createdTechniqueIdRef.current = serverId;
-      }
-      loadTechniqueFromDisk(serverId, startGuard.current())
+      const id = e.data?.id;
+      if (!id) return;
+      if (e.type === 'technique:created' && id === askedIdRef.current) {
+        askedIdRef.current = null;
+        createdTechniqueIdRef.current = id;
+      } else if (id !== createdTechniqueIdRef.current) return;
+      loadTechniqueFromDisk(id, startGuard.current())
         .catch(() => { /* best effort */ });
     };
     const unsubs = (['technique:created', 'technique:updated', 'technique:published', 'technique:state_changed'] as const)
@@ -380,8 +381,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     setError(null);
     const slug = c.name.trim() || c.displayName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     try {
-      const sess = sessionRef.current;
-      const existingId = createdTechniqueIdRef.current || (sess?.mode === 'edit' ? sess.editId : null);
+      const existingId = createdTechniqueIdRef.current;
       if (existingId) {
         // Only what was changed on the Mat is written; the rest is already on disk.
         for (const file of c.files.filter((f) => f.added)) {
@@ -390,7 +390,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
           });
           if (!fr.ok) throw new Error(`Failed to save file "${file.path}": ${fr.error}`);
         }
-        if (c.instructionsEdited && c.instructions.trim()) {
+        if (differs(c, c.written, 'instructions') && c.instructions.trim()) {
           const ir = await api.request(`/techniques/${existingId}/instructions`, {
             method: 'PUT',
             body: JSON.stringify({ content: c.instructions.trim(), changeSummary: 'Updated from Technique Trainer' }),

@@ -48,11 +48,12 @@ beforeEach(() => {
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; fs.rmSync(dir, { recursive: true, force: true }); });
 
-async function match(): Promise<void> {
+async function match(): Promise<unknown[]> {
   const ask = 'Fill in this form for me.';
   const messages = [{ role: 'user', content: ask }];
   const state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
   await injectTechniqueAndGapHints(state, { agentId: AGENT, personSaid: ask, mctx: {} as AssemblyContext, messages: messages as never });
+  return messages;
 }
 function partition() {
   return partitionToolsForApiCall(AGENT, permittedDefs as unknown as ToolDefinition[], getAgentAlwaysLoadedTools(AGENT));
@@ -80,6 +81,12 @@ describe('a strong technique brings its tools', () => {
     await match();
     expect(getSessionLoadedTools(AGENT).has('pdf_merge')).toBe(false);
     expect(names(partition().tools)).not.toContain('pdf_merge');
+  });
+
+  it('a technique that is switched off is not offered', async () => {
+    mockDb.current!.prepare('UPDATE techniques SET enabled = 0').run();
+    expect(await match()).toHaveLength(1);
+    expect(getSessionLoadedTools(AGENT).size).toBe(0);
   });
 
   it('a weak note loads nothing', async () => {

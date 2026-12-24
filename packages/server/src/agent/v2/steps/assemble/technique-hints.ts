@@ -34,9 +34,9 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
   if (state.loopCount === 1 && personSaid && !isPMAgent(agentId)) {
     try {
       // The candidate set is the agent's GRANT, not the box's: a strong match inlines the whole TECHNIQUE.md,
-      // so this filter is the door, the same `mayUseTechnique` every technique reader asks.
+      // so this filter is the door, the same `mayUseTechnique` every technique reader asks. One switched off is not offered.
       const techniques = listTechniques({ state: 'published' })
-        .filter((t) => mayUseTechnique(agentId, t.id))
+        .filter((t) => t.enabled && mayUseTechnique(agentId, t.id))
         .map((t) => ({
           id: t.id,
           name: t.name,

@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger } from '../../logger.js';
-import { createTechnique, getTechnique, getTechniqueDetail, listTechniques, updateTechnique, updateTechniqueInstructions, publishTechnique, deleteTechnique } from '../../techniques/store.js';
+import { createTechnique, getTechnique, getTechniqueDetail, listTechniques, noteTechniqueChanged, updateTechnique, updateTechniqueInstructions, publishTechnique, deleteTechnique } from '../../techniques/store.js';
 import { getVersions, getUsage } from '../../techniques/versioning.js';
 import { techniqueSpendUsd } from '../../costs/spend.js';
 import { exportTechnique } from '../../techniques/share-export.js';
@@ -192,6 +192,7 @@ techniquesRouter.put('/:id/files/*', async (c) => {
 
   fs.mkdirSync(path.dirname(fullPath), { recursive: true });
   fs.writeFileSync(fullPath, body.content, 'utf-8');
+  noteTechniqueChanged(id);
 
   return c.json({ ok: true, data: { path: filePath } });
 });

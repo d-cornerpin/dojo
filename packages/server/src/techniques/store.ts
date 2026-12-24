@@ -518,9 +518,8 @@ function getFileTree(dirPath: string): Array<{ path: string; size: number; isDir
       const entries = fs.readdirSync(dir, { withFileTypes: true });
       for (const entry of entries) {
         const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
-        if (entry.name === 'metadata.json') continue; // Don't expose in file tree
-        // The engine's snapshots sit at the top level; a deeper folder of that name is the author's.
-        if (!prefix && entry.name === VERSIONS_SUBDIR && entry.isDirectory()) continue;
+        // The engine's record and snapshots sit at the top level; the same names deeper down are the author's.
+        if (!prefix && (entry.name === 'metadata.json' || (entry.name === VERSIONS_SUBDIR && entry.isDirectory()))) continue;
         if (entry.isDirectory()) {
           results.push({ path: relPath, size: 0, isDirectory: true });
           walk(path.join(dir, entry.name), relPath);
