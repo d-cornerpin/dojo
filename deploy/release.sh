@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ════════════════════════════════════════════════════════════════════════
-# DOJO release — one command, fully verified.
+# DOJO release: one command, fully verified.
 #
 # Cuts a release end-to-end and REFUSES to report success unless the GitHub
 # release actually carries all three assets and the self-update path resolves.
@@ -317,7 +317,7 @@ SMOKE_LOG="$SMOKE_DIR/boot.log"
 SMOKE_PORT="$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{const p=s.address().port;s.close(()=>console.log(p));});')"
 [ -n "$SMOKE_PORT" ] || fail "Smoke boot: could not obtain a free port for the packaged build. NOT publishing."
 # DOJO_SKIP_SYSTEM_DEPS keeps the boot from invoking Homebrew. `exec` makes the
-# subshell BECOME node, so $! is node's own PID — killing it actually stops the
+# subshell BECOME node, so $! is node's own PID, and killing it actually stops the
 # server (which otherwise loops retrying the port forever and would leak).
 ( cd "$SMOKE_PLATFORM" && HOME="$SMOKE_HOME" DOJO_DATA_DIR="$SMOKE_HOME/.dojo/data" \
     DOJO_PORT="$SMOKE_PORT" DOJO_SKIP_SYSTEM_DEPS=1 NODE_ENV=production exec node packages/server/dist/index.js ) \
@@ -366,7 +366,7 @@ step "Cacheable-prefix determinism gate"
 # ── Unit-suite gate: every suite on every cut, never skippable ──
 step "Unit-suite gate (server + dashboard + watchdog vitest, the checker tests, full run)"
 ( cd "$SCRIPT_DIR/../packages/server" && npx vitest run --reporter=dot ) \
-  || fail "Unit-suite gate: server unit tests are red. Root-cause and fix (owner rule: testing exists to find problems); NOT publishing."
+  || fail "Unit-suite gate: server unit tests are red. Root-cause and fix; NOT publishing."
 ( cd "$SCRIPT_DIR/../packages/dashboard" && npx vitest run --reporter=dot ) \
   || fail "Unit-suite gate: DASHBOARD tests are red. Root-cause and fix; NOT publishing."
 ( cd "$SCRIPT_DIR/../watchdog" && npx vitest run --reporter=dot ) \

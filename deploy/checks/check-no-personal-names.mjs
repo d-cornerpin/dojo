@@ -43,15 +43,18 @@ const SHIPPED = [
   /^packages\/server\/src\/tools\/docs\/.*\.md$/,
   /^templates\/.*\.md$/,
   /^deploy\/scripts\/.*$/,
+  /^packages\/server\/scripts\/.*$/,
   /^voice-helper\/.*$/,
 ];
 
 // Corpus two: what reaches the public repository
 const PUBLIC = [
+  /^README\.md$/,
+  /^docs\/.*$/,
   /^packages\/[^/]+\/src\/.*(?:(?:^|\/)__tests__\/|\.(?:test|spec)\.tsx?$)/,
   /^watchdog\/src\/.*\.ts$/,
   /^deploy\/checks\/.*$/,
-  /^deploy\/(?:[^/]+|launchd\/.+|pkg-resources\/.+|pkg-scripts\/.+|code-history\/.+)\.(?:sh|md|mjs|html|xml|plist)$/,
+  /^deploy\/(?:[^/]+|launchd\/.+|pkg-resources\/.+|pkg-scripts\/.+)\.(?:sh|md|mjs|html|xml|plist)$/,
   /^deploy\/pkg-scripts\/[^/]+$/,
   /^menubar\/.*\.(?:swift|sh)$/,
 ];
@@ -69,7 +72,7 @@ function roleNames() {
   const src = fs.readFileSync(path.join(ROOT, 'packages/server/src/config/platform.ts'), 'utf8');
   const names = [...src.matchAll(/get\('\w+_agent_name',\s*'([A-Za-z]+)'\)/g)].map((m) => m[1]);
   if (names.length === 0) {
-    console.error('✗ names gate: could not read the role-name defaults out of config/platform.ts — '
+    console.error('✗ names gate: could not read the role-name defaults out of config/platform.ts: '
       + 'the exemption list is derived from them, and deriving nothing would flag the product\'s own '
       + 'vocabulary as a leak.');
     process.exit(1);
@@ -265,8 +268,8 @@ const FIXTURES = [
   // The handle-beside-our-org shape: both conjuncts get ignore rows.
   ['// the bot authenticates as `qwertyuser`, filing against <SLUG>, nothing posted', 'github-handle-beside-our-org'],
   ['// <SLUG> issues are opened by user `zzuser` on the owner\'s behalf', 'github-handle-beside-our-org'],
-  ['// a repository owned by `someperson` — see <SLUG>', 'github-handle-beside-our-org'],
-  ['// `<SLUG>` — arrives unlabelled. A `dojo-report` label sweep finds none of them, and', null],
+  ['// a repository owned by `someperson`: see <SLUG>', 'github-handle-beside-our-org'],
+  ['// `<SLUG>`: arrives unlabelled. A `dojo-report` label sweep finds none of them, and', null],
   ['// the handle position with no org on the line: authenticated as `qwertyuser`', null],
   ['// our own org in the handle position: a repository owned by `<ORG>`, see <SLUG>', null],
   ['// the placeholder the scrub itself writes: filing as `<you>` against <SLUG>', null],
@@ -667,8 +670,8 @@ for (const [rel, list] of byFile) {
 }
 console.error('\n  Comments SHIP: `tsconfig.base.json` does not set `removeComments`, so a note naming');
 console.error('  an agent or a person reaches every user\'s disk, and this repository is public.');
-console.error('  Replace the name with the ROLE it played — the primary agent, the harness bot, a');
-console.error('  sub-agent, a contact — or with a placeholder. The doctrine never needs the name.');
+console.error('  Replace the name with the ROLE it played: the primary agent, the harness bot, a');
+console.error('  sub-agent, a contact, or with a placeholder. The doctrine never needs the name.');
 console.error('  A commit not yet pushed is amended or rewritten; going round this check publishes for ever.');
 console.error('  Re-run with --verbose to see the tokens (locally only; do not paste that output).');
 process.exit(1);

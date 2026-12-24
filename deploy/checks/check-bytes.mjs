@@ -1,19 +1,18 @@
 #!/usr/bin/env node
 // ════════════════════════════════════════
-// Byte-hygiene gate (Phase 0 T1).
+// Byte-hygiene gate.
 //
 // Refuses tracked source containing bytes that make files invisible or
 // deceptive to text tooling:
 //   - NUL and C0 controls (except \t \n \r): plain grep treats the file as
-//     BINARY and silently reports no match — this is how the dev-instrument
-//     ship gate spent months blind to the two largest files in the tree.
+//     BINARY and silently reports no match.
 //   - DEL (0x7F).
 //   - Unicode bidi overrides / isolates (U+202A-202E, U+2066-2069) and
 //     zero-width characters (U+200B-200D): render-time deception.
 //
 // Usage:
 //   node deploy/checks/check-bytes.mjs            # all tracked source
-//   node deploy/checks/check-bytes.mjs --staged   # staged files (pre-commit)
+//   node deploy/checks/check-bytes.mjs --staged   # staged content (pre-commit)
 // Exit 1 on any finding, with file/offset/line/hex context.
 // ════════════════════════════════════════
 import fs from 'node:fs';
@@ -36,9 +35,9 @@ if (!staged && files.length === 0) {
 
 let findings = 0;
 for (const f of files) {
-  if (!fs.existsSync(f)) continue;
-  if (staged && !/\.(ts|tsx|mjs|js|sh|sql|md)$/.test(f)) continue;
-  const buf = fs.readFileSync(f);
+  if (staged ? !/\.(ts|tsx|mjs|js|sh|sql|md)$/.test(f) : !fs.existsSync(f)) continue;
+  // What a commit takes is the index, which the working tree may no longer match.
+  const buf = staged ? execFileSync('git', ['show', `:${f}`], { maxBuffer: 256 * 1024 * 1024 }) : fs.readFileSync(f);
   let line = 1;
   for (let i = 0; i < buf.length; i++) {
     const b = buf[i];

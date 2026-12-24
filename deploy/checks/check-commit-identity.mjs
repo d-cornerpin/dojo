@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ════════════════════════════════════════
-// Commit-identity gate (v3.5, G23). BLOCKING.
+// Commit-identity gate. BLOCKING.
 //
 // A commit made on a box with no identity configured takes the machine's default: a real name and
 // `user@Hostname.local`. Released history is public and permanent, so nothing since the last release

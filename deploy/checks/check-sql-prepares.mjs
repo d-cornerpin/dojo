@@ -2,50 +2,23 @@
 // ════════════════════════════════════════
 // Every SQL statement in the tree PREPARES against the migrated schema.
 //
-// ── WHY THIS EXISTS, and it is not hypothetical ──
-// PHASE-1 T10 (2026-07-28) found that `watchdog/src/index.ts`'s unanswered-backlog
-// query had been THROWING since migration 129 — `no such column: m.origin_kind` —
-// and because it shares one try/catch with the stalled-agent probe, BOTH halves of
-// watchdog agent supervision were silently dead for a day. Nothing went red. The
-// watchdog kept running, kept logging its heartbeat, and simply stopped supervising.
+// A statement that no longer matches the schema (a dropped column, a renamed table,
+// a typo'd alias) throws at run time, often inside a catch that hides it. So this
+// check does not grep: it BUILDS the schema the migration chain produces and asks
+// SQLite to prepare every statement the code runs.
 //
-// The cause was a SCOPE HOLE, not a typo. T6 (migration 129, the column drop) and
-// T6b (migration 131, epoch-ms time) each re-derived their reader sets over
-// `packages/{server,shared,dashboard}/src`. `watchdog/` is deliberately NOT under
-// `packages/` — the very independence `check-watchdog-contract.mjs` enforces is what
-// put it outside both scans. T6's tombstone claim of "ZERO reader sites" was true for
-// the corpus it scanned and false for the tree.
-//
-// A grep-based rule cannot close that class: the next task will scope to `packages/`
-// again, and no list of column names stays current. So this gate does not grep. It
-// BUILDS the schema the migration chain produces and asks SQLite to prepare every
-// statement the code actually runs. A dropped column, a renamed table, a typo'd
-// alias — SQLite refuses it here, at build time, instead of at 3am inside a catch.
-//
-// ── SCOPE: THE WHOLE TREE (PHASE-3 T8G, 2026-07-31) ──
-// Born as `check-watchdog-sql.mjs`, scoped to `watchdog/src` (6 statements); renamed
-// at the T8G merge because a file called check-WATCHDOG-sql that reads 581 files across
-// four directories is a name that lies about its own scope, and a lying name is how the
-// next worker re-derives a corpus narrower than the risk. PHASE-3 T0 rehearsed the promotion
-// rather than asserting it and measured the residue first; T8G then landed it. The
-// scope is now `packages/{server,shared,dashboard}/src` + `watchdog/src` — see
-// SQL_SCOPE below, which carries a per-directory blindness floor and the reason for
-// each. The original single-directory scope was itself an instance of the class this
-// gate exists to refuse: a checker whose corpus is narrower than the risk.
+// The scope is `packages/{server,shared,dashboard}/src` + `watchdog/src`: see
+// SQL_SCOPE below, which carries a per-directory blindness floor.
 //
 // ── WHAT IT DOES NOT CATCH, said out loud ──
 // 1. Preparing proves the statement is VALID against the schema. It does not prove the
-//    statement is CORRECT. The same T10 finding had a second half a prepare-check
-//    cannot see: `m.created_at` (epoch-ms INTEGER) compared against
-//    `a.session_started_at` (TEXT), which SQLite happily prepares and which is then
-//    constantly false, because INTEGER sorts before TEXT unconditionally. That half
-//    needs a human or a fixture. This gate closes the "it throws" half of the class,
-//    which is the half that was invisible.
-// 2. A statement assembled at runtime — a `${}` template or a `"…" + expression` — is
+//    statement is CORRECT: an epoch-ms INTEGER compared with a TEXT time prepares and
+//    is then constantly false.
+// 2. A statement assembled at runtime (a `${}` template or a `"…" + expression`) is
 //    not preparable as written and is COUNTED AND LISTED, never silently dropped.
 // 3. A refusal inside a declared skip class (SKIP_CLASSES) is reported by class and
 //    count, not investigated. Every class names its reason in source. An
-//    UNCLASSIFIED refusal always fails — that is asserted by a control below.
+//    UNCLASSIFIED refusal always fails: that is asserted by a control below.
 // 4. Statements this gate's extractor cannot see at all: `.prepare(someVariable)`.
 //    The blindness floors in SQL_SCOPE are the tripwire for an extractor that breaks.
 //
@@ -54,7 +27,7 @@
 // `db.exec` blocks) plus every `packages/server/src/db/migrations/*.sql`, applied in
 // the runner's own order with `foreign_keys = OFF`, exactly as `runMigrations` does,
 // plus the RUNTIME DDL the runner applies OUTSIDE the .sql chain (RUNTIME_DDL_SOURCES).
-// The live `~/.dojo` database is NEVER consulted — same rule as check-orphans.mjs: a
+// The live `~/.dojo` database is NEVER consulted, the same rule as check-orphans.mjs: a
 // gate that reads a developer's box measures that box, not the build.
 //
 // A free consequence worth naming: applying the whole chain to an EMPTY database is a
@@ -66,11 +39,9 @@
 // Only blocks containing CREATE TABLE are applied, so this gate never has to guess an
 // execution order: it builds SCHEMA, and schema is all a prepare needs.
 //
-// ── BITE-PROOF, AND EVERY DEFECT THIS GATE HAS HAD ──
-// Section 3 is a control suite, not a comment. It runs on every invocation and it
-// carries one named control per defect this gate has ever shipped, so a regression is
-// a red gate rather than a silent re-blinding. Each control states what it refuses.
-// A gate that cannot demonstrate it bites is decoration.
+// ── CONTROLS ──
+// Section 3 runs on every invocation and states, control by control, what this
+// check refuses, so a regression is a red check rather than a silent re-blinding.
 //
 // Usage:
 //   node deploy/checks/check-sql-prepares.mjs     # exit 0 clean, 1 on any violation
@@ -93,22 +64,22 @@ const SQL_SCOPE = [
   {
     dir: 'packages/server/src',
     min: 500,
-    why: 'the platform. ~1,800 runnable statements at T8G; anything under 500 means the extractor broke, not that the SQL left.',
+    why: 'the platform. ~1,800 runnable statements when measured; anything under 500 means the extractor broke, not that the SQL left.',
   },
   {
     dir: 'packages/shared/src',
     min: 0,
-    why: 'no SQL today BY DESIGN — shared holds types and constants, not queries. A floor above 0 would fail on a true fact. It is in scope so that the first query written here is gated on its first day.',
+    why: 'no SQL today BY DESIGN: shared holds types and constants, not queries. A floor above 0 would fail on a true fact. It is in scope so that the first query written here is gated on its first day.',
   },
   {
     dir: 'packages/dashboard/src',
     min: 0,
-    why: 'no SQL today BY DESIGN — the dashboard talks to the gateway, never to the database. Same reasoning as shared: in scope so a future direct read cannot arrive ungated.',
+    why: 'no SQL today BY DESIGN: the dashboard talks to the gateway, never to the database. Same reasoning as shared: in scope so a future direct read cannot arrive ungated.',
   },
   {
     dir: 'watchdog/src',
     min: 1,
-    why: 'the original scope and the reason this gate exists (PHASE-1 T10). The watchdog reads the platform database by design; zero is not "clean", it is blind.',
+    why: 'the original scope and the reason this gate exists. The watchdog reads the platform database by design; zero is not "clean", it is blind.',
   },
 ];
 
@@ -120,14 +91,14 @@ const RUNTIME_DDL_SOURCES = [];
 // ── Declared skip classes: a refusal here is REPORTED BY CLASS, never investigated ──
 // Not a blanket ignore. Each class states its reason, is as narrow as the reason
 // allows, and is counted in the output so a skip is visible. An unclassified refusal
-// still fails — control `unclassified-refusal-still-fails` asserts exactly that.
+// still fails: control `unclassified-refusal-still-fails` asserts exactly that.
 
 // Per-RECEIVER, not per-file, and the difference is load-bearing:
 // `services/imessage-bridge.ts` prepares against BOTH databases in one file (9
 // statements against the dojo DB, 4 against Apple's). A per-file exemption would
 // blind the 9.
 const FOREIGN_DB_RECEIVERS = new Map([
-  ['chatDb', "Apple Messages' ~/Library/Messages/chat.db, opened read-only — a different database with a different schema this repo does not own"],
+  ['chatDb', "Apple Messages' ~/Library/Messages/chat.db, opened read-only: a different database with a different schema this repo does not own"],
 ]);
 
 // Tables that exist only while one function runs. Matched by NAME against the exact
@@ -183,9 +154,7 @@ function walk(absDir, out = []) {
 // ════════ comment stripping ════════
 // Same heuristic as check-orphans.mjs / check-watchdog-contract.mjs: block comments go
 // unconditionally; `//` only opens a line comment when an even number of quote
-// characters precedes it. This matters here for a concrete reason — index.ts's repair
-// note contains the words `db.prepare(<the old statement>)` inside a comment, and an
-// extractor that read it would try to prepare English.
+// characters precedes it. A comment holding `db.prepare(<...>)` must not be read as code.
 function stripComments(src) {
   const noBlocks = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
   return noBlocks
@@ -208,10 +177,8 @@ function stripComments(src) {
  * Decode the JS escape sequences a source literal carries, so SQLite is asked to
  * prepare the string the ENGINE receives rather than the bytes the file holds.
  *
- * PHASE-3 T0 found this by widening the scope: ten production statements write
- * `datetime(\'now\')` inside a single-quoted JS literal, and the raw text reached
- * SQLite with a literal backslash → `unrecognized token: "\"`. Ten false findings from
- * a checker that had never seen an escaped quote, because `watchdog/src` has none.
+ * A single-quoted literal writes `datetime(\'now\')`; the raw text would reach SQLite
+ * with the backslash.
  */
 function decodeEscapes(raw) {
   return raw.replace(/\\(u\{[0-9a-fA-F]{1,6}\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[\s\S])/g, (_m, g) => {
@@ -253,13 +220,8 @@ function readLiteral(text, open) {
 /**
  * Read a literal AND every `+ "…"` fragment concatenated onto it.
  *
- * PHASE-3 T8G found this by opening the one statement T0's rehearsal could not
- * classify (`gateway/routes/agents.ts:455` → `incomplete input`). It was not a
- * truncation in the product; it was this extractor reading the first fragment of a
- * concatenated statement and calling it the statement. The refusal was the LUCKY
- * case: `prompt/assembler.ts:147`'s first fragment is a complete, valid SELECT, so
- * the gate has been checking half of that statement and reporting a pass — a false
- * GREEN, which is strictly worse than the false red beside it.
+ * Reading only the first fragment of a concatenated statement either refuses a good
+ * statement or, when that fragment is valid alone, passes without checking the rest.
  *
  * `dynamic` marks `"…" + expression`: assembled at runtime, not preparable as
  * written, and NEVER preparable as a truncated fragment. Same disposition as `${}`.
@@ -290,7 +252,7 @@ function readConcatenated(text, open) {
   return { value, end, dynamic };
 }
 
-/** The identifier immediately left of `.prepare(` — the connection being asked. */
+/** The identifier immediately left of `.prepare(`: the connection being asked. */
 function receiverBefore(text, idx) {
   let i = idx - 1;
   let out = '';
@@ -341,21 +303,21 @@ function buildSchema() {
   const tsPath = path.join(ROOT, MIGRATIONS_TS);
   const dir = path.join(ROOT, MIGRATIONS_DIR);
   if (!fs.existsSync(tsPath) || !fs.existsSync(dir)) {
-    fail(`✗ cannot find ${MIGRATIONS_TS} or ${MIGRATIONS_DIR} — this gate cannot run without the migration chain.`);
+    fail(`✗ cannot find ${MIGRATIONS_TS} or ${MIGRATIONS_DIR}: this gate cannot run without the migration chain.`);
     process.exit(1);
   }
   const src = fs.readFileSync(tsPath, 'utf8');
   const all = ddlBlocks(src);
   const ddl = all.filter((b) => /CREATE\s+TABLE/i.test(b.sql));
   // Migration 019's .sql file is a no-op marker; the runner substitutes an inline block.
-  // Locate it the way the runner does — by the file name it keys on.
+  // Locate it the way the runner does: by the file name it keys on.
   const idx019 = src.indexOf("'019_agent_sdk_auth.sql'");
   const special019 = idx019 >= 0 ? ddl.find((b) => b.at > idx019) ?? null : null;
 
   if (ddl.length === 0) {
     fail(
       `✗ no CREATE TABLE db.exec(\`…\`) block found in ${MIGRATIONS_TS}.`,
-      '  The base DDL moved or changed shape. Re-sync this gate rather than deleting it —',
+      '  The base DDL moved or changed shape. Re-sync this gate rather than deleting it,',
       '  a schema builder that silently finds nothing would pass every statement.',
     );
     process.exit(1);
@@ -428,14 +390,8 @@ const { db, blocks, files, runtimeDdl } = buildSchema();
 const tableCount = db.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table'").get().c;
 
 /** Prepare one statement; return the error message, or null if it compiled. */
-// `.columns()` is NOT called. It throws on every non-SELECT ("The columns() method is
-// only for statements that return data"), and the filter that was meant to swallow that
-// tested for `/does not return data/i` — a message better-sqlite3 does not emit. Inside
-// `watchdog/src` every statement is a SELECT, so the filter never fired and the defect
-// was invisible; whole-tree it condemns 455 INSERT/UPDATE/DELETEs (measured 2026-07-31 by
-// re-planting the defect into this file and re-running it).
-// `prepare()` already compiles the statement against the schema, which is the whole
-// question, so the call was never needed. Control: `non-select-insert`.
+// `.columns()` is NOT called: it throws on every non-SELECT, and `prepare()` already
+// compiles the statement against the schema. Control: `non-select-insert`.
 function prepareError(sql) {
   try { db.prepare(sql); return null; } catch (err) { return String(err.message); }
 }
@@ -461,7 +417,7 @@ for (const scope of SQL_SCOPE) {
 const runnable = statements.filter((s) => !s.dynamic);
 const skipped = statements.filter((s) => s.dynamic);
 
-// Blindness floors — see SQL_SCOPE.
+// Blindness floors: see SQL_SCOPE.
 for (const d of perDir) {
   if (d.found < d.min) {
     fail(
@@ -493,20 +449,20 @@ if (broken.length) {
   fail(
     '  Re-point the statement in the SAME commit as the schema change that broke it. If it is',
     '  genuinely not a platform-schema statement, add it to a SKIP_CLASS in this file WITH ITS',
-    '  REASON — an unclassified refusal is a finding, and a blanket ignore is how a gate goes',
-    '  green by going blind (PHASE-1 T10 §8: both halves of watchdog supervision, dead for a day).',
+    '  REASON: an unclassified refusal is a finding, and a blanket ignore is how a gate goes',
+    '  green by going blind.',
     '',
   );
 }
 
 // ════════ 3. controls: this gate refuses what it is supposed to refuse ════════
-// One named control per defect this gate has shipped, plus the two originals. They run
-// on every invocation, so a regression is a red gate rather than a silent re-blinding.
+// Each runs on every invocation, so a regression is a red check rather than a silent
+// re-blinding.
 
 const controls = [];
 const control = (id, why, run) => controls.push({ id, why, run });
 const mustPrepare = (sql) => { const e = prepareError(sql); return { ok: e === null, detail: e ?? 'prepared' }; };
-const mustRefuse = (sql) => { const e = prepareError(sql); return { ok: e !== null, detail: e ?? 'PREPARED — the schema this gate built is not the schema the chain produces' }; };
+const mustRefuse = (sql) => { const e = prepareError(sql); return { ok: e !== null, detail: e ?? 'PREPARED: the schema this gate built is not the schema the chain produces' }; };
 
 control(
   'valid-today',
@@ -515,22 +471,22 @@ control(
 );
 control(
   'dropped-column-129',
-  'the literal PHASE-1 T10 defect: `origin_kind` left `messages` in migration 129',
+  'a dropped column: `origin_kind` left `messages` in migration 129',
   () => mustRefuse("SELECT m.id FROM messages m WHERE m.origin_kind = 'engine'"),
 );
 control(
   'dropped-column-148',
-  'the whole-tree control (T8G): `conv_key` left `messages` in migration 148, after 147 backfilled `conversation_id` from it. A statement still naming it must be refused.',
+  'the whole-tree control: `conv_key` left `messages` in migration 148, after 147 backfilled `conversation_id` from it. A statement still naming it must be refused.',
   () => mustRefuse('SELECT conv_key FROM messages LIMIT 1'),
 );
 control(
   'non-select-insert',
-  'T8G Step 1a: a valid INSERT must be ACCEPTED. The old `.columns()` call threw on every non-SELECT and the filter meant to swallow it tested for a message better-sqlite3 never emits.',
+  'a valid INSERT must be ACCEPTED. The old `.columns()` call threw on every non-SELECT and the filter meant to swallow it tested for a message better-sqlite3 never emits.',
   () => mustPrepare('INSERT INTO agents (id, name) VALUES (?, ?)'),
 );
 control(
   'non-select-update-delete',
-  'T8G Step 1a, the other two shapes',
+  'the other two shapes',
   () => {
     const a = mustPrepare('UPDATE agents SET name = ? WHERE id = ?');
     const b = mustPrepare('DELETE FROM agents WHERE id = ?');
@@ -539,7 +495,7 @@ control(
 );
 control(
   'js-escaped-quote',
-  "T8G Step 1b: a source literal carrying `\\'` must reach SQLite as `'`. Ten production statements write `datetime(\\'now\\')`; the raw bytes give `unrecognized token: \"\\\"`.",
+  "a source literal carrying `\\'` must reach SQLite as `'`. Ten production statements write `datetime(\\'now\\')`; the raw bytes give `unrecognized token: \"\\\"`.",
   () => {
     const snippet = String.raw`db.prepare('SELECT datetime(\'now\') AS t')`;
     const [s] = extractStatements(snippet, 'control.ts');
@@ -550,7 +506,7 @@ control(
 );
 control(
   'migrations-checksum-column',
-  'T8G Step 1c: `_migrations.checksum` is added by the runner at boot, outside the .sql chain. Both production readers name it; a builder that lacks it is blind to the whole `_migrations` surface.',
+  '`_migrations.checksum` is added by the runner at boot, outside the .sql chain. Both production readers name it; a builder that lacks it is blind to the whole `_migrations` surface.',
   () => {
     const a = mustPrepare('SELECT name, checksum FROM _migrations ORDER BY name');
     const b = mustPrepare('INSERT INTO _migrations (name, checksum) VALUES (?, ?)');
@@ -559,20 +515,20 @@ control(
 );
 control(
   'concatenated-literal',
-  'T8G Step 1e: `"…" + "…"` is ONE statement. Reading only the first fragment produced the one refusal T0 could not classify, and — worse — a silent PASS wherever the first fragment happens to parse (prompt/assembler.ts:147).',
+  '`"…" + "…"` is ONE statement. Reading only the first fragment produced a refusal, and, worse, a silent PASS wherever the first fragment happens to parse.',
   () => {
     const snippet = 'db.prepare("SELECT id FROM agents " + "WHERE no_such_column_xyz = ?")';
     const [s] = extractStatements(snippet, 'control.ts');
     if (!s) return { ok: false, detail: 'the extractor found no statement in the control snippet' };
     if (!s.sql.includes('no_such_column_xyz')) {
-      return { ok: false, detail: `the second fragment was dropped — extracted: ${s.sql}` };
+      return { ok: false, detail: `the second fragment was dropped; extracted: ${s.sql}` };
     }
     return mustRefuse(s.sql);
   },
 );
 control(
   'dynamic-concat-is-not-a-statement',
-  'T8G Step 1e sibling: `"…" + expression` is assembled at runtime. It must be counted as not-preparable, never prepared as a truncated fragment (which would pass and mean nothing).',
+  '`"…" + expression` is assembled at runtime. It must be counted as not-preparable, never prepared as a truncated fragment (which would pass and mean nothing).',
   () => {
     const snippet = 'db.prepare("SELECT * FROM " + tableName)';
     const [s] = extractStatements(snippet, 'control.ts');
@@ -582,7 +538,7 @@ control(
 );
 control(
   'receiver-is-captured',
-  'T8G Step 1d: the foreign-database class keys on the RECEIVER, because services/imessage-bridge.ts prepares against both databases in one file. A per-file exemption would blind the 9 dojo-DB statements in it.',
+  'the foreign-database class keys on the RECEIVER, because services/imessage-bridge.ts prepares against both databases in one file. A per-file exemption would blind the 9 dojo-DB statements in it.',
   () => {
     const [s] = extractStatements("chatDb.prepare('SELECT MAX(ROWID) as maxId FROM message')", 'control.ts');
     if (!s) return { ok: false, detail: 'the extractor found no statement in the control snippet' };
@@ -591,7 +547,7 @@ control(
 );
 control(
   'unclassified-refusal-still-fails',
-  'T8G Step 1d: the skip classes are DECLARED, not a blanket ignore. A refusal that matches no class must remain a finding.',
+  'the skip classes are DECLARED, not a blanket ignore. A refusal that matches no class must remain a finding.',
   () => {
     const s = { rel: 'packages/server/src/not-a-test.ts', line: 1, sql: 'x', receiver: 'db', dynamic: false };
     const hit = SKIP_CLASSES.find((c) => c.matches(s, 'no such table: definitely_not_declared'));
@@ -600,7 +556,7 @@ control(
 );
 control(
   'declared-classes-do-skip',
-  'T8G Step 1d: each declared class actually matches the shape it was declared for.',
+  'each declared class actually matches the shape it was declared for.',
   () => {
     const cases = [
       ['test-fixture', { rel: 'packages/server/src/agent/__tests__/x.test.ts', receiver: 'db' }, 'no such table: legacy_tasks'],
@@ -622,7 +578,7 @@ for (const c of controls) {
   if (!r.ok) controlFailures.push({ ...c, detail: r.detail });
 }
 if (controlFailures.length) {
-  fail(`✗ ${controlFailures.length} control(s) FAILED — every verdict above is unreliable:`, '');
+  fail(`✗ ${controlFailures.length} control(s) FAILED: every verdict above is unreliable:`, '');
   for (const c of controlFailures) {
     fail(`  control "${c.id}": ${c.detail}`);
     fail(`      ${c.why}`, '');
@@ -640,7 +596,7 @@ if (failed) {
 }
 
 console.log(
-  `✓ SQL conformant — ${runnable.length} statement(s) in ${filesScanned} file(s) across ` +
+  `✓ SQL conformant: ${runnable.length} statement(s) in ${filesScanned} file(s) across ` +
   `${SQL_SCOPE.map((s) => s.dir).join(', ')} prepare against the migrated schema`,
 );
 console.log(
@@ -650,10 +606,10 @@ console.log(
 );
 console.log(`  per directory: ${perDir.map((d) => `${d.dir} ${d.found} (floor ${d.min})`).join(' · ')}`);
 if (skipped.length) {
-  console.log(`  ${skipped.length} statement(s) assembled at runtime (\${} or "…" + expr) — not preparable as written`);
+  console.log(`  ${skipped.length} statement(s) assembled at runtime (\${} or "…" + expr): not preparable as written`);
 }
 for (const c of SKIP_CLASSES) {
   const n = classed.get(c.id).length;
-  if (n) console.log(`  ${n} refusal(s) in declared class "${c.id}" — ${c.why.split('.')[0]}.`);
+  if (n) console.log(`  ${n} refusal(s) in declared class "${c.id}": ${c.why.split('.')[0]}.`);
 }
 console.log(`  ${controls.length} control(s) green, incl. columns migrations 129 and 148 dropped`);

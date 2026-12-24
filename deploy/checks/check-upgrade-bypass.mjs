@@ -1,27 +1,20 @@
 #!/usr/bin/env node
-// PHASE-0 T9 Step 0 regression gate: the `Upgrade: websocket` auth bypass.
+// Regression check: the `Upgrade: websocket` auth bypass.
 //
-// Until 2026-07-26 the auth middleware returned next() for ANY request whose
-// `Upgrade` header said `websocket`, before reading a token, across the whole
-// /api/* mount — so an unauthenticated `GET /api/agents` carrying that header
-// returned 200. The exemption is now scoped to the three real WS endpoints by
-// PATH (auth.ts WEBSOCKET_PATHS); a header can no longer buy entry anywhere.
+// The auth middleware exempts only the real WebSocket endpoints, by PATH (auth.ts
+// WEBSOCKET_PATHS): a header can never buy entry to another route.
 //
 // Uses a RAW SOCKET on purpose: undici/fetch silently refuse to send an
 // `Upgrade` header, so a fetch-based test passes even against the vulnerable
-// build. That false-green is exactly the class of blindness KIT-HARDENING
-// exists to kill — do not "simplify" this to fetch().
+// build. Do not "simplify" this to fetch().
 //
 // Usage: node deploy/checks/check-upgrade-bypass.mjs [port] [--require-live]
 //        (default port 3001)
 // Exit 0 = bypass closed. Exit 1 = OPEN, or --require-live and no server.
 //
-// --require-live (PHASE-0 T13): the offline SKIP below is correct for
-// `npm run gates`, which must run with nothing else up. It is WRONG for a
-// release: a gate that quietly passes because it could not run is the exact
-// false green this check exists to be. The release passes this flag and points
-// the check at the packaged build it just smoke-booted, so the artifact being
-// shipped is the thing that gets asked.
+// --require-live: the offline SKIP below is correct for `npm run gates`, which must
+// run with nothing else up. A release passes this flag and points the check at the
+// packaged build it just smoke-booted, so a skip cannot stand in for an answer.
 
 import net from 'node:net';
 
@@ -66,12 +59,12 @@ for (const c of CASES) {
   } catch (e) {
     // No server = cannot test the live auth path.
     if (REQUIRE_LIVE) {
-      console.error(`FAIL — no server on :${PORT} (${e.message}). Run with --require-live, a skip is not a pass: this check proves nothing without a running server, and a release that cannot ask the question must not answer it.`);
+      console.error(`FAIL: no server on :${PORT} (${e.message}). Under --require-live a skip is not a pass: this check proves nothing without a running server, and a release that cannot ask the question must not answer it.`);
       process.exit(1);
     }
     // Skip loudly rather than fail: this check is wired into `npm run gates`,
     // which must be runnable offline. The release passes --require-live.
-    console.error(`SKIPPED — no server on :${PORT} (${e.message}). The upgrade-bypass check proves nothing without a running server; a release MUST run it live (--require-live).`);
+    console.error(`SKIPPED: no server on :${PORT} (${e.message}). The upgrade-bypass check proves nothing without a running server; a release MUST run it live (--require-live).`);
     process.exit(0);
   }
   const ok = res.status === 401 || res.status === 403;

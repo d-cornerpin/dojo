@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // ════════════════════════════════════════
-// Watchdog ↔ platform contract conformance (Phase 0 T5).
+// Watchdog ↔ platform contract conformance.
 //
 // The watchdog is a SEPARATE process on purpose: it has to keep working while
 // the platform will not boot, which is exactly when it decides whether to roll
 // the box back. That independence forbids it from importing platform code, so
-// the update-state contract — the boot-attempt limit, the wall clock, the
-// rollback cap, the phase names, the marker shape — is HAND-COPIED into both
+// the update-state contract (the boot-attempt limit, the wall clock, the
+// rollback cap, the phase names, the marker shape) is HAND-COPIED into both
 // packages, with a comment as the only thing binding them.
 //
 // A comment is not a binding. If the copies drift, nothing fails, nothing warns,
-// and the divergence surfaces during a failed self-update — the one moment the
+// and the divergence surfaces during a failed self-update, the one moment the
 // machinery exists for and the one moment nobody is watching. This checker is
 // the binding.
 //
@@ -20,7 +20,7 @@
 //   union members, the runtime PHASES array, and the UpdateMarker field shape,
 //   then compares them across copies. Any disagreement prints a diff table
 //   naming the copies and exits 1. A copy that declares a member the others
-//   lack is a mismatch too — a fact one side knows and the other does not is
+//   lack is a mismatch too. A fact one side knows and the other does not is
 //   the same defect as a number they disagree on.
 //
 //   packages/server/src/update-state.ts is AUTHORITATIVE. It is the writer; the
@@ -31,7 +31,7 @@
 //
 // ── RULE 2: no new declaration copy appears unannounced ──
 //   Rule 1 can only compare copies it knows about. A THIRD file that starts
-//   declaring FAIL_BOOT_ATTEMPTS is invisible to it — which is precisely how a
+//   declaring FAIL_BOOT_ATTEMPTS is invisible to it, which is precisely how a
 //   two-copy contract quietly becomes a three-copy one. So the checker also
 //   SCANS the source tree for declarations and fails on any it was not told
 //   about. Adding the file to COPIES costs one line and is meant to be seen.
@@ -49,10 +49,8 @@
 // ════════════════════════════════════════
 // WHY THIS MATCHES IN NODE INSTEAD OF SHELLING OUT TO grep
 // ════════════════════════════════════════
-// `grep` on the box this was written on is ugrep 7.5.0 behind a shim that
-// honours .gitignore (DOJO-ISSUES-LOG.md §environment, 2026-07-27). A gate whose
-// verdict depends on which grep is installed is not a gate. Everything here
-// reads files and matches in JS; the reproducing grep command is PRINTED for a
+// Which files `grep` reads and how it matches differ between installations. Everything
+// here reads files and matches in JS; the reproducing grep command is PRINTED for a
 // human to re-run, never depended on.
 //
 // ════════════════════════════════════════
@@ -62,18 +60,18 @@
 // of quote characters precedes it on the line, so a URL inside a string
 // survives; block comments go unconditionally). Then, per copy:
 //
-//   • `const NAME = <expr>` — the expression is normalised: `_` separators are
+//   • `const NAME = <expr>`: the expression is normalised: `_` separators are
 //     dropped and a pure-arithmetic expression is evaluated, so `15 * 60_000`
 //     and `900000` compare EQUAL. That is the right answer for a contract check:
 //     the two sides agree on the value even when they spell it differently.
 //     A non-arithmetic expression is compared as normalised text.
-//   • `type UpdatePhase = | 'a' | 'b' …` — every quoted member of the union.
-//   • `const PHASES: readonly UpdatePhase[] = [ … ]` — the RUNTIME list, which
+//   • `type UpdatePhase = | 'a' | 'b' …`: every quoted member of the union.
+//   • `const PHASES: readonly UpdatePhase[] = [ … ]`: the RUNTIME list, which
 //     both copies also carry. It is compared across copies AND against that same
 //     file's union, because a file whose runtime list disagrees with its own
 //     type has a bug the type checker cannot see (the list is what `readMarker`
 //     validates against at runtime; the type is erased).
-//   • `interface UpdateMarker { … }` — field names and their normalised type
+//   • `interface UpdateMarker { … }`: field names and their normalised type
 //     text. The file headers on both copies call this a "byte-for-byte-
 //     compatible copy of this shape"; this is that claim, checked.
 //
@@ -88,8 +86,8 @@
 // ════════════════════════════════════════
 //   WATCHDOG_CONTRACT_EXTRA=/path/to/scratch.ts node deploy/checks/check-watchdog-contract.mjs
 // adds one more file to the comparison set (comma-separate for several). It
-// exists so this gate can be proven to bite — point it at a scratch copy with
-// one value changed and watch the diff table name it — WITHOUT planting a
+// exists so this gate can be proven to bite: point it at a scratch copy with
+// one value changed and watch the diff table name it, WITHOUT planting a
 // deliberately-wrong file in the product tree, which is how a bite-proof turns
 // into a shipped defect. It only ever ADDS a copy; it can never remove one or
 // relax a rule.
@@ -103,7 +101,7 @@ import { execFileSync } from 'node:child_process';
 
 const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 
-// ── The declaration copies (Phase 0 T5 Step 1, measured 2026-07-27) ──
+// ── The declaration copies ──
 // Authoritative side FIRST: the platform owns the marker, the watchdog mirrors it.
 const COPIES = [
   'packages/server/src/update-state.ts',
@@ -111,11 +109,8 @@ const COPIES = [
 ];
 
 // The contract members this gate governs, by name.
-// MARKER_LOCK_STALE_MS joined this list at SWEEP CORE-2 item 6: the marker's
-// read-modify-write lock is now part of the hand-copied contract, and two copies
-// that disagree about when a lock is stale would break it in exactly the way
-// this gate exists to catch (one side waiting on a lock the other has already
-// declared abandoned).
+// MARKER_LOCK_STALE_MS is part of the contract: two copies that disagree about when the
+// marker's lock is stale would have one side waiting on a lock the other has abandoned.
 const CONST_MEMBERS = ['FAIL_BOOT_ATTEMPTS', 'FAIL_WALL_CLOCK_MS', 'MAX_AUTO_ROLLBACKS', 'MARKER_LOCK_STALE_MS'];
 const UNION_TYPE = 'UpdatePhase';
 const RUNTIME_LIST = 'PHASES';
@@ -292,7 +287,7 @@ if (gone.length) {
 
 const live = copies.filter((c) => !c.missing);
 
-// Every member the plan names must actually be found in every live copy —
+// Every member the plan names must actually be found in every live copy,
 // otherwise a silently-failing regex would read as "the copies agree".
 for (const c of live) {
   const absent = [];
@@ -328,13 +323,13 @@ for (const c of live) {
 // The comparison itself: union of every fact any copy declares, checked across all.
 const allFacts = [...new Set(live.flatMap((c) => [...c.facts.keys()]))];
 const mismatched = allFacts.filter((f) => {
-  const seen = live.map((c) => c.facts.get(f) ?? '—');
+  const seen = live.map((c) => c.facts.get(f) ?? '-');
   return new Set(seen).size > 1;
 });
 
 if (live.length > 1 && mismatched.length) {
   failed = true;
-  console.error(`✗ watchdog/platform contract DRIFT — ${mismatched.length} fact(s) disagree across ${live.length} declaration copies:`);
+  console.error(`✗ watchdog/platform contract DRIFT: ${mismatched.length} fact(s) disagree across ${live.length} declaration copies:`);
   console.error('');
   const labels = live.map((_, i) => `[${i + 1}]`);
   for (let i = 0; i < live.length; i++) {
@@ -342,7 +337,7 @@ if (live.length > 1 && mismatched.length) {
   }
   console.error('');
   const nameW = Math.max(4, ...mismatched.map((f) => f.length));
-  const cells = mismatched.map((f) => live.map((c) => c.facts.get(f) ?? '— (not declared)'));
+  const cells = mismatched.map((f) => live.map((c) => c.facts.get(f) ?? '- (not declared)'));
   const colW = labels.map((l, i) => Math.max(l.length, ...cells.map((row) => row[i].length)));
   console.error(`  ${'fact'.padEnd(nameW)}  ${labels.map((l, i) => l.padEnd(colW[i])).join('  ')}`);
   console.error(`  ${'-'.repeat(nameW)}  ${colW.map((w) => '-'.repeat(w)).join('  ')}`);
@@ -352,7 +347,7 @@ if (live.length > 1 && mismatched.length) {
   console.error('');
   console.error('  The watchdog cannot import the platform (it must run while the platform will not');
   console.error('  boot), so these copies are hand-synced and nothing but this gate binds them.');
-  console.error(`  FIX DIRECTION: ${live[0].rel} is authoritative — it is the writer. Move the other`);
+  console.error(`  FIX DIRECTION: ${live[0].rel} is authoritative because it is the writer. Move the other`);
   console.error('  copy/copies to match it. Drift here is a live incident: log it in DOJO-ISSUES-LOG.md.');
   console.error('');
 }
@@ -463,7 +458,7 @@ if (crossings.length) {
   console.error(`✗ ${crossings.length} import(s) cross the watchdog's independence boundary:`);
   for (const c of crossings) console.error(`  ${c.rel}  →  ${c.spec}   (${c.why})`);
   console.error('  The watchdog must run when the platform will not boot; a platform import means it');
-  console.error('  cannot. That independence is the ONLY reason the contract above is hand-copied —');
+  console.error('  cannot. That independence is the ONLY reason the contract above is hand-copied:');
   console.error('  if the import is genuinely wanted, the duplication should be deleted instead.');
   console.error('');
 }
@@ -471,7 +466,7 @@ if (crossings.length) {
 // ── verdict ──
 
 if (failed) {
-  console.error('✗ watchdog contract: refusing.');
+  console.error('✗ watchdog contract: failed, for the reasons above.');
   console.error('  Reproduce the copy search by hand with:');
   console.error(`    grep -ra "${CONST_MEMBERS.join('\\|')}\\|${UNION_TYPE}" watchdog/ packages/server/src/ --include='*.ts' -l`);
   process.exit(1);
@@ -480,7 +475,7 @@ if (failed) {
 const phases = live[0]?.raw?.union ?? [];
 const consts = CONST_MEMBERS.map((n) => `${n}=${live[0]?.facts.get(`const ${n}`)}`).join(', ');
 console.log(
-  `✓ watchdog contract conformant — ${live.length} declaration copies agree on ${allFacts.length} facts` +
+  `✓ watchdog contract conformant: ${live.length} declaration copies agree on ${allFacts.length} facts` +
     `${extras.length ? ` (incl. ${extras.length} via WATCHDOG_CONTRACT_EXTRA)` : ''}`,
 );
 for (const c of live) console.log(`    ${c.rel}${c.extra ? '  (WATCHDOG_CONTRACT_EXTRA)' : ''}`);
@@ -490,4 +485,4 @@ console.log(
     `${testDeclarations.length ? ` (${testDeclarations.length} test declaration(s) seen, not compared: ${testDeclarations.map((t) => t.rel).join(', ')})` : ''}`,
 );
 console.log(`  hand-kept values agree: ${pairLines.join(', ')}`);
-console.log(`  watchdog independence intact — ${watchdogFilesScanned} file(s) in watchdog/src import nothing from packages/server, packages/shared or @dojo/*`);
+console.log(`  watchdog independence intact: ${watchdogFilesScanned} file(s) in watchdog/src import nothing from packages/server, packages/shared or @dojo/*`);

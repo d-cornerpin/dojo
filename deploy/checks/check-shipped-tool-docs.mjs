@@ -1,45 +1,30 @@
 #!/usr/bin/env node
 // ════════════════════════════════════════
-// THE BOOT WROTE EVERY TOOL MANUAL IT OWED — ASKED OF THE BOX THAT JUST BOOTED.
+// THE BOOT WROTE EVERY TOOL MANUAL IT OWED, ASKED OF THE BOX THAT JUST BOOTED.
 //
-// ── WHY THIS EXISTS (installed-box audit, 2026-09-26) ──
 // `tools/index-generator.ts` writes one `~/.dojo/tools/<tool>.md` per registered
-// tool at boot, and `load_tool_docs` serves them. The failure this guards is
-// SILENT BY CONSTRUCTION: a stale manual reads exactly like a current one. An
-// unwritable docs directory does not make `mkdirSync(…, {recursive:true})` throw —
-// the directory already exists — so the box logged one `warn` per tool, counted
-// only successes, and went on serving the PREVIOUS version's manuals for ever.
-// Every agent read them as current.
-//
-// The runtime half of that is fixed and shipped: `tools/doc-freshness.ts` compares
-// what was written against what the registry declares, says so at ERROR, and the
-// numbers reach `/api/health` as `data.toolDocs` and the dashboard's Vitals card
-// (`@dojo/shared`'s `toolDocsShortfall` is the one wording both read). What was
-// still missing is the question nobody asks at the one moment it is cheap: DOES
-// THE THING WE ARE ABOUT TO PUBLISH ACTUALLY DO IT? The release already unzips the
-// packaged artifact, `npm install`s it and boots it against a scratch HOME. So this
-// gate asks that boot.
+// tool at boot, and `load_tool_docs` serves them. A failed write leaves the previous
+// version's manual, which reads exactly like a current one. So this check asks the
+// release's smoke boot of the packaged artifact whether it wrote them all.
 //
 // ── DOUBLE ENTRY, ON PURPOSE ──
 // Two independent measurements, and both must be complete AND agree:
 //
-//   1. THE BOOT'S OWN REPORT — `GET /api/health` → `data.toolDocs`. This is the
+//   1. THE BOOT'S OWN REPORT: `GET /api/health` → `data.toolDocs`. This is the
 //      runtime's own arithmetic, the same numbers the owner's Vitals card renders.
-//   2. THE DIRECTORY — the `*.md` files actually sitting in the scratch HOME.
+//   2. THE DIRECTORY: the `*.md` files actually sitting in the scratch HOME.
 //
 // A runtime that reports a complete set over an empty directory fails (2) and a
 // directory somebody pre-seeded fails (1). Neither measurement alone can tell those
-// apart, which is the whole reason there are two — and the directory the runtime
+// apart, which is the whole reason there are two. The directory the runtime
 // NAMES is checked to be inside the scratch HOME, because a gate that counted the
 // developer's own `~/.dojo/tools` would pass every time while measuring nothing
 // about the artifact.
 //
 // ── THE VACUITY FLOOR ──
 // `missing === 0` is satisfiable by `expected === 0`: a registry that failed to load
-// owes nothing and writes nothing. So `expected` must clear a floor. It is a FLOOR
-// and not a ratchet — the honest reading below it is "the tool registry emptied
-// itself", not "the surface shrank" — so it does not rise as tools ship. Measured on
-// a live box 2026-10-05: 443 manuals (`ls ~/.dojo/tools/*.md | wc -l`).
+// owes nothing and writes nothing. So `expected` must clear a floor. Below the floor
+// the tool registry failed to load; it is not a count that rises as tools ship.
 //
 // ── OFFLINE, AND WHY THE SKIP IS SAFE ──
 // Same shape and same reasoning as `check-upgrade-bypass.mjs` and
@@ -82,7 +67,7 @@ function skip(...lines) {
     console.error('  A release that could not ask the question must not answer it.');
     process.exit(1);
   }
-  console.log('⚠ shipped tool-docs: the LIVE half SKIPPED — nothing booted to ask.');
+  console.log('⚠ shipped tool-docs: the LIVE half SKIPPED: nothing booted to ask.');
   console.log('  (The contract half above ran and passed: the field names this gate reads are the ones');
   console.log('   `ToolDocsHealth` declares, so it has not gone blind while waiting for an artifact.)');
   for (const l of lines) console.log(`  ${l}`);
@@ -91,12 +76,10 @@ function skip(...lines) {
   process.exit(0);
 }
 
-// ════════ 0. THE CONTRACT — read out of the product, never re-typed here ════════
+// ════════ 0. THE CONTRACT: read out of the product, never re-typed here ════════
 // Runs on EVERY invocation, before the skip, so `npm run gates` gets a real
-// assertion out of this file rather than only a notice. It is the house rule the
-// migration-freeze gate states out loud: a gate that re-typed the product's field
-// names would report green while the boot was reporting a shape it no longer reads.
-// Rename `written` in `ToolDocsHealth` and this reds here instead of going blind.
+// assertion out of this file. The field names are read out of the product, so renaming
+// one in `ToolDocsHealth` turns this red instead of going blind.
 {
   const CONTRACT_REL = 'packages/shared/src/tool-docs-health.ts';
   // `fileURLToPath`, never `new URL(...).pathname`: the latter percent-encodes, and this
@@ -127,16 +110,16 @@ function skip(...lines) {
           `✗ this gate reads ${absent.length} field(s) that \`ToolDocsHealth\` no longer declares: ${absent.join(', ')}.`,
           `  Declared today: ${declared.join(', ')}`,
           '  A renamed field would make every clause below read `undefined`, and `undefined > 0` is',
-          '  false — so the gate would pass a box that wrote nothing. Re-point the reads.',
+          '  false, so the gate would pass a box that wrote nothing. Re-point the reads.',
           '',
         );
       } else if (VERBOSE) {
-        console.log(`  contract: ToolDocsHealth declares ${declared.join(', ')} — all ${READS.length} reads present`);
+        console.log(`  contract: ToolDocsHealth declares ${declared.join(', ')}: all ${READS.length} reads present`);
       }
     }
   }
   if (failed) {
-    console.error('✗ shipped tool-docs: refusing — the gate\'s own contract with the product is broken.');
+    console.error('✗ shipped tool-docs refused: the gate\'s own contract with the product is broken.');
     process.exit(1);
   }
 }
@@ -167,7 +150,7 @@ const docs = health?.data?.toolDocs;
 if (!docs || typeof docs !== 'object') {
   fail(
     `✗ the booted artifact's /api/health carries no \`data.toolDocs\`.`,
-    '  That field is ABSENT (deliberately, not zeroed) until boot has measured the manual set —',
+    '  That field is ABSENT (deliberately, not zeroed) until boot has measured the manual set,',
     '  "not asked yet" and "nothing missing" are different answers and only the second is good',
     '  news. An absent field here means the boot never reached the generator, or the recorder',
     '  stopped reporting, or `/api/health` stopped carrying it. Any of the three is a build that',
@@ -183,7 +166,7 @@ if (!docs || typeof docs !== 'object') {
       `✗ the boot reports it owed ${JSON.stringify(expected)} tool manual(s); the floor is ${EXPECTED_FLOOR}.`,
       '  `missing === 0` is satisfiable by `expected === 0`: a registry that failed to load owes',
       '  nothing and writes nothing, and every other clause here would then pass on vacuity.',
-      '  This is a floor, not a ratchet — below it the honest reading is that the tool registry',
+      '  This is a floor, not a ratchet: below it the honest reading is that the tool registry',
       '  emptied itself in the packaged build.',
       '',
     );
@@ -191,10 +174,10 @@ if (!docs || typeof docs !== 'object') {
 
   if (!Number.isFinite(missing) || missing > 0) {
     fail(
-      `✗ the boot wrote ${written} of ${expected} tool manual(s) — ${missing} missing.`,
+      `✗ the boot wrote ${written} of ${expected} tool manual(s): ${missing} missing.`,
       `  Directory it wrote to: ${dir}`,
       lastError ? `  First failure it recorded: ${lastError}` : '  It recorded no write error, which makes this worse, not better.',
-      '  An agent asking for one of those manuals gets whatever was on disk before — after an',
+      '  An agent asking for one of those manuals gets whatever was on disk before. After an',
       '  upgrade that is the PREVIOUS version\'s instructions, and they read exactly like current',
       '  ones. Publishing a build whose own boot cannot write its manuals ships that silence to',
       '  every box.',
@@ -221,7 +204,7 @@ if (!docs || typeof docs !== 'object') {
       `    the boot names : ${named || JSON.stringify(dir)}`,
       `    this gate reads: ${wanted}`,
       '  Both halves of the measurement have to be about the same directory, or a green here is',
-      '  a statement about a directory nobody shipped — the developer\'s own ~/.dojo/tools, for',
+      '  a statement about a directory nobody shipped: the developer\'s own ~/.dojo/tools, for',
       '  instance, which would pass every single time.',
       '',
     );
@@ -235,7 +218,7 @@ if (!docs || typeof docs !== 'object') {
     fail(
       `✗ could not read ${TOOLS_DIR}: ${String(err?.message ?? err).split('\n')[0]}`,
       '  The boot reported numbers about this directory. If it cannot be read, the report is the',
-      '  only witness to its own claim — which is the shape of the original defect.',
+      '  only witness to its own claim, which is the shape of the original defect.',
       '',
     );
   }
@@ -257,7 +240,7 @@ if (!docs || typeof docs !== 'object') {
 
   if (!failed) {
     console.log(
-      `✓ shipped tool docs — the booted artifact wrote all ${expected} manual(s) it owed; `
+      `✓ shipped tool docs: the booted artifact wrote all ${expected} manual(s) it owed; `
       + `${onDisk.length} \`.md\` file(s) counted independently in the sandbox HOME`,
     );
     console.log(`  asked: GET http://127.0.0.1:${PORT_ARG}/api/health → data.toolDocs`);

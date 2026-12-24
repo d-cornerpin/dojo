@@ -1,34 +1,24 @@
 #!/usr/bin/env node
 // ════════════════════════════════════════
-// Orphan-structure gate (Phase 0 T4).
+// Orphan-structure check.
 //
-// Two rules live here. They protect different things and they fail differently.
+// Two rules live here. A release prints this check's result and never refuses on it
+// (tier `report` in gate-manifest.mjs); run by hand it exits 1 on a finding.
 //
 // ── RULE 1: every declared spine structure needs a production READER ──
-// BLOCKING since the PHASE-1 exit (2026-07-28, T13). It was log-only through
-// Phases 0 and 1 and the flip was scheduled from the day it shipped.
-//
-// THE FLIP CHANGED THE DEFAULT, NOT AN ENV VAR — and that is deliberate.
-// The plan's wording was "ORPHAN_GATE=block", but `deploy/release.sh:319` invokes
-// this checker with no environment at all, so a gate that only bites when someone
-// remembers to export a variable would have left the release path measuring
-// nothing. `ORPHAN_GATE=block` is still accepted and means exactly what it says;
-// `ORPHAN_GATE=warn` is the escape hatch for a worker mid-change who wants the
-// report without the refusal. Default = refuse.
+// `ORPHAN_GATE=warn` turns this rule's exit code off for a worker mid-change.
 //
 // The disease this project exists to cure is half-wired structure: a column gets
-// added, something writes it, and nothing ever reads it back — so the fact it was
+// added, something writes it, and nothing ever reads it back. So the fact it was
 // supposed to carry is still derived by guesswork somewhere else, and now there
 // are two mechanisms instead of one. `spine-manifest.json` lists the structures
 // that are supposed to be load-bearing; this rule counts who actually reads them.
 //
-// ── RULE 2: no undeclared work-shaped table ── (ALWAYS blocking, from day one)
-// The strategy document names one falsifier for the whole plan: "work/tracker
-// unification producing a second system in practice — any new table whose rows
-// mirror `work`" (DOJO-OVERHAUL-PLAN Part VI). This is the machine check for it.
+// ── RULE 2: no undeclared work-shaped table ──
+// The machine check against a second system of work: any new table whose rows mirror `work`.
 // A table that carries an AGENT LINK and a STATE COLUMN is work-shaped in the
 // only sense a build can see, and it must be DECLARED in spine-manifest.json.
-// An undeclared one fails the build, naming the table and the manifest as the fix.
+// An undeclared one is a finding that names the table and the manifest as the fix.
 // Declaring costs one JSON entry and a sentence; that friction is the point.
 //
 // ════════════════════════════════════════
@@ -38,16 +28,15 @@
 // stripped, it contains a string literal that looks like SQL, references table
 // `T`, mentions column `c`, and is NOT a write of that column (`INSERT INTO T
 // (… c …)` / `UPDATE T SET … c …`). Writes are recognised by the checker itself
-// and reported separately — there is no hand-maintained writer list to launder a
+// and reported separately: there is no hand-maintained writer list to launder a
 // verdict with. For a TYPE entry, a reader is any non-excluded file other than
 // the defining file that mentions the identifier in non-comment code.
 //
-// Scope: `packages/server/src` AND `packages/dashboard/src` (both — an
-// enumeration that covers one package is how "no readers" verdicts go wrong).
+// Scope: `packages/server/src` AND `packages/dashboard/src`. Both are scanned, because
+// a scan of one would call a structure unread that the other reads.
 // Excluded: `__tests__/`, `*.test.*`, `*.spec.*`, `db/migrations/`, and the
 // entry's own defining file. Test matches are NEVER counted as readers but are
-// always PRINTED: a test-only reader is evidence the structure is not dead
-// (roadmap non-negotiable #15).
+// always PRINTED: a test-only reader is evidence the structure is not dead.
 //
 // Known false NEGATIVES (reports "has readers" when it does not):
 //   • A SQL statement that joins two tables and happens to alias an unrelated
@@ -55,52 +44,39 @@
 //     `SELECT t.id as task_id … JOIN … NOT EXISTS (SELECT 1 FROM messages m)`
 //     counts as a reader of `messages.task_id`).
 // Known false POSITIVES (warns about a structure that IS read):
-//   • Reads via `SELECT *` plus property access (`row.speaker`) — no column name
+//   • Reads via `SELECT *` plus property access (`row.speaker`): no column name
 //     appears in the SQL, so the read is invisible here.
 //   • Reads reached only through the dashboard's JSON API without the server
 //     naming the column in SQL.
-// False negatives are accepted (the plan says so). False positives are WAIVED
-// WITH A REASON: add `{entry, reason, date}` to the manifest's `waivers` array.
-// Every honoured waiver is PRINTED and COUNTED on every run, because a waiver
-// nobody sees is a hole. More than 5 across Arc 1 means the RULE is wrong and
-// the rule gets fixed — that consequence was committed to in advance.
+// False negatives are accepted. False positives are WAIVED WITH A REASON: add
+// `{entry, reason, date}` to the manifest's `waivers` array. Every honoured waiver
+// is PRINTED and COUNTED on every run, because a waiver nobody sees is a hole.
+// Many waivers would mean the rule itself is wrong.
 //
 // ════════════════════════════════════════
-// THREE WAYS A ZERO-READER ENTRY MAY SURVIVE THE FLIP, AND WHY THEY ARE THREE
+// THREE WAYS A ZERO-READER ENTRY MAY SURVIVE, AND WHY THEY ARE THREE
 // ════════════════════════════════════════
-// Measured at the PHASE-1 exit: 12 of 19 declared structures had no production
-// reader inside the scanned scope. The waiver budget is 5. Waiving twelve would
-// have blown the budget by seven AND told a lie about eleven of them, because a
-// WAIVER means one specific thing — "the heuristic is wrong, there IS a reader
-// here". Most of the twelve are the opposite: the heuristic is exactly right,
-// the wiring genuinely does not exist, and a named later phase owes it. Those
-// are different facts and they get different words, so that a real orphan can
-// never hide behind "the gate is dumb".
+// A WAIVER means one specific thing: "the heuristic is wrong, there IS a reader
+// here". A structure whose wiring does not exist is a different fact and gets a
+// different word, so that a real orphan can never hide behind "the gate is dumb".
 //
-//   1. `waivers` (budget 5)          — the reader is inside the scanned scope and
+//   1. `waivers` (budget 5): the reader is inside the scanned scope and
 //                                      the heuristic cannot see it. The gate is
 //                                      wrong. Budgeted, because a rule that needs
 //                                      many of these is a rule to fix.
-//   2. `zeroReader.kind = "external-reader"` — the reader is REAL and enumerated
+//   2. `zeroReader.kind = "external-reader"`: the reader is REAL and enumerated
 //                                      but lives outside `packages/*/src` (the kit
 //                                      repository, `watchdog/`, the packaging
 //                                      step). Requires the reader's path AND the
 //                                      command that proves it, so the claim can be
 //                                      re-run rather than believed. Not budgeted:
-//                                      it is a scope statement about this gate,
-//                                      not a defect in it. (T10's dead watchdog is
-//                                      why "outside packages/" is a first-class
-//                                      idea here instead of an oversight.)
-//   3. `zeroReader.kind = "owed"`     — there is no reader anywhere. A named phase
-//                                      owes one. Requires `owner`, `reason`, and a
-//                                      date. This is a DEBT, printed in full on
-//                                      every run; it is the honest way to say "not
-//                                      wired yet" without pretending otherwise.
+//                                      it is a scope statement about this check.
+//   3. `zeroReader.kind = "owed"`: there is no reader anywhere. Requires `owner`,
+//                                      `reason`, and a date. This is a DEBT,
+//                                      printed in full on every run.
 //
-// A zero-reader entry with NONE of the three FAILS the build. That is the flip:
-// a new half-wired structure cannot be added without either wiring it or writing
-// down, with a date and an owner, that it is not wired. Both dispositions are
-// checked for STALENESS every run — an entry that has readers now, or a waiver on
+// A zero-reader entry with NONE of the three is a finding. Both dispositions are
+// checked for STALENESS every run: an entry that has readers now, or a waiver on
 // an entry that also carries a `zeroReader`, is reported so the manifest cannot
 // rot into a list of excuses.
 //
@@ -111,63 +87,44 @@
 // ════════════════════════════════════════
 // THE WORK-SHAPED DETECTOR
 // ════════════════════════════════════════
-// Source: REPO-CONTAINED and deterministic — the base DDL in
+// Source: REPO-CONTAINED and deterministic: the base DDL in
 // `packages/server/src/db/migrations.ts` plus every `packages/server/src/db/
 // migrations/*.sql`, applied IN ORDER, honouring later `ALTER TABLE … ADD
 // COLUMN`, `DROP TABLE` and `ALTER TABLE … RENAME TO`. The live `~/.dojo`
-// database is never consulted: a gate that reads a developer's box measures that
-// box, not the build.
+// database is never consulted.
 //
 // A table must be declared when it has BOTH:
-//   • an AGENT LINK   — a column named `agent_id` or `*_agent_id`, or any column
+//   • an AGENT LINK:   a column named `agent_id` or `*_agent_id`, or any column
 //                       whose definition says `REFERENCES agents(…)`; and
-//   • a STATE COLUMN  — a column named `state`, `status`, `outcome`, or ending
+//   • a STATE COLUMN:  a column named `state`, `status`, `outcome`, or ending
 //                       `_state` / `_status` / `_outcome`.
 //
-// DEVIATION FROM THE PLAN'S WORDING, and the measurement that forced it: the
-// plan says "any table carrying `agent_id` plus a state column with a terminal
-// state". Measured at HEAD, the canonical work table — `tasks` — has NEITHER a
-// column named `agent_id` (it links agents through `assigned_to TEXT REFERENCES
-// agents(id)`) NOR any terminal literal in its own DDL (`status TEXT DEFAULT
-// 'on_deck'`; the terminal values live in application code). The literal rule
-// would therefore have been blind to the exact family it was written to catch.
-// So the DECLARATION trigger is the structural shape above, and the terminal-
-// state test moved to CLASSIFICATION: each declared table records
-// `workShaped: true|false` plus the terminal literals found in its migration
-// text. Anti-laundering: a table whose migration text DOES show a terminal
-// literal may not be declared `workShaped: false` — that fails the build.
-// Declaring `workShaped: true` without migration evidence is always allowed
-// (that is a human knowing more than the parser, which is fine).
+// The terminal state is not part of the trigger: `tasks` links agents through
+// `assigned_to` and keeps its terminal values in application code. Instead each
+// declared table records `workShaped: true|false` plus the terminal literals found
+// in its migration text. A table whose migration text DOES show a terminal literal
+// may not be declared `workShaped: false`. Declaring `workShaped: true` without
+// that evidence is always allowed.
 //
 // Terminal vocabulary (documented, deliberately tight):
 //   done · complete · completed · failed · closed · abandoned · cancelled ·
 //   canceled · resolved
-// The plan's list plus both spellings of "cancel" plus `resolved`. `resolved` was added for
-// one table — `open_loops`, whose terminal state it was — and PHASE-2 T7 deleted that table
-// and its manifest entry, so as of 2026-07-29 NO manifest table declares `resolved`
-// (`python3 -c "…terminalStates…"` returns nothing). It is KEPT anyway, deliberately: the
-// vocabulary describes what a work-shaped state column may look like in a tree that is still
-// being rebuilt, and narrowing it here would be a silent reclassification of the next table
-// somebody adds, for no measured gain. Deliberately EXCLUDED:
-// `error`, `terminated`, `delivered`, `approved`, `denied`, `stale` — these are
-// lifecycle or transport words (`agents.status` carries 'error'/'terminated' for
-// a process, not a unit of work), and admitting them would make the
-// classification meaningless.
+// Both spellings of "cancel" are listed. Deliberately EXCLUDED: `error`,
+// `terminated`, `delivered`, `approved`, `denied`, `stale`: these are lifecycle or
+// transport words (`agents.status` carries 'error'/'terminated' for a process, not
+// a unit of work).
 //
 // ════════════════════════════════════════
 // Usage:
-//   node deploy/checks/check-orphans.mjs                    # BLOCKING (since PHASE-1 exit)
+//   node deploy/checks/check-orphans.mjs                    # exit 1 on a finding
 //   ORPHAN_GATE=block node deploy/checks/check-orphans.mjs  # the same thing, said explicitly
 //   ORPHAN_GATE=warn  node deploy/checks/check-orphans.mjs  # report only; never fails on readers
 //   node deploy/checks/check-orphans.mjs --explain <id>     # show every site considered for one entry
 //
-// Implementation note (deliberate deviation from "count reader files via
-// `grep -raE`"): the matching runs in Node against the files directly rather
-// than shelling out. `grep` on this workspace's box is ugrep 7.5.0 wearing the
-// name `grep`, and `\b`, `-a` and `-r` are not portable across ugrep/GNU/BSD —
-// a gate whose verdict depends on which grep is installed is not a gate. The
-// coarse `grep` command that reproduces the candidate set by hand is PRINTED
-// beside every count, and `--explain` shows the exact statements behind it.
+// The matching runs in Node against the files directly, not through `grep`, whose
+// flags differ between implementations. The coarse `grep` command that reproduces
+// the candidate set by hand is PRINTED beside every count, and `--explain` shows the
+// exact statements behind it.
 // ════════════════════════════════════════
 import fs from 'node:fs';
 import path from 'node:path';
@@ -189,12 +146,9 @@ const AGENT_REFERENCE = /REFERENCES\s+agents\s*\(/i;
 const STATE_COLUMN = /^(?:state|status|outcome)$|_(?:state|status|outcome)$/i;
 const TERMINAL = /'(done|complete|completed|failed|closed|abandoned|cancelled|canceled|resolved)'/gi;
 
-// Blocking by default since the PHASE-1 exit. `ORPHAN_GATE=warn` is the only
-// value that turns the reader rule back into a report; anything else (including
-// the plan's literal `block`, and the empty environment `release.sh` runs with)
-// refuses.
+// `ORPHAN_GATE=warn` is the only value that stops the reader rule setting the exit code.
 const BLOCK = process.env.ORPHAN_GATE !== 'warn';
-const WAIVER_BUDGET = 5; // plan: >5 across Arc 1 means the rule is wrong, not the tree
+const WAIVER_BUDGET = 5; // more waivers than this means the rule is wrong, not the tree
 const ZERO_READER_KINDS = ['external-reader', 'owed'];
 
 // ════════ source text helpers ════════
@@ -214,10 +168,8 @@ function listSourceFiles() {
   return out.sort();
 }
 
-// Read as latin1, never utf8: two files in this tree carry NUL bytes and other
-// non-UTF8 sequences (Phase 0 T1). latin1 is byte-preserving, so nothing is
-// silently replaced and no match can be lost to a decoding failure — the same
-// reason every grep in this project carries `-a`.
+// Read as latin1, never utf8: latin1 is byte-preserving, so nothing is silently
+// replaced and no match can be lost to a decoding failure.
 function readSource(rel) {
   return fs.readFileSync(path.join(ROOT, rel), 'latin1');
 }
@@ -302,16 +254,10 @@ function buildSchema() {
   for (const [rel, raw] of ddlSources()) {
     const text = stripSqlComments(raw);
 
-    // ── One ordered pass, not four phase passes ──
-    // Each DDL form is matched with its offset and then APPLIED IN SOURCE ORDER.
-    // The previous shape ran every CREATE, then every ADD COLUMN, then every
-    // RENAME, then every DROP, which mis-reads the repo's table-rebuild pattern
-    // (`CREATE x_new; INSERT …; DROP x; ALTER TABLE x_new RENAME TO x`, used by
-    // migrations 005, 103 and 126): the drop phase ran last and deleted the very
-    // table the rename had just produced, so a rebuilt table vanished from the
-    // parsed schema. It went unnoticed while only `providers` and
-    // `summary_messages` were rebuilt — neither is manifest-declared — and
-    // surfaced the moment migration 126 rebuilt `agents`, which is.
+    // ── One ordered pass ──
+    // Each DDL form is matched with its offset and then APPLIED IN SOURCE ORDER, so a
+    // table rebuild (`CREATE x_new; INSERT …; DROP x; ALTER TABLE x_new RENAME TO x`)
+    // leaves the table in the parsed schema.
     const events = [];
     const push = (re, kind) => {
       let m;
@@ -454,20 +400,20 @@ function loadManifest() {
     if (!ZERO_READER_KINDS.includes(z.kind)) {
       die(`structure "${s.id}": zeroReader.kind must be one of ${ZERO_READER_KINDS.join(' | ')} (got ${JSON.stringify(z.kind)}).`);
     }
-    if (!z.reason) die(`structure "${s.id}": zeroReader needs a "reason" — an undated, unexplained survival is what this gate exists to stop.`);
+    if (!z.reason) die(`structure "${s.id}": zeroReader needs a "reason": an undated, unexplained survival is what this gate exists to stop.`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(z.date ?? '')) die(`structure "${s.id}": zeroReader needs an ISO "date" (got ${JSON.stringify(z.date)}).`);
     if (z.kind === 'owed' && !z.owner) {
-      die(`structure "${s.id}": zeroReader.kind "owed" needs an "owner" — the phase or sweep that owes the reader. "Somebody" is not an owner.`);
+      die(`structure "${s.id}": zeroReader.kind "owed" needs an "owner": the phase or sweep that owes the reader. "Somebody" is not an owner.`);
     }
     if (z.kind === 'external-reader') {
-      if (!z.reader) die(`structure "${s.id}": zeroReader.kind "external-reader" needs "reader" — the path of the file that actually reads it.`);
-      if (!z.verifiedBy) die(`structure "${s.id}": zeroReader.kind "external-reader" needs "verifiedBy" — the command that re-derives the claim. A reader nobody can re-check is a rumour (#14).`);
+      if (!z.reader) die(`structure "${s.id}": zeroReader.kind "external-reader" needs "reader": the path of the file that actually reads it.`);
+      if (!z.verifiedBy) die(`structure "${s.id}": zeroReader.kind "external-reader" needs "verifiedBy": the command that re-derives the claim. A reader nobody can re-check is a rumour.`);
     }
   }
   for (const t of m.tables) {
     if (!t.name) die(`every table declaration needs "name": ${JSON.stringify(t)}`);
     if (typeof t.workShaped !== 'boolean') die(`table "${t.name}" needs a boolean "workShaped".`);
-    if (!t.why) die(`table "${t.name}" needs a "why" line — a declaration nobody explained is a rubber stamp.`);
+    if (!t.why) die(`table "${t.name}" needs a "why" line: a declaration nobody explained is a rubber stamp.`);
   }
   for (const w of m.waivers) {
     if (!w.entry || !w.reason || !w.date) die(`every waiver needs {entry, reason, date}: ${JSON.stringify(w)}`);
@@ -549,7 +495,7 @@ if (explainIdx !== -1) {
     process.exit(1);
   }
   const r = analyse(entry);
-  console.log(`${entry.id} (${entry.kind}) — defined in ${entry.definedIn}`);
+  console.log(`${entry.id} (${entry.kind}): defined in ${entry.definedIn}`);
   console.log(`coarse candidate set: ${reproCommand(entry)}\n`);
   if (!r.sites.length) console.log('  no site matched at all.');
   for (const s of r.sites) {
@@ -564,14 +510,14 @@ if (explainIdx !== -1) {
 let structuralFailure = false;
 let readerFailure = false;
 
-// ════════ RULE 2 (always blocking): every work-shaped table is declared ════════
+// ════════ RULE 2 (ORPHAN_GATE does not turn it off): every work-shaped table is declared ════════
 const candidates = workShapedCandidates(schema);
 const declared = new Map(manifest.tables.map((t) => [t.name, t]));
 const undeclared = candidates.filter((c) => !declared.has(c.name));
 const laundered = candidates.filter((c) => declared.get(c.name)?.workShaped === false && c.terminals.size > 0);
 const phantom = manifest.tables.filter((t) => !schema.tables.has(t.name));
 
-console.log(`── work-shaped table rule (always blocking) ──`);
+console.log(`── work-shaped table rule (report only in a release) ──`);
 console.log(`  schema parsed from ${BASE_DDL_REL} + ${MIGRATIONS_REL}/*.sql → ${schema.tables.size} live table(s)`);
 console.log(`  ${candidates.length} carry an agent link AND a state column; ${manifest.tables.length} declared in ${MANIFEST_REL}`);
 
@@ -583,10 +529,10 @@ if (undeclared.length) {
     console.error(`     agent link: ${c.agentCols.join(', ')}   state column: ${c.stateCols.join(', ')}`);
     console.error(`     terminal literals in migration text: ${c.terminals.size ? [...c.terminals.keys()].join(', ') : '(none found)'}`);
   }
-  console.error(`  A table with an agent link and a state column mirrors the work spine, and the plan's own`);
-  console.error(`  falsifier is "a second tracker system appears in practice". Declare it in ${MANIFEST_REL}`);
+  console.error(`  A table with an agent link and a state column mirrors the work spine, and a second`);
+  console.error(`  tracker system is what this rule exists to stop. Declare it in ${MANIFEST_REL}`);
   console.error(`  under "tables" with {name, definedIn, agentLink, stateColumn, workShaped, why}. If it really`);
-  console.error(`  is not work, say so in "why" — that sentence is the whole point of the rule.`);
+  console.error(`  is not work, say so in "why": that sentence is the whole point of the rule.`);
 }
 
 if (laundered.length) {
@@ -602,7 +548,7 @@ if (phantom.length) {
   structuralFailure = true;
   console.error(`\n✗ ${phantom.length} declared table(s) no longer exist in the migration chain:`);
   for (const t of phantom) console.error(`  ${t.name}`);
-  console.error(`  Dropping the table is progress — remove its declaration in the same commit so the manifest`);
+  console.error(`  Dropping the table is progress: remove its declaration in the same commit so the manifest`);
   console.error(`  keeps describing the tree instead of rotting into a list of lies.`);
 }
 
@@ -623,7 +569,7 @@ if (stale.length) {
   console.error(`  Update ${MANIFEST_REL} in the same commit as the schema change.`);
 }
 
-// ════════ RULE 1: reader counts (log-only unless ORPHAN_GATE=block) ════════
+// ════════ RULE 1: reader counts (ORPHAN_GATE=warn turns the exit code off) ════════
 const waived = new Map(manifest.waivers.map((w) => [w.entry, w]));
 const zero = [], ok = [], honoured = [], external = [], owed = [];
 const doubleClaimed = [];
@@ -651,11 +597,11 @@ if (doubleClaimed.length) {
   console.error('  Both cannot be true. Keep the one that is.');
 }
 
-console.log(`\n── spine reader rule (${BLOCK ? 'BLOCKING — default since the PHASE-1 exit' : 'REPORT ONLY — ORPHAN_GATE=warn is set'}) ──`);
+console.log(`\n── spine reader rule (${BLOCK ? 'report only in a release' : 'ORPHAN_GATE=warn is set: no exit code'}) ──`);
 console.log(`  ${manifest.structures.length} declared structure(s); scope ${SEARCH_DIRS.join(' + ')} (${SOURCES.length} source files)`);
 
 for (const rec of ok) {
-  console.log(`  ✓ ${rec.entry.id} — ${rec.readers.length} reader file(s): ${rec.readers.join(', ')}`);
+  console.log(`  ✓ ${rec.entry.id}: ${rec.readers.length} reader file(s): ${rec.readers.join(', ')}`);
   if (rec.writers.length) console.log(`      writers (not readers): ${rec.writers.join(', ')}`);
   if (rec.testHits.length) console.log(`      test files matching (never counted): ${rec.testHits.map((t) => t.rel).join(', ')}`);
 }
@@ -663,10 +609,10 @@ for (const rec of ok) {
 for (const rec of zero) {
   const label = BLOCK ? '✗' : '⚠';
   const say = BLOCK ? console.error : console.log;
-  say(`  ${label} ${rec.entry.id} — ZERO production readers`);
+  say(`  ${label} ${rec.entry.id}: ZERO production readers`);
   say(`      defined in: ${rec.entry.definedIn}`);
   if (rec.entry.kind === 'column') {
-    say(`      writers found: ${rec.writers.length ? rec.writers.join(', ') : '(none — nothing writes it either)'}`);
+    say(`      writers found: ${rec.writers.length ? rec.writers.join(', ') : '(none: nothing writes it either)'}`);
   }
   say(`      test files matching: ${rec.testHits.length ? rec.testHits.map((t) => `${t.rel}${t.reads ? ' [reads it]' : ''}`).join(', ') : '(none)'}`);
   say(`      candidate set by hand: ${reproCommand(rec.entry)}`);
@@ -676,25 +622,25 @@ if (zero.length && BLOCK) readerFailure = true;
 
 if (external.length) {
   console.log(`\n  ${external.length} zero-reader entr(y/ies) whose READER IS REAL AND OUTSIDE THE SCANNED SCOPE:`);
-  console.log('  Not a waiver — the gate is not wrong here, its scope simply ends at packages/*/src.');
+  console.log('  Not a waiver: the gate is not wrong here, its scope simply ends at packages/*/src.');
   console.log('  Each carries the reader and the command that re-derives it; re-run the command, do not trust the line.');
   for (const rec of external) {
     const z = rec.entry.zeroReader;
-    console.log(`    ${rec.entry.id} — ${z.date}: reader ${z.reader}`);
+    console.log(`    ${rec.entry.id} (${z.date}): reader ${z.reader}`);
     console.log(`        verify: ${z.verifiedBy}`);
     console.log(`        ${z.reason}`);
   }
 }
 
 if (owed.length) {
-  console.log(`\n  ${owed.length} zero-reader entr(y/ies) DECLARED AS DEBT — no reader exists anywhere, a named owner owes one:`);
-  console.log('  This list is the phase-exit report. It is printed in full on every run, forever, until it is empty.');
+  console.log(`\n  ${owed.length} zero-reader entr(y/ies) DECLARED AS DEBT: no reader exists anywhere, a named owner owes one:`);
+  console.log('  This list is printed in full on every run until it is empty.');
   for (const rec of owed) {
     const z = rec.entry.zeroReader;
-    console.log(`    ${rec.entry.id} — ${z.date} · owner ${z.owner}`);
+    console.log(`    ${rec.entry.id} (${z.date}), owner ${z.owner}`);
     console.log(`        ${z.reason}`);
     if (rec.entry.kind === 'column') {
-      console.log(`        writers today: ${rec.writers.length ? rec.writers.join(', ') : '(none — not even written)'}`);
+      console.log(`        writers today: ${rec.writers.length ? rec.writers.join(', ') : '(none: not even written)'}`);
     }
   }
 }
@@ -703,20 +649,20 @@ const staleDispositions = manifest.structures.filter(
   (s) => s.zeroReader && ok.some((r) => r.entry.id === s.id),
 );
 if (staleDispositions.length) {
-  console.log(`\n  ${staleDispositions.length} STALE zeroReader disposition(s) — the entry has production readers now, so the note can go:`);
-  for (const s of staleDispositions) console.log(`    ${s.id} — ${s.zeroReader.date} (${s.zeroReader.kind})`);
+  console.log(`\n  ${staleDispositions.length} STALE zeroReader disposition(s): the entry has production readers now, so the note can go:`);
+  for (const s of staleDispositions) console.log(`    ${s.id}: ${s.zeroReader.date} (${s.zeroReader.kind})`);
 }
 
 if (honoured.length) {
-  console.log(`\n  ${honoured.length} WAIVED zero-reader entr(y/ies) — every one is printed on every run, by design:`);
-  for (const h of honoured) console.log(`    ${h.entry.id} — ${h.waiver.date}: ${h.waiver.reason}`);
+  console.log(`\n  ${honoured.length} WAIVED zero-reader entr(y/ies): every one is printed on every run, by design:`);
+  for (const h of honoured) console.log(`    ${h.entry.id} (${h.waiver.date}): ${h.waiver.reason}`);
 }
 const staleWaivers = manifest.waivers.filter((w) => !honoured.some((h) => h.entry.id === w.entry));
 if (staleWaivers.length) {
-  console.log(`\n  ${staleWaivers.length} STALE waiver(s) — the entry has readers now, so the waiver can go:`);
-  for (const w of staleWaivers) console.log(`    ${w.entry} — ${w.date}: ${w.reason}`);
+  console.log(`\n  ${staleWaivers.length} STALE waiver(s): the entry has readers now, so the waiver can go:`);
+  for (const w of staleWaivers) console.log(`    ${w.entry} (${w.date}): ${w.reason}`);
 }
-console.log(`\n  waivers on file: ${manifest.waivers.length}/${WAIVER_BUDGET} of the Arc-1 budget`);
+console.log(`\n  waivers on file: ${manifest.waivers.length}/${WAIVER_BUDGET} of the budget`);
 if (manifest.waivers.length > WAIVER_BUDGET) {
   console.log(`  ⚠ MORE THAN ${WAIVER_BUDGET} WAIVERS. The pre-committed consequence applies: the RULE is wrong, not`);
   console.log(`    the tree. Fix the heuristic (or the manifest's scope) rather than adding waiver ${manifest.waivers.length + 1}.`);
@@ -725,19 +671,19 @@ if (manifest.waivers.length > WAIVER_BUDGET) {
 // ════════ verdict ════════
 console.log('');
 if (structuralFailure) {
-  console.error('✗ orphan gate: refusing. An undeclared work-shaped table (or a manifest that stopped describing the tree) is a build failure, not a review judgment.');
+  console.error('✗ orphan check: an undeclared work-shaped table, or a manifest that stopped describing the tree.');
   process.exit(1);
 }
 if (readerFailure) {
-  console.error(`✗ orphan gate: refusing. ${zero.length} declared spine structure(s) have no production reader, no waiver, and no dated zeroReader disposition.`);
+  console.error(`✗ orphan check: ${zero.length} declared spine structure(s) have no production reader, no waiver, and no dated zeroReader disposition.`);
   console.error('  Wire it, or say in the manifest why it survives: {"zeroReader":{"kind":"owed","owner":…,"reason":…,"date":…}}');
   console.error('  for a debt a named phase owes, or {"kind":"external-reader","reader":…,"verifiedBy":…,"reason":…,"date":…}');
   console.error('  when the reader is real and simply lives outside packages/*/src.');
   process.exit(1);
 }
 console.log(
-  `✓ orphan gate — ${candidates.length}/${candidates.length} work-shaped table(s) declared; ` +
-  `${ok.length} spine structure(s) read, ${zero.length} unexplained zero-reader ` +
-  `(${BLOCK ? 'BLOCKING' : 'REPORT ONLY'}), ${external.length} read outside the scan scope, ` +
+  `✓ orphan gate: ${candidates.length}/${candidates.length} work-shaped table(s) declared; ` +
+  `${ok.length} spine structure(s) read, ${zero.length} unexplained zero-reader, ` +
+  `${external.length} read outside the scan scope, ` +
   `${owed.length} declared as debt, ${honoured.length} waived`,
 );
