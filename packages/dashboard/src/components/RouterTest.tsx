@@ -105,6 +105,6 @@ export const RouterTest = ({ onTest }: RouterTestProps) => {
 const ResultRow = ({ label, value }: { label: string; value: string }) => (
   <div>
     <span className="k">{label}</span>
-    <span className="v !whitespace-normal break-all">{value}</span>
+    <span className="v break-all">{value}</span>
   </div>
 );

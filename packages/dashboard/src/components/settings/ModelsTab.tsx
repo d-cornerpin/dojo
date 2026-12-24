@@ -64,7 +64,7 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
           onKeyDown={(e) => isEnterNotComposing(e) && handleSearch()}
           placeholder="Search models, e.g. llama"
           aria-label="Search models"
-          className="flex-1 min-w-0 !w-auto"
+          className="flex-1 min-w-0"
         />
         <Button small busy={searching} onClick={handleSearch} disabled={searching || !query.trim()} className="shrink-0">Search</Button>
       </div>

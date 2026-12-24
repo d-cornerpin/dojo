@@ -189,7 +189,7 @@ const PatienceFields = ({
   onFirstChunk: (v: string) => void; onIdle: (v: string) => void; disabled?: boolean;
 }) => (
   <>
-    <div className="fgrid !mb-0">
+    <div className="grid grid-cols-2 gap-3.5">
       <Field label="Wait for the first word" help="Seconds. Raise it if long messages fail on your own machine.">
         <input
           type="number" step="1" min={PATIENCE_MIN_SEC} max={PATIENCE_MAX_SEC}
@@ -333,7 +333,7 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
 
   return (
     <div className="border-t border-hair pt-3 mt-3 space-y-3">
-      <div className="fgrid !mb-0">
+      <div className="grid grid-cols-2 gap-3.5">
         <Field label="Name">
           <input
             type="text" value={name} onChange={(e) => setName(e.target.value)}
@@ -394,7 +394,7 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
                 disabled={busy}
               />
             )}
-            <div className="fgrid !mb-0">
+            <div className="grid grid-cols-2 gap-3.5">
               <Field label="Reading speed" help="Tokens per second. Leave empty unless you know it: too low and agents see less, or cannot run.">
                 <input
                   type="number" step="1"
@@ -547,7 +547,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
 
   return (
     <form onSubmit={handleSubmit} className="card space-y-3">
-      <div className="fgrid !mb-0">
+      <div className="grid grid-cols-2 gap-3.5">
         <Field label="Name">
           <input
             type="text"

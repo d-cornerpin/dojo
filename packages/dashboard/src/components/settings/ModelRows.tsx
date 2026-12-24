@@ -128,7 +128,7 @@ const OllamaHostRamRow = ({ provider, onChange }: { provider: Provider; onChange
           onChange={(e) => setRamInput(e.target.value)}
           onBlur={handleSave}
           disabled={saving}
-          className="!w-24 disabled:opacity-60"
+          className="disabled:opacity-60"
         />
       )}
     >
@@ -192,13 +192,17 @@ export const ModelRow = ({
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
-  // Set by the unreported-window note: the row opens and the cursor lands in Context.
-  const [toContext, setToContext] = useState(false);
+  // Set by a note under the row: the row opens if it is shut, and the named field is scrolled to and focused.
+  const [goTo, setGoTo] = useState<string | null>(null);
   useEffect(() => {
-    if (!toContext) return;
-    document.getElementById(contextInputId(model.id))?.focus();
-    setToContext(false);
-  }, [toContext, model.id]);
+    if (!goTo) return;
+    const field = document.getElementById(goTo);
+    field?.scrollIntoView?.({ block: 'center' });
+    field?.focus();
+    setGoTo(null);
+  }, [goTo]);
+  const show = (fieldId: string) => { setOpen(true); setGoTo(fieldId); };
+  const priceId = `model-price-${model.id}`;
   const [inputCost, setInputCost] = useState(String(model.inputCostPerM ?? 0));
   const [outputCost, setOutputCost] = useState(String(model.outputCostPerM ?? 0));
   const [unitCost, setUnitCost] = useState(
@@ -443,6 +447,7 @@ export const ModelRow = ({
           <>
             <Field label="Input $/M">
               <input
+                id={priceId}
                 type="number"
                 step="0.01"
                 min="0"
@@ -467,6 +472,7 @@ export const ModelRow = ({
         ) : (
           <Field label={<span data-tip={PRICE_UNITS[pricingUnit].hint}>{PRICE_UNITS[pricingUnit].inputLabel}</span>}>
             <input
+              id={priceId}
               type="number"
               step="0.001"
               min="0"
@@ -540,11 +546,11 @@ export const ModelRow = ({
         ? <Question ask={`Delete "${model.name}"? It is removed from the Dojo.`} yes="Delete" onYes={handleDelete} onCancel={() => setAskDelete(false)} />
         : <Button kind="danger" small onClick={() => setAskDelete(true)}>Delete model</Button>}
       </Row>
-      <UnsetWindowNote model={model} onSet={() => { setOpen(true); setToContext(true); }} />
+      <UnsetWindowNote model={model} onSet={() => show(contextInputId(model.id))} />
       {/* No rate on file (not an explicit 0): usage counts as $0, so a paid model with a failed lookup stays visible. */}
       {model.priceUnknown && (
         <Note kind="warn" className="pb-2">
-          Price unknown. <button type="button" className="link" onClick={() => setOpen(true)}>Set one</button>; until then it counts as $0 and not toward your budget.
+          Price unknown. <button type="button" className="link" onClick={() => show(priceId)}>Set one</button>; until then it counts as $0 and not toward your budget.
         </Note>
       )}
       {!open && question}

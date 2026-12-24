@@ -430,6 +430,9 @@ details[open] > summary::after { transform: rotate(45deg); }
 @media (max-width: 768px) {
   :is(button, a, select):not(.switch, .link, .row__name > button) { min-height: 36px; }
   .btn--round { min-width: 36px; }
+  /* Many entries stand in even columns; a week's seven days stay a line. */
+  .choice:has(> button:nth-child(5)):not(:has(> button:nth-child(7):last-child)) { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+  .choice:has(> button:nth-child(5)):not(:has(> button:nth-child(7):last-child)) > button { padding: 0 4px; }
 }
 
 @tailwind utilities;
