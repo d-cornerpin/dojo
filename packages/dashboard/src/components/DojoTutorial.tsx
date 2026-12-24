@@ -4,7 +4,7 @@
  * text on the right. Closes by the x, a backdrop click, "Got it" or Escape.
  */
 import { useState, useEffect } from 'react';
-import { Button, Dialog } from './ui';
+import { Button, Dialog, Pick } from './ui';
 
 interface Chapter {
   id: string;
@@ -91,7 +91,7 @@ const CHAPTERS: Chapter[] = [
     nav: 'Voice',
     title: 'Talk to your agents',
     body: [
-      'In Settings, Voice, pick a voice, run it on this Mac (Kokoro) or in the cloud (Hume), and set how long it waits before answering.',
+      'In Settings, Voice, run it on this Mac (Phonon: 42 voices, starting with Easton) or in the cloud (Hume), pick a voice, and set how long it waits before answering.',
       'Audio stays on this Mac unless you choose a cloud voice.',
     ],
   },
@@ -117,15 +117,9 @@ export const DojoTutorial = ({ onClose }: { onClose: () => void }) => {
         <div className="dojo3-tut__main">
           <nav className="dojo3-tut__nav" aria-label="Tour chapters">
             {CHAPTERS.map((c, i) => (
-              <button
-                key={c.id}
-                type="button"
-                className="dojo3-tut__navbtn"
-                aria-current={i === active ? 'true' : undefined}
-                onClick={() => setActive(i)}
-              >
+              <Pick key={c.id} on={i === active} className="max-sm:w-auto" onClick={() => setActive(i)}>
                 {c.nav}
-              </button>
+              </Pick>
             ))}
           </nav>
 
@@ -138,7 +132,7 @@ export const DojoTutorial = ({ onClose }: { onClose: () => void }) => {
         </div>
 
         <footer className="dojo3-tut__foot">
-          <Button onClick={() => setActive((i) => Math.max(i - 1, 0))} disabled={active === 0}>
+          <Button kind="word" onClick={() => setActive((i) => Math.max(i - 1, 0))} disabled={active === 0}>
             Back
           </Button>
           <span className="t-desc">{active + 1} / {CHAPTERS.length}</span>

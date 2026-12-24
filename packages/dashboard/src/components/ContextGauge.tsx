@@ -32,7 +32,7 @@ export function ContextGauge({ agentId }: { agentId: string }) {
     <button
       type="button"
       className="dojo3-gauge absolute z-[8] top-[46px] left-[var(--dojo3-wordmark-left)] text-left"
-      data-tip={sentence}
+      data-tip={revealed ? undefined : sentence}
       aria-label={sentence}
       aria-expanded={revealed}
       onClick={() => setRevealed((v) => !v)}

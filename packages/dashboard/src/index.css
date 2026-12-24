@@ -1405,24 +1405,6 @@ details[open] > summary::after { transform: rotate(45deg); }
   gap: 2px;
   border-right: 1px solid var(--hair);
 }
-.dojo3-tut__navbtn {
-  appearance: none;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  padding: 8px 11px;
-  border-radius: var(--r-s);
-  font: var(--t-btn);
-  color: var(--ink-3);
-  transition: background 0.16s ease, color 0.16s ease;
-}
-.dojo3-tut__navbtn:hover { background: var(--tint); color: var(--ink); }
-.dojo3-tut__navbtn[aria-current] {
-  color: var(--accent-ink);
-  font-weight: 600;
-  background: var(--accent-soft);
-}
 .dojo3-tut__content {
   flex: 1 1 auto;
   min-width: 0;
@@ -1440,15 +1422,8 @@ details[open] > summary::after { transform: rotate(45deg); }
 /* mobile: stack the chapter nav into a horizontal scroller above the content */
 @media (max-width: 640px) {
   .dojo3-tut__main { flex-direction: column; }
-  .dojo3-tut__nav {
-    width: 100%;
-    flex-direction: row;
-    overflow-x: auto;
-    border-right: none;
-    border-bottom: 1px solid var(--hair);
-    gap: 4px;
-  }
-  .dojo3-tut__navbtn { white-space: nowrap; flex: none; }
+  /* every chapter stays in sight on a phone: they wrap, none waits off the edge */
+  .dojo3-tut__nav { width: 100%; flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--hair); }
 }
 
 /* ── Focal haze: stacked backdrop-blur bands (ported from prototype
@@ -2330,6 +2305,8 @@ details[open] > summary::after { transform: rotate(45deg); }
   z-index: 8;
   pointer-events: none;
 }
+/* the open menu has the space to itself; the cards are back when it closes */
+.dojo3-stage.fan-open .dojo3-notes { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .dojo3-stage .composer,

@@ -86,11 +86,11 @@ export const PostMigrationBanner = () => {
   return (
     <>
       <div className="card mx-6 mt-4 px-4 py-3 flex flex-wrap items-center gap-3">
-        <p className="t-body text-ink flex-1 min-w-0">
-          Finish setting up your imported Dojo: <strong className="text-ink">{remaining}</strong> item{remaining === 1 ? ' needs' : 's need'} you.
+        <p className="t-body text-ink flex-1 min-w-[220px]">
+          Finish setting up your imported Dojo: <strong>{remaining}</strong> item{remaining === 1 ? ' needs' : 's need'} you.
         </p>
         <Button kind="main" small onClick={() => setResume(true)} className="shrink-0">Resume setup</Button>
-        <button onClick={handleDismiss} className="link t-desc shrink-0">Dismiss</button>
+        <Button kind="word" small onClick={handleDismiss}>Dismiss</Button>
       </div>
 
       {resume && (

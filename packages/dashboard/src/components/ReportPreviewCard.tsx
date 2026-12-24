@@ -1,12 +1,11 @@
-import { useEscape } from '../lib/escape';
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
 import { briefEditsFor, briefIsPostable, postTargetSentence, type BriefFields, type DuplicateMatch } from '../lib/report-edits';
-import { DeliveredPanel, DuplicatePanel } from './ReportDeliveryPanel';
+import { DeliveredPanel, DuplicatePanel, ReportCard } from './ReportDeliveryPanel';
 import { ReportConnectOffer } from './ReportConnectOffer';
-import { Button } from './ui';
+import { Button, Note, Question } from './ui';
 
 // THE ONLY DOOR TO POSTING: the owner sees the exact text before anything posts. No preview, no post.
 // Each field renders in `whitespace-pre-wrap`, never `<Markdown>`: a renderer would show *emphasis*
@@ -43,7 +42,6 @@ export const ReportPreviewCard = () => {
   const [delivery, setDelivery] = useState<api.ReportDelivery | null>(null);
   const [duplicate, setDuplicate] = useState<DuplicateMatch | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  useEscape(confirmCancel, () => setConfirmCancel(false));
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { subscribe } = useWebSocket();
@@ -112,7 +110,6 @@ export const ReportPreviewCard = () => {
 
   const handleCancel = async (): Promise<void> => {
     if (!report) return;
-    if (!confirmCancel) { setConfirmCancel(true); return; }
     setBusy(true);
     const result = await api.cancelReport(report.id);
     setBusy(false);
@@ -141,21 +138,8 @@ export const ReportPreviewCard = () => {
   const brief = briefOf(report);
 
   return (
-    <div className="fixed bottom-4 right-4 z-[200] w-[min(30rem,calc(100vw-2rem))] max-h-[80vh] overflow-y-auto card p-4 space-y-3">
-      <h3 className="t-title">A problem report is waiting for you</h3>
-
-      <p className="t-desc text-ink bg-warn-soft border border-warn-line round-s p-2">
-        {postTargetSentence({
-          connected: github?.connected ?? false,
-          login: github?.login ?? null,
-          loginInProgress: github?.loginInProgress ?? false,
-          repo: destination,
-        })}
-      </p>
-
-      <ReportConnectOffer github={github} onChanged={() => { void load(); }} />
-
-      {problem && <div className="t-desc text-error-ink">{problem}</div>}
+    <ReportCard title="A problem report is waiting for you">
+      {problem && <Note kind="error">{problem}</Note>}
 
       {form === null ? (
         <div className="space-y-2">
@@ -189,22 +173,32 @@ export const ReportPreviewCard = () => {
         <summary className="t-desc text-ink-3 cursor-pointer hover:text-ink-2 select-none">
           Technical details (no conversation content)
         </summary>
-        <pre className="mt-1 t-desc text-ink-2 whitespace-pre-wrap break-all bg-tint round-s p-2 max-h-64 overflow-y-auto">
+        <pre className="mt-1 t-desc text-ink-2 whitespace-pre-wrap break-all well p-2 max-h-64 overflow-y-auto">
           {JSON.stringify(report.telemetry ?? {}, null, 2)}
         </pre>
       </details>
 
-      {form === null ? (
+      <Note>
+        {postTargetSentence({
+          connected: github?.connected ?? false,
+          login: github?.login ?? null,
+          loginInProgress: github?.loginInProgress ?? false,
+          repo: destination,
+        })}
+      </Note>
+
+      {confirmCancel ? (
+        <Question ask="Discard this report?" yes="Yes, discard" busy={busy} onYes={() => { void handleCancel(); }} onCancel={() => setConfirmCancel(false)} />
+      ) : form === null ? (
         <div className="flex items-center gap-2">
           <Button kind="main" small onClick={() => { void handlePost(); }} disabled={busy}>
             Post
           </Button>
-          <Button small onClick={() => { setProblem(null); setForm(brief); }} disabled={busy}>
+          <Button kind="word" small onClick={() => { setProblem(null); setForm(brief); }} disabled={busy}>
             Edit
           </Button>
-          {confirmCancel && <Button small onClick={() => setConfirmCancel(false)} disabled={busy} className="ml-auto">Cancel</Button>}
-          <Button kind="danger" small className={confirmCancel ? '' : 'ml-auto'} onClick={handleCancel} disabled={busy}>
-            {confirmCancel ? 'Yes, discard' : 'Discard'}
+          <Button kind="danger" small className="ml-auto" onClick={() => setConfirmCancel(true)} disabled={busy}>
+            Discard
           </Button>
         </div>
       ) : (
@@ -212,15 +206,17 @@ export const ReportPreviewCard = () => {
           <Button kind="main" small onClick={handleSave} disabled={busy}>
             Save
           </Button>
-          <Button small onClick={() => { setProblem(null); setForm(null); }} disabled={busy}>
+          <Button kind="word" small onClick={() => { setProblem(null); setForm(null); }} disabled={busy}>
             Discard changes
           </Button>
         </div>
       )}
 
+      <ReportConnectOffer github={github} onChanged={() => { void load(); }} />
+
       {reports.length > 1 && (
         <p className="t-desc text-ink-3">{reports.length - 1} more waiting after this one.</p>
       )}
-    </div>
+    </ReportCard>
   );
 };

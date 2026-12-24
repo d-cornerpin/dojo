@@ -17,7 +17,7 @@ import { useUnmountSignal } from '../lib/use-unmount-signal';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { formatBytes } from './settings/voice-options';
-import { Button, Dialog, Note, stageRoot } from './ui';
+import { Button, Dialog, Icon, LoadFailed, Loading, Note, stageRoot } from './ui';
 
 interface VoiceFirstRunModalProps {
   /** Called when all required models are installed (or user dismisses). */
@@ -130,14 +130,9 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
   );
 
   if (loading || !models || !missing) {
-    return dialog(error ? (
-      <Note kind="error" className="mb-3">
-        Could not load the voice models. Nothing has been changed. {error}
-        <div className="flex gap-2 mt-2">
-          <Button small onClick={() => { setLoading(true); setLoadTry((n) => n + 1); }}>Retry</Button>
-        </div>
-      </Note>
-    ) : <div className="t-body">Loading...</div>);
+    return dialog(error
+      ? <LoadFailed what="the voice models" error={error} onRetry={() => { setLoading(true); setLoadTry((n) => n + 1); }} />
+      : <Loading />);
   }
 
   // Nothing to install: defer to caller (shouldn't normally render at all).
@@ -156,10 +151,10 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
     // A note over the message box, drawn on the stage like the windows are.
     return createPortal(
       <div className="fixed inset-x-2 bottom-36 z-30 flex justify-center">
-        <div className="toast px-3 sm:px-4 py-2 w-fit max-w-full flex items-center gap-2 sm:gap-3 text-ink">
-          <div className="w-2.5 h-2.5 round bg-good-ink animate-pulse shrink-0" />
-          <span className="t-desc min-w-0 break-words">Voice models downloading… {pct.toFixed(0)}%</span>
-          <button onClick={() => setMinimized(false)} className="link shrink-0">Show</button>
+        <div className="toast max-w-full">
+          <Icon name="download" />
+          <span>Voice models downloading… {pct.toFixed(0)}%</span>
+          <Button kind="word" small onClick={() => setMinimized(false)}>Show</Button>
         </div>
       </div>,
       stageRoot(),
@@ -168,52 +163,44 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
 
   return dialog((
     <div className="space-y-4">
-      <p className="t-desc mb-3.5">
-          Voice runs on this Mac and no data leaves it. It needs a one-time download of speech models.
-        </p>
+      <p className="t-desc">A one-time download. Your audio stays on this Mac.</p>
 
-      {/* What's about to download */}
-      <div className="well round-s p-3 space-y-2">
+      <div>
         {missing.map((m) => {
           const dl = downloads[`${m.kind}/${m.id}`];
           const pct = dl && dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100) : 0;
           return (
-            <div key={`${m.kind}/${m.id}`} className="space-y-1">
-              {/* Stack label + size on phones (avoids overflow with long whisper ids); inline on sm+ */}
-              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-baseline t-desc gap-0.5 sm:gap-2">
+            <div key={`${m.kind}/${m.id}`} className="row py-2 space-y-1">
+              <div className="flex justify-between items-baseline gap-3 t-desc">
                 <span className="text-ink min-w-0 break-words">{m.label}</span>
-                <span className="text-ink-3 sm:ml-2 shrink-0 tabular-nums">
+                <span className="shrink-0 tabular-nums">
                   {dl ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : (m.approxBytes ? `~${formatBytes(m.approxBytes)}` : 'unknown')}
                 </span>
               </div>
-              {installing && (
-                <div className="h-1.5 bg-tint round overflow-hidden">
-                  <div className="h-full bg-good-ink transition-all" style={{ width: `${pct}%` }} />
-                </div>
-              )}
+              {installing && <div className="bar"><i style={{ width: `${pct}%` }} /></div>}
             </div>
           );
         })}
-        <div className="flex justify-between t-desc pt-2 border-t border-hair">
-          <span className="text-ink-2">Total</span>
+        <div className="row flex justify-between py-2 t-desc">
+          <span>Total</span>
           <span className="text-ink tabular-nums">~{formatBytes(totalBytes)}</span>
         </div>
         {freeGb !== null && (
-          <div className="flex justify-between t-desc">
-            <span className="text-ink-2">Free disk</span>
-            <span className={`${lowDisk ? 'text-error-ink' : 'text-ink-2'} tabular-nums`}>{freeGb.toFixed(1)} GB</span>
+          <div className="row flex justify-between py-2 t-desc">
+            <span>Free disk</span>
+            <span className={`${lowDisk ? 'text-error-ink' : ''} tabular-nums`}>{freeGb.toFixed(1)} GB</span>
           </div>
         )}
       </div>
 
-      {lowDisk && <Note kind="error" className="mb-3">Not enough disk space. Voice needs at least {MIN_FREE_GB}&nbsp;GB free.</Note>}
+      {lowDisk && <Note kind="error">Not enough disk space. Voice needs at least {MIN_FREE_GB}&nbsp;GB free.</Note>}
 
-      {error && <Note kind="error" className="mb-3">{error}</Note>}
+      {error && <Note kind="error">{error}</Note>}
 
-      <div className="flex justify-between items-center gap-2 pt-2">
+      <div className="flex justify-end gap-2 pt-2">
         {!installing ? (
           <>
-            <Button onClick={onCancel}>
+            <Button kind="word" onClick={onCancel}>
               Not now
             </Button>
             <Button kind="main" onClick={() => void handleInstall()} disabled={lowDisk}>
@@ -221,12 +208,9 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
             </Button>
           </>
         ) : (
-          <>
-            <Button onClick={() => setMinimized(true)}>
-              Run in background
-            </Button>
-            <div className="t-desc mt-1.5">Downloading…</div>
-          </>
+          <Button onClick={() => setMinimized(true)}>
+            Run in background
+          </Button>
         )}
       </div>
     </div>

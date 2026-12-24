@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react';
 import * as api from '../lib/api';
 import { duplicateQuestion, type DuplicateMatch } from '../lib/report-edits';
 import { CopyReportButton } from './CopyReportButton';
 import { CopyAndOpenButton } from './CopyAndOpenButton';
-import { Button } from './ui';
+import { Button, Note } from './ui';
 
 // What happened to the report: the two panels the owner sees AFTER the decision. They decide
 // nothing: no fetch, no state, no rules; the sentences they show come from `lib/report-edits.ts`
@@ -10,23 +11,28 @@ import { Button } from './ui';
 // THE CONSENT SENTENCES MUST NOT BE COPIED INTO THIS FILE. A second copy is a claim about where
 // an owner's words go that nothing checks, and the census test reads this file too.
 
+/** The card a problem report lives in, from the question to the answer: it floats over the corner of the page. */
+export const ReportCard = ({ title, children }: { title: string; children: ReactNode }) => (
+  <div className="fixed bottom-4 right-4 z-[200] w-[min(30rem,calc(100vw-2rem))] max-h-[80vh] overflow-y-auto card p-4 space-y-3">
+    <h3 className="t-title">{title}</h3>
+    {children}
+  </div>
+);
+
 export const DeliveredPanel = ({ delivery, onDone }: {
   delivery: api.ReportDelivery;
   onDone: () => void;
 }) => (
-  <div className="fixed bottom-4 right-4 z-[200] w-[min(30rem,calc(100vw-2rem))] card p-4 space-y-3">
-    <h3 className="t-title">{delivery.issueUrl ? 'Your report is posted' : 'Your report is ready to post'}</h3>
+  <ReportCard title={delivery.issueUrl ? 'Your report is posted' : 'Your report is ready to post'}>
     {delivery.issueUrl ? (
       <div className="space-y-2">
         <p className="t-desc text-ink">
-          Posted. <a className="text-good-ink underline" href={delivery.issueUrl} target="_blank" rel="noreferrer">Open the issue</a>
+          Posted. <a className="link" href={delivery.issueUrl} target="_blank" rel="noreferrer">Open the issue</a>
         </p>
         {/* GitHub drops an outside reporter's labels when filing; the server measures which
             survived and writes this sentence, shown here verbatim. A notice, not an error. */}
         {delivery.labelsDropped && (
-          <p className="t-desc text-ink bg-warn-soft border border-warn-line round-s p-2 whitespace-pre-wrap">
-            {delivery.labelsDropped}
-          </p>
+          <Note><span className="whitespace-pre-wrap">{delivery.labelsDropped}</span></Note>
         )}
       </div>
     ) : (
@@ -39,16 +45,16 @@ export const DeliveredPanel = ({ delivery, onDone }: {
         {delivery.bodyWasTrimmed && delivery.reportText && delivery.newIssueUrl && (
           <CopyAndOpenButton text={delivery.reportText} url={delivery.newIssueUrl} />
         )}
-        {delivery.reportText && <CopyReportButton text={delivery.reportText} />}
+        {delivery.reportText && <CopyReportButton text={delivery.reportText} quiet={delivery.bodyWasTrimmed && !!delivery.newIssueUrl} />}
         {delivery.newIssueUrl && (
-          <a className="t-desc text-good-ink underline break-all" href={delivery.newIssueUrl} target="_blank" rel="noreferrer">
+          <a className="link break-all" href={delivery.newIssueUrl} target="_blank" rel="noreferrer">
             {delivery.bodyWasTrimmed ? 'Open GitHub to paste it' : 'Open a new issue with this text'}
           </a>
         )}
       </div>
     )}
-    <Button small onClick={onDone}>Done</Button>
-  </div>
+    <Button kind="word" small onClick={onDone}>Done</Button>
+  </ReportCard>
 );
 
 // The duplicate question. Nothing has been posted and the approval was handed back, so every
@@ -57,10 +63,9 @@ export const DuplicatePanel = ({ match, busy, onAdd, onSeparate, onDismiss }: {
   match: DuplicateMatch; busy: boolean;
   onAdd: () => void; onSeparate: () => void; onDismiss: () => void;
 }) => (
-  <div className="fixed bottom-4 right-4 z-[200] w-[min(30rem,calc(100vw-2rem))] card p-4 space-y-3">
-    <h3 className="t-title">This looks like a known problem</h3>
+  <ReportCard title="This looks like a known problem">
     <p className="t-desc text-ink whitespace-pre-wrap">{duplicateQuestion(match)}</p>
-    <a className="t-desc text-good-ink underline break-all" href={match.url} target="_blank" rel="noreferrer">
+    <a className="link break-all" href={match.url} target="_blank" rel="noreferrer">
       Read it first
     </a>
     <div className="flex items-center gap-2">
@@ -70,9 +75,9 @@ export const DuplicatePanel = ({ match, busy, onAdd, onSeparate, onDismiss }: {
       <Button small onClick={onSeparate} disabled={busy}>
         Post separately
       </Button>
-      <Button kind="danger" small onClick={onDismiss} disabled={busy} className="ml-auto">
+      <Button kind="word" small onClick={onDismiss} disabled={busy} className="ml-auto">
         Not now
       </Button>
     </div>
-  </div>
+  </ReportCard>
 );

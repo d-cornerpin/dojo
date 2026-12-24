@@ -36,7 +36,10 @@ const RequireAuth = () => {
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        {isWaiting ? <p className="t-body text-ink-2">Waiting for your Dojo...</p> : <Loading />}
+        <div className="flex flex-col items-center">
+          <Loading />
+          {isWaiting && <p className="t-body text-ink-2">Waiting for your Dojo</p>}
+        </div>
       </div>
     );
   }
@@ -144,14 +147,10 @@ const SystemRestartOverlay = () => {
   if (!restarting) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[9999] flex flex-col items-center justify-center gap-4"
-      style={{ background: 'color-mix(in srgb, var(--screen) 88%, transparent)' }}
-    >
-      <div className="card round-l px-8 py-6 flex flex-col items-center gap-3">
+    <div className="dialog z-[9999]" role="status">
+      <div className="dialog__panel flex flex-col items-center gap-3">
         <Dots />
         <div className="t-field text-ink">Restarting…</div>
-        <div className="t-desc text-ink-2">The dashboard will reconnect automatically once it's back up.</div>
       </div>
     </div>
   );

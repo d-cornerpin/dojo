@@ -3,7 +3,7 @@ import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { connectOfferSentence } from '../lib/report-edits';
 import { connectLabel, problemText, CONNECT_FAILED_FALLBACK, CONNECT_REFUSED_FALLBACK } from '../lib/github-card';
-import { Button } from './ui';
+import { Button, Note } from './ui';
 
 // Connect GitHub, offered on the report card: connecting turns the paste-only handover into a
 // filed issue. Existing device flow (api.connectGithub); nothing here posts, decides or stores.
@@ -53,15 +53,15 @@ export const ReportConnectOffer = ({ github, onChanged }: {
   };
 
   return (
-    <div className="space-y-2 round-s border border-hair p-2">
-      {problem && <div className="t-desc text-error-ink">{problem}</div>}
+    <div className="space-y-2 pt-3 border-t border-hair">
+      {problem && <Note kind="error">{problem}</Note>}
       {github.loginInProgress ? (
         <>
           <p className="t-desc text-ink">Open this page and type the code. This card updates on its own.</p>
           <div className="t-page text-ink select-all">{github.userCode}</div>
           <a
             href={github.verificationUri ?? undefined} target="_blank" rel="noopener noreferrer"
-            className="t-desc text-good-ink underline break-all"
+            className="link break-all"
           >{github.verificationUri}</a>
           <div>
             <Button small onClick={() => { void cancel(); }} disabled={busy}>
