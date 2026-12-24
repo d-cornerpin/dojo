@@ -19,20 +19,27 @@ export function userProfilePath(): string {
   return path.join(homeDir(), '.dojo', 'prompts', USER_PROFILE_FILENAME);
 }
 
-/** The first `- Name:` line shows the saved Profile name, so an older line in the file never wins. `ownerNameIsSet()`
- *  reads the settings row, so a person genuinely named "User" still counts as set. */
-function withSavedName(md: string): string {
-  return ownerNameIsSet() ? md.replace(/^-\s*Name:.*$/m, () => `- Name: ${getOwnerName()}`) : md;
+// Shipped wording that calls a filled-in profile empty; files seeded with it still carry it, with either mark.
+const EMPTY_CLAIM = /This profile has not been filled in\. Nothing here is known about the person you work for(?: \u2014|:) the\s+lines above are placeholders, not facts, and you must not invent or assume any of them\./;
+const STILL_EMPTY = /\) so it stops being\s+empty\./;
+
+/** A stored or default profile as it is read: today's wording, and the saved Profile name on the first `- Name:`
+ *  line. `ownerNameIsSet()` reads the settings row, so a person genuinely named "User" still counts as set. */
+function asRead(md: string): string {
+  const current = md
+    .replace(EMPTY_CLAIM, 'Only what is written in this file is known about the person you work for. Do not invent or assume the\nrest.')
+    .replace(STILL_EMPTY, ').');
+  return ownerNameIsSet() ? current.replace(/^-\s*Name:.*$/m, () => `- Name: ${getOwnerName()}`) : current;
 }
 
 export function defaultUserProfile(): string {
-  return withSavedName(DEFAULT_USER_MD);
+  return asRead(DEFAULT_USER_MD);
 }
 
 /** Throws if the file exists but is unreadable, so an editor Save cannot overwrite it with the default. */
 export function readUserProfileForEditor(): string {
   const p = userProfilePath();
-  if (fs.existsSync(p)) return withSavedName(fs.readFileSync(p, 'utf-8'));
+  if (fs.existsSync(p)) return asRead(fs.readFileSync(p, 'utf-8'));
   return readUserProfile();
 }
 
@@ -42,7 +49,7 @@ export function readUserProfile(): string {
 
   if (fs.existsSync(p)) {
     try {
-      return withSavedName(fs.readFileSync(p, 'utf-8'));
+      return asRead(fs.readFileSync(p, 'utf-8'));
     } catch (err) {
       logger.warn('failed to read the owner profile, using the shipped default', {
         error: err instanceof Error ? err.message : String(err),
@@ -73,7 +80,7 @@ export function userProfileIsEngineSeeded(): boolean {
     return true;
   }
   if (stored.trim().length === 0) return true;
-  return withSavedName(stored) === defaultUserProfile();
+  return asRead(stored) === defaultUserProfile();
 }
 
 /** The one write door, shared by the dashboard edit route and the setup form. */
@@ -108,7 +115,7 @@ export function composeUserProfile(fields: OwnerProfileFields): string {
   }
 
   if (prefs) {
-    // A section, so the default text (including its "nothing here is known" paragraph) stays.
+    // A section, so the default text (including its "only what is written here" paragraph) stays.
     md = `${md.replace(/\n+$/, '')}\n\n## Preferences\n${prefs.replace(/\n+$/, '')}\n`;
   }
 

@@ -1,6 +1,8 @@
 // Tool docs loading and the always-loaded tool sets. Session state lives in `tool-session-set.ts`.
 
 import { createLogger } from '../logger.js';
+import { getDb } from '../db/connection.js';
+import { getPrimaryAgentId, isDreamerAgent } from '../config/platform.js';
 import { readToolDoc } from './tool-doc-read.js';
 import { resolveToolAlias } from './aliases.js';
 import {
@@ -395,9 +397,6 @@ export function executeLoadToolDocs(
   return evicted.length > 0 ? output + evictionNote(evicted) : output;
 }
 
-
-import { getDb } from '../db/connection.js';
-import { getPrimaryAgentId, isDreamerAgent } from '../config/platform.js';
 
 // The always-loaded set for an agent, read synchronously from the DB (this cannot `await import()`).
 function getDefaultForAgent(agentId: string): string[] {

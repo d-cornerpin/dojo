@@ -33,3 +33,28 @@ describe('the profile name the agent reads is the saved one', () => {
     expect(userProfileIsEngineSeeded()).toBe(true);
   });
 });
+
+// The paragraph a shipped profile once carried, with the colon and with the long dash before it.
+const seededEarlier = (mark: string): string => `# User Profile
+
+## Identity
+- Name: not recorded yet
+
+## What this file is
+This profile has not been filled in. Nothing here is known about the person you work for${mark} the
+lines above are placeholders, not facts, and you must not invent or assume any of them.
+
+Learn who they are from what they actually say and do, and when something here genuinely matters
+for the work in front of you, ask them plainly. Once they tell you, record it with
+\`vault_remember\` and edit this file (Settings → Profile, or \`~/.dojo/prompts/USER.md\`) so it stops being
+empty.
+`;
+
+describe('a profile seeded by an earlier version', () => {
+  it.each([':', ' \u2014'])('never calls the saved name a placeholder, and still reads as seeded (%s)', (mark) => {
+    writeUserProfile(seededEarlier(mark), 'engine');
+    owner.set = true; owner.name = 'Shopkeeper';
+    expect(readUserProfile()).toBe(composeUserProfile({ userName: 'Shopkeeper' }));
+    expect(userProfileIsEngineSeeded()).toBe(true);
+  });
+});

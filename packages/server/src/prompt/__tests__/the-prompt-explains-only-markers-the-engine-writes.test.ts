@@ -1,5 +1,5 @@
 // The always-on prompt explains engine prefixes. It must name only the ones the engine actually
-// writes: nothing writes `[ENGINE RENAME REQUEST]` or `[Engine ack]`, so the prompt must not name them.
+// writes: nothing writes `[ENGINE RENAME REQUEST]`, `[Engine ack]` or `[SENT VIA IMESSAGE ...]`, so the prompt must not name them.
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../../config/platform.js', async (orig) => ({ ...(await orig<typeof import('../../config/platform.js')>()), getOwnerName: () => 'the owner' }));
@@ -20,6 +20,7 @@ describe('the prompt explains only markers the engine writes', () => {
     expect(sources).not.toContain('[ENGINE RENAME REQUEST]');
     expect(sources).not.toContain('[Engine ack]');
     expect(sources).not.toContain('[SYSTEM NOTE:');
+    expect(sources).not.toContain('[SENT VIA IMESSAGE');
     expect(sources).not.toContain('Engine prefixes');
   });
 });

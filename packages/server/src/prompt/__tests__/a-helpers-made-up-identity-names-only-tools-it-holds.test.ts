@@ -61,7 +61,7 @@ describe("a helper's made-up identity names only tools it holds", () => {
     expect(own).toContain('You are **Courier**');
     expect(own).toContain('Your agent ID is `courier`');
     expect(own).toContain('is the Dojo Master');
-    expect(own).toContain('Dojo Planner');
+    expect(own).toContain('is the project manager');
   });
 
   it('a helper holding both reads both names', () => {

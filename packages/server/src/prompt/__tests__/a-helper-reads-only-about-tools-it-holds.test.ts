@@ -133,7 +133,7 @@ describe('a helper reads only about tools it holds', () => {
     expect(keeper).toContain('`credential_add`');
     expect(keeper).not.toContain('credential_get');
     hold('credential_add', 'credential_get');
-    expect(renderDojoRules('bot')).toContain('`credential_get` reads one back');
+    expect(renderDojoRules('bot')).toContain('`credential_get` gives the name that fills one into a call');
     hold('web_search');
     expect(renderDojoRules('bot')).not.toContain('## Credentials');
   });

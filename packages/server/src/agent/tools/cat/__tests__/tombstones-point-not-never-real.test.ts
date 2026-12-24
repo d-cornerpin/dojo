@@ -111,3 +111,11 @@ describe('load_tool_docs — mixed request (one tombstone + one unknown + one va
     expect(result.isError).toBe(false);
   });
 });
+
+describe('the oldest validate name gets the pointer to the decision, not a call with no verdict', () => {
+  it('names work_validate with its verdict', async () => {
+    const result = await call({ tools: ['tracker_validate_complete'] });
+    expect(result.content).toContain('tracker_validate_complete was removed');
+    expect(result.content).toContain('work_validate({ action: "decide", task_id, verdict, reason })');
+  });
+});

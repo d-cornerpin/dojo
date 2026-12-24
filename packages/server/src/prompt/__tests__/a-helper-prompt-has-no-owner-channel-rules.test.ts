@@ -46,7 +46,7 @@ vi.mock('../../agent/tools/surface.js', () => ({
 
 import { assembleSystemFromRegistry, buildAssemblyContext } from '../registry/assembler.js';
 
-const OWNER_CHANNEL_MARKS = ['## How You Communicate', 'GMAIL NOTIFICATION', 'SMS FROM', 'PHONE CALL FROM', '((mood:', '[SENT VIA IMESSAGE'];
+const OWNER_CHANNEL_MARKS = ['## How You Communicate', 'GMAIL NOTIFICATION', 'SMS FROM', 'PHONE CALL FROM', '((mood:'];
 const promptOf = (id: string): string => assembleSystemFromRegistry(buildAssemblyContext(id, 'test-model')).text;
 
 beforeEach(() => {

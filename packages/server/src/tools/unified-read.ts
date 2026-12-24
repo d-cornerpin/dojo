@@ -235,20 +235,9 @@ export function renderEmailSearch(
 // is DATA: the narrow result carries what the OTHER surfaces hold. The fan-out feeding these renderers lives
 // in the two orchestrators below.
 
-/** Compact single time for the "also elsewhere" block: "9:00 AM", or "All day". Intl-only, pure. */
-export function compactEventTime(start: Date | null, tz: string, allDay: boolean): string {
-  if (allDay) return 'All day';
-  if (!start || Number.isNaN(start.getTime())) return 'time TBD';
-  try {
-    return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(start);
-  } catch {
-    return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(start);
-  }
-}
-
 export interface OtherCalendarRow {
   title: string;
-  /** Preformatted compact time or 'All day' (from compactEventTime). */
+  /** Preformatted, dated and timezone-labeled (from itemWhen). */
   when: string;
   source: UnifiedSource;
 }
@@ -403,6 +392,17 @@ export async function unifiedCalendarAgenda(
   return renderCalendarAgenda(items, computeAmbiguousLabels(sources), failures, { days, accountCount: sources.length, emptySurfaces });
 }
 
+/** One event's dated, timezone-labeled range, as every merged or "also elsewhere" line shows it. */
+function itemWhen(
+  formatRange: typeof import('../services/format-time.js').formatTimeRangeForAgent,
+  it: { start: Date | null; end: Date | null; rawStart: string; rawEnd: string; allDay: boolean },
+  tz: string,
+): string {
+  return it.start && it.end
+    ? formatRange(it.start, it.end, { timezone: tz, allDay: it.allDay })
+    : `${it.rawStart} to ${it.rawEnd} (could not parse)`;
+}
+
 /** Every connected calendar's items in the window, merged in time order: the one calendar reader for engine use. */
 export async function calendarItems(
   agentId: string,
@@ -451,10 +451,7 @@ export async function calendarItems(
       continue;
     }
     for (const it of res.items) {
-      const when =
-        it.start && it.end
-          ? formatTimeRangeForAgent(it.start, it.end, { timezone: tz, allDay: it.allDay })
-          : `${it.rawStart} to ${it.rawEnd} (could not parse)`;
+      const when = itemWhen(formatTimeRangeForAgent, it, tz);
       const startISO = it.start ? it.start.toISOString() : it.rawStart;
       const sortKey = it.start ? it.start.getTime() : Number.MAX_SAFE_INTEGER;
       collected.push({
@@ -575,6 +572,7 @@ export async function otherCalendarsAgendaSection(
 
   const { fetchAgendaItemsForAccount } = await import('../google/tools-read.js');
   const { fetchAgendaItemsForAccountMs } = await import('../microsoft/tools-read.js');
+  const { formatTimeRangeForAgent } = await import('../services/format-time.js');
 
   const results = await Promise.all(
     accounts.map(async (acc) => {
@@ -604,7 +602,7 @@ export async function otherCalendarsAgendaSection(
     }
     for (const it of res.items) {
       collected.push({
-        row: { title: it.title, when: compactEventTime(it.start, tz, it.allDay), source: acc.source },
+        row: { title: it.title, when: itemWhen(formatTimeRangeForAgent, it, tz), source: acc.source },
         sortKey: it.start ? it.start.getTime() : Number.MAX_SAFE_INTEGER,
       });
     }

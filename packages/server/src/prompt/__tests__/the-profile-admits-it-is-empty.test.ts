@@ -58,9 +58,9 @@ describe('the default profile invents nothing', () => {
     expect(DEFAULT_USER_MD).not.toMatch(/owner_name/);
   });
 
-  it('⚠ states that it is unset, and tells the agent to learn and ask', () => {
+  it('⚠ states that nothing else is known, and tells the agent to learn and ask', () => {
     expect(DEFAULT_USER_MD).toMatch(/not recorded yet/);
-    expect(DEFAULT_USER_MD).toMatch(/has not been filled in/i);
+    expect(DEFAULT_USER_MD).toMatch(/only what is written in this file is known/i);
     expect(DEFAULT_USER_MD).toMatch(/not invent or assume/i);
     expect(DEFAULT_USER_MD).toMatch(/ask them/i);
   });

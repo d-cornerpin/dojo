@@ -37,6 +37,11 @@ describe('extractMarkdownSection', () => {
     expect(rules).not.toContain('keep stuff'); // later section excluded
   });
 
+  it('keeps the sub-headings under the section and stops at a header of its own level', () => {
+    const md = '## Rules\n### Mail\n- never send\n#### Drafts\n- keep them\n## Vault\nkeep stuff';
+    expect(extractMarkdownSection(md, 'Rules')).toBe('### Mail\n- never send\n#### Drafts\n- keep them');
+  });
+
   it('is case-insensitive on the header and returns empty for a missing one', () => {
     const md = '## rules\n- a\n';
     expect(extractMarkdownSection(md, 'Rules')).toContain('- a');

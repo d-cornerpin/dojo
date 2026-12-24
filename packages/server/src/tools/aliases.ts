@@ -78,8 +78,7 @@ export const TOOL_ALIASES: Record<string, AliasEntry> = {
   // Tombstones: the pointer text names the current surface.
   tracker_edit_notes: { tombstone: 'Error: tracker_edit_notes was removed. To append a note use work_note({ task_id, notes }); to replace the notes field use work_update({ action: "edit", task_id, notes }).' },
   tracker_clear_notes: { tombstone: 'Error: tracker_clear_notes was removed. To append a note use work_note({ task_id, notes }); to replace/clear the notes field use work_update({ action: "edit", task_id, notes: "" }).' },
-  // Chained in one hop (via tracker_validate) so the oldest names still land on work_validate.
-  tracker_validate_complete: { to: 'work_validate', transform: (a) => ({ ...a, action: 'validate', kind: 'complete' }) },
+  tracker_validate_complete: { tombstone: 'Error: tracker_validate_complete was removed. To decide a hand-in use work_validate({ action: "decide", task_id, verdict, reason }).' },
 };
 
 export interface ResolvedAlias {

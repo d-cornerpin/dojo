@@ -9,7 +9,6 @@ import {
   formatSourceLabel,
   renderCalendarAgenda,
   renderEmailSearch,
-  compactEventTime,
   renderOtherCalendarsSection,
   renderOtherMailboxesCount,
   type UnifiedSource,
@@ -184,22 +183,6 @@ describe('renderEmailSearch', () => {
 // Mail-surface sources carry Gmail/Outlook provider labels (calendar carries Google/Microsoft).
 const agentGmail: UnifiedSource = { providerLabel: 'Gmail', slot: 'agent', email: 'a@ex.test', labelKey: 'agent Gmail' };
 const ownerOutlook: UnifiedSource = { providerLabel: 'Outlook', slot: 'owner', email: 'o@ms.test', labelKey: 'owner Outlook' };
-
-describe('compactEventTime', () => {
-  it('returns "All day" for all-day events regardless of the start', () => {
-    expect(compactEventTime(new Date('2026-07-07T15:05:00Z'), 'UTC', true)).toBe('All day');
-    expect(compactEventTime(null, 'UTC', true)).toBe('All day');
-  });
-
-  it('renders a compact clock time in the given timezone for timed events', () => {
-    expect(compactEventTime(new Date('2026-07-07T15:05:00Z'), 'UTC', false)).toBe('3:05 PM');
-  });
-
-  it('falls back to "time TBD" when the start is missing or unparseable', () => {
-    expect(compactEventTime(null, 'UTC', false)).toBe('time TBD');
-    expect(compactEventTime(new Date('not-a-date'), 'UTC', false)).toBe('time TBD');
-  });
-});
 
 describe('renderOtherCalendarsSection', () => {
   it('returns empty string when there is nothing elsewhere', () => {
