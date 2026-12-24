@@ -5,6 +5,7 @@ import { openAgentCall, STOPPED_BY_USER } from './abortable-call.js';
 import { NO_RESULTS } from './tool-outcome.js';
 import { stripHtmlTags } from './html-text.js';
 import { outsideSpan } from '../tools/external-content.js';
+import { isTextMime } from '../tools/text-mime.js';
 import { askText, skipNote } from './ask-text.js';
 import { getSearchApiKey } from '../config/loader.js';
 import { checkPermission } from './permissions.js';
@@ -178,9 +179,6 @@ export async function webSearch(
 
 // ── Web Fetch ──
 
-/** text/*, and JSON, XML or JavaScript under any top type. */
-const TEXT_MEDIA_TYPE = /^text\/|[/+](x-)?(nd)?(json|xml|javascript|ecmascript)$/;
-
 function extractDomain(url: string): string {
   try {
     return new URL(url).hostname;
@@ -263,7 +261,7 @@ export async function webFetch(
 
     const contentType = response.headers.get('content-type') ?? '';
     const mediaType = contentType.split(';')[0].trim().toLowerCase();
-    if (mediaType && !TEXT_MEDIA_TYPE.test(mediaType)) {
+    if (mediaType && !isTextMime(mediaType)) {
       void response.body?.cancel();
       return (
         `That URL is a file of type ${mediaType}, not a page of text, so web_fetch cannot read it. ` +

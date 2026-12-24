@@ -329,7 +329,7 @@ describe('share_file enforces file_read permission', () => {
     // manifest through the same mocked row, so drive the refusal by asking for
     // a path the DEFAULT sub-agent allowlist would never contain: swap the
     // manifest for this one call.
-    const guard = await sharePathGuard(AGENT, 'share_file', scratchFile);
+    const guard = await sharePathGuard('share_file', scratchFile);
     expect(guard.allowed).toBe(true);
 
     // The permission branch itself: a globally denied read is refused even for
@@ -348,7 +348,7 @@ describe('share_file enforces file_read permission', () => {
   });
 
   it('a sensitive-list refusal carries its own [BLOCKED] text', async () => {
-    const guard = await sharePathGuard(AGENT, 'share_file', '~/.dojo/secrets.yaml');
+    const guard = await sharePathGuard('share_file', '~/.dojo/secrets.yaml');
     expect(guard.allowed).toBe(false);
     if (!guard.allowed) expect(guard.blockedMessage).toContain('[BLOCKED] share_file refused');
   });

@@ -11,8 +11,10 @@ const BODY = 'MADE-UP PRIVATE KEY BODY';
 const TOKEN = 'tok-7f3a9c2e5b1d';
 const grants = cloneGrants(MOST_RESTRICTIVE_GRANTS);
 grants.integrations.credentials = true;
-grants.tools.categories = [...(grants.tools.categories as string[]), 'Agent Credentials (encrypted API keys / tokens the agent uses to call services)'];
+grants.tools.categories = [...(grants.tools.categories as string[]), 'Agent Credentials (encrypted API keys / tokens the agent uses to call services)', 'Web'];
 
+const { getDb } = await import('../../../db/connection.js');
+const { forgetAccessGrants } = await import('../../access/read.js');
 const { scratchDojo, MAIN, HELPER, OPEN_SCOPE } = await import('./scratch-dojo.js');
 const { home, run, text, blocked } = await scratchDojo('cred-recheck', { '.ssh/id_ed25519': BODY }, { ...OPEN_SCOPE, grants });
 const key = path.join(home, '.ssh', 'id_ed25519');
@@ -37,6 +39,23 @@ describe('a saved login cannot carry a helper past the checks', () => {
     const out = await text(HELPER, 'shell', { script: 'echo {{cred:x.k}}' });
     expect(out).toContain('<redacted-credential>');
     expect(out).not.toContain(TOKEN);
+  });
+  it('an address that is only a login name is filled in, then asked of the checks and the network guard', async () => {
+    const stored = await run(HELPER, 'credential_add', { service_name: 'a', description: 'made-up', credentials: { u: 'http://127.0.0.1:9/feed', site: '127.0.0.1' } });
+    expect(blocked(stored)).toBe(false);
+    const address = { url: '{{cred:a.u}}', prompt: 'the title' };
+    const helper = await text(HELPER, 'web_fetch', address);
+    expect(helper).not.toContain('Invalid URL');
+    expect(helper).toContain('Permission denied');
+    expect(helper).not.toContain('tool group');
+    // Allowed any domain, the helper passes the gates and meets web_fetch's own guard on the filled address.
+    getDb().prepare('UPDATE agents SET permissions = ? WHERE id = ?').run(JSON.stringify({ ...OPEN_SCOPE, network_domains: '*', grants }), HELPER);
+    forgetAccessGrants();
+    expect(await text(HELPER, 'web_fetch', address)).toMatch(/BLOCKED.*loopback/);
+    await run(MAIN, 'credential_add', { service_name: 'a', description: 'made-up', credentials: { u: 'http://127.0.0.1:9/feed', site: '127.0.0.1' } });
+    const main = await text(MAIN, 'web_fetch', address);
+    expect(main).toContain("Couldn't reach");
+    expect(main).not.toContain('127.0.0.1:9');
   });
   it('the main agent is not asked again', async () => {
     await run(MAIN, 'credential_add', { service_name: 'x', description: 'made-up values', credentials: { p: key } });

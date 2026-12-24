@@ -39,7 +39,7 @@ export async function appendUndeliveredLinks(
       if (link.path !== currentCanvasPath) forDashboard.push(`Download: ${link.url}`);
       continue;
     }
-    if (!link.path || destination === 'dashboard' || !(await sharePathGuard(agentId, 'share_file', link.path)).allowed) continue;
+    if (!link.path || destination === 'dashboard' || !(await sharePathGuard('share_file', link.path)).allowed) continue;
     const url = registerSharedFile(agentId, link.path, link.size);
     if (!url) continue;
     forChannel.push(channelLine(url, link.path));

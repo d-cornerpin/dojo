@@ -233,7 +233,7 @@ export async function requestApproval(input: {
   }
 
   // Neither approval wait may count against the task-timeout: a reap would drop an action just approved.
-  // extendAgentTimeout moves the DB row AND the in-memory timer together; the raw UPDATE helped nobody.
+  // extendAgentTimeout moves the row's timeout_at, which the timeout sweep reads.
   // Re-anchored at request and on approval; never shortens; no-timeout agents keep their semantics.
   try {
     const { extendAgentTimeout } = await import('./spawner.js');

@@ -36,7 +36,7 @@ export const canvasHandlers: ToolHandlerMap = {
     if (rawPath) {
       // THE GUARD ITS SIBLINGS RUN: `registerSharedFile` mints the same unauthenticated URL
       // `share_file` mints, so the share surface's sensitive tier is asked too.
-      const canvasGuard = await sharePathGuard(agentId, 'canvas_render', rawPath);
+      const canvasGuard = await sharePathGuard('canvas_render', rawPath);
       if (!canvasGuard.allowed) {
         auditLog(agentId, 'canvas_render', canvasGuard.absPath, 'denied', canvasGuard.reason);
         content = canvasGuard.blockedMessage ?? permissionDeniedMessage(canvasGuard.reason, agentId);

@@ -30,8 +30,9 @@ import { validateAlwaysLoadedTools } from '../../always-loaded-tools.js';
 import { toolDefinitionsByName } from '../definitions.js';
 import {
   createGroup, assignAgentToGroup, findOtherGroupByName, updateGroup as doUpdateGroup, getGroupDetail, getGroups as listAllGroups,
-  deleteGroup as doDeleteGroup, SYSTEM_GROUP_ID, SYSTEM_GROUP_NAME,
+  deleteGroup as doDeleteGroup,
 } from '../../groups.js';
+import { SYSTEM_GROUP_ID, SYSTEM_GROUP_NAME } from '../../system-group.js';
 import * as effectFs from '../../effects/fs.js';
 import { friendlyDbError, resolveAgentRef, resolveGroupRef, compactListTrailer, liveAgentsNamed, liveAgentNamesNear, sameNameNote, type LiveAgentByName } from '../../tool-helpers.js';
 

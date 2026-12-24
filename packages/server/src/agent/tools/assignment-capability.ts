@@ -30,35 +30,26 @@ export function namedTools(text: string | null | undefined): string[] {
   return found;
 }
 
-export interface MismatchResult {
-  missing: string[];
-  /** Named and callable; carried so a caller can say which named tools are fine. */
-  granted: string[];
-}
-
-/** `toolCategoryGranted` is the executor's own predicate: a reported miss is one the gate refuses. */
-export function assignmentCapabilityMismatch(agentId: string, texts: ReadonlyArray<string | null | undefined>): MismatchResult {
+/** The named tools the assignee cannot call. `toolCategoryGranted` is the executor's own predicate: a reported
+ *  miss is one the gate refuses. */
+export function assignmentCapabilityMismatch(agentId: string, texts: ReadonlyArray<string | null | undefined>): string[] {
   const named = [...new Set(texts.flatMap((t) => namedTools(t)))];
-  const missing: string[] = [];
-  const granted: string[] = [];
-  for (const tool of named) {
+  return named.filter((tool) => {
     try {
-      if (toolCategoryGranted(agentId, tool)) granted.push(tool);
-      else missing.push(tool);
+      return !toolCategoryGranted(agentId, tool);
     } catch {
-      // An unreadable grant record is not a mismatch: the safe direction here is silence, because
-      // a false warning on every spawn would teach the spawner to ignore the real ones.
-      granted.push(tool);
+      // An unreadable grant record is not a mismatch: a false warning on every spawn would teach the
+      // spawner to ignore the real ones.
+      return false;
     }
-  }
-  return { missing, granted };
+  });
 }
 
 /** Ends with `heldGroupsClause`, the same clause the executor's refusal carries, told in one voice. */
 export function mismatchWarning(p: {
   agentId: string; agentName: string; texts: ReadonlyArray<string | null | undefined>;
 }): string {
-  const { missing } = assignmentCapabilityMismatch(p.agentId, p.texts);
+  const missing = assignmentCapabilityMismatch(p.agentId, p.texts);
   if (missing.length === 0) return '';
   const named = missing.slice(0, MISMATCH_NAMED_MAX);
   const rest = missing.length - named.length;

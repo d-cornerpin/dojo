@@ -352,7 +352,7 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   // The credentials vault (third-party API keys, encrypted at rest) is gated by the agent's
   // credential grant: nothing granted, no vault advertised; a subset keeps the tools, refused per service.
   if (holdsCredentialGrant(agentId)) {
-    filtered.push(...credentialsToolDefinitions.filter(t => toolsPolicy.allow.length === 0 || toolsPolicy.allow.includes(t.name)));
+    filtered.push(...credentialsToolDefinitions);
   }
 
   // [Routes to <email>, <slot> <provider>] prefixes name the exact account; no-slot tools skip it.

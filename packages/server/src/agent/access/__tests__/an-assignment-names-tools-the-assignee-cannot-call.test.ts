@@ -99,20 +99,20 @@ describe('§2 a warning cannot be false, because the gate decides it', () => {
     const out = assignmentCapabilityMismatch('file-less', [
       'Write one short line into ~/notes.txt using file_write.',
     ]);
-    expect(out.missing, 'the one tool the assignment names, and it cannot call it')
+    expect(out, 'the one tool the assignment names, and it cannot call it')
       .toContain('file_write');
   });
 
   it('an agent that HOLDS the group produces no warning at all', () => {
     agent('capable', (g) => { g.tools.categories = '*'; });
     const out = assignmentCapabilityMismatch('capable', ['use file_write and shell']);
-    expect(out.missing, 'no false positives: this agent can do it').toEqual([]);
+    expect(out, 'no false positives: this agent can do it').toEqual([]);
   });
 
   it('an unreadable grant record warns about nothing — silence is the safe direction', () => {
     // No agent row at all: a warning on every spawn would teach the spawner to ignore the real ones.
     const out = assignmentCapabilityMismatch('nobody', ['use file_write']);
-    expect(out.missing).toEqual([]);
+    expect(out).toEqual([]);
   });
 });
 

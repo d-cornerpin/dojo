@@ -31,7 +31,6 @@ import {
   isTrackerFamilyCall,
   CLOSING_WORK_OPS,
   DISARMING_WORK_OPS,
-  CLOSE_OPS_WITH_TASK_ID,
 } from '../work-verbs.js';
 import { TOOL_ALIASES, resolveToolAlias, isTombstone } from '../aliases.js';
 import { STRUCTURING_OPS } from '../../agent/v2/classifiers/hoarding.js';
@@ -205,13 +204,6 @@ const CANARIES: Canary[] = [
     ],
   },
   {
-    behaviour: 'B6 user-requested-close reply nudge (the close carries a task_id)',
-    where: 'agent/v2/loop.ts via CLOSE_OPS_WITH_TASK_ID',
-    test: inSet(CLOSE_OPS_WITH_TASK_ID),
-    fires: ['tracker_update_status', 'tracker_complete_step', 'tracker_close_project'],
-    silent: [ 'tracker_add_notes'],
-  },
-  {
     behaviour: 'B7 hoarding brake — structuring tools satisfy the gate',
     where: 'agent/v2/classifiers/hoarding.ts via STRUCTURING_OPS',
     test: inSet(STRUCTURING_OPS),
@@ -324,7 +316,6 @@ describe('T8V — LIVENESS: every engine behaviour that matched a tool name stil
     const sets: Array<[string, ReadonlySet<string> | readonly string[]]> = [
       ['CLOSING_WORK_OPS', CLOSING_WORK_OPS],
       ['DISARMING_WORK_OPS', DISARMING_WORK_OPS],
-      ['CLOSE_OPS_WITH_TASK_ID', CLOSE_OPS_WITH_TASK_ID],
       ['STRUCTURING_OPS', STRUCTURING_OPS],
       ['PM_ALLOWED_WORK_OPS', PM_ALLOWED_WORK_OPS],
       ['PM_ONLY_WORK_OPS', PM_ONLY_WORK_OPS],

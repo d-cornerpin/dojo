@@ -178,10 +178,6 @@ export const DISARMING_WORK_OPS: ReadonlySet<string> = new Set([
   'work_update:hand_in',
 ]);
 
-/** The same set under the name of its other question: which closes carry a task_id (a user-requested close). */
-export { CLOSING_WORK_OPS as CLOSE_OPS_WITH_TASK_ID };
-
-
 // What each operation reads. A verb declares the union of its operations' arguments, so a declared argument
 // the chosen operation ignores is refused before anything runs (`unreadArgsRefusal`), naming the operations
 // that read it. `action` and `kind` are read by every operation. Handlers: `agent/tools/cat/tracker.ts`.

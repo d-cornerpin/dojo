@@ -22,7 +22,6 @@ export type SharePathVerdict =
 // The share surface's own question, asked after the one file check: a file the agent may
 // read may still not be published or shown. The loop reads the errorCode, never these strings.
 export async function sharePathGuard(
-  agentId: string,
   toolName: string,
   rawPath: string,
 ): Promise<SharePathVerdict> {

@@ -31,6 +31,9 @@ import { currentAddress, describeAddressee } from '../v2/turn-address.js';
 import { NOTHING_RAN } from '../engine-lines.js';
 import { turnContext } from '../turn-context.js';
 import { askerOf } from '../../work/done/asker.js';
+import { CREDENTIAL_NAME } from '../../credentials/secret-values.js';
+
+const ONLY_A_CREDENTIAL_NAME = new RegExp(`^${CREDENTIAL_NAME.source}$`);
 
 /** Who holds reset_session (the main agent and the Healer): read by this gate and by the tool surface's strip. */
 export const holdsResetSession = (agentId: string): boolean => isPrimaryAgent(agentId) || isHealerAgent(agentId);
@@ -158,6 +161,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
       }
       // Every address the caller names is asked, in order; the first refusal is the verdict.
       for (const raw of gate.effects.flatMap((e) => argValues(args, e.from))) {
+        if (typeof raw === 'string' && ONLY_A_CREDENTIAL_NAME.test(raw)) continue;   // no address until it is filled in
         const resolved = resolveUrlArg(raw);
         if (!resolved.ok) {
           if (resolved.code === 'not_present') continue;

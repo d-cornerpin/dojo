@@ -4,7 +4,8 @@
 
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { createGroup, getGroups, getGroupDetail, updateGroup, findOtherGroupByName, deleteGroup, assignAgentToGroup, SYSTEM_GROUP_ID, SYSTEM_GROUP_NAME } from '../../agent/groups.js';
+import { createGroup, getGroups, getGroupDetail, updateGroup, findOtherGroupByName, deleteGroup, assignAgentToGroup } from '../../agent/groups.js';
+import { SYSTEM_GROUP_ID, SYSTEM_GROUP_NAME } from '../../agent/system-group.js';
 
 export const groupsRouter = new Hono();
 

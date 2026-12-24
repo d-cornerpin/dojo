@@ -14,6 +14,7 @@ vi.mock('../accounts.js', () => ({
 }));
 
 const { executeGoogleReadTool } = await import('../tools-read.js');
+const { isTextMime } = await import('../../tools/text-mime.js');
 
 describe('drive_read on a binary file', () => {
   it('names the file, type and size and says it reads text only', async () => {
@@ -23,5 +24,16 @@ describe('drive_read on a binary file', () => {
     expect(out).toContain('Size: 4KB');
     expect(out).toContain('reads text only');
     expect(out).not.toContain('raw bytes');
+  });
+});
+
+describe('which types are read as text', () => {
+  it('takes the text formats under any top type and leaves an Office file alone', () => {
+    for (const type of ['text/yaml', 'application/yaml', 'application/x-yaml', 'application/toml', 'application/javascript',
+      'application/x-ndjson', 'application/jsonl', 'application/csv', 'application/ld+json', 'image/svg+xml', 'application/json; charset=utf-8']) {
+      expect(isTextMime(type), type).toBe(true);
+    }
+    expect(isTextMime('application/vnd.openxmlformats-officedocument.wordprocessingml.document')).toBe(false);
+    expect(isTextMime('application/pdf')).toBe(false);
   });
 });

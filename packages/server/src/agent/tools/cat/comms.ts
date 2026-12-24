@@ -93,7 +93,7 @@ export const commsHandlers: ToolHandlerMap = {
     let errorCode: ToolErrorCode | undefined;
     // Minting a public URL is a read that leaves the box: same sensitive-path list
     // and file_read permission every read tool uses.
-    const shareGuard = await sharePathGuard(agentId, 'share_file', args.path as string);
+    const shareGuard = await sharePathGuard('share_file', args.path as string);
     if (!shareGuard.allowed) {
       auditLog(agentId, 'share_file', shareGuard.absPath, 'denied', shareGuard.reason);
       content = shareGuard.blockedMessage ?? permissionDeniedMessage(shareGuard.reason, agentId);
@@ -588,7 +588,7 @@ export const commsHandlers: ToolHandlerMap = {
       return { content, isError };
     }
     // share_publicly mints an unauthenticated URL, so guard the path before publishing.
-    const publishGuard = await sharePathGuard(agentId, 'share_publicly', sourcePath);
+    const publishGuard = await sharePathGuard('share_publicly', sourcePath);
     if (!publishGuard.allowed) {
       auditLog(agentId, 'share_publicly', publishGuard.absPath, 'denied', publishGuard.reason);
       content = publishGuard.blockedMessage ?? permissionDeniedMessage(publishGuard.reason, agentId);

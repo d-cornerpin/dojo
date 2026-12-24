@@ -27,7 +27,7 @@ import { officeCreateToolDefinitions, officeWordEditToolDefinitions, officeExcel
 import { unifiedToolDefinitions } from '../../tools/unified-read.js';
 import { dojoInspectDefinition } from '../../inspect/definition.js';   // the eight inspect views, one schema
 import { V2_MAX_TOOL_RESULT_TOKENS } from '../../memory/tool-result-view.js';
-import { SYSTEM_GROUP_NAME } from '../groups.js';
+import { SYSTEM_GROUP_NAME } from '../system-group.js';
 import { A2A_INTENTS } from '@dojo/shared';
 
 
@@ -2647,7 +2647,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'channel_inspect',
-    description: 'Snapshot of every communication channel you have active right now: which mailboxes you monitor, which you can send from, which the owner uses personally, iMessage/Teams reachability, safe-sender counts, account types. Call this when you need to answer "what mailbox should I send from?" or "do I have access to <channel>?" and the doors listed for the owner are not enough detail. Cheap, no args.',
+    description: 'Snapshot of every communication channel you have active right now: which mailboxes you monitor, which you can send from, which the owner uses personally, iMessage/Teams reachability, safe-sender counts. Call this when you need to answer "what mailbox should I send from?" or "do I have access to <channel>?" and the doors listed for the owner are not enough detail. Cheap, no args.',
     effects: [],
     input_schema: { type: 'object', properties: {}, required: [] },
     concurrency: 'safe',

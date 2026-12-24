@@ -5,11 +5,9 @@ import { withUnit } from '../db/unit.js';
 import { createLogger } from '../logger.js';
 import { getPrimaryAgentId, getPMAgentId, getTrainerAgentId, getHealerAgentId, getDreamerAgentId } from '../config/platform.js';
 import { patchWorkWhere } from '../work/tracker-store.js';
+import { SYSTEM_GROUP_ID, SYSTEM_GROUP_NAME } from './system-group.js';
 
 const logger = createLogger('groups');
-
-export const SYSTEM_GROUP_ID = 'system-group';
-export const SYSTEM_GROUP_NAME = 'Masters';
 
 const GROUP_COLORS = [
   '#7c3aed', '#06b6d4', '#f59e0b', '#10b981',
