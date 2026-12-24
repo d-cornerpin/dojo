@@ -2,6 +2,7 @@
 // to the local voice; a cloud voice that works is untouched, and when neither can speak the sentence is
 // skipped as before.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { pcmFloatToWav } from '../../voice/wav.js';
 
 type Step = 'ok' | 'fail' | 'cut' | 'frame';
 let step: Step = 'ok';
@@ -25,7 +26,7 @@ vi.mock('../../voice/hume-engine.js', () => ({
     async open(): Promise<void> { opens++; }
     push(): void {}
     flush(): void {
-      const wav = Buffer.concat([Buffer.alloc(44), Buffer.alloc(4)]);
+      const wav = pcmFloatToWav(new Float32Array(2), 48000);
       if (step === 'ok') this.onWav?.(wav);
       if (step === 'cut') { this.onWav?.(wav); this.onError?.(new Error('dropped')); }
       if (step === 'fail') this.onError?.(new Error('quota'));
@@ -67,7 +68,7 @@ vi.mock('../client.js', () => ({ endCall: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../memory/conversations.js', () => ({ resolveOrCreateConversation: vi.fn() }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: handleMessageMock }) }));
-vi.mock('../../services/channel-safe-senders.js', () => ({ getTwilioVoiceSafeCallers: vi.fn() }));
+vi.mock('../../services/channel-safe-senders.js', () => ({ getTwilioVoiceSafeCallers: vi.fn(), senderWakes: () => true }));
 vi.mock('../../services/imessage-bridge.js', () => ({ addressesMatch: vi.fn() }));
 vi.mock('../../tools/inbound-fences.js', () => ({ callUtteranceText: vi.fn() }));
 vi.mock('../../agent/v2/inbound-channel.js', () => ({ recordInboundMeta: vi.fn() }));

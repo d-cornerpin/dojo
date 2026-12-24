@@ -4,6 +4,7 @@
 
 import { createLogger } from '../logger.js';
 import { loadVoiceSettings, type VoiceSettings } from '../voice/voice-settings.js';
+import { wavToFloat32 } from '../voice/wav.js';
 
 const logger = createLogger('twilio-tts-bridge');
 
@@ -77,17 +78,13 @@ async function synthesizeCloud(text: string, settings: VoiceSettings, agentId: s
     throw new Error('Hume returned no audio.');
   }
 
-  // Each chunk is a self-contained WAV (44-byte header, 16-bit PCM body): strip headers, stitch bodies.
-  const pcmBodies: Buffer[] = chunks.map(c => c.subarray(44));
-  const totalBytes = pcmBodies.reduce((a, b) => a + b.length, 0);
-  const totalSamples = totalBytes / 2;
-  const out = new Float32Array(totalSamples);
-  let outIdx = 0;
-  for (const body of pcmBodies) {
-    for (let i = 0; i < body.length; i += 2) {
-      const sample = body.readInt16LE(i);
-      out[outIdx++] = sample / 32768;
-    }
+  // Each chunk is a self-contained WAV: decode them and stitch the samples.
+  const bodies = chunks.map((c) => wavToFloat32(c));
+  const out = new Float32Array(bodies.reduce((n, b) => n + b.length, 0));
+  let at = 0;
+  for (const body of bodies) {
+    out.set(body, at);
+    at += body.length;
   }
   return { pcm: out, sampleRate: HUME_SAMPLE_RATE };
 }

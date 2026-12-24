@@ -13,7 +13,6 @@ export interface TwilioConfig {
   smsEnabled: boolean;
   voiceEnabled: boolean;
   accountSid: string | null;
-  defaultFromNumber: string | null;
   voiceMaxMinutesPerCall: number;
   voiceUnknownCallerAction: 'reject' | 'voicemail' | 'agent';
   voiceVoicemailGreeting: string;
@@ -33,7 +32,6 @@ interface ConfigRow {
   auth_token_ciphertext: Buffer | null;
   auth_token_iv: Buffer | null;
   auth_token_tag: Buffer | null;
-  default_from_number: string | null;
   enabled: number;
   sms_enabled: number;
   voice_enabled: number;
@@ -71,7 +69,6 @@ export function getTwilioConfig(): TwilioConfig {
       smsEnabled: false,
       voiceEnabled: false,
       accountSid: null,
-      defaultFromNumber: null,
       voiceMaxMinutesPerCall: 30,
       voiceUnknownCallerAction: 'voicemail',
       voiceVoicemailGreeting: 'Hi, you have reached the dojo voicemail. Please leave a brief message after the tone and we will get back to you.',
@@ -84,7 +81,6 @@ export function getTwilioConfig(): TwilioConfig {
     smsEnabled: row.sms_enabled === 1,
     voiceEnabled: row.voice_enabled === 1,
     accountSid: row.account_sid,
-    defaultFromNumber: row.default_from_number,
     voiceMaxMinutesPerCall: row.voice_max_minutes_per_call,
     voiceUnknownCallerAction: row.voice_unknown_caller_action,
     voiceVoicemailGreeting: row.voice_voicemail_greeting,
@@ -152,10 +148,8 @@ function rowToNumber(row: NumberRow): TwilioNumber {
 }
 
 export function getDefaultFromNumber(): string | null {
-  const cfg = getTwilioConfig();
-  if (cfg.defaultFromNumber) return cfg.defaultFromNumber;
-  const def = cfg.numbers.find(n => n.isDefault);
-  return def?.number ?? cfg.numbers[0]?.number ?? null;
+  // The list leads with the default.
+  return listTwilioNumbers()[0]?.number ?? null;
 }
 
 export function getNumber(number: string): TwilioNumber | null {
@@ -211,7 +205,6 @@ export interface TwilioSettingsPatch {
   enabled?: boolean;
   smsEnabled?: boolean;
   voiceEnabled?: boolean;
-  defaultFromNumber?: string | null;
   voiceMaxMinutesPerCall?: number;
   voiceUnknownCallerAction?: 'reject' | 'voicemail' | 'agent';
   voiceVoicemailGreeting?: string;
@@ -224,7 +217,6 @@ export function updateTwilioSettings(patch: TwilioSettingsPatch): void {
   if (patch.enabled !== undefined) { sets.push('enabled = ?'); params.push(patch.enabled ? 1 : 0); }
   if (patch.smsEnabled !== undefined) { sets.push('sms_enabled = ?'); params.push(patch.smsEnabled ? 1 : 0); }
   if (patch.voiceEnabled !== undefined) { sets.push('voice_enabled = ?'); params.push(patch.voiceEnabled ? 1 : 0); }
-  if (patch.defaultFromNumber !== undefined) { sets.push('default_from_number = ?'); params.push(patch.defaultFromNumber); }
   if (patch.voiceMaxMinutesPerCall !== undefined) {
     const clamped = Math.max(1, Math.min(120, Math.floor(patch.voiceMaxMinutesPerCall)));
     sets.push('voice_max_minutes_per_call = ?'); params.push(clamped);

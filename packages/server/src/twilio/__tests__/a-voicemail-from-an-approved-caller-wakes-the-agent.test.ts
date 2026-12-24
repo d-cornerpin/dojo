@@ -44,6 +44,8 @@ describe('a voicemail from an approved caller', () => {
     expect(row().authorized).toBe(0);
     expect(JSON.parse(row().inbound_meta).relation).toBe('known_contact');
     expect(row().content.startsWith('[SOURCE: VOICEMAIL FROM +13035550101]')).toBe(true);
+    // The open chat is told it is a phone message, not left to work it out until a reload.
+    expect(w.frames.mock.calls[0][0].message.inboundMeta).toBe(row().inbound_meta);
   });
 
   it('from his own number it is him, unfenced', async () => {

@@ -15,7 +15,7 @@ vi.mock('../auth.js', () => ({
   isSmsEnabled: () => false,
 }));
 vi.mock('../../services/tunnel.js', () => ({ outsideBase: () => 'https://box.example.test' }));
-vi.mock('../../voice/stt-service.js', () => ({ transcribeBuffer: vi.fn(async () => ({ text: 'I approve, close it' })), ensureSttReady: vi.fn(async () => {}) }));
+vi.mock('../../voice/stt-service.js', () => ({ transcribeBuffer: vi.fn(async () => ({ text: 'I approve, close it' })), ensureSttReady: vi.fn(async () => {}), DEFAULT_STT_MODEL_KEY: 'moonshine-base' }));
 
 import '../../db/migrations.js';
 const { twilioRouter } = await import('../../gateway/routes/twilio.js');
@@ -71,5 +71,9 @@ describe('the owner calling from his own number', () => {
     const answer = await call(UNKNOWN);
     expect(answer).not.toContain('<Stream');
     expect(answer).toContain('Reject');
+  });
+
+  it('an unknown caller the rule lets in is a third party, not a known contact', async () => {
+    expect((await speak(UNKNOWN)).relation).toBe('third_party');
   });
 });

@@ -145,12 +145,6 @@ export function decodeTwilioFrame(base64Payload: string): Float32Array {
   return int16At8kToFloat32At16k(pcm8k);
 }
 
-/** Convenience: Float32 audio at arbitrary rate → Twilio μ-law base64. */
-export function encodeForTwilio(input: Float32Array, sourceSampleRate: number): string {
-  const pcm8k = float32ToInt16At8k(input, sourceSampleRate);
-  return muLawEncode(pcm8k).toString('base64');
-}
-
 /**
  * Slice a μ-law payload into 160-byte (20 ms at 8 kHz) frames for paced send-back.
  * A short tail is padded with silence (μ-law 0xFF).

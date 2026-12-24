@@ -47,9 +47,11 @@ async function verifySignatureOr401(c: import('hono').Context, params: Record<st
   // Twilio signs the EXACT URL it dialed (scheme, host, path, query), so rebuild it from x-forwarded-proto
   // and x-forwarded-host, read before host because a proxy in the chain (Vite dev proxy, some cloudflared
   // setups) may rewrite Host to an internal name. Production behind Cloudflare sets x-forwarded-host too.
-  const proto = c.req.header('x-forwarded-proto') ?? 'https';
-  const host = c.req.header('x-forwarded-host') ?? c.req.header('host') ?? '';
-  const fullUrl = `${proto}://${host}${c.req.path}`;
+  // A chain of proxies lists one value per hop; the first is the one Twilio dialed.
+  const first = (name: string): string | undefined => c.req.header(name)?.split(',')[0]?.trim();
+  const proto = first('x-forwarded-proto') ?? 'https';
+  const host = first('x-forwarded-host') ?? c.req.header('host') ?? '';
+  const fullUrl = `${proto}://${host}${c.req.path}${new URL(c.req.url).search}`;
   const valid = verifyTwilioSignature({
     signature,
     url: fullUrl,
@@ -61,6 +63,72 @@ async function verifySignatureOr401(c: import('hono').Context, params: Record<st
     return c.json({ ok: false, error: 'Invalid signature.' }, 401);
   }
   return null;
+}
+
+// ── Voicemail filing ───────────────────────────────────────────────
+
+/** Surface a voicemail to the primary agent as a notification-shaped message (the owner decides whether it
+ *  acts). The id comes from the call, so the two callbacks file it once. */
+async function fileVoicemail(callSid: string, from: string, to: string, voicemail: string | { seconds: number | null }): Promise<void> {
+  const { getPrimaryAgentId, getOwnerName } = await import('../../config/platform.js');
+  const primaryId = getPrimaryAgentId();
+  if (!primaryId) return;
+  // The owner (his own number) and approved callers wake the agent; anyone else's voicemail waits for its next turn.
+  const wakes = senderWakes('phone', null, from);
+  const caller = isOwnerIMessageRecipient(from) ? 'owner' : wakes ? 'approved' : 'unknown';
+  const content = voicemailNoticeContent(getOwnerName(), to, from, voicemail, callSid, caller);
+  const msgId = `voicemail-${callSid}`;
+  // Keyed by the caller's number, as twilio/call-session.ts does, so voicemail and live call share one thread.
+  const { resolveOrCreateConversation } = await import('../../memory/conversations.js');
+  const conversationId = resolveOrCreateConversation(primaryId, {
+    channel: 'phone', provider: 'twilio', counterpartyId: from, threadRoot: null,
+  });
+  // A voicemail has no line to answer on, so it is never authorized for an auto-reply; `relation` says who left it.
+  const inboundMeta = {
+    channel: 'phone' as const,
+    accountKind: 'agent' as const,
+    authorized: false,
+    sender: from,
+    phoneFromNumber: from,
+    phoneCallSid: callSid,
+    relation: caller === 'owner' ? 'owner' as const : caller === 'approved' ? 'known_contact' as const : 'third_party' as const,
+  };
+  // The routing facts are stamped IN the insert, so the row is never briefly unstamped.
+  const filed = insertInboundMessageIfAbsent({
+    id: msgId,
+    agentId: primaryId,
+    role: 'user',
+    content,
+    conversationId,
+    channel: 'phone',
+    senderId: from,
+    authorized: false,
+  });
+  if (!filed) return;
+  const { recordInboundMeta } = await import('../../agent/v2/inbound-channel.js');
+  recordInboundMeta(msgId, inboundMeta);
+  const { broadcast } = await import('../ws.js');
+  broadcast({
+    type: 'chat:message',
+    agentId: primaryId,
+    message: {
+      id: msgId, agentId: primaryId, role: 'user' as const,
+      content,
+      // The same binding and facts the row holds, so attribution is identical live and on refetch.
+      conversationId,
+      inboundMeta: JSON.stringify(inboundMeta),
+      tokenCount: null, modelId: null, cost: null, latencyMs: null,
+      createdAt: new Date().toISOString(),
+    },
+  });
+  if (wakes) {
+    const { getAgentRuntime } = await import('../../agent/runtime.js');
+    void getAgentRuntime().handleMessage(primaryId, content).catch(err => {
+      logger.error('Runtime handleMessage failed for voicemail', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
+  }
 }
 
 // ── Public: SMS inbound webhook ────────────────────────────────────
@@ -178,8 +246,12 @@ twilioRouter.post('/webhook/voicemail-recording', async (c) => {
         duration,
       );
     }
+    // Twilio transcribes no recording of 120 seconds or more.
+    if (callSid && duration >= 120) {
+      await fileVoicemail(callSid, formParams.From ?? '(unknown)', formParams.To ?? '(unknown)', { seconds: duration });
+    }
   } catch (err) {
-    logger.warn('Voicemail recording log insert failed', {
+    logger.warn('Voicemail recording handling failed', {
       error: err instanceof Error ? err.message : String(err),
     });
   }
@@ -196,76 +268,14 @@ twilioRouter.post('/webhook/voicemail-transcription', async (c) => {
     const transcript = formParams.TranscriptionText ?? '';
     const from = formParams.From ?? '(unknown)';
     const to = formParams.To ?? '(unknown)';
-    if (callSid && transcript) {
+    if (callSid) {
       // Update the call log row with the transcript.
-      getDb().prepare(`
-        UPDATE twilio_call_log
-        SET transcript = ?
-        WHERE call_sid = ?
-      `).run(transcript, callSid);
-      // Surface to the primary agent as a notification-shaped message (the owner decides whether it acts).
-      const { getPrimaryAgentId, getOwnerName } = await import('../../config/platform.js');
-      const { getAgentRuntime } = await import('../../agent/runtime.js');
-      const primaryId = getPrimaryAgentId();
-      if (primaryId) {
-        const ownerName = getOwnerName();
-        // The owner (his own number) and approved callers wake the agent; anyone else's voicemail waits for its next turn.
-        const wakes = senderWakes('phone', null, from);
-        const caller = isOwnerIMessageRecipient(from) ? 'owner' : wakes ? 'approved' : 'unknown';
-        const content = voicemailNoticeContent(ownerName, to, from, transcript, callSid, caller);
-        const { v4: uuidv4 } = await import('uuid');
-        const msgId = uuidv4();
-        // The routing facts known here (phone channel, caller as sender, authorized:false) are stamped IN
-        // the insert, so the row is never briefly unstamped; recordInboundMeta records the full meta blob
-        // for the resolver. The conversation is keyed by the caller's number, as twilio/call-session.ts does
-        // for the same caller, so voicemail and live call share one thread.
-        const { resolveOrCreateConversation } = await import('../../memory/conversations.js');
-        const conversationId = resolveOrCreateConversation(primaryId, {
-          channel: 'phone', provider: 'twilio', counterpartyId: from ?? null, threadRoot: null,
-        });
-        insertInboundMessageIfAbsent({
-          id: msgId,
-          agentId: primaryId,
-          role: 'user',
-          content,
-          conversationId,
-          channel: 'phone',
-          senderId: from,
-          authorized: false,
-        });
-        // A voicemail has no line to answer on, so it is never authorized for an auto-reply; `relation` says who left it.
-        const { recordInboundMeta } = await import('../../agent/v2/inbound-channel.js');
-        recordInboundMeta(msgId, {
-          channel: 'phone',
-          accountKind: 'agent',
-          authorized: false,
-          sender: from,
-          phoneFromNumber: from,
-          phoneCallSid: callSid,
-          relation: (caller === 'owner' ? 'owner' : caller === 'approved' ? 'known_contact' : 'third_party') as 'owner' | 'known_contact' | 'third_party',
-        });
-        const { broadcast } = await import('../ws.js');
-        broadcast({
-          type: 'chat:message',
-          agentId: primaryId,
-          message: {
-            id: msgId, agentId: primaryId, role: 'user' as const,
-            content,
-            // The same binding the insert just used; the live feed reads this frame.
-            conversationId,
-            tokenCount: null, modelId: null, cost: null, latencyMs: null,
-            createdAt: new Date().toISOString(),
-          },
-        });
-        if (wakes) {
-          const runtime = getAgentRuntime();
-          void runtime.handleMessage(primaryId, content).catch(err => {
-            logger.error('Runtime handleMessage failed for voicemail', {
-              error: err instanceof Error ? err.message : String(err),
-            });
-          });
-        }
-      }
+      if (transcript) getDb().prepare('UPDATE twilio_call_log SET transcript = ? WHERE call_sid = ?').run(transcript, callSid);
+      const logged = getDb().prepare("SELECT duration_seconds AS seconds FROM twilio_call_log WHERE call_sid = ? AND handler = 'voicemail'")
+        .get(callSid) as { seconds: number | null } | undefined;
+      const seconds = logged?.seconds ?? null;
+      // With no transcript, two seconds or less is a hang-up: nothing was said.
+      if (transcript || seconds === null || seconds > 2) await fileVoicemail(callSid, from, to, transcript || { seconds });
     }
   } catch (err) {
     logger.warn('Voicemail transcription handling failed', {
@@ -304,36 +314,25 @@ twilioRouter.post('/webhook/voice-status', async (c) => {
   return c.text('<Response/>', 200, { 'Content-Type': 'application/xml' });
 });
 
-// ── Auth-protected: config + numbers + safe-senders + connection test ──
+// ── Auth-protected: config + numbers + connection test ──
 
-twilioRouter.get('/config', (c) => {
-  const cfg = getTwilioConfig();
+// The config card's whole answer. The auth token is never in it, not even masked.
+function configAnswer() {
   const webhook = getWebhookBase();
-  // Never expose the auth_token, even masked - just whether one is set.
-  return c.json({
-    ok: true,
-    data: {
-      configured: cfg.configured,
-      enabled: cfg.enabled,
-      smsEnabled: cfg.smsEnabled,
-      voiceEnabled: cfg.voiceEnabled,
-      accountSid: cfg.accountSid,
-      defaultFromNumber: cfg.defaultFromNumber,
-      voiceMaxMinutesPerCall: cfg.voiceMaxMinutesPerCall,
-      voiceUnknownCallerAction: cfg.voiceUnknownCallerAction,
-      voiceVoicemailGreeting: cfg.voiceVoicemailGreeting,
-      numbers: cfg.numbers,
-      webhooks: webhook.ok
-        ? {
-            sms: `${webhook.base}/api/twilio/webhook/sms`,
-            voice: `${webhook.base}/api/twilio/webhook/voice`,
-            voiceStatus: `${webhook.base}/api/twilio/webhook/voice-status`,
-          }
-        : null,
-      webhookError: webhook.ok ? null : webhook.reason,
-    },
-  });
-});
+  return {
+    ...getTwilioConfig(),
+    webhooks: webhook.ok
+      ? {
+          sms: `${webhook.base}/api/twilio/webhook/sms`,
+          voice: `${webhook.base}/api/twilio/webhook/voice`,
+          voiceStatus: `${webhook.base}/api/twilio/webhook/voice-status`,
+        }
+      : null,
+    webhookError: webhook.ok ? null : webhook.reason,
+  };
+}
+
+twilioRouter.get('/config', (c) => c.json({ ok: true, data: configAnswer() }));
 
 twilioRouter.post('/credentials', async (c) => {
   const body = await c.req.json().catch(() => null) as { account_sid?: string; auth_token?: string } | null;
@@ -375,14 +374,14 @@ twilioRouter.patch('/settings', async (c) => {
   const body = await c.req.json().catch(() => null) as TwilioSettingsPatch | null;
   if (!body) return c.json({ ok: false, error: 'Body required.' }, 400);
   updateTwilioSettings(body);
-  return c.json({ ok: true, data: getTwilioConfig() });
+  return c.json({ ok: true, data: configAnswer() });
 });
 
 twilioRouter.post('/numbers', async (c) => {
-  const body = await c.req.json().catch(() => null) as { number?: string; label?: string; is_default?: boolean; sms_enabled?: boolean; voice_enabled?: boolean } | null;
+  const body = await c.req.json().catch(() => null) as { number?: string; label?: string | null; is_default?: boolean; sms_enabled?: boolean; voice_enabled?: boolean } | null;
   if (!body?.number) return c.json({ ok: false, error: 'number is required.' }, 400);
   upsertTwilioNumber(body.number.trim(), {
-    label: body.label ?? null,
+    label: body.label,
     isDefault: body.is_default,
     smsEnabled: body.sms_enabled,
     voiceEnabled: body.voice_enabled,

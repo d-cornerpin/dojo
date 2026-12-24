@@ -24,7 +24,7 @@ import {
   type BiquadState,
 } from './audio-codec.js';
 import { getTwilioConfig } from './auth.js';
-import { getTwilioVoiceSafeCallers } from '../services/channel-safe-senders.js';
+import { getTwilioVoiceSafeCallers, senderWakes } from '../services/channel-safe-senders.js';
 import { addressesMatch } from '../services/imessage-bridge.js';
 import { callUtteranceText } from '../tools/inbound-fences.js';
 import { isOwnerIMessageRecipient } from '../services/safe-senders.js';
@@ -75,6 +75,8 @@ export class CallSession {
   readonly direction: 'inbound' | 'outbound';
   readonly fromNumber: string;
   readonly toNumber: string;
+  /** The person on the call: on an outbound call `fromNumber` is our own Twilio number. */
+  private readonly otherParty: string;
   /** The agent this call is with: whose turns and promises the call holds. */
   readonly agentId: string | null;
   private send: (msg: string) => void;
@@ -147,6 +149,7 @@ export class CallSession {
     this.direction = init.direction;
     this.fromNumber = init.fromNumber;
     this.toNumber = init.toNumber;
+    this.otherParty = init.direction === 'outbound' ? init.toNumber : init.fromNumber;
     this.send = init.send;
     this.purpose = init.purpose ?? null;
     this.logRowId = uuidv4();
@@ -209,7 +212,7 @@ export class CallSession {
     void (async () => {
       try {
         const { ensureSttReady } = await import('../voice/stt-service.js');
-        await ensureSttReady();
+        await ensureSttReady(loadVoiceSettings().sttModel);
       } catch (err) {
         logger.warn('STT pre-warm failed (non-fatal)', {
           callSid: this.callSid, error: err instanceof Error ? err.message : String(err),
@@ -381,7 +384,7 @@ export class CallSession {
       const wav = pcmFloatToWav(pcm16k, 16000);
       // Caller audio is never written to disk: only the transcript is kept.
       const { transcribeBuffer } = await import('../voice/stt-service.js');
-      const r = await transcribeBuffer(wav, { mime: 'audio/wav' });
+      const r = await transcribeBuffer(wav, { mime: 'audio/wav', modelKey: loadVoiceSettings().sttModel });
       text = r.text.trim();
       logger.info('STT result', {
         callSid: this.callSid,
@@ -427,12 +430,8 @@ export class CallSession {
       logger.warn('No primary agent, dropping utterance', { callSid: this.callSid });
       return;
     }
-    // The other party is toNumber on outbound calls and fromNumber on inbound (on outbound, Twilio's
-    // webhook From is our own number), so the badge name resolves from that number.
-    const otherPartyNumber =
-      this.direction === 'outbound' ? this.toNumber : this.fromNumber;
-    const otherPartyName = resolveTwilioCallerName(otherPartyNumber);
-    const otherPartyDisplay = otherPartyName ?? otherPartyNumber;
+    const otherPartyName = resolveTwilioCallerName(this.otherParty);
+    const otherPartyDisplay = otherPartyName ?? this.otherParty;
     const sourceTag = `[SOURCE: PHONE CALL FROM ${otherPartyDisplay}]`;
     // The trailer's `To:` is for engine diagnostics: the leg's technical destination, which is
     // the opposite side from the badge.
@@ -448,11 +447,11 @@ export class CallSession {
       `Their Name: ${otherPartyName ?? ''}\n` +
       `Purpose: ${this.purpose ?? ''}\n` +
       `Callback: ${callbackNumber}`;
-    const content = `${sourceTag}\n\n${callUtteranceText(otherPartyNumber, otherPartyDisplay, text)}\n\n${trailer}`;
+    const content = `${sourceTag}\n\n${callUtteranceText(this.otherParty, otherPartyDisplay, text)}\n\n${trailer}`;
     const msgId = uuidv4();
     try {
       const conversationId = resolveOrCreateConversation(primaryId, {
-        channel: 'phone', provider: 'twilio', counterpartyId: otherPartyNumber ?? null, threadRoot: null,
+        channel: 'phone', provider: 'twilio', counterpartyId: this.otherParty, threadRoot: null,
       });
       // Structured routing metadata, stamped before handleMessage runs so the turn reads it. A live call is
       // already connected, so the reply is always spoken back (authorized: no safe-sender gate).
@@ -460,11 +459,12 @@ export class CallSession {
         channel: 'phone' as const,
         accountKind: 'agent' as const,
         authorized: true,
-        sender: otherPartyNumber,
+        sender: this.otherParty,
         phoneCallSid: this.callSid,
-        phoneFromNumber: otherPartyNumber,
-        recipientAddress: otherPartyNumber,
-        relation: (isOwnerIMessageRecipient(otherPartyNumber) ? 'owner' : 'known_contact') as 'owner' | 'known_contact',
+        phoneFromNumber: this.otherParty,
+        recipientAddress: this.otherParty,
+        relation: isOwnerIMessageRecipient(this.otherParty) ? 'owner' as const
+          : senderWakes('phone', null, this.otherParty) ? 'known_contact' as const : 'third_party' as const,
       };
       // Channel, sender and the auth verdict are stamped in the write from the meta this leg already
       // holds, never re-derived. recordInboundMeta below records the full blob; the external message
@@ -532,7 +532,7 @@ export class CallSession {
     if (this.agentId && !mayUseChannel(this.agentId, 'voice')) {
       recordedId(recordHeld({
         agentId: this.agentId, tool: 'speech-out', channel: 'phone',
-        recipientId: this.fromNumber,
+        recipientId: this.otherParty,
       }, 'withheld: this agent holds no voice channel grant'), 'twilio: call speech-out withheld', { callSid: this.callSid });
       logger.warn('Phone speech-out withheld: the speaking agent holds no voice channel grant', {
         callSid: this.callSid, agentId: this.agentId,
@@ -552,7 +552,7 @@ export class CallSession {
     // the caller heard); outside a scope (the call's own opener) each stands as its own row.
     recordedId(recordAtDoor({
       outcome: 'delivered', channel: 'phone', tool: 'speech-out',
-      agentId: this.agentId ?? undefined, recipientId: this.fromNumber,
+      agentId: this.agentId ?? undefined, recipientId: this.otherParty,
       detail: `call ${this.callSid}`,
     }), 'twilio: call speech-out', { callSid: this.callSid });
     return true;
@@ -624,17 +624,11 @@ export class CallSession {
         this.playing = [...this.playing.filter((p) => p.until > now), { text: chunk.text, until: Infinity }];
         continue;
       }
-      try {
-        this.send(JSON.stringify({
-          event: 'media',
-          streamSid: this.streamSid,
-          media: { payload: frame.toString('base64') },
-        }));
-      } catch {
-        // WS closed under us - mark ended and stop pacing.
-        this.end('ws_closed');
-        return;
-      }
+      this.send(JSON.stringify({
+        event: 'media',
+        streamSid: this.streamSid,
+        media: { payload: frame.toString('base64') },
+      }));
       this.playsUntil += TWILIO_FRAME_INTERVAL_MS;
       if (this.ttsFrames.length === 0) this.playing.at(-1)!.until = this.playsUntil;
     }

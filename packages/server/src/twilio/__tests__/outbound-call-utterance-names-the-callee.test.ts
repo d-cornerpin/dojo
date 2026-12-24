@@ -21,12 +21,13 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../config/platform.js', () => ({
   getPrimaryAgentId: () => 'agent-1',
   getOwnerName: () => 'Owner',
+  getPrimaryAgentName: () => 'Agent',
 }));
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({ handleMessage: async () => {} }),
 }));
 vi.mock('../auth.js', () => ({ getTwilioConfig: () => ({ voiceMaxMinutesPerCall: 30 }) }));
-vi.mock('../../services/channel-safe-senders.js', () => ({ getTwilioVoiceSafeCallers: () => [] }));
+vi.mock('../../services/channel-safe-senders.js', () => ({ getTwilioVoiceSafeCallers: () => [], senderWakes: () => true }));
 vi.mock('../../services/imessage-bridge.js', () => ({ addressesMatch: () => false }));
 vi.mock('../../tools/inbound-fences.js', () => ({ callUtteranceText: (_n: string, _d: string, t: string) => t }));
 vi.mock('../../agent/v2/inbound-channel.js', () => ({ recordInboundMeta: metaMock }));
@@ -38,6 +39,7 @@ vi.mock('../../agent/access/read.js', () => ({ mayUseChannel: () => true }));
 vi.mock('../../voice/stt-service.js', () => ({
   transcribeBuffer,
   ensureSttReady,
+  DEFAULT_STT_MODEL_KEY: 'moonshine-base',
 }));
 
 const { CallSession } = await import('../call-session.js');

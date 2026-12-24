@@ -49,7 +49,7 @@ const live = vi.hoisted(() => ({
   tunnel: { status: 'inactive', url: null as string | null },
   twilio: {
     configured: false, enabled: false, smsEnabled: false, voiceEnabled: false,
-    accountSid: null, defaultFromNumber: null, voiceMaxMinutesPerCall: 30,
+    accountSid: null, voiceMaxMinutesPerCall: 30,
     voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '',
     numbers: [] as Array<{ number: string; label: string | null; isDefault: boolean; smsEnabled: boolean; voiceEnabled: boolean }>,
   },
@@ -135,7 +135,7 @@ beforeEach(() => {
   live.bridge = false;
   live.readable = true;
   live.tunnel = { status: 'inactive', url: null };
-  live.twilio = { configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, defaultFromNumber: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] };
+  live.twilio = { configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] };
 });
 
 afterEach(() => {
@@ -216,7 +216,7 @@ async function keepPermits(): Promise<void> {
 /** The phone-service part of the box: configured and enabled with one number for text and voice, and the
  *  outside address up. */
 function phoneServiceOn(): void {
-  live.twilio = { configured: true, enabled: true, smsEnabled: true, voiceEnabled: true, accountSid: null, defaultFromNumber: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [{ number: '+15550003333', label: null, isDefault: true, smsEnabled: true, voiceEnabled: true }] };
+  live.twilio = { configured: true, enabled: true, smsEnabled: true, voiceEnabled: true, accountSid: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [{ number: '+15550003333', label: null, isDefault: true, smsEnabled: true, voiceEnabled: true }] };
   live.tunnel = { status: 'active', url: 'https://tunnel.example.com' };
 }
 

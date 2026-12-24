@@ -82,7 +82,9 @@ export async function executeVoiceCall(input: VoiceCallInput): Promise<VoiceCall
   const res = await placeCall(to, from, voiceWebhook, statusWebhook, slot?.signal).finally(() => slot?.release());
   if (!res.ok) {
     logger.warn('Outbound voice call failed', { to: recipientKind(to), from, error: res.error });
-    return { ok: false, message: `Voice NOT placed - Twilio rejected the call: ${res.error}` };
+    // An aborted request cannot say whether Twilio had already taken the call.
+    if (slot?.signal.aborted) return { ok: false, message: 'Voice NOT placed - the owner pressed Stop before Twilio confirmed the call.' };
+    return { ok: false, message: `Voice NOT placed - the call could not be placed: ${res.error}` };
   }
 
   // Placeholder session so the answering WS attaches without dropping events (`send` is rebound then).

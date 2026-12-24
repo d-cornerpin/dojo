@@ -44,7 +44,7 @@ vi.mock('../client.js', () => ({ endCall: endCallMock }));
 vi.mock('../../memory/conversations.js', () => ({ resolveOrCreateConversation: vi.fn() }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: handleMessageMock }) }));
-vi.mock('../../services/channel-safe-senders.js', () => ({ getTwilioVoiceSafeCallers: vi.fn() }));
+vi.mock('../../services/channel-safe-senders.js', () => ({ getTwilioVoiceSafeCallers: vi.fn(), senderWakes: () => true }));
 vi.mock('../../services/imessage-bridge.js', () => ({ addressesMatch: vi.fn() }));
 vi.mock('../../tools/inbound-fences.js', () => ({ callUtteranceText: vi.fn() }));
 vi.mock('../../agent/v2/inbound-channel.js', () => ({ recordInboundMeta: vi.fn() }));

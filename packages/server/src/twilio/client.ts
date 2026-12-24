@@ -192,7 +192,6 @@ export async function placeCall(
   if (statusCallbackUrl) {
     params.StatusCallback = statusCallbackUrl;
     params.StatusCallbackMethod = 'POST';
-    params.StatusCallbackEvent = 'initiated ringing answered completed';
   }
   const res = await twilioPost<TwilioCallResponse>('/Calls.json', params, signal);
   // Placing a call reaches a person, so the door records it.

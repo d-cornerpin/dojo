@@ -16,7 +16,6 @@ import {
   chunkForTwilio,
   int16At8kToFloat32At16k,
   float32ToInt16At8k,
-  encodeForTwilio,
   decodeTwilioFrame,
   applyAntiAliasLP,
   createBiquadState,
@@ -130,11 +129,7 @@ describe('chunkForTwilio', () => {
   });
 });
 
-describe('encodeForTwilio / decodeTwilioFrame', () => {
-  it('encodes empty audio to the empty string', () => {
-    expect(encodeForTwilio(new Float32Array(0), 8000)).toBe('');
-  });
-
+describe('decodeTwilioFrame', () => {
   it('decodes a 0xFF silence frame to flat 16 kHz audio', () => {
     const payload = Buffer.alloc(160, 0xff).toString('base64');
     const out = decodeTwilioFrame(payload);
