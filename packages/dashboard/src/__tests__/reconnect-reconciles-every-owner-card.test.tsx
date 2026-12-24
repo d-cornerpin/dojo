@@ -13,7 +13,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 
 const { server, ws } = vi.hoisted(() => ({
   /** What the server's owner-card route answers, and what the dismiss route was told. */
-  server: { cards: [] as Array<{ words: string; severity: string }>, dismissed: [] as string[], gets: 0 },
+  server: { cards: [] as Array<{ words: string; severity: string; cardKey?: string }>, dismissed: [] as string[], gets: 0 },
   ws: {
     status: 'connected' as 'connected' | 'connecting' | 'disconnected',
     handlers: new Map<string, Set<(e: unknown) => void>>(),
@@ -29,9 +29,9 @@ vi.mock('../lib/api', async () => {
         return { ok: true, data: server.cards.map((c) => ({ ...c })) };
       }
       if (p === '/config/owner-notices/dismiss' && opts.method === 'POST') {
-        const { words } = JSON.parse(String(opts.body)) as { words: string };
-        server.dismissed.push(words);
-        server.cards = server.cards.filter((c) => c.words !== words);
+        const { cardKey } = JSON.parse(String(opts.body)) as { cardKey?: string };
+        server.dismissed.push(String(cardKey));
+        server.cards = server.cards.filter((c) => c.cardKey !== cardKey);
         return { ok: true, data: { dismissed: 1 } };
       }
       return { ok: true, data: [] };

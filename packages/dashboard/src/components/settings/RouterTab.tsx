@@ -34,21 +34,14 @@ export const RouterTab = () => {
   const loadConfig = async () => {
     const result = await api.getRouterConfig();
     if (result.ok) {
-      const data = result.data as Record<string, unknown>;
-      const tiers = (data.tiers as Array<Record<string, unknown>>).map((t) => ({
-        id: t.id as string,
-        name: (t.displayName ?? t.name) as string,
-        description: (t.description ?? '') as string,
-        models: (t.models ?? []) as Array<{ modelId: string; modelName: string; providerName?: string; priority: number }>,
+      const tiers = result.data.tiers.map(({ id, displayName, description, models }) => ({
+        id, name: displayName, description: description ?? '', models,
       }));
-      const dimensions = (data.dimensions as Array<Record<string, unknown>>).map((d) => ({
-        id: d.id as string,
-        name: (d.displayName ?? d.name) as string,
-        weight: d.weight as number,
-        isEnabled: d.isEnabled as boolean,
+      const dimensions = result.data.dimensions.map(({ id, displayName, weight, isEnabled }) => ({
+        id, name: displayName, weight, isEnabled,
       }));
       setConfig({ tiers, dimensions });
-      setRouterWindow((data.window ?? null) as RouterWindowData | null);
+      setRouterWindow(result.data.window);
     }
     setLoading(false);
   };

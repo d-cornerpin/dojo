@@ -12,7 +12,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 
 const { server, ws } = vi.hoisted(() => ({
   /** What the server's owner-card route answers, and what the dismiss route was told. */
-  server: { cards: [] as Array<{ words: string; severity: string; cardKey?: string }>, dismissed: [] as Array<{ words: string; cardKey?: string }>, gets: 0 },
+  server: { cards: [] as Array<{ words: string; severity: string; cardKey?: string }>, dismissed: [] as Array<{ cardKey?: string }>, gets: 0 },
   ws: {
     status: 'connected' as 'connected' | 'connecting' | 'disconnected',
     handlers: new Map<string, Set<(e: unknown) => void>>(),
@@ -28,9 +28,9 @@ vi.mock('../lib/api', async () => {
         return { ok: true, data: server.cards.map((c) => ({ ...c })) };
       }
       if (p === '/config/owner-notices/dismiss' && opts.method === 'POST') {
-        const body = JSON.parse(String(opts.body)) as { words: string; cardKey?: string };
+        const body = JSON.parse(String(opts.body)) as { cardKey?: string };
         server.dismissed.push(body);
-        server.cards = server.cards.filter((c) => (body.cardKey ? c.cardKey !== body.cardKey : c.words !== body.words));
+        server.cards = server.cards.filter((c) => c.cardKey !== body.cardKey);
         return { ok: true, data: { dismissed: 1 } };
       }
       return { ok: true, data: [] };
@@ -123,6 +123,6 @@ describe('a keyed owner card', () => {
     await waitFor(() => expect(server.gets).toBe(1));
     emit('chat:error', { agentId: 'platform', error: AUTO_WORDS, severity: 'warning', retryable: false, cardKey: KEY });
     fireEvent.click(dismissButtons()[0]);
-    await waitFor(() => expect(server.dismissed).toEqual([{ words: AUTO_WORDS, cardKey: KEY }]));
+    await waitFor(() => expect(server.dismissed).toEqual([{ cardKey: KEY }]));
   });
 });

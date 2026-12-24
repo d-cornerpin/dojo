@@ -19,9 +19,9 @@ vi.mock('../lib/api', async () => {
         return { ok: true, data: server.cards.map((c) => ({ ...c })) };
       }
       if (p === '/config/owner-notices/dismiss' && opts.method === 'POST') {
-        const { words } = JSON.parse(String(opts.body)) as { words: string };
-        server.dismissed.push(words);
-        server.cards = server.cards.filter((c) => c.words !== words);
+        const { cardKey } = JSON.parse(String(opts.body)) as { cardKey?: string };
+        server.dismissed.push(String(cardKey));
+        server.cards = server.cards.filter((c) => c.cardKey !== cardKey);
         return { ok: true, data: { dismissed: 1 } };
       }
       return { ok: true, data: [] };

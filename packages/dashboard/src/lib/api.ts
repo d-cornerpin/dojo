@@ -1120,16 +1120,8 @@ export const fetchCloudVoicePreview = async (args: {
 
 // ── Memory ──
 
-export const getMemoryDag = async (
-  agentId: string,
-  depths?: number[],
-): Promise<ApiResponse<DagApiResponse>> => {
-  const params = new URLSearchParams();
-  if (depths) {
-    depths.forEach((d) => params.append('depth', String(d)));
-  }
-  const query = params.toString();
-  return request<DagApiResponse>(`/memory/${agentId}/dag${query ? `?${query}` : ''}`);
+export const getMemoryDag = async (agentId: string): Promise<ApiResponse<DagApiResponse>> => {
+  return request<DagApiResponse>(`/memory/${agentId}/dag`);
 };
 
 export const getSummaryDetail = async (
@@ -1223,7 +1215,7 @@ export const createProject = async (data: CreateProjectRequest): Promise<ApiResp
   });
 };
 
-/** Re-review 2 (S4): the finished tasks come a page at a time. `closedBefore` + `closedBeforeId` (the
+/** The finished tasks come a page at a time. `closedBefore` + `closedBeforeId` (the
  *  oldest finished task held) asks for the page before; the answer's `closedHasOlder` says one exists. */
 export const getTasks = async (filter?: {
   status?: string;
@@ -1297,8 +1289,8 @@ export const decideTask = async (
   });
 };
 
-export const createTask = async (data: CreateTaskRequest): Promise<ApiResponse<{ taskId: string }>> => {
-  return request<{ taskId: string }>('/tracker/tasks', {
+export const createTask = async (data: CreateTaskRequest): Promise<ApiResponse<TaskDetailResponse>> => {
+  return request<TaskDetailResponse>('/tracker/tasks', {
     method: 'POST',
     body: JSON.stringify(data),
   });
@@ -1407,11 +1399,11 @@ export const purgeAgent = async (id: string): Promise<ApiResponse<void>> => {
 export const getRouterConfig = async (): Promise<ApiResponse<{
   tiers: Array<{
     id: string;
-    name: string;
-    description: string;
-    models: Array<{ modelId: string; modelName: string; priority: number }>;
+    displayName: string;
+    description: string | null;
+    models: Array<{ modelId: string; modelName: string; providerName: string; priority: number }>;
   }>;
-  dimensions: Array<{ id: string; name: string; weight: number; isEnabled: boolean }>;
+  dimensions: Array<{ id: string; displayName: string; weight: number; isEnabled: boolean }>;
   /** The one window every automatic pick runs at; null with no model on light/standard/heavy. */
   window: { tokens: number; floorTokens: number; floorModelName: string; minTokens: number; minAgentName: string | null; unmeasuredAgentNames: string[] } | null;
 }>> => {
@@ -1604,15 +1596,15 @@ export const sendTestIMessage = async (recipient: string, message: string): Prom
   });
 };
 
-export const getProviderHealth = async (): Promise<ApiResponse<{
-  providers: Array<{
-    id: string;
-    name: string;
-    healthy: boolean;
-    lastSuccess: string | null;
-    errorCount: number;
-  }>;
-}>> => {
+export const getProviderHealth = async (): Promise<ApiResponse<Array<{
+  id: string;
+  name: string;
+  type: string;
+  healthy: boolean;
+  lastSuccess?: string | null;
+  errorCount?: number;
+  error?: string;
+}>>> => {
   return request('/system/providers/health');
 };
 
@@ -1698,13 +1690,7 @@ export const vectorSearchMemory = async (
 
 // ── Embedding Status ──
 
-export const getEmbeddingStatus = async (): Promise<ApiResponse<{
-  total: number;
-  embedded: number;
-  pending: number;
-  backfillRunning: boolean;
-  config: { provider: string; model: string; dimensions: number };
-}>> => {
+export const getEmbeddingStatus = async (): Promise<ApiResponse<{ embedded: number }>> => {
   return request('/memory/embeddings/status');
 };
 
@@ -2120,7 +2106,7 @@ export interface HealerProposal {
   // Diagnostic code the proposal traces back to (e.g. AGENT_PAUSED),
   // captured for the stale-proposal sweep. Null for legacy rows.
   diagnostic_code?: string | null;
-  // D-B step 3: engine-derived urgency + delivery surface, stamped at file time
+  // Engine-derived urgency + delivery surface, stamped at file time
   // (approval-routing.ts). Empty/NULL on legacy rows.
   urgency?: 'routine' | 'urgent' | null;
   surface?: 'vitals' | 'imessage' | null;
@@ -2200,7 +2186,6 @@ export interface TwilioConfigDto {
   smsEnabled: boolean;
   voiceEnabled: boolean;
   accountSid: string | null;
-  defaultFromNumber: string | null;
   voiceMaxMinutesPerCall: number;
   voiceUnknownCallerAction: 'reject' | 'voicemail' | 'agent';
   voiceVoicemailGreeting: string;
@@ -2233,7 +2218,6 @@ export interface TwilioSettingsPatchDto {
   enabled?: boolean;
   smsEnabled?: boolean;
   voiceEnabled?: boolean;
-  defaultFromNumber?: string | null;
   voiceMaxMinutesPerCall?: number;
   voiceUnknownCallerAction?: 'reject' | 'voicemail' | 'agent';
   voiceVoicemailGreeting?: string;

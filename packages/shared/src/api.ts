@@ -85,7 +85,6 @@ export interface GenerateIdentityResponse {
   /** True when a restyle changed nothing because the soul has no "## Rules" heading. */
   soulHasNoRules?: boolean;
   user: string;
-  tools: string;
 }
 
 export interface SendMessageResponse {
@@ -103,6 +102,8 @@ export type SearchResultsResponse = SearchResult[];
 export type BriefingResponse = Briefing;
 export interface CompactionResponse {
   leafSummariesCreated: number;
+  /** True when a pass already running did it; the count is that pass's. */
+  byRunningPass: boolean;
 }
 
 export type ProjectsListResponse = Project[];
@@ -161,7 +162,6 @@ export interface CreateAgentRequest {
   toolsPolicy?: { allow: string[]; deny: string[] };
   timeout?: number;
   taskId?: string;
-  contextHints?: string[];
   classification?: 'ronin' | 'apprentice';
 }
 

@@ -22,7 +22,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 
 const { server, ws } = vi.hoisted(() => ({
   /** What the server's owner-card route answers, and what the dismiss route was told. */
-  server: { cards: [] as Array<{ words: string; severity: string }>, dismissed: [] as string[], gets: 0 },
+  server: { cards: [] as Array<{ words: string; severity: string; cardKey: string }>, dismissed: [] as string[], gets: 0 },
   ws: {
     status: 'connected' as 'connected' | 'connecting' | 'disconnected',
     handlers: new Map<string, Set<(e: unknown) => void>>(),
@@ -38,9 +38,9 @@ vi.mock('../lib/api', async () => {
         return { ok: true, data: server.cards.map((c) => ({ ...c })) };
       }
       if (p === '/config/owner-notices/dismiss' && opts.method === 'POST') {
-        const { words } = JSON.parse(String(opts.body)) as { words: string };
-        server.dismissed.push(words);
-        server.cards = server.cards.filter((c) => c.words !== words);
+        const { cardKey } = JSON.parse(String(opts.body)) as { cardKey: string };
+        server.dismissed.push(cardKey);
+        server.cards = server.cards.filter((c) => c.cardKey !== cardKey);
         return { ok: true, data: { dismissed: 1 } };
       }
       return { ok: true, data: [] };
@@ -93,6 +93,7 @@ const tree = () => (
 const BUDGET = 'Budget alert: 50% of your daily budget is used ($5.10 of $10.00 in the last 24 hours).';
 const PAUSED = 'Helper has been paused after repeated errors. Open the Vitals page to investigate, or resume it from its detail page.';
 const EXPIRED = 'Google Workspace agent\'s account (helper@example.test) connection expired. Re-authenticate in Settings > Google.';
+const BUDGET_KEY = 'budget:global_daily';
 const dismissButtons = () => screen.queryAllByRole('button', { name: 'Dismiss notification' });
 
 beforeEach(() => {
@@ -105,17 +106,17 @@ beforeEach(() => {
 
 describe('on load, the server\'s owner cards are shown, pinned', () => {
   it('a card the server still holds is on screen after a reload', async () => {
-    server.cards = [{ words: BUDGET, severity: 'notice' }];
+    server.cards = [{ words: BUDGET, severity: 'notice', cardKey: BUDGET_KEY }];
     render(tree());
     expect(await screen.findByText(BUDGET)).toBeTruthy();
   });
 
   it('its X tells the server, so the dismissal holds on the next load', async () => {
-    server.cards = [{ words: BUDGET, severity: 'notice' }];
+    server.cards = [{ words: BUDGET, severity: 'notice', cardKey: BUDGET_KEY }];
     const first = render(tree());
     await screen.findByText(BUDGET);
     fireEvent.click(dismissButtons()[0]);
-    await waitFor(() => expect(server.dismissed).toEqual([BUDGET]));
+    await waitFor(() => expect(server.dismissed).toEqual([BUDGET_KEY]));
     first.unmount();
     render(tree()); // reload
     await waitFor(() => expect(server.gets).toBe(2));
@@ -125,22 +126,22 @@ describe('on load, the server\'s owner cards are shown, pinned', () => {
   it('a live card the server also lists is ONE card, and its X dismisses on the server', async () => {
     render(tree());
     await waitFor(() => expect(server.gets).toBe(1));
-    server.cards = [{ words: BUDGET, severity: 'notice' }];
-    emit('chat:error', { agentId: 'platform', error: BUDGET, severity: 'warning', retryable: false });
+    server.cards = [{ words: BUDGET, severity: 'notice', cardKey: BUDGET_KEY }];
+    emit('chat:error', { agentId: 'platform', error: BUDGET, severity: 'warning', retryable: false, cardKey: BUDGET_KEY });
     await waitFor(() => expect(screen.getAllByText(BUDGET)).toHaveLength(1));
     fireEvent.click(dismissButtons()[0]);
-    await waitFor(() => expect(server.dismissed).toEqual([BUDGET]));
+    await waitFor(() => expect(server.dismissed).toEqual([BUDGET_KEY]));
   });
 });
 
 describe('on reconnect, the cards are asked for again', () => {
   it('a card whose condition ended while away is gone; a new one is shown', async () => {
-    server.cards = [{ words: BUDGET, severity: 'notice' }];
+    server.cards = [{ words: BUDGET, severity: 'notice', cardKey: BUDGET_KEY }];
     const view = render(tree());
     await screen.findByText(BUDGET);
     ws.status = 'disconnected';
     view.rerender(tree());
-    server.cards = [{ words: PAUSED, severity: 'notice' }];
+    server.cards = [{ words: PAUSED, severity: 'notice', cardKey: 'paused:a-0001' }];
     ws.status = 'connected';
     view.rerender(tree());
     expect(await screen.findByText(PAUSED)).toBeTruthy();

@@ -112,9 +112,8 @@ const DashboardChrome = () => {
 const SystemRestartOverlay = () => {
   const { subscribe, connectionStatus } = useWebSocket();
   const [restarting, setRestarting] = useState(false);
-  // We must not clear on the FIRST 'connected' (the socket is still up at the
-  // instant the marker arrives (the server exits a beat later). Only clear
-  // once we've actually observed the socket drop and come back.
+  // We must not clear on the FIRST 'connected': the socket is still up when the marker arrives.
+  // Only clear once the socket has dropped and come back.
   const sawDropRef = useRef(false);
 
   useEffect(() => {
@@ -268,7 +267,7 @@ export const GlobalAlerts = () => {
       message: words, dedupeKey, level: critical ? 'error' : 'warning',
       onDismiss: () => {
         void api.request('/config/owner-notices/dismiss', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ words, ...(cardKey ? { cardKey } : {}) }),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cardKey }),
         });
       },
     });
@@ -325,7 +324,7 @@ export const GlobalAlerts = () => {
   return null; // rendering is handled by Dojo3Notifications
 };
 
-// The server emits ui:navigate (from the open_page / open_settings tools); this
+// The server emits ui:navigate (from the dashboard_navigate / open_settings tools); this
 // is its only consumer. It mounts inside Dojo3Shell so it has both the router
 // (useNavigate) and the WebSocket context.
 const NavigationHandler = () => {

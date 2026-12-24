@@ -49,7 +49,7 @@ beforeEach(() => {
   // thing under test.
   mocked().getHealth.mockResolvedValue({ ok: true, data: { uptime: 5, agents: 1, db: 'ok', memory: { used: 100, total: 1000 } } } as never);
   mocked().getLogs.mockResolvedValue({ ok: true, data: [] } as never);
-  mocked().getProviderHealth.mockResolvedValue({ ok: true, data: { providers: [] } } as never);
+  mocked().getProviderHealth.mockResolvedValue({ ok: true, data: [] } as never);
   mocked().getWatchdogStatus.mockResolvedValue({ ok: true, data: { running: true, lastHeartbeat: null, lastAlert: null } } as never);
   mocked().getIMBridgeStatus.mockResolvedValue({ ok: true, data: { enabled: true, connected: true, ownerAddress: '+12025550100' } } as never);
   mocked().getResources.mockResolvedValue({ ok: true, data: { memory: { used: 1, total: 2, percentage: 50 }, cpu: {}, ollama: null } } as never);

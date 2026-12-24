@@ -188,24 +188,9 @@ export const Health = () => {
       if (healthResult?.ok) { setHealth(healthResult.data); setLastOk(Date.now()); }
       setPollFailed(!healthResult?.ok);
       if (logsResult?.ok) setLogs(logsResult.data);
-      // Provider health: API returns array directly or { providers: [] }
+      // A locally run provider is polled, not called, so it carries no call history.
       if (providerResult?.ok) {
-        const pd = providerResult.data as unknown;
-        let providerList: ProviderStatus[] = [];
-        if (Array.isArray(pd)) {
-          providerList = pd;
-        } else if (pd && typeof pd === 'object' && 'providers' in pd) {
-          providerList = (pd as { providers: ProviderStatus[] }).providers ?? [];
-        }
-        // Ensure all fields have defaults
-        setProviderStatuses(providerList.map(p => ({
-          id: p.id ?? 'unknown',
-          name: p.name ?? 'Unknown',
-          type: p.type ?? '',
-          healthy: p.healthy ?? true,
-          lastSuccess: p.lastSuccess ?? null,
-          errorCount: p.errorCount ?? 0,
-        })));
+        setProviderStatuses(providerResult.data.map(p => ({ ...p, lastSuccess: p.lastSuccess ?? null, errorCount: p.errorCount ?? 0 })));
       }
       // No remap: api.ts declares what these two routes actually emit, so the payload is the state.
       if (watchdogResult?.ok) setWatchdog(watchdogResult.data);
@@ -231,14 +216,19 @@ export const Health = () => {
     return () => clearInterval(pollTimer);
   }, []);
 
-  // Subscribe to live log events
+  const matchesFilters = useCallback(
+    (log: LogEntry) => (!levelFilter || log.level === levelFilter) && (!componentFilter || log.component === componentFilter),
+    [levelFilter, componentFilter],
+  );
+
+  // Live log events. Only matching rows enter the 200-row buffer, so they cannot push matches out.
   useEffect(() => {
     const unsub = subscribe('log:entry', (event: WsEvent) => {
       const e = event as LogEntryEvent;
-      setLogs((prev) => [...prev.slice(-199), e.entry]);
+      if (matchesFilters(e.entry)) setLogs((prev) => [...prev.slice(-199), e.entry]);
     });
     return unsub;
-  }, [subscribe]);
+  }, [subscribe, matchesFilters]);
 
   // Resource warnings ARE emitted server-side (resource-monitor), so this stays a live push.
   useEffect(() => {
@@ -263,11 +253,7 @@ export const Health = () => {
     refreshLogs();
   }, [refreshLogs]);
 
-  const filteredLogs = logs.filter((log) => {
-    if (levelFilter && log.level !== levelFilter) return false;
-    if (componentFilter && log.component !== componentFilter) return false;
-    return true;
-  });
+  const filteredLogs = logs.filter(matchesFilters);
 
   const components = Array.from(new Set(logs.map((l) => l.component))).sort();
 
