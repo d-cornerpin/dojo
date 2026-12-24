@@ -175,7 +175,7 @@ async function handleSuccess(row: VideoJobRow, durationSeconds: number | null, p
       return 'again';
     }
     await recordVideoCost(row, durationSeconds);
-    markFailed(row.id, `Asset download failed: ${asset.error}`);
+    markFailed(row.id, asset.error);
     return 'done';
   }
 

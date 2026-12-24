@@ -176,7 +176,7 @@ function disableCommand(): string {
 export async function enable(): Promise<ActionResult> {
   if (await isScreenSharingRunning()) {
     setFlag('screen_share_enabled', true);
-    logger.info('Using existing Screen Sharing (not dojo-managed)');
+    logger.info('Using existing Screen Sharing');
     return { state: 'ready', status: await getStatus() };
   }
 

@@ -224,7 +224,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     }
     if (provider?.auth_type === 'agent-sdk') {
       // No key to re-enter, and the one check of the sign-in is a model call.
-      currentChecks.push({ id: checkId, label: `${providerName}: the Claude sign-in is made on this Mac`, status: 'ok', category: 'automated' });
+      currentChecks.push({ id: checkId, label: `${providerName}: the Claude sign-in does not move with your data. Sign in to Claude on this Mac if you have not yet.`, status: 'action_needed', category: 'action' });
       continue;
     }
     const hasKey = !!provider && hasCredential(provider.id);

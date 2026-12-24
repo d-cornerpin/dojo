@@ -1,4 +1,4 @@
-// A provider that has no API key by design raises no card to re-enter one.
+// A provider that has no API key by design raises no card to re-enter one; a Claude subscription asks for a sign-in.
 import { describe, it, expect, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 
@@ -20,7 +20,8 @@ describe('the provider cards after an import', () => {
     put.run('d', 'Keyed', 'openai', 'api_key');
     const checks = await runPostMigrationChecks({ contents: { ...CONTENTS, providers: ['Local server', 'Claude', 'Models at home', 'Keyed'] } as never });
 
-    expect(checks.filter((c) => c.category === 'action').map((c) => c.id)).toEqual(['provider-Keyed']);
-    expect(checks.find((c) => c.id === 'provider-Claude')?.status).toBe('ok');
+    expect(checks.filter((c) => c.category === 'action').map((c) => c.id)).toEqual(['provider-Claude', 'provider-Keyed']);
+    expect(checks.find((c) => c.id === 'provider-Claude')).toMatchObject({ status: 'action_needed', label: expect.stringContaining('Sign in to Claude') });
+    expect(checks.find((c) => c.id === 'provider-Claude')?.cta).toBeUndefined();
   });
 });

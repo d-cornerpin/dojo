@@ -65,6 +65,10 @@ describe('formatForPlainTextChannel: addresses and code are left as written', ()
     }
   });
 
+  it('a table row written without spaces loses its bars around an address', () => {
+    expect(formatForPlainTextChannel('|Site|https://example.com|')).toBe('Site, https://example.com');
+  });
+
   it('emphasis around an address still collapses', () => {
     expect(formatForPlainTextChannel('**https://example.com/a** and _see https://example.com/b_.')).toBe('https://example.com/a and see https://example.com/b.');
   });

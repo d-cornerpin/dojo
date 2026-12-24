@@ -665,7 +665,6 @@ async function sendIMessageInner(recipient: string, rawText: string, opts: SendO
     const verdict = await verdictAfterSend(() => messagesVerdictSince(rawText, sinceMs));
     if (verdict.result !== 'sent') return verdict;
     logger.info('iMessage sent', { to: recipientKind(recipient), textLength: text.length, via });
-    // No `imessage:sent` broadcast.
     return { result: 'sent' };
   } catch (err) {
     const stopped = byTheStop(err);

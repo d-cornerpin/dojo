@@ -14,7 +14,7 @@ export function formatForPlainTextChannel(input: string): string {
   s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)');
   // Closing marks and punctuation after an address are not part of it.
-  s = s.replace(/https?:\/\/[^\s<>\uE000]*[^\s<>\uE000*_~.,;:!?)\]'"]/g, hold);
+  s = s.replace(/https?:\/\/[^\s<>\uE000|]*[^\s<>\uE000|*_~.,;:!?)\]'"]/g, hold);
   // Emphasis: an open marker must be followed by a non-space and a close marker preceded by one, so `*` as an
   // operator (2 * 3 * 4) is left alone; `_` and `__` also cannot sit inside a word (snake_case_word).
   s = s.replace(/(\*\*)(?=\S)(.*?)(?<=\S)\1/g, '$2');

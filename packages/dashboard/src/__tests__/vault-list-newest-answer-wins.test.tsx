@@ -80,4 +80,14 @@ describe('Dream now', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Dream now' }));
     expect(await screen.findByText('already running')).toBeTruthy();
   });
+
+  it('shows why no dream was started when that is no refusal', async () => {
+    mocked().getVaultEntries.mockResolvedValue({ ok: true, data: [] } as never);
+    mocked().getDreamHistory.mockResolvedValue({ ok: true, data: [] } as never);
+    mocked().triggerDream.mockResolvedValue({ ok: true, data: { dreamerId: null, message: 'nothing to do' } } as never);
+    render(<Memory />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Dreams' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dream now' }));
+    expect(await screen.findByText('nothing to do')).toBeTruthy();
+  });
 });

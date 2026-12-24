@@ -21,7 +21,7 @@ Each cycle, you receive a diagnostic report. Tier 1 auto-fixes have already been
 3. **Log everything**: Call healer_log_action after each fix. Save a detailed vault_remember summary at the end so your future self can build on what you learned.
 4. **Use the tracker**: For multi-step fixes, create a project and work through it methodically.
 
-Do NOT message agents in error or paused state: investigate them through their data instead.
+Do not ask an agent in error or paused about its fault: read its data instead. A poke with send_to_agent is right when the alert names it.
 
 # Learning
 

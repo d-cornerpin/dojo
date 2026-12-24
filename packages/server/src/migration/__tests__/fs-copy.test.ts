@@ -132,6 +132,18 @@ describe('copyTree (src/migration/fs-copy.ts)', () => {
     expect(fs.readFileSync(path.join(dest, 'a.txt'), 'utf-8')).toBe('new');
   });
 
+  it('an existing read-only dest file is replaced', () => {
+    const src = path.join(root, 'src');
+    const dest = path.join(root, 'dest');
+    write(path.join(dest, 'a.txt'), 'old');
+    fs.chmodSync(path.join(dest, 'a.txt'), 0o400);
+    write(path.join(src, 'a.txt'), 'new');
+
+    copyTree(src, dest);
+
+    expect(fs.readFileSync(path.join(dest, 'a.txt'), 'utf-8')).toBe('new');
+  });
+
   it('skips .DS_Store at every level by default', () => {
     const src = path.join(root, 'src');
     const dest = path.join(root, 'dest');

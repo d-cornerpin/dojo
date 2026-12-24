@@ -5,7 +5,7 @@ import { handedInExpr } from './tracker-view.js';
 import { appendAuditEntry } from './audit-trail.js';
 
 const singular = (unit: string): string =>
-  /(?<!mov)ies$/.test(unit) ? `${unit.slice(0, -3)}y` : /(?:x|ch|sh|ss)es$/.test(unit) ? unit.slice(0, -2) : /[^s]s$/.test(unit) ? unit.slice(0, -1) : unit;
+  /(?<!mov|cook|calor)ies$/.test(unit) ? `${unit.slice(0, -3)}y` : /(?:x|ch|sh|ss)es$/.test(unit) ? unit.slice(0, -2) : /[^s]s$/.test(unit) ? unit.slice(0, -1) : unit;
 export const countOf = (n: number, unit: string): string => `${n} ${n === 1 ? singular(unit) : unit}`;
 
 function lastReading(id: string): { left: number; initial: number | null; unit: string; pending: boolean } | null {

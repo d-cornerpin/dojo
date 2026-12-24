@@ -47,6 +47,8 @@ function copyEntry(src: string, dest: string, skip: Set<string>): void {
 
   if (st.isFile()) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
+    // A read-only file cannot be opened for writing, so the old one goes first.
+    fs.rmSync(dest, { force: true });
     fs.copyFileSync(src, dest);
     return;
   }

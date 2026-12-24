@@ -100,7 +100,7 @@ interface BuildCycleMessageResult {
 function buildHealerCycleMessage(opts: BuildCycleMessageOptions): BuildCycleMessageResult {
   const { reportText, approvedSection, autoFixCount, contextWindow } = opts;
 
-  // Budget calculation mirrors Dreamer's batchArchives (vault/maintenance.ts).
+  // Budget calculation mirrors the Dreamer's batchBudgetTokens (vault/dream-batches.ts).
   const availableTokens = contextWindow - HEALER_CONTEXT_OVERHEAD_TOKENS;
   const rawBudget = Math.max(0, availableTokens / HEALER_PROCESSING_GROWTH_FACTOR);
   const ratioCap = contextWindow * HEALER_BATCH_BUDGET_CAP_RATIO;

@@ -188,13 +188,10 @@ export const Memory = () => {
     setDreaming(true);
     const result = await api.triggerDream();
     setDreaming(false);
-    if (!result.ok) {
-      setDreamNote(result.error);
-      if (dreamNoteTimer.current) clearTimeout(dreamNoteTimer.current);
-      dreamNoteTimer.current = setTimeout(() => setDreamNote(null), 6000);
-      return;
-    }
-    dreamRefresh.current();
+    setDreamNote(result.ok ? result.data.message : result.error);
+    if (dreamNoteTimer.current) clearTimeout(dreamNoteTimer.current);
+    dreamNoteTimer.current = setTimeout(() => setDreamNote(null), 6000);
+    if (result.ok) dreamRefresh.current();
   };
 
   const handleSelectSummary = (id: string) => {
@@ -349,7 +346,7 @@ export const Memory = () => {
       {/* Dreams Tab */}
       {mainTab === 'dreams' && (
         <>
-          {dreamNote && <Note kind="warn" role="status" className="mb-3">{dreamNote}</Note>}
+          {dreamNote && <Note role="status" className="mb-3">{dreamNote}</Note>}
           {dreamError ? (
             <LoadFailed what="dream reports" error={dreamError} onRetry={loadDreamReports} />
           ) : dreamReports.length === 0 ? (

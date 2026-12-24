@@ -817,8 +817,7 @@ async function main(): Promise<void> {
     logger.warn('Reaper boot pass failed (non-fatal)', { error: err instanceof Error ? err.message : String(err) });
   }
 
-  // Spawn timeout timers are in-memory: rebuild them from agents.timeout_at so a pending decision survives
-  // a reboot.
+  // Spawn timeout timers are in-memory: re-arm those of spawns still awaiting a decision, so it survives a reboot.
   try { reArmSpawnTimeouts(); } catch (err) {
     logger.warn('Spawn timeout boot re-arm failed', { error: err instanceof Error ? err.message : String(err) });
   }

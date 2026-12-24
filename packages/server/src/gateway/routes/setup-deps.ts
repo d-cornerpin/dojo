@@ -181,10 +181,10 @@ const INSTALL_CEILING_MS = 60 * 60_000;
 
 // Run an installer under an output-idle bound. Throws on failure like execSync, with a message naming which
 // bound fired, so each route's own error path reports it.
-async function installIdleBounded(cmd: string, opts?: { cwd?: string; env?: NodeJS.ProcessEnv }): Promise<string> {
+async function installIdleBounded(cmd: string, opts?: { cwd?: string }): Promise<string> {
   const child = spawn('/bin/sh', ['-c', cmd], {
     ...(opts?.cwd ? { cwd: opts.cwd } : {}),
-    env: opts?.env ?? execEnv,
+    env: execEnv,
   });
   try {
     const { stdout, stderr } = await attachIdleBound(child, {

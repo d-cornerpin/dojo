@@ -341,6 +341,9 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
     return null;
   };
 
+  // For what nothing can check: the user says it is done.
+  const markDone = (id: string) => <Button kind="word" small onClick={() => setMarkedDone((p) => new Set(p).add(id))}>Mark done</Button>;
+
   // ── Derived ──
   // Scan passes when the archive is sound AND, if it carries a named Cloudflare
   // tunnel, the user has confirmed they turned it off on the old dojo.
@@ -451,7 +454,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
         {actionCards.length > 0 && (
           <div>
             <h3 className="t-label">Needs you</h3>
-            {actionCards.map((c) => <Row key={c.id} name={c.label} help={c.detail} control={renderCta(c)} />)}
+            {actionCards.map((c) => <Row key={c.id} name={c.label} help={c.detail} control={renderCta(c) ?? markDone(c.id)} />)}
           </div>
         )}
 
@@ -468,7 +471,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
           <div>
             <h3 className="t-label">Technique setup</h3>
             {techniqueCards.map((c) => (
-              <Row key={c.id} name={c.label} control={<Button kind="word" small onClick={() => setMarkedDone((p) => new Set(p).add(c.id))}>Mark done</Button>}>
+              <Row key={c.id} name={c.label} control={markDone(c.id)}>
                 {(c.detailItems ?? []).map((it, i) => (
                   <p key={i} className="t-desc break-words">{it.text}</p>
                 ))}
