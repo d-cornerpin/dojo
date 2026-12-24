@@ -150,7 +150,6 @@ describe('waitForRestart', () => {
 
 describe('Install update', () => {
   it('shows the failure and frees the button when the server rolled the update back', async () => {
-    vi.stubGlobal('confirm', () => true);
     const reload = vi.fn();
     vi.stubGlobal('location', { ...window.location, reload });
     mocked().checkForUpdates.mockResolvedValue({ ok: true, data: { currentVersion: '1.0.0', latestVersion: '2.0.0', updateAvailable: true, channel: 'stable' } } as never);
@@ -163,6 +162,7 @@ describe('Install update', () => {
     render(<UpdateTab /> as ReactElement);
     await act(async () => { await vi.advanceTimersByTimeAsync(10); });
     fireEvent.click(screen.getByText('Install update'));
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(screen.getByText(/did not start/i)).toBeTruthy();
     expect(screen.getByText('Install update')).toBeTruthy();

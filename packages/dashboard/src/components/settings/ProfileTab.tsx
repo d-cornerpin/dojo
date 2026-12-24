@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
-import { Button, Note } from '../ui';
+import { Button, Loading, Note } from '../ui';
 
 type OwnerMailboxRow = { address: string; provider: 'google' | 'microsoft'; accountId: string };
 const PROVIDER_LABEL: Record<OwnerMailboxRow['provider'], string> = { google: 'Google', microsoft: 'Microsoft' };
@@ -72,7 +72,7 @@ export const ProfileTab = () => {
 
   const failedBox = (what: string, retry: () => void) => (
     <>
-      <Note kind="error" className="mb-3">Could not load {what}, so it can&apos;t be changed right now. Nothing has been changed.</Note>
+      <Note kind="error">Could not load {what}, so it can&apos;t be changed right now. Nothing has been changed.</Note>
       <div className="flex items-center gap-2"><Button small onClick={retry}>Retry</Button></div>
     </>
   );
@@ -80,10 +80,9 @@ export const ProfileTab = () => {
   return (
     <div className="scards">
       <div className="card space-y-3">
-        <div className="t-title mb-1.5">Your name</div>
-        <div className="t-desc mb-3.5">So your agents know what to call you.</div>
+        <div className="t-title">Your name</div>
         {loadingName ? (
-          <div className="t-desc mt-1.5">Loading...</div>
+          <Loading />
         ) : nameLoad.status === 'failed' ? (
           failedBox('your name', nameLoad.reload)
         ) : (
@@ -93,26 +92,27 @@ export const ProfileTab = () => {
               value={userName}
               onChange={(e) => setUserName(e.target.value)}
               placeholder="Your name"
+              aria-label="Your name"
             />
             <div className="flex items-center gap-2">
-              <Button kind="main" small busy={savingName} onClick={handleSaveName} disabled={savingName || !userName.trim()}>Save</Button>
+              <Button small busy={savingName} onClick={handleSaveName} disabled={savingName || !userName.trim()}>Save</Button>
               {savedName && <span className="badge badge--good">Saved</span>}
             </div>
-            {nameError && <Note kind="error" className="mb-3">{nameError}</Note>}
+            {nameError && <Note kind="error">{nameError}</Note>}
           </>
         )}
       </div>
       <div className="card space-y-3">
-        <div className="t-title mb-1.5">Your mailboxes</div>
-        <div className="t-desc mb-3.5">
+        <div className="t-title">Your mailboxes</div>
+        <div className="t-desc">
           From the Google and Microsoft accounts you connect as your own, under Channels.
         </div>
         {loadingProfile ? (
-          <div className="t-desc mt-1.5">Loading...</div>
+          <Loading />
         ) : profileLoad.status === 'failed' ? (
-          <div className="t-desc mb-3.5">Your mailboxes could not be loaded.</div>
+          <div className="t-desc">Your mailboxes could not be loaded.</div>
         ) : mailboxes.length === 0 ? (
-          <div className="t-desc mb-3.5">None yet. Connect your own Google or Microsoft account and it appears here.</div>
+          <div className="t-desc">None yet. Connect your own Google or Microsoft account and it appears here.</div>
         ) : (
           <ul className="space-y-1">
             {mailboxes.map((m) => (
@@ -127,8 +127,8 @@ export const ProfileTab = () => {
       <div className="card space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="t-title mb-1.5">About you</div>
-            <div className="t-desc mb-3.5">
+            <div className="t-title">About you</div>
+            <div className="t-desc mt-1.5">
               What agents with &quot;Knows who you are&quot; on know about you: work, preferences, style.
             </div>
           </div>
@@ -140,7 +140,7 @@ export const ProfileTab = () => {
           </div>
         </div>
         {saveError && (
-          <Note kind="error" className="mb-3">
+          <Note kind="error">
             {saveError}{' '}
             {savedMeanwhile === null && (
               <Button small onClick={() => { setSaveError(null); profileLoad.reload(); }}>Load the saved version</Button>
@@ -148,21 +148,21 @@ export const ProfileTab = () => {
           </Note>
         )}
         {loadingProfile ? (
-          <div className="t-desc mt-1.5">Loading...</div>
+          <Loading />
         ) : profileLoad.status === 'failed' ? (
           failedBox('your profile', profileLoad.reload)
         ) : (
           <textarea
             value={userProfile}
             onChange={(e) => setUserProfile(e.target.value)}
-            rows={12}
-            className="w-full resize-y"
+            aria-label="About you"
+            className="w-full resize-y min-h-[240px]"
           />
         )}
         {savedMeanwhile !== null && (
           <>
-            <label className="t-field block mb-1.5">Saved meanwhile</label>
-            <textarea readOnly rows={6} className="w-full resize-y" value={savedMeanwhile} />
+            <label className="t-field block">Saved meanwhile</label>
+            <textarea readOnly aria-label="Saved meanwhile" className="w-full resize-y" value={savedMeanwhile} />
           </>
         )}
       </div>

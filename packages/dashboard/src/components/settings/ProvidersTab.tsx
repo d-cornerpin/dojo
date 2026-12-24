@@ -9,7 +9,7 @@ import {
   THROUGHPUT_MIN_TOK_PER_SEC, THROUGHPUT_MAX_TOK_PER_SEC,
 } from '../../lib/provider-edits';
 import { AgentSdkSetup } from './PlatformTab';
-import { Button, Field, Loading, Note, Select, Icon } from '../ui';
+import { Button, Field, Loading, Menu, Note, Question, Select, Icon } from '../ui';
 
 
 export const ProvidersTab = () => {
@@ -33,7 +33,10 @@ export const ProvidersTab = () => {
   // that opening a second edit closes the first, instead of leaving two half-typed forms.
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const handleDelete = async (id: string) => {
+  // The provider whose delete is being asked about, with what the question says.
+  const [asking, setAsking] = useState<{ id: string; ask: string } | null>(null);
+
+  const askDelete = async (id: string) => {
     const modelsResult = await api.getModels();
     const providerModelIds = modelsResult.ok
       ? (modelsResult.data as Array<{ id: string; providerId: string }>).filter(m => m.providerId === id).map(m => m.id)
@@ -45,11 +48,15 @@ export const ProvidersTab = () => {
       if (usage.ok && usage.data.usages.length > 0) {
         const affected = usage.data.usages.flatMap(u => u.usedBy.map((a: { name: string }) => a.name));
         const unique = [...new Set(affected)];
-        warning += `\n\nUsed by ${unique.join(', ')}. They will have no model until you pick one.`;
+        warning += ` Used by ${unique.join(', ')}. They will have no model until you pick one.`;
       }
     }
 
-    if (!confirm(warning)) return;
+    setAsking({ id, ask: warning });
+  };
+
+  const handleDelete = async (id: string) => {
+    setAsking(null);
     const result = await api.deleteProvider(id);
     if (result.ok) {
       setProviders((prev) => prev.filter((p) => p.id !== id));
@@ -78,7 +85,7 @@ export const ProvidersTab = () => {
             <div key={provider.id} className="card">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 break-words">
-                <h3 className="t-title mb-1.5">{provider.name}</h3>
+                <h3 className="t-title">{provider.name}</h3>
                 <p className="t-desc mt-1.5">
                   {/* 'none' is a real stored auth type (Ollama, local servers): it reads "No key". */}
                   {provider.type} &middot; {provider.authType === 'agent-sdk' ? 'Claude subscription' : provider.authType === 'oauth' ? 'OAuth' : provider.authType === 'none' ? 'No key' : 'API key'}
@@ -98,11 +105,10 @@ export const ProvidersTab = () => {
                   {editingId === provider.id ? 'Close' : 'Edit'}
                 </Button>
                 <Button small busy={syncing === provider.id} onClick={() => handleSyncModels(provider.id)}>Sync Models and Pricing</Button>
-                <Button kind="danger" small onClick={() => handleDelete(provider.id)}>
-                  Delete
-                </Button>
+                <Menu label={`More for ${provider.name}`} small items={[{ label: 'Delete', danger: true, onPick: () => askDelete(provider.id) }]} />
               </div>
             </div>
+            {asking?.id === provider.id && <Question ask={asking.ask} yes="Delete" onYes={() => handleDelete(provider.id)} onCancel={() => setAsking(null)} />}
             {/* The edit exists because this box is already a provider: changing its name, its
                 URL or one timeout should not mean delete and re-add. */}
             {editingId === provider.id && (
@@ -183,7 +189,7 @@ const PatienceFields = ({
   onFirstChunk: (v: string) => void; onIdle: (v: string) => void; disabled?: boolean;
 }) => (
   <>
-    <div className="fgrid" style={{ marginBottom: 0 }}>
+    <div className="fgrid !mb-0">
       <Field label="Wait for the first word" help="Seconds. Raise it if long messages fail on your own machine.">
         <input
           type="number" step="1" min={PATIENCE_MIN_SEC} max={PATIENCE_MAX_SEC}
@@ -326,8 +332,8 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
   };
 
   return (
-    <div className="well round-l p-3 mt-3 space-y-3">
-      <div className="fgrid" style={{ marginBottom: 0 }}>
+    <div className="border-t border-hair pt-3 mt-3 space-y-3">
+      <div className="fgrid !mb-0">
         <Field label="Name">
           <input
             type="text" value={name} onChange={(e) => setName(e.target.value)}
@@ -388,7 +394,7 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
                 disabled={busy}
               />
             )}
-            <div className="fgrid" style={{ marginBottom: 0 }}>
+            <div className="fgrid !mb-0">
               <Field label="Reading speed" help="Tokens per second. Leave empty unless you know it: too low and agents see less, or cannot run.">
                 <input
                   type="number" step="1"
@@ -412,7 +418,7 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
         </Button>
         {status === 'valid' && <span className="t-desc">Saved and connected</span>}
       </div>
-      {error && <Note kind="error" className="mb-3">{error}</Note>}
+      {error && <Note kind="error">{error}</Note>}
     </div>
   );
 };
@@ -541,7 +547,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
 
   return (
     <form onSubmit={handleSubmit} className="card space-y-3">
-      <div className="fgrid" style={{ marginBottom: 0 }}>
+      <div className="fgrid !mb-0">
         <Field label="Name">
           <input
             type="text"
@@ -683,8 +689,8 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
         </>
       )}
 
-      {error && <Note kind="error" className="mb-3">{error}</Note>}
-      {status === 'valid' && <Note kind="good" className="mb-3">Connected</Note>}
+      {error && <Note kind="error">{error}</Note>}
+      {status === 'valid' && <Note kind="good">Connected</Note>}
 
       <div className="flex items-center gap-2">
         <Button kind="main" small busy={status === 'saving'} disabled={status === 'saving' || status === 'validating' || status === 'valid' || !canSubmit} type="submit">{status === 'validating' ? 'Checking...' : 'Add'}</Button>

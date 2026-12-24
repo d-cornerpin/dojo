@@ -46,12 +46,10 @@ const openAndFindSwitch = async () => {
 describe('turning off a model agents use', () => {
   it('asks with the 64K floor and stops on no', async () => {
     vi.mocked(api.checkModelUsage).mockResolvedValue({ ok: true, data: { usages: [{ usedBy: [{ name: 'Dock Desk' }] }] } } as never);
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click(await openAndFindSwitch());
-    await waitFor(() => expect(confirm).toHaveBeenCalled());
-    const question = confirm.mock.calls[0][0];
+    const question = (await screen.findByText(/another model of 64K or more/)).textContent;
     expect(question).toContain('Dock Desk');
-    expect(question).toMatch(/another model of 64K or more/);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(api.disableModels).not.toHaveBeenCalled();
   });
 });

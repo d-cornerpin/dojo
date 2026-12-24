@@ -22,6 +22,7 @@ import { FallbackVisionModelCard } from '../components/settings/CapabilityModelC
 
 const models = [{ id: 'm-chat', name: 'A vision model', isEnabled: true, capabilities: ['vision'] }] as never;
 const select = () => screen.getByRole('combobox') as HTMLSelectElement;
+const clear = () => { fireEvent.change(select(), { target: { value: '' } }); fireEvent.click(screen.getByRole('button', { name: 'Save' })); };
 
 beforeEach(() => {
   toast.calls.length = 0;
@@ -29,22 +30,22 @@ beforeEach(() => {
 });
 afterEach(() => { vi.clearAllMocks(); });
 
-describe('the capability model Clear button', () => {
+describe('clearing a capability model', () => {
   it('a refused clear is told, keeps the stored choice and does not say Saved', async () => {
     vi.mocked(api.setSetting).mockResolvedValue({ ok: false, error: 'nope' } as never);
     render(<FallbackVisionModelCard models={models} />);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(select().value).toBe('m-chat'));
+    clear();
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'nope' }));
     expect(screen.queryByText('Saved')).toBeNull();
-    expect(select().value).toBe('m-chat');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy(); // the pick is still unsaved
   });
 
   it('a cleared model empties the selection and says Saved', async () => {
     vi.mocked(api.setSetting).mockResolvedValue({ ok: true, data: {} } as never);
     render(<FallbackVisionModelCard models={models} />);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(select().value).toBe('m-chat'));
+    clear();
     await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
     expect(select().value).toBe('');
   });

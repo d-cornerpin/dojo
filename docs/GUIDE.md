@@ -88,21 +88,24 @@ The Dojo's own machinery.
 
 The companies whose models the Dojo can use.
 - "Add provider" connects one with its key or address.
-- Edit a provider to change its key. Remove one you no longer use.
+- Edit a provider to change its name, address, key or waiting times. Sync fetches its models and prices again.
+- Delete one you no longer use: it is under the three dots, and it asks first.
 
 ### Settings → Models
 
-The models you allow the agents to use.
-- Browse and switch on the models you want.
-- Add a model that is not on the list.
-- The "Fallback vision model" card picks the model that reads pictures when the agent's own model cannot. Each agent's own model is chosen on its page under Agents.
+The models you allow the agents to use, grouped by provider.
+- Each model is one line with its switch. Open a line to set what it can do, its price, context and reply size, or to delete it. A tap on an ability saves at once.
+- Turning off a model that an agent uses asks first.
+- Browse a provider's list, or add a model by its ID.
+- The cards below pick the models for pictures, video, speech, music and transcription. The "Fallback vision model" reads pictures when the agent's own model cannot. Each agent's own model is chosen on its page under Agents.
 
 ### Settings → Router
 
 How the Dojo picks a model for each message when an agent is set to choose automatically.
-- Set which model fits an easy, a middle and a hard message.
+- Set which models fit an easy, a middle and a hard message, and in which order.
 - Test the router with a sample message.
 - Set the context window used for the automatic choice.
+- See how often each tier was picked. "Keyword backup weights" opens the signals used when the router cannot match by meaning.
 
 ### Settings → Profile
 
@@ -121,8 +124,8 @@ Who you are, so the agents know.
 ### Settings → Sensei
 
 Two service agents: the Dreamer, which tidies memory while you are away, and the Healer, which looks after the Dojo's health.
-- Dreaming: choose the Dreamer's model and the time it dreams. Wake it now to process what has not been processed yet.
-- Healing: choose the Healer's model and time. What it proposes to fix waits on Vitals for your approval.
+- Dreaming: choose the Dreamer's model and the time it dreams. "Run now" processes what has not been processed yet, and asks first.
+- Healing: choose the Healer's model, time and mode (Active fixes routine problems, Monitor only reports). What it proposes to fix waits on Vitals for your approval. "Email report" mails you what it found and starts a new log.
 
 ### Settings → Channels
 
@@ -151,8 +154,8 @@ How the agent sounds and listens.
 
 ### Settings → Update
 
-- Updates: check for a new version and read what changed before you update. Choose the Stable or the Preflight (early test) channel.
-- Earlier versions: roll back to an older version if an update does not suit you.
+- Updates: check for a new version and read what changed before you update. Choose the Stable or the Preflight (early test) channel. Installing asks first.
+- Earlier versions: roll back to an older version if an update does not suit you. It asks first.
 - "What's new" shows what changed in the version you have now. When an update waits for a quiet moment, "Update now" applies it.
 
 ## How do I

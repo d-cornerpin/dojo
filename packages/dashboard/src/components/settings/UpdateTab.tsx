@@ -7,7 +7,7 @@ import { DiskSpaceNotice } from '../DiskSpaceNotice';
 import { CanvasMarkdown } from '../CanvasMarkdown';
 import { formatDateShort } from '../../lib/dates';
 import { useRestartWait } from '../../lib/use-restart-wait';
-import { Button, Choice, Note } from '../ui';
+import { Button, Choice, Loading, Note, Question, Row } from '../ui';
 
 
 
@@ -23,6 +23,7 @@ export const UpdateTab = () => {
   const [switchingChannel, setSwitchingChannel] = useState(false);
   const [dbBackup, setDbBackup] = useState<api.MigrationBackupOutcome | null>(null);
   const restart = useRestartWait();
+  const [asking, setAsking] = useState(false);
 
   // Every path that writes the release info or the channel takes a ticket first and drops its own
   // answer if a newer request started meanwhile, so a slow old answer cannot undo a newer one.
@@ -73,7 +74,7 @@ export const UpdateTab = () => {
   };
 
   const handleUpdate = async () => {
-    if (!confirm('Download the latest version and restart the Dojo once no agent is mid-task?')) return;
+    setAsking(false);
     setUpdating(true);
     setError(null);
     setUpdateResult(null);
@@ -99,16 +100,14 @@ export const UpdateTab = () => {
   return (
     <div className="scards">
       <div className="card space-y-4">
-        <div>
-          <div className="t-title mb-1.5">Updates</div>
-        </div>
+        <div className="t-title">Updates</div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="t-body">Update channel</span>
           <Choice label="Update channel" value={channel} onChange={switchChannel} options={[{ v: 'stable', l: 'Stable', off: switchingChannel }, { v: 'preflight', l: 'Preflight', off: switchingChannel }]} />
         </div>
 
         {channel === 'preflight' && (
-          <Note kind="warn" className="mb-3">
+          <Note kind="warn">
             Preflight installs early test builds that may be unstable. Going back to Stable does not
             downgrade you; later updates come from Stable.
           </Note>
@@ -119,7 +118,7 @@ export const UpdateTab = () => {
           <span className="t-body break-words">{updateInfo?.currentVersion ?? '...'}</span>
         </div>
 
-        {updateInfo?.latestVersion && (
+        {updateInfo?.latestVersion && !updateInfo.updateAvailable && updateInfo.latestVersion !== updateInfo.currentVersion && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="t-body">Latest version</span>
             <span className="t-body break-words">{updateInfo.latestVersion}</span>
@@ -127,13 +126,13 @@ export const UpdateTab = () => {
         )}
 
         {updateInfo && !updateInfo.updateAvailable && !updateInfo.error && (
-          <Note kind="good" className="mb-3">
+          <Note kind="good">
             You're up to date.
           </Note>
         )}
 
         {updateInfo?.updateAvailable && (
-          <Note kind="warn" className="mb-3">
+          <Note kind="warn">
             Update available: {updateInfo.latestVersion}
             {updateInfo.downloadSize && (
               <span className="t-desc ml-2">
@@ -154,13 +153,13 @@ export const UpdateTab = () => {
         )}
 
         {error && (
-          <Note kind="error" className="mb-3">
+          <Note kind="error">
             {error}
           </Note>
         )}
 
         {updateResult && (
-          <Note className="mb-3">
+          <Note>
             {updateResult}
           </Note>
         )}
@@ -175,7 +174,7 @@ export const UpdateTab = () => {
           {updateInfo?.updateAvailable && (
             <Button kind="main" small busy={updating} tip={updateInfo?.disk?.ok === false
                 ? 'Not enough free disk space, see the warning above'
-                : undefined} onClick={handleUpdate} disabled={updating || updateInfo?.disk?.ok === false}>Install update</Button>
+                : undefined} onClick={() => setAsking(true)} disabled={updating || updateInfo?.disk?.ok === false}>Install update</Button>
           )}
 
           {applyWaits && (
@@ -184,6 +183,8 @@ export const UpdateTab = () => {
             </Button>
           )}
         </div>
+
+        {asking && <Question ask="Download the latest version and restart the Dojo once no agent is mid-task?" yes="Install" safe onYes={handleUpdate} onCancel={() => setAsking(false)} />}
 
         {updating && (
           <div className="t-desc mt-1.5">
@@ -204,6 +205,7 @@ const RollbackSection = ({ currentVersion }: { currentVersion: string | null }) 
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const restart = useRestartWait();
+  const [asking, setAsking] = useState<string | null>(null);
 
   const loadReleases = async () => {
     setLoading(true);
@@ -219,7 +221,7 @@ const RollbackSection = ({ currentVersion }: { currentVersion: string | null }) 
   }, []);
 
   const handleRollback = async (tag: string, version: string) => {
-    if (!confirm(`Roll back to ${version}? This downloads it, replaces what is installed and restarts the Dojo.`)) return;
+    setAsking(null);
     setRollingBack(tag);
     setError(null);
     setResult(null);
@@ -236,37 +238,30 @@ const RollbackSection = ({ currentVersion }: { currentVersion: string | null }) 
 
   return (
     <div className="card space-y-3">
-      <div className="t-title mb-1.5">Earlier versions</div>
-      <div className="t-desc mb-3.5">Roll back to one if this version has problems.</div>
+      <div className="t-title">Earlier versions</div>
+      <div className="t-desc">Roll back to one if this version has problems.</div>
 
-      {loading && <p className="t-desc mt-1.5">Loading...</p>}
+      {loading && <Loading />}
 
       {result && (
-        <Note className="mb-3">
+        <Note>
           {result}
           {restart.status && rollingBack && <div data-testid="restart-status">{restart.status}</div>}
         </Note>
       )}
-      {error && (
-        <Note kind="error" className="mb-3">
-          {error}
-        </Note>
-      )}
+      {error && <Note kind="error">{error}</Note>}
 
-      <div className="space-y-1 max-h-[500px] overflow-y-auto">
+      <div className="max-h-[500px] overflow-y-auto">
         {releases.map(r => (
-          <div key={r.tag} className={`flex items-center justify-between gap-2 p-2.5 round-s ${r.isCurrent ? '' : 'well'}`}>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="t-body break-words">{r.version}</span>
-                {r.isCurrent && <span className="badge">current</span>}
-              </div>
-              <div className="t-desc mt-1.5 break-words">{r.name} · {formatDateShort(r.publishedAt)}</div>
-            </div>
-
-            {!r.isCurrent && r.downloadUrl && (
-              <Button small busy={rollingBack === r.tag} onClick={() => handleRollback(r.tag, r.version)} disabled={!!rollingBack} className="shrink-0">Roll back</Button>
-            )}
+          <div key={r.tag} className="break-words">
+            <Row
+              name={r.version}
+              help={`${r.name} · ${formatDateShort(r.publishedAt)}`}
+              control={r.isCurrent
+                ? <span className="badge">current</span>
+                : r.downloadUrl && <Button small busy={rollingBack === r.tag} onClick={() => setAsking(r.tag)} disabled={!!rollingBack}>Roll back</Button>}
+            />
+            {asking === r.tag && <Question ask={`Roll back to ${r.version}? This downloads it, replaces what is installed and restarts the Dojo.`} yes="Roll back" onYes={() => handleRollback(r.tag, r.version)} onCancel={() => setAsking(null)} />}
           </div>
         ))}
       </div>

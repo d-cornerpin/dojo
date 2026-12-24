@@ -5,7 +5,7 @@ import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useAuth } from '../../hooks/useAuth';
 import { SudoCard } from './SudoCard';
-import { Button, Field, Note } from '../ui';
+import { Button, Field, Loading, Note } from '../ui';
 
 export const SecurityTab = () => {
   const { logout } = useAuth();
@@ -49,20 +49,20 @@ export const SecurityTab = () => {
   return (
     <div className="scards">
     <div className="card space-y-3">
-      <div className="t-title mb-1.5">Where your data can leave this Mac</div>
-      <div className="t-desc mb-3.5">Read-only. Change these under Providers, Channels, Integrations, Voice, Models or Dojo.</div>
+      <div className="t-title">Where your data can leave this Mac</div>
+      <div className="t-desc">Read-only. Change these under Providers, Channels, Integrations, Voice, Models or Dojo.</div>
       {exits.status === 'loading' ? (
-        <div className="t-desc mt-1.5">Loading...</div>
+        <Loading />
       ) : exits.status === 'failed' ? (
-        <div className="t-desc mb-3.5">The list could not be loaded.</div>
+        <div className="t-desc">The list could not be loaded.</div>
       ) : items.length === 0 ? (
-        <div className="t-desc mb-3.5">Nothing leaves this Mac right now.</div>
+        <div className="t-desc">Nothing leaves this Mac right now.</div>
       ) : (
-        <ul className="space-y-1">
+        <ul className="space-y-2">
           {items.map((e, i) => (
-            <li key={i} className="flex flex-wrap items-baseline gap-x-2">
-              <span className="t-body min-w-0 break-words">{e.where}</span>
-              <span className="t-desc">{e.what}</span>
+            <li key={i} className="break-words">
+              <div className="t-body">{e.where}</div>
+              <div className="t-desc">{e.what}</div>
             </li>
           ))}
         </ul>
@@ -70,7 +70,7 @@ export const SecurityTab = () => {
     </div>
     <SudoCard />
     <form onSubmit={handleSubmit} className="card space-y-4">
-      <div className="t-title mb-1.5">Change password</div>
+      <div className="t-title">Change password</div>
 
       <Field label="Current password">
         <input
@@ -98,13 +98,13 @@ export const SecurityTab = () => {
       </Field>
 
       {error && (
-        <Note kind="error" className="mb-3">
+        <Note kind="error">
           {error}
         </Note>
       )}
 
       {success && (
-        <Note kind="good" className="mb-3">
+        <Note kind="good">
           Password changed.
         </Note>
       )}

@@ -46,9 +46,9 @@ const openAndFindSwitch = async () => {
 describe('turning a model off', () => {
   it('asks the owner when the in-use check failed, and stops on no', async () => {
     vi.mocked(api.checkModelUsage).mockResolvedValue({ ok: false, error: 'x' } as never);
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click(await openAndFindSwitch());
-    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    await screen.findByText(/Could not check which agents use this model/);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(api.disableModels).not.toHaveBeenCalled();
   });
 

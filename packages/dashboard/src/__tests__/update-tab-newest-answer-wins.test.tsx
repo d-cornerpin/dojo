@@ -39,8 +39,8 @@ describe('Settings > Update', () => {
     await act(async () => { landFirstCheck({ ok: true, data: check('stable', '1.5.0') }); });
     expect(isPrimary('Preflight')).toBe(true);
     expect(isPrimary('Stable')).toBe(false);
-    expect(screen.queryByText('1.5.0')).toBeNull();
-    expect(screen.getByText('2.0.0-pre')).toBeTruthy();
+    expect(screen.queryByText(/1\.5\.0/)).toBeNull();
+    expect(screen.getByText(/2\.0\.0-pre/)).toBeTruthy();
     // The check button is not left stuck.
     expect(screen.getByText('Check for updates')).toBeTruthy();
   });

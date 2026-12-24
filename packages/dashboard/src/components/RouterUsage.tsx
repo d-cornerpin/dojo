@@ -81,7 +81,7 @@ export const RouterUsage = () => {
           {TIER_ORDER.map((id) => bar(TIER_LABEL[id], counts[id] ?? 0, max))}
 
           {methodKeys.length > 0 && (
-            <div style={{ marginTop: 16 }}>
+            <div className="mt-4">
               <div className="t-label mb-1.5">How tiers were chosen</div>
               {methodKeys.map((k) => bar(k, methodCounts[k], methodMax))}
             </div>

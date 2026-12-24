@@ -14,7 +14,7 @@ import {
 } from './CapabilityModelCards';
 import { AgentModelOption } from '../AgentModelOption';
 import { isListedAgentModel } from '../../lib/role-models';
-import { Button, Choice, Dialog, Field, Loading, Note, Select, Icon } from '../ui';
+import { Button, Choice, Dialog, Field, Loading, Note, Question, Select, Icon } from '../ui';
 
 
 export const BrowseModels = ({ providerId, providerName, onModelAdded }: { providerId: string; providerName: string; onModelAdded: () => void }) => {
@@ -54,8 +54,8 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
   };
 
   return (
-    <div className="card space-y-3">
-      <h3 className="t-title mb-1.5">Browse {providerName} models</h3>
+    <div className="space-y-3 border-t border-hair pt-3">
+      <h3 className="t-field">Browse {providerName} models</h3>
       <div className="flex items-center gap-2">
         <input
           type="text"
@@ -64,18 +64,17 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
           onKeyDown={(e) => isEnterNotComposing(e) && handleSearch()}
           placeholder="Search models, e.g. llama"
           aria-label="Search models"
-          className="flex-1 min-w-0"
-          style={{ width: 'auto' }}
+          className="flex-1 min-w-0 !w-auto"
         />
         <Button small busy={searching} onClick={handleSearch} disabled={searching || !query.trim()} className="shrink-0">Search</Button>
       </div>
 
-      {searchError && <Note kind="error" className="mb-3">{searchError}</Note>}
+      {searchError && <Note kind="error">{searchError}</Note>}
 
       {results.length > 0 && (
-        <div className="space-y-1.5 max-h-[400px] overflow-y-auto">
+        <div className="divide-y divide-hair max-h-[400px] overflow-y-auto">
           {results.map((model) => (
-            <div key={model.apiModelId} className="flex items-center justify-between gap-2 well p-2.5 round-s">
+            <div key={model.apiModelId} className="flex items-center justify-between gap-2 py-2">
               <div className="min-w-0 flex-1 break-words">
                 <div className="t-body text-ink">{model.name}</div>
                 <div className="t-desc mt-1.5 flex flex-wrap items-center gap-x-2">
@@ -189,7 +188,7 @@ const AddModelPricingModal = ({
       {priceAvailable ? (
         <p className="t-desc mt-3">Price from the provider. Change it if needed.</p>
       ) : (
-        <Note kind="warn" className="mt-3 mb-3">No price listed. Enter one, or leave blank to set it later.</Note>
+        <Note kind="warn" className="mt-3">No price listed. Enter one, or leave blank to set it later.</Note>
       )}
 
       <div className="mt-4">
@@ -227,7 +226,7 @@ const AddModelPricingModal = ({
         )}
       </div>
 
-      {error && <Note kind="error" className="mt-3 mb-3">{error}</Note>}
+      {error && <Note kind="error" className="mt-3">{error}</Note>}
 
       <div className="mt-5 flex justify-end gap-2">
         <Button small onClick={onClose} disabled={adding}>
@@ -384,7 +383,7 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
           </div>
 
           <Button small busy={adding} onClick={handleAdd} disabled={adding || !modelId.trim()}>Add model</Button>
-          {error && <Note kind="error" className="mb-3">{error}</Note>}
+          {error && <Note kind="error">{error}</Note>}
         </div>
       )}
     </div>
@@ -402,6 +401,8 @@ export const ModelsTab = () => {
   const [primaryAgentId, setPrimaryAgentId] = useState('primary');
   // False until both look-ups (which agent is primary, and its model) have answered.
   const [primaryKnown, setPrimaryKnown] = useState(false);
+  // Turning off a model that is in use asks first, under its row.
+  const [asking, setAsking] = useState<{ id: string; ask: string } | null>(null);
 
   const loadData = async () => {
     setPrimaryKnown(false);
@@ -424,25 +425,27 @@ export const ModelsTab = () => {
     loadData();
   }, []);
 
+  const turnOff = async (id: string) => {
+    setAsking(null);
+    const result = await api.disableModels([id]);
+    if (result.ok) {
+      setModels((prev) => prev.map((m) => (m.id === id ? { ...m, isEnabled: false } : m)));
+      if (result.data.agentsMoved > 0) toast.info(`${result.data.agentsMoved} agent(s) moved to another model.`);
+    } else {
+      toast.error(result.error ?? 'The change could not be saved.');
+    }
+  };
+
   const toggleModel = async (model: Model) => {
     if (model.isEnabled) {
       const usage = await api.checkModelUsage([model.id]);
       if (!usage.ok) {
-        if (!window.confirm(`Could not check which agents use this model (${usage.error}). Turn it off anyway?`)) return;
+        setAsking({ id: model.id, ask: `Could not check which agents use this model (${usage.error}). Turn it off anyway?` });
       } else if (usage.data.usages.length > 0) {
         const affected = usage.data.usages[0].usedBy.map(u => u.name).join(', ');
-        if (!window.confirm(`Used by ${affected}.\n\nTurning it off moves them to another model of 64K or more. Continue?`)) {
-          return;
-        }
-      }
-      const result = await api.disableModels([model.id]);
-      if (result.ok) {
-        setModels((prev) =>
-          prev.map((m) => (m.id === model.id ? { ...m, isEnabled: false } : m)),
-        );
-        if (result.data.agentsMoved > 0) toast.info(`${result.data.agentsMoved} agent(s) moved to another model.`);
+        setAsking({ id: model.id, ask: `Used by ${affected}. Turning it off moves them to another model of 64K or more. Continue?` });
       } else {
-        toast.error(result.error ?? 'The change could not be saved.');
+        await turnOff(model.id);
       }
     } else {
       const result = await api.enableModels([model.id]);
@@ -470,9 +473,9 @@ export const ModelsTab = () => {
 
   return (
     <div className="space-y-3 max-w-4xl">
-      {!primaryKnown && <Note kind="warn" className="mb-3">Could not read the main agent&apos;s model right now.</Note>}
+      {!primaryKnown && <Note kind="warn">Could not read the main agent&apos;s model right now.</Note>}
       {showWarning && (
-        <Note kind="warn" className="mb-3">
+        <Note kind="warn">
           <p>Your main agent can&apos;t respond to messages without a model.</p>
           <Select onChange={(e) => handleSetPrimaryModel(e.target.value)} disabled={settingModel} defaultValue="" aria-label="Model for your main agent">
             <option value="" disabled>
@@ -501,6 +504,7 @@ export const ModelsTab = () => {
               primaryModelId={primaryModelId}
               onToggle={toggleModel}
               onPricingChange={loadData}
+              question={asking ? { id: asking.id, node: <Question ask={asking.ask} yes="Turn off" onYes={() => turnOff(asking.id)} onCancel={() => setAsking(null)} /> } : undefined}
               browseSection={isAggregator ? (
                 <BrowseModels
                   providerId={provider.id}

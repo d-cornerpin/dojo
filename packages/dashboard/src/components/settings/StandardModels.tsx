@@ -50,7 +50,7 @@ export const StandardModels = ({ repair, onState }: { repair?: boolean; onState?
     setTimeout(() => { void load(); }, POLL_MS);
   };
 
-  if (error) return <Note kind="error" className="mb-3">{error}</Note>;
+  if (error) return <Note kind="error">{error}</Note>;
   if (!state) return <div className="t-desc mt-1.5">Checking the Dojo's own models...</div>;
 
   const word = (s: StandardModelsState['decision']): string => (s === 'pulling' ? 'installing' : s);

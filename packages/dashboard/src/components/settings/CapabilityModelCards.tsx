@@ -10,7 +10,7 @@ import { engineRoleId, loadEngineRoleIds } from '../../lib/engine-role-ids';
 import { formatDate } from '../../lib/dates';
 import { AgentModelOption } from '../AgentModelOption';
 import { isListedAgentModel } from '../../lib/role-models';
-import { Button, Field, Loading, Note, Select } from '../ui';
+import { Button, Choice, Field, Loading, Note, Select } from '../ui';
 
 
 // Platform-wide fallback vision pick: which vision-capable model takes over when the calling
@@ -88,7 +88,7 @@ export const CapabilityModelCard = ({
   extraOptions = [],
 }: {
   title: string;
-  description: string;
+  description?: string;
   settingKey: string;
   capability?: string;
   // When provided, picks matching models instead of the capability tag, so a card
@@ -118,21 +118,12 @@ export const CapabilityModelCard = ({
     const res = await api.setSetting(settingKey, selectedId);
     setSaving(false);
     if (!res.ok) { toast.error(res.error ?? 'The model could not be saved.'); return; }   // e.g. the memory-fit refusal
+    load.adopt(selectedId);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
 
-  const handleClear = async () => {
-    setSaving(true);
-    const res = await api.setSetting(settingKey, '');
-    setSaving(false);
-    if (!res.ok) { toast.error(res.error ?? 'The model could not be cleared.'); return; }   // e.g. a memory-fit refusal
-    setSelectedId('');
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  };
-
-  if (load.status !== 'ready') return load.status === 'loading' ? <Loading className="card" /> : <Note kind="error" className="mb-3">Could not load this model setting, so it can&apos;t be changed right now. Nothing has been changed.{' '}<Button small onClick={load.reload}>Retry</Button></Note>;
+  if (load.status !== 'ready') return load.status === 'loading' ? <Loading className="card" /> : <Note kind="error">Could not load this model setting, so it can&apos;t be changed right now. Nothing has been changed.{' '}<Button small onClick={load.reload}>Retry</Button></Note>;
 
   const isExtra = extraOptions.some(o => o.id === selectedId);
   const selectedModel = matchingModels.find(m => m.id === selectedId) ?? null;
@@ -142,24 +133,24 @@ export const CapabilityModelCard = ({
   return (
     <div className="card space-y-4">
       <div>
-        <div className="t-title mb-1.5">{title}</div>
-        <p className="t-desc mb-3.5">{description}</p>
+        <div className="t-title">{title}</div>
+        {description && <p className="t-desc mt-1.5">{description}</p>}
       </div>
 
       {!hasAnyOption ? (
-        <Note kind="warn" className="mb-3">No model for this is turned on. Turn one on above.</Note>
-      ) : !selectedId ? (
-        <Note kind="warn" className="mb-3">No model picked yet.</Note>
+        <Note kind="warn">No model for this is turned on. Turn one on above.</Note>
       ) : configuredButInvalid ? (
-        <Note kind="warn" className="mb-3">The saved model is gone. Pick another.</Note>
+        <Note kind="warn">The saved model is gone. Pick another.</Note>
       ) : null}
 
-      {hasAnyOption && (
+      {(hasAnyOption || configuredButInvalid || selectedId !== (storedPick ?? '')) && (
         <>
           <div>
             <Field label="Model">
               <Select value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
                 <option value="">(none)</option>
+                {/* Keeps a gone pick selected, so that choosing (none) is a change that can be saved. */}
+                {configuredButInvalid && <option value={selectedId} hidden>Removed model</option>}
                 {extraOptions.length > 0 && (
                   <optgroup label="Local">
                     {extraOptions.map((o) => (
@@ -185,15 +176,8 @@ export const CapabilityModelCard = ({
               : <ModelCostLine model={selectedModel} />}
           </div>
 
-          <div className="flex items-center gap-2">
-            <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
-            {selectedId && (
-              <Button small onClick={handleClear} disabled={saving}>
-                Clear
-              </Button>
-            )}
-            {saved && <span className="t-desc">Saved</span>}
-          </div>
+          {selectedId !== (storedPick ?? '') && <Button small busy={saving} onClick={handleSave}>Save</Button>}
+          {saved && <span className="t-desc">Saved</span>}
         </>
       )}
     </div>
@@ -215,7 +199,6 @@ export const FallbackVisionModelCard = ({ models }: { models: Model[] }) => (
 export const ImageGenModelCard = ({ models }: { models: Model[] }) => (
   <CapabilityModelCard
     title={SETTINGS_CARDS.imageModel.title}
-    description="Makes pictures for your agents."
     settingKey="dojo_image_gen_model_id"
     capability="image_generation"
     models={models}
@@ -225,7 +208,6 @@ export const ImageGenModelCard = ({ models }: { models: Model[] }) => (
 export const VideoGenModelCard = ({ models }: { models: Model[] }) => (
   <CapabilityModelCard
     title={SETTINGS_CARDS.videoModel.title}
-    description="Makes video. It can take a few minutes."
     settingKey="dojo_video_gen_model_id"
     capability="video_generation"
     models={models}
@@ -245,7 +227,6 @@ export const AudioGenModelCard = ({ models }: { models: Model[] }) => (
 export const MusicGenModelCard = ({ models }: { models: Model[] }) => (
   <CapabilityModelCard
     title={SETTINGS_CARDS.musicModel.title}
-    description="Makes music and sound effects."
     settingKey="dojo_music_gen_model_id"
     capability="music_generation"
     models={models}
@@ -257,7 +238,6 @@ export const MusicGenModelCard = ({ models }: { models: Model[] }) => (
 export const TranscriptionModelCard = ({ models }: { models: Model[] }) => (
   <CapabilityModelCard
     title={SETTINGS_CARDS.transcriptionModel.title}
-    description="Turns audio into text."
     settingKey="dojo_transcription_model_id"
     capability="transcription"
     models={models}
@@ -275,7 +255,7 @@ export const HealerCard = ({ models }: { models: Model[] }) => {
   // Save writes what is on screen, and could switch a Healer set to monitor or off back on.
   const load = useGuardedLoad<HealerCfg>('healer', () => api.getHealerConfig());
   if (load.status === 'loading') return <Loading className="card" />;
-  if (load.status === 'failed') return <Note kind="error" className="mb-3">Could not load the Healer settings, so it can&apos;t be changed right now. Nothing has been changed.{' '}<Button small onClick={load.reload}>Retry</Button></Note>;
+  if (load.status === 'failed') return <Note kind="error">Could not load the Healer settings, so it can&apos;t be changed right now. Nothing has been changed.{' '}<Button small onClick={load.reload}>Retry</Button></Note>;
   return <HealerEditor models={models} config={load.data!} refresh={load.refresh} />;
 };
 
@@ -360,12 +340,12 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
   return (
     <div className="card space-y-4">
       <div>
-        <div className="t-title mb-1.5">Healing</div>
-        <p className="t-desc mb-3.5">Fixes small problems daily and asks before big ones, on the Vitals page.</p>
+        <div className="t-title">Healing</div>
+        <p className="t-desc mt-1.5">Fixes small problems daily and asks before big ones, on the Vitals page.</p>
       </div>
 
       <div>
-        <Field label="Healer model" help="A mid-tier model is enough.">
+        <Field label="Healer model">
           <Select value={healerModelId} onChange={(e) => setHealerModelId(e.target.value)}>
             <option value="">Auto (first mid-tier model)</option>
             {models.filter(isListedAgentModel).map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.apiModelId})`} />)}
@@ -374,13 +354,13 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
         {/* The Healer's point is being on a different provider than the main agent,
             so it can still step in when the main provider goes down. */}
         {providerSharedWithPrimary && primaryProviderName && (
-          <Note kind="warn" className="mt-3 mb-3">
+          <Note kind="warn" className="mt-3">
             Your main agent and Healer both use {primaryProviderName}. If it goes down, both stop. Give one a different service.
           </Note>
         )}
       </div>
 
-      <Field label="Healing time" help="Default 4:00 AM, after the Dreamer.">
+      <Field label="Healing time">
         <input
           type="time"
           value={healerTime}
@@ -390,39 +370,17 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
 
       <div>
         <label className="t-field block mb-1.5">Mode</label>
-        <div className="space-y-2">
-          {([
-            { value: 'active' as const, label: 'Active', desc: 'Fixes routine problems and asks before the rest.' },
-            { value: 'monitor' as const, label: 'Monitor', desc: 'Only reports. Fixes nothing.' },
-          ]).map((option) => (
-            <label key={option.value} className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="radio"
-                name="healerMode"
-                value={option.value}
-                checked={healerMode === option.value}
-                onChange={() => setHealerMode(option.value)}
-                className="mt-1"
-              />
-              <div>
-                <span className="t-body text-ink-2">{option.label}</span>
-                <p className="t-desc mt-1.5" style={{ marginTop: 0 }}>{option.desc}</p>
-              </div>
-            </label>
-          ))}
-        </div>
+        <Choice label="Mode" value={healerMode} options={[{ v: 'active', l: 'Active' }, { v: 'monitor', l: 'Monitor' }]} onChange={setHealerMode} />
+        <p className="t-desc mt-1.5">{healerMode === 'active' ? 'Fixes routine problems and asks before the rest.' : 'Only reports. Fixes nothing.'}</p>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap pt-2">
-        <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
+      <div className="flex items-center gap-2 flex-wrap">
+        <Button small busy={saving} onClick={handleSave}>Save</Button>
         <Button small busy={running} onClick={handleRunNow}>Run now</Button>
+        <Button kind="word" small busy={sendingReport} onClick={handleSendReport}>Email report</Button>
         {saved && <span className="t-desc">Saved</span>}
       </div>
-
-      <div>
-        <Button small busy={sendingReport} onClick={handleSendReport}>Email report</Button>
-        <p className="t-desc mt-1.5">Emails you what the Healer found and fixed, then starts a new log.</p>
-      </div>
+      <p className="t-desc">Email report sends you what the Healer found and fixed, then starts a new log.</p>
 
       {lastDiagnostic && (
         <p className="t-desc mt-1.5 pt-2 border-t border-hair">

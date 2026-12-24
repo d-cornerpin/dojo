@@ -25,7 +25,10 @@ const MODEL = {
   id: 'm1', name: 'Test model', apiModelId: 'test-model', providerId: 'p', capabilities: ['image_generation', 'thinking'],
   isEnabled: true, inputCostPerM: 1, outputCostPerM: 2, pricingUnit: 'token', thinkingEnabled: true,
 } as never;
-const renderRow = () => render(<ModelRow model={MODEL} providerType="openrouter" isPrimaryModel={false} onToggle={() => {}} onPricingChange={() => {}} />);
+const renderRow = () => {
+  render(<ModelRow model={MODEL} providerType="openrouter" isPrimaryModel={false} onToggle={() => {}} onPricingChange={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Test model' }));
+};
 
 beforeEach(() => { toasts.calls.length = 0; });
 

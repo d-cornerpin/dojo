@@ -82,7 +82,7 @@ export const RouterTab = () => {
   };
 
   if (loading) return <Loading />;
-  if (!config) return <Note kind="error" className="mb-3">Could not load the router settings. Nothing has been changed.</Note>;
+  if (!config) return <Note kind="error">Could not load the router settings. Nothing has been changed.</Note>;
 
   return (
     <div className="scards">

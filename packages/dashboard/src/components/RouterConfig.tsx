@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { RouterUsage } from './RouterUsage';
 import { AgentModelOption } from './AgentModelOption';
-import { Button, Icon, Select, Switch } from './ui';
+import { Button, Icon, Row, Select, Switch } from './ui';
 
 interface TierModel {
   modelId: string;
@@ -46,6 +46,7 @@ interface RouterConfigProps {
 
 export const RouterConfig = ({ config, onUpdateTierModels, onUpdateDimension }: RouterConfigProps) => {
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
+  const [showWeights, setShowWeights] = useState(false);
 
   const loadAvailableModels = async () => {
     const result = await api.getAvailableRouterModels();
@@ -79,8 +80,7 @@ export const RouterConfig = ({ config, onUpdateTierModels, onUpdateDimension }: 
       <RouterUsage />
 
       <div className="card">
-        <h3 className="t-title mb-1.5">Keyword backup weights</h3>
-        <p className="t-desc mb-3.5">Used only when the router can&apos;t match by meaning.</p>
+        <Row name="Keyword backup weights" title help="Used only when the router can't match by meaning." open={showWeights} onToggle={() => setShowWeights(!showWeights)}>
         <table className="w-full t-body">
           <thead>
             <tr className="text-left">
@@ -99,11 +99,12 @@ export const RouterConfig = ({ config, onUpdateTierModels, onUpdateDimension }: 
             ))}
             {config.dimensions.length === 0 && (
               <tr>
-                <td colSpan={3} className="py-4 text-center t-desc mt-1.5">Nothing to weigh yet.</td>
+                <td colSpan={3} className="py-4 text-center t-desc">Nothing to weigh yet.</td>
               </tr>
             )}
           </tbody>
         </table>
+        </Row>
       </div>
     </>
   );
@@ -119,7 +120,6 @@ const TierPanel = ({
   onUpdate: (models: Array<{ modelId: string; priority: number }>) => Promise<void>;
 }) => {
   const [saving, setSaving] = useState(false);
-  const [showAddDropdown, setShowAddDropdown] = useState(false);
 
   const sortedModels = [...tier.models].sort((a, b) => a.priority - b.priority);
 
@@ -161,15 +161,14 @@ const TierPanel = ({
       { modelId, priority: newPriority },
     ];
     setSaving(true);
-    setShowAddDropdown(false);
     await onUpdate(updated);
     setSaving(false);
   };
 
   return (
     <div className="card">
-      <h3 className="t-title mb-1.5">{tier.name}</h3>
-      {tier.description && <p className="t-desc mb-3.5">{tier.description}</p>}
+      <h3 className="t-title">{tier.name}</h3>
+      {tier.description && <p className="t-desc mt-1.5 mb-3">{tier.description}</p>}
 
       {sortedModels.length === 0 ? (
         <p className="t-desc mt-1.5 mb-3">No models yet.</p>
@@ -177,7 +176,7 @@ const TierPanel = ({
         <div className="space-y-1 mb-3">
           {sortedModels.map((model, index) => (
             <div key={model.modelId} className="flex items-center gap-1 py-1">
-              <span className="t-value w-4 text-center" style={{ marginTop: 0 }}>{index + 1}</span>
+              <span className="t-value w-4 text-center">{index + 1}</span>
               <div className="flex-1 min-w-0 break-words t-desc text-ink-2">
                 {model.modelName}
                 {model.providerName && <span className="text-ink-3"> ({model.providerName})</span>}
@@ -190,26 +189,13 @@ const TierPanel = ({
         </div>
       )}
 
-      {showAddDropdown ? (
-        <div className="space-y-2">
-          {selectableModels.length === 0 ? (
-            <p className="t-desc mt-1.5">No more models. Turn some on in Models.</p>
-          ) : (
-            <Select defaultValue="" onChange={(e) => {
-                if (e.target.value) handleAdd(e.target.value);
-              }} disabled={saving} aria-label={`Add a model to ${tier.name}`}>
-              <option value="" disabled>Select a model...</option>
-              {selectableModels.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.provider_name})`} />)}
-            </Select>
-          )}
-          <Button small onClick={() => setShowAddDropdown(false)}>
-            Cancel
-          </Button>
-        </div>
+      {selectableModels.length === 0 ? (
+        <p className="t-desc">No more models. Turn some on in Models.</p>
       ) : (
-        <Button small onClick={() => setShowAddDropdown(true)} disabled={saving}>
-          Add model
-        </Button>
+        <Select value="" onChange={(e) => { if (e.target.value) handleAdd(e.target.value); }} disabled={saving} aria-label={`Add a model to ${tier.name}`}>
+          <option value="" disabled>Add a model...</option>
+          {selectableModels.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.provider_name})`} />)}
+        </Select>
       )}
     </div>
   );

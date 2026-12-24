@@ -40,7 +40,7 @@ export const SudoCard = () => {
       <div className="t-desc mb-3.5">Off by default. On: your Mac password is saved as the login named mac and typed into your main agent&apos;s sudo commands, so the agent never sees it. Turning it off deletes that login. Your agent runs the same either way; sudo then asks for the password.</div>
       {logins.status === 'failed' ? (
         <div className="space-y-2">
-          <Note kind="error" className="mb-3">Could not load your saved logins, so this can&apos;t be shown right now.</Note>
+          <Note kind="error">Could not load your saved logins, so this can&apos;t be shown right now.</Note>
           <Button small onClick={logins.reload}>Retry</Button>
         </div>
       ) : (
@@ -62,7 +62,7 @@ export const SudoCard = () => {
               <Button kind="main" small busy={busy} onClick={() => void save()} disabled={busy || !password}>Save</Button>
             </div>
           </>)}
-          {error && <Note kind="error" className="mb-3">{error}</Note>}
+          {error && <Note kind="error">{error}</Note>}
         </>
       )}
     </div>

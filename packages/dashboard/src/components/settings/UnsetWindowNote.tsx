@@ -7,22 +7,17 @@ export const contextInputId = (modelId: string): string => `model-context-${mode
 // Text capabilities; a model with none recorded yet counts as text-capable (the probe has not run).
 const TEXT_CAPABILITIES = new Set(['chat', 'text', 'code', 'tools', 'thinking', 'vision', 'analysis']);
 
-export const UnsetWindowNote = ({ model }: { model: Model }) => {
+export const UnsetWindowNote = ({ model, onSet }: { model: Model; onSet: () => void }) => {
   if (model.contextWindow) return null;
   if (model.capabilities.length > 0 && !model.capabilities.some((c) => TEXT_CAPABILITIES.has(c))) return null;
   return (
-    <>
-      {' | '}
-      <button
-        type="button"
-        className="link text-warn-ink"
-        onClick={() => document.getElementById(contextInputId(model.id))?.focus()}
-      >
+    <p className="t-desc pb-2">
+      <button type="button" className="link text-warn-ink" onClick={onSet}>
         context not reported by the provider, set it
       </button>
       {model.assumedContextWindow
         ? ` (using ${Math.round(model.assumedContextWindow / 1000)}k until you set it)`
         : ''}
-    </>
+    </p>
   );
 };

@@ -1,12 +1,12 @@
 // ── Settings → The shared model-row stack: the rows, their editors, the badges and the Ollama host/RAM row.
 // Providers and Models tabs would import each other for these, a cycle; both depend on this instead.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Provider, Model, GenerationParamSpec, VoiceOption } from '@dojo/shared';
 import * as api from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
 import { UnsetWindowNote, contextInputId } from './UnsetWindowNote';
-import { Button, Choice, Field, Icon, Note, Row, Select, Switch, SwitchRow } from '../ui';
+import { Button, Check, Choice, Field, Icon, Note, Question, Row, Select, Switch, SwitchRow } from '../ui';
 
 
 export const ProviderModelGroup = ({
@@ -16,13 +16,16 @@ export const ProviderModelGroup = ({
   onToggle,
   onPricingChange,
   browseSection,
+  question,
 }: {
   provider: Provider;
   models: Model[];
   primaryModelId: string | null;
   onToggle: (model: Model) => void;
   onPricingChange: () => void;
-  browseSection?: React.ReactNode;
+  browseSection?: ReactNode;
+  /** A question standing under one of the model rows. */
+  question?: { id: string; node: ReactNode };
 }) => {
   // Collapsed by default: long catalogs (OpenRouter etc.) make the page unwieldy
   // when every group expands on load, so the user clicks to drill in.
@@ -30,11 +33,10 @@ export const ProviderModelGroup = ({
   const enabledCount = models.filter(m => m.isEnabled).length;
 
   return (
-    <div className="card overflow-hidden">
+    <div className="card">
       <Row name={provider.name} help={`${enabledCount}/${models.length} on`} open={open} onToggle={() => setOpen(!open)}>
-          {provider.type === 'ollama' && (
-            <OllamaHostRamRow provider={provider} onChange={onPricingChange} />
-          )}
+        {provider.type === 'ollama' && <OllamaHostRamRow provider={provider} onChange={onPricingChange} />}
+        <div className="divide-y divide-hair">
           {models.map(model => (
             <ModelRow
               key={model.id}
@@ -43,10 +45,12 @@ export const ProviderModelGroup = ({
               isPrimaryModel={model.id === primaryModelId}
               onToggle={() => onToggle(model)}
               onPricingChange={onPricingChange}
+              question={question?.id === model.id ? question.node : undefined}
             />
           ))}
-          {browseSection}
-        </Row>
+        </div>
+        {browseSection}
+      </Row>
     </div>
   );
 };
@@ -114,29 +118,22 @@ const OllamaHostRamRow = ({ provider, onChange }: { provider: Provider; onChange
   }
 
   return (
-    <div className="well round-l p-3 flex flex-wrap items-center gap-3 t-desc">
-      <label className="t-field">Memory (GB)</label>
-      <div className="w-24">
+    <Row
+      name="Memory (GB)"
+      help={!saved && !error && provider.hostRamGb === null ? 'Set it to get a suggested context size.' : saved ? 'Saved' : undefined}
+      control={(
         <input
-          type="number"
-          step="1"
-          min="1"
-          max="2048"
-          placeholder="GB"
-          aria-label="Memory of that machine in GB"
+          type="number" step="1" min="1" max="2048" placeholder="GB" aria-label="Memory of that machine in GB"
           value={ramInput}
           onChange={(e) => setRamInput(e.target.value)}
           onBlur={handleSave}
           disabled={saving}
-          className="disabled:opacity-60"
+          className="!w-24 disabled:opacity-60"
         />
-      </div>
-      {saved && <span className="t-desc">Saved</span>}
-      {error && <Note kind="error">{error}</Note>}
-      {!saved && !error && provider.hostRamGb === null && (
-        <span className="t-desc">Set it to get a suggested context size.</span>
       )}
-    </div>
+    >
+      {error && <Note kind="error">{error}</Note>}
+    </Row>
   );
 };
 
@@ -177,30 +174,31 @@ export const priceUnitsFor = (capabilities: ReadonlySet<string>): PricingUnit[] 
   return units;
 };
 
-const CapabilityBadges = ({ capabilities }: { capabilities: string[] }) => {
-  const known = [...CAPABILITIES, EMBEDDING].filter(c => capabilities.includes(c.key));
-  if (known.length === 0) return <span className="t-desc">Abilities unknown</span>;
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {known.map(c => <span key={c.key} data-tip={c.title} className="badge">{c.label}</span>)}
-    </div>
-  );
-};
-
 export const ModelRow = ({
   model,
   providerType,
   isPrimaryModel,
   onToggle,
   onPricingChange,
+  question,
 }: {
   model: Model;
   providerType: string;
   isPrimaryModel: boolean;
   onToggle: () => void;
   onPricingChange: () => void;
+  question?: ReactNode;
 }) => {
   const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [askDelete, setAskDelete] = useState(false);
+  // Set by the unreported-window note: the row opens and the cursor lands in Context.
+  const [toContext, setToContext] = useState(false);
+  useEffect(() => {
+    if (!toContext) return;
+    document.getElementById(contextInputId(model.id))?.focus();
+    setToContext(false);
+  }, [toContext, model.id]);
   const [inputCost, setInputCost] = useState(String(model.inputCostPerM ?? 0));
   const [outputCost, setOutputCost] = useState(String(model.outputCostPerM ?? 0));
   const [unitCost, setUnitCost] = useState(
@@ -227,30 +225,21 @@ export const ModelRow = ({
   const thinkingLevels = model.thinkingLevels ?? [];
   const [thinkingLevel, setThinkingLevel] = useState<string>(model.thinkingLevel ?? 'high');
 
-  // Inline capability editor: the user overwrites probed capabilities directly, for when a
-  // provider doesn't advertise a new SKU's true output modality (e.g. audio_generation).
-  const [editingCaps, setEditingCaps] = useState(false);
-  const [draftCaps, setDraftCaps] = useState<Set<string>>(new Set(model.capabilities));
-  const [savingCaps, setSavingCaps] = useState(false);
-  const capsChanged =
-    editingCaps && (
-      draftCaps.size !== model.capabilities.length ||
-      model.capabilities.some(c => !draftCaps.has(c))
-    );
-  const handleCapsSave = async () => {
-    setSavingCaps(true);
-    const result = await api.updateModelCapabilities(model.id, Array.from(draftCaps));
-    setSavingCaps(false);
-    if (result.ok) {
-      setEditingCaps(false);
-      onPricingChange(); // reload models so badges + downstream pickers refresh
-    } else {
+  // The user overwrites probed abilities directly, for when a provider doesn't advertise a new
+  // model's true output (e.g. audio_generation). Each tap is saved.
+  const [caps, setCaps] = useState(model.capabilities);
+  const savedCaps = model.capabilities.join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setCaps(model.capabilities), [savedCaps]);
+  const toggleCap = async (key: string) => {
+    const next = caps.includes(key) ? caps.filter((c) => c !== key) : [...caps, key];
+    setCaps(next);
+    const result = await api.updateModelCapabilities(model.id, next);
+    if (result.ok) onPricingChange(); // reload so the row and the pickers downstream refresh
+    else {
+      setCaps(model.capabilities);
       toast.error(result.error ?? 'The abilities could not be saved.');
     }
-  };
-  const handleCapsCancel = () => {
-    setDraftCaps(new Set(model.capabilities));
-    setEditingCaps(false);
   };
 
   // Ollama-only per-model num_ctx: the box shows `override ?? recommended`; typing sets an
@@ -395,97 +384,52 @@ export const ModelRow = ({
     }
   };
 
+  const handleDelete = async () => {
+    setAskDelete(false);
+    const result = await api.deleteModel(model.id);
+    if (result.ok) {
+      toast.success(`${model.name} deleted`);
+      onPricingChange();
+    } else {
+      toast.error(result.error ?? 'Delete failed');
+    }
+  };
+
+  const abilities = [...CAPABILITIES, EMBEDDING].filter(c => model.capabilities.includes(c.key)).map(c => c.label);
+  const facts = [
+    isPrimaryModel && "Main agent's model",
+    model.apiModelId,
+    model.contextWindow && `${Math.round(model.contextWindow / 1000)}k context`,
+    abilities.join(', ') || 'Abilities unknown',
+  ].filter(Boolean).join(' · ');
+
   return (
-    <div className="card">
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <div className="min-w-0 break-words">
-          <h3 className="t-title mb-1.5">
-            {model.name}
-            {isPrimaryModel && <span className="t-desc"> (main agent&apos;s model)</span>}
-          </h3>
-          <p className="t-desc mt-1.5">
-            {model.apiModelId}
-            {model.contextWindow ? ` | ${Math.round(model.contextWindow / 1000)}k context` : ''}
-            <UnsetWindowNote model={model} />
-          </p>
-          {editingCaps ? (
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              {CAPABILITIES.map((cap) => {
-                const checked = draftCaps.has(cap.key);
-                return (
-                  <button
-                    key={cap.key}
-                    type="button"
-                    aria-pressed={checked}
-                    onClick={() => {
-                      const next = new Set(draftCaps);
-                      if (checked) next.delete(cap.key);
-                      else next.add(cap.key);
-                      setDraftCaps(next);
-                    }}
-                    className={`btn btn--s ${checked ? 'btn--main' : ''}`}
-                  >
-                    {cap.label}
-                  </button>
-                );
-              })}
-              <Button small busy={savingCaps} onClick={handleCapsSave} disabled={savingCaps || !capsChanged}>Save</Button>
-              <button
-                type="button"
-                onClick={handleCapsCancel}
-                disabled={savingCaps}
-                className="link"
-              >
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-              <CapabilityBadges capabilities={model.capabilities} />
-              <button
-                type="button"
-                onClick={() => {
-                  setDraftCaps(new Set(model.capabilities));
-                  setEditingCaps(true);
-                }}
-                className="link"
-                data-tip="Fix what this model can do"
-              >
-                Edit
-              </button>
-            </div>
-          )}
-          {supportsThinking && (
-            <div data-tip="Off asks the model to answer without thinking first. Works with Ollama and OpenRouter models.">
-              <SwitchRow name="Enable thinking" on={thinkingEnabled} onChange={handleThinkingToggle} />
-            </div>
-          )}
-          {supportsThinking && thinkingLevels.length > 0 && (
-            <div data-tip="Low is quicker and cheaper. Max thinks longest.">
-              <Row name="Thinking level" control={(
-                <Select className="max-w-[140px]" aria-label="Thinking level" value={thinkingLevel} disabled={!thinkingEnabled} onChange={(e) => handleThinkingLevel(e.target.value)}>
-                {thinkingLevels.map((lv) => (
-                  <option key={lv} value={lv}>{lv.charAt(0).toUpperCase() + lv.slice(1)}</option>
-                ))}
-              </Select>
-              )} />
-            </div>
-          )}
+    <div className="break-words">
+      <Row
+        name={model.name}
+        help={facts}
+        open={open}
+        onToggle={() => setOpen(!open)}
+        control={<Switch label={`Use ${model.name}`} on={model.isEnabled} onChange={onToggle} />}
+      >
+      {open && question}
+      <Choice label="What it can do" value={caps} options={CAPABILITIES.map((c) => ({ v: c.key, l: c.label, tip: c.title }))} onChange={toggleCap} />
+      {supportsThinking && (
+        <div data-tip="Off asks the model to answer without thinking first. Works with Ollama and OpenRouter models.">
+          <SwitchRow name="Enable thinking" on={thinkingEnabled} onChange={handleThinkingToggle} />
         </div>
-        <div className="flex items-center gap-2">
-          <Switch label={`Use ${model.name}`} on={model.isEnabled} onChange={onToggle} />
-          <Button kind="icon" small tip="Delete model" onClick={async () => {
-              if (!confirm(`Delete "${model.name}"? It is removed from the Dojo.`)) return;
-              const result = await api.deleteModel(model.id);
-              if (result.ok) {
-                toast.success(`${model.name} deleted`);
-                onPricingChange();
-              } else {
-                toast.error(result.error ?? 'Delete failed');
-              }
-            }}><Icon name="x" small /></Button>
+      )}
+      {supportsThinking && thinkingLevels.length > 0 && (
+        <div data-tip="Low is quicker and cheaper. Max thinks longest.">
+          <Row name="Thinking level" control={(
+            <Select className="max-w-[140px]" aria-label="Thinking level" value={thinkingLevel} disabled={!thinkingEnabled} onChange={(e) => handleThinkingLevel(e.target.value)}>
+              {thinkingLevels.map((lv) => (
+                <option key={lv} value={lv}>{lv.charAt(0).toUpperCase() + lv.slice(1)}</option>
+              ))}
+            </Select>
+          )} />
         </div>
-      </div>
+      )}
 
       {showUnitToggle && (
         <div className="flex items-center gap-2 mb-2 flex-wrap">
@@ -493,6 +437,7 @@ export const ModelRow = ({
           <Choice label="Priced by" value={pricingUnit} options={availableUnits.map((u) => ({ v: u, l: PRICE_UNITS[u].label }))} onChange={handleUnitToggle} />
         </div>
       )}
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
       <div className="flex items-end gap-4 flex-wrap">
         {pricingUnit === 'token' ? (
           <>
@@ -539,17 +484,9 @@ export const ModelRow = ({
         {saved && <span className="t-desc">Saved</span>}
       </div>
 
-      {/* Price-unknown hint: no rate on file (NULL, not an explicit 0), so usage bills at $0
-          and never counts toward the budget, keeping a paid model with a failed lookup visible. */}
-      {model.priceUnknown && (
-        <Note kind="warn" className="mt-2 mb-3">
-          Price unknown. Until you set one, it counts as $0 and not toward your budget.
-        </Note>
-      )}
-
       {isOllama && (
-        <div className="mt-3">
-          <div className="flex items-center gap-2 flex-wrap">
+        <div>
+          <div className="flex items-end gap-2 flex-wrap">
             <Field label="Context">
               <input
                 id={contextInputId(model.id)}
@@ -578,7 +515,7 @@ export const ModelRow = ({
             )}
             {ctxSaved && <span className="t-desc">Saved</span>}
           </div>
-          {ctxError && <Note kind="error" className="mb-3">{ctxError}</Note>}
+          {ctxError && <Note kind="error">{ctxError}</Note>}
           <p className="t-desc mt-1.5">
             {model.numCtxOverride !== null
               ? 'Set by you.'
@@ -590,6 +527,7 @@ export const ModelRow = ({
       )}
 
       <ModelLimitsEditor model={model} onSaved={onPricingChange} showContext={!isOllama} />
+      </div>
 
       {supportsVideoGen && (
         <GenerationParamsEditor model={model} onSaved={onPricingChange} />
@@ -598,6 +536,18 @@ export const ModelRow = ({
       {supportsAudioGen && (
         <VoiceCatalogEditor model={model} onSaved={onPricingChange} />
       )}
+      {askDelete
+        ? <Question ask={`Delete "${model.name}"? It is removed from the Dojo.`} yes="Delete" onYes={handleDelete} onCancel={() => setAskDelete(false)} />
+        : <Button kind="danger" small onClick={() => setAskDelete(true)}>Delete model</Button>}
+      </Row>
+      <UnsetWindowNote model={model} onSet={() => { setOpen(true); setToContext(true); }} />
+      {/* No rate on file (not an explicit 0): usage counts as $0, so a paid model with a failed lookup stays visible. */}
+      {model.priceUnknown && (
+        <Note kind="warn" className="pb-2">
+          Price unknown. <button type="button" className="link" onClick={() => setOpen(true)}>Set one</button>; until then it counts as $0 and not toward your budget.
+        </Note>
+      )}
+      {!open && question}
     </div>
   );
 };
@@ -641,7 +591,7 @@ const ModelLimitsEditor = ({ model, onSaved, showContext }: { model: Model; onSa
   };
 
   return (
-    <div className="mt-3">
+    <div>
       <div className="flex items-end gap-4 flex-wrap">
         <Field label="Max reply">
           <input
@@ -673,7 +623,7 @@ const ModelLimitsEditor = ({ model, onSaved, showContext }: { model: Model; onSa
         </Field>}
         {saved && <span className="t-desc">Saved</span>}
       </div>
-      {error && <Note kind="error" className="mb-3">{error}</Note>}
+      {error && <Note kind="error">{error}</Note>}
       <p className="t-desc mt-1.5">In tokens. Blank is automatic.</p>
     </div>
   );
@@ -723,6 +673,7 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
   }, [specKey]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [askReset, setAskReset] = useState(false);
 
   if (!spec) {
     return (
@@ -775,7 +726,7 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
   };
 
   const handleReset = async () => {
-    if (!confirm('Reset to the defaults? Your edits will be cleared.')) return;
+    setAskReset(false);
     setSaving(true);
     const result = await api.updateModelGenerationParams(model.id, null);
     setSaving(false);
@@ -787,16 +738,10 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
   };
 
   return (
-    <div className="mt-3 border-t border-hair pt-2.5">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="t-desc text-ink-2 hover:text-ink transition-colors flex items-center gap-1"
-        data-tip="The choices an agent has when it makes a video."
-      >
-        Generation parameters
-        <Icon name={open ? 'down' : 'right'} small />
-      </button>
+    <div>
+      <Button kind="word" small tip="The choices an agent has when it makes a video." onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        Generation parameters <Icon name={open ? 'down' : 'right'} small />
+      </Button>
       {open && (
         <div className="mt-2 space-y-2 overflow-x-auto">
           <div className="grid grid-cols-[80px_1fr_52px_52px_64px_84px_70px] gap-1.5 t-label text-ink-3 px-0.5">
@@ -812,15 +757,9 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
             const d = draft[name];
             return (
               <div key={name} className="grid grid-cols-[80px_1fr_52px_52px_64px_84px_70px] gap-1.5 items-center">
-                <label className="inline-flex items-center gap-1 t-desc text-ink-2" data-tip="Untick to leave this out of the request to the model.">
-                  <input
-                    type="checkbox"
-                    checked={d.accepted}
-                    onChange={(e) => setField(name, 'accepted', e.target.checked)}
-                    className="h-3 w-3 round-s border-hair bg-tint"
-                  />
-                  <span className="break-all">{name}</span>
-                </label>
+                <div className="min-w-0 break-all" data-tip="Untick to leave this out of the request to the model.">
+                  <Check label={name} checked={d.accepted} onChange={(on) => setField(name, 'accepted', on)} />
+                </div>
                 <input
                   type="text"
                   aria-label={`${name} values`}
@@ -866,11 +805,10 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
           })}
           <div className="flex items-center gap-2 flex-wrap pt-1">
             <Button small busy={saving} onClick={handleSave}>Save</Button>
-            <button type="button" onClick={handleReset} disabled={saving} className="link">
-              reset to defaults
-            </button>
+            <Button kind="word" small onClick={() => setAskReset(true)} disabled={saving}>Reset to defaults</Button>
             {saved && <span className="t-desc">Saved</span>}
           </div>
+          {askReset && <Question ask="Reset to the defaults? Your edits will be cleared." yes="Reset" onYes={handleReset} onCancel={() => setAskReset(false)} />}
         </div>
       )}
     </div>
@@ -895,6 +833,7 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
   }, [catalogKey]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [askReset, setAskReset] = useState(false);
 
   if (!catalog) {
     return (
@@ -925,7 +864,7 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
   };
 
   const handleReset = async () => {
-    if (!confirm('Reset to the default voices? Your edits will be cleared.')) return;
+    setAskReset(false);
     setSaving(true);
     const result = await api.updateModelVoiceCatalog(model.id, null);
     setSaving(false);
@@ -937,16 +876,10 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
   };
 
   return (
-    <div className="mt-3 border-t border-hair pt-2.5">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="t-desc text-ink-2 hover:text-ink transition-colors flex items-center gap-1"
-        data-tip="The voices your agent can choose from."
-      >
-        Voices ({draft.length})
-        <Icon name={open ? 'down' : 'right'} small />
-      </button>
+    <div>
+      <Button kind="word" small tip="The voices your agent can choose from." onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        Voices ({draft.length}) <Icon name={open ? 'down' : 'right'} small />
+      </Button>
       {open && (
         <div className="mt-2 space-y-2">
           <div className="grid grid-cols-[96px_1fr_84px_28px] gap-1.5 t-label text-ink-3 px-0.5">
@@ -980,20 +913,13 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
               <Button kind="icon" small tip="Remove this voice" onClick={() => removeVoice(i)}><Icon name="x" small /></Button>
             </div>
           ))}
-          <button
-            type="button"
-            onClick={addVoice}
-            className="link"
-          >
-            + add voice
-          </button>
+          <Button small onClick={addVoice}><Icon name="plus" small /> Add voice</Button>
           <div className="flex items-center gap-2 flex-wrap pt-1">
             <Button small busy={saving} onClick={handleSave}>Save</Button>
-            <button type="button" onClick={handleReset} disabled={saving} className="link">
-              reset to defaults
-            </button>
+            <Button kind="word" small onClick={() => setAskReset(true)} disabled={saving}>Reset to defaults</Button>
             {saved && <span className="t-desc">Saved</span>}
           </div>
+          {askReset && <Question ask="Reset to the default voices? Your edits will be cleared." yes="Reset" onYes={handleReset} onCancel={() => setAskReset(false)} />}
         </div>
       )}
     </div>

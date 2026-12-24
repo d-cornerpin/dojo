@@ -46,8 +46,8 @@ export const RouterTest = ({ onTest }: RouterTestProps) => {
 
   return (
     <div className="card">
-      <h3 className="t-title mb-1.5">Test the router</h3>
-      <p className="t-desc mb-3.5">See which tier and model a message would get.</p>
+      <h3 className="t-title">Test the router</h3>
+      <p className="t-desc mt-1.5 mb-3">See which tier and model a message would get.</p>
 
       <textarea
         value={prompt}
@@ -60,7 +60,7 @@ export const RouterTest = ({ onTest }: RouterTestProps) => {
 
       <Button kind="main" small busy={testing} onClick={handleTest} disabled={testing || !prompt.trim()}>Test</Button>
 
-      {error && <Note kind="error" className="mt-3 mb-3">Test failed: {error}</Note>}
+      {error && <Note kind="error" className="mt-3">Test failed: {error}</Note>}
 
       {result && (
         <div className="mt-3 space-y-3">
@@ -105,6 +105,6 @@ export const RouterTest = ({ onTest }: RouterTestProps) => {
 const ResultRow = ({ label, value }: { label: string; value: string }) => (
   <div>
     <span className="k">{label}</span>
-    <span className="v" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{value}</span>
+    <span className="v !whitespace-normal break-all">{value}</span>
   </div>
 );

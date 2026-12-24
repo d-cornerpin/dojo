@@ -20,9 +20,10 @@ const model = (over: Partial<Model>): Model => ({
   ...over,
 } as Model);
 
-const draw = (m: Model, providerType: string) => render(
-  <ModelRow model={m} providerType={providerType} isPrimaryModel={false} onToggle={() => {}} onPricingChange={() => {}} />,
-);
+const draw = (m: Model, providerType: string) => {
+  render(<ModelRow model={m} providerType={providerType} isPrimaryModel={false} onToggle={() => {}} onPricingChange={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Some Model' }));
+};
 
 describe('a model row shows one Context box', () => {
   it('an Ollama row shows one, holding the window its calls carry', () => {

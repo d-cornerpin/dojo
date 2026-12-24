@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 // A REFUSED PROVIDER DELETE OR SYNC SAYS SO — `ProvidersTab.handleDelete` only
 // acted on `result.ok`, so a refused delete left the card on screen after the
-// owner had already confirmed the dialog, without one word about why; and
+// owner had already confirmed the question, without one word about why; and
 // `handleSyncModels` threw the `validateProvider` answer away, so a failed sync
 // just dropped the button back to "Sync Models and Pricing" as if it had worked.
 // A refusal must toast the server's own words; an accepted sync reloads the list.
@@ -43,7 +43,6 @@ const renderTab = () => render(
 );
 
 beforeEach(() => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   vi.mocked(api.getProviders).mockResolvedValue({ ok: true, data: [PROVIDER] } as never);
   vi.mocked(api.deleteProvider).mockResolvedValue({ ok: false, error: 'in use' } as never);
   vi.mocked(api.validateProvider).mockResolvedValue({ ok: false, error: 'key rejected' } as never);
@@ -55,7 +54,9 @@ describe('a refused provider delete or sync says so', () => {
     renderTab();
     await screen.findByText('Local Box');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More for Local Box' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(screen.getByText('in use')).toBeTruthy());
     expect(screen.getByText('Local Box')).toBeTruthy();

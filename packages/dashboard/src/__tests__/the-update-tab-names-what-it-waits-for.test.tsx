@@ -19,7 +19,6 @@ const mocked = () => vi.mocked(api);
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal('confirm', () => true);
   mocked().checkForUpdates.mockResolvedValue({ ok: true, data: { currentVersion: '3.3.3', latestVersion: '3.4.0', updateAvailable: true, channel: 'stable' } } as never);
   mocked().getUpdateChannel.mockResolvedValue({ ok: true, data: { channel: 'stable' } } as never);
   mocked().getDbBackupStatus.mockResolvedValue({ ok: true, data: { backup: null } } as never);
@@ -32,6 +31,7 @@ const pressUpdate = async () => {
   render(<UpdateTab /> as ReactElement);
   await act(async () => { await vi.advanceTimersByTimeAsync(10); });
   fireEvent.click(screen.getByText('Install update'));
+  fireEvent.click(screen.getByRole('button', { name: 'Install' }));
   await act(async () => { await vi.advanceTimersByTimeAsync(10); });
 };
 
