@@ -122,6 +122,13 @@ export function stopPhonon(): void {
 /** The speed the user chose as Phonon's own control, which bends unevenly around normal and reaches no further. */
 const paceOf = (speed: number): number => Math.max(-0.6, Math.min(0.4, (1 - speed) * (speed > 1 ? 1.25 : 2)));
 
+/** Phonon ends every piece in a sentence's quiet; one cut at a comma keeps a comma's worth after its last sound. */
+function commaPause({ pcm, sampleRate }: Speech): Speech {
+  let end = pcm.length;
+  while (end > 0 && Math.abs(pcm[end - 1]) < 0.01) end--;
+  return { pcm: pcm.subarray(0, end + sampleRate / 5), sampleRate };
+}
+
 /** One sentence in the local voice, or the reason why not. */
 export async function speakWithPhonon(text: string, voice: string, speed: number): Promise<Speech> {
   if (!isPhononDownloaded()) {
@@ -129,7 +136,8 @@ export async function speakWithPhonon(text: string, voice: string, speed: number
     throw new Error(notOnDisk);
   }
   try {
-    return await (await loadPhonon()).say(text, voice, paceOf(speed));
+    const speech = await (await loadPhonon()).say(text, voice, paceOf(speed));
+    return /[,;:]$/.test(text) ? commaPause(speech) : speech;
   } catch (err) {
     // A refusal that names the voice's own file: the file is damaged, so it goes and is fetched again.
     const file = `${voice}.safetensors`;

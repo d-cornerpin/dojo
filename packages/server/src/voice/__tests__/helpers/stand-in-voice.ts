@@ -34,7 +34,8 @@ require('readline').createInterface({ input: process.stdin }).on('line', (line) 
   const file = ${JSON.stringify(phononDir)} + '/voices/' + voice + '.safetensors';
   if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === 'damaged') return send({ id, error: 'path: "' + file + '" header too large' });
   if (text.includes('refused')) return send({ id, error: 'cannot say that' });
-  const pcm = Buffer.alloc(text.length * 2);
+  // "trailing off" ends in a second of quiet, as every piece of the real program does.
+  const pcm = Buffer.alloc((text.length + (text.includes('trailing off') ? 24000 : 0)) * 2);
   [...text].forEach((c, i) => pcm.writeInt16LE(c.charCodeAt(0) * 100, i * 2));
   send({ id, pcm: pcm.subarray(0, 4).toString('base64') });
   send({ id, pcm: pcm.subarray(4).toString('base64') });

@@ -120,28 +120,11 @@ describe('StreamingSpeechBuffer — holds unbalanced markdown', () => {
   it('holds an unclosed fence until its closing fence arrives', () => {
     const buf = new StreamingSpeechBuffer();
     expect(buf.push('```code. here')).toBe('');
-    expect(buf.push('``` after. ')).toBe(' code block after.');
+    expect(buf.push('``` after. Then')).toBe(' code block after.');
   });
 });
 
-describe('StreamingSpeechBuffer — clause-level flushing', () => {
-  it('splits at a conjunction so the next clause begins with it', () => {
-    const buf = new StreamingSpeechBuffer();
-    expect(
-      buf.pushClauses('I went to the store this morning and bought some milk, then I came home. '),
-    ).toEqual(['I went to the store this morning', 'and bought some milk, then I came home.']);
-  });
-
-  it('merges a clause shorter than the 30-char minimum into the next', () => {
-    const buf = new StreamingSpeechBuffer();
-    expect(
-      buf.pushClauses('Short one. Another thing that is long enough to flush now! tail'),
-    ).toEqual(['Short one. Another thing that is long enough to flush now!']);
-    expect(buf.flushUnsafe()).toBe('tail');
-  });
-});
-
-describe('StreamingSpeechBuffer — empty buffer', () => {
+describe('StreamingSpeechBuffer: nothing to say', () => {
   it('flushUnsafe on an empty buffer is "", and pushing "" is ""', () => {
     const buf = new StreamingSpeechBuffer();
     expect(buf.flushUnsafe()).toBe('');

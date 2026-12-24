@@ -132,12 +132,12 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const FAKE_HOME = path.join((process.env.DOJO_TEST_HOME_ROOT || realOs.tmpdir()), 'dojo-call-answer-hush');
 
-// One sentence whose comma lands past the 30-char clause floor; the second half waits on the gate.
-const FIRST_CLAUSE = 'The garden needs about forty bags of soil this spring';
+// One long sentence with a comma past eighty characters; its second half waits on the gate.
+const FIRST_CLAUSE = 'The garden needs about forty bags of soil this spring if we want the two new beds by the fence filled';
 const REST_CLAUSE = 'and the mulch can wait until April.';
 const OPEN_ANSWER = `${FIRST_CLAUSE}, ${REST_CLAUSE}`;
 
-// Several clauses deep: comma breaks, a sentence end and a pre-conjunction break in one answer.
+// A long first sentence with commas, then a second one.
 const PLAN_HEAD = 'I checked both stores this morning, ';
 const PLAN_TAIL = 'the one on Fifth has the tiles you liked, and the other one only has plain grey ones. I would order from Fifth today so they arrive by Friday before the kids get home.';
 const PLAN_ANSWER = PLAN_HEAD + PLAN_TAIL;
@@ -175,7 +175,7 @@ const finishAndClose = (res: http.ServerResponse): void => {
 const serveOpenAI = (res: http.ServerResponse, mode: Behaviour): void => {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
   if (mode === 'first-clause-then-hold') {
-    // The first clause ends at a comma past the clause floor; the rest waits for the test to open the gate.
+    // The opening is long and ends at a comma; the rest waits for the test to open the gate.
     res.write(oaChunk({ role: 'assistant', content: `${FIRST_CLAUSE}, ` }));
     stalled.push(res);
     releaseHold = () => {
@@ -354,13 +354,11 @@ describe('an answer the caller interrupts stays silent on the call', () => {
     const outcome2 = await startAnswer(t2);
     const said2 = await Promise.all(t2.turnCtx.phoneStreamSaid);
     wholeAnswerShown(outcome2, PLAN_ANSWER);
-    expect(said2.filter(Boolean)).toHaveLength(5);
+    expect(said2.filter(Boolean)).toHaveLength(3);
     expect(tts.asked.slice(1)).toEqual([
-      'I checked both stores this morning,',
-      'the one on Fifth has the tiles you liked,',
+      'I checked both stores this morning, the one on Fifth has the tiles you liked,',
       'and the other one only has plain grey ones.',
-      'I would order from Fifth today',
-      'so they arrive by Friday before the kids get home.',
+      'I would order from Fifth today so they arrive by Friday before the kids get home.',
     ]);
   });
 

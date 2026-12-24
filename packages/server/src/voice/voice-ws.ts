@@ -802,7 +802,7 @@ function startTtsForAgent(
     return;
   }
 
-  // Clause-level TTS: one clause at a time, so first audio lands within ~30 chars of the reply.
+  // One sentence at a time, so the first is heard while the rest is still being written.
   const splitter = createClauseQueue();
   session.splitter = splitter;
   const sanitizer = new StreamingSpeechBuffer();
@@ -819,7 +819,7 @@ function startTtsForAgent(
   const startStreaming = () => {
     if (started) return;
     started = true;
-    // One speech-out delivery row per burst (not per clause), recorded where synthesis starts.
+    // One speech-out delivery row per burst (not per sentence), recorded where synthesis starts.
     recordedId(recordAtDoor({
       outcome: 'delivered', channel: 'voice', tool: 'speech-out',
       agentId: session.agentId, recipientId: 'owner', messageId, detail: 'local',
@@ -962,9 +962,9 @@ function startTtsForAgent(
     if (stripped.length === 0) return;
     const { content } = cueExtractor.consume(stripped);
     if (content.length === 0) return;
-    const clauses = sanitizer.pushClauses(content);
-    if (clauses.length > 0) {
-      splitter.push(...clauses);
+    const sentences = sanitizer.pushSentences(content);
+    if (sentences.length > 0) {
+      splitter.push(...sentences);
       startStreaming();
     }
   };
@@ -976,9 +976,9 @@ function startTtsForAgent(
     if (!stripped) return;
     const { content } = cueExtractor.consume(stripped);
     if (!content) return;
-    const clauses = sanitizer.pushClauses(content);
-    if (clauses.length > 0) {
-      splitter.push(...clauses);
+    const sentences = sanitizer.pushSentences(content);
+    if (sentences.length > 0) {
+      splitter.push(...sentences);
       startStreaming();
     }
   };
@@ -986,7 +986,8 @@ function startTtsForAgent(
   // calls startStreaming, and it also runs the sanitizer and bracket buffer on the filler text.
   session.activeBurstPush = (text: string) => {
     // A filler is no part of a reply, so the next words may still open with a cue.
-    try { pushContent(text); cueExtractor.flush(); } catch { /* burst already torn down */ }
+    // The line end has it spoken now rather than with the next words.
+    try { pushContent(`${text}\n`); cueExtractor.flush(); } catch { /* burst already torn down */ }
   };
 
   // Proactive path: push the watcher's first chunk through the sanitizer and splitter before subscribing,
@@ -1018,13 +1019,13 @@ function startTtsForAgent(
         // sanitizer flush so it lands in this bubble's tail.
         const cueTail = cueExtractor.flush();
         if (cueTail.content.length > 0) {
-          const cueClauses = sanitizer.pushClauses(cueTail.content);
-          if (cueClauses.length > 0) {
-            splitter.push(...cueClauses);
+          const cueSentences = sanitizer.pushSentences(cueTail.content);
+          if (cueSentences.length > 0) {
+            splitter.push(...cueSentences);
             startStreaming();
           }
         }
-        // Flush the bubble's tail past the last clause boundary so audio starts even without final
+        // Flush the bubble's tail past the last sentence end so audio starts even without final
         // punctuation.
         const tail = sanitizer.flushUnsafe();
         if (tail) {

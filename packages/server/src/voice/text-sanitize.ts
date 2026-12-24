@@ -70,39 +70,52 @@ export function sanitizeForSpeech(text: string): string {
   return /[\p{L}\p{N}]/u.test(s) ? s : '';
 }
 
-/** Default minimum fragment length (chars) for clause-level flushing. */
-export const DEFAULT_CLAUSE_MIN_LEN = 30;
+/** The most a sentence may run before what is written of it is spoken anyway (about 15 seconds of speech). */
+const LONGEST_PIECE = 250;
+/** The first sentence of a reply, once this long and unfinished, is begun at its latest comma. */
+const LONG_OPENING = 80;
 
-const CONJUNCTIONS = ['and', 'but', 'so', 'or', 'because'];
+// A period after one of these (a title, an initial, "U.S."), or after a list number opening its line, ends no
+// sentence even before a capital.
+const NOT_AN_END = /(?:(?:^|[\s("'])(?:Mr|Mrs|Ms|Dr|Prof|Sr|St|Mt|vs|e\.g|i\.e|a\.m|p\.m|(?:[A-Z]\.)*[A-Z])|(?:^|\n[ \t]*)\d+)\.$/;
+
+/** Whether a sentence ends after `text`, given what follows it: a period waits to see that no small letter or
+ *  digit does. */
+const endsSentence = (text: string, rest: string): boolean =>
+  /[.!?\u2026]["'\u201d\u2019)\]]*$/.test(text) && !NOT_AN_END.test(text)
+  && (!/\.["'\u201d\u2019)\]]*$/.test(text) || /^\s*[^\s\p{Ll}\p{N}]/u.test(rest));
 
 // Streaming-safe wrapper around sanitizeForSpeech: holds chunks and releases text only up to a point where
 // every markdown marker is balanced, so a partial `**bo` is never sanitized. flushUnsafe() commits the rest.
 export class StreamingSpeechBuffer {
   private buffer = '';
+  private opening = true;
 
+  /** The finished sentences as one cleaned text. */
   push(chunk: string): string {
-    if (chunk) this.buffer += chunk;
-    const ready = this.takeSafe();
+    this.opening = false;   // whoever takes one text wants whole sentences only
+    const ready = this.pushSentencesRaw(chunk).join('');
     return ready ? sanitizeForSpeech(ready) : '';
   }
 
-  // Returns zero or more ready clauses as they stand, uncleaned, each at least `minLen` chars and ending at a
-  // sentence boundary, comma or pre-conjunction break. The rest (and any unbalanced markdown) stays buffered.
-  pushClausesRaw(chunk: string, minLen: number = DEFAULT_CLAUSE_MIN_LEN): string[] {
+  // Returns zero or more ready sentences or lines as they stand, uncleaned. The rest (and any unbalanced
+  // markdown) stays buffered.
+  pushSentencesRaw(chunk: string): string[] {
     if (chunk) this.buffer += chunk;
-    return this.takeClauses(minLen);
+    const out: string[] = [];
+    let consumed = 0;
+    for (let end = this.findSentenceEnd(0); end > 0; end = this.findSentenceEnd(consumed)) {
+      out.push(this.buffer.slice(consumed, end));
+      consumed = end;
+      this.opening = false;
+    }
+    this.buffer = this.buffer.slice(consumed);
+    return out;
   }
 
-  /** As pushClausesRaw, but each piece is cleaned, and a piece with nothing left to say is dropped. */
-  pushClauses(chunk: string, minLen: number = DEFAULT_CLAUSE_MIN_LEN): string[] {
-    const out: string[] = [];
-    for (const raw of this.pushClausesRaw(chunk, minLen)) {
-      const trimmed = raw.trim();
-      if (trimmed.length === 0) continue;
-      const sanitized = sanitizeForSpeech(trimmed).trim();
-      if (sanitized.length > 0) out.push(sanitized);
-    }
-    return out;
+  /** As pushSentencesRaw, but each piece is cleaned, and a piece with nothing left to say is dropped. */
+  pushSentences(chunk: string): string[] {
+    return this.pushSentencesRaw(chunk).map((raw) => sanitizeForSpeech(raw.trim()).trim()).filter(Boolean);
   }
 
   /** Take the raw text still held (a word, URL or marker split across chunks). */
@@ -113,29 +126,18 @@ export class StreamingSpeechBuffer {
     const text = this.buffer;
     this.buffer = '';
     if (!text) return '';
+    this.opening = false;
     const out = sanitizeForSpeech(text);
     return out;
   }
 
-  private takeClauses(minLen: number): string[] {
-    const out: string[] = [];
-    let consumed = 0;
-    while (true) {
-      const boundary = this.findClauseBoundary(consumed, minLen);
-      if (boundary < 0) break;
-      out.push(this.buffer.slice(consumed, boundary));
-      consumed = boundary;
-    }
-    if (consumed > 0) this.buffer = this.buffer.slice(consumed);
-    return out;
-  }
-
-  // End-exclusive index of the next clause boundary at or after `start` (clause at least `minLen` chars and
-  // markdown balanced through it), or -1. An open `[` holds too, so an echoed time stamp or a link label with
-  // a comma in it is never cut in half. Boundaries: sentence end, comma + whitespace, whitespace before one.
-  private findClauseBoundary(start: number, minLen: number): number {
+  // End-exclusive index of the next cut at or after `start`, or -1: the white space after a sentence's end or a
+  // line's end, with markdown balanced up to it. An open `[` holds too, so a time stamp or a link label is never
+  // cut in half. An over-long sentence is cut at its latest comma or colon, else its last word.
+  private findSentenceEnd(start: number): number {
     const buf = this.buffer;
     const counts = { star2: 0, under2: 0, star1: 0, under1: 0, tick: 0, tick3: 0, bracket: 0 };
+    let pause = -1;
     for (let i = start; i < buf.length; i++) {
       const c = buf[i];
       if (c === '`' && buf[i + 1] === '`' && buf[i + 2] === '`') {
@@ -145,6 +147,8 @@ export class StreamingSpeechBuffer {
       }
       if (c === '`') { counts.tick ^= 1; continue; }
       if (c === '*' && buf[i + 1] === '*') { counts.star2 ^= 1; i++; continue; }
+      // A '*' between white space (a list mark, a times sign) is no emphasis.
+      if (c === '*' && buf[i + 1] === ' ' && /^\s?$/.test(buf.charAt(i - 1))) continue;
       if (c === '*') { counts.star1 ^= 1; continue; }
       if (c === '_' && buf[i + 1] === '_') { counts.under2 ^= 1; i++; continue; }
       if (c === '_' && (i === 0 || !/\w/.test(buf[i - 1])) && (i + 1 < buf.length && !/\s/.test(buf[i + 1]))) {
@@ -155,69 +159,14 @@ export class StreamingSpeechBuffer {
       const balanced = counts.star2 === 0 && counts.under2 === 0 &&
                        counts.star1 === 0 && counts.under1 === 0 &&
                        counts.tick === 0 && counts.tick3 === 0 && counts.bracket === 0;
-      if (!balanced) continue;
+      if (!balanced || !/\s/.test(c)) continue;
 
-      const lenSoFar = i + 1 - start;
-      if (lenSoFar < minLen) continue;
-
-      if (/[.!?\n]/.test(c)) {
-        const next = buf[i + 1];
-        if (next === undefined) {
-          // At EOF more text may still arrive; defer to the next push or flushUnsafe.
-          continue;
-        }
-        if (/\s/.test(next)) return i + 1;
-      }
-      if (c === ',') {
-        const next = buf[i + 1];
-        if (next !== undefined && /\s/.test(next)) return i + 1;
-      }
-      if (/\s/.test(c)) {
-        const rest = buf.slice(i + 1);
-        const match = rest.match(/^([a-z]+)(?:\b|$)/i);
-        if (match && CONJUNCTIONS.includes(match[1].toLowerCase())) {
-          // The conjunction must end at whitespace or EOF, so "android" is not matched as "and".
-          const after = rest[match[1].length];
-          if (after === undefined || /\s/.test(after)) {
-            return i + 1;
-          }
-        }
-      }
+      const said = buf.slice(start, i);
+      if (c === '\n' ? said.trim() : endsSentence(said, buf.slice(i))) return i;
+      if (/[,;:]$/.test(said)) pause = i;
+      if (this.opening && said.length >= LONG_OPENING && pause > 0) return pause;
+      if (said.length >= LONGEST_PIECE) return pause > 0 ? pause : i;
     }
     return -1;
-  }
-
-  private takeSafe(): string {
-    // Find the latest sentence end followed by whitespace with all markdown balanced through it;
-    // flush nothing if there is none.
-    let lastSafe = -1;
-    const counts = { star2: 0, under2: 0, star1: 0, under1: 0, tick: 0, tick3: 0 };
-    const buf = this.buffer;
-    for (let i = 0; i < buf.length; i++) {
-      const c = buf[i];
-      if (c === '`' && buf[i + 1] === '`' && buf[i + 2] === '`') {
-        counts.tick3 ^= 1;
-        i += 2;
-        continue;
-      }
-      if (c === '`') { counts.tick ^= 1; continue; }
-      if (c === '*' && buf[i + 1] === '*') { counts.star2 ^= 1; i++; continue; }
-      if (c === '*') { counts.star1 ^= 1; continue; }
-      if (c === '_' && buf[i + 1] === '_') { counts.under2 ^= 1; i++; continue; }
-      // A single _ counts as italic only at a word boundary (snake_case is safe).
-      if (c === '_' && (i === 0 || !/\w/.test(buf[i - 1])) && (i + 1 < buf.length && !/\s/.test(buf[i + 1]))) {
-        counts.under1 ^= 1; continue;
-      }
-      const balanced = counts.star2 === 0 && counts.under2 === 0 &&
-                       counts.star1 === 0 && counts.under1 === 0 &&
-                       counts.tick === 0 && counts.tick3 === 0;
-      if (!balanced) continue;
-      // A mark at the end of the buffer may be "3." of "3.5": it waits for the next chunk or the flush.
-      if (/[.!?\n]/.test(c) && /\s/.test(buf[i + 1] ?? '')) lastSafe = i + 1;
-    }
-    if (lastSafe <= 0) return '';
-    const ready = this.buffer.slice(0, lastSafe);
-    this.buffer = this.buffer.slice(lastSafe);
-    return ready;
   }
 }

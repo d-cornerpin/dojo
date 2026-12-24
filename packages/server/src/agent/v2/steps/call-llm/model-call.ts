@@ -183,10 +183,10 @@ export async function callWithRetryAndFallback(
               done: false,
             });
           }
-          // Phone call: flush completed clauses to the call's TTS queue, so audio starts early. The buffer
+          // Phone call: flush finished sentences to the call's TTS queue, so audio starts early. The buffer
           // cuts only where markdown is balanced; the call cleans each part at its own door.
           if (turnCtx.phoneStreamCallSid) {
-            for (const raw of turnCtx.phoneStreamBuffer.pushClausesRaw(chunk)) handToCall(raw);
+            for (const raw of turnCtx.phoneStreamBuffer.pushSentencesRaw(chunk)) handToCall(raw);
           }
         },
         onReasoningChunk: (chunk) => {

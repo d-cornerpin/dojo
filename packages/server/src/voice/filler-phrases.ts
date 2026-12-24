@@ -1,5 +1,5 @@
 // Spoken acknowledgments played through the active TTS burst while tools run on a voice turn. The
-// trailing punctuation gives the clause splitter a clean boundary so the filler is its own audio chunk.
+// trailing punctuation gives the sentence cutter a clean end so the filler is its own audio chunk.
 const FILLER_PHRASES: readonly string[] = [
   'On it.',
   'One sec.',

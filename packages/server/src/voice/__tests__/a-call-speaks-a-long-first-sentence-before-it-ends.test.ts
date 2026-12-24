@@ -1,8 +1,8 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// FIRST CLAUSE TO THE CALL BEFORE THE SENTENCE ENDS.
+// A LONG FIRST SENTENCE REACHES THE CALL BEFORE IT ENDS.
 //
-// A caller on a live phone call should hear the opening clause while the rest is still being
-// streamed, the way the dashboard voice already releases clauses. The phone branch of
+// A caller on a live phone call should hear the opening of a long first sentence while the rest is
+// still being streamed, and every later sentence whole. The phone branch of
 // `callWithRetryAndFallback` pushes each streamed chunk into `turnCtx.phoneStreamBuffer` and
 // hands the call whatever the buffer releases. These cases drive that real entry point over a
 // stub model server (the phone-buffer harness: stub SSE server, mocked call session) and read
@@ -22,7 +22,7 @@ import type { AddressInfo } from 'node:net';
 vi.mock('../../home.js', async () => {
   const p = await import('node:path');
   const o = await import('node:os');
-  const dir = p.join((process.env.DOJO_TEST_HOME_ROOT || o.tmpdir()), 'dojo-call-first-clause');
+  const dir = p.join((process.env.DOJO_TEST_HOME_ROOT || o.tmpdir()), 'dojo-call-first-sentence');
   return {
     homeDir: (): string => dir,
     dojoDir: (...segs: string[]): string => p.join(dir, '.dojo', ...segs),
@@ -45,7 +45,7 @@ vi.mock('../../db/connection.js', async () => {
       return mockDb.current;
     },
     closeDb: vi.fn(),
-    getDbPath: () => p.join((process.env.DOJO_TEST_HOME_ROOT || os.tmpdir()), 'dojo-call-first-clause', 'dojo.db'),
+    getDbPath: () => p.join((process.env.DOJO_TEST_HOME_ROOT || os.tmpdir()), 'dojo-call-first-sentence', 'dojo.db'),
   };
 });
 
@@ -64,14 +64,14 @@ import type { AgentTurnState } from '../../agent/v2/state.js';
 // Real sockets; a case holds the model's second half open until the test releases it.
 vi.setConfig({ testTimeout: 30_000 });
 
-const FAKE_HOME = path.join((process.env.DOJO_TEST_HOME_ROOT || realOs.tmpdir()), 'dojo-call-first-clause');
+const FAKE_HOME = path.join((process.env.DOJO_TEST_HOME_ROOT || realOs.tmpdir()), 'dojo-call-first-sentence');
 
-// One sentence whose comma lands past the 30-char clause floor; the second half waits on the gate.
-const FIRST_CLAUSE = 'The garden needs about forty bags of soil this spring';
+// One long sentence with a comma past eighty characters; its second half waits on the gate.
+const FIRST_CLAUSE = 'The garden needs about forty bags of soil this spring if we want the two new beds by the fence filled';
 const REST_CLAUSE = 'and the mulch can wait until April.';
 const OPEN_ANSWER = `${FIRST_CLAUSE}, ${REST_CLAUSE}`;
 
-// Several clauses deep: comma breaks, a sentence end and a pre-conjunction break in one answer.
+// A long first sentence with commas, then a second one with an "and"-like join that stays whole.
 const PLAN_HEAD = 'I checked both stores this morning, ';
 const PLAN_TAIL = 'the one on Fifth has the tiles you liked, and the other one only has plain grey ones. I would order from Fifth today so they arrive by Friday before the kids get home.';
 const PLAN_ANSWER = PLAN_HEAD + PLAN_TAIL;
@@ -100,7 +100,7 @@ const anthropicBase = '';
 const sse = (o: unknown): string => `data: ${JSON.stringify(o)}\n\n`;
 const oaChunk = (delta: Record<string, unknown>, finish: string | null = null): string =>
   sse({
-    id: 'chatcmpl-first-clause', object: 'chat.completion.chunk', created: 0, model: 'local-ds4',
+    id: 'chatcmpl-first-sentence', object: 'chat.completion.chunk', created: 0, model: 'local-ds4',
     choices: [{ index: 0, delta, finish_reason: finish }],
   });
 
@@ -112,7 +112,7 @@ const finishAndClose = (res: http.ServerResponse): void => {
 const serveOpenAI = (res: http.ServerResponse, mode: Behaviour): void => {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
   if (mode === 'first-clause-then-hold') {
-    // The first clause ends at a comma past the clause floor; the rest waits for the test to open the gate.
+    // The opening is long and ends at a comma; the rest waits for the test to open the gate.
     res.write(oaChunk({ role: 'assistant', content: `${FIRST_CLAUSE}, ` }));
     stalled.push(res);
     releaseHold = () => {
@@ -225,12 +225,12 @@ const inputs = (): ModelCallInputs => {
   };
 };
 
-describe('a call hears the first clause while the sentence is still coming', () => {
-  it('the first clause is spoken while the second half is still on its way', async () => {
+describe('a call hears a long first sentence while it is still coming', () => {
+  it('its opening is spoken while the second half is still on its way', async () => {
     script.openai = ['first-clause-then-hold'];
     seedOpenAI(6_000, 8_000);
     const call = callWithRetryAndFallback({ modelId: 'm-local' } as unknown as AgentTurnState, 'm-local', inputs());
-    // The clause must reach the call although the answer has no sentence end yet: the second half
+    // The opening must reach the call although the answer has no sentence end yet: the second half
     // is only written once this wait has passed, so hearing it first is proven, not assumed. The
     // call is still awaited when the wait fails, so a held stream never leaks into the next test.
     let hearFailure: unknown = undefined;
@@ -253,11 +253,9 @@ describe('a call hears the first clause while the sentence is still coming', () 
     // The turn's end waits on each hand-over the same way, so reading what the call took is fair.
     await Promise.all(t.turnCtx.phoneStreamSaid);
     expect(spoken).toEqual([
-      'I checked both stores this morning,',
-      'the one on Fifth has the tiles you liked,',
+      'I checked both stores this morning, the one on Fifth has the tiles you liked,',
       'and the other one only has plain grey ones.',
-      'I would order from Fifth today',
-      'so they arrive by Friday before the kids get home.',
+      'I would order from Fifth today so they arrive by Friday before the kids get home.',
     ]);
     expect(spoken.join(' ')).toBe(PLAN_ANSWER);
   });
@@ -268,8 +266,7 @@ describe('a call hears the first clause while the sentence is still coming', () 
     const t = inputs();
     await callWithRetryAndFallback({ modelId: 'm-local' } as unknown as AgentTurnState, 'm-local', t);
     await Promise.all(t.turnCtx.phoneStreamSaid);
-    // The stamp part opens the answer; the short piece after it never reaches a clause cut, so it
-    // arrives when the answer ends rather than waiting for the turn's end.
+    // The commas inside the stamp's label cut nothing; the stamp itself is dropped.
     expect(spoken).toEqual(['Saved.', 'All done.']);
     for (const part of spoken) expect(part).not.toMatch(/[[\]]|porch|UTC|draft/);
   });

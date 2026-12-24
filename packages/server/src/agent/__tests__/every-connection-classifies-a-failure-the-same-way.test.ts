@@ -69,7 +69,7 @@ describe('a fixed model re-dials the answer Ollama hung up, not the fault it nam
     agentId: 'a-ollama',
     turnCtx: {
       retryAt: null, forceReplyPending: false, phoneStreamCallSid: null, phoneStreamFlushedAny: false,
-      phoneStreamBuffer: { pushClausesRaw: () => [], takeRaw: () => '' },
+      phoneStreamBuffer: { pushSentencesRaw: () => [], takeRaw: () => '' },
     } as unknown as ModelCallInputs['turnCtx'],
     turnNumber: 1,
     messageId: 'msg-1',
