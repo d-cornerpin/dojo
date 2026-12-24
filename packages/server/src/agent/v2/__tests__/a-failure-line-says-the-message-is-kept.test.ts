@@ -57,7 +57,7 @@ function freshAgent(): string {
 async function failedCall(agentId: string, providerWords: string, isUserFacingTurn: boolean): Promise<void> {
   const state = initState({
     agentId, contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'm-a',
-    turnNumber: 1, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber: 1,
     lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: null, inboundContext: null,
   });
   const err = new AgentError(providerWords, agentId, {
@@ -206,8 +206,8 @@ const ctxFor = (over: Partial<PostCallClassifyContext> = {}): PostCallClassifyCo
 function stateAfterFiredNudge(): AgentTurnState {
   const base = initState({
     agentId: 'courier', contextWindow: 128_000, isAutoRouted: false,
-    configuredModelId: 'test-model', turnNumber: 11, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: 'the message that got no answer',
+    configuredModelId: 'test-model', turnNumber: 11,
+    lastUserMessageContent: 'the message that got no answer',
   } as Parameters<typeof initState>[0]);
   return advance(base, {
     retriedEmptyResponse: true,

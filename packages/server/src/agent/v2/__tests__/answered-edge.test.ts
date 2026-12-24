@@ -26,7 +26,6 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import path from 'node:path';
 
 const mockDb: { current: Database.Database | null } = { current: null };
 
@@ -630,6 +629,16 @@ describe('1g — the truthful-answer key names the DELIVERY that proves it', () 
     seedDelivery('d-ack', { turn_number: 4, tool: 'engine-ack' });
     seedDelivery('d-fail', { turn_number: 4, outcome: 'failed' });
     seedDelivery('d-a2a', { turn_number: 4, channel: 'a2a', conversation_id: null });
+    expect(terminalDeliveryForTurn(AGENT, 4, CONV)).toBeNull();
+  });
+
+  it('NEGATIVE: the row that carries a tool call is not a delivery', () => {
+    seedTurn(4);
+    insertMessage({
+      id: 'chip-4', agentId: AGENT, role: 'assistant', conversationId: CONV,
+      content: '[{"type":"tool_use","name":"work_close_request"}]', turnNumber: 4,
+    });
+    seedDelivery('d-chip', { turn_number: 4, message_id: 'chip-4' });
     expect(terminalDeliveryForTurn(AGENT, 4, CONV)).toBeNull();
   });
 

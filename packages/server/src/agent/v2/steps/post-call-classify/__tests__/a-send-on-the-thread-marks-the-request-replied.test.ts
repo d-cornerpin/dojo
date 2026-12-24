@@ -42,7 +42,7 @@ function proseInsteadOfASend(): string {
   };
   const state = advance(initState({
     agentId: helper, contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'm', turnNumber: 3,
-    triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'the figure, please', lastUserMessageId: req.id,
+    lastUserMessageContent: 'the figure, please', lastUserMessageId: req.id,
   } as Parameters<typeof initState>[0]), { loopCount: 1 });
   const ctx = {
     agentId: helper, turnNumber: 3, unrepliedAssign: request, a2aReplyAssignMessageId: req.id,

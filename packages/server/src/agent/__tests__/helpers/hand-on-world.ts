@@ -60,8 +60,8 @@ export async function respond(agent: string, calls: Array<[string, Record<string
   const thread = turnCtx.root?.kind === 'a2a' ? turnCtx.root.id : null;
   const toolCalls = calls.map(([name, args], i) => ({ id: `tc-${agent}-${turnNumber}-${i}`, name, arguments: args }));
   const state = advance(initState({
-    agentId: agent, contextWindow: 100_000, isAutoRouted: false, configuredModelId: 'm', turnNumber, triggeredByIMessage: main,
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: null, lastUserMessageId: main ? 'm-owner' : null,
+    agentId: agent, contextWindow: 100_000, isAutoRouted: false, configuredModelId: 'm', turnNumber,
+    lastUserMessageContent: null, lastUserMessageId: main ? 'm-owner' : null,
     inboundChannel: main ? 'imessage' : 'a2a', inboundContext: null,
   } as never), { phase: 'execute', loopCount: 1 });
   const triggerRow = main ? testDb().prepare("SELECT seq AS rowid FROM messages WHERE id = 'm-owner'").get() as { rowid: number } : null;

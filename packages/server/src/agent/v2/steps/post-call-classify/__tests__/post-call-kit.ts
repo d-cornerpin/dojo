@@ -31,7 +31,7 @@ export function endTurn(
 ): Promise<PostCallClassifyOutcome> {
   const base = liveState ?? initState({
     agentId: 'courier', contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'test-model', turnNumber: 7,
-    triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'what is the answer?', lastUserMessageId: 'msg-user-1',
+    lastUserMessageContent: 'what is the answer?', lastUserMessageId: 'msg-user-1',
     inboundChannel: over.inboundChannel,
   } as Parameters<typeof initState>[0]);
   const state = advance(base, {

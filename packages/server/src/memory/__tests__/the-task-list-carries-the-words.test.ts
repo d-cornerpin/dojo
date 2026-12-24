@@ -19,9 +19,6 @@
 //   §4 the reserve is derived by calling the renderer, so no input can outgrow it.
 //
 // Fixtures are fictional (G1).
-//
-// RED-FIRST: committed at v3.3.2 with every witness marked `it.fails` (it is RED there); the fix
-// commit flips each one to `it`.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -57,6 +54,7 @@ import { insertMessage } from '../message-store.js';
 import { createTask } from '../../tracker/schema.js';
 import { setTrackerStatus } from '../../work/tracker-store.js';
 import { setHold } from '../../work/done/hold.js';
+import { REPLY_HOLD_REASON } from '../../agent/v2/answered-edge.js';
 import { updateTask, listTasks } from '../../tracker/schema.js';
 import { writeTaskLog } from '../../tracker/task-log.js';
 import { assembleContext } from '../assembler.js';
@@ -266,10 +264,20 @@ describe('t139 §2b — every UNFINISHED task is listed, waiting ones labelled; 
   it('CONTROL: the engine\'s own waiting-on-owner pause still says whose answer it waits for', async () => {
     ownerSays('msg-enginepause', 'Draft the newsletter intro.', DAY_ONE - 60_000);
     const id = task('Newsletter', undefined, 'msg-enginepause');
-    expect(setHold(id, 'paused', 'waiting on the person', 'engine').ok).toBe(true);
+    expect(setHold(id, 'paused', REPLY_HOLD_REASON, 'engine').ok).toBe(true);
 
     const block = (await buildWorkBoardLane(AGENT)).activeTasks!;
     expect(block).toMatch(/waiting on [^\n]+ to answer/);
+  });
+
+  it('any other engine pause waits on nobody\'s answer, and its reason is the last note', async () => {
+    ownerSays('msg-ended', 'Compare the two hosting plans.', DAY_ONE - 60_000);
+    const id = task('Hosting plans', undefined, 'msg-ended');
+    expect(setHold(id, 'paused', 'its agent ended; resume or close it from the dashboard', 'engine').ok).toBe(true);
+
+    const block = (await buildWorkBoardLane(AGENT)).activeTasks!;
+    expect(block).not.toMatch(/to answer|a message from them/);
+    expect(block).toContain('Last note: its agent ended');
   });
 
   // t181 changed this clause: an on_deck task is left off ONLY when the scheduler will bring it back (it carries a

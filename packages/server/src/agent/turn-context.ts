@@ -1,6 +1,6 @@
 // THE TURN'S OWN BAG: one object per turn, opened at the top and cleared in its `finally`.
 // ONE clear point covers every exit: clean end, mid-loop break, early return, throw.
-// A field left `undefined` = the old maps' "no entry"; an explicit `null` = the maps' explicit null.
+// A field left `undefined` means no entry; `null` is an explicit null.
 // Facts wider than a turn live in turn-state.ts and MUST NOT move here.
 
 // The type import is erased at compile time, so no runtime cycle.
@@ -122,6 +122,9 @@ export interface TurnContext {
   // Timer closures read it at fire time, so it lives on the bag; no driver let beside it.
   state: AgentTurnState | null;
 
+  /** Promises marked kept before anything was delivered: each closes on this turn's delivery to its conversation. */
+  keptOnDelivery: Array<{ workId: string; conversationId: string | null; note: string | null }>;
+
   // Calls refused or questioned once this turn (the gates' warn-once); the identical repeat proceeds.
   refusedOnceSigs: Set<string>;
 
@@ -179,6 +182,7 @@ export function openTurnContext(agentId: string): TurnContext {
     forceReplyPending: false,
     pushHeld: null,
     state: null,
+    keptOnDelivery: [],
     refusedOnceSigs: new Set<string>(),
     toolsLoadedThisTurn: new Set<string>(),
   };

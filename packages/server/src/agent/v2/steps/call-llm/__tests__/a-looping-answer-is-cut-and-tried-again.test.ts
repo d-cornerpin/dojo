@@ -122,8 +122,6 @@ const stateFor = (isAutoRouted: boolean): AgentTurnState => initState({
   isAutoRouted,
   configuredModelId: isAutoRouted ? 'auto' : FIRST_MODEL,
   turnNumber: 1,
-  triggeredByIMessage: false,
-  triggeredByA2AReplyIntent: null,
   lastUserMessageContent: 'Is it done?',
   lastUserMessageId: 'msg-in',
   inboundChannel: null,

@@ -75,7 +75,7 @@ function transportFailure(agentId: string, code: string, words: string): AgentEr
 async function failedCall(agentId: string, err: unknown, isUserFacingTurn = true, state?: AgentTurnState): Promise<void> {
   const base = state ?? initState({
     agentId, contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'm-a',
-    turnNumber: 1, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber: 1,
     lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: null, inboundContext: null,
   });
   await recoverFromError(base, err, { isUserFacingTurn });
@@ -132,7 +132,7 @@ describe('a lost network through the recovery door: the request waits, nobody is
     const turnCtx = openTurnContext(id);
     const cut = latchEngineCut(initState({
       agentId: id, contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'm-a',
-      turnNumber: 1, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+      turnNumber: 1,
       lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: null, inboundContext: null,
     }), 'stream_idle');
     await failedCall(id, transportFailure(id, 'ENOTFOUND', 'getaddrinfo ENOTFOUND api.example.com'), true, cut);

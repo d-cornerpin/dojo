@@ -30,11 +30,6 @@ export async function recordDispatchAndHold(
     const args = JSON.stringify(redactDeclaredSecretArgs(tc.name, tc.arguments) ?? {}, (_k, v: unknown) => (typeof v === 'string' ? redactText(v, [agentId]) : v));
     broadcast({ type: 'chat:tool_call', agentId, tool: tc.name, args: JSON.parse(args) as Record<string, unknown> });
   } catch { /* best effort */ }
-  // The post-compaction recall flag is only cleared here: recall stays an on-demand tool, never
-  // auto-injected (an injection bloats the fresh tail and re-triggers compaction).
-  if (state.awaitingPostCompactRecall) {
-    state = advance(state, { awaitingPostCompactRecall: false, nudgedForPostCompactRecall: true });
-  }
   // Flip the structuring flag at dispatch so sibling structuring calls in the same batch satisfy the
   // gate. The heavy-load count ticks on result size, so it lives in post-result.ts.
   if (isStructuringTool(tc.name, tc.arguments)) {
@@ -77,7 +72,6 @@ export async function recordDispatchAndHold(
           signature: gateSig,
           kind: destructiveKind,
           argsJson,
-          heldDirectDestructiveCall: true,
           engineSeverity: heldActionSeverity(argsJson),
         });
         refusal = held.refusal;

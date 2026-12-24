@@ -72,11 +72,11 @@ export function runStartAck(
       // The engine never speaks the ack: it requests a steer that the loop injects at the next iteration
       // boundary, where startAckRepliedNow is re-checked, and the model says the start line.
       turnCtx.startAckSteerRequested = true;
-      logger.info('v2 F10: start-ack threshold passed with nothing heard; steer requested so the model says it (engine detects, agent speaks)', {
+      logger.info('v2: start-ack threshold passed with nothing heard; steer requested so the model says it (engine detects, agent speaks)', {
         agentId, turnNumber, via, thresholdMs: ENGINE_START_ACK_AFTER_MS,
       }, agentId);
     } catch (err) {
-      logger.warn('v2 F10: start-ack fire failed (non-fatal)', {
+      logger.warn('v2: start-ack fire failed (non-fatal)', {
         agentId, error: err instanceof Error ? err.message : String(err),
       }, agentId);
     }
@@ -85,7 +85,7 @@ export function runStartAck(
     turnCtx.startAckTimer = setTimeout(() => {
       if (!turnCtx.anyToolStartedThisTurn) {
         // Chat-shaped so far: stay quiet; the delivered flag stays unset so the first-tool hook can speak.
-        logger.info('v2 F10: start-ack threshold passed with no tool activity; staying quiet (chat-shaped turn)', {
+        logger.info('v2: start-ack threshold passed with no tool activity; staying quiet (chat-shaped turn)', {
           agentId, turnNumber,
         }, agentId);
         return;

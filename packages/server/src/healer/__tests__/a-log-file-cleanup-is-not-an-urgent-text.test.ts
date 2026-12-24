@@ -55,7 +55,6 @@ describe('a held Healer call decides its own urgency', () => {
       toolName: 'exec',
       signature: canonicalToolSignature('exec', args),
       kind: 'destructive shell command',
-      heldDirectDestructiveCall: true,
       engineSeverity: heldActionSeverity(JSON.stringify(args)),
       argsJson: JSON.stringify(args),
     });

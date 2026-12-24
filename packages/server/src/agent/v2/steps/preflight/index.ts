@@ -16,7 +16,6 @@ import { runTurnClassification } from './turn-classification.js';
 import { runCounterpartyAndRecord } from './counterparty-and-record.js';
 import { runTurnClosures } from './turn-closures.js';
 import { runStartAck } from './start-ack.js';
-import { runRecallFlag } from './recall-flag.js';
 import { runStepContexts } from './step-contexts.js';
 import type { StepContextsOutputs } from './step-contexts.js';
 
@@ -127,7 +126,7 @@ export async function runPreflight(
   } = trigger.outputs;
 
   const {
-    revertTriggerStampOnAbort, triggeredByIMessage, inboundChannel, inboundContext,
+    revertTriggerStampOnAbort, inboundChannel, inboundContext,
   } = runInboundAndAbort(turnCtx, ctx, { triggerRow, jobRow, lastUserMessageContent });
 
   const classified = await runTurnClassification(turnCtx, ctx, sc, {
@@ -149,8 +148,8 @@ export async function runPreflight(
   const { counterparty, turnNumber, turnStartedAt } = await runCounterpartyAndRecord(turnCtx, ctx, sc, {
     isHumanContinuation, jobRow, a2aCounterpartyIdentity, lastUserMessageContent,
     lastUserMessageId, triggerRow, triggerWorkId, chosenConvKey, inboundChannel,
-    inboundContext, latestUserSource, triggeredByIMessage, isA2ATurn, isEngineTurn,
-    terminalWakeA2A, terminalWakeDrivesTurn, pendingEngineEvent, a2aReplyContext,
+    inboundContext, latestUserSource, isA2ATurn, isEngineTurn,
+    terminalWakeA2A, terminalWakeDrivesTurn, pendingEngineEvent,
     contextWindow, isAutoRouted, configuredModelId, isNotificationTurn, settledContextWakeTurn, notificationTriggerRowid: isNotificationTurn ? (mostRecentInbound?.rowid ?? null) : null,
   });
 
@@ -165,8 +164,6 @@ export async function runPreflight(
     counterpartyIsAgentSender, startAckArmed, startAckArmedAtMs, startAckRepliedNow,
     fireStartAckIfOwed,
   } = runStartAck(turnCtx, ctx, { db, counterparty, triggerRow, turnNumber });
-
-  runRecallFlag(turnCtx, ctx, { db });
 
   const { finalizeContext, teardownContext, preCallGatesContext } = runStepContexts(turnCtx, ctx, sc, {
     db, turnNumber, counterparty, counterpartyIsAgentSender, chosenConvKey,

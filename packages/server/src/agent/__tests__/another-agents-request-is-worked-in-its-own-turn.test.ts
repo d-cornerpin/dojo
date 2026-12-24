@@ -234,7 +234,7 @@ describe('(ii) an owner turn cannot answer the peer; the request\'s own A2A turn
     const out = await runPreflight(a2aBag, ctx());
     expect(out.directive).toBe('proceed');
     expect(a2aBag.kind).toBe('a2a');
-    expect(a2aBag.state?.triggeredByA2AReplyIntent?.intent).toBe('QUESTION');
+    expect(out.directive === 'proceed' && out.outputs.a2aReplyContext?.intent).toBe('QUESTION');
     // …where the request is its own work: no label, and the answer goes through.
     const seen = await recall({ scope: 'all' });
     expect(seen.content).toContain(REQUEST_FP);

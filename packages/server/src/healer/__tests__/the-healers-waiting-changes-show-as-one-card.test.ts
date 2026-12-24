@@ -142,7 +142,7 @@ describe('the Healer\'s waiting changes show as one card', () => {
   // The same card through the product's real entry points: a held call filed, a decision made.
   const hold = () => fileHealerApprovalProposal({
     agentId: 'a1', agentName: 'Kite', toolName: 'exec', signature: 's1', kind: 'exec',
-    heldDirectDestructiveCall: true, argsJson: '{"argv":["rm","-rf","/tmp/x"]}',
+    argsJson: '{"argv":["rm","-rf","/tmp/x"]}',
   });
 
   it('a held change filed through approval routing shows the card', async () => {

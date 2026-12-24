@@ -29,7 +29,7 @@ describe('with iMessage switched off', () => {
   it('an urgent Healer approval waits in Vitals and is not texted', async () => {
     const out = await fileHealerApprovalProposal({
       agentId: 'healer', agentName: 'Healer', toolName: 'exec', signature: 'sig-1', kind: 'command',
-      heldDirectDestructiveCall: true, engineSeverity: 'critical', argsJson: JSON.stringify({ command: 'rm -rf ~/old-files' }),
+      engineSeverity: 'critical', argsJson: JSON.stringify({ command: 'rm -rf ~/old-files' }),
     });
     expect(out.surface).toBe('vitals');
     expect(runMock).not.toHaveBeenCalled();

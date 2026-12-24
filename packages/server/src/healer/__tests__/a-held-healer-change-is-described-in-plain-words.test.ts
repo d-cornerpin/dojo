@@ -36,7 +36,7 @@ const RAW_CALL = /exec\(|file_write\(|[{}]|"command"|"argv"|\bscript\b/;
 const hold = (toolName: string, args: Record<string, unknown>, kind: string, engineSeverity: 'critical' | null = null) =>
   fileHealerApprovalProposal({
     agentId: 'healer', agentName: 'Healer', toolName, signature: canonicalToolSignature(toolName, args), kind,
-    heldDirectDestructiveCall: true, engineSeverity, argsJson: JSON.stringify(args),
+    engineSeverity, argsJson: JSON.stringify(args),
   });
 const card = () => doneDb().prepare('SELECT title, description, proposed_fix FROM healer_proposals').get() as { title: string; description: string; proposed_fix: string };
 

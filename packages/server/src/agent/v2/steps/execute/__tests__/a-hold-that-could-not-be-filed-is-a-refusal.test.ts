@@ -34,7 +34,7 @@ afterAll(() => { connection.closeDb(); vi.unstubAllEnvs(); fs.rmSync(home, { rec
 const heldDelete = async () => {
   const state = initState({
     agentId: HELPER, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test',
-    turnNumber: 1, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber: 1,
     lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: null, inboundContext: null,
   });
   const script = `rm ${path.join(home, 'notes.txt')}`;

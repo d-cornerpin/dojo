@@ -56,7 +56,7 @@ async function recover(error: unknown, turnNumber = 1): Promise<void> {
   db().prepare("UPDATE agents SET status = 'working' WHERE id = 'helper'").run();
   const state = initState({
     agentId: 'helper', contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'm-a',
-    turnNumber, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber,
     lastUserMessageContent: 'please look at the file', lastUserMessageId: null, inboundChannel: null, inboundContext: null,
   });
   await recoverFromError(state, error, { isUserFacingTurn: true });

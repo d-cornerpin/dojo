@@ -219,7 +219,7 @@ describe('t239 — replay of the incident: a cut DELIVERABLE never runs; the who
     } as unknown as PostCallClassifyContext['result'];
     const state = advance(initState({
       agentId: SLOW, contextWindow: 30_720, isAutoRouted: false, configuredModelId: 'm', turnNumber: 9,
-      triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'x', lastUserMessageId: 'u',
+      lastUserMessageContent: 'x', lastUserMessageId: 'u',
     } as Parameters<typeof initState>[0]), { phase: 'postCallClassify', loopCount: 1, modelId: 'm' });
     const out = runEmptyResponse(state, {
       agentId: SLOW, turnNumber: 9, chosenConvKey: null, result: cut, reArmIfStrandedNoAnswer: () => {},

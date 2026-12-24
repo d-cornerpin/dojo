@@ -44,8 +44,8 @@ async function requestFor(channel: 'imessage' | 'dashboard'): Promise<string> {
   const conversationId = conversationFor({ agentId: MAIN, tool: 'x', channel, recipientId: senderId, outcome: 'delivered' });
   const messages = [{ role: 'user' as const, content: 'yes, send it' }];
   await injectAndRecord(advance(initState({
-    agentId: MAIN, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test', turnNumber: 3, triggeredByIMessage: channel === 'imessage',
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: 'yes, send it', lastUserMessageId: null, inboundChannel: null, inboundContext: null,
+    agentId: MAIN, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test', turnNumber: 3,
+    lastUserMessageContent: 'yes, send it', lastUserMessageId: null, inboundChannel: null, inboundContext: null,
   }), { loopCount: 1 }), {
     agentId: MAIN, turnNumber: 3, modelId: 'test', messages, systemPrompt: '', ctx: {} as never, mctx: {} as never, volatileFrom: 1,
     counterparty: { kind: 'user', relation: 'owner', name: 'Owner', channel, senderId, threadId: null, senderIsAgent: false },

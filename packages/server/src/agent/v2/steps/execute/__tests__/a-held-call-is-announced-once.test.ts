@@ -64,7 +64,7 @@ beforeEach(() => {
 const held = async (agentId = HEALER, script = 'rm ~/Documents/old-notes.txt') => {
   const state = initState({
     agentId, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test',
-    turnNumber: 1, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber: 1,
     lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: null,
     inboundContext: null,
   });

@@ -2000,8 +2000,6 @@ describe('runV2Turn integration', () => {
         isAutoRouted: false,
         configuredModelId: 'test-model',
         turnNumber,
-        triggeredByIMessage: false,
-        triggeredByA2AReplyIntent: null,
         lastUserMessageContent: 'hello primary',
         lastUserMessageId: 'msg-user-1',
         inboundChannel: null,

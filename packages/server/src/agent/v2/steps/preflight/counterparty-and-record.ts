@@ -36,13 +36,11 @@ export interface CounterpartyAndRecordInputs {
   readonly inboundChannel: InboundChannel;
   readonly inboundContext: ChannelInboundContext | null;
   readonly latestUserSource: 'voice' | 'text' | null;
-  readonly triggeredByIMessage: boolean;
   readonly isA2ATurn: boolean;
   readonly isEngineTurn: boolean;
   readonly terminalWakeA2A: { intent: string; threadShort: string; threadId: string; fromName: string; rowid: number } | null;
   readonly terminalWakeDrivesTurn: boolean;
   readonly pendingEngineEvent: { rowid: number; id: string; taskId: string | null; runId: string | null; content: string; originIntent: string | null } | null;
-  readonly a2aReplyContext: { intent: string; threadShort: string; fromName: string } | null;
   readonly contextWindow: number;
   readonly isAutoRouted: boolean;
   readonly configuredModelId: string;
@@ -68,8 +66,8 @@ export async function runCounterpartyAndRecord(
   const {
     isHumanContinuation, jobRow, a2aCounterpartyIdentity, lastUserMessageContent,
     lastUserMessageId, triggerRow, triggerWorkId, chosenConvKey, inboundChannel,
-    inboundContext, latestUserSource, triggeredByIMessage, isA2ATurn, isEngineTurn,
-    terminalWakeA2A, terminalWakeDrivesTurn, pendingEngineEvent, a2aReplyContext,
+    inboundContext, latestUserSource, isA2ATurn, isEngineTurn,
+    terminalWakeA2A, terminalWakeDrivesTurn, pendingEngineEvent,
     contextWindow, isAutoRouted, configuredModelId,
   } = input;
   // The one entity this turn addresses, from structured origin. A job turn has no fresh inbound, so it is read
@@ -180,8 +178,6 @@ export async function runCounterpartyAndRecord(
     isAutoRouted,
     configuredModelId,
     turnNumber,
-    triggeredByIMessage,
-    triggeredByA2AReplyIntent: a2aReplyContext,
     lastUserMessageContent,
     lastUserMessageId,
     // A continuation has no trigger row; the address restored the original's.

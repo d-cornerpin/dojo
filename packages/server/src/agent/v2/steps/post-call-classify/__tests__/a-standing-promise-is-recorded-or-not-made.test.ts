@@ -80,8 +80,7 @@ const EMPTY_PROMISE = 'On it. Let me pull up all your calendars.';
 function stateWith(over: Partial<AgentTurnState> = {}): AgentTurnState {
   const base = initState({
     agentId: AGENT, contextWindow: 128_000, isAutoRouted: false,
-    configuredModelId: 'test-model', turnNumber: TURN, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null,
+    configuredModelId: 'test-model', turnNumber: TURN,
     lastUserMessageContent: "From now on, if a reminder fires and I don't respond here within a few minutes, text my phone as a backup. Can you do that?",
     lastUserMessageId: 'msg-user-1',
   } as Parameters<typeof initState>[0]);

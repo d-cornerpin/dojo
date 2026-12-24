@@ -18,8 +18,8 @@ const TURN = 4632;
 function stateWith(): AgentTurnState {
   const base = initState({
     agentId: AGENT, contextWindow: 128_000, isAutoRouted: false,
-    configuredModelId: 'test-model', turnNumber: TURN, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: 'In 15 minutes, look up the score',
+    configuredModelId: 'test-model', turnNumber: TURN,
+    lastUserMessageContent: 'In 15 minutes, look up the score',
     lastUserMessageId: 'msg-user-1',
   } as Parameters<typeof initState>[0]);
   return advance(base, { loopCount: 2, modelId: 'test-model' });

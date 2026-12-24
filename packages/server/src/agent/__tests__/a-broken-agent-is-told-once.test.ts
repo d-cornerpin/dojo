@@ -50,7 +50,7 @@ async function failedCall(providerWords: string, turnNumber = 1): Promise<void> 
   db().prepare("UPDATE agents SET status = 'working' WHERE id = 'helper'").run();
   const state = initState({
     agentId: 'helper', contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'm-a',
-    turnNumber, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber,
     lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: null, inboundContext: null,
   });
   const err = new AgentError(providerWords, 'helper', {

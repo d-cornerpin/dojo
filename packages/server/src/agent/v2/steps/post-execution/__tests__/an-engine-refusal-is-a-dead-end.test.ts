@@ -10,7 +10,7 @@ vi.mock('../../../../../memory/message-store.js', async (importOriginal) => ({
 
 const stateInStep = (overrides: Partial<AgentTurnState> = {}): AgentTurnState => advance(initState({
   agentId: 'helper', contextWindow: 200000, isAutoRouted: false, configuredModelId: 'deepseek-v4-flash', turnNumber: 3,
-  triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'hello', lastUserMessageId: 'msg-1',
+  lastUserMessageContent: 'hello', lastUserMessageId: 'msg-1',
   inboundChannel: 'dashboard', inboundContext: null,
 }), { phase: POST_EXECUTION_PHASE, loopCount: 1, ...overrides });
 

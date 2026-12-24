@@ -235,7 +235,7 @@ export const POST_BUDGET_LANES: PostBudgetLane[] = [
     // Derived by calling `activeTasksWorstCaseTokens()`. At run time the list is laid out in this reserve
     // plus the content fit's unspent budget (`activeTasksRoomTokens`), so the reserve is the list's
     // guarantee, not its ceiling.
-    reserveTokens: 4786,   // derived by the renderer; `user_outlook_search` is the longest measure tool name
+    reserveTokens: 4821,   // derived by the renderer; `user_outlook_search` is the longest measure tool name
   },
   {
     id: 'lane.scratchpad',

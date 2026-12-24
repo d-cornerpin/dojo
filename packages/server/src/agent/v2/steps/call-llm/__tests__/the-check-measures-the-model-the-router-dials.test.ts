@@ -177,7 +177,7 @@ async function oneRoutedCall(): Promise<{ turnWindow: number; dialedModelId: str
   // 2. the pre-call gates, first iteration, nothing locked yet.
   let state = advance(initState({
     agentId: AGENT, contextWindow: turnWindow, isAutoRouted: true, configuredModelId: 'auto',
-    turnNumber: 201, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber: 201,
     lastUserMessageContent: ASK, lastUserMessageId: null,
     inboundChannel: 'dashboard', inboundContext: null,
   }), { phase: PRE_CALL_GATES_PHASE, loopCount: 1 });

@@ -86,7 +86,7 @@ function ctxFor(over: Partial<TeardownContext> = {}, bag: Record<string, unknown
 
 const freshState = (): AgentTurnState => initState({
   agentId: AGENT, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'model-1',
-  turnNumber: TURN, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+  turnNumber: TURN,
   lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: 'dashboard',
   inboundContext: null,
 });

@@ -109,8 +109,8 @@ function freshState(over: Partial<AgentTurnState> = {}): AgentTurnState {
   // sloppily would make that output read `undefined` and the clause prove nothing.
   const base = initState({
     agentId: AGENT, contextWindow: 128_000, isAutoRouted: false,
-    configuredModelId: 'test-model', turnNumber: 7, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: 'what is the answer?',
+    configuredModelId: 'test-model', turnNumber: 7,
+    lastUserMessageContent: 'what is the answer?',
     lastUserMessageId: 'msg-user-1',
   } as Parameters<typeof initState>[0]);
   return advance(base, { phase: POST_CALL_CLASSIFY_PHASE, loopCount: 2, modelId: 'test-model', ...over });

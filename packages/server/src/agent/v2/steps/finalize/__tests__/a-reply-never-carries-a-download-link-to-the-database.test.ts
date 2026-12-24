@@ -15,8 +15,8 @@ const { initState, advance } = await import('../../../state.js');
 async function replyAfterAppending(file: string, turnNumber: number): Promise<string> {
   await asTurn(MAIN, { turnNumber, root: null, convKey: null }, () => run(MAIN, 'file_append', { path: file, content: '' }));
   const state = advance(initState({
-    agentId: MAIN, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test', turnNumber, triggeredByIMessage: true,
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: 'imessage', inboundContext: null,
+    agentId: MAIN, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test', turnNumber,
+    lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: 'imessage', inboundContext: null,
   }), { lastAssistantTextForIM: 'Done.' });
   const ctx = { agentId: MAIN, turnNumber, broadcast: () => {} } as never;
   return (await appendUndeliveredLinks(state, ctx, 'imessage', [])).lastAssistantTextForIM ?? '';

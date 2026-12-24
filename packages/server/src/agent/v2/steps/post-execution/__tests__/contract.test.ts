@@ -51,8 +51,6 @@ function freshState(): AgentTurnState {
     isAutoRouted: false,
     configuredModelId: 'deepseek-v4-flash',
     turnNumber: 3,
-    triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null,
     lastUserMessageContent: 'hello',
     lastUserMessageId: 'msg-1',
     inboundChannel: 'dashboard',

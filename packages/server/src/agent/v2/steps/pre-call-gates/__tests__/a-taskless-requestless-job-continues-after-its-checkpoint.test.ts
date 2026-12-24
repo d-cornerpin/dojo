@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 const checkpointState = () => advance(initState({
   agentId: AGENT, contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'm', turnNumber: 4,
-  triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: null,
+  lastUserMessageContent: null,
   lastUserMessageId: null, inboundChannel: null, inboundContext: null,
 }), { phase: PRE_CALL_GATES_PHASE, loopCount: 501 });
 afterEach(() => { endTurnContext(AGENT); mockDb.current?.close(); mockDb.current = null; });

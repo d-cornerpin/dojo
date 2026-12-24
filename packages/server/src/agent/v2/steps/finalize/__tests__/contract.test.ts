@@ -80,8 +80,6 @@ function freshState(): ReturnType<typeof initState> {
     isAutoRouted: false,
     configuredModelId: 'm',
     turnNumber: 7,
-    triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null,
     lastUserMessageContent: null,
     lastUserMessageId: null,
     inboundChannel: 'dashboard',

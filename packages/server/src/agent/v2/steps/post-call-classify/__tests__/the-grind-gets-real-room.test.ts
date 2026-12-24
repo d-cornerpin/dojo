@@ -35,8 +35,8 @@ const ctxFor = (result: PostCallClassifyContext['result']): PostCallClassifyCont
 function freshState(over: Partial<AgentTurnState> = {}): AgentTurnState {
   const base = initState({
     agentId: 'test-agent', contextWindow: 128_000, isAutoRouted: false,
-    configuredModelId: 'test-model', turnNumber: 7, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: 'do the thing', lastUserMessageId: 'msg-user-1',
+    configuredModelId: 'test-model', turnNumber: 7,
+    lastUserMessageContent: 'do the thing', lastUserMessageId: 'msg-user-1',
   } as Parameters<typeof initState>[0]);
   return advance(base, { phase: 'postCallClassify', loopCount: 2, modelId: 'test-model', ...over });
 }

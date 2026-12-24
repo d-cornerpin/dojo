@@ -53,7 +53,7 @@ describe('a person writing during a long job is answered without waiting on a co
     expect((await submitUserMessage(AGENT, 'How far along are you?')).ok).toBe(true);
     const state = advance(initState({
       agentId: AGENT, contextWindow: 128_000, isAutoRouted: false, configuredModelId: MODEL, turnNumber: 3,
-      triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'count the gear',
+      lastUserMessageContent: 'count the gear',
       lastUserMessageId: 'row-0', inboundChannel: 'dashboard', inboundContext: null,
     }), { phase: PRE_CALL_GATES_PHASE, loopCount: 2 });
 

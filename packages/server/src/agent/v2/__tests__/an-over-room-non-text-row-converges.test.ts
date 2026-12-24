@@ -137,7 +137,7 @@ async function answersThroughThePark(maxRounds: number): Promise<{ fitted: boole
       refusals.push(d.refusal.message);
       const state = advance(initState({
         agentId: AGENT, contextWindow: WINDOW, isAutoRouted: false, configuredModelId: MODEL, turnNumber: 900 + round,
-        triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'check it',
+        lastUserMessageContent: 'check it',
         lastUserMessageId: null, inboundChannel: null, inboundContext: null,
       }), { loopCount: 1 });
       await recoverFromError(state, d.refusal, { isUserFacingTurn: true });

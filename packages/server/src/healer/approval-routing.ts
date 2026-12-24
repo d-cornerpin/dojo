@@ -69,8 +69,6 @@ export interface FileHealerApprovalInput {
   toolName: string;
   signature: string;
   kind: string;
-  /** True for a live gate hold; recorded only, routing uses engine severity plus presence. */
-  heldDirectDestructiveCall: boolean;
   engineSeverity?: EngineSeverity | null;
   // Full argument JSON of the held call (exact-call contract).
   argsJson?: string | null;

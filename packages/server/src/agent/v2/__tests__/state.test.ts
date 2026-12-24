@@ -10,9 +10,6 @@ function freshState(): AgentTurnState {
     isAutoRouted: false,
     configuredModelId: 'claude-sonnet-4-6',
     turnNumber: 0,
-    triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null,
-    imFlagSetAtRunStart: false,
     lastUserMessageContent: null,
   });
 }
@@ -32,9 +29,6 @@ describe('initState', () => {
       isAutoRouted: true,
       configuredModelId: 'auto',
       turnNumber: 0,
-      triggeredByIMessage: false,
-      triggeredByA2AReplyIntent: null,
-      imFlagSetAtRunStart: false,
       lastUserMessageContent: null,
     });
     expect(s.modelId).toBe('__auto__');
@@ -89,11 +83,6 @@ describe('validate', () => {
 
   it('a long moving job has no step or call ceiling', () => {
     expect(() => validate({ ...freshState(), toolCallsExecutedThisTurn: 250, loopCount: 600 })).not.toThrow();
-  });
-
-  it('throws on recovery streak runaway', () => {
-    const s = { ...freshState(), recoveryStreak: { kind: 'vision_mismatch', count: 15 } };
-    expect(() => validate(s)).toThrow(/recovery streak runaway/);
   });
 
   it('throws on excessive tool batch', () => {

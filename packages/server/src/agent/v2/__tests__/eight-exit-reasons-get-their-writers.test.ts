@@ -40,8 +40,8 @@ beforeEach(() => {
   d.pragma('foreign_keys = ON');
   state = initState({
     agentId: 'agent-under-test', contextWindow: 200_000, isAutoRouted: false,
-    configuredModelId: 'model-1', turnNumber: 7, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: null, lastUserMessageId: null,
+    configuredModelId: 'model-1', turnNumber: 7,
+    lastUserMessageContent: null, lastUserMessageId: null,
     inboundChannel: null, inboundContext: null,
   });
 });

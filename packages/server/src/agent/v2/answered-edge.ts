@@ -129,7 +129,7 @@ export function renderRecentlyAnsweredBlock(asks: readonly AnsweredAsk[]): strin
   if (asks.length === 0) return null;
   const lines = asks.map((a) => {
     const excerpt = a.askContent.replace(/^\[[^\]]*\]\s*/g, '').trim().slice(0, ANSWERED_EXCERPT_CHARS);
-    return `- answered ${recordedInstant(a.askAt)}: "${excerpt}"`;
+    return `- asked ${recordedInstant(a.askAt)}: "${excerpt}"`;
   });
   return `${RECENTLY_ANSWERED_HEAD}\n${lines.join('\n')}`;
 }
@@ -178,44 +178,31 @@ export function answeredPairsForMessages(
 
 /** The question is "is a delivery on the ledger for this turn", never how the text looks: every
  *  door records a receipt. Bubbles are excluded via NOT EXISTS over the declared kinds; a
- *  receipt with no message row still counts; `conversationId` narrows to the addressee. */
-export function turnDeliveredToPerson(
+ *  receipt with no message row still counts; `conversationId` narrows to the addressee. Newest send wins. */
+export function terminalDeliveryForTurn(
   agentId: string, turnNumber: number | null | undefined, conversationId?: string | null,
-): boolean {
-  if (turnNumber == null) return false;
-  const db = getDb();
+): string | null {
+  if (turnNumber == null) return null;
   const scoped = conversationId != null;
   const chipKinds = NON_ANSWERING_DISPLAY_KINDS.map((k) => `'${k}'`).join(', ');
-  const hit = db.prepare(
-    `SELECT 1 AS ok FROM deliveries d
+  const r = getDb().prepare(
+    `SELECT d.id AS id FROM deliveries d
       WHERE d.agent_id = ? AND d.turn_number = ? AND d.outcome = 'delivered'
         AND d.channel <> 'a2a'
         AND d.tool NOT IN (${nonAnsweringToolsSql()})
         AND NOT EXISTS (SELECT 1 FROM messages m
                          WHERE m.id = d.message_id AND m.display_kind IN (${chipKinds})) AND ${NOT_A_START_ACK}
         ${scoped ? 'AND d.conversation_id = ?' : 'AND d.conversation_id IS NOT NULL'}
-      LIMIT 1`,
-  ).get(...(scoped ? [agentId, turnNumber, conversationId] : [agentId, turnNumber])) as
-    { ok: number } | undefined;
-  return hit !== undefined;
-}
-
-/** The delivery the truthful-answer key points at, from this ledger; newest send wins. */
-export function terminalDeliveryForTurn(
-  agentId: string, turnNumber: number | null | undefined, conversationId?: string | null,
-): string | null {
-  if (turnNumber == null) return null;
-  const scoped = conversationId != null;
-  const r = getDb().prepare(
-    `SELECT id FROM deliveries d
-      WHERE agent_id = ? AND turn_number = ? AND outcome = 'delivered'
-        AND channel <> 'a2a' AND ${NOT_A_START_ACK}
-        AND tool NOT IN (${nonAnsweringToolsSql()})
-        ${scoped ? 'AND conversation_id = ?' : 'AND conversation_id IS NOT NULL'}
-      ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+      ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1`,
   ).get(...(scoped ? [agentId, turnNumber, conversationId] : [agentId, turnNumber])) as
     { id: string } | undefined;
   return r?.id ?? null;
+}
+
+export function turnDeliveredToPerson(
+  agentId: string, turnNumber: number | null | undefined, conversationId?: string | null,
+): boolean {
+  return terminalDeliveryForTurn(agentId, turnNumber, conversationId) !== null;
 }
 
 
@@ -284,6 +271,9 @@ export function turnOutcome(agentId: string, turnNumber: number | null | undefin
 // of prose. A pause is a VISIBLE hold on the board, recorded on the task's trail, reopened explicitly.
 
 export interface PauseResult { paused: number; ids: string[] }
+
+/** The reason on the engine's reply hold, the one pause that waits on a person's answer. */
+export const REPLY_HOLD_REASON = 'Waiting for a reply to its last message.';
 
 /** The request a continuation chain serves: a continuation's turn record carries no root, so
  *  walk back over rootless same-conversation turns to the one that served a row. Bounded. */
@@ -366,7 +356,7 @@ export function pauseDriveWorkWaitingOnOwner(
       ORDER BY w.updated_at DESC LIMIT 10`,
   ).all(...params) as Array<{ id: string }>;
 
-  const ids = rows.map((t) => t.id).filter((id) => setHold(id, 'paused', 'Waiting for a reply to its last message.', 'engine').ok);
+  const ids = rows.map((t) => t.id).filter((id) => setHold(id, 'paused', REPLY_HOLD_REASON, 'engine').ok);
   if (ids.length > 0) {
     logger.info('turn-end disposition: drive work held paused (waiting on the owner)', {
       agentId, turnNumber, count: ids.length, ids,

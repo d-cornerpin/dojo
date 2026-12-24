@@ -21,7 +21,7 @@ const cut = (content: string, toolCalls: ToolCall[] = []): PostCallClassifyConte
 function freshState(): AgentTurnState {
   const base = initState({
     agentId: 'agent-writer', contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'test-model', turnNumber: 7,
-    triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'write me the report', lastUserMessageId: 'm1',
+    lastUserMessageContent: 'write me the report', lastUserMessageId: 'm1',
   } as Parameters<typeof initState>[0]);
   return advance(base, { phase: 'postCallClassify', loopCount: 2, modelId: 'test-model' });
 }

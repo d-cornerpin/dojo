@@ -342,7 +342,7 @@ async function dialStep(firstPick: string): Promise<Awaited<ReturnType<typeof ca
   const assembled = await assembleContext(AGENT, '__auto__');
   const state = initState({
     agentId: AGENT, contextWindow: getContextWindow('__auto__'), isAutoRouted: true, configuredModelId: 'auto',
-    turnNumber: 251, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber: 251,
     lastUserMessageContent: 'keep counting', lastUserMessageId: null,
     inboundChannel: 'dashboard', inboundContext: null,
   });

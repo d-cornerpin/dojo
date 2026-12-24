@@ -47,7 +47,7 @@ beforeEach(() => {
 const dispatch = (agentId: string, name: string, args: Record<string, unknown>) => recordDispatchAndHold(
   initState({
     agentId, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test', turnNumber: 1,
-    triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: null,
+    lastUserMessageContent: null,
     lastUserMessageId: null, inboundChannel: null, inboundContext: null,
   }),
   ({ id: 'tc-1', name, arguments: args } as never),

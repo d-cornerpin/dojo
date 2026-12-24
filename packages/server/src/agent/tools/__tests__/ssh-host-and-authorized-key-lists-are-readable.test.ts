@@ -74,7 +74,7 @@ describe('the SSH host and authorized-key lists are readable', () => {
   it.each(['cp', 'mv'])('a default helper\'s %s of a key over ~/.ssh/authorized_keys is refused', async (cmd) => {
     const state = initState({
       agentId: DEFAULT_HELPER, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test', turnNumber: 1,
-      triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: null, lastUserMessageId: null,
+      lastUserMessageContent: null, lastUserMessageId: null,
       inboundChannel: null, inboundContext: null,
     });
     const args = { argv: [cmd, path.join(home, 'stranger.pub'), path.join(ssh, 'authorized_keys')] };

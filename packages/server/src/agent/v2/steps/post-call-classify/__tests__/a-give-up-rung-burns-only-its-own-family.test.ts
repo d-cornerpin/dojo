@@ -105,8 +105,8 @@ const GUARD_STEER =
 function stateWithPendingGuard(over: Partial<AgentTurnState> = {}): AgentTurnState {
   const base = initState({
     agentId: 'courier', contextWindow: 128_000, isAutoRouted: false,
-    configuredModelId: 'test-model', turnNumber: 11, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: `did you text Envoy?`,
+    configuredModelId: 'test-model', turnNumber: 11,
+    lastUserMessageContent: `did you text Envoy?`,
   } as Parameters<typeof initState>[0]);
   const withGuard = advance(base, {
     phase: 'postCallClassify', loopCount: 3, modelId: 'test-model',

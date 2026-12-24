@@ -8,6 +8,7 @@ import { unscheduled } from './unscheduled-task.js';
 import { attemptLedgerFrom, attemptLedgerWorstCaseTokens } from './attempt-ledger.js';
 import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
+import { REPLY_HOLD_REASON } from '../agent/v2/answered-edge.js';
 import { taskScope, stampColumns } from '../work/tracker-view.js';
 import { renderTaskStamps, renderStepFacts, type TaskStampFields } from '../tracker/task-stamps.js';
 import { listTaskLog } from '../tracker/task-log.js';
@@ -89,7 +90,7 @@ export interface WorkBoardBlocks {
 
 const ACTIVE_TASKS_HEAD =
   '═══ YOUR ACTIVE TASKS (from tracker, ground truth) ═══\n'
-  + 'These are the unfinished tasks assigned to you, newest first. The in_progress ones are what you '
+  + 'These are the unfinished tasks assigned to you, grouped by status, newest first in each. The in_progress ones are what you '
   + 'should be working on, each with the request that started it; a paused or blocked one is NOT '
   + 'current and says what it is waiting on:\n';
 const ACTIVE_TASKS_TAIL = '═══ END ACTIVE TASKS ═══';
@@ -125,7 +126,7 @@ function taskLine(v: TaskView, req: string, edited: string, caps: TermCaps): str
   let line = `• ${title} (ID: ${t.id.slice(0, 8)}, priority: ${t.priority})`;
   if (v.waiting) {
     line += `\n  Status: ${t.hold ?? t.status} since ${recordedInstant(v.waiting.since)}: ${waitingOn(v, caps)}. Not current work: `
-      + (v.waiting.by !== 'engine' ? 'do not resume it unless asked.'   // the engine's own pause is the agent's to lift, when the answer comes
+      + (v.waiting.by !== 'engine' ? 'do not resume it unless asked.'   // the reply pause is the agent's to lift, when the answer comes
         : `resume it with work_update(action="status", task_id="${t.id.slice(0, 8)}", status="in_progress") only when a message from them is about this task.`);
   }
   if (v.stamp) line += `\n  State: ${v.stamp}${v.steps ? ` | ${v.steps}` : ''}`;
@@ -137,7 +138,7 @@ function taskLine(v: TaskView, req: string, edited: string, caps: TermCaps): str
   return line;
 }
 
-/** The hold's own actor tells the engine's "waiting on the person" from the owner pausing the job. */
+/** `engine` is the reply hold alone: it says whose answer is awaited. */
 function waitingOn(v: TaskView, caps: TermCaps): string {
   switch (v.waiting?.by) {
     case 'blocked': return 'waiting on what blocked it (its last note says what)';
@@ -182,7 +183,7 @@ function pointerLine(origin: TaskOrigin, caps: TermCaps): string {
 function newerLine(v: TaskView): string {
   if (v.newer.count <= 0) return '';
   return `\n  Newer messages in this conversation since this request: ${v.newer.count}, `
-    + `the newest ${recordedInstant(v.newer.newestAt)}; history_get shows them.`;
+    + `the newest ${recordedInstant(v.newer.newestAt)}; recall_recent_thread(scope="all") shows them.`;
 }
 
 function hiddenLine(hidden: number): string {
@@ -426,7 +427,7 @@ function activeTasksFrom(tasks: BoardTask[], roomTokens: number, inView: (o: Tas
         const into = sinceStmt.get(t.id, held, held) as { created_at: number | string; by: string | null } | undefined;
         const since = into?.created_at ?? null;
         const by: WaitingBy = t.hold === 'blocked' ? 'blocked' : !t.hold ? 'later'
-          : into?.by === 'engine' ? 'engine' : into?.by === 'owner' ? 'owner' : 'other';
+          : into?.by === 'engine' && t.holdReason === REPLY_HOLD_REASON ? 'engine' : into?.by === 'owner' ? 'owner' : 'other';
         waiting = { since, by };
       }
       const edited = !isWaiting && !!editedStmt.get(t.id);

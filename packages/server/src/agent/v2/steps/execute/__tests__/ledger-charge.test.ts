@@ -39,8 +39,8 @@ const roundOf = (calls: Call[], errored: string[] = []): RoundResult[] =>
 function stateWith(calls: Call[], errored: string[] = []): AgentTurnState {
   const s = initState({
     agentId: AGENT, contextWindow: 100_000, isAutoRouted: false,
-    configuredModelId: 'floor-model', turnNumber: 1, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: null,
+    configuredModelId: 'floor-model', turnNumber: 1,
+    lastUserMessageContent: null,
     lastUserMessageId: null, inboundChannel: 'dashboard', inboundContext: null,
   });
   return {

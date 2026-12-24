@@ -363,7 +363,7 @@ describe('§6 one canonical render, pinned', () => {
     // BLOCK'S WORDING changed and somebody meant it to.
     // t141 RE-BLESS (deliberate): 460 -> 490 = three instants x ` UTC+00:00`-shaped offset (10
     // chars each) — the one instant formatter now states its zone. No wording moved.
-    expect(text).toHaveLength(490);
-    expect(crypto.createHash('sha256').update(text).digest('hex').slice(0, 16)).toBe('d3dc69078252fab0');
+    expect(text).toHaveLength(481);
+    expect(crypto.createHash('sha256').update(text).digest('hex').slice(0, 16)).toBe('28ceca8aafd99734');
   });
 });

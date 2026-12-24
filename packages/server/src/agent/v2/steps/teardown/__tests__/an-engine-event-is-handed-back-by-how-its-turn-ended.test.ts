@@ -21,7 +21,7 @@ let rowid = 0;
 
 const fresh = (): AgentTurnState => initState({
   agentId: AGENT, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'model-1', turnNumber: TURN,
-  triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: null, lastUserMessageId: null,
+  lastUserMessageContent: null, lastUserMessageId: null,
   inboundChannel: 'dashboard', inboundContext: null,
 });
 const turnEnds = (state: AgentTurnState, bag: { retryAt?: number; abortHandBack?: boolean } = {}): Promise<void> =>

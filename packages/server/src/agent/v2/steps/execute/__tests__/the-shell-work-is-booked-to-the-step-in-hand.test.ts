@@ -40,8 +40,8 @@ type Call = { id: string; name: string; arguments: Record<string, unknown> };
 function stateWith(calls: Call[]): AgentTurnState {
   const s = initState({
     agentId: AGENT, contextWindow: 100_000, isAutoRouted: false,
-    configuredModelId: 'floor-model', turnNumber: 1804, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: null,
+    configuredModelId: 'floor-model', turnNumber: 1804,
+    lastUserMessageContent: null,
     lastUserMessageId: null, inboundChannel: 'a2a', inboundContext: null,
   });
   return { ...s, toolCalls: calls, toolResults: calls.map((c) => ({ toolCallId: c.id, name: c.name, content: 'stdout:\n(no output)', isError: false })) } as AgentTurnState;

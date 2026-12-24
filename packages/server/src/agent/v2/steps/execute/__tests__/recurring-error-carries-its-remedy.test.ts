@@ -26,7 +26,7 @@ function ctxFor(agentId: string) {
 function stateFor(agentId: string) {
   return initState({
     agentId, contextWindow: 100000, isAutoRouted: false, configuredModelId: 'm',
-    turnNumber: 1, triggeredByIMessage: false, triggeredByA2AReplyIntent: false,
+    turnNumber: 1,
     lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: null,
     inboundContext: null,
   } as never);

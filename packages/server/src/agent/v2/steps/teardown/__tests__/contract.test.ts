@@ -158,8 +158,6 @@ function stateInTeardown(): AgentTurnState {
     isAutoRouted: false,
     configuredModelId: 'm',
     turnNumber: TURN,
-    triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null,
     lastUserMessageContent: null,
     lastUserMessageId: null,
     inboundChannel: 'dashboard',

@@ -16,7 +16,6 @@ export interface InboundAndAbortInputs {
 
 export interface InboundAndAbortOutputs {
   readonly revertTriggerStampOnAbort: () => void;
-  readonly triggeredByIMessage: boolean;
   readonly inboundChannel: InboundChannel;
   readonly inboundContext: ChannelInboundContext | null;
 }
@@ -31,7 +30,6 @@ export function runInboundAndAbort(
   const row = triggerRow ?? jobRow;
   // A no-answer abort: finalize hands back the ask and the engine event by the turn's exit.
   const revertTriggerStampOnAbort = () => { turnCtx.abortHandBack = true; };
-  const triggeredByIMessage = lastUserMessageContent?.includes('[SOURCE: IMESSAGE FROM') ?? false;
   // One resolver for the inbound channel and reply context; the reply-destination resolver reads them.
   const resolvedInbound = resolveInbound({
     agentId,
@@ -46,5 +44,5 @@ export function runInboundAndAbort(
     turnCtx.phoneStreamCallSid = inboundContext.phoneCallSid;
   }
 
-  return { revertTriggerStampOnAbort, triggeredByIMessage, inboundChannel, inboundContext };
+  return { revertTriggerStampOnAbort, inboundChannel, inboundContext };
 }

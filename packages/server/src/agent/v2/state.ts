@@ -41,17 +41,6 @@ export interface ToolResultRecord {
   sameAs?: string;      // the earlier call's id when `content` is the pointer to its identical result
 }
 
-export interface RecoveryStreak {
-  kind: string;
-  count: number;
-}
-
-export interface A2AReplyContext {
-  intent: string;
-  threadShort: string;
-  fromName: string;
-}
-
 // Where a non-dashboard inbound came from, so the model's terminal text can be auto-routed back to it.
 export interface ChannelInboundContext {
   recipientAddress?: string;
@@ -85,7 +74,6 @@ export interface AgentTurnState {
   readonly contextWindow: number;
   readonly isAutoRouted: boolean;
   readonly configuredModelId: string;
-  readonly turnStartedAt: string;
   readonly turnStartMs: number;
   readonly turnNumber: number;            // session-scoped, increments per outer turn
 
@@ -97,7 +85,6 @@ export interface AgentTurnState {
   nonIdempotentCallsThisTurn: number;
 
   modelId: string;
-  routerTier: string | null;
   lockedModelId: string | null;
   lockedTier: string | null;
 
@@ -115,17 +102,13 @@ export interface AgentTurnState {
    *  taken before the answer would let that answer close an ask it never addressed. */
   owedInterruptSubjectsRecorded: boolean;
 
-  recoveryStreak: RecoveryStreak | null;
   outputTokensEscalated: number;          // the extra output room asked of the NEXT call, in tokens; 0 = none
-  truncationRetryCount: number;
   deadEndPasses: number;                  // passes in a row whose every call came back empty or refused
   retriedEmptyResponse: boolean;          // the silent empty-response retry has fired this turn
 
   /** The checkpoint window the turn is in: its last pass before it, its clock and the job's mark; null is the first. */
   checkpointWindow: { readonly atLoop: number; readonly atMs: number; readonly mark: number } | null;
   // ── Trigger context (read once at preflight) ──
-  readonly triggeredByIMessage: boolean;
-  readonly triggeredByA2AReplyIntent: A2AReplyContext | null;
   readonly lastUserMessageContent: string | null;
   readonly lastUserMessageId: string | null;
   // Channel the turn came in on (null for dashboard); terminal text is auto-routed back to it.
@@ -153,9 +136,6 @@ export interface AgentTurnState {
   /** msg.relevant-memory reached the provider's array; a recorded marker fact, never a veto. */
   recallLaneReachedModelThisTurn: boolean;
 
-  /** Set at preflight after an unrecalled compaction; the dispatcher only clears it, injecting nothing. */
-  awaitingPostCompactRecall: boolean;
-  nudgedForPostCompactRecall: boolean;
   /** A sub-agent's complete_task came with wrap-up text: the while head ends the turn after these tools. */
   taskClosedWithTextThisTurn: boolean;
 
@@ -166,8 +146,6 @@ export interface AgentTurnState {
   /** The repeat rule refused a call. Derived after the batch in steps/execute/index.ts
    *  because parallel runOne callbacks clobber each other's state writes. */
   repeatRefusedThisTurn: boolean;
-
-  currentMessageId: string | null;        // active message ID for chat:chunk events
 }
 
 export interface InitStateParams {
@@ -176,8 +154,6 @@ export interface InitStateParams {
   isAutoRouted: boolean;
   configuredModelId: string;
   turnNumber: number;
-  triggeredByIMessage: boolean;
-  triggeredByA2AReplyIntent: A2AReplyContext | null;
   lastUserMessageContent: string | null;
   lastUserMessageId: string | null;
   inboundChannel: 'imessage' | 'teams' | 'email' | 'sms' | 'phone' | 'voice' | 'dashboard' | null;
@@ -185,14 +161,12 @@ export interface InitStateParams {
 }
 
 export function initState(params: InitStateParams): AgentTurnState {
-  const now = new Date();
   return {
     agentId: params.agentId,
     contextWindow: params.contextWindow,
     isAutoRouted: params.isAutoRouted,
     configuredModelId: params.configuredModelId,
-    turnStartedAt: now.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ''),
-    turnStartMs: now.getTime(),
+    turnStartMs: Date.now(),
     turnNumber: params.turnNumber,
 
     phase: 'preflight',
@@ -202,7 +176,6 @@ export function initState(params: InitStateParams): AgentTurnState {
     nonIdempotentCallsThisTurn: 0,
 
     modelId: params.isAutoRouted ? '__auto__' : params.configuredModelId,
-    routerTier: null,
     lockedModelId: null,
     lockedTier: null,
 
@@ -213,16 +186,12 @@ export function initState(params: InitStateParams): AgentTurnState {
     owedInterruptGrant: null,
     owedInterruptSubjectsRecorded: false,
 
-    recoveryStreak: null,
     outputTokensEscalated: 0,
-    truncationRetryCount: 0,
     deadEndPasses: 0,
     retriedEmptyResponse: false,
 
     checkpointWindow: null,
 
-    triggeredByIMessage: params.triggeredByIMessage,
-    triggeredByA2AReplyIntent: params.triggeredByA2AReplyIntent,
     lastUserMessageContent: params.lastUserMessageContent,
     lastUserMessageId: params.lastUserMessageId,
     inboundChannel: params.inboundChannel,
@@ -241,13 +210,9 @@ export function initState(params: InitStateParams): AgentTurnState {
     lastContextRatio: 0,
     recallLaneReachedModelThisTurn: false,
 
-    awaitingPostCompactRecall: false,
-    nudgedForPostCompactRecall: false,
     taskClosedWithTextThisTurn: false,
     engineCutExit: null,
     repeatRefusedThisTurn: false,
-
-    currentMessageId: null,
   };
 }
 
@@ -269,9 +234,6 @@ export function validate(state: AgentTurnState): void {
   // outputTokensEscalated is bounded where it is spent (the model call); here it need only be a sane count.
   if (!Number.isFinite(state.outputTokensEscalated) || state.outputTokensEscalated < 0) {
     throw new StateValidationError(`outputTokensEscalated invalid: ${state.outputTokensEscalated}`);
-  }
-  if (state.recoveryStreak && state.recoveryStreak.count > 10) {
-    throw new StateValidationError(`recovery streak runaway: ${state.recoveryStreak.kind} count=${state.recoveryStreak.count}`);
   }
   // Guards the whole steer queue, so any floor storming trips it.
   if (state.steerQueue.fired.length > 40) {

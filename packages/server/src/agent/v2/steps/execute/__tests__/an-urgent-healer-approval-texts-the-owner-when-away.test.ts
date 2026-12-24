@@ -35,7 +35,7 @@ async function holdWith(script: string, presence: string): Promise<number> {
   kit.db!.prepare("INSERT OR IGNORE INTO agents (id, name, status) VALUES ('stuck-helper-id', 'StuckHelper', 'error')").run();
   const state = initState({
     agentId: HEALER, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test', turnNumber: 1,
-    triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: null, lastUserMessageId: null,
+    lastUserMessageContent: null, lastUserMessageId: null,
   } as Parameters<typeof initState>[0]);
   const out = await recordDispatchAndHold(state, { id: 'tc-1', name: 'shell', arguments: { script } } as never,
     { agentId: HEALER, db: kit.db } as never);

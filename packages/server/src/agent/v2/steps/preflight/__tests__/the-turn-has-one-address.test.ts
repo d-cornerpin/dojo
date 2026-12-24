@@ -39,7 +39,7 @@ function inputs(over: Partial<CounterpartyAndRecordInputs>): CounterpartyAndReco
     isHumanContinuation: false, jobRow: undefined, a2aCounterpartyIdentity: null,
     lastUserMessageContent: 'hello', lastUserMessageId: null, triggerRow: null, triggerWorkId: null,
     chosenConvKey: 'conv-x', inboundChannel: null, inboundContext: null, latestUserSource: null,
-    triggeredByIMessage: false, isA2ATurn: false, isEngineTurn: false, terminalWakeA2A: null,
+    isA2ATurn: false, isEngineTurn: false, terminalWakeA2A: null,
     terminalWakeDrivesTurn: false, pendingEngineEvent: null, a2aReplyContext: null, contextWindow: 200000,
     isAutoRouted: false, configuredModelId: 'm-1', notificationTriggerRowid: null, ...over,
   } as CounterpartyAndRecordInputs;

@@ -61,7 +61,7 @@ async function overflowTurn(turnNumber: number): Promise<void> {
   liveTurn(AGENT, { turnNumber, root: { kind: 'ask', id: ask, sourceMessageId: ask } });
   const state = initState({
     agentId: AGENT, contextWindow: WINDOW, isAutoRouted: false, configuredModelId: MODEL, turnNumber,
-    triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'Count the crates.',
+    lastUserMessageContent: 'Count the crates.',
     lastUserMessageId: ask, inboundChannel: 'dashboard', inboundContext: null,
   });
   const overflow = new AgentError('prompt is too long: 40000 tokens > 32768 maximum', AGENT, { code: 'context_overflow' });

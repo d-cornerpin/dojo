@@ -85,8 +85,8 @@ const ctxFor = (over: Partial<PostCallClassifyContext> = {}): PostCallClassifyCo
 function afterToolsState(over: Partial<AgentTurnState> = {}): AgentTurnState {
   const base = initState({
     agentId: 'courier', contextWindow: 128_000, isAutoRouted: false,
-    configuredModelId: 'test-model', turnNumber: 7, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null, lastUserMessageContent: 'when are the flights?',
+    configuredModelId: 'test-model', turnNumber: 7,
+    lastUserMessageContent: 'when are the flights?',
     lastUserMessageId: 'msg-user-1',
   } as Parameters<typeof initState>[0]);
   return advance(base, {

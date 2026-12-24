@@ -85,8 +85,7 @@ const S5_STANDING_PROMISE =
 function stateWith(over: Partial<AgentTurnState> = {}): AgentTurnState {
   const base = initState({
     agentId: AGENT, contextWindow: 128_000, isAutoRouted: false,
-    configuredModelId: 'test-model', turnNumber: TURN, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null,
+    configuredModelId: 'test-model', turnNumber: TURN,
     lastUserMessageContent: 'Recap the week for me — what did you and I actually get done?',
     lastUserMessageId: 'msg-user-1',
   } as Parameters<typeof initState>[0]);

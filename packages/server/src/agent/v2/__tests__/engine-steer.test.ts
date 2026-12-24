@@ -32,8 +32,6 @@ function freshState(): AgentTurnState {
     isAutoRouted: false,
     configuredModelId: 'claude-sonnet-4-6',
     turnNumber: 3,
-    triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null,
     imFlagSetAtRunStart: false,
     lastUserMessageContent: null,
   });
