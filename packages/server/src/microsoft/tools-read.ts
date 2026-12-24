@@ -12,6 +12,7 @@ import { msGraphRead, calendarPrefix, drivePrefix, graphFetch } from './client.j
 import { escapeGraphSearch, odataQuoted } from './odata.js';
 import { downloadDriveFile } from './onedrive-chunk.js';
 import { conversationLine } from './outlook-conversation.js';
+import { isTextMime } from '../tools/text-mime.js';
 
 /** A list with no size of its own is read to its end, up to this many items. */
 const LIST_READ_LIMIT = 500;
@@ -91,7 +92,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
     input_schema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Search text to find in event subjects and descriptions' },
+        query: { type: 'string', description: 'Search text to find in event subjects' },
         days_ahead: { type: 'number', description: 'How far ahead to search in days (default: 30)' },
         timezone: { type: 'string', description: 'IANA timezone for the search window (e.g. "America/Los_Angeles"). Defaults to system timezone.' },
         start_date: { type: 'string', description: 'Anchor the window to a specific local date in YYYY-MM-DD. Defaults to "today" in the given timezone.' },
@@ -250,7 +251,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'sharepoint_list_sites',
-    description: 'List or search SharePoint sites you have access to. Pass query to filter; omit for a list of recent/followed sites. Returns each site with its site_id and webUrl. Use sharepoint_list_drives(site_id) to find document libraries inside a site.',
+    description: 'List or search SharePoint sites you have access to. Pass query to filter; omit to list the sites a search finds. Returns each site with its site_id and webUrl. Use sharepoint_list_drives(site_id) to find document libraries inside a site.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -375,7 +376,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'online_meeting_list',
-    description: 'List the user\'s upcoming Teams online meetings (next 7 days by default). Useful when the agent needs to find an existing meeting to share or update. For one-off lookup by ID, use online_meeting_get.',
+    description: 'List upcoming online meetings on the user\'s calendar (next 7 days by default) with their join links. The IDs are calendar event IDs (for calendar_update_ms), not the meeting IDs online_meeting_get takes.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -423,7 +424,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   // ── Outlook mail folders ──
   {
     name: 'outlook_list_folders',
-    description: 'List all of the user\'s Outlook mail folders (Inbox, Sent Items, Drafts, plus any custom folders the user created). Returns each folder\'s display name, ID, total message count, and unread count. Use this before outlook_move_to_folder so you target an actual folder.',
+    description: 'List the user\'s top-level Outlook mail folders (Inbox, Sent Items, Drafts, plus any custom folders the user created there). Returns each folder\'s display name, ID, total message count, and unread count. Use this before outlook_move_to_folder so you target an actual folder.',
     effects: [],
     input_schema: { type: 'object', properties: {}, required: [] },
     concurrency: 'safe',
@@ -713,6 +714,10 @@ export async function executeMicrosoftReadTool(
   if ('error' in resolved) return `Error: ${resolved.error}`;
   const slot = resolved.account.id;
   const acctLabel = resolved.labelAccount ? (resolved.account.email ?? slot) : null;
+  // A next-call line names this caller's own variant and account, so following it reaches the same item.
+  const v = kind === 'user' ? 'user_' : '';
+  const account = args.account ? { account: args.account as string } : {};
+  const accountArg = args.account ? `, account="${args.account}"` : '';
 
   switch (canonicalName) {
     case 'outlook_search': {
@@ -741,7 +746,7 @@ export async function executeMicrosoftReadTool(
 
       const header = `Found ${fetched.items.length} email(s)${inAcct}:\n\n${emails.map((item) => outsideSpan(item)).join(verbose ? '\n\n---\n\n' : '\n')}`;
       if (verbose) return header + others;
-      return `${header}\n\n${compactCountNote(emails.length)}. For full body of one: outlook_read(message_id=<id>). For previews on every result: re-call outlook_search with verbose=true.${others}`;
+      return `${header}\n\n${compactCountNote(emails.length)}. For full body of one: ${v}outlook_read(message_id=<id>${accountArg}). For previews on every result: re-call ${name} with verbose=true.${others}`;
     }
 
     case 'outlook_read': {
@@ -775,9 +780,9 @@ export async function executeMicrosoftReadTool(
       // (offset/limit).
       const pagedBody = applyTextPagination(
         body,
-        'outlook_read',
+        name,
         { offset: args.offset as number | undefined, limit: args.limit as number | undefined },
-        { message_id: args.message_id },
+        { message_id: args.message_id, ...account },
         12_000,
       );
 
@@ -903,11 +908,10 @@ export async function executeMicrosoftReadTool(
 
     case 'calendar_share_invites_ms': {
       const max = (args.max as number) ?? 20;
-      // Calendar-sharing invitations arrive as messages with itemClass
-      // 'IPM.Sharing'. Filter to surface them so the agent can list and
-      // accept them via calendar_accept_share_ms.
+      // A sharing invitation is a message of class IPM.Sharing; Graph exposes the class only as MAPI property 0x001A.
+      const sharing = "singleValueExtendedProperties/Any(ep: ep/id eq 'String 0x001A' and startswith(ep/value, 'IPM.Sharing'))";
       const result = await msGraphRead(
-        `me/messages?$top=${max}&$filter=startswith(itemClass,'IPM.Sharing')&$select=id,subject,from,receivedDateTime,bodyPreview,itemClass`,
+        `me/messages?$top=${max}&$filter=${encodeURIComponent(sharing)}&$select=id,subject,from,receivedDateTime,bodyPreview`,
         agentId, agentName, 'calendar_share_invites_ms', { max }, slot,
       );
       if (!result.ok) return `Error listing share invites: ${result.error}`;
@@ -918,7 +922,7 @@ export async function executeMicrosoftReadTool(
         const sender = m.from?.emailAddress?.name ?? m.from?.emailAddress?.address ?? 'unknown';
         return `- ${m.subject}\n  From: ${sender} (${m.from?.emailAddress?.address ?? '?'})\n  Received: ${fmtTime3(m.receivedDateTime)}\n  Message ID: ${m.id}${m.bodyPreview ? `\n  Preview: ${m.bodyPreview.slice(0, 200)}` : ''}`;
       });
-      return `${data.value.length} pending calendar share invitation(s):\n\n${lines.join('\n\n')}\n\nAccept one with calendar_accept_share_ms(message_id="<id from above>").`;
+      return `${data.value.length} pending calendar share invitation(s):\n\n${outsideSpan(lines.join('\n\n'))}\n\nAccept one with ${v}calendar_accept_share_ms(message_id="<id from above>"${accountArg}).`;
     }
 
     case 'onedrive_list': {
@@ -959,7 +963,7 @@ export async function executeMicrosoftReadTool(
 
       const header = `Found ${data.value.length} item(s)${acctLabel ? ` in ${acctLabel}` : ''}:\n\n${files.map((item) => outsideSpan(item)).join(verbose ? '\n\n' : '\n')}`;
       if (verbose) return header;
-      return `${header}\n\n${compactCountNote(files.length)}. For file content: onedrive_read(file_id=<id>). For full mime types + URLs on every result: re-call onedrive_list with verbose=true.`;
+      return `${header}\n\n${compactCountNote(files.length)}. For file content: ${v}onedrive_read(file_id=<id>${driveId ? `, drive_id="${driveId}"` : ''}${accountArg}). For full mime types + URLs on every result: re-call ${name} with verbose=true.`;
     }
 
     case 'onedrive_read': {
@@ -981,7 +985,7 @@ export async function executeMicrosoftReadTool(
       // for a download tool that does not apply. The metadata fall-through below
       // stays for genuinely binary files only.
       const mimeType = metaData?.file?.mimeType ?? '';
-      if (mimeType.startsWith('text/') || mimeType.includes('json') || mimeType.includes('xml') || mimeType.includes('csv')) {
+      if (isTextMime(mimeType)) {
         try {
           const token = await (await import('./auth.js')).getValidAccessTokenForAccount(slot);
           if (!token) return `Error reading ${outsideSpan(metaData.name)}: not authenticated with Microsoft.`;
@@ -992,9 +996,9 @@ export async function executeMicrosoftReadTool(
           const text = got.bytes.toString();
           const paged = applyTextPagination(
             text,
-            'onedrive_read',
+            name,
             { offset: args.offset as number | undefined, limit: args.limit as number | undefined },
-            { file_id: args.file_id },
+            { file_id: args.file_id, ...(driveId ? { drive_id: driveId } : {}), ...account },
             16_000,
           );
           return `File: ${outsideSpan(metaData.name)}\n\n${paged}`;
@@ -1004,7 +1008,7 @@ export async function executeMicrosoftReadTool(
         }
       }
 
-      return `File: ${outsideSpan(metaData.name)}\nSize: ${metaData.size ? Math.round(metaData.size / 1024) + 'KB' : 'unknown'}\nType: ${mimeType || 'unknown'}${metaData.webUrl ? `\nURL: ${metaData.webUrl}` : ''}\n\n(Binary file: this read tool reads text files only and cannot read the content of this one; save it on this Mac with onedrive_download(file_id="${args.file_id}") and read the copy)`;
+      return `File: ${outsideSpan(metaData.name)}\nSize: ${metaData.size ? Math.round(metaData.size / 1024) + 'KB' : 'unknown'}\nType: ${mimeType || 'unknown'}${metaData.webUrl ? `\nURL: ${metaData.webUrl}` : ''}\n\n(Binary file: this read tool reads text files only and cannot read the content of this one; save it on this Mac with ${v}onedrive_download(file_id="${args.file_id}"${driveId ? `, drive_id="${driveId}"` : ''}${accountArg}) and read the copy)`;
     }
 
     case 'teams_read_messages': {
@@ -1029,7 +1033,7 @@ export async function executeMicrosoftReadTool(
         const chats = data.value.map(c =>
           `- ${c.topic ?? '(untitled)'} [${c.chatType}]\n  ID: ${c.id}\n  Last updated: ${fmtTime5(c.lastUpdatedDateTime)}`
         );
-        return `Teams chats:\n\n${chats.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse teams_read_messages with a chat_id to read messages.`;
+        return `Teams chats:\n\n${chats.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse ${name} with a chat_id to read messages.`;
       }
 
       const result = await readAllPages<TeamsMessage>(
@@ -1070,7 +1074,7 @@ export async function executeMicrosoftReadTool(
       const items = atts.map(a =>
         `- ${a.name ?? '(unnamed)'} (${a.contentType ?? 'unknown type'})\n  ID: ${a.id}`,
       );
-      return `Attachments (${atts.length}):\n\n${items.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse teams_download_attachment with the chat_id, message_id, and attachment_id to save to local disk.`;
+      return `Attachments (${atts.length}):\n\n${items.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse ${v}teams_download_attachment with the chat_id, message_id, and attachment_id to save to local disk.`;
     }
 
     case 'outlook_list_attachments': {
@@ -1089,7 +1093,7 @@ export async function executeMicrosoftReadTool(
         .map(a => `- ${a.name} (${Math.round(a.size / 1024)}KB, ${a.contentType})\n  ID: ${a.id}`);
 
       if (items.length === 0) return 'No non-inline attachments on this email.';
-      return `Attachments (${items.length}):\n\n${items.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse outlook_download_attachment with the message ID and attachment ID to save to local disk.`;
+      return `Attachments (${items.length}):\n\n${items.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse ${v}outlook_download_attachment with the message ID and attachment ID to save to local disk.`;
     }
 
     case 'onedrive_search': {
@@ -1134,7 +1138,7 @@ export async function executeMicrosoftReadTool(
         const itemId = f.remoteItem?.id ?? f.id;
         return `- ${f.name}${size} [${type}]\n  drive_id: ${driveId}\n  file_id: ${itemId}${f.webUrl ? `\n  URL: ${f.webUrl}` : ''}`;
       });
-      return `${data.value.length} shared item(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse drive_id + file_id together with onedrive_read / onedrive_list / etc. to operate on a shared file.`;
+      return `${data.value.length} shared item(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse drive_id + file_id together with ${v}onedrive_read / ${v}onedrive_list / etc. to operate on a shared file.`;
     }
 
     case 'onedrive_list_drives': {
@@ -1155,9 +1159,8 @@ export async function executeMicrosoftReadTool(
     case 'sharepoint_list_sites': {
       const query = args.query as string | undefined;
       const max = (args.max_results as number) ?? 20;
-      const endpoint = query
-        ? `sites?search=${encodeURIComponent(query)}&$top=${max}&$select=id,name,displayName,webUrl,description`
-        : `sites?$top=${max}&$select=id,name,displayName,webUrl,description`;
+      // Delegated sign-in cannot read plain /sites, so no query searches for everything.
+      const endpoint = `sites?search=${query ? encodeURIComponent(query) : '*'}&$top=${max}&$select=id,name,displayName,webUrl,description`;
       const result = await msGraphRead(endpoint, agentId, agentName, 'sharepoint_list_sites', { query, max }, slot);
       if (!result.ok) return `Error listing SharePoint sites: ${result.error}`;
       const data = result.data as { value?: Array<{ id: string; name: string; displayName?: string; webUrl: string; description?: string }> };
@@ -1167,7 +1170,7 @@ export async function executeMicrosoftReadTool(
         const desc = s.description ? `\n  ${s.description.slice(0, 120)}` : '';
         return `- ${name}\n  site_id: ${s.id}\n  URL: ${s.webUrl}${desc}`;
       });
-      return `${data.value.length} site(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse sharepoint_list_drives(site_id) to find document libraries inside a site.`;
+      return `${data.value.length} site(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse ${v}sharepoint_list_drives(site_id${accountArg}) to find document libraries inside a site.`;
     }
 
     case 'sharepoint_list_drives': {
@@ -1183,25 +1186,24 @@ export async function executeMicrosoftReadTool(
         const desc = d.description ? `\n  ${d.description.slice(0, 120)}` : '';
         return `- ${d.name} [${d.driveType}]\n  drive_id: ${d.id}${desc}`;
       });
-      return `${data.value.length} document librar${data.value.length === 1 ? 'y' : 'ies'}:\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse drive_id with onedrive_list / onedrive_read / onedrive_upload / etc. to operate on files in a library.`;
+      return `${data.value.length} document librar${data.value.length === 1 ? 'y' : 'ies'}:\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse drive_id with ${v}onedrive_list / ${v}onedrive_read / ${v}onedrive_upload / etc. to operate on files in a library.`;
     }
 
     case 'online_meeting_get': {
       const meetingId = args.meeting_id as string;
       const result = await msGraphRead(
-        `me/onlineMeetings/${encodeURIComponent(meetingId)}?$select=id,subject,joinUrl,joinWebUrl,startDateTime,endDateTime,videoTeleconferenceId`,
+        `me/onlineMeetings/${encodeURIComponent(meetingId)}?$select=id,subject,joinWebUrl,startDateTime,endDateTime,videoTeleconferenceId`,
         agentId, agentName, 'online_meeting_get', { meetingId }, slot,
       );
       if (!result.ok) return `Error getting online meeting: ${result.error}`;
-      const m = result.data as { id: string; subject?: string; joinUrl?: string; joinWebUrl?: string; startDateTime?: string; endDateTime?: string; videoTeleconferenceId?: string };
+      const m = result.data as { id: string; subject?: string; joinWebUrl?: string; startDateTime?: string; endDateTime?: string; videoTeleconferenceId?: string };
       const lines = [
         `Online meeting: ${m.subject ?? '(no subject)'}`,
         `ID: ${m.id}`,
       ];
       if (m.startDateTime) lines.push(`Start: ${m.startDateTime}`);
       if (m.endDateTime) lines.push(`End: ${m.endDateTime}`);
-      if (m.joinUrl) lines.push(`Join URL: ${m.joinUrl}`);
-      if (m.joinWebUrl && m.joinWebUrl !== m.joinUrl) lines.push(`Web URL: ${m.joinWebUrl}`);
+      if (m.joinWebUrl) lines.push(`Join URL: ${m.joinWebUrl}`);
       if (m.videoTeleconferenceId) lines.push(`VTC dial-in ID: ${m.videoTeleconferenceId}`);
       return outsideSpan(lines.join('\n'));
     }
@@ -1221,7 +1223,7 @@ export async function executeMicrosoftReadTool(
       const teams = data.value.map(t =>
         `- ${t.displayName}\n  ID: ${t.id}${t.description ? `\n  ${t.description}` : ''}`
       );
-      return `Teams you are a member of:\n\n${teams.join('\n\n')}\n\nUse teams_list_channels with a team_id to see channels.`;
+      return `Teams you are a member of:\n\n${outsideSpan(teams.join('\n\n'))}\n\nUse ${v}teams_list_channels with a team_id to see channels.`;
     }
 
     case 'teams_list_channels': {
@@ -1239,7 +1241,7 @@ export async function executeMicrosoftReadTool(
       const channels = data.value.map(c =>
         `- ${c.displayName}\n  ID: ${c.id}${c.description ? `\n  ${c.description}` : ''}`
       );
-      return `Channels:\n\n${channels.join('\n\n')}\n\nUse teams_read_channel_messages or teams_send_channel_message with both team_id and channel_id.`;
+      return `Channels:\n\n${outsideSpan(channels.join('\n\n'))}\n\nUse ${v}teams_read_channel_messages or ${v}teams_send_channel_message with both team_id and channel_id.`;
     }
 
     case 'teams_read_channel_messages': {
@@ -1258,11 +1260,12 @@ export async function executeMicrosoftReadTool(
 
       if (result.value.length === 0) return 'No messages in this channel.';
 
+      const { formatTimeForAgent } = await import('../services/format-time.js');
       const messages = result.value.map(m => {
         const sender = m.from?.user?.displayName ?? 'Unknown';
         let body = m.body?.content ?? '';
         if (m.body?.contentType === 'html') body = stripHtmlTags(body);
-        return `[${m.createdDateTime}] ${sender}: ${teamsBodyShown(body)}`;
+        return `[${formatTimeForAgent(m.createdDateTime)}] ${sender}: ${teamsBodyShown(body)}`;
       });
 
       return `Channel messages (newest first):\n\n${messages.map((item) => outsideSpan(item)).join('\n\n')}`;
@@ -1271,41 +1274,41 @@ export async function executeMicrosoftReadTool(
     case 'teams_list_chats': {
       const maxResults = Math.min((args.max_results as number) ?? 25, 50);
       const result = await msGraphRead(
-        `me/chats?$top=${maxResults}&$expand=members&$orderby=${encodeURIComponent('lastUpdatedDateTime desc')}`,
+        `me/chats?$top=${maxResults}&$expand=members,lastMessagePreview&$orderby=${encodeURIComponent('lastMessagePreview/createdDateTime desc')}`,
         agentId, agentName, 'teams_list_chats', { maxResults }, slot,
       );
       if (!result.ok) return `Error listing chats: ${result.error}`;
-      const data = result.data as { value?: Array<{ id: string; chatType: string; topic?: string; lastUpdatedDateTime?: string; members?: Array<{ displayName?: string }> }> };
+      const data = result.data as { value?: Array<{ id: string; chatType: string; topic?: string; lastMessagePreview?: { createdDateTime?: string } | null; members?: Array<{ displayName?: string }> }> };
       const chats = data?.value ?? [];
-      if (chats.length === 0) return 'No Teams chats found. Use teams_create_chat to start one.';
+      if (chats.length === 0) return `No Teams chats found. Use ${v}teams_create_chat to start one.`;
       const { formatTimeForAgent } = await import('../services/format-time.js');
       const lines = chats.map(c => {
         const label = c.topic
           ? `"${c.topic}"`
           : (c.members ?? []).map(m => m.displayName).filter(Boolean).join(', ') || '(no members visible)';
-        const when = c.lastUpdatedDateTime ? ` | last activity ${formatTimeForAgent(c.lastUpdatedDateTime)}` : '';
+        const last = c.lastMessagePreview?.createdDateTime;
+        const when = last ? ` | last message ${formatTimeForAgent(last)}` : '';
         return `- [${c.chatType}] ${label}${when}\n    ID: ${c.id}`;
       });
-      return `${chats.length} chat(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse teams_send_message(chat_id, message) to send to one.`;
+      return `${chats.length} chat(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse ${v}teams_send_message(chat_id, message${accountArg}) to send to one.`;
     }
 
     case 'online_meeting_list': {
       const days = (args.days_ahead as number) ?? 7;
       const now = new Date();
       const future = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
-      const filter = encodeURIComponent(`startDateTime ge ${now.toISOString()} and startDateTime le ${future.toISOString()}`);
-      const result = await msGraphRead(
-        `me/onlineMeetings?$filter=${filter}&$select=id,subject,startDateTime,endDateTime,joinUrl,joinWebUrl`,
+      // Graph cannot list online meetings by date; the calendar holds them.
+      const result = await readAllPages<{ id: string; subject: string; start: { dateTime: string }; end: { dateTime: string }; isOnlineMeeting?: boolean; onlineMeeting?: { joinUrl?: string } | null }>(
+        `me/calendarView?startDateTime=${now.toISOString()}&endDateTime=${future.toISOString()}&$top=100&$orderby=start/dateTime&$select=id,subject,start,end,isOnlineMeeting,onlineMeeting`,
         agentId, agentName, 'online_meeting_list', { daysAhead: days }, slot,
       );
       if (!result.ok) return `Error listing online meetings: ${result.error}`;
-      const data = result.data as { value?: Array<{ id: string; subject: string; startDateTime: string; endDateTime: string; joinUrl?: string }> };
-      const meetings = data?.value ?? [];
+      const meetings = result.value.filter(m => m.isOnlineMeeting);
       if (meetings.length === 0) return `No online meetings scheduled in the next ${days} day(s).`;
       const { formatTimeForAgent } = await import('../services/format-time.js');
       const lines = meetings.map(m => {
-        const join = m.joinUrl ? `\n    Join: ${m.joinUrl}` : '';
-        return `- "${m.subject}" | ${formatTimeForAgent(m.startDateTime)} → ${formatTimeForAgent(m.endDateTime)}\n    ID: ${m.id}${join}`;
+        const join = m.onlineMeeting?.joinUrl ? `\n    Join: ${m.onlineMeeting.joinUrl}` : '';
+        return `- "${m.subject}" | ${formatTimeForAgent(m.start.dateTime)} → ${formatTimeForAgent(m.end.dateTime)}\n    Event ID: ${m.id}${join}`;
       });
       return `${meetings.length} online meeting(s) in the next ${days} day(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n')}`;
     }
@@ -1325,7 +1328,7 @@ export async function executeMicrosoftReadTool(
         const who = v.lastModifiedBy?.user?.displayName ? ` by ${v.lastModifiedBy.user.displayName}` : '';
         return `- ${formatTimeForAgent(v.lastModifiedDateTime)}${who} | ${Math.round(v.size / 1024)}KB\n    ID: ${v.id}`;
       });
-      return `${versions.length} version(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse onedrive_versions_restore(file_id, version_id) to restore an old version (current version is also kept).`;
+      return `${versions.length} version(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse ${v}onedrive_versions_restore(file_id, version_id${accountArg}) to restore an old version (current version is also kept).`;
     }
 
     case 'calendar_freebusy_ms': {
@@ -1378,29 +1381,25 @@ export async function executeMicrosoftReadTool(
             lines.push(`  view: ${r.availabilityView}  (0=free 1=tentative 2=busy 3=outOfOffice 4=workingElsewhere)`);
           }
         }
-        return lines.join('\n');
+        return `${lines[0]}\n${outsideSpan(lines.slice(1).join('\n'))}`;
       } catch (err) {
         return `Error checking free/busy: ${err instanceof Error ? err.message : String(err)}`;
       }
     }
 
     case 'outlook_list_folders': {
-      // Top-level mail folders (no recursion into child folders by default;
-      // most users keep folders flat). Pass $expand to surface child counts.
-      const result = await msGraphRead(
-        'me/mailFolders?$top=100&$select=id,displayName,totalItemCount,unreadItemCount,childFolderCount',
-        agentId, agentName, 'outlook_list_folders', {}, slot,
+      const result = await readAllPages<{ id: string; displayName: string; totalItemCount: number; unreadItemCount: number }>(
+        'me/mailFolders?$top=100&$select=id,displayName,totalItemCount,unreadItemCount',
+        agentId, agentName, 'outlook_list_folders', {}, slot, LIST_READ_LIMIT,
       );
       if (!result.ok) return `Error listing folders: ${result.error}`;
-      const data = result.data as { value?: Array<{ id: string; displayName: string; totalItemCount: number; unreadItemCount: number; childFolderCount?: number }> };
-      const folders = data?.value ?? [];
+      const folders = result.value;
       if (folders.length === 0) return 'No mail folders found.';
       const lines = folders.map(f => {
         const unread = f.unreadItemCount > 0 ? ` | ${f.unreadItemCount} unread` : '';
-        const children = (f.childFolderCount ?? 0) > 0 ? ` | ${f.childFolderCount} subfolder(s)` : '';
-        return `- ${f.displayName} (${f.totalItemCount} items${unread}${children})\n    ID: ${f.id}`;
+        return `- ${f.displayName} (${f.totalItemCount} items${unread})\n    ID: ${f.id}`;
       });
-      return `${folders.length} mail folder(s):\n\n${lines.join('\n')}\n\nUse outlook_move_to_folder(message_id, folder_id) to move email.`;
+      return `${folders.length} mail folder(s):\n\n${lines.join('\n')}\n\nUse ${v}outlook_move_to_folder(message_id, folder_id${accountArg}) to move email.`;
     }
 
     case 'tasks_list_lists': {
@@ -1419,7 +1418,7 @@ export async function executeMicrosoftReadTool(
         const tagStr = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
         return `- ${l.displayName}${tagStr}\n    ID: ${l.id}`;
       });
-      return `${lists.length} task list(s):\n\n${lines.join('\n')}\n\nUse the list ID with tasks_list to see its contents.`;
+      return `${lists.length} task list(s):\n\n${outsideSpan(lines.join('\n'))}\n\nUse the list ID with ${v}tasks_list to see its contents.`;
     }
 
     case 'tasks_list': {
@@ -1431,7 +1430,7 @@ export async function executeMicrosoftReadTool(
         if (!lookup.ok) return `Error resolving default task list: ${lookup.error}`;
         const lookupData = lookup.data as { value?: Array<{ id: string }> };
         listId = lookupData?.value?.[0]?.id;
-        if (!listId) return 'No default task list found. Call tasks_list_lists to see what lists exist and pass list_id explicitly.';
+        if (!listId) return `No default task list found. Call ${v}tasks_list_lists to see what lists exist and pass list_id explicitly.`;
       }
       const maxResults = Math.min((args.max_results as number) ?? 25, 100);
       const status = args.status as string | undefined;
@@ -1457,7 +1456,7 @@ export async function executeMicrosoftReadTool(
         return `- [${flags.join(' | ')}] ${t.title}${dueStr}${completedStr}${bodyPreview}\n    ID: ${t.id}`;
       });
       const header = status ? `${tasks.length} ${status} task(s):` : `${tasks.length} task(s):`;
-      return `${header}\n\n${lines.join('\n')}`;
+      return `${header}\n\n${outsideSpan(lines.join('\n'))}`;
     }
 
     case 'contacts_search': {
@@ -1469,7 +1468,7 @@ export async function executeMicrosoftReadTool(
       const data = result.data as { value?: Array<MicrosoftContact> };
       const contacts = data?.value ?? [];
       if (contacts.length === 0) return `No contacts matched "${query}".`;
-      return `${contacts.length} contact(s) matching "${query}":\n\n${contacts.map(formatContactLine).join('\n')}\n\nUse contacts_get(contact_id) for the full record.`;
+      return `${contacts.length} contact(s) matching "${query}":\n\n${contacts.map(formatContactLine).join('\n')}\n\nUse ${v}contacts_get(contact_id${accountArg}) for the full record.`;
     }
 
     case 'contacts_list': {
@@ -1480,7 +1479,7 @@ export async function executeMicrosoftReadTool(
       const data = result.data as { value?: Array<MicrosoftContact> };
       const contacts = data?.value ?? [];
       if (contacts.length === 0) return 'No contacts found in your Microsoft address book.';
-      return `${contacts.length} contact(s):\n\n${contacts.map(formatContactLine).join('\n')}\n\nUse contacts_get(contact_id) for the full record, or contacts_search(query) for a targeted lookup.`;
+      return `${contacts.length} contact(s):\n\n${contacts.map(formatContactLine).join('\n')}\n\nUse ${v}contacts_get(contact_id${accountArg}) for the full record, or ${v}contacts_search(query${accountArg}) for a targeted lookup.`;
     }
 
     case 'contacts_get': {
@@ -1529,7 +1528,7 @@ export async function executeMicrosoftReadTool(
         const tagStr = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
         return `- ${n.displayName}${tagStr}\n    ID: ${n.id}`;
       });
-      return `${books.length} notebook(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse onenote_list_sections(notebook_id) to see what's inside.`;
+      return `${books.length} notebook(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse ${v}onenote_list_sections(notebook_id${accountArg}) to see what's inside.`;
     }
 
     case 'onenote_list_sections': {
@@ -1541,7 +1540,7 @@ export async function executeMicrosoftReadTool(
       if (!result.ok) return `Error listing sections: ${result.error}`;
       const sections = result.value;
       if (sections.length === 0) return 'No sections in this notebook.';
-      return `${sections.length} section(s):\n\n${outsideSpan(sections.map(s => `- ${s.displayName}\n    ID: ${s.id}`).join('\n'))}\n\nUse onenote_list_pages(section_id) to see pages.`;
+      return `${sections.length} section(s):\n\n${outsideSpan(sections.map(s => `- ${s.displayName}\n    ID: ${s.id}`).join('\n'))}\n\nUse ${v}onenote_list_pages(section_id${accountArg}) to see pages.`;
     }
 
     case 'onenote_list_pages': {
@@ -1557,7 +1556,7 @@ export async function executeMicrosoftReadTool(
       if (pages.length === 0) return 'No pages in this section.';
       const { formatTimeForAgent } = await import('../services/format-time.js');
       const lines = pages.map(p => `- ${p.title || '(untitled)'} | modified ${formatTimeForAgent(p.lastModifiedDateTime)}\n    ID: ${p.id}`);
-      return `${pages.length} page(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse onenote_read_page(page_id) for content.`;
+      return `${pages.length} page(s):\n\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse ${v}onenote_read_page(page_id${accountArg}) for content.`;
     }
 
     case 'onenote_read_page': {
@@ -1581,7 +1580,7 @@ export async function executeMicrosoftReadTool(
         const total = fullHtml.length;
         const slice = fullHtml.slice(offset, offset + limit);
         const more = offset + limit < total
-          ? `\n\n[... truncated. ${total - (offset + limit)} more characters. Next page: onenote_read_page(page_id="${args.page_id}", offset=${offset + limit}, limit=${limit}) ...]`
+          ? `\n\n[... truncated. ${total - (offset + limit)} more characters. Next page: ${name}(page_id="${args.page_id}", offset=${offset + limit}, limit=${limit}${accountArg}) ...]`
           : '';
         return `Page content (chars ${offset}-${Math.min(offset + limit, total)} of ${total}):\n\n${outsideSpan(slice)}${more}`;
       } catch (err) {

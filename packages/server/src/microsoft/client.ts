@@ -53,7 +53,7 @@ export interface MsGraphResult {
   apiEndpoint: string;
 }
 
-async function graphFetch(
+async function callGraph(
   method: string,
   endpoint: string,
   body: unknown,
@@ -147,7 +147,7 @@ export function msGraphRead(
   details: Record<string, unknown>,
   accountId: string,
 ): Promise<MsGraphResult> {
-  return graphFetch('GET', endpoint, undefined, accountId, agentId).then(result => {
+  return callGraph('GET', endpoint, undefined, accountId, agentId).then(result => {
     // A watcher's own poll ('system') is not logged: only reads made for an agent are activity.
     if (agentId !== 'system') logMicrosoftActivity({
       agentId, agentName, action, actionType: 'read',
@@ -170,7 +170,7 @@ export function msGraphWrite(
   details: Record<string, unknown>,
   accountId: string,
 ): Promise<MsGraphResult> {
-  return graphFetch(method, endpoint, body, accountId, agentId).then(result => {
+  return callGraph(method, endpoint, body, accountId, agentId).then(result => {
     logMicrosoftActivity({
       agentId, agentName, action, actionType: 'write',
       details: JSON.stringify({ ...details, account: accountId }),

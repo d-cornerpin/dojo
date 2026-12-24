@@ -104,6 +104,12 @@ describe('K33 — every inbound producer hands the model fenced bytes', () => {
     fencedOnce(out, 'voicemail', CONTACT_PHONE, false);
   });
 
+  it('voicemail with no transcript: the notice says so and where the recording is', () => {
+    const out = voicemailNoticeContent('The owner', '+14045550100', CONTACT_PHONE, { seconds: 150 }, 'CA1');
+    expect(out).toContain('the 150-second message could not be turned into text. The recording is in the Twilio account.');
+    expect(out).not.toContain('Transcript:');
+  });
+
   it('the mail watchers: the email block is an email, never the addressed-to-you form (P44: the agent decides whether it is meant for it)', () => {
     const block = () => fencedMailBlock({ account: 'inbox@example.test', from: 'A sender <s@example.test>', subject: 'Hi', date: 'today', snippet: ESCAPE, messageId: 'm1' });
     fencedOnce(block(), 'email', 'a new email in inbox@example.test', false);

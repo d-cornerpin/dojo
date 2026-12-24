@@ -27,10 +27,8 @@ export const NOT_OUTSIDE_CONTENT: Readonly<Record<string, string>> = {
   load_tool_docs: 'the platform\'s tool documentation',
   tool_result_read: 'a page of a result this agent already received: it is stored fenced, and each page re-fences its outside lines under a fresh code (cat/result-read.ts)',
   gmail_list_labels: 'the owner\'s own label names', outlook_list_folders: 'the owner\'s own folder names',
-  tasks_list: 'the owner\'s own tasks', tasks_list_lists: 'the owner\'s own task lists',
-  teams_list_teams: 'the names of the owner\'s teams', teams_list_channels: 'the names of the owner\'s channels',
   plaud_list_recordings: 'the owner\'s own recording list', plaud_search_recordings: 'the owner\'s own recording list',
-  plaud_get_audio_url: 'a link to the owner\'s own recording', calendar_freebusy: 'busy/free times, no text', calendar_freebusy_ms: 'busy/free times, no text',
+  plaud_get_audio_url: 'a link to the owner\'s own recording', calendar_freebusy: 'busy/free times, no text',
   slides_get_style: 'style values of a deck', slides_list_presets: 'the platform\'s slide presets',
   // Writes that the word "list" misclassifies as reads.
   tasks_create_list: 'a write (the "list" token misclassifies it)', slides_add_bullet_list: 'a write (the "list" token misclassifies it)',
