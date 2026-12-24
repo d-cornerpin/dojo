@@ -314,7 +314,7 @@ put_back() {
     if [ -n "$SAFETY" ] && [ -s "$SAFETY" ] && place_db "$SAFETY"; then
         echo "  Your previous database has been put back from $SAFETY"
     elif [ -z "$SAFETY" ]; then
-        rm -f "$DB"
+        rm -f "$DB" "$DB-wal" "$DB-shm"
         echo "  There was no database before this run, so none was left in place."
     else
         echo "  COULD NOT PUT IT BACK. Your previous database is at:"
@@ -326,7 +326,7 @@ put_back() {
 trap put_back TERM INT HUP
 place_db "$FROM"; placed=$?
 if [ "$placed" = 2 ]; then
-    [ -n "$SAFETY" ] && rm -f "$SAFETY"   # the database was never touched, so its copy is not needed
+    [ -n "$SAFETY" ] && rm -f "$SAFETY" "$SAFETY-wal" "$SAFETY-shm"   # the database was never touched, so its copy is not needed
     echo "REFUSING: the backup could not be copied beside your database (is the disk full?). Nothing has been changed."
     exit 1
 fi

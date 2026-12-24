@@ -63,9 +63,9 @@ Use one stable slug per feature (e.g. `migration-overhaul`, `voice-tuning`). Thi
 git log Preflight --grep "Preflight-Feature: <slug>" --format='%H %s'
 ```
 
-End every commit message with the standard trailers:
+End every commit message with the standard trailers (`<model>` is the model that wrote it):
 ```
-Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+Co-Authored-By: Claude <model> <noreply@anthropic.com>
 ```
 
 ---

@@ -224,7 +224,7 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
   {
     file: 'agent/image-prep.ts',
     klass: 'honest-label',
-    why: 'Image preparation runs on the platform\'s own ingest timing, outside the dispatch that produced the image.',
+    why: 'Image preparation runs on the platform\'s own ingest timing, outside the dispatch that produced the image. It also reads a picture kept by reference back from its file when the context is assembled.',
     residual: 'the image path came from a gate-DECIDED call; the prep read is not facade-carried.',
   },
   {
@@ -293,12 +293,6 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
     klass: 'honest-label',
     why: 'Writes a received mail attachment to the uploads folder, or to the save_path the tool call named.',
     residual: 'the write to save_path is decided by the tool, not facade-carried.',
-  },
-  {
-    file: 'memory/assembler.ts',
-    klass: 'honest-label',
-    why: 'Reads a picture kept by reference back from its file when the context is assembled.',
-    residual: 'a path an earlier read recorded is read on the platform\'s timing.',
   },
   {
     file: 'microsoft/onedrive-chunk.ts',
