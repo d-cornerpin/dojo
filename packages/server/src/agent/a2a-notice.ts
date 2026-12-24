@@ -6,7 +6,7 @@ import { createLogger } from '../logger.js';
 
 const logger = createLogger('a2a-notice');
 
-// Census: no-a2a-caller-throws-its-delivery-away.test.ts; a branching caller uses `deliverA2AMessage`.
+/** Deliver a notice and warn when it was refused; a caller that branches on the result uses `deliverA2AMessage`. */
 export async function deliverA2ANotice(
   envelope: A2ADeliveryOptions,
   what: string,

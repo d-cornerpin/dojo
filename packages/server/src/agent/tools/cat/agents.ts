@@ -1,14 +1,12 @@
 // MANAGING OTHER AGENTS: the spawn/terminate lifecycle, agent-to-agent traffic,
 // destructive-action approval, identity/profile verbs, and squad verbs.
-// Four load-bearing facts:
+// Three load-bearing facts:
 // 1. complete_task re-reads the agent row FRESH for agentCanSelfCompleteById;
 //    the surface filter is only advice.
 // 2. The send/broadcast `payload`/`message` aliases are required-not-enforced on
 //    purpose; the handlers' own argument handling makes a `payload` broadcast work.
 // 3. kill_agent and delete_group `created_by` gates are NOT here: they resolve their
 //    target through these same resolvers but run in the executor ahead of dispatch.
-// 4. resolveSpawnSquad moved with its only caller, spawn_agent; its whole content is
-//    that every agent-spawned agent lands in a squad, fallback included.
 
 import { getDb } from '../../../db/connection.js';
 import { broadcast } from '../../../gateway/ws.js';
@@ -22,15 +20,19 @@ import { writeToolReceipt } from '../../../receipts/store.js';
 import { askedAbout } from '../../../work/done/who-decides.js';
 import { taskScope, projectScope } from '../../../work/tracker-view.js';
 import { patchWork } from '../../../work/tracker-store.js';
-import { engineHandIn, handInOnAssignReply } from '../../../work/done/hand-in.js';
-import { noteUnsettled } from '../../../work/store.js';
+import { engineHandIn, handInOnAssignReply, type HandInResult } from '../../../work/done/hand-in.js';
+import { noteUnsettled, THREAD_HOP_CAP } from '../../../work/store.js';
 import { spawnAgent, terminateAgent, completeAgent, applySpawnTimeoutDecision, jobBrief } from '../../spawner.js';
 import { completeTaskHandIn } from './measure-door.js';
 import { finalWordsBack } from '../../../work/done/effects.js';
 import { resolveAgentTaskId } from '../../agent-task.js';
 import { validateAlwaysLoadedTools } from '../../always-loaded-tools.js';
 import { toolDefinitionsByName } from '../definitions.js';
-import { createGroup, assignAgentToGroup } from '../../groups.js';
+import {
+  createGroup, assignAgentToGroup, findOtherGroupByName, updateGroup as doUpdateGroup, getGroupDetail, getGroups as listAllGroups,
+  deleteGroup as doDeleteGroup, SYSTEM_GROUP_ID, SYSTEM_GROUP_NAME,
+} from '../../groups.js';
+import * as effectFs from '../../effects/fs.js';
 import { friendlyDbError, resolveAgentRef, resolveGroupRef, compactListTrailer, liveAgentsNamed, liveAgentNamesNear, sameNameNote, type LiveAgentByName } from '../../tool-helpers.js';
 
 import { auditLog, agentCanSelfCompleteById, toolsLogger as logger } from '../util.js';
@@ -43,14 +45,13 @@ import { recordAtDoor } from '../../v2/outbound.js';
 import { recordedId } from '../../v2/delivery-outcome.js';
 import { getAgentPermissions } from '../../permissions.js';
 import { validateManifest } from '../../scope.js';
-import { isNoWakeIntent, deliverA2AMessage, deliverA2AMessage as deliverBc, type A2AIntent } from '../../a2a-transport.js';
+import { isNoWakeIntent, deliverA2AMessage, type A2AIntent } from '../../a2a-transport.js';
 import { onAgentRecovered } from '../../../healer/injury-recovery.js';
 import { tipOnce } from '../../../healer/owner-notices.js';
 import { resolveTaskId, getTask, formatResolveError } from '../../../tracker/schema.js';
 import { moveAssignee, ownerAskedInThisTurn, planSpawnTask, type SpawnTaskPlan } from '../../../work/row-authority.js';
 import { setAgentModel } from '../../model-switch.js';
 import { isAutoRouted } from '../../../router/router-window.js';
-import { updateGroup as doUpdateGroup, SYSTEM_GROUP_ID as SYS_GROUP_U, getGroupDetail, getGroups as listAllGroups, deleteGroup as doDeleteGroup, SYSTEM_GROUP_ID as SYS_GROUP } from '../../groups.js';
 import { writeTaskLog } from '../../../tracker/task-log.js';
 // The capability clause derives from these two EXISTING authorities: the advertised
 // per-agent tool grant (a leaf `cat/` may import `surface.ts`) and the declared tool names.
@@ -62,7 +63,7 @@ import { resolveUpdateGrants, grantsDelta, GrantRefusedError } from '../../acces
 import { inspectGainRefusal } from '../../../inspect/grant.js';
 import { getAccessGrants, readStoredGrants, mayUseChannel, channelTierFor } from '../../access/read.js';
 import { writeGrants } from '../../access/materialize.js';
-import { ACCESS_CHANNELS, FINAL_REPLY_INTENTS, MOST_RESTRICTIVE_GRANTS, techniqueGrantOf } from '@dojo/shared';
+import { A2A_INTENTS, ACCESS_CHANNELS, FINAL_REPLY_INTENTS, MOST_RESTRICTIVE_GRANTS, techniqueGrantOf } from '@dojo/shared';
 import type { AccessChannel, AccessGrants } from '@dojo/shared';
 import type { ToolHandlerMap } from '../handler.js';
 import { refuseAgentModel, windowOf, floorFor } from '../../main-model-floor.js';
@@ -70,6 +71,11 @@ import { getModelThinking } from '../../model.js';
 import { windowPercentShown } from '../../v2/steps/pre-call-gates/context-gates.js';
 import { CONTEXT_THRESHOLD } from '../../../memory/budget.js';
 import { workingExpr } from '../../../work/terminal-states.js';
+import { costsNothing } from '../../../costs/spend.js';
+import { modelPriceUnknown, priceUnknownSql } from '../../../costs/tracker.js';
+import { LOCAL_PROVIDER_TYPES } from '../../stream-patience.js';
+
+const isIntent = (v: string | undefined): v is A2AIntent => (A2A_INTENTS as readonly string[]).includes(v ?? '');
 
 // Mandatory squad resolution for agent spawns: every agent-spawned agent lands in
 // a squad so the owner sees which spawns belong to which work. Resolution order:
@@ -82,7 +88,7 @@ import { workingExpr } from '../../../work/terminal-states.js';
 // TOOL path calls this; internal engine spawns do not.
 async function resolveSpawnSquad(opts: {
   callerAgentId: string;
-  rawTaskId?: string;
+  taskId?: string;
   explicitGroupId?: string;
 }): Promise<{ groupId: string; squadName: string; note: string } | { error: string }> {
   const db = getDb();
@@ -100,24 +106,19 @@ async function resolveSpawnSquad(opts: {
     return { groupId: grp.id, squadName: grp.name, note: '' };
   }
 
-  if (opts.rawTaskId) {
+  if (opts.taskId) {
     try {
-      const rt = resolveTaskId(opts.rawTaskId);
-      if (rt.ok) {
-        const task = db.prepare('SELECT parent_id AS project_id FROM work WHERE id = ?').get(rt.id) as { project_id: string | null } | undefined;
-        if (task?.project_id) {
-          const proj = db.prepare(`SELECT w.id AS id, w.title AS title, w.group_id AS group_id FROM work w WHERE ${projectScope('w')} AND w.id = ?`).get(task.project_id) as { id: string; title: string; group_id: string | null } | undefined;
-          if (proj) {
-            if (proj.group_id) {
-              const existing = db.prepare('SELECT id, name FROM agent_groups WHERE id = ?').get(proj.group_id) as { id: string; name: string } | undefined;
-              if (existing) return { groupId: existing.id, squadName: existing.name, note: ' (project squad)' };
-              // Stale stamp (group was deleted): fall through and re-create below.
-            }
-            const group = createGroup(proj.title, `Squad for project "${proj.title}".`, opts.callerAgentId);
-            noteUnsettled(patchWork(proj.id, { group_id: group.id }), 'spawn_squad: project joined to the new group', { taskId: proj.id });
-            return { groupId: group.id, squadName: group.name, note: ` (created for project "${proj.title}")` };
-          }
+      const proj = db.prepare(`SELECT w.id AS id, w.title AS title, w.group_id AS group_id FROM work w
+        WHERE ${projectScope('w')} AND w.id = (SELECT parent_id FROM work WHERE id = ?)`).get(opts.taskId) as { id: string; title: string; group_id: string | null } | undefined;
+      if (proj) {
+        if (proj.group_id) {
+          const existing = db.prepare('SELECT id, name FROM agent_groups WHERE id = ?').get(proj.group_id) as { id: string; name: string } | undefined;
+          if (existing) return { groupId: existing.id, squadName: existing.name, note: ' (project squad)' };
+          // Stale stamp (group was deleted): fall through and re-create below.
         }
+        const group = createGroup(proj.title, `Squad for project "${proj.title}".`, opts.callerAgentId);
+        noteUnsettled(patchWork(proj.id, { group_id: group.id }), 'spawn_squad: project joined to the new group', { taskId: proj.id });
+        return { groupId: group.id, squadName: group.name, note: ` (created for project "${proj.title}")` };
       }
     } catch (err) {
       logger.warn('resolveSpawnSquad: project squad resolution failed, falling back to caller squad', {
@@ -132,10 +133,8 @@ async function resolveSpawnSquad(opts: {
   return { groupId: group.id, squadName: group.name, note: '' };
 }
 
-// Capability truth at the delegation door. `list_agents` once answered names and
-// status with nothing about what agents can DO, so work went to agents holding no
-// tool for it, and silence read as capability. So the clause always states can and
-// cannot, never neither.
+// Capability truth at the delegation door: the clause always states what an agent can
+// and cannot do, never neither, since silence reads as capability.
 // Both sources are existing authorities, nothing retyped here: `getFilteredTools` is
 // the advertised per-agent surface (memoized per agent, so this door recomputes at
 // most once per agent per policy change; `list_agents` is a rare call), and
@@ -258,18 +257,18 @@ function howItIsRunning(agentId: string, modelId: string | null): string[] {
   const pct = windowPercentShown(agentId);
   lines.push(pct === null
     ? 'Window in use: not measured since the Dojo started'
-    : `Window in use: about ${pct}% (older conversation is summarised from about ${Math.round(CONTEXT_THRESHOLD * 100)}%)`);
+    : `Window in use: about ${pct}% (older conversation is summarized from about ${Math.round(CONTEXT_THRESHOLD * 100)}%)`);
   const counts = getDb().prepare(
     `SELECT exit_reason, COUNT(*) AS n FROM turns
       WHERE agent_id = ? AND ended_at >= datetime('now', '-1 day')
-        AND exit_reason IN ('provider_error', 'stream_idle', 'identical_call', 'iteration_cap')
+        AND exit_reason IN ('provider_error', 'stream_idle', 'identical_call')
       GROUP BY exit_reason`,
   ).all(agentId) as Array<{ exit_reason: string; n: number }>;
   const of = (reason: string): number => counts.find((c) => c.exit_reason === reason)?.n ?? 0;
   const failed = counts.reduce((sum, c) => sum + c.n, 0);
   lines.push(failed === 0
     ? 'Failed turns, last 24 hours: none'
-    : `Failed turns, last 24 hours: ${failed} (${of('provider_error')} provider errors, ${of('stream_idle')} stopped mid-answer, ${of('identical_call')} repeated the same call, ${of('iteration_cap')} hit the step limit)`);
+    : `Failed turns, last 24 hours: ${failed} (${of('provider_error')} provider errors, ${of('stream_idle')} stopped mid-answer, ${of('identical_call')} repeated the same call)`);
   return lines;
 }
 
@@ -367,12 +366,8 @@ export async function sendToAgent(agentId: string, input: {
       providerId: result.threadId, threadId: result.threadId, recipient: agentRef, taskId: askedTask,
       sentText: payload, detail: { intent: effectiveIntent }, skipAudit: true,
     });
-    // This door wrote only the audit row and receipt, never a
-    // `deliveries` row. It is written THROUGH `recordAtDoor`, the one ledger
-    // writer, so inside an outbound scope it folds into that scope's single row
-    // instead of double-counting the piece delivery it supersedes. Channel `a2a`
-    // mints no `conversations` row by construction: peer coordination is not a
-    // human conversation; same shape as the other a2a producer, no new row class.
+    // Written through `recordAtDoor`, the one ledger writer: inside an outbound scope it folds into that scope's
+    // single row, so the piece delivery is not counted twice. Channel `a2a` mints no `conversations` row.
     const replyDeliveryId = recordedId(recordAtDoor({
       outcome: 'delivered', channel: 'a2a',
       agentId, tool: 'send_to_agent',
@@ -386,12 +381,13 @@ export async function sendToAgent(agentId: string, input: {
       from: agentId, to: targetCheck?.id ?? agentRef, thread: result.threadId,
     });
     // A final reply on an assign thread hands the assigned task in, on this delivery (or FAIL).
+    let handIn: HandInResult | undefined;
     if (!result.handOff?.applied) {
-      try { handInOnAssignReply(result.threadId, agentId, effectiveIntent, replyDeliveryId); }
+      try { handIn = handInOnAssignReply(result.threadId, agentId, effectiveIntent, replyDeliveryId); }
       catch (err) { logger.warn('assign-thread hand-in failed (non-fatal)', { thread: result.threadId.slice(0, 8), error: err instanceof Error ? err.message : String(err) }, agentId); }
     }
     content = result.engineTookReply
-      ? `[A2A:${effectiveIntent}] The engine took your reply to its own request; the task on this thread is handed in. Nothing was sent to any agent.`
+      ? `[A2A:${effectiveIntent}] The engine took your reply to its own request; ${handIn?.kind === 'handed_in' ? 'the task on this thread is handed in' : 'the task on this thread is NOT handed in and is still open'}. Nothing was sent to any agent.${handIn?.kind === 'refused' ? `\n${handIn.text}` : ''}`
       : `[A2A:${effectiveIntent}] Message delivered to "${agentRef}" on thread ${result.threadId.slice(0, 8)}${result.answeredRequestOnThread ? ' (you gave no thread_id, so it went on the request you were answering, your assignment)' : ''}.` +
       (requiresResponse || result.autoPromotedFromFyi
         ? ` Their reply is ASYNCHRONOUS, it arrives on a LATER turn, NOT now, and you do NOT have it yet. ` +
@@ -413,7 +409,7 @@ export async function sendToAgent(agentId: string, input: {
     } catch { /* best effort; the note is advisory */ }
     if (result.autoPromotedFromFyi) {
       content +=
-        `\nNote: the engine auto-promoted your FYI to DELIVERABLE because the payload looked deliverable-shaped (URL or completion+artefact reference). Your receiver was woken. Use intent="DELIVERABLE" explicitly next time so the routing is unambiguous.`;
+        `\nNote: the engine auto-promoted your FYI to DELIVERABLE because the payload looked deliverable-shaped (URL or completion+artifact reference). Your receiver was woken. Use intent="DELIVERABLE" explicitly next time so the routing is unambiguous.`;
     }
     // An ASSIGN carries a board task; the sender is told which, and that the reply comes back.
     if (result.autoCreatedTaskId) {
@@ -446,7 +442,7 @@ export async function sendToAgent(agentId: string, input: {
     });
     switch (result.reason) {
       case 'HOP_LIMIT_EXCEEDED':
-        content = `Thread ${result.threadId.slice(0, 8)} has reached the maximum of 8 messages. This exchange has gone on long enough: stop, or bring it to the person you work for.`;
+        content = `Thread ${result.threadId.slice(0, 8)} has reached the maximum of ${THREAD_HOP_CAP} messages. This exchange has gone on long enough: stop, or bring it to the person you work for.`;
         break;
       case 'SEMANTIC_DUPLICATE':
         content = 'Message not sent, your last few messages on this thread are too similar to this one. The platform thinks you are repeating yourself. Options: (a) if you are reporting work completion, use intent="ANSWER" or intent="DELIVERABLE", those bypass dedup because completion notices need to land regardless of phrasing; (b) rephrase substantively (not just word swaps); (c) start a fresh thread by omitting thread_id.';
@@ -464,11 +460,17 @@ export async function sendToAgent(agentId: string, input: {
     }
   }
 
-  // Do NOT clear the pending iMessage-reply flag here: this delegates to ANOTHER
-  // AGENT, it is never a reply to the user, and clearing it mid-turn silently wipes
-  // the user's reply recipient. The only legitimate clear lives in imessage_send;
-  // stale flags are swept at end-of-turn by the cleanup in loop.ts.
   return { content, isError };
+}
+
+/** Why a file cannot go with a message to another agent, or null. */
+function attachProblem(filePath: string): string | null {
+  try {
+    const stat = effectFs.statSync(filePath);
+    return !stat.isFile() ? 'is not a regular file' : stat.size > 1024 ** 3 ? 'is over the 1 GB limit' : null;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'does not exist' : `cannot be read (${err instanceof Error ? err.message : String(err)})`;
+  }
 }
 
 export const agentsHandlers: ToolHandlerMap = {
@@ -478,7 +480,7 @@ export const agentsHandlers: ToolHandlerMap = {
     if (args.permissions) {
       const parentPerms = getAgentPermissions(agentId);
       if (!parentPerms.can_assign_permissions) {
-        content = 'Permission denied: this agent cannot assign permissions to sub-agents. Spawn without custom permissions, or ask a user to grant "Assign Permissions" access.';
+        content = 'Permission denied: this agent cannot assign permissions to sub-agents. Spawn without custom permissions, or ask the user to turn on "Set what other agents may do" for this agent.';
         isError = true;
         auditLog(agentId, 'spawn_agent', null, 'denied', 'can_assign_permissions is false');
         return { content, isError };
@@ -503,7 +505,7 @@ export const agentsHandlers: ToolHandlerMap = {
     // before anything is created; there is no silent default.
     let taskPlan: SpawnTaskPlan | null = null;
     if (args.task_id !== undefined && args.task_id !== null && args.task_id !== '') {
-      const rt = resolveTaskId(args.task_id as string);
+      const rt = resolveTaskId(args.task_id as string, agentId);
       const planned = rt.ok ? planSpawnTask(agentId, rt.id, args.task_handling) : { ok: false as const, text: `${formatResolveError('task', args.task_id as string, rt)} No agent was created.` };
       if (!planned.ok) {
         auditLog(agentId, 'spawn_agent', args.name as string | null, 'denied', 'task handling refused');
@@ -512,10 +514,15 @@ export const agentsHandlers: ToolHandlerMap = {
       taskPlan = planned.plan;
     }
 
+    // The always-loaded list is capped and name-checked before anything is created, and a refusal
+    // files INVALID_ARGS, never PERMISSION_DENIED.
+    const declared = validateAlwaysLoadedTools(args.always_loaded_tools, toolDefinitionsByName());
+    if (!declared.ok) { auditLog(agentId, 'spawn_agent', args.name as string | null, 'denied', declared.error.slice(0, 200)); return { content: declared.error, isError: true, errorCode: 'INVALID_ARGS' as const }; }
+
     // Resolve the squad BEFORE the insert so group_id is set at insert time.
     const squad = await resolveSpawnSquad({
       callerAgentId: agentId,
-      rawTaskId: args.task_id as string | undefined,
+      taskId: taskPlan?.taskId,
       explicitGroupId: args.group_id as string | undefined,
     });
     if ('error' in squad) {
@@ -525,10 +532,6 @@ export const agentsHandlers: ToolHandlerMap = {
       return { content, isError };
     }
 
-    // The always-loaded list is capped and name-checked before the insert, so a refusal
-    // leaves no half-built agent, and files INVALID_ARGS, never PERMISSION_DENIED.
-    const declared = validateAlwaysLoadedTools(args.always_loaded_tools, toolDefinitionsByName());
-    if (!declared.ok) { auditLog(agentId, 'spawn_agent', args.name as string | null, 'denied', declared.error.slice(0, 200)); return { content: declared.error, isError: true, errorCode: 'INVALID_ARGS' as const }; }
     // Wrap so raw SQLite errors ("FOREIGN KEY constraint failed", etc.) don't reach the
     // agent; `friendlyDbError` translates them into actionable plain language.
     try {
@@ -540,7 +543,7 @@ export const agentsHandlers: ToolHandlerMap = {
         permissions: args.permissions as Parameters<typeof spawnAgent>[0]['permissions'],
         toolsPolicy: args.tools as { allow: string[]; deny: string[] } | undefined,
         timeout: timeoutSecondsArg,
-        taskId: args.task_id as string | undefined,
+        taskId: taskPlan?.taskId,
         contextHints: args.context_hints as string[] | undefined,
         persist: args.persist as boolean | undefined,
         classification: spawnClassification,
@@ -677,10 +680,8 @@ export const agentsHandlers: ToolHandlerMap = {
       return { content, isError };
     }
 
-    // Intent is REQUIRED, no silent default: the old FYI fallback made a
-    // wake-needing message dead-on-arrival, so every call chooses deliberately.
-    const VALID_INTENTS = ['QUESTION', 'ASSIGN', 'BLOCK', 'ANSWER', 'DELIVERABLE', 'FYI', 'STATUS', 'COMPLETE', 'FAIL'];
-    if (!intent || !VALID_INTENTS.includes(intent)) {
+    // Intent is REQUIRED, with no silent default, so every call chooses whether the receiver wakes.
+    if (!isIntent(intent)) {
       content = `Error: \`intent\` is required for send_to_agent. Default to a wake intent unless you are CERTAIN the receiver has nothing to do with this message:
       • Wake intents (receiver wakes and decides what to do next):
         - QUESTION, you need an answer
@@ -712,6 +713,10 @@ export const agentsHandlers: ToolHandlerMap = {
     const attachPaths: string[] = Array.isArray(rawAttachPaths)
       ? rawAttachPaths.filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
       : [];
+    for (const p of attachPaths) {
+      const problem = attachProblem(p);
+      if (problem) return { content: `Message NOT sent: attachment "${p}" ${problem}. Correct attach_paths and send again.`, isError: true };
+    }
 
     // requires_response: the explicit arg wins, else the intent default. ANSWER and
     // DELIVERABLE default to true (the receiver waits) even though they close the thread.
@@ -719,15 +724,15 @@ export const agentsHandlers: ToolHandlerMap = {
     if (args.requires_response !== undefined) {
       requiresResponse = !!args.requires_response;
     } else {
-      requiresResponse = !isNoWakeIntent(intent as A2AIntent);
+      requiresResponse = !isNoWakeIntent(intent);
     }
     // No-wake intents ALWAYS force false (transport also enforces this)
-    if (isNoWakeIntent(intent as A2AIntent)) {
+    if (isNoWakeIntent(intent)) {
       requiresResponse = false;
     }
 
     return sendToAgent(agentId, {
-      agent: agentRef, intent: intent as A2AIntent, payload, threadId, requiresResponse,
+      agent: agentRef, intent, payload, threadId, requiresResponse,
       attachPaths: attachPaths.length > 0 ? attachPaths : undefined, handsOffThread,
     });
   },
@@ -766,8 +771,7 @@ export const agentsHandlers: ToolHandlerMap = {
     const bcIntent = (args.intent as string | undefined)?.trim().toUpperCase();
     if (!broadcastPayload || !broadcastPayload.trim()) { content = 'Error: `payload` (or `message`) is required, what to send to the group.'; isError = true; return { content, isError }; }
 
-    const BC_VALID_INTENTS = ['QUESTION', 'ASSIGN', 'BLOCK', 'ANSWER', 'DELIVERABLE', 'FYI', 'STATUS', 'COMPLETE', 'FAIL'];
-    if (!bcIntent || !BC_VALID_INTENTS.includes(bcIntent)) {
+    if (!isIntent(bcIntent)) {
       content = `Error: \`intent\` is required for broadcast_to_group. Wake intents (QUESTION/ASSIGN/BLOCK/ANSWER/DELIVERABLE/COMPLETE/FAIL) wake EVERY group member, use sparingly. Most broadcasts should be FYI (informational) or STATUS (progress update). Re-call with an explicit intent.`;
       isError = true;
       return { content, isError };
@@ -791,12 +795,12 @@ export const agentsHandlers: ToolHandlerMap = {
     const healthyMembers = groupMembers.filter(m => m.status !== 'error' && m.status !== 'paused');
 
     for (const member of healthyMembers) {
-      const bcResult = await deliverBc({
-        intent: bcIntent as import('../../a2a-transport.js').A2AIntent,
+      const bcResult = await deliverA2AMessage({
+        intent: bcIntent,
         // Fresh thread per member (empty, auto-generated in transport): a SHARED
         // thread_id collided the per-thread dedupe, hop counter and ASSIGN lookup.
         threadId: '',
-        requiresResponse: !isNoWakeIntent(bcIntent as A2AIntent),
+        requiresResponse: !isNoWakeIntent(bcIntent),
         payload: broadcastPayload,
         toAgent: member.id,
         fromAgent: agentId,
@@ -807,9 +811,7 @@ export const agentsHandlers: ToolHandlerMap = {
         // One receipt per delivered recipient grounds the broadcast as a real
         // cross-turn delivery; skipAudit since the transport handles fan-out audit.
         writeToolReceipt({ agentId, tool: 'broadcast_to_group', tier: 1, verified: true, basis: 'provider-id', providerId: bcResult.threadId, threadId: bcResult.threadId, recipient: member.name, sentText: broadcastPayload, detail: { intent: bcIntent, groupId }, skipAudit: true });
-        // Same ledger closure as `send_to_agent`: a receipt and no `deliveries` row was
-        // the same gap. ONE ROW PER DELIVERED MEMBER, one-for-one with the receipts: each
-        // member gets a fresh thread, so a fan-out to N members is genuinely N deliveries.
+        // One ledger row per delivered member, one-for-one with the receipts: each member gets a fresh thread.
         recordedId(recordAtDoor({
           outcome: 'delivered', channel: 'a2a',
           agentId, tool: 'broadcast_to_group',
@@ -908,7 +910,9 @@ export const agentsHandlers: ToolHandlerMap = {
       const newTools = args.tools as Record<string, unknown> | undefined;
       // Grants written inside the permissions document are judged and written by the one grant door below.
       const { grants: permsGrants, ...manifestPart } = newPerms ?? {};
-      const newGrants = args.grants ?? permsGrants;
+      // The tools policy is the tools section of that same edit; its column is only what the profile and the dashboard show.
+      const sentGrants = (args.grants ?? permsGrants) as { tools?: object } | undefined;
+      const newGrants = newTools === undefined ? sentGrants : { ...sentGrants, tools: { ...newTools, ...sentGrants?.tools } };
       if (newName === undefined && newPrompt === undefined && newModelId === undefined && newPerms === undefined && newTools === undefined && newGrants === undefined) {
         content = 'Error: provide at least one of name, system_prompt, model_id, permissions, tools, or grants to update.';
         isError = true;
@@ -987,8 +991,7 @@ export const agentsHandlers: ToolHandlerMap = {
       if (newName !== undefined || newPrompt !== undefined) {
         if (typeof newName === 'string' && newName.trim() && newName.trim() !== target.name) {
           const trimmedName = newName.trim();
-          // ONE RENAME DOOR: the inline `UPDATE agents SET name` this replaced left the old
-          // name baked into stored souls; `renameAgent` updates the row, role name, and souls.
+          // The one rename door: `renameAgent` updates the row, the role name and the stored souls.
           const renameOutcome = renameAgent(target.id, trimmedName);
           // The rename door's refusal surfaces here as an error, not a changes line.
           if (renameOutcome.refusal) { content = renameOutcome.refusal; isError = true; return { content, isError }; }
@@ -1118,8 +1121,11 @@ export const agentsHandlers: ToolHandlerMap = {
     let content = '';
     let isError = false;
     try {
+      const name = (args.name as string).trim();
+      const taken = findOtherGroupByName(name);
+      if (taken) return { content: `A group named "${name}" already exists (ID: ${taken}); it was left unchanged. Use update_group to change it.`, isError };
       const group = createGroup(
-        args.name as string,
+        name,
         args.description as string,
         agentId,
       );
@@ -1145,8 +1151,8 @@ export const agentsHandlers: ToolHandlerMap = {
       return { content, isError };
     }
 
-    if (gid === SYS_GROUP_U && !isPrimaryAgent(agentId)) {
-      content = 'Cannot modify the System group.';
+    if (gid === SYSTEM_GROUP_ID && !isPrimaryAgent(agentId)) {
+      content = `Cannot modify the ${SYSTEM_GROUP_NAME} group.`;
       isError = true;
       return { content, isError };
     }
@@ -1231,7 +1237,7 @@ export const agentsHandlers: ToolHandlerMap = {
     return { content, isError };
   },
 
-  async "list_agents"({ args }) {
+  async "list_agents"({ agentId, args }) {
     let content = '';
     const isError = false;
     const listDb = getDb();
@@ -1252,7 +1258,7 @@ export const agentsHandlers: ToolHandlerMap = {
     // waiting on a dead peer. Operational signal, not decoration.
     const labelForStatus = (s: string, brief: boolean): string => {
       switch (s) {
-        case 'idle': return brief ? 'ready' : 'ready';
+        case 'idle': return 'ready';
         case 'working': return 'working';
         case 'paused': return brief ? 'PAUSED' : 'PAUSED (hit error loop, needs reset_session to recover)';
         case 'error': return brief ? 'INJURED' : 'INJURED (runtime error, needs reset_session to recover, or will retry on next message but may re-fail)';
@@ -1326,8 +1332,7 @@ export const agentsHandlers: ToolHandlerMap = {
     const baseOutput = lines.join('\n') || 'No agents found.';
     content = baseOutput + compactListTrailer({
       count: agentRows.length,
-      expandTool: 'get_agent_profile',
-      expandArg: 'agent_id',
+      ...(isPrimaryAgent(agentId) ? { expandTool: 'get_agent_profile', expandArg: 'agent_id' } : {}),
       listTool: 'list_agents',
       verbose: !!verbose,
     });
@@ -1341,18 +1346,18 @@ export const agentsHandlers: ToolHandlerMap = {
     const modelRows = modelDb.prepare(`
       SELECT m.id, m.name, m.api_model_id, p.name as provider_name, p.type as provider_type,
              m.input_cost_per_m, m.output_cost_per_m, m.context_window,
-             m.max_output_tokens, m.thinking_enabled, m.capabilities
+             m.max_output_tokens, m.thinking_enabled, m.capabilities,
+             m.pricing_unit, m.cost_per_unit, m.cost_per_megapixel
       FROM models m
       JOIN providers p ON p.id = m.provider_id
       WHERE m.is_enabled = 1 AND m.capabilities NOT LIKE '%"decision"%'
-      ORDER BY COALESCE(m.input_cost_per_m, 0) ASC
+      ORDER BY ${priceUnknownSql('m')} AND p.type NOT IN (${[...LOCAL_PROVIDER_TYPES].map((t) => `'${t}'`).join(', ')}), COALESCE(m.input_cost_per_m, 0) ASC
     `).all() as Array<Record<string, unknown>>;   // the Dojo's decision model is no agent's model
     content = modelRows.map(m => {
-      const inputCost = (m.input_cost_per_m as number) ?? 0;
-      const outputCost = (m.output_cost_per_m as number) ?? 0;
-      const costStr = inputCost === 0 && outputCost === 0
-        ? 'FREE (local)'
-        : `$${inputCost}/M in, $${outputCost}/M out`;
+      const costStr = costsNothing(m.id as string) ? `FREE${LOCAL_PROVIDER_TYPES.has(m.provider_type as string) ? ' (local)' : ''}`
+        : modelPriceUnknown(m) ? 'price unknown'
+        : m.pricing_unit !== 'token' ? `$${m.cost_per_unit ?? m.cost_per_megapixel} per ${m.pricing_unit}`
+        : `$${m.input_cost_per_m}/M in, $${m.output_cost_per_m}/M out`;
       const ctx = m.context_window ? `${Math.round((m.context_window as number) / 1000)}k ctx` : '';
       const maxOut = m.max_output_tokens ? `${Math.round((m.max_output_tokens as number) / 1000)}k max out` : '';
       let caps: string[] = [];
@@ -1418,8 +1423,8 @@ export const agentsHandlers: ToolHandlerMap = {
     if (!dgResolved.ok) { content = dgResolved.error; isError = true; return { content, isError }; }
     const groupId = dgResolved.id;
 
-    if (groupId === SYS_GROUP) {
-      content = 'Cannot delete the System group. Nothing was changed.';
+    if (groupId === SYSTEM_GROUP_ID) {
+      content = `Cannot delete the ${SYSTEM_GROUP_NAME} group. Nothing was changed.`;
       isError = true;
       return { content, isError };
     }
@@ -1448,14 +1453,15 @@ export const agentsHandlers: ToolHandlerMap = {
       }
     }
 
-    // The group's own tasks are handed in as can't be done on the termination record, and their schedules stop
-    // now; a member's own tasks were held paused by its termination and follow the one holder rule.
+    // The group's own tasks no living agent holds are handed in as can't be done on the termination record, and their
+    // schedules stop now; a member's own tasks were held paused by its termination and follow the one holder rule.
     if (args.terminate_members) {
       const orphanedTasks = getDb().prepare(`
         SELECT w.id AS id FROM work w
         WHERE ${taskScope('w')}
           AND w.assigned_to_group = ?
           AND ${workingExpr('w', true)}
+          AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.id = w.assignee_agent AND a.status != 'terminated')
       `).all(groupId) as Array<{ id: string }>;
       const { terminateLiveScheduleOnFallen } = await import('../../../scheduler/runner.js');
       for (const t of orphanedTasks) {

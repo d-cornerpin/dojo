@@ -1,4 +1,4 @@
-// Deleting the System group is refused even from the main agent with terminate_members=true: no member is ended and no row changes.
+// Deleting the Masters group is refused even from the main agent with terminate_members=true: no member is ended and no row changes.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -78,7 +78,7 @@ beforeEach(() => {
 import { executeTool, toolResultOf } from '../tools/index.js';
 import { terminateAgent } from '../spawner.js';
 
-describe('deleting the System group changes nothing', () => {
+describe('deleting the Masters group changes nothing', () => {
   it('the main agent asking to delete it with its members is refused and no member is ended', async () => {
     const r = toolResultOf(await executeTool('primary', {
       id: 'tc-1',
@@ -86,7 +86,7 @@ describe('deleting the System group changes nothing', () => {
       arguments: { group_id: 'system-group', terminate_members: true },
     }));
     expect(r.isError).toBe(true);
-    expect(r.content).toContain('Cannot delete the System group. Nothing was changed.');
+    expect(r.content).toContain('Cannot delete the Masters group. Nothing was changed.');
     expect(vi.mocked(terminateAgent)).toHaveBeenCalledTimes(0);
   });
 

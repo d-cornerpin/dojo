@@ -15,6 +15,7 @@ import { transition, appendWorkEvent, isTerminal, askIdForMessage, jobOfPieceSql
 import { taskScope, projectScope, heldByOwnerSql, ENGINE_SCAFFOLD_ROOT_KIND } from '../tracker-view.js';
 import { tellUnfinishedTasks } from './project-state.js';
 import { latestHandIn, workerOf, workersOf, unitOrRollback, recordAdjudication, OWNER_ID, ENGINE_ID } from './record.js';
+import { assignTaskOnThread } from './hand-in.js';
 import { openedEveryItem } from './open-proof.js';
 import { proofDelivery, engineProof } from './proof.js';
 import { inFlightOccurrence, owedRunDelivery } from '../occurrences.js';
@@ -147,14 +148,23 @@ function applyDecision(id: string, from: WorkState, to: WorkState, p: Applied): 
   return moved;
 }
 
+/** A helper's job ended without a hand-in, because the work is no longer its own to do. */
+function endJob(t: { id: string; state: WorkState }, reason: string, byOwner: boolean): void {
+  applyDecision(t.id, t.state, 'abandoned', { verdict: 'cancel', reason, deciderId: byOwner ? OWNER_ID : ENGINE_ID, by: byOwner ? 'owner' : 'agent', outcome: 'cant_be_done', run: false });
+}
+
+/** The job a worker holds on a thread ends when it handed that work on; `to` names who has it now. */
+export function endHandedOnJob(threadId: string, workerId: string, to: string): void {
+  const job = assignTaskOnThread(threadId, workerId);
+  if (job) endJob(job, `handed on to ${to}, who does the work now`, false);
+}
+
 /** A helper's piece called off ends the job on it in the same unit (`transition`'s cascade): the piece's end is the
  *  ground, recorded as the owner's when that end was his, else the engine's. */
 function endJobsOfPiece(pieceId: string, byOwner: boolean): void {
   const jobs = getDb().prepare(`SELECT t.id, t.state FROM work p JOIN work t ON ${jobOfPieceSql('t', 'p')} AND t.opened_at <= p.closed_at
       AND t.state NOT IN ('done', 'failed', 'abandoned') WHERE p.id = ?`).all(pieceId) as Array<{ id: string; state: WorkState }>;
-  for (const t of jobs) {
-    applyDecision(t.id, t.state, 'abandoned', { verdict: 'cancel', reason: 'the job it was for was called off', deciderId: byOwner ? OWNER_ID : ENGINE_ID, by: byOwner ? 'owner' : 'agent', outcome: 'cant_be_done', run: false });
-  }
+  for (const t of jobs) endJob(t, 'the job it was for was called off', byOwner);
 }
 onPieceEnded(endJobsOfPiece);
 

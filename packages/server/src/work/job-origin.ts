@@ -1,6 +1,6 @@
 // Where a job started: read from its task row, so a parked job's turn continues the request it came from.
 
-import { A2A_THREAD_SHORT_LENGTH } from '@dojo/shared';
+import { A2A_THREAD_SHORT_LENGTH, REPLY_NEEDED_SQL } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 
 export type JobOrigin =
@@ -10,8 +10,6 @@ export type JobOrigin =
 interface TaskOrigin { a2a_thread_id: string | null; source_message_id: string | null; origin_turn: number | null }
 interface MessageRow { id: string; role: string; a2a_thread_id: string | null; conversation_id: string | null; a2a_intent: string | null; source_agent_id: string | null }
 
-const REPLY_NEEDED = ['ASSIGN', 'QUESTION', 'BLOCK'];
-
 /** The thread's request: the message the task names when it is one, else the thread's newest reply-needed message to this agent. */
 function a2aOrigin(agentId: string, threadId: string, named: MessageRow | undefined): JobOrigin {
   const db = getDb();
@@ -19,9 +17,9 @@ function a2aOrigin(agentId: string, threadId: string, named: MessageRow | undefi
     : db.prepare(
       `SELECT id, role, a2a_thread_id, conversation_id, a2a_intent, source_agent_id FROM messages
         WHERE agent_id = ? AND role = 'user' AND lane <> 'events' AND a2a_thread_id = ?
-          AND a2a_intent IN (${REPLY_NEEDED.map(() => '?').join(', ')})
+          AND a2a_intent IN (${REPLY_NEEDED_SQL})
         ORDER BY seq DESC LIMIT 1`,
-    ).get(agentId, threadId, ...REPLY_NEEDED) as MessageRow | undefined;
+    ).get(agentId, threadId) as MessageRow | undefined;
   const sender = request?.source_agent_id
     ? (db.prepare('SELECT name FROM agents WHERE id = ?').get(request.source_agent_id) as { name?: string } | undefined)?.name
     : undefined;

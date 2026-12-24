@@ -7,6 +7,7 @@
 // The caller adds a fourth: the turn that served B again ended in the model's silence.
 // The close itself is `settleAsk`'s; this file only reads, plus the one audit mark below.
 
+import { REPLY_NEEDED_SQL } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { appendWorkEvent, askIdForMessage } from './store.js';
 import { newestMessageSeq } from '../memory/store.js';
@@ -66,7 +67,7 @@ export function relayThatAnsweredOwedAsk(
         WHERE d.agent_id = @agentId AND d.turn_number = @turn
           AND d.tool = 'send_to_agent' AND d.outcome = 'delivered'
           AND m.source_agent_id = @agentId AND m.a2a_thread_id IS NOT NULL
-          AND m.a2a_intent IN ('QUESTION','ASSIGN','BLOCK')
+          AND m.a2a_intent IN (${REPLY_NEEDED_SQL})
           AND m.seq > @reached`,
     ).all({ agentId: ask.agent_id, turn, reached }) as Array<{ thread: string }>;
 

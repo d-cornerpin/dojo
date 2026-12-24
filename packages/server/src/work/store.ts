@@ -18,7 +18,7 @@ import { isPrimaryAgent } from '../config/platform.js';
 import { turnStamp } from '../agent/turn-context.js';
 // `work/outcome.ts` declares the boundary's answer; re-exported here so callers keep one import path.
 import type { WorkEventKind } from './event-kinds.js';
-import { noSuchWorkDetail } from './outcome.js';
+import { noSuchWorkDetail, noteUnsettled } from './outcome.js';
 import { retireObligationMemory } from './obligation-memory.js';
 import { notifyPieceEnded, notifyRequestAnswered, notifyTaskEnded } from './task-ended.js';
 import { TERMINAL_STATES, isTerminal } from './terminal-states.js';
@@ -27,7 +27,8 @@ import { heldByOwnerSql } from './tracker-view.js';
 // A cycle (settlement reads this store): the fragment is read at call time, never at load.
 import { REPLY_IN_FLIGHT } from './ask-settlement.js';
 export type { TransitionApplied, TransitionGate, WorkOutcome, WorkOutcomeReason, WorkPatchOutcome } from './outcome.js';
-export { workSettled, isStateConflict, noteUnsettled, noSuchWorkDetail } from './outcome.js';
+export { workSettled, isStateConflict } from './outcome.js';
+export { noteUnsettled, noSuchWorkDetail };
 
 const logger = createLogger('work-store');
 
@@ -243,7 +244,7 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
     for (const p of pieces) {
       transition(p.id, {
         to: finished ? 'abandoned' : input.to, by: finished ? 'engine' : input.by, actorId, evidenceRef: finished ? deliveryId : input.evidenceRef,
-        reason: finished ? 'the work it was for is finished' : input.to === 'abandoned' ? 'the request it was for was called off' : 'the request it was for ran out of time',
+        reason: finished ? 'the work it was for is finished' : input.to === 'abandoned' ? 'the request it was for was called off' : 'the work it was for failed',
       });
     }
     // Called off (not given up by the engine, which keeps the late road): the work under it stops with it.
@@ -290,7 +291,7 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
       note: input.note ?? null,
     }, at);
     // EFFECT: a row that moved here announces itself once the outer unit commits, so the dashboard reads the
-    // committed row; the doors that broadcast the move themselves before are no longer needed to.
+    // committed row.
     afterCommit(() => void import('../tracker/schema.js')
       .then((m) => m.broadcastTaskSettled(workId, null))
       .catch((err: unknown) => logger.warn('a settled work row was not announced', { workId, error: String(err) })));
@@ -490,8 +491,8 @@ const UNSERVABLE_REASON: Readonly<Record<string, string>> = {
     'the sender is one this platform is required to IGNORE (its ingest trust stamp says '
     + 'unauthorized), so no turn will ever be spent on it and no answer will ever go back',
   'dead-agent':
-    'the agent that owes this answer is TERMINATED and the platform refuses to resurrect one '
-    + '(C20), so there is nobody left who could ever serve it',
+    'the agent that owes this answer is TERMINATED and the platform refuses to resurrect one, '
+    + 'so there is nobody left who could ever serve it',
   'below-session-boundary':
     'this ask predates its own agent\'s session boundary, which is the user\'s own line: the '
     + 'waiting set and the staleness sweep both floor on it, so nothing will ever pick it up',
@@ -934,10 +935,13 @@ export function repointJoinPieceToHandOff(p: {
   if (target === r.root_id) {
     return refuse('same-thread', 'the piece is already waiting on that thread');
   }
-  const taken = db.prepare(
-    `SELECT id FROM work WHERE root_kind = 'a2a_thread' AND root_id = ? AND id != ? LIMIT 1`,
-  ).get(target, p.childId) as { id: string } | undefined;
-  if (taken) {
+  // The sender's own open part for this same work (under its job on the piece, or under the piece) is replaced by it.
+  const onTarget = db.prepare(
+    `SELECT t.id, t.state IN ${CHILD_OPEN_STATES} AND t.agent_id = c.assignee_agent AND (t.parent_id = c.id
+            OR EXISTS (SELECT 1 FROM work j WHERE j.id = t.parent_id AND ${jobOfPieceSql('j', 'c')})) AS replaced
+       FROM work t JOIN work c ON c.id = ? WHERE t.root_kind = 'a2a_thread' AND t.root_id = ? AND t.id != c.id`,
+  ).all(p.childId, target) as Array<{ id: string; replaced: number }>;
+  if (onTarget.some((t) => !t.replaced)) {
     return refuse('thread-taken', 'that thread already carries delegated work of its own');
   }
   const nextHop = (r.hop_count ?? 0) + 1;
@@ -951,6 +955,11 @@ export function repointJoinPieceToHandOff(p: {
 
   const at = now();
   withUnit(() => {
+    // Ended as the engine's own (`scheduler`), so the work handed on goes on.
+    for (const t of onTarget) {
+      noteUnsettled(transition(t.id, { to: 'abandoned', by: 'scheduler', actorId: p.handOffSender, reason: 'the piece it was part of now follows this work itself' }),
+        'hand-off: the replaced piece ended', { childId: p.childId });
+    }
     db.prepare(`
       UPDATE work
          SET root_id = ?, agent_id = ?, assignee_agent = ?, hop_count = ?, updated_at = ?

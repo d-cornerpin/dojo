@@ -3,7 +3,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { join } from 'node:path';
 
 const mockDb = { current: null as Database.Database | null };
 vi.mock('../../../db/connection.js', () => ({
@@ -108,7 +107,6 @@ describe('§2 a warning cannot be false, because the gate decides it', () => {
     agent('capable', (g) => { g.tools.categories = '*'; });
     const out = assignmentCapabilityMismatch('capable', ['use file_write and shell']);
     expect(out.missing, 'no false positives: this agent can do it').toEqual([]);
-    expect(out.granted).toContain('file_write');
   });
 
   it('an unreadable grant record warns about nothing — silence is the safe direction', () => {

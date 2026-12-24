@@ -101,6 +101,15 @@ function seedJoinOnePiece(opts: { hopCount?: number } = {}): { parent: string; c
   return { parent, childId: child.id, ttlAt };
 }
 
+/** An agent's board task on a thread. */
+function seedJob(id: string, thread: string, agent = PUNTER): void {
+  mockDb.current!.prepare(`INSERT INTO work (id, kind, agent_id, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, a2a_thread_id, opened_at, updated_at)
+    VALUES (?, 'task', ?, 'agent', 'tracker', ?, 'claimed', 'ASSIGN', 0, 0, 'compare', ?, ?, ?)`).run(id, agent, id, thread, Date.now(), Date.now());
+}
+/** The punter's send on the hand-off thread, opened as a piece under `job`. */
+const openOwnPiece = (job: string): string => openDelegationJoin({ parentWorkId: job, agentId: PUNTER, replyConversationId: null, ttlAt: Date.now() + 60_000,
+  threads: [{ threadId: T_HANDOFF, assigneeAgent: DOER, intent: 'ASSIGN' }] })[0];
+
 beforeEach(() => {
   const db = new Database(':memory:');
   db.pragma('foreign_keys = ON');
@@ -202,6 +211,17 @@ describe('the join edge follows the work', () => {
     expect(pieces[0].assigneeAgent).toBe(DOER);
   });
 
+  it('the sender\'s own piece under its job is replaced, and the job of the agent now doing the work goes on', () => {
+    const { childId } = seedJoinOnePiece();
+    seedJob('job-herald', T_ASSIGN);
+    seedJob('job-courier', T_HANDOFF, DOER);
+    const own = openOwnPiece('job-herald');
+    const out = repointJoinPieceToHandOff({ childId, handOffSender: PUNTER, newThreadId: T_HANDOFF, newAssignee: DOER });
+    expect(out.kind).toBe('repointed');
+    expect([row(own).state, row(childId).state, row('job-courier').state]).toEqual(['abandoned', 'open', 'claimed']);
+    expect(findJoinChildByThread(PUNTER, T_HANDOFF)?.id).toBe(childId);
+  });
+
   it('the hop count is CONTINUOUS across the swap — the chain is one chain', () => {
     const { childId } = seedJoinOnePiece({ hopCount: 3 });
     const out = repointJoinPieceToHandOff({
@@ -265,6 +285,15 @@ describe('a repoint nobody is entitled to make is refused', () => {
     });
     expect(out.kind === 'refused' && out.reason).toBe('thread-taken');
     expect(row(childId).root_id).toBe(T_ASSIGN);
+  });
+
+  it('THE SENDER\'S OWN PIECE UNDER ANOTHER JOB still refuses: it is owed to someone else', () => {
+    const { childId } = seedJoinOnePiece();
+    seedJob('job-other', T_OTHER);
+    const own = openOwnPiece('job-other');
+    const out = repointJoinPieceToHandOff({ childId, handOffSender: PUNTER, newThreadId: T_HANDOFF, newAssignee: DOER });
+    expect(out.kind === 'refused' && out.reason).toBe('thread-taken');
+    expect([row(own).state, row(childId).root_id]).toEqual(['open', T_ASSIGN]);
   });
 
   it('NO LIVE PIECE: a settled piece cannot be re-pointed after the fact', () => {

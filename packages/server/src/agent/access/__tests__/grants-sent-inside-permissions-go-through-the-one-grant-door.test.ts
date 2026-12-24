@@ -19,7 +19,7 @@ vi.mock('../../runtime.js', () => ({
 import { runMigrations } from '../../../db/migrations.js';
 import * as platform from '../../../config/platform.js';
 import { agentsHandlers } from '../../tools/cat/agents.js';
-import { getAccessGrants } from '../read.js';
+import { getAccessGrants, toolGrantsFor } from '../read.js';
 
 const db = (): Database.Database => mockDb.current!;
 const seedAgent = (id: string, parent: string | null): void => {
@@ -49,6 +49,14 @@ describe('grants sent inside permissions go through the one grant door', () => {
     expect(out.isError).toBeFalsy();
     expect(getAccessGrants('helper').household).toBe(true);
     expect(auditDetails().some((d) => d.startsWith('grants:'))).toBe(true);
+  });
+
+  it('a tools policy changes the grants every door reads, beside a grant sent with it', async () => {
+    const out = await update('main-agent', { agent_id: 'helper', tools: { deny: ['web_search'] }, grants: { household: true } });
+    expect(out.isError).toBeFalsy();
+    expect(toolGrantsFor('helper').deny).toContain('web_search');
+    expect(getAccessGrants('helper').household).toBe(true);
+    expect(auditDetails().some((d) => d.includes('tools.deny'))).toBe(true);
   });
 
   it('a grant inside permissions that the caller may not give is refused, the field named, and nothing is written', async () => {

@@ -123,7 +123,7 @@ export function getGroupDetail(id: string): AgentGroupDetail | null {
 }
 
 /** The id of a group other than `exceptId` that already has exactly this name, or null. */
-export function findOtherGroupByName(name: string, exceptId: string): string | null {
+export function findOtherGroupByName(name: string, exceptId = ''): string | null {
   const row = getDb().prepare('SELECT id FROM agent_groups WHERE name = ? AND id != ?').get(name, exceptId) as { id: string } | undefined;
   return row?.id ?? null;
 }
@@ -177,12 +177,12 @@ export function assignAgentToGroup(agentId: string, groupId: string | null): { o
 
   // Permanent agents are locked to the System Group
   if (agentId === primaryId || agentId === pmId || agentId === trainerId || agentId === healerId || agentId === dreamerId) {
-    return { ok: false, error: 'Permanent agents cannot be moved from the System group' };
+    return { ok: false, error: `Permanent agents cannot be moved out of ${SYSTEM_GROUP_NAME}` };
   }
 
   // Non-permanent agents cannot be assigned to the System Group
   if (groupId === SYSTEM_GROUP_ID) {
-    return { ok: false, error: 'Only permanent agents can be in the System group' };
+    return { ok: false, error: `Only permanent agents can be in ${SYSTEM_GROUP_NAME}` };
   }
 
   const db = getDb();

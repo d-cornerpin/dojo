@@ -1,5 +1,5 @@
 // A group's name is how agents and the owner pick it. Creating a group refuses a blank name and
-// reuses a group that already has the name; renaming must be held to the same two rules.
+// a name another group has; renaming is held to the same two rules.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -67,5 +67,10 @@ describe('creating a group', () => {
   it('refuses a name of only spaces', async () => {
     const res = await post({ name: '  ' });
     expect(res.status).toBe(400);
+  });
+  it('refuses the name another group has, spaces around it or not', async () => {
+    const res = await post({ name: ' Alpha Crew ', description: 'new words' });
+    expect(res.status).toBe(409);
+    expect(mockDb.current!.prepare('SELECT COUNT(*) AS n FROM agent_groups').get()).toEqual({ n: 2 });
   });
 });

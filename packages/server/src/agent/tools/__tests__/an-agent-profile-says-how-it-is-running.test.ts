@@ -34,6 +34,8 @@ beforeAll(() => {
                                      VALUES (?, ?, datetime('now', '-2 hours'), datetime('now'), 'provider_error', 0)`);
   for (const n of [1, 2, 3]) addFailedTurn.run(MAIN, n);
   db.prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered)
+              VALUES (?, 5, datetime('now', '-2 hours'), datetime('now'), 'iteration_cap', 0)`).run(MAIN);   // a checkpoint, no failure
+  db.prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered)
               VALUES (?, ?, datetime('now', '-3 days'), datetime('now', '-2 days'), 'provider_error', 0)`).run(MAIN, 4);
 });
 
@@ -67,7 +69,7 @@ describe('the agent profile says how it is running: the four lines', () => {
     expect(content).toContain('── How it is running ──');
     expect(content).toContain('memory window about 128K tokens');
     expect(content).toContain('Thinking: on, level low');
-    expect(content).toContain('Failed turns, last 24 hours: 3 (3 provider errors, 0 stopped mid-answer, 0 repeated the same call, 0 hit the step limit)');
+    expect(content).toContain('Failed turns, last 24 hours: 3 (3 provider errors, 0 stopped mid-answer, 0 repeated the same call)');
   });
 
   it('the window line reads "not measured" for an agent the gate has never measured, and the share once it has', async () => {

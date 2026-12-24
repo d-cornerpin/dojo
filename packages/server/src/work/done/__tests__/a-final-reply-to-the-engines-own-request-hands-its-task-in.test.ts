@@ -58,6 +58,16 @@ describe('a final reply to the engine\'s own request hands its task in', () => {
     expect(r.content).toContain('engine took');
   });
 
+  it('a COMPLETE the hand-in refuses is told so: the task is still open', async () => {
+    const a = await engineAsks('ASSIGN');
+    if (!a.taskId) throw new Error('the engine ASSIGN opened no task');
+    doneDb().prepare(`UPDATE work SET measure_json = '{"unit":"drafts"}', measure_initial = 3, measure_remaining = 2 WHERE id = ?`).run(a.taskId);
+    const r = await reply('COMPLETE', a.threadId, 'Three drafts are saved; the batch is done.');
+    expect(r.content).toContain('is NOT handed in and is still open');
+    expect(r.content).toContain('Refused:');
+    expect(stateOf(a.taskId)).not.toBe('handed_in');
+  });
+
   it('after the engine\'s ASSIGN a FAIL to system hands the task in as can\'t be done', async () => {
     const a = await engineAsks('ASSIGN');
     if (!a.taskId) throw new Error('the engine ASSIGN opened no task');

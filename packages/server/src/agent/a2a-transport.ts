@@ -2,6 +2,7 @@
 // send_to_agent, PM pokes, healer alerts and completion notifications all flow through it;
 // it enforces the per-thread hop cap, semantic dedup and requires_response routing.
 
+import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { liveAgentsNamed, liveAgentNamesNear, resolveAgentDisplayName } from './tool-helpers.js';
@@ -50,11 +51,12 @@ import { TOOL_RESULT_VIEW_CHARS } from '../memory/tool-result-view.js';
 import { CHARS_PER_TOKEN } from '../memory/budget.js';
 import { ownModel } from '../memory/writer.js';
 import { handInHeard } from '../work/done/effects.js';
+import { endHandedOnJob } from '../work/done/decide.js';
 import { assignTaskOnThread } from '../work/done/hand-in.js';
 import { latestHandIn } from '../work/done/record.js';
 import { openPieces } from '../tracker/liveness.js';
 import { workingExpr } from '../work/terminal-states.js';
-import { FINAL_REPLY_INTENTS, FINAL_REPLY_SQL, REPLY_NEEDED_INTENTS, stripInboundChannelMarker, type A2AIntent, type A2AEnvelope, type A2ADropReason, type ChannelKind, type InboundMeta } from '@dojo/shared';
+import { FINAL_REPLY_INTENTS, FINAL_REPLY_SQL, REPLY_NEEDED_INTENTS, REPLY_NEEDED_SQL, stripInboundChannelMarker, type A2AIntent, type A2AEnvelope, type A2ADropReason, type ChannelKind, type InboundMeta } from '@dojo/shared';
 import { resolveRecipientDisplay } from '../contacts/resolve-recipient.js';
 import { compileAskerFromMeta } from '../work/compile-asker.js';
 import { deliveryLabel } from './v2/turn-address.js';
@@ -78,6 +80,11 @@ export { isNoWakeIntent, type A2AIntent };
 
 const logger = createLogger('a2a-transport');
 
+
+/** The 8-character token an agent may name a thread by, bound twice in `THREAD_TOKEN_SQL` after its age floor. */
+const threadToken = (id: string): string => (id.length > A2A_THREAD_SHORT_LENGTH ? a2aThreadShort(id) : id);
+const THREAD_TOKEN_SQL = `created_at >= ? AND length(a2a_thread_id) > ${A2A_THREAD_SHORT_LENGTH} AND ${a2aThreadTokenMatchesSql('a2a_thread_id')}`;
+const threadTokenFloor = (): number => Date.now() - 30 * 24 * 3_600_000;
 
 function ensureThread(threadId: string, senderId: string): void {
   const db = getDb();
@@ -283,7 +290,7 @@ async function renderOwnTaskEvidenceForQuestion(recipientId: string, payload: st
     if (blocks.length === 0) return '';
     return `\n\n[Your record for the referenced task(s), so you can answer without re-mining history:]\n${blocks.join('\n')}`;
   } catch (err) {
-    logger.debug('ND-3 own-task evidence render skipped', {
+    logger.debug('own-task evidence render skipped', {
       error: err instanceof Error ? err.message : String(err),
     });
     return '';
@@ -390,12 +397,13 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
 
   const servedThreadId = !envelope.threadId && envelope.fromAgent !== 'system' && FINAL_REPLY_INTENTS.has(effectiveIntent)
     ? servedRequestThreadFrom(envelope.fromAgent, target.id) : null;   // a threadless reply goes on the request it answers
-  // A named thread is stored under the full id the two agents' stores hold for its token, the exact id first.
-  const tok = envelope.threadId && envelope.threadId.length > A2A_THREAD_SHORT_LENGTH ? a2aThreadShort(envelope.threadId) : envelope.threadId;
-  const named = tok ? (getDb().prepare(
-    `SELECT a2a_thread_id AS t FROM messages WHERE agent_id IN (?, ?) AND length(a2a_thread_id) > ${A2A_THREAD_SHORT_LENGTH}
-       AND ${a2aThreadTokenMatchesSql('a2a_thread_id')} ORDER BY a2a_thread_id = ? DESC, rowid DESC LIMIT 1`,
-  ).get(envelope.fromAgent, target.id, tok, tok, envelope.threadId) as { t: string } | undefined)?.t : undefined;
+  // A named thread is stored under the full id: the exact one when either agent has it, else the one its token names.
+  const tok = envelope.threadId && threadToken(envelope.threadId);
+  const exact = tok && envelope.threadId.length > A2A_THREAD_SHORT_LENGTH
+    && db.prepare('SELECT 1 FROM messages WHERE a2a_thread_id = ? AND agent_id IN (?, ?) LIMIT 1').get(envelope.threadId, envelope.fromAgent, target.id);
+  const named = tok && !exact ? (db.prepare(
+    `SELECT a2a_thread_id AS t FROM messages WHERE agent_id IN (?, ?) AND ${THREAD_TOKEN_SQL} ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+  ).get(envelope.fromAgent, target.id, threadTokenFloor(), tok, tok) as { t: string } | undefined)?.t : undefined;
   const threadId = named || envelope.threadId || servedThreadId || uuidv4();
   // ⚠ READ BEFORE `ensureThread`, and the order is load-bearing: that insert stamps `datetime('now')`
   // when no row exists, so a later read would report a delivery that never happened.
@@ -463,7 +471,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   // never gets a "Reply expected" footer. The EIGHT come from the id's VARYING region, not the front.
   const threadShort = a2aThreadShort(threadId);
   let threadInfo: string;
-  if (effectiveIntent === 'QUESTION' || effectiveIntent === 'ASSIGN' || effectiveIntent === 'BLOCK') {
+  if (REPLY_NEEDED_INTENTS.has(effectiveIntent)) {
     threadInfo = `\n\n[Thread ${threadShort} | Reply on this thread, use send_to_agent with thread_id="${threadId}" and an appropriate intent]`;
     if (effectiveIntent === 'ASSIGN' && autoTask) {
       // The tracker line names the task and how the receiver's reply hands it in.
@@ -524,47 +532,20 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   }
 
   // Attachments are processed BEFORE the broadcast, so it goes out with them (one consistent pass).
-  let attachmentsList: UploadedFile[] = [];
-  if (envelope.attachPaths && envelope.attachPaths.length > 0) {
+  const attachmentsList: UploadedFile[] = [];
+  const recipientDir = agentUploadDir(target.id);
+  for (const srcPath of envelope.attachPaths ?? []) {
     try {
-      const fs = await import('node:fs');
-      const path = await import('node:path');
-
-      const recipientDir = agentUploadDir(target.id);
-      if (!recipientDir) throw new Error('recipient upload folder escapes the upload root');
-
-      for (const srcPath of envelope.attachPaths) {
-        if (!fs.existsSync(srcPath)) {
-          logger.warn('A2A attachment source missing, skipping', { srcPath });
-          continue;
-        }
-        const stat = fs.statSync(srcPath);
-        // 1 GB cap matches the chat upload caps; attachments are paths, so it catches wrong inputs.
-        if (stat.size > 1024 * 1024 * 1024) {
-          logger.warn('A2A attachment too large, skipping', { srcPath, size: stat.size });
-          continue;
-        }
-
-        const name = path.basename(srcPath);
-        // What kind of file this is is answered in one place, for every door that stores a file.
-        const mimeType = guessMimeType(name);
-        // A file the caller already placed in the recipient's dir is used as-is, never re-copied.
-        if (path.resolve(path.dirname(srcPath)) === path.resolve(recipientDir)) {
-          attachmentsList.push({ fileId: uuidv4(), ...storedUpload(srcPath, name, mimeType) });
-          continue;
-        }
-        const saved = copyUpload(target.id, srcPath, name, mimeType);
-        if (!saved) {
-          logger.warn('A2A attachment could not be stored, skipping', { srcPath });
-          continue;
-        }
-        attachmentsList.push(saved);
-      }
+      const name = path.basename(srcPath);
+      // What kind of file this is is answered in one place, for every door that stores a file.
+      const mimeType = guessMimeType(name);
+      // A file the caller already placed in the recipient's dir is used as-is, never re-copied.
+      const saved = recipientDir && path.resolve(path.dirname(srcPath)) === path.resolve(recipientDir)
+        ? { fileId: uuidv4(), ...storedUpload(srcPath, name, mimeType) } : copyUpload(target.id, srcPath, name, mimeType);
+      if (!saved) throw new Error('recipient upload folder escapes the upload root');
+      attachmentsList.push(saved);
     } catch (err) {
-      logger.warn('A2A attachment processing failed', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      attachmentsList = [];
+      logger.warn('A2A attachment could not be stored, skipping', { srcPath, error: err instanceof Error ? err.message : String(err) });
     }
   }
   const attachmentsJson = attachmentsList.length > 0 ? JSON.stringify(attachmentsList) : null;
@@ -628,11 +609,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
     }
   }
 
-  // ── 12. Broadcast to the dashboard's Inter-Agent lane (with attachments) ──
-  // Inter-agent traffic leaves `chat:message` ENTIRELY: a peer (or engine-origin) A2A delivery
-  // broadcasts on the dedicated `interagent:message` lane, never the human chat feed, so no
-  // visibility tier is needed to hide it, the store separation makes it structural. The row
-  // above is still the SOLE delivery vehicle; this broadcast is dashboard-only.
+  // The dashboard's inter-agent lane, never the human chat feed; the row above is the only delivery.
   broadcast({
     type: 'interagent:message',
     agentId: target.id,
@@ -654,7 +631,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
     },
   });
 
-  // ── 13. Route based on requires_response ──
+  // Route on requires_response.
   if (forEndedRequest) logger.info('A2A delivery: a message on a request that was called off; stored, no wake', { targetId: target.id, threadId });
   else if (requiresResponse) {
     // The shared stop-state answer; the main agent and the Healer keep their own door open below.
@@ -928,7 +905,7 @@ interface LandInput {
 async function landReplyOnJoin(p: LandInput): Promise<{ handled: boolean; handOff?: { applied: boolean; message: string } }> {
   // A live turn that never picked up the asker's newest request on this thread answers an older one: no piece settles.
   const newest = (getDb().prepare(`SELECT MAX(seq) AS seq FROM messages WHERE agent_id = ? AND source_agent_id = ? AND a2a_thread_id = ?
-    AND a2a_intent IN ('QUESTION', 'ASSIGN', 'BLOCK')`).get(p.fromAgent, p.agentId, p.threadId) as { seq: number | null }).seq ?? 0;
+    AND a2a_intent IN (${REPLY_NEEDED_SQL})`).get(p.fromAgent, p.agentId, p.threadId) as { seq: number | null }).seq ?? 0;
   const child = newest <= (turnContext(p.fromAgent)?.pickupSeq ?? Infinity) ? findJoinChildByThread(p.agentId, p.threadId) : null;
   const handled = child !== null || deliverLateAnswerIfJoinFailedClosed(p) || updateAfterSendBack(p);
   if (handled && p.messageId) getDb().prepare('UPDATE messages SET a2a_requires_response = 0 WHERE id = ?').run(p.messageId);
@@ -1006,13 +983,14 @@ function applyDeclaredHandOff(
   const refused = (why: string): { applied: boolean; message: string } =>
     ({ applied: false, message: `[Engine: hand-off NOT applied: ${why}]` });
 
-  // The named send must be one the SENDER made with a wake intent; its recipient is the new assignee.
-  const sent = getDb().prepare(`
-    SELECT agent_id FROM messages
-     WHERE a2a_thread_id = ? AND source_agent_id = ?
-       AND a2a_intent IN ('QUESTION','ASSIGN','BLOCK')
+  // The named send (its full id, else its token) must be one the SENDER made with a wake intent; its recipient is the new assignee.
+  const sendOn = (where: string, ...binds: Array<string | number>) => getDb().prepare(`
+    SELECT agent_id, a2a_thread_id AS thread FROM messages
+     WHERE ${where} AND source_agent_id = ? AND a2a_intent IN (${REPLY_NEEDED_SQL})
      ORDER BY created_at DESC, rowid DESC LIMIT 1
-  `).get(target, p.fromAgent) as { agent_id: string } | undefined;
+  `).get(...binds, p.fromAgent) as { agent_id: string; thread: string } | undefined;
+  const tok = threadToken(target);
+  const sent = sendOn('a2a_thread_id = ?', target) ?? sendOn(`agent_id IN (SELECT id FROM agents) AND ${THREAD_TOKEN_SQL}`, threadTokenFloor(), tok, tok);
   if (!sent) {
     return refused(
       `you have not sent work to anyone on thread ${target.slice(0, A2A_THREAD_SHORT_LENGTH)}. `
@@ -1022,7 +1000,7 @@ function applyDeclaredHandOff(
   }
 
   const out = repointJoinPieceToHandOff({
-    childId: child.id, handOffSender: p.fromAgent, newThreadId: target,
+    childId: child.id, handOffSender: p.fromAgent, newThreadId: sent.thread,
     newAssignee: sent.agent_id,
   });
   if (out.kind === 'refused') {
@@ -1033,6 +1011,7 @@ function applyDeclaredHandOff(
   }
 
   const newName = resolveAgentDisplayName(out.newAssignee) ?? out.newAssignee ?? 'them';
+  endHandedOnJob(child.threadId, p.fromAgent, newName);
   logger.info('a2a: declared hand-off applied; the join edge follows the work', {
     thread: p.threadShort, fromAgent: p.fromAgent, to: out.toThreadId,
     newAssignee: out.newAssignee, hopCount: out.hopCount,
@@ -1126,8 +1105,9 @@ export function relayPiecesWhole(joinId: string, kind: PutBackKind, evidence: st
 
 /** An answer after its request failed for want of one takes the one late road, in one unit that rolls back when the
  *  landing is refused: the request and its piece re-open on that answer, the piece lands, the answer goes back.
- *  True when the reply belonged to such a request, landed or not. */
+ *  True when the reply belonged to such a request, landed or not. A FAIL is no answer: it reaches the agent as itself. */
 function deliverLateAnswerIfJoinFailedClosed(p: LandInput): boolean {
+  if (p.intent === 'FAIL') return false;
   const failed = findFailedJoinForThread(p.agentId, p.threadId);
   const join = failed ? joinState(failed.parentId) : null;
   const evidence = failed && join

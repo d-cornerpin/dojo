@@ -1,6 +1,6 @@
 // Who is owed what by an agent, and when the engine next wakes it. One timer for every agent and every due reply.
 
-import { A2A_THREAD_SHORT_LENGTH, FINAL_REPLY_SQL, FINAL_REPLY_INTENTS } from '@dojo/shared';
+import { A2A_THREAD_SHORT_LENGTH, FINAL_REPLY_SQL, FINAL_REPLY_INTENTS, REPLY_NEEDED_SQL } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { broadcast } from '../../gateway/ws.js';
@@ -75,7 +75,7 @@ export function agentRequests(agentId: string, now = Date.now(), thread: string 
            m.delivery_attempts AS attempts, COALESCE(m.next_attempt_at, 0) AS dueAt, ${openPieceOnSql('m.a2a_thread_id')} AS kept
       FROM messages m JOIN agents a ON a.id = m.agent_id LEFT JOIN agents s ON s.id = m.source_agent_id
      WHERE m.agent_id = @agentId AND m.role = 'user' AND m.lane <> 'events'
-       AND m.a2a_intent IN ('QUESTION', 'ASSIGN', 'BLOCK') AND m.a2a_thread_id IS NOT NULL AND m.source_agent_id IS NOT NULL
+       AND m.a2a_intent IN (${REPLY_NEEDED_SQL}) AND m.a2a_thread_id IS NOT NULL AND m.source_agent_id IS NOT NULL
        AND (m.swept_at IS NULL OR kept) AND NOT ${RESULT_FOR_ENDED_REQUEST('m')}
        AND m.created_at >= (unixepoch(COALESCE(a.session_started_at, '1970-01-01')) * 1000) AND (@thread IS NULL OR m.a2a_thread_id = @thread)
        AND (CASE WHEN m.served_by_turn IS NULL THEN kept OR m.created_at >= @now - 86400000
@@ -229,7 +229,7 @@ export interface StoppedRequests {
 }
 const REQUEST_ROW = `SELECT seq AS rowid, id AS messageId, a2a_thread_id AS threadId, source_agent_id AS fromId,
     ${PICKUP_MARK} AS pickupMark
-  FROM messages m WHERE agent_id = ? AND role = 'user' AND a2a_intent IN ('QUESTION', 'ASSIGN', 'BLOCK') AND swept_at IS NULL`;
+  FROM messages m WHERE agent_id = ? AND role = 'user' AND a2a_intent IN (${REPLY_NEEDED_SQL}) AND swept_at IS NULL`;
 
 /** Which request a Stop ends: the live turn's (every ask it claimed); else every parked job's, every ask waiting on a helper, and the latest
  *  turn's while still started (an ask claimed, held, or open with a due; another agent's request unanswered or its
@@ -293,7 +293,7 @@ function clockAgents(): string[] {
       OR EXISTS (SELECT 1 FROM work p WHERE p.agent_id = a.id AND p.kind = 'commitment' AND p.state = 'open' AND p.next_attempt_at IS NOT NULL)
       OR EXISTS (SELECT 1 FROM messages m WHERE m.agent_id = a.id AND m.role = 'user' AND m.swept_at IS NULL
                    AND (m.created_at >= (unixepoch('now', '-24 hours') * 1000) OR ${openPieceOnSql('m.a2a_thread_id')})
-                   AND (m.a2a_intent IN ('QUESTION', 'ASSIGN', 'BLOCK')
+                   AND (m.a2a_intent IN (${REPLY_NEEDED_SQL})
                         OR (m.served_by_turn IS NULL AND (m.lane = 'events' OR m.a2a_intent IN (${FINAL_REPLY_SQL}))))))`)
     .all() as Array<{ id: string }>)
     .map((r) => r.id).filter((id) => !activeRuns.has(id));

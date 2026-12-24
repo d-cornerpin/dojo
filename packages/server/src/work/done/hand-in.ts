@@ -135,10 +135,10 @@ export function engineHandIn(
 }
 
 /** The working assign task this worker holds on this thread, or nothing; `requester_id` says who asked for it. */
-export function assignTaskOnThread(threadId: string, workerId: string): { id: string; requester_id: string | null } | undefined {
+export function assignTaskOnThread(threadId: string, workerId: string): { id: string; state: WorkState; requester_id: string | null } | undefined {
   return getDb().prepare(
-    `SELECT w.id, w.requester_id FROM work w WHERE ${taskScope('w')} AND w.a2a_thread_id = ? AND w.agent_id = ? AND ${workingExpr('w', true)} AND w.repeat_interval IS NULL LIMIT 1`,
-  ).get(threadId, workerId) as { id: string; requester_id: string | null } | undefined;
+    `SELECT w.id, w.state, w.requester_id FROM work w WHERE ${taskScope('w')} AND w.a2a_thread_id = ? AND w.agent_id = ? AND ${workingExpr('w', true)} AND w.repeat_interval IS NULL LIMIT 1`,
+  ).get(threadId, workerId) as { id: string; state: WorkState; requester_id: string | null } | undefined;
 }
 
 /** A receiver's final reply on the thread of an assign task it holds (Open or Working) hands that task in:

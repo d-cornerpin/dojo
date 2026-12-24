@@ -188,18 +188,13 @@ export function compactCountNote(count: number, noun = 'result'): string {
 
 export function compactListTrailer(opts: {
   count: number;
-  expandTool: string;          // e.g. 'get_agent_profile'
-  expandArg: string;           // e.g. 'agent_id'
+  expandTool?: string;         // e.g. 'get_agent_profile'; absent when the caller holds no such tool
+  expandArg?: string;          // e.g. 'agent_id'
   listTool: string;            // e.g. 'list_agents'
   verbose: boolean;            // current call's verbose flag
 }): string {
   if (opts.verbose) return '';
   if (opts.count === 0) return '';
-  const idArg = `${opts.expandArg}=<id>`;
-  return `\n\n${compactCountNote(opts.count)}. For full detail on one: ${opts.expandTool}(${idArg}). For all details on every result: re-call ${opts.listTool} with verbose=true.`;
+  const one = opts.expandTool ? ` For full detail on one: ${opts.expandTool}(${opts.expandArg}=<id>).` : '';
+  return `\n\n${compactCountNote(opts.count)}.${one} For all details on every result: re-call ${opts.listTool} with verbose=true.`;
 }
-
-// atomicWrite STRIPPED: `db/unit.ts withUnit` is the same requirement finished: sync-only
-// (this accepted `async` and could hand the connection away mid-transaction), nesting-aware,
-// `afterCommit` lets the broadcast wait for the commit, and it had zero callers on the record.
-// The `git grep` evidence is in deploy/code-history/c5-027-server-src-agent.md.

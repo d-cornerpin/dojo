@@ -209,11 +209,15 @@ describe('the assign-thread footer advertises the affordance', () => {
 // ════════════════════════════════════════════════════════════════════════════════
 
 describe('a declared hand-off does not discharge the assignment', () => {
-  it('THE FIX — the piece stays outstanding and the edge moves to the new thread', async () => {
+  it('the short id the send returned moves the edge, though the helper\'s send opened a piece under its job', async () => {
     const { parent, childId } = seedJoin();
     seedHandOffSend();
+    mockDb.current!.prepare(`INSERT INTO work (id, kind, agent_id, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, a2a_thread_id, opened_at, updated_at)
+      VALUES ('job-herald', 'task', ?, 'agent', 'tracker', 'job-herald', 'claimed', 'ASSIGN', 0, 0, 'compare', ?, ?, ?)`).run(PUNTER, T_ASSIGN, Date.now(), Date.now());
+    openDelegationJoin({ parentWorkId: 'job-herald', agentId: PUNTER, replyConversationId: null, ttlAt: Date.now() + 60_000,
+      threads: [{ threadId: T_HANDOFF, assigneeAgent: DOER, intent: 'ASSIGN' }] });
 
-    const r = await deliver({ handsOffThread: T_HANDOFF });
+    const r = await deliver({ handsOffThread: T_HANDOFF.slice(0, 8) });
 
     expect(r.delivered).toBe(true);
     expect(r.handOff?.applied).toBe(true);

@@ -1,6 +1,7 @@
 // The delegation turn-end: a wake-intent send (QUESTION / ASSIGN / BLOCK) that went out, by send_to_agent or a spawn's job,
 // is answered on a later turn, so a person's turn ends here delegated; a helper's turn opens it as a piece under its job.
 
+import { REPLY_NEEDED_SQL } from '@dojo/shared';
 import {
   JOIN_TTL_MINUTES, findJoinChildByThread, openDelegationJoin, threadHopCount, type DelegationThread,
 } from '../../../../work/store.js';
@@ -39,7 +40,7 @@ export function runDelegationTurnEnd(state: AgentTurnState, ctx: ExecuteContext)
       WHERE d.agent_id = @agentId AND d.turn_number = @turnNumber
         AND d.tool = 'send_to_agent' AND d.outcome = 'delivered'
         AND m.source_agent_id = @agentId AND m.a2a_thread_id IS NOT NULL
-        AND m.a2a_intent IN ('QUESTION','ASSIGN','BLOCK')
+        AND m.a2a_intent IN (${REPLY_NEEDED_SQL})
         -- A send to the job's maker or on the job's thread is the job talking back (a BLOCK, a QUESTION), not a hand-on.
         AND NOT EXISTS (SELECT 1 FROM work j WHERE j.id = @underTask AND (j.requester_id = m.agent_id OR m.agent_id = @primary OR j.a2a_thread_id = m.a2a_thread_id))
       ORDER BY m.created_at ASC, m.rowid ASC`,
