@@ -34,7 +34,7 @@ const scheduleWords = (task: Task): string => {
   if (!task.scheduleStatus || task.scheduleStatus === 'unscheduled') return '';
   const repeat = task.repeatInterval && task.repeatUnit && formatRepeat(task.repeatInterval, task.repeatUnit, task.repeatDaysOfWeek);
   const next = task.scheduleStatus === 'waiting' && !task.isPaused && task.nextRunAt && `Next: ${formatShortDateTime(task.nextRunAt)}`;
-  return [repeat, task.runCount > 0 && `${task.runCount} runs`, next, task.madeBy].filter(Boolean).join('. ');
+  return [repeat, task.runCount > 0 && `${task.runCount} ${task.runCount === 1 ? 'run' : 'runs'}`, next, task.madeBy].filter(Boolean).join('. ');
 };
 
 /** What the agent handed in, and the owner's yes or no to it, with his reason. */
@@ -120,7 +120,7 @@ export const TaskOpened = ({ task, agents, onDetails, onChanged }: {
         </label>
         <label><span className="t-desc">Agent</span>
           <Select plain aria-label="Agent" disabled={busy} value={now.assignedTo ?? ''} onChange={(e) => change({ assignedTo: e.target.value || null })}>
-            <option value="">{task.assignedToGroup ? 'Group' : 'Unassigned'}</option>
+            <option value="">{task.assignedToGroup ? 'Squad' : 'Unassigned'}</option>
             {task.assignedTo && !agents.some((a) => a.id === task.assignedTo) && <option value={task.assignedTo}>Ended agent</option>}
             {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>

@@ -5,7 +5,7 @@ import { useToast } from '../hooks/useToast';
 import { formatRelative } from '../lib/dates';
 import { Button, Note, Question } from './ui';
 
-// FU-2: render an entry's source citation compactly for the meta row. Returns
+// Render an entry's source citation compactly for the meta row. Returns
 // null for a missing/malformed citation so the row shows nothing. File paths
 // collapse to the file name; URLs show as-is.
 function formatCitation(citation: string | null): string | null {
@@ -36,7 +36,7 @@ function whoSaved(entry: VaultEntry): string {
   const name = entry.agentId === 'manual' ? 'an agent' : entry.agentName ?? 'an agent';
   if (isOwners(entry)) return entry.source === 'owner' ? 'From you' : 'You wrote this';
   if (entry.source === 'outside') return `${name} noted this after reading something from outside`;
-  if (entry.source === 'squad_share') return `Shared by ${name} with its group`;
+  if (entry.source === 'squad_share') return `Shared by ${name} with its squad`;
   return `Noted by ${name}`;
 }
 

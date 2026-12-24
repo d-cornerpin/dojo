@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { METHOD_WORDS } from './RouterTest';
-import { Tabs, Loading } from './ui';
+import { Tabs, LoadFailed, Loading } from './ui';
 
 // Tier-usage chart for the Router settings tab. Data comes from GET /api/router/stats, which aggregates router_log (one row
 // per auto-router decision) by tier.
@@ -25,6 +25,8 @@ export const RouterUsage = () => {
   const [period, setPeriod] = useState<Period>('7d');
   const [stats, setStats] = useState<RouterStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -32,12 +34,13 @@ export const RouterUsage = () => {
     api.getRouterStats(period).then((res) => {
       if (!active) return;
       if (res.ok) setStats(res.data);
+      setError(res.ok ? null : res.error);
       setLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [period]);
+  }, [period, attempt]);
 
   const counts: Record<string, number> = {};
   for (const t of stats?.byTier ?? []) counts[t.tierId] = t.count;
@@ -72,6 +75,8 @@ export const RouterUsage = () => {
 
       {loading ? (
         <Loading />
+      ) : error ? (
+        <LoadFailed what="tier usage" error={error} onRetry={() => setAttempt((n) => n + 1)} />
       ) : !autoRouterEnabled && total === 0 ? (
         <p className="t-desc mt-1.5">No agent uses Auto yet. Set an agent's model to Auto to start.</p>
       ) : total === 0 ? (

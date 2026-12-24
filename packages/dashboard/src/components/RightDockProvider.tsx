@@ -139,7 +139,8 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   // Another device closed the canvas (dock:collapse): mirror it locally, no re-POST (no echo loop).
   const collapseRemote = useCallback(() => {
     const cur = dockRef.current;
-    if (isCollapsibleDock(cur)) setCollapsed(cur);
+    if (!isCollapsibleDock(cur)) return;
+    setCollapsed(cur);
     setDock(null);
   }, []);
 

@@ -90,6 +90,17 @@ describe('the Healer card when the answer comes back failed', () => {
     expect(screen.getByText('Restart the thing')).toBeTruthy();
   });
 
+  it('a failed change says why', async () => {
+    vi.mocked(api.getHealerActions).mockResolvedValue({ ok: true, data: oneAction } as never);
+    vi.mocked(api.getHealerProposals).mockResolvedValueOnce({ ok: true, data: [{
+      id: 'p3', title: 'Move the old folder', description: 'd', proposed_fix: 'fix', severity: 'warning', category: 'other',
+      status: 'failed', result_summary: 'the folder is in use', confidence: 80,
+      created_at: '2026-01-01 00:00:00', resolved_at: null, applied_at: null, evidence_json: null, user_note: null,
+    }] } as never);
+    render(<HealerVitals />);
+    expect(await screen.findByText('the folder is in use')).toBeTruthy();
+  });
+
   it('a held-change card says what it would do once, not twice', async () => {
     const what = 'Delete /tmp/old, including everything inside.';
     vi.mocked(api.getHealerProposals).mockResolvedValueOnce({ ok: true, data: [{

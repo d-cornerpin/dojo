@@ -1,7 +1,7 @@
 // The Screen Sharing card warns when a restart would stop this Mac at the login window, and says nothing
 // when a restart logs in by itself or it cannot be told.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 vi.mock('../lib/api', () => ({
   getScreenShareStatus: vi.fn(),
@@ -38,5 +38,21 @@ describe('the Screen Sharing card and a restart', () => {
   it('says nothing when it cannot be told', async () => {
     await showCard(null);
     expect(screen.queryByText(WARNING)).toBeNull();
+  });
+});
+
+describe('the Screen Sharing card and a refusal', () => {
+  it('a failed status read says why and shows no switch', async () => {
+    vi.mocked(api.getScreenShareStatus).mockResolvedValue({ ok: false, error: 'box down' } as never);
+    render(<ScreenShareSettings />);
+    await screen.findByText(/Could not load Screen Sharing status: box down/);
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('a refused enable shows the server reason', async () => {
+    vi.mocked(api.enableScreenShare).mockResolvedValue({ ok: false, error: 'approval was cancelled' } as never);
+    await showCard(null);
+    fireEvent.click(screen.getByRole('switch'));
+    expect(await screen.findByText('approval was cancelled')).toBeTruthy();
   });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
-import { Dots, Loading, Note, Switch } from './ui';
+import { Dots, LoadFailed, Loading, Note, Switch } from './ui';
 
 // Settings > Integrations > Screen Sharing. Off by default. Turning it on keeps an existing macOS Screen
 // Sharing setup, or sets one up with an admin prompt on the Mac. The Dojo stores no password.
@@ -10,10 +10,12 @@ export const ScreenShareSettings = () => {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const refresh = async () => {
     const res = await api.getScreenShareStatus();
     if (res.ok) setStatus(res.data);
+    setLoadError(res.ok ? null : res.error);
     setLoading(false);
   };
 
@@ -26,7 +28,7 @@ export const ScreenShareSettings = () => {
       setStatus(res.data.status);
       if (res.data.state === 'error') setError(res.data.error ?? 'Something went wrong.');
     } else {
-      setError('Enable failed.');
+      setError(res.error);
     }
     setBusy(false);
   };
@@ -38,12 +40,16 @@ export const ScreenShareSettings = () => {
       setStatus(res.data.status);
       if (!res.data.success && res.data.error) setError(res.data.error);
     } else {
-      setError('Disable failed.');
+      setError(res.error);
     }
     setBusy(false);
   };
 
   if (loading) return <Loading className="card" />;
+
+  if (loadError) {
+    return <div className="card"><LoadFailed what="Screen Sharing status" error={loadError} onRetry={() => void refresh()} /></div>;
+  }
 
   const enabled = status?.enabled ?? false;
 

@@ -170,8 +170,8 @@ export const HealerVitals = () => {
             </div>
           )}
 
-          {/* Resolved proposals, three states: approved + applied is green "Applied";
-              approved + not yet applied is amber "Approved - waiting"; denied is coral "Denied". */}
+          {/* Resolved proposals, five states: applied or resolved on its own (green), approved and
+              waiting (amber), denied or failed (coral). A failed one says why. */}
           {resolvedProposals.length > 0 && (
             <div className="space-y-1">
               <p className="t-label mb-1.5">Earlier suggestions</p>
@@ -180,11 +180,12 @@ export const HealerVitals = () => {
                 const isApprovedPending = p.status === 'approved' && !p.applied_at;
                 const isDenied = p.status === 'denied';
                 const isAutoResolved = p.status === 'auto_resolved';
+                const isFailed = p.status === 'failed';
                 const iconColor = isApplied || isAutoResolved ? 'text-good-ink'
                   : isApprovedPending ? 'text-warn-ink'
-                  : isDenied ? 'text-error-ink'
+                  : isDenied || isFailed ? 'text-error-ink'
                   : 'text-ink-4';
-                const icon = isApplied || isAutoResolved ? 'check' : isApprovedPending ? 'more' : isDenied ? 'x' : 'minus';
+                const icon = isApplied || isAutoResolved ? 'check' : isApprovedPending ? 'more' : isDenied || isFailed ? 'x' : 'minus';
                 const label = isApplied ? 'applied'
                   : isAutoResolved ? 'resolved on its own'
                   : isApprovedPending ? 'approved, waiting on Healer'
@@ -197,6 +198,7 @@ export const HealerVitals = () => {
                     <span className="flex-1 min-w-0 break-words">{p.title}</span>
                     <span className="text-ink-4">({label})</span>
                     <span className="text-ink-4 t-desc shrink-0">{formatDate(stamp)}</span>
+                    {isFailed && p.result_summary && <span className="basis-full break-words">{p.result_summary}</span>}
                   </div>
                 );
               })}

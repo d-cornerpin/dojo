@@ -35,7 +35,7 @@ const PROVIDER_LABEL: Record<Provider, string> = { google: 'Google', microsoft: 
 
 /** An account row's plain name: whose account it is, and which one. */
 const accountName = (provider: Provider, row: { kind: 'agent' | 'user'; email: string | null; id: string }): string =>
-  `${row.kind === 'user' ? 'Your' : 'The dojo’s'} ${PROVIDER_LABEL[provider]} account (${row.email ?? row.id})`;
+  `${row.kind === 'user' ? 'Your' : 'The Dojo’s'} ${PROVIDER_LABEL[provider]} account (${row.email ?? row.id})`;
 
 export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }: {
   agent: AgentDetail;
@@ -149,10 +149,10 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       : (['agent', 'user'] as const).map((kind) => (
         <Row
           key={kind}
-          name={`${kind === 'user' ? 'Your' : 'The dojo’s'} ${PROVIDER_LABEL[provider]} account`}
+          name={`${kind === 'user' ? 'Your' : 'The Dojo’s'} ${PROVIDER_LABEL[provider]} account`}
           help="Nothing is connected yet. This applies once one is."
           control={(
-            <Select className="max-w-[45%] sm:max-w-[180px]" aria-label={`${PROVIDER_LABEL[provider]} ${kind === 'user' ? 'your' : 'dojo'} account access`} value={draft.integrations[provider][kind]} onChange={(e) => edit(setKindLevel(draft, provider, kind, e.target.value as IntegrationLevel))}>
+            <Select className="max-w-[45%] sm:max-w-[180px]" aria-label={`${PROVIDER_LABEL[provider]} ${kind === 'user' ? 'your' : 'Dojo'} account access`} value={draft.integrations[provider][kind]} onChange={(e) => edit(setKindLevel(draft, provider, kind, e.target.value as IntegrationLevel))}>
               {LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
             </Select>
           )}
@@ -329,7 +329,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       {/* ── 5 ── */}
       <Row
         name="What it may manage"
-        help={manifestEditable ? manageSummary(legacy) : 'Set by the dojo'}
+        help={manifestEditable ? manageSummary(legacy) : 'Set by the Dojo'}
         {...manageRow}
       >
         <ManageManifestItems state={legacy} onChange={setLegacy} editable={manifestEditable} note={manifestNote} />

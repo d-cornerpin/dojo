@@ -27,7 +27,7 @@ interface AgentCardProps {
 
 const ROLE_SETTINGS = {
   primary_agent_id: 'Dojo Master · Main Agent',
-  pm_agent_id: 'Dojo Planner · Task Agent',
+  pm_agent_id: 'Dojo Project Manager · Task Agent',
   trainer_agent_id: 'Dojo Trainer · Technique Agent',
   healer_agent_id: 'Dojo Healer · Health Agent',
   dreamer_agent_id: 'Dojo Dreamer · Memory Agent',

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { formatTimeOnly } from '../lib/dates';
-import { request } from '../lib/api';
+import { getAgents, request } from '../lib/api';
 import { Loading, Note, Select } from './ui';
 
 // The activity table behind the Google and Microsoft cards.
@@ -26,12 +26,18 @@ export const ActivityLog = ({ source, byAgent }: { source: 'google' | 'microsoft
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
   const [filterType, setFilterType] = useState<'all' | 'read' | 'write'>('all');
   const [filterAgent, setFilterAgent] = useState('');
+  const [agents, setAgents] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Only the newest request's answer is applied (older or post-unmount ones are dropped).
   const seq = useRef(0);
 
   useEffect(() => { loadEntries(); return () => { seq.current++; }; }, [filterType, filterAgent]);
+
+  // Ended agents too: the log keeps what they did.
+  useEffect(() => {
+    if (byAgent) void getAgents({ all: true }).then((r) => { if (r.ok) setAgents(r.data); });
+  }, [byAgent]);
 
   const loadEntries = async () => {
     const mine = ++seq.current;
@@ -64,8 +70,10 @@ export const ActivityLog = ({ source, byAgent }: { source: 'google' | 'microsoft
           <option value="write">Writes only</option>
         </Select>
         {byAgent && (
-          <input type="text" aria-label="Filter by agent" value={filterAgent} onChange={(e) => setFilterAgent(e.target.value)}
-            placeholder="Filter by agent..." className="!w-auto flex-1 min-w-0" />
+          <Select aria-label="Filter by agent" value={filterAgent} onChange={(e) => setFilterAgent(e.target.value)}>
+            <option value="">All agents</option>
+            {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </Select>
         )}
       </div>
 

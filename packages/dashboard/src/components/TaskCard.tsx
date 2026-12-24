@@ -39,7 +39,7 @@ export const TaskCard = ({ task, agents, open, onToggle, onDetails, onChanged, o
   const alerts = alertsOf(task);
   const working = task.status === 'in_progress' && agents.some((a) => a.id === task.assignedTo && a.status === 'working');
   const outcome = terminalOutcomeLabel(task.status);
-  const who = task.assignedTo ? task.assignedToName ?? task.assignedTo : task.assignedToGroup ? 'Group' : 'Unassigned';
+  const who = task.assignedTo ? task.assignedToName ?? task.assignedTo : task.assignedToGroup ? 'Squad' : 'Unassigned';
   const waits = task.scheduleStatus === 'waiting' && task.nextRunAt;
 
   return (

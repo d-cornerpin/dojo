@@ -67,6 +67,15 @@ describe('right dock and failed canvas calls', () => {
     await waitFor(() => expect(dockApi.dock).toBeNull());
   });
 
+  it('(a3) a close from another device leaves a dock that is not a canvas', async () => {
+    vi.mocked(api.getCanvas).mockResolvedValue({ ok: true, data: null } as never);
+    render(tree());
+    await flush();
+    act(() => { dockApi.open({ kind: 'screen' } as never); });
+    act(() => { dockApi.collapseRemote(); });
+    expect(dockApi.dock?.kind).toBe('screen');
+  });
+
   it('(b) close() whose status post fails puts the canvas back', async () => {
     vi.mocked(api.getCanvas).mockResolvedValue(persisted('open'));
     vi.mocked(api.setCanvasStatus).mockResolvedValue({ ok: false, error: 'blip' } as never);

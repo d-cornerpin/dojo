@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { formatDate } from '../lib/dates';
-import { Button, Dialog, Field, Icon, Loading, Question } from './ui';
+import { Button, Dialog, Field, Icon, LoadFailed, Loading, Question } from './ui';
 
 // The Contacts tab: a searchable, sortable list over the same store the agents' contact tools write to.
 
@@ -24,6 +24,7 @@ export const ContactsPanel = () => {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('updated');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
@@ -50,10 +51,11 @@ export const ContactsPanel = () => {
         setPage(lastPage);
         return load(q, sb, sd, lastPage);
       }
+      setLoadError(null);
       setContacts(result.data.contacts);
       setTotal(result.data.total);
     } else {
-      toast.error(`Failed to load contacts: ${result.error}`);
+      setLoadError(result.error);
     }
     setLoading(false);
   };
@@ -125,7 +127,10 @@ export const ContactsPanel = () => {
       </div>
 
       {loading && contacts.length === 0 && <Loading />}
-      {!loading && contacts.length === 0 && (
+      {!loading && loadError && (
+        <LoadFailed what="the contacts" error={loadError} onRetry={() => void load(query, sortKey, sortDir, page)} />
+      )}
+      {!loading && !loadError && contacts.length === 0 && (
         <div className="empty"><p>
           {query
             ? `No contacts match "${query}".`

@@ -78,7 +78,7 @@ export const KnowsManifestItem = ({ state, onChange, editable }: Props) => {
   if (!editable) {
     return (
       <div className="t-desc mt-1.5">
-        The dojo sets whether this agent knows who you are. It does{state.shareProfile ? '' : ' not'}.
+        The Dojo sets whether this agent knows who you are. It does{state.shareProfile ? '' : ' not'}.
       </div>
     );
   }
@@ -135,7 +135,7 @@ export const ManageManifestItems = ({ state, onChange, editable, note }: Props) 
       <Row name="Advanced" open={advanced} onToggle={() => setAdvanced(!advanced)}>
             <Row
               name="Commands it may never run"
-              help="On top of the dojo's block list."
+              help="On top of the Dojo's block list."
               control={(
                 <input
                   className="max-w-[45%] sm:max-w-[260px]" aria-label="Commands it may never run"

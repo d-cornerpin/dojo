@@ -56,6 +56,21 @@ describe('the briefing view', () => {
     expect(updateBriefing.mock.calls[0]).toEqual(['a', 'TEXT', 'b1']);
   });
 
+  it('a save that succeeds clears the error of the refused one', async () => {
+    getBriefing.mockResolvedValue(brief('b1', 'TEXT'));
+    updateBriefing.mockResolvedValueOnce({ ok: false, error: 'refused' }).mockResolvedValue({ ok: true, data: undefined });
+    render(<BriefingView agentId="a" />);
+    fireEvent.click(await screen.findByText('Edit'));
+    fireEvent.click(screen.getByText('Save'));
+    await screen.findByText('refused');
+    fireEvent.click(await screen.findByText('Save'));
+    // Read once on opening and once after each save; look when the last read has landed.
+    await waitFor(() => expect(getBriefing).toHaveBeenCalledTimes(3));
+    await act(async () => { await Promise.resolve(); });
+    await screen.findByText('Edit');
+    expect(screen.queryByText('refused')).toBeNull();
+  });
+
   it('Regenerate asks before discarding the owner edits, and does nothing on No', async () => {
     getBriefing.mockResolvedValue(brief('b1', 'MINE', true));
     render(<BriefingView agentId="a" />);

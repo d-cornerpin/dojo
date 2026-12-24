@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { HTMLAttributes } from 'react';
 import { Dots } from './Button';
 import { Icon, type IconName } from './Icon';
 

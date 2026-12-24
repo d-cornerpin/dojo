@@ -309,7 +309,7 @@ export function ScreenShareViewer() {
 
         <div className="flex flex-wrap items-center gap-1 ml-auto">
           {hasSaved && (status === 'connected' || status === 'error') && (
-            <Button kind="word" small tip="Forget the saved VNC password on this dojo" onClick={forgetSaved}>
+            <Button kind="word" small tip="Forget the saved VNC password on this Dojo" onClick={forgetSaved}>
               Forget password
             </Button>
           )}

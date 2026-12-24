@@ -9,7 +9,7 @@ import { Button } from './ui';
 // nothing: no fetch, no state, no rules; the sentences they show come from `lib/report-edits.ts`
 // where the server's suite can drive them.
 // THE CONSENT SENTENCES MUST NOT BE COPIED INTO THIS FILE. A second copy is a claim about where
-// an owner's words go that nothing checks, and the census test reads this file too.
+// an owner's words go that nothing checks.
 
 /** The card a problem report lives in, from the question to the answer: it floats over the corner of the page,
  *  and its sentences and links are one size. */

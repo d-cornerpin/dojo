@@ -25,6 +25,7 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
   const handleSave = async () => {
     if (!briefing || !load.canSave(agentId)) return;
     setSaving(true);
+    setError(null);
     const result = await api.updateBriefing(agentId, editContent, briefing.id);
     if (result.ok) {
       setEditing(false);

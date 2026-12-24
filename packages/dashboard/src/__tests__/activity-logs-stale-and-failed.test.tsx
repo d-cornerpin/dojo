@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 
-vi.mock('../lib/api', () => ({ request: vi.fn() }));
+vi.mock('../lib/api', () => ({ request: vi.fn(), getAgents: vi.fn(async () => ({ ok: true, data: [] })) }));
 
 import { request } from '../lib/api';
 import { GoogleActivityLog } from '../components/GoogleActivityLog';

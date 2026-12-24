@@ -2,7 +2,7 @@
 // `VaultEntryCard.tsx` showed a raw agent name (or the word "system") beside a
 // raw source word like "agent". The owner reads a sentence instead: "From you",
 // "You wrote this", "<name> noted this after reading something from outside",
-// "Shared by <name> with its group" or "Noted by <name>".
+// "Shared by <name> with its squad" or "Noted by <name>".
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -54,9 +54,9 @@ describe('a memory card says plainly who it came from', () => {
     expect(screen.getByText('Tracker noted this after reading something from outside')).toBeTruthy();
   });
 
-  it('a squad share reads "Shared by <name> with its group"', () => {
+  it('a squad share reads "Shared by <name> with its squad"', () => {
     mount(mk({ source: 'squad_share' }));
-    expect(screen.getByText('Shared by Tracker with its group')).toBeTruthy();
+    expect(screen.getByText('Shared by Tracker with its squad')).toBeTruthy();
   });
 
   it('an agent\'s own save reads "Noted by <name>"', () => {

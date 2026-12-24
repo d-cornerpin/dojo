@@ -10,11 +10,10 @@ import { Button, Note, Question } from './ui';
 // THE ONLY DOOR TO POSTING: the owner sees the exact text before anything posts. No preview, no post.
 // Each field renders in `whitespace-pre-wrap`, never `<Markdown>`: a renderer would show *emphasis*
 // where the text says `*emphasis*`, and the owner would approve one thing while another published.
-// A clause reads this file and refuses the `<Markdown>` import.
 // The decisions are not in this file: the destination sentence, the only-what-moved edit rule and
 // the "is this postable" check live in `lib/report-edits.ts`, driven from the server's suite.
 // THE CONSENT SENTENCE MUST NOT BE COPIED INTO THIS FILE: a second copy is a claim about where an
-// owner's words go that nothing checks, and a census refuses the two phrases by name.
+// owner's words go that nothing checks.
 // One report at a time: a queue of consent decisions is how a gate becomes a habit, so the rest
 // wait their turn. On an unconnected box the delivery answer carries a file path and a prefilled
 // link, and the row leaves the list the instant it is delivered: hold the answer until dismissed.

@@ -47,13 +47,11 @@ export const PlaudSettings = () => {
     const result = await api.getPlaudStatus();
     if (seq !== loadSeq.current) return;
     if (!result.ok) { setLoadError(result.error); return; }
-    if (result.ok) {
-      setLoadError(null);
-      setStatus(result.data);
-      if (result.data.loginInProgress && result.data.loginUrl) {
-        setAuthUrl(result.data.loginUrl);
-        setConnecting(true);
-      }
+    setLoadError(null);
+    setStatus(result.data);
+    if (result.data.loginInProgress && result.data.loginUrl) {
+      setAuthUrl(result.data.loginUrl);
+      setConnecting(true);
     }
   };
 

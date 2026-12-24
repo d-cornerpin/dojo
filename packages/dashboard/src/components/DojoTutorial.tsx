@@ -82,7 +82,7 @@ const CHAPTERS: Chapter[] = [
     nav: 'Email & messaging',
     title: 'Connect accounts and channels',
     body: [
-      "Settings, Channels lets your agents reach the outside world. Under Agent's Google Accounts, click Connect to grant Gmail, Calendar, Drive, Docs and Sheets. Agent's Microsoft Accounts does the same for Outlook and OneDrive.",
+      "Settings, Channels lets your agents reach the outside world. Under Agent's Google Accounts, click Sign in to grant Gmail, Calendar, Drive, Docs and Sheets. Agent's Microsoft Accounts does the same for Outlook and OneDrive.",
       'There you also approve who can text your Dojo by iMessage, or connect a Twilio number for SMS.',
     ],
   },
