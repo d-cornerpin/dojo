@@ -7,7 +7,7 @@ import { queueEmbedding } from './embeddings.js';
 import { estimateTokens } from './budget.js';
 import { subjectKeyOfIds, lineageOf, SEVERAL_SUBJECTS } from './summary-subject.js';
 import { UNCONDENSED_KIND } from './uncondensed-head.js';
-import type { Message } from '@dojo/shared';
+import type { Message, Summary as SharedSummary } from '@dojo/shared';
 
 const logger = createLogger('memory-dag');
 
@@ -17,7 +17,7 @@ export interface Summary {
   id: string;
   agentId: string;
   depth: number;
-  kind: string;
+  kind: SharedSummary['kind'];
   content: string;
   tokenCount: number;
   earliestAt: string;
@@ -32,7 +32,7 @@ interface SummaryRow {
   id: string;
   agent_id: string;
   depth: number;
-  kind: string;
+  kind: SharedSummary['kind'];
   content: string;
   token_count: number;
   earliest_at: string;
@@ -135,21 +135,9 @@ export function getSummary(id: string): Summary | null {
   return row ? rowToSummary(row) : null;
 }
 
-export function getSummariesByAgent(
-  agentId: string,
-  options?: { depth?: number },
-): Summary[] {
-  const db = getDb();
-  const conditions = ['agent_id = ?'];
-  const params: unknown[] = [agentId];
-
-  if (options?.depth !== undefined) {
-    conditions.push('depth = ?');
-    params.push(options.depth);
-  }
-
-  const sql = `SELECT * FROM summaries WHERE ${conditions.join(' AND ')} ORDER BY earliest_at ASC, id ASC`;
-  const rows = db.prepare(sql).all(...params) as SummaryRow[];
+export function getSummariesByAgent(agentId: string): Summary[] {
+  const rows = getDb().prepare('SELECT * FROM summaries WHERE agent_id = ? ORDER BY earliest_at ASC, id ASC')
+    .all(agentId) as SummaryRow[];
   return rows.map(rowToSummary);
 }
 
@@ -242,7 +230,11 @@ export function purgeSummary(id: string): void {
   getDb().prepare("DELETE FROM embeddings WHERE source_type = 'summary' AND source_id = ?").run(id);
   if (getSummary(id)?.kind === UNCONDENSED_KIND) { deleteSummary(id); return; }
   updateSummaryContent(id, PURGED_SUMMARY_TEXT, estimateTokens(PURGED_SUMMARY_TEXT));
-  // Nor may the older-notes rebuild write the words again, from this note or from one above it.
+  keepFromRebuild(id);
+}
+
+/** The owner's edit or removal stays: the older-notes rebuild takes neither this note nor one above it. */
+export function keepFromRebuild(id: string): void {
   const upward = getDb().prepare(`
     WITH RECURSIVE up(id) AS (VALUES (?) UNION SELECT sp.summary_id FROM summary_parents sp JOIN up ON sp.parent_id = up.id)
     SELECT id FROM up

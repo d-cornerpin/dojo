@@ -229,7 +229,7 @@ export interface TrackerProjectUpdatedEvent {
   data: Project;
 }
 
-/** A task or project row was deleted; the tasks under it went with it. */
+/** A task or project row was deleted, with the tasks still under it; tasks that are kept were announced unfiled first. */
 export interface TrackerRowDeletedEvent {
   type: 'tracker:row_deleted';
   data: { id: string };

@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { estimateTokens } from '../../memory/budget.js';
-import { getSummary, getSummariesByAgent, updateSummaryContent, purgeSummary, type Summary } from '../../memory/dag.js';
+import { getSummary, getSummariesByAgent, updateSummaryContent, purgeSummary, keepFromRebuild, type Summary } from '../../memory/dag.js';
 import { checkAndCompact } from '../../memory/compaction.js';
 import { agentTurnWindow } from '../../router/router-window.js';
 import { generateBriefing, updateBriefing } from '../../memory/briefing.js';
@@ -12,6 +12,7 @@ import { vectorSearch } from '../../memory/vector-search.js';
 import { taskScope, projectScope, msToText } from '../../work/tracker-view.js';
 import { detachChildren } from '../../work/tracker-store.js';
 import { deleteTrackerRow } from '../../work/call-off.js';
+import { broadcastTaskSettled } from '../../tracker/schema.js';
 import { deleteEntry } from '../../vault/store.js';
 import { findUnreadArchiveMessages, removeArchiveMessage } from '../../vault/archive-store.js';
 import { routeFailure } from './route-failure.js';
@@ -26,7 +27,6 @@ function summaryDetail(summary: Summary): SummaryDetail {
   const ids = (sql: string): string[] => db.prepare(sql).pluck().all(summary.id) as string[];
   return {
     ...summary,
-    kind: summary.kind as SummaryDetail['kind'],
     // The summaries this one was condensed from, those that condensed it, and its source messages.
     parentIds: ids('SELECT parent_id FROM summary_parents WHERE summary_id = ?'),
     childIds: ids('SELECT summary_id FROM summary_parents WHERE parent_id = ?'),
@@ -145,6 +145,7 @@ memoryRouter.put('/:agentId/summary/:summaryId', async (c) => {
 
     const tokenCount = estimateTokens(body.content);
     updateSummaryContent(summaryId, body.content, tokenCount);
+    keepFromRebuild(summaryId);
     // The search by meaning holds the old words until its vector is remade.
     refreshEmbedding('summary', summaryId, agentId, body.content);
 
@@ -502,13 +503,15 @@ memoryRouter.post('/forensic-purge', async (c) => {
         case 'summary':
           purgeSummary(item.id);
           break;
-        case 'project':
-          // Tasks reference projects via FK; null out the task linkage rather
-          // than cascade-delete tasks, so individual tasks remain visible
-          // even after their parent project is purged.
+        case 'project': {
+          // The project's tasks are kept, unfiled, and announced before it goes: an open Tracker drops
+          // the tasks still filed under a deleted project.
+          const kept = db.prepare('SELECT id FROM work WHERE parent_id = ?').pluck().all(item.id) as string[];
           detachChildren(item.id);
+          for (const id of kept) broadcastTaskSettled(id, null);
           deleteTrackerRow(item.id);
           break;
+        }
         case 'task':
           deleteTrackerRow(item.id);
           break;

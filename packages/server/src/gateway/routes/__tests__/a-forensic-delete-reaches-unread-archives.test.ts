@@ -23,7 +23,10 @@ vi.mock('../../../memory/embeddings.js', () => ({
   refreshEmbedding: () => { /* not exercised */ },
   getEmbeddingStatus: () => ({}),
 }));
-vi.mock('../../ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
+const frames = vi.hoisted(() => [] as Array<{ type: string; data: { id: string; projectId?: string | null } }>);
+vi.mock('../../ws.js', () => ({
+  broadcast: (e: (typeof frames)[number]) => { frames.push(e); }, stampPersistedRow: (e: unknown) => e,
+}));
 vi.mock('../../../memory/summarize.js', () => ({
   generateSummary: async () => ({ ok: true, text: 'A model summary of those rows.', tokenCount: 7 }),
 }));
@@ -31,6 +34,7 @@ vi.mock('../../../memory/summarize.js', () => ({
 import { runMigrations } from '../../../db/migrations.js';
 import { insertMessage } from '../../../memory/message-store.js';
 import { findUnreadArchiveMessages, removeArchiveMessage, getUnfiledArchivesForAgent, markConversationProcessed } from '../../../vault/archive-store.js';
+import { createProject } from '../../../tracker/schema.js';
 import { memoryRouter } from '../memory.js';
 
 const AGENT = 'agent-forensic-delete';
@@ -186,5 +190,22 @@ describe('the forensic routes carry the owner\'s delete into the unread archive 
     expect(row.message_count).toBe(0);
     expect(row.is_processed).toBe(1);
     expect(row.latest_rowid).toBe(17);
+  });
+});
+
+describe('purging a project keeps its tasks', () => {
+  it('announces each task as unfiled before the project is announced gone', async () => {
+    const { projectId, taskIds } = createProject({
+      title: 'Garden', level: 1, createdBy: AGENT, tasks: [{ title: 'Water the beds' }],
+      origin: { kind: null, sourceMessageId: null, turn: null, convKey: null },
+    });
+    frames.length = 0;
+
+    await purge('project', projectId);
+
+    expect(frames.map((f) => [f.type, f.data.id, f.data.projectId ?? null])).toEqual([
+      ['tracker:task_updated', taskIds[0], null],
+      ['tracker:row_deleted', projectId, null],
+    ]);
   });
 });

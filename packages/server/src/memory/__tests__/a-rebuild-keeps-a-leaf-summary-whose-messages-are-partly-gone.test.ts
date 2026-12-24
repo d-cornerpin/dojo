@@ -1,6 +1,7 @@
 // A leaf summary is the only record of the messages it was made from once some of them are deleted (a session
 // reset or a prune). The nightly rebuild must not overwrite it with a summary of the few survivors: it skips a
-// leaf whose surviving messages are fewer than its stored descendant count. Driven through runSummaryRebuildBatch.
+// leaf whose surviving messages are fewer than its stored descendant count, and a queued note joined over such
+// a leaf. Driven through runSummaryRebuildBatch.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -18,10 +19,11 @@ vi.mock('../../vault/archive.js', () => ({
   archiveMessagesBeforeCompaction: vi.fn(() => 'archive-1'), isDreamerIgnored: vi.fn(() => false), getArchiveHighWaterMark: vi.fn(() => null),
 }));
 vi.mock('../../agent/local-model-fit.js', async (orig) => ({ ...(await orig<object>()), freeWriterWindowTokens: async () => Number.MAX_SAFE_INTEGER }));
-const writers = vi.hoisted(() => ({ calls: [] as Array<{ modelId: string; content: string }> }));
+const writers = vi.hoisted(() => ({ calls: [] as Array<{ modelId: string; content: string }>, onCall: null as (() => void) | null }));
 vi.mock('../../agent/model.js', () => ({
   callModel: async (p: { modelId: string; messages: Array<{ content: string }> }) => {
     writers.calls.push({ modelId: p.modelId, content: String(p.messages[0]?.content ?? '') });
+    writers.onCall?.();
     return { content: 'The owner asked which bay; the agent answered bay three.', toolCalls: [], usage: {} };
   },
   getContextWindow: () => 32_000, getModelOutputCap: () => 4096, getProviderCeilingTokens: () => null,
@@ -44,6 +46,7 @@ beforeEach(() => {
   runMigrations(mockDb.current);
   __resetSummaryWriterHealthForTests();
   writers.calls.length = 0;
+  writers.onCall = null;
   messageIds.length = 0;
   db().prepare("INSERT INTO providers (id, name, type, base_url, auth_type, is_validated) VALUES ('own-one', 'Own One', 'openai-compatible', 'https://example.invalid/v1', 'api_key', 1)").run();
   db().prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, input_cost_per_m, is_enabled) VALUES ('own-one', 'own-one', 'own-one', 'own-one', '["chat"]', 32000, 1, 1)`).run();
@@ -83,4 +86,33 @@ describe('the nightly rebuild keeps a leaf summary whose messages are partly gon
     expect(getSummary(summaryId)).toMatchObject({ content: 'Mixed: two bays.', rebuildState: 'legacy_mixed' });
     expect(writers.calls).toHaveLength(0);
   });
+
+  const joinAndQueue = (): void => {
+    db().prepare("UPDATE summaries SET content = 'Mixed: two bays.' WHERE id = ?").run(summaryId);
+    db().prepare(`INSERT INTO summaries (id, agent_id, depth, kind, content, token_count, earliest_at, latest_at, descendant_count, rebuild_state)
+      VALUES ('joined', 'agent-one', 1, 'condensed', 'Mixed: the bays, joined.', 8, datetime('now'), datetime('now'), 6, 'legacy_mixed_rebuild')`).run();
+    db().prepare("INSERT INTO summary_parents (summary_id, parent_id) VALUES ('joined', ?)").run(summaryId);
+  };
+  const deleteTwo = (): void => {
+    for (const id of messageIds.slice(0, 2)) db().prepare('DELETE FROM messages WHERE id = ?').run(id);
+  };
+
+  it('a queued note joined over a leaf with messages gone: both kept, nothing written', async () => {
+    joinAndQueue();
+    deleteTwo();
+    await runSummaryRebuildBatch();
+    expect(getSummary('joined')).toMatchObject({ content: 'Mixed: the bays, joined.', rebuildState: 'legacy_mixed' });
+    expect(getSummary(summaryId)!.content).toBe('Mixed: two bays.');
+    expect(writers.calls).toHaveLength(0);
+  });
+
+  it('messages deleted while the new note is being written: the swap keeps the older notes', async () => {
+    joinAndQueue();
+    writers.onCall = deleteTwo;
+    await runSummaryRebuildBatch();
+    expect(writers.calls).toHaveLength(1);
+    expect(getSummary('joined')).toMatchObject({ rebuildState: 'legacy_mixed' });
+    expect(getSummary(summaryId)!.content).toBe('Mixed: two bays.');
+  });
 });
+

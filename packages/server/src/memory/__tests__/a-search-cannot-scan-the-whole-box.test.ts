@@ -225,7 +225,7 @@ function buildGapFixture(): { aLo: number; aHi: number; needles: number; floor: 
   return { aLo: 20_001, aHi: 60_200, needles, floor: 20_000 };
 }
 
-// Shape-for-shape copies of the production chunk and cost SQL from `searchMessagesLike`.
+// Shape-for-shape copies of the production chunk and cost SQL from `likeMessages`.
 const GAP_CHUNK_SQL = `
     SELECT id, role, content, datetime(created_at/1000,'unixepoch') AS created_at, seq AS rowid
     FROM messages

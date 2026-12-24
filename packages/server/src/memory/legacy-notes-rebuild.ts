@@ -10,8 +10,8 @@
 // No count limit: pacing comes only from real signals (a writer answering, `writer.ts`; the agent not
 // mid-turn and the budget, `rebuild-signals.ts`). This module adds no clock.
 //
-// Nothing invented: a note whose source rows are all gone becomes `lineage_lost`, keeping its content; a leaf
-// with some rows gone, or a refusal, leaves the older note in place, labelled.
+// Nothing invented: a note whose source rows are all gone becomes `lineage_lost`, keeping its content; a note
+// holding a leaf with some rows gone, or a refusal, leaves the older note in place, labelled.
 
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/connection.js';
@@ -73,6 +73,16 @@ function queuedUnits(): Unit[] {
 const chunkKey = (rows: readonly Message[]): string => createHash('sha256').update(rows.map((m) => m.id).join('\n')).digest('hex').slice(0, 32);
 
 
+/** A leaf at or under this note is the only record of messages deleted since it was written. */
+function holdsShortLeaf(id: string): boolean {
+  return !!getDb().prepare(`
+    WITH RECURSIVE under(id) AS (VALUES (?) UNION SELECT sp.parent_id FROM summary_parents sp JOIN under u ON sp.summary_id = u.id)
+    SELECT 1 FROM summaries s JOIN under u ON u.id = s.id
+     WHERE s.kind = 'leaf' AND s.descendant_count >
+           (SELECT COUNT(*) FROM summary_messages sm JOIN messages m ON m.id = sm.message_id WHERE sm.summary_id = s.id)
+  `).get(id);
+}
+
 /** Stage every chunk of one queued note. True when the note is fully staged. */
 async function stageUnit(unit: Unit, writer: string, stats: LegacyRebuildStats): Promise<'staged' | 'left' | string> {
   const db = getDb();
@@ -82,11 +92,7 @@ async function stageUnit(unit: Unit, writer: string, stats: LegacyRebuildStats):
     stats.lineageLost++;
     return 'left';
   }
-  const note = getSummary(unit.id);
-  if (note?.kind === 'leaf' && rows.length < note.descendantCount) {
-    keepAsOlderMixed(unit.id);   // it is the only record of the rows that are gone
-    return 'left';
-  }
+  if (holdsShortLeaf(unit.id)) { keepAsOlderMixed(unit.id); return 'left'; }
   const chunks = chunkMessages(rows, getLeafChunkTokens());
   const staged = new Set((db.prepare('SELECT chunk_key FROM summary_rebuild_staged WHERE unit_id = ?').all(unit.id) as Array<{ chunk_key: string }>).map((r) => r.chunk_key));
   const insert = db.prepare(`INSERT OR REPLACE INTO summary_rebuild_staged (unit_id, chunk_key, agent_id, subject_key, content, token_count, message_ids)
@@ -125,6 +131,7 @@ function swapAgent(agentId: string, units: readonly Unit[], stats: LegacyRebuild
       const staged = db.prepare('SELECT chunk_key, content, token_count, message_ids FROM summary_rebuild_staged WHERE unit_id = ?')
         .all(unit.id) as Array<{ chunk_key: string; content: string; token_count: number; message_ids: string }>;
       if (!now || now.rebuildState !== 'legacy_mixed_rebuild' || !onTop) { db.prepare('DELETE FROM summary_rebuild_staged WHERE unit_id = ?').run(unit.id); continue; }
+      if (holdsShortLeaf(unit.id)) { keepAsOlderMixed(unit.id); continue; }   // rows can go after staging
       const rows = getDescendantMessages(unit.id);
       const want = new Set(chunkMessages(rows, getLeafChunkTokens()).map(chunkKey));
       const have = staged.filter((s) => want.has(s.chunk_key));

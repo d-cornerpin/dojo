@@ -250,7 +250,8 @@ export interface Summary {
   id: string;
   agentId: string;
   depth: number;
-  kind: 'leaf' | 'condensed';
+  /** 'uncondensed' and 'kept_whole' are stand-ins for messages no summary was written of. */
+  kind: 'leaf' | 'condensed' | 'uncondensed' | 'kept_whole';
   content: string;
   tokenCount: number;
   earliestAt: string;

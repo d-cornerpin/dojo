@@ -25,7 +25,7 @@ const logger = createLogger('memory-retrieval');
 // Self-echo filter for history_search: a pure tool-call assistant message persists as JSON that FTS5 indexes, so
 // the agent's OWN previous call matches its next search and sends it round a loop. A message whose content is an
 // array of only tool_use blocks is excluded; mixed text + tool_use and tool_result messages still surface.
-export function isPureToolCallMessage(content: string): boolean {
+function isPureToolCallMessage(content: string): boolean {
   if (!content.startsWith('[')) return false;
   try {
     const parsed = JSON.parse(content);
@@ -200,8 +200,8 @@ type SummaryHit = {
 };
 
 // Scheduled-run rows rank after conversation: their daily text would crowd out what was said.
-export const SCHEDULED_RUN_TURN_JOIN = 'LEFT JOIN turns t ON t.agent_id = m.agent_id AND t.turn_number = m.turn_number';
-export const SCHEDULED_RUNS_LAST = "(COALESCE(m.origin_intent, '') = 'scheduler' OR COALESCE(t.root_kind, '') = 'occurrence')";
+const SCHEDULED_RUN_TURN_JOIN = 'LEFT JOIN turns t ON t.agent_id = m.agent_id AND t.turn_number = m.turn_number';
+const SCHEDULED_RUNS_LAST = "(COALESCE(m.origin_intent, '') = 'scheduler' OR COALESCE(t.root_kind, '') = 'occurrence')";
 
 async function findMessages(
   db: ReturnType<typeof getDb>,
@@ -435,7 +435,7 @@ async function likeSummaries(
   const likeParams: unknown[] = [agentId, `%${pattern}%`];
   const fetchLimit = limit * 3;
   // The global span (see floorRowid on boundedRecencyScan); the agent filter stays in the chunk SQL.
-  // Two single-aggregate statements, for the reason stated at searchMessagesLike.
+  // Two single-aggregate statements, for the reason stated at likeMessages.
   const maxRid = (db.prepare('SELECT MAX(rowid) AS r FROM summaries')
     .get() as { r: number | null } | undefined)?.r ?? 0;
   const minRid = Math.max(0, ((db.prepare('SELECT MIN(rowid) AS r FROM summaries')
@@ -594,7 +594,7 @@ async function expandSummariesFts(
   query: string,
 ): Promise<ExpandSummaryRow[]> {
   // `MAX(rowid) AS r` is aliased at the expression level, the form the reader guard accepts; no rowid is projected.
-  // The floor is spelled on the FTS side and the window comes from the same helper as searchSummariesInner.
+  // The floor is spelled on the FTS side and the window comes from the same helper as findSummaries.
   const window = summariesFtsWindow(db, agentId);
   const candidateFloor = window.candidateFloor;
   const floorClause = candidateFloor > 0 ? 'AND summaries_fts.rowid > ?' : '';
@@ -630,7 +630,7 @@ async function expandSummariesLike(
   query: string,
 ): Promise<ExpandSummaryRow[]> {
   const likeParams: unknown[] = [agentId, `%${query}%`];
-  // Global span (floorRowid on boundedRecencyScan); single-aggregate statements, as at searchMessagesLike.
+  // Global span (floorRowid on boundedRecencyScan); single-aggregate statements, as at likeMessages.
   const maxRid = (db.prepare('SELECT MAX(rowid) AS r FROM summaries')
     .get() as { r: number | null } | undefined)?.r ?? 0;
   const minRid = Math.max(0, ((db.prepare('SELECT MIN(rowid) AS r FROM summaries')
