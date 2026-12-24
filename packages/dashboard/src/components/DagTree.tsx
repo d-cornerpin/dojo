@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import type { Summary } from '@dojo/shared';
 import { parseUtc } from '../lib/dates';
-import { Icon } from './ui';
+import { Button, Icon, Pick } from './ui';
 
 interface DagLink {
   summaryId: string;
@@ -32,44 +32,25 @@ interface TreeNodeProps {
   childrenMap: Map<string, Summary[]>;
   selectedId: string | null;
   onSelect: (id: string) => void;
-  level: number;
 }
 
-const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNodeProps) => {
+const TreeNode = ({ summary, childrenMap, selectedId, onSelect }: TreeNodeProps) => {
   const [expanded, setExpanded] = useState(false);
   const children = childrenMap.get(summary.id) ?? [];
   const hasChildren = children.length > 0;
-  const isSelected = selectedId === summary.id;
   const snippet = summary.content.length > 50
     ? summary.content.slice(0, 50) + '...'
     : summary.content;
 
   return (
     <div>
-      <div
-        className={`dag-row flex items-start gap-2 px-2 py-1.5 round-s cursor-pointer transition-colors ${
-          isSelected
-            ? 'bg-tint-2 ring-1 ring-busy'
-            : 'hover:bg-tint'
-        }`}
-        style={{ paddingLeft: `${level * 16 + 8}px` }}
-      >
-        <button
-          type="button"
-          aria-label={expanded ? 'Collapse' : 'Expand'}
-          aria-expanded={expanded}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (hasChildren) setExpanded(!expanded);
-          }}
-          className={`w-4 h-4 flex items-center justify-center text-ink-3 flex-shrink-0 mt-0.5 ${
-            hasChildren ? 'hover:text-ink-2' : 'invisible'
-          }`}
-        >
+      <div className="dag-row flex items-start gap-1">
+        <Button kind="icon" small tip={expanded ? 'Collapse' : 'Expand'} aria-expanded={expanded}
+          className={`mt-1 ${hasChildren ? '' : 'invisible'}`} onClick={() => setExpanded(!expanded)}>
           {hasChildren && <Icon name={expanded ? 'down' : 'right'} small />}
-        </button>
+        </Button>
 
-        <button type="button" className="flex-1 min-w-0 text-left" onClick={() => onSelect(summary.id)}>
+        <Pick className="flex-1" on={selectedId === summary.id} onClick={() => onSelect(summary.id)}>
           <span className="flex items-center gap-2">
             <span className="badge flex-shrink-0" data-tip={`Depth ${summary.depth}`}>d{summary.depth}</span>
             <span className="t-desc text-ink-2 truncate" data-tip={snippet}>{snippet}</span>
@@ -78,12 +59,12 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
             <span>{formatTimeRange(summary.earliestAt, summary.latestAt)}</span>
             {summary.depth === 0 && <span>{summary.descendantCount} messages</span>}
           </span>
-        </button>
+        </Pick>
       </div>
 
       {/* Children */}
       {expanded && children.length > 0 && (
-        <div>
+        <div className="pl-4">
           {children.map((child) => (
             <TreeNode
               key={child.id}
@@ -91,7 +72,6 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
               childrenMap={childrenMap}
               selectedId={selectedId}
               onSelect={onSelect}
-              level={level + 1}
             />
           ))}
         </div>
@@ -137,7 +117,7 @@ export const DagTree = ({ summaries, links, selectedId, onSelect }: DagTreeProps
   }
 
   return (
-    <div className="py-2 space-y-0.5 overflow-y-auto">
+    <div className="space-y-0.5">
       {roots.map((root) => (
         <TreeNode
           key={root.id}
@@ -145,7 +125,6 @@ export const DagTree = ({ summaries, links, selectedId, onSelect }: DagTreeProps
           childrenMap={childrenMap}
           selectedId={selectedId}
           onSelect={onSelect}
-          level={0}
         />
       ))}
     </div>

@@ -53,16 +53,13 @@ async function searchAndPurgeBoth(): Promise<void> {
   render(<ForensicSearchPanel />);
   fireEvent.change(searchBox(), { target: { value: 'typo' } });
   fireEvent.click(searchButton());
-  await screen.findByText('one');
-  await screen.findByText('two');
+  await screen.findByText(/one/);
+  await screen.findByText(/two/);
   fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
   fireEvent.click(screen.getByRole('button', { name: 'Purge 2 selected' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, purge' }));
   await screen.findByRole('button', { name: 'Purge 0 selected' });
 }
-
-beforeEach(() => {
-  vi.stubGlobal('confirm', () => true);
-});
 
 describe('the forensic purge result', () => {
   it('the purge result line survives the re-search that follows the purge', async () => {

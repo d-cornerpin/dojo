@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { formatDate } from '../lib/dates';
-import { Button, Dialog, Field, Icon } from './ui';
+import { Button, Dialog, Field, Icon, Loading, Question } from './ui';
 
 // The Contacts tab: a searchable, sortable list over the same store the agents' contact tools write to.
 
@@ -100,31 +100,40 @@ export const ContactsPanel = () => {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const rangeStart = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const rangeEnd = Math.min(total, page * PAGE_SIZE + contacts.length);
-  const totalLabel = loading ? 'Loading...' : total ? `${rangeStart}-${rangeEnd} of ${total}` : '';
+  const totalLabel = !loading && total ? `${rangeStart}-${rangeEnd} of ${total}` : '';
   const pages: [string, number, boolean][] = [
-    ['« First', 0, page === 0],
-    ['‹ Prev', page - 1, page === 0],
-    ['Next ›', page + 1, page >= totalPages - 1],
-    ['Last »', totalPages - 1, page >= totalPages - 1],
+    ['First', 0, page === 0],
+    ['Prev', page - 1, page === 0],
+    ['Next', page + 1, page >= totalPages - 1],
+    ['Last', totalPages - 1, page >= totalPages - 1],
   ];
 
   return (
     <div>
       <div className="toolbar">
         <input
-          type="text"
+          type="search"
           value={query}
           onChange={e => setQuery(e.target.value)}
           placeholder="Search contacts"
           aria-label="Search contacts"
-          className="flex-1 max-w-md"
+          className="flex-1 min-w-0 max-w-md"
         />
         <span className="t-desc">{totalLabel}</span>
         <div className="toolbar__spacer" />
-        <Button kind="main" small onClick={() => setCreating(true)}>Add contact</Button>
+        <Button kind="main" onClick={() => setCreating(true)}>Add contact</Button>
       </div>
 
-      <div className="overflow-x-auto">
+      {loading && contacts.length === 0 && <Loading />}
+      {!loading && contacts.length === 0 && (
+        <div className="empty"><p>
+          {query
+            ? `No contacts match "${query}".`
+            : 'No contacts yet. Your agents add people they learn about, or press Add contact.'}
+        </p></div>
+      )}
+
+      {contacts.length > 0 && <div className="card p-0 overflow-x-auto">
         <table className="w-full t-body">
           <thead className="border-b border-hair">
             <tr className="text-left t-desc text-ink-2">
@@ -142,7 +151,7 @@ export const ContactsPanel = () => {
                 onClick={() => setEditing(c)}
                 tabIndex={0}
                 onKeyDown={e => { if (e.key === 'Enter') setEditing(c); }}
-                className="border-b border-hair hover:bg-tint cursor-pointer transition-colors"
+                className="border-b last:border-b-0 border-hair hover:bg-tint cursor-pointer transition-colors"
               >
                 <td className="px-4 py-2">
                   <div className="text-ink">{c.display_name}</div>
@@ -171,23 +180,13 @@ export const ContactsPanel = () => {
             ))}
           </tbody>
         </table>
-        {!loading && contacts.length === 0 && (
-          <div className="empty"><p>
-            {query
-              ? `No contacts match "${query}".`
-              : 'No contacts yet. Your agents add people they learn about, or press Add contact.'}
-          </p></div>
-        )}
-      </div>
+      </div>}
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-between px-4 py-2 border-t border-hair t-desc text-ink-2">
-          <span>Page {page + 1} of {totalPages}</span>
-          <div className="flex items-center gap-1">
-            {pages.map(([label, to, off]) => (
-              <Button small key={label} onClick={() => goToPage(to)} disabled={off || loading}>{label}</Button>
-            ))}
-          </div>
+        <div className="flex items-center justify-center gap-1 mt-3">
+          {pages.map(([label, to, off]) => (
+            <Button kind="word" small key={label} onClick={() => goToPage(to)} disabled={off || loading}>{label}</Button>
+          ))}
         </div>
       )}
 
@@ -225,6 +224,7 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
   const [notes, setNotes] = useState(contact?.notes ?? '');
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [asking, setAsking] = useState(false);
   // updated_at captured at drawer open time. Sent on PATCH so the
   // server can detect concurrent edits (typically an agent appending
   // to notes while the owner is in the drawer) and reject with 409.
@@ -291,7 +291,7 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
 
   const handleDelete = async () => {
     if (!contact) return;
-    if (!confirm(`Delete "${contact.display_name}"? This cannot be undone.`)) return;
+    setAsking(false);
     setDeleting(true);
     const result = await api.deleteContactApi(contact.id);
     setDeleting(false);
@@ -350,32 +350,32 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-hair">
-          {contact ? (
-            <Button kind="danger" small busy={deleting} onClick={handleDelete}>Delete</Button>
-          ) : <div />}
-          <div className="flex items-center gap-2">
-            <Button small onClick={onClose}>Cancel</Button>
-            <Button kind="main" small busy={saving} onClick={() => handleSave(false)} disabled={saving || !displayName.trim()}>{contact ? 'Save' : 'Add contact'}</Button>
+        {asking ? (
+          <Question ask={`Delete "${contact?.display_name}"? This cannot be undone.`} yes="Yes, delete" onYes={() => void handleDelete()} onCancel={() => setAsking(false)} />
+        ) : (
+          <div className="flex items-center gap-2 mt-4">
+            {contact && <Button kind="danger" busy={deleting} onClick={() => setAsking(true)}>Delete</Button>}
+            <Button kind="word" className="ml-auto" onClick={onClose}>Cancel</Button>
+            <Button kind="main" busy={saving} onClick={() => handleSave(false)} disabled={!displayName.trim()}>{contact ? 'Save' : 'Add contact'}</Button>
           </div>
-        </div>
+        )}
       </Dialog>
 
       {conflictCurrent && (
         <Dialog title="Contact changed while you were editing" size="wide" onClose={() => setConflictCurrent(null)}>
-            <p className="t-desc mt-1.5">
+            <p className="t-body mb-4">
               <span className="font-medium text-ink">{conflictCurrent.display_name}</span> was changed {formatDate(conflictCurrent.updated_at)}, after you opened it. Reload to see it (your edits are lost), or save yours over it.
             </p>
             <div className="flex flex-wrap gap-2 justify-end">
-              <Button small onClick={() => setConflictCurrent(null)}>Cancel</Button>
-              <Button small onClick={() => {
+              <Button kind="word" onClick={() => setConflictCurrent(null)}>Cancel</Button>
+              <Button onClick={() => {
                   reseedFromRecord(conflictCurrent);
                   setConflictCurrent(null);
                   toast.info('Reloaded. Make your changes again and save.');
                 }}>
                 Reload
               </Button>
-              <Button kind="danger" small onClick={() => {
+              <Button kind="danger" onClick={() => {
                   setConflictCurrent(null);
                   void handleSave(true);
                 }}>

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import type { SearchResult } from '@dojo/shared';
 import * as api from '../lib/api';
 import { formatDate } from '../lib/dates';
-import { Choice, LoadFailed } from './ui';
+import { Choice, Loading, LoadFailed, Pick } from './ui';
 
 type SearchScope = 'both' | 'messages' | 'summaries';
 type SearchMode = 'text' | 'semantic';
@@ -119,7 +119,8 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
     <div className="flex flex-col h-full">
       <div className="px-4 py-3 border-b border-hair space-y-2">
         <input
-          type="text"
+          type="search"
+          className="w-full"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={mode === 'semantic' ? 'Describe what you remember' : 'Search memory'}
@@ -137,16 +138,15 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
       </div>
 
       {/* Results */}
-      <div className="flex-1 overflow-y-auto">
-        {loading && <p className="p-4 text-center t-desc mt-1.5">Loading...</p>}
-        {!searched && !loading && <p className="p-4 text-center t-desc mt-1.5">Search messages and summaries.</p>}
+      <div className="flex-1 overflow-y-auto p-1.5">
+        {loading && <Loading />}
+        {!searched && !loading && <p className="p-4 text-center t-desc">Search messages and summaries.</p>}
         {error && !loading && <LoadFailed what="search results" error={error} onRetry={() => void doSearch(query)} />}
-        {searched && !error && results.length === 0 && !loading && <p className="p-4 text-center t-desc mt-1.5">No matches.</p>}
+        {searched && !error && results.length === 0 && !loading && <p className="p-4 text-center t-desc">No matches.</p>}
         {results.map((result, idx) => (
-          <button
+          <Pick
             key={`${result.id}-${idx}`}
             onClick={() => onSelectResult(result.id, result.type)}
-            className="w-full text-left px-4 py-3 border-b border-hair hover:bg-tint transition-colors"
           >
             <div className="flex items-center gap-2 mb-1">
               <span className="badge">{result.type}</span>
@@ -157,7 +157,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
             <div className={`t-desc text-ink-2 break-words${result.type === 'summary' ? ' line-clamp-2' : ''}`}>
               {mode === 'text' ? highlightMatch(result.snippet, query) : result.snippet}
             </div>
-          </button>
+          </Pick>
         ))}
       </div>
     </div>

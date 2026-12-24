@@ -6,7 +6,7 @@ import { PanelHead } from '../components/PanelHead';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { request, requestForm } from '../lib/api';
 import { useToast } from '../hooks/useToast';
-import { Button, Note, Select, Tabs } from '../components/ui';
+import { Button, Loading, LoadFailed, Note, Select, Tabs } from '../components/ui';
 
 interface Technique {
   id: string;
@@ -171,7 +171,7 @@ export const Techniques = () => {
 
   return (
     <>
-      <PanelHead title="Techniques" meta={`${techniques.length} technique${techniques.length !== 1 ? 's' : ''}`}>
+      <PanelHead title="Techniques" meta={loading || (loadError && techniques.length === 0) ? null : `${techniques.length} technique${techniques.length !== 1 ? 's' : ''}`}>
           <input
             ref={fileInputRef}
             type="file"
@@ -192,16 +192,15 @@ export const Techniques = () => {
       )}
 
       {loadError && (
-        <Note kind="error" className="mb-3">
-          Could not load techniques: {loadError}{' '}
-          <Button small onClick={() => { void load(); }}>Retry</Button>
-        </Note>
+        <div className="mb-3">
+          <LoadFailed what="techniques" error={loadError} onRetry={() => { void load(); }} />
+        </div>
       )}
 
       {/* Toolbar: search + state tabs + tag filter */}
       <div className="toolbar">
         <input
-          type="text"
+          type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search techniques"
@@ -222,9 +221,7 @@ export const Techniques = () => {
 
       {/* Grid */}
       {loading ? (
-        <div className="empty">
-          <p>Loading...</p>
-        </div>
+        <Loading />
       ) : techniques.length === 0 && !loadError && filtersActive ? (
         <div className="empty">
           <p>No techniques match these filters.</p>
@@ -234,12 +231,12 @@ export const Techniques = () => {
         // the error banner and deny it, so this branch stays gated on !loadError.
         <div className="empty">
           <p>No techniques yet</p>
-          <p className="t-desc mt-1.5">Skills your agents learn and share. Create one, or ask an agent to save what it learned.</p>
+          <p className="t-desc">Create one, or ask an agent to save what it learned.</p>
         </div>
       ) : (
         <div className="cards">
-          {techniques.map((t, i) => (
-            <TechniqueCard key={t.id} technique={t} onChange={handleChange} index={i} />
+          {techniques.map((t) => (
+            <TechniqueCard key={t.id} technique={t} onChange={handleChange} />
           ))}
         </div>
       )}

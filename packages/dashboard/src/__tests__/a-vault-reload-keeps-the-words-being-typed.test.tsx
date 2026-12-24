@@ -78,7 +78,8 @@ describe('a vault reload keeps the words being typed', () => {
     const words = 'words the owner is still writing';
     fireEvent.change(editorBox(), { target: { value: words } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Refresh' }));
 
     await waitFor(() => expect(mocked().getVaultEntries).toHaveBeenCalledTimes(2));
     expect(editorBox()).toBeTruthy();

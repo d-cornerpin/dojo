@@ -4,7 +4,7 @@
 // This file drives the Edit box on the expanded card: Save stores, a refused
 // Save says why and keeps the draft, Cancel leaves the words as they were.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 // The permissive factory the smoke floor uses: every exported FUNCTION answers
@@ -45,9 +45,6 @@ const mountOpen = (onUpdated = vi.fn(), onDeleted = vi.fn()) => {
 const openEditor = () => fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 const typeWords = (words: string) => fireEvent.change(screen.getByRole('textbox'), { target: { value: words } });
 
-beforeEach(() => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
-});
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 describe('the owner can change a memory\'s words', () => {

@@ -3,21 +3,7 @@ import type { VaultEntry } from '../lib/api';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { formatRelative } from '../lib/dates';
-import { Button, Note } from './ui';
-
-// Map the seven real vault entry types onto the three tbadge variants the
-// prototype ships (fact / procedure / event). Procedures and events keep
-// their own chips; everything else (fact, preference, decision,
-// relationship, note) reads as the indigo "fact" chip.
-export const TBADGE_BY_TYPE: Record<string, string> = {
-  fact: '',
-  preference: '',
-  decision: '',
-  relationship: '',
-  note: '',
-  procedure: '',
-  event: '',
-};
+import { Button, Note, Question } from './ui';
 
 // FU-2: render an entry's source citation compactly for the meta row. Returns
 // null for a missing/malformed citation so the row shows nothing. File paths
@@ -56,13 +42,12 @@ function whoSaved(entry: VaultEntry): string {
 
 interface VaultEntryCardProps {
   entry: VaultEntry;
-  // Stagger index for the entrance animation (--ci on .anim).
-  index?: number;
   onUpdated: () => void;
   onDeleted: () => void;
 }
 
-export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: VaultEntryCardProps) => {
+export const VaultEntryCard = ({ entry, onUpdated, onDeleted }: VaultEntryCardProps) => {
+  const [asking, setAsking] = useState<'hide' | 'delete' | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -100,7 +85,7 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
   const handleTogglePermanent = () => save(api.updateVaultEntry(entry.id, { permanent: !entry.isPermanent }));
 
   const handleMarkObsolete = () => {
-    if (!confirm('Mark this memory out of date? Search will no longer find it.')) return;
+    setAsking(null);
     return save(api.markVaultEntryObsolete(entry.id, 'Marked obsolete from dashboard'));
   };
 
@@ -111,7 +96,7 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
   const handleRestore = () => save(api.restoreVaultEntry(entry.id));
 
   const handleDelete = async () => {
-    if (!confirm('Delete this memory for good?')) return;
+    setAsking(null);
     setDeleting(true);
     const res = await api.deleteVaultEntry(entry.id);
     if (!res.ok) {
@@ -122,99 +107,81 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
     onDeleted();
   };
 
-  const tbadge = TBADGE_BY_TYPE[entry.type] ?? '';
   const ago = formatRelative(entry.createdAt);
   const citation = formatCitation(entry.citation);
   // Delete belongs to both action rows; one button, two branches.
   const deleteButton = (
-    <Button kind="danger" small onClick={handleDelete} disabled={deleting}>
+    <Button kind="danger" small onClick={() => setAsking('delete')} disabled={deleting}>
       Delete
     </Button>
   );
-  // A memory the owner has not stood behind yet can be kept.
-  const keepButton = !isOwners(entry) ? (
-    <Button small onClick={handleKeep}>Keep</Button>
-  ) : null;
 
   return (
     <article
-      className="card vrow anim"
+      className="card cursor-pointer"
       tabIndex={0}
       aria-expanded={expanded}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setExpanded(!expanded); }}
-      style={{ '--ci': `${index * 40}ms`, cursor: 'pointer' } as React.CSSProperties}
       onClick={() => setExpanded(!expanded)}
     >
-      <span className={`badge ${tbadge}`}>{entry.type}</span>
-
-      <div className="vrow__body">
-        {editing ? (
-          // Typing or clicking the editor must never collapse the card.
-          <div onClick={(e) => e.stopPropagation()}>
-            <textarea value={draft} onChange={(e) => { setDraft(e.target.value); setEditError(null); }} className="w-full h-40 resize-y" />
-            {editError && <Note kind="error" className="mb-3">{editError}</Note>}
-            <div className="tagrow">
-              <Button small onClick={closeEditor}>Cancel</Button>
-              <Button kind="main" small onClick={handleSave} disabled={saving || !draft.trim() || draft === entry.content}>Save</Button>
-            </div>
+      {editing ? (
+        // Typing or clicking the editor must never collapse the card.
+        <div onClick={(e) => e.stopPropagation()}>
+          <textarea value={draft} onChange={(e) => { setDraft(e.target.value); setEditError(null); }} aria-label="Memory" className="w-full h-40 resize-y" />
+          {editError && <Note kind="error" className="mt-2">{editError}</Note>}
+          <div className="flex justify-end gap-2 mt-2">
+            <Button kind="word" small onClick={closeEditor}>Cancel</Button>
+            <Button kind="main" small busy={saving} onClick={handleSave} disabled={!draft.trim() || draft === entry.content}>Save</Button>
           </div>
-        ) : (
-          <div className="vrow__text" style={expanded ? { display: 'block', WebkitLineClamp: 'unset' } : undefined}>
-            {entry.content}
-          </div>
-        )}
-
-        <div className="vrow__meta">
-          <span>{whoSaved(entry)}</span>
-          <span>{ago}</span>
-          <span>{(entry.confidence * 100).toFixed(0)}% sure</span>
-          {(entry.isPinned || entry.isPermanent) && <span className="badge badge--good">{entry.isPinned ? 'Pinned' : 'Permanent'}</span>}
-          {entry.retrievalCount > 0 && <span>used {entry.retrievalCount}x</span>}
-          {entry.isObsolete && (
-            <span>{entry.supersededBy ? 'replaced by a newer memory' : `hidden ${formatRelative(entry.updatedAt)}`}</span>
-          )}
-          {citation && <span data-tip={entry.citation ?? undefined}>source: {citation}</span>}
         </div>
+      ) : (
+        <div className={`t-body break-words ${expanded ? 'whitespace-pre-wrap' : 'line-clamp-2'}`}>{entry.content}</div>
+      )}
 
-        {entry.tags.length > 0 && (
-          <div className="tagrow">
-            {entry.tags.map((tag) => (
-              <span key={tag} className="badge badge--own">{tag}</span>
-            ))}
-          </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-2 t-desc">
+        <span className="badge">{entry.type}</span>
+        {(entry.isPinned || entry.isPermanent) && <span className="badge badge--good">{entry.isPinned ? 'Pinned' : 'Permanent'}</span>}
+        <span>{whoSaved(entry)}</span>
+        <span>{ago}</span>
+        <span>{(entry.confidence * 100).toFixed(0)}% sure</span>
+        {entry.retrievalCount > 0 && <span>used {entry.retrievalCount}x</span>}
+        {entry.isObsolete && (
+          <span>{entry.supersededBy ? 'replaced by a newer memory' : `hidden ${formatRelative(entry.updatedAt)}`}</span>
         )}
-
-        {expanded && (
-          <div
-            className="tagrow"
-            style={{ marginTop: 12, gap: 8 }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {entry.isObsolete ? (
-              // A hidden memory is restored or deleted; the live actions do not apply.
-              <>
-                <Button small onClick={handleRestore}>Bring back</Button>
-                {deleteButton}
-              </>
-            ) : (
-              <>
-                {keepButton}
-                <Button small onClick={openEditor}>Edit</Button>
-                <Button small onClick={handleTogglePin}>
-                  {entry.isPinned ? 'Unpin' : 'Pin'}
-                </Button>
-                <Button small onClick={handleTogglePermanent}>
-                  {entry.isPermanent ? 'Not permanent' : 'Permanent'}
-                </Button>
-                <Button small onClick={handleMarkObsolete}>
-                  Out of date
-                </Button>
-                {deleteButton}
-              </>
-            )}
-          </div>
-        )}
+        {citation && <span className="min-w-0 max-w-full break-all" data-tip={entry.citation ?? undefined}>source: {citation}</span>}
+        {entry.tags.map((tag) => (
+          <span key={tag} className="badge badge--own">{tag}</span>
+        ))}
       </div>
+
+      {expanded && (
+        <div className="flex flex-wrap items-center gap-1 mt-3" onClick={(e) => e.stopPropagation()}>
+          {asking ? (
+            <Question
+              ask={asking === 'delete' ? 'Delete this memory for good?' : 'Mark this memory out of date? Search will no longer find it.'}
+              yes={asking === 'delete' ? 'Yes, delete' : 'Yes, mark it'}
+              onYes={() => void (asking === 'delete' ? handleDelete() : handleMarkObsolete())}
+              onCancel={() => setAsking(null)}
+            />
+          ) : entry.isObsolete ? (
+            // A hidden memory is restored or deleted; the live actions do not apply.
+            <>
+              <Button small onClick={handleRestore}>Bring back</Button>
+              {deleteButton}
+            </>
+          ) : (
+            <>
+              {/* A memory the owner has not stood behind yet can be kept. */}
+              {!isOwners(entry) && <Button small onClick={handleKeep}>Keep</Button>}
+              <Button kind="word" small onClick={openEditor}>Edit</Button>
+              <Button kind="word" small onClick={handleTogglePin}>{entry.isPinned ? 'Unpin' : 'Pin'}</Button>
+              <Button kind="word" small onClick={handleTogglePermanent}>{entry.isPermanent ? 'Not permanent' : 'Permanent'}</Button>
+              <Button kind="word" small onClick={() => setAsking('hide')}>Out of date</Button>
+              {deleteButton}
+            </>
+          )}
+        </div>
+      )}
     </article>
   );
 };

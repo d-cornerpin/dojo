@@ -3,7 +3,7 @@ import type { Briefing } from '@dojo/shared';
 import * as api from '../lib/api';
 import { formatDate } from '../lib/dates';
 import { useGuardedLoad } from '../lib/load-guard';
-import { Button, Note } from './ui';
+import { Button, Loading, Note, Question } from './ui';
 
 interface BriefingViewProps {
   agentId: string;
@@ -18,8 +18,9 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
   const [editContent, setEditContent] = useState('');
   const [saving, setSaving] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const [asking, setAsking] = useState(false);
 
-  useEffect(() => { setEditing(false); setError(null); }, [agentId]);
+  useEffect(() => { setEditing(false); setError(null); setAsking(false); }, [agentId]);
 
   const handleSave = async () => {
     if (!briefing || !load.canSave(agentId)) return;
@@ -37,7 +38,7 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
 
   const handleRegenerate = async () => {
     if (!load.canSave(agentId)) return;
-    if (briefing?.editedByOwner && !window.confirm('You edited this briefing by hand. Regenerating replaces your edits. Continue?')) return;
+    setAsking(false);
     setRegenerating(true);
     setError(null);
     const result = await api.regenerateBriefing(agentId);
@@ -49,13 +50,13 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
     setRegenerating(false);
   };
 
-  if (load.status === 'loading') return <p className="p-4 text-center t-desc mt-1.5">Loading...</p>;
+  if (load.status === 'loading') return <Loading />;
 
   if (load.status === 'failed') {
     return (
-      <Note kind="error" className="mb-3">
+      <Note kind="error" className="p-4">
         Could not load the briefing. Nothing has been replaced.{' '}
-        <Button small onClick={load.reload}>Retry</Button>
+        <button type="button" className="link" onClick={load.reload}>Retry</button>
       </Note>
     );
   }
@@ -63,8 +64,8 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
   if (!briefing) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3">
-        <p className="t-desc mt-1.5">No briefing yet.</p>
-        {error && <Note kind="error" className="mb-3">{error}</Note>}
+        <p className="t-desc">No briefing yet.</p>
+        {error && <Note kind="error">{error}</Note>}
         <Button kind="main" small busy={regenerating} onClick={handleRegenerate}>Generate briefing</Button>
       </div>
     );
@@ -73,19 +74,20 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
   return (
     <div className="flex flex-col h-full">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-hair">
-        <div>
-          <h3 className="t-title mb-1.5">Morning briefing</h3>
-          <p className="t-desc mt-1.5">Written {formatDate(briefing.generatedAt)}</p>
-        </div>
+        <p className="t-desc">Written {formatDate(briefing.generatedAt)}</p>
         <div className="flex items-center gap-2">
           {!editing && (
-            <Button small onClick={() => { setEditContent(briefing.content); setEditing(true); }}>Edit</Button>
+            <Button kind="word" small onClick={() => { setEditContent(briefing.content); setEditing(true); }}>Edit</Button>
           )}
-          <Button small busy={regenerating} onClick={handleRegenerate}>Regenerate</Button>
+          <Button small busy={regenerating} onClick={() => { if (briefing.editedByOwner) setAsking(true); else void handleRegenerate(); }}>Regenerate</Button>
         </div>
+        {asking && (
+          <Question ask="You edited this briefing by hand. Regenerating replaces your edits." yes="Yes, regenerate"
+            onYes={() => void handleRegenerate()} onCancel={() => setAsking(false)} />
+        )}
       </div>
 
-      {error && <Note kind="error" className="mb-3">{error}</Note>}
+      {error && <Note kind="error" className="mx-4 mt-3">{error}</Note>}
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-4">
@@ -94,10 +96,11 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
             <textarea
               value={editContent}
               onChange={(e) => setEditContent(e.target.value)}
+              aria-label="Briefing"
               className="w-full h-96 resize-y"
             />
-            <div className="flex gap-2">
-              <Button small onClick={() => setEditing(false)}>Cancel</Button>
+            <div className="flex justify-end gap-2">
+              <Button kind="word" small onClick={() => setEditing(false)}>Cancel</Button>
               <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
             </div>
           </div>

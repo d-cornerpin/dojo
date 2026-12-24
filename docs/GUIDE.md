@@ -27,16 +27,16 @@ The messages that pass between agents, and from the Dojo to an agent, for the ag
 ## Vault
 
 What the Dojo remembers, in tabs: Entries (the memories, which you can read and change), Recently hidden, Summaries (how conversations are summarized), Dreams, Find and delete (search through everything said), Contacts and Credentials.
-- Read, edit or delete a memory under Entries.
+- Under Entries, open a memory to read, edit or delete it.
 - Look up an old conversation under Find and delete.
-- Keep saved logins under Credentials.
-- Press "Bring back" under Recently hidden to restore a hidden memory. On Entries, "Keep" marks a memory the agent guessed as one you stand behind, and the type filter "Not yet kept by you" lists those. "Show older" loads more memories, and "Bring in memories" reads pasted notes into facts.
+- Keep saved logins under Credentials. "Show" reveals one; Edit and Delete are behind the three dots beside it.
+- Press "Bring back" under Recently hidden to restore a hidden memory. On Entries, "Keep" marks a memory the agent guessed as one you stand behind, and the type filter "Not yet kept by you" lists those. "Show older" loads more memories. The three dots at the top hold "Refresh" and "Bring in memories", which reads pasted notes into facts.
 
 ## Techniques
 
 Reusable know-how you teach an agent.
 - Start a new technique and a trainer talks you through it.
-- Open a technique to read, edit or publish it.
+- Open a technique to read, edit or publish it. Unpublish and Delete are behind the three dots.
 - Pin a technique with the "Pinned" switch on its card.
 
 ## Tracker

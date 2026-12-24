@@ -54,6 +54,9 @@ const readIt = async (answer: unknown) => {
 
 afterEach(() => { vi.clearAllMocks(); });
 
+// A box is named by the fact, followed by its type.
+const named = (content: string) => new RegExp(`^${content}`);
+
 describe('an imported memory is saved only when ticked', () => {
   it('"Read it" reads the pasted text and shows each fact with its box ticked', async () => {
     mount();
@@ -66,7 +69,7 @@ describe('an imported memory is saved only when ticked', () => {
       expect(screen.getByText(fact.content), 'the fact is on the list').toBeTruthy();
     }
     for (const fact of FACTS) {
-      expect((screen.getByRole('checkbox', { name: fact.content }) as HTMLInputElement).checked).toBe(true);
+      expect((screen.getByRole('checkbox', { name: named(fact.content) }) as HTMLInputElement).checked).toBe(true);
     }
   });
 
@@ -75,7 +78,7 @@ describe('an imported memory is saved only when ticked', () => {
     mocked().saveImportedFacts.mockResolvedValue({ ok: true, data: { saved: 2, skipped: 0, known: 0 } } as never);
     await readIt({ ok: true, data: { facts: FACTS } });
 
-    fireEvent.click(screen.getByRole('checkbox', { name: FACTS[1]!.content }));
+    fireEvent.click(screen.getByRole('checkbox', { name: named(FACTS[1]!.content) }));
     fireEvent.click(screen.getByRole('button', { name: 'Save 2 memories' }));
 
     await waitFor(() => expect(mocked().saveImportedFacts).toHaveBeenCalledWith([FACTS[0], FACTS[2]]));
@@ -115,8 +118,8 @@ describe('an imported memory is saved only when ticked', () => {
     mocked().saveImportedFacts.mockResolvedValue({ ok: true, data: { saved: 1, skipped: 0, known: 0 } } as never);
     await readIt({ ok: true, data: { facts: FACTS } });
 
-    fireEvent.click(screen.getByRole('checkbox', { name: FACTS[1]!.content }));
-    fireEvent.click(screen.getByRole('checkbox', { name: FACTS[2]!.content }));
+    fireEvent.click(screen.getByRole('checkbox', { name: named(FACTS[1]!.content) }));
+    fireEvent.click(screen.getByRole('checkbox', { name: named(FACTS[2]!.content) }));
     expect(screen.getByRole('button', { name: 'Save 1 memory' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save 1 memory' }));
 
@@ -155,13 +158,15 @@ describe('the page opens the bring-in window from the Entries tab', () => {
 
   it('the Entries tab shows "Bring in memories" and pressing it opens the window', async () => {
     render(<ToastProvider><Memory /></ToastProvider>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Bring in memories' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Bring in memories' }));
     expect(await screen.findByRole('button', { name: 'Read it' })).toBeTruthy();
   });
 
   it('the Recently hidden tab does not show the button', async () => {
     render(<ToastProvider><Memory /></ToastProvider>);
     fireEvent.click(await screen.findByRole('tab', { name: 'Recently hidden' }));
-    expect(screen.queryByRole('button', { name: 'Bring in memories' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.queryByRole('menuitem', { name: 'Bring in memories' })).toBeNull();
   });
 });

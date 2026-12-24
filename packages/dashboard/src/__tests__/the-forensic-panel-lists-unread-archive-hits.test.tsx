@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-const fns = vi.hoisted(() => ({ confirmSpy: vi.fn(() => true), purgeBodies: [] as string[] }));
+const fns = vi.hoisted(() => ({ purgeBodies: [] as string[] }));
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
@@ -43,9 +43,7 @@ const searchBox = (): HTMLInputElement => screen.getByPlaceholderText(/exact tex
 const searchButton = (): HTMLElement => screen.getByRole('button', { name: 'Search' });
 
 beforeEach(() => {
-  fns.confirmSpy.mockClear();
   fns.purgeBodies.length = 0;
-  vi.stubGlobal('confirm', fns.confirmSpy);
 });
 
 describe('the forensic panel lists unread archive hits', () => {
@@ -65,11 +63,11 @@ describe('the forensic panel lists unread archive hits', () => {
     await screen.findByRole('checkbox');
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: /Purge 1 selected/ }));
+    const text = screen.getByText(/for good\?/).textContent ?? '';
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, purge' }));
     await screen.findByText(/Purged 1 of 1/);
     expect(fns.purgeBodies).toHaveLength(1);
     expect(JSON.parse(fns.purgeBodies[0])).toEqual({ items: [{ kind: 'archive', id: 'arch-1:msg-1' }] });
-    expect(fns.confirmSpy).toHaveBeenCalledTimes(1);
-    const text = fns.confirmSpy.mock.calls[0][0] as string;
     expect(text).toContain('your chat history itself is kept');
     expect(text).toContain("a summary's words are removed");
     expect(text).not.toContain('summaries, and tracker rows will be deleted');

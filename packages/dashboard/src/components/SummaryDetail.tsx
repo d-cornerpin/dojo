@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import type { SummaryDetail as SummaryDetailType } from '@dojo/shared';
 import * as api from '../lib/api';
 import { parseUtc } from '../lib/dates';
-import { Button, Note, Question, LoadFailed } from './ui';
+import { Button, Loading, Note, Question, LoadFailed } from './ui';
 
 interface SummaryDetailProps {
   summaryId: string;
@@ -77,7 +77,7 @@ export const SummaryDetail = ({
     setShowDeleteConfirm(false);
   };
 
-  if (loading) return <p className="p-4 text-center t-desc mt-1.5">Loading...</p>;
+  if (loading) return <Loading />;
 
   if (error) {
     return <LoadFailed what="this summary" error={error} onRetry={loadDetail} />;
@@ -101,12 +101,12 @@ export const SummaryDetail = ({
     <div className="flex flex-col h-full">
       <div className="relative flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-hair">
         <div className="flex items-center gap-2">
-          <span className="t-title mb-1.5">Depth {detail.depth}</span>
+          <span className="t-title">Depth {detail.depth}</span>
           <span className="badge">{detail.kind}</span>
         </div>
         <div className="flex items-center gap-2">
           {!editing && (
-            <Button small onClick={() => { setEditContent(detail.content); setEditing(true); }}>Edit</Button>
+            <Button kind="word" small onClick={() => { setEditContent(detail.content); setEditing(true); }}>Edit</Button>
           )}
           <Button kind="danger" small onClick={() => setShowDeleteConfirm(true)}>Delete</Button>
         </div>
@@ -115,7 +115,7 @@ export const SummaryDetail = ({
         )}
       </div>
 
-      {actionError && <Note kind="error" className="mb-3">{actionError}</Note>}
+      {actionError && <Note kind="error" className="mx-4 mt-3">{actionError}</Note>}
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -124,10 +124,11 @@ export const SummaryDetail = ({
             <textarea
               value={editContent}
               onChange={(e) => setEditContent(e.target.value)}
+              aria-label="Summary"
               className="w-full h-64 resize-y"
             />
-            <div className="flex gap-2">
-              <Button small onClick={() => setEditing(false)}>Cancel</Button>
+            <div className="flex justify-end gap-2">
+              <Button kind="word" small onClick={() => setEditing(false)}>Cancel</Button>
               <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
             </div>
           </div>
@@ -135,7 +136,7 @@ export const SummaryDetail = ({
           <pre className="t-body text-ink whitespace-pre-wrap break-words">{detail.content}</pre>
         )}
 
-        <p className="t-desc mt-1.5">
+        <p className="t-desc">
           {fmtDate(detail.earliestAt)} to {fmtDate(detail.latestAt)} · made {fmtDate(detail.createdAt)}
           {detail.sourceMessageIds.length > 0 && ` · from ${detail.sourceMessageIds.length} messages`}
         </p>

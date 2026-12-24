@@ -16,12 +16,17 @@ import { VaultImport } from '../components/VaultImport';
 import { formatDate } from '../lib/dates';
 import { isEnterNotComposing } from '../lib/enter-key';
 import { PanelHead } from '../components/PanelHead';
-import { Button, LoadFailed, Note, Select, Tabs } from '../components/ui';
+import { Button, Choice, Loading, LoadFailed, Menu, Note, Select, Tabs } from '../components/ui';
 
 type RightPanel = 'detail' | 'search' | 'briefing' | 'none';
 type MainTab = 'dag' | 'vault' | 'hidden' | 'dreams' | 'forensic' | 'credentials' | 'contacts';
 
 const VAULT_PAGE = 100;
+
+const TYPES = [
+  ['fact', 'Facts'], ['preference', 'Preferences'], ['decision', 'Decisions'], ['procedure', 'Procedures'],
+  ['relationship', 'Relationships'], ['event', 'Events'], ['note', 'Notes'],
+] as const;
 
 const TABS: { id: MainTab; label: string }[] = [
   { id: 'vault', label: 'Entries' },
@@ -71,7 +76,7 @@ export const Memory = () => {
 
   // Action states
   const [compacting, setCompacting] = useState(false);
-  const [compactResult, setCompactResult] = useState<string | null>(null);
+  const [compactResult, setCompactResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
   const { subscribe } = useWebSocket();
@@ -213,10 +218,10 @@ export const Memory = () => {
     const result = await api.triggerCompaction(agentId);
     if (result.ok) {
       const n = result.data.leafSummariesCreated;
-      setCompactResult(`Created ${n} summar${n === 1 ? 'y' : 'ies'}`);
+      setCompactResult({ ok: true, text: `Created ${n} summar${n === 1 ? 'y' : 'ies'}` });
       loadDag();
     } else {
-      setCompactResult(`Error: could not compact. ${result.error}`);
+      setCompactResult({ ok: false, text: `Could not compact. ${result.error}` });
     }
     setCompacting(false);
     setTimeout(() => setCompactResult(null), 5000);
@@ -224,40 +229,44 @@ export const Memory = () => {
 
   return (
     <>
-      <PanelHead title="Vault" meta={vaultStats ? `${vaultStats.totalEntries} entries` : null}>
-          {mainTab === 'vault' && (
-            <>
-              <Select aria-label="Type filter" value={vaultTypeFilter} onChange={(e) => { setVaultTypeFilter(e.target.value); setVaultLimit(VAULT_PAGE); }}>
-                <option value="">All types</option>
-                <option value="fact">Facts</option>
-                <option value="preference">Preferences</option>
-                <option value="decision">Decisions</option>
-                <option value="procedure">Procedures</option>
-                <option value="relationship">Relationships</option>
-                <option value="event">Events</option>
-                <option value="note">Notes</option>
-                <option value="__not_owner">Not yet kept by you</option>
-              </Select>
-              <input
-                type="text"
-                placeholder="Search vault"
-                aria-label="Search vault"
-                value={vaultSearch}
-                onChange={(e) => { setVaultSearchText(e.target.value); setVaultLimit(VAULT_PAGE); }}
-                onKeyDown={(e) => isEnterNotComposing(e) && loadVault()}
-              />
-            </>
-          )}
-          {mainTab === 'dag' && (
-            <>
-              <Select aria-label="Agent" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-                {agents.map((a) => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
-                ))}
-              </Select>
-              <Button small aria-pressed={rightPanel === "search"} onClick={() => setRightPanel(rightPanel === 'search' ? 'none' : 'search')}>Search</Button>
-            </>
-          )}
+      <PanelHead title="Vault" meta={mainTab === 'dag' ? (dagError || dagLoading ? null : `${summaries.length} summaries`) : vaultStats ? `${vaultStats.totalEntries} entries` : null}>
+        {mainTab === 'vault' && (
+          <>
+            <Select aria-label="Type filter" value={vaultTypeFilter} onChange={(e) => { setVaultTypeFilter(e.target.value); setVaultLimit(VAULT_PAGE); }}>
+              <option value="">All types</option>
+              {TYPES.map(([type, label]) => (
+                <option key={type} value={type}>{vaultStats?.byType?.[type] ? `${label} (${vaultStats.byType[type]})` : label}</option>
+              ))}
+              <option value="__not_owner">Not yet kept by you</option>
+            </Select>
+            <input
+              type="search"
+              placeholder="Search vault"
+              aria-label="Search vault"
+              value={vaultSearch}
+              onChange={(e) => { setVaultSearchText(e.target.value); setVaultLimit(VAULT_PAGE); }}
+              onKeyDown={(e) => isEnterNotComposing(e) && loadVault()}
+            />
+          </>
+        )}
+        {(mainTab === 'vault' || mainTab === 'hidden') && (
+          <Menu label="More" items={[
+            { label: 'Refresh', onPick: () => void loadVault() },
+            ...(mainTab === 'vault' ? [{ label: 'Bring in memories', onPick: () => setImportOpen(true) }] : []),
+          ]} />
+        )}
+        {mainTab === 'dag' && (
+          <>
+            <Select aria-label="Agent" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+              {agents.map((a) => (
+                <option key={a.id} value={a.id}>{a.name}</option>
+              ))}
+            </Select>
+            <Choice<RightPanel> label="Beside the summaries" value={[rightPanel]} onChange={(v) => setRightPanel(rightPanel === v ? 'none' : v)} options={[{ v: 'search', l: 'Search' }, { v: 'briefing', l: 'Briefing' }]} />
+            <Button busy={compacting} onClick={handleCompact}>Compact now</Button>
+          </>
+        )}
+        {mainTab === 'dreams' && <Button busy={dreaming} onClick={handleDreamNow}>Dream now</Button>}
       </PanelHead>
 
       <div className="toolbar">
@@ -267,12 +276,10 @@ export const Memory = () => {
       {/* Vault Entries Tab (also serves the Recently hidden tab) */}
       {(mainTab === 'vault' || mainTab === 'hidden') && (
         <>
-          {mainTab === 'vault' && (
-            <VaultStats stats={vaultStats} loading={vaultLoading} onArchivesDiscarded={loadVault} />
-          )}
+          {mainTab === 'vault' && <VaultStats stats={vaultStats} onArchivesDiscarded={loadVault} />}
           {vaultError && <LoadFailed what="vault entries" error={vaultError} onRetry={loadVault} />}
           {vaultLoading && vaultEntries.length === 0 ? (
-            <div className="empty"><p>Loading vault entries...</p></div>
+            <Loading />
           ) : vaultError ? null : vaultEntries.length === 0 ? (
             <div className="empty">
               <p>
@@ -282,49 +289,39 @@ export const Memory = () => {
               </p>
             </div>
           ) : (
-            vaultEntries.map((entry, i) => (
-              <VaultEntryCard
-                key={entry.id}
-                entry={entry}
-                index={i}
-                onUpdated={loadVault}
-                onDeleted={loadVault}
-              />
-            ))
+            <div className="space-y-3">
+              {vaultEntries.map((entry) => (
+                <VaultEntryCard key={entry.id} entry={entry} onUpdated={loadVault} onDeleted={loadVault} />
+              ))}
+            </div>
           )}
-          <div className="flex gap-2" style={{ marginTop: 16 }}>
-            <Button small onClick={loadVault}>Refresh</Button>
-            {vaultEntries.length === vaultLimit && (
-              <Button small onClick={() => setVaultLimit(vaultLimit + VAULT_PAGE)}>Show older</Button>
-            )}
-            {mainTab === 'vault' && (
-              <Button small onClick={() => setImportOpen(true)}>Bring in memories</Button>
-            )}
-          </div>
+          {vaultEntries.length === vaultLimit && (
+            <div className="flex justify-center mt-4">
+              <Button onClick={() => setVaultLimit(vaultLimit + VAULT_PAGE)}>Show older</Button>
+            </div>
+          )}
         </>
       )}
 
       {importOpen && <VaultImport onClose={() => setImportOpen(false)} onSaved={loadVault} />}
 
+      {mainTab === 'dag' && compactResult && (
+        <Note kind={compactResult.ok ? 'good' : 'error'} role="status" className="mb-3">{compactResult.text}</Note>
+      )}
+
       {/* Side by side on a wide window, stacked on a phone. */}
       {mainTab === 'dag' && (
-        <div className="flex flex-col sm:flex-row min-h-0 sm:h-[560px]">
-          <div className="w-full sm:w-80 max-h-64 sm:max-h-none border-r border-hair flex flex-col bg-tint">
-            <div className="px-4 py-2 border-b border-hair flex items-center justify-between">
-              <span className="t-label block mb-1.5">Summaries</span>
-              {!dagError && <span className="t-label block mb-1.5">{summaries.length}</span>}
-            </div>
-            <div className="flex-1 overflow-y-auto">
-              {dagLoading ? (
-                <p className="p-4 text-center t-desc mt-1.5">Loading...</p>
-              ) : dagError ? (
-                <LoadFailed what="summaries" error={dagError} onRetry={loadDag} />
-              ) : (
-                <DagTree summaries={summaries} links={links} selectedId={selectedId} onSelect={handleSelectSummary} />
-              )}
-            </div>
+        <div className="card p-0 flex flex-col sm:flex-row min-h-0 sm:h-[560px] overflow-hidden">
+          <div className="w-full sm:w-80 max-h-64 sm:max-h-none overflow-y-auto p-1.5 border-b sm:border-b-0 sm:border-r border-hair">
+            {dagLoading ? (
+              <Loading />
+            ) : dagError ? (
+              <LoadFailed what="summaries" error={dagError} onRetry={loadDag} />
+            ) : (
+              <DagTree summaries={summaries} links={links} selectedId={selectedId} onSelect={handleSelectSummary} />
+            )}
           </div>
-          <div className="flex-1 flex flex-col bg-transparent min-w-0">
+          <div className="flex-1 flex flex-col min-w-0 min-h-0">
             {rightPanel === 'detail' && selectedId && (
               <SummaryDetail
                 summaryId={selectedId}
@@ -336,20 +333,8 @@ export const Memory = () => {
             )}
             {rightPanel === 'search' && <MemorySearch agentId={agentId} onSelectResult={handleSearchSelect} />}
             {rightPanel === 'briefing' && <BriefingView agentId={agentId} />}
-            {rightPanel === 'none' && <p className="p-4 text-center t-desc mt-1.5">Pick a summary, or search.</p>}
+            {rightPanel === 'none' && <p className="p-4 text-center t-desc">Pick a summary, or search.</p>}
           </div>
-        </div>
-      )}
-
-      {/* DAG actions row. Compact / Briefing live here so the DAG view
-          keeps its full operator set. */}
-      {mainTab === 'dag' && (
-        <div className="toolbar" style={{ marginTop: 14 }}>
-          <Button small busy={compacting} onClick={handleCompact}>Compact now</Button>
-          <Button small aria-pressed={rightPanel === "briefing"} onClick={() => setRightPanel(rightPanel === 'briefing' ? 'none' : 'briefing')}>Briefing</Button>
-          {compactResult && (
-            <span role="status" className={compactResult.startsWith('Error') ? 'text-error-ink' : 'text-good-ink'}>{compactResult}</span>
-          )}
         </div>
       )}
 
@@ -360,36 +345,23 @@ export const Memory = () => {
       {/* Dreams Tab */}
       {mainTab === 'dreams' && (
         <>
-          <div className="toolbar">
-            <span className="t-label">Dream reports</span>
-            <div className="toolbar__spacer" />
-            <Button small busy={dreaming} onClick={handleDreamNow}>Dream now</Button>
-            {dreamNote && <Note kind="warn" role="status">{dreamNote}</Note>}
-          </div>
+          {dreamNote && <Note kind="warn" role="status" className="mb-3">{dreamNote}</Note>}
           {dreamError ? (
             <LoadFailed what="dream reports" error={dreamError} onRetry={loadDreamReports} />
           ) : dreamReports.length === 0 ? (
-            <div className="empty">
-              <p>
-                No dream reports yet. Dreams run each night, or press Dream now.
-              </p>
-            </div>
+            <div className="empty"><p>No dream reports yet. Dreams run each night, or press Dream now.</p></div>
           ) : (
-            dreamReports.map((report, i) => (
-              <article
-                key={report.id}
-                className="card anim"
-                style={{ '--ci': `${i * 40}ms`, marginBottom: 12 } as React.CSSProperties}
-              >
-                <p className="t-desc mt-1.5 mb-2">
-                  {formatDate(report.createdAt)}
-                  {report.durationMs ? ` · took ${(report.durationMs / 1000).toFixed(1)}s` : ''}
-                </p>
-                <pre className="t-body text-ink-2 whitespace-pre-wrap break-words">
-                  {report.reportText}
-                </pre>
-              </article>
-            ))
+            <div className="space-y-3">
+              {dreamReports.map((report) => (
+                <article key={report.id} className="card">
+                  <p className="t-desc mb-2">
+                    {formatDate(report.createdAt)}
+                    {report.durationMs ? ` · took ${(report.durationMs / 1000).toFixed(1)}s` : ''}
+                  </p>
+                  <pre className="t-body text-ink-2 whitespace-pre-wrap break-words">{report.reportText}</pre>
+                </article>
+              ))}
+            </div>
           )}
         </>
       )}

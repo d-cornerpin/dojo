@@ -77,7 +77,6 @@ beforeEach(() => {
   toasts.info.length = 0;
   toasts.success.length = 0;
   toasts.error.length = 0;
-  vi.stubGlobal('confirm', () => true);
 });
 
 // Opens the panel and waits out its second opening load (the search debounce), which puts it back on page 1.
@@ -98,6 +97,7 @@ describe('a page emptied by a delete', () => {
     // Open the drawer on that row and delete it.
     fireEvent.click(screen.getByText('Contact 50'));
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
 
     // Let the reload the delete triggered draw — on either behaviour 'Contact 50'
     // is off screen by now; what differs is WHAT replaced it.
@@ -114,6 +114,7 @@ describe('a page emptied by a delete', () => {
     await waitFor(() => expect(screen.getByText('Contact 50')).toBeTruthy());
     fireEvent.click(screen.getByText('Contact 50'));
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
 
     // Wait on the deleted row leaving the screen, not on a new page arriving:
     // ask the reload what it asked for once it has drawn.

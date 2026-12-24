@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { formatDate } from '../lib/dates';
-import { Button, Field, Icon, Note } from './ui';
+import { Button, Field, Icon, Loading, Menu, Note, Question, Row } from './ui';
 
 // The Credentials tab: each saved login's name and use. Values stay hidden until "Show" asks the server.
 
@@ -14,6 +14,7 @@ export const CredentialsPanel = () => {
   const [revealing, setRevealing] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const toast = useToast();
 
   const load = async () => {
@@ -65,7 +66,7 @@ export const CredentialsPanel = () => {
   };
 
   const handleDelete = async (id: string, serviceName: string) => {
-    if (!confirm(`Delete the credential for "${serviceName}"? This cannot be undone.`)) return;
+    setDeleting(null);
     const result = await api.deleteCredential(id);
     if (!result.ok) {
       toast.error(`Delete failed: ${result.error}`);
@@ -81,66 +82,60 @@ export const CredentialsPanel = () => {
   };
 
   return (
-    <div>
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="t-title mb-1.5">Credentials</h3>
-            <p className="t-desc mb-3.5">Keys your agents use for other services. Encrypted, and never shown in memory search.</p>
-          </div>
-          {!showAdd && (
-            <Button kind="main" small onClick={() => setShowAdd(true)}>Add credential</Button>
-          )}
-        </div>
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <p className="t-desc flex-1">Keys your agents use for other services. Encrypted, and never shown in memory search.</p>
+        {!showAdd && <Button kind="main" onClick={() => setShowAdd(true)}>Add credential</Button>}
+      </div>
 
-        {showAdd && (
+      {showAdd && (
+        <div className="card">
           <CredentialEditForm
             mode="create"
             onSaved={() => { setShowAdd(false); load(); }}
             onCancel={() => setShowAdd(false)}
           />
-        )}
+        </div>
+      )}
 
-        {loading && <p className="t-desc mt-1.5">Loading...</p>}
+      {loading && credentials.length === 0 && <Loading />}
 
-        {!loading && loadError && (
-          <Note kind="warn" role="alert" className="mb-3">
-            Could not load your saved logins, so they can&apos;t be shown right now. Nothing has been changed.{' '}
-            <Button small onClick={() => { void load(); }}>Retry</Button>
-          </Note>
-        )}
+      {!loading && loadError && (
+        <Note kind="warn" role="alert">
+          Could not load your saved logins, so they can&apos;t be shown right now. Nothing has been changed.{' '}
+          <button type="button" className="link" onClick={() => { void load(); }}>Retry</button>
+        </Note>
+      )}
 
-        {!loading && !loadError && credentials.length === 0 && !showAdd && (
-          <div className="empty">
-            <p>No credentials stored yet. Add one here, or an agent will when you give it a key.</p>
-          </div>
-        )}
+      {!loading && !loadError && credentials.length === 0 && !showAdd && (
+        <div className="empty">
+          <p>No credentials stored yet. Add one here, or an agent will when you give it a key.</p>
+        </div>
+      )}
 
-        <div className="space-y-2">
+      {credentials.length > 0 && (
+        <div className="card py-1 break-words">
           {credentials.map(c => {
-            const isEditing = editing === c.id;
+            const used = `used ${c.access_count}×${c.last_accessed_at ? `, last ${formatDate(c.last_accessed_at)}` : ''}`;
+            const values = revealed[c.id];
             return (
-              <div key={c.id} className="well round-l p-3 space-y-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <span className="t-body text-ink break-words">{c.service_name}</span>
-                      <span className="t-desc">used {c.access_count}×{c.last_accessed_at && `, last ${formatDate(c.last_accessed_at)}`}</span>
-                    </div>
-                    {c.description && <p className="t-desc mt-1.5">{c.description}</p>}
+              <Row
+                key={c.id}
+                name={c.service_name}
+                help={[c.description, used].filter(Boolean).join(' · ')}
+                control={
+                  <div className="flex items-center gap-1 shrink-0">
+                    <Button small busy={revealing === c.id} onClick={() => handleReveal(c.id)}>{values ? 'Hide' : 'Show'}</Button>
+                    <Menu small label={`More for ${c.service_name}`} disabled={revealing === c.id} items={[
+                      { label: 'Edit', onPick: () => void handleEdit(c.id) },
+                      { label: 'Delete', danger: true, onPick: () => setDeleting(c.id) },
+                    ]} />
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button small busy={revealing === c.id} onClick={() => handleReveal(c.id)}>{revealed[c.id] ? 'Hide' : 'Show'}</Button>
-                    <Button small onClick={() => handleEdit(c.id)} disabled={revealing === c.id}>
-                      {isEditing ? 'Cancel' : 'Edit'}
-                    </Button>
-                    <Button kind="danger" small onClick={() => handleDelete(c.id, c.service_name)}>Delete</Button>
-                  </div>
-                </div>
-
-                {revealed[c.id] && (
-                  <div className="bg-tint round-s p-2 t-value space-y-1">
-                    {Object.entries(revealed[c.id]).map(([k, v]) => (
+                }
+              >
+                {values && (
+                  <div className="well p-2 t-value space-y-1">
+                    {Object.entries(values).map(([k, v]) => (
                       <div key={k}>
                         <span className="text-ink-3">{k}:</span>{' '}
                         <span className="text-ink break-all">{typeof v === 'string' ? v : JSON.stringify(v)}</span>
@@ -148,21 +143,24 @@ export const CredentialsPanel = () => {
                     ))}
                   </div>
                 )}
-
-                {isEditing && (
+                {editing === c.id && (
                   <CredentialEditForm
                     mode="edit"
-                    initial={{ service_name: c.service_name, description: c.description ?? '', credentials: revealed[c.id] ?? {} }}
+                    initial={{ service_name: c.service_name, description: c.description ?? '', credentials: values ?? {} }}
                     credentialId={c.id}
                     onSaved={() => { setEditing(null); load(); }}
                     onCancel={() => setEditing(null)}
                   />
                 )}
-              </div>
+                {deleting === c.id && (
+                  <Question ask={`Delete the credential for "${c.service_name}"? This cannot be undone.`} yes="Yes, delete"
+                    onYes={() => void handleDelete(c.id, c.service_name)} onCancel={() => setDeleting(null)} />
+                )}
+              </Row>
             );
           })}
         </div>
-      </div>
+      )}
     </div>
   );
 };
@@ -227,7 +225,7 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
   };
 
   return (
-    <div className="well round-l p-3 space-y-3">
+    <div className="space-y-3">
       {mode === 'create' && (
         <Field label="Service name">
           <input
@@ -248,7 +246,7 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
         />
       </Field>
       <div className="space-y-1">
-        <span className="t-label block mb-1.5">Fields</span>
+        <span className="t-field block">Fields</span>
         {fields.map((row, i) => (
           <div key={i} className="flex gap-2 items-center">
             <input
@@ -275,9 +273,9 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
         ))}
         <button type="button" className="link" onClick={addField}>Add field</button>
       </div>
-      <div className="flex gap-2">
-        <Button small onClick={onCancel}>Cancel</Button>
-        <Button kind="main" small busy={saving} onClick={handleSave} disabled={saving || (mode === 'create' && !serviceName.trim())}>Save</Button>
+      <div className="flex justify-end gap-2">
+        <Button kind="word" small onClick={onCancel}>Cancel</Button>
+        <Button kind="main" small busy={saving} onClick={handleSave} disabled={mode === 'create' && !serviceName.trim()}>Save</Button>
       </div>
     </div>
   );

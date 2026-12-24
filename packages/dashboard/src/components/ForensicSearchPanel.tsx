@@ -2,7 +2,7 @@ import { useState } from 'react';
 import * as api from '../lib/api';
 import { formatDate } from '../lib/dates';
 import { isEnterNotComposing } from '../lib/enter-key';
-import { Button, Note } from './ui';
+import { Button, Check, Note, Question } from './ui';
 
 // The Forensic tab: exact-text search over every agent's memory, to delete a wrong string that
 // meaning-based search cannot find.
@@ -45,6 +45,7 @@ export const ForensicSearchPanel = () => {
   const [purging, setPurging] = useState(false);
   const [lastPurge, setLastPurge] = useState<{ deleted: number; total: number; failures: PurgeResult[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const handleSearch = async (keepPurgeResult = false) => {
     const q = query.trim();
@@ -74,6 +75,7 @@ export const ForensicSearchPanel = () => {
   };
 
   const handleToggle = (key: string) => {
+    setAsking(false);
     setSelected(prev => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -85,17 +87,14 @@ export const ForensicSearchPanel = () => {
   const handleSelectAll = () => {
     setSelected(new Set(hits.map(h => `${h.kind}:${h.id}`)));
   };
-  const handleSelectNone = () => setSelected(new Set());
+  const handleSelectNone = () => { setAsking(false); setSelected(new Set()); };
 
   const handlePurge = async () => {
     if (selected.size === 0) return;
     const items = hits
       .filter(h => selected.has(`${h.kind}:${h.id}`))
       .map(h => ({ kind: h.kind, id: h.id }));
-    const confirmed = confirm(
-      `Delete ${items.length} item${items.length === 1 ? '' : 's'} for good? Memories and tracker items are deleted; a summary's words are removed and its place is kept, so it is not written again; scratchpads will be cleared; matching messages are removed from conversations the Dreamer has not read yet (your chat history itself is kept).`,
-    );
-    if (!confirmed) return;
+    setAsking(false);
 
     setPurging(true);
     setError(null);
@@ -130,88 +129,66 @@ export const ForensicSearchPanel = () => {
 
   return (
     <div>
-      <div className="space-y-3">
-        <div>
-          <h3 className="t-title mb-1.5">Exact text search</h3>
-          <p className="t-desc mb-3.5">Finds exact words in every agent's memory, tracker and notes, so you can delete them. It also covers conversations the Dreamer has not read yet.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => isEnterNotComposing(e) && void handleSearch()}
-            placeholder="Exact text"
-            aria-label="Exact text"
-            className="flex-1"
-          />
-          <Button kind="main" small busy={searching} onClick={() => { void handleSearch(); }} disabled={searching || query.trim().length < 2}>Search</Button>
-        </div>
-        {error && <Note kind="error" className="mb-3">{error}</Note>}
-        {lastPurge && (
-          <Note kind="good" className="mb-3">
-            Purged {lastPurge.deleted} of {lastPurge.total}.
-            {lastPurge.failures.length > 0 && ` ${lastPurge.failures.length} failed.`}
-          </Note>
-        )}
+      <p className="t-desc mb-3">Finds exact words in every agent's memory, tracker and notes, so you can delete them. It also covers conversations the Dreamer has not read yet.</p>
+      <div className="flex items-center gap-2 mb-3">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => isEnterNotComposing(e) && void handleSearch()}
+          placeholder="Exact text"
+          aria-label="Exact text"
+          className="flex-1 min-w-0"
+        />
+        <Button kind="main" busy={searching} onClick={() => { void handleSearch(); }} disabled={query.trim().length < 2}>Search</Button>
       </div>
+      {error && <Note kind="error" className="mb-3">{error}</Note>}
+      {lastPurge && (
+        <Note kind="good" className="mb-3">
+          Purged {lastPurge.deleted} of {lastPurge.total}.
+          {lastPurge.failures.length > 0 && ` ${lastPurge.failures.length} failed.`}
+        </Note>
+      )}
 
-      <div className="space-y-4">
-        {!searched && <p className="text-center py-12">Search to see what your agents have stored.</p>}
-        {searched && hits.length === 0 && <p className="text-center py-12">No matches for "{query}".</p>}
-        {hits.length > 0 && (
-          <>
-            <div className="toolbar">
-              <span className="t-desc">{hits.length} match{hits.length === 1 ? '' : 'es'}</span>
-              <button type="button" className="link" onClick={handleSelectAll}>Select all</button>
-              <button type="button" className="link" onClick={handleSelectNone}>Clear</button>
-              <div className="toolbar__spacer" />
-              <Button kind="danger" small busy={purging} onClick={handlePurge} disabled={selected.size === 0 || purging}>{`Purge ${selected.size} selected`}</Button>
-            </div>
+      {!searched && <div className="empty"><p>Search to see what your agents have stored.</p></div>}
+      {searched && hits.length === 0 && <div className="empty"><p>No matches for "{query}".</p></div>}
+      {hits.length > 0 && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="t-desc">{hits.length} match{hits.length === 1 ? '' : 'es'}</span>
+            <button type="button" className="link" onClick={handleSelectAll}>Select all</button>
+            <button type="button" className="link" onClick={handleSelectNone}>Clear</button>
+            <Button kind="danger" small className="ml-auto" busy={purging} onClick={() => setAsking(true)} disabled={selected.size === 0}>{`Purge ${selected.size} selected`}</Button>
+            {asking && selected.size > 0 && (
+              <Question
+                ask={`Delete ${selected.size} item${selected.size === 1 ? '' : 's'} for good? Memories and tracker items are deleted; a summary's words are removed and its place is kept, so it is not written again; scratchpads will be cleared; matching messages are removed from conversations the Dreamer has not read yet (your chat history itself is kept).`}
+                yes="Yes, purge" onYes={() => void handlePurge()} onCancel={() => setAsking(false)}
+              />
+            )}
+          </div>
 
-            {grouped.map(group => (
-              <div key={group.kind} className="space-y-2">
-                <h4 className="t-label mb-1.5">
-                  {KIND_LABELS[group.kind]} ({group.rows.length})
-                </h4>
-                <div className="space-y-2">
-                  {group.rows.map(hit => {
-                    const key = `${hit.kind}:${hit.id}`;
-                    const isSelected = selected.has(key);
-                    return (
-                      <label
-                        key={key}
-                        className={`flex items-start gap-3 p-3 round-s border cursor-pointer transition-colors ${
-                          isSelected
-                            ? 'border-warn-line bg-warn-soft'
-                            : 'border-hair bg-tint hover:bg-tint-2'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => handleToggle(key)}
-                          className="mt-1 round-s border-hair bg-tint text-warn-ink focus:ring-warn focus:ring-offset-0"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 t-desc">
-                            {hit.title && <span className="text-ink-2 font-medium">{hit.title}</span>}
-                            {hit.agentId && <span className="text-ink-3">{hit.agentId}</span>}
-                            {hit.createdAt && <span className="text-ink-3">{formatDate(hit.createdAt)}</span>}
-                          </div>
-                          <p className="t-desc text-ink-2 mt-1 break-words whitespace-pre-wrap">
-                            {hit.preview}
-                          </p>
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
+          {grouped.map(group => (
+            <div key={group.kind}>
+              <h4 className="t-label mb-2">{KIND_LABELS[group.kind]} ({group.rows.length})</h4>
+              <div className="card py-2 divide-y divide-hair">
+                {group.rows.map(hit => {
+                  const key = `${hit.kind}:${hit.id}`;
+                  return (
+                    <div key={key} className="py-1 whitespace-pre-wrap break-words">
+                      <Check
+                        label={hit.preview}
+                        hint={[hit.title, hit.agentId, hit.createdAt && formatDate(hit.createdAt)].filter(Boolean).join(' · ')}
+                        checked={selected.has(key)}
+                        onChange={() => handleToggle(key)}
+                      />
+                    </div>
+                  );
+                })}
               </div>
-            ))}
-          </>
-        )}
-      </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

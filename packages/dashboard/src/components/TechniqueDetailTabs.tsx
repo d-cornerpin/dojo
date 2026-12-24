@@ -3,7 +3,7 @@ import { formatDate } from '../lib/dates';
 import { request } from '../lib/api';
 import { formatFileSize } from './composer-restore';
 import { useToast } from '../hooks/useToast';
-import { Button, Note, Question } from './ui';
+import { Button, Loading, LoadFailed, Note, Pick, Question } from './ui';
 
 interface VersionData {
   id: string;
@@ -55,41 +55,34 @@ export const FilesTab = ({ technique }: { technique: { id: string; files: Array<
 
   return (
     <div className="flex flex-wrap items-start gap-4">
-      <div className="card w-full sm:w-64 overflow-y-auto max-h-[500px]" style={{ padding: 10 }}>
+      <div className="card p-1.5 w-full sm:w-64 overflow-y-auto max-h-[500px]">
         {dirs.map(d => (
-          <div key={d.path} className="t-desc mt-1.5 break-all">{d.path}/</div>
+          <div key={d.path} className="t-desc px-2.5 py-1 break-all">{d.path}/</div>
         ))}
         {files.map(f => (
-          <button
-            key={f.path}
-            type="button"
-            onClick={() => loadFile(f.path)}
-            className={`w-full text-left t-desc py-1.5 px-2 round-s break-all transition-colors ${
-              selectedFile === f.path ? 'bg-tint-2 text-ink' : 'text-ink-2 hover:bg-tint'
-            }`}
-          >
-            {f.path} <span className="text-ink-4 ml-1">({formatFileSize(f.size)})</span>
-          </button>
+          <Pick key={f.path} on={selectedFile === f.path} onClick={() => loadFile(f.path)}>
+            {f.path} <span className="t-desc ml-1">({formatFileSize(f.size)})</span>
+          </Pick>
         ))}
-        {files.length === 0 && <p className="t-desc mt-1.5">No files yet.</p>}
+        {files.length === 0 && <p className="t-desc px-2.5 py-1">No files yet.</p>}
       </div>
 
       <div className="card flex-1 min-w-[16rem]">
         {selectedFile ? (
           loadingFile ? (
-            <p className="t-desc mt-1.5">Loading...</p>
+            <Loading />
           ) : (
             <div>
-              <div className="t-desc mt-1.5 break-all mb-2">{selectedFile}</div>
+              <div className="t-desc break-all mb-2">{selectedFile}</div>
               {fileError ? (
-                <Note kind="error" className="mb-3">Could not read the file: {fileError}</Note>
+                <Note kind="error">Could not read the file: {fileError}</Note>
               ) : (
                 <pre className="t-value text-ink-2 whitespace-pre-wrap break-words overflow-auto max-h-[500px]">{fileContent}</pre>
               )}
             </div>
           )
         ) : (
-          <p className="t-desc mt-1.5">Pick a file to see it.</p>
+          <p className="t-desc">Pick a file to see it.</p>
         )}
       </div>
     </div>
@@ -118,25 +111,16 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
     return () => { active = false; };
   }, [techniqueId, attempt]);
 
-  if (loading) return <p className="t-desc mt-1.5">Loading...</p>;
-  if (error) {
-    return (
-      <Note kind="error" className="mb-3">
-        Could not load usage: {error}{' '}
-        <Button small onClick={() => setAttempt(n => n + 1)}>Retry</Button>
-      </Note>
-    );
-  }
-  if (usage.length === 0) {
-    return <div className="card"><div className="t-desc mb-3.5" style={{ marginBottom: 0 }}>No usage recorded yet.</div></div>;
-  }
+  if (loading) return <Loading />;
+  if (error) return <LoadFailed what="usage" error={error} onRetry={() => setAttempt(n => n + 1)} />;
+  if (usage.length === 0) return <div className="empty"><p>No usage recorded yet.</p></div>;
 
   return (
-    <div className="card overflow-auto" style={{ padding: 0 }}>
-      <div className="t-desc mb-3.5 p-3" style={{ marginBottom: 0 }}>Spent in turns that used it, last 30 days: ${spent.toFixed(2)}</div>
+    <div className="card p-0 overflow-auto">
+      <div className="t-desc p-3">Spent in turns that used it, last 30 days: ${spent.toFixed(2)}</div>
       <table className="w-full t-body">
         <thead>
-          <tr className="t-desc text-ink-4 border-b border-hair">
+          <tr className="border-b border-hair">
             <th className="text-left p-3">Agent</th>
             <th className="text-left p-3">When</th>
             <th className="text-left p-3">Notes</th>
@@ -188,35 +172,24 @@ export const VersionsTab = ({ techniqueId, onRestored }: { techniqueId: string; 
     return () => { active = false; };
   }, [techniqueId, attempt]);
 
-  if (loading) return <p className="t-desc mt-1.5">Loading...</p>;
-  if (error) {
-    return (
-      <Note kind="error" className="mb-3">
-        Could not load versions: {error}{' '}
-        <Button small onClick={() => setAttempt(n => n + 1)}>Retry</Button>
-      </Note>
-    );
-  }
+  if (loading) return <Loading />;
+  if (error) return <LoadFailed what="versions" error={error} onRetry={() => setAttempt(n => n + 1)} />;
 
   return (
     <div className="flex flex-wrap items-start gap-4">
-      <div className="w-full sm:w-72 space-y-1.5">
+      <div className="card p-1.5 w-full sm:w-72 space-y-0.5">
         {versions.map(v => (
-          <button
+          <Pick
             key={v.id}
-            type="button"
+            on={selectedVersion?.id === v.id}
             onClick={() => { setSelectedVersion(v); setConfirmRestore(false); }}
-            className={`card w-full text-left break-words transition-colors ${
-              selectedVersion?.id === v.id ? 'ring-1 ring-warn-line' : 'hover:bg-tint'
-            }`}
-            style={{ padding: 12 }}
           >
-            <div className="t-body">Version {v.versionNumber}</div>
-            <div className="t-desc mt-1.5">{v.changeSummary ?? 'No description'}</div>
-            <div className="t-desc text-ink-4 mt-0.5">
+            <div className="t-field">Version {v.versionNumber}</div>
+            <div className="t-desc">{v.changeSummary ?? 'No description'}</div>
+            <div className="t-desc">
               {v.changedBy ?? 'Dojo'} &middot; {formatDate(v.createdAt)}
             </div>
-          </button>
+          </Pick>
         ))}
       </div>
 
@@ -230,14 +203,14 @@ export const VersionsTab = ({ techniqueId, onRestored }: { techniqueId: string; 
               )}
             </div>
             {confirmRestore && (
-              <Question ask={<>Restore version {selectedVersion.versionNumber} ?</>} yes="Yes, restore" safe onYes={() => { setConfirmRestore(false); void restore(selectedVersion.versionNumber); }} onCancel={() => setConfirmRestore(false)} />
+              <Question ask={`Restore version ${selectedVersion.versionNumber}?`} yes="Yes, restore" safe onYes={() => { setConfirmRestore(false); void restore(selectedVersion.versionNumber); }} onCancel={() => setConfirmRestore(false)} />
             )}
             <pre className="t-value text-ink-2 whitespace-pre-wrap break-words overflow-auto max-h-[500px]">
               {selectedVersion.techniqueMd}
             </pre>
           </>
         ) : (
-          <p className="t-desc mt-1.5">Pick a version to see it.</p>
+          <p className="t-desc">Pick a version to see it.</p>
         )}
       </div>
     </div>

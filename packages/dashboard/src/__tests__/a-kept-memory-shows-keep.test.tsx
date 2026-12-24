@@ -1,7 +1,7 @@
 // A GUESSED FACT SHOWS KEEP: the owner can stand behind a memory an agent noted
 // on its own, and the expanded live row of `VaultEntryCard.tsx` offers Keep first.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 // The permissive factory the smoke floor uses: every exported FUNCTION answers
@@ -45,9 +45,6 @@ const mountOpen = (entry: VaultEntry, onUpdated = vi.fn()) => {
 const buttonNames = () =>
   screen.getAllByRole('button').map((b) => b.textContent);
 
-beforeEach(() => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
-});
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 describe('a guessed fact shows Keep', () => {

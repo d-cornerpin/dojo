@@ -3,22 +3,19 @@ import type { VaultStats as VaultStatsType } from '../lib/api';
 import { bulkDiscardArchives } from '../lib/api';
 import { formatRelative } from '../lib/dates';
 import { useToast } from '../hooks/useToast';
-import { Icon, Loading, Menu, Question } from './ui';
+import { Icon, Menu, Question } from './ui';
 
 interface VaultStatsProps {
   stats: VaultStatsType | null;
-  loading?: boolean;
   onArchivesDiscarded?: () => void;
 }
 
-export const VaultStats = ({ stats, loading, onArchivesDiscarded }: VaultStatsProps) => {
+export const VaultStats = ({ stats, onArchivesDiscarded }: VaultStatsProps) => {
   const [busy, setBusy] = useState(false);
   const [discarding, setDiscarding] = useState<{ what: string; filter: { all?: boolean; olderThanDays?: number } } | null>(null);
   const toast = useToast();
 
-  if (loading || !stats) return <Loading />;
-
-  const typeEntries = Object.entries(stats.byType).sort((a, b) => b[1] - a[1]);
+  if (!stats) return null;
 
   const discard = async () => {
     if (!discarding) return;
@@ -35,14 +32,13 @@ export const VaultStats = ({ stats, loading, onArchivesDiscarded }: VaultStatsPr
   };
 
   return (
-    <div className="vstats anim" style={{ '--ci': '0ms' } as React.CSSProperties}>
-      <StatItem label="Total" value={stats.totalEntries} />
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3 t-desc">
       <StatItem label="Pinned" value={stats.pinnedCount} />
       <StatItem label="Permanent" value={stats.permanentCount} />
       <StatItem label="Confidence" value={`${(stats.avgConfidence * 100).toFixed(0)}%`} />
       <StatItem label="Used today" value={stats.retrievedToday} />
       <span>
-        Not yet dreamed <b>{stats.unprocessedArchives}</b>
+        Not yet dreamed <b className="t-value">{stats.unprocessedArchives}</b>
         {stats.unprocessedArchives > 0 && (
           <Menu label="Discard conversations the Dreamer has not read" kind="word" small disabled={busy} items={[
             ...[30, 7, 1].map((days) => {
@@ -56,10 +52,6 @@ export const VaultStats = ({ stats, loading, onArchivesDiscarded }: VaultStatsPr
       {stats.lastDreamAt && (
         <StatItem label="Last dream" value={formatRelative(stats.lastDreamAt)} />
       )}
-      <span>·</span>
-      {typeEntries.map(([type, count]) => (
-        <span key={type}><b>{count}</b> {type}s</span>
-      ))}
 
       {discarding && (
         <Question ask={`Discard ${discarding.what}? They are deleted for good, and no memories are saved from them. Conversations already read are not affected.`}
@@ -70,6 +62,6 @@ export const VaultStats = ({ stats, loading, onArchivesDiscarded }: VaultStatsPr
 };
 
 const StatItem = ({ label, value }: { label: string; value: string | number }) => (
-  <span>{label} <b>{value}</b></span>
+  <span>{label} <b className="t-value">{value}</b></span>
 );
 

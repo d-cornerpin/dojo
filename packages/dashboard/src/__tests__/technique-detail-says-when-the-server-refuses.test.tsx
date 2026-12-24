@@ -20,7 +20,7 @@
 // render question: what does the page draw when the envelope says no.
 // ════════════════════════════════════════════════════════════════════════════
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
@@ -77,9 +77,12 @@ const renderPage = () => render(
   </MemoryRouter>,
 );
 
-beforeEach(() => {
-  vi.stubGlobal('confirm', () => true);
-});
+const deleteIt = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+};
+
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('a delete the server refuses', () => {
@@ -89,7 +92,7 @@ describe('a delete the server refuses', () => {
       [`DELETE /techniques/${ID}`]: { ok: false, error: 'in use' },
     });
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await deleteIt();
 
     expect((await screen.findByText(/in use/)).textContent).toContain('in use');
     expect(screen.getByText('Sample technique'), 'the page is still here').toBeTruthy();
@@ -105,7 +108,7 @@ describe('a delete the server allows', () => {
       [`DELETE /techniques/${ID}`]: { ok: true, data: { deleted: true } },
     });
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await deleteIt();
 
     expect(await screen.findByText('All techniques')).toBeTruthy();
   });

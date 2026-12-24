@@ -58,10 +58,10 @@ describe('the briefing view', () => {
 
   it('Regenerate asks before discarding the owner edits, and does nothing on No', async () => {
     getBriefing.mockResolvedValue(brief('b1', 'MINE', true));
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<BriefingView agentId="a" />);
     fireEvent.click(await screen.findByText('Regenerate'));
-    expect(confirm).toHaveBeenCalled();
+    expect(screen.getByText(/Regenerating replaces your edits/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(regenerateBriefing).not.toHaveBeenCalled();
   });
 });

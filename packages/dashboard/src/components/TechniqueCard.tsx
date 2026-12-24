@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatRelative } from '../lib/dates';
 import { useToast } from '../hooks/useToast';
@@ -25,7 +24,7 @@ interface TechniqueData {
 }
 
 // Which badge each state wears.
-const stateBadge: Record<string, { cls: string; label: string }> = {
+export const stateBadge: Record<string, { cls: string; label: string }> = {
   published: { cls: 'badge--good', label: 'Published' },
   draft: { cls: 'badge--warn', label: 'Draft' },
   review: { cls: '', label: 'Review' },
@@ -97,22 +96,14 @@ async function exportTechniqueToBrowser(id: string): Promise<{ resolutions: Expo
 export const TechniqueCard = ({
   technique,
   onChange,
-  index = 0,
 }: {
   technique: TechniqueData;
   onChange?: (id: string, patch: { enabled?: boolean; pinned?: boolean }) => void;
-  /** Stagger index for the card-entry animation (sets --ci). */
-  index?: number;
 }) => {
   const navigate = useNavigate();
   const toast = useToast();
   const badge = stateBadge[technique.state] ?? stateBadge.draft;
   const [sharing, setSharing] = useState(false);
-
-  const cardStyle = {
-    '--ci': `${index * 40}ms`,
-    cursor: 'pointer',
-  } as CSSProperties;
 
   const handleShare = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -154,50 +145,38 @@ export const TechniqueCard = ({
   return (
     <article
       onClick={() => navigate(`/techniques/${technique.id}`)}
-      className="card anim"
-      style={cardStyle}
+      className="card cursor-pointer flex flex-col gap-2"
     >
-      <div className="tech__head">
-        <div className="t-title flex-1 basis-2/3">{technique.name}</div>
+      <div className="flex items-start gap-2">
+        <button type="button" className="t-title flex-1 min-w-0 text-left break-words">{technique.name}</button>
         <Button kind="icon" small busy={sharing} tip="Share (downloads a .dojo.zip file)" aria-label="Share technique" onClick={handleShare}><Icon name="share" /></Button>
+      </div>
+
+      <div className="t-desc break-words">{technique.description ?? 'No description'}</div>
+
+      <div className="flex flex-wrap gap-1.5">
         <span className={`badge ${badge.cls}`}>{badge.label}</span>
         {technique.importedFrom && <span className="badge">Imported</span>}
+        {technique.tags.slice(0, 4).map((tag) => (
+          <span key={tag} className="badge badge--own">{tag}</span>
+        ))}
+        {overflow > 0 && <span className="badge">+{overflow}</span>}
       </div>
 
-      <div className="tech__desc !block !overflow-visible break-words">{technique.description ?? 'No description'}</div>
-
-      {technique.tags.length > 0 && (
-        <div className="tagrow">
-          {technique.tags.slice(0, 4).map((tag) => (
-            <span key={tag} className="badge badge--own">{tag}</span>
-          ))}
-          {overflow > 0 && <span className="badge">+{overflow}</span>}
-        </div>
-      )}
-
-      <div className="tech__meta">
-        <span>{technique.authorAgentName ?? 'Unknown'}</span>
-        <span>{uses} &middot; {age} &middot; v{technique.version}</span>
-      </div>
-
-      {/* Enable/Disable toggle for published */}
-      {technique.state === 'published' && onChange && (
-        <div className="tech__foot">
-          <span>Enabled</span>
-          <Switch label="Enabled" on={technique.enabled} onChange={(on) => onChange(technique.id, { enabled: on })} />
-        </div>
-      )}
+      <div className="t-desc">{technique.authorAgentName ?? 'Unknown'} &middot; {uses} &middot; {age} &middot; v{technique.version}</div>
 
       {onChange && (
-        <div className="tech__foot">
-          <span>Pinned</span>
-          <Switch label="Pinned" on={technique.pinned} onChange={(on) => onChange(technique.id, { pinned: on })} />
-        </div>
-      )}
-
-      {technique.state === 'needs_setup' && (
-        <div className="tech__foot" style={{ justifyContent: 'flex-start' }}>
-          Open it to finish setup.
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-auto pt-3 border-t border-hair t-desc">
+          {technique.state === 'published' && (
+            <span className="flex items-center gap-2">
+              Enabled
+              <Switch label="Enabled" on={technique.enabled} onChange={(on) => onChange(technique.id, { enabled: on })} />
+            </span>
+          )}
+          <span className="flex items-center gap-2">
+            Pinned
+            <Switch label="Pinned" on={technique.pinned} onChange={(on) => onChange(technique.id, { pinned: on })} />
+          </span>
         </div>
       )}
     </article>

@@ -6,7 +6,7 @@
 // file drives the honest surface: the refusal shows as a toast, the parent is
 // not told, and the card leaves its deleting state.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 // The permissive factory the smoke floor uses — every exported FUNCTION answers
@@ -44,9 +44,6 @@ const mountOpen = (onUpdated = vi.fn(), onDeleted = vi.fn()) => {
   return { onUpdated, onDeleted };
 };
 
-beforeEach(() => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
-});
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 describe('a refused vault-entry change says so', () => {
@@ -65,6 +62,7 @@ describe('a refused vault-entry change says so', () => {
     mocked().deleteVaultEntry.mockResolvedValue({ ok: false, error: REFUSAL } as never);
     const { onDeleted } = mountOpen();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     await waitFor(() => expect(mocked().deleteVaultEntry).toHaveBeenCalledWith('entry-1'));
     await screen.findByText(REFUSAL);
     expect(onDeleted).not.toHaveBeenCalled();

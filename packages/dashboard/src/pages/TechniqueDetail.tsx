@@ -4,7 +4,8 @@ import { formatDate } from '../lib/dates';
 import { request } from '../lib/api';
 import { FilesTab, UsageTab, VersionsTab } from '../components/TechniqueDetailTabs';
 import { PanelHead } from '../components/PanelHead';
-import { Button, Note, Tabs } from '../components/ui';
+import { stateBadge } from '../components/TechniqueCard';
+import { Button, Loading, LoadFailed, Menu, Note, Question, Tabs } from '../components/ui';
 
 // ── Types ──
 
@@ -28,16 +29,6 @@ interface TechniqueData {
   files: Array<{ path: string; size: number; isDirectory: boolean }>;
 }
 
-// Which badge each state wears, as on the technique's card.
-const stateBadge: Record<string, { cls: string; label: string }> = {
-  published: { cls: 'badge--good', label: 'Published' },
-  draft: { cls: 'badge--warn', label: 'Draft' },
-  review: { cls: '', label: 'Review' },
-  disabled: { cls: 'badge--error', label: 'Disabled' },
-  archived: { cls: '', label: 'Archived' },
-  needs_setup: { cls: 'badge--warn', label: 'Needs setup' },
-};
-
 const BACK = { to: '/techniques', label: 'Techniques' };
 
 type Tab = 'overview' | 'instructions' | 'files' | 'usage' | 'versions';
@@ -50,6 +41,7 @@ export const TechniqueDetail = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>('overview');
+  const [asking, setAsking] = useState(false);
 
   const load = async () => {
     if (!id) return;
@@ -64,19 +56,17 @@ export const TechniqueDetail = () => {
   useEffect(() => { load(); }, [id]);
 
   if (loading) {
-    return <div className="empty"><p>Loading...</p></div>;
+    return <Loading />;
   }
   if (!technique) {
     // A failed read that is not a not-found must not claim the technique is
     // missing, same note the Techniques list draws for its own load failure.
     if (loadError) {
       return (
-        <div className="empty">
-          <Note kind="error" className="mb-3">
-            Could not load this technique: {loadError}{' '}
-            <Button small onClick={() => { void load(); }}>Retry</Button>
-          </Note>
-        </div>
+        <>
+          <PanelHead title="Technique" back={BACK} />
+          <LoadFailed what="this technique" error={loadError} onRetry={() => { void load(); }} />
+        </>
       );
     }
     return (
@@ -108,7 +98,7 @@ export const TechniqueDetail = () => {
   };
 
   const handleDelete = async () => {
-    if (!confirm('Delete this technique? This cannot be undone.')) return;
+    setAsking(false);
     setActionError(null);
     const result = await request<unknown>(`/techniques/${id}`, { method: 'DELETE' });
     if (!result.ok) { setActionError(result.error); return; }
@@ -118,16 +108,16 @@ export const TechniqueDetail = () => {
   return (
     <>
       <PanelHead title={technique.name} back={BACK} meta={`v${technique.version}${technique.authorAgentName ? ` · by ${technique.authorAgentName}` : ''}`}>
-          <span className={`badge ${badge.cls}`}>{badge.label}</span>
-          <Button small onClick={handlePublishToggle}>
-            {isPublished ? 'Unpublish' : 'Publish'}
-          </Button>
-          <Button kind="main" small onClick={() => navigate(`/techniques/${id}/edit`)}>
-            Edit
-          </Button>
-          <Button kind="danger" small onClick={handleDelete}>
-            Delete
-          </Button>
+        <span className={`badge ${badge.cls}`}>{badge.label}</span>
+        {!isPublished && <Button onClick={handlePublishToggle}>Publish</Button>}
+        <Button kind="main" onClick={() => navigate(`/techniques/${id}/edit`)}>Edit</Button>
+        <Menu label="More" items={[
+          ...(isPublished ? [{ label: 'Unpublish', onPick: () => void handlePublishToggle() }] : []),
+          { label: 'Delete', danger: true, onPick: () => setAsking(true) },
+        ]} />
+        {asking && (
+          <Question ask="Delete this technique? This cannot be undone." yes="Yes, delete" onYes={() => void handleDelete()} onCancel={() => setAsking(false)} />
+        )}
       </PanelHead>
 
       {actionError && (
@@ -152,43 +142,30 @@ export const TechniqueDetail = () => {
 // ── Overview Tab (read-only) ──
 
 const OverviewTab = ({ technique, navigate }: { technique: TechniqueData; navigate: (to: string) => void }) => (
-  <div className="scards">
-    <div className="card">
-      <div className="t-title mb-1.5">Description</div>
-      <div className="t-desc mb-3.5" style={{ marginBottom: 0 }}>
-        {technique.description || 'No description.'}
-      </div>
-    </div>
+  <div className="card">
+    <p className="t-body break-words">{technique.description || 'No description.'}</p>
 
     {technique.tags.length > 0 && (
-      <div className="card">
-        <div className="t-title mb-1.5">Tags</div>
-        <div className="tagrow">
-          {technique.tags.map((tag) => (
-            <span key={tag} className="badge badge--own">{tag}</span>
-          ))}
-        </div>
+      <div className="tagrow">
+        {technique.tags.map((tag) => (
+          <span key={tag} className="badge badge--own">{tag}</span>
+        ))}
       </div>
     )}
 
-    <div className="card">
-      <div className="t-title mb-1.5">Stats</div>
-      <div className="brow"><span className="brow__label">Pinned</span><span className="brow__val">{technique.pinned ? 'Yes' : 'No'}</span></div>
-      <div className="brow"><span className="brow__label">Times used</span><span className="brow__val">{technique.usageCount}</span></div>
-      <div className="brow"><span className="brow__label">Last used</span><span className="brow__val">{technique.lastUsedAt ? formatDate(technique.lastUsedAt) : 'Never'}</span></div>
-      <div className="brow"><span className="brow__label">Created</span><span className="brow__val">{formatDate(technique.createdAt)}</span></div>
-      <div className="brow"><span className="brow__label">Updated</span><span className="brow__val">{formatDate(technique.updatedAt)}</span></div>
+    <div className="rows mt-4 pt-3 border-t border-hair">
+      <div><span className="k">Pinned</span><span className="v">{technique.pinned ? 'Yes' : 'No'}</span></div>
+      <div><span className="k">Times used</span><span className="v">{technique.usageCount}</span></div>
+      <div><span className="k">Last used</span><span className="v">{technique.lastUsedAt ? formatDate(technique.lastUsedAt) : 'Never'}</span></div>
+      <div><span className="k">Created</span><span className="v">{formatDate(technique.createdAt)}</span></div>
+      <div><span className="k">Updated</span><span className="v">{formatDate(technique.updatedAt)}</span></div>
       {technique.publishedAt && (
-        <div className="brow"><span className="brow__label">Published</span><span className="brow__val">{formatDate(technique.publishedAt)}</span></div>
+        <div><span className="k">Published</span><span className="v">{formatDate(technique.publishedAt)}</span></div>
       )}
       {technique.buildProjectId && (
-        <div className="brow">
-          <span className="brow__label">Build project</span>
-          <span className="brow__val">
-            <button type="button" className="link" style={{ background: 'transparent', border: 0 }} onClick={() => navigate(`/tracker?project=${technique.buildProjectId}`)}>
-              Open in Tracker
-            </button>
-          </span>
+        <div>
+          <span className="k">Build project</span>
+          <button type="button" className="link" onClick={() => navigate(`/tracker?project=${technique.buildProjectId}`)}>Open in Tracker</button>
         </div>
       )}
     </div>
@@ -204,7 +181,7 @@ const InstructionsTab = ({ technique }: { technique: TechniqueData }) => (
         {technique.instructions}
       </pre>
     ) : (
-      <div className="t-desc mb-3.5" style={{ marginBottom: 0 }}>No instructions yet.</div>
+      <p className="t-desc">No instructions yet.</p>
     )}
   </div>
 );
