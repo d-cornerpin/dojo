@@ -56,7 +56,7 @@ export function deriveGrantsFromRow(
       microsoft: { agent: tier, user: tier },
     },
     channels: channelSnapshot(primary, sensei),
-    // `'*'` measures HEAD: no technique door took an agent id, so every agent ran every published one.
+    // `'*'`: an agent with no stored grants runs every published technique.
     techniques: '*',
   };
 }

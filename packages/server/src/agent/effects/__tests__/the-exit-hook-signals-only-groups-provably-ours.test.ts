@@ -2,7 +2,7 @@
 // quiet the id can belong to an unrelated program. It now uses the boot reap's test: the leader is the
 // identical process, or a member the toolbox noted is still in the group.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 const fake = vi.hoisted(() => ({ identity: null as null | ((pid: number) => string | null) }));
 vi.mock('../../../process-identity.js', async (orig) => {
@@ -20,8 +20,8 @@ const until = async (f: () => boolean): Promise<boolean> => {
   while (Date.now() < end) { if (f()) return true; await new Promise((r) => setTimeout(r, 50)); }
   return f();
 };
-const start = (): number => {
-  const c = spawn('/bin/sleep', ['300'], { detached: true, stdio: 'ignore' });
+const start = (program = '/bin/sleep', args = ['300']): number => {
+  const c = spawn(program, args, { detached: true, stdio: 'ignore' });
   c.unref();
   pids.push(c.pid as number);
   endsWithTheStop('a3', c);
@@ -34,9 +34,16 @@ describe('the exit hook', () => {
     endToolboxGroups();
     expect(await until(() => !alive(g))).toBe(true);
   });
+  it('ends a group whose shell was replaced by its last command', async () => {
+    const g = start('/bin/zsh', ['-c', 'cd / && sleep 300']);
+    const command = (): string => execFileSync('/bin/ps', ['-o', 'command=', '-p', String(g)], { encoding: 'utf8' }).trim();
+    expect(await until(() => command() === 'sleep 300')).toBe(true);
+    endToolboxGroups();
+    expect(await until(() => !alive(g))).toBe(true);
+  });
   it('never signals a group whose id now belongs to a different process', async () => {
     const g = start();
-    fake.identity = () => 'Tue Oct 27 09:00:00 2026 /Applications/Some.app/run';   // the id was reused
+    fake.identity = () => 'Tue Oct 27 09:00:00 2026';   // the id was reused
     endToolboxGroups();
     await new Promise((r) => setTimeout(r, 400));
     expect(alive(g)).toBe(true);
@@ -44,7 +51,7 @@ describe('the exit hook', () => {
 });
 
 describe('groupIsOurs', () => {
-  const rec = 'Mon Oct 26 06:00:00 2026 sleep 600';
+  const rec = 'Mon Oct 26 06:00:00 2026';
   const none = (): string[] => [];
   it('leader alive: only the identical identity counts', () => {
     expect(groupIsOurs(9, rec, undefined, () => rec, none)).toBe(true);

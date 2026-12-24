@@ -29,7 +29,7 @@ export function tellAgentWhatDojoSent(opts: { agentId: string; recipient: string
             // A holding line the Dojo's small writer wrote in the agent's voice: it went in the agent's name, so the agent owns it.
             ? `The Dojo sent ${opts.recipient} this text in your name, in your voice, because you were busy with your job when their text arrived: "${opts.text}". Answer their message yourself on your turn; do not repeat this line or say it again in other words.`
             : `The Dojo itself (not you) sent ${opts.recipient} this text, ${opts.why}: "${opts.text}". ` +
-            `It was labelled as the Dojo. Do not repeat it or claim it as your own words; if the person needs more, follow up in your own words.`,
+            `It was labeled as the Dojo. Do not repeat it or claim it as your own words; if the person needs more, follow up in your own words.`,
       intent: 'dojo_message_sent',
       selfIntro: false,
     });
@@ -59,7 +59,7 @@ export type RefusalKind = keyof typeof PLAIN_WHY;
 export const plainWhy = (refusal: RefusalKind | undefined, channel: string | undefined): string =>
   PLAIN_WHY[refusal ?? channel as RefusalKind] ?? 'the channel did not take it';
 
-// A reply ended failed for good: the owner's one card per agent counts the failed replies since he last dismissed
+// A reply ended failed for good: the owner's one card per agent counts the failed replies since they last dismissed
 // it, and the agent is told it did not arrive. A start line is not an answer and is not told.
 export function tellOfUndeliveredReply(rowId: string, label: string, reason: string): void {
   const db = getDb();

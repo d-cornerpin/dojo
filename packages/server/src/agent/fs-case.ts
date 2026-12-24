@@ -12,30 +12,30 @@ export interface ProbeFs {
   unlinkSync(file: string): void;
 }
 
-// null = not yet probed: the getter fails closed, since not folding loses every guard at once.
+// null = unknown (not probed, or the probe could not run): the getter fails closed, since not folding loses every guard at once.
 let fsCaseInsensitive: boolean | null = null;
 
-/** Write `A.tmp`, ask for `a.tmp`, clean up; the pid keeps two probes apart. false = case-sensitive,
- *  or the probe could not run (a failed probe is no evidence of case-insensitivity). */
-export function probeFsCaseInsensitive(dir: string, fsImpl: ProbeFs): boolean {
+/** Write `A.tmp`, ask for `a.tmp`, clean up; the pid keeps two probes apart.
+ *  false = case-sensitive, null = the probe could not run. */
+export function probeFsCaseInsensitive(dir: string, fsImpl: ProbeFs): boolean | null {
   const upper = path.join(dir, `dojo-fscase-${process.pid}-A.tmp`);
   const lower = path.join(dir, `dojo-fscase-${process.pid}-a.tmp`);
   try {
     fsImpl.writeFileSync(upper, 'fs case probe');
     return fsImpl.existsSync(lower);
   } catch (err) {
-    logger.warn('Filesystem case probe failed; keeping the current fold setting', {
+    logger.warn('Filesystem case probe failed; names are folded as on a disk that ignores case', {
       dir,
       error: err instanceof Error ? err.message : String(err),
     });
-    return false;
+    return null;
   } finally {
     // Both names are one inode on a case-insensitive volume, so one unlink clears both.
     try { fsImpl.unlinkSync(upper); } catch { /* nothing to clean up */ }
   }
 }
 
-export function setFsCaseInsensitive(value: boolean): void {
+export function setFsCaseInsensitive(value: boolean | null): void {
   fsCaseInsensitive = value;
 }
 

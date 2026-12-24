@@ -1,9 +1,9 @@
 // The shell door on the Dojo's own database. The main agent may do anything with the Dojo folder;
 // only its plain sqlite3 statements are checked, and only for credential tables. For the Healer it is
 // an allowlist that fails closed: a line referring to the live database file or the data folder runs
-// only in the shape shapeSql() accepts, each statement a read that passes refuseDeniedSql, or as a
-// metadata look (METADATA_PROGRAMS, plain words, not piped) alone on its line; anything else gets
-// FACT_REFUSAL. A worker gets every refusal.
+// only in the shape shapeSql() accepts, each statement a read or a repair that passes refuseDeniedSql
+// (a VACUUM INTO only into a backup folder), or as a metadata look (METADATA_PROGRAMS, plain words,
+// not piped) alone on its line; anything else gets FACT_REFUSAL. A worker gets every refusal.
 
 import path from 'node:path';
 import type Database from 'better-sqlite3';
@@ -21,7 +21,7 @@ export type DoorRole = 'main' | 'healer' | 'worker';
 export type DoorOutcome = 'untouched' | 'allowed' | 'refused' | 'credential';
 export interface DoorVerdict { outcome: DoorOutcome; message?: string }
 
-export const FACT_REFUSAL = 'Refused: dojo_inspect answers questions about the Dojo\'s database, and the shell allows only a plain read-only sqlite3 SELECT of it, written as sqlite3 -readonly ~/.dojo/data/dojo.db "SELECT ...".';
+export const FACT_REFUSAL = 'Refused: the shell takes one plain sqlite3 command on ~/.dojo/data/dojo.db with the SQL in quotes, a read or a repair statement, and no dot-commands but .tables and .schema. dojo_inspect answers questions about the database.';
 export const LOOK_REFUSAL = "Look at the Dojo's data folder in a command of its own, with no pipe and nothing else on the line.";
 export const WORKER_REFUSAL = "Refused: the Dojo's own database is read through the shell by the main agent and the Healer only; it holds the platform's credential tables.";
 
@@ -342,5 +342,5 @@ export function redirectDojoQuestion(agentId: string, command: string | readonly
   if (v.outcome === 'untouched' || v.outcome === 'allowed') return null;
   if (v.outcome === 'credential') return deny('dojo-db-credential-read', 'the Dojo database\'s credential tables stay hidden', v.message ?? FACT_REFUSAL);
   if (role === 'worker') return deny('dojo-db-shell-read', 'the Dojo database is reached through the shell by the main agent and the Healer only', v.message ?? WORKER_REFUSAL);
-  return deny('dojo-db-shell-shape', 'only a plain read-only sqlite3 SELECT of the Dojo database runs from the shell', v.message ?? FACT_REFUSAL);
+  return deny('dojo-db-shell-shape', 'only a plain sqlite3 read or repair statement on the Dojo database runs from the shell', v.message ?? FACT_REFUSAL);
 }

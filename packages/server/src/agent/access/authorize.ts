@@ -123,7 +123,7 @@ function providerExcesses(
 // Every way `patch` EXCEEDS `holder`, named, so the refusal can say which field
 // to fix. `tools.deny` is never consulted: a deny only ever narrows.
 // `tools.allow` IS, and `allow` RESTRICTS, so an empty allow is the widest one
-// and a caller whose own surface is curated cannot mint an uncured child.
+// and a caller whose own surface is curated cannot mint an uncurated child.
 export function grantExcesses(
   patch: GrantsPatch,
   holder: AccessGrants,
@@ -351,6 +351,3 @@ export function grantsDelta(before: AccessGrants, after: AccessGrants): string {
   cmp('household', before.household === true, after.household === true);
   return rows.join('; ');
 }
-
-// One reader, one writer: the stored object is read beside the derivation it
-// must not be confused with, and written beside the permissions-document merge.

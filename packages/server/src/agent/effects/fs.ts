@@ -99,18 +99,23 @@ export function unlinkSync(target: fs.PathLike): void {
 
 // WRITE A FILE ATOMICALLY: temp sibling then rename (atomic on one filesystem), so a
 // crash never leaves a half file. The error is rethrown unchanged so the caller's own
-// message survives; the declared resource is the TARGET, never the temp sibling.
+// message survives; the declared resource is the TARGET, never the temp sibling. The real
+// file is replaced, with its mode kept, so a link stays a link and a script stays executable.
 export async function atomicWriteFile(
   target: string,
   data: string,
   encoding: BufferEncoding,
 ): Promise<void> {
-  keepBeforeChange(check('fs_write', target));
-  const tmpName = `.${path.basename(target)}.patch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`;
-  const tmpPath = path.join(path.dirname(target), tmpName);
+  const file = check('fs_write', target);
+  keepBeforeChange(file);
+  const real = file.real;
+  const tmpName = `.${path.basename(real)}.patch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`;
+  const tmpPath = path.join(path.dirname(real), tmpName);
   try {
-    await fs.promises.writeFile(tmpPath, data, encoding);
-    await fs.promises.rename(tmpPath, target);
+    const mode = fs.statSync(real, { throwIfNoEntry: false })?.mode;
+    await fs.promises.writeFile(tmpPath, data, { encoding, mode });
+    if (mode !== undefined) await fs.promises.chmod(tmpPath, mode);   // the umask may have cut it
+    await fs.promises.rename(tmpPath, real);
   } catch (err) {
     try { await fs.promises.unlink(tmpPath); } catch { /* ignore */ }
     throw err;
@@ -180,7 +185,7 @@ export const promises = {
     data: string | Uint8Array,
     encoding?: BufferEncoding,
   ): Promise<void> {
-    check('fs_write', target);
+    keepBeforeChange(check('fs_write', target));
     return fs.promises.appendFile(target, data, encoding);
   },
   async mkdir(target: fs.PathLike, options?: fs.MakeDirectoryOptions): Promise<void> {

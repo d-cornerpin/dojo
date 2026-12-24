@@ -42,7 +42,7 @@ export interface ResolvedArgv {
   readonly [ARGV_BRAND]: true;
 }
 
-/** An absolute http(s) URL with its hostname pulled out once. */
+/** An absolute URL with its hostname pulled out once; net.ts judges the scheme. */
 export interface ResolvedUrl {
   readonly raw: string;
   readonly href: string;
@@ -132,7 +132,7 @@ export function resolveArgvArg(raw: unknown): Resolution<ResolvedArgv> {
   };
 }
 
-/** Mint a `ResolvedUrl`. A non-http(s) scheme is `invalid_url` at the mint. */
+/** Mint a `ResolvedUrl` of any scheme; `authorizeNet` in net.ts refuses all but http(s). */
 export function resolveUrlArg(raw: unknown): Resolution<ResolvedUrl> {
   const str = asPresentString(raw, 'url');
   if (!str.ok) return str;

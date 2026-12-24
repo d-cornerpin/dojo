@@ -41,16 +41,14 @@ export function manifestFingerprint(manifest: PermissionManifest): string {
   return createHash('sha256').update(stable).digest('hex').slice(0, 32);
 }
 
-/** THE PROJECTION: the only thing that turns a manifest into rows; every branch
- *  reproduces a `permissions.ts` check* branch, held by `broker-contract.test.ts`. */
+/** THE PROJECTION: the only thing that turns a manifest into rows. */
 export function projectManifestToRules(manifest: PermissionManifest): GrantRule[] {
   const rules: GrantRule[] = [];
   const push = (effectKind: GrantEffectKind, mode: GrantMode, pattern: string): void => {
     rules.push({ effectKind, mode, pattern, source: 'manifest' });
   };
 
-  // '*' or a pattern list; anything else yields no allow rows: checkFileAccess's
-  // "not configured for this agent" branch expressed as an absence.
+  // '*' or a pattern list; anything else yields no allow rows, and no row means no access.
   for (const [field, kind] of [['file_read', 'fs_read'], ['file_write', 'fs_write']] as const) {
     const value = manifest[field];
     if (value === '*') push(kind, 'allow', '*');
@@ -197,12 +195,12 @@ export function evaluateRules(
   return { decided: false };
 }
 
-/** Path matching, verbatim `permissions.ts:matchesAny` semantics. */
+/** Path matching: `*` is every path, anything else a path glob. */
 export function matchPathPattern(pattern: string, absPath: string): boolean {
   return pattern === '*' || matchAgentPathGlob(pattern, absPath);
 }
 
-/** Domain matching, verbatim `checkNetworkPermission` semantics. */
+/** Domain matching: `*`, the domain itself, or any subdomain of it. */
 export function matchDomainPattern(pattern: string, domain: string): boolean {
   return pattern === '*' || domain === pattern || domain.endsWith('.' + pattern);
 }

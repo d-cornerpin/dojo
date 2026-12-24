@@ -434,14 +434,18 @@ describe('the boot probe measures the filesystem', () => {
     expect(fake.unlinked).toHaveLength(1);
   });
 
-  it('reports FALSE and still cleans up when the probe cannot write', () => {
+  it('reports UNKNOWN when the probe cannot write, and an unknown disk folds', () => {
     const fake = probeFsFor(true);
     const throwing: ProbeFs = {
       writeFileSync: () => { throw new Error('EACCES'); },
       existsSync: () => true,
       unlinkSync: fake.unlinkSync,
     };
-    expect(probeFsCaseInsensitive('/some/dir', throwing)).toBe(false);
+    const unknown = probeFsCaseInsensitive('/some/dir', throwing);
+    expect(unknown).toBeNull();
+    expect(fake.unlinked).toHaveLength(1);
+    setFsCaseInsensitive(unknown);
+    expect(isFsCaseInsensitive()).toBe(true);
   });
 
   it('agrees with the real filesystem this suite is running on', () => {

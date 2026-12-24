@@ -132,14 +132,22 @@ vi.mock('../../../config/platform.js', async () => {
 import { setFsCaseInsensitive, isSensitivePath } from '../../path-guards.js';
 import {
   resolvePathArg, resolveCommandArg, resolveUrlArg,
+  type ResolvedPath, type ResolvedCommand, type ResolvedArgv, type ResolvedUrl,
 } from '../resolve.js';
 import {
   authorizeFs, authorizeProc, authorizeArgv, authorizeAppleScript, authorizeNet, authorizeSpawn,
 } from '../index.js';
 import { grantForManifest, type Grant } from '../grants.js';
 import { DENY_RULES, denyRuleFor, tiersForKind, type DenyTier, type DenyViewerArg } from '../deny.js';
-import type { BrokerEffect, Verdict } from '../types.js';
+import type { Verdict } from '../types.js';
 import { pmMayCall } from '../../../tracker/pm-agent.js';
+
+type BrokerEffect =
+  | { readonly kind: 'fs_read' | 'fs_write'; readonly resource: ResolvedPath; readonly surface?: 'tool' | 'share' | 'list' }
+  | { readonly kind: 'shell' | 'applescript'; readonly resource: ResolvedCommand }
+  | { readonly kind: 'proc'; readonly resource: ResolvedArgv }
+  | { readonly kind: 'net'; readonly resource: ResolvedUrl }
+  | { readonly kind: 'spawn' };
 
 /** The corpus asks every effect kind through its own authorizer, as the callers do. */
 async function authorize(grant: Grant, effect: BrokerEffect): Promise<Verdict> {

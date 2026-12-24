@@ -72,6 +72,19 @@ describe('file_patch', () => {
     expect(fs.readFileSync(file, 'utf-8')).toBe('hi world\nhello world\n');
   });
 
+  it('keeps the mode, and changes the real file behind a link', async () => {
+    const script = path.join(tmpDir, 'run.sh');
+    const link = path.join(tmpDir, 'link.sh');
+    fs.writeFileSync(script, 'echo old\n');
+    fs.chmodSync(script, 0o775);
+    fs.symlinkSync(script, link);
+    const args = { path: link, patches: [{ search: 'old', replace: 'new' }] };
+    await inCall(args, () => executeFilePatch(AGENT, args));
+    expect(fs.readFileSync(script, 'utf-8')).toBe('echo new\n');
+    expect(fs.statSync(script).mode & 0o777).toBe(0o775);
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+  });
+
   it('replace_all replaces every occurrence', async () => {
     const file = path.join(tmpDir, 'a.txt');
     fs.writeFileSync(file, 'foo bar foo baz foo');

@@ -9,7 +9,7 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRo
 
 const { scratchDojo, MAIN, HELPER } = await import('../../tools/__tests__/scratch-dojo.js');
 const { home, run, blocked } = await scratchDojo('kept-versions', {
-  'notes/plan.md': 'first text\n', 'notes/todo.md': 'a b c\n', 'notes/gone.md': 'gone soon\n', 'proj/run.sh': 'echo real\n',
+  'notes/plan.md': 'first text\n', 'notes/todo.md': 'a b c\n', 'notes/gone.md': 'gone soon\n', 'notes/log.md': 'one', 'proj/run.sh': 'echo real\n',
   '.dojo/secrets.yaml': 'KEY: x\n',
 });
 const { keepBeforeChange, keptVersionLine, pruneKeptVersions } = await import('../kept-versions.js');
@@ -73,6 +73,14 @@ describe('the file tools keep the version they change', () => {
     expect(fs.readFileSync(p, 'utf8')).toBe('a x c\n');
     expect(fs.readFileSync(copyOf(p), 'utf8')).toBe('a b c\n');
     expect(toolResultOf(result).content).toContain(keptVersionLine(p));
+  });
+
+  it('file_append with no added line break keeps the version it adds to', async () => {
+    const p = path.join(home, 'notes', 'log.md');
+    const result = await run(MAIN, 'file_append', { path: p, content: ' two', ensure_newline: false });
+    expect(blocked(result)).toBe(false);
+    expect(fs.readFileSync(p, 'utf8')).toBe('one two');
+    expect(fs.readFileSync(copyOf(p), 'utf8')).toBe('one');
   });
 
   it('a delete through the facade keeps the file it removes', async () => {

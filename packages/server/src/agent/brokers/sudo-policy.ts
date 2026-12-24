@@ -66,8 +66,8 @@ function bareWord(word: string): string {
   return w.includes('/') ? w.slice(w.lastIndexOf('/') + 1) : w;
 }
 
-/** THE ONE resolver for the privilege word's index, so recognition and stripping cannot disagree. */
-/** Past a wrapper the walk continues; outside one the first program ends it, `echo sudo` being data. */
+/** THE ONE resolver for the privilege word's index, so recognition and stripping cannot disagree.
+ *  Past a wrapper the walk continues; outside one the first program ends it, `echo sudo` being data. */
 export function wrappedProgramIndex(words: readonly string[], wanted: (bare: string) => boolean): number | null {
   let i = 0;
   let wrapped = false;
@@ -107,7 +107,7 @@ const INTERPRETERS: ReadonlySet<string> = new Set([...SHELL_INTERPRETERS, 'eval'
 const EXECUTING_CONTEXT_RE = /\$\(|\$\{|`/;
 
 /** Default REFUSE: true only when every occurrence is proven inert, by program or by the precise walk. */
-export function privilegeTokenIsQuotedData(raw: string, segments: readonly string[]): boolean {
+export function privilegeTokenIsQuotedData(segments: readonly string[]): boolean {
   if (segments.some((seg) => INTERPRETERS.has(bareWord(seg.trim().split(/\s+/)[0] ?? '').toLowerCase()))) {
     return false;
   }
@@ -233,10 +233,7 @@ function unwrapBodies(command: string, depth = 0): string[] {
   return commands;
 }
 
-/**
- * Quoted runs in a non-shell body ARE the reach: crude, a missed one can be root.
- * Not covered: runtime-built payloads, shell-free language APIs, spellings the floor's 3 patterns lack.
- */
+/** Interpreters whose inline body is not shell, with the options that carry it. */
 const CODE_INTERPRETERS: ReadonlyMap<string, readonly string[]> = new Map([
   ['osascript', ['-e', '--expression']],
 ]);
@@ -323,7 +320,8 @@ function maskEscapes(text: string): string {
   return text.replace(/\\[\s\S]/g, (m) => 'X'.repeat(m.length));
 }
 
-/** The single, double and backtick spans of a body, read twice: escapes live (AppleScript) and spent (shell). */
+/** The single, double and backtick spans of a body, read twice: escapes live (AppleScript) and spent (shell).
+ *  Quoted runs in a non-shell body ARE the reach: crude, a missed one can be root. */
 function quotedLiterals(text: string): string[] {
   const live = [...maskEscapes(text).matchAll(SIMPLE_SPAN_RE)]
     .map((m) => unescape(text.slice((m.index ?? 0) + 1, (m.index ?? 0) + m[0].length - 1)));

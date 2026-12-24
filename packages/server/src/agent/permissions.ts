@@ -1,6 +1,4 @@
-// The legacy adapter its nine remaining callers still speak to, answering from the
-// brokers. destructive-gate.ts records this call as the EXACT one executeTool
-// makes, so its shape stays; spawner.ts keeps its own separate spawn gate.
+// Checks one action of an agent against its stored grants, and logs a refusal.
 
 import { createLogger } from '../logger.js';
 import { getAgentPermissions } from './manifest.js';
@@ -13,17 +11,8 @@ import { resolvePathArg, resolveCommandArg } from './brokers/resolve.js';
 
 const logger = createLogger('permissions');
 
-export { getAgentPermissions, PRIMARY_AGENT_PERMISSIONS } from './manifest.js';
-export {
-  resolveRealPathHardened,
-  isProtectedIdentityPath,
-  canonicalizeAgentPath,
-  matchAgentGlob,
-  matchAgentGlob as matchGlob,
-  matchAgentPathGlob,
-} from './path-resolve.js';
-export { hasSquadWorkspaceAccess } from './squad-workspace.js';
-
+export { getAgentPermissions } from './manifest.js';
+export { isProtectedIdentityPath } from './path-resolve.js';
 
 export interface PermissionAction {
   type: 'file_read' | 'file_write' | 'exec' | 'spawn' | 'network';
@@ -37,9 +26,7 @@ export interface PermissionResult {
   reason?: string;
 }
 
-
-/** A MISSING argument is a REFUSAL here: callers depend on this legacy shape. The
- *  ladder never asked in that case: two different questions, each keeps its answer. */
+/** A MISSING argument is a REFUSAL here. */
 export function checkPermission(agentId: string, action: PermissionAction): PermissionResult {
   const grant = grantForManifest(agentId, getAgentPermissions(agentId));
 

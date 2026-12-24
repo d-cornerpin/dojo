@@ -23,8 +23,8 @@ export function sudoersDropInLine(username: string): string {
 
 /** Said after a sudo line failed for want of a password. The Dojo never writes /etc/sudoers.d: the line is stated, never run. */
 export function sudoPasswordPromptMessage(username: string): string {
-  return 'sudo on this Mac wants a password. If the owner saved his Mac password in Saved logins (name `mac`, field `password`), '
+  return 'sudo on this Mac wants a password. If the owner turned on "Let your agent use sudo" in Settings, Security (their password is then the saved login `mac`), '
     + `run it again with the shell tool (the line has a pipe) as: printf '%s\\n' "{{cred:mac.password}}" | sudo -S <the command>. The Dojo types the password in `
-    + 'for you and you never see it. If nothing is saved, ask him to save it there once, or to let sudo run without a password '
+    + 'for you and you never see it. If it is off, ask the owner to turn it on there, or to let sudo run without a password '
     + `with this line in /etc/sudoers.d/dojo (mode 0440): \`${sudoersDropInLine(username)}\`. The Dojo never writes that file.`;
 }

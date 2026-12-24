@@ -1,11 +1,12 @@
-// Process identity (start time and command) so boot never signals a reused pid (toolbox-ledger.ts).
+// Process identity (pid and start time) so a reused pid is never signalled (toolbox-ledger.ts). The command line
+// is no part of it: a shell whose last command replaces it keeps its pid and start time under another command.
 // One fixed program (`ps`), argv form, no shell; the only input is an integer process id.
 import { execFile, execFileSync } from 'node:child_process';
 
-/** Start time and command of a live pid; null when it is not running. */
+/** Start time of a live pid; null when it is not running. */
 export function identityOfPid(pid: number): string | null {
   try {
-    const out = execFileSync('/bin/ps', ['-o', 'lstart=,command=', '-p', String(pid)], { encoding: 'utf8', timeout: 2_000 }).trim();
+    const out = execFileSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout: 2_000 }).trim();
     return out === '' ? null : out;
   } catch { return null; }
 }

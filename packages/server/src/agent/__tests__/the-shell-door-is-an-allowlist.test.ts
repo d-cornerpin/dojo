@@ -221,7 +221,7 @@ describe('the shell door on the Dojo database: an allowlist', () => {
     const credential = door.redirectDojoQuestion(MAIN, `sqlite3 -readonly ${DB} "SELECT * FROM google_accounts"`);
     expect(credential && !credential.allowed ? credential.blockedMessage : '').toMatch(/^Refused: the statement reaches google_accounts, which holds credentials/);
     const other = door.redirectDojoQuestion(HEALER, 'cp -r ~/.dojo/data /tmp/d');
-    expect(other && !other.allowed ? other.blockedMessage : '').toMatch(/^Refused: dojo_inspect answers .*only a plain read-only sqlite3 SELECT/);
+    expect(other && !other.allowed ? other.blockedMessage : '').toMatch(/^Refused: the shell takes one plain sqlite3 command .*a read or a repair statement/);
   });
 
   it('re-review 4 N3: a statement SQLite cannot compile is refused with SQLite\'s own error', () => {

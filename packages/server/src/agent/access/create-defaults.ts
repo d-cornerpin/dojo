@@ -9,7 +9,7 @@ export const DASHBOARD_DEFAULT_CATEGORIES = ['Conversation Recall'] as const;
 export const DASHBOARD_CREATE_DEFAULT_GRANTS: AccessGrants = (() => {
   const floor = MOST_RESTRICTIVE_GRANTS.tools.categories;
   if (!Array.isArray(floor)) {
-    throw new Error('MOST_RESTRICTIVE_GRANTS.tools.categories is no longer a list: ruling #4\'s default must be re-derived');
+    throw new Error('MOST_RESTRICTIVE_GRANTS.tools.categories is not a list, so the dashboard default cannot be built from it');
   }
   const grants = cloneGrants(MOST_RESTRICTIVE_GRANTS);
   const categories = [...floor];

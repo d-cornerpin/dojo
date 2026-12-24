@@ -1,5 +1,5 @@
 // THE one read door: a stored object always wins, so an owner's edit sticks; with none stored,
-// `deriveLegacyGrants` answers, so every door reads HEAD's measured access even before materializing.
+// `deriveLegacyGrants` answers, so every door reads the agent's measured access even before materializing.
 
 import type { AccessChannel, AccessGrants, AccountKind, IntegrationLevel, ToolGrants } from '@dojo/shared';
 import {

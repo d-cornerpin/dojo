@@ -155,7 +155,7 @@ export function authorizeArgv(grant: Grant, resource: ResolvedArgv, cwd?: string
     return deny(
       `argv-builtin:${resource.base}`,
       `"${resource.base}" is a shell builtin, not a program`,
-      `[BLOCKED] exec refused: "${resource.base}" is a shell builtin, not a program, so there is nothing for exec to run. If you need shell behaviour use the shell tool: shell({script:"…"}) runs the whole line under /bin/zsh.`,
+      `[BLOCKED] exec refused: "${resource.base}" is a shell builtin, not a program, so there is nothing for exec to run. If you need shell behavior use the shell tool: shell({script:"…"}) runs the whole line under /bin/zsh.`,
     );
   }
   if (!isPrimaryAgent(grant.agentId) && isInlineShellScript(resource.argv)) {
@@ -200,7 +200,7 @@ export function authorizeProc(grant: Grant, resource: ResolvedCommand, cwd?: str
   if (!privilegedSeen && !isPrimaryAgent(grant.agentId) && mentionsPrivilegeToken(withoutDataBodies(resource.raw))) {
     // The token is in the line and no segment owns it: a substitution, a nested quote, an opaque
     // construct. HARMLESS DATA is the one exemption: quoted spans only, and no interpreter runs them.
-    if (!privilegeTokenIsQuotedData(resource.raw, segments)) {
+    if (!privilegeTokenIsQuotedData(segments)) {
       return deny('sudo-unplaceable', SUDO_UNPLACEABLE_REASON);
     }
   }

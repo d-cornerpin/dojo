@@ -6,7 +6,7 @@
 import { evaluateRules, type Grant } from './grants.js';
 import { allow, deny, type Verdict } from './types.js';
 
-export type { Verdict, BrokerEffect } from './types.js';
+export type { Verdict } from './types.js';
 export type { Grant, GrantRule, GrantEffectKind, GrantMode } from './grants.js';
 export { grantFor, grantForManifest, syncGrantRules, projectManifestToRules } from './grants.js';
 export {
@@ -44,5 +44,5 @@ export function authorizeSystemControl(grant: Grant, category: string, toolName:
 }
 
 /** THE SYSTEM-CONTROL CLASSES, declared rather than inferred from a string compare:
- *  the enumeration every gated tool maps onto, held by `system-control.test.ts`. */
+ *  the machine-control categories a manifest can name one by one. */
 export const SYSTEM_CONTROL_CLASSES = ['mouse', 'keyboard', 'screen', 'applescript'] as const;

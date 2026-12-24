@@ -1,13 +1,4 @@
-// A leaf: imports nothing but the brands in resolve.js, so brokers can import this without a cycle.
-
-import type { ResolvedPath, ResolvedCommand, ResolvedArgv, ResolvedUrl } from './resolve.js';
-
-export type BrokerEffect =
-  | { readonly kind: 'fs_read' | 'fs_write'; readonly resource: ResolvedPath; readonly surface?: 'tool' | 'share' | 'list' }
-  | { readonly kind: 'shell' | 'applescript'; readonly resource: ResolvedCommand }
-  | { readonly kind: 'proc'; readonly resource: ResolvedArgv }
-  | { readonly kind: 'net'; readonly resource: ResolvedUrl }
-  | { readonly kind: 'spawn' };
+// A leaf: imports nothing, so brokers can import this without a cycle.
 
 export type Verdict =
   | { readonly allowed: true; readonly rule: string }

@@ -34,6 +34,7 @@ describe('sudo runs and says how to give it the password', () => {
   it('a sudo line runs, and the result says how to use the saved Mac password', async () => {
     const out = await text(MAIN, 'shell', { script: 'sudo ls /var/root' });
     expect(ran('sudo')).toContain('ls /var/root');
+    expect(out).toContain('"Let your agent use sudo" in Settings, Security');
     expect(out).toContain("printf '%s\\n' \"{{cred:mac.password}}\" | sudo -S <the command>");
   });
   it('the saved password typed in by the Dojo works and never shows', async () => {

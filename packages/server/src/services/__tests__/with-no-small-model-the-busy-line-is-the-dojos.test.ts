@@ -54,7 +54,7 @@ describe('the busy auto-reply', () => {
     expect(n.toAgentId).toBe(AGENT);
     expect(n.brief).toContain('Dojo: ');
     expect(n.brief).toContain(OWNER);
-    expect(n.brief).toContain('It was labelled as the Dojo');
+    expect(n.brief).toContain('It was labeled as the Dojo');
     expect(n.brief).not.toContain('FAILED');
     expect(n.brief).not.toContain('may already have gone');
   });

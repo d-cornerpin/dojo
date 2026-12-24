@@ -39,9 +39,9 @@ export function recordToolboxGroups(dir: string, groups: GroupEntry[], bootMs: n
   } catch { /* the ledger is a safety net; losing it must not break a tool call */ }
 }
 
-/** THE ONE TEST that a group is provably one the toolbox started (boot reap and the exit hook). */
-/** Leader alive: it must be the very process recorded (start time AND command), else the id was reused. */
-/** Leader gone: ours only while a member noted at exit (pid + start time) remains; reuse never matches. */
+/** THE ONE TEST that a group is provably one the toolbox started (boot reap and the exit hook).
+ *  Leader alive: it must have the recorded start time, else the id was reused.
+ *  Leader gone: ours only while a member noted at exit (pid + start time) remains; reuse never matches. */
 export function groupIsOurs(
   pgid: number, identity: string, noted: string[] | undefined,
   identityOf: (pid: number) => string | null = identityOfPid,

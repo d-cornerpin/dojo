@@ -103,7 +103,7 @@ function refusal(agent: string, door: 'proc' | 'shell', raw: unknown): string {
   return v.allowed ? '' : (v.blockedMessage ?? '');
 }
 
-const SHAPE = /^Refused: dojo_inspect answers questions about the Dojo's database, and the shell allows only a plain read-only sqlite3 SELECT of it/;
+const SHAPE = /^Refused: the shell takes one plain sqlite3 command on ~\/\.dojo\/data\/dojo\.db with the SQL in quotes, a read or a repair statement/;
 
 describe('OR-MAC-BELONGS-TO-THE-AGENT: a shell READ of the Dojo\'s own database or log runs, for every agent', () => {
   const OWNER_COMMAND = (): string => `grep -n "error" ~/.dojo/logs/dojo.log | tail -100; sqlite3 -readonly ~/.dojo/data/dojo.db "SELECT value, updated_at FROM config WHERE key='user_presence';"`;

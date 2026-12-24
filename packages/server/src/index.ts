@@ -68,13 +68,13 @@ function scheduleUpdateHealthConfirm(): void {
     try {
       getDb().prepare('SELECT 1').get();
     } catch (err) {
-      logger.warn('D-F health-confirm: DB self-check failed, leaving the update episode open for the watchdog', {
+      logger.warn('Update health check: DB self-check failed, leaving the update episode open for the watchdog', {
         error: err instanceof Error ? err.message : String(err),
       });
       return;
     }
     if (confirmHealthy()) {
-      logger.info('D-F health-confirm: self-update boot confirmed healthy, update episode cleared');
+      logger.info('Update health check: self-update boot confirmed healthy, update episode cleared');
     }
   }, HEALTH_CONFIRM_DELAY_MS);
 }
@@ -276,7 +276,7 @@ async function main(): Promise<void> {
   if (!recordBootAttempt() && migCountBefore > 0 && countAvailableMigrationFiles() > migCountBefore) {
     const { getCurrentVersion } = await import('./gateway/routes/update.js');
     synthesizeMigrationBootEpisode(getCurrentVersion());
-    logger.warn('D-F: self-update boot detected without an updater marker (old-updater jump); synthesized a boot episode so the watchdog stays patient through the migration window');
+    logger.warn('Self-update boot detected without an updater marker (old-updater jump); synthesized a boot episode so the watchdog stays patient through the migration window');
   }
   runMigrations();
 
@@ -411,7 +411,7 @@ async function main(): Promise<void> {
       const remediation = runArmedAskRemediation();
       if (remediation) {
         logger.warn(
-          'Boot: ask-ledger remediation ran (SWEEP-A TB3): '
+          'Boot: ask-ledger remediation ran: '
           + `stuck-claimed ${remediation.stuckClaimed.candidates} (closed ${remediation.stuckClaimed.closed}, held ${remediation.stuckClaimed.held}, handed back ${remediation.stuckClaimed.reopened}); `
           + `answered-then-abandoned corrected ${remediation.answeredThenAbandoned.corrected}; `
           + `compile-pending flags cleared ${remediation.compilePendingOrphans.cleared}/${remediation.compilePendingOrphans.candidates}; `
@@ -598,11 +598,13 @@ async function main(): Promise<void> {
     })();
   }
 
-  // 4j. Ollama upkeep (current version, model limit, standard models) and RAM-aware num_ctx recommendations.
+  // 4j-1. The decision seam, Ollama upkeep (current version, model limit, standard models; a download must not
+  // hold what follows) and RAM-aware num_ctx recommendations.
   {
     void (async () => {
       try {
-        void import('./agent/decision-ask.js').catch((err) => logger.error('the decision seam could not be installed; every judgment stays with its rule', { error: err instanceof Error ? err.message : String(err) })); void import('./services/ollama-upkeep.js').then((m) => m.upkeep('boot')).catch((err) => logger.warn('the Ollama upkeep did not run at boot', { error: err instanceof Error ? err.message : String(err) }));   // a download must not hold the backfill
+        void import('./agent/decision-ask.js').catch((err) => logger.error('the decision seam could not be installed; every judgment stays with its rule', { error: err instanceof Error ? err.message : String(err) }));
+        void import('./services/ollama-upkeep.js').then((m) => m.upkeep('boot')).catch((err) => logger.warn('the Ollama upkeep did not run at boot', { error: err instanceof Error ? err.message : String(err) }));
         const { backfillRecommendedNumCtx } = await import('./services/num-ctx-calculator.js');
         await backfillRecommendedNumCtx();
       } catch (err) {

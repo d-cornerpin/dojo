@@ -9,7 +9,7 @@ vi.mock('../../../db/connection.js', () => ({ getDb: () => mockDb.current!, clos
 import { runMigrations } from '../../../db/migrations.js';
 import { setupDepsRouter } from '../setup-deps.js';
 import { clearPlatformConfigCache, setPlatformConfig } from '../../../config/platform.js';
-import { getAgentPermissions, PRIMARY_AGENT_PERMISSIONS } from '../../../agent/permissions.js';
+import { getAgentPermissions, PRIMARY_AGENT_PERMISSIONS } from '../../../agent/manifest.js';
 
 beforeEach(() => {
   mockDb.current = new Database(':memory:');

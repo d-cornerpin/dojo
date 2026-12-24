@@ -203,12 +203,12 @@ describe('a text that lands during a long job', () => {
 describe('what the agent is told about the line that went', () => {
   const told = (): { brief: string } => noticeMock.mock.calls[0][0] as { brief: string };
 
-  it('any other line sent for the agent is still told as labelled as the Dojo', () => {
+  it('any other line sent for the agent is still told as labeled as the Dojo', () => {
     tellAgentWhatDojoSent({
       agentId: AGENT, recipient: 'the owner (by iMessage)', text: BUSY_ACK_TEXT, why: 'as a holding line',
     });
     expect(noticeMock).toHaveBeenCalledTimes(1);
-    expect(told().brief).toContain('labelled as the Dojo');
+    expect(told().brief).toContain('labeled as the Dojo');
   });
 });
 

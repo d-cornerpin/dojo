@@ -12,8 +12,7 @@ import { allow, deny, type Verdict } from './types.js';
 
 const logger = createLogger('brokers/net');
 
-/** The manifest half, synchronous and byte-for-byte `permissions.ts:checkNetworkPermission`:
- *  the answer `checkPermission`'s legacy adapter keeps calling. */
+/** The manifest half, synchronous: whether the agent's grants name this domain. */
 export function authorizeNetDomain(grant: Grant, domain: string): Verdict {
   const verdict = evaluateRules(grant, 'net', (pattern) => matchDomainPattern(pattern, domain));
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);
