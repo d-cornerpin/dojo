@@ -1,39 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// ONLY THE CARD CAN POST A REPORT (DOJO-REPORT T6).
-//
-// Owner ruling D4 — *"the user sees the exact text before anything posts; no preview, no
-// post"* — is not a sentence printed on a card. It is FOUR separable properties, and only the
-// first is obvious:
-//
-//   1. ONE DOOR. `approveOnce` is the route behind the owner's Post button; who may import it
-//      is held by `agent/tools/__tests__/the-report-tool-reaches-no-new-door.test.ts`.
-//
-//   2. THE APPROVER SAW THE TEXT THAT POSTS. The edit door is narrow (the five brief fields,
-//      T66b's "a field the user did not touch is never mentioned in any request"), it REFUSES
-//      the columns other doors own BY NAME, and it closes the moment the row leaves
-//      `awaiting_approval`. An edited brief then posts the EDITED text — measured byte for
-//      byte against the bytes the card was served, not eyeballed.
-//
-//   3. CANCEL IS TERMINAL. A cancelled report is not approvable, not editable, not re-openable.
-//
-//   4. THERE IS NO AGENT-FACING TWIN. `destructive-gate.ts` has `requestApproval()`, which wakes
-//      the primary agent to approve over A2A. Copying that shape here would let an agent approve
-//      its own report, so it is NOT copied, and the clause at the bottom says so rather than
-//      leaving the absence to be noticed.
-//
-// ── WHY THE DASHBOARD'S OWN RULES ARE IN THIS FILE ──
-// `packages/dashboard` has NO test runner. The v3.1.27/T5 arrangement is to split the card at
-// the only seam that can be argued with — the ROUTE, driven here for real, and the DECISIONS it
-// renders (`dashboard/src/lib/report-edits.ts`), imported here directly, exactly as
-// `the-provider-editor-sends-only-what-changed.test.ts` does for `lib/provider-edits.ts` and
-// `the-github-card-reports-connection-truth.test.ts` does for `lib/github-card.ts`. Holding both
-// in ONE file is the point: the form's only-what-moved rule and the door's only-what-moved rule
-// are checked AGAINST EACH OTHER, which is the only place that agreement can be observed.
-//
-// ── WHAT THIS FILE HONESTLY DOES NOT HOLD ──
-// The card's JSX, its two `subscribe()` wirings, its `loadedRef` mount-once and its `busy`
-// disabling need a DOM runner, and are not held here.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// Only the card can post a report: the owner sees the exact text before it posts. Driven through the real routes,
+// with the card's decisions from the dashboard's `lib/report-edits.ts`; the card's JSX is not rendered here.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';

@@ -44,7 +44,7 @@ export const toolsMock = (orig: object) => ({
   },
 });
 export const runtimeMock = () => ({
-  getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: () => {},
+  getAgentRuntime: () => ({ handleMessage: async () => undefined }),
 });
 export const assemblerMock = () => ({
   assembleContext: async () => ({ systemPrompt: '<system prompt>', messages: [{ role: 'user', content: 'a new message' }] }),

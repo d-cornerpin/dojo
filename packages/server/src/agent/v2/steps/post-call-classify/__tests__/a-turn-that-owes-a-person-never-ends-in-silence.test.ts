@@ -133,8 +133,7 @@ const NOBODY_OWED: Partial<PostCallClassifyContext> = { hasUnansweredUser: false
 function afterHistorySearches(over: Partial<AgentTurnState> = {}): AgentTurnState {
   const base = initState({
     agentId: 'pm-agent', contextWindow: 200_000, isAutoRouted: false,
-    configuredModelId: 'configured-1', turnNumber: 41, triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null,
+    configuredModelId: 'configured-1', turnNumber: 41,
     lastUserMessageContent: 'why do you keep reassigning the email project?',
     lastUserMessageId: 'msg-owner-1',
   } as Parameters<typeof initState>[0]);

@@ -41,7 +41,6 @@ const recoverDreamerFromContextOverflowSpy = vi.fn(async () => false);
 const removeCapabilitySpy = vi.fn();
 const recordErrorMock = vi.fn(() => false);
 const drainPendingAttachmentsSpy = vi.fn(() => []);
-const clearConsumedOneShotFlagsSpy = vi.fn();
 const enforceModelCapabilitiesSpy = vi.fn();
 const recordCostSpy = vi.fn();
 const queueEmbeddingSpy = vi.fn();
@@ -113,9 +112,6 @@ vi.mock('../steps/call-llm/vision-gate.js', () => ({
 }));
 vi.mock('../../runtime.js', () => ({
   getAgentRuntime: () => ({ handleMessage: (...args: unknown[]) => handleMessageSpy(...args), getAgentUptime: () => 0 }),
-  // PHASE-3 T3 / S3: the turn clears the one-shot markers the assembly reported consuming.
-  // The loop imports this statically, so a mock that omits it makes every turn throw.
-  clearConsumedOneShotFlags: (...args: unknown[]) => clearConsumedOneShotFlagsSpy(...args),
 }));
 
 vi.mock('../../pending-attachments.js', () => ({

@@ -1,6 +1,6 @@
 // Older messages that could not be loaded are named, with a way to ask again.
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import { resetFrames } from './helpers/frames';
@@ -54,7 +54,8 @@ describe('scrolling back', () => {
     await waitFor(() => expect(screen.queryByText('newest row 49')).not.toBeNull());
     const scroller = view.container.querySelector('.dojo3-chat-scroll') as HTMLElement;
     Object.defineProperty(scroller, 'scrollTop', { configurable: true, writable: true, value: 0 });
-    await act(async () => { scroller.dispatchEvent(new Event('scroll')); });
+    // The listener is attached an effect after the rows show: scroll again until the page asks.
+    await waitFor(() => { fireEvent.scroll(scroller); expect(asked).toBe(1); });
     await screen.findByText(/Could not load older messages/);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await screen.findByText('an older row');

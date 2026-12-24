@@ -14,9 +14,6 @@ const assembleContextSpy = vi.fn();
 vi.mock('../../../../../memory/assembler.js', () => ({
   assembleContext: (...a: unknown[]) => assembleContextSpy(...(a as [])),
 }));
-vi.mock('../../../../runtime.js', () => ({
-  clearConsumedOneShotFlags: () => undefined,
-}));
 const broadcastSpy = vi.fn();
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: (...a: unknown[]) => broadcastSpy(...(a as [])) }));
 const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
@@ -59,7 +56,7 @@ const state = (): AgentTurnState => advance(initState('courier', 'test-model'), 
 beforeEach(() => {
   vi.clearAllMocks();
   assembleContextSpy.mockResolvedValue({
-    systemPrompt: `you are courier`, messages: [{ role: 'user', content: 'hello' }], consumedOneShotFlags: [],
+    systemPrompt: `you are courier`, messages: [{ role: 'user', content: 'hello' }],
     freshTailDropped: 5, reserveTokens: 100, systemEntryIds: [], messageEntryIds: [], allocation: null,
   });
 });

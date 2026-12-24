@@ -10,7 +10,7 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRo
 const endCallMock = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
 vi.mock('../../../twilio/client.js', () => ({ endCall: endCallMock }));
 vi.mock('../../../twilio/audio-codec.js', () => ({
-  decodeTwilioFrame: vi.fn(), encodeForTwilio: vi.fn(), chunkForTwilio: vi.fn(),
+  decodeTwilioFrame: vi.fn(), chunkForTwilio: vi.fn(),
   muLawEncode: vi.fn(), float32ToInt16At8k: vi.fn(), createBiquadState: () => ({}),
   applyAntiAliasLP: vi.fn(),
 }));

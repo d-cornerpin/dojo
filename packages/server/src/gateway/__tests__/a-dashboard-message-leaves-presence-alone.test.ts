@@ -22,7 +22,7 @@ vi.mock('../../db/connection.js', async () => {
 const frames: Array<Record<string, unknown>> = [];
 vi.mock('../ws.js', () => ({ broadcast: (e: Record<string, unknown>) => { frames.push(e); }, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../agent/runtime.js', () => ({
-  getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
+  getAgentRuntime: () => ({ handleMessage: async () => undefined }),
 }));
 vi.mock('../../memory/embeddings.js', () => ({
   queueEmbedding: vi.fn(), generateEmbedding: async () => new Float32Array([1, 0, 0, 0]),

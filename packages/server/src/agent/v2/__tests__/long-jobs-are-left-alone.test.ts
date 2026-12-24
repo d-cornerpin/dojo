@@ -46,7 +46,6 @@ const recoverDreamerFromContextOverflowSpy = vi.fn(async () => false);
 const removeCapabilitySpy = vi.fn();
 const recordErrorMock = vi.fn(() => false);
 const drainPendingAttachmentsSpy = vi.fn(() => []);
-const clearConsumedOneShotFlagsSpy = vi.fn();
 const enforceModelCapabilitiesSpy = vi.fn(() => undefined);
 const recordCostSpy = vi.fn();
 const queueEmbeddingSpy = vi.fn();
@@ -116,9 +115,6 @@ vi.mock('../steps/call-llm/vision-gate.js', () => ({
 }));
 vi.mock('../../runtime.js', () => ({
   getAgentRuntime: () => ({ handleMessage: (...args: unknown[]) => handleMessageSpy(...args) }),
-  // PHASE-3 T3 / S3: the turn clears the one-shot markers the assembly reported consuming.
-  // The loop imports this statically, so a mock that omits it makes every turn throw.
-  clearConsumedOneShotFlags: (...args: unknown[]) => clearConsumedOneShotFlagsSpy(...args),
 }));
 
 vi.mock('../../pending-attachments.js', () => ({
@@ -432,7 +428,7 @@ beforeEach(() => {
   for (const s of [broadcastSpy, callModelSpy, executeToolSpy, handleMessageSpy,
     onAgentInjuredSpy, recordCostSpy, queueEmbeddingSpy, sendIMessageSpy, checkAndCompactSpy,
     enqueueSteerSpy, stampTasksSpy, terminalDeliveryForTurnSpy, pauseDriveWorkWaitingOnOwnerSpy,
-    loggerWarnSpy, loggerErrorSpy, removeCapabilitySpy, drainPendingAttachmentsSpy, clearConsumedOneShotFlagsSpy]) {
+    loggerWarnSpy, loggerErrorSpy, removeCapabilitySpy, drainPendingAttachmentsSpy]) {
     s.mockClear();
   }
   callModelSpy.mockReset();
@@ -816,8 +812,7 @@ describe('t137 lifecycle: the park stays honest around stops and stale work', ()
 // ════════════════════════════════════════════════════════════════════════════════════════
 // ROUND 2 (R-V333-3) — THE 75-CALL CHECKPOINT IS HOUSEKEEPING TOO, AND THE CIRCLING VERDICT IT
 // CARRIED NOW REACHES THE AGENT. Same shape as the 15-minute park: nothing in the owner's chat;
-// the PM's verdict travels as a rider notice on the events lane (model-visible on the next turn —
-// proven against the real assembler in `t137-the-circling-verdict-reaches-the-agent.test.ts`).
+// the PM's verdict travels as a rider notice on the events lane (model-visible on the next turn).
 // ════════════════════════════════════════════════════════════════════════════════════════
 describe('t137 round 2: the 75-call checkpoint writes nothing to the owner', () => {
   async function seventyFiveReadsThenTheCap(): Promise<void> {

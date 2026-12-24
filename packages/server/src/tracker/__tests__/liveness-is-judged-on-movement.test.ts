@@ -187,7 +187,7 @@ function park(turnNumber: number, at: number, first: boolean): void {
   noteEngineCheckpoint('helper', 'turn-budget');
   stampTasksAtTurnFinalize({
     agentId: 'helper', turnNumber, outcome: 'budget', answerMessageId: null,
-    convKey: 'c-job', servedTaskId: null,
+    servedTaskId: null,
   });
   endTurnContext('helper');
 }

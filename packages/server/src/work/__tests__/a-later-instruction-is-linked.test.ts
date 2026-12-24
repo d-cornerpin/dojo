@@ -78,7 +78,6 @@ vi.mock('../../agent/v2/steps/teardown/index.js', async () => {
 });
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({ handleMessage: (...args: unknown[]) => handleMessageSpy(...args) }),
-  clearConsumedOneShotFlags: vi.fn(),
 }));
 vi.mock('../../agent/pending-attachments.js', () => ({
   drainPendingAttachments: () => [],

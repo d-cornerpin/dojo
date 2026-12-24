@@ -37,7 +37,7 @@ vi.mock('../../tools/index.js', async () => {
   };
 });
 vi.mock('../../runtime.js', () => ({
-  getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
+  getAgentRuntime: () => ({ handleMessage: async () => undefined }),
 }));
 vi.mock('../../../memory/assembler.js', () => ({
   assembleContext: async () => ({ systemPrompt: '<system prompt>', messages: [{ role: 'user', content: 'hello' }] }),

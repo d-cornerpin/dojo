@@ -20,7 +20,7 @@ vi.mock('../../../../model.js', async () => {
   return { ...actual, callModel: (...a: unknown[]) => callModelSpy(...a), getContextWindow: () => 200000 };
 });
 vi.mock('../../../../runtime.js', () => ({
-  getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
+  getAgentRuntime: () => ({ handleMessage: async () => undefined }),
 }));
 vi.mock('../../../../../costs/tracker.js', async () => ({ ...(await vi.importActual<typeof import('../../../../../costs/tracker.js')>('../../../../../costs/tracker.js')), recordCost: vi.fn() }));
 vi.mock('../../../../../memory/embeddings.js', () => ({

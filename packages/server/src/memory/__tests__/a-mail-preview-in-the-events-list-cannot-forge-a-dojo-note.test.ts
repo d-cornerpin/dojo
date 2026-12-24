@@ -26,7 +26,7 @@ vi.mock('../../agent/tools/index.js', async () => {
   return { ...actual, getFilteredTools: () => [] };
 });
 vi.mock('../../agent/runtime.js', () => ({
-  getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
+  getAgentRuntime: () => ({ handleMessage: async () => undefined }),
 }));
 vi.mock('../../agent/pending-attachments.js', async () => {
   const actual = await vi.importActual<typeof import('../../agent/pending-attachments.js')>('../../agent/pending-attachments.js');

@@ -12,7 +12,7 @@
 // Everything below runs through the engine's real turn entry (`runV2Turn`) on the real
 // migration chain with a scripted provider, and reads RECORDS (message rows, chat broadcasts,
 // `turn_artifacts.delivered_at`, `turns`, the ask's work row) — never the model's prose.
-// The harness block is `t137-long-jobs-are-left-alone.test.ts`'s (vi.mock is per file),
+// The harness block is `long-jobs-are-left-alone.test.ts`'s (vi.mock is per file),
 // WITHOUT its pending-attachments mock: the queue is the thing under test.
 // ════════════════════════════════════════════════════════════════════════════════
 
@@ -38,7 +38,6 @@ const recoverDreamerFromContextOverflowSpy = vi.fn(async () => false);
 const removeCapabilitySpy = vi.fn();
 const recordErrorMock = vi.fn(() => false);
 const drainPendingAttachmentsSpy = vi.fn(() => []);
-const clearConsumedOneShotFlagsSpy = vi.fn();
 const enforceModelCapabilitiesSpy = vi.fn();
 const recordCostSpy = vi.fn();
 const queueEmbeddingSpy = vi.fn();
@@ -108,9 +107,6 @@ vi.mock('../steps/call-llm/vision-gate.js', () => ({
 }));
 vi.mock('../../runtime.js', () => ({
   getAgentRuntime: () => ({ handleMessage: (...args: unknown[]) => handleMessageSpy(...args) }),
-  // PHASE-3 T3 / S3: the turn clears the one-shot markers the assembly reported consuming.
-  // The loop imports this statically, so a mock that omits it makes every turn throw.
-  clearConsumedOneShotFlags: (...args: unknown[]) => clearConsumedOneShotFlagsSpy(...args),
 }));
 
 vi.mock('../../../costs/tracker.js', () => ({
@@ -409,7 +405,7 @@ beforeEach(() => {
   for (const s of [broadcastSpy, callModelSpy, executeToolSpy, handleMessageSpy,
     onAgentInjuredSpy, recordCostSpy, queueEmbeddingSpy, sendIMessageSpy, checkAndCompactSpy,
     enqueueSteerSpy, stampTasksSpy, terminalDeliveryForTurnSpy, pauseDriveWorkWaitingOnOwnerSpy,
-    loggerWarnSpy, loggerErrorSpy, removeCapabilitySpy, drainPendingAttachmentsSpy, clearConsumedOneShotFlagsSpy]) {
+    loggerWarnSpy, loggerErrorSpy, removeCapabilitySpy, drainPendingAttachmentsSpy]) {
     s.mockClear();
   }
   callModelSpy.mockReset();

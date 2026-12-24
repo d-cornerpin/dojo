@@ -33,7 +33,7 @@ vi.mock('../../agent/tools/index.js', async () => {
   return { ...actual, executeTool: async (...a: unknown[]) => classifyToolResult(await executeToolSpy(...a)), getFilteredTools: () => [] };
 });
 vi.mock('../../agent/runtime.js', () => ({
-  getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
+  getAgentRuntime: () => ({ handleMessage: async () => undefined }),
 }));
 vi.mock('../../agent/pending-attachments.js', async () => {
   const actual = await vi.importActual<typeof import('../../agent/pending-attachments.js')>('../../agent/pending-attachments.js');
@@ -44,7 +44,7 @@ vi.mock('../embeddings.js', () => ({
   queueEmbedding: vi.fn(), generateEmbedding: async () => new Float32Array([1, 0, 0, 0]),
   storeEmbedding: async () => { /* not exercised */ }, refreshEmbedding: () => { /* not exercised */ },
 }));
-vi.mock('../vector-search.js', () => ({ vectorSearch: async () => [], hybridSearch: async () => [] }));
+vi.mock('../vector-search.js', () => ({ vectorSearch: async () => [] }));
 vi.mock('../../services/imessage-bridge.js', () => ({
   isAwaitingIMResponse: () => false, clearIMResponseFlag: vi.fn(),
   getPendingIMSenderRaw: () => null, stripSystemTags: (s: string) => s,

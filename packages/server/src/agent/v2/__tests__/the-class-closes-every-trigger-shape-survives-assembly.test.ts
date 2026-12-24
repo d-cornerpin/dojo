@@ -42,10 +42,6 @@ vi.mock('../../../db/connection.js', () => ({
 
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => { /* not exercised */ } }));
 
-vi.mock('../../runtime.js', () => ({
-  clearConsumedOneShotFlags: () => { /* not exercised */ },
-}));
-
 vi.mock('../../../techniques/store.js', () => ({
   listTechniques: () => [],
   getTechniqueDetail: () => null,

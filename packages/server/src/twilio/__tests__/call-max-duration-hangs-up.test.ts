@@ -50,7 +50,7 @@ vi.mock('../auth.js', () => ({
 vi.mock('../client.js', () => ({ endCall: endCallMock }));
 
 vi.mock('../audio-codec.js', () => ({
-  decodeTwilioFrame: vi.fn(), encodeForTwilio: vi.fn(), chunkForTwilio: vi.fn(),
+  decodeTwilioFrame: vi.fn(), chunkForTwilio: vi.fn(),
   muLawEncode: vi.fn(), float32ToInt16At8k: vi.fn(), createBiquadState: () => ({}),
   applyAntiAliasLP: vi.fn(),
 }));

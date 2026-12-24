@@ -27,7 +27,7 @@ describe('only the main agent reads the memory table', () => {
     expect(await inspect(agent, 'vault_entries')).toMatch(/vault_entries, which holds credentials \(or the owner's private memory\)/);
   });
 
-  it.each(['agent_credentials', 'google_accounts', 'plaud'])('every agent is refused %s', async (table) => {
+  it.each(['agent_credentials', 'google_accounts'])('every agent is refused %s', async (table) => {
     expect(shell(MAIN, table)).toBe(false);
     expect(await inspect(MAIN, table)).toMatch(/^Refused/);
   });

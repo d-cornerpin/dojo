@@ -2,8 +2,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
 const sdk = vi.hoisted(() => ({ messages: [] as unknown[] }));
+(globalThis as { __scriptedAgentSdk?: unknown }).__scriptedAgentSdk = { query: async function* () { yield* sdk.messages; } };
 vi.mock('node:child_process', async (orig) => ({ ...(await orig<Record<string, unknown>>()), execSync: () => '/usr/local/bin/claude' }));
-vi.mock('@anthropic-ai/claude-agent-sdk', () => ({ query: async function* () { yield* sdk.messages; } }));
 
 import { configRouter } from '../config.js';
 

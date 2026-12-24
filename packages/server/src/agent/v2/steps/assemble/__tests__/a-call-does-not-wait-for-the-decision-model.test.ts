@@ -23,10 +23,6 @@ const assembleContextSpy = vi.fn();
 vi.mock('../../../../../memory/assembler.js', () => ({
   assembleContext: (...a: unknown[]) => assembleContextSpy(...(a as [])),
 }));
-const clearConsumedOneShotFlagsSpy = vi.fn();
-vi.mock('../../../../runtime.js', () => ({
-  clearConsumedOneShotFlags: (...a: unknown[]) => clearConsumedOneShotFlagsSpy(...(a as [])),
-}));
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
 const fakeDb = { prepare: () => emptyStmt } as unknown as AssembleContext['db'];
@@ -110,7 +106,6 @@ function freshState(): AgentTurnState {
 const ASSEMBLED = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   systemPrompt: `you are courier`,
   messages: [{ role: 'user', content: 'hello' }],
-  consumedOneShotFlags: [],
   freshTailDropped: 0,
   reserveTokens: 100,
   systemEntryIds: [],

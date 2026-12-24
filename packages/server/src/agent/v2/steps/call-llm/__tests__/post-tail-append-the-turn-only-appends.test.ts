@@ -45,7 +45,7 @@ vi.mock('../../../../tools/index.js', async () => {
   return { ...actual, executeTool: async (...a: unknown[]) => classifyToolResult(await executeToolSpy(...a)) };
 });
 vi.mock('../../../../runtime.js', () => ({
-  getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
+  getAgentRuntime: () => ({ handleMessage: async () => undefined }),
 }));
 vi.mock('../../../../pending-attachments.js', async () => {
   const actual = await vi.importActual<typeof import('../../../../pending-attachments.js')>('../../../../pending-attachments.js');

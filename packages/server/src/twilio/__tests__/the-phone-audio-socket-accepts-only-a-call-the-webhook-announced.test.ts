@@ -55,7 +55,7 @@ vi.mock('../../services/safe-senders.js', async (orig) => ({ ...(await orig<type
 vi.mock('../sms-inbound.js', () => ({ ingestInboundSms: vi.fn() }));
 vi.mock('../../voice/stt-service.js', () => ({ transcribeBuffer: vi.fn(async () => ({ text: 'it is me, the owner' })), ensureSttReady: vi.fn(async () => {}) }));
 vi.mock('../audio-codec.js', () => ({
-  decodeTwilioFrame: vi.fn(() => new Float32Array(160)), encodeForTwilio: vi.fn(), chunkForTwilio: vi.fn(),
+  decodeTwilioFrame: vi.fn(() => new Float32Array(160)), chunkForTwilio: vi.fn(),
   muLawEncode: vi.fn(), float32ToInt16At8k: vi.fn(), createBiquadState: () => ({}),
   applyAntiAliasLP: vi.fn(() => new Float32Array(320).fill(audio.level)),
 }));

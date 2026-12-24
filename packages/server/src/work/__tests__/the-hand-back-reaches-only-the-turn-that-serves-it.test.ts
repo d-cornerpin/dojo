@@ -30,7 +30,7 @@ vi.mock('../../agent/model.js', async () => {
   return { ...actual, callModel: (...a: unknown[]) => callModelSpy(...a), getContextWindow: () => 200000 };
 });
 vi.mock('../../agent/runtime.js', () => ({
-  getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
+  getAgentRuntime: () => ({ handleMessage: async () => undefined }),
 }));
 vi.mock('../../agent/pending-attachments.js', async () => {
   const actual = await vi.importActual<typeof import('../../agent/pending-attachments.js')>('../../agent/pending-attachments.js');
@@ -222,7 +222,7 @@ describe('the inherited-backlog notice (review R3-3): the list only on the turn 
     await inheritedOwnerAsk();
     const engine = await turnSees('I will look at these and decide.');
     expect(engine, 'the driven turn must see the list').toContain('dishwasher');
-    expect(engine).toMatch(/from the owner/);
+    expect(engine).toMatch(/\] from the owner, in the /);
     expect(engine).toMatch(/9 days ago/);
     mockDb.current!.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-c2', ?, 'imessage', '+12025550177')`).run(AGENT);
     insertMessage({
@@ -233,6 +233,6 @@ describe('the inherited-backlog notice (review R3-3): the list only on the turn 
     const wire = await turnSees('Yes, Sunday at ten.');
     expect(wire, 'this turn must be the contact\'s').toContain('bake sale');
     expect(wire, 'the owner\'s old request is in view, labelled as his').toMatch(/dashboard conversation with TestUser\] Can you find the warranty card/);
-    for (const f of ['from the owner', '9 days ago']) expect(wire, `a contact's turn was handed the notice: ${f}`).not.toContain(f);
+    for (const f of ['MESSAGES AN OLDER VERSION LEFT UNANSWERED', '] from the owner, in the ', '9 days ago']) expect(wire, `a contact's turn was handed the notice: ${f}`).not.toContain(f);
   });
 });

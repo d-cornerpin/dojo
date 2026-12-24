@@ -69,9 +69,7 @@ vi.mock('../../../tools/tool-docs.js', async () => {
   const actual = await vi.importActual<typeof import('../../../tools/tool-docs.js')>('../../../tools/tool-docs.js');
   return { ...actual, measureAgentToolPayloadTokens: async () => 2_000, filterToolsForApiCall: () => [], getAgentAlwaysLoadedTools: () => [] };
 });
-vi.mock('../../runtime.js', () => ({
-  clearConsumedOneShotFlags: () => undefined,
-}));
+vi.mock('../../runtime.js', () => ({}));
 vi.mock('../outbound-ledger.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../outbound-ledger.js')>()),
   getRecentOutbound: () => [],
