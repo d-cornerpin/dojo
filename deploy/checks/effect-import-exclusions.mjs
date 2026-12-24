@@ -160,11 +160,6 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
     why: 'runs the local voice program and macOS\'s `say`, both at fixed paths. Previews, calls and spoken replies reach it; the words go in on standard input, never through a shell or as an argument, and `say` writes to a scratch folder of its own.',
   },
   {
-    file: 'voice/custom-voices.ts',
-    klass: 'agent-triggered',
-    why: 'the custom-voice store under the platform voice directory; entries are keyed by id, and the directory is a literal.',
-  },
-  {
     file: 'report/bundle.ts',
     klass: 'agent-triggered',
     why: 'DOJO-REPORT T2. The local evidence bundle at `~/.dojo/reports/<id>/bundle.json`, the receipts convention. `dojo_report` makes it run, and NOT ONE BYTE OF THE DESTINATION COMES FROM THE AGENT: the directory is a platform literal, `<id>` is the uuid `report/store.ts` minted, and both path segments are refused unless they match `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` (plus one extension for a file name) — a regex that cannot express `..` or a separator, so a traversal is not a thing this module can be talked into. The CONTENT is agent-adjacent and is handled where content is handled: the whole document goes through `redactHandedCredentials` before it touches the disk, and a document over `REPORT_BUNDLE_MAX_BYTES` is replaced by a truncation marker rather than written as a prefix. Routing it through `agent/effects/fs.ts` was refused for RULING P5-R12\'s stated reason: the capability would name a path the agent never chose, recording an agent-facing fs site that does not exist.',
