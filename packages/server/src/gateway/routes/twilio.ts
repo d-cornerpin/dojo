@@ -18,16 +18,7 @@ import {
 } from '../../twilio/auth.js';
 import { testTwilioCredentials, verifyTwilioSignature } from '../../twilio/client.js';
 import { ingestInboundSms } from '../../twilio/sms-inbound.js';
-import {
-  getTwilioSmsSafeSenders,
-  appendTwilioSmsSafeSender,
-  removeTwilioSmsSafeSender,
-  getTwilioVoiceSafeCallers,
-  appendTwilioVoiceSafeCaller,
-  removeTwilioVoiceSafeCaller,
-  senderWakes,
-} from '../../services/channel-safe-senders.js';
-import { SHARING_LEVELS, type SharingLevel } from '../../services/safe-senders.js';
+import { senderWakes } from '../../services/channel-safe-senders.js';
 import { getDb } from '../../db/connection.js';
 import { insertInboundMessageIfAbsent } from '../../work/ask-title.js';
 import { outsideBase } from '../../services/tunnel.js';
@@ -403,59 +394,4 @@ twilioRouter.delete('/numbers/:number', (c) => {
   const number = decodeURIComponent(c.req.param('number'));
   removeTwilioNumber(number);
   return c.json({ ok: true, data: getTwilioConfig().numbers });
-});
-
-// The level a new phone sender gets: absent means cautious; a word that is not a level is refused.
-function sharingLevelOf(raw: string | undefined): SharingLevel | null {
-  const level = raw ?? 'cautious';
-  return (SHARING_LEVELS as readonly string[]).includes(level) ? level as SharingLevel : null;
-}
-const SHARING_LEVEL_REFUSAL = `sharing_level must be one of: ${SHARING_LEVELS.join(', ')}.`;
-
-twilioRouter.get('/safe-senders/sms', (c) => {
-  return c.json({ ok: true, data: getTwilioSmsSafeSenders() });
-});
-
-twilioRouter.post('/safe-senders/sms', async (c) => {
-  const body = await c.req.json().catch(() => null) as { name?: string; address?: string; is_primary?: boolean; sharing_level?: string } | null;
-  if (!body?.name || !body?.address) return c.json({ ok: false, error: 'name and address are required.' }, 400);
-  const level = sharingLevelOf(body.sharing_level);
-  if (!level) return c.json({ ok: false, error: SHARING_LEVEL_REFUSAL }, 400);
-  const r = appendTwilioSmsSafeSender({
-    name: body.name.trim(),
-    address: body.address.trim(),
-    is_primary: body.is_primary === true,
-    sharing_level: level,
-  });
-  return c.json({ ok: true, data: { added: r.added, totalSenders: r.totalSenders } });
-});
-
-twilioRouter.delete('/safe-senders/sms/:address', (c) => {
-  const r = removeTwilioSmsSafeSender(decodeURIComponent(c.req.param('address')));
-  if (!r.removed) return c.json({ ok: false, error: 'Not found.' }, 404);
-  return c.json({ ok: true, data: { totalSenders: r.totalSenders } });
-});
-
-twilioRouter.get('/safe-senders/voice', (c) => {
-  return c.json({ ok: true, data: getTwilioVoiceSafeCallers() });
-});
-
-twilioRouter.post('/safe-senders/voice', async (c) => {
-  const body = await c.req.json().catch(() => null) as { name?: string; address?: string; is_primary?: boolean; sharing_level?: string } | null;
-  if (!body?.name || !body?.address) return c.json({ ok: false, error: 'name and address are required.' }, 400);
-  const level = sharingLevelOf(body.sharing_level);
-  if (!level) return c.json({ ok: false, error: SHARING_LEVEL_REFUSAL }, 400);
-  const r = appendTwilioVoiceSafeCaller({
-    name: body.name.trim(),
-    address: body.address.trim(),
-    is_primary: body.is_primary === true,
-    sharing_level: level,
-  });
-  return c.json({ ok: true, data: { added: r.added, totalSenders: r.totalSenders } });
-});
-
-twilioRouter.delete('/safe-senders/voice/:address', (c) => {
-  const r = removeTwilioVoiceSafeCaller(decodeURIComponent(c.req.param('address')));
-  if (!r.removed) return c.json({ ok: false, error: 'Not found.' }, 404);
-  return c.json({ ok: true, data: { totalSenders: r.totalSenders } });
 });

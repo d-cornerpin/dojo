@@ -2209,14 +2209,6 @@ export interface TwilioConfigDto {
   webhookError: string | null;
 }
 
-export interface TwilioSafeSenderDto {
-  address: string;
-  name: string;
-  description?: string;
-  is_primary: boolean;
-  sharing_level: 'open_book' | 'dont_overshare' | 'cautious' | 'project_only';
-}
-
 export const getTwilioConfigApi = async (): Promise<ApiResponse<TwilioConfigDto>> => {
   return request<TwilioConfigDto>('/twilio/config');
 };
@@ -2263,36 +2255,6 @@ export const upsertTwilioNumberApi = async (number: string, opts: { label?: stri
 
 export const removeTwilioNumberApi = async (number: string): Promise<ApiResponse<TwilioNumberDto[]>> => {
   return request<TwilioNumberDto[]>(`/twilio/numbers/${encodeURIComponent(number)}`, { method: 'DELETE' });
-};
-
-export const listTwilioSmsSafeSendersApi = async (): Promise<ApiResponse<TwilioSafeSenderDto[]>> => {
-  return request<TwilioSafeSenderDto[]>('/twilio/safe-senders/sms');
-};
-
-export const addTwilioSmsSafeSenderApi = async (sender: { name: string; address: string; is_primary?: boolean; sharing_level?: string }): Promise<ApiResponse<{ added: boolean; totalSenders: number }>> => {
-  return request<{ added: boolean; totalSenders: number }>('/twilio/safe-senders/sms', {
-    method: 'POST',
-    body: JSON.stringify(sender),
-  });
-};
-
-export const removeTwilioSmsSafeSenderApi = async (address: string): Promise<ApiResponse<{ totalSenders: number }>> => {
-  return request<{ totalSenders: number }>(`/twilio/safe-senders/sms/${encodeURIComponent(address)}`, { method: 'DELETE' });
-};
-
-export const listTwilioVoiceSafeCallersApi = async (): Promise<ApiResponse<TwilioSafeSenderDto[]>> => {
-  return request<TwilioSafeSenderDto[]>('/twilio/safe-senders/voice');
-};
-
-export const addTwilioVoiceSafeCallerApi = async (sender: { name: string; address: string; is_primary?: boolean; sharing_level?: string }): Promise<ApiResponse<{ added: boolean; totalSenders: number }>> => {
-  return request<{ added: boolean; totalSenders: number }>('/twilio/safe-senders/voice', {
-    method: 'POST',
-    body: JSON.stringify(sender),
-  });
-};
-
-export const removeTwilioVoiceSafeCallerApi = async (address: string): Promise<ApiResponse<{ totalSenders: number }>> => {
-  return request<{ totalSenders: number }>(`/twilio/safe-senders/voice/${encodeURIComponent(address)}`, { method: 'DELETE' });
 };
 
 // ── Video generation jobs ──

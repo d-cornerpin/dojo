@@ -100,9 +100,10 @@ export async function injectAndRecord(
   // Routing and presence (reply destination, channels, counterparty): volatile, so past the cached prefix.
   injectRegistryMessage('msg.turn-context', messages, mctx);
 
-  // Recent outbound receipts ride every agent turn: an engine or peer turn needs the agent's own sends most.
+  // Recent outbound receipts ride every agent turn (an engine or peer turn needs the agent's own sends most),
+  // except one kept to a single conversation: they name the other chats' people.
   try {
-    const outBlock = renderRecentOutboundBlock(getRecentOutbound(agentId, 24, 5));
+    const outBlock = turnCtx.keptTo == null ? renderRecentOutboundBlock(getRecentOutbound(agentId, 24, 5)) : null;
     if (outBlock) {
       pushEngineMessage(messages, outBlock, 'engine.recent-outbound'); // registry-exempt: the receipts block reads per-iteration ledger state; migrate with the volatile-injection registry refactor
     }

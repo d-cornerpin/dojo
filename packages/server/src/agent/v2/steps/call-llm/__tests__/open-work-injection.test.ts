@@ -116,6 +116,17 @@ describe('the OPEN WORK block reaches the array the provider is handed', () => {
     expect(texts(messages).some((t) => t.includes('you promised:'))).toBe(false);
   });
 
+  it('a turn kept to one conversation is not told who else was written to', async () => {
+    recentOutboundImpl.mockReturnValue([{ channel: 'sms', recipient: '+15550102', createdAt: '2026-08-29 10:00:00' }]);
+    const open: Msg[] = [{ role: 'user', content: 'hello' }];
+    await injectAndRecord(freshState(), inputsFor(open));
+    expect(texts(open).some((t) => t.includes('+15550102'))).toBe(true);
+    const messages: Msg[] = [{ role: 'user', content: 'hello' }];
+    const input = inputsFor(messages);
+    await injectAndRecord(freshState(), { ...input, turnCtx: { ...input.turnCtx, keptTo: 'conv-1' } });
+    expect(texts(messages).some((t) => t.includes('+15550102'))).toBe(false);
+  });
+
   it('NEGATIVE CONTROL: nothing owed injects nothing — this does not fire on an empty spine', async () => {
     openWorkImpl.mockReturnValue(null);
     const messages: Msg[] = [{ role: 'user', content: 'hello' }];

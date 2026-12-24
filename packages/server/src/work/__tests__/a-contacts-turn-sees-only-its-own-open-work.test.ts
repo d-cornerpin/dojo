@@ -1,4 +1,4 @@
-// A Project Only contact's turn is put in front of only its own conversation's open work; the owner's turns and
+// The turn of a contact below Open Book is shown only its own conversation's open work; the owner's turns and
 // turns serving nobody are shown the open work of the other conversations too.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -65,10 +65,11 @@ afterEach(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-describe('a Project Only turn is shown only the open work of its own conversation', () => {
-  it('a Project Only contact turn is shown its own conversation row and no other', () => {
+describe("a contact's turn is shown only the open work of its own conversation", () => {
+  it.each([['Project Only', COORDINATOR], ["Don't Over-Share", '+15550003333']])('a %s contact turn is shown its own conversation row and no other', (_level, sender) => {
     const ctx = openTurnContext(AGENT);
-    ctx.address = { kind: 'person', isOwner: false, senderId: COORDINATOR, inboundChannel: 'imessage', name: 'Coordinator' } as never;
+    ctx.address = { kind: 'person', isOwner: false, senderId: sender, inboundChannel: 'imessage', name: 'x' } as never;
+    ctx.conversationId = 'conv-po';
     const block = buildOpenWorkInjection(AGENT, 'conv-po')!;
     expect(block).toContain('send the shoot schedule');
     expect(block).not.toContain('certified letter');

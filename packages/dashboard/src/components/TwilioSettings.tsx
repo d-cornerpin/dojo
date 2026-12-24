@@ -3,6 +3,7 @@ import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { AddForm } from './AddForm';
+import { ChannelSafeSenders } from './ChannelSafeSenders';
 import { Button, Field, FoldCard, Icon, LoadFailed, Loading, Note, Question, Row, Select, Switch, SwitchRow } from './ui';
 
 // Settings > Channels: the Twilio card (connect with a SID and token, then features, numbers, safe lists, webhooks).
@@ -131,8 +132,18 @@ export const TwilioSettings = () => {
             </div>
             <NumbersSection config={config} reload={load} />
             <VoiceSettingsSection config={config} onPatch={handlePatch} />
-            <SafeSenderSection kind="sms" />
-            <SafeSenderSection kind="voice" />
+            <ChannelSafeSenders
+              configKey="twilio_sms_approved_senders" channelLabel="SMS"
+              title="People your agent may text" addLabel="Add person" addressPlaceholder="+12025550110" addressLabel="Number"
+              emptyNote="Nobody yet."
+              description="Your agent may text these numbers on its own and auto-reply to them. Others only show as notices."
+            />
+            <ChannelSafeSenders
+              configKey="twilio_voice_approved_callers" channelLabel="call"
+              title="Safe callers" addLabel="Add caller" addressPlaceholder="+12025550110" addressLabel="Number"
+              emptyNote="Nobody yet."
+              description="Your agent picks up calls from these numbers. Everyone else follows the unknown-caller setting."
+            />
             <WebhookSection config={config} />
             <div className="border-t border-hair">
               <Row
@@ -312,80 +323,6 @@ export const VoiceSettingsSection = ({ config, onPatch }: { config: api.TwilioCo
           />
         </Field>
       )}
-    </div>
-  );
-};
-
-const SafeSenderSection = ({ kind }: { kind: 'sms' | 'voice' }) => {
-  const toast = useToast();
-  const [list, setList] = useState<api.TwilioSafeSenderDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [newName, setNewName] = useState('');
-  const [newAddress, setNewAddress] = useState('');
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    const r = kind === 'sms' ? await api.listTwilioSmsSafeSendersApi() : await api.listTwilioVoiceSafeCallersApi();
-    setLoadError(r.ok ? null : r.error);
-    if (r.ok) setList(r.data);
-    setLoading(false);
-  }, [kind]);
-
-  useEffect(() => { void reload(); }, [reload]);
-
-  const clearForm = () => { setNewName(''); setNewAddress(''); };
-
-  const handleAdd = async (): Promise<boolean> => {
-    const r = kind === 'sms'
-      ? await api.addTwilioSmsSafeSenderApi({ name: newName.trim(), address: newAddress.trim() })
-      : await api.addTwilioVoiceSafeCallerApi({ name: newName.trim(), address: newAddress.trim() });
-    if (!r.ok) { toast.error(`Add failed: ${r.error}`); return false; }
-    if (!r.data.added) toast.info('Already on the list.');
-    clearForm();
-    void reload();
-    return true;
-  };
-
-  const handleRemove = async (address: string) => {
-    const r = kind === 'sms' ? await api.removeTwilioSmsSafeSenderApi(address) : await api.removeTwilioVoiceSafeCallerApi(address);
-    if (!r.ok) { toast.error(`Remove failed: ${r.error}`); return; }
-    void reload();
-  };
-
-  return (
-    <div className="border-t border-hair pt-3 flex flex-col gap-2">
-      <h4 className="t-label">{kind === 'sms' ? 'People your agent may text' : 'Safe callers'}</h4>
-      <p className="t-desc">
-        {kind === 'sms'
-          ? 'Your agent may text these numbers on its own and auto-reply to them. Others only show as notices.'
-          : 'Your agent picks up calls from these numbers. Everyone else follows the unknown-caller setting.'}
-      </p>
-      {loading ? <Loading /> : loadError ? (
-        <LoadFailed what={kind === 'sms' ? 'the people your agent may text' : 'the safe callers'} error={loadError} onRetry={reload} />
-      ) : list.length === 0 ? <p className="t-desc">Nobody yet.</p> : (
-        <div>
-          {list.map(s => (
-            <Row
-              key={s.address}
-              name={s.name}
-              help={s.address}
-              control={<>
-                {s.is_primary && <span className="badge">primary</span>}
-                <Button kind="icon" small tip={`Remove ${s.name}`} onClick={() => void handleRemove(s.address)}><Icon name="x" small /></Button>
-              </>}
-            />
-          ))}
-        </div>
-      )}
-      <AddForm label={kind === 'sms' ? 'Add person' : 'Add caller'} ready={!!newName.trim() && !!newAddress.trim()} onAdd={handleAdd} onCancel={clearForm}>
-        <Field label="Name">
-          <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Their name" />
-        </Field>
-        <Field label="Number">
-          <input value={newAddress} onChange={e => setNewAddress(e.target.value)} placeholder="+12025550110" />
-        </Field>
-      </AddForm>
     </div>
   );
 };

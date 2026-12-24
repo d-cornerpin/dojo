@@ -5,7 +5,7 @@ import { useGuardedLoad } from '../lib/load-guard';
 import { ownerChanged, removeOwnerQuestion } from '../lib/owner-star';
 import { Button, Field, Icon, Loading, Note, Question, Row, Select, Saved } from './ui';
 
-// Per-channel safe-sender list (Gmail, Outlook, Teams). An empty list means nobody there gets an automatic reply.
+// Per-channel safe-sender list (Gmail, Outlook, Teams, texts, calls), saved whole with each person's sharing level.
 
 export type SharingLevel = 'open_book' | 'dont_overshare' | 'cautious' | 'project_only';
 
@@ -75,6 +75,11 @@ export interface ChannelSafeSendersProps {
   description: string;
   /** Placeholder text for the address input (e.g., "name@example.com"). */
   addressPlaceholder: string;
+  /** For a list whose words differ from a mail list's; each has a default built from the channel name. */
+  title?: string;
+  emptyNote?: string;
+  addLabel?: string;
+  addressLabel?: string;
 }
 
 export const ChannelSafeSenders = ({
@@ -82,6 +87,10 @@ export const ChannelSafeSenders = ({
   channelLabel,
   description,
   addressPlaceholder,
+  title = `Safe ${channelLabel} senders`,
+  emptyNote = `List is empty, so your agent won't auto-reply to anyone on ${channelLabel}.`,
+  addLabel = `Add safe ${channelLabel.toLowerCase()} sender`,
+  addressLabel = 'Address',
 }: ChannelSafeSendersProps) => {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -170,7 +179,7 @@ export const ChannelSafeSenders = ({
 
   if (loading) return <Loading />;
 
-  const heading = <span className="t-label">Safe {channelLabel} senders</span>;
+  const heading = <span className="t-label">{title}</span>;
 
   if (loadFailed) {
     return (
@@ -197,7 +206,7 @@ export const ChannelSafeSenders = ({
         {saving ? <Loading inline label="Saving..." /> : saved && <Saved />}
       </div>
       <p className="t-desc">
-        {senders.length === 0 ? `List is empty, so your agent won't auto-reply to anyone on ${channelLabel}.` : description}
+        {senders.length === 0 ? emptyNote : description}
       </p>
 
       {senders.length > 0 && (
@@ -230,8 +239,8 @@ export const ChannelSafeSenders = ({
         </div>
       )}
 
-      <AddForm label={`Add safe ${channelLabel.toLowerCase()} sender`} ready={!!newAddress.trim()} busy={saving} onAdd={handleAdd} onCancel={clearForm}>
-        {field('Address', newAddress, setNewAddress, addressPlaceholder)}
+      <AddForm label={addLabel} ready={!!newAddress.trim()} busy={saving} onAdd={handleAdd} onCancel={clearForm}>
+        {field(addressLabel, newAddress, setNewAddress, addressPlaceholder)}
         {field('Display name (optional)', newName, setNewName, 'Their name')}
         {field('Note (optional)', newDescription, setNewDescription, 'e.g. spouse, business partner')}
         <Field label="Sharing level" help={SHARING_LEVEL_HINTS[newSharingLevel]}>

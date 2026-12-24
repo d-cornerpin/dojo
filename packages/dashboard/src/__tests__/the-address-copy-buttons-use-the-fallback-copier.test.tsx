@@ -24,8 +24,7 @@ vi.mock('../lib/api', async () => {
         webhookError: null,
       },
     })),
-    listTwilioSmsSafeSendersApi: vi.fn(async () => ({ ok: true, data: [] })),
-    listTwilioVoiceSafeCallersApi: vi.fn(async () => ({ ok: true, data: [] })),
+    getSetting: vi.fn(async () => ({ ok: true, data: { value: null } })),
   };
 });
 const toasts = vi.hoisted(() => ({ info: [] as string[], error: [] as string[] }));

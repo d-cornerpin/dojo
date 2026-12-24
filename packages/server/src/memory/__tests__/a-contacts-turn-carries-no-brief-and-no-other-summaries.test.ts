@@ -1,5 +1,5 @@
 // A turn that answers a contact below Open Book carries no daily brief, no scratchpad and no summary of another
-// conversation; a Project Only turn carries no task asked for elsewhere. A contact's call keeps to their summary.
+// conversation, and no task asked for elsewhere. A contact's call keeps to their summary.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
@@ -115,12 +115,8 @@ const seenOn = async (channel: string, senderId: string, isOwner = false): Promi
 };
 
 describe("a contact's turn carries no brief and no other summaries", () => {
-  it('a Project Only turn holds their summary and their task only', async () => {
-    expect(await seenOn('imessage', ONLY)).toEqual(['theirSummary', 'theirTask']);
-  });
-
-  it("a Don't Over-Share turn holds both tasks as well", async () => {
-    expect(await seenOn('imessage', FRIEND)).toEqual(['theirSummary', 'theirTask', 'ownerTask']);
+  it.each([['Project Only', ONLY], ["Don't Over-Share", FRIEND]])('a %s turn holds their summary and their task only', async (_level, sender) => {
+    expect(await seenOn('imessage', sender)).toEqual(['theirSummary', 'theirTask']);
   });
 
   it("a contact's phone call holds their summary even when the owner's is newer", async () => {

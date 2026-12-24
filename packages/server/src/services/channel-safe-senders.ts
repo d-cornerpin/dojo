@@ -218,15 +218,6 @@ function appendToKey(key: string, sender: SafeSender): AppendChannelSenderResult
   return { ok: true, added: true, totalSenders: next.length };
 }
 
-// Remove a sender from a channel's list by address, case-insensitive; its mirrored contact stays.
-function removeFromKey(key: string, address: string): { removed: boolean; totalSenders: number } {
-  const list = readByKey(key);
-  const next = list.filter((s) => s.address.toLowerCase() !== address.toLowerCase());
-  if (next.length === list.length) return { removed: false, totalSenders: list.length };
-  setConfigValue(key, JSON.stringify(next));
-  return { removed: true, totalSenders: next.length };
-}
-
 /** A list saved under a slot name ('agent', 'user') belongs to that kind's first mailbox when no account has that
  *  id (a mailbox connected from the dashboard has a random one): it is merged there once, at start. */
 export function moveSlotListsToMailboxes(): void {
@@ -246,18 +237,6 @@ export function appendMailSafeSender(service: MailService, accountId: string, se
 }
 export function appendTeamsSafeSender(sender: SafeSender): AppendChannelSenderResult {
   return appendToKey(TEAMS_CONFIG_KEY, sender);
-}
-export function appendTwilioSmsSafeSender(sender: SafeSender): AppendChannelSenderResult {
-  return appendToKey(TWILIO_SMS_CONFIG_KEY, sender);
-}
-export function appendTwilioVoiceSafeCaller(sender: SafeSender): AppendChannelSenderResult {
-  return appendToKey(TWILIO_VOICE_CONFIG_KEY, sender);
-}
-export function removeTwilioSmsSafeSender(address: string): { removed: boolean; totalSenders: number } {
-  return removeFromKey(TWILIO_SMS_CONFIG_KEY, address);
-}
-export function removeTwilioVoiceSafeCaller(address: string): { removed: boolean; totalSenders: number } {
-  return removeFromKey(TWILIO_VOICE_CONFIG_KEY, address);
 }
 
 // Boot-time reconcile: mirror every safe-sender list into the contacts store on EVERY startup, so a trusted sender

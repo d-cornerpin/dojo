@@ -164,7 +164,6 @@ export interface RecallLaneContext {
   alreadyAnsweredAskIds: Set<string>;
   conversationId?: string | null;   // served conversation: a recalled row from ANOTHER thread gets a party label, one from this thread does not
   bridgeLines?: string[];
-  projectOnly?: boolean;   // serves a Project Only person: no summary, and no commitment title of another matter
 }
 
 export interface RecallLanePayload {
@@ -402,7 +401,7 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
         const rows: LiveCommitment[] = liveCommitments(ctx.agentId);
         return {
           total: rows.length,
-          rows: ctx.projectOnly ? [] : rows.slice(0, snapshotRowCap()).map((r) =>
+          rows: kept !== null ? [] : rows.slice(0, snapshotRowCap()).map((r) =>
             `[${r.id}] ${oneLine(r.title || '(no description)').slice(0, snapshotTitleChars())} `
             + `(${r.state}, opened ${recordedInstant(r.openedAt)})`),
           // Read with the same predicate as the commitment set (closed_at IS NULL), so the block cannot state two boards.
@@ -751,7 +750,7 @@ export async function buildRecallLaneMessage(
     const { msgHits, summaryHits, vaultHits, bridgeLines } = answer;
 
     const render = renderRecallLane({
-      agentId, includeVault, excludeIds, msgHits, summaryHits, vaultHits, alreadyAnsweredAskIds, bridgeLines, conversationId, projectOnly,
+      agentId, includeVault, excludeIds, msgHits, summaryHits, vaultHits, alreadyAnsweredAskIds, bridgeLines, conversationId,
     });
     // Read off the payload the fitted render carries, not off messages[0]: after truncate the array may hold one
     // message or two, depending on which half survived.

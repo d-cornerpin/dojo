@@ -6,7 +6,7 @@ import { getOwnerName } from '../config/platform.js';
 import { agedObligations, isTerminal, joinPieces, openObligations, type Obligation } from './store.js';
 import { recordedInstant } from '../memory/message-stamp.js';
 import { resolveAgentDisplayName } from '../agent/tool-helpers.js';
-import { turnSharing } from '../services/channel-safe-senders.js';
+import { keptConversation } from '../services/channel-safe-senders.js';
 
 /** Character budget for the whole block, so a backlog cannot crowd the volatile lane. */
 const INJECTION_MAX_CHARS = 600;
@@ -52,9 +52,10 @@ const HEADER = 'OPEN WORK (still owed; close each one when it is delivered):';
 // current rows) so the row the running turn just made survives. It rides the volatile tail
 // (`engine.open-work`), never the cached prompt prefix.
 export function buildOpenWorkInjection(agentId: string, currentConversationId: string | null): string | null {
-  const { current, other: elsewhere } = split(agentId, currentConversationId);
-  // A Project Only turn is shown the open work of the conversation it serves alone; the owner's turns see all.
-  const other = turnSharing(agentId)?.sharing_level === 'project_only' ? [] : elsewhere;
+  // A turn kept to one conversation is shown that conversation's open work alone.
+  const keptTo = keptConversation(agentId);
+  const { current, other: elsewhere } = split(agentId, keptTo || currentConversationId);
+  const other = keptTo === null ? elsewhere : [];
   if (current.length === 0 && other.length === 0) return null;
 
   const what = (o: Obligation): string => (o.kind === 'ask' ? 'they asked' : 'you promised');

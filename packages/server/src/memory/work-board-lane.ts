@@ -345,13 +345,12 @@ export async function buildWorkBoardLane(agentId: string, view?: TaskListView): 
   } catch {
     return { attemptLedger: null, activeTasks: null };   // tracker may not be available
   }
-  // A Project Only turn is shown the tasks asked for in the conversation it serves alone.
-  const { turnSharing } = await import('../services/channel-safe-senders.js');
-  if (turnSharing(agentId)?.sharing_level === 'project_only') {
+  // A turn kept to one conversation is shown the tasks asked for in it alone.
+  const kept = turnContext(agentId)?.keptTo ?? null;
+  if (kept !== null) {
     const askedHere = getDb().prepare(
       'SELECT 1 FROM work w JOIN messages m ON m.id = w.source_message_id WHERE w.id = ? AND m.conversation_id = ?',
     );
-    const kept = turnContext(agentId)?.keptTo ?? '';
     tasks = tasks.filter((t) => askedHere.get(t.id, kept));
   }
   if (tasks.length === 0) return { attemptLedger: null, activeTasks: null };
