@@ -7,7 +7,7 @@
 // so the agent emailed itself. The reply must address every original recipient minus
 // the mailbox sending it — the original From on To, the original To + Cc on Cc — with
 // duplicates collapsed case-insensitively by bare address while the original display
-// form is kept. A plain reply stays just the original From, with no Cc line at all.
+// form is kept. A plain reply has no Cc line at all.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -154,6 +154,32 @@ describe('gmail_reply reply-all recipients', () => {
     expect(out).toMatch(/^Reply sent/);
     expect(rawTo()).toBe('a@example.net');
     expect(rawCc()).toBe('');
+  });
+
+  it('a plain reply to its own sent message goes to the person written to, with no Cc', async () => {
+    vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
+      { name: 'From', value: 'Me <agent@example.com>' },
+      { name: 'To', value: 'b@example.net, agent@example.com' },
+      { name: 'Cc', value: 'c@example.net' },
+      { name: 'Subject', value: 'Hello' },
+    ])) as never);
+
+    const out = await run({ message_id: 'm1' });
+    expect(out).toMatch(/^Reply sent/);
+    expect(rawTo()).toBe('b@example.net');
+    expect(rawCc()).toBe('');
+  });
+
+  it('a plain reply to a note to itself still goes to itself', async () => {
+    vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
+      { name: 'From', value: 'agent@example.com' },
+      { name: 'To', value: 'agent@example.com' },
+      { name: 'Subject', value: 'Note' },
+    ])) as never);
+
+    const out = await run({ message_id: 'm1' });
+    expect(out).toMatch(/^Reply sent/);
+    expect(rawTo()).toBe('agent@example.com');
   });
 
   it('end to end: the raw gmail_reply message carries the To and Cc lines', async () => {

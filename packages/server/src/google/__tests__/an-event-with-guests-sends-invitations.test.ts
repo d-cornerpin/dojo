@@ -50,6 +50,12 @@ describe('an event with guests', () => {
     expect(googleWrite).not.toHaveBeenCalled();
   });
 
+  it('on the agent\'s own account, is refused naming the switch as that card shows it', async () => {
+    account.sendEmail = false;
+    const out = await executeGoogleWriteTool('calendar_create', { ...lunch, attendees: ['friend@example.com'] }, 'agent-1', 'Agent One');
+    expect(out).toContain('"The agent may send from this account" is off');
+  });
+
   it('an event with no guests is created even when the account may not send', async () => {
     account.sendEmail = false;
     const out = await executeGoogleWriteTool('user_calendar_create', lunch, 'agent-1', 'Agent One');

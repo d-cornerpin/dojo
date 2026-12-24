@@ -75,6 +75,12 @@ describe('docs_create reports a failed content write as an error', () => {
     expect(out).toContain('d1');
   });
 
+  it('names the edit tool of the account the doc was made on', async () => {
+    googleWrite.mockImplementation((...a: unknown[]) => Promise.resolve(a[1] === DOCS_CREATE_URL ? { ok: true, data: { documentId: 'd1' } } : { ok: false, error: 'HTTP 500' }));
+    const out = await executeGoogleWriteTool('user_docs_create', { title: 'Notes', content: 'x' }, 'agent-1', 'Agent');
+    expect(out).toContain('user_docs_edit');
+  });
+
   it('starts with "Google Doc " when the content write succeeds', async () => {
     const out = await createDoc('Meeting notes', { ok: true, data: {} });
     expect(out).toMatch(/^Google Doc "/);

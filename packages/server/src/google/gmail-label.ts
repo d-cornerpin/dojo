@@ -41,7 +41,6 @@ async function labelIdsFor(labels: string[], gmailBase: string, agentId: string,
 }
 
 export async function executeGmailLabel(
-  _toolName: string,
   args: Record<string, unknown>,
   gmailBase: string,
   agentId: string,

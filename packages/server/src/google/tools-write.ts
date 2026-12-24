@@ -1,11 +1,10 @@
 // ════════════════════════════════════════
 // Google Workspace WRITE Tools, Native REST API
-// Available to: primary agent ONLY
 // ════════════════════════════════════════
 
 import type { ToolDefinition } from '../agent/tools/types.js';
 import { googleRead, googleWrite } from './client.js';
-import { collectAttachmentParts, type GmailMessagePart } from './gmail-attachments.js';
+import { collectAttachmentParts, gmailHeader, type GmailMessagePart } from './gmail-attachments.js';
 import { firstTabRange } from './sheets-first-tab.js';
 import { extractGmailBodyText } from './gmail-body.js';
 import { executeGmailLabel } from './gmail-label.js';
@@ -32,7 +31,7 @@ const DOCS_BASE = 'https://docs.googleapis.com/v1/documents';
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 const UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3';
 
-// ── Tool Definitions (unchanged) ──
+// ── Tool Definitions ──
 
 export const googleWriteToolDefinitions: ToolDefinition[] = [
   {
@@ -54,9 +53,9 @@ export const googleWriteToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'gmail_reply',
-    description: 'Reply to an existing email thread. **As of v2.7.24, in-thread replies to "Re:" messages from known correspondents auto-route via the engine, you do NOT need to call this tool for those.** Just write your reply text; the engine sends it on the same thread. Call this tool when: replying to a DIFFERENT thread than the inbound, replying to a notification that the engine did NOT auto-route, or when you need attachments / reply_all behavior. Supports attachments, same rules as gmail_send (25MB inline cap, overflow to Drive link).',
+    description: 'Reply to an existing email thread. When the mail that started this turn came to your own mailbox from a known contact, new or a reply, do not call this for it: your written reply is sent on its thread. Call it for any other mail or thread, or for attachments or reply_all. Supports attachments, same rules as gmail_send (25MB inline cap, overflow to Drive link).',
     effects: [
-      { kind: 'send', from: 'derived:the Reply-To or sender of args.message_id' },
+      { kind: 'send', from: 'derived:the Reply-To or sender of args.message_id, or its recipients when the mailbox sent it' },
       { kind: 'fs_read', from: 'args.attachments[]', leaves: true },
     ],
     input_schema: {
@@ -498,7 +497,7 @@ export const googleWriteToolDefinitions: ToolDefinition[] = [
       properties: {
         spreadsheet_id: { type: 'string', description: 'Spreadsheet ID' },
         values: { type: 'string', description: 'Comma-separated values for ONE new row. A comma inside a value splits it into two cells (no quoting is possible here); to put a value that contains a comma in a single cell, use sheets_write instead.' },
-        range: { type: 'string', description: "Sheet name or range (default: 'Sheet1')" },
+        range: { type: 'string', description: "Sheet name or range (default: the first tab)" },
       },
       required: ['spreadsheet_id', 'values'],
     },
@@ -517,8 +516,6 @@ export const googleWriteToolDefinitions: ToolDefinition[] = [
       required: ['spreadsheet_id', 'range', 'values'],
     },
   },
-  // NOTE: slides_create has been migrated to tools-slides.ts as slides_create_presentation.
-  // See packages/server/src/google/tools-slides.ts for the full slides toolkit.
 ];
 
 // ── user_* send tool variants ──
@@ -542,12 +539,11 @@ for (const canonical of USER_SLOT_SEND_TOOLS) {
 // The send tools above carry a bespoke description (email-send toggle). Every
 // OTHER write tool (calendar/drive/docs/sheets writes) gets a generic user_
 // variant here. These route through the per-slot SERVICE toggle via
-// isToolEnabledByService in agent/tools.ts: a user_ variant is only exposed
-// when the User slot is connected AND that service is enabled for the User
-// slot. Every write executor case threads the resolved `slot` into
-// googleRead/googleWrite (compiler-verified by temporarily making `slot`
-// required), so a user_ variant always acts on the user's account, never the
-// agent's. Snapshot the base list first so we don't iterate over variants we
+// isToolEnabledByService in agent/tools/surface.ts: a user_ variant is only
+// exposed when the User slot is connected AND that service is enabled for it.
+// Every write executor case threads the resolved `slot` into
+// googleRead/googleWrite, so a user_ variant always acts on the user's
+// account, never the agent's. Snapshot the base list first so we don't iterate over variants we
 // append, and skip any name that already has a variant (the send tools).
 const googleWriteBaseTools = [...googleWriteToolDefinitions];
 for (const baseDef of googleWriteBaseTools) {
@@ -668,7 +664,7 @@ interface GmailReplyContext {
 // mailbox that is sending it (an agent replying on its own thread must not
 // email itself), with duplicates collapsed. The bare address inside
 // `Name <addr@x>` is the comparison key (case-insensitive); the original
-// display form is what goes out. A plain reply stays just From.
+// display form is what goes out.
 function bareAddress(addr: string): string {
   const m = addr.match(/<([^>]*)>/);
   return (m ? m[1] : addr).trim();
@@ -697,15 +693,14 @@ function splitAddressList(value: string): string[] {
   return out;
 }
 
-/** The reply-all recipient pair. To is the original From unless that is the
- *  sending mailbox's own address (a reply to its own sent message), in which
- *  case To is the original To minus itself. Cc is the original To and Cc,
- *  minus the own address and everything already on To; a plain reply stays
- *  just From. Both lists keep the original display form, deduped
- *  case-insensitively by bare address. */
-function replyAllRecipients(from: string, to: string, cc: string, ownEmail: string | null, primary: string = from): { to: string; cc: string } {
+/** A reply's recipients. A message the mailbox itself sent is answered to its
+ *  original To minus itself; any other to `primary`. A reply-all adds Cc: the
+ *  original To and Cc, minus the own address and everything already on To.
+ *  Lists keep the display form, deduped case-insensitively by bare address. */
+function replyRecipients(replyAll: boolean, from: string, to: string, cc: string, ownEmail: string | null, primary: string): { to: string; cc: string } {
   const own = ownEmail?.trim().toLowerCase() ?? '';
   const ownFrom = own !== '' && bareAddress(from).toLowerCase() === own;
+  if (!replyAll && !ownFrom) return { to: primary, cc: '' };
   const seen = new Set<string>();
   const keptTo: string[] = [];
   const keptCc: string[] = [];
@@ -727,7 +722,8 @@ function replyAllRecipients(from: string, to: string, cc: string, ownEmail: stri
     seen.add(key);
     keptCc.push(addr);
   }
-  return { to: keptTo.join(', '), cc: keptCc.join(', ') };
+  // A note to itself has nobody else on To.
+  return { to: keptTo.join(', ') || primary, cc: replyAll ? keptCc.join(', ') : '' };
 }
 
 export async function gmailReplyContext(
@@ -745,14 +741,10 @@ export async function gmailReplyContext(
 
   const origData = orig.data as { threadId: string; payload?: { headers?: Array<{ name: string; value: string }> } };
   const headers = origData?.payload?.headers ?? [];
-  const from = headers.find(h => h.name.toLowerCase() === 'from')?.value ?? '';
-  const to = headers.find(h => h.name.toLowerCase() === 'to')?.value ?? '';
-  const cc = headers.find(h => h.name.toLowerCase() === 'cc')?.value ?? '';
-  const subject = headers.find(h => h.name.toLowerCase() === 'subject')?.value ?? '';
-  const replyToHeader = headers.find(h => h.name.toLowerCase() === 'reply-to')?.value ?? '';
-  const recipients = replyAll
-    ? replyAllRecipients(from, to, cc, ownEmail, replyToHeader || from)
-    : { to: replyToHeader || from, cc: '' };
+  const header = (name: string): string => gmailHeader(headers, name) ?? '';
+  const from = header('From');
+  const subject = header('Subject');
+  const recipients = replyRecipients(replyAll, from, header('To'), header('Cc'), ownEmail, header('Reply-To') || from);
   return {
     ok: true,
     ctx: {
@@ -760,7 +752,7 @@ export async function gmailReplyContext(
       replyTo: recipients.to,
       replyCc: recipients.cc,
       replySubject: /^re:/i.test(subject.trim()) ? subject : `Re: ${subject}`,
-      msgIdHeader: headers.find(h => h.name.toLowerCase() === 'message-id')?.value ?? '',
+      msgIdHeader: header('Message-ID'),
     },
   };
 }
@@ -983,9 +975,10 @@ function loadUserAttachmentsForGmail(
 
 // Every Google write tool can target a connected account of its kind via an `account` param (its email);
 // omit it to use the only connected one. Injected once: base and user_ variants share one input_schema.
-// Each is marked as a write here, so the account door asks for the full level.
+// Each write is marked here, so the account door asks for the full level.
 for (const def of googleWriteToolDefinitions) {
-  def.writes = true;
+  // Downloading an attachment only reads the mailbox.
+  if (!def.name.endsWith('gmail_read_attachment')) def.writes = true;
   const schema = def.input_schema as { properties?: Record<string, unknown> };
   if (schema.properties && !schema.properties.account) {
     schema.properties.account = {
@@ -1125,7 +1118,7 @@ async function shareDriveFileWithEmail(
 // the deliverable is actually reachable. The user_ variants already write into
 // the owner's Drive, so they skip this. Returns a trailer fragment to append to
 // the tool result (empty when there is nothing to do).
-async function shareCreatedFileWithOwner(
+export async function shareCreatedFileWithOwner(
   fileId: string,
   kind: AccountSlot,
   slot: string,
@@ -1166,12 +1159,15 @@ export async function executeGoogleWriteTool(
   const resolved = resolveGoogleAccountForTool(kind, args.account as string | undefined);
   if ('error' in resolved) return `Error: ${resolved.error}`;
   const slot = resolved.account.id;
+  /** What this call's sibling tools are called on the same account. */
+  const prefix = kind === 'user' ? 'user_' : '';
 
-  // The account's one send switch ("The agent may send as me") covers everything a call sends from it.
+  // The account's one send switch covers everything a call sends from it.
   const sends = sendsAs(canonicalName, args);
   if (sends && !resolved.account.sendEmail) {
     const who = resolved.account.email ?? (kind === 'user' ? "the user's Google account" : "the agent's Google account");
-    return `Error: "The agent may send as me" is off for ${who}, and this ${sends} would be sent from it. Turn it on in Settings → Channels (the Google cards), then try again.`;
+    const sendSwitch = kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account';
+    return `Error: "${sendSwitch}" is off for ${who}, and this ${sends} would be sent from it. Turn it on in Settings → Channels (the Google cards), then try again.`;
   }
 
   switch (canonicalName) {
@@ -1311,14 +1307,12 @@ export async function executeGoogleWriteTool(
 
       const origData = orig.data as { payload?: GmailMessagePart };
       const headers = origData?.payload?.headers ?? [];
-      const origSubject = headers.find(h => h.name === 'Subject')?.value ?? '';
-      const origFrom = headers.find(h => h.name === 'From')?.value ?? '';
+      const origSubject = gmailHeader(headers, 'Subject') ?? '';
+      const origFrom = gmailHeader(headers, 'From') ?? '';
 
       const origBody = extractGmailBodyText(origData?.payload);
 
-      // Pull the original message's attachments so the forward preserves them
-      // (Gmail web does this automatically; our prior implementation stripped
-      // them by rebuilding only the text/plain body).
+      // The forward keeps the original message's attachments.
       let origAttachments: LocalAttachment[] = [];
       if (origData?.payload) {
         const fetched = await fetchOriginalAttachments(messageId, origData.payload, agentId, agentName, slot);
@@ -1367,9 +1361,6 @@ export async function executeGoogleWriteTool(
       const messageId = args.message_id as string;
       const attachmentId = args.attachment_id as string;
       const url = `${GMAIL_BASE}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`;
-      // googleWrite is fine here for the read, it just makes an authenticated GET.
-      // Using googleRead module to avoid quirky write-side audit semantics.
-      const { googleRead } = await import('./client.js');
       const result = await googleRead(url, agentId, agentName, 'gmail_read_attachment', { messageId, attachmentId }, slot);
       if (!result.ok) return `Error fetching attachment: ${result.error}`;
       const att = result.data as { size?: number; data?: string };
@@ -1384,7 +1375,7 @@ export async function executeGoogleWriteTool(
     }
 
     case 'gmail_label':
-      return executeGmailLabel(name, args, GMAIL_BASE, agentId, agentName, slot);
+      return executeGmailLabel(args, GMAIL_BASE, agentId, agentName, slot);
 
     case 'gmail_create_label': {
       const labelName = (args.name as string | undefined)?.trim();
@@ -1409,18 +1400,14 @@ export async function executeGoogleWriteTool(
 
     case 'calendar_create': {
       const calendarId = (args.calendar_id as string | undefined) ?? 'primary';
-      // Accept title under any of the three aliases (title preferred, summary
-      // = Google API native, subject = Microsoft API native). Pre-fix only
-      // `title` was honored, so a model that passed `summary` got the param
-      // silently dropped and the event was created with no name.
+      // Accept title under any of three aliases: title (preferred), summary
+      // (Google API name) or subject (Microsoft API name).
       const resolvedTitle = (args.title ?? args.summary ?? args.subject) as string | undefined;
       if (!resolvedTitle || typeof resolvedTitle !== 'string' || !resolvedTitle.trim()) {
         return 'Error: event title is required. Pass it as `title` (preferred), or as `summary` / `subject` (aliases).';
       }
       // Normalize the datetimes: attach the host (or caller-supplied) timezone
       // to offset-less values, and map date-only strings to all-day semantics.
-      // Pre-fix this sent { dateTime: args.start } with no timeZone, which
-      // Google rejects for offset-less strings and 400s for date-only ones.
       // deriveMissingEnd: create fills in an omitted end (all-day +1 day,
       // timed +1 hour) since Google requires one on insert.
       const times = buildCalendarTimes(
@@ -1506,7 +1493,6 @@ export async function executeGoogleWriteTool(
       // Google's PATCH replaces the whole attendees array, so we need to
       // round-trip the existing list with our row modified.
       const readUrl = `${CALENDAR_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
-      const { googleRead } = await import('./client.js');
       const readResult = await googleRead(readUrl, agentId, agentName, 'calendar_respond_invite:read', { eventId, calendarId }, slot);
       if (!readResult.ok) return `Error fetching event: ${readResult.error}`;
 
@@ -1534,7 +1520,7 @@ export async function executeGoogleWriteTool(
       const result = await googleWrite('POST', url, { id: calendarId }, agentId, agentName, 'calendar_subscribe', { calendarId }, undefined, slot);
       if (!result.ok) return `Error subscribing to calendar: ${result.error}`;
       const data = result.data as { id?: string; summary?: string; accessRole?: string };
-      return `Subscribed to "${data?.summary ?? calendarId}" (access: ${data?.accessRole ?? 'unknown'}). It now appears in calendar_list.`;
+      return `Subscribed to "${data?.summary ?? calendarId}" (access: ${data?.accessRole ?? 'unknown'}). It now appears in ${prefix}calendar_list.`;
     }
 
     case 'calendar_unsubscribe': {
@@ -1592,9 +1578,7 @@ export async function executeGoogleWriteTool(
         `multipart/related; boundary=${boundary}`,
       slot);
 
-      // Fallback: use simple metadata-only upload if multipart fails
       if (!result.ok) {
-        // Simple approach: create empty file then would need to upload content separately
         return `Error uploading file: ${result.error}`;
       }
 
@@ -1627,13 +1611,8 @@ export async function executeGoogleWriteTool(
         return `Error: role must be 'reader', 'writer', or 'commenter' (got ${role}).`;
       }
 
-      // Resolve audience with alias support. Pre-fix, agents that didn't
-      // notice the new `audience` param tried to invoke link-share by
-      // passing "anyone" as the email value, which routed through the
-      // user-share branch and Google rejected with a confusing
-      // "emailAddress is invalid" error. Now we accept common synonyms
-      // for "anyone" and ALSO auto-correct when an audience-keyword shows
-      // up in the email slot, better than failing with a cryptic message.
+      // Resolve audience, accepting common synonyms for "anyone", including
+      // one passed in the email slot.
       const ANYONE_ALIASES = new Set(['anyone', 'public', 'link', 'everyone', 'world', '*']);
       let audience = ((args.audience as string | undefined) ?? '').toLowerCase().trim();
       if (ANYONE_ALIASES.has(audience)) audience = 'anyone';
@@ -1666,7 +1645,7 @@ export async function executeGoogleWriteTool(
         if (!result.ok) return `Error sharing file: ${result.error}`;
         const accessNote = discoverable ? 'discoverable via Drive search' : 'link-share only (not discoverable)';
         const correctedNote = emailLooksLikeAudienceKeyword && !args.audience
-          ? ` (Note: I auto-corrected your call, pass audience: "anyone" rather than email: "${rawEmail}" next time.)`
+          ? ` (Note: the call was read as audience: "anyone"; pass audience next time.)`
           : '';
         return `File ${fileId} is now accessible to anyone with the link as ${role} (${accessNote}). Share the file's URL directly, no email required.${correctedNote}`;
       }
@@ -1780,7 +1759,7 @@ export async function executeGoogleWriteTool(
         }, agentId, agentName, 'docs_edit', { documentId: docId, contentLength: content.length }, undefined, slot);
 
         if (!writeResult.ok) {
-          return `Error: Google Doc "${title}" was created (ID: ${docId}) but its text could not be written: ${writeResult.error}. The empty document exists; add the text with docs_edit on this ID instead of creating another.`;
+          return `Error: Google Doc "${title}" was created (ID: ${docId}) but its text could not be written: ${writeResult.error}. The empty document exists; add the text with ${prefix}docs_edit on this ID instead of creating another.`;
         }
       }
 
@@ -1859,8 +1838,7 @@ export async function executeGoogleWriteTool(
       const result = await googleWrite('POST', SHEETS_BASE, { properties: { title } }, agentId, agentName, 'sheets_create', { title }, undefined, slot);
       if (!result.ok) return `Error creating spreadsheet: ${result.error}`;
 
-      // The create response already carries spreadsheetUrl; pre-fix it was cast
-      // away. Keep it so we can hand the user a real link.
+      // The create response carries spreadsheetUrl, so hand the user a real link.
       const data = result.data as { spreadsheetId?: string; spreadsheetUrl?: string };
       const sheetId = data?.spreadsheetId;
 
@@ -1909,8 +1887,6 @@ export async function executeGoogleWriteTool(
       if (!result.ok) return `Error writing to spreadsheet: ${result.error}`;
       return `Data written to ${range} in spreadsheet ${sheetId}`;
     }
-
-    // slides_create → migrated to tools-slides.ts (see executeGoogleSlidesTool).
 
     case 'sheets_add_sheet': {
       const sheetId = args.spreadsheet_id as string;
@@ -1973,7 +1949,9 @@ export async function executeGoogleWriteTool(
           NUMBER: '#,##0.00', CURRENCY: '"$"#,##0.00', PERCENT: '0.00%',
           DATE: 'yyyy-mm-dd', TIME: 'hh:mm:ss', DATETIME: 'yyyy-mm-dd hh:mm:ss', TEXT: '@',
         };
-        cellFormat.numberFormat = { type: args.number_format, pattern: patterns[args.number_format] ?? '' };
+        // The Sheets API spells the date-and-time type DATE_TIME.
+        const type = args.number_format === 'DATETIME' ? 'DATE_TIME' : args.number_format;
+        cellFormat.numberFormat = { type, pattern: patterns[args.number_format] ?? '' };
         fieldsList.push('userEnteredFormat.numberFormat');
       }
 
