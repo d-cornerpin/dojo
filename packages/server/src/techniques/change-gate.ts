@@ -21,11 +21,11 @@ export function techniqueChangeGate(agentId: string, tool: string, args: Record<
   const ownerSaidYes = () => ownerAskedInThisTurn(agentId, args.user_quote).ok;
   // A technique from outside this Dojo is published only on the owner's yes in the message this turn answers.
   if (name === 'publish_technique' && technique.importedFrom !== null && !ownerSaidYes()) {
-    return `${NOTHING_RAN} Not published: "${technique.name}" came from outside this Dojo, so ${getOwnerName()} decides. The main agent publishes it in a turn that answers his yes, with user_quote set to his exact sentence; any other agent tells the main agent it is ready (send_to_agent).`;
+    return `${NOTHING_RAN} Not published: "${technique.name}" came from outside this Dojo, so ${getOwnerName()} decides. The main agent publishes it in a turn that answers their yes, with user_quote set to their exact sentence; any other agent tells the main agent it is ready (send_to_agent).`;
   }
   // A pinned technique changes only when the owner asks for it in the message this turn answers.
   if (name !== 'publish_technique' && technique.pinned && !ownerSaidYes()) {
-    return `${NOTHING_RAN} "${technique.name}" is pinned by ${getOwnerName()}. It changes only when he asks: in a turn answering his message, call again with user_quote set to his exact sentence asking for this change.`;
+    return `${NOTHING_RAN} "${technique.name}" is pinned by ${getOwnerName()}. It changes only when they ask: in a turn answering their message, call again with user_quote set to their exact sentence asking for this change.`;
   }
   // Replacing the steps of a technique this agent has not read (used it, or saved a version) since its session began is
   // warned once; the identical repeat runs. An agent whose session never began counts every read.

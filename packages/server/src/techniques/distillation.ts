@@ -49,6 +49,7 @@ function findRepeatedSuccessGroups(): CompletionGroup[] {
     WHERE ${taskScope('w')} AND w.state = 'done'
       AND w.updated_at >= ?
       AND w.title IS NOT NULL
+    ORDER BY w.updated_at
   `).all(Date.now() - PATTERN_LOOKBACK_DAYS * 86400000) as Array<{ id: string; title: string; goal: string | null }>;
 
   const groups = new Map<string, CompletionGroup>();
@@ -152,68 +153,66 @@ export async function runDistillationCycle(): Promise<void> {
   // lessons stay unfed (offered again next cycle) and the owner is not told drafts were made.
   let batchDelivered = false;
 
-  if (candidates.length > 0 || lessons.length > 0) {
-    const bodies: string[] = [];
-    if (candidates.length > 0) {
-      const list = candidates.map((c, i) =>
-        `${i + 1}. "${c.sampleTitle}", completed ${c.count}x in the last ${PATTERN_LOOKBACK_DAYS} days (latest task id ${c.sampleTaskId}).${c.sampleGoal ? ` Goal: ${c.sampleGoal.slice(0, 200)}` : ''}`,
-      ).join('\n');
-      bodies.push(
-        `These task patterns completed repeatedly and no existing technique covers them:\n${list}\n\n` +
-        `For each: read the latest task's tracker entry and ledger, and author a DRAFT technique capturing the repeatable procedure (save_technique with publish: false; on this thread publishing and changing an existing technique are refused). ` +
-        `Name it after the procedure, not the specific dates/people.`,
-      );
-    }
-    if (lessons.length > 0) {
-      const list = lessons.map((l, i) => `${i + 1}. When: ${l.cue}\n   Lesson: ${l.lesson} (task ${l.task_id}, confidence ${l.confidence})`).join('\n');
-      bodies.push(
-        `These lessons came from tasks that went badly or that the owner corrected; each says what a technique should have covered:\n${list}\n\n` +
-        `For each: author a DRAFT technique (save_technique with publish: false) for the better procedure, unless an existing technique already covers it, in which case leave it alone.`,
-      );
-    }
-    try {
-      const res = await deliverA2ANotice({
-        intent: 'ASSIGN',
-        threadId: uuidv4(),
-        requiresResponse: true,
-        payload:
-          `Technique distillation (engine, one batch per dreaming cycle). ${bodies.join('\n\n')} ` +
-          `When the drafts exist, you are done; the owner decides promotion.`,
-        toAgent: getTrainerAgentId(),
-        fromAgent: 'system',
-      }, 'Technique-distillation draft batch to the Trainer', { count: candidates.length, lessons: lessons.length, toAgent: getTrainerAgentId() });
-      batchDelivered = res?.delivered === true;
-      if (batchDelivered) {
-        const lessonsUpTo = lessons.length > 0 ? Math.max(...lessons.map(touchedAt)) : null;
-        setPlatformConfig(BATCH_KEY, JSON.stringify({ messageId: res.messageId ?? '', lessonsUpTo } satisfies NightlyBatch));
-        const at = Date.now();
-        setPlatformConfig(PATTERNS_SENT_KEY, JSON.stringify({ ...sent, ...Object.fromEntries(candidates.map((c) => [c.normTitle, at])) }));
-        logger.info('distillation: sent draft batch to Trainer', { count: candidates.length, lessons: lessons.length });
-      } else {
-        logger.warn('distillation: Trainer batch was not delivered', {
-          reason: res?.reason,
-          count: candidates.length,
-          lessons: lessons.length,
-        });
-      }
-    } catch (err) {
-      logger.error('distillation: Trainer batch failed', {
-        error: err instanceof Error ? err.message : String(err),
+  const bodies: string[] = [];
+  if (candidates.length > 0) {
+    const list = candidates.map((c, i) =>
+      `${i + 1}. "${c.sampleTitle}", completed ${c.count}x in the last ${PATTERN_LOOKBACK_DAYS} days (latest task id ${c.sampleTaskId}).${c.sampleGoal ? ` Goal: ${c.sampleGoal.slice(0, 200)}` : ''}`,
+    ).join('\n');
+    bodies.push(
+      `These task patterns completed repeatedly and no existing technique covers them:\n${list}\n\n` +
+      `For each: read the latest task's tracker entry and ledger, and author a DRAFT technique capturing the repeatable procedure (save_technique with publish: false; on this thread publishing and changing an existing technique are refused). ` +
+      `Name it after the procedure, not the specific dates/people.`,
+    );
+  }
+  if (lessons.length > 0) {
+    const list = lessons.map((l, i) => `${i + 1}. When: ${l.cue}\n   Lesson: ${l.lesson} (task ${l.task_id}, confidence ${l.confidence})`).join('\n');
+    bodies.push(
+      `These lessons came from tasks that went badly or that the owner corrected; each says what a technique should have covered:\n${list}\n\n` +
+      `For each: author a DRAFT technique (save_technique with publish: false) for the better procedure, unless an existing technique already covers it, in which case leave it alone.`,
+    );
+  }
+  try {
+    const res = await deliverA2ANotice({
+      intent: 'ASSIGN',
+      threadId: uuidv4(),
+      requiresResponse: true,
+      payload:
+        `Technique distillation (engine, one batch per dreaming cycle). ${bodies.join('\n\n')} ` +
+        `When the drafts exist, you are done; the owner decides promotion.`,
+      toAgent: getTrainerAgentId(),
+      fromAgent: 'system',
+    }, 'Technique-distillation draft batch to the Trainer', { count: candidates.length, lessons: lessons.length, toAgent: getTrainerAgentId() });
+    batchDelivered = res?.delivered === true;
+    if (batchDelivered) {
+      const lessonsUpTo = lessons.length > 0 ? Math.max(...lessons.map(touchedAt)) : null;
+      setPlatformConfig(BATCH_KEY, JSON.stringify({ messageId: res.messageId ?? '', lessonsUpTo } satisfies NightlyBatch));
+      const at = Date.now();
+      setPlatformConfig(PATTERNS_SENT_KEY, JSON.stringify({ ...sent, ...Object.fromEntries(candidates.map((c) => [c.normTitle, at])) }));
+      logger.info('distillation: sent draft batch to Trainer', { count: candidates.length, lessons: lessons.length });
+    } else {
+      logger.warn('distillation: Trainer batch was not delivered', {
+        reason: res?.reason,
+        count: candidates.length,
+        lessons: lessons.length,
       });
     }
+  } catch (err) {
+    logger.error('distillation: Trainer batch failed', {
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 
   // The primary gets a brief heads-up only; the full enumeration goes to the Trainer's thread. The Trainer drafts on its
   // own turn: say only that it was asked, and only if the batch reached it.
-  if ((candidates.length > 0 || lessons.length > 0) && batchDelivered) {
+  if (batchDelivered) {
     const lines = ['Nightly learning pass:'];
     if (candidates.length > 0) {
-      lines.push(`• Asked the Trainer to draft ${candidates.length} technique${candidates.length === 1 ? '' : 's'} from repeated task patterns (drafts stay inert until you promote them).`);
+      lines.push(`• Asked the Trainer to draft ${candidates.length} technique${candidates.length === 1 ? '' : 's'} from repeated task patterns.`);
     }
     if (lessons.length > 0) {
-      lines.push(`• Asked the Trainer to draft techniques from ${lessons.length} lesson${lessons.length === 1 ? '' : 's'} about tasks that went badly or that you corrected, where no technique covers them yet (drafts stay inert until you promote them).`);
+      lines.push(`• Asked the Trainer to draft techniques from ${lessons.length} lesson${lessons.length === 1 ? '' : 's'} about tasks that went badly or that the owner corrected, where no technique covers them yet.`);
     }
-    lines.push('Want me to promote any drafts? Say the word; otherwise nothing changes.');
+    lines.push('Drafts stay inert until the owner says to publish them: ask the owner whether to publish any.');
     postAgentNotice({
       toAgentId: getPrimaryAgentId(),
       fromName: 'Learning loop',

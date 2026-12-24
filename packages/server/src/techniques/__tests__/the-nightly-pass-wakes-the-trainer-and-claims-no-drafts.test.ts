@@ -71,4 +71,11 @@ describe('the nightly pass wakes the Trainer and claims no drafts', () => {
     await runDistillationCycle();
     expect(trainerBatches()).toHaveLength(2);
   });
+
+  it('names as latest the task done last, not the one opened last', async () => {
+    for (const [i, d] of ['6/3', '6/10', '6/17'].entries()) doneTask(`b${i}`, `Rotate the backup drive ${d}`);
+    getDb().prepare("UPDATE work SET updated_at = updated_at + 1000 WHERE id = 'b0'").run();
+    await runDistillationCycle();
+    expect(trainerBatches().at(-1)?.content).toContain('latest task id b0');
+  });
 });

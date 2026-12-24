@@ -79,7 +79,7 @@ describe('distillation reads lessons', () => {
     await runDistillationCycle();
     expect(notice).toHaveBeenCalledTimes(1);
     const brief = notice.mock.calls[0][0] as { brief: string };
-    expect(brief.brief).toContain('1 lesson about tasks that went badly or that you corrected');
+    expect(brief.brief).toContain('1 lesson about tasks that went badly or that the owner corrected');
     expect(brief.brief).not.toContain('repeated task patterns');
   });
 });

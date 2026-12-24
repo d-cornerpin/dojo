@@ -267,9 +267,7 @@ async function notifyTrainerOfImport(
   dirPath: string,
   placeholders: ImportedManifest['placeholders'],
 ): Promise<void> {
-  const [{ getDb }, { v4: uuidv4 }, { getTrainerAgentId, getOwnerName }, { getAgentRuntime }, depsMod] = await Promise.all([
-    import('../db/connection.js'),
-    import('uuid'),
+  const [{ getTrainerAgentId, getOwnerName }, { getAgentRuntime }, depsMod] = await Promise.all([
     import('../config/platform.js'),
     import('../agent/runtime.js'),
     import('./dependencies.js'),
@@ -305,12 +303,25 @@ async function notifyTrainerOfImport(
   parts.push(`Placeholders awaiting values: ${placeholderCount}`);
   parts.push('');
   parts.push('Your job:');
-  parts.push(`1. Read TECHNIQUE.md and dependencies.json (use technique_read action="read_file"). Understand what the technique does and what it needs.`);
-  parts.push(`2. For each entry in dependencies.json, install it on this machine: system_packages via brew/apt, language_packages via npm/pip, repos via git clone into install_to, assets via download to destination. Use \`exec\` for each install command; check first whether anything is already installed.`);
-  parts.push(`3. For each manual_step, write the step for ${ownerName} in your reply here; he reads it in your chat on the Techniques page (you cannot message him). Do NOT skip these.`);
-  parts.push(`4. If there are placeholders, list each value you need in your reply and wait for his answer here (don't guess), then call technique_set_placeholder.`);
-  parts.push(`5. Once everything is set up and all placeholders are filled, call technique_finalize (it becomes a draft). Then tell ${ownerName} through the main agent (send_to_agent) that it is ready: an imported technique is published only when ${ownerName} says yes.`);
-  parts.push(`6. If any install step fails or you're unsure, write the problem in your reply here. Don't push past errors.`);
+  // Only the jobs this import has: a skill folder has no dependencies.json, and a draft has nothing to finalize.
+  const hasDeps = readFolderText(dirPath, 'dependencies.json') !== null;
+  const needsSetup = placeholderCount > 0;
+  const publish = `an imported technique is published only when ${ownerName} says yes.`;
+  const jobs = [
+    `Read TECHNIQUE.md${hasDeps ? ' and dependencies.json' : ''} (use technique_read action="read_file"). Understand what the technique does and what it needs.`,
+    ...(hasDeps ? [
+      `For each entry in dependencies.json, install it on this machine: system_packages via brew/apt, language_packages via npm/pip, repos via git clone into install_to, assets via download to destination. Use \`exec\` for each install command; check first whether anything is already installed.`,
+      `For each manual_step, write the step for ${ownerName} in your reply here; they read it in your chat on the Techniques page (you cannot message them). Do NOT skip these.`,
+    ] : []),
+    ...(needsSetup ? [
+      `List each placeholder value you need in your reply and wait for their answer here (don't guess), then call technique_set_placeholder.`,
+      `Once everything is set up and all placeholders are filled, call technique_finalize (it becomes a draft). Then tell ${ownerName} through the main agent (send_to_agent) that it is ready: ${publish}`,
+    ] : [
+      `It is already a draft. Once everything is set up, tell ${ownerName} through the main agent (send_to_agent) that it is ready: ${publish}`,
+    ]),
+    `If any step fails or you're unsure, write the problem in your reply here. Don't push past errors.`,
+  ];
+  parts.push(...jobs.map((job, i) => `${i + 1}. ${job}`));
   parts.push('');
   parts.push(`When it is ready, say so in your reply here.`);
   const message = parts.join('\n');

@@ -156,7 +156,7 @@ export function extractFileReferences(markdownContent: string): FileReference[] 
   const inlineScanSource = markdownContent.replace(FENCED_BLOCK_RE, '');
   for (const match of inlineScanSource.matchAll(INLINE_CODE_RE)) {
     const token = match[1];
-    if (looksLikeArgvToken(token)) continue;
+    if (/\s/.test(token) || looksLikeArgvToken(token)) continue;   // a token with a space is a command, not a path
     push(token, 'inline_code', match[0]);
   }
 
@@ -240,7 +240,7 @@ function normalize(p: string): string {
 }
 
 // Auto-resolution: try to resolve each violation instead of refusing the export. (1) A real file on the
-// author's disk (absolute, ~/ or `..`-escape) is copied into the export bundle and declared in the manifest.
+// author's disk (absolute, ~/ or `..`-escape) is copied into the export bundle and named in a manual_step.
 // (2) A path that exists nowhere (a runtime file such as /tmp/campaign.yaml) becomes a manual_step. (3) A
 // relative path missing from the technique dir becomes a manual_step noting the author must re-export.
 // A file the share check refuses (keys, secrets, .env, the database and its copies) or any file in ~/.ssh is never
@@ -293,8 +293,8 @@ export function autoResolveViolations(
   const resolutions: AutoResolution[] = [];
   const filesToBundle: Array<{ relPath: string; absSourcePath: string }> = [];
 
-  // Dedupe by normalized destination so a file mentioned repeatedly gets one manifest row and one zip copy.
-  const bundledDestinations = new Set<string>();
+  // Source path to destination, so a file mentioned twice is copied once.
+  const bundled = new Map<string, string>();
   const declaredManualSteps = new Set<string>();
 
   const addManualStep = (step: string): void => {
@@ -319,22 +319,18 @@ export function autoResolveViolations(
       try {
         const stat = fs.statSync(sourcePath);
         if (stat.isFile() && stat.size > 0 && stat.size <= AUTO_BUNDLE_MAX_BYTES) {
-          const basename = path.basename(sourcePath);
-          let destRel = `${AUTO_BUNDLE_SUBDIR}/${basename}`;
-          // Disambiguate when two source paths share a basename.
-          let n = 1;
-          while (bundledDestinations.has(destRel)) {
-            n++;
-            const parsed = path.parse(basename);
-            destRel = `${AUTO_BUNDLE_SUBDIR}/${parsed.name}-${n}${parsed.ext}`;
+          let destRel = bundled.get(sourcePath);
+          if (!destRel) {
+            const parsed = path.parse(sourcePath);
+            destRel = `${AUTO_BUNDLE_SUBDIR}/${parsed.base}`;
+            // Disambiguate when two source paths share a basename.
+            for (let n = 2; [...bundled.values()].includes(destRel); n++) {
+              destRel = `${AUTO_BUNDLE_SUBDIR}/${parsed.name}-${n}${parsed.ext}`;
+            }
+            bundled.set(sourcePath, destRel);
+            filesToBundle.push({ relPath: destRel, absSourcePath: sourcePath });
           }
-          bundledDestinations.add(destRel);
-          filesToBundle.push({ relPath: destRel, absSourcePath: sourcePath });
-          patchedManifest.models_or_assets.push({
-            url: `file://${sourcePath}`,
-            destination: destRel,
-            note: `Auto-bundled by share-export from ${sourcePath} (${stat.size} bytes). TECHNIQUE.md references this file at "${raw}"; receiving trainer drops the bundled copy at ${destRel} and updates the reference if needed.`,
-          });
+          addManualStep(`TECHNIQUE.md names "${raw}"; the file is in this package at ${destRel}, point the reference there.`);
           resolutions.push({
             reference: v.reference,
             action: 'bundled',
@@ -370,6 +366,9 @@ export function autoResolveViolations(
     addManualStep(step);
     resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
   }
+
+  // The package goes to someone else: no step carries the author's home folder.
+  patchedManifest.manual_steps = patchedManifest.manual_steps.map((s) => (typeof s === 'string' ? s.split(homeDir()).join('~') : s));
 
   return { resolutions, patchedManifest, filesToBundle };
 }

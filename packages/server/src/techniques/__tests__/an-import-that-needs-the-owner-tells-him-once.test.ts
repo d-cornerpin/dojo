@@ -38,7 +38,7 @@ beforeEach(() => {
 afterEach(() => { (env.db as Database.Database).close(); });
 afterAll(() => { fs.rmSync(env.home, { recursive: true, force: true }); });
 
-async function importWith(manualSteps: string[]): Promise<string> {
+async function importWith(manualSteps: string[] | null): Promise<string> {
   const zip = new JSZip();
   zip.file('manifest.json', Buffer.from(JSON.stringify({
     format: 'dojo-technique', version: 1,
@@ -46,7 +46,7 @@ async function importWith(manualSteps: string[]): Promise<string> {
     exported_at: '2026-10-30T00:00:00.000Z', placeholders: [],
   })));
   zip.file('TECHNIQUE.md', Buffer.from('# Demo\n\nSteps.'));
-  zip.file('dependencies.json', Buffer.from(JSON.stringify({ version: 1, manual_steps: manualSteps })));
+  if (manualSteps) zip.file('dependencies.json', Buffer.from(JSON.stringify({ version: 1, manual_steps: manualSteps })));
   return (await importTechnique(await zip.generateAsync({ type: 'nodebuffer' }))).techniqueId;
 }
 
@@ -69,6 +69,15 @@ describe('an import that needs the owner tells him once', () => {
     expect(text).not.toContain('publish_technique');
     expect(text).toContain('send_to_agent');
     expect(text).not.toContain('\u2014');
+  });
+
+  it('a draft import with no dependency file asks for neither a finalize nor that file', async () => {
+    await importWith(null);
+    const text = await handOff();
+    expect(text).not.toContain('technique_finalize');
+    expect(text).not.toContain('dependencies.json and');
+    expect(text).not.toContain('and dependencies.json');
+    expect(text).toContain('already a draft');
   });
 
   it('one manual step gives one card that stands until the technique is published', async () => {

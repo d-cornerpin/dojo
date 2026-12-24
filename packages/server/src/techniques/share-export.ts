@@ -42,6 +42,11 @@ export interface ExportManifest {
   placeholders: Array<{ label: string; hint: string; files: string[] }>;
 }
 
+// The description travels in the manifest, so it is scrubbed with the files; no file has an empty path.
+const DESCRIPTION = '';
+/** The folder's files the zip carries: the package writes its own manifest.json and README.md. */
+const isShipped = (relPath: string): boolean => relPath !== DESCRIPTION && relPath !== 'manifest.json' && !/^readme\.md$/i.test(relPath);
+
 // Run the deterministic scrubber over the package's text files; binary files pass through untouched.
 function applyScrub(entries: FileEntry[]): { entries: FileEntry[]; redactions: Redaction[]; placeholders: Array<{ label: string; hint: string; files: string[] }> } {
   const textFiles = entries
@@ -53,16 +58,16 @@ function applyScrub(entries: FileEntry[]): { entries: FileEntry[]; redactions: R
   // Build label → files map for the manifest
   const filesByLabel = new Map<string, Set<string>>();
   for (const r of result.redactions) {
+    if (!isShipped(r.file)) continue;
     const set = filesByLabel.get(r.label) ?? new Set<string>();
     set.add(r.file);
     filesByLabel.set(r.label, set);
   }
 
-  const placeholders = result.placeholders.map(p => ({
-    label: p.label,
-    hint: p.hint,
-    files: Array.from(filesByLabel.get(p.label) ?? []),
-  }));
+  // A value only an unshipped text holds is blanked, and nobody is asked for it.
+  const placeholders = result.placeholders
+    .filter(p => filesByLabel.has(p.label))
+    .map(p => ({ label: p.label, hint: p.hint, files: Array.from(filesByLabel.get(p.label) ?? []) }));
 
   const next: FileEntry[] = entries.map(e => {
     if (e.isBinary || e.content === undefined) return e;
@@ -225,7 +230,7 @@ export async function exportTechnique(
   }
 
   // Auto-resolve file references: concrete source paths that exist on disk and are not sensitive are COPIED
-  // into the zip and declared as bundled assets; paths that do not exist (runtime artifacts) or cannot be
+  // into the zip and named in a manual step; paths that do not exist (runtime artifacts) or cannot be
   // located become manual_steps. Whatever remains is returned beside the stream for the dashboard to show.
   // Export always produces a zip.
   let workingManifest: DependencyManifest = readDependencyManifest(technique.directoryPath);
@@ -255,18 +260,21 @@ export async function exportTechnique(
     logger.warn('Export skipped links inside the technique folder', { techniqueId, skippedLinks });
   }
 
-  // EVERY text byte that enters the package goes through the scrubber below, so the patched
+  // Every file and the description go through the scrubber below, so the patched
   // dependency manifest and the auto-bundled files join the walked files BEFORE it runs.
   const entries = withBundledEntries(collected.entries, technique.directoryPath, workingManifest, extraBundledFiles);
   if (entries.length === 0) {
     throw new Error(`Technique "${techniqueId}" has no files to export`);
   }
 
-  const { entries: scrubbedEntries, placeholders: initialPlaceholders } = applyScrub(entries);
+  const about: FileEntry = { relPath: DESCRIPTION, absSourcePath: DESCRIPTION, isBinary: false, content: technique.description ?? '' };
+  const { entries: scrubbed, placeholders: initialPlaceholders } = applyScrub([...entries, about]);
+  const scrubbedEntries = scrubbed.slice(0, -1);
+  const description = technique.description === null ? null : scrubbed[scrubbed.length - 1].content ?? '';
 
   // Trainer review pass: may add more redactions and writes the README
   const { readme: trainerReadme, additionalRedactions } = await runTrainerReviewPass(
-    { id: technique.id, name: technique.name, description: technique.description },
+    { id: technique.id, name: technique.name, description },
     scrubbedEntries,
     initialPlaceholders,
   );
@@ -274,13 +282,13 @@ export async function exportTechnique(
   const readme = trainerReadme + packageNotes(scrubbedEntries, skippedLinks);
 
   // Apply trainer-flagged redactions
-  let finalEntries = scrubbedEntries;
+  let finalEntries = scrubbedEntries.filter(e => isShipped(e.relPath));
   const placeholderMap = new Map<string, { label: string; hint: string; files: Set<string> }>();
   for (const p of initialPlaceholders) {
     placeholderMap.set(p.label, { label: p.label, hint: p.hint, files: new Set(p.files) });
   }
   if (additionalRedactions.length > 0) {
-    finalEntries = scrubbedEntries.map(e => {
+    finalEntries = finalEntries.map(e => {
       if (e.isBinary || e.content === undefined) return e;
       const fileRedactions = additionalRedactions.filter(r => r.file === e.relPath);
       if (fileRedactions.length === 0) return e;
@@ -302,7 +310,7 @@ export async function exportTechnique(
     technique: {
       id: technique.id,
       name: technique.name,
-      description: technique.description,
+      description,
       tags: technique.tags,
       version: technique.version,
       author_agent_name: technique.authorAgentName,

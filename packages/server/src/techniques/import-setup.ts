@@ -36,6 +36,10 @@ export function applyPlaceholderToTechnique(directoryPath: string, label: string
       logger.warn('Failed to apply placeholder to file', { abs, label, err: err instanceof Error ? err.message : String(err) });
     }
   }
+  // An open training mat reloads, so it shows the filled text and not the marker.
+  const row = total > 0 ? getDb().prepare('SELECT id, name, version FROM techniques WHERE directory_path = ?').get(directoryPath) as
+    { id: string; name: string; version: number } | undefined : undefined;
+  if (row) broadcast({ type: 'technique:updated', data: row });
   return total;
 }
 

@@ -21,7 +21,7 @@ export interface FileEntry {
   isBinary: boolean;
 }
 
-// Every file wanted in the zip. Skips metadata.json (the DB is the source of truth) and versions/
+// Every file wanted in the zip. Skips the folder's own metadata.json (the DB is the source of truth) and versions/
 // (snapshots are reconstructable, and would bloat the package and leak old unscrubbed content).
 export function collectTechniqueFiles(dirPath: string): { entries: FileEntry[]; skippedLinks: string[] } {
   const entries: FileEntry[] = [];
@@ -38,9 +38,9 @@ export function collectTechniqueFiles(dirPath: string): { entries: FileEntry[]; 
       const absPath = path.join(absDir, entry.name);
       const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
 
-      if (entry.name === 'metadata.json') continue;
-      if (entry.name === 'versions') continue;
-      if (entry.name === 'IMPORT_MANIFEST.json') continue; // only present on imported techniques
+      if (relPath === 'metadata.json') continue;
+      if (relPath === 'versions') continue;
+      if (relPath === 'IMPORT_MANIFEST.json') continue; // only present on imported techniques
 
       // A link is never followed: it could point at a file anywhere on the box. It is skipped and
       // reported, and a path that does not resolve inside the technique folder is treated the same.
@@ -102,7 +102,7 @@ export function withBundledEntries(
   return entries;
 }
 
-/** README sections for what the scrubber could not cover: binary files, and links left out. */
+/** README sections for what the scrubber could not cover (binary files) and what was left out (links, a manifest.json). */
 export function packageNotes(entries: FileEntry[], skippedLinks: string[]): string {
   const list = (paths: string[]) => paths.map(p => `- \`${p}\``).join('\n');
   const binaryPaths = entries.filter(e => e.isBinary).map(e => e.relPath);
@@ -112,6 +112,9 @@ export function packageNotes(entries: FileEntry[], skippedLinks: string[]): stri
   }
   if (skippedLinks.length > 0) {
     notes += `\n\n## Links left out\n\nThese links in the technique folder were not followed and are not in the package:\n\n${list(skippedLinks)}\n`;
+  }
+  if (entries.some(e => e.relPath === 'manifest.json')) {
+    notes += `\n\n## Files left out\n\nThe package uses this name for its own list, so the folder's file is not in it:\n\n${list(['manifest.json'])}\n`;
   }
   return notes;
 }

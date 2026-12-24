@@ -1,6 +1,8 @@
 // THE ONE LIST OF CREDENTIAL SHAPES. The technique exporter replaces each secret with a {{NEEDS_FROM_USER:LABEL}}
 // placeholder; every dojo_inspect view blanks the same spans (`inspect/redact.ts redactText`), in the same order.
 
+import { CREDENTIAL_NAME as SAVED_LOGIN_NAME } from '../credentials/secret-values.js';
+
 export interface Redaction {
   file: string;       // relative path inside the technique dir
   label: string;      // placeholder label (UPPER_SNAKE)
@@ -164,7 +166,7 @@ export const PATTERNS: Pattern[] = [
   {
     name: 'env-secret-assignment',
     regex: new RegExp(ENV_SECRET_ASSIGNMENT.source, 'g'),
-    label: (m) => m[1].replace(/^[A-Z_]+_/, '') ? m[1] : m[1],
+    label: (m) => m[1],
     hint: 'An environment variable holding a credential.',
   },
 ];
@@ -194,8 +196,8 @@ export function isBinaryFile(relPath: string): boolean {
 
 /** A saved login's name only means something on this box, so an export asks the importer for the value instead. */
 const SAVED_LOGIN: Pattern = {
-  name: 'saved-login', regex: /\{\{cred:[^\s.{}"']+\.[^\s{}"']+\}\}/g,
-  label: (m) => m[0].slice(m[0].lastIndexOf('.') + 1, -2).toUpperCase().replace(/[^A-Z0-9_]/g, '_'),
+  name: 'saved-login', regex: SAVED_LOGIN_NAME,
+  label: (m) => m[2].toUpperCase().replace(/[^A-Z0-9_]/g, '_'),
   hint: 'A credential this technique uses. Provide your own value.',
 };
 
@@ -219,7 +221,8 @@ export function scrubFiles(files: Array<{ path: string; content: string }>): Scr
 
     for (const pattern of [SAVED_LOGIN, ...PATTERNS]) {
       content = content.replace(pattern.regex, (match, ...rest) => {
-        const secret = secretOf(pattern, match, rest);
+        // A saved login's groups are its service and field: the whole name is replaced.
+        const secret = pattern === SAVED_LOGIN ? '' : secretOf(pattern, match, rest);
         if (secret === null || (secret || match).includes('{{NEEDS_FROM_USER:')) return match;   // a placeholder is never wrapped again
         // Build a fake exec result so the label() callback can use capture groups.
         const execLike = Object.assign([match, ...rest.slice(0, -2)] as unknown as RegExpExecArray, {

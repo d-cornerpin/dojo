@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { scratchDojo, MAIN } from '../../agent/tools/__tests__/scratch-dojo.js';
 
-vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
+const sent = vi.hoisted(() => vi.fn());
+vi.mock('../../gateway/ws.js', () => ({ broadcast: sent, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../memory/embeddings.js', () => ({ refreshEmbedding: vi.fn() }));
 
 const VALUE = 'zq9-plain-imported-value-42';
@@ -23,6 +24,8 @@ describe('filling a technique placeholder stores a saved login, not the value', 
 
     const out = await dojo.text(MAIN, 'technique_set_placeholder', { technique: t.id, label: 'WEATHER_KEY', value: VALUE });
     expect(out).toContain('WEATHER_KEY');
+    // An open training mat reloads on this and shows the filled text.
+    expect(sent).toHaveBeenLastCalledWith({ type: 'technique:updated', data: { id: t.id, name: t.name, version: t.version } });
     const file = fs.readFileSync(path.join(t.directoryPath, 'run.md'), 'utf-8');
     expect(file).not.toContain(VALUE);
     const name = file.match(/\{\{cred:([^.}]+)\.([^}]+)\}\}/);

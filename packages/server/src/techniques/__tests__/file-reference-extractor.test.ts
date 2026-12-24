@@ -21,6 +21,9 @@ import {
 const raws = (md: string): string[] =>
   extractFileReferences(md).map((r) => `${r.source}:${r.raw}`);
 
+// Under the run's root, which the global teardown removes.
+const scratch = (): string => fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-deps-'));
+
 describe('extractFileReferences — the shapes a technique uses to name a file', () => {
   it('a markdown link and an inline-code path, each read once', () => {
     expect(raws('See [guide](docs/guide.md) and `./bin/tool.py`.'))
@@ -32,6 +35,10 @@ describe('extractFileReferences — the shapes a technique uses to name a file',
     // `run.sh` and `ls -la` are argv, not path declarations.
     expect(raws('[site](https://x.example/a.md) [mail](mailto:a@b.test) `npm install` `run.sh` `ls -la`'))
       .toEqual([]);
+  });
+
+  it('a whole command in inline code is not one path', () => {
+    expect(raws('`python3 scripts/run.py` `curl https://example.com/a.json` `cat /tmp/out.json`')).toEqual([]);
   });
 
   it('version numbers and fenced code are ignored', () => {
@@ -54,25 +61,25 @@ describe('extractFileReferences — the shapes a technique uses to name a file',
 
 describe('the dependency manifest reader / writer', () => {
   it('a folder with no dependencies.json reads as the empty manifest', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-deps-'));
+    const dir = scratch();
     expect(readDependencyManifest(dir)).toEqual(emptyDependencyManifest());
   });
 
   it('a file that is not JSON reads as the empty manifest', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-deps-'));
+    const dir = scratch();
     fs.writeFileSync(path.join(dir, 'dependencies.json'), '{not json', 'utf-8');
     expect(readDependencyManifest(dir)).toEqual(emptyDependencyManifest());
   });
 
   it('a written manifest reads back unchanged', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-deps-'));
+    const dir = scratch();
     const manifest = { ...emptyDependencyManifest(), manual_steps: ['unlock the door'] };
     writeDependencyManifest(dir, manifest);
     expect(readDependencyManifest(dir)).toEqual(manifest);
   });
 
   it('a non-array section is read back as an empty array', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-deps-'));
+    const dir = scratch();
     fs.writeFileSync(path.join(dir, 'dependencies.json'), '{"repos":"nope","manual_steps":["x"]}', 'utf-8');
     expect(readDependencyManifest(dir)).toEqual({ ...emptyDependencyManifest(), manual_steps: ['x'] });
   });

@@ -53,7 +53,7 @@ export async function runTechniqueDependencyAuditOnce(): Promise<void> {
   parts.push('');
   parts.push(`Why: shared techniques used to break on the receiver because TECHNIQUE.md could reference files (custom scripts, configs) that lived outside the technique directory, and external installs (npm packages, brew packages, git repos) were only described in prose. The receiver's dojo had no machine-readable way to know what to install. We fixed that, but only NEW saves enforce the rule. Existing techniques you own need to be brought up to spec.`);
   parts.push('');
-  parts.push('Procedure (do these at your own pace: no rush, but block any new export with a missing-files warning until the source is clean):');
+  parts.push('Procedure (at your own pace):');
   parts.push('');
   parts.push('1. Call list_techniques to enumerate everything in the dojo.');
   parts.push('2. For each technique, in order:');
