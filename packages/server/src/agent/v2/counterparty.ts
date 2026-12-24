@@ -322,7 +322,7 @@ export function retireEngineEventsForTask(taskId: string, reason = 'task_termina
   return n;
 }
 
-/** Expire exhausted engine events LOUDLY: one owner-visible notice per event, guarded by the
+/** Expire exhausted engine events LOUDLY: the agent is told once per event, guarded by the
  *  `swept_at` stamp's `changes` count, atomic per row and safe across restarts. Never throws. */
 export function expireExhaustedEngineEvents(agentId: string): number {
   let expired = 0;
@@ -346,13 +346,13 @@ export function expireExhaustedEngineEvents(agentId: string): number {
         continue;
       }
       const gist = ownWords(r.content).slice(0, 100);
-      logger.error('engine event expired undelivered (lifecycle exhausted); owner notified', { agentId, rowid: r.rowid, gist }, agentId);
+      logger.error('engine event expired undelivered (lifecycle exhausted); the agent is told', { agentId, rowid: r.rowid, gist }, agentId);
       postAgentNotice({
         toAgentId: agentId,
-        fromName: 'Scheduler',
+        fromName: 'Dojo delivery',
         selfIntro: false,
         intent: 'engine_event_expired',
-        brief: `I could not deliver a scheduled reminder: ${gist}`,
+        brief: `A Dojo notice for you could not be delivered in time: ${gist}`,
       });
     }
   } catch { /* best effort, expiry must never break eligibility checks */ }

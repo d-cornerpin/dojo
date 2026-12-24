@@ -27,8 +27,6 @@ export interface TurnAddress {
   readonly routed: boolean;
   /** Only the primary agent's reply is auto-routed; a sub-agent's stays in the dashboard. */
   readonly autoRoutes: boolean;
-  /** A settled-context wake with no inbound: the text is held in the dashboard, not pushed. */
-  readonly heldWake: boolean;
 }
 
 export interface ComputeTurnAddressInput {
@@ -79,7 +77,6 @@ export function computeTurnAddress(input: ComputeTurnAddressInput): TurnAddress 
     deliveryChannel,
     routed: kind === 'person' && ROUTED.has(deliveryChannel),
     autoRoutes: input.autoRoutes,
-    heldWake: kind === 'person' && !!input.settledContextWakeTurn && boundChannel === null,
   };
 }
 
@@ -145,13 +142,13 @@ export function replyChannelWords(addr: TurnAddress | undefined): string {
   return deliveryLabel(addr?.deliveryChannel ?? 'dashboard');
 }
 
-/** How to hand the person the file itself on this address's channel; the dashboard shows a path as a file. */
+/** How to hand the person the file itself on this address's channel: only the dashboard shows a path as a file. */
 export function fileHandoverWords(addr: TurnAddress | undefined): string {
-  if (addr?.deliveryChannel === 'imessage') {
+  if (!addr || addr.deliveryChannel === 'dashboard') return 'send the path. ';
+  if (addr.deliveryChannel === 'imessage') {
     return `send them with the file in one imessage_send to ${addr.senderId ?? 'the person you are answering'}, the file's path in attachments. `;
   }
-  if (addr?.deliveryChannel === 'sms') return 'give its link from share_file. ';
-  return 'send the path. ';
+  return 'give its link from share_file. ';
 }
 
 /** The addressee's name on a person turn, else "the user"; `cap` starts a sentence. */

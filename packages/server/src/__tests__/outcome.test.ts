@@ -70,9 +70,7 @@ describe('the tool door classifies STRUCTURALLY (PHASE-4 T1 cluster 3)', () => {
 // ── PHASE-4 T3: `cancelled` STOPS BEING UNREACHABLE ────────────────────────────────
 // T1 declared the arm and left it unpopulated, naming the loop's spin brake as the site
 // that would produce it. T3 opened that site and found TWO arms, only one of which is
-// `cancelled` — the source walk below pins the split so neither half can quietly drift
-// into the other. It is a SOURCE clause because the brake path builds a ToolResult
-// inline inside a 9,000-line loop body; there is no seam to call.
+// `cancelled`.
 describe("PHASE-4 T3: the spin brake is `cancelled`'s producer, on ONE arm only", () => {
   const r = (over: Partial<ToolResult> = {}): ToolResult =>
     ({ toolCallId: 'tc1', name: 'file_write', content: 'x', isError: false, ...over });

@@ -102,7 +102,6 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
   const batches = partitionTools(result.toolCalls);
   const turnToolResults: PendingToolResult[] = [];
 
-  let stoppedMidBatch = false;
   let calledCompleteTask = false;
   let calledFireAndForgetGen = false;
   // Once-per-response guard: a non-idempotent signature (generation, people send) runs at most once per
@@ -115,50 +114,27 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
   };
   const runOne = (tc: ToolCall): Promise<PendingToolResult> => runOneToolCall(tc, ctx, sc);
 
-  outer: for (const batch of batches) {
-    if (stoppedMidBatch) break;
-
-    // Honour a stop between batches too: the batch in flight cannot be unsent, but the next comes back
-    // Cancelled. Read the run's stop fence, not the raw flag, which reset-session can lift mid-run.
-    if (isStopFenced(agentId)) {
-      for (const rem of batch.calls) {
-        turnToolResults.push({
-          toolCallId: rem.id,
-          name: rem.name,
-          content: CANCELLED_BY_STOP,
-          isError: true,
-        });
-      }
-      stoppedMidBatch = true;
-      break outer;
-    }
-
+  // Honour a stop between calls: the ones in flight cannot be unsent, the rest never start. Read the run's stop fence, not
+  // the raw flag, which reset-session can lift mid-run; the run's own exit path clears it (`shared-state.ts`).
+  for (const batch of batches) {
+    if (isStopFenced(agentId)) break;
     if (batch.category === 'safe') {
-      const results = await Promise.all(batch.calls.map(runOne));
-      turnToolResults.push(...results);
+      turnToolResults.push(...await Promise.all(batch.calls.map(runOne)));
     } else {
       for (const tc of batch.calls) {
-        // Read the fence, never clear it: the run's own exit path owns the clear (`shared-state.ts`).
-        if (isStopFenced(agentId)) {
-          // Cancel the remaining calls so every call the model made has a result.
-          const remaining = batch.calls.slice(batch.calls.indexOf(tc));
-          for (const rem of remaining) {
-            turnToolResults.push({
-              toolCallId: rem.id,
-              name: rem.name,
-              content: CANCELLED_BY_STOP,
-              isError: true,
-            });
-          }
-          stoppedMidBatch = true;
-          break outer;
-        }
-        const r = await runOne(tc);
-        turnToolResults.push(r);
+        if (isStopFenced(agentId)) break;
+        turnToolResults.push(await runOne(tc));
       }
     }
   }
-  if (isStopFenced(agentId)) stoppedMidBatch = true; // a stop during the last batch, too
+  const stoppedMidBatch = isStopFenced(agentId);
+  if (stoppedMidBatch) {
+    // Every call the model made has a result, the ones of batches never reached too.
+    const answered = new Set(turnToolResults.map((r) => r.toolCallId));
+    for (const { id, name } of result.toolCalls) {
+      if (!answered.has(id)) turnToolResults.push({ toolCallId: id, name, content: CANCELLED_BY_STOP, isError: true });
+    }
+  }
   // The response's results are admitted together against the turn's room before anything reads them.
   await admitBatchToRoom(ctx, turnToolResults);
   state = sc.state;

@@ -61,14 +61,20 @@ const CHANNEL_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   imessage: ['iMessage', 'sent'], phone: ['call', 'placed'],
 };
 
-const cutSends = new Map<string, 'finished' | 'failed' | 'unsettled'>();
+type CutOutcome = 'finished' | 'failed' | 'unsettled';
+/** `readBy`: the model answer (its call list) that first read the record. */
+const cutSends = new Map<string, { outcome: CutOutcome; readBy?: readonly ToolCall[] }>();
 const cutKey = (agentId: string, tc: ToolCall): string => `${agentId}|${identicalCallSignature(tc.name, tc.arguments)}`;
-/** A send Stop cut, read once by the agent's next identical send; null when there is none. */
-export function stopCutOutcome(agentId: string, tc: ToolCall): 'finished' | 'failed' | 'unsettled' | null {
+/** A send Stop cut, read by the first `answer` that repeats it, by each identical call in it; a later answer's repeat
+ *  drops the record and gets null, as when there is none. */
+export function stopCutOutcome(agentId: string, tc: ToolCall, answer: readonly ToolCall[]): CutOutcome | null {
   const key = cutKey(agentId, tc);
-  const outcome = cutSends.get(key) ?? null;
+  const cut = cutSends.get(key);
+  if (!cut) return null;
+  cut.readBy ??= answer;
+  if (cut.readBy === answer) return cut.outcome;
   cutSends.delete(key);
-  return outcome;
+  return null;
 }
 
 /** The abandoned call keeps its own life; its result is read here only. An action (send, write, command) is
@@ -76,13 +82,14 @@ export function stopCutOutcome(agentId: string, tc: ToolCall): 'finished' | 'fai
 function followAbandoned(agentId: string, tc: ToolCall, work: Promise<ToolOutcome>): void {
   const isAction = classifyTool(tc.name, tc.arguments as Record<string, unknown> | undefined) === 'effectful-action';
   const key = cutKey(agentId, tc);
-  if (outboundChannelForTool(tc.name) !== null) cutSends.set(key, 'unsettled');
+  if (outboundChannelForTool(tc.name) !== null) cutSends.set(key, { outcome: 'unsettled' });
   const settle = (completed: boolean): void => {
-    if (cutSends.has(key)) cutSends.set(key, completed ? 'finished' : 'failed');   // a record already read is not made again
+    const cut = cutSends.get(key);
+    if (cut) cut.outcome = completed ? 'finished' : 'failed';   // a dropped record is not made again
     const words = ownerWords(tc.name, completed);
     const args = JSON.stringify(redactDeclaredSecretArgs(tc.name, tc.arguments) ?? {}).slice(0, 200);
     if (isAction) tellOwner(agentId, words);
-    if (isAction) postAgentNotice({ toAgentId: agentId, fromName: 'Stop', brief: `The owner pressed Stop while your ${tc.name} call ${args} was running. He was told: "${words}"`, selfIntro: false });
+    if (isAction) postAgentNotice({ toAgentId: agentId, fromName: 'Stop', brief: `The owner pressed Stop while your ${tc.name} call ${args} was running. The owner was told: "${words}"`, selfIntro: false });
   };
   work.then(
     (outcome) => {

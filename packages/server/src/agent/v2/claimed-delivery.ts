@@ -31,9 +31,9 @@ export interface ClaimedSendInput {
  *  the last send to that recipient in the day before the request, which a true reply may be about. */
 export interface ClaimedSend { latchKey: string; failedOutcome: string | null; earlier?: string }
 
-// Only an invitation's receipt brings a calendar_create name into these rows: no delivery row carries one.
+// Only the receipt of an event that mailed its guests brings a calendar name into these rows: no delivery row carries one.
 const isSendTool = (name: string): boolean => channelOfSendTool(name) !== null || name === 'send_to_agent' || name === 'broadcast_to_group'
-  || name.startsWith('calendar_create');
+  || /^calendar_(create|update)/.test(name);
 
 export function decideClaimedSend(i: ClaimedSendInput): ClaimedSend | null {
   if (i.claimsSend.thirdParty !== true && i.claimsSend.counterparty !== true) return null;

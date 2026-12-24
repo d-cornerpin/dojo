@@ -46,7 +46,6 @@ describe('told == delivered, for every engine-turn state', () => {
       it(`engine turn, owner ${p}, settled ${settled}`, async () => {
         presence.current = p;
         const addr = address(settled, true);
-        expect(addr.heldWake).toBe(false);
         expect(await delivered(addr, settled, true)).toBe(addr.deliveryChannel);
         expect(addr.deliveryChannel).toBe('dashboard');
       });
@@ -56,7 +55,6 @@ describe('told == delivered, for every engine-turn state', () => {
   it('a PERSON turn with nobody waiting is still a held wake: told dashboard, delivered to the dashboard', async () => {
     presence.current = 'away';
     const addr = address(true, false);
-    expect(addr.heldWake).toBe(true);
     expect(addr.deliveryChannel).toBe('dashboard');
     expect(await delivered(addr, true, false)).toBe('dashboard');
   });

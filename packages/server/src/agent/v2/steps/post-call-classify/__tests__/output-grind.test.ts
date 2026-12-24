@@ -311,7 +311,7 @@ describe('the grind steer hands the file over the way this channel does', () => 
   const address = (channel: 'sms' | 'imessage'): TurnAddress => ({
     kind: 'person', name: 'owner', relation: 'owner', isOwner: true, senderId: '+15550100',
     threadId: null, inboundChannel: channel, boundChannel: channel, inboundContext: null,
-    deliveryChannel: channel, routed: true, autoRoutes: true, heldWake: false,
+    deliveryChannel: channel, routed: true, autoRoutes: true,
   });
 
   const steerOn = (addr: TurnAddress, result: PostCallClassifyContext['result']): string => {

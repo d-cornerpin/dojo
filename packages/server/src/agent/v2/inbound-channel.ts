@@ -43,7 +43,7 @@ export interface ResolveInboundArgs {
 }
 
 export function resolveInbound(args: ResolveInboundArgs): ResolvedInbound {
-  const { agentId, content, channel, inboundMeta } = args;
+  const { content, channel, inboundMeta } = args;
 
   if (channel === 'voice') {
     return { inboundChannel: 'voice', inboundContext: null };
@@ -55,7 +55,7 @@ export function resolveInbound(args: ResolveInboundArgs): ResolvedInbound {
     // Malformed metadata falls through to prose parsing rather than silently dropping to dashboard.
   }
 
-  return resolveFromProse(agentId, content);
+  return resolveFromProse(content);
 }
 
 function resolveFromMeta(raw: string): ResolvedInbound | null {
@@ -110,7 +110,7 @@ function resolveFromMeta(raw: string): ResolvedInbound | null {
   return { inboundChannel: meta.channel, inboundContext: context };
 }
 
-function resolveFromProse(agentId: string, content: string | null): ResolvedInbound {
+function resolveFromProse(content: string | null): ResolvedInbound {
   const triggeredByIMessage = content?.includes('[SOURCE: IMESSAGE FROM') ?? false;
 
   if (triggeredByIMessage) {

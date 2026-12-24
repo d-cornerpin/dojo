@@ -188,7 +188,7 @@ describe('reader 5: the close-note steer stops being suppressed by an "On it"', 
     scaffoldTask('task-1', t);
     assistantRow('ack', STAMPED_ACK, t + 1000, START_ACK_INTENT);
     expect(STAMPED_ACK.trim().length).toBeGreaterThan(40);   // it clears the probe's own threshold
-    expect(userRequestedCloseWantsReply('work_update', { action: 'status', task_id: 'task-1' }, AGENT))
+    expect(userRequestedCloseWantsReply('work_update', { action: 'hand_in', task_id: 'task-1' }, AGENT))
       .toBe(true);
   });
 
@@ -197,7 +197,7 @@ describe('reader 5: the close-note steer stops being suppressed by an "On it"', 
     scaffoldTask('task-1', t);
     assistantRow('ack', STAMPED_ACK, t + 1000, START_ACK_INTENT);
     assistantRow('answer', REAL_ANSWER, t + 2000, null);
-    expect(userRequestedCloseWantsReply('work_update', { action: 'status', task_id: 'task-1' }, AGENT))
+    expect(userRequestedCloseWantsReply('work_update', { action: 'hand_in', task_id: 'task-1' }, AGENT))
       .toBe(false);
   });
 
@@ -205,7 +205,7 @@ describe('reader 5: the close-note steer stops being suppressed by an "On it"', 
     const t = Date.now() - 60_000;
     scaffoldTask('task-1', t);
     assistantRow('ack', STAMPED_ACK, t + 1000, null);        // history: origin_intent NULL
-    expect(userRequestedCloseWantsReply('work_update', { action: 'status', task_id: 'task-1' }, AGENT))
+    expect(userRequestedCloseWantsReply('work_update', { action: 'hand_in', task_id: 'task-1' }, AGENT))
       .toBe(false);
   });
 });

@@ -39,8 +39,8 @@ const START_LINE_FRESH_MS = 60_000;
 /** What a timed-out iMessage send writes on its row: the words may already have gone. */
 const IMESSAGE_TIMED_OUT = 'the iMessage helper timed out; the text may already have gone';
 
-/** A verdict with the kind of refusal the sender found before any send, which the owner and the agent are told. */
-/** `why`: what the agent is told when the reply did not go, when the refusal kind does not say it. */
+/** A verdict with the kind of refusal the sender found before any send, which the owner and the agent are told, and
+ *  `why`: what the agent is told when the kind does not say it. */
 type Verdict = FoldedVerdict & { refusal?: RefusalKind; why?: string };
 
 interface QueuedRow {

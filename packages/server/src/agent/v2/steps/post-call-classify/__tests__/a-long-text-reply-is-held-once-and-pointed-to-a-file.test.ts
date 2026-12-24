@@ -67,6 +67,10 @@ describe('a long text reply is held once and pointed to a file', () => {
     expect(fileHandoverWords(undefined)).toBe('send the path. ');
   });
 
+  it('the handover words for an email address give a link, never a path', () => {
+    expect(fileHandoverWords(toChannel('email').turnCtx.address as TurnAddress)).toBe('give its link from share_file. ');
+  });
+
   it('the same reply on the next pass of the same turn goes: the floor steered once', async () => {
     const { over, turnCtx } = toChannel('imessage');
     const first = await endTurn(LONG, [], undefined, turnCtx, over);

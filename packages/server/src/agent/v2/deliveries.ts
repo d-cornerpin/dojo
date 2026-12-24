@@ -45,26 +45,22 @@ export interface DeliveryInput {
 
 // The recipient's conversation row: the same identity inbound producers stamp, so send and reply share it.
 export function conversationFor(input: DeliveryInput): string | null {
-  let conversationId: string | null = input.conversationId ?? null;
-  if (conversationId !== null) {
-  } else if (input.channel === 'dashboard' || input.channel === 'voice') {
-    conversationId = resolveOrCreateConversation(input.agentId, {
+  if (input.conversationId != null) return input.conversationId;
+  if (input.channel === 'dashboard' || input.channel === 'voice') {
+    return resolveOrCreateConversation(input.agentId, {
       channel: input.channel, provider: null, counterpartyId: 'owner', threadRoot: null,
     });
-  } else if (input.channel === 'none' || input.channel === 'a2a') {
-    // The peer lane has no `conversations` row and must not mint one: conversation identity is a
-    // HUMAN counterparty fact. `none` is here from the other direction: nothing crossed a door.
-    conversationId = null;
-  } else if (input.recipientId) {
-    conversationId = resolveOrCreateConversation(input.agentId, {
-      channel: input.channel,
-      provider: input.provider ?? (input.channel === 'imessage' ? 'imessage' : null),
-      counterpartyId: input.recipientId,
-      counterpartyName: input.recipientDisplay ?? null,
-      threadRoot: input.threadRoot ?? null,
-    });
   }
-  return conversationId;
+  // The peer lane has no `conversations` row and must not mint one: conversation identity is a
+  // HUMAN counterparty fact. `none` is here from the other direction: nothing crossed a door.
+  if (input.channel === 'none' || input.channel === 'a2a' || !input.recipientId) return null;
+  return resolveOrCreateConversation(input.agentId, {
+    channel: input.channel,
+    provider: input.provider ?? (input.channel === 'imessage' ? 'imessage' : null),
+    counterpartyId: input.recipientId,
+    counterpartyName: input.recipientDisplay ?? null,
+    threadRoot: input.threadRoot ?? null,
+  });
 }
 
 /** Record one outbound delivery: answers `LedgerOutcome`, not a nullable id; still best-effort.

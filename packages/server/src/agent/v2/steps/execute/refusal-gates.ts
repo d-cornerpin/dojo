@@ -112,7 +112,7 @@ const reminderLane: SendHold = (tc, { turnCtx }) => {
 
 /** Loop protection, never a block: the exact send the owner's Stop cut is warned once, with what became of it, before it is sent again. */
 const stopCut: SendHold = (tc, ctx) => {
-  const outcome = stopCutOutcome(ctx.agentId, tc);
+  const outcome = stopCutOutcome(ctx.agentId, tc, ctx.result.toolCalls);
   const what = outcome === 'finished' ? 'it went, so this same call would send it a second time' : outcome === 'failed' ? 'the Dojo could not confirm it went out' : 'it has not reported back yet';
   return outcome === null ? null : { key: `stop-cut|${identicalCallSignature(tc.name, tc.arguments)}`, why: `This exact message was being sent when the owner pressed Stop, and ${what}.` };
 };
@@ -175,7 +175,7 @@ function holdSendOnce(tc: ToolCall, ctx: ExecuteContext): PendingToolResult | nu
 }
 
 /** "Never mind", with no model: in a turn on the owner's new message, the main agent's first message (not a new job)
- *  to a helper still working another of his requests is held once, naming that request and both ways on. */
+ *  to a helper still working another of their requests is held once, naming that request and both ways on. */
 function neverMindHold(agentId: string, tc: ToolCall, turnCtx: TurnContext, refusedOnceSigs: Set<string>): PendingToolResult | null {
   const a = (tc.arguments ?? {}) as Record<string, unknown>;
   if (tc.name !== 'send_to_agent' || String(a.intent).toUpperCase() === 'ASSIGN' || !isPrimaryAgent(agentId) || turnCtx.root?.kind !== 'ask'
@@ -188,7 +188,7 @@ function neverMindHold(agentId: string, tc: ToolCall, turnCtx: TurnContext, refu
   if (!other) return null;
   refusedOnceSigs.add('never-mind');
   return { toolCallId: tc.id, name: tc.name, isError: true, content: `${NOTHING_RAN} Not sent: ${String(a.agent)} is still working on the owner's earlier request ${other.title ? `"${other.title}" ` : ''}[${other.id}]. `
-    + `To pass your message on, send it again and it will go; only if he called that request off, end it with work_close_request(id="${other.id}", disposition="dropped", note=<his exact words>).` };
+    + `To pass your message on, send it again and it will go; only if the owner called that request off, end it with work_close_request(id="${other.id}", disposition="dropped", note=<their exact words>).` };
 }
 
 /** `refusal` non-null means the call does NOT run and this is its result. */

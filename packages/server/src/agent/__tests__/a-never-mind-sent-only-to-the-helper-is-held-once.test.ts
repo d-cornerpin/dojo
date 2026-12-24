@@ -62,7 +62,7 @@ describe('a never mind sent only to the helper is held once', () => {
     const addOn = { intent: 'FYI', thread_id: THREAD, payload: 'Also include parking, please.' };
     const held = send(addOn, seen) ?? '';
     const resend = held.indexOf('send it again');
-    const close = held.indexOf(`only if he called that request off, end it with work_close_request(id="${ASK}"`);
+    const close = held.indexOf(`only if the owner called that request off, end it with work_close_request(id="${ASK}"`);
     expect([resend > 0, close > resend]).toEqual([true, true]);
     expect(send(addOn, seen)).toBeNull();
     expect(stateOf(ASK)).not.toBe('abandoned');

@@ -66,7 +66,7 @@ function addressOn(channel: 'phone' | 'dashboard'): TurnAddress {
     boundChannel: phone ? 'phone' : null,
     inboundContext: null,
     deliveryChannel: phone ? 'phone' : 'dashboard',
-    routed: phone, autoRoutes: phone, heldWake: false,
+    routed: phone, autoRoutes: phone,
   };
 }
 

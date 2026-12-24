@@ -263,13 +263,13 @@ describe('T83 live chain — ENGINE TURN: getPendingEngineEvent → runAssemble 
 // The delivery chain's guarantee has a deliberate edge: an engine event is eligible while it
 // is INSIDE its D8 lifecycle, and past the horizon it is not delivered at all. That is not a
 // silent drop — `expireExhaustedEngineEvents` stamps `swept_at` (identity preserved) and
-// posts exactly one agent notice, so what the person experiences is "the agent told me the
-// reminder could not be delivered", never a completion note arriving stale out of yesterday.
+// posts exactly one agent notice, so the agent is told that a notice for it could not be
+// delivered in time, never a completion note arriving stale out of yesterday.
 // Nothing pinned that behaviourally before: `answered-edge.test.ts` pins the CONSTANT's value
 // (`ENGINE_EVENT_EXPIRY_HOURS === 6`) and nothing drove the sweep. An unpinned edge is how a
 // fixture came to depend on the horizon by accident instead of on purpose.
 describe('T83 live chain — THE HORIZON: past the lifecycle the trigger is retired, loudly', () => {
-  it('a completion report older than ENGINE_EVENT_EXPIRY_HOURS never wakes the agent, is swept, and the owner is told once', () => {
+  it('a completion report older than ENGINE_EVENT_EXPIRY_HOURS never wakes the agent, is swept, and the agent is told once', () => {
     insertRow({
       id: 't83lc-stale-trigger', role: 'user', lane: 'events', originIntent: 'completion_report',
       createdAt: Date.now() - (ENGINE_EVENT_EXPIRY_HOURS * 3600_000 + 60_000),
@@ -286,12 +286,12 @@ describe('T83 live chain — THE HORIZON: past the lifecycle the trigger is reti
       .get('t83lc-stale-trigger') as { swept_at: number | string | null } | undefined;
     expect(stale?.swept_at ?? null).not.toBeNull();
 
-    // And the person hears about it, exactly once, in the agent's own voice.
+    // And the agent hears about it, exactly once.
     const notices = mockDb.current!.prepare(
       "SELECT content FROM messages WHERE agent_id = ? AND origin_intent = 'engine_event_expired'",
     ).all(AGENT) as Array<{ content: string }>;
     expect(notices).toHaveLength(1);
-    expect(notices[0].content).toContain('could not deliver a scheduled reminder');
+    expect(notices[0].content).toContain('A Dojo notice for you could not be delivered in time: ');
     expect(notices[0].content).toContain(STALE_FP);
 
     // Once, not once per consult: the `swept_at` .changes guard is the only once-guard.

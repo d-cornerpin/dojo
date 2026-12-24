@@ -52,7 +52,7 @@ import { createWorkTable, seedTrackerTask } from './work-fixture.js';
 const CONTACT_TURN: TurnAddress = {
   kind: 'person', name: 'Tutor Example', relation: 'known_contact', isOwner: false,
   senderId: '+12025550128', threadId: null, inboundChannel: 'imessage', boundChannel: 'imessage',
-  inboundContext: null, deliveryChannel: 'imessage', routed: true, autoRoutes: true, heldWake: false,
+  inboundContext: null, deliveryChannel: 'imessage', routed: true, autoRoutes: true,
 };
 const OWNER_TURN: TurnAddress = { ...CONTACT_TURN, name: 'the owner', relation: 'owner', isOwner: true };
 const ENGINE_TURN: TurnAddress = {

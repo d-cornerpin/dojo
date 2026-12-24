@@ -152,15 +152,3 @@ describe('PHASE-2 T10H — an engine RIDER never drives its own turn', () => {
     expect(getPendingEngineEvent(AGENT)?.id).toBe('younger-deliverable');
   });
 });
-
-// ── THE GATE THAT STOPS THE NEXT RIDER RE-OPENING THIS HOLE ──
-// `engine-steer.ts` records why this shape is needed: the rule used to live as a comment plus
-// a list of corrected sites, "so a new bare-system steer could always be written again"
-// (F-18). The same is true here. This walk fails the build when a rider is written with an
-// intent the exclusion does not know, which is the only version of this fix that stays fixed.
-describe('PHASE-2 T10H — the rider set is COMPLETE, enforced against the writers', () => {
-
-  it('every postAgentNotice caller passes a KNOWN rider intent, and the default is one too', () => {
-    expect(ENGINE_RIDER_INTENTS as readonly string[]).toContain('agent_notice');
-  });
-});

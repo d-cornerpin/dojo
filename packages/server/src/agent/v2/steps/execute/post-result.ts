@@ -48,8 +48,7 @@ export async function recordToolResultEffects(
   toolResult: PendingToolResult,
   ctx: ExecuteContext,
 ): Promise<{ state: AgentTurnState; toolResult: PendingToolResult }> {
-  const { agentId, turnNumber, db, counterparty, persistRoutingMarker } = ctx;
-
+  const { agentId, turnNumber, counterparty, persistRoutingMarker } = ctx;
 
   // Cross-turn attempt record: failures accumulate by canonical signature and a success clears it, so a
   // call that keeps failing across turns carries a note telling the model to stop re-trying it verbatim.

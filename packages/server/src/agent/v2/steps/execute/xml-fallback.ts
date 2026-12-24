@@ -8,9 +8,9 @@ import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
 import { insertToolRowKeepingWhole, type KeptWhole } from '../../../../memory/kept-results.js';
 import { ownOutputBroadcast } from '../../../interagent-broadcast.js';
 import { createLogger } from '../../../../logger.js';
+import type { ExecuteContext, TurnToolResult } from './index.js';
 
 const logger = createLogger('v2-loop');
-import type { ExecuteContext, TurnToolResult } from './index.js';
 
 /** Writes no state: persists and broadcasts only. */
 export function persistXmlFallbackCollapse(ctx: ExecuteContext, turnToolResults: TurnToolResult[]): void {

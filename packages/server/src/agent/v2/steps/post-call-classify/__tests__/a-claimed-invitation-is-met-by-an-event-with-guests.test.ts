@@ -23,8 +23,8 @@ beforeEach(() => {
   db.prepare("INSERT INTO agents (id, name) VALUES ('courier', 'Courier')").run();
 });
 
-const event = (guests: string | null): void => {
-  writeToolReceipt({ agentId: 'courier', tool: 'calendar_create', tier: 1, verified: true, basis: 'provider-id', recipient: guests, detail: guests ? { invited: true } : {} });
+const event = (guests: string | null, tool = 'calendar_create'): void => {
+  writeToolReceipt({ agentId: 'courier', tool, tier: 1, verified: true, basis: 'provider-id', recipient: guests, detail: guests ? { invited: true } : {} });
 };
 const claim = async (): Promise<string[]> => {
   modelSays({ claims_sent_to_third_party: true });
@@ -50,6 +50,11 @@ describe('a claimed invitation is met by an event with guests', () => {
 
   it('the person replied to is the only guest: their claim is not questioned', async () => {
     event(OWNER);
+    expect(await claimToThem()).not.toContain('ungrounded-claim');
+  });
+
+  it('the person replied to is a guest of an updated event: their claim is not questioned', async () => {
+    event(OWNER, 'calendar_update_ms');
     expect(await claimToThem()).not.toContain('ungrounded-claim');
   });
 

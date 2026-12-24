@@ -1,11 +1,11 @@
 // When a call the owner's Stop cut finishes or fails later, the agent is told what the owner was told; the exact
-// send that was cut is warned once before it goes again.
+// send that was cut is warned once before it goes again; the calls Stop kept from starting read as cancelled.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ToolCall } from '@dojo/shared';
 import { runExecute } from '../index.js';
 import * as shared from '../../../../shared-state.js';
-import { stopCutOutcome } from '../stop-race.js';
+import { CANCELLED_BY_STOP, stopCutOutcome } from '../stop-race.js';
 import {
   broadcasts, call, ctxFor, executeToolSpy, freshState, pressStop, recordToolOutcomeSpy, resetStopScenario,
   tick, TOO_LONG, wedged, within,
@@ -26,9 +26,9 @@ beforeEach(resetStopScenario);
 afterEach(resetStopScenario);
 
 /** A scenario that ended without sending its cut mail again leaves that unread warning in `stop-race.ts` for the
- *  next scenario of the same agent and call, and reading it is the only door: each scenario ends with the map as it found it. */
+ *  next scenario of the same agent and call, and two answers reading it are the only door: each scenario ends with the map as it found it. */
 afterEach(() => {
-  stopCutOutcome(AGENT, call('gmail_send', MAIL));
+  for (const answer of [[], []]) stopCutOutcome(AGENT, call('gmail_send', MAIL), answer);
 });
 
 /** One call cut by the owner's Stop while it ran; the function it returns lets the abandoned call end with that result. */
@@ -46,21 +46,21 @@ const cards = (): string[] => broadcasts.filter((b) => b.type === 'chat:error').
 const notices = (): string[] => broadcasts.filter((b) => b.type === 'interagent:message').map((b) => (b.message as { content: string }).content);
 
 describe('after Stop the agent learns what the cut call did', () => {
-  it('a cut mail that went out anyway: the owner gets his card and the agent is told the same line', async () => {
+  it('a cut mail that went out anyway: the owner gets a card and the agent is told the same line', async () => {
     const args = { to: 'someone@example.com', subject: 's', body: 'b' };
     const land = await cut(call('gmail_send', args));
     expect(notices()).toEqual([]);
     await land({ content: 'Email sent (id abc).', isError: false });
     const card = 'After you pressed Stop: the email had already been sent, and it cannot be called back.';
     expect(cards()).toEqual([card]);
-    expect(notices()).toEqual([`[SOURCE: AGENT NOTICE from Stop] The owner pressed Stop while your gmail_send call ${JSON.stringify(args)} was running. He was told: "${card}"`]);
+    expect(notices()).toEqual([`[SOURCE: AGENT NOTICE from Stop] The owner pressed Stop while your gmail_send call ${JSON.stringify(args)} was running. The owner was told: "${card}"`]);
   });
 
   it('a cut file write that finished anyway: the agent is told too', async () => {
     const land = await cut(call('file_write', { path: 'x.txt', content: 'y' }));
     await land({ content: 'written', isError: false });
     expect(notices()).toEqual(['[SOURCE: AGENT NOTICE from Stop] The owner pressed Stop while your file_write call {"path":"x.txt","content":"y"} was running. '
-      + 'He was told: "After you pressed Stop: file_write had already finished, so what it did stands."']);
+      + 'The owner was told: "After you pressed Stop: file_write had already finished, so what it did stands."']);
   });
 
   it('a cut read: nobody is told anything', async () => {
@@ -118,11 +118,37 @@ describe('the exact message Stop cut is warned once before it goes again', () =>
     expect(await send('gmail_send', MAIL)).toMatch(/^ran /);
   });
 
+  it('written twice in one answer, both are warned; in the next answer it goes', async () => {
+    const land = await cut(call('gmail_send', MAIL));
+    await land({ content: 'Email sent (id abc).', isError: false });
+    nextTurn();
+    const out = await runExecute(freshState(AGENT), ctxFor(AGENT, [call('gmail_send', MAIL), call('gmail_send', MAIL)]));
+    const words = warned('it went, so this same call would send it a second time');
+    expect(out.state.toolResults.map((r) => r.content)).toEqual([words, words]);
+    expect(await send('gmail_send', MAIL)).toMatch(/^ran /);
+  });
+
   it('a cut file write repeated runs at once: only a send is warned', async () => {
     const write = { path: 'x.txt', content: 'y' };
     const land = await cut(call('file_write', write));
     await land({ content: 'written', isError: false });
     nextTurn();
     expect(await send('file_write', write)).toMatch(/^ran /);
+  });
+});
+
+describe('the calls Stop kept from starting', () => {
+  it('a stop during the first call: every call after it reads as cancelled, in later batches too', async () => {
+    const calls = [call('file_write', { path: 'a', content: 'b' }), call('file_read', { path: 'c' }), call('file_write', { path: 'd', content: 'e' })];
+    const hang = wedged();
+    executeToolSpy.mockImplementation(() => hang.promise);
+    const turn = runExecute(freshState(AGENT), ctxFor(AGENT, calls));
+    await tick();
+    await pressStop(AGENT);
+    const results = (await turn).state.toolResults;
+    expect(results.map((r) => r.toolCallId)).toEqual(calls.map((c) => c.id));
+    expect(results.slice(1).map((r) => r.content)).toEqual([CANCELLED_BY_STOP, CANCELLED_BY_STOP]);
+    hang.settle({ toolCallId: calls[0]!.id, name: 'file_write', content: 'written', isError: false });
+    await tick();
   });
 });
