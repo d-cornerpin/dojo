@@ -6,7 +6,6 @@ import { getMessagesByIds } from './store.js';
 import { queueEmbedding } from './embeddings.js';
 import { estimateTokens } from './budget.js';
 import { subjectKeyOfIds, lineageOf, SEVERAL_SUBJECTS } from './summary-subject.js';
-import { KEPT_WHOLE_KIND } from './kept-row-view.js';
 import { UNCONDENSED_KIND } from './uncondensed-head.js';
 import type { Message } from '@dojo/shared';
 
@@ -138,7 +137,7 @@ export function getSummary(id: string): Summary | null {
 
 export function getSummariesByAgent(
   agentId: string,
-  options?: { depth?: number; limit?: number },
+  options?: { depth?: number },
 ): Summary[] {
   const db = getDb();
   const conditions = ['agent_id = ?'];
@@ -149,13 +148,7 @@ export function getSummariesByAgent(
     params.push(options.depth);
   }
 
-  let sql = `SELECT * FROM summaries WHERE ${conditions.join(' AND ')} ORDER BY earliest_at ASC, id ASC`;
-
-  if (options?.limit) {
-    sql += ' LIMIT ?';
-    params.push(options.limit);
-  }
-
+  const sql = `SELECT * FROM summaries WHERE ${conditions.join(' AND ')} ORDER BY earliest_at ASC, id ASC`;
   const rows = db.prepare(sql).all(...params) as SummaryRow[];
   return rows.map(rowToSummary);
 }
@@ -221,7 +214,7 @@ export function getDescendantMessages(summaryId: string): Message[] {
 export function updateSummaryContent(id: string, content: string, tokenCount: number): void {
   const db = getDb();
   db.prepare(`
-    UPDATE summaries SET content = ?, token_count = ?, kind = CASE kind WHEN 'uncondensed' THEN 'leaf' ELSE kind END WHERE id = ?
+    UPDATE summaries SET content = ?, token_count = ?, kind = CASE WHEN kind IN ('uncondensed', 'kept_whole') THEN 'leaf' ELSE kind END WHERE id = ?
   `).run(content, tokenCount, id);
 
   logger.info('Updated summary content', { summaryId: id, tokenCount });
@@ -249,8 +242,22 @@ export function purgeSummary(id: string): void {
   getDb().prepare("DELETE FROM embeddings WHERE source_type = 'summary' AND source_id = ?").run(id);
   if (getSummary(id)?.kind === UNCONDENSED_KIND) { deleteSummary(id); return; }
   updateSummaryContent(id, PURGED_SUMMARY_TEXT, estimateTokens(PURGED_SUMMARY_TEXT));
-  // A purged note is the owner's placeholder, never a row the background folder may release for re-summary.
-  getDb().prepare('UPDATE summaries SET kind = ? WHERE id = ? AND kind = ?').run('leaf', id, KEPT_WHOLE_KIND);
+  // Nor may the older-notes rebuild write the words again, from this note or from one above it.
+  const upward = getDb().prepare(`
+    WITH RECURSIVE up(id) AS (VALUES (?) UNION SELECT sp.summary_id FROM summary_parents sp JOIN up ON sp.parent_id = up.id)
+    SELECT id FROM up
+  `).all(id) as Array<{ id: string }>;
+  for (const note of upward) keepAsOlderMixed(note.id);
+}
+
+/** Takes a note out of the older-notes rebuild for good: it stays as written, labelled older mixed notes.
+ *  A note nobody labelled yet is marked too, or the nightly labelling would queue it. */
+export function keepAsOlderMixed(id: string): void {
+  getDb().prepare(`
+    UPDATE summaries SET rebuild_state = 'legacy_mixed'
+     WHERE id = ? AND (rebuild_state = 'legacy_mixed_rebuild' OR (rebuild_state IS NULL AND subject_key IS NULL))
+  `).run(id);
+  getDb().prepare('DELETE FROM summary_rebuild_staged WHERE unit_id = ?').run(id);
 }
 
 // ── The notes on top ──

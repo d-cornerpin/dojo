@@ -257,16 +257,18 @@ describe('t144 — the rebuild fails well (lifecycle shapes)', () => {
     expect((db().prepare('SELECT COUNT(*) AS k FROM summaries WHERE id IN (?, ?, ?)').get(a, b, parent.id) as { k: number }).k).toBe(0);
   });
 
-  it('a conversation deleted while its rebuild was queued: the rest is rebuilt; nothing points at a deleted row', async () => {
-    olderNote(history(2, 2));
+  it('a conversation deleted while its rebuild was queued: the note is the only record of those rows, so it stays; nothing points at a deleted row', async () => {
+    const note = olderNote(history(2, 2));
     model.refuseCall = 2;
     await runSummaryRebuildBatch();          // one conversation staged, the other refused
     db().prepare('DELETE FROM messages WHERE conversation_id = ?').run(MAIL);
     __resetSummaryWriterHealthForTests(); mockDb.current!.prepare("DELETE FROM healer_state WHERE scope LIKE 'writer_wait.%'").run();
     model.refuseCall = 0;
+    model.calls = [];
     await runSummaryRebuildBatch();
-    const rows = live();
-    expect(rows.map((r) => r.subject_key)).toEqual([`conv:${DASH}`]);
+    expect(model.calls).toHaveLength(0);
+    expect(live()).toEqual([{ id: note, subject_key: null, rebuild_state: 'legacy_mixed' }]);
+    expect(db().prepare('SELECT COUNT(*) AS k FROM summary_rebuild_staged').get()).toEqual({ k: 0 });
     const dangling = (db().prepare('SELECT COUNT(*) AS k FROM summary_messages sm WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = sm.message_id)').get() as { k: number }).k;
     expect(dangling).toBe(0);
   });

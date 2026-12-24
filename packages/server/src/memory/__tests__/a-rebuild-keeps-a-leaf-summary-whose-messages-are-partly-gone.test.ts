@@ -75,4 +75,12 @@ describe('the nightly rebuild keeps a leaf summary whose messages are partly gon
     expect(writers.calls).toHaveLength(1);
     expect(stats.rebuilt).toBe(1);
   });
+
+  it('a queued older mixed note with two of six source messages deleted: kept and taken out of the queue', async () => {
+    db().prepare("UPDATE summaries SET content = 'Mixed: two bays.', rebuild_state = 'legacy_mixed_rebuild' WHERE id = ?").run(summaryId);
+    for (const id of messageIds.slice(0, 2)) db().prepare('DELETE FROM messages WHERE id = ?').run(id);
+    await runSummaryRebuildBatch();
+    expect(getSummary(summaryId)).toMatchObject({ content: 'Mixed: two bays.', rebuildState: 'legacy_mixed' });
+    expect(writers.calls).toHaveLength(0);
+  });
 });

@@ -35,6 +35,7 @@ import { getUnsummarisedRows } from '../store.js';
 import { runLeafCompaction } from '../compaction.js';
 import { __resetSummaryWriterHealthForTests } from '../writer.js';
 import { replacePlaceholdersInBackground } from '../out-of-view.js';
+import { rebuildLegacyMixedNotes } from '../legacy-notes-rebuild.js';
 
 const AGENT = 'agent-purge-desk';
 const MODEL = 'model-purge-desk';
@@ -160,5 +161,37 @@ describe('a summary the owner purges is not written again', () => {
     const row = db().prepare('SELECT kind, content FROM summaries WHERE id = ?').get(summaryId) as { kind: string; content: string };
     expect(row.kind).not.toBe('uncondensed');
     expect(row.content).toBe(PURGED_TEXT);
+  });
+
+  // A note still waiting for the older-notes rebuild: the note itself, one above it, or one not labelled yet.
+  it.each(['itself', 'above', 'unlabelled'])('the older-notes rebuild does not write the words again (queued: %s)', async (queued) => {
+    const { summaryId } = seed();
+    const top = queued === 'above' ? 'sum-above' : summaryId;
+    if (queued === 'above') {
+      db().prepare(`INSERT INTO summaries (id, agent_id, depth, kind, content, token_count, earliest_at, latest_at, descendant_count, created_at)
+                    VALUES ('sum-above', ?, 1, 'condensed', 'Above: the code is 4471.', 7, '2026-12-01 00:00:00', '2026-12-01 00:00:01', 4, datetime('now'))`).run(AGENT);
+      db().prepare("INSERT INTO summary_parents (summary_id, parent_id) VALUES ('sum-above', ?)").run(summaryId);
+    }
+    if (queued === 'unlabelled') db().prepare('UPDATE summaries SET subject_key = NULL').run();
+    else db().prepare("UPDATE summaries SET rebuild_state = 'legacy_mixed_rebuild' WHERE id = ?").run(top);
+    db().prepare(`INSERT INTO summary_rebuild_staged (unit_id, chunk_key, agent_id, subject_key, content, token_count, message_ids)
+                  VALUES (?, 'k', ?, 'unknown', 'The ledger code is 4471.', 7, '[]')`).run(top, AGENT);
+
+    await purge(summaryId);
+    await rebuildLegacyMixedNotes();
+
+    expect(writer.calls).toBe(0);
+    const row = db().prepare('SELECT content, rebuild_state AS state FROM summaries WHERE id = ?').get(summaryId);
+    expect(row).toEqual({ content: PURGED_TEXT, state: queued === 'above' ? null : 'legacy_mixed' });
+    expect(db().prepare('SELECT COUNT(*) AS n FROM summary_rebuild_staged').get()).toEqual({ n: 0 });
+  });
+
+  it('an edited kept-whole note is not handed back to the folder', async () => {
+    const { summaryId } = seed();
+    db().prepare("UPDATE summaries SET kind = 'kept_whole' WHERE id = ?").run(summaryId);
+    await call('PUT', `/${AGENT}/summary/${summaryId}`, { content: 'My own words.' });
+    replacePlaceholdersInBackground(AGENT);
+    const row = db().prepare('SELECT kind, content FROM summaries WHERE id = ?').get(summaryId);
+    expect(row).toEqual({ kind: 'leaf', content: 'My own words.' });
   });
 });

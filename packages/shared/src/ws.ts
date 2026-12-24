@@ -208,13 +208,6 @@ export interface AgentWindowEvent {
   percent: number;
 }
 
-export interface MemoryBriefingEvent {
-  type: 'memory:briefing';
-  agentId: string;
-  briefingId: string;
-  tokenCount: number;
-}
-
 export interface AgentCreatedEvent {
   type: 'agent:created';
   data: Agent;
@@ -234,6 +227,12 @@ export interface TrackerTaskUpdatedEvent {
 export interface TrackerProjectUpdatedEvent {
   type: 'tracker:project_updated';
   data: Project;
+}
+
+/** A task or project row was deleted; the tasks under it went with it. */
+export interface TrackerRowDeletedEvent {
+  type: 'tracker:row_deleted';
+  data: { id: string };
 }
 
 export interface ResourceWarningEvent {
@@ -350,11 +349,11 @@ export type WsEvent =
   | ChatErrorEvent
   | LogEntryEvent
   | MemoryCompactionEvent
-  | MemoryBriefingEvent
   | AgentCreatedEvent
   | AgentTerminatedEvent
   | TrackerTaskUpdatedEvent
   | TrackerProjectUpdatedEvent
+  | TrackerRowDeletedEvent
   | ResourceWarningEvent
   | SystemDepInstalledEvent
   | TechniqueCreatedEvent
@@ -431,7 +430,7 @@ export interface CanvasUpdatedEvent {
   };
 }
 
-/** Tells the dashboard to navigate the user's view (emitted by open_page / open_settings): a UI move
+/** Tells the dashboard to navigate the user's view (emitted by dashboard_navigate / open_settings): a UI move
  *  only. `path` is a react-router path; `tab` is the Settings tab id when path is '/settings';
  *  `section` is a heading label to scroll into view. */
 export interface UiNavigateEvent {
@@ -644,8 +643,6 @@ export interface TaskRunCompleteEvent {
   data: { taskId: string; runId: string; status: string; nextRun: string | null };
 }
 
-
-// ── Cloudflare tunnel status (mirrors services/tunnel.ts TunnelStatus) ──
 
 // Migration dependency-installer stream: stdout line by line, then a terminal frame with the exit result.
 

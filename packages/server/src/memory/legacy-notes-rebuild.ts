@@ -10,8 +10,8 @@
 // No count limit: pacing comes only from real signals (a writer answering, `writer.ts`; the agent not
 // mid-turn and the budget, `rebuild-signals.ts`). This module adds no clock.
 //
-// Nothing invented: a note whose source rows are all gone becomes `lineage_lost`, keeping its content;
-// a refusal leaves the older note in place, labelled.
+// Nothing invented: a note whose source rows are all gone becomes `lineage_lost`, keeping its content; a leaf
+// with some rows gone, or a refusal, leaves the older note in place, labelled.
 
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/connection.js';
@@ -22,7 +22,7 @@ import {
   buildLeafSummaryInput, chunkMessages, getLeafChunkTokens, NO_CONVERSATION_PLACEHOLDER,
 } from './compaction.js';
 import { pickWriter } from './writer.js';
-import { createLeafSummary, deleteSummary, getDescendantMessages, getSummary } from './dag.js';
+import { createLeafSummary, deleteSummary, getDescendantMessages, getSummary, keepAsOlderMixed } from './dag.js';
 import { generateSummary, getDepthPrompt } from './summarize.js';
 import { estimateTokens } from './budget.js';
 import { summaryTargetTokens } from './summary-target.js';
@@ -74,13 +74,18 @@ const chunkKey = (rows: readonly Message[]): string => createHash('sha256').upda
 
 
 /** Stage every chunk of one queued note. True when the note is fully staged. */
-async function stageUnit(unit: Unit, writer: string, stats: LegacyRebuildStats): Promise<'staged' | 'lost' | string> {
+async function stageUnit(unit: Unit, writer: string, stats: LegacyRebuildStats): Promise<'staged' | 'left' | string> {
   const db = getDb();
   const rows = getDescendantMessages(unit.id);
   if (rows.length === 0) {
     db.prepare("UPDATE summaries SET rebuild_state = 'lineage_lost' WHERE id = ?").run(unit.id);
     stats.lineageLost++;
-    return 'lost';
+    return 'left';
+  }
+  const note = getSummary(unit.id);
+  if (note?.kind === 'leaf' && rows.length < note.descendantCount) {
+    keepAsOlderMixed(unit.id);   // it is the only record of the rows that are gone
+    return 'left';
   }
   const chunks = chunkMessages(rows, getLeafChunkTokens());
   const staged = new Set((db.prepare('SELECT chunk_key FROM summary_rebuild_staged WHERE unit_id = ?').all(unit.id) as Array<{ chunk_key: string }>).map((r) => r.chunk_key));
@@ -154,7 +159,7 @@ async function rebuildAgent(agentId: string, units: readonly Unit[], stats: Lega
     if (!writer) { stats.waiting[agentId] = 'no summary writer is answering'; return; }
     const outcome = await stageUnit(unit, writer, stats);
     if (outcome === 'staged') ready.push(unit);
-    else if (outcome !== 'lost') { stats.waiting[agentId] = outcome; return; }
+    else if (outcome !== 'left') { stats.waiting[agentId] = outcome; return; }
   }
   if (agentBusy(agentId)) { stats.waiting[agentId] = 'the agent is mid-turn'; return; }
   const swapped = await withLock(`compact:${agentId}`, async () => swapAgent(agentId, ready, stats), { ifBusy: 'skip' });

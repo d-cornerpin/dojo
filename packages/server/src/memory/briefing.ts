@@ -3,9 +3,9 @@ import os from 'node:os';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { callModel } from '../agent/model.js';
-import { broadcast } from '../gateway/ws.js';
 import { estimateTokens } from './budget.js';
-import { getSummariesByAgent } from './dag.js';
+import { getContextSummaries, PURGED_SUMMARY_TEXT } from './dag.js';
+import { UNCONDENSED_KIND } from './uncondensed-head.js';
 import { buildAgedWorkBriefSection } from '../work/obligations.js';
 
 const logger = createLogger('memory-briefing');
@@ -18,49 +18,25 @@ export async function generateBriefing(
 ): Promise<{ id: string; content: string; tokenCount: number }> {
   const db = getDb();
 
-  // Gather recent summaries (depth 1 and 2, last 48 hours)
-  const recentSummaries = db.prepare(`
-    SELECT id, depth, kind, content, earliest_at, latest_at, token_count
-    FROM summaries
-    WHERE agent_id = ?
-      AND depth >= 1
-      AND created_at >= datetime('now', '-48 hours')
-    ORDER BY earliest_at ASC
-  `).all(agentId) as Array<{
-    id: string;
-    depth: number;
-    kind: string;
-    content: string;
-    earliest_at: string;
-    latest_at: string;
-    token_count: number;
-  }>;
-
-  // If no high-depth summaries, fall back to depth-0
-  let summaryMaterial: string;
-  if (recentSummaries.length === 0) {
-    const leafSummaries = getSummariesByAgent(agentId, { depth: 0, limit: 20 });
-    if (leafSummaries.length === 0) {
-      // No summaries at all, create a minimal briefing
-      const content = 'No conversation history available for briefing generation.';
-      const id = saveBriefing(agentId, content);
-      return { id, content, tokenCount: estimateTokens(content) };
-    }
-    summaryMaterial = leafSummaries.map(s =>
-      `<summary depth="${s.depth}" time="${s.earliestAt} - ${s.latestAt}">\n${s.content}\n</summary>`,
-    ).join('\n\n');
-  } else {
-    summaryMaterial = recentSummaries.map(s =>
-      `<summary depth="${s.depth}" time="${s.earliest_at} - ${s.latest_at}">\n${s.content}\n</summary>`,
-    ).join('\n\n');
+  // The newest 20 notes on top, oldest first; a note not yet written or removed by the owner is not material.
+  const summaries = getContextSummaries(agentId)
+    .filter((s) => s.kind !== UNCONDENSED_KIND && s.content !== PURGED_SUMMARY_TEXT)
+    .slice(-20);
+  if (summaries.length === 0) {
+    const content = 'No conversation history available for briefing generation.';
+    const id = saveBriefing(agentId, content);
+    return { id, content, tokenCount: estimateTokens(content) };
   }
+  const summaryMaterial = summaries.map((s) =>
+    `<summary depth="${s.depth}" time="${s.earliestAt} - ${s.latestAt}">\n${s.content}\n</summary>`,
+  ).join('\n\n');
 
   // Gather system state
   const agentCount = (db.prepare('SELECT COUNT(*) as count FROM agents').get() as { count: number }).count;
   const providerCount = (db.prepare('SELECT COUNT(*) as count FROM providers WHERE is_validated = 1').get() as { count: number }).count;
   const recentErrors = db.prepare(`
     SELECT COUNT(*) as count FROM audit_log
-    WHERE action_type = 'error'
+    WHERE result = 'error'
       AND created_at >= datetime('now', '-24 hours')
   `).get() as { count: number };
 
@@ -110,17 +86,10 @@ Do NOT include preamble like "Here is your briefing": start directly with the co
     const id = saveBriefing(agentId, content);
     const tokenCount = estimateTokens(content);
 
-    broadcast({
-      type: 'memory:briefing',
-      agentId,
-      briefingId: id,
-      tokenCount,
-    });
-
     logger.info('Briefing generated', {
       briefingId: id,
       tokenCount,
-      summaryCount: recentSummaries.length,
+      summaryCount: summaries.length,
       agedWork: agedSection ? true : false,
     }, agentId);
 
