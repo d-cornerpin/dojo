@@ -1869,6 +1869,8 @@ details[open] > summary::after { transform: rotate(45deg); }
 }
 /* the open menu has the space to itself; the cards are back when it closes */
 .dojo3-stage.fan-open .dojo3-notes { visibility: hidden; }
+/* while the server restarts, the theme's own ground covers the page: nothing behind it reads */
+.restart-cover { background: var(--bg-b); }
 
 @media (prefers-reduced-motion: reduce) {
   .dojo3-stage .composer,

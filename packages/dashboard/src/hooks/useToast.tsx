@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useCallback, type ReactNode } from 'react';
 
-// Toast notifications, auto-dismissed by level: info/success 10s, warning and error 15s. Only an action toast
-// (`addActionToast`, needsAction) stays until acted on. `success` is an alias of `info`.
+// The toast queue. The card stack times each card while it is on screen; only an action toast (`addActionToast`,
+// needsAction) stays until acted on. `success` is an alias of `info`.
 
 export type ToastLevel = 'info' | 'success' | 'warning' | 'error';
 
@@ -34,14 +34,6 @@ export interface Toast {
   /** Called when the person presses the X, not when a timer, a sweep or a key removes it. */
   onDismiss?: () => void;
 }
-
-// Auto-dismiss timing per level (ms). A plain error needs nothing from the person, so it leaves too.
-const AUTO_DISMISS_MS: Record<ToastLevel, number | null> = {
-  info: 10000,
-  success: 10000,
-  warning: 15000,
-  error: 15000,
-};
 
 interface ToastContextValue {
   toasts: Toast[];
@@ -91,15 +83,13 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
       const idx = prev.findIndex(t => t.dedupeKey === opts.dedupeKey);
       if (idx >= 0) {
         const next = [...prev];
-        // A card that leaves by itself takes the fresh id, so the timer below runs from this showing.
+        // A card that leaves by itself takes the fresh id, so its time runs from this showing.
         next[idx] = { ...next[idx], ...fields, ...(needsAction ? {} : { id: fresh }) };
         return next;
       }
       return [...prev, { id: fresh, timestamp: Date.now(), ...fields }];
     });
-    const dismissMs = needsAction ? null : AUTO_DISMISS_MS[level];
-    if (dismissMs !== null) setTimeout(() => removeToast(fresh), dismissMs);
-  }, [removeToast]);
+  }, []);
 
   const addToast = useCallback((message: string, level: ToastLevel) => {
     const id = ++toastIdCounter;
@@ -109,12 +99,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
       if (prev.some(t => t.message === message && (t.level === level || t.sticky))) return prev;
       return [...prev, { id, message, level, timestamp: Date.now() }];
     });
-
-    const dismissMs = AUTO_DISMISS_MS[level];
-    if (dismissMs !== null) {
-      setTimeout(() => removeToast(id), dismissMs);
-    }
-  }, [removeToast]);
+  }, []);
 
   const value: ToastContextValue = {
     toasts,

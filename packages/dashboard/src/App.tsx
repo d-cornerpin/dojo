@@ -147,7 +147,7 @@ const SystemRestartOverlay = () => {
   if (!restarting) return null;
 
   return (
-    <div className="dialog z-[9999]" role="status">
+    <div className="dialog restart-cover z-[9999]" role="status">
       <div className="dialog__panel flex flex-col items-center gap-3">
         <Dots />
         <div className="t-field text-ink">Restarting…</div>

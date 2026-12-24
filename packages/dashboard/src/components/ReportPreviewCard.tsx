@@ -178,14 +178,14 @@ export const ReportPreviewCard = () => {
         </pre>
       </details>
 
-      <Note>
+      <p className="text-ink">
         {postTargetSentence({
           connected: github?.connected ?? false,
           login: github?.login ?? null,
           loginInProgress: github?.loginInProgress ?? false,
           repo: destination,
         })}
-      </Note>
+      </p>
 
       {confirmCancel ? (
         <Question ask="Discard this report?" yes="Yes, discard" busy={busy} onYes={() => { void handleCancel(); }} onCancel={() => setConfirmCancel(false)} />

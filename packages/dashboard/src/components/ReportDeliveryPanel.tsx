@@ -3,7 +3,7 @@ import * as api from '../lib/api';
 import { duplicateQuestion, type DuplicateMatch } from '../lib/report-edits';
 import { CopyReportButton } from './CopyReportButton';
 import { CopyAndOpenButton } from './CopyAndOpenButton';
-import { Button, Note } from './ui';
+import { Button } from './ui';
 
 // What happened to the report: the two panels the owner sees AFTER the decision. They decide
 // nothing: no fetch, no state, no rules; the sentences they show come from `lib/report-edits.ts`
@@ -11,9 +11,10 @@ import { Button, Note } from './ui';
 // THE CONSENT SENTENCES MUST NOT BE COPIED INTO THIS FILE. A second copy is a claim about where
 // an owner's words go that nothing checks, and the census test reads this file too.
 
-/** The card a problem report lives in, from the question to the answer: it floats over the corner of the page. */
+/** The card a problem report lives in, from the question to the answer: it floats over the corner of the page,
+ *  and its sentences and links are one size. */
 export const ReportCard = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="fixed bottom-4 right-4 z-[200] w-[min(30rem,calc(100vw-2rem))] max-h-[80vh] overflow-y-auto card p-4 space-y-3">
+  <div className="fixed bottom-4 right-4 z-[200] w-[min(30rem,calc(100vw-2rem))] max-h-[80vh] overflow-y-auto card t-desc p-4 space-y-3">
     <h3 className="t-title">{title}</h3>
     {children}
   </div>
@@ -32,7 +33,7 @@ export const DeliveredPanel = ({ delivery, onDone }: {
         {/* GitHub drops an outside reporter's labels when filing; the server measures which
             survived and writes this sentence, shown here verbatim. A notice, not an error. */}
         {delivery.labelsDropped && (
-          <Note><span className="whitespace-pre-wrap">{delivery.labelsDropped}</span></Note>
+          <p className="text-ink whitespace-pre-wrap">{delivery.labelsDropped}</p>
         )}
       </div>
     ) : (

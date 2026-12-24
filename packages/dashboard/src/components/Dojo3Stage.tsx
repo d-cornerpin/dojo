@@ -295,7 +295,7 @@ export function Dojo3Stage({
 
       {/* tiered notification cards that drop in under the orb + drive its
           reaction (pulse / startle / held-red); consume the shared toast queue */}
-      <Dojo3Notifications />
+      <Dojo3Notifications hidden={fanOpen} />
 
       <button
         type="button"
