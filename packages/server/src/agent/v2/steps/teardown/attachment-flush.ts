@@ -43,12 +43,12 @@ export async function flushStrandedAttachments(ctx: TeardownContext): Promise<vo
         },
       });
       if (posted && engineCaption) tellAgentFilesPostedByDojo(agentId, leftover.attachments, caption);   // told only once the row exists
-      logger.warn('FA-TS4: flushed stranded show_to_user attachments in turn teardown', {
+      logger.warn('v2: flushed stranded show_to_user attachments in turn teardown', {
         agentId, fileCount: leftover.attachments.length, turnNumber,
       }, agentId);
     }
   } catch (err) {
-    logger.warn('FA-TS4: teardown attachment flush failed (non-fatal)', {
+    logger.warn('v2: teardown attachment flush failed (non-fatal)', {
       agentId, error: err instanceof Error ? err.message : String(err),
     }, agentId);
   }

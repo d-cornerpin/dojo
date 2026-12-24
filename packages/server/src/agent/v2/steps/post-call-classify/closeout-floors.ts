@@ -113,7 +113,7 @@ export function runCloseoutFloors(
         + 'a final reply of [no-reply] sends nothing, and anything new you write is sent.]',
     });
     if (held) {
-      logger.info('v2: held a redundant closeout and told the agent (field fix 3 #11)', {
+      logger.info('v2: held a redundant closeout and told the agent', {
         agentId, turnNumber, loopCount: state.loopCount,
       }, agentId);
       return held;
@@ -130,7 +130,7 @@ export function runCloseoutFloors(
     state.loopCount > grant.atLoop &&
     persistedContent && persistedContent.trim().length > 0
   ) {
-    logger.info('v2 T31: the owed-interrupt round produced a second user-facing answer to the arrival; holding it as a working note: the arrival is served by its own turn', {
+    logger.info('v2: the owed-interrupt round produced a second user-facing answer to the arrival; holding it as a working note: the arrival is served by its own turn', {
       agentId, turnNumber, loopCount: state.loopCount, grantedAtLoop: grant.atLoop,
       owedCount: grant.messageIds.length,
     }, agentId);
@@ -157,7 +157,7 @@ export function runCloseoutFloors(
     if (owed().length > 0) {
       // Solicited: neither demoted nor counted toward the streak of unprompted pings.
       if (streak >= PROACTIVE_SEND_DEMOTE_THRESHOLD) {
-        logger.info('v2: budget reached, but this turn is working a task that owes its owner a delivery; the line goes out (C8)', {
+        logger.info('v2: budget reached, but this turn is working a task that owes its owner a delivery; the line goes out', {
           agentId, turnNumber, streak, tasks: owed(),
         }, agentId);
       }

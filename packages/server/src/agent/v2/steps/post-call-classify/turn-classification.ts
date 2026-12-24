@@ -39,12 +39,10 @@ export function runTurnClassification(
     (state.sentToAgentThisTurn ||
       result.toolCalls.some(tc => tc.name === 'send_to_agent' || tc.name === 'broadcast_to_group'));
   const a2aBackgroundTurn = mostRecentIsA2A && !hasUnansweredUser;
-  // Mid A2A exchange counts only with no human waiting; a waiting human makes this the user's turn.
-  const a2aExchangeTurn = mostRecentIsA2A && state.sentToAgentThisTurn && !hasUnansweredUser;
   // Internal chatter, except deliberate surfaces and continuations of a human's task.
   const pureBackgroundTurn = !hasUnansweredUser && !triggerRow && !mostRecentIsA2A && !deliberateSurfaceTurn && !isHumanContinuation;
   // User turns are never reclassified: a human counterparty forces this false.
-  const interAgentTurn = counterparty.kind !== 'user' && (isA2ATurn || counterparty.kind === 'agent' || spontaneousA2ATurn || a2aBackgroundTurn || a2aExchangeTurn || pureBackgroundTurn);
+  const interAgentTurn = counterparty.kind !== 'user' && (isA2ATurn || counterparty.kind === 'agent' || spontaneousA2ATurn || a2aBackgroundTurn || pureBackgroundTurn);
   // Re-stamp from the same predicate persistence uses, so the live view matches a reload.
   if (interAgentTurn && turnCtx.kind !== 'a2a') {
     turnCtx.kind = 'a2a';

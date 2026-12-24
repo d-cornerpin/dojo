@@ -17,7 +17,7 @@ import { advance, initState } from '../../../state.js';
 import type { AgentRequest } from '../../../owed.js';
 import { runMissedReply } from '../missed-reply.js';
 import { executeTool, toolResultOf } from '../../../../tools/index.js';
-import type { PostCallClassifyContext, PostCallScratch } from '../index.js';
+import type { PostCallClassifyContext } from '../index.js';
 
 let helper = '', asker = '', thread = '';
 
@@ -49,7 +49,7 @@ function proseInsteadOfASend(): string {
     a2aReplyContext: { intent: 'QUESTION', threadShort: request.threadShort, fromName: 'Asker' },
     result: { content: 'The figure is 42.', toolCalls: [] },
   } as unknown as PostCallClassifyContext;
-  const out = runMissedReply(state, ctx, { persistedContent: null } as unknown as PostCallScratch);
+  const out = runMissedReply(state, ctx);
   return out.state.steerQueue.pending.map((e) => e.content).join('\n');
 }
 

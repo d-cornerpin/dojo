@@ -292,7 +292,7 @@ export async function runReplyFloors(
             + 'It has not been sent; written as your final reply again, it is sent again. A final reply of [no-reply] sends nothing.]',
         });
         if (held) {
-          logger.info('v2: held a cross-turn near-duplicate reply and told the agent (field fix 3 #11)', { turnNumber }, agentId);
+          logger.info('v2: held a cross-turn near-duplicate reply and told the agent', { turnNumber }, agentId);
           return held;
         }
       }

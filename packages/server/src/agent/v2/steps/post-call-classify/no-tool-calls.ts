@@ -25,7 +25,7 @@ export interface TurnEndingFloor {
 export const TURN_ENDING_FAMILY: readonly TurnEndingFloor[] = Object.freeze(([
   { floor: 'owed-interrupt',         run: (...a) => runOwedInterrupt(...a) },
   { floor: 'promise-floor',          run: (...a) => runPromiseFloor(...a) },
-  { floor: 'a2a-missed-reply',       run: (...a) => runMissedReply(...a) },
+  { floor: 'a2a-missed-reply',       run: (state, ctx) => runMissedReply(state, ctx) },
   { floor: 'going-idle-in-progress', run: (...a) => runGoingIdle(...a) },
 ] as TurnEndingFloor[]).sort((a, b) => steerPriority(a.floor) - steerPriority(b.floor)));
 

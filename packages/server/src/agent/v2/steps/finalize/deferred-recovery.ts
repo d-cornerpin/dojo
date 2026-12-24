@@ -21,7 +21,7 @@ export function recoverDeferredReply(state: AgentTurnState, ctx: FinalizeContext
   // and the held-back line stays a working note.
   const continuing = turnParkedTheJob(agentId);
   if (turnCtx.deferredUserReplyWithTools && !state.lastAssistantTextForIM && continuing) {
-    logger.info('v2 G-SUP-2 recovery skipped: the engine is continuing this work; the held-back line stays a working note', {
+    logger.info('v2 deferred-reply recovery skipped: the engine is continuing this work; the held-back line stays a working note', {
       agentId, turnNumber,
     }, agentId);
   }
@@ -44,12 +44,12 @@ export function recoverDeferredReply(state: AgentTurnState, ctx: FinalizeContext
         },
       });
       state = advance(state, { lastAssistantTextForIM: stripMoodMarker(turnCtx.deferredUserReplyWithTools) });
-    noteTerminalAnswer(recoveredId, 'recovered reply delivered');
-      logger.info('v2 G-SUP-2 recovery: delivered deferred text-with-tools reply (turn ended with no tool-less reply)', {
+      noteTerminalAnswer(recoveredId, 'recovered reply delivered');
+      logger.info('v2 deferred-reply recovery: delivered deferred text-with-tools reply (turn ended with no tool-less reply)', {
         agentId, turnNumber,
       }, agentId);
     } catch (err) {
-      logger.warn('v2 G-SUP-2 recovery failed', { agentId, error: err instanceof Error ? err.message : String(err) }, agentId);
+      logger.warn('v2 deferred-reply recovery failed', { agentId, error: err instanceof Error ? err.message : String(err) }, agentId);
     }
   }
 

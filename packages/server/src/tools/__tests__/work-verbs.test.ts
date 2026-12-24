@@ -29,8 +29,6 @@ import {
   workOperation,
   toolOpKey,
   isTrackerFamilyCall,
-  isCommitmentOp,
-  isWorkReadOp,
   CLOSING_WORK_OPS,
   DISARMING_WORK_OPS,
   CLOSE_OPS_WITH_TASK_ID,
@@ -278,20 +276,6 @@ const CANARIES: Canary[] = [
     silent: [
       'tracker_update_status', 'tracker_create_task', 'tracker_list_active'
     ],
-  },
-  {
-    behaviour: 'B12 the READ carve-out (never disarms, always parallelisable)',
-    where: 'tools/work-verbs.ts via isWorkReadOp',
-    test: (n, a) => isWorkReadOp(workOperation(n, a)),
-    fires: ['tracker_get_status', 'tracker_list_active'],
-    silent: ['tracker_update_status', 'tracker_add_notes', 'tracker_create_project'],
-  },
-  {
-    behaviour: 'B13 the obligation (promise) operations stay distinguishable from board work',
-    where: 'tools/work-verbs.ts via isCommitmentOp',
-    test: (n, a) => isCommitmentOp(workOperation(n, a)),
-    fires: ['commitment_open', 'commitment_resolve'],
-    silent: ['tracker_create_task', 'tracker_update_status', 'reminder_create'],
   },
   {
     behaviour: 'B14 display class — a work call is hidden bookkeeping, EXCEPT setting a reminder',

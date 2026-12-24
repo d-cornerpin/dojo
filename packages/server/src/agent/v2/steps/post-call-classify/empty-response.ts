@@ -87,7 +87,7 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
     const startAckOwed = ctx.turnCtx.startAckSteerRequested && !ctx.turnCtx.engineStartAckDeliveredThisTurn;
     const owesAPerson =
       !ctx.isA2ATurn && !ctx.isEngineTurn && !ctx.counterpartyIsAgentSender
-      && (startAckOwed || ctx.hasUnansweredUser || !!ctx.triggerRow);   // `undefined` when nobody waits
+      && (startAckOwed || ctx.hasUnansweredUser || !!ctx.triggerRow);
 
     if (state.toolCallsExecutedThisTurn > 0) {
       // A thinking model that owed a person a reply may have answered in its reasoning channel instead;

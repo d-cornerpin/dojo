@@ -48,8 +48,7 @@ export async function forcedReplyDue(
   if (state.lastAssistantTextForIM || (told === null && !turnCtx.phoneStreamFlushedAny && (turnCtx.deferredUserReplyWithTools || (!state.replyHeld && personShownALineThisTurn(p.agentId, p.turnNumber)))) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
   if (!silenceIsAsked(turnCtx, p, state.inboundChannel)) return false;
   const owesItsDeliverable = turnCtx.root?.kind === 'occurrence'
-    && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '')
-    && !turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId);
+    && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '');
   const aPersonWaits = owedAtTurnEnd(p.agentId, p.turnNumber).length > 0;
   if (!aPersonWaits && !owesItsDeliverable) return false;
   if (await inboundAsksNothing(turnCtx)) return false;

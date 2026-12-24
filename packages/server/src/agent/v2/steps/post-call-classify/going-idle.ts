@@ -2,15 +2,13 @@
 // its broader sibling going-idle-with-in-progress, and the reconciliation after the latter already ran.
 // `turnCtx.goingIdleDetectorRanThisTurn` must outlive the iteration, or a nudged turn would be nudged again.
 
-import { v4 as uuidv4 } from 'uuid';
 import { classifyTool } from '@dojo/shared';
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
-import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
 import { CLOSING_WORK_OPS, toolOpKey } from '../../../../tools/work-verbs.js';
 import { taskScope } from '../../../../work/tracker-view.js';
-import { advance, type AgentTurnState } from '../../state.js';
-import { enqueueSteer, steerFired } from '../../steer-queue.js';
+import { type AgentTurnState } from '../../state.js';
+import { steerFired } from '../../steer-queue.js';
 import { persistEngineSteer } from '../../engine-steer.js';
 import { userWords } from '../../turn-address.js';
 import { continueLoop, proceed, requestExit, type StepOutcome } from '../step-outcome.js';
@@ -134,20 +132,11 @@ export async function runGoingIdle(
         }, agentId);
         // No nudge: fall through so the one reply already shown stands.
       } else {
-        const nudgeId = uuidv4();
-        insertMessageIfAbsent({ id: nudgeId, agentId, role: 'system', content: nudgeText, turnNumber });
-        broadcast({
-          type: 'chat:message',
-          agentId,
-          message: {
-            id: nudgeId, agentId, role: 'system' as const,
-            content: nudgeText,
-            tokenCount: null, modelId: null, cost: null, latencyMs: null,
-            createdAt: new Date().toISOString(),
-          },
-        });
-        // Also queued as a steer: the system row above is for the dashboard, and the assembler strips it.
-        state = advance(state, { steerQueue: enqueueSteer(state.steerQueue, { floor: 'going-idle-in-progress', content: nudgeText, atLoop: state.loopCount }) });
+        state = persistEngineSteer(
+          state,
+          { agentId, content: nudgeText, turnNumber, floor: 'going-idle-in-progress', atLoop: state.loopCount },
+          { broadcast },
+        );
         logger.info('v2 going-idle-with-in_progress nudge fired', {
           agentId, openTaskCount: openTasks.length, taskIds: openTasks.map(t => t.id),
         }, agentId);

@@ -34,7 +34,7 @@ vi.mock('../../../db/connection.js', async () => {
 });
 
 import { runMigrations } from '../../../db/migrations.js';
-import { recordFloorGhost, MAX_FLOOR_STEER_ATTEMPTS } from '../floor-ghost.js';
+import { recordFloorGhost } from '../floor-ghost.js';
 
 const AGENT = 'courier';
 const TURN = 77;
@@ -64,7 +64,7 @@ const messages = (): Array<{ role: string; content: string; origin_intent: strin
 
 const ghost = (over: Partial<Parameters<typeof recordFloorGhost>[0]> = {}) => recordFloorGhost({
   agentId: AGENT, turnNumber: TURN, floor: 'request-stood-down', workId: WORK,
-  attempts: MAX_FLOOR_STEER_ATTEMPTS,
+  attempts: 2,
   ownerLine: 'your agent handed part of this to another agent and then went quiet without telling you.',
   ...over,
 }, { broadcast });
@@ -90,7 +90,7 @@ describe('the ROW — a ghost is countable, against a denominator', () => {
     expect(rows[0].actor).toBe('engine');
     const payload = JSON.parse(rows[0].payload!);
     expect(payload.floor).toBe('request-stood-down');
-    expect(payload.steer_attempts).toBe(MAX_FLOOR_STEER_ATTEMPTS);
+    expect(payload.steer_attempts).toBe(2);
     expect(payload.turn_number).toBe(TURN);
   });
 
@@ -282,11 +282,5 @@ describe('the HEALTH SURFACE — a platform fault shows up as one', () => {
     }, { broadcast: () => { throw new Error('ws is down'); } });
     expect(rec.eventId).not.toBeNull();
     expect(rec.noticeId).not.toBeNull();
-  });
-});
-
-describe('the bound is TWO, and it is declared rather than inlined', () => {
-  it('MAX_FLOOR_STEER_ATTEMPTS is 2 — the plan’s "bounded re-steer (2 attempts)"', () => {
-    expect(MAX_FLOOR_STEER_ATTEMPTS).toBe(2);
   });
 });

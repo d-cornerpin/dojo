@@ -53,7 +53,6 @@ import { appendWorkEvent } from '../../work/store.js';
 import { trackerListActive, trackerActivity, ACTIVITY_POINTER } from '../tools.js';
 import { workOperation } from '../../tools/work-verbs.js';
 import { trackerHandlers } from '../../agent/tools/cat/tracker.js';
-import { isWorkReadOp } from '../../tools/work-verbs.js';
 import { classifyConcurrency } from '../../agent/v2/classifiers/concurrency.js';
 import { unknownArgsAgainstSchema } from '../../agent/tools/call-checks.js';
 import { toolDefinitionsByName } from '../../agent/tools/definitions.js';
@@ -313,7 +312,6 @@ describe('T60 CONTROLS — the list door is untouched but for one sentence, and 
   });
 
   it('the door is a READ operation everywhere the engine keys on read-ness', async () => {
-    expect(isWorkReadOp('work_update:activity')).toBe(true);
     expect(classifyConcurrency('work_update', { action: 'activity' })).toBe('safe');
   });
 });

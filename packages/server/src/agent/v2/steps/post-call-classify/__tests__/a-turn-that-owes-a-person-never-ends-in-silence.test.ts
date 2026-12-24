@@ -42,7 +42,6 @@ vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: (...a: unknown[]) =>
 const ghostSpy = vi.fn(() => ({ eventId: null, noticeId: 'notice-1' }));
 vi.mock('../../../floor-ghost.js', () => ({
   recordFloorGhost: (...a: unknown[]) => ghostSpy(...(a as [])),
-  MAX_FLOOR_STEER_ATTEMPTS: 2,
 }));
 
 // The steer rung writes a durable row too; the ladder's bound is what this file tests, not

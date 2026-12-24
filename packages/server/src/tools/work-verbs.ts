@@ -158,15 +158,6 @@ export function isTrackerFamilyCall(name: string | undefined | null, args?: Args
   return isTrackerFamilyOp(workOperation(name, args));
 }
 
-export function isCommitmentOp(op: string | null): boolean {
-  return op === 'work_open:commitment' || op === 'work_close_request:commitment';
-}
-
-/** Read operations write nothing, so they never disarm the multi-step floor (`activity` included). */
-export function isWorkReadOp(op: string | null): boolean {
-  return op === 'work_update:list' || op === 'work_update:get' || op === 'work_update:activity';
-}
-
 // Engine gate sets, kept beside `workOperation` (one matcher per marker). `__tests__/work-verbs.test.ts`
 // checks them here because importing `agent/v2/loop.ts` standalone hangs on a circular import.
 // A missing member silently disables its gate.
@@ -187,11 +178,8 @@ export const DISARMING_WORK_OPS: ReadonlySet<string> = new Set([
   'work_update:hand_in',
 ]);
 
-/** The close operations that carry a task_id, to tell a user-requested close from bookkeeping. */
-export const CLOSE_OPS_WITH_TASK_ID: ReadonlySet<string> = new Set([
-  'work_update:status',
-  'work_update:hand_in',
-]);
+/** The same set under the name of its other question: which closes carry a task_id (a user-requested close). */
+export { CLOSING_WORK_OPS as CLOSE_OPS_WITH_TASK_ID };
 
 
 // What each operation reads. A verb declares the union of its operations' arguments, so a declared argument

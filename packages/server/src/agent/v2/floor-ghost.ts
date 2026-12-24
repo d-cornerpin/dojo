@@ -12,9 +12,6 @@ import type { SteerFloorId } from './steer-queue.js';
 
 const logger = createLogger('floor-ghost');
 
-/** Steers written before the silence is a fault: two; a floor ignored twice will not obey a third. */
-export const MAX_FLOOR_STEER_ATTEMPTS = 2;
-
 // Ghost subjects steered out of band (a sweep, not a turn): no enqueue site, so they cannot join
 // the steer-queue floor table, but the ghost subject must come from a closed set, not a free string.
 export const OUT_OF_BAND_GHOST_SUBJECTS = [
@@ -115,7 +112,7 @@ export function recordFloorGhost(input: FloorGhostInput, deps: FloorGhostDeps): 
     });
   } catch { /* the row and the note are the durable halves; a frame is not */ }
 
-  logger.warn('OR2 floor ghosted: the engine steered and the agent stayed silent; recorded as a system fault, not spoken as the agent', {
+  logger.warn('floor ghosted: the engine steered and the agent stayed silent; recorded as a system fault, not spoken as the agent', {
     agentId, turnNumber, floor, workId, attempts, eventId,
   }, agentId);
 
