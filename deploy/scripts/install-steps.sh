@@ -42,7 +42,7 @@ install_watchdog() {
         fi
         # Watchdog deps (the platform's were installed and checked above, before the switch)
         if [[ -f "$WD_STAGE/package.json" ]]; then
-            if ! ( cd "$WD_STAGE" && { npm ci --production 2>/dev/null || npm install --production; } ); then
+            if ! ( cd "$WD_STAGE" && npm install --production ); then
                 rm -rf "$WD_STAGE"
                 echo "❌ The watchdog's supporting files could not be installed (the reason is above)."
                 echo "   The watchdog repairs Dojo if an update goes wrong, so the install is stopped."
@@ -77,7 +77,7 @@ restart_services() {
   for svc in platform watchdog; do
     launchctl load "$LAUNCH_DIR/com.dojo.$svc.plist" 2>/dev/null
   done
-  # Final round (owner rule: the Dojo does the work): a service that did not load is started with Dojo's own start
+  # A service that did not load is started with Dojo's own start
   # script before anything is said; only what is still down after that is reported, as a fact.
   if { ! service_loaded platform || ! service_loaded watchdog; } && [ -f "$DOJO_DIR/scripts/start.sh" ]; then
     bash "$DOJO_DIR/scripts/start.sh" >/dev/null 2>&1 || true
@@ -150,7 +150,7 @@ backup_user_data() {
         mkdir -p "$BACKUP_DIR/voice" || { copy_failed="$copy_failed voice"; continue; }
         for f in "$entry"/* "$entry"/.[!.]*; do
           [ -e "$f" ] || continue
-          case "$(basename "$f")" in models|.DS_Store) continue ;; esac
+          case "$(basename "$f")" in models|phonon|moonshine|smart-turn|kokoro|.DS_Store) continue ;; esac
           cp -R "$f" "$BACKUP_DIR/voice/" 2>/dev/null || copy_failed="$copy_failed voice/$(basename "$f")"
         done ;;
       *)

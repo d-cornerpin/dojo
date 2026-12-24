@@ -535,7 +535,7 @@ async function maybeAutoRollback(): Promise<boolean> {
   if (decision.action === 'escalate') {
     // The terminal state was recorded inside the lock above. Alert once, loud. This is also the word when
     // rollback.sh left no outcome (it was killed): the one rollback is spent and Dojo is still down.
-    log('error', 'D-F: escalating a failed self-update to failed-permanently (no auto-rollback)', {
+    log('error', 'escalating a failed self-update to failed-permanently (no auto-rollback)', {
       reason: decision.reason,
       targetVersion: marker.targetVersion,
       previousVersion: marker.previousVersion,
@@ -549,21 +549,21 @@ async function maybeAutoRollback(): Promise<boolean> {
   }
 
   // decision.action === 'rollback'. The owner is told what rollback.sh did once it has run (tellRollbackResult).
-  log('warn', 'D-F: self-update did not come up healthy, auto-rolling back to the previous build', {
+  log('warn', 'self-update did not come up healthy, auto-rolling back to the previous build', {
     targetVersion: marker.targetVersion,
     previousVersion: marker.previousVersion,
     bootAttempts: marker.bootAttempts,
     firstBootAt: marker.firstBootAt,
   });
   const pid = spawnRollbackDetached(undefined, (err) => {
-    log('error', 'D-F: rollback.sh could not be executed (async spawn error)', {
+    log('error', 'rollback.sh could not be executed (async spawn error)', {
       error: err.message, script: ROLLBACK_SCRIPT,
     });
   }, ['--auto']);
   if (pid === null) {
-    log('error', 'D-F: rollback.sh could not be spawned (missing script or exec error)', { script: ROLLBACK_SCRIPT });
+    log('error', 'rollback.sh could not be spawned (missing script or exec error)', { script: ROLLBACK_SCRIPT });
   } else {
-    log('info', 'D-F: rollback.sh spawned detached', { pid, script: ROLLBACK_SCRIPT });
+    log('info', 'rollback.sh spawned detached', { pid, script: ROLLBACK_SCRIPT });
   }
   return true;
 }
@@ -575,7 +575,7 @@ function tellRollbackResult(healthy: boolean): boolean {
   const result = readRollbackResult();
   if (!result) return false;
   updateMarker((m) => (m ? afterRollbackResult(m, result) : null));
-  log(result.kind.startsWith('restored') ? 'info' : 'error', 'D-F: rollback.sh finished', { ...result });
+  log(result.kind.startsWith('restored') ? 'info' : 'error', 'rollback.sh finished', { ...result });
   const to = getImessageRecipient();
   if (!tellRollbackOutcome(state, result.kind, result.text, to, sendIMessage, healthy)) return false;
   fs.rmSync(ROLLBACK_RESULT_PATH, { force: true });
@@ -586,7 +586,7 @@ function tellRollbackResult(healthy: boolean): boolean {
 // A missing platform folder is a swap cut off between its two renames; nothing inside the platform
 // can repair that, so this daemon does (`rollback.sh --heal`). Returns true when it acted.
 function logHealSpawnError(err: Error): void {
-  log('error', 't197: rollback.sh --heal could not be executed', { error: err.message, script: ROLLBACK_SCRIPT });
+  log('error', 'rollback.sh --heal could not be executed', { error: err.message, script: ROLLBACK_SCRIPT });
 }
 function maybeHealSwap(): boolean {
   const marker = readMarker();
@@ -597,7 +597,7 @@ function maybeHealSwap(): boolean {
     if (marker?.phase === 'interrupted' && to && claimInterruptedNotice(marker)) sendIMessage(to, interruptedUpdateText(marker));
     return false;
   }
-  log('error', 't197: the platform folder is missing; repairing the cut-off swap', { finishes: heal.finishes });
+  log('error', 'the platform folder is missing; repairing the cut-off swap', { finishes: heal.finishes });
   alert('platform_missing', heal.text, `Platform folder missing: ${heal.finishes}`);
   if (heal.finishes !== 'nothing-to-restore') spawnRollbackDetached(ROLLBACK_SCRIPT, logHealSpawnError, ['--heal']);
   return true;

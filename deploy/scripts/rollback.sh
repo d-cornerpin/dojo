@@ -10,7 +10,7 @@
 # no node, no re-download: local files (lib.sh beside it), sqlite3 and launchd only. The
 # menu-bar app shells out to this; it is also safe to run by hand over SSH.
 #
-# --heal (v3.4, t197; the watchdog runs it when ~/.dojo/platform is MISSING):
+# --heal (the watchdog runs it when ~/.dojo/platform is MISSING):
 # every install switches trees with two renames, so a crash between them leaves
 # no platform folder. If the cut-off swap was an update whose staged tree is
 # whole, finish it (the new version goes live); otherwise restore as below.
@@ -156,20 +156,12 @@ fi
 # Emit a fixed-width, lexically-sortable key for a version string so a plain
 # string comparison orders versions correctly.
 #
-# STABILITY RANKS FIRST, and that is a DEPARTURE from the engine's compareVersions
-# — deliberately, because this function answers a different question. 3.1.18,
-# UPDATE-INTEGRITY U0. compareVersions asks "which version is NEWER" and correctly
-# says 3.1.17-preflight.20 > 3.1.16. This script asks "which build do we put a
-# person back onto when the current one will not run", and there the answer is
-# never a pre-release while a stable copy is sitting on the same disk. W52 ran the
-# old key against a real user's real backup set — {3.1.12, 3.1.16,
-# 3.1.17-preflight.20} — and it chose the preflight, because the base version was
-# compared first and the pre-release rank byte was only reached on a tie. That is
-# how a stable box was automatically downgraded onto a pre-release build and left
-# stranded there. So: stable outranks ANY pre-release; among stables the higher
-# version wins; among pre-releases the higher base, then the higher ordinal.
-# Malformed segments clamp to 0 so a hand-made dir name can never crash the
-# recovery path.
+# STABILITY RANKS FIRST, unlike the engine's compareVersions, which asks which version is newer.
+# This asks which build to put a person back onto when the current one will not run, and that is
+# never a pre-release while a stable copy is on the same disk. So: stable outranks ANY
+# pre-release; among stables the higher version wins; among pre-releases the higher base, then
+# the higher ordinal. Malformed segments clamp to 0, so a hand-made folder name cannot crash
+# the recovery.
 version_sort_key() {
     local v="$1" base pre maj min pat prerank pren
     base="${v%%-*}"
@@ -194,14 +186,14 @@ version_sort_key() {
 #    FIRST, THE EPISODE'S OWN RECORD. `~/.dojo/update-state.json` carries
 #    `backupDir`: the absolute path of the copy the updater made immediately
 #    before it swapped the tree, written by the episode we are now undoing. That
-#    is not an inference about which build was good — it is the record of it, and
+#    is not an inference about which build was good: it is the record of it, and
 #    it is used whenever the directory is still there and still looks like a
 #    build. Parsed with sed rather than node: this script must work on a box where
 #    node is the very thing that is broken.
 #
 #    A backup that is missing (already consumed by an earlier rollback) or torn (a
 #    `cp -R` that was cut short leaves no package.json) falls through to the name
-#    scan below rather than being restored — a half-copied tree is the brick this
+#    scan below rather than being restored: a half-copied tree is the brick this
 #    whole path exists to avoid.
 newest_backup=""
 selection_reason=""
@@ -214,10 +206,10 @@ if [ -f "$marker_file" ]; then
     fi
 fi
 
-#    SECOND, THE NAME SCAN. For a box with no episode state — a hand-run rollback,
-#    a marker from a build that predates the field, a backup already consumed —
+#    SECOND, THE NAME SCAN. For a box with no episode state (a hand-run rollback,
+#    a marker from a build that predates the field, a backup already consumed),
 #    rank the `platform.backup-*` directories by the version parsed from the NAME,
-#    not the directory mtime (FA-D5): a touched mtime, a Time-Machine-restored
+#    not the directory mtime: a touched mtime, a Time-Machine-restored
 #    copy, or a prune interrupted mid-run must not make us restore the wrong
 #    build. mtime only breaks ties between two dirs that parse to the same version.
 if [ -z "$newest_backup" ]; then
@@ -269,7 +261,7 @@ if [ -z "$newest_backup" ]; then
     exit 1
 fi
 
-# The version being restored, read from the build itself when it can be — the
+# The version being restored, read from the build itself when it can be: the
 # directory name is a label the updater wrote, the package.json is the build's own
 # word for what it is, and an episode-recorded path need not carry the prefix.
 target_ver="$(basename "$newest_backup" | sed "s/^${BACKUP_PREFIX}//")"
@@ -385,7 +377,6 @@ else
             stopped "the earlier version could not be moved into place"
             if [ -d "$newest_backup" ]; then echo "   The backup is still at $(basename "$newest_backup")."; fi
         else
-            # Field fix 3 audit round: facts, never a chore for the owner (no "restore it with mv").
             echo "   The previous build could not be put back either. It is at:"
             failed "neither the earlier version nor the current one could be put in place, so Dojo has no program to run"
             echo "       $failed_dir"

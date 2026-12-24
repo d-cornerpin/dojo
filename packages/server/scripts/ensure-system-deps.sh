@@ -1,6 +1,6 @@
 #!/bin/bash
 # ════════════════════════════════════════
-# Agent D.O.J.O. — System dependency installer
+# Agent D.O.J.O.: System dependency installer
 # ════════════════════════════════════════
 #
 # Single source of truth for the brew packages DOJO needs but can't
@@ -12,7 +12,7 @@
 #
 # Idempotent: skips anything already installed. Safe to run repeatedly.
 #
-# Output contract — the TS wrapper parses three machine-readable markers:
+# Output contract: the TS wrapper parses three machine-readable markers:
 #   INSTALLED:<pkg>  emitted once per freshly-installed package
 #   PRESENT:<pkg>    emitted once per package already in place and working
 #   FAILED:<pkg>     emitted once per package that failed to install, then optionally a space and why
@@ -69,7 +69,7 @@ for pkg in "${REQUIRED_BREW_PACKAGES[@]}"; do
         echo "INSTALLED:$pkg"
         ((INSTALLED_COUNT++))
     else
-        echo "⚠️  Failed to install $pkg — feature relying on it will be unavailable"
+        echo "⚠️  Failed to install $pkg: the feature relying on it will be unavailable"
         echo "FAILED:$pkg"
         ((FAILED_COUNT++))
     fi
@@ -148,6 +148,6 @@ fi
 echo ""
 echo "System dependencies: $INSTALLED_COUNT installed, $SKIPPED_COUNT already present, $FAILED_COUNT failed"
 
-# Always exit 0 — a missing optional dep should not abort install/update.
+# Always exit 0: a missing optional dep should not abort install/update.
 # The feature using it surfaces the error at runtime if it's actually needed.
 exit 0

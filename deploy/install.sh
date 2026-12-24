@@ -4,7 +4,7 @@
 # We handle errors explicitly where they matter.
 
 # ════════════════════════════════════════
-# Agent D.O.J.O. — Installer
+# Agent D.O.J.O.: Installer
 # One script to set up everything
 # ════════════════════════════════════════
 
@@ -34,7 +34,7 @@ if [[ "$(uname)" != "Darwin" ]]; then
     exit 1
 fi
 
-# RAM check. The floor is 16GB (owner, v3.5): the Dojo keeps two small local models of its own
+# RAM check. The floor is 16GB: the Dojo keeps two small local models of its own
 # resident beside macOS and the engine. A smaller Mac is warned and asked, never refused.
 RAM_GB=$(( $(sysctl -n hw.memsize) / 1073741824 ))
 if [[ $RAM_GB -lt 16 ]]; then
@@ -108,29 +108,6 @@ if [[ -f "$SYSTEM_DEPS_SCRIPT" ]]; then
     bash "$SYSTEM_DEPS_SCRIPT"
 fi
 
-# ── imsg (iMessage CLI) — handled by ensure-system-deps.sh ──
-# imsg install/repair (build from source + copy the PhoneNumberKit resource
-# bundle alongside the binary) now lives in ensure-system-deps.sh, which we
-# already ran above (line ~105) AND which re-runs at every server startup, so a
-# broken imsg self-heals on the next reboot/update. Kept out of here to avoid a
-# second, divergent copy of the same logic.
-
-# ── Install Google Workspace CLI (optional) ──
-
-if command -v gws &>/dev/null; then
-    echo "✅ Google Workspace CLI installed"
-else
-    echo ""
-    echo "📦 Installing Google Workspace CLI..."
-    # Try global install first; if EACCES, use ~/.npm-global prefix
-    if ! npm install -g @googleworkspace/cli 2>/dev/null; then
-        mkdir -p "$HOME/.npm-global"
-        npm config set prefix "$HOME/.npm-global"
-        export PATH="$HOME/.npm-global/bin:$PATH"
-        npm install -g @googleworkspace/cli 2>/dev/null || echo "⚠️  gws CLI install failed (optional, can be set up later)"
-    fi
-fi
-
 # ── Create directory structure ──
 
 echo ""
@@ -140,7 +117,7 @@ mkdir -p "$DOJO_DIR"/{data,logs,prompts,uploads,techniques}
 mkdir -p "$LAUNCH_DIR"
 
 # ── Install platform files ──
-# v3.4 (t197): the platform is prepared BESIDE the installed one (files copied, dependencies
+# The platform is prepared BESIDE the installed one (files copied, dependencies
 # installed, the database module loaded as a check) and switched in by two renames, by the same
 # installer the in-app update uses. If this window is closed part-way, Dojo is left wholly on
 # the old version or wholly on the new one, never a mix, and nothing is half-installed.
@@ -169,7 +146,7 @@ chmod +x "$DOJO_DIR/scripts/"*.sh
 # ── Generate secrets ──
 
 SECRETS_FILE="$DOJO_DIR/secrets.yaml"
-if [[ ! -f "$SECRETS_FILE" ]] || ! grep -q "jwt_secret:" "$SECRETS_FILE" 2>/dev/null; then
+if [[ ! -f "$SECRETS_FILE" ]]; then
     echo ""
     echo "🔐 Generating security keys..."
     JWT_SECRET=$(openssl rand -hex 32)
@@ -191,7 +168,7 @@ fi
 if [[ -d "$SCRIPT_DIR/DOJO.app" ]]; then
     echo ""
     echo "🥋 Installing DOJO menu bar app..."
-    # Idempotent (FA-D7): remove any existing bundle FIRST. `cp -r src dest`
+    # Idempotent: remove any existing bundle FIRST. `cp -r src dest`
     # when dest is an existing directory copies src INSIDE it
     # (/Applications/DOJO.app/DOJO.app), which nests the bundle and breaks both
     # the app and the rollback UI. rm -rf guarantees a clean top-level install
@@ -291,7 +268,7 @@ PLISTEOF
 echo ""
 echo "🚀 Starting the DOJO..."
 
-# Idempotent (FA-D7): a `launchctl load` of an already-loaded label is a no-op,
+# Idempotent: a `launchctl load` of an already-loaded label is a no-op,
 # so on a re-run/upgrade the freshly-written plists above would NOT take effect
 # until a reboot. Unload any existing jobs first so the new plists apply now.
 # Unloading a not-loaded job is harmless (hence 2>/dev/null || true).

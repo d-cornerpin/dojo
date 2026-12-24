@@ -24,7 +24,7 @@ class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Hide dock icon — menu bar only
+        // Hide the dock icon: menu bar only
         NSApp.setActivationPolicy(.accessory)
 
         // Create status bar item
@@ -40,10 +40,11 @@ class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 button.image = icon
             } else if let symbol = NSImage(systemSymbolName: "figure.martial.arts", accessibilityDescription: "DOJO") {
                 // Fallback if the logo asset is missing: a monochrome SF Symbol
-                // that also adapts to light/dark — never a raw emoji.
+                // that also adapts to light/dark.
                 symbol.isTemplate = true
                 button.image = symbol
             } else {
+                // Last resort, when neither icon can be loaded.
                 button.title = "🥋"
             }
             button.toolTip = "Agent D.O.J.O."

@@ -5,10 +5,10 @@
 import tseslint from 'typescript-eslint';
 import { EFFECT_IMPORT_EXCLUDED_FILES } from './deploy/checks/effect-import-exclusions.mjs';
 
-// Node builtins that reach the filesystem or spawn processes. ENFORCED as of
-// PHASE-5 T8 Step 4: everything an agent can reach performs its fs/proc work
-// through `agent/effects/*`, behind the per-call capability the executor's gate
-// loop mints. The exceptions are a NAMED LIST with a reason each, imported above.
+// Node builtins that reach the filesystem or spawn processes. Everything an agent
+// can reach does its fs/proc work through `agent/effects/*`, behind the per-call
+// capability the executor's gate loop mints. The exceptions are a NAMED LIST with a
+// reason each, imported above.
 const RESTRICTED_EFFECT_MODULES = [
   'fs',
   'node:fs',
@@ -46,32 +46,16 @@ export default [
       reportUnusedDisableDirectives: 'off',
     },
     rules: {
-      // A promise nobody awaits is a turn that ends before its work does — the
+      // A promise nobody awaits is a turn that ends before its work does: the
       // exact shape of "it said it sent the message and nothing arrived".
       '@typescript-eslint/no-floating-promises': 'warn',
 
       // fs/proc reached directly instead of through the effect facade.
       //
-      // ⚠ ENFORCED — PHASE-5 T8 Step 4. This was advisory for the whole of
-      // Phase 5 for a stated reason: the brokers AUTHORIZE a declared effect and
-      // did not PERFORM the I/O, so an authorized handler still had to call `fs`
-      // itself and the rule counted that call's import. RULING P5-R12 recorded
-      // the measurement instead of gaming the number, and T8 built the missing
-      // half — `agent/effects/*` performs the work behind a per-call capability
-      // the gate loop mints from the tool's own declared effects.
-      //
-      // So the requirement the rule stands for is now expressible: *nothing an
-      // agent can reach touches fs/proc except through the facade*. It is an
-      // ERROR here, and the exceptions are the NAMED list in
-      // `deploy/checks/effect-import-exclusions.mjs` — every entry with its class
-      // and its reason, and every honest-label entry with its stated residual.
-      //
-      // NEVER A DIRECTORY HEURISTIC, and that is measured rather than stylistic:
-      // 33 of the 37 platform-internal files are reachable in the import graph
-      // from `agent/tools/**`, because `logger.ts` and `db/connection.ts` are
-      // reachable from everything. A computed set excludes nearly the whole tree
-      // or nothing at all. The question is what the CALL acts on, not what the
-      // module graph permits, so it is written down.
+      // An ERROR: nothing an agent can reach touches fs/proc except through the
+      // facade. The exceptions are the named list in
+      // `deploy/checks/effect-import-exclusions.mjs`, and a list because a computed
+      // set cannot express what a call acts on.
       'no-restricted-imports': [
         'error',
         {
@@ -79,7 +63,7 @@ export default [
             name,
             message:
               'Direct fs/proc access from a module an agent can reach. Perform the work through `agent/effects/fs.ts` ' +
-              'or `agent/effects/proc.ts`, which do it only on a resource the per-call capability names — the tool ' +
+              'or `agent/effects/proc.ts`, which do it only on a resource the per-call capability names: the tool ' +
               'declares the effect, the gate loop resolves it, the facade carries it. If this really is platform ' +
               'machinery no agent can influence, add it to deploy/checks/effect-import-exclusions.mjs WITH ITS ' +
               'REASON; that edit is meant to be seen and reviewed.',
@@ -90,7 +74,7 @@ export default [
       // A `let` that is never reassigned reads as "this changes" and it does not.
       'prefer-const': 'warn',
 
-      // `x === "a" || "b"`, `!x && y === undefined` — expressions with a constant
+      // `x === "a" || "b"`, `!x && y === undefined`: expressions with a constant
       // result. Always a bug, never a style opinion.
       'no-constant-binary-expression': 'warn',
 
@@ -100,7 +84,7 @@ export default [
     },
   },
   {
-    // ── THE NAMED EXCEPTIONS (PHASE-5 T8 Step 4) ──
+    // ── THE NAMED EXCEPTIONS ──
     //
     // These files keep the import ON PURPOSE, each for a reason written beside
     // it in `deploy/checks/effect-import-exclusions.mjs`. The severity drops to
@@ -113,7 +97,7 @@ export default [
           paths: RESTRICTED_EFFECT_MODULES.map((name) => ({
             name,
             message:
-              'Named exception, counted but not refused — see deploy/checks/effect-import-exclusions.mjs for this ' +
+              'Named exception, counted but not refused: see deploy/checks/effect-import-exclusions.mjs for this ' +
               "file's class, its reason, and (for an honest label) the residual it carries.",
           })),
         },

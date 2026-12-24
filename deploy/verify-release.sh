@@ -80,7 +80,7 @@ done
 
 # 3. The updater can resolve this tag on its channel.
 if [ "$PREFLIGHT" = "1" ]; then
-  # Preflight builds MUST be GitHub pre-releases — that's what keeps them out of
+  # Preflight builds MUST be GitHub pre-releases: that is what keeps them out of
   # Stable's releases/latest and visible only to the Preflight channel.
   IS_PRE="$(gh release view "$TAG" --repo "$REPO" --json isPrerelease --jq '.isPrerelease' 2>/dev/null || echo false)"
   if [ "$IS_PRE" = "true" ]; then
@@ -118,7 +118,7 @@ else
   bad "$ZIP_NAME not downloadable (HTTP $CODE) at $URL"
 fi
 
-# The integrity manifest must match the zip — the self-updater refuses an update
+# The integrity manifest must match the zip: the self-updater refuses an update
 # whose manifest does not match (artifact-integrity.ts), and a missing manifest
 # makes it proceed silently unverified. Runs only when the manifest was uploaded.
 if [ "$have_sha" = "1" ]; then
@@ -139,7 +139,7 @@ if [ "$have_sha" = "1" ]; then
 fi
 
 # 5. Release notes are present. We ALWAYS ship notes. A bare GitHub
-#    "**Full Changelog**" auto-link or an empty body does NOT count — strip
+#    "**Full Changelog**" auto-link or an empty body does NOT count: strip
 #    those and require something real to remain.
 BODY="$(gh release view "$TAG" --repo "$REPO" --json body --jq '.body' 2>/dev/null || true)"
 MEAT="$(printf '%s\n' "$BODY" | grep -vE '^[[:space:]]*$|^\*\*Full Changelog\*\*' || true)"

@@ -15,8 +15,8 @@ fi
 chmod +x "$INSTALL_TEMP/install.sh" 2>/dev/null
 
 # Write a launcher script that the user's Terminal will run. The install folder is filled in
-# here and quoted (it can hold spaces under an override), so the launcher runs — and re-points
-# at — the same folder postinstall was told to use.
+# here and quoted (it can hold spaces under an override), so the launcher runs, and re-points
+# at, the same folder postinstall was told to use.
 INSTALL_TEMP_Q=$(printf '%q' "$INSTALL_TEMP")
 cat > "$LAUNCHER" << LAUNCHER
 #!/bin/bash

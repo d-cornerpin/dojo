@@ -55,7 +55,7 @@ reason:
 tail -30 ~/.dojo/logs/platform.stderr.log
 ```
 
-If it says **a newer version of Dojo changed this database**, run A1.
+If it says a change **is one this version of Dojo does not have**, run A1.
 
 If you see a message about **not enough free disk space**, that is the whole problem.
 Free up the amount it names (empty the Trash, delete some large files) and start Dojo:

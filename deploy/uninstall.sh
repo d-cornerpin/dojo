@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ════════════════════════════════════════
-# Agent D.O.J.O. — Uninstaller
+# Agent D.O.J.O.: Uninstaller
 # ════════════════════════════════════════
 
 DOJO_DIR="$HOME/.dojo"

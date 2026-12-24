@@ -26,7 +26,7 @@ beforeEach(() => {
   put('data/notes.json', '{}');
   put('memory/m.md', 'memory');
   put('voice/custom/mine.wav', 'wav');
-  put('voice/models/big.bin', 'weights');
+  for (const d of ['models', 'phonon', 'moonshine', 'smart-turn', 'kokoro']) put(`voice/${d}/big.bin`, 'weights');
   put('tools/build_deck.py', 'print(1)');
   put('tools/doc.md', 'regenerated');
   put('tools/mine/helper.py', 'print(2)');
@@ -85,7 +85,7 @@ describe('the uninstaller keeps the person\'s uploads and other data', () => {
     expect(has('rollback.lock.takeover')).toBe(false);
     expect(has('watchdog')).toBe(false);
     expect(has('logs')).toBe(false);
-    expect(has('voice/models')).toBe(false);
+    for (const d of ['models', 'phonon', 'moonshine', 'smart-turn', 'kokoro']) expect(has(`voice/${d}`)).toBe(false);
   });
 
   it('refuses to remove anything, and says which folder, when the uploads cannot be copied', () => {

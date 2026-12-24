@@ -9,7 +9,7 @@
 #
 # Self-contained on purpose, like rollback.sh: this has to work when the platform server
 # will NOT boot, which is the situation it exists for. No running server, no network, no
-# node — just sqlite3, cp, and launchctl.
+# node: just sqlite3, cp, and launchctl.
 #
 # THE RULES IT KEEPS, in order:
 #   1. It never runs against a live server. Stop Dojo first, or it refuses and says so.
@@ -47,7 +47,8 @@ db_read() {
 # THE one way a database is put in place: copied beside it, then renamed over it, so a kill never leaves a cut file.
 place_db() {
     cp -f "$1" "$DB.placing" || { rm -f "$DB.placing"; return 2; }   # 2: failed before anything was touched
-    rm -f "$DB-wal" "$DB-shm" && mv -f "$DB.placing" "$DB"
+    rm -f "$DB-wal" "$DB-shm" && mv -f "$DB.placing" "$DB" || return 1
+    [ ! -e "$1-wal" ] || cp -f "$1-wal" "$DB-wal"   # the source's own tail comes with it
 }
 rm -f "$DB.placing"
 
@@ -111,7 +112,7 @@ describe() {
         DESC="$mtime   $(human "$size")   UNREADABLE: not a usable Dojo database (corrupt, or not a database)"
         return
     fi
-    head="$(db_read "$f" "SELECT name FROM _migrations WHERE name NOT LIKE '9%' ORDER BY name DESC LIMIT 1;" 2>/dev/null)"
+    head="$(db_read "$f" 'SELECT name FROM _migrations ORDER BY rowid DESC LIMIT 1;' 2>/dev/null)"
     OKFILE=1; CHAIN="$chain"; HEAD="$head"
     DESC="$mtime   $(human "$size")   chain $chain (up to ${head:-unknown})"
 }
@@ -260,9 +261,8 @@ if [ "$ASSUME_YES" -ne 1 ]; then
 fi
 
 # ── 5. Copy the PRESENT aside before recovering the past ──
-# Deliberately NOT named dojo-pre-*: the platform's own prune keeps only the newest two
-# files with that prefix (plus the pinned episode baseline, 3.1.18), and the copy of the
-# state you are leaving must not be evicted by the next update's snapshot.
+# Deliberately NOT named dojo-pre-*: the platform's prune keeps only the newest few files with
+# that prefix, and the copy of the state you are leaving must not be evicted by the next update.
 mkdir -p "$AUTO_BACKUPS"
 SAFETY=""
 if [ -f "$DB" ]; then
@@ -273,9 +273,8 @@ if [ -f "$DB" ]; then
     echo ""
     echo "Copying your CURRENT database aside first..."
     # The copy counts only when it is WHOLE. A snapshot must exit 0 and pass quick_check. A plain
-    # copy (a database too damaged to snapshot) must have every cp succeed and match the original's
-    # size; a full disk cuts a copy short, and an ignored exit status once let the restore replace
-    # the only good copy of the owner's data with a cut-off file.
+    # copy (a database too damaged to snapshot) must have every cp succeed and match the
+    # original's size, since a full disk cuts a copy short.
     KEPT=0
     if db_read "$DB" "VACUUM INTO '$SAFETY'" 2>/dev/null \
        && [ "$(db_read "$SAFETY" 'PRAGMA quick_check;' 2>/dev/null | head -1)" = "ok" ]; then
@@ -332,8 +331,6 @@ if [ "$placed" = 2 ]; then
     exit 1
 fi
 [ "$placed" = 0 ] || put_back
-# A manual backup.sh copy may have kept its own tail; bring it along if it is there.
-if [ -f "$FROM-wal" ]; then cp -f "$FROM-wal" "$DB-wal" 2>/dev/null; fi
 trap - TERM INT HUP
 
 # ── 7. Verify the RESULT, and undo if it does not hold ──
@@ -341,7 +338,7 @@ echo ""
 echo "Checking the restored database..."
 NEW_INTEGRITY="$(db_read "$DB" 'PRAGMA integrity_check;' 2>&1 | head -1)"
 NEW_CHAIN="$(db_read "$DB" 'SELECT COUNT(*) FROM _migrations;' 2>/dev/null)"
-NEW_HEAD="$(db_read "$DB" "SELECT name FROM _migrations WHERE name NOT LIKE '9%' ORDER BY name DESC LIMIT 1;" 2>/dev/null)"
+NEW_HEAD="$(db_read "$DB" 'SELECT name FROM _migrations ORDER BY rowid DESC LIMIT 1;' 2>/dev/null)"
 NEW_FK="$(db_read "$DB" 'PRAGMA foreign_key_check;' 2>/dev/null | wc -l | tr -d ' ')"
 echo "  integrity_check    : $NEW_INTEGRITY"
 echo "  migrations applied : ${NEW_CHAIN:-unreadable} (up to ${NEW_HEAD:-unknown})"

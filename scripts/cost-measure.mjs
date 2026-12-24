@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // ════════════════════════════════════════════════════════════════════════════════════════
-// t204 — WHERE DOES EACH MODEL CALL'S INPUT GO, AND WHAT DOES IT COST PER DAY?
+// WHERE DOES EACH MODEL CALL'S INPUT GO, AND WHAT DOES IT COST PER DAY?
 //
 // A DEV/DIAGNOSTIC REPORT. Not shipped (it lives in the repo-root `scripts/`, not in the
 // installer's `deploy/scripts/`), not imported by the server, and READ-ONLY: it opens the
-// database with SQLite's `immutable=1` URI and reads receipt files; it writes nothing.
+// database read-only, beside a running server or not, and reads receipt files; it writes nothing.
 //
 //     $ node scripts/cost-measure.mjs                      # the primary agent, last 14 days
 //     $ node scripts/cost-measure.mjs --agent <id> --days 7
@@ -58,7 +58,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// ── pure functions (exported; pinned by packages/server/src/agent/v2/__tests__/t204-cost-measure.test.ts) ──
+// ── pure functions (exported; pinned by packages/server/src/agent/v2/__tests__/cost-measure.test.ts) ──
 
 const TAIL_ID = 'lane.fresh-tail';
 const MERGED_FIRST_MESSAGE_ID = 'lane.vault';
@@ -426,7 +426,8 @@ export function summarizeGroups(laneRows) {
 // ── reading the box (CLI only) ──
 
 function sqlite(dbPath, sql) {
-  const uri = `file:${dbPath}?immutable=1`;
+  // immutable ignores the -wal file, so it is used only when there is none.
+  const uri = `file:${dbPath}?mode=ro${fs.existsSync(`${dbPath}-wal`) ? '' : '&immutable=1'}`;
   const out = execFileSync('sqlite3', ['-json', uri, sql], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
   return out.trim() ? JSON.parse(out) : [];
 }

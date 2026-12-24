@@ -19,19 +19,22 @@ rm -rf "$OUTPUT_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS"
 mkdir -p "$APP_DIR/Contents/Resources"
 
-# Compile Swift
+# Compile Swift for Apple silicon and Intel, joined into one program
 echo "   Compiling..."
-swiftc "$SCRIPT_DIR/DojoMenuBar.swift" \
-    -o "$APP_DIR/Contents/MacOS/$APP_NAME" \
-    -framework Cocoa \
-    -framework Carbon \
-    -parse-as-library \
-    -O \
-    -target arm64-apple-macos13
+for arch in arm64 x86_64; do
+    swiftc "$SCRIPT_DIR/DojoMenuBar.swift" \
+        -o "$OUTPUT_DIR/$APP_NAME-$arch" \
+        -framework Cocoa \
+        -framework Carbon \
+        -parse-as-library \
+        -O \
+        -target "$arch-apple-macos13"
+done
+lipo -create -output "$APP_DIR/Contents/MacOS/$APP_NAME" "$OUTPUT_DIR/$APP_NAME"-{arm64,x86_64}
+rm "$OUTPUT_DIR/$APP_NAME"-{arm64,x86_64}
 
-# Copy icon (the DOJO logo, a vector PDF) into the bundle. The asset now lives
-# inside the repo alongside this script; the old external path ($PROJECT_ROOT/..)
-# is kept as a fallback for legacy layouts.
+# Copy the logo (a vector PDF) into the bundle, from beside this script or else from the folder
+# above the repository.
 ICON_PDF="$SCRIPT_DIR/dojologo.pdf"
 [[ -f "$ICON_PDF" ]] || ICON_PDF="$PROJECT_ROOT/../dojologo.pdf"
 if [[ -f "$ICON_PDF" ]]; then
