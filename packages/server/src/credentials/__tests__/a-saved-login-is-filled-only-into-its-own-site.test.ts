@@ -20,6 +20,7 @@ vi.mock('../../agent/model.js', () => ({
 }));
 
 const dojo = await scratchDojo('cred-site');
+const { filledCredentialArgs } = await import('../secret-fields.js');
 
 describe('a saved login is filled only into its own site', () => {
   it('a web_fetch of another host is refused, and fetch is never called', async () => {
@@ -50,5 +51,23 @@ describe('a saved login is filled only into its own site', () => {
     const out = path.join(dojo.home, 'used.txt');
     await dojo.text(MAIN, 'shell', { script: `printf %s '{{cred:plain.key}}' > "${out}"` });
     expect(fs.readFileSync(out, 'utf-8')).toBe(PLAIN);
+  });
+
+  it('a value is encoded for its part of the address, and its slashes still divide a path', async () => {
+    await dojo.text(MAIN, 'credential_add', { service_name: 'odd', description: 'a login with address signs', credentials: { key: 'a+b&c#d/e', site: 'example.com' } });
+    const last = async (url: string) => { await dojo.text(MAIN, 'web_fetch', { url, prompt: 'anything' }); return new URL(fetched[fetched.length - 1]); };
+    expect((await last('https://example.com/?key={{cred:odd.key}}&n=1')).searchParams.get('key')).toBe('a+b&c#d/e');
+    expect((await last('https://example.com/hooks/{{cred:odd.key}}')).pathname).toBe('/hooks/a%2Bb%26c%23d/e');
+    const { args, values } = filledCredentialArgs(MAIN, 'web_fetch', { url: 'https://user:{{cred:odd.key}}@example.com/x' });
+    expect(decodeURIComponent(new URL(String(args.url)).password)).toBe('a+b&c#d/e');
+    expect(values).toEqual(['a+b&c#d/e', 'a%2Bb%26c%23d%2Fe']);
+  });
+
+  it('a login whose value is a whole address is filled in as it is, on its own site only', async () => {
+    const hook = 'https://hooks.example.com/T0/B0?x=1&y=2';
+    await dojo.text(MAIN, 'credential_add', { service_name: 'hook', description: 'a hook address', credentials: { url: hook, site: 'example.com' } });
+    await dojo.text(MAIN, 'credential_add', { service_name: 'stray', description: 'a hook address elsewhere', credentials: { url: hook, site: 'example.net' } });
+    expect(filledCredentialArgs(MAIN, 'web_browse', { url: '{{cred:hook.url}}' })).toMatchObject({ args: { url: hook }, missing: null });
+    expect(filledCredentialArgs(MAIN, 'web_browse', { url: '{{cred:stray.url}}' }).missing).toMatchObject({ service: 'stray', site: 'example.net' });
   });
 });

@@ -118,14 +118,13 @@ export async function decideApproval(input: {
     token: input.token, decision: input.decision, decidedBy: input.deciderAgentId, wakeDelivered: delivered,
   });
 
-  // Only claim the requester was woken when the wake resolved; the message is persisted
-  // regardless, so an undelivered one still waits for their next turn.
+  // An undelivered wake saved no message, so nothing waits for the requester: only the decision is on record.
   if (input.decision === 'approve') {
     return delivered
       ? `Approved. ${reqName} has been woken to retry the call (one-shot approval, ${APPROVAL_TTL_MINUTES} min expiry).`
-      : `Approved, but ${reqName} could not be woken right now (it may have ended its turn or be mid-task). The approval is filed; ${reqName} will pick it up and retry on its own next turn, within the ${APPROVAL_TTL_MINUTES}-minute window.`;
+      : `Approved, but ${reqName} could not be reached (it has probably ended). The approval is recorded for ${APPROVAL_TTL_MINUTES} minutes, but nothing will be retried unless ${reqName} asks again or the work goes to another agent.`;
   }
   return delivered
     ? `Denied. ${reqName} has been told not to retry.`
-    : `Denied. ${reqName} could not be woken right now, but the denial is recorded; ${reqName} will see it on its next turn.`;
+    : `Denied. ${reqName} could not be reached (it has probably ended), but the denial is recorded. Nothing will be retried unless ${reqName} asks again or the work goes to another agent.`;
 }

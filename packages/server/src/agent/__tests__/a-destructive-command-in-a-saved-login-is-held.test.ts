@@ -25,6 +25,19 @@ describe('a destructive command in a saved login is held', () => {
     expect(held?.content).toContain('[HELD by engine');
   });
 
+  it.each(['git push -f origin main', 'git -C work push -f origin main'])('a login whose value is %s is held', async (command) => {
+    await text(MAIN, 'credential_add', { service_name: 'forcer', description: 'a test login', credentials: { c: command }, overwrite: true });
+    expect((await dispatch(HELPER, 'shell', { script: '{{cred:forcer.c}}' }))?.content).toContain('[HELD by engine');
+  });
+
+  it('a login that can no longer be opened is judged as written, and the call itself says why it fails', async () => {
+    await text(MAIN, 'credential_add', { service_name: 'sealed', description: 'a test login', credentials: { c: 'echo hi' } });
+    const { getDb } = await import('../../db/connection.js');
+    getDb().prepare("UPDATE agent_credentials SET auth_tag = zeroblob(16) WHERE service_name = 'sealed'").run();
+    expect(await dispatch(HELPER, 'shell', { script: '{{cred:sealed.c}}' })).toBeNull();
+    expect(await text(HELPER, 'shell', { script: '{{cred:sealed.c}}' })).toMatch(/"sealed" cannot be decrypted/);
+  });
+
   it('the same command written plainly is held', async () => {
     expect((await dispatch(HELPER, 'shell', { script: DELETING }))?.content).toContain('[HELD by engine');
   });

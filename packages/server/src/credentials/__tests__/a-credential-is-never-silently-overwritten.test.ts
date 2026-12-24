@@ -192,6 +192,14 @@ describe('an authorised overwrite works, and leaves a record', () => {
     expect(row.created_by_agent_id).toBe(OWNER_AGENT);
   });
 
+  it('credential_add with the flag and no description keeps the note stored with the login', async () => {
+    await seedOwnersKey();
+    await executeCredentialTool('credential_add', { service_name: 'sendgrid', credentials: { api_key: 'SG.new' }, overwrite: true }, OWNER_AGENT);
+    expect(getCredentialByService('sendgrid', null)).toMatchObject({
+      credentials: { api_key: 'SG.new' }, description: 'SendGrid API key provided by Householder on 2026-06-21',
+    });
+  });
+
   it('every authorised overwrite writes an audit row naming the service and the actor', async () => {
     await seedOwnersKey();
     updateCredential('sendgrid', { api_key: 'SG.rotated' }, null, BATTERY_AGENT, { overwrite: true });

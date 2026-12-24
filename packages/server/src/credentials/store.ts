@@ -4,6 +4,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { sealSecret, openSecret } from './at-rest.js';
+import { canBeNamed } from './secret-values.js';
 // write-doors.ts owns the refusal texts and the is-this-a-change judgement; it imports nothing from here.
 import {
   overwriteRefusal,
@@ -118,6 +119,18 @@ function noopWrite(
   if (note !== null) writeDescriptionOnly(existing.id, note);
   logger.info('Credential write changed nothing', { serviceName, verb, descriptionChanged: note !== null });
   return { ok: true, record: readRecord(existing.id), unchanged: true, descriptionChanged: note !== null };
+}
+
+/** Why a new service or field name could never be filled into a call, or null; a name already stored is kept. */
+function nameRefusal(serviceName: string, credentials: Record<string, unknown>, existing?: ExistingRow): string | null {
+  let stored: Record<string, unknown> = {};
+  try {
+    if (existing) stored = { ...JSON.parse(openSecret(existing.encrypted_credentials, existing.iv, existing.auth_tag)) };
+  } catch { /* a value that cannot be opened keeps no field names */ }
+  const unnamed = !existing && !canBeNamed(serviceName, 'field') ? serviceName
+    : Object.keys(credentials).find((field) => !canBeNamed('service', field) && !(field in stored));
+  return unnamed === undefined ? null
+    : `The name "${unnamed}" could never be filled into a call: a service or field name cannot be empty or hold a brace, a quote or a line break, and a field name cannot hold a dot. Nothing was saved.`;
 }
 
 /** Replace ONLY the description column of an existing row. No re-seal, no value touched. */
@@ -264,15 +277,17 @@ export function addCredential(
   if (trimmedName.length > 100) return { ok: false, error: 'service_name must be 100 characters or fewer.' };
 
   const existing = findExisting(trimmedName);
+  if (existing && !opts?.overwrite) return { ok: false, error: overwriteRefusal(trimmedName, existing, 'credential_add') };
+  const unnamed = nameRefusal(trimmedName, credentials, existing);
+  if (unnamed) return { ok: false, error: unnamed };
   if (existing) {
-    if (!opts?.overwrite) return { ok: false, error: overwriteRefusal(trimmedName, existing, 'credential_add') };
     // An authorised overwrite with the same bytes destroys nothing, so it writes and records nothing.
     const noop = noopWrite(trimmedName, existing, credentials, description, 'credential_add');
     if (noop) return noop;
     // In place, never delete-and-reinsert: created_at and created_by_agent_id let the next refusal
     // name what it protects.
     auditDestroy(trimmedName, existing, createdByAgentId, 'credential_add', 'overwrote');
-    writeValue(existing.id, credentials, description);
+    writeValue(existing.id, credentials, description ?? undefined);
     return { ok: true, record: readRecord(existing.id) };
   }
 
@@ -302,11 +317,13 @@ export function updateCredential(
   if (!row) return { ok: false, error: missingRefusal(serviceName, 'credential_update') };
 
   if (!opts?.overwrite) return { ok: false, error: overwriteRefusal(serviceName, row, 'credential_update', opts?.siteOnly) };
+  const unnamed = nameRefusal(serviceName, credentials, row);
+  if (unnamed) return { ok: false, error: unnamed };
 
   const noop = noopWrite(serviceName, row, credentials, description, 'credential_update');
   if (noop) return noop;
 
-  auditDestroy(serviceName, row, updatedByAgentId, 'credential_update', 'overwrote');
+  if (!opts.siteOnly) auditDestroy(serviceName, row, updatedByAgentId, 'credential_update', 'overwrote');
   writeValue(row.id, credentials, description);
   logger.info('Credential updated', { serviceName, updatedByAgentId });
 

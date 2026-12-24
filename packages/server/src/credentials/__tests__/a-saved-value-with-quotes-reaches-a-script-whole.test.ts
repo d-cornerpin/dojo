@@ -50,7 +50,7 @@ describe('a saved value with quotes reaches a script whole', () => {
     expect(spawned.length).toBe(1);
     const { program, opts } = spawned[0];
     expect(program).toBe('osascript');
-    expect(String(opts.input)).toContain('system attribute "DOJO_CRED_1"');
+    expect(String(opts.input)).toContain('(do shell script "printf %s \\"$DOJO_CRED_1\\"" without altering line endings)');
     expect(String(opts.input)).not.toContain(VALUE);
     const env = opts.env as Record<string, string> | undefined;
     expect(env?.DOJO_CRED_1).toBe(VALUE);

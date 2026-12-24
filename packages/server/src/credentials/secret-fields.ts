@@ -96,12 +96,13 @@ const FILLED: Readonly<Record<string, readonly string[]>> = {
 
 // How a name reads to a child process that takes its value from its own environment instead of the text it runs:
 // `quotes` open a string in that language, `comment` begins a comment when it starts a word, `kept` is the quote
-// whose pair round a name alone stays, `heredoc` matches a here-document operator (its dash, quoting and closing
+// whose pair round a name alone stays, `nests` says a `$( )` or a pair of backticks starts its own quoting and `$'`
+// opens a string a backslash escapes in, `heredoc` matches a here-document operator (its dash, quoting and closing
 // word), and `spell` writes the reference inside the one left `open` ('' for none).
-type Reference = { quotes: string; comment?: string; kept?: string; heredoc?: RegExp; spell: (n: number, open: string) => string };
+type Reference = { quotes: string; comment?: string; kept?: string; nests?: true; heredoc?: RegExp; spell: (n: number, open: string) => string };
 const REFERENCE: Readonly<Record<string, Reference | undefined>> = {
-  shell: { quotes: `'"`, comment: '#', kept: '"', heredoc: /^<<(-?)[ \t]*(\\?)(['"]?)([A-Za-z_]\w*)\3/, spell: (n, open) => (open === "'" ? `'"\${DOJO_CRED_${n}}"'` : `\${DOJO_CRED_${n}}`) },
-  applescript_run: { quotes: '"', spell: (n, open) => (open ? `" & ` : '') + `(system attribute "DOJO_CRED_${n}")` + (open ? ` & "` : '') },
+  shell: { quotes: `'"`, comment: '#', kept: '"', nests: true, heredoc: /^<<(-?)[ \t]*(\\?)(['"]?)([A-Za-z_]\w*)\3/, spell: (n, open) => (open.endsWith("'") ? `'"\${DOJO_CRED_${n}}"${open}` : `\${DOJO_CRED_${n}}`) },
+  applescript_run: { quotes: '"', spell: (n, open) => (open ? `" & ` : '') + `(do shell script "printf %s \\"$DOJO_CRED_${n}\\"" without altering line endings)` + (open ? ` & "` : '') },
 };
 // A name with one pair of matching quotes directly round it, which the run form drops unless it is the `kept` quote.
 const QUOTED_NAME = new RegExp(`(['"]?)(${CREDENTIAL_NAME.source})\\1`, 'g');
@@ -115,17 +116,29 @@ const arithmeticOpen = (text: string, i: number): boolean => {
 /** The quote of `ref.quotes` still open at the end of `text`, '' when none is; a backslash outside single quotes
  *  escapes, and outside quotes a comment that starts a word is skipped to the end of its line and a here-document's
  *  body, plain text in which no quote opens, is skipped to its closing line; `text` ending inside a body gives '<<',
- *  or "<<'" when its closing word was quoted, so nothing in it expands. */
+ *  or "<<'" when its closing word was quoted, so nothing in it expands. A command substitution keeps the quote round
+ *  it on `outer` and starts with none, inside a double quote and a here-document's body too. */
 function openQuote(text: string, ref: Reference): string {
   let open = '', body: RegExp | undefined, inBody = '', doc: RegExpExecArray | null | undefined;
+  const outer: Array<{ open: string; end: string; parens: number }> = [];
   for (let i = 0; i < text.length; i++) {
+    const within = outer.at(-1);
     if (text[i] === '\\' && open !== "'") i++;
-    else if (text[i] === open) open = '';
+    else if (!open.startsWith('<<') && text[i] === open.at(-1)) open = '';
+    else if (!open && within && within.parens === 0 && text[i] === within.end) open = outer.pop()!.open;
+    else if (ref.nests && !open.endsWith("'") && (text[i] === '`' || text.startsWith('$(', i))) {
+      outer.push({ open, end: text[i] === '`' ? '`' : ')', parens: 0 });
+      if (text[i] === '$') i++;
+      open = '';
+    }
     else if (open) continue;
+    else if (within?.end === ')' && '()'.includes(text[i])) within.parens += text[i] === '(' ? 1 : -1;
+    else if (ref.nests && text.startsWith("$'", i)) { open = "$'"; i++; }
     else if (text[i] === '\n' && body) {
       const end = body.exec(text.slice(i + 1));
-      if (!end) return inBody;
-      i += end.index + end[0].length;
+      if (!end && inBody === "<<'") return inBody;
+      if (end) i += end.index + end[0].length;
+      else open = inBody;
       body = undefined;
     }
     else if (text[i] === ref.comment && /^$|[\s;|&(]/.test(text[i - 1] ?? '')) {
@@ -150,6 +163,12 @@ function hostOf(address: string): string {
   try { return new URL(address).hostname.toLowerCase(); } catch { return ''; }
 }
 
+/** A value as it reads inside an address after `before`: percent-encoded, but in the path its slashes still divide it. */
+function inAddress(before: string, value: string): string {
+  const path = /^[^:/?#]+:\/\/[^/?#]*\/[^?#]*$/.test(before);
+  return path ? value.split('/').map(encodeURIComponent).join('/') : encodeURIComponent(value);
+}
+
 /** These arguments with every saved-login name in a FILLED argument replaced by its value, which joins `values`; `run`
  *  and `env` are the same arguments for a child process that reads a name from its own environment instead of the text
  *  (`env` is nothing at all when no name was filled, so the child inherits the server's environment as it did).
@@ -163,39 +182,35 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
   const given = new Map<string, string>();
   const values: string[] = [];
   let missing: MissingName | null = null;
-  const fill = (v: unknown, boundHost: ((filled: string) => string) | undefined): unknown => {
+  const fill = (k: string, v: unknown): unknown => {
     if (typeof v === 'string') {
-      return v.replace(CREDENTIAL_NAME, (name, service: string, field: string) => {
+      return v.replace(CREDENTIAL_NAME, (name, service: string, field: string, at: number) => {
         const cred = getCredentialByService(service, agentId, look);
         const value = cred?.credentials[field];
         if (value === undefined) { missing ??= { service, field }; return name; }
-        // A site-bound name fills only on the login's own `site` host, so no page can draw it off elsewhere.
-        if (boundHost) {
+        const text = typeof value === 'string' ? value : JSON.stringify(value);
+        // An address binds a name to the address it holds (the value's own when the name is all of it), text typed into
+        // a browser page to the page that is open: it fills only on the login's own `site`, so no page draws it off elsewhere.
+        if (k === 'url' || (toolName === 'web_browse' && k === 'text')) {
           const site = typeof cred?.credentials.site === 'string' ? cred.credentials.site : null;
-          const host = boundHost(v);
+          const host = hostOf(k === 'text' ? openPageAddress(agentId) ?? '' : v === name ? text : v);
           const want = site ? hostOf(site) || site.toLowerCase() : '';
           if (!want || (host !== want && !host.endsWith(`.${want}`))) {
             missing ??= { service, field, site };
             return name;
           }
         }
-        const text = typeof value === 'string' ? value : JSON.stringify(value);
+        const put = k === 'url' && v !== name ? inAddress(v.slice(0, at), text) : text;
         values.push(text);
+        if (put !== text) values.push(put);
         if (ref) given.set(name, text);
-        return text;
+        return put;
       });
     }
-    if (Array.isArray(v)) return v.map((x) => fill(x, boundHost));
-    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x, boundHost)])) : v;
+    if (Array.isArray(v)) return v.map((x) => fill(k, x));
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([inner, x]) => [inner, fill(k, x)])) : v;
   };
-  // What a site-bound name is checked against: an address argument binds to the address it holds, text typed into
-  // a browser page binds to the page that is open (no host when none is, so the name is refused as it is today).
-  const boundHostFor = (k: string): ((filled: string) => string) | undefined => {
-    if (k === 'url') return hostOf;
-    if (toolName === 'web_browse' && k === 'text') return () => hostOf(openPageAddress(agentId) ?? '');
-    return undefined;
-  };
-  const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(v, boundHostFor(k)) : v]));
+  const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(k, v) : v]));
   if (missing || values.length === 0) return { args, run: args, env: undefined, missing, values: [] };
   // One number per name, counted from 1 in the order the names first appear; the same name twice takes one number.
   const order = [...given.keys()];
@@ -203,9 +218,9 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
   // Quotes round the name alone are dropped, but for the kept quote; any other quote stays and the name is spelled inside it.
   const run = ref ? Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) && typeof v === 'string'
     ? v.replace(QUOTED_NAME, (all, q: string, name: string, service: string, field: string, at: number) => {
-      const n = order.indexOf(name) + 1, open = openQuote(v.slice(0, at), ref);
+      const n = order.indexOf(name) + 1, open = openQuote(v.slice(0, at + q.length), ref);
       if (open === "<<'") { missing ??= { service, field, heredoc: true }; return all; }
-      return q && !open && q !== ref.kept ? ref.spell(n, '') : q + ref.spell(n, open) + q;
+      return q && open === q && q !== ref.kept ? ref.spell(n, '') : q + ref.spell(n, open) + q;
     }) : v])) : out;
   if (missing) return { args, run: args, env: undefined, missing, values: [] };
   return { args: out, run, env, missing: null, values };

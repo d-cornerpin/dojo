@@ -20,6 +20,7 @@ vi.mock('../../agent/model.js', () => ({
 }));
 
 const dojo = await scratchDojo('cred-site-repair');
+const { getDb } = await import('../../db/connection.js');
 
 describe('a saved login gets its site without giving up its secret again', () => {
   it('a login saved without a site takes the site, and a web_fetch of it then runs with the value', async () => {
@@ -57,5 +58,16 @@ describe('a saved login gets its site without giving up its secret again', () =>
 
     await dojo.text(MAIN, 'web_fetch', { url: 'https://www.second.example.org/?k={{cred:moved.key}}', prompt: 'anything' });
     expect(fetched[fetched.length - 1]).toContain(VALUE);
+  });
+
+  it('a new value and its site given together are both saved', async () => {
+    await dojo.text(MAIN, 'credential_update', { service_name: 'moved', credentials: { key: 'zq9-rotated-value-43' }, site: 'third.example.org', overwrite: true });
+    await dojo.text(MAIN, 'web_fetch', { url: 'https://third.example.org/?k={{cred:moved.key}}', prompt: 'anything' });
+    expect(fetched[fetched.length - 1]).toBe('https://third.example.org/?k=zq9-rotated-value-43');
+  });
+
+  it('only a replaced value is recorded as destroyed, never a site that was set or moved', () => {
+    const rows = getDb().prepare("SELECT target FROM audit_log WHERE target LIKE 'credential_overwrite:%'").all();
+    expect(rows).toEqual([{ target: 'credential_overwrite:moved' }]);
   });
 });

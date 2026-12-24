@@ -56,7 +56,9 @@ const dispatch = (agentId: string, name: string, args: Record<string, unknown>) 
 
 const DELETES: Array<[string, Record<string, unknown>]> = [
   ['outlook_delete', { message_id: 'm-1' }],
+  ['user_outlook_delete', { message_id: 'm-1' }],
   ['drive_delete', { file_id: 'f-1' }],
+  ['user_drive_delete', { file_id: 'f-1' }],
   ['onedrive_delete', { file_id: 'i-1' }],
   ['calendar_delete', { event_id: 'e-1' }],
   ['calendar_delete_ms', { event_id: 'e-1' }],

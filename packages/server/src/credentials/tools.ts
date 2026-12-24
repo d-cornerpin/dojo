@@ -14,7 +14,7 @@ import {
 export const credentialsToolDefinitions: ToolDefinition[] = [
   {
     name: 'credential_list',
-    description: '**This is the canonical place credentials live in the dojo.** API keys, OAuth tokens, PATs, passwords, secrets, and any other authentication material belong here, NEVER in vault_remember (the engine will refuse credential-shaped vault entries). Lists the names + descriptions of all stored credentials. **Never returns the actual credential values** - use credential_get for that. Useful at the start of a technique that needs a credential, so you know what is already saved and what you may need to ask the user for.',
+    description: '**This is the canonical place credentials live in the dojo.** API keys, OAuth tokens, PATs, passwords, secrets, and any other authentication material belong here, NEVER in vault_remember (the engine will refuse credential-shaped vault entries). Lists the names + descriptions of all stored credentials. **Never returns the actual credential values** - use credential_get for the names that fill them into a call. Useful at the start of a technique that needs a credential, so you know what is already saved and what you may need to ask the user for.',
     effects: [{ kind: 'secrets', from: 'derived:the encrypted credential store' }],
     input_schema: { type: 'object', properties: {}, required: [] },
   },
@@ -51,7 +51,7 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
         service_name: { type: 'string', description: 'Short identifier (lowercase, no spaces; e.g. "openweather", "github_pat", "shopify_admin"). Used as the key for credential_get / credential_update / credential_delete later.' },
         credentials: { type: 'object', description: 'The credential payload as an object. Single-key APIs: {api_key: "..."}. Multi-key: include each field the API requires. For a login used in a web address, add the field `site` with the site\'s host (e.g. "example.com"): the Dojo fills the login only into addresses on that site.' },
         description: { type: 'string', description: 'Short note about what the credential is for and where the user got it (e.g., "OpenWeatherMap free-tier API key, provided by user on 2026-05-25 for the weather-dashboard technique").' },
-        overwrite: { type: 'boolean', description: 'Authorise DESTROYING the value already stored under this service_name. Omit it (or pass false) unless the user has explicitly handed you a replacement for that exact credential: the previous value is unrecoverable and the overwrite is recorded against you.' },
+        overwrite: { type: 'boolean', description: 'Authorize DESTROYING the value already stored under this service_name. Omit it (or pass false) unless the user has explicitly handed you a replacement for that exact credential: the previous value is unrecoverable and the overwrite is recorded against you.' },
       },
       required: ['service_name', 'credentials'],
     },
@@ -68,7 +68,7 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
       properties: {
         service_name: { type: 'string', description: 'Service name of the credential to update.' },
         credentials: { type: 'object', description: 'New credential payload (replaces the existing one entirely). Leave it out and pass `site` on its own when the login only needs its site.' },
-        site: { type: 'string', description: 'The site this login is saved for: on its own it sets only the login\'s `site` and keeps every stored field, so the value never passes through you.' },
+        site: { type: 'string', description: 'The site this login is saved for: on its own it sets only the login\'s `site` and keeps every stored field, so the value never passes through you; with `credentials` it is saved as their `site`.' },
         description: { type: 'string', description: 'Optional new description.' },
         overwrite: { type: 'boolean', description: 'Required, and must be true: it is needed to replace the stored value or to move a site already saved. The value is lost only when you pass `credentials`; a `site`-only call keeps every stored field.' },
       },
@@ -164,7 +164,8 @@ export async function executeCredentialTool(
       // only its site changes, so the value never passes through the agent and the store owns the refusal.
       let overwrite = args.overwrite === true;
       let siteOnly = false;
-      if (!payload && site !== '') {
+      if (payload && site !== '') payload = { ...payload, site };
+      else if (site !== '') {
         let saved: Record<string, unknown> | undefined;
         try {
           saved = getCredentialByService(serviceName, agentId)?.credentials;

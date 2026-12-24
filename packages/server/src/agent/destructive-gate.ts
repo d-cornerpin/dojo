@@ -45,7 +45,7 @@ const STALE_PENDING_MINUTES = 5;
 // Catastrophics are hard-denied by the broker; this covers the destructive-but-legitimate band.
 // mv/cp stay out: benign overwhelmingly, destructive form undetectable.
 const DESTROYERS = /^(?:rm|rmdir|shred|truncate|dd|mkfs(?:\.\w+)?)$/i;
-/** Deletes of mail, files in an account, events or a saved login: no shell line or file path to read. */
+/** Deletes of mail, files in an account, events or a saved login, on the owner's account (`user_`) too: no shell line or file path to read. */
 const DELETING_TOOLS = new Set(['outlook_delete', 'drive_delete', 'onedrive_delete', 'calendar_delete', 'calendar_delete_ms', 'credential_delete']);
 
 /** Whether a line runs a deleting program or `find -delete` (behind a wrapper like `xargs` or `sudo` too) or forces a git rewrite. */
@@ -54,7 +54,7 @@ function runsDestroyer(line: string): boolean {
     const w = commandWords(command);
     return wrappedProgramIndex(w, (bare) => DESTROYERS.test(bare)) !== null || w.some((x) => x.startsWith('--force') || x === '--hard')
       || (wrappedProgramIndex(w, (bare) => bare === 'find') !== null && w.includes('-delete'))
-      || (w[0] === 'git' && w[1] === 'clean' && w.some((x) => /^-[a-z]*f/i.test(x)));
+      || (w[0] === 'git' && (w.includes('clean') || w.includes('push')) && w.some((x) => /^-[a-z]*f/i.test(x)));
   });
 }
 
@@ -88,7 +88,7 @@ export function isDestructiveCall(
   const raw = door ? args[EXEC_DOOR_ARG[door]] : null;
   const argv = Array.isArray(raw) && raw.every((e) => typeof e === 'string') ? (raw as string[]) : null;
   if (door && text === null) return 'destructive shell command';
-  if (DELETING_TOOLS.has(toolName)) return 'delete call';
+  if (DELETING_TOOLS.has(toolName.replace(/^user_/, ''))) return 'delete call';
   if (shellLinesOf(toolName, args).some(runsDestroyer) || (text !== null && destroysDojoData(argv ?? text))) return 'destructive shell command';
   if (callerAgentId && isHealerAgent(callerAgentId) && text !== null && writesCoreDojoRows(argv ?? text)) return 'change to the Dojo\'s own records';
   const written = callerWrites(toolName, args);
@@ -153,10 +153,12 @@ export function manifestPermitsDestructiveCall(
 }
 
 /** The hold a call of this agent meets before it runs, or null: asked by the turn loop and by the Access preview.
- *  Saved-login names are judged as the values they fill; a name no login answers fills nothing, so the written text stands. */
+ *  Saved-login names are judged as the values they fill; a name that fills nothing, or whose login cannot be opened
+ *  (the call itself then fails with the store's sentence), leaves the written text standing. */
 export async function holdKindFor(agentId: string, toolName: string, args: Record<string, unknown>): Promise<string | null> {
   if (isPrimaryAgent(agentId)) return null;
-  const run = filledCredentialArgs(agentId, toolName, args, { count: false }).args;
+  let run = args;
+  try { run = filledCredentialArgs(agentId, toolName, args, { count: false }).args; } catch { /* judged as written */ }
   const kind = isDestructiveCall(toolName, run, agentId);
   if (!kind || !manifestPermitsDestructiveCall(agentId, toolName, run)) return null;
   if ((await firstRefusal(agentId, toolName, args)).refusal) return null;

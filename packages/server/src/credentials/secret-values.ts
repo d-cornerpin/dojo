@@ -5,9 +5,14 @@
 
 export const REDACTED_CREDENTIAL = '<redacted-credential>';
 
-/** A saved login's name as the agent writes it: group 1 the service, group 2 the field. */
-export const CREDENTIAL_NAME = /\{\{cred:([^\s.{}"']+)\.([^\s{}"']+)\}\}/g;
+/** A saved login's name as the agent writes it: group 1 the service, group 2 the field, divided at the last dot. */
+export const CREDENTIAL_NAME = /\{\{cred:([^{}"'\n]+)\.([^.{}"'\n]+)\}\}/g;
 export const credentialName = (service: string, field: string): string => `{{cred:${service}.${field}}}`;
+/** Whether the name written for this service and field reads back as the same two. */
+export const canBeNamed = (service: string, field: string): boolean => {
+  const read = new RegExp(`^${CREDENTIAL_NAME.source}$`).exec(credentialName(service, field));
+  return read?.[1] === service && read[2] === field;
+};
 
 // Short values ("1", "on") never become scrub rules; structural redaction of declared fields has no such gate.
 const MIN_REDACTABLE_CREDENTIAL_LEN = 6;

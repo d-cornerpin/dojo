@@ -49,12 +49,33 @@ describe('a saved login inside a quoted string is still filled', () => {
     }
   });
 
+  it('a name inside a command substitution, or after an escaped apostrophe, is filled by the quoting right round it', async () => {
+    const scripts = [
+      `printf '%s' "$(printf '%s' 'Bearer {{cred:t.pw}}')"`,
+      `printf '%s' "$(printf '%s' '{{cred:t.pw}}')"`,
+      `printf '%s' "$( (true); printf '%s' 'x' >/dev/null; echo $((1+1)) >/dev/null; printf '%s' 'Bearer {{cred:t.pw}}')"`,
+      `printf '%s' "$(printf '%s' x >/dev/null)Bearer {{cred:t.pw}}"`,
+      "printf '%s' \"`printf '%s' 'Bearer {{cred:t.pw}}'`\"",
+      `cat <<EOF\n$(printf '%s' 'Bearer {{cred:t.pw}}')\nEOF\n`,
+      `printf '%s' $'it\\'s {{cred:t.pw}}'`,
+      `printf '%s' $'{{cred:t.pw}}'`,
+      `printf '%s' 'Bearer '{{cred:t.pw}}''`,
+    ];
+    const filled = [];
+    for (const [i, script] of scripts.entries()) {
+      await dojo.text(MAIN, 'shell', { script: `{ ${script}\n} > "${path.join(dojo.home, `nested-${i}`)}"` });
+      filled.push(written(`nested-${i}`).trimEnd());
+    }
+    const bearer = `Bearer ${VALUE}`;
+    expect(filled).toEqual([bearer, VALUE, bearer, bearer, bearer, bearer, `it's ${VALUE}`, VALUE, bearer]);
+  });
+
   it('an AppleScript string joins the reference to the text before it, and the value rides in the environment', async () => {
     await dojo.text(MAIN, 'applescript_run', { script: 'return "Bearer {{cred:t.pw}}"' });
     expect(spawned.length).toBe(1);
     const { program, opts } = spawned[0];
     expect(program).toBe('osascript');
-    expect(String(opts.input)).toContain('"Bearer " & (system attribute "DOJO_CRED_1")');
+    expect(String(opts.input)).toContain('"Bearer " & (do shell script "printf %s \\"$DOJO_CRED_1\\"" without altering line endings)');
     expect(String(opts.input)).not.toContain(VALUE);
     expect((opts.env as Record<string, string> | undefined)?.DOJO_CRED_1).toBe(VALUE);
   });
