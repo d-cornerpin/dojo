@@ -7,6 +7,7 @@ import { toolDocsStatus } from '../../tools/doc-freshness.js';
 import type { HealthData } from '@dojo/shared';
 import { noteRouteFailure } from './route-failure.js';
 import { createLogger } from '../../logger.js';
+import { exitToRestart } from '../../boot-stamp.js';
 
 const logger = createLogger('system-routes');
 
@@ -129,7 +130,7 @@ export function restartDojo(reason: string): void {
   broadcast({ type: 'system:restart', initiatedAt: new Date().toISOString(), mode: process.env.NODE_ENV !== 'production' ? 'dev' : 'production' });
   setTimeout(() => {
     logger.info('Exiting to restart', { reason });
-    process.exit(0);
+    exitToRestart();
   }, 300);
 }
 

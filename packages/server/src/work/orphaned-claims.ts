@@ -24,11 +24,11 @@ export const ORPHANED_CLAIM = `(t.turn_number IS NULL OR ${DEAD_TURN})`;
 
 interface Orphan { id: string; agent_id: string; turn_number: number | null; effectful_calls: number }
 
-/** Hand one orphan back to its agent as a crash (counted, so a request that keeps killing its run stands down);
- *  the facts recorded on the ask name its effects. */
-function reArm(o: Orphan, by: string): boolean {
+/** Hand one orphan back to its agent: after the Dojo's own restart uncounted, else as a crash (counted, so a request that keeps
+ *  killing its run stands down); the facts recorded on the ask name its effects. */
+function reArm(o: Orphan, by: string, ownRestart: boolean): boolean {
   const res = handBackAsk(o.id, {
-    agentId: o.agent_id, turnNumber: o.turn_number, cause: 'crash', actorId: 'engine',
+    agentId: o.agent_id, turnNumber: o.turn_number, cause: ownRestart ? 'free' : 'crash', actorId: 'engine',
     reason: `${by}: the claiming turn died with its process before it answered`
       + (o.effectful_calls > 0 ? ` (it had already made ${o.effectful_calls} effectful call(s); the hand-back names what it can)` : ''),
   });
@@ -38,8 +38,9 @@ function reArm(o: Orphan, by: string): boolean {
 }
 
 /** Adjudicate every ask whose serving turn is dead; `agentId` narrows to one agent (the stuck-run reaper).
+ *  `ownRestart`: the Dojo itself ended the process before this one, to restart or update.
  *  `inheritedBacklog` parks what an older version stranded, after the answered arm, before any hand-back. */
-export function reconcileOrphanedClaims(scope: { agentId?: string; inheritedBacklog?: boolean } = {}):
+export function reconcileOrphanedClaims(scope: { agentId?: string; inheritedBacklog?: boolean; ownRestart?: boolean } = {}):
 { reArmed: number; closed: number; handedBack: number; parked: number } {
   const db = getDb();
   const agent = scope.agentId ?? null;
@@ -70,7 +71,7 @@ export function reconcileOrphanedClaims(scope: { agentId?: string; inheritedBack
        AND (? = 0 OR (t.exit_reason IS 'terminated' AND t.ended_at >= ?))
   `).all(agent, agent, backlog ? 1 : 0, PROCESS_STARTED_AT) as Orphan[];
   let reArmed = 0;
-  for (const r of rows) if (reArm(r, agent === null ? 'boot reconciliation' : 'stuck-run reconciliation')) reArmed++;
+  for (const r of rows) if (reArm(r, agent === null ? 'boot reconciliation' : 'stuck-run reconciliation', scope.ownRestart === true)) reArmed++;
   // The close clears `claimed_by_turn`, so the serving turn is re-identified through the receipt,
   // exactly as `settleAsksAtTurnFinalize` does for the same shape.
   const crashed = db.prepare(`

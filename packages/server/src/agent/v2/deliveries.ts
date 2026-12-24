@@ -143,9 +143,9 @@ export function recordDecisionReceipt(workId: string, decider: string, surface: 
 }
 
 /** A start line ("on it") is tried once and never an answer; what follows an early answer (download links, a later
- *  caption, files) goes like a reply but is never the answer; the cannot-run line is never an answer and never goes
- *  to another Dojo's agent. Each kind is recorded under its own tool. */
-const REPLY_TOOL = { reply: 'auto-route', 'start-line': 'engine-ack', 'download-links': 'download-links', 'cannot-run': 'cannot-run' } as const;
+ *  caption, files) goes like a reply but is never the answer; the cannot-run and gave-up lines are never an answer and
+ *  never go to another Dojo's agent. Each kind is recorded under its own tool. */
+const REPLY_TOOL = { reply: 'auto-route', 'start-line': 'engine-ack', 'download-links': 'download-links', 'cannot-run': 'cannot-run', 'gave-up': 'gave-up' } as const;
 export type ReplyKind = keyof typeof REPLY_TOOL;
 
 /** A reply for a person's channel, with the turn and request that wrote it (never the agent's live turn). */
@@ -167,7 +167,7 @@ export interface QueuedReply {
  *  pill and the sender's wake follow the commit. Another Dojo's agent gets a helper's answer bare and no Dojo notice: that
  *  row is written `held`. Returns the row, or null when nothing is left to send or the row could not be written. */
 export function queueReply(r: QueuedReply): { id: string; held: boolean } | null {
-  const bare = (r.relay !== undefined || r.kind === 'cannot-run') && r.address.toAgent === true;
+  const bare = (r.relay !== undefined || r.kind === 'cannot-run' || r.kind === 'gave-up') && r.address.toAgent === true;
   const text = redactHandedCredentials(r.agentId, bare ? r.relay?.answer ?? '' : r.text).trim();
   const held = bare && !text;
   const files = r.address.channel === 'imessage' ? r.files ?? [] : [];

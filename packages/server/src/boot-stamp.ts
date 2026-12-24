@@ -32,6 +32,8 @@ export interface BootStamp {
   /** Directory the loaded code was read from: `dist/` on an install, `src/` in dev. */
   readonly moduleDir: string;
   readonly stampVersion: 1;
+  /** Set when the Dojo ended this process itself, to restart or update; absent after a crash or a stop from outside. */
+  readonly restartedAt?: string;
 }
 
 /** Walk up from this module for `build-info.json`, the packaged sha. Never a git call. */
@@ -80,9 +82,15 @@ export function resolveSha(): { sha: string | null; shaSource: BootStamp['shaSou
   return { sha: null, shaSource: 'none' };
 }
 
-/** When the process that wrote the stamp on disk started, in epoch ms: read at start before this process writes its own. */
-export function stampedStartMs(): number | null {
-  try { const at = Date.parse((JSON.parse(fs.readFileSync(bootStampPath(), 'utf-8')) as BootStamp).startedAt); return Number.isFinite(at) ? at : null; } catch { return null; }
+/** The stamp on disk, empty when unreadable: at start, before this process writes its own, it is the process before this one's. */
+export function stampOnDisk(): Partial<BootStamp> {
+  try { return JSON.parse(fs.readFileSync(bootStampPath(), 'utf-8')) as BootStamp; } catch { return {}; }
+}
+
+/** The Dojo's own restart: the stamp says so for the next start, then the process ends and launchd starts it again. */
+export function exitToRestart(): void {
+  try { fs.writeFileSync(bootStampPath(), `${JSON.stringify({ ...stampOnDisk(), restartedAt: new Date().toISOString() }, null, 2)}\n`, 'utf-8'); } catch { /* the next start reads a crash */ }
+  process.exit(0);
 }
 
 /** Write the stamp; never throws, since a box that cannot write it must still boot. */

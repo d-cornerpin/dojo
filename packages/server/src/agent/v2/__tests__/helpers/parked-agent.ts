@@ -14,7 +14,7 @@ export function overBudget(): void {
 }
 
 /** A message from `sender` on `channel` (iMessage unless named); `extra` lands in its inbound record. */
-export function textFrom(id: string, sender: string, extra: Record<string, unknown> = {}, channel: 'imessage' | 'email' = 'imessage'): void {
+export function textFrom(id: string, sender: string, extra: Record<string, unknown> = {}, channel: 'imessage' | 'email' | 'sms' | 'teams' = 'imessage'): void {
   const conversationId = `conv-${sender}`;
   testDb().prepare("INSERT OR IGNORE INTO conversations (id, agent_id, channel, provider, counterparty_id, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
     .run(conversationId, AGENT, channel, channel, sender);

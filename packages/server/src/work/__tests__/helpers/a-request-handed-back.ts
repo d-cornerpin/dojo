@@ -21,11 +21,12 @@ export function servedBy(id: string, turn: number): void {
   stampClaimingTurn(askIdForMessage(id), turn);
 }
 
-/** The turn ends with `exit` and finalize settles every request it claimed. */
+/** The turn ends with `exit` (its pick-up mark stays, when it has one) and finalize settles every request it claimed. */
 export function turnEnds(turn: number, exit: string, extra: Partial<FinalizeSettlementInput> = {}): void {
   const sql = (ms: number): string => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);   // the turn's clock is the claim's
   testDb().prepare(`INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered, pickup_seq)
-    VALUES (?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(seq), 0) FROM messages))`).run(AGENT, turn, sql(Date.now() - 60_000), sql(Date.now()), exit);
+    VALUES (?, ?, ?, ?, ?, 0, COALESCE((SELECT pickup_seq FROM turns WHERE agent_id = ? AND turn_number = ?), (SELECT COALESCE(MAX(seq), 0) FROM messages)))`)
+    .run(AGENT, turn, sql(Date.now() - 60_000), sql(Date.now()), exit, AGENT, turn);
   settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: turn, ...extra });
 }
 

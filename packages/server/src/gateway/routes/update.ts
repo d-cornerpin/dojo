@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AppEnv } from '../server.js';
 import { createLogger } from '../../logger.js';
+import { exitToRestart } from '../../boot-stamp.js';
 import { getDb } from '../../db/connection.js';
 import { setConfigValue } from '../../config/config-value.js';
 import { readLastMigrationBackup } from '../../db/migration-backup.js';
@@ -696,7 +697,7 @@ async function finishAndRestart(kind: 'update' | 'rollback', from: string, to: s
   markBootingNew(kind === 'rollback' ? 'booting-restore' : 'booting-new');
   setTimeout(() => {
     logger.info(`Restarting server after ${kind}`);
-    process.exit(0); // launchd will restart us
+    exitToRestart();
   }, 1000);
 }
 

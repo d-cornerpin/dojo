@@ -7,7 +7,7 @@ import { createLogger, setLogBroadcast, setLogScrub } from './logger.js';
 import { redactText } from './inspect/redact.js';
 import { getDb } from './db/connection.js';
 import { resetWorkingAgentsToIdleAtBoot } from './agent/agent-status.js';
-import { stampedStartMs, writeBootStamp } from './boot-stamp.js';
+import { stampOnDisk, writeBootStamp } from './boot-stamp.js';
 import { runMigrations } from './db/migrations.js';
 import { abandonUnservableAsks } from './work/store.js';
 import { reconcileOrphanedClaims } from './work/orphaned-claims.js';
@@ -192,7 +192,8 @@ async function main(): Promise<void> {
   setLogScrub((text, agentId) => redactText(text, agentId ? [agentId] : []));
   // The process stamps its start, pid, version and build sha first, so "which code is this server running?" is
   // answered by the process itself; the dead process's start is read before it is replaced, for the boot sweep.
-  const previousStartMs = stampedStartMs();
+  const previous = stampOnDisk();
+  const previousStartMs = Date.parse(previous.startedAt ?? '') || null;
   writeBootStamp();
   logger.info('Starting Dojo Agent Platform...');
 
@@ -374,8 +375,6 @@ async function main(): Promise<void> {
   // delivery. No age window: the hand-back carries the real age.
   {
     reapToolboxGroupsAtBoot();   // a hard kill left no exit hook to end what agents backgrounded
-    // A command handed to the background was ended by this restart; its agent is told on its next turn.
-    void import('./agent/background-commands.js').then((m) => m.tellAgentsOfCommandsCutByRestart()).catch(() => { /* best effort */ });
     // Asks that can never be served or closed (no conversation identity, or a root message that is gone)
     // get a terminal state instead of sitting `open` forever. BEFORE the hand-back below.
     try {
@@ -388,13 +387,15 @@ async function main(): Promise<void> {
     }
     try {
       const { releaseStepOwed } = await import('./release/release-steps.js');   // the version boundary
-      const { reArmed, closed } = reconcileOrphanedClaims({ inheritedBacklog: releaseStepOwed('orphaned-ask-backlog') });
+      const { reArmed, closed } = reconcileOrphanedClaims({ inheritedBacklog: releaseStepOwed('orphaned-ask-backlog'), ownRestart: previous.restartedAt !== undefined });
       if (reArmed > 0 || closed > 0) {
         logger.warn(`Boot crash-reconciliation: closed ${closed} ask(s) whose claiming turn had already DELIVERED (the answered-by edge, never string inference); handed ${reArmed} orphaned ask(s) back for the owed clock, each carrying its age and any effects the dead turn already made for the turn that serves it (tracker untouched)`);
       }
     } catch (err) {
       logger.warn('Boot crash-reconciliation failed (non-fatal)', { error: err instanceof Error ? err.message : String(err) });
     }
+    // A command handed to the background was ended by this restart; its agent is told on its next turn. After the hand-back, so a request held on it is served.
+    void import('./agent/background-commands.js').then((m) => m.tellAgentsOfCommandsCutByRestart()).catch(() => { /* best effort */ });
     // Every boot: an ask left claimed by a turn that ended is settled again; one whose reply is still queued waits.
     try {
       const { healStuckClaims } = await import('./work/ask-remediation.js');

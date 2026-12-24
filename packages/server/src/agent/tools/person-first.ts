@@ -10,6 +10,7 @@ import { untilUserStop } from '../stop-waiters.js';
 import { tellAgentAndWake, requesterReachSentence } from '../wake-with-notice.js';
 import type { PersonFirst } from './process-run.js';
 import { getCurrentToolCallId } from '../turn-state.js';
+import { liftAfterCommand } from '../../work/ask-settlement.js';
 import { exitStatusOf, NO_RESULT_FAILURE } from '../../work/command-status.js';
 import { redactText } from '../../inspect/redact.js';
 import { retainFilledValues } from '../../credentials/secret-values.js';
@@ -44,8 +45,10 @@ export function personFirstFor(agentId: string, command: string): PersonFirst {
       void (async () => {
         try {
           const text = redactText(await outcome.catch(() => NO_RESULT_FAILURE), [agentId]);
-          if (recordId) settleHandOff(recordId, exitStatusOf(text));
           const reach = askedOnIMessage ? await requesterReachSentence(askedOnIMessage) : 'If the person who asked is on the dashboard, your written reply reaches them.';
+          // In one step with the notice: a turn that ends sees the command running, or its result.
+          if (recordId) settleHandOff(recordId, exitStatusOf(text));
+          if (recordId && !stoppedByOwner) liftAfterCommand(recordId);
           await tellAgentAndWake({
             agentId, from: 'Dojo: background command', intent: 'background_command_done', inFailureTurn: stoppedByOwner,
             brief: `${stoppedByOwner ? 'The owner pressed Stop, which ended this command; do not run it again unless the owner asks. ' : ''}The command you moved to the background${pid !== undefined ? ` (pid ${pid})` : ''}, ${what}, has ended. ${reach} Its result:\n${text}`,

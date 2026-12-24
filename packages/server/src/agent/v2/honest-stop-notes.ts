@@ -1,6 +1,6 @@
 // A PERSON WHO MESSAGES AN AGENT THAT CANNOT RUN IS NOT MET WITH SILENCE: each waiting message is told once.
 
-import { OWNER_ALERT_DOJO_PREFIX, OWNER_ALERT_HEADS_UP_PREFIX, type InboundMeta } from '@dojo/shared';
+import { OWNER_ALERT_DOJO_PREFIX, OWNER_ALERT_HEADS_UP_PREFIX } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { broadcast } from '../../gateway/ws.js';
 import { insertMessageIfAbsent } from '../../memory/message-store.js';
@@ -9,7 +9,7 @@ import { createLogger } from '../../logger.js';
 import { messageKeptWords } from './error-format.js';
 import { parkedCauseOf } from './honest-stop-lock.js';
 import { queueReply } from './deliveries.js';
-import { replyAddressFor } from './channel-sender.js';
+import { askRootOf, whereTheyWrote } from './gave-up-line.js';
 import { engineAckReachesTheirChannel } from './counterparty.js';
 
 const logger = createLogger('honest-stop');
@@ -40,12 +40,8 @@ export async function tellCannotRun(agentId: string, askRootId: string, ownerWor
   const toldInThisPark = getDb().prepare(`SELECT 1 FROM deliveries d JOIN work w ON w.kind = 'ask' AND w.agent_id = d.agent_id AND w.root_id = d.root_id
     WHERE d.agent_id = ? AND d.tool = 'cannot-run' AND d.conversation_id = ? AND w.state = 'open'`).get(agentId, ask.conversationId);
   if (toldInThisPark) return true;
-  const meta = JSON.parse(message.inboundMeta) as Partial<InboundMeta>;
-  const address = meta.channel ? replyAddressFor({ ...meta, channel: meta.channel }) : null;
-  if (address) {
-    const root = { kind: 'ask' as const, id: askRootId, sourceMessageId: askRootId, conversationId: ask.conversationId };
-    await queueReply({ agentId, turnNumber: null, root, text: CANNOT_RUN_LINE, address, kind: 'cannot-run' });
-  }
+  const { address } = whereTheyWrote(message.inboundMeta);
+  if (address) queueReply({ agentId, turnNumber: null, root: askRootOf(askRootId, ask.conversationId), text: CANNOT_RUN_LINE, address, kind: 'cannot-run' });
   return true;
 }
 

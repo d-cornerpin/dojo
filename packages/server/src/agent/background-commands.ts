@@ -101,6 +101,7 @@ export async function tellAgentsOfCommandsCutByRestart(): Promise<number> {
     return 0;
   }
   const { postAgentNotice } = await import('./agent-notice.js');
+  const { liftAfterCommand } = await import('../work/ask-settlement.js');
   const tell = db.transaction((r: HandedOff & { id?: string; exitStatus?: string | null; resultSaved?: number }) => {
     // Ended before the restart and its result saved: only a ledger write was still to come. Nothing to tell.
     const ended = r.exitStatus !== null && r.exitStatus !== undefined;
@@ -110,7 +111,9 @@ export async function tellAgentsOfCommandsCutByRestart(): Promise<number> {
         : cutByRestartText(r);
       if (!postAgentNotice({ toAgentId: r.agentId, fromName: 'Dojo restart', brief, selfIntro: false })) throw new Error('the notice was not saved');
     }
-    if (r.callId && !ended) settleLedgerCommandByCall(db, r.callId, ENDED_BY_RESTART);
+    if (r.id && !ended) settleHandOff(r.id, ENDED_BY_RESTART);
+    else if (r.callId && !ended) settleLedgerCommandByCall(db, r.callId, ENDED_BY_RESTART);
+    if (r.id) liftAfterCommand(r.id);
     if (r.id) db.prepare('DELETE FROM background_commands WHERE id = ?').run(r.id);   // cleared only with its notice saved
   });
   let told = 0;
