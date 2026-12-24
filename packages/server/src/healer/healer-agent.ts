@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
+import { roleModelId } from '../agent/model-switch.js';
 import { insertMessageIfAbsent } from '../memory/message-store.js';
 import { ownModel } from '../memory/writer.js';
 import { createLogger } from '../logger.js';
@@ -146,7 +147,6 @@ export function getHealerConfig(): {
   healerProviderName: string | null;
 } {
   const db = getDb();
-  const modelRow = db.prepare("SELECT value FROM config WHERE key = 'healer_model_id'").get() as { value: string } | undefined;
   const timeRow = db.prepare("SELECT value FROM config WHERE key = 'healer_time'").get() as { value: string } | undefined;
 
   // Provider-isolation check: resolve each model to its provider name.
@@ -156,7 +156,7 @@ export function getHealerConfig(): {
   try {
     const primaryId = getPrimaryAgentId();
     const primaryModelId = ownModel(primaryId);
-    const healerModelId = modelRow?.value ?? primaryModelId ?? null;
+    const healerModelId = roleModelId('healer_model_id') ?? primaryModelId ?? null;
 
     // The router's own entry is not a service: an agent on Auto shares none.
     const providerName = (modelId: string | null): string | null => (db.prepare(`
@@ -172,7 +172,7 @@ export function getHealerConfig(): {
   } catch { /* best effort */ }
 
   return {
-    modelId: modelRow?.value ?? null,
+    modelId: roleModelId('healer_model_id'),
     healerTime: timeRow?.value ?? '04:00',
     healerMode: healerRepairs() ? 'active' : 'monitor',
     providerSharedWithPrimary,

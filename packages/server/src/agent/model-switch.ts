@@ -3,9 +3,9 @@
 // at API-call time, when the context is assembled; the DB stays the truth.
 
 import { createLogger } from '../logger.js';
-import { clearOn } from '../memory/writer.js';
+import { clearOn, ownModel } from '../memory/writer.js';
 import { getDb } from '../db/connection.js';
-import { setConfigValue } from '../config/config-value.js';
+import { getConfigValue, setConfigValue } from '../config/config-value.js';
 import { getHealerAgentId, getDreamerAgentId, getPMAgentId, getTrainerAgentId } from '../config/platform.js';
 import { MAIN_MODEL_SETTING_KEYS } from './main-model-floor.js';
 
@@ -29,6 +29,9 @@ export function modelKeyAgentId(key: string): string | null {
     default: return null;
   }
 }
+
+/** The model a service agent's settings name: the one it runs on, or before it is made the stored pick. */
+export const roleModelId = (key: string): string | null => ownModel(modelKeyAgentId(key) ?? '') ?? getConfigValue(key);
 
 /** Every door writes an agent's model here, after `refuseAgentModel` passed it: the row, the role's setting key,
  *  and another look at a turn parked for lack of a fitting model. The same model is no change. */

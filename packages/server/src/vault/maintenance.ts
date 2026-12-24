@@ -3,6 +3,7 @@
 
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
+import { roleModelId } from '../agent/model-switch.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { getAgentRuntime } from '../agent/runtime.js';
@@ -46,11 +47,10 @@ let lastDreamerWakeMs = 0;
 export function getDreamingConfig(): { modelId: string | null; dreamTime: string } {
   const db = getDb();
 
-  const modelRow = db.prepare("SELECT value FROM config WHERE key = 'dreaming_model_id'").get() as { value: string } | undefined;
   const timeRow = db.prepare("SELECT value FROM config WHERE key = 'dreaming_time'").get() as { value: string } | undefined;
 
   return {
-    modelId: modelRow?.value ?? null,
+    modelId: roleModelId('dreaming_model_id'),
     dreamTime: timeRow?.value ?? '03:00',
   };
 }
