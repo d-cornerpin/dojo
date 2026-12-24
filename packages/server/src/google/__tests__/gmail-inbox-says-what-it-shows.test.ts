@@ -1,4 +1,4 @@
-// gmail_inbox: the unread tag follows the id, and the count is of the mails shown, not of the inbox.
+// gmail_inbox: the unread tag follows the id, and the count is of the mails listed, not of the inbox.
 
 import { describe, it, expect, vi } from 'vitest';
 
@@ -14,9 +14,9 @@ vi.mock('../accounts.js', () => ({
 const { executeGoogleReadTool } = await import('../tools-read.js');
 
 describe('gmail_inbox list', () => {
-  it('writes the id before the unread tag and counts what is shown', async () => {
+  it('writes the id before the unread tag and counts what is listed', async () => {
     const out = await executeGoogleReadTool('gmail_inbox', {}, 'agent-1', 'Agent');
-    expect(out).toContain('Inbox (1 shown)');
+    expect(out).toContain('Inbox (1 listed)');
     expect(out).toContain('ID: m1 [UNREAD] |');
   });
 });

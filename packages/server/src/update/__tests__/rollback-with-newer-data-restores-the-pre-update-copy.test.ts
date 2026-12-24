@@ -117,11 +117,12 @@ describe('rollback with newer data restores the pre-update copy', () => {
 
   it('a stop to restore-db.sh alone after its copy finished reports the data that is in place', () => {
     box(ahead);
-    // TERM goes to restore-db.sh itself: the outermost ancestor running it (its subshells carry the same name).
+    // TERM goes to restore-db.sh itself: the ancestor whose parent is this test's own rollback.sh, named in its lock.
     fs.writeFileSync(path.join(b.bin, 'sqlite3'), [
       '#!/bin/sh', 'case "$*" in */data/dojo.db*integrity_check*)',
-      '  p=$PPID; t=; while [ "$p" -gt 1 ]; do case "$(ps -o command= -p $p)" in *restore-db.sh*) t=$p;; esac; p=$(ps -o ppid= -p $p | tr -d " "); done',
-      '  kill -TERM $t;; esac', 'exec /usr/bin/sqlite3 "$@"',
+      '  r=$(cat "$HOME/.dojo/rollback.lock/pid"); p=$PPID; up() { ps -o ppid= -p "$p" | tr -d " "; }',
+      '  while [ "$p" -gt 1 ] && [ "$(up)" != "$r" ]; do p=$(up); done',
+      '  [ "$p" -gt 1 ] && kill -TERM "$p";; esac', 'exec /usr/bin/sqlite3 "$@"',
     ].join('\n') + '\n', { mode: 0o755 });
     expect(runRollbackSh(b, ['--auto']).code).toBe(1);
     expect(whichDb(live())).toBe('before');

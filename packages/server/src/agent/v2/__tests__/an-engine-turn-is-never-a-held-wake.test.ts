@@ -22,7 +22,7 @@ import type { TurnCounterparty } from '../counterparty.js';
 
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
 
-function address(settled: boolean, isEngineTurn: boolean) {
+function address(isEngineTurn: boolean) {
   return computeTurnAddress({
     counterparty: owner, isEngineTurn, isNotificationTurn: false, inboundChannel: null, inboundContext: null,
     autoRoutes: true,
@@ -45,7 +45,7 @@ describe('told == delivered, for every engine-turn state', () => {
     for (const settled of [true, false]) {
       it(`engine turn, owner ${p}, settled ${settled}`, async () => {
         presence.current = p;
-        const addr = address(settled, true);
+        const addr = address(true);
         expect(await delivered(addr, settled, true)).toBe(addr.deliveryChannel);
         expect(addr.deliveryChannel).toBe('dashboard');
       });
@@ -54,7 +54,7 @@ describe('told == delivered, for every engine-turn state', () => {
 
   it('a PERSON turn with nobody waiting is still a held wake: told dashboard, delivered to the dashboard', async () => {
     presence.current = 'away';
-    const addr = address(true, false);
+    const addr = address(false);
     expect(addr.deliveryChannel).toBe('dashboard');
     expect(await delivered(addr, true, false)).toBe('dashboard');
   });

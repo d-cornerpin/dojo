@@ -82,12 +82,10 @@ export function extractTableText(blockXml: string): string[][] {
     const cellRe = /<[wa]:tc\b[^>]*>([\s\S]*?)<\/[wa]:tc>/g;
     let cellM: RegExpExecArray | null;
     while ((cellM = cellRe.exec(rowInner)) !== null) {
-      const cellInner = cellM[1];
-      const texts: string[] = [];
-      const tRe = /<[wa]:t[^>]*>([^<]*)<\/[wa]:t>/g;
-      let tM: RegExpExecArray | null;
-      while ((tM = tRe.exec(cellInner)) !== null) texts.push(tM[1]);
-      cells.push(xmlUnescape(texts.join('')).trim());
+      // A cell's paragraphs are separate lines; a space keeps them apart on the row's one line.
+      const paragraphs = cellM[1].split(/<\/[wa]:p>/)
+        .map((p) => xmlUnescape([...p.matchAll(/<[wa]:t[^>]*>([^<]*)<\/[wa]:t>/g)].map((t) => t[1]).join('')).trim());
+      cells.push(paragraphs.filter(Boolean).join(' '));
     }
     rows.push(cells);
   }

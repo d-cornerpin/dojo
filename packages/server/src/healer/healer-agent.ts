@@ -112,8 +112,7 @@ function buildHealerCycleMessage(opts: BuildCycleMessageOptions): BuildCycleMess
     `For each issue in the diagnostic:\n` +
     `1. Search the vault for past healer context on similar issues\n` +
     `2. Fix it yourself, propose it to the user (healer_propose), or log and skip it (healer_log_action)\n` +
-    `3. Do NOT message other agents for advice, you are the diagnostician\n` +
-    `4. When done with all issues, call complete_task with a summary`;
+    `3. When done with all issues, call complete_task with a summary`;
 
   const fixedOverhead = approvedSection.length + instructions.length;
   const reportBudget = charBudget - fixedOverhead;

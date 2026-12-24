@@ -337,8 +337,9 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
       : '';
     currentChecks.push({
       id: 'cloudflare-tunnel',
+      // Nothing here can see the old Dojo, so a named tunnel waits until the owner marks it done.
       label: isNamed ? 'Cloudflare named tunnel restored: disable it on the old Dojo' : 'Cloudflare tunnel configuration restored',
-      status: cfInstalled ? 'ok' : 'action_needed',
+      status: cfInstalled && !isNamed ? 'ok' : 'action_needed',
       category: isNamed ? 'action' : 'automated',
       cta: cfInstalled ? undefined : { type: 'run_installer', label: 'Re-run installer' },
       detail: (namedUrl

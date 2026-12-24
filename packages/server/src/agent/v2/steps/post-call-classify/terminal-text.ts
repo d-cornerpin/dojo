@@ -5,7 +5,6 @@ import { v4 as uuidv4 } from 'uuid';
 import { INTERNAL_WORKING_NOTE_PREFIX, NO_REPLY_TAIL_RE, WORKING_NOTE_PREFIX, isBareNoReplySentinel, stripMoodMarker } from '@dojo/shared';
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
-import { redactHandedCredentials } from '../../../../credentials/secret-fields.js';
 import { insertMessageIfAbsent, START_ACK_ORIGIN_INTENT } from '../../../../memory/message-store.js';
 import type { AgentTurnState } from '../../state.js';
 import { isRoutedHumanCounterparty } from '../../counterparty.js';
@@ -13,9 +12,10 @@ import { persistEngineSteer } from '../../engine-steer.js';
 import { steerFired } from '../../steer-queue.js';
 import { wordsNotYetSent, wordsSentTo } from '../../deliveries.js';
 import { userWords } from '../../turn-address.js';
+import { wordsToStore } from '../../reply-words.js';
 import { silenceIsAsked } from '../../forced-reply.js';
 import { outputPersistenceClassifier } from '../../classifiers/output.js';
-import { isRowLabelOnly, stripLeadingTimeStamp } from '../../../../memory/message-stamp.js';
+import { isRowLabelOnly } from '../../../../memory/message-stamp.js';
 import { answersALiveAsk, deliverAsAnswerToLiveAsk } from './answer-to-a-live-ask.js';
 import { quoteOf } from './closeout-floors.js';
 import { DELIVERABLE_OWING_TASK_KINDS } from '../../../../work/deliverable-declaration.js';
@@ -43,20 +43,8 @@ export async function runTerminalText(
     sentToAgentThisTurn: state.sentToAgentThisTurn,
   });
 
-  // The single birth point of the tool-less reply: scrubbing credentials here covers every downstream
-  // row and the channel copy. Only stored copies carry the placeholder; the live call used the real value.
-  let persistedContent: string | null =
-    result.content ? redactHandedCredentials(agentId, result.content) : result.content;
-  // Strip routing tags and time stamps the model copies from history, before anything reads the text.
-  if (persistedContent) {
-    const { stripSystemTags } = await import('../../../../services/imessage-bridge.js');
-    const cleaned = stripSystemTags(persistedContent);
-    persistedContent = cleaned || null;
-  }
-  if (persistedContent) {
-    const destamped = stripLeadingTimeStamp(persistedContent).trim();
-    persistedContent = destamped.length > 0 ? destamped : null;
-  }
+  // The single birth point of the tool-less reply: cleaning here covers every downstream row and the channel copy.
+  let persistedContent: string | null = result.content ? await wordsToStore(agentId, result.content) : result.content;
   // [no-reply] chooses silence only alone and with no tool call; after words or beside a call it is no word for anyone.
   if (persistedContent && (result.toolCalls.length > 0 || !isBareNoReplySentinel(persistedContent))) {
     persistedContent = persistedContent.replace(NO_REPLY_TAIL_RE, '').trimEnd() || null;

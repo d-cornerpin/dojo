@@ -21,6 +21,7 @@ vi.mock('../../agent/runtime.js', async (orig) => ({
   getAgentRuntime: () => ({ handleMessage: handleMessageMock }),
 }));
 
+import { parseInboundChannel, stripInboundChannelMarker } from '@dojo/shared';
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { dismissOwnerNotice, ownerToldOf, toldWords, TOLD } from '../../healer/owner-notices.js';
@@ -114,7 +115,8 @@ describe('the hold in the inbound wake path', () => {
     expect(woke).toBe(3);
     const row = storedRow('GUID-path-1-4');
     expect(row.authorized).toBe(0);
-    expect(row.content.startsWith('[Held:')).toBe(true);
+    expect(parseInboundChannel(row.content)).toEqual({ channel: 'imessage', sender: 'Friend' });   // the chat shows its badge
+    expect(stripInboundChannelMarker(row.content).startsWith('[Held:')).toBe(true);
     expect(row.content).not.toContain('To reply, call imessage_send');
     expect(toldCards()).toBe(1);
   });
@@ -126,7 +128,7 @@ describe('the hold in the inbound wake path', () => {
     expect(woke).toBe(8);
     const held = getDb().prepare(
       `SELECT COUNT(*) AS n FROM messages WHERE external_message_id LIKE 'GUID-path-2-%'
-       AND (content LIKE '[Held:%' OR authorized = 0)`,
+       AND (content LIKE '%[Held:%' OR authorized = 0)`,
     ).get() as { n: number };
     expect(held.n).toBe(0);
     expect(toldCards()).toBe(0);

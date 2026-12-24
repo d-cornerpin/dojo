@@ -552,7 +552,7 @@ export async function executeGoogleReadTool(
       const note = unfetched.length > 0
         ? `\n\nNote: ${unfetched.length} of ${total} messages on this page could not be fetched and are not shown (ids ${unfetched.join(', ')}); read one with ${v}gmail_read(message_id=<id>${accountArg}) or check the inbox again.`
         : '';
-      return `Inbox${acctLabel ? ` for ${acctLabel}` : ''} (${details.length} shown):\n\n${details.map((item) => outsideSpan(item)).join('\n')}${note}`;
+      return `Inbox${acctLabel ? ` for ${acctLabel}` : ''} (${details.length} listed):\n\n${details.map((item) => outsideSpan(item)).join('\n')}${note}`;
     }
 
     case 'calendar_agenda': {

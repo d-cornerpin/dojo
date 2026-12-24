@@ -27,6 +27,11 @@ describe('extractTableText — entities in the cells', () => {
     const rows = extractTableText('<w:tbl><w:tr><w:tc><w:p><w:r><w:t>AT&amp;T</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>5 &gt; 3</w:t></w:r></w:p></w:tc></w:tr></w:tbl>');
     expect(rows).toEqual([['AT&T', '5 > 3']]);
   });
+
+  it('keeps two paragraphs of one cell apart', () => {
+    const p = (t: string): string => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
+    expect(extractTableText(`<w:tbl><w:tr><w:tc>${p('10')}<w:p/>${p('20')}</w:tc></w:tr></w:tbl>`)).toEqual([['10 20']]);
+  });
 });
 
 describe('extractSlideText — entities in the slide', () => {

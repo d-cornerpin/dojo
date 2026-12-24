@@ -26,6 +26,10 @@ import { enforceModelCapabilities } from './vision-gate.js';
 import { forgetTurnArray } from './append-only-turn.js';
 import { SystemPromptTooLargeError } from '../../../../memory/budget.js';
 import { isRowLabelOnly, stripLeadingTimeStamp } from '../../../../memory/message-stamp.js';
+import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
+import { turnAnswersSpokenRequest } from '../../../../memory/served-ask.js';
+import { ownOutputBroadcast } from '../../../interagent-broadcast.js';
+import { wordsToStore } from '../../reply-words.js';
 import { sanitizeForSpeech } from '../../../../voice/text-sanitize.js';
 import { parseDeliveryCue } from '../../../../voice/cue-parser.js';
 import { freeFallbackDown } from './free-fallback-down.js';
@@ -93,6 +97,19 @@ export async function callWithRetryAndFallback(
   const retractTheText = (): void => {
     broadcast({ type: 'chat:chunk', agentId, messageId, content: '', done: true });
     broadcast({ type: 'chat:retract', agentId, messageId });
+  };
+  /** A person spoke over a spoken answer: the words so far stay in the chat and the history. They are not noted
+   *  as the turn's answer, so the request stays open. Unspoken words go. */
+  const keepTheSpokenWords = async (said: string): Promise<void> => {
+    const content = turnAnswersSpokenRequest(agentId) ? await wordsToStore(agentId, stripNoReplySentinel(said)) : null;
+    if (!content) return retractTheText();
+    const writtenBy = turnCtx.dialledModelId ?? modelId;
+    const row = insertMessageIfAbsent({ id: messageId, agentId, role: 'assistant', content, modelId: writtenBy, turnNumber: input.turnNumber });
+    broadcast(ownOutputBroadcast({
+      interAgentTurn: false, agentId, agentName: null, id: messageId, role: 'assistant', content, modelId: writtenBy,
+      createdAt: row?.createdAt ?? new Date().toISOString(), conversationId: turnCtx.conversationId ?? null,
+    }));
+    broadcast({ type: 'chat:chunk', agentId, messageId, content: '', done: true, modelId: writtenBy });
   };
 
   /** A copy of `array` for `pick`: pictures it cannot see are described or named, and the tail's start follows. */
@@ -232,12 +249,13 @@ export async function callWithRetryAndFallback(
       if (preemptedAgents.has(agentId)) {
         preemptedAgents.delete(agentId);
         logger.info('v2 run preempted, queued wakeup will fire', {}, agentId);
+        if (streamed && !loopCut) await keepTheSpokenWords(streamed);
         return { abandoned: abandonTurn(latchEngineCut(state, 'preempt'), 'preempted-mid-call') };
       }
-      if (loopCut) err = loopCutAnswer();   // a cut stream leaves its own error behind, whatever the abort surfaced
       // Words this attempt showed in the chat have no answer behind them now: retract them once, so no
       // retry, fallback or give-up below leaves the half answer standing in the bubble.
       if (streamed && !loopCut) retractTheText();
+      if (loopCut) err = loopCutAnswer();   // a cut stream leaves its own error behind, whatever the abort surfaced
 
       // Fixed model: a stalled or cut answer nothing spoke, and a provider server error,
       // overload or dropped connection that arrived before any text. A declared first-chunk timeout deliberately does not

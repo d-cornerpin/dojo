@@ -127,7 +127,7 @@ export async function runPreflight(
 
   const {
     revertTriggerStampOnAbort, inboundChannel, inboundContext,
-  } = runInboundAndAbort(turnCtx, ctx, { triggerRow, jobRow, lastUserMessageContent });
+  } = runInboundAndAbort(turnCtx, { triggerRow, jobRow, lastUserMessageContent });
 
   const classified = await runTurnClassification(turnCtx, ctx, sc, {
     db, waitingConvs, openHumanWorkAtTurnStart, item, triggerRow, chosenConvKey, lastUserMessageContent,

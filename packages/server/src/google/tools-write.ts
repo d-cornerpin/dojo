@@ -1141,6 +1141,10 @@ export async function shareCreatedFileWithOwner(
   return ` (Could not auto-share with the owner's account: ${share.error ?? 'unknown error'}. Send them the link above.)`;
 }
 
+type GoogleAttendee = { email?: string; self?: boolean };
+/** Whom Google emails about an event: the people on the list but the mailbox itself. */
+const guestsTold = (list?: GoogleAttendee[]): string => (list ?? []).flatMap((a) => (a.self ? [] : a.email ?? [])).join(', ');
+
 export async function executeGoogleWriteTool(
   name: string,
   args: Record<string, unknown>,
@@ -1468,12 +1472,12 @@ export async function executeGoogleWriteTool(
       if (!result.ok) return `Error updating event: ${result.error}`;
 
       // Google returns the patched event with its id; confirm it echoes back.
-      const updData = result.data as { id?: string; htmlLink?: string; attendees?: Array<{ email?: string; self?: boolean }> } | null;
+      const updData = result.data as { id?: string; htmlLink?: string; attendees?: GoogleAttendee[] } | null;
       if (!updData?.id) {
         writeToolReceipt({ agentId, tool: 'calendar_update', tier: 1, verified: false, basis: 'http-status', detail: { anomaly: 'calendar update 2xx but no event id', eventId, calendarId } });
         return `Error: the Calendar API accepted the update but returned no event id, so the change to event ${eventId} could not be verified. It may still have applied: check the event on the calendar FIRST, and re-apply only if it did not.`;
       }
-      const told = (updData.attendees ?? []).flatMap((a) => (a.self ? [] : a.email ?? [])).join(', ');   // whom the update was emailed to
+      const told = guestsTold(updData.attendees);   // whom the update was emailed to
       writeToolReceipt({ agentId, tool: 'calendar_update', tier: 1, verified: true, basis: 'provider-id', providerId: updData.id, recipient: told || null, detail: { eventId, calendarId, htmlLink: updData.htmlLink ?? null, ...(told ? { invited: true } : {}) } });
       return `Calendar event ${eventId} updated`;
     }
@@ -1482,8 +1486,12 @@ export async function executeGoogleWriteTool(
       const eventId = args.event_id as string;
       const calendarId = (args.calendar_id as string | undefined) ?? 'primary';
       const url = `${CALENDAR_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
+      // Google emails a cancellation to the guests when the organizer deletes; its answer is empty, so they are read first.
+      const event = (await googleRead(url, agentId, agentName, 'calendar_delete:read', { eventId, calendarId }, slot)).data as { organizer?: { self?: boolean }; attendees?: GoogleAttendee[] } | null;
       const result = await googleWrite('DELETE', url, undefined, agentId, agentName, 'calendar_delete', { eventId, calendarId }, undefined, slot);
       if (!result.ok) return `Error deleting event: ${result.error}`;
+      const told = event?.organizer?.self ? guestsTold(event.attendees) : '';
+      if (told) writeToolReceipt({ agentId, tool: 'calendar_delete', tier: 1, verified: false, basis: 'http-status', recipient: told, detail: { eventId, calendarId, invited: true } });
       return `Calendar event ${eventId} deleted`;
     }
 
@@ -1501,7 +1509,7 @@ export async function executeGoogleWriteTool(
       const readResult = await googleRead(readUrl, agentId, agentName, 'calendar_respond_invite:read', { eventId, calendarId }, slot);
       if (!readResult.ok) return `Error fetching event: ${readResult.error}`;
 
-      const event = readResult.data as { attendees?: Array<{ email?: string; responseStatus?: string; comment?: string }> };
+      const event = readResult.data as { organizer?: GoogleAttendee; attendees?: Array<{ email?: string; responseStatus?: string; comment?: string }> };
       const attendees = event.attendees ?? [];
       const idx = attendees.findIndex(a => (a.email ?? '').toLowerCase() === attendeeEmail);
       if (idx < 0) {
@@ -1516,6 +1524,8 @@ export async function executeGoogleWriteTool(
       const url = `${CALENDAR_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=all`;
       const result = await googleWrite('PATCH', url, { attendees }, agentId, agentName, 'calendar_respond_invite', { eventId, response, attendeeEmail, calendarId }, undefined, slot);
       if (!result.ok) return `Error responding to invite: ${result.error}`;
+      const told = guestsTold(event.organizer ? [event.organizer] : []);   // the answer is emailed to the organizer
+      if (told) writeToolReceipt({ agentId, tool: 'calendar_respond_invite', tier: 1, verified: false, basis: 'http-status', recipient: told, detail: { eventId, calendarId, invited: true } });
       return `Responded "${response}" to event ${eventId} as ${args.attendee_email}.`;
     }
 

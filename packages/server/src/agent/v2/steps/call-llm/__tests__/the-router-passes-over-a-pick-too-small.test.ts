@@ -114,7 +114,7 @@ function seed(roomyOverBudget: boolean, opts: { tinyOnRouter?: boolean } = {}): 
 async function callStep(): Promise<Awaited<ReturnType<typeof runCallLLM>>> {
   const turnCtx = undefined as unknown as PromptTurnContext;
   const routed = await selectModel(advance(initState(AGENT, 'auto'), { phase: CALL_LLM_PHASE, loopCount: 1 }), {
-    agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', lastUserMessageContent: 'Is the north dock open?',
+    agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', asked: 'Is the north dock open?',
     conversationId: null, turnNumber: 21, turnContext: turnCtx, revertTriggerStampOnAbort: () => {},
   });
   if (routed.said !== undefined) return { directive: 'exit', state: routed.state, reason: routed.said };

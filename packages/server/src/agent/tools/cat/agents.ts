@@ -64,7 +64,7 @@ import { resolveUpdateGrants, grantsDelta, GrantRefusedError } from '../../acces
 import { inspectGainRefusal } from '../../../inspect/grant.js';
 import { getAccessGrants, readStoredGrants, mayUseChannel, channelTierFor } from '../../access/read.js';
 import { writeGrants } from '../../access/materialize.js';
-import { A2A_INTENTS, ACCESS_CHANNELS, FINAL_REPLY_INTENTS, MOST_RESTRICTIVE_GRANTS, techniqueGrantOf } from '@dojo/shared';
+import { A2A_INTENTS, ACCESS_CHANNELS, FINAL_REPLY_INTENTS, REPLY_NEEDED_INTENTS, MOST_RESTRICTIVE_GRANTS, techniqueGrantOf } from '@dojo/shared';
 import type { AccessChannel, AccessGrants } from '@dojo/shared';
 import type { ToolHandlerMap } from '../handler.js';
 import { refuseAgentModel, windowOf, floorFor } from '../../main-model-floor.js';
@@ -387,6 +387,10 @@ export async function sendToAgent(agentId: string, input: {
       try { handIn = handInOnAssignReply(result.threadId, agentId, effectiveIntent, replyDeliveryId); }
       catch (err) { logger.warn('assign-thread hand-in failed (non-fatal)', { thread: result.threadId.slice(0, 8), error: err instanceof Error ? err.message : String(err) }, agentId); }
     }
+    // A helper passing its own assignment on still owes the reply that names this send, before its turn ends.
+    const served = turnContext(agentId)?.servedRequest;
+    const handOn = served?.intent === 'ASSIGN' && served.fromId !== targetCheck?.id && REPLY_NEEDED_INTENTS.has(effectiveIntent)
+      ? `If "${agentRef}" is doing your assignment instead of you, first reply to "${served.fromName}" with thread_id="${served.threadId}" and hands_off_thread="${result.threadId}". Then end` : 'End';
     content = result.engineTookReply
       ? `[A2A:${effectiveIntent}] The engine took your reply to its own request; ${handIn?.kind === 'handed_in' ? 'the task on this thread is handed in' : 'the task on this thread is NOT handed in and is still open'}. Nothing was sent to any agent.${handIn?.kind === 'refused' ? `\n${handIn.text}` : ''}`
       : `[A2A:${effectiveIntent}] Message delivered to "${agentRef}" on thread ${result.threadId.slice(0, 8)}${result.answeredRequestOnThread ? ' (you gave no thread_id, so it went on the request you were answering, your assignment)' : ''}.` +
@@ -395,7 +399,7 @@ export async function sendToAgent(agentId: string, input: {
           `If someone is waiting on that answer (e.g. the owner asked you to find it out), tell them you have ASKED ` +
           `and will report back when "${agentRef}" replies, NEVER make up, guess, or relay a response you have not ` +
           `actually received. Do not message "${agentRef}" again about this (re-sending does not speed it up). ` +
-          `End your turn now; you will be woken when they answer.`
+          `${handOn} your turn now; you will be woken when they answer.`
         : ' No response expected (read-only context).');
     content += sameNameNote(agentRef, named);   // case-variant name collision note
     // The busy signal is informational: telling the sender prevents the

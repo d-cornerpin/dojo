@@ -682,10 +682,13 @@ for (const baseDef of microsoftWriteBaseTools) {
 
 // ── Helpers ──
 
-/** The invitation Graph emails to an event's guests or a file's new reader is a send: recorded with whom, and whether an id came back. */
+/** What Graph emails for the agent (an invitation, a cancellation, a meeting reply) is a send: recorded with whom, and whether an id came back. */
 function recordInvitation(agentId: string, tool: string, id: string | undefined, guests: string[]): void {
-  writeToolReceipt({ agentId, tool, tier: 1, verified: !!id, basis: id ? 'provider-id' : 'http-status', providerId: id, recipient: guests.join(', '), detail: { invited: true } });
+  writeToolReceipt({ agentId, tool, tier: 1, verified: !!id, basis: id ? 'provider-id' : 'http-status', providerId: id, recipient: guests.join(', ') || null, detail: { invited: true } });
 }
+
+type GraphAttendee = { emailAddress?: { address?: string } };
+const guestAddresses = (list?: GraphAttendee[]): string[] => (list ?? []).flatMap((a) => a.emailAddress?.address ?? []);
 
 function parseRecipients(str: string): Array<{ emailAddress: { address: string } }> {
   return str.split(',').map(s => s.trim()).filter(Boolean).map(address => ({
@@ -1167,8 +1170,8 @@ export async function executeMicrosoftWriteTool(
       }, slot);
       if (!result.ok) return `Error updating event: ${result.error}`;
       // Graph emails the update to the event's guests, whom the answer lists.
-      const updated = result.data as { id?: string; attendees?: Array<{ emailAddress?: { address?: string } }> } | null;
-      const guests = (updated?.attendees ?? []).flatMap((a) => a.emailAddress?.address ?? []);
+      const updated = result.data as { id?: string; attendees?: GraphAttendee[] } | null;
+      const guests = guestAddresses(updated?.attendees);
       if (guests.length > 0) recordInvitation(agentId, 'calendar_update_ms', updated?.id, guests);
       return `Calendar event ${args.event_id} updated`;
     }
@@ -1177,10 +1180,14 @@ export async function executeMicrosoftWriteTool(
       const eventId = encodeURIComponent(args.event_id as string);
       const calendarId = args.calendar_id as string | undefined;
       const endpoint = calendarId ? `${calendarPrefix(calendarId)}events/${eventId}` : `me/events/${eventId}`;
+      // Graph emails a cancellation to the guests when the organizer deletes; its answer is empty, so they are read first.
+      const event = (await msGraphRead(`${endpoint}?$select=isOrganizer,attendees`, agentId, agentName, 'calendar_delete_ms:read', { eventId: args.event_id }, slot)).data as { isOrganizer?: boolean; attendees?: GraphAttendee[] } | null;
       const result = await msGraphWrite('DELETE', endpoint, undefined, agentId, agentName, 'calendar_delete_ms', {
         eventId: args.event_id, calendarId,
       }, slot);
       if (!result.ok) return `Error deleting event: ${result.error}`;
+      const guests = event?.isOrganizer ? guestAddresses(event.attendees) : [];
+      if (guests.length > 0) recordInvitation(agentId, 'calendar_delete_ms', undefined, guests);
       return `Calendar event ${args.event_id} deleted`;
     }
 
@@ -1545,12 +1552,15 @@ export async function executeMicrosoftWriteTool(
       if (!action) return 'Error: response must be "accept", "decline", or "tentative"';
       const pastTense: Record<string, string> = { accept: 'accepted', decline: 'declined', tentative: 'tentatively accepted' };
 
+      // The answer is mailed to the organizer; a declined event may leave the calendar, so the organizer is read first.
+      const event = (await msGraphRead(`me/events/${eventId}?$select=organizer`, agentId, agentName, 'calendar_respond_invite_ms:read', { eventId: args.event_id }, slot)).data as { organizer?: GraphAttendee } | null;
       const result = await msGraphWrite('POST', `me/events/${eventId}/${action}`, {
         comment: (args.comment as string) ?? '',
         sendResponse: true,
       }, agentId, agentName, 'calendar_respond_invite_ms', { eventId: args.event_id, response }, slot);
 
       if (!result.ok) return `Error responding to invite: ${result.error}`;
+      recordInvitation(agentId, 'calendar_respond_invite_ms', undefined, guestAddresses(event?.organizer ? [event.organizer] : []));
       return `Meeting invite ${pastTense[response]}${args.comment ? ` with comment: "${args.comment}"` : ''}`;
     }
 

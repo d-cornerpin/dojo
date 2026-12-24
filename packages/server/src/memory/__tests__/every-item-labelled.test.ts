@@ -431,7 +431,7 @@ describe('the ORCHID / ZEBRA / PELICAN drive', () => {
   });
 });
 
-describe('backwards lifecycle — a notice handled, then a new one from the same sender', () => {
+describe('backwards lifecycle: a notice handled, then a new one from the same sender', () => {
   it('the handled notice stays visible as HANDLED and the new one arrives as NEW', async () => {
     await orchidThenZebraWake();
     await mailArrives([{ ...ZEBRA, id: 'gm-zebra-2', subject: 'ZEBRA invoice reminder', snippet: 'A reminder about invoice 4471.' }]);

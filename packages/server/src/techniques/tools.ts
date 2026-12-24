@@ -590,7 +590,7 @@ function formatSearch(technique: { name: string; directoryPath: string; instruct
             // folder the author named `versions` is theirs and stays searchable.
             if ((subdir === '' && entry.name === VERSIONS_SUBDIR) || entry.name === 'node_modules') continue;
             walk(rel);
-          } else if (entry.isFile() && entry.name !== 'TECHNIQUE.md' && entry.name !== 'metadata.json') {
+          } else if (entry.isFile() && entry.name !== 'TECHNIQUE.md' && (subdir !== '' || entry.name !== 'metadata.json')) {
             try {
               const buf = effectFs.readFileSync(path.join(dir, rel));
               // Skip binary files (best-effort heuristic)

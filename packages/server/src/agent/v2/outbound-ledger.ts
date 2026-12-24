@@ -12,10 +12,6 @@ import { pendingReplies } from './channel-sender.js';
 
 const logger = createLogger('outbound-ledger');
 
-// Calendar writes and file shares are receipted but are not messages: the recent-outbound list leaves them out,
-// or such a row would be listed there as a message between agents.
-const NON_SEND_RECEIPT_TOOLS = ['calendar_create', 'calendar_update', 'calendar_create_ms', 'calendar_update_ms', 'onedrive_share'] as const;
-
 export interface OutboundDelivery {
   id?: string;
   tool: string;
@@ -45,7 +41,7 @@ function rowToDelivery(r: ToolReceiptRow): OutboundDelivery {
 }
 
 /** The last `limit` deliveries in the window, newest first, any recipient, after the replies still queued: the
- *  RECENT OUTBOUND block. */
+ *  RECENT OUTBOUND block. Calendar mails and file shares are receipted but are no messages, so they are left out. */
 export function getRecentOutbound(
   agentId: string,
   windowHours: number,
@@ -59,10 +55,10 @@ export function getRecentOutbound(
       `SELECT * FROM tool_receipts
         WHERE agent_id = ?
           AND created_at >= datetime('now', ?)
-          AND tool NOT IN (${NON_SEND_RECEIPT_TOOLS.map(() => '?').join(', ')})
+          AND tool <> 'onedrive_share' AND tool NOT GLOB 'calendar_*'
         ORDER BY created_at DESC
         LIMIT ?`,
-    ).all(agentId, `-${hours} hours`, ...NON_SEND_RECEIPT_TOOLS, n) as ToolReceiptRow[];
+    ).all(agentId, `-${hours} hours`, n) as ToolReceiptRow[];
     const waiting = pendingReplies(agentId).map((w): OutboundDelivery => ({
       tool: 'auto-route', channel: w.channel, recipient: w.recipient, sentText: null, convKey: null,
       turnNumber: null, verified: false, createdAt: w.createdAt, waiting: true,

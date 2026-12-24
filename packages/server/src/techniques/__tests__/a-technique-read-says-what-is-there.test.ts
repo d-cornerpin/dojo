@@ -66,4 +66,10 @@ describe('a technique read says what is there', () => {
     expect(res.content).toContain('docs/versions/api.md');
     expect(res.content).not.toContain('TECHNIQUE_v1');
   });
+
+  it("the search reads an author's own metadata.json in a sub-folder", async () => {
+    const { id } = make('nested', { files: [{ path: 'data/metadata.json', content: '{"color": "teal"}' }] });
+    const res = await call('agent-main', 'technique_read', { name: id, action: 'search', query: 'teal' });
+    expect(res.content).toContain('data/metadata.json:L1');
+  });
 });

@@ -65,7 +65,7 @@ export const Memory = () => {
   const [vaultSearch, setVaultSearchText] = useState('');
   const [dreaming, setDreaming] = useState(false);
   const [vaultError, setVaultError] = useState<string | null>(null);
-  const [dreamNote, setDreamNote] = useState<string | null>(null);
+  const [dreamNote, setDreamNote] = useState<{ kind: 'info' | 'warn'; text: string } | null>(null);
   const dreamNoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (dreamNoteTimer.current) clearTimeout(dreamNoteTimer.current); }, []);
   const [dreamReports, setDreamReports] = useState<api.DreamReport[]>([]);
@@ -188,7 +188,7 @@ export const Memory = () => {
     setDreaming(true);
     const result = await api.triggerDream();
     setDreaming(false);
-    setDreamNote(result.ok ? result.data.message : result.error);
+    setDreamNote(result.ok ? { kind: 'info', text: result.data.message } : { kind: 'warn', text: result.error });
     if (dreamNoteTimer.current) clearTimeout(dreamNoteTimer.current);
     dreamNoteTimer.current = setTimeout(() => setDreamNote(null), 6000);
     if (result.ok) dreamRefresh.current();
@@ -346,7 +346,7 @@ export const Memory = () => {
       {/* Dreams Tab */}
       {mainTab === 'dreams' && (
         <>
-          {dreamNote && <Note role="status" className="mb-3">{dreamNote}</Note>}
+          {dreamNote && <Note kind={dreamNote.kind} role="status" className="mb-3">{dreamNote.text}</Note>}
           {dreamError ? (
             <LoadFailed what="dream reports" error={dreamError} onRetry={loadDreamReports} />
           ) : dreamReports.length === 0 ? (

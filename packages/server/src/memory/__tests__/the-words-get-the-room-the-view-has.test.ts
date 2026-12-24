@@ -33,6 +33,9 @@ vi.mock('../embeddings.js', () => ({
   queueEmbedding: () => { /* not exercised */ },
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => { /* not exercised */ } }));
+const TECHNIQUE = vi.hoisted(() => ({ id: 'crates', name: 'Crates', version: 1, updatedAt: '2026-01-01', enabled: true, instructions: 'x'.repeat(24_000) }));
+const listed = vi.hoisted(() => ({ techniques: [] as unknown[] }));
+vi.mock('../../techniques/store.js', async (orig) => ({ ...(await orig<object>()), listTechniques: () => listed.techniques, getTechniqueDetail: () => TECHNIQUE }));
 vi.mock('../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 1000 }));
 
 import { runMigrations } from '../../db/migrations.js';
@@ -149,6 +152,7 @@ function wholeArray(ctx: Awaited<ReturnType<typeof assembleContext>>, window: nu
 
 beforeEach(() => {
   turnNo = 1;
+  listed.techniques = [];
   mockDb.current = new Database(':memory:');
   runMigrations();
 });
@@ -230,5 +234,23 @@ describe('§2 a 16K window: cut only because the view cannot hold them, and the 
     const { ctx } = await smallBox();
     const whole = wholeArray(ctx, 16_000);
     expect(whole.tokens).toBeLessThanOrEqual(whole.budget);
+  });
+});
+
+describe('§3 the room kept free for a technique', () => {
+  it('is kept for a switched-on one, and a switched-off one takes none', async () => {
+    seed(16_000);
+    const asks = threeLiveTasks();
+    condense(idsOf(['ALPHA', 'BRAVO', 'CHARLIE']));
+    exchange();
+    const whole = async (): Promise<number> => {
+      const block = (await assembleContext(AGENT, MODEL)).activeTasksLane ?? '';
+      return asks.filter((ask) => block.includes(ask)).length;
+    };
+    const without = await whole();
+    listed.techniques = [TECHNIQUE];
+    expect(await whole(), 'the premise: a switched-on technique costs the list words').toBeLessThan(without);
+    listed.techniques = [{ ...TECHNIQUE, enabled: false }];
+    expect(await whole()).toBe(without);
   });
 });

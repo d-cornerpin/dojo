@@ -227,7 +227,7 @@ export const TECHNIQUE_FRAME_CHARS = 512;
 /** Each technique version's instruction length: its file is read once per version, not on every assembly. */
 const instructionChars = new Map<string, number>();
 
-/** The most a strong technique match can add after this assembly: the largest injection any published
+/** The most a strong technique match can add after this assembly: the largest injection any switched-on
  *  technique this agent may use would produce. Counted on every call (an upper bound). */
 async function techniqueAllowanceTokens(agentId: string): Promise<number> {
   try {
@@ -235,7 +235,7 @@ async function techniqueAllowanceTokens(agentId: string): Promise<number> {
     const { mayUseTechnique } = await import('../agent/access/read.js');
     let worst = 0;
     for (const t of listTechniques({ state: 'published' })) {
-      if (!mayUseTechnique(agentId, t.id)) continue;
+      if (!t.enabled || !mayUseTechnique(agentId, t.id)) continue;
       const key = `${t.id}@${t.version}@${t.updatedAt}`;
       const chars = instructionChars.get(key) ?? (getTechniqueDetail(t.id)?.instructions ?? '').length;
       instructionChars.set(key, chars);

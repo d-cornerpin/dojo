@@ -87,6 +87,8 @@ import {
 import { callWithRetryAndFallback, type ModelCallInputs } from '../v2/steps/call-llm/model-call.js';
 import type { AgentTurnState } from '../v2/state.js';
 import { AgentError } from '../errors.js';
+import { stopAgent } from '../runtime.js';
+import { stoppedAgents } from '../shared-state.js';
 
 // Real sockets and cases that deliberately wait out a bound. Comfortably inside the
 // default 5 s, but the margin is stated rather than assumed.
@@ -279,13 +281,11 @@ const call = (
   onChunk,
 });
 
-/** Abort `c` the first time a chunk reaches the client. One-shot, so a retry cannot re-trigger it. */
-const stopOnFirstChunk = (c: AbortController): ((chunk: string) => void) => {
-  let fired = false;
-  return () => { if (!fired) { fired = true; c.abort(); } };
-};
+/** The person presses Stop the first time a chunk reaches the client. */
+const stopOnFirstChunk = (): void => { if (!stoppedAgents.has('courier')) stopAgent('courier'); };
 
 beforeEach(() => {
+  stoppedAgents.clear();
   fs.rmSync(path.join(FAKE_HOME, '.dojo', 'secrets.yaml'), { force: true });
   clearSecretsCache();
   clearClientCache();
@@ -472,8 +472,7 @@ describe('T65b — CONTROL: a user stop mid-answer is unchanged', () => {
     // never fires, so what is proven is unchanged: a user stop returns the partial as a RESULT.
     script.openai = ['half-then-stall'];
     seedOpenAI(null, null); // standing 90s/60s bounds: the watchdog never fires here
-    const stop = new AbortController();
-    const result = await call('m-local', stop.signal, stopOnFirstChunk(stop));
+    const result = await call('m-local', undefined, stopOnFirstChunk);
     expect(result.content).toBe(HALF);
     expect(result.stopReason).toBe('end_turn');
   });
@@ -497,8 +496,7 @@ describe('T65b — CONTROL: a user stop mid-answer is unchanged', () => {
     // predicate directly. The title no longer claims an ordering this clause does not establish.
     script.openai = ['half-then-stall'];
     seedOpenAI(6_000, 300);
-    const stop = new AbortController();
-    const result = await call('m-local', stop.signal, stopOnFirstChunk(stop));
+    const result = await call('m-local', undefined, stopOnFirstChunk);
     expect(result.content).toBe(HALF);
   });
 

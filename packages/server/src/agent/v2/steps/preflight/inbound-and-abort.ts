@@ -5,7 +5,6 @@ import { resolveInbound, type InboundChannel } from '../../inbound-channel.js';
 import type { WaitingConversation } from '../../counterparty.js';
 import type { ChannelInboundContext } from '../../state.js';
 import type { TurnContext } from '../../../turn-context.js';
-import type { PreflightContext } from './index.js';
 
 export interface InboundAndAbortInputs {
   readonly triggerRow: WaitingConversation['latest'];
@@ -22,10 +21,8 @@ export interface InboundAndAbortOutputs {
 
 export function runInboundAndAbort(
   turnCtx: TurnContext,
-  ctx: PreflightContext,
   input: InboundAndAbortInputs,
 ): InboundAndAbortOutputs {
-  const { agentId } = ctx;
   const { triggerRow, jobRow, lastUserMessageContent } = input;
   const row = triggerRow ?? jobRow;
   // A no-answer abort: finalize hands back the ask and the engine event by the turn's exit.

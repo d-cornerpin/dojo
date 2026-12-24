@@ -26,4 +26,11 @@ describe('the programs on the checklist', () => {
     expect(withBoth).toContain('ollama');
     expect(withBoth).toContain('cloudflared');
   });
+
+  it('a named tunnel waits for the owner to turn it off on the old Dojo, whatever is installed', async () => {
+    db = boxAfterAnImport();
+    db.exec("INSERT INTO config VALUES ('tunnel_enabled', 'true'), ('tunnel_mode', 'named')");
+    const tunnel = (await runPostMigrationChecks({ contents: CONTENTS as never })).find((c) => c.id === 'cloudflare-tunnel');
+    expect(tunnel).toMatchObject({ status: 'action_needed', category: 'action', detail: expect.stringContaining('turned OFF') });
+  });
 });

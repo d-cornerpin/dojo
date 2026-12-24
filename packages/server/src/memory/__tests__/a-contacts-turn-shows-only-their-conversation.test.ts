@@ -141,7 +141,7 @@ const runOfTask = (sourceMessageId: string) => {
   const pre = { agentId: AGENT, setAgentStatus: () => undefined, startStatusHeartbeat: () => undefined } as unknown as PreflightContext;
   const out = runTurnTrigger(ctx, pre);
   if (out.directive !== 'proceed') throw new Error('expected proceed');
-  const { inboundChannel } = runInboundAndAbort(ctx, pre, { jobRow: out.outputs.jobRow } as never);
+  const { inboundChannel } = runInboundAndAbort(ctx, { jobRow: out.outputs.jobRow } as never);
   const owner = { kind: 'user', name: 'Owner', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false } as const;
   // What the classification step publishes for a claimed engine event.
   const event = out.outputs.item!.event!;

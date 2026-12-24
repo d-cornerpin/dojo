@@ -6,8 +6,8 @@ import type { ReactElement } from 'react';
 import type { Task } from '@dojo/shared';
 import { emitFrame, resetFrames } from './helpers/frames';
 
-// The permissive factory the smoke floor uses — every exported FUNCTION answers
-// `{ ok: true, data: [] }`, every exported constant stays real — so the page
+// The permissive factory the smoke floor uses: every exported FUNCTION answers
+// `{ ok: true, data: [] }`, every exported constant stays real, so the page
 // mounts on its own terms and only the doors below carry the story.
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');

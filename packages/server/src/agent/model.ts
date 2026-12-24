@@ -36,7 +36,7 @@ import { recordProviderSuccess } from '../gateway/routes/services.js';
 import { settleFailedCall, recordCutCallCost, recordFailedCall } from './failed-call.js';
 import { broadcast } from '../gateway/ws.js';
 // The abort registry's two doors. shared-state.ts imports nothing but the logger: leaf edge, no cycle.
-import { registerAbortable, releaseAbortable, type AbortScope } from './shared-state.js';
+import { isStopFenced, registerAbortable, releaseAbortable, type AbortScope } from './shared-state.js';
 // The turn's bag: the door records which model the turn's own call really dialled.
 import { turnContext } from './turn-context.js';
 import { redirectToAFreeModel } from './budget-redirect.js';
@@ -1705,8 +1705,10 @@ async function callOpenAIModel(
     route(tail);
     let fullText = tail.answer;
 
-    // No finish_reason = the provider hung up mid-answer; only the user's own stop may ship a partial.
-    if (providerFinishReason === null && !params.abortSignal?.aborted) {
+    // No finish_reason = the answer was cut; only the person's own stop may ship a partial. The SDK ends the
+    // stream quietly on an abort, so any other one (a time bound, a preempt, a teardown) is raised here.
+    if (providerFinishReason === null && !(params.abortSignal?.aborted && isStopFenced(agentId))) {
+      if (params.abortSignal?.aborted) throw new OpenAI.APIUserAbortError();
       throw new StreamEndedUnfinished(`${STREAM_NO_FINISH_ERROR}: the provider closed the stream before saying the answer was finished`);
     }
 

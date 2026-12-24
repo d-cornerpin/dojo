@@ -53,7 +53,7 @@ function aReminderRunDue(sourceMessageId: string | null): void {
 function whereTheRunReplies(): string {
   const out = runTurnTrigger({} as unknown as TurnContext, ctx);
   if (out.directive !== 'proceed') throw new Error('expected proceed');
-  const { inboundChannel } = runInboundAndAbort({} as unknown as TurnContext, ctx, { jobRow: out.outputs.jobRow } as never);
+  const { inboundChannel } = runInboundAndAbort({} as unknown as TurnContext, { jobRow: out.outputs.jobRow } as never);
   const owner = { kind: 'user', name: 'Owner', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false } as const;
   return computeTurnAddress({ counterparty: owner, isEngineTurn: true, isNotificationTurn: false, inboundChannel, inboundContext: null, autoRoutes: true }).deliveryChannel;
 }

@@ -133,13 +133,12 @@ export async function processInboundIMessage(
   const theirText = inboundIMessageText(senderRecord?.is_primary === true, senderLabel, textForModel);
   const held = senderRecord && !senderRecord.is_primary ? loopHold(sender, senderRecord.name ?? sender, theirText) : null;
   let msgContent = senderRecord
-    ? [`[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat.`, held ? '' : replyHint, updateDiscipline].filter(Boolean).join(' ') + `] ${theirText}`
+    ? [`[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat.`, held ? '' : replyHint, updateDiscipline].filter(Boolean).join(' ') + `] ${held ? `${held} ` : ''}${theirText}`
     : strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, primaryName, sender, textForModel);
   if (input.staleSentAtIso) {
     // The row keeps its real send time in-band (absolute, cache-safe) so the model reads it as history, not a fresh ask.
     msgContent = `[Delivered late: sent ${input.staleSentAtIso}, ingested when this Mac reconnected. Old context, not a fresh message; it was NOT answered at the time.] ${msgContent}`;
   }
-  if (held) msgContent = `${held} ${msgContent}`;
 
   // Structured inbound meta, so the origin projection can tell the owner from a friend (is_primary).
   const inboundMetaObj = {

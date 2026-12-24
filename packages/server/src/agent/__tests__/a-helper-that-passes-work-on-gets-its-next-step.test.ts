@@ -34,7 +34,9 @@ describe('a helper that passes work on gets its next step', () => {
   it('hands off in the same turn, with the thread id its send returned, and that reply ends the turn', async () => {
     const { thread, out } = await passedOn();
     expect(out).toMatchObject({ directive: 'proceed' });
-    const returned = /on thread (\S{8})/.exec((out as { turnToolResults: Array<{ content: string }> }).turnToolResults[0]!.content)![1]!;
+    const said = (out as { turnToolResults: Array<{ content: string }> }).turnToolResults[0]!.content;
+    expect(said).toMatch(new RegExp(`first reply to "[^"]+" with thread_id="${thread}" and hands_off_thread="[^"]+"\\. Then end your turn now`));
+    const returned = /on thread (\S{8})/.exec(said)![1]!;
     expect(await respond(DOORMAN, [['send_to_agent', { agent: 'Agent-Main', intent: 'ANSWER', thread_id: thread, payload: 'Tally has it now.', hands_off_thread: returned }]]))
       .toMatchObject({ directive: 'exit', reason: 'a2a-reply-sent' });
     expect(piecesUnder(ASK)).toMatchObject([{ state: 'open', assignee_agent: BOT }]);

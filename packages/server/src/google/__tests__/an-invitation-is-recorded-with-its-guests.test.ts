@@ -9,7 +9,7 @@ vi.mock('../../db/connection.js', () => ({
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 vi.mock('../client.js', () => ({
-  googleRead: vi.fn(),
+  googleRead: vi.fn(async () => ({ ok: false, data: null, error: 'none' })),
   googleWrite: vi.fn(async () => ({ ok: true, data: { id: 'ev1', htmlLink: 'https://example.test/ev1' }, error: null, apiEndpoint: 'x' })),
 }));
 vi.mock('../accounts.js', () => ({
@@ -23,7 +23,7 @@ vi.mock('../accounts.js', () => ({
   })),
 }));
 vi.mock('../../microsoft/client.js', () => ({
-  msGraphRead: vi.fn(),
+  msGraphRead: vi.fn(async () => ({ ok: false, data: null, error: 'none' })),
   msGraphWrite: vi.fn(async () => ({ ok: true, data: { id: 'ms-ev1' }, error: null })),
   calendarPrefix: (id?: string) => (id ? `me/calendars/${id}/` : 'me/'),
   drivePrefix: () => 'me/drive/',
@@ -37,7 +37,8 @@ vi.mock('../../microsoft/accounts.js', async (orig) => ({
 }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { googleWrite } from '../client.js';
+import { googleRead, googleWrite } from '../client.js';
+import { msGraphRead } from '../../microsoft/client.js';
 import { executeGoogleWriteTool } from '../tools-write.js';
 import { executeMicrosoftWriteTool } from '../../microsoft/tools-write.js';
 import { getRecentOutbound } from '../../agent/v2/outbound-ledger.js';
@@ -81,6 +82,39 @@ describe('a Google update emailed to guests is recorded', () => {
     const rows = receipts('calendar_update');
     expect(rows[0].recipient).toBe(GUESTS[0]);
     expect(JSON.parse(rows[0].detail ?? '{}').invited).toBe(true);
+  });
+});
+
+describe('a cancellation or a meeting reply is recorded with who gets it', () => {
+  const guests = [{ email: 'owner@example.com', self: true }, { email: GUESTS[0] }];
+  const recorded = (tool: string) => receipts(tool).map((r) => [r.recipient, JSON.parse(r.detail ?? '{}').invited]);
+
+  it('Google: deleting one\'s own event names its guests; deleting another\'s mails nobody', async () => {
+    vi.mocked(googleRead).mockResolvedValueOnce({ ok: true, data: { organizer: { email: 'owner@example.com', self: true }, attendees: guests } } as never);
+    await executeGoogleWriteTool('user_calendar_delete', { event_id: 'ev1' }, AGENT, 'Agent One');
+    vi.mocked(googleRead).mockResolvedValueOnce({ ok: true, data: { organizer: { email: GUESTS[1] }, attendees: guests } } as never);
+    await executeGoogleWriteTool('user_calendar_delete', { event_id: 'ev2' }, AGENT, 'Agent One');
+    expect(recorded('calendar_delete')).toEqual([[GUESTS[0], true]]);
+    expect(getRecentOutbound(AGENT, 24, 10)).toEqual([]);
+  });
+
+  it('Google: the answer to an invitation names the organizer', async () => {
+    vi.mocked(googleRead).mockResolvedValueOnce({ ok: true, data: { organizer: { email: GUESTS[1] }, attendees: guests } } as never);
+    await executeGoogleWriteTool('user_calendar_respond_invite', { event_id: 'ev1', response: 'accepted', attendee_email: 'owner@example.com' }, AGENT, 'Agent One');
+    expect(recorded('calendar_respond_invite')).toEqual([[GUESTS[1], true]]);
+  });
+
+  it('Microsoft: a deletion names the guests and an answer the organizer', async () => {
+    vi.mocked(msGraphRead).mockResolvedValueOnce({ ok: true, data: { isOrganizer: true, attendees: [{ emailAddress: { address: GUESTS[0] } }] } } as never);
+    await executeMicrosoftWriteTool('calendar_delete_ms', { event_id: 'ev1' }, AGENT, 'Agent One');
+    vi.mocked(msGraphRead).mockResolvedValueOnce({ ok: true, data: { organizer: { emailAddress: { address: GUESTS[1] } } } } as never);
+    await executeMicrosoftWriteTool('calendar_respond_invite_ms', { event_id: 'ev1', response: 'accept' }, AGENT, 'Agent One');
+    expect([recorded('calendar_delete_ms'), recorded('calendar_respond_invite_ms')]).toEqual([[[GUESTS[0], true]], [[GUESTS[1], true]]]);
+  });
+
+  it('a deletion goes ahead when the event could not be read first', async () => {
+    expect(await executeMicrosoftWriteTool('calendar_delete_ms', { event_id: 'ev1' }, AGENT, 'Agent One')).toBe('Calendar event ev1 deleted');
+    expect(receipts('calendar_delete_ms')).toHaveLength(0);
   });
 });
 
