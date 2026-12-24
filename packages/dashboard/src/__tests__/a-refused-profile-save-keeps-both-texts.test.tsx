@@ -36,7 +36,10 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); });
 
 // Every answer is mocked, so `act` runs the page to rest: no wait here can run out on a busy machine.
-const open = () => act(async () => { render(<ProfileTab />); });
+const open = async () => {
+  await act(async () => { render(<ProfileTab />); });
+  fireEvent.click(screen.getByRole('button', { name: 'About you' }));
+};
 const save = () => act(async () => { fireEvent.click(profileSaveButton()); });
 
 describe('A refused profile save keeps both texts', () => {

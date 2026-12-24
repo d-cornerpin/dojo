@@ -5,7 +5,7 @@ import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useAuth } from '../../hooks/useAuth';
 import { SudoCard } from './SudoCard';
-import { Button, Cards, Field, Loading, Note } from '../ui';
+import { Button, Cards, Field, FoldCard, Loading, Note } from '../ui';
 
 export const SecurityTab = () => {
   const { logout } = useAuth();
@@ -48,29 +48,38 @@ export const SecurityTab = () => {
 
   return (
     <Cards>
-    <div className="card space-y-3">
-      <div className="t-title">Where your data can leave this Mac</div>
-      <div className="t-desc">Read-only. Change these under Providers, Channels, Integrations, Voice, Models or Dojo.</div>
-      {exits.status === 'loading' ? (
-        <Loading />
-      ) : exits.status === 'failed' ? (
-        <div className="t-desc">The list could not be loaded.</div>
-      ) : items.length === 0 ? (
-        <div className="t-desc">Nothing leaves this Mac right now.</div>
-      ) : (
-        <ul className="space-y-2">
-          {items.map((e, i) => (
-            <li key={i} className="break-words">
-              <div className="t-body">{e.where}</div>
-              <div className="t-desc">{e.what}</div>
-            </li>
-          ))}
-        </ul>
+    <FoldCard
+      name="Where your data can leave this Mac"
+      needs={exits.status === 'failed' && <Note kind="error">The list could not be loaded.</Note>}
+      closed={exits.status === 'ready' && (
+        <p className="t-desc">{items.length === 0 ? 'Nothing leaves this Mac' : `${items.length} place${items.length === 1 ? '' : 's'}`}</p>
       )}
-    </div>
+    >
+      <div className="space-y-3">
+        <div className="t-desc">Read-only. Change these under Providers, Channels, Integrations, Voice, Models or Dojo.</div>
+        {exits.status === 'loading' ? (
+          <Loading />
+        ) : exits.status === 'failed' ? null : items.length === 0 ? (
+          <div className="t-desc">Nothing leaves this Mac right now.</div>
+        ) : (
+          <ul className="space-y-2">
+            {items.map((e, i) => (
+              <li key={i} className="break-words">
+                <div className="t-body">{e.where}</div>
+                <div className="t-desc">{e.what}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </FoldCard>
     <SudoCard />
-    <form onSubmit={handleSubmit} className="card space-y-4">
-      <div className="t-title">Change password</div>
+    <FoldCard
+      name="Change password"
+      control={<Button small onClick={() => void logout()}>Sign out</Button>}
+      needs={error ? <Note kind="error">{error}</Note> : success && <Note kind="good">Password changed.</Note>}
+    >
+    <form onSubmit={handleSubmit} className="space-y-4" data-unsaved={!!(currentPassword || newPassword || confirmPassword)}>
 
       <Field label="Current password">
         <input
@@ -97,23 +106,11 @@ export const SecurityTab = () => {
         />
       </Field>
 
-      {error && (
-        <Note kind="error">
-          {error}
-        </Note>
-      )}
-
-      {success && (
-        <Note kind="good">
-          Password changed.
-        </Note>
-      )}
-
       <div className="flex items-center gap-2 flex-wrap">
         <Button kind="main" busy={saving} disabled={saving || !currentPassword || !newPassword || !confirmPassword} type="submit">Change password</Button>
-        <Button onClick={() => void logout()}>Sign out</Button>
       </div>
     </form>
+    </FoldCard>
     </Cards>
   );
 };

@@ -15,7 +15,7 @@ The page where you make, change, stop and remove agents.
 - "+ Recruit" makes a new agent. The three dots hold "Agent threads" and "Form squad", which makes a group of agents.
 - The speech bubble on an agent's card talks to it. A click on the card opens it: its model, "Dismiss", and "Settings", its page with its personality and its Access panel, which sets what it can do, reach, speak with, know and manage.
 - A click on a squad's name shows what it is for, with "Edit" and "Delete". Drag a card to move an agent to another squad.
-- On an agent's page, the "So far" card counts what it has done and "Export conversation" saves its chat to a file. On the Access panel, "What would happen if it tried this?" says whether one action would run, wait for approval or be refused. An agent's card shows the face you pick for it.
+- On an agent's page, the "So far" card counts what it has done and "Export conversation" saves its chat to a file. Access and System prompt start closed there. In Access, "What would happen if it tried this?" says whether one action would run, wait for approval or be refused. An agent's card shows the face you pick for it.
 - On an agent's page, the "Long jobs" card sets how long an agent may show no sign of work before you are told. The default is 2 hours.
 
 To make your agent's personality shorter and plainer, send it: "Read your personality file and rewrite it shorter and plainer. Keep my Rules section word for word. Show me the new text before you save it."
@@ -64,13 +64,13 @@ What the agents cost.
 ## Vitals
 
 The condition of the Dojo.
-- See whether everything is running, and read the log.
+- See whether everything is running ("This Mac" and "Services" are two cards you open the same way), and read the log.
 - Approve a repair when the Dojo asks.
 - Send a test iMessage to check the connection.
 
 ## Settings
 
-House rules. The tabs are Dojo, Providers, Models, Router, Profile, Security, Sensei, Channels, Integrations, Voice and Update. Each is described below.
+House rules. The tabs are Dojo, Providers, Models, Router, Profile, Security, Sensei, Channels, Integrations, Voice and Update. Each is described below. A card with much in it starts closed and says its state in one line. Press its head to open it; it opens by itself when something needs you.
 
 ### Settings → Dojo
 
@@ -109,7 +109,7 @@ How the Dojo picks a model for each message when an agent is set to choose autom
 - Set which models fit an easy, a middle and a hard message, and in which order.
 - Test the router with a sample message.
 - Set the context window used for the automatic choice.
-- See how often each tier was picked. "Keyword backup weights" opens the signals used when the router cannot match by meaning.
+- See how often each tier was picked. "Keyword backup weights" is a card you open: the signals used when the router cannot match by meaning.
 
 ### Settings → Profile
 
@@ -130,6 +130,7 @@ Who you are, so the agents know.
 Two service agents: the Dreamer, which tidies memory while you are away, and the Healer, which looks after the Dojo's health.
 - Dreaming: choose the Dreamer's model and the time it dreams. "Run now" processes what has not been processed yet, and asks first.
 - Healing: choose the Healer's model, time and mode (Active fixes routine problems, Monitor only reports). What it proposes to fix waits on Vitals for your approval. "Email report" mails you what it found and starts a new log.
+- With "Auto (Smart Router)" as its model, the Dreamer or the Healer runs on what the router picks.
 
 ### Settings → Channels
 
@@ -151,9 +152,8 @@ Other services the agent can use.
 
 How the agent sounds and listens.
 - Pick the voice, the speed and the speech models. The voice on this Mac is Phonon: 42 English voices in five groups; Easton is the one it starts with. Preview plays the one chosen. Or use a cloud voice from Hume.
-- Set how long the Dojo waits before it thinks you have finished speaking.
+- "Conversation" holds how long the Dojo waits before it thinks you have finished speaking, voice interruption, sound effects and the hands-free wake word.
 - Voice interruption: off until you turn it on. On, talking while the agent speaks stops its reply, in dashboard voice and on phone calls.
-- Turn on sound effects and the hands-free wake word.
 - A change of voice, speed, patience or speech model needs no reload. A change of the wake word, sound effects or voice interruption shows in the dashboard after you reload the page.
 
 ### Settings → Update

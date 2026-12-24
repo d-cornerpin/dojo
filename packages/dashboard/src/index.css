@@ -377,7 +377,9 @@
 .well { border-radius: var(--r-s); background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); }
 .row + .row { border-top: 1px solid var(--hair); }
 .row__line { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; }
-.card > .row:first-child > .row__line:has(.t-title) { min-height: 0; padding-top: 0; }
+/* A card's title stands at one height: its row is the title's line, and a control beside it takes no more. */
+.card > .row:first-child > .row__line:has(.t-title) { min-height: 0; padding: 0; }
+.card > .row:first-child > .row__line:has(.t-title) > :not(.row__name) { margin-block: -8px; }
 .row__name { flex: 1; min-width: 0; }
 .row__name > :is(div, button) { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
 .row__name > button { cursor: pointer; }
@@ -385,12 +387,13 @@
 .row__more > :is(.choice, .btn) { align-self: flex-start; }
 /* The whole head of a card that folds is its button; the controls on it stay their own. */
 .fold > .row > .row__line { position: relative; }
-.fold > .row > .row__line > .row__name > button::after { content: ""; position: absolute; inset: 0; }
+.fold > .row > .row__line > .row__name > button::after { content: ""; position: absolute; inset: -9px 0; }
 .fold > .row > .row__line > :not(.row__name) { position: relative; }
-.card.fold > .row:first-child > .row__line { min-height: 36px; }
 .fold__part { display: flow-root; }
 .fold__part > :not([hidden]) { margin-top: 12px; }
+.fold__part > .row + .row { margin-top: 0; }
 .fold__closed { inset-inline: 16px; }
+.fold__closed > :not([hidden]) { margin-top: 6px; }
 .fold__body[hidden], .fold:not(:has([data-unsaved="true"])) .fold__unsaved, .fold:not(:has(.fold__body .note--error)) .fold__failed { display: none; }
 
 .note { display: flex; align-items: flex-start; gap: 8px; font: var(--t-body); color: var(--ink-2); }
@@ -1431,8 +1434,10 @@ details[open] > summary::after { transform: rotate(45deg); }
   overflow-y: auto;
   overflow-x: hidden;
   /* padded so content scrolls under the orb at the top and clears the
-     composer at the bottom (mirrors the chat scroller) */
-  padding-top: calc(var(--dojo3-orb-top) + var(--dojo3-orb-size) + 60px);
+     composer at the bottom (mirrors the chat scroller); what is brought into view stops below the same strip */
+  --panel-top: calc(var(--dojo3-orb-top) + var(--dojo3-orb-size) + 60px);
+  padding-top: var(--panel-top);
+  scroll-padding-top: var(--panel-top);
   padding-bottom: 150px;
   /* fades at both ends; nothing shows behind the agent's name and meter at the top left */
   -webkit-mask-image: linear-gradient(to bottom,
@@ -1819,7 +1824,7 @@ details[open] > summary::after { transform: rotate(45deg); }
     bottom: 14px;
     width: calc(100vw - 18px);
     border-radius: var(--r-l);
-    padding-top: 24px;
+    --panel-top: 24px;
     padding-bottom: 28px;
     /* Content moved up into what used to be the heavy top fade, so thin the mask
        to a soft edge-melt only (otherwise the page title reads washed-out). */
@@ -1907,7 +1912,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dojo3-stage .note summary { display: block; }
 .dojo3-stage .note summary::after { display: inline-block; margin-left: 8px; vertical-align: 2px; }
 .dojo3-stage .squad__name { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 4px 0; border: 0; background: none; text-align: left; cursor: pointer; }
-.dojo3-stage .agent-card { padding: 12px 13px; scroll-margin: 220px 0 180px; cursor: pointer; transition: box-shadow var(--move); }
+.dojo3-stage .agent-card { padding: 12px 13px; scroll-margin-bottom: 180px; cursor: pointer; transition: box-shadow var(--move); }
 .dojo3-stage .agent-card:hover { box-shadow: var(--sh-lift); }
 .dojo3-stage .dojo3-panel .agent-card { animation: dojo3-msgIn .45s cubic-bezier(.22,.9,.26,1) backwards; animation-delay: var(--ci); }
 .dojo3-stage .agent-card__head { display: flex; align-items: center; gap: 12px; }

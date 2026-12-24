@@ -1,7 +1,7 @@
 // The "Use stored keys & logins" grant also lets a helper run sudo with the saved Mac password,
 // so the help text of that row names sudo and still says what it did before.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, within, fireEvent } from '@testing-library/react';
 import type { AgentDetail } from '@dojo/shared';
 import { MOST_RESTRICTIVE_GRANTS } from '@dojo/shared';
 
@@ -26,13 +26,10 @@ const panel = (
   <AccessPanel agent={agent} onUpdated={() => {}} manifestEditable manifestNote="" />
 );
 
-beforeEach(() => {
-  localStorage.setItem('agent.access.collapse', JSON.stringify({ access: false, reach: false }));
-});
-
 describe('the Access panel stored keys help names sudo', () => {
   it('the stored keys & logins row names sudo and still says key store', async () => {
     render(panel);
+    ['Access', 'What it can reach'].forEach((name) => fireEvent.click(screen.getByRole('button', { name })));
     const item = screen.getByText('Use stored keys & logins').closest('.row') as HTMLElement;
     const help = within(item).getByText(/key store/);
     expect(help.textContent).toContain('sudo');

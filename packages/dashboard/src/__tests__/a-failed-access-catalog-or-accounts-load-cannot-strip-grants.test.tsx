@@ -33,10 +33,12 @@ const CATALOG = { ok: true, data: { categories: [{ label: 'Files (read)', tools:
 
 beforeEach(() => {
   getAccessCatalog.mockReset(); request.mockReset(); updateAgentConfig.mockReset();
-  localStorage.setItem('agent.access.collapse', JSON.stringify({ access: false, do: false, reach: false }));
   request.mockResolvedValue({ ok: true, data: { accounts: [] } });
 });
-const mount = () => render(<AccessPanel agent={agent} onUpdated={() => {}} manifestEditable={false} manifestNote="" />);
+const mount = () => {
+  render(<AccessPanel agent={agent} onUpdated={() => {}} manifestEditable={false} manifestNote="" />);
+  ['Access', 'What it can do', 'What it can reach'].forEach((name) => fireEvent.click(screen.getByRole('button', { name })));
+};
 
 describe('the Access panel', () => {
   it('a failed catalog says so, and Individual does not strip the tool groups', async () => {

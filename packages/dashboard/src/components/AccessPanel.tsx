@@ -6,7 +6,6 @@ import type { AccessCatalog } from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { TechniqueSelector } from './TechniqueSelector';
 import { useGuardedLoad } from '../lib/load-guard';
-import { usePanelCollapse } from '../hooks/usePanelCollapse';
 import { splitLabel } from './AccessControls';
 import { KnowsManifestItem, ManageManifestItems, ReachManifestItems } from './AccessManifest';
 import { AccessTryCall } from './AccessTryCall';
@@ -21,7 +20,7 @@ import { CHANNEL_LABEL, accessDigest, knowsSummary, reachSummary, talkSummary, t
 import {
   buildLegacyAccess, legacyDirty, legacyReachSummary, manageSummary, readLegacyAccess, type LegacyAccess,
 } from '../lib/manifest-edits';
-import { Button, Check, Choice, LoadFailed, Note, Row, Select, SwitchRow, Loading } from './ui';
+import { Button, Check, Choice, FoldCard, LoadFailed, Note, Row, Select, SwitchRow, Loading, useFold } from './ui';
 
 // The one place the owner sets what an agent may do: a collapsed digest, then five folded questions.
 // It computes nothing: every control is a field one save sends to the validated resolver.
@@ -64,11 +63,11 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
   const [legacy, setLegacy] = useState<LegacyAccess>(storedLegacy);
   useContentChange(storedLegacy, setLegacy);
 
-  // The dashboard's one collapse idiom, with the default the owner wants: the card AND every
-  // row inside it open folded. The key is per-panel rather than per-agent: "I keep this shut"
-  // is a fact about the owner, not about the agent.
-  const { isCollapsed, toggle } = usePanelCollapse('agent.access.collapse', true);
-  const collapsed = isCollapsed('access');
+  const doRow = useFold().fold;
+  const reachRow = useFold().fold;
+  const talkRow = useFold().fold;
+  const knowsRow = useFold().fold;
+  const manageRow = useFold().fold;
   useContentChange(agent.effectiveGrants ?? null, (next) => setDraft(next ? clone(next) : null));
 
   // Each read goes through the shared load guard (lib/load-guard.ts): a failed read is "could not
@@ -120,28 +119,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
   };
 
   const dirty = stored && draft ? isDirty(stored, draft) || (manifestEditable && legacyDirty(storedLegacy, legacy)) : false;
-  const loaded = stored && draft;
-  const card = {
-    name: 'Access',
-    title: true,
-    control: !loaded && <Loading inline />,
-    help: !loaded ? undefined : collapsed
-        ? `${accessDigest(stored, { runsPrograms: storedLegacy.execOn })}${dirty ? ' · unsaved changes' : ''}`
-        : `${agent.name} may use only what is turned on here. Changes apply when you press Save.`,
-    open: !collapsed,
-    onToggle: () => toggle('access'),
-  };
-
-  if (collapsed || !loaded) return <div className="card max-w-4xl"><Row {...card} /></div>;
-
-  const master = hasMaster(draft);
-  const on = masterOn(draft);
-  const mode = toolMode(draft);
-  const inert = inertChannels(draft, catalog?.channelGroups ?? {});
-  const reach = legacyReachSummary(legacy);
-  const row = (key: string) => ({ open: !isCollapsed(key), onToggle: () => toggle(key) });
-
-  const accountRows = (provider: Provider, rows: AccountRow[], load: { status: string; reload: () => void }) => (
+  const accountRows = (provider: Provider, rows: AccountRow[], load: { status: string; reload: () => void }) => draft && (
     load.status === 'failed'
       ? [<LoadFailed key="failed" what={`your connected ${PROVIDER_LABEL[provider]} accounts, so their access can't be changed right now`} onRetry={load.reload} />]
       : load.status === 'loading'
@@ -182,9 +160,16 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       ))
   );
 
-  return (
-    <div className="card max-w-4xl">
-      <Row {...card}>
+  const questions = () => {
+    if (!stored || !draft) return null;
+    const master = hasMaster(draft);
+    const on = masterOn(draft);
+    const mode = toolMode(draft);
+    const inert = inertChannels(draft, catalog?.channelGroups ?? {});
+    const reach = legacyReachSummary(legacy);
+    return (
+    <div data-unsaved={dirty}>
+      <div className="t-desc mb-3">{agent.name} may use only what is turned on here. Changes apply when you press Save.</div>
 
       {/* ── Presets ── */}
       <div className="flex flex-wrap gap-2">
@@ -197,7 +182,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       <div className="t-desc mt-1.5">A profile fills the boxes. Press Save to keep it.</div>
 
       {/* ── 1 ── */}
-      <Row name="What it can do" help={toolsSummary(draft)} {...row('do')}>
+      <Row name="What it can do" help={toolsSummary(draft)} {...doRow}>
         <Choice<ToolMode>
           label="How many tools"
           value={mode}
@@ -229,7 +214,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       </Row>
 
       {/* ── 2 ── */}
-      <Row name="What it can reach" help={reachSummary(draft, reach)} {...row('reach')}>
+      <Row name="What it can reach" help={reachSummary(draft, reach)} {...reachRow}>
         <SwitchRow
           name="Plaud recordings"
           help="Transcripts and summaries from your voice recorder."
@@ -255,7 +240,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       </Row>
 
       {/* ── 3 ── */}
-      <Row name="Who it can talk to" help={talkSummary(draft)} {...row('talk')}>
+      <Row name="Who it can talk to" help={talkSummary(draft)} {...talkRow}>
         {master ? (
           <>
             <SwitchRow name="Can talk to people" on={on} onChange={(v) => edit(setMaster(draft, v))} />
@@ -296,7 +281,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       </Row>
 
       {/* 4. Techniques: the grant saves with the panel; equipping saves at once and offers only granted ones. */}
-      <Row name="What it knows" help={knowsSummary(draft, legacy.shareProfile)} {...row('knows')}>
+      <Row name="What it knows" help={knowsSummary(draft, legacy.shareProfile)} {...knowsRow}>
         <KnowsManifestItem state={legacy} onChange={setLegacy} editable={manifestEditable} note={manifestNote} />
         {techniqueCatalog.length === 0 ? (
           <div className="t-desc mt-1.5">No published techniques yet. Publish one and it shows here.</div>
@@ -345,7 +330,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       <Row
         name="What it may manage"
         help={manifestEditable ? manageSummary(legacy) : 'Set by the dojo'}
-        {...row('manage')}
+        {...manageRow}
       >
         <ManageManifestItems state={legacy} onChange={setLegacy} editable={manifestEditable} note={manifestNote} />
       </Row>
@@ -357,7 +342,19 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
         </Button>
         <Button kind="main" small busy={saving} disabled={!dirty || saving} onClick={save}>Save access</Button>
       </div>
-      </Row>
+    </div>
+    );
+  };
+
+  return (
+    <div className="max-w-4xl">
+      <FoldCard
+        name="Access"
+        control={!(stored && draft) && <Loading inline />}
+        closed={stored && draft && <p className="t-desc">{accessDigest(stored, { runsPrograms: storedLegacy.execOn })}</p>}
+      >
+        {questions()}
+      </FoldCard>
     </div>
   );
 };

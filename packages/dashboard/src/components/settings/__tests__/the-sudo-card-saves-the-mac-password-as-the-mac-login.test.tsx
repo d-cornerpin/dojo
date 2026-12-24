@@ -37,7 +37,7 @@ describe('the sudo card', () => {
   it('asks for the password only when the box is ticked, and saves it as the mac login', async () => {
     api.listCredentials.mockResolvedValue({ ok: true, data: { count: 0, credentials: [] } });
     const { container } = render(<SudoCard />);
-    const box = (await screen.findByRole('switch', { name: 'On' })) as HTMLButtonElement;
+    const box = (await screen.findByRole('switch', { name: 'Let your agent use sudo' })) as HTMLButtonElement;
     await waitFor(() => expect(box.disabled).toBe(false));
     expect(box.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(box);
@@ -59,7 +59,7 @@ describe('the sudo card', () => {
     api.listCredentials.mockResolvedValue({ ok: true, data: { count: 1, credentials: [login('c1', 'mac')] } });
     const { container } = render(<SudoCard />);
     await screen.findByText('Saved');
-    const box = (screen.getByRole('switch', { name: 'On' })) as HTMLButtonElement;
+    const box = (screen.getByRole('switch', { name: 'Let your agent use sudo' })) as HTMLButtonElement;
     expect(box.getAttribute('aria-checked')).toBe('true');
     expect(container.textContent).not.toContain('pw-one');
     expect(container.querySelector('input[type="password"]')).toBeNull();
@@ -77,7 +77,7 @@ describe('the sudo card', () => {
   it('is off when a login exists under another name: the name decides, not the count', async () => {
     api.listCredentials.mockResolvedValue({ ok: true, data: { count: 1, credentials: [login('c9', 'github')] } });
     render(<SudoCard />);
-    const box = (await screen.findByRole('switch', { name: 'On' })) as HTMLButtonElement;
+    const box = (await screen.findByRole('switch', { name: 'Let your agent use sudo' })) as HTMLButtonElement;
     await waitFor(() => expect(box.disabled).toBe(false));
     expect(box.getAttribute('aria-checked')).toBe('false');
   });
@@ -95,7 +95,7 @@ describe('the sudo card', () => {
     api.listCredentials.mockResolvedValueOnce({ ok: true, data: { count: 0, credentials: [] } });
     api.listCredentials.mockResolvedValue({ ok: true, data: { count: 1, credentials: [login('c1', 'mac')] } });
     const { container } = render(<SudoCard />);
-    const box = (await screen.findByRole('switch', { name: 'On' })) as HTMLButtonElement;
+    const box = (await screen.findByRole('switch', { name: 'Let your agent use sudo' })) as HTMLButtonElement;
     await waitFor(() => expect(box.disabled).toBe(false));
     expect(box.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(box);

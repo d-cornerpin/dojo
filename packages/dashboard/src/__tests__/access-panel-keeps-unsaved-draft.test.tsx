@@ -33,14 +33,18 @@ const panel = (agent: AgentDetail) => (
   <AccessPanel agent={agent} onUpdated={() => {}} manifestEditable={false} manifestNote="" />
 );
 const radio = (name: string) => screen.getByRole('radio', { name });
+const mount = (agent: AgentDetail) => {
+  const view = render(panel(agent));
+  ['Access', 'What it can do'].forEach((name) => fireEvent.click(screen.getByRole('button', { name })));
+  return view;
+};
 
 beforeEach(() => {
-  localStorage.setItem('agent.access.collapse', JSON.stringify({ access: false, do: false }));
 });
 
 describe('the Access panel keeps unsaved edits across a parent refetch', () => {
   it('keeps the draft when the stored access is the same content in new objects', async () => {
-    const { rerender } = render(panel(agentWith('*')));
+    const { rerender } = mount(agentWith('*'));
     await waitFor(() => expect(radio('Full tool access').getAttribute('aria-checked')).toBe('true'));
     // The mode switch needs the tool list (the shared load guard), so click until it has loaded.
     await waitFor(() => {
@@ -55,7 +59,7 @@ describe('the Access panel keeps unsaved edits across a parent refetch', () => {
   });
 
   it('follows genuinely different stored access', async () => {
-    const { rerender } = render(panel(agentWith('*')));
+    const { rerender } = mount(agentWith('*'));
     await waitFor(() => expect(radio('Full tool access').getAttribute('aria-checked')).toBe('true'));
     await waitFor(() => {
       fireEvent.click(radio('Individual tool access'));

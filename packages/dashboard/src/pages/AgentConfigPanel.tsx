@@ -14,7 +14,7 @@ import { isListedAgentModel } from '../lib/role-models';
 import { PanelHead } from '../components/PanelHead';
 import { resolveAgentHue } from '../lib/agent-hue';
 import { RANK } from '../components/AgentCard';
-import { Button, Cards, Choice, LoadFailed, Loading, Row, SwitchRow } from '../components/ui';
+import { Button, Cards, Choice, FoldCard, LoadFailed, Loading, Note, Row, SwitchRow } from '../components/ui';
 
 // One agent's page (/agents/:id): a panel over the chat, built from the Settings card parts.
 
@@ -95,6 +95,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
   };
 
   if (loading) return <Loading />;
+  const lines = systemPrompt?.trim() ? systemPrompt.trimEnd().split('\n').length : 0;
 
   return (
     <>
@@ -140,35 +141,42 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
       <QuietTimeCard agent={agent} onUpdated={onUpdated} />
       <SoFarCard agent={agent} />
 
-      <div className="card">
-        <div className="t-title mb-1.5">System prompt</div>
-        <div className="t-desc mb-3.5">
-          {isThisPrimary
-            ? "Your main agent's soul. Saving rewrites SOUL.md."
-            : isSensei
-              ? "This agent's soul. Saving rewrites the file it reads."
-              : 'How this agent behaves.'}
-        </div>
-        {promptLoad.status === 'failed' ? (
+      <FoldCard
+        name="System prompt"
+        needs={promptLoad.status === 'failed' ? (
           <LoadFailed what="this agent’s prompt, so it can’t be edited right now. The saved prompt has not been changed" onRetry={promptLoad.reload} />
-        ) : promptLoad.status === 'loading' ? <Loading /> : (
-          <>
-            <textarea
-              aria-label="System prompt"
-              className="min-h-[240px]"
-              value={systemPrompt}
-              onChange={(e) => { setSystemPrompt(e.target.value); setPromptTouched(true); }}
-              spellCheck={false}
-            />
-            <div className="flex justify-end gap-2 mt-2.5">
-              {promptSaveFailed && (
-                <Button small onClick={() => { setPromptSaveFailed(false); promptLoad.reload(); }}>Load the saved version</Button>
-              )}
-              <Button small onClick={saveSystemPrompt}>Save prompt</Button>
-            </div>
-          </>
+        ) : promptSaveFailed && (
+          <Note kind="error">
+            Your prompt was not saved.{' '}
+            <Button small onClick={() => { setPromptSaveFailed(false); promptLoad.reload(); }}>Load the saved version</Button>
+          </Note>
         )}
-      </div>
+        closed={promptLoad.status === 'ready' && <p className="t-desc">{lines === 0 ? 'Empty' : `${lines} line${lines === 1 ? '' : 's'}`}</p>}
+      >
+        <div data-unsaved={promptTouched && systemPrompt !== loadedPrompt}>
+          <div className="t-desc mb-3.5">
+            {isThisPrimary
+              ? "Your main agent's soul. Saving rewrites SOUL.md."
+              : isSensei
+                ? "This agent's soul. Saving rewrites the file it reads."
+                : 'How this agent behaves.'}
+          </div>
+          {promptLoad.status === 'loading' ? <Loading /> : promptLoad.status === 'ready' && (
+            <>
+              <textarea
+                aria-label="System prompt"
+                className="min-h-[240px]"
+                value={systemPrompt}
+                onChange={(e) => { setSystemPrompt(e.target.value); setPromptTouched(true); }}
+                spellCheck={false}
+              />
+              <div className="flex justify-end gap-2 mt-2.5">
+                <Button small onClick={saveSystemPrompt}>Save prompt</Button>
+              </div>
+            </>
+          )}
+        </div>
+      </FoldCard>
 
     </Cards>
     </>

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
-import { Button, Cards, Loading, Note, Saved } from '../ui';
+import { Button, Cards, FoldCard, Loading, Note, Saved } from '../ui';
 
 type OwnerMailboxRow = { address: string; provider: 'google' | 'microsoft'; accountId: string };
 const PROVIDER_LABEL: Record<OwnerMailboxRow['provider'], string> = { google: 'Google', microsoft: 'Microsoft' };
@@ -31,6 +31,7 @@ export const ProfileTab = () => {
   const loadingName = nameLoad.status === 'loading';
   const loadingProfile = profileLoad.status === 'loading';
   const mailboxes = profileLoad.data?.mailboxes ?? [];
+  const firstLine = userProfile.split('\n').map((l) => l.replace(/^#+/, '').trim()).find(Boolean);
   const loadedName = nameLoad.data;
   const loadedProfile = profileLoad.data?.content ?? null;
   useEffect(() => { if (nameLoad.status === 'ready') setUserName(loadedName ?? ''); }, [nameLoad.status, loadedName]);
@@ -124,22 +125,9 @@ export const ProfileTab = () => {
           </ul>
         )}
       </div>
-      <div className="card space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="t-title">About you</div>
-            <div className="t-desc mt-1.5">
-              What agents with &quot;Knows who you are&quot; on know about you: work, preferences, style.
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {savedProfile && <Saved />}
-            {profileLoad.status === 'ready' && (
-              <Button kind="main" small busy={savingProfile} onClick={handleSaveProfile}>Save</Button>
-            )}
-          </div>
-        </div>
-        {saveError && (
+      <FoldCard
+        name="About you"
+        needs={profileLoad.status === 'failed' ? failedBox('your profile', profileLoad.reload) : saveError && (
           <Note kind="error">
             {saveError}{' '}
             {savedMeanwhile === null && (
@@ -147,25 +135,36 @@ export const ProfileTab = () => {
             )}
           </Note>
         )}
-        {loadingProfile ? (
-          <Loading />
-        ) : profileLoad.status === 'failed' ? (
-          failedBox('your profile', profileLoad.reload)
-        ) : (
-          <textarea
-            value={userProfile}
-            onChange={(e) => setUserProfile(e.target.value)}
-            aria-label="About you"
-            className="w-full resize-y min-h-[240px]"
-          />
-        )}
-        {savedMeanwhile !== null && (
-          <>
-            <label className="t-field block">Saved meanwhile</label>
-            <textarea readOnly aria-label="Saved meanwhile" className="w-full resize-y" value={savedMeanwhile} />
-          </>
-        )}
-      </div>
+        closed={profileLoad.status === 'ready' && <p className="t-desc truncate">{firstLine ?? 'Not written yet'}</p>}
+      >
+        <div className="space-y-3" data-unsaved={loadedProfile !== null && userProfile !== loadedProfile}>
+          <div className="t-desc">
+            What agents with &quot;Knows who you are&quot; on know about you: work, preferences, style.
+          </div>
+          {loadingProfile ? (
+            <Loading />
+          ) : profileLoad.status === 'ready' && (
+            <textarea
+              value={userProfile}
+              onChange={(e) => setUserProfile(e.target.value)}
+              aria-label="About you"
+              className="w-full resize-y min-h-[240px]"
+            />
+          )}
+          {savedMeanwhile !== null && (
+            <>
+              <label className="t-field block">Saved meanwhile</label>
+              <textarea readOnly aria-label="Saved meanwhile" className="w-full resize-y" value={savedMeanwhile} />
+            </>
+          )}
+          {profileLoad.status === 'ready' && (
+            <div className="flex items-center justify-end gap-2">
+              {savedProfile && <Saved />}
+              <Button kind="main" small busy={savingProfile} onClick={handleSaveProfile}>Save</Button>
+            </div>
+          )}
+        </div>
+      </FoldCard>
     </Cards>
   );
 };
