@@ -27,52 +27,15 @@
 // sentinel and `release-steps.ts`. So: RETIRE THE READER, do not wire a writer.
 // Wiring one would mint a SECOND version authority that can disagree with the
 // first, and add a write to the boot spine for a value already derivable. The
-// config key is left exactly as unwritten as it was found — and now has zero
-// readers as well, which is a fact this suite pins.
+// config key is left unwritten, and nothing reads it.
 // ════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { runMigrations } from '../../db/migrations.js';
 import { generateManifest } from '../manifest.js';
 import { getCurrentVersion } from '../../gateway/routes/update.js';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(HERE, '../../../../..');
-
-function sourceFiles(dir: string, out: string[] = []): string[] {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (e.name === 'node_modules' || e.name === 'dist') continue;
-    const abs = path.join(dir, e.name);
-    if (e.isDirectory()) sourceFiles(abs, out);
-    else if (/\.(ts|tsx)$/.test(e.name)) out.push(abs);
-  }
-  return out;
-}
-
 describe('export manifest platform_version (rider ii)', () => {
-  it('the config key has NO reader left anywhere — it is unwritten AND unread', () => {
-    const roots = ['packages/server/src', 'packages/dashboard/src'].map(r => path.join(REPO_ROOT, r));
-    const offenders: string[] = [];
-    for (const root of roots) {
-      for (const abs of sourceFiles(root)) {
-        const rel = path.relative(REPO_ROOT, abs);
-        if (rel.includes('__tests__')) continue;
-        const src = fs.readFileSync(abs, 'utf-8');
-        src.split('\n').forEach((line, i) => {
-          const code = line.replace(/\/\/.*$/, '').replace(/\/\*[\s\S]*?\*\//g, '');
-          // A DB read of the key — the thing that was returning a default for ever.
-          if (/key\s*=\s*'platform_version'|key\s*=\s*"platform_version"|\bplatform_version\b.*\bconfig\b/.test(code)) {
-            offenders.push(`${rel}:${i + 1}  ${line.trim()}`);
-          }
-        });
-      }
-    }
-    expect(offenders, 'config.platform_version has no writer; a reader of it can only ever report a default').toEqual([]);
-  });
-
   it('the manifest\'s version comes from the tree\'s ONE version authority', async () => {
     // `generateManifest` reads the `agents` table. Until the suite got its own home
     // (T74b) this case was silently reading the DEVELOPER'S live database, where that

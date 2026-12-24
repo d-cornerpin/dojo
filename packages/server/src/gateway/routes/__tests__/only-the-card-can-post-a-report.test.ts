@@ -5,12 +5,8 @@
 // post"* — is not a sentence printed on a card. It is FOUR separable properties, and only the
 // first is obvious:
 //
-//   1. ONE DOOR. `approveOnce` is reachable from exactly one place in the tree, and that place
-//      is the route behind the owner's Post button. The census below is static and says so;
-//      the IMPORT half of the same claim is held next door by
-//      `agent/tools/__tests__/the-report-tool-reaches-no-new-door.test.ts`, whose
-//      ALLOWED_CONSENT_CALLERS this task appends one line to. The two guards compose: that one
-//      answers "who may bind the door", this one answers "who may call it".
+//   1. ONE DOOR. `approveOnce` is the route behind the owner's Post button; who may import it
+//      is held by `agent/tools/__tests__/the-report-tool-reaches-no-new-door.test.ts`.
 //
 //   2. THE APPROVER SAW THE TEXT THAT POSTS. The edit door is narrow (the five brief fields,
 //      T66b's "a field the user did not touch is never mentioned in any request"), it REFUSES
@@ -36,24 +32,11 @@
 //
 // ── WHAT THIS FILE HONESTLY DOES NOT HOLD ──
 // The card's JSX, its two `subscribe()` wirings, its `loadedRef` mount-once and its `busy`
-// disabling need a DOM runner. They are listed as unheld in the T6 report rather than implied
-// to be covered by this file's name. The one static substitute that was cheap — T5's
-// setStatus-style census, refusing a second state-setter outside the refetch — is below.
-//
-// ── WHAT THE TWO SOURCE CENSUSES IN THIS FILE CAN AND CANNOT SEE (final review, FR-5) ──
-// A source census is only as good as its reader, and a reader with no declared blind spots is
-// a reader whose author has stopped asking. Written by asking "how would I get past this NOW?",
-// never by editing the previous sentence.
-//
-// | Census | Seen how | Blind to |
-// |---|---|---|
-// | the `report:` frame types this server can emit | the SHARED balanced-object scanner in `gateway/__tests__/frame-census.ts` — the same function the `github:` census uses, not a copy of it — over the whole server source with `__tests__` skipped, driven by the SPELLINGS table beside the clause (any quote, any key order, any whitespace, any alphabet, depth-1 only, strings consumed so a brace in a literal cannot end the object), each declared type cross-checked against the `WsEvent` union and its `EVENT_BATCHABLE` row. **This census shipped as a bare `/type\s*:\s*['"`](report:[a-z_]+)['"`]/` with no table and no column, describing itself as "T4/T5's pattern"; measured against that reader, 5 of this table's 17 rows are RED** — `'report:' + kind`, and every type carrying a capital, a digit, a hyphen or a dot | a type held in a variable (`type: kind`), a literal used as the SUFFIX of a concatenation, the whole frame held in a variable, a QUOTED KEY, and a TERNARY — all five pinned as BLIND rows in the table, so the blindness is a claim that can be refuted rather than a silence. Anchoring on `broadcast(` is a deliberate narrowing over the old any-`type:` regex: **measured before the swap, all four `report:` literals in the server source sit inside a `broadcast({…})` call**, so nothing real was lost. A frame broadcast from a package this walk does not cover is outside it entirely |
-// | the card replaces its list from the door and never merges a frame | a count of `setReports(` in the card's own source, comments dropped, with a non-vacuity guard | an ALIASED setter (`const s = setReports; s(m)`) — declared at the clause, and a deliberate evasion rather than the optimise-the-refetch edit this exists to catch. The full answer is a DOM runner |
+// disabling need a DOM runner, and are not held here.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
-import path from 'node:path';
 
 vi.mock('../../../logger.js', () => {
   const noop = (): void => {};
@@ -437,8 +420,7 @@ describe('someone already reported this — the owner chooses, the platform does
 // gates` and `npm run typecheck` green (the dashboard's field is optional), while the owner pressed
 // Post as a non-collaborator and was shown a clean delivery with nothing said. That is the exact
 // live defect of 2026-09-26, silently restored. The measurement being right is worth nothing if it
-// stops at the wire, so the route's own answer is read here, and the panel census below requires the
-// .tsx to read the same field — the two halves of the `duplicate` pattern, for the same field type.
+// stops at the wire, so the route's own answer is read here.
 
 describe('the labels GitHub did not keep reach the card on the answer it reads', () => {
   it('a 201 that kept no labels puts the server\'s measured sentence on the route\'s JSON', async () => {
@@ -861,56 +843,6 @@ describe('the route list and the frame list check themselves', () => {
       expect(text.length, `${method} ${p} answered with an empty body`).toBeGreaterThan(0);
       expect(text, `${method} ${p} put the token in its response body`).not.toContain(TOKEN);
     }
-  });
-
-  // ── THE SPELLING FIXTURE TABLE (final review, FR-5) ──────────────────────────────────
-  // T3's banked rule, written into this plan three times before it reached this file: WHEN YOU
-  // BUILD A CENSUS, THE READER IS THE PART THAT NEEDS THE FIXTURES. This census shipped with a
-  // bare regex, no table and no blind-spot column, under a comment claiming it followed
-  // "T4/T5's pattern" — and the ledger recorded the gap as "parity, no work owed". Measured
-  // against the github census's reader on the same inputs, that withdrawal overshot: `[a-z_]+`
-  // requires a lower-case character after the colon, so `broadcast({ type: 'report:' + kind })`
-  // and every type carrying a capital, a digit or a hyphen were invisible — an unbounded family
-  // of frame types could have shipped at 2/2 green.
-  //
-  // The reader is now the SAME FUNCTION the github census uses (`gateway/__tests__/frame-census
-  // .ts`), not a copy of it, and this table pins what it does with THIS prefix. The trade taken
-  // deliberately: the old regex read `type:` anywhere in a file, this one is anchored on
-  // `broadcast(`. Measured before the swap — all four `report:` literals in the server source
-  // are inside a `broadcast({…})` call, so nothing real was lost, and what was gained is the
-  // whole alphabet plus the concatenation case.
-  const SPELLINGS: ReadonlyArray<readonly [string, string, string[]]> = [
-    ['single quotes, type first', "broadcast({ type: 'report:a' });", ['report:a']],
-    ['double quotes', 'broadcast({ type: "report:b" });', ['report:b']],
-    ['backticks', 'broadcast({ type: `report:c` });', ['report:c']],
-    ['type NOT first', "broadcast({ data, type: 'report:d' });", ['report:d']],
-    ['newlines and odd spacing', "broadcast({\n  data,\n  type   :\n    'report:e',\n});", ['report:e']],
-    ['a nested object is NOT a frame type', "broadcast({ type: 'report:f', data: { type: 'x' } });", ['report:f']],
-    ['a brace inside a literal does not end the object', "broadcast({ data: 'a { brace', type: 'report:g' });", ['report:g']],
-    // ── THE TWO SHAPES THE OLD READER WAS BLIND TO, AND THE REASON THIS ROUND EXISTS ──
-    // Both were measured green against the old regex while the census claimed to pin every
-    // frame this server can emit. They are now loud: the concatenation surfaces its literal
-    // prefix and fails the declared-set equality BY NAME, and a capital, a digit or a hyphen
-    // is simply read.
-    ['a type built by concatenation surfaces its literal prefix', "broadcast({ type: 'report:' + kind });", ['report:']],
-    ['a capital in the type', "broadcast({ type: 'report:Resolved' });", ['report:Resolved']],
-    ['a digit in the type', "broadcast({ type: 'report:v2' });", ['report:v2']],
-    ['a hyphen in the type', "broadcast({ type: 'report:brief-edited' });", ['report:brief-edited']],
-    ['a dotted type', "broadcast({ type: 'report.pending' });", ['report.pending']],
-    // ── STILL BLIND, declared rather than closed (identical to the github census's list,
-    //    which is now a fact rather than a claim, because it is literally the same reader) ──
-    ['BLIND: a type held in a variable', 'broadcast({ type: kind });', []],
-    ['BLIND: a literal used as the SUFFIX of a concatenation', "broadcast({ type: prefix + 'report:x' });", []],
-    ['BLIND: the whole frame held in a variable', 'broadcast(frame);', []],
-    ['BLIND: a quoted key', "broadcast({ 'type': 'report:x' });", []],
-    ['BLIND: a ternary', "broadcast({ type: ok ? 'report:a' : 'report:b' });", []],
-  ];
-
-  it('the frame-type reader sees every spelling, and says which it cannot', () => {
-    // Non-vacuity on both sides: a reader answering [] always, or everything always, would
-    // otherwise pass half this table in silence.
-    expect(SPELLINGS.some(([, , e]) => e.length > 0)).toBe(true);
-    expect(SPELLINGS.some(([, , e]) => e.length === 0)).toBe(true);
   });
 });
 

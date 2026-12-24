@@ -20,15 +20,11 @@
 // describes a task from the turn's message text; it links the row and lets the task list show it.
 //
 // Fixtures are fictional (G1).
-//
-// RED-FIRST: committed at v3.3.2 with every witness marked `it.fails` (it is RED there); the fix
-// commit flips each one to `it`.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { decide } from '../done/decide.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import path from 'node:path';
 
 const mockDb = { current: null as Database.Database | null };
 const callModelSpy = vi.fn();
@@ -186,7 +182,7 @@ vi.mock('../../logger.js', () => ({
 
 import { runV2Turn } from '../../agent/v2/loop.js';
 import { runMigrations } from '../../db/migrations.js';
-import { insertMessage, insertEngineEvent } from '../../memory/message-store.js';
+import { insertMessage } from '../../memory/message-store.js';
 import { buildWorkBoardLane } from '../../memory/work-board-lane.js';
 import { composeTurnDeliverySummary } from '../../tracker/task-stamps.js';
 import { renderMessageTimeStamp } from '../../memory/message-stamp.js';
@@ -259,12 +255,6 @@ function script(steps: Step[]): void {
     };
   });
 }
-
-const imageCalls = (n: number, prefix = 'img'): Step['toolCalls'] =>
-  Array.from({ length: n }, (_, k) => ({
-    id: `${prefix}-${k}`, name: 'image_create',
-    arguments: { description: `portrait ${k}`, aspect_ratio: '1:1', title: `p${k}` },
-  }));
 
 type TaskRow = { id: string; title: string; description: string | null; source_message_id: string | null; state: string; root_kind: string };
 /** The agent's board tasks; `closedToo` includes the ones its request's answer closed. */
@@ -848,31 +838,6 @@ describe('t139 R-V333-5 — "You there?" never resumes a paused task', () => {
 // ════════════════════════════════════════════════════════════════════════════════════════
 // THE COMPILE LINK'S CONTROLS — it never guesses, and it never re-points a served turn
 // ════════════════════════════════════════════════════════════════════════════════════════
-
-/** One owner ask fanned out to two helpers, both pieces delivered: the ask is left
- *  compile-pending, exactly as the engine leaves it. Returns nothing; reads the spine after. */
-async function fanOutAndLand(msgId: string, ask: string, tag: string): Promise<void> {
-  ownerSays(msgId, ask);
-  script([
-    { toolCalls: [
-      call(`${tag}-a`, 'send_to_agent', { agent: 'Helper', intent: 'ASSIGN', payload: `${tag}: collect part one.` }),
-      call(`${tag}-b`, 'send_to_agent', { agent: 'Helper', intent: 'ASSIGN', payload: `${tag}: collect part two.` }),
-    ] },
-    { content: `Asked Helper for both parts of ${tag}.` },
-  ]);
-  await runV2Turn(PRIMARY);
-  const threads = (mockDb.current!.prepare(
-    `SELECT a2a_thread_id AS t FROM messages WHERE source_agent_id = ? AND a2a_intent = 'ASSIGN' AND content LIKE ? ORDER BY rowid`,
-  ).all(PRIMARY, `%${tag}:%`) as Array<{ t: string }>).map((r) => r.t);
-  expect(threads.length).toBe(2);
-  for (const thread of threads) {
-    const back = await deliverA2AMessage({
-      intent: 'DELIVERABLE', threadId: thread, requiresResponse: false,
-      payload: `${tag} part result.`, toAgent: PRIMARY, fromAgent: 'helper',
-    });
-    expect(back.delivered).toBe(true);
-  }
-}
 
 describe('t139 round 2 (hand-up 4) — a delegation joins only the sends of ITS OWN turn', () => {
   it('two delegating turns inside one wall-clock second: the second join holds only its own piece', async () => {

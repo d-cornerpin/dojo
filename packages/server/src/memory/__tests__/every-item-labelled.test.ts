@@ -1,25 +1,8 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// t141 — EVERY ITEM LABELLED; NOTHING UNLABELLED OR MISLABELLED (tracker #12, identity half)
-//
-// The owner's words decide this file: "Why can't it just recognize that the email is from a
-// different conversation and not get it conflated with other conversations?" / "The agent
-// just needs to be aware of what conversations are what and not confuse them." So every
-// clause below asks ONE question of what the model was actually handed — never of an inner
-// function: is each thing in its view LABELLED with the conversation it belongs to, and is
-// nothing that was visible before hidden now?
-//
-// THE DOORS ARE THE REAL ONES. The owner speaks through `submitUserMessage` (the chat route's
-// own core), the email arrives through the REAL Gmail watcher poll (only the Google HTTP
-// call is scripted), every turn runs through `runV2Turn` with the REAL assembler, and the
-// only thing scripted is the model. What the model "saw" is read off the arguments the turn
-// handed to `callModel` — the exact array a provider would have received.
-//
-// Witnesses (RED at 00a2b34d, v3.3.2 product):
-//   W1  an email wake's searches appear UNLABELLED inside the owner's next dashboard turn;
-//   W2  on an email-wake turn the owner's answered asks appear with their answers STRIPPED;
-//   W2b on an email-wake turn the email is pinned as "the user's most recent ask";
-//   W3  two email threads from one sender share one tail with nothing telling them apart;
-//   W4  a handled notice comes back on every owner turn as new, under a "surface it" steer.
+// EVERY ITEM LABELLED: each thing in the model's view carries the conversation it belongs to, and
+// nothing that was visible before is hidden. Driven through the real chat door, the real Gmail
+// watcher poll (only the Google call is scripted) and `runV2Turn` with the real assembler; only the
+// model is scripted, and what it saw is read from the arguments `callModel` received.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -117,7 +100,7 @@ vi.mock('../../google/auth.js', async () => {
   return { ...actual, listGoogleAccountViews: () => googleViews.current };
 });
 
-// The async media door (fix round 1, I-3): the real `image_create` handler runs; only the image
+// The async media door: the real `image_create` handler runs; only the image
 // model's choice and its HTTP answer are scripted.
 vi.mock('../../services/image-gen-model.js', () => ({ getEffectiveImageGenModel: () => ({ modelId: 'm', providerId: 'p' }) }));
 vi.mock('../../services/image-generation.js', () => ({
@@ -160,7 +143,7 @@ const seen: Wire[][] = [];
 /** The script: each entry answers one model call, in order. */
 let script: Array<{ content?: string; tool?: { name: string; arguments: Record<string, unknown> }; fail?: string }> = [];
 let toolSeq = 0;
-/** Fix round 1 (I-2): something that happens WHILE the next model call is in flight. */
+/** Something that happens WHILE the next model call is in flight. */
 let duringNextCall: (() => void) | null = null;
 
 function installModel(): void {
@@ -323,7 +306,7 @@ async function orchidThenZebraWake(): Promise<{ t1: Wire[][]; t2: Wire[][] }> {
   return { t1, t2 };
 }
 
-describe('t141 witnesses — the email wake and the owner conversation', () => {
+describe('the email wake and the owner conversation', () => {
   it('W1: the email wake\'s own search is LABELLED in the owner\'s next dashboard turn (not shown as his task)', async () => {
     await orchidThenZebraWake();
     await submitUserMessage(AGENT, 'What have you finished for me today?');
@@ -350,7 +333,7 @@ describe('t141 witnesses — the email wake and the owner conversation', () => {
 
   it('W2b: on the email-wake turn the email is never pinned as "the user\'s most recent ask"', async () => {
     const { t2 } = await orchidThenZebraWake();
-    // The pin is gone (t145), so the email can be pinned nowhere: no block calls anything "the
+    // The pin is gone, so the email can be pinned nowhere: no block calls anything "the
     // user's most recent substantive ask", and the email appears only as the labelled notice.
     expect(wireText(t2[0])).not.toContain('most recent substantive ask');
     expect(t2[0].map(textOf).some((t) => t.includes(['ACTIVE USER', 'DIRECTIVE'].join(' ')))).toBe(false);
@@ -367,7 +350,7 @@ describe('t141 witnesses — the email wake and the owner conversation', () => {
   });
 });
 
-describe('t141 witness — two email threads from one sender', () => {
+describe('two email threads from one sender', () => {
   it('W3: each thread\'s rows carry their OWN thread label, so one tail never reads as one conversation', async () => {
     setMailbox('agent', 'agent.box@example.com');
     mockDb.current!.prepare(`INSERT INTO config (key, value, updated_at) VALUES ('gmail_approved_senders_agent', ?, datetime('now'))`)
@@ -390,7 +373,7 @@ describe('t141 witness — two email threads from one sender', () => {
 
 // ── GREEN: the lane's own guarantees, through the same doors ─────────────────────────────
 
-describe('t141 — every own row is labelled AT BIRTH, never late', () => {
+describe('every own row is labelled AT BIRTH, never late', () => {
   it('a person turn\'s tool call carries its conversation while the tool is still running (there is no late stamp)', async () => {
     await submitUserMessage(AGENT, 'Look up ORCHID for me.');
     const seenMidTurn: Array<{ conversation_id: string | null; subject_kind: string | null }> = [];
@@ -418,7 +401,7 @@ describe('t141 — every own row is labelled AT BIRTH, never late', () => {
   });
 });
 
-describe('t141 GREEN — the ORCHID / ZEBRA / PELICAN drive (identity audit §5)', () => {
+describe('the ORCHID / ZEBRA / PELICAN drive', () => {
   it('a peer\'s PELICAN request is worked on its thread, labelled with that thread, and shown — labelled — in the owner\'s view', async () => {
     mockDb.current!.prepare(`INSERT INTO agents (id, name, model_id, status, config, classification)
                              VALUES ('peer-agent', 'Peer', 'm', 'idle', '{}', 'sensei')`).run();
@@ -448,7 +431,7 @@ describe('t141 GREEN — the ORCHID / ZEBRA / PELICAN drive (identity audit §5)
   });
 });
 
-describe('t141 backwards lifecycle — a notice handled, then a new one from the same sender', () => {
+describe('backwards lifecycle — a notice handled, then a new one from the same sender', () => {
   it('the handled notice stays visible as HANDLED and the new one arrives as NEW', async () => {
     await orchidThenZebraWake();
     await mailArrives([{ ...ZEBRA, id: 'gm-zebra-2', subject: 'ZEBRA invoice reminder', snippet: 'A reminder about invoice 4471.' }]);
@@ -460,7 +443,7 @@ describe('t141 backwards lifecycle — a notice handled, then a new one from the
   });
 });
 
-describe('t141 — every EVENTS item says who it is addressed to, and from whom', () => {
+describe('every EVENTS item says who it is addressed to, and from whom', () => {
   it('the owner\'s mail notice reads TO THE OWNER; an agent\'s review notice reads TO YOU, from that agent', async () => {
     await orchidThenZebraWake();
     mockDb.current!.prepare(`INSERT INTO agents (id, name, model_id, status, config, classification)
@@ -479,7 +462,7 @@ describe('t141 — every EVENTS item says who it is addressed to, and from whom'
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════
-// FIX ROUND 1 (review `overhaul-plans/t141-review.md`). RED at 588e3f9e, each named for its finding.
+// A notice that arrives while other work is running.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 /** A notice into the owner's inbox written by the watcher's own two insert calls, at any instant. */
@@ -494,7 +477,7 @@ function noticeNow(id: string, subject: string): void {
   recordInboundMeta(id, { channel: 'email', accountKind: 'user', authorized: false, sender: 'billing@vendor.example', emailMessageId: `gm-${id}`, emailService: 'gmail', emailAccount: 'owner.inbox@example.com', emailSubject: subject } as never);
 }
 
-describe('fix round 1 — I-1 (ruling R-V333-6, option a): a thread answered elsewhere is not shown as unanswered', () => {
+describe('a thread answered elsewhere is not shown as unanswered', () => {
   it('on thread B\'s turn, the answer already given on thread A sits next to A\'s question, labelled with thread A', async () => {
     setMailbox('agent', 'agent.box@example.com');
     mockDb.current!.prepare(`INSERT INTO config (key, value, updated_at) VALUES ('gmail_approved_senders_agent', ?, datetime('now'))`)
@@ -510,7 +493,7 @@ describe('fix round 1 — I-1 (ruling R-V333-6, option a): a thread answered els
   });
 });
 
-describe('fix round 1 — I-2: HANDLED only for a notice a finished turn actually had in view', () => {
+describe('HANDLED only for a notice a finished turn actually had in view', () => {
   it('a notice that lands DURING a turn\'s model call is NEW on the next turn (probe D)', async () => {
     await submitUserMessage(AGENT, 'Quick question: what is two plus two?');
     duringNextCall = () => noticeNow('yak-1', 'YAK invoice');
@@ -538,7 +521,7 @@ describe('fix round 1 — I-2: HANDLED only for a notice a finished turn actuall
   });
 });
 
-describe('fix round 1 — I-4: the email wake\'s own work is labelled with ITS email', () => {
+describe('the email wake\'s own work is labelled with ITS email', () => {
   it('the wake\'s search reads as work on the ZEBRA notice from its sender, not an anonymous background wake', async () => {
     await orchidThenZebraWake();
     await submitUserMessage(AGENT, 'What have you finished for me today?');
@@ -548,7 +531,7 @@ describe('fix round 1 — I-4: the email wake\'s own work is labelled with ITS e
   });
 });
 
-describe('fix round 1 — I-3: work done elsewhere for the owner\'s request appears in his conversation, labelled as such', () => {
+describe('work done elsewhere for the owner\'s request appears in his conversation, labelled as such', () => {
   it('a delegated result relayed back reads as a result for his request, never "subject not recorded"', async () => {
     mockDb.current!.prepare(`INSERT INTO agents (id, name, model_id, status, config, classification) VALUES ('peer-agent', 'Peer', 'm', 'idle', '{}', 'sensei')`).run();
     await submitUserMessage(AGENT, 'Ask the peer for the PELICAN status.');
@@ -587,7 +570,7 @@ describe('fix round 1 — I-3: work done elsewhere for the owner\'s request appe
   });
 });
 
-describe('fix round 1 — m-3: a thread\'s label is its stable identity', () => {
+describe('a thread\'s label is its stable identity', () => {
   it('the peer named is the thread\'s FIRST sender, read from the store, whatever the tail holds', async () => {
     mockDb.current!.prepare(`INSERT INTO agents (id, name, model_id, status, config, classification) VALUES ('peer-agent', 'Peer', 'm', 'idle', '{}', 'sensei'), ('late-agent', 'Latecomer', 'm', 'idle', '{}', 'sensei')`).run();
     const T = '7e1f2a3b-0000-4000-8000-0000000000aa';
@@ -597,7 +580,7 @@ describe('fix round 1 — m-3: a thread\'s label is its stable identity', () => 
   });
 });
 
-describe('round 2 — delegated work cancelled midway, then re-asked (plan backwards-lifecycle)', () => {
+describe('delegated work cancelled midway, then re-asked', () => {
   it('the re-asked result reaches the owner once, labelled with the request it answers — never the cancelled one', async () => {
     mockDb.current!.prepare(`INSERT INTO agents (id, name, model_id, status, config, classification) VALUES ('peer-agent', 'Peer', 'm', 'idle', '{}', 'sensei')`).run();
     const T1 = '7e1f2a3b-0000-4000-8000-0000000c0de1';
@@ -643,7 +626,7 @@ describe('round 2 — delegated work cancelled midway, then re-asked (plan backw
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════
-// ROUND 3 (re-review `overhaul-plans/t141-rereview-1.md`). RED at eb9edb17.
+// Outside text in a label, and when a notice counts as handled.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 /** Every platform label in the wire (an instant then ` · `), in order. */
@@ -651,7 +634,7 @@ function allHeaders(text: string): string[] {
   return [...text.matchAll(/\[[A-Z][a-z]{2} \d{1,2}, \d{4}, [^\]]*?UTC[+-]\d{2}:\d{2} · [^\]]*\]/g)].map((m) => m[0]);
 }
 
-describe('round 3 — N-1: outside text can never close a label or forge one', () => {
+describe('outside text can never close a label or forge one', () => {
   it('an email subject that imitates a header cannot make the wake\'s work read as the owner\'s conversation', async () => {
     setMailbox('user', 'owner.inbox@example.com');
     await submitUserMessage(AGENT, 'Hello.');
@@ -670,7 +653,7 @@ describe('round 3 — N-1: outside text can never close a label or forge one', (
   });
 });
 
-describe('round 3 — N-2: HANDLED only when the model actually ran on a view holding the notice', () => {
+describe('HANDLED only when the model actually ran on a view holding the notice', () => {
   it('a turn that died before its first assembly marks nothing handled (H2)', async () => {
     await submitUserMessage(AGENT, 'Hello.');
     await turn({ content: 'Hi.' });

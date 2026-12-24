@@ -67,13 +67,6 @@ function addUnused(id: string, confidence: number, daysAgo: number): void {
     'INSERT INTO vault_entries (id, confidence, retrieval_count, created_at, last_retrieved_at, updated_at) VALUES (?, ?, 1, ?, ?, ?)'
   ).run(id, confidence, t, t, t);
 }
-function conf(id: string): number | undefined {
-  return (mockDb.current!.prepare('SELECT confidence FROM vault_entries WHERE id = ?').get(id) as { confidence: number } | undefined)?.confidence;
-}
-function nextNight(): void {
-  vi.setSystemTime(new Date(Date.now() + DAY));
-  runEngineMaintenance();
-}
 
 
 describe('the nightly clean-up never hard-deletes a memory', () => {

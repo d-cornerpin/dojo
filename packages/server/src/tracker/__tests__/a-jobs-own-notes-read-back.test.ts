@@ -15,8 +15,6 @@
 //      call that reads them;
 //   4  `work_note`'s description says where the notes are read back, and the call it names takes the
 //      offset the footer teaches.
-//
-// RED-FIRST at 104a7dd6: committed as `it.fails`, flipped with the fix.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

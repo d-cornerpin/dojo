@@ -10,8 +10,7 @@
 // Incident trace: vault-archive -> "Session reset via tool" fired against an agent whose most
 // recent injury was a declared-patience exhaustion, with no compaction attempt behind it. This
 // file drives the REAL `reset_session` handler (`agent/tools/cat/session.ts`) against a real
-// in-memory DB, the same way `nobody-force-resets-a-live-agent.test.ts` drives the Healer's
-// other fixers — the guard under test is `evaluateSessionResetGuard` (`healer/injury-recovery.ts`),
+// in-memory DB. The guard under test is `evaluateSessionResetGuard` (`healer/injury-recovery.ts`),
 // wired into the tool's executor, not a change to the reset mechanism itself.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -224,8 +223,7 @@ describe('T82c — CONTROL: non-size injuries (and no injury at all) are byte-id
 // So they count injury alerts by name. An unrelated recovery FYI from a sibling case no longer
 // decides the verdict, and double-notification still reds.
 //
-// The leak itself is NOT fixed here: it is a pre-existing un-awaited async notification in this
-// file's fixture, out of this lane's fence, and recorded in overhaul-plans/t113-report.md.
+// The leak itself is an un-awaited async notification in this file's fixture.
 const injuryAlerts = (spy: { mock: { calls: unknown[][] } }): Array<{ payload: string }> =>
   spy.mock.calls
     .map((c) => c[0] as { payload?: string })

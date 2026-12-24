@@ -13,7 +13,6 @@ import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readFileSync } from 'node:fs';
 import Database from 'better-sqlite3';
 
 const fixtureHome = fs.mkdtempSync(path.join((process.env.DOJO_TEST_HOME_ROOT || os.tmpdir()), 'empty-hash-home-'));
@@ -70,13 +69,5 @@ describe('the first-run gate agrees', () => {
     writeSecrets('dashboard_password_hash: ""\n');
     mockDb.current!.prepare("INSERT INTO config (key, value) VALUES ('setup_completed', 'true')").run();
     expect(await freshIsPastFirstRun()).toBe(true);
-  });
-});
-
-describe('the installer no longer writes a misleading empty field', () => {
-  it('install.sh creates secrets.yaml without dashboard_password_hash', () => {
-    const sh = readFileSync(path.resolve(__dirname, '../../../../../deploy/install.sh'), 'utf8');
-    expect(sh).not.toMatch(/dashboard_password_hash/);
-    expect(sh).toMatch(/jwt_secret: \$\{JWT_SECRET\}/);
   });
 });

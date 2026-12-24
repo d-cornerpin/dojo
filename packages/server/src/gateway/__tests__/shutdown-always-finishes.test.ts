@@ -2,7 +2,6 @@
 // its headers and never ends used to hold http.Server.close() open for ever; a
 // throw while closing used to leave the process hanging with no exit.
 import { describe, it, expect } from 'vitest';
-import path from 'node:path';
 import http from 'node:http';
 import net from 'node:net';
 import { WebSocketServer, WebSocket } from 'ws';

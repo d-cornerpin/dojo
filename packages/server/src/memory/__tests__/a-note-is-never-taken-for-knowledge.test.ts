@@ -7,8 +7,7 @@
 // a pointer, not knowledge. This file drives each reader that could mistake it for knowledge or
 // mangle it — the embedding write and the vector read, the embedding backfill, the placeholder
 // replacement's re-embed, the nightly rebuild, the obligations sweep, expansion — against a real
-// note on a migrated DB. (Condensation never folding a note is witnessed in
-// `t140-the-out-of-view-fold-never-hangs-or-loses-rows.test.ts`.)
+// note on a migrated DB.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

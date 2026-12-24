@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════════════
 // NO-DOOMED-DIALS T81b — THE PREFILL-THROUGHPUT DOOR.
 //
-// Mirrors `the-unattended-budget-door.test.ts` exactly, one door over. The owner's local box
+// The owner's local box
 // is already a configured provider; he is not going to delete it and re-add it to raise a
 // number, so the throughput has to be settable on a provider that exists:
 //

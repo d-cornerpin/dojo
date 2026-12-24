@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// t202 D10 — A MODEL UNDER 64K TOKENS IS NOT AN AGENT'S MAIN MODEL.
+// t202 D10: A MODEL UNDER 64K TOKENS IS NOT AN AGENT'S MAIN MODEL.
 //
 // Owner ruling (v3.4 decision 13): refuse a model whose memory window is under 64K tokens as
 // an agent's MAIN model, with a plain explanation. It is the owner's own exception to the

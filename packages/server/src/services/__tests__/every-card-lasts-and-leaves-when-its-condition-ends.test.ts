@@ -16,8 +16,6 @@
 // the Healer's watchdog) and the two real routes.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST at 7145d73b (plus a no-behaviour refactor of the door's frame and 193's three empty columns): clauses marked `it.fails` are the witness, failing before the fix;
-// the fix commits flip them to `it`.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';

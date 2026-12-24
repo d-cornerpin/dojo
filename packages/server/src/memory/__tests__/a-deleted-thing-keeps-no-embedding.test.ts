@@ -286,8 +286,7 @@ describe('§6 the sweep clears the existing backlog — and is not a blanket del
   // ⚠ `fileURLToPath`, NEVER `.pathname` — this line is what turned the v3.2.1 unit-suite gate
   // red, and it was invisible to every worktree verification because they all ran under a
   // space-free scratchpad. The repo's real path has spaces, `.pathname` percent-encodes them,
-  // and the migration file "did not exist". One idiom, pinned by
-  // `__tests__/this-files-own-path-has-one-idiom.test.ts`.
+  // and the migration file "did not exist".
   const MIGRATION = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     '../../db/migrations/175_orphaned_embeddings.sql',

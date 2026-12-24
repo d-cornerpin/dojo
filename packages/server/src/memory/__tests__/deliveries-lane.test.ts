@@ -129,7 +129,7 @@ describe('the lane reads the deliveries rows natively', () => {
   });
 
   // THE NO-BLEED HALF, and it is here because the STRIP needs it here. RC-1's gate (a)
-  // (`memory/__tests__/rc1-conversation-scoping.test.ts`) held this requirement over the echo
+  // held this requirement over the echo
   // ROW: the question the agent asked Tutor must reach TUTOR's next turn and must never appear on
   // Cobbler's. The row is deleted at PHASE-3 T7 Step 2, so the requirement moves to the mechanism
   // that now owns it — and it is structurally safer here, because the lane cannot bleed by

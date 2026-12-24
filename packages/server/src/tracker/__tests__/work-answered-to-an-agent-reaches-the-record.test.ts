@@ -29,9 +29,6 @@ vi.mock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage: async () => 
 
 import { runMigrations } from '../../db/migrations.js';
 import { appendWorkEvent } from '../../work/store.js';
-import { recordCallsTouched } from '../../work/ledger-store.js';
-import { effectsFor } from '../../agent/tools/registry.js';
-import { trackerHandlers } from '../../agent/tools/cat/tracker.js';
 import { proofDelivery } from '../../work/done/proof.js';
 import { openTrackerProject, openTrackerTask } from '../../work/tracker-store.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
@@ -40,7 +37,6 @@ const WORKER = 'main-agent';
 const PM = 'pm-agent';
 const REQUESTER = 'helper-agent';
 const PM_TURN = 6434;
-const WORK_TURN = 1793;
 let projectId = '';
 let n = 0;
 
@@ -50,27 +46,6 @@ function newTask(): string {
     projectId, title: 'Establish the real disposal path for the blocked fixture rows', status: 'in_progress',
     assignedTo: WORKER, createdBy: REQUESTER, origin: { kind: 'agent', sourceMessageId: null, turn: null, convKey: null },
   });
-}
-/** One of the worker's tool calls in its working turn, and the result the engine stored for it. */
-function workerCall(name: string, input: object, ok = true): string {
-  const id = `call_${++n}`;
-  const at = Date.now() + n;
-  db().prepare(`INSERT INTO messages (id, agent_id, lane, role, content, turn_number, created_at, sent_at) VALUES (?, ?, 'a2a', 'assistant', ?, ?, ?, ?)`)
-    .run(`wa-${n}`, WORKER, JSON.stringify([{ type: 'tool_use', id, name, input }]), WORK_TURN, at, at);
-  db().prepare(`INSERT INTO messages (id, agent_id, lane, role, content, turn_number, created_at, sent_at) VALUES (?, ?, 'a2a', 'tool', ?, ?, ?, ?)`)
-    .run(`wr-${n}`, WORKER, JSON.stringify([{ type: 'tool_result', tool_use_id: id, content: ok ? 'ok' : 'Error: not found', is_error: !ok }]), WORK_TURN, at, at);
-  return id;
-}
-/** The engine's receipt for a call, exactly as `writeToolReceipt` stores a delivered A2A send. */
-function receipt(callId: string, verified: boolean): void {
-  db().prepare(
-    `INSERT INTO tool_receipts (id, agent_id, tool, tier, verified, basis, provider_id, thread_id, recipient, turn_number, call_id)
-     VALUES (?, ?, 'send_to_agent', 1, ?, 'provider-id', 'thread-1a9e', 'thread-1a9e', ?, ?, ?)`,
-  ).run(`rcpt-${callId}`, WORKER, verified ? 1 : 0, REQUESTER, WORK_TURN, callId);
-}
-/** The charge site's ledger write for this round (`tracker-counting.ts` -> `recordCallsTouched`). */
-function charge(taskId: string, calls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>): void {
-  recordCallsTouched(taskId, calls, calls.map((c) => ({ toolCallId: c.id, isError: false, content: 'ok' })), effectsFor, WORKER);
 }
 /** The close (Key 1), filed from a LATER turn, pointing at the delivery G7 resolved for it. */
 function fileClose(t: string, deliveryId: string): void {
@@ -91,24 +66,6 @@ function delivery(id: string, message: { id: string; content: string; displayKin
   return id;
 }
 const ANSWER = 'The cancel is refused on blocked work; the decider is the owner.';
-function pmRead(name: string, input: object): void {
-  const id = `pm_${++n}`;
-  const at = Date.now() + n;
-  db().prepare(`INSERT INTO messages (id, agent_id, lane, role, content, turn_number, created_at, sent_at) VALUES (?, ?, 'a2a', 'assistant', ?, ?, ?, ?)`)
-    .run(`pa-${n}`, PM, JSON.stringify([{ type: 'tool_use', id, name, input }]), PM_TURN, at, at);
-  db().prepare(`INSERT INTO messages (id, agent_id, lane, role, content, turn_number, created_at, sent_at) VALUES (?, ?, 'owner', 'tool', ?, ?, ?, ?)`)
-    .run(`pr-${n}`, PM, JSON.stringify([{ type: 'tool_result', tool_use_id: id, content: 'the file', is_error: false }]), PM_TURN, at, at);
-}
-async function validate(t: string): Promise<string> {
-  const out = await trackerHandlers['work_validate:validate']({
-    agentId: PM, name: 'work_validate', callId: `v${++n}`,
-    args: { action: 'validate', kind: 'complete', task_id: t, valid: true },
-    toolCall: { id: `v${n}`, name: 'work_validate', input: {} },
-  } as never);
-  return String(out.content);
-}
-const upheld = (t: string): number => (db().prepare(`SELECT COUNT(*) AS c FROM adjudications WHERE work_id = ? AND verdict = 'upheld'`).get(t) as { c: number }).c;
-const REFUSED = /^Refused: nothing on record/;
 
 beforeEach(() => {
   n = 0;

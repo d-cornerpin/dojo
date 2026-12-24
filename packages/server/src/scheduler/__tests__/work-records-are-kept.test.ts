@@ -1,6 +1,5 @@
 // Work records are kept, and open work is never decided on a fixed clock: the hourly sweeps prune no blocked or
 // finished task, and a schedule an older build paused for missed runs is decided at the first scheduler pass.
-// Owner (2026-10-13): "I don't want to put hard limits on the dojo."
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -43,7 +42,6 @@ import { openTrackerTask } from '../../work/tracker-store.js';
 import { setHold } from '../../work/done/hold.js';
 
 const AGENT = 'agent-worker';
-const HOURS_13 = 13 * 3600_000;
 const db = (): Database.Database => mockDb.current!;
 
 function seedTask(title: string): string {
@@ -53,17 +51,9 @@ function seedTask(title: string): string {
   });
 }
 
-/** A verdict request the owner never answered, filed 13h ago (written raw so it can be backdated). */
-function oldRequest(id: string): void {
-  db().prepare(
-    `INSERT INTO work_events (work_id, kind, payload, actor, created_at) VALUES (?, 'user_verdict_requested', '{}', 'pm', ?)`,
-  ).run(id, Date.now() - HOURS_13);
-}
-
 function finish(id: string, to: 'done' | 'abandoned'): void {
   expect(decide({ workId: id, deciderAgentId: null, verdict: to === 'done' ? 'owner_done' : 'cancel', reason: `owner ${to}` }).kind).toBe('decided');
 }
-const stateOf = (id: string): string => (db().prepare('SELECT state FROM work WHERE id = ?').get(id) as { state: string }).state;
 const count = (state: string): number => (db().prepare(`SELECT COUNT(*) AS n FROM work WHERE kind = 'task' AND state = ?`).get(state) as { n: number }).n;
 
 beforeEach(() => {

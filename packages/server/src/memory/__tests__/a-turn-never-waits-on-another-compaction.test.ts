@@ -7,8 +7,6 @@
 // Ruling: if another compaction holds the lock, the turn does not wait at all. It proceeds with the
 // rows labelled by placeholder notes, and the real fold happens after, in the background.
 //
-// (The harness below is round 5's, from t140-nothing-cuts-a-working-writer.test.ts.)
-//
 // ── round 5's header, kept for the harness's context ──
 //
 // OWNER RULING 2026-10-13: "I don't want to put hard limits on the dojo. The dojo should be smart
@@ -101,7 +99,7 @@ import { assembleContext } from '../assembler.js';
 import { insertMessage } from '../message-store.js';
 import { __resetBrakesForTests } from '../compaction-brakes.js';
 import { __resetBreakersForTests } from '../../providers/billing-breaker.js';
-import { writeUncondensedPlaceholders, replaceUncondensedPlaceholders } from '../out-of-view.js';
+import { writeUncondensedPlaceholders } from '../out-of-view.js';
 import { replacePlaceholdersInBackground } from '../out-of-view.js';
 import { backgroundDrains } from '../../agent/shared-state.js';
 import { runMigrations } from '../../db/migrations.js';

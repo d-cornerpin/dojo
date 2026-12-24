@@ -2,8 +2,7 @@
 //   1. Tailscale (100.64.0.0/10, `*.ts.net`) is the owner's own machines: local.
 //   2. A bare single-word host is NOT local by its name: a Docker proxy (`http://gateway:4000`) in front of cloud
 //      models would be capped, against OR-FIELD3 (a). CHOICE: classify by provider type and address, never by
-//      resolving the name (a DNS lookup from the leaf module is a new way out of the engine, pinned by
-//      `only-the-audited-door-can-reach-the-wire`). Ollama is local by type; any other type is local only at a local
+//      resolving the name (a DNS lookup from the leaf module is a new way out of the engine). Ollama is local by type; any other type is local only at a local
 //      or private address or a local-only name. A bare host is cloud WHATEVER it resolves to, and DNS is never asked.
 //   3. The machine's own names and interface addresses are read once per process, not per check: the router runs the
 //      check per candidate inside its 2ms budget (`selector-latency.test.ts`).

@@ -12,8 +12,6 @@
 // DRIVEN through the engine's real turn entry (`runV2Turn`) on a real migrated database with a
 // scripted provider and the real tracker tool door; the list is read through the lane builder
 // the assembler calls every turn. Fixtures are fictional (G1).
-//
-// RED-FIRST: committed with each witness marked `it.fails`; the fix commit flips them to `it`.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { setHold } from '../done/hold.js';
@@ -176,7 +174,7 @@ vi.mock('../../logger.js', () => ({
 
 import { runV2Turn } from '../../agent/v2/loop.js';
 import { runMigrations } from '../../db/migrations.js';
-import { insertMessage, insertEngineEvent } from '../../memory/message-store.js';
+import { insertMessage } from '../../memory/message-store.js';
 import { writeTaskLog } from '../../tracker/task-log.js';
 import { estimateTokens } from '../../memory/budget.js';
 import { buildWorkBoardLane } from '../../memory/work-board-lane.js';
@@ -247,8 +245,6 @@ function script(steps: Step[]): void {
     };
   });
 }
-
-type TaskRow = { id: string; title: string; description: string | null; source_message_id: string | null; state: string; root_kind: string };
 
 async function taskList(agentId = PRIMARY): Promise<string> {
   return (await buildWorkBoardLane(agentId)).activeTasks ?? '';

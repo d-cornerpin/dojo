@@ -17,9 +17,6 @@
 //      budget) when it does not;
 //   6  a technique body or a credential value the agent passes as input is never carried (the same
 //      rule the result scrub already enforces).
-//
-// RED-FIRST at 104a7dd6: committed as `it.fails`, flipped with the fix. Clauses 3, 4 and the controls
-// of 5 and 6 pass before the fix and stay as the guard.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

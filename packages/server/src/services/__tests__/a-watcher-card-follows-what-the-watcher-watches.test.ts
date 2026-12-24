@@ -9,8 +9,6 @@
 // reconnecting resumes polls that send the all-clear), and a toggle ends it live.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST at 4c97c6b9: clauses marked `it.fails` are the witness, failing before the fix;
-// the fix commits flip them to `it`.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';

@@ -22,8 +22,6 @@
 // `fetch` (providers and Google), and the engine downstream of the Healer are replaced.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST at 71247b35: clauses marked `it.fails` are the witness, failing before the fix;
-// the fix commits flip them to `it`.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';

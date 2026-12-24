@@ -28,12 +28,6 @@ import {
   redactHandedCredentials,
   forgetHandedCredentialValues,
 } from '../secret-fields.js';
-// PHASE-5 T6B: a handed VALUE's placeholder now carries the in-process handle that
-// says which value it replaced — without it the value cannot be put back correctly
-// once an agent holds two secrets. The DECLARED-field sentinel above is unchanged
-// and deliberately un-tagged (those are never hydrated). Same clauses, same
-// byte-exact assertions; only where the expected string comes from has moved.
-import { REDACTED_CREDENTIAL } from '../secret-values.js';
 
 const AGENT = 'agent-under-test';
 const SECRET = 'sk-live-t5b-0nlyinthisfile-9f2c';

@@ -30,7 +30,6 @@ import { clearPlatformConfigCache } from '../../config/platform.js';
 import { appendWorkEvent } from '../../work/store.js';
 import { recordCallsTouched } from '../../work/ledger-store.js';
 import { effectsFor } from '../../agent/tools/registry.js';
-import { trackerHandlers } from '../../agent/tools/cat/tracker.js';
 import { proofDelivery } from '../../work/done/proof.js';
 import { isStatusClaimOnly } from '../../work/done/proof-kinds.js';
 import { openTrackerProject, openTrackerTask } from '../../work/tracker-store.js';
@@ -88,34 +87,7 @@ function charge(taskId: string, s: { call: string }, to: string, intent: string,
 function fileClose(t: string, deliveryId: string): void {
   appendWorkEvent(t, 'validation_requested', WORKER, { requested_state: 'done', reason: 'complete', from: 'claimed', result_delivery_id: deliveryId }, Date.now() + (++n));
 }
-function pmRead(name: string, input: object): void {
-  const id = `pm_${++n}`;
-  const at = Date.now() + 1000 + n;
-  db().prepare(`INSERT INTO messages (id, agent_id, lane, role, content, turn_number, created_at, sent_at) VALUES (?, ?, 'a2a', 'assistant', ?, ?, ?, ?)`)
-    .run(`pa-${n}`, PM, JSON.stringify([{ type: 'tool_use', id, name, input }]), PM_TURN, at, at);
-  db().prepare(`INSERT INTO messages (id, agent_id, lane, role, content, turn_number, created_at, sent_at) VALUES (?, ?, 'owner', 'tool', ?, ?, ?, ?)`)
-    .run(`pr-${n}`, PM, JSON.stringify([{ type: 'tool_result', tool_use_id: id, content: 'the message', is_error: false }]), PM_TURN, at, at);
-}
-async function validate(t: string): Promise<string> {
-  const out = await trackerHandlers['work_validate:validate']({
-    agentId: PM, name: 'work_validate', callId: `v${++n}`,
-    args: { action: 'validate', kind: 'complete', task_id: t, valid: true },
-    toolCall: { id: `v${n}`, name: 'work_validate', input: {} },
-  } as never);
-  return String(out.content);
-}
-const upheld = (t: string): number => (db().prepare(`SELECT COUNT(*) AS c FROM adjudications WHERE work_id = ? AND verdict = 'upheld'`).get(t) as { c: number }).c;
 const ledgerSends = (t: string): number => (db().prepare(`SELECT COUNT(*) AS c FROM work_ledger WHERE work_id = ? AND item_key LIKE 'send:%'`).get(t) as { c: number }).c;
-const REFUSED = /^Refused: nothing on record/;
-
-/** The worker's whole job, done the loophole's way: tell the PM it is done, and file the close. */
-async function closeBySayingDoneToThePM(payload = 'done'): Promise<string> {
-  const t = newTask();
-  const s = send(PM, 'COMPLETE', payload);
-  charge(t, s, PM, 'COMPLETE', payload);
-  fileClose(t, s.delivery);
-  return t;
-}
 
 beforeEach(() => {
   n = 0;

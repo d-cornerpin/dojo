@@ -8,12 +8,9 @@
 //      account, so after a restart a still-failing watcher neither texts again nor loses its
 //      card, and one that recovered while the server was down clears it (its all-clear still
 //      goes). One account's success never clears another account's failure.
-// Driven through the real dismiss route, the watcher-status doors the three watchers call, and
-// a source census of those three watchers' calls (their poll loops need live mail APIs).
+// Driven through the real dismiss route and the watcher-status doors the three watchers call.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST at 7f876014: clauses marked `it.fails` are the witness, failing before the fix;
-// the fix commits flip them to `it`.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';

@@ -239,8 +239,7 @@ describe('G8 — two-key is a type, not a source scan', () => {
   // and RULING 1 reversed it for the tracker's two nouns. The exemption was never wrong about
   // asks — an ask closes because something was DELIVERED and there is no second party to
   // adjudicate it — so the requirement survives, scoped. Both halves are asserted here so the
-  // reversal is a decision on the record rather than a test that quietly changed shape; the
-  // full clause set is `work/__tests__/two-key-completion.test.ts`.
+  // reversal is a decision on the record rather than a test that quietly changed shape.
 
   it('and IS still exempt for an ask — a delivery IS the receipt, which is what OR1 widened', () => {
     seedWork('w1', { kind: 'ask', state: 'claimed' });

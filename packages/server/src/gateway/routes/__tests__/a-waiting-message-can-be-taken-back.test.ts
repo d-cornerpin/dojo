@@ -91,7 +91,7 @@ describe('a waiting message can be taken back', () => {
 
   it('the wake stays while a second owed message remains', async () => {
     const first = await submitUserMessage('main', 'hello');
-    const second = await submitUserMessage('main', 'and again');
+    await submitUserMessage('main', 'and again');
     pendingWakeups.add('main');
 
     expect((await takeBack('main', first.messageId!)).status).toBe(200);

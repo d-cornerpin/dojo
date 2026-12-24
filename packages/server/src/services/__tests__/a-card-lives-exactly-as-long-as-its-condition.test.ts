@@ -1,24 +1,12 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// t138 round 6 — ONE RULE FOR EVERY CARD: IT LIVES EXACTLY AS LONG AS ITS CONDITION'S OWN RECORD
+// ONE RULE FOR EVERY CARD: IT LIVES EXACTLY AS LONG AS ITS CONDITION'S OWN RECORD
 // SAYS THE CONDITION IS LIVE; THE SAME RECORD DECIDES THE TEXT, THE CARD AND THE CLEAR.
 //
-// The round 2-5 review (overhaul-plans/t138-r2-5-review.md) found the clearing signals wrong:
-//   C1 a budget card for a NEW crossing was killed by the next cost record whenever an older,
-//      higher latch was still set (P1);
-//   I1 a Healer self-watchdog reset counted as recovery, so a Healer that keeps failing texted
-//      "broken" every cycle (P2);
-//   I2 the 30-minute cooldown sweep (a clock) ended the stuck card (P3);
-//   I3 cards whose subject is gone (agent terminated or purged, account removed, watcher
-//      disabled) stood forever and could render a raw id (P5/P6);
-//   minors: the engine's own pause card used other words (two cards), and some endings sent no
-//   live END (window turnover, account deleted, agent deleted).
 // Driven through the real doors: the cost door and the scheduler tick, the Healer's injury,
 // recovery and watchdog doors, the status writer, the purge door, the accounts' writers, the
 // watcher-status door, and the two routes.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST at 9eecf35e: clauses marked `it.fails` are the witness, failing before the fix;
-// the fix commits flip them to `it`.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';

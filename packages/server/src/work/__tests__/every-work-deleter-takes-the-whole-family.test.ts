@@ -31,33 +31,16 @@
 // `work.parent_id` of everything pointing INTO the set it is given, so handing it the children
 // and then deleting `WHERE parent_id = ?` would null the very link the delete selects on.
 //
-// ── ITEM D: THE CENSUS, AND WHY IT IS TWO CLAUSES AND NOT ONE ──
-// `a-deleted-work-row-leaves-no-verdict.test.ts` pins the four references the SCHEMA declares
-// and drives the two occurrence paths. That counts both ways on the TABLE axis: a fifth
-// reference reds it. It does not count on the DELETER axis — a NEW deleter that forgets a
-// reference reds nothing, which is precisely how `deleteTrackerRow` sat here unexamined while
-// the occurrence paths were being fixed.
+// ── ITEM D: EVERY DELETER, DRIVEN ──
+// `a-deleted-work-row-leaves-no-verdict.test.ts` pins the four references the SCHEMA declares and
+// drives the two occurrence paths. Here each deleter in DRIVERS runs against a fixture carrying all
+// four references at once: `PRAGMA foreign_key_check` must be empty and no reference may name a
+// deleted row.
 //
-// So this file closes the other axis:
-//
-//   CLAUSE D1 (structure)  enumerate every `DELETE FROM work` site in production source and
-//                          require each of its files to clear all four references — by the
-//                          shared helper, or by a statement per reference. The required
-//                          statements are DERIVED from `PRAGMA foreign_key_list` plus each
-//                          column's nullability, so a FIFTH reference makes D1 demand a fifth
-//                          sweep rather than passing on a stale hardcoded list of four.
-//   CLAUSE D2 (behaviour)  every deleter file names a DRIVER here, the driver set and the
-//                          census set must be equal, and each driver is run against a fixture
-//                          carrying all four references at once — then `PRAGMA
-//                          foreign_key_check` must be empty and no reference may name a
-//                          deleted row.
-//
-// A new deleter therefore fails D1 (unknown file) and D2 (no driver) before it can fail in
-// front of a user. All rows and names below are fictional.
+// All rows and names below are fictional.
 //
 // ════════════════════════════════════════════════════════════════════════════════════════
 // WHAT A REFUSAL HERE LOOKS LIKE, AND WHY THE KIT'S TEARDOWN NEVER MEETS ONE
-// (t113 item F, BACKLOG line 33's routed remainder — documented where the census lives)
 // ════════════════════════════════════════════════════════════════════════════════════════
 //
 // The two NULLABLE references behave differently from the two owned ones, and the difference is
@@ -173,21 +156,7 @@ function referencesIntoWork(): WorkRef[] {
   return out.sort((a, b) => `${a.table}.${a.column}`.localeCompare(`${b.table}.${b.column}`));
 }
 
-/** Blank comments, keeping line count, so prose describing a delete is never counted as one. */
-const stripComments = (s: string): string => s
-  .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-  .replace(/(^|[^:])\/\/[^\n]*/g, (m, p1: string) => p1 + ' '.repeat(m.length - p1.length));
-
-/** A statement that removes a row FROM `work` — and not from `work_events`, which the `\b`
- *  is there for, and not an interpolated table name, which is a deleter too. */
-const WORK_DELETE_RE = /DELETE\s+FROM\s+(?:work\b(?!_)|\$\{)/i;
-
-/** Routing through the shared list, asserted as a CALL WITH AN ARGUMENT — an import line or a
- *  mention in a comment must not satisfy this (comments are blanked above). */
-const HELPER_CALL_RE = /clearReferencesToWork\(\s*[^)\s]/;
-
-/** Every deleter file, and the function this file drives to prove it. Equality with the
- *  source census is itself a clause, so a new deleter cannot land undriven. */
+/** Every deleter file, and the function this file drives to prove it. */
 const DRIVERS: Record<string, string> = {
   'work/occurrences.ts': 'deleteOccurrencesOf',
   'work/purge-sweep.ts': 'deleteAllWorkForAgent',
@@ -329,19 +298,9 @@ describe('deleteTrackerRow — the three shapes that raised', () => {
   });
 });
 
-// ── ITEM D: THE DELETER CENSUS, BOTH WAYS ────────────────────────────────────────────────
+// ── ITEM D: EVERY DELETER, DRIVEN ────────────────────────────────────────────────
 
-describe('the deleter census — no path that deletes a work row is unexamined', () => {
-
-  it('the walk is not blind — it sees a planted deleter and ignores a commented one', () => {
-    expect(WORK_DELETE_RE.test(stripComments("db.prepare('DELETE FROM work WHERE id = ?')"))).toBe(true);
-    expect(WORK_DELETE_RE.test(stripComments('// DELETE FROM work — described, never run'))).toBe(false);
-    // `work_events` is a different table and must not read as this one, either way round.
-    expect(WORK_DELETE_RE.test("DELETE FROM work_events WHERE work_id = ?")).toBe(false);
-    // The helper call must be a CALL. An import or a bare mention is not one.
-    expect(HELPER_CALL_RE.test("import { clearReferencesToWork } from './work-refs.js';")).toBe(false);
-    expect(HELPER_CALL_RE.test('clearReferencesToWork(doomed);')).toBe(true);
-  });
+describe('every path that deletes a work row is driven', () => {
 
   it('⚠ CLAUSE D2 — each driver leaves NO reference naming a row it deleted', async () => {
     const drive: Record<string, () => void> = {

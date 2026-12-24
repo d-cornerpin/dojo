@@ -46,7 +46,7 @@ vi.mock('../../../config/platform.js', () => ({
   clearPlatformConfigCache: () => {},
 }));
 
-/** Every resident's ensure function, counted — none of them may be reached without a primary. */
+/** Every resident's ensure function, counted: none of them may be reached without a primary. */
 const ensured: string[] = [];
 vi.mock('../../../tracker/pm-agent.js', () => ({ ensurePMAgentRunning: () => { ensured.push('pm'); } }));
 vi.mock('../../../techniques/trainer-agent.js', () => ({ ensureTrainerAgentRunning: () => { ensured.push('trainer'); } }));

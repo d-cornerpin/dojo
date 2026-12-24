@@ -1,9 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 // t139 ROUND 5 — THE TASK LIST'S WORDS GET THE ROOM THE VIEW ACTUALLY HAS, NOT A FIXED POOL.
 //
-// Owner ruling, 2026-10-13: "I don't want to put hard limits on the dojo. The dojo should be
-// smart enough to know when enough is enough."
-//
 // Rounds 1-4 printed the owner's original words for every open task out of ONE fixed pool of
 // 8,000 characters (inherited from the deleted pin's cap). With three live tasks of
 // 4,000 characters each, the third was cut to a pointer even on a 200K-window model whose view
@@ -18,9 +15,6 @@
 //   §3 the arithmetic stays honest on every window: the block never exceeds that room.
 //
 // Fixtures are fictional (G1).
-//
-// RED-FIRST: committed at `f58214e5` with the RED witnesses marked `it.fails`; the fix commit
-// flips them to `it`.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

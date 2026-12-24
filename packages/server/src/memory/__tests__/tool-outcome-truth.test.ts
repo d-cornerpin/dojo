@@ -13,8 +13,6 @@
 // failure is shown only while it is the last thing that happened to that tool, always with
 // its recorded instant; "no success ... since" appears only for a failure the record shows
 // to be unanswered. `agent_tool_failures` keeps its one job (the circling note).
-//
-// RED-FIRST: the first clause fails on the v3.3.3 base by printing the false line.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

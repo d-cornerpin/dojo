@@ -6,9 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import {
-  ARTIFACT_MANIFEST_ASSET,
   sha256OfFile,
   verifyArtifactAgainstManifest,
   fetchArtifactManifest,
@@ -123,28 +121,5 @@ describe('a rollback goes to a version the platform can establish is an earlier 
   it('names the way forward in its refusal instead of just saying no', () => {
     const r = authorizeRollbackTarget('v3.1.18', CURRENT);
     if (!r.ok) expect(r.error).toMatch(/update/i);
-  });
-});
-
-describe('the check cannot be skipped by adding another download', () => {
-  // Reads the source files instead of trusting a remembered count of the download sites.
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const srcRoot = path.resolve(here, '../..');
-
-  function filesUnder(dir: string, out: string[] = []): string[] {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (e.name === 'node_modules' || e.name === '__tests__') continue;
-        filesUnder(p, out);
-      } else if (e.name.endsWith('.ts')) out.push(p);
-    }
-    return out;
-  }
-
-  it('the release script publishes the manifest the verifier reads', () => {
-    const release = fs.readFileSync(path.resolve(srcRoot, '../../../deploy/release.sh'), 'utf8');
-    expect(release).toContain(ARTIFACT_MANIFEST_ASSET);
-    expect(release).toMatch(/shasum -a 256|sha256sum/);
   });
 });

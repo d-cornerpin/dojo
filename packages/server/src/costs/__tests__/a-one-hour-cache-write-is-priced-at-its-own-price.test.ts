@@ -61,7 +61,7 @@ function chargeOneHourWrite(oneHourPrice: number | null, oneHour: number | undef
 
 describe('a one-hour cache write is priced at its own price', () => {
   it('the one-hour part is charged at the row\'s one-hour price and the rest at the five-minute price', () => {
-    expect(chargeOneHourWrite(20, 400_000)).toBeCloseTo(0.4 * 20 + 0.6 * 12, 9);
+    expect(chargeOneHourWrite(17, 400_000)).toBeCloseTo(0.4 * 17 + 0.6 * 12, 9);
   });
 
   it('a row without a one-hour price charges the one-hour part at twice the input price', () => {

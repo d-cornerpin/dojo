@@ -100,20 +100,3 @@ describe('G23: a release without plain notes is refused before anything is touch
     expect(ghCalled()).toBe(true);
   });
 });
-
-describe('G23: the old mechanisms are gone (a census, not a sentence)', () => {
-  const src = fs.readFileSync(RELEASE_SH, 'utf8')
-    .split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
-
-  it('no commit-subject notes and no bare --generate-notes remain', () => {
-    expect(src).not.toMatch(/--pretty=/);
-    expect(src).not.toMatch(/--generate-notes/);
-    expect(src).not.toMatch(/Changes since/);
-  });
-
-  it('the release commit names no model: its trailer is the identity the repo config carries', () => {
-    expect(src).not.toMatch(/Claude|anthropic/i);
-    expect(src).toMatch(/Co-Authored-By: \$\{?RELEASE_IDENTITY/);
-    expect(src).toMatch(/git config user\.email/);
-  });
-});

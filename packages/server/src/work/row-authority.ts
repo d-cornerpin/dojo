@@ -1,6 +1,5 @@
 // The row-authority gate: who may move, edit, cancel or close a task. A task id is not a global
-// capability; this is the one rule. `work/__tests__/row-authority-census.test.ts` holds every
-// model-reachable door and assignee-column writer to calling it or being a named exception.
+// capability; this is the one rule, and `tracker/__tests__/row-authority.test.ts` holds its behaviour.
 //   * The PM never moves a task: it keeps agents working and escalates.
 //   * No agent takes, cancels or reopens a task held by ANOTHER LIVE agent unless the owner asked
 //     (close-outs and escalation stay open; applied to every agent, the main agent included).

@@ -22,7 +22,7 @@ vi.mock('../../db/connection.js', async () => {
 });
 
 import { runMigrations } from '../../db/migrations.js';
-import { listTaskLog, writeTaskLog } from '../../tracker/task-log.js';
+import { listTaskLog } from '../../tracker/task-log.js';
 import { noteEngineCheckpoint } from '../engine-checkpoint-note.js';
 import { endTurnContext } from '../../agent/turn-context.js';
 import { liveTurn } from '../../agent/v2/__tests__/helpers/live-turn.js';
@@ -121,6 +121,4 @@ describe('an engine checkpoint carries the job and notes it, without moving it',
 // T79 FIX WAVE, FINDING 2 — the circling verdict is handed over at the checkpoint.
 // t137 ROUND 2 (R-V333-3): it no longer rides an owner-visible park row (role='system', which the
 // model never read); it is handed to the AGENT as a PM-attributed rider notice on the events lane.
-// The model-visibility half is driven against the real assembler in
-// `agent/v2/__tests__/t137-the-circling-verdict-reaches-the-agent.test.ts`.
 // ════════════════════════════════════════════════════════════════════════════════════════

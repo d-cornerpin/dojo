@@ -24,7 +24,7 @@ import * as agentNotice from '../../agent/agent-notice.js';
 
 vi.spyOn(agentNotice, 'postAgentNotice').mockImplementation(notice as never);
 
-const clip = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-test-song-')), 'clip.wav');
+const clip = path.join(fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-test-song-')), 'clip.wav');
 fs.writeFileSync(clip, 'a short song');
 
 beforeEach(() => {

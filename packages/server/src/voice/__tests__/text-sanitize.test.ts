@@ -46,7 +46,7 @@ describe('sanitizeForSpeech — structure', () => {
   });
 });
 
-describe('sanitizeForSpeech — nothing to say', () => {
+describe('sanitizeForSpeech: nothing to say', () => {
   it('drops a text with no letter and no digit', () => {
     for (const t of ['🎉', '👍🏽', '❤️', '→', '•', '**', '...', '?!', '$', ' 🎉🎉! ']) expect(sanitizeForSpeech(t)).toBe('');
   });

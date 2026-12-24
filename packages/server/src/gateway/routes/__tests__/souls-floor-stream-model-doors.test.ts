@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// t209 — the 64K main-model floor (owner decision 13) at the doors t202 left open:
+// t209: the 64K main-model floor (owner decision 13) at the doors t202 left open:
 // the update_agent and spawn tools, and the healer, vault (dreamer), PM and trainer
 // model setters. Each must refuse a model under 64K as an agent's MAIN model, in plain words,
 // before writing anything. Re-saving the model an agent is already on is never refused, and a

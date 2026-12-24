@@ -31,14 +31,12 @@ import { insertMessage } from '../message-store.js';
 import { resolveOrCreateConversation } from '../conversations.js';
 import { createLeafSummary } from '../dag.js';
 import { createTask } from '../../tracker/schema.js';
-import { inboundIMessageText } from '../../tools/inbound-fences.js';
 
 const AGENT = 'agent-kept';
 const MODEL = 'model-kept';
 const ONLY = '+15550001111';
 const FRIEND = '+15550003333';
 const OPEN = '+15550004444';
-const ASK = 'What is the plan for March?';
 let tmpDir: string;
 
 beforeEach(() => {
@@ -69,11 +67,6 @@ afterEach(() => {
 
 const conversation = (channel: string, address: string): string =>
   resolveOrCreateConversation(AGENT, { channel, counterpartyId: address })!;
-
-const text = (senderId: string, conversationId: string, words: string): string => insertMessage({
-  agentId: AGENT, role: 'user', channel: 'imessage', senderId, authorized: true, conversationId,
-  content: '[SOURCE: IMESSAGE FROM x] ' + inboundIMessageText(false, 'x', words),
-}).id;
 
 const PLANTED = {
   brief: 'BRIEF-WORDS: the anniversary dinner is on Friday.',

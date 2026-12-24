@@ -1,8 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 // child-failure's two OTHER readers, beside childFailureText.
 //
-// `t219-update-error-words.test.ts` names only `childFailureText`. The other two readers the
-// update path leans on had no test of their own, and a wrong answer at their two sites turns a
+// The other two readers the update path leans on. A wrong answer at their two sites turns a
 // full disk into a generic failure, or the reverse:
 //   - `childFailureEvidence(err)` — everything a failed child printed, for recognising a cause;
 //                                    read at `disk-preflight.ts` (`isOutOfSpaceError`) and, through

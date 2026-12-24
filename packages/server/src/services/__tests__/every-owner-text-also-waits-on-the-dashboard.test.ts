@@ -20,8 +20,6 @@
 // `gateway/ws.js`, which is what the dashboard's socket would have been handed.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST at f33af0e8: clauses marked `it.fails` are the witness, failing before the fix;
-// the fix commit flips them to `it`.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';

@@ -2,7 +2,7 @@
 // prompt the client did not read most recently, or a blank one nobody asked for, is refused with
 // a plain message and writes nothing. A failed read of the prompt is an error, never a blank.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
 vi.mock('../../../logger.js', () => {
@@ -71,9 +71,6 @@ const seedAgentNamed = (id: string, modelId: string, name: string): void => {
 
 const nameOf = (id: string): string | null =>
   (db().prepare('SELECT name FROM agents WHERE id = ?').get(id) as { name: string | null } | undefined)?.name ?? null;
-
-const modelOf = (id: string): string | null =>
-  (db().prepare('SELECT model_id FROM agents WHERE id = ?').get(id) as { model_id: string | null } | undefined)?.model_id ?? null;
 
 const json = (method: string, body: unknown): RequestInit => ({
   method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),

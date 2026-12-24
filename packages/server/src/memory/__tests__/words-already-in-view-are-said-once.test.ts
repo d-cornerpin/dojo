@@ -13,7 +13,7 @@
 // Driven through the real assembly door (`assembleContext`) on a migrated fixture DB.
 //   §1 twelve visible asks: pointers on the list, each ask seen once (RED at `df98f44c`);
 //   §2 the same asks pushed out of the live view: whole on the list, each seen once (control).
-// Fixtures are fictional (G1). RED-first: the RED clause is committed as `it.fails`.
+// Fixtures are fictional (G1).
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

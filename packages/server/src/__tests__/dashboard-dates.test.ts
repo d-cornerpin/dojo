@@ -9,8 +9,7 @@
 //
 // The dashboard already owned the safe parser (`lib/dates.ts:parseUtc`, whose header documents
 // exactly this trap) and the Tracker detail page already used it, which is why the same row read
-// correctly in one place and wrongly in another. Nothing ENFORCED the parser; that enforcement is
-// the sibling census in `dashboard-date-parse-census.test.ts`. This file pins the BEHAVIOR.
+// correctly in one place and wrongly in another. This file pins the BEHAVIOR.
 //
 // WHY THESE TESTS LIVE IN THE SERVER PACKAGE. `npm test` runs `vitest` in packages/server only —
 // the dashboard package has no test runner and wiring one would mean editing root/dashboard
@@ -151,7 +150,7 @@ function wireShapesFor(ageSec: number): { zLess: string; withZ: string } {
   return { withZ: iso, zLess: iso.slice(0, 19).replace('T', ' ') };
 }
 
-describe("T9 — the Tracker card's time (formatTimeSince)", () => {
+describe("T9: the Tracker card's time (formatTimeSince)", () => {
   it('reads Z-less text as UTC (the two shapes of one instant agree)', () => {
     const { zLess, withZ } = wireShapesFor(125);
     expect(formatTimeSince(zLess)).toBe(formatTimeSince(withZ));

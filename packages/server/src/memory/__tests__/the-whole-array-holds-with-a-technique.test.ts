@@ -12,7 +12,7 @@
 // 16K window, and holds it to the validator's own budget (`assembly-validation.ts`): over it,
 // the repair would drop summaries and, in the limit, the live conversation.
 //
-// RED-first: committed at `df98f44c` as `it.fails`. Fixtures are fictional (G1).
+// Fixtures are fictional (G1).
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

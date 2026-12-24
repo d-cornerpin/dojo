@@ -110,13 +110,6 @@ function seedAgentAndModel(d: Database.Database): void {
     .run('standard', CLOUD_MODEL, 0);
 }
 
-/** The READ-side hook is fire-and-forget (`void import(...).then(...)`), so its write lands a
- *  few turns after the tool returns. Draining macrotasks settles the already-cached import
- *  without asserting any duration — there is no sleep and no wall-clock in this file. */
-async function flushFireAndForget(): Promise<void> {
-  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
-}
-
 function ctxFor(): ModelCallInputs {
   return {
     agentId: AGENT,

@@ -32,13 +32,11 @@ import { runMigrations } from '../../db/migrations.js';
 import { openTrackerProject, openTrackerTask, stampTicket } from '../../work/tracker-store.js';
 import { openAsk, claimAsk, stampClaimingTurn, askIdForMessage } from '../../work/store.js';
 import { settleAsksAtTurnFinalize } from '../../work/ask-settlement.js';
-import { engineProofLine, proofDelivery } from '../../work/done/proof.js';
-import { trackerGetStatus, trackerUpdateStatus } from '../tools.js';
+import { proofDelivery } from '../../work/done/proof.js';
 
 const AGENT = 'agent-primary';
 const CONV = 'conv-owner';
 const ASK_TURN = 6559;
-const CLOSE = { result: 'made the folder and the file', evidence: [{ kind: 'claim', claim: 'mkdir and echo ran, ls shows the file' }] };
 
 const db = (): Database.Database => mockDb.current!;
 let clock = 0;
@@ -105,15 +103,6 @@ function stampAnswered(taskId: string): void {
   });
 }
 
-const askRow = (askId: string): { state: string; result_delivery_id: string | null } =>
-  db().prepare('SELECT state, result_delivery_id FROM work WHERE id = ?').get(askId) as { state: string; result_delivery_id: string | null };
-const closeRequest = (id: string): Record<string, unknown> | undefined => {
-  const r = db().prepare(
-    `SELECT payload FROM work_events WHERE work_id = ? AND kind = 'validation_requested' ORDER BY id DESC LIMIT 1`,
-  ).get(id) as { payload: string } | undefined;
-  return r ? JSON.parse(r.payload) as Record<string, unknown> : undefined;
-};
-
 beforeEach(() => {
   mockDb.current?.close();
   clock = 0;
@@ -144,12 +133,6 @@ describe('a task answered in turn N closes on that answer in a later turn', () =
     expect(proofDelivery(t)).toBeNull();
   });
 });
-
-const markAck = (deliveryId: string): void => {
-  // The engine's own marking of its start line (`terminal-text.ts`).
-  db().prepare("UPDATE messages SET origin_intent = 'engine_start_ack' WHERE id = ?").run(`m-${deliveryId}`);
-};
-
 
 describe('every close door reads the one proof check', () => {
   it('a bare "Done." to the owner is a status claim, never the task\'s delivery', () => {

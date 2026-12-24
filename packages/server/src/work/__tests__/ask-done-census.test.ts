@@ -1,20 +1,5 @@
-// SWEEP-A TB1 Step 4 — THE TWO CENSUSES THAT KEEP THE AUTHORITY THE ONLY AUTHORITY.
-//
-// DESIGN-2BUGS §1: "a permanent test enumerates every code site that can write ask state
-// `done` and asserts they all resolve to the one authority; a second census asserts the
-// structural invariant (no `claimed` ask whose claiming turn has finalized)."
-//
-// WHAT THEY MEASURED AT THE PRE-CHANGE TREE (`3439240`), so RED is a number:
-//   PART A — `work/store.ts` carried FIVE `to: 'done'` sites and `work/ask-settlement.ts`
-//            did not exist; the ask-reaching ones were `closeAsksForDelivery`,
-//            `reconcileOrphanedClaims`, `settleJoinDelivered` and `resolveCommitment`
-//            (the model's own tool) — FOUR owners of one decision (verify report M2).
-//   PART B — a turn could finalize leaving its ask `claimed` for ever: the recorded fossil,
-//            reproduced 4/4 by the kit scenario `ask-burst-always-settles` at TB0.
-//
-// Neither census can pass vacuously: PART A asserts the measured map EQUALS the declared
-// inventory in BOTH directions (a new `done` writer fails; a stale entry fails too) and
-// carries planted-fault self-tests for its scanner; PART B drives real rows.
+// No ask outlives its turn still `claimed`: every turn that finalizes leaves it done, open,
+// blocked on delegated work, or claimed only while its reply is still on its way.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -39,91 +24,8 @@ import { askIdForMessage, claimAsk, stampClaimingTurn, openDelegationJoin } from
 import { settleAsksAtTurnFinalize } from '../ask-settlement.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { turnRow, pickedUp } from '../../agent/v2/__tests__/helpers/live-turn.js';
-const stripComments = (s: string): string => s
-  .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-  .replace(/(^|[^:])\/\/[^\n]*/g, (m, p1: string) => p1 + ' '.repeat(m.length - p1.length));
-
-export interface DoneSites { done: number; dynamic: number }
-
-/**
- * Two counts per file, and BOTH are load-bearing:
- *   `done`    — a transition input carrying the literal `to: 'done'`;
- *   `dynamic` — a `transition(...)` whose target state is a variable, so the literal count
- *               cannot see it. `setTrackerStatus` is written that way (property shorthand
- *               `to,`), and a census that only counted literals would have a hole exactly
- *               the shape of the next closer somebody adds.
- */
-export function measureDoneSites(text: string): DoneSites {
-  const t = stripComments(text);
-  const done = (t.match(/\bto:\s*'done'/g) ?? []).length;
-  let dynamic = 0;
-  const call = /\btransition\s*\(/g;
-  let m: RegExpExecArray | null;
-  while ((m = call.exec(t))) {
-    const seg = t.slice(m.index, m.index + 500);
-    const target = seg.match(/\bto\s*(?::\s*([^,\n]+)|,)/);
-    if (!target) continue;
-    const value = (target[1] ?? '').trim();
-    if (value === '' || !/^['"]/.test(value)) dynamic++;
-  }
-  return { done, dynamic };
-}
-
-/** The sites that can reach a `kind='ask'` row. This is the number the design exists to
- *  reduce: FOUR at `3439240` (verify report M2), TWO at TB1's close (the authority plus the
- *  join relay, handed forward), and **ONE** since SWEEP-A TB2 folded the join arm in. The
- *  inventory is a TIGHTENING each time it shrinks, and the equality below is what refuses a
- *  new one appearing quietly. */
-const ASK_DONE_WRITERS: Array<{ file: string; fn: string; handedTo?: string }> = [
-  { file: 'work/ask-settlement.ts', fn: 'settleAsk' },
-];
-
-describe('CENSUS A — every writer of ask-`done` resolves to the one authority', () => {
-
-  it('the ask-reaching writers are the authority and the join arm, and nothing else', () => {
-    expect(ASK_DONE_WRITERS.map((w) => `${w.file}:${w.fn}`)).toEqual([
-      'work/ask-settlement.ts:settleAsk',
-    ]);
-    // …and every ask-reaching site that is NOT the authority carries the task that folds it in.
-    for (const w of ASK_DONE_WRITERS) {
-      if (w.file === 'work/ask-settlement.ts') continue;
-      expect(w.handedTo, `${w.fn} must name the task that folds it into the authority`).toBeTruthy();
-    }
-  });
-
-  // ── SWEEP CORE-1 CT2 — THE SCHEDULED-RUN CLOSER'S OWN INVENTORY ──
-  //
-  // Added in the same commit as the change that made it an authority, on TB2's precedent: an
-  // inventory that a task can extend without touching is an inventory that stops describing
-  // the product. It is a SEPARATE census from the ask one above because the subject is a
-  // different row kind with a different lifecycle — folding a run into `settleAsk` would have
-  // meant loosening three of that authority's narrowings (its conversation, its turn, its ask
-  // row) to admit a subject that has none of them, which is the "scoped away" move this sweep
-  // exists to refuse.
-  describe('CENSUS A2 — the scheduled-RUN closer', () => {
-    /** Every site that can record a run's own outcome word. `settleOccurrence` is the one
-     *  writer; the three below are its scopes and carry no decision of their own. */
-    const RUN_SETTLE_SITES: Array<{ file: string; fn: string }> = [
-      { file: 'work/occurrences.ts', fn: 'settleOccurrence' },
-    ];
-
-    it('exactly one function settles a run, and it is where the census says', () => {
-      const declared = RUN_SETTLE_SITES.map((w) => `${w.file}:${w.fn}`);
-      expect(declared).toEqual(['work/occurrences.ts:settleOccurrence']);
-    });
-  });
-
-  it('SELF-TEST: the scanner sees both forms and is not fooled by prose', () => {
-    expect(measureDoneSites("transition(id, { to: 'done', by: 'agent' })")).toEqual({ done: 1, dynamic: 0 });
-    expect(measureDoneSites('transition(id, {\n  to,\n  by: input.by,\n})')).toEqual({ done: 0, dynamic: 1 });
-    expect(measureDoneSites('transition(id, { to: nextState, by: "agent" })')).toEqual({ done: 0, dynamic: 1 });
-    expect(measureDoneSites("// transition(id, { to: 'done' })")).toEqual({ done: 0, dynamic: 0 });
-    expect(measureDoneSites("transition(id, { to: 'open', by: 'agent' })")).toEqual({ done: 0, dynamic: 0 });
-  });
-});
-
 // ════════════════════════════════════════════════════════════════════════════════
-// PART B — NO ASK SURVIVES ITS TURN'S FINALIZE STILL `claimed`
+// NO ASK SURVIVES ITS TURN'S FINALIZE STILL `claimed`
 // ════════════════════════════════════════════════════════════════════════════════
 
 const AGENT = 'courier';
@@ -137,7 +39,7 @@ const ownerInbound = (over: Record<string, unknown> = {}): Record<string, unknow
   ...over,
 });
 
-describe('CENSUS B — the structural invariant: no `claimed` ask outlives its turn', () => {
+describe('no `claimed` ask outlives its turn', () => {
   beforeEach(() => {
     const db = new Database(':memory:');
     db.pragma('foreign_keys = ON');

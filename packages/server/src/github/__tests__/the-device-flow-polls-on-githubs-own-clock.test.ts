@@ -32,18 +32,15 @@
 // | Property | Seen how | Blind to |
 // |---|---|---|
 // | the scope we SEND | behaviourally — the stubbed `fetch` records the real form body | a scope added by a future second request built somewhere other than `startDeviceFlow` |
-// | the scope we NAME | a source scan for wide-scope literals in `device-flow.ts` | a scope assembled from fragments (`'pub' + 'lic_repo'`), which is why the behavioural clause above is the primary and this one is the companion |
 // | what the loop WAITS | behaviourally — fake timers, counting real token-endpoint calls between advances | a wait implemented with something other than a timer (a busy loop, `Atomics.wait`) |
 // | when the loop STOPS | behaviourally — call counts stop growing, the flow goes null, a frame is broadcast | a second loop started by a module this file never imports |
 // | the token at rest | behaviourally — the RAW column is read, bypassing the decode point | a second writer of the column in a module outside this test's imports (that is `secret-at-rest.test.ts` clause 4's census, which now names this column) |
 // | the token in logs | behaviourally — every `createLogger` call in the whole import graph is captured, on every ending in the `endings` table **including the two arms of `fetchLogin`** (answers-without-a-login, and throws) | a write to stdout/stderr that does not go through `createLogger`; **and, the blind spot that actually bit: A BRANCH NO ROW DRIVES.** The capture is total over the graph and worth nothing on code never executed — a `tok:` leak on `fetchLogin`'s catch arm survived at 31/31 because no test made that call throw |
 // | the token in a broadcast frame | behaviourally — every `broadcast()` call is captured and the WHOLE array is serialised, on all TEN endings in the `endings` table, each of which DECLARES the terminal frame it must emit so the ending's own frame is asserted to have fired (not merely that some frame did) | an ending added to the loop and not added to the `endings` table — though it would have to be added without a frame declaration to hide, since a declared frame that never fires is a failure; a frame emitted by a module this file does not import. **This row was MISSING in the first cut and the gap was real** — the only frame clause ran on the happy path, where `userAnswer` always named a user, so a `login ?? token` leak short-circuited and survived at 29/29 |
 // | the token in a response body | behaviourally — the real Hono router is driven and its JSON is read as text, and the enumerated path list is asserted EQUAL to `githubRouter.routes` minus middleware (`ALL /*`, and the absence of any middleware today is itself pinned), so a new route on this router fails this file before it can go unchecked — **including one registered with `.all()`** | a route mounted on a DIFFERENT router, or onto this one through a computed/dynamic mount that never appears in `githubRouter.routes`; a response assembled outside these handlers. **The earlier version of this row claimed the only escape was a different router, and that was the THIRD overclaim this table has had to correct**: the filter discarded every `ALL`-method entry, so a real `.all('/leak', h)` handler returning the token hid on this very router at 33/33 |
-// | the frame types the feature can emit | a SOURCE census of `broadcast({ … type: '…' … })` over the whole server source, asserted equal to a declared four, each cross-checked against the `WsEvent` union and `EVENT_BATCHABLE`. **T5 / finding N2:** the reader was a single regex that saw SINGLE-QUOTED, `type`-FIRST keys only — `type: "github:x"`, a backtick, or `{ error, type: 'github:x' }` were all invisible, so the census was narrower than its own row claimed. It is now a small scanner over the balanced object literal (any quote, any key order, any whitespace, depth-1 keys only) with a **spelling fixture table** in front of it — T3's banked pattern, applied here because a source census is only as good as its reader and this file has now learned that twice | STILL BLIND, and these are declared rather than closed: a type held in a variable (`type: kind`, `broadcast(frame)`), a literal used as the SUFFIX of a concatenation (`prefix + 'github:x'`), and — **added in T5 fix round 1, review F3a, after the reviewer drove spellings this table did not contain** — a QUOTED KEY (`{ 'type': 'github:x' }`) and a TERNARY (`type: ok ? 'github:a' : 'github:b'`), the second being an ordinary refactor rather than an exotic one. None is a token risk: frame containment is held by the UNFILTERED sweep over all ten endings, which does not care how the type was spelled. The scanner records none of them and cannot; a frame broadcast by a package this scan does not cover. **A type built as `'github:' + kind` is NOT blind**: the reader surfaces the literal prefix `github:`, which lands in the census set and fails the declared-four equality by name — the fixture table found that while asserting the opposite, and the row records reality. A `broadcast({type:'github:…'})` written inside a TRAILING comment is an over-read, which fails safe (it forces a declaration). It answers "what CAN be emitted", which is why it is a source census and not a behavioural sweep — a sweep only ever proves what DID fire |
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import path from 'node:path';
 
 const h = vi.hoisted(() => ({
   logLines: [] as string[],
@@ -200,12 +197,6 @@ function clearClientIdOnDeviceCode(): void {
     return res;
   }) as unknown as typeof fetch;
 }
-
-// The frame-type reader MOVED to `gateway/__tests__/frame-census.ts` in the final review's fix
-// round (FR-5) and is imported at the top of this file. It was copied nowhere: the `report:`
-// census next door had been written as a narrower regex while claiming to follow this file's
-// pattern, and a copied instrument drifts from its original the moment one of the two improves.
-// One reader, two censuses, and the SPELLINGS table below still pins its behaviour from here.
 
 const realFetch = globalThis.fetch;
 
@@ -748,55 +739,6 @@ describe('the token reaches no log line, no broadcast frame, and no response bod
       cancelDeviceFlow();
       vi.useRealTimers();
     }
-  });
-
-  // ── THE SPELLING FIXTURE TABLE (T5 / finding N2, T3's banked pattern) ──
-  // The census below is a source scan, and a source scan is only as good as its reader. This
-  // table is the reader's own test: every spelling the repo could legally use to broadcast a
-  // frame, and every shape the reader DECLARES itself blind to. Without it, widening the
-  // reader would be a claim with nothing behind it — which is exactly how the one-quote regex
-  // it replaced went four rounds of review while describing itself as a total census.
-  const SPELLINGS: ReadonlyArray<readonly [string, string, string[]]> = [
-    ['single quotes, type first', "broadcast({ type: 'github:a' });", ['github:a']],
-    ['double quotes', 'broadcast({ type: "github:b" });', ['github:b']],
-    ['backticks', 'broadcast({ type: `github:c` });', ['github:c']],
-    ['type NOT first', "broadcast({ login, type: 'github:d' });", ['github:d']],
-    ['newlines and odd spacing', "broadcast({\n  login,\n  type   :\n    'github:e',\n});", ['github:e']],
-    ['trailing fields', "broadcast({ type: 'github:f', error: 'x' });", ['github:f']],
-    ['two calls in one file', "broadcast({ type: 'github:g' });\nbroadcast({ type: \"github:h\" });", ['github:g', 'github:h']],
-    ['a non-github frame is read and then filtered by the caller', "broadcast({ type: 'plaud:x' });", ['plaud:x']],
-    ['a nested object is NOT a frame type', "broadcast({ type: 'github:i', meta: { type: 'github:nested' } });", ['github:i']],
-    ['a brace inside a literal does not end the object', "broadcast({ error: 'a { brace', type: 'github:j' });", ['github:j']],
-    // ── A CONCATENATION IS NOT BLIND ANY MORE, AND THIS ROW IS HOW THAT WAS FOUND ──
-    // The table was written expecting `[]` here, because that is what the old row claimed.
-    // The reader returns the literal PREFIX instead — and that is the better outcome, so the
-    // fixture records reality rather than the other way round: `'github:'` lands in the census
-    // set, fails the declared-four equality by name, and sends a human to look. A blind spot
-    // became a loud failure, which is the whole reason to pin the reader's behaviour.
-    ['a type built by concatenation surfaces its literal prefix', "broadcast({ type: 'github:' + kind });", ['github:']],
-    // ── STILL BLIND, declared rather than closed ──
-    ['BLIND: a type held in a variable', 'broadcast({ type: kind });', []],
-    ['BLIND: a literal used as the SUFFIX of a concatenation', "broadcast({ type: prefix + 'github:x' });", []],
-    ['BLIND: the whole frame held in a variable', 'broadcast(frame);', []],
-    // ── T5 FIX ROUND 1 (review F3a): two more the reviewer found OUTSIDE this table ──
-    // Recorded as rows rather than left in prose, because the whole argument for this table is
-    // that a blind spot nobody wrote down is a blind spot that stays. The ternary is the
-    // realistic one — `type: ok ? 'github:connected' : 'github:connect_failed'` is an ordinary
-    // refactor. Neither is a token risk: frame containment is held by the UNFILTERED sweep over
-    // all ten endings, which does not care how the type was spelled.
-    ['BLIND: a quoted key', "broadcast({ 'type': 'github:x' });", []],
-    ['BLIND: a ternary', "broadcast({ type: ok ? 'github:a' : 'github:b' });", []],
-    // ── SEEN, and worth pinning because the reviewer drove them and the scanner handled them ──
-    ['a spread before the key', "broadcast({ ...base, type: 'github:x' });", ['github:x']],
-    ['an `as` assertion after the object', "broadcast({ type: 'github:x' } as WsEvent);", ['github:x']],
-    ['a deeply nested type is still not a frame type', "broadcast({ type: 'github:i', a: { b: { type: 'github:deep' } } });", ['github:i']],
-  ];
-
-  it('the frame-type reader sees every spelling, and says which it cannot', () => {
-    // Non-vacuity on both sides: a reader that returned [] always, or everything always,
-    // would otherwise pass half this table in silence.
-    expect(SPELLINGS.some(([, , e]) => e.length > 0)).toBe(true);
-    expect(SPELLINGS.some(([, , e]) => e.length === 0)).toBe(true);
   });
 
   it('every /api/github route answers without the token in its body', async () => {

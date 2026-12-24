@@ -14,7 +14,6 @@
 // transport and the engine runtime are replaced.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST at 4cb9ed61: clauses marked `it.fails` are the witness; the fix commit flips them.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 

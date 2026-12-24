@@ -3,8 +3,6 @@
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import http from 'node:http';
-import realOs from 'node:os';
-import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 // The platform resolves `~/.dojo` in exactly one place (`src/home.ts`), so that is

@@ -11,8 +11,6 @@
 // so only the notice is measured.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST: the clause marked `it.fails` is the witness, failing before the fix; the fix
-// commit flips it to `it`.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';

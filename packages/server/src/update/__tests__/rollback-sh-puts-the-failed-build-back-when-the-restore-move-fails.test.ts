@@ -194,8 +194,7 @@ describe('rollback.sh edge cases found in review', () => {
   }
 });
 
-// Field fix 3 audit round (#4). The owner is furious when the Dojo tells him to do it himself. The
-// recovery script states what is where and what did not start; it does not hand him a command.
+// The recovery script says what is where and what did not start; it hands over no command to run.
 describe('rollback.sh states facts, never a chore for the owner', () => {
   it('when the running build cannot be put back either: where it is, no "Restore it manually with: mv"', () => {
     makeBuild(path.join(dojo, 'platform'), '3.1.18');

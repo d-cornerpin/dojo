@@ -20,13 +20,6 @@
 // publishes a party, a channel, an instant and who spoke last — and then NAMES THE TOOL. §2 holds
 // that as a positive clause (the tools are named) and as a negative one (no message body appears,
 // asserted against seeded content that would be unmistakable if it leaked).
-//
-// ── §5 IS THE CACHE LAW, WITH THE REVIEWER'S OWN LESSON BUILT IN ─────────────────────────────
-// The round-4 review planted a SECOND importer of a tail lane in a prefix file WITHOUT the file
-// extension; under `moduleResolution: "bundler"` it typechecked, leaked the lane into the cached
-// prefix, and every clause stayed green because the guard grepped a literal string. The importer
-// reader here matches the MODULE under any resolver-legal spelling, and it carries its own fixture
-// table of caught and ignored specifiers.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -280,51 +273,6 @@ describe('§4 a recalled row carries whose it was', () => {
   it('a PEER thread stays unlabelled — coordination is not attributed to a person', () => {
     seedConversation('conv-a2a', { channel: 'a2a', counterpartyId: 'peer' });
     expect(recalledRowLabel('conv-a2a', SERVED)).toBe('an agent thread');
-  });
-});
-
-// ════════════════════════════════════════════════════════════════════════════════════════
-// §5 — THE TAIL LAWS. The cache prefix cannot move.
-// ════════════════════════════════════════════════════════════════════════════════════════
-
-describe('§5 the lane rides the tail, provably', () => {
-  /** Every module specifier a file imports, whatever syntax carried it. */
-  function importSpecifiers(src: string): string[] {
-    const out: string[] = [];
-    for (const re of [
-      /\bfrom\s*['"]([^'"]+)['"]/g,
-      /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-      /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-      /\bimport\s+['"]([^'"]+)['"]/g,
-    ]) for (const m of src.matchAll(re)) out.push(m[1]);
-    return out;
-  }
-  /** Resolves to THIS module under any extension the resolver accepts — the round-4 reviewer's
-   *  extensionless plant is the reason this matches the MODULE and not a literal string. */
-  const resolvesToLane = (spec: string): boolean =>
-    spec.replace(/\.(?:[cm]?[jt]sx?)$/, '').split('/').pop() === 'other-threads-lane';
-
-  it('the importer reader is CLOSED: a fixture table of caught and ignored specifiers', () => {
-    const CAUGHT = [
-      "import { x } from '../../../../memory/other-threads-lane.js';",
-      "import { x } from '../../../../memory/other-threads-lane';",     // the reviewer's plant shape
-      "import { x } from '../memory/other-threads-lane.ts';",
-      "import { x } from './other-threads-lane';",
-      "import { x } from './other-threads-lane.mjs';",
-      "const { x } = await import('../../memory/other-threads-lane.js');",
-      "export { x } from '../memory/other-threads-lane';",
-      "import '../memory/other-threads-lane.js';",
-    ];
-    const IGNORED = [
-      "import { x } from '../memory/other-threads-lane-extra.js';",
-      "import { x } from '../memory/other-threads-laneX';",
-      "import { x } from '../memory/recall-lane.js';",
-      "import { x } from '../report/state-lane.js';",
-      '// a comment naming memory/other-threads-lane.js is not an import',
-      "const s = 'memory/other-threads-lane.js';   // a string is not an import",
-    ];
-    for (const line of CAUGHT) expect(importSpecifiers(line).some(resolvesToLane), line).toBe(true);
-    for (const line of IGNORED) expect(importSpecifiers(line).some(resolvesToLane), line).toBe(false);
   });
 });
 

@@ -125,7 +125,6 @@ type Wire = { role: string; content: unknown };
 const seen: Wire[][] = [];
 /** The script: each entry answers one model call, in order. */
 let script: Array<{ content?: string; fail?: string }> = [];
-let toolSeq = 0;
 
 function installModel(): void {
   callModelSpy.mockImplementation(async (params: { messages: Wire[] }) => {
@@ -164,7 +163,6 @@ beforeEach(() => {
               VALUES ('primary', 'Primary', 'm', 'idle', '{}', 'sensei')`).run();
   seen.length = 0;
   script = [];
-  toolSeq = 0;
   callModelSpy.mockReset();
   executeToolSpy.mockReset();
   googleReadMock.mockReset();

@@ -9,7 +9,6 @@
 // The door is the REAL one: the email arrives through the REAL Gmail watcher poll
 // (only Google's HTTP is scripted), the row is written through the REAL insert and
 // `recordInboundMeta`, and the notice is built by the REAL `mailNoticeContent`.
-// Idiom copied from `src/memory/__tests__/t141-every-item-labelled.test.ts`.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';

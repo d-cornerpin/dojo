@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 // P44 (lane t280) — THE OUTLOOK WATCHER: WHO THE OWNER IS, FROM AN EMAIL.
 //
-// The same requirements as the Gmail file (`p44-gmail-owner-email.test.ts`), for Exchange:
+// The requirements of an owner's email, for Exchange:
 //  R1  The owner's email counts only when Exchange's own Authentication-Results (read from the
 //      message's internet headers, never the body) shows dmarc=pass aligned with the From domain
 //      AND the single From address is exactly one of the owner's connected user-account addresses.

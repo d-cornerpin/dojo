@@ -7,8 +7,7 @@
 //   - "The Healer agent is broken" — on every injury of the Healer;
 //   - "<agent> is stuck and the Healer agent is missing" — on every injury of any agent while
 //     the Healer is missing.
-// Owner ruling (2026-10-13): "I don't want to put hard limits on the dojo. The dojo should be
-// smart enough to know when enough is enough." So no count and no time cap: each texts once
+// No count and no time cap: each texts once
 // when its condition starts, and again only after the condition genuinely cleared and came
 // back. Driven through the real doors: `canSpawnAgent` (the spawn gate that measures memory),
 // `onAgentInjured` / `onAgentRecovered` (the Healer's doors), and the real `sendAlert` /
@@ -16,8 +15,6 @@
 // engine downstream of the Healer are replaced.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST at 71247b35: clauses marked `it.fails` are the witness, failing before the fix;
-// the fix commits flip them to `it`.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';

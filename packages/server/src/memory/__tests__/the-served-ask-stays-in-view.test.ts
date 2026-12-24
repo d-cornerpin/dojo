@@ -14,9 +14,6 @@
 // the front of the live tail, labelled plainly with its time, once, for as long as the turn (and its
 // job's own turns, rooted in it) runs. If the row is still in view, nothing extra is emitted (t139's rule).
 // Structural: the turn's own claimed ask rows; no content is read.
-//
-// The turn-level proof (a real turn, a real forced fold, the words verbatim on the next call, the
-// turn's own tool rows folded, no refusal) is in `t145-the-pin-is-gone.test.ts`.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';

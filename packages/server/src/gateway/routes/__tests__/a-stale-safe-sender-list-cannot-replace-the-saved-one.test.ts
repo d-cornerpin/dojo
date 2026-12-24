@@ -32,32 +32,6 @@ vi.mock('../../../agent/runtime.js', () => ({
 
 import { runMigrations } from '../../../db/migrations.js';
 import { configRouter } from '../config.js';
-import * as coldImport1 from '../../../config/platform.js';
-
-const db = (): Database.Database => mockDb.current!;
-
-const seedModel = (id: string, window: number | null): void => {
-  db().prepare(`
-    INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window,
-                        max_output_tokens, is_enabled, created_at, updated_at)
-    VALUES (?, 'local', ?, ?, '["text"]', ?, 1024, 1, datetime('now'), datetime('now'))
-  `).run(id, `Model ${id}`, id, window);
-};
-const seedAgent = (id: string, modelId: string, parent: string | null = null): void => {
-  db().prepare(`
-    INSERT INTO agents (id, name, model_id, status, config, spawn_depth, parent_agent, created_by, created_at, updated_at)
-    VALUES (?, ?, ?, 'idle', '{}', 0, ?, 'owner', datetime('now'), datetime('now'))
-  `).run(id, id, modelId, parent);
-};
-const setConfig = (k: string, v: string): void => {
-  db().prepare(`INSERT INTO config (key, value, updated_at) VALUES (?, ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(k, v);
-};
-const getConfig = (k: string): string | undefined =>
-  (db().prepare('SELECT value FROM config WHERE key = ?').get(k) as { value: string } | undefined)?.value;
-const json = (method: string, body: unknown): RequestInit => ({
-  method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-});
 
 const key = 'gmail_approved_senders_acct1';
 const put = (k: string, body: unknown) => configRouter.request(`/settings/${k}`, {

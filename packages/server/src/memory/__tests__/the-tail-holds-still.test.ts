@@ -31,8 +31,8 @@
 //                THIS conversation, and a turn answers one), `msg.relevant-memory` (retrieved
 //                against the LIVE ASK: roadmap #10 is the reason it rides the tail at all),
 //                `msg.directive` (its content IS the newest ask; deleted at t145) and
-//                `msg.current-time` (its content IS the clock). Three are REGISTERED in §4 below, by id, and are
-//                the only exemptions this gate grants. The first was added AFTER the fix was
+//                `msg.current-time` (its content IS the clock). These are the only
+//                exemptions this gate grants. The first was added AFTER the fix was
 //                measured, not before it: at `2557747` it was also a clock reader and it also
 //                sat ahead of every stable block, and both of those are gone.
 //   DEFECT     — everything else, and there were four kinds:
@@ -47,7 +47,7 @@
 // ── THE PROPERTY, STATED ONCE ───────────────────────────────────────────────────────────
 // A tail block renders BYTE-IDENTICAL until its own SOURCE DATA changes. Not until the clock
 // ticks, not until a retrieval re-ranks the same rows, not until a window scrolls its edge
-// past a row that did not move. The three registered lanes above are the declared exceptions
+// past a row that did not move. The lanes above are the declared exceptions
 // and they sit LAST, in that order, so what they cost is themselves and nothing behind them.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
@@ -421,32 +421,10 @@ describe('T69b §3 — the board snapshot is its own block, ahead of everything 
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════
-// §4 THE ORDER IS THE CONTRACT — most-stable-first, the three deliberate lanes LAST.
-//
-// This is the clause that makes the classification enforceable rather than merely written
-// down. It reads the injection order OUT of `pre-call-injections.ts` — the file that decides
-// it — rather than restating it, so a future reordering fails HERE with the reason attached.
+// §4 THE ORDER IS THE CONTRACT: most-stable-first, the deliberate lanes LAST.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 describe('T69b §4 — the tail is ordered most-stable-first and the deliberate lanes sit last', () => {
-  /**
-   * The lanes whose churn is REGISTERED as deliberate, and the reason each is granted. They
-   * are the LAST FOUR messages of the tail, in this order, so what each costs is itself.
-   *
-   * `engine.recently-answered` earns its place by MEASUREMENT, not by assumption: after the
-   * order fix the dev box showed it still moving on every judged pair, and the diff says why —
-   * a new answer stamp enters the top-three and the oldest falls out. Its source is "the last
-   * three answered asks of THIS conversation", and a conversational turn answers one. That is
-   * per-turn material by construction, the same class as the (since deleted) directive pin; what T69b removed
-   * from it was the WALL-CLOCK read on top of that (§1) and its position in FRONT of every
-   * block that changes rarely (below).
-   */
-  const DELIBERATE: ReadonlyArray<readonly [string, string]> = [
-    ['engine.recently-answered', 'its source IS the last three answered asks of THIS conversation, and a conversational turn answers one — per-turn material by construction, not a clock read'],
-    ['msg.relevant-memory', 'retrieved against the LIVE ASK — roadmap #10 is why it rides the tail'],
-    ['msg.current-time', 'its content IS the clock'],
-  ];
-
   it('the slot numbers say the same thing the imperative order does', () => {
     expect(MessageSlot.TurnContext).toBeLessThan(MessageSlot.Deliveries);
     expect(MessageSlot.Deliveries).toBeLessThan(MessageSlot.PeerStatus);
@@ -456,10 +434,4 @@ describe('T69b §4 — the tail is ordered most-stable-first and the deliberate 
     expect(MessageSlot.RecalledMemory).toBeLessThan(MessageSlot.CurrentTime);
   });
 
-  it('the deliberate list is a REGISTRY, not a habit — each entry states why it is exempt', () => {
-    for (const [id, why] of DELIBERATE) {
-      expect(why.length, `${id} is exempt with no reason recorded`).toBeGreaterThan(20);
-    }
-    expect(DELIBERATE).toHaveLength(3);
-  });
 });

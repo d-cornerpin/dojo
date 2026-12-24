@@ -14,8 +14,6 @@
 // faithful picture of the failure: it OBEYS whatever block the prompt marks as in force, and
 // otherwise answers a presence ping with a presence reply. What the model "saw" is read off the
 // arguments the turn handed to `callModel`.
-//
-// RED-FIRST at the group A head: with the pin in the prompt, both legs make an effectful call.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -120,7 +118,6 @@ import { deliverA2AMessage } from '../../agent/a2a-transport.js';
 import { __resetBrakesForTests } from '../compaction-brakes.js';
 import { buildWorkBoardLane } from '../work-board-lane.js';
 import { assembleContext } from '../assembler.js';
-import path from 'node:path';
 
 // ── the world ────────────────────────────────────────────────────────────────────────────
 
