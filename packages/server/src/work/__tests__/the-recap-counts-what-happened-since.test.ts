@@ -1,5 +1,5 @@
-// The quiet recap: one sentence words what was spent since T and how many action cards wait;
-// when nothing spent there is nothing to say.
+// The dream report's recap words what was spent since T and how many action cards wait; the visit
+// message (GET /recap) says only the cards that wait, whatever was spent.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -63,29 +63,20 @@ describe('recapSince, the quiet recap of what happened since', () => {
   });
 });
 
-describe('the recap route answers with the words or a plain refusal', () => {
-  it('words the spend since the asked time', async () => {
-    costRecord('c-1', 0.30, at(1));
-    const body = (await (await servicesRouter.request(`/recap?since=${at(0)}`)).json()) as {
-      ok: boolean; data?: { words: string | null };
-    };
-    expect(body.ok).toBe(true);
-    expect(body.data?.words).toContain('$0.30 spent');
-    expect(body.data?.words).toMatch(/^Since /);
-  });
+describe('the recap route says only the cards waiting', () => {
+  const words = async (): Promise<unknown> => (await servicesRouter.request('/recap')).json();
 
-  it('says there is nothing to say when nothing happened', async () => {
-    const res = await servicesRouter.request(`/recap?since=${at(0)}`);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, data: { words: null } });
-  });
-
-  it('refuses a since that is not a positive time in milliseconds', async () => {
+  it('names a waiting card with nothing spent', async () => {
     tellOwner(`stuck:${WORKER}`, 'an agent is stuck');
-    for (const query of ['?since=abc', '?since=-5', '', '?since=1700000000', '?since=1e20']) {
-      const res = await servicesRouter.request(`/recap${query}`);
-      expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({ ok: false, error: 'since must be a time in milliseconds' });
-    }
+    expect(await words()).toEqual({ ok: true, data: { words: '1 card is waiting for you.' } });
+    db.prepare("INSERT INTO agents (id, name, classification) VALUES ('agent-other', 'other', 'apprentice')").run();
+    tellOwner('stuck:agent-other', 'another agent is stuck');
+    expect(await words()).toEqual({ ok: true, data: { words: '2 cards are waiting for you.' } });
+  });
+
+  it('says nothing for money spent or a card that only informs', async () => {
+    costRecord('c-1', 0.30, at(1));
+    tipOnce('schedule', 'Morning digest');
+    expect(await words()).toEqual({ ok: true, data: { words: null } });
   });
 });

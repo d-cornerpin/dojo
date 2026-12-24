@@ -3,7 +3,6 @@
 // movement; a status, an edit, a delivery or the turn's `activity` stamp is. The PM's acts are never movement.
 
 import { getDb } from '../db/connection.js';
-import { taskScope } from './tracker-view.js';
 
 const PM_ID_SQL = `COALESCE((SELECT value FROM config WHERE key = 'pm_agent_id'), 'pm')`;
 

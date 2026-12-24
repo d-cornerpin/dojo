@@ -37,7 +37,7 @@ describe('a relayed owner decision counts only from the message answered', () =>
     await handedIn();
     const early = ownerSays('Yes, approve it.', { at: -5_000 });
     ownerAsked();
-    expect((await relayAnswering(early, 'Yes, approve it.')).content).toMatch(/before he was asked/);
+    expect((await relayAnswering(early, 'Yes, approve it.')).content).toMatch(/before the owner was asked/);
     expect(stateOf()).toBe('handed_in');
   });
 

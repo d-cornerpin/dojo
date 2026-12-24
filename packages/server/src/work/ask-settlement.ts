@@ -330,8 +330,10 @@ function reServesSpent(workId: string, group: CountGroup): number {
   }
 }
 
+const handBackBound = (cause: HandBackCause): number => (cause === 'silence' ? MAX_ASK_RE_SERVES : MAX_ENGINE_HAND_BACKS);
+
 function recordReServe(workId: string, attempt: number, cause: HandBackCause, why: string): void {
-  const bound = (cause === 'silence' ? MAX_ASK_RE_SERVES : MAX_ENGINE_HAND_BACKS) + 1;
+  const bound = handBackBound(cause) + 1;
   appendWorkEvent(workId, 'audit', 'ask-settlement', {
     marker: RE_SERVE_MARKER, attempt, bound, cause,
     reason: `the ask was handed back to be served again (${attempt + 1} of ${bound}): ${why}`,
@@ -345,7 +347,7 @@ function standDownReServe(
   const reason = `re-serve stood down after ${spent + 1} ${spent === 0 ? 'serve' : 'serves'}: turn ${ctx.turnNumber ?? '?'} finalized `
     + 'without delivering an answer. The ask is NOT answered and is '
     + 'NOT closed: it is held OWED and stays in front of the agent, but the drain will stop '
-    + 'serving the same question into the same silence';
+    + 'serving the same question without an answer';
   if (ask.state === 'blocked') return out('held', 'already held: the re-serve ladder is spent');
   // The hold and its relay or card are one unit: a stop of the Dojo keeps both or neither.
   const r = withUnit(() => {
@@ -361,7 +363,7 @@ function standDownReServe(
   if (r.kind !== 'applied') return out('unchanged', `stand-down refused: ${r.kind}`);
   // `warn`: the bound working, not a fault, but a person is unanswered; never quieter than `reServesSpent`'s fault path.
   logger.warn('ask re-serve bound reached: the agent did not answer within its serve budget, so the ask is now HELD owed and will stop being re-served', {
-    agentId: ask.agent_id, workId: ask.id, serves: spent + 1, bound: MAX_ASK_RE_SERVES + 1,
+    agentId: ask.agent_id, workId: ask.id, serves: spent + 1, bound: handBackBound(cause) + 1,
     turnNumber: ctx.turnNumber,
   }, ask.agent_id);
   return out('held', reason);
@@ -397,7 +399,7 @@ export function handBackAsk(workId: string, p: TurnEnd & { agentId: string; turn
   const group: CountGroup = p.cause === 'silence' ? 'silence' : 'engine';
   const counted = p.cause !== 'wait' && p.cause !== 'free';
   const spent = counted ? reServesSpent(workId, group) : 0;
-  const bound = group === 'silence' ? MAX_ASK_RE_SERVES : MAX_ENGINE_HAND_BACKS;
+  const bound = handBackBound(p.cause);
   if (counted && (spent >= bound || (p.cause === 'silence' && p.forcedEmpty))) return standDownReServe(ask, p, p.actorId, spent, out, p.cause, spent === bound);
   if (ask.state !== 'open') {
     const reason = counted ? `${p.reason} (serve ${spent + 2} of ${bound + 1})` : p.reason;
@@ -707,6 +709,7 @@ function joinCompletedAt(workId: string): number | null {
 function compiledDelivery(
   ask: AskRow, completedAtMs: number, named: string | null | undefined, afterTurn: number | null,
 ): { id: string; tool: string } | null {
+  if (!named) return null;
   const db = getDb();
   const excluded = [...NON_ANSWERING_DELIVERY_TOOLS];
   const relayTools = [...ENGINE_JOIN_RELAY_TOOLS];
@@ -718,17 +721,11 @@ function compiledDelivery(
   const laterTurn = afterTurn == null ? ''
     : `AND (d.turn_number IS NULL OR d.turn_number > @afterTurn
             OR (d.tool IN (${relaySql}) AND json_extract(d.payload_json, '$.joinId') = @joinId))`;
-  const bind = (extra: Record<string, unknown>): Record<string, unknown> => {
-    const o: Record<string, unknown> = {
-      agentId: ask.agent_id, floorSec, joinId: ask.id, ...extra,
-    };
-    excluded.forEach((t, i) => { o[`x${i}`] = t; });
-    relayTools.forEach((t, i) => { o[`r${i}`] = t; });
-    if (afterTurn != null) o.afterTurn = afterTurn;
-    return o;
-  };
+  const bind: Record<string, unknown> = { agentId: ask.agent_id, floorSec, joinId: ask.id, named };
+  excluded.forEach((t, i) => { bind[`x${i}`] = t; });
+  relayTools.forEach((t, i) => { bind[`r${i}`] = t; });
+  if (afterTurn != null) bind.afterTurn = afterTurn;
   const excludedSql = excluded.map((_, i) => `@x${i}`).join(', ');
-  if (!named) return null;
   return (db.prepare(
     `SELECT d.id AS id, d.tool AS tool FROM deliveries d
       WHERE d.id = @named AND d.agent_id = @agentId AND d.outcome = 'delivered'
@@ -737,7 +734,7 @@ function compiledDelivery(
         AND ${NOT_A_SUPERSEDED_BUBBLE}
         AND unixepoch(d.created_at) >= @floorSec
         ${laterTurn}`,
-  ).get(bind({ named })) as { id: string; tool: string } | undefined) ?? null;
+  ).get(bind) as { id: string; tool: string } | undefined) ?? null;
 }
 
 /** Has the engine already relayed this join's answer, or queued the relay? A relay of this join after its
@@ -965,18 +962,18 @@ export function settleAskOnTaskEnded(agentId: string, askMessageId: string | nul
 }
 onTaskEnded(settleAskOnTaskEnded);
 
-/** The join relay: scope only. Without `deliveryId` the authority finds the compiled answer itself. */
+/** The join relay: scope only. */
 export function settleAskOnJoin(
   parentWorkId: string,
   p: {
-    agentId?: string; deliveryId?: string | null; reason: string; actorId?: string | null;
+    agentId?: string; deliveryId: string; reason: string; actorId?: string | null;
     basis?: 'compiled' | 'engine-relay' | 'late-answer';
   },
 ): AskSettlementOutcome {
   // `agentId` is scope the join arm does not need; it is optional and the actor defaults to the relay.
   return settleAsk(parentWorkId, {
     agentId: p.agentId ?? 'a2a-join', turnNumber: null, at: 'join',
-    deliveryId: p.deliveryId ?? null, reason: p.reason, basis: p.basis,
+    deliveryId: p.deliveryId, reason: p.reason, basis: p.basis,
     actorId: p.actorId ?? 'a2a-join',
   });
 }

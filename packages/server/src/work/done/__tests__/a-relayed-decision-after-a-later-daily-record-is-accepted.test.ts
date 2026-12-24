@@ -53,7 +53,7 @@ describe('a relayed decision after a later daily record is accepted', () => {
     const early = yes({ at: -5 * MIN });
     await runLadder(Date.now() + 16 * MIN);
     expect(stallCards()).toHaveLength(1);
-    expect((await relayAnswering(early, 'Yes, approve it.', 'approve', RELAY)).content).toMatch(/before he was asked/);
+    expect((await relayAnswering(early, 'Yes, approve it.', 'approve', RELAY)).content).toMatch(/before the owner was asked/);
     expect(stateOf()).toBe('handed_in');
   });
 

@@ -272,20 +272,8 @@ function entryOf(r: { k: string; tool: string; detail: string | null }): LedgerW
 /** One file, command or send entry on a task's ledger; `what` is a path, a command's text, or recipient(s). */
 export interface LedgerWorkEntry { kind: 'file' | 'command' | 'send'; what: string; tool: string; status: string | null }
 
-/** The task's file and command entries, oldest first. Mailbox items are counted (`ledgerTotals`), not
- *  listed: a sweep touches thousands of ids, and a path, a command or a send is what a reviewer can check. */
-export function ledgerWorkEntries(workId: string): LedgerWorkEntry[] {
-  const rows = getDb().prepare(
-    `SELECT item_key AS k, tool, detail FROM work_ledger WHERE work_id = ?
-       AND (substr(item_key, 1, ${FILE_KEY.length}) = '${FILE_KEY}' OR substr(item_key, 1, ${COMMAND_KEY.length}) = '${COMMAND_KEY}'
-         OR substr(item_key, 1, ${SEND_KEY.length}) = '${SEND_KEY}')
-     ORDER BY first_at, rowid`,
-  ).all(workId) as Array<{ k: string; tool: string; detail: string | null }>;
-  return rows.map(entryOf);
-}
-
-
-/** The task's entries in the order a review SHOWS them: failed commands, sends, files, then clean commands. */
+/** The task's entries in the order a review SHOWS them: failed commands, sends, files, then clean commands.
+ *  Mailbox items are counted (`ledgerTotals`), not listed: a path, a command or a send can be checked. */
 export function ledgerListing(workId: string): LedgerWorkEntry[] {
   const rows = getDb().prepare(
     `SELECT item_key AS k, tool, detail FROM work_ledger WHERE work_id = ?

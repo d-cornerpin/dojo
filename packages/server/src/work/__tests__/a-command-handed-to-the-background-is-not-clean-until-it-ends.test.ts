@@ -45,7 +45,7 @@ vi.mock('../../home.js', async (orig) => {
 
 import { runMigrations } from '../../db/migrations.js';
 import { seedTrackerTask } from './work-fixture.js';
-import { recordCallsTouched, ledgerWorkEntries } from '../ledger-store.js';
+import { recordCallsTouched, ledgerListing } from '../ledger-store.js';
 import { personFirstFor } from '../../agent/tools/person-first.js';
 import { handBackText } from '../../agent/tools/process-run.js';
 import { runWithToolCallId } from '../../agent/turn-state.js';
@@ -91,7 +91,7 @@ describe('N4: a backgrounded command is "still running" on the ledger, then its 
     const text = await handBack('call-bg-1', outcome);
     record('call-bg-1', text);
     expect(statusOf()).toBe('still running');
-    expect(ledgerWorkEntries(TASK).find((e) => e.kind === 'command')?.status).toBe('still running');
+    expect(ledgerListing(TASK).find((e) => e.kind === 'command')?.status).toBe('still running');
     finish('command_failed: exit 2 (build error)');
     await settle();
     expect(statusOf()).toBe('exit 2 (build error)');

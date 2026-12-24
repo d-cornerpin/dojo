@@ -38,10 +38,6 @@ const emptyReport = (): AskRemediationReport => ({
   reopenedIds: [],
 });
 
-/** The turn that picked the ask up, read from the row's claim event: a terminal move clears
- *  `work.claimed_by_turn`, so the column cannot be used for a closed or written-off row. */
-const claimingTurn = claimingTurnOf;
-
 /**
  * Triage read, not a settlement rule: did a real answer go out after a tool-call chip receipt?
  *   * on the serving turn  -> the authority endorses it; re-point the receipt;
@@ -98,7 +94,8 @@ export function remediateAskLedger(opts: { dryRun?: boolean } = {}): AskRemediat
     `SELECT id, agent_id FROM work WHERE kind = 'ask' AND state = 'abandoned' ORDER BY opened_at`,
   ).all() as Array<{ id: string; agent_id: string }>;
   for (const row of abandoned) {
-    const turn = claimingTurn(row.id);
+    // From the claim event: a closed or written-off row no longer carries `claimed_by_turn`.
+    const turn = claimingTurnOf(row.id);
     const ev = askAnswerEvidence(row.id, turn);
     if (!ev) continue;
     r.answeredThenAbandoned.candidates++;
@@ -106,7 +103,7 @@ export function remediateAskLedger(opts: { dryRun?: boolean } = {}): AskRemediat
     const undo = transition(row.id, {
       to: 'open', by: 'engine', actorId: REMEDIATION_ACTOR, expectedState: 'abandoned',
       evidenceRef: ev.id,
-      reason: 'remediation (SWEEP-A TB3): this ask was ANSWERED and then written off: the '
+      reason: 'remediation: this ask was ANSWERED and then written off: the '
         + 'delivery that answered it is on the ledger, so the write-off label was wrong',
     });
     if (undo.kind !== 'applied') { r.answeredThenAbandoned.refused++; continue; }
@@ -129,7 +126,7 @@ export function remediateAskLedger(opts: { dryRun?: boolean } = {}): AskRemediat
     if (dry) { r.compilePendingOrphans.cleared++; continue; }
     if (clearJoinCompilePending(
       row.id,
-      'remediation (SWEEP-A TB3): the delegated pieces all settled and the row is closed, but '
+      'remediation: the delegated pieces all settled and the row is closed, but '
       + 'the compile-pending flag was never cleared: the gate that should have cleared it read '
       + "the delegating turn's own answer stamp. The flag is stale, not the work.",
     ) === 1) r.compilePendingOrphans.cleared++;
@@ -141,11 +138,6 @@ export function remediateAskLedger(opts: { dryRun?: boolean } = {}): AskRemediat
     `SELECT w.id AS id, w.agent_id AS agent_id, w.conversation_id AS conversation_id,
             d.id AS chip_id, d.turn_number AS turn_number, d.created_at AS chip_at
        FROM work w
-       -- The outcome filter is redundant on this join (G7 and the DDL's own CHECK mean a
-       -- done row's receipt can only ever have come from a delivered row) and it is written
-       -- anyway: owner-close-receipt.test.ts's enumeration guard requires EVERY production
-       -- reader of this table to carry it, because a reader that is safe by ARGUMENT rather
-       -- than by PREDICATE is the shape that guard exists to refuse.
        JOIN deliveries d ON d.id = w.result_delivery_id AND d.outcome = 'delivered'
        JOIN messages m ON m.id = d.message_id
       WHERE w.kind = 'ask' AND w.state = 'done' AND m.display_kind IN (${chips})
@@ -167,7 +159,7 @@ export function remediateAskLedger(opts: { dryRun?: boolean } = {}): AskRemediat
         marker: 'tb3_receipt_repointed',
         from_delivery_id: row.chip_id, to_delivery_id: ev.id, tool: ev.tool,
         turn_number: row.turn_number,
-        reason: 'remediation (SWEEP-A TB3): this ask was closed pointing at a tool-call chip. '
+        reason: 'remediation: this ask was closed pointing at a tool-call chip. '
           + 'The same turn delivered a real answer; the receipt now points at that instead. '
           + 'A chip is not an answer to anybody.',
       });
@@ -184,7 +176,7 @@ export function remediateAskLedger(opts: { dryRun?: boolean } = {}): AskRemediat
     const undo = transition(row.id, {
       to: 'open', by: 'engine', actorId: REMEDIATION_ACTOR, expectedState: 'done',
       evidenceRef: row.chip_id,
-      reason: 'remediation (SWEEP-A TB3): this ask was closed on a tool-call CHIP and no real '
+      reason: 'remediation: this ask was closed on a tool-call CHIP and no real '
         + 'answer ever followed in its conversation: the person was never actually answered, '
         + 'so the ask is owed again rather than left looking finished',
     });
@@ -193,7 +185,7 @@ export function remediateAskLedger(opts: { dryRun?: boolean } = {}): AskRemediat
   }
 
   if (!dry) {
-    logger.warn('ask-ledger remediation pass complete (SWEEP-A TB3)', {
+    logger.warn('ask-ledger remediation pass complete', {
       stuckClaimed: r.stuckClaimed, answeredThenAbandoned: r.answeredThenAbandoned,
       compilePendingOrphans: r.compilePendingOrphans, chipReceipts: r.chipReceipts,
       reopened: r.reopenedIds.length,

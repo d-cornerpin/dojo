@@ -37,7 +37,6 @@ vi.mock('../../agent/access/read.js', async (orig) => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { trackerHandlers } from '../../agent/tools/cat/tracker.js';
-import { setTrackerStatus } from '../../work/tracker-store.js';
 import { decide } from '../../work/done/decide.js';
 import { appendWorkEvent } from '../../work/store.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
@@ -113,24 +112,6 @@ function seedPM(): void {
   db().prepare(`INSERT OR IGNORE INTO agents (id, name, model_id, status, config, spawn_depth, created_by, created_at, updated_at)
     VALUES (?, 'PM', 'm1', 'idle', '{}', 1, 'owner', datetime('now'), datetime('now'))`).run(PM);
 }
-
-describe('the status writer holds the rule for every engine and scheduler close', () => {
-  for (const by of ['engine', 'scheduler', 'pm', 'healer'] as const) {
-  }
-
-  it('at zero, unmeasured, or with an outage reading, the writer is unchanged', async () => {
-    const zero = await openMeasured(0);
-    expect(setTrackerStatus(zero, 'complete', { by: 'engine', actorId: 'engine', reason: 'x' })).not.toMatchObject({ reason: 'measure-items-left' });
-    countMeasure.mockResolvedValueOnce({ ok: false, error: '503' });
-    const outage = taskIdFrom(await call('work_open:task', { title: 'Sort the outage', goal: 'g', measure: MEASURE }));
-    await call('work_update:status', { task_id: outage, status: 'in_progress' });
-    expect(setTrackerStatus(outage, 'complete', { by: 'engine', actorId: 'engine', reason: 'x' })).not.toMatchObject({ reason: 'measure-items-left' });
-    const plain = taskIdFrom(await call('work_open:task', { title: 'Write it up', goal: 'g' }));
-    await call('work_update:status', { task_id: plain, status: 'in_progress' });
-    expect(setTrackerStatus(plain, 'complete', { by: 'engine', actorId: 'engine', reason: 'x' })).not.toMatchObject({ reason: 'measure-items-left' });
-  });
-
-});
 
 describe('complete_task (a spawned agent ending)', () => {
   const apprentice = async (count: number): Promise<string> => {

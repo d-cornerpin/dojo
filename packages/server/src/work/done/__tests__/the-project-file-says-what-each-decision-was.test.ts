@@ -30,6 +30,12 @@ describe('the project file says what each decision was', () => {
     expect(file).not.toContain('sent back');
   });
 
+  it('a task with no project still carries its earlier reviews', () => {
+    doneDb().prepare('UPDATE work SET parent_id = NULL WHERE id = ?').run(TASK);
+    appendWorkEvent(TASK, 'decided', 'pm', { verdict: 'send_back', reason: 'The totals page is missing' });
+    expect(workFile(TASK, 4000)).toContain('"Write the report" sent back: The totals page is missing');
+  });
+
   it('an approval and a send-back read as before', () => {
     appendWorkEvent(TASK, 'decided', 'pm', { verdict: 'send_back', reason: 'The totals page is missing' });
     appendWorkEvent(TASK, 'decided', 'pm', { verdict: 'approve', reason: 'The report meets the goal' });

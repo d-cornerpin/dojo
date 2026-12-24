@@ -6,9 +6,10 @@ import { getDb } from '../db/connection.js';
 import { OCCURRENCE_KIND, OCCURRENCE_EVENT } from './event-kinds.js';
 import { sqlTime } from './tracker-view.js';
 import { RUN_STATUS_INCOMPLETE, countOf } from './measure-close-gate.js';
+import { RUN_STATUS_UNDELIVERED } from './occurrences.js';
 import { priceUnknownSql } from '../costs/tracker.js';
 
-export type RunStatus = 'running' | 'complete' | 'failed' | 'skipped' | 'incomplete';
+export type RunStatus = 'running' | 'complete' | 'failed' | 'skipped' | 'incomplete' | 'undelivered';
 
 export interface OccurrenceRun {
   id: string;
@@ -20,12 +21,11 @@ export interface OccurrenceRun {
   startedAt: string | null;
   completedAt: string | null;
   status: RunStatus;
-  /** The words the owner reads for a run that ended with its measure still listing items. */
+  /** The words the owner reads for a run that ended with items left, or that reached nobody. */
   statusLabel: string | null;
   assignedTo: string | null;
   agentName: string | null;
   resultSummary: string | null;
-  error: string | null;
   createdAt: string | null;
   /** What the run's own turns' model calls cost; null when none was recorded. */
   costUsd: number | null;
@@ -53,6 +53,7 @@ function runStatusOf(state: string, runStatusEvent: string | null): RunStatus {
   if (state === 'done') return 'complete';
   if (state === 'failed') return 'failed';
   if (runStatusEvent === RUN_STATUS_INCOMPLETE) return 'incomplete';
+  if (runStatusEvent === RUN_STATUS_UNDELIVERED) return 'undelivered';
   return runStatusEvent === 'complete' ? 'complete' : 'skipped';
 }
 
@@ -92,12 +93,10 @@ function mapRun(r: OccurrenceRunRow): OccurrenceRun {
     status,
     statusLabel: status === 'incomplete'
       ? (r.items_left === null ? 'Incomplete' : `Incomplete: ${countOf(r.items_left, r.unit ?? 'items')} left`)
-      : null,
+      : status === 'undelivered' ? 'Reached nobody' : null,
     assignedTo: r.agent_id,
     agentName: r.agent_name,
     resultSummary: r.notes,
-    // A skipped run's reason doubles as its error; the dashboard shows both when the row expands.
-    error: status === 'skipped' ? r.notes : null,
     createdAt: iso(r.opened_at),
     costUsd: r.cost_usd,
     unpriced: r.unpriced === 1,
@@ -112,10 +111,10 @@ export function listOccurrenceRuns(workId: string): OccurrenceRun[] {
   return rows.map(mapRun);
 }
 
-/** One run's status by its own id, or null when no such run (the serve boundary treats that as
- *  spent). A SCHEDULE id must not answer: it is not a run. */
+/** One run's status by its own id, or null when no such run. A SCHEDULE id must not answer: it is
+ *  not a run. */
 export function occurrenceRunStatus(occurrenceId: string): RunStatus | null {
-  // Deliberately NOT `RUN_SELECT`: a status read must not depend on the `agents` join that only
+  // Deliberately not `runSelect()`: a status read must not depend on the `agents` join that only
   // the history projection needs for a display name.
   const r = getDb().prepare(
     `SELECT w.state,

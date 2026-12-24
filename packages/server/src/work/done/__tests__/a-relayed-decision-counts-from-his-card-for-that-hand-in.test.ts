@@ -55,7 +55,7 @@ describe('a relayed decision counts from his card for that hand-in', () => {
     await runPMReview();   // the new hand-in goes to the project manager first
     vi.advanceTimersByTime(DAY);   // the ladder asks the owner once a day, and it asked before the send-back
     await runLadder(Date.now() + MIN);
-    expect((await relayAnswering(said, 'Yes, approve it.', 'approve', RELAY)).content).toMatch(/before he was asked/);
+    expect((await relayAnswering(said, 'Yes, approve it.', 'approve', RELAY)).content).toMatch(/before the owner was asked/);
     expect(stateOf()).toBe('handed_in');
   });
 

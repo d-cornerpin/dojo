@@ -12,7 +12,7 @@ vi.mock('../../db/connection.js', () => ({
 
 import { createWorkTable, seedTrackerTask } from './work-fixture.js';
 import {
-  recordTouched, ledgerTotals, ledgerNewItemsSince, ledgerWorkEntries, writeMeasured,
+  recordTouched, ledgerTotals, ledgerNewItemsSince, ledgerListing, writeMeasured,
 } from '../ledger-store.js';
 
 const TASK = 'task-ledger-1';
@@ -77,13 +77,13 @@ describe('v3.5 field fix 3 (#6a): files and commands on the ledger', () => {
     expect(t.byTool).toEqual([{ tool: 'file_write', n: 1 }]);
     expect(ledgerNewItemsSince(TASK, 500)).toBe(1);
   });
-  it('lists the file and command entries with their status, oldest first; mailbox items are counted, not listed', () => {
+  it('lists the file and command entries with their status, files before clean commands; mailbox items are counted, not listed', () => {
     recordTouched(TASK, 'gmail_label', ['gmail:msg:a'], 500);
     recordTouched(TASK, 'file_write', ['file:/tmp/a.md'], 1000);
     recordTouched(TASK, 'exec', ['cmd:mkdir -p /tmp/x'], 900, 'exit 0');
-    expect(ledgerWorkEntries(TASK)).toEqual([
-      { kind: 'command', what: 'mkdir -p /tmp/x', tool: 'exec', status: 'exit 0' },
+    expect(ledgerListing(TASK)).toEqual([
       { kind: 'file', what: '/tmp/a.md', tool: 'file_write', status: null },
+      { kind: 'command', what: 'mkdir -p /tmp/x', tool: 'exec', status: 'exit 0' },
     ]);
   });
 });

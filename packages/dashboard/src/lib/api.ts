@@ -904,8 +904,8 @@ export const getLogs = async (
   return request<LogsResponse>(`/system/logs${query ? `?${query}` : ''}`);
 };
 
-export const getRecap = async (since: number): Promise<ApiResponse<{ words: string | null }>> =>
-  request<{ words: string | null }>(`/system/recap?since=${since}`);
+export const getRecap = async (): Promise<ApiResponse<{ words: string | null }>> =>
+  request<{ words: string | null }>('/system/recap');
 
 // ── Setup actions (password set during setup) ──
 
@@ -1746,7 +1746,6 @@ export interface TaskRun {
   assignedTo: string | null;
   agentName: string | null;
   resultSummary: string | null;
-  error: string | null;
   costUsd: number | null;
   unpriced: boolean;
 }

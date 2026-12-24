@@ -66,7 +66,7 @@ export function reconcileOrphanedClaims(scope: { agentId?: string; inheritedBack
      WHERE w.kind = 'ask' AND w.state = 'claimed' AND (? IS NULL OR w.agent_id = ?)
        AND ${ORPHANED_CLAIM} AND NOT ${REPLY_IN_FLIGHT}
        -- On the boundary boot only what THIS process closed (the just-died process's orphans) is handed back; an
-       -- inherited one the park could not move stays claimed for the next owed boot, never served (review R3-2).
+       -- inherited one the park could not move stays claimed for the next owed boot, never served.
        AND (? = 0 OR (t.exit_reason IS 'terminated' AND t.ended_at >= ?))
   `).all(agent, agent, backlog ? 1 : 0, PROCESS_STARTED_AT) as Orphan[];
   let reArmed = 0;

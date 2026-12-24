@@ -24,7 +24,6 @@ export type TransitionGate =
   | 'needs-decision'
   | 'reopen-requires-authority'
   | 'owner-hold'
-  | 'not-a-join-child'
   | 'empty-piece'
   // The commitment door refusing an OWNER ASK: an ask is closed by the record that answers it.
   | 'ask-not-a-commitment';
@@ -34,8 +33,7 @@ export type WorkOutcomeReason =
   | TransitionGate
   | 'already-in-state'
   | 'state-conflict'
-  | 'takeover-needs-the-owner'
-  | 'measure-items-left';   // a measured task's last reading shows items left (`work/measure-close-gate.ts`)
+  | 'takeover-needs-the-owner';
 
 export interface TransitionApplied {
   readonly workId: string;
@@ -57,7 +55,6 @@ export type WorkUnsettledOutcome =
     })
   | (OutcomeRefused<TransitionGate> & { readonly workId: string })
   | (OutcomeRefused<'takeover-needs-the-owner'> & { readonly workId: string })
-  | (OutcomeRefused<'measure-items-left'> & { readonly workId: string })
   | Extract<LiveOutcome<TransitionApplied, WorkOutcomeReason>, { kind: 'failed' }>;
 
 export type WorkPatchOutcome =

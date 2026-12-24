@@ -121,7 +121,7 @@ export function ownerAskedInThisTurn(agentId: string, quote: unknown, opts: { wh
     { sent_at: number } | undefined;
   if (!rootMsg) return { ok: false, why: 'the message this turn is answering could not be found' };
   if (opts.after !== undefined && rootMsg.sent_at < Math.floor(opts.after / 1000) * 1000) {
-    return { ok: false, why: 'the message this turn is answering was written before he was asked' };
+    return { ok: false, why: 'the message this turn is answering was written before the owner was asked' };
   }
   return ownerSaidSince(rootMsg.sent_at, q, agentId, { whole: opts.whole })
     ? { ok: true }

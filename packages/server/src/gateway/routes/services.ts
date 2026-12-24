@@ -13,8 +13,7 @@ import { getOllamaLock, getActiveOllamaModelsByProvider } from '../../services/o
 import { getPresence, setPresence, isImessageConfigured, type PresenceStatus } from '../../services/presence.js';
 import { getTunnelStatus, enableTunnel, disableTunnel, isCloudflaredInstalled, installCloudflared, setTunnelToken, setNamedTunnelUrl, type TunnelMode } from '../../services/tunnel.js';
 import { restartDojo } from './system.js';
-import { recapSince } from '../../work/recap.js';
-import { renderInstant } from '../../memory/message-stamp.js';
+import { cardsWaiting } from '../../work/recap.js';
 import type { LogEntry } from '@dojo/shared';
 
 // In-memory provider health tracking, updated by model.ts after successful calls
@@ -179,8 +178,8 @@ servicesRouter.post('/imessage/welcome', async (c) => {
 servicesRouter.get('/providers/health', async (c) => {
   const db = getDb();
   const providers = db.prepare(`
-    SELECT id, name, type, base_url FROM providers WHERE id != '__system__'
-  `).all() as Array<{ id: string; name: string; type: string; base_url: string | null }>;
+    SELECT id, name, type, base_url, auth_type FROM providers WHERE id != '__system__'
+  `).all() as Array<{ id: string; name: string; type: string; base_url: string | null; auth_type: string }>;
 
   const results: Array<{ id: string; name: string; type: string; healthy: boolean; lastSuccess?: string | null; errorCount?: number; error?: string }> = [];
 
@@ -189,18 +188,19 @@ servicesRouter.get('/providers/health', async (c) => {
       const healthy = await checkOllamaHealth(provider.base_url ?? undefined);
       results.push({ id: provider.id, name: provider.name, type: provider.type, healthy });
     } else {
-      const credential = getProviderCredential(provider.id);
-      if (credential) clearOn({ kind: 'writer-answered', providerKey: provider.id });   // this check's poll is the re-test of a waiting writer nobody calls
+      // A keyless server and the Claude subscription work with no stored key.
+      const usable = !!getProviderCredential(provider.id) || provider.auth_type === 'none' || provider.auth_type === 'agent-sdk';
+      if (usable) clearOn({ kind: 'writer-answered', providerKey: provider.id });   // this check's poll is the re-test of a waiting writer nobody calls
       const errorCount = providerErrorCounts.get(provider.id) ?? 0;
       const degraded = errorCount >= PROVIDER_DEGRADED_THRESHOLD;
       results.push({
         id: provider.id,
         name: provider.name,
         type: provider.type,
-        healthy: !!credential && !degraded,
+        healthy: usable && !degraded,
         lastSuccess: providerLastSuccess.get(provider.id) ?? null,
         errorCount,
-        error: !credential
+        error: !usable
           ? 'No API key configured'
           : degraded
             ? 'Repeated failures or timeouts on recent calls; the agent retries automatically and this clears on the next successful call'
@@ -396,16 +396,8 @@ servicesRouter.get('/logs', (c) => {
   return c.json({ ok: true, data: entries });
 });
 
-// GET /recap: the quiet words for what ran without the owner since T.
-servicesRouter.get('/recap', (c) => {
-  const since = Number(c.req.query('since'));
-  // Refuse what the words cannot carry: not finite or not positive, an invalid date (renderInstant throws on
-  // those), or below renderInstant's own floor. The invalid-date check must precede renderInstant.
-  if (!Number.isFinite(since) || since <= 0 || Number.isNaN(new Date(since).getTime()) || renderInstant(since) === null) {
-    return c.json({ ok: false, error: 'since must be a time in milliseconds' }, 400);
-  }
-  return c.json({ ok: true, data: { words: recapSince(since) } });
-});
+// GET /recap: what waits for the owner, said when the dashboard is opened.
+servicesRouter.get('/recap', (c) => c.json({ ok: true, data: { words: cardsWaiting() } }));
 
 // GET /watchers: status of the Gmail, Outlook and Teams watchers, so a stale OAuth token or a broken
 // poll is visible on the Health page.

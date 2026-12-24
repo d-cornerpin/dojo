@@ -49,7 +49,7 @@ describe('the assignment notice', () => {
   it('an unmeasured task: work it through, with how to set a measure; close only when done', () => {
     const id = createTask({ title: 'Sort the inbox', assignedTo: WORKER, createdBy: CREATOR, origin: ORIGIN });
     const text = notice(id);
-    expect(text).toContain('Work it through. If it covers a set of mailbox messages, set its measure');
+    expect(text).toContain('Work it through. If it covers a set of mailbox messages or files, set its measure');
     expect(text).toContain(`work_update(action="edit", task_id="${id}", measure=`);
     // Field fix 3 test-2 round: facts, never close-coaching.
     expect(text).toContain('It is done when its work is done, and the PM validates its close. If you cannot proceed, status="blocked" with the reason.');

@@ -107,8 +107,8 @@ function omittedLine(n: number, what: string, where: string): string {
  *  each guaranteed half of what is left, and what one does not use goes to the other. Empty when there is none. */
 export function workFile(workId: string, room: number): string {
   const project = projectOf(workId);
-  const taskRows = project ? getDb().prepare('SELECT id, title FROM work WHERE parent_id = ?').all(project.id) : [];
-  const tasks = taskRows as Array<{ id: string; title: string | null }>;
+  const tasks = getDb().prepare(`SELECT id, title FROM work WHERE ${project ? 'parent_id' : 'id'} = ?`)
+    .all(project?.id ?? workId) as Array<{ id: string; title: string | null }>;
   const approach = project ? planOfProject(project.id)?.approach ?? '(no plan)' : '';
   const head = project
     ? `\n  Project "${project.title ?? project.id}" [${project.id}]: ${approach}${ownerWordsLines(project.id, 'project')}`
@@ -117,7 +117,7 @@ export function workFile(workId: string, room: number): string {
   const half = Math.floor(space / 2);
   const noteList = project ? noteLines(project.id) : [];
   const spare = newestThatFit(noteList, half).left;
-  const timed = newestThatFit([...reviewLines(tasks), ...exchangeLines(project ? tasks.map((t) => t.id) : [workId])], space - half + spare, true);
+  const timed = newestThatFit([...reviewLines(tasks), ...exchangeLines(tasks.map((t) => t.id))], space - half + spare, true);
   const notes = newestThatFit(noteList, half - spare + Math.max(0, timed.left));   // an over-long newest exchange takes no note room
   if (!project && timed.kept.length === 0) return '';
   const noteText = project

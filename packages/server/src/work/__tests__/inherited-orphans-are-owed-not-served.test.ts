@@ -197,7 +197,7 @@ describe('the boundary is a declared release step, run once per version boundary
   });
 });
 
-describe('the marker moves only when the boot pass completed (review R3-2)', () => {
+describe('the marker moves only when the boot pass completed', () => {
   const marker = (): string | undefined => (db().prepare('SELECT value FROM config WHERE key = ?').get(RELEASE_STEPS_VERSION_KEY) as { value: string } | undefined)?.value;
   const step = RELEASE_STEPS.find((s) => s.id === 'orphaned-ask-backlog')!;
 

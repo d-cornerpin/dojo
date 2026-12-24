@@ -277,7 +277,15 @@ describe('fix round 4: the owner\'s run history reads an incomplete run as "Inco
     const [row] = listOccurrenceRuns(W);
     expect(row.status).toBe('incomplete');
     expect(row.statusLabel).toBe('Incomplete: 5 messages left');
-    expect(row.error).toBeNull();
+  });
+
+  it('a run that reached nobody reads as that, never as skipped', async () => {
+    seedSchedule(W, 'reminder');
+    declareDeliverableOnSchedule(W);
+    claim();
+    expect(await onTaskRunComplete(W, 'failed', 'why it failed')).toBe(true);
+    const [row] = listOccurrenceRuns(W);
+    expect([row.status, row.statusLabel]).toEqual(['undelivered', 'Reached nobody']);
   });
 
   it('one item left reads in the singular', async () => {
@@ -353,6 +361,7 @@ describe('fix round 6: a count reads in the singular only where the unit is a pl
   it.each([
     [1, 'boxes', '1 box'], [1, 'messages', '1 message'], [1, 'addresses', '1 address'], [1, 'batches', '1 batch'],
     [1, 'items', '1 item'], [2, 'boxes', '2 boxes'], [0, 'messages', '0 messages'],
+    [1, 'entries', '1 entry'], [1, 'replies', '1 reply'], [1, 'movies', '1 movie'],
   ])('%i %s -> %s', (n, unit, out) => {
     expect(countOf(n, unit)).toBe(out);
   });

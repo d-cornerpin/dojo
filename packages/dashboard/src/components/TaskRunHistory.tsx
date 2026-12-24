@@ -9,7 +9,7 @@ interface TaskRunHistoryProps {
   taskId: string;
 }
 
-// Anything else (skipped, incomplete) is neither done nor an error.
+// Anything else (skipped, incomplete, undelivered) is neither done nor an error.
 const statusColors: Record<string, string> = { complete: 'badge--good', running: 'badge--warn', failed: 'badge--error' };
 
 export const formatDuration = (start: string | null, end: string | null): string => {
@@ -82,18 +82,11 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
             {run.costUsd != null && <span>${run.costUsd.toFixed(2)}</span>}
             {run.unpriced && <span className="text-warn-ink">(set a rate)</span>}
             <span className="min-w-0 break-words">{run.agentName ?? run.assignedTo}</span>
-            {(run.resultSummary || run.error) && <Icon name={expandedRun === run.id ? 'down' : 'right'} small className="ml-auto" />}
+            {run.resultSummary && <Icon name={expandedRun === run.id ? 'down' : 'right'} small className="ml-auto" />}
           </button>
 
-          {expandedRun === run.id && (run.resultSummary || run.error) && (
-            <div className="pb-3 t-desc break-words">
-              {run.resultSummary && (
-                <div className="text-ink-2 whitespace-pre-wrap">{run.resultSummary}</div>
-              )}
-              {run.error && (
-                <div className="text-error-ink mt-1">{run.error}</div>
-              )}
-            </div>
+          {expandedRun === run.id && run.resultSummary && (
+            <div className="pb-3 t-desc break-words text-ink-2 whitespace-pre-wrap">{run.resultSummary}</div>
           )}
         </div>
       ))}

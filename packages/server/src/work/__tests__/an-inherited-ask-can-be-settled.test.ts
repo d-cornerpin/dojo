@@ -159,7 +159,7 @@ describe('(b) the agent may stand it down with its own reason, recorded as its j
     expect(row('m-old').state).toBe('abandoned');
     const why = reasons('m-old').at(-1) ?? '';
     expect(why).toContain('the warranty ran out last year');
-    expect(why).toMatch(/agent's judgement/);
+    expect(why).toMatch(/agent's judgment/);
     expect(why).not.toMatch(/cancelled by the user/);
     expect(r.content).not.toMatch(/cancelled by the user/);
   });
@@ -178,6 +178,6 @@ describe('the one notice names each ask and both ways to settle it', () => {
     const n = (db().prepare("SELECT content FROM messages WHERE agent_id = ? AND origin_intent = 'owed_messages_inherited'").all(AGENT) as Array<{ content: string }>);
     expect(n).toHaveLength(1);
     expect(n[0].content).toContain(askIdForMessage('m-old'));
-    expect(n[0].content).toMatch(/answer it in its own conversation, then call work_close_request\(<id>, kept\); or dropped with your reason/);
+    expect(n[0].content).toMatch(/answer it in its own conversation, then call work_close_request\(id="\.\.\.", disposition="kept"\); or dropped with your reason/);
   });
 });

@@ -101,7 +101,7 @@ function tellAgentOwed(agentId: string, owed: Inherited[]): void {
 
 export const INHERITED_NOTICE_INTENT = 'owed_messages_inherited';
 
-const SETTLE_BOTH_WAYS = 'answer it in its own conversation, then call work_close_request(<id>, kept); or dropped with your reason';
+const SETTLE_BOTH_WAYS = 'answer it in its own conversation, then call work_close_request(id="...", disposition="kept"); or dropped with your reason';
 
 /** Who a message is from, in the owner's words: "the owner" for his own, else the conversation's name. */
 export const senderWords = (counterparty: string | null, sender: string | null = null): string =>
@@ -137,7 +137,8 @@ function isInheritedOwed(workId: string): boolean {
 
 /** The tracker door's answer for an INHERITED ask, or null for any other row. Nobody called it off, so a
  *  stand-down is the AGENT's judgement, recorded as that and landing on `abandoned`, never "cancelled by the
- *  user". `kept` is refused with the truth: answering it in its own conversation closes it. */
+ *  user". `kept` closes it on the agent's own
+ *  delivery in that conversation since the park, and is refused without one. */
 export function inheritedAskDoor(workId: string, disposition: string, note: string | null, agentId: string):
 { content: string; isError: boolean } | null {
   if (!isInheritedOwed(workId)) return null;
@@ -152,10 +153,10 @@ export function inheritedAskDoor(workId: string, disposition: string, note: stri
   if (disposition !== 'dropped') return { isError: true, content: `Not closed: ${workId} is an inherited message. ${SETTLE_BOTH_WAYS}.` };
   if (!note) {
     return { isError: true, content: `Not dropped: pass \`note\` with your own reason why ${workId} no longer needs an answer. `
-      + 'It goes on the record as your judgement (nobody called it off).' };
+      + 'It goes on the record as your judgment (nobody called it off).' };
   }
-  const r = callOff(workId, { deciderAgentId: agentId }, `no longer needs an answer, the agent's judgement on an inherited message (nobody called it off): ${note}`);
+  const r = callOff(workId, { deciderAgentId: agentId }, `no longer needs an answer, the agent's judgment on an inherited message (nobody called it off): ${note}`);
   return r.kind === 'decided'
-    ? { isError: false, content: `[OK] Stood down: ${workId}, recorded as your judgement that it no longer needs an answer, not as answered.` }
+    ? { isError: false, content: `[OK] Stood down: ${workId}, recorded as your judgment that it no longer needs an answer, not as answered.` }
     : { isError: true, content: `Error: could not stand down ${workId} (${r.text}).` };
 }

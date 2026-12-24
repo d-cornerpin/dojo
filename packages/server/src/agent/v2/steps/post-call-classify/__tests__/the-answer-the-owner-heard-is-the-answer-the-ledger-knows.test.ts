@@ -354,7 +354,7 @@ describe('(c) genuine silence: no promotion, and every byte of the old behaviour
       `re-serve stood down after ${MAX_ASK_RE_SERVES + 1} serves: turn ${TURN + MAX_ASK_RE_SERVES} `
       + 'finalized without delivering an answer. The ask is NOT '
       + 'answered and is NOT closed: it is held OWED and stays in front of the agent, but the '
-      + 'drain will stop serving the same question into the same silence',
+      + 'drain will stop serving the same question without an answer',
     );
   });
 });
