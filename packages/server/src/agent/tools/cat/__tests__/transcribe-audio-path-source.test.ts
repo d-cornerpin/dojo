@@ -13,6 +13,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const mockDb: { current: Database.Database | null } = { current: null };
 
@@ -120,6 +121,13 @@ describe('transcribe_audio path source', () => {
   it('accepts a ~/ path inside ~/.dojo/uploads', async () => {
     const out = await callTranscribe({ path: '~/.dojo/uploads/a.mp3' });
     expect(out.isError).toBe(false);
+  });
+
+  it('reads a file:// address whose name has a space', async () => {
+    const spaced = path.join(home, '.dojo', 'uploads', 'My Audio.mp3');
+    fs.writeFileSync(spaced, Buffer.from('FAKE-AUDIO-BYTES'));
+    const out = await callTranscribe({ url: pathToFileURL(spaced).href });
+    expect(out.isError, out.content).toBe(false);
   });
 
   it('OR-AUDIT-ANSWERS: the MAIN agent transcribes an audio file anywhere on the Mac', async () => {

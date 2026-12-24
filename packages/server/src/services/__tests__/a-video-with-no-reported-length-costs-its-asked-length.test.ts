@@ -108,3 +108,35 @@ describe('a finished video is priced from the provider length, else the asked le
     expect(row.cost_usd).toBeCloseTo(0.4);
   });
 });
+
+describe('a finished video whose download fails for a moment', () => {
+  const costRows = () => mockDb.current!.prepare('SELECT COUNT(*) AS n FROM cost_records').get() as { n: number };
+  const download = async (...statuses: number[]) => {
+    STATUS = { status: 'completed' };
+    queueJob();
+    answerWith((url) => {
+      if (!url.endsWith('/content')) return json(STATUS);
+      const status = statuses.shift() ?? 200;
+      return new Response(Buffer.from('fake-mp4-bytes'), { status });
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { enqueueVideoJob } = await import('../video-job-poller.js');
+    let done = false;
+    const loop = enqueueVideoJob('vid_len').then(() => { done = true; });
+    while (!done) await vi.advanceTimersByTimeAsync(5_000);
+    await loop;
+    vi.useRealTimers();
+  };
+
+  it('is fetched again, delivered, and recorded once', async () => {
+    await download(503);
+    expect(videoRow().status).toBe('succeeded');
+    expect(costRows().n).toBe(1);
+  });
+
+  it('that can never be fetched is still recorded as spent', async () => {
+    await download(404);
+    expect(videoRow().status).toBe('failed');
+    expect(costRows().n).toBe(1);
+  });
+});

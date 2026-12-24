@@ -113,3 +113,21 @@ describe('the cloud transcription request assembles from the in-memory buffer', 
     expect(writeAsync.mock.calls.map((c) => String(c[0])), 'no asynchronous write').toEqual([]);
   });
 });
+
+describe('a model that refuses verbose_json', () => {
+  it('is asked once more for plain json, and no length is reported', async () => {
+    const formats: Array<FormDataEntryValue | null> = [];
+    globalThis.fetch = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      const format = (init?.body as FormData).get('response_format');
+      formats.push(format);
+      return format
+        ? new Response('response_format verbose_json is not supported', { status: 400 })
+        : new Response(JSON.stringify({ text: 'hello there' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof globalThis.fetch;
+
+    const result = await transcribeAudio({ agentId: 'transcribe-form-agent', audio: AUDIO, mimeType: 'audio/mpeg', filename: 'memo.mp3' });
+
+    expect(result).toMatchObject({ ok: true, text: 'hello there', durationSeconds: null });
+    expect(formats).toEqual(['verbose_json', null]);
+  });
+});

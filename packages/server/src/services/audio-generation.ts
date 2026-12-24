@@ -131,15 +131,15 @@ interface StreamCollect {
   error: string | null;
 }
 
-/**
- * Parse the SSE chat-completions audio stream, collecting base64 PCM16. `onChunk` fires on every read that returns
- * bytes, so the caller can bound the gap between chunks rather than the narration's total length.
- */
 // The TTS stream's three bounds, each for its own job: first byte, gap between chunks, absolute ceiling.
 const TTS_FIRST_BYTE_TIMEOUT_MS = 180_000;
 const TTS_CHUNK_IDLE_TIMEOUT_MS = 60_000;
 const TTS_CEILING_MS = 60 * 60_000;
 
+/**
+ * Parse the SSE chat-completions audio stream, collecting base64 PCM16. `onChunk` fires on every read that returns
+ * bytes, so the caller can bound the gap between chunks rather than the narration's total length.
+ */
 async function collectAudioStream(
   body: ReadableStream<Uint8Array>,
   onChunk?: () => void,
@@ -305,7 +305,7 @@ async function dialAudio(req: GenerateAudioRequest, slot: AgentCallSlot): Promis
     if (wentQuiet) {
       return {
         ok: false,
-        error: `Audio stream stalled: no audio arrived for ${Math.round(TTS_CHUNK_IDLE_TIMEOUT_MS / 1000)}s, so the narration was stopped.`,
+        error: 'The audio stream stopped or ran too long, so the narration was stopped.',
         code: 'HTTP_ERROR',
       };
     }

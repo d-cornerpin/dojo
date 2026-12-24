@@ -89,7 +89,7 @@ function deliverError(row: VideoJobRow, error: string): void {
   // No engine failure bubble in the agent's voice: the agent is told and woken so it tells the person.
   void import('../agent/wake-with-notice.js').then((w) => w.tellAgentAndWake({   // lazy: keeps the import graph light
     agentId: row.agent_id, from: 'Video generation', inFailureTurn: w.takeJobStartedInFailureTurn(row.id),
-    brief: `the video you asked for could not be finished. The provider said: ${error}. Nothing was sent to the person. ` +
+    brief: `the video you asked for could not be finished. The reason: ${error.replace(/\.$/, '')}. Nothing was sent to the person. ` +
       'Tell them in your own words that it failed and offer a next step; do not start the same one again unless they ask.',
   })).catch(() => undefined);
   settleAskOnJobEnded(row.agent_id, row.id);
@@ -97,8 +97,8 @@ function deliverError(row: VideoJobRow, error: string): void {
 
 /**
  * The terminal state of a user stop, deliberately not `markFailed`: `failed` writes an `error` and posts a
- * failure into the chat, and a stopped video did not fail. The provider job is cancelled first (best effort)
- * so the stop also ends the provider-side render.
+ * failure into the chat, and a stopped video did not fail. The provider-side cancel is asked for first, where
+ * the provider has one; a render may still finish and be billed.
  */
 async function markCancelled(jobId: string, reason: string): Promise<void> {
   const db = getDb();
@@ -132,15 +132,8 @@ function markFailed(jobId: string, error: string): void {
   logger.warn('video job failed', { jobId, error: error.slice(0, 200) });
 }
 
-async function handleSuccess(row: VideoJobRow, durationSeconds: number | null): Promise<void> {
-  if (!row.provider_job_id) { markFailed(row.id, 'No provider job id on success.'); return; }
-  const asset = await fetchVideoAsset(row.agent_id, row.provider_id, row.provider_job_id);
-  if (!asset.ok) {
-    if (asset.stopped) { await markCancelled(row.id, 'the user stopped this agent during the asset download'); return; }
-    markFailed(row.id, `Asset download failed: ${asset.error}`);
-    return;
-  }
-
+/** Records what a rendered clip cost, delivered or not: the provider bills the render. */
+async function recordVideoCost(row: VideoJobRow, durationSeconds: number | null): Promise<{ units: number; costUsd: number | null }> {
   // The provider's length, else the length asked for at submit: a paid video is never recorded at $0 for want of one.
   const reported = typeof durationSeconds === 'number' && durationSeconds > 0 ? durationSeconds : null;
   const asked = typeof row.duration_seconds === 'number' && row.duration_seconds > 0 ? row.duration_seconds : null;
@@ -169,6 +162,24 @@ async function handleSuccess(row: VideoJobRow, durationSeconds: number | null): 
   } catch (err) {
     logger.warn('video cost record failed (non-fatal)', { jobId: row.id, error: err instanceof Error ? err.message : String(err) });
   }
+  return { units, costUsd };
+}
+
+async function handleSuccess(row: VideoJobRow, durationSeconds: number | null, pastWall: boolean): Promise<'done' | 'again'> {
+  if (!row.provider_job_id) { markFailed(row.id, 'No provider job id on success.'); return 'done'; }
+  const asset = await fetchVideoAsset(row.agent_id, row.provider_id, row.provider_job_id);
+  if (!asset.ok) {
+    if (asset.stopped) { await markCancelled(row.id, 'the user stopped this agent during the asset download'); return 'done'; }
+    if (asset.retryable && !pastWall) {
+      logger.warn('video asset download failed, will try again', { jobId: row.id, error: asset.error.slice(0, 200) });
+      return 'again';
+    }
+    await recordVideoCost(row, durationSeconds);
+    markFailed(row.id, `Asset download failed: ${asset.error}`);
+    return 'done';
+  }
+
+  const { units, costUsd } = await recordVideoCost(row, durationSeconds);
 
   const db = getDb();
   const res = db.prepare(`
@@ -179,7 +190,7 @@ async function handleSuccess(row: VideoJobRow, durationSeconds: number | null): 
   if (res.changes === 0) {
     // A cancel raced us: the asset is downloaded but the user asked to stop, so do not deliver.
     logger.info('video job: success raced a cancel, not delivering', { jobId: row.id });
-    return;
+    return 'done';
   }
 
   const { deliverMedia } = await import('./media-delivery.js');   // lazy: keeps the poller's import graph light
@@ -188,6 +199,7 @@ async function handleSuccess(row: VideoJobRow, durationSeconds: number | null): 
   const fresh = getJob(row.id);
   if (fresh) emitUpdate(fresh);
   logger.info('video job succeeded + delivered', { jobId: row.id, durationSeconds, costUsd });
+  return 'done';
 }
 
 /**
@@ -263,8 +275,7 @@ async function pollLoop(jobId: string): Promise<void> {
           return;
         }
       } else if (poll.status === 'completed') {
-        await handleSuccess(row, poll.durationSeconds);
-        return;
+        if (await handleSuccess(row, poll.durationSeconds, pastWall) === 'done') return;
       } else if (poll.status === 'failed') {
         markFailed(jobId, poll.error ?? 'Provider reported the job failed.');
         return;

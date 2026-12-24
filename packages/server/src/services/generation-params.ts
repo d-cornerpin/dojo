@@ -152,17 +152,11 @@ export function validateCanonicalParams(
 // Compose a WIDTHxHEIGHT size from aspect ratio + resolution: video providers take one `size` field, but the agent
 // thinks in aspect_ratio + resolution.
 export function composeSize(aspect: string, resolution: string): string {
-  const h = resolution.includes('1080') ? 1080 : resolution.includes('480') ? 480 : 720;
-  const long = Math.round((h * 16) / 9);
-  switch (aspect) {
-    case '9:16':
-      return `${h}x${long}`;
-    case '1:1':
-      return `${h}x${h}`;
-    case '16:9':
-    default:
-      return `${long}x${h}`;
-  }
+  const ratio = /^\s*(\d+)\s*:\s*(\d+)\s*$/.exec(aspect);
+  const [wide, tall] = ratio && Number(ratio[1]) && Number(ratio[2]) ? [Number(ratio[1]), Number(ratio[2])] : [16, 9];
+  const short = Number(/\d{3,}/.exec(resolution)?.[0] ?? 720);   // the resolution names the short side
+  const long = Math.round((short * Math.max(wide, tall)) / Math.min(wide, tall));
+  return wide >= tall ? `${long}x${short}` : `${short}x${long}`;
 }
 
 // Translate validated canonical values into the provider body: only accepted params are emitted, and params sharing

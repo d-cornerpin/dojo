@@ -271,3 +271,25 @@ describe('§4/§5 controls — the window and the provider verdict both still bi
     expect(row.error, 'a retrying job has recorded no failure').toBeNull();
   });
 });
+
+describe('§6 a render the provider says has expired is over', () => {
+  it('fails the job', async () => {
+    answerWith(() => json({ status: 'expired' }));
+    const { enqueueVideoJob } = await import('../video-job-poller.js');
+    const jobId = queueJobAged(1);
+
+    enqueueVideoJob(jobId);
+
+    expect(await settledStatus(jobId)).toBe('failed');
+  });
+
+  it('an answer with no status is no proof of life: past the wall the job is failed', async () => {
+    answerWith(() => json({}));
+    const { enqueueVideoJob } = await import('../video-job-poller.js');
+    const jobId = queueJobAged(45);
+
+    enqueueVideoJob(jobId);
+
+    expect(await settledStatus(jobId)).toBe('failed');
+  });
+});

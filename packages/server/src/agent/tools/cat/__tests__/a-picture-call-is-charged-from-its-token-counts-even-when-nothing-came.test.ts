@@ -17,7 +17,7 @@ vi.mock('../../../turn-context.js', () => ({ turnContext: () => undefined }));
 vi.mock('../../../../work/ask-settlement.js', () => ({ settleAskOnJobEnded: vi.fn() }));
 vi.mock('../../../../services/generation-jobs.js', () => ({
   createGenerationJob: () => 'job-1', setRunning: () => true, enqueueAudioOrMusicJob: vi.fn(),
-  setSucceeded: () => jobs.ended('succeeded'), setFailed: () => jobs.ended('failed'), setCancelled: () => jobs.ended('cancelled'),
+  setSucceeded: () => jobs.ended('succeeded'), setFailed: () => { jobs.ended('failed'); return true; }, setCancelled: () => jobs.ended('cancelled'),
 }));
 vi.mock('../../../../services/image-gen-model.js', () => ({ getEffectiveImageGenModel: () => ({ ...pick, source: 'configured' }) }));
 vi.mock('../../../../services/media-delivery.js', () => ({ deliverMedia: vi.fn(), iMessageAddressOf: () => null }));

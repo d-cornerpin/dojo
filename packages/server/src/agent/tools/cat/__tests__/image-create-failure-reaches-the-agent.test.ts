@@ -30,7 +30,7 @@ vi.mock('../../../../services/generation-jobs.js', () => ({
   createGenerationJob: () => 'job-1',
   setRunning: () => true,
   setSucceeded: vi.fn(),
-  setFailed: vi.fn(),
+  setFailed: vi.fn(() => true),
   setCancelled: vi.fn(),
   enqueueAudioOrMusicJob: vi.fn(),
 }));
@@ -119,6 +119,15 @@ describe('image_create failure', () => {
     expect(vi.mocked(tellAgentAndWake).mock.calls[0][0].brief).toContain('provider said no');
     expect(sendSpy).not.toHaveBeenCalled();
     expect(vi.mocked(insertMessageIfAbsent)).not.toHaveBeenCalled();
+  });
+});
+
+describe('image_create whose background work throws', () => {
+  it('tells the agent the reason, with one full stop', async () => {
+    vi.mocked(generateImage).mockRejectedValueOnce(new Error('the folder cannot be made.'));
+    await call();
+    await vi.waitFor(() => expect(vi.mocked(tellAgentAndWake)).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(tellAgentAndWake).mock.calls[0][0].brief).toContain('The reason: the folder cannot be made. Nothing was sent');
   });
 });
 

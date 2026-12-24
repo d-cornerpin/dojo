@@ -207,7 +207,7 @@ function deliverError(row: GenerationJobRow, error: string): void {
   // (agent/wake-with-notice.ts) to tell the person now.
   void tellAgentAndWake({
     agentId: row.agent_id, from: 'Media generation', inFailureTurn: takeJobStartedInFailureTurn(row.id),
-    brief: `the ${MEDIA_WORD[row.kind]} you asked for could not be finished. The provider said: ${error}. Nothing was sent to the person. ` +
+    brief: `the ${MEDIA_WORD[row.kind]} you asked for could not be finished. The reason: ${error.replace(/\.$/, '')}. Nothing was sent to the person. ` +
       'Tell them in your own words that it failed and offer a next step; do not start the same one again unless they ask.',
   });
   settleAskOnJobEnded(row.agent_id, row.id);

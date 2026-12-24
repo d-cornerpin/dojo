@@ -18,6 +18,7 @@ import { settleAskOnJobEnded } from '../../../work/ask-settlement.js';
 import { auditLog, toolsLogger as logger } from '../util.js';
 import * as effectFs from '../../effects/fs.js';
 import pathModule from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createGenerationJob as createImgJob, setRunning as setImgRunning, setSucceeded as setImgSucceeded, setFailed as setImgFailed, setCancelled as setImgCancelled, createGenerationJob, enqueueAudioOrMusicJob } from '../../../services/generation-jobs.js';
 import { enqueueVideoJob, countActiveVideoJobs } from '../../../services/video-job-poller.js';
 import { generateImage } from '../../../services/image-generation.js';
@@ -51,7 +52,7 @@ function limitRefusal(agentId: string, what: string, modelId: string): string | 
   if (!over) return null;
   const which = over.scope === 'global' ? 'The daily spending limit' : `This agent's ${over.period} spending limit`;
   return `${which} is reached ($${over.spend.toFixed(2)} spent of $${over.limitUsd.toFixed(2)}), so no ${what} was started. ` +
-    `Tell ${userWords(currentAddress(agentId))} the limit is reached; they can raise or remove it on the Costs page. Do not retry.`;
+    `Tell ${userWords(currentAddress(agentId))} the limit is reached; they can raise or remove it on the Ledger page. Do not retry.`;
 }
 
 const handlers = {
@@ -121,6 +122,22 @@ const handlers = {
       `${ask.pictures.length + ask.videos.length} inputs${styleHint ? `, style ${styleHint}` : ''})`,
     );
 
+    // The engine writes nothing to the person: a failure reaches the AGENT as a notice, and wakes it so it tells the
+    // person now, on the channel asked. A job that already finished keeps its verdict and sends nothing.
+    const failed = async (error: string): Promise<void> => {
+      if (!setImgFailed(imgJobId, error)) return;
+      const askedBy = requesterIMessage ? 'the person who asked' : 'the person who asked (in the dashboard)';
+      const reach = requesterIMessage ? await requesterReachSentence(requesterIMessage) : 'They asked in the dashboard: write it as your reply.';
+      void tellAgentAndWake({
+        agentId, from: 'Image generation', inFailureTurn: wokenByFailure,
+        brief:
+          `the image you asked for could not be generated. The reason: ${error.replace(/\.$/, '')}. ` +
+          `Nothing was sent to ${askedBy}. ${reach} Tell them in your own words that it failed and offer a next step; ` +
+          `do not call image_create again with the same description unless they ask.`,
+      });
+      settleAskOnJobEnded(agentId, imgJobId);   // no bubble was posted; the request is re-asked now that the job ended
+    };
+
     // ── Async background generation, fire and forget ──
     // The tool returns its ack IMMEDIATELY and generates in the background; on
     // completion the engine itself writes the synthetic message that carries it.
@@ -182,21 +199,7 @@ const handlers = {
             requestId, code: result.code, error: result.error,
           });
 
-          setImgFailed(imgJobId, result.error);
-
-          // The engine writes nothing to the person: the failure reaches the AGENT as a
-          // notice, so it tells the person in its own words, on the channel asked.
-          const askedBy = requesterIMessage ? 'the person who asked' : 'the person who asked (in the dashboard)';
-          const reach = requesterIMessage ? await requesterReachSentence(requesterIMessage) : 'They asked in the dashboard: write it as your reply.';
-          // The agent is handed the failure AND woken (agent/wake-with-notice.ts) so it tells the person now.
-          void tellAgentAndWake({
-            agentId, from: 'Image generation', inFailureTurn: wokenByFailure,
-            brief:
-              `the image you asked for could not be generated. The provider said: ${result.error}. ` +
-              `Nothing was sent to ${askedBy}. ${reach} Tell them in your own words that it failed and offer a next step; ` +
-              `do not call image_create again with the same description unless they ask.`,
-          });
-          settleAskOnJobEnded(agentId, imgJobId);   // no bubble was posted; the request is re-asked now that the job ended
+          await failed(result.error);
           return;
         }
 
@@ -208,8 +211,7 @@ const handlers = {
         logger.error('image_create: unexpected error in background generation', {
           requestId, error: err instanceof Error ? err.message : String(err),
         });
-        // No-op if the job already reached a terminal state.
-        setImgFailed(imgJobId, err instanceof Error ? err.message : String(err));
+        await failed(err instanceof Error ? err.message : String(err));
       }
     })();
 
@@ -406,8 +408,7 @@ const handlers = {
     // Broadcast the initial queued state so the dashboard indicator
     // appears immediately, then start polling.
     try {
-      // The count comes from the module that owns the table, not a fourth copy of the
-      // predicate here: one census, one place (services/media-job-status.ts).
+      // The count comes from the module that owns the table.
       const activeRow = { n: countActiveVideoJobs() };
       broadcast({
         type: 'video_job:update',
@@ -441,7 +442,7 @@ const handlers = {
     let urlArg = urlArgRaw;
     if (urlArg?.startsWith('file://')) {
       try {
-        pathArg = pathArg ?? new URL(urlArg).pathname;
+        pathArg = pathArg ?? fileURLToPath(urlArg);
         urlArg = undefined;
       } catch { /* fall through to validation error below */ }
     }

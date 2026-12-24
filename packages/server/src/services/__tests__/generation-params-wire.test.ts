@@ -27,8 +27,14 @@ describe('composeSize — aspect + resolution fold into one WIDTHxHEIGHT', () =>
     expect(composeSize('1:1', '480p'), '1:1 keeps both sides equal').toBe('480x480');
   });
 
-  it('falls back to 16:9 @ 720p on an unknown aspect', () => {
-    expect(composeSize('4:3', '720p')).toBe('1280x720');
+  it('reads any ratio and height the owner lists on the model card', () => {
+    expect(composeSize('4:3', '2160p')).toBe('2880x2160');
+    expect(composeSize('3:4', '720p')).toBe('720x960');
+    expect(composeSize('21:9', '1080p')).toBe('2520x1080');
+  });
+
+  it('falls back to 16:9 on an aspect it cannot read', () => {
+    expect(composeSize('wide', '720p')).toBe('1280x720');
   });
 
   it('falls back to 720p on an unknown resolution', () => {

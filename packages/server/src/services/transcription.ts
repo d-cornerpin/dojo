@@ -229,7 +229,6 @@ interface OpenAiCompatibleTranscriptionResponse {
 }
 
 async function transcribeCloud(
-  modelId: string,
   providerId: string,
   apiModelId: string,
   req: TranscribeAudioRequest,
@@ -238,7 +237,7 @@ async function transcribeCloud(
   const slot = openAgentCall(req.agentId, 'turn');
   try {
     if (slot.refused) return { ok: false, error: STOPPED_BY_USER, code: 'STOPPED' };
-    return await dialTranscribeCloud(slot, modelId, providerId, apiModelId, req);
+    return await dialTranscribeCloud(slot, providerId, apiModelId, req);
   } finally {
     slot.release();
   }
@@ -246,7 +245,6 @@ async function transcribeCloud(
 
 async function dialTranscribeCloud(
   slot: AgentCallSlot,
-  modelId: string,
   providerId: string,
   apiModelId: string,
   req: TranscribeAudioRequest,
@@ -273,7 +271,7 @@ async function dialTranscribeCloud(
     // verbose_json makes the provider return `duration`.
     form.append('response_format', 'verbose_json');
 
-    const response = await fetch(endpoint, {
+    const send = (): Promise<Response> => fetch(endpoint, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${credential}`,
@@ -282,6 +280,12 @@ async function dialTranscribeCloud(
       // Composed with the stop signal; 120s ceiling on the upload.
       signal: AbortSignal.any([slot.signal, AbortSignal.timeout(120_000)]),
     });
+    let response = await send();
+    // Some models refuse verbose_json with a 400: ask once more for plain json, which carries no length.
+    if (response.status === 400) {
+      form.delete('response_format');
+      response = await send();
+    }
 
     if (!response.ok) {
       const errText = await response.text().catch(() => '');
@@ -364,5 +368,5 @@ export async function transcribeAudio(req: TranscribeAudioRequest): Promise<Tran
   if (choice.kind === 'local') {
     return transcribeLocal(choice.localEngine, workingReq);
   }
-  return transcribeCloud(choice.modelId, choice.providerId, choice.apiModelId, workingReq);
+  return transcribeCloud(choice.providerId, choice.apiModelId, workingReq);
 }

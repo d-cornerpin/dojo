@@ -12,6 +12,8 @@ import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { buildWireBody } from './generation-params.js';
+import { openAiCompatibleUrl } from './openai-compatible-url.js';
+import { isOpenRouterHost } from '../agent/model-contract.js';
 import { MIME_BY_EXT } from '../agent/tools/util.js';
 import { jobLineage } from './generation-jobs.js';
 import { openAgentCall, STOPPED_BY_USER, type AgentCallSlot } from '../agent/abortable-call.js';
@@ -71,14 +73,6 @@ export interface ProviderPollResult {
 export interface ProviderPollError { ok: false; error: string; retryable: boolean; stopped?: true }
 export type ProviderPollOutcome = ProviderPollResult | ProviderPollError;
 
-function resolveVideosBase(baseUrl: string | null): string {
-  const root = (baseUrl ?? 'https://api.openai.com').replace(/\/+$/, '');
-  if (root.toLowerCase().endsWith('/api/v1')) return root;          // already has /v1
-  if (root.toLowerCase().endsWith('/api')) return `${root}/v1`;     // OpenRouter-style
-  if (root.toLowerCase().endsWith('/v1')) return root;
-  return `${root}/v1`;
-}
-
 function getModelProvider(modelId: string): { model: ModelRow; provider: ProviderRow; credential: string } | { error: SubmitVideoError } {
   const db = getDb();
   const model = db.prepare('SELECT id, api_model_id, provider_id FROM models WHERE id = ?')
@@ -94,14 +88,14 @@ function getModelProvider(modelId: string): { model: ModelRow; provider: Provide
   return { model, provider, credential };
 }
 
-function resolveProvider(providerId: string): { base: string; credential: string } | null {
+function resolveProvider(providerId: string): { baseUrl: string | null; credential: string } | null {
   const db = getDb();
   const provider = db.prepare('SELECT id, type, base_url FROM providers WHERE id = ?')
     .get(providerId) as ProviderRow | undefined;
   if (!provider) return null;
   const credential = getProviderCredential(provider.id);
   if (!credential) return null;
-  return { base: resolveVideosBase(provider.base_url), credential };
+  return { baseUrl: provider.base_url, credential };
 }
 
 // The asset download's headers window; the body then earns time from its declared size, capped.
@@ -135,39 +129,40 @@ async function dialVideoSubmit(req: SubmitVideoRequest, slot: AgentCallSlot): Pr
   if ('error' in resolved) return resolved.error;
   const { model, provider, credential } = resolved;
 
-  const base = resolveVideosBase(provider.base_url);
-  const endpoint = `${base}/videos`;
+  const endpoint = openAiCompatibleUrl(provider.base_url, 'videos');
 
   // Provider wire fields come from the agent's canonical values per this model's spec; no silent param drop.
   const wire = buildWireBody(req.paramSpec, req.canonicalParams);
 
-  // A reference image goes as multipart (file part `input_reference`); otherwise a plain JSON body.
-  let requestInit: RequestInit;
+  // A reference image is the first frame. OpenRouter takes it as a data URL in a JSON body; other providers take
+  // multipart (file part `input_reference`).
   const hasRef = !!req.refImagePath && fs.existsSync(req.refImagePath);
+  const fields: Record<string, unknown> = { model: model.api_model_id, prompt: req.prompt, ...wire };
+  let form: FormData | null = null;
   if (hasRef) {
-    const form = new FormData();
-    form.append('model', model.api_model_id);
-    form.append('prompt', req.prompt);
-    for (const [k, v] of Object.entries(wire)) form.append(k, String(v));
     try {
       const refBytes = fs.readFileSync(req.refImagePath!);
       const ext = path.extname(req.refImagePath!).toLowerCase();
       const refMime = MIME_BY_EXT[ext] ?? 'image/png';
-      form.append('input_reference', new Blob([refBytes], { type: refMime }), `reference${ext || '.png'}`);
+      if (isOpenRouterHost(provider.base_url)) {
+        const url = `data:${refMime};base64,${refBytes.toString('base64')}`;
+        fields.frame_images = [{ type: 'image_url', image_url: { url }, frame_type: 'first_frame' }];
+      } else {
+        form = new FormData();
+        for (const [k, v] of Object.entries(fields)) form.append(k, String(v));
+        form.append('input_reference', new Blob([refBytes], { type: refMime }), `reference${ext || '.png'}`);
+      }
     } catch (err) {
       return { ok: false, error: `Failed to read reference image: ${err instanceof Error ? err.message : String(err)}`, code: 'HTTP_ERROR' };
     }
-    // Composed with the stop signal; the 60s submit ceiling stays armed.
-    requestInit = { method: 'POST', headers: COMMON_HEADERS(credential), body: form, signal: AbortSignal.any([slot.signal, AbortSignal.timeout(60_000)]) };
-  } else {
-    const body: Record<string, unknown> = { model: model.api_model_id, prompt: req.prompt, ...wire };
-    requestInit = {
-      method: 'POST',
-      headers: { ...COMMON_HEADERS(credential), 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.any([slot.signal, AbortSignal.timeout(60_000)]),
-    };
   }
+  const requestInit: RequestInit = {
+    method: 'POST',
+    headers: form ? COMMON_HEADERS(credential) : { ...COMMON_HEADERS(credential), 'Content-Type': 'application/json' },
+    body: form ?? JSON.stringify(fields),
+    // Composed with the stop signal; the 60s submit ceiling stays armed.
+    signal: AbortSignal.any([slot.signal, AbortSignal.timeout(60_000)]),
+  };
 
   logger.info('Video gen: submitting job', {
     endpoint, modelId: req.modelId, apiModelId: model.api_model_id,
@@ -236,7 +231,7 @@ async function dialVideoPoll(slot: AgentCallSlot, providerId: string, providerJo
 
   let response: Response;
   try {
-    response = await fetch(`${resolved.base}/videos/${encodeURIComponent(providerJobId)}`, {
+    response = await fetch(openAiCompatibleUrl(resolved.baseUrl, `videos/${encodeURIComponent(providerJobId)}`), {
       method: 'GET',
       headers: COMMON_HEADERS(resolved.credential),
       // Composed with the stop signal; the 30s poll ceiling stays armed.
@@ -269,9 +264,10 @@ async function dialVideoPoll(slot: AgentCallSlot, providerId: string, providerJo
   }
 
   const raw = (data.status ?? '').toLowerCase();
+  if (!raw) return { ok: false, error: 'The poll answer carried no status.', retryable: true };
   const status: ProviderPollResult['status'] =
     raw === 'completed' || raw === 'succeeded' || raw === 'success' ? 'completed'
-    : raw === 'failed' || raw === 'error' || raw === 'cancelled' ? 'failed'
+    : raw === 'failed' || raw === 'error' || raw === 'cancelled' || raw === 'canceled' || raw === 'expired' ? 'failed'
     : raw === 'queued' || raw === 'pending' ? 'queued'
     : 'in_progress';
 
@@ -294,7 +290,7 @@ async function dialVideoPoll(slot: AgentCallSlot, providerId: string, providerJo
 /** `stopped` marks the user's own stop so the poller does not record it as a failure. */
 export type VideoAssetOutcome =
   | { ok: true; filePath: string; filename: string; sizeBytes: number }
-  | { ok: false; error: string; stopped?: true };
+  | { ok: false; error: string; retryable?: boolean; stopped?: true };
 
 /** Download the finished asset to ~/.dojo/uploads/generated/<uuid>.mp4. */
 export async function fetchVideoAsset(agentId: string, providerId: string, providerJobId: string): Promise<VideoAssetOutcome> {
@@ -324,7 +320,7 @@ async function dialVideoAsset(slot: AgentCallSlot, providerId: string, providerJ
 
   let response: Response;
   try {
-    response = await fetch(`${resolved.base}/videos/${encodeURIComponent(providerJobId)}/content`, {
+    response = await fetch(openAiCompatibleUrl(resolved.baseUrl, `videos/${encodeURIComponent(providerJobId)}/content`), {
       method: 'GET',
       headers: COMMON_HEADERS(resolved.credential),
       // Composed: the agent's stop still cuts this, alongside the phased deadline.
@@ -333,17 +329,18 @@ async function dialVideoAsset(slot: AgentCallSlot, providerId: string, providerJ
   } catch (err) {
     deadline.done();
     if (slot.cutByStop()) return { ok: false, error: STOPPED_BY_USER, stopped: true };
-    // Name the phase: "never answered" and "stalled mid-body" tell a person whether to retry.
+    // Name the phase: "never answered" and "stalled mid-body" are different failures.
     if (deadline.firedPhase() === 'headers') {
-      return { ok: false, error: `Asset download failed: the provider did not answer within ${Math.round(ASSET_HEADERS_TIMEOUT_MS / 1000)}s.` };
+      return { ok: false, error: `Asset download failed: the provider did not answer within ${Math.round(ASSET_HEADERS_TIMEOUT_MS / 1000)}s.`, retryable: true };
     }
-    return { ok: false, error: `Asset download failed: ${err instanceof Error ? err.message : String(err)}` };
+    return { ok: false, error: `Asset download failed: ${err instanceof Error ? err.message : String(err)}`, retryable: true };
   }
 
   if (!response.ok) {
     deadline.done();
     const errText = await response.text().catch(() => '');
-    return { ok: false, error: `Asset HTTP ${response.status}: ${errText.slice(0, 300)}` };
+    const retryable = response.status >= 500 || response.status === 429;
+    return { ok: false, error: `Asset HTTP ${response.status}: ${errText.slice(0, 300)}`, retryable };
   }
 
   // Headers are in: re-arm from the size the provider declared for this clip.
@@ -359,9 +356,9 @@ async function dialVideoAsset(slot: AgentCallSlot, providerId: string, providerJ
     const granted = deadline.grantedBodyMs();
     deadline.done();
     if (stalled) {
-      return { ok: false, error: `Asset download stalled: the clip stopped arriving inside its ${Math.round((granted ?? 0) / 1000)}s transfer window. The render itself succeeded, so retrying the download is worth it.` };
+      return { ok: false, error: `Asset download stalled: the clip stopped arriving inside its ${Math.round((granted ?? 0) / 1000)}s transfer window.`, retryable: true };
     }
-    return { ok: false, error: `Asset download failed: ${err instanceof Error ? err.message : String(err)}` };
+    return { ok: false, error: `Asset download failed: ${err instanceof Error ? err.message : String(err)}`, retryable: true };
   }
   deadline.done();
   if (bytes.length === 0) return { ok: false, error: 'Asset download returned an empty body.' };
@@ -384,7 +381,7 @@ export async function cancelProviderVideo(providerId: string, providerJobId: str
   const resolved = resolveProvider(providerId);
   if (!resolved) return false;
   try {
-    const response = await fetch(`${resolved.base}/videos/${encodeURIComponent(providerJobId)}/cancel`, {
+    const response = await fetch(openAiCompatibleUrl(resolved.baseUrl, `videos/${encodeURIComponent(providerJobId)}/cancel`), {
       method: 'POST',
       headers: COMMON_HEADERS(resolved.credential),
       signal: AbortSignal.timeout(30_000),

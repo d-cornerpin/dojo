@@ -1,6 +1,9 @@
 // A video_jobs row records the same lineage as a generation_jobs row (source message, turn, task, conversation) plus the asked length.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import Database from 'better-sqlite3';
 
 const mockDb: { current: Database.Database | null } = { current: null };
@@ -100,5 +103,26 @@ describe('a video job keeps its request and its asked length', () => {
       'SELECT source_message_id, turn_number, task_id, conversation_id FROM generation_jobs WHERE id = ?',
     ).get(id);
     expect(row).toEqual({ source_message_id: 'msg-1', turn_number: 7, task_id: 'task-1', conversation_id: 'conv-1' });
+  });
+});
+
+describe('a reference picture for an OpenRouter video', () => {
+  it('goes as the first frame in a JSON body', async () => {
+    mockDb.current!.prepare("UPDATE providers SET base_url = 'https://openrouter.ai/api' WHERE id = ?").run(PROVIDER);
+    const picture = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-ref-')), 'frame.png');
+    fs.writeFileSync(picture, 'png');
+    const sent: Array<{ url: string; body: unknown }> = [];
+    globalThis.fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
+      sent.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+      return json({ id: 'prov-job-1' });
+    }) as unknown as typeof globalThis.fetch;
+
+    const { submitVideoJob } = await import('../video-generation.js');
+    await submitVideoJob({ modelId: MODEL, agentId: AGENT, prompt: 'a cat', paramSpec: {}, canonicalParams: {}, refImagePath: picture });
+
+    expect(sent).toEqual([{ url: 'https://openrouter.ai/api/v1/videos', body: {
+      model: 'api/media', prompt: 'a cat',
+      frame_images: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from('png').toString('base64')}` }, frame_type: 'first_frame' }],
+    } }]);
   });
 });

@@ -134,7 +134,7 @@ async function dialImage(req: GenerateImageRequest, slot: AgentCallSlot): Promis
     return {
       ok: false,
       error: `Model ${row.apiModelId} does not have image_generation capability. ` +
-             `Pick a different model in ${settingsPath('imageModel')}, or refresh capabilities on this row.`,
+             `Pick a different model in ${settingsPath('imageModel')}.`,
       code: 'CAPABILITY_MISSING',
     };
   }
@@ -259,7 +259,7 @@ function saveOutputs(answer: ShapeAnswer, ask: ImageAsk, notes: string[]): Gener
       return { ok: false, error: `Google made no picture (its reason: ${answer.declined}).${words ? ` Its words: ${words.slice(0, 300)}` : ''}`, code: 'NO_IMAGE_RETURNED', usage };
     }
     const what = parts.length === 0 ? (words ? `words only: ${words.slice(0, 120)}` : 'nothing')
-      : parts[0].mimeType === 'text/uri-list' ? 'a link' : `a part labelled ${parts[0].mimeType}`;
+      : parts[0].mimeType === 'text/uri-list' ? 'a link' : `a part labeled ${parts[0].mimeType}`;
     return {
       ok: false,
       error: `The image provider sent back nothing the Dojo could save as a picture or SVG file (it sent ${what}), so nothing was saved. Try again, or pick a different image model.`,
@@ -273,7 +273,7 @@ function saveOutputs(answer: ShapeAnswer, ask: ImageAsk, notes: string[]): Gener
   }
   if (words.trim()) notes.push(`The model said: ${words.trim().slice(0, 500)}`);
   if (ask.task === 'layers') notes.push('The first file is the background with the objects removed and filled in; each next one is one object on a see-through canvas, in its place.');
-  if (ask.task === 'cut_out') notes.push('Each cut-out is centred and enlarged on its own see-through canvas, in the order named, so it does not line up with the original picture.');
+  if (ask.task === 'cut_out') notes.push('Each cut-out is centered and enlarged on its own see-through canvas, in the order named, so it does not line up with the original picture.');
   // No provider field picks the picture type, and the Dojo converts none: the agent is told what came.
   const other = files.find((f) => (ask.format === 'png' || ask.format === 'jpeg') && f.mimeType !== `image/${ask.format}`);
   if (other) notes.push(`You asked for ${ask.format}, and the model sent ${other.mimeType}: it picks the type itself (on Google an opaque picture is always JPEG; transparent: true gives a PNG). The Dojo does not convert pictures; sips can.`);

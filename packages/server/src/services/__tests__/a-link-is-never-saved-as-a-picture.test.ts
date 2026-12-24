@@ -94,6 +94,6 @@ describe('a link is never saved as a picture', () => {
     const r = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
     expect(r.ok).toBe(false);
     expect(r.ok === false && r.code).toBe('DECODE_ERROR');
-    expect(r.ok === false && r.error).toBe('The image provider sent back nothing the Dojo could save as a picture or SVG file (it sent a part labelled image/bmp), so nothing was saved. Try again, or pick a different image model.');
+    expect(r.ok === false && r.error).toBe('The image provider sent back nothing the Dojo could save as a picture or SVG file (it sent a part labeled image/bmp), so nothing was saved. Try again, or pick a different image model.');
   });
 });
