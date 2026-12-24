@@ -112,7 +112,7 @@ export function armWordCues(messageId: string, meta: InboundMeta): void {
   } catch { /* a cue that cannot be matched never stops the inbound record */ }
 }
 
-function seenOf(raw: unknown): Seen {
+export function seenOf(raw: unknown): Seen {
   try {
     const s = JSON.parse(String(raw)) as Seen | null;
     return s && typeof s === 'object' ? s : { at: 0 };

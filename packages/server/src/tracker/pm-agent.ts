@@ -44,8 +44,8 @@ const PM_PERMISSIONS_JSON = JSON.stringify({
   can_assign_permissions: false,
 });
 
-// PM tool policy: the PM is an OVERSEER, not a worker. It validates, overrides and retasks; it never edits task
-// CONTENT, flips a worker's status or REASSIGNS. The authority is a list of OPERATIONS, not tool names, because
+// PM tool policy: the PM is an OVERSEER, not a worker. It validates, overrides and retasks; it never
+// flips a worker's status or REASSIGNS. The authority is a list of OPERATIONS, not tool names, because
 // `work_update` carries status, complete_step and edit as well as list; the advertised name list is derived from it.
 // Exported and re-checked at the executor chokepoint (`agent/tools/index.ts`): the surface strip is only advice,
 // so any operation outside the set is rejected there.
@@ -268,7 +268,7 @@ export async function runPMReview(): Promise<void> {
     const report = `Tracker review -- ${waiting.length} hand-in(s) wait for your decision, ${stalled.length} stalled task(s).\n\n${blocks.join('\n\n')}\n\n`
       + '[Engine hint: for each HANDED IN row, open its proof with work_validate(action="open_proof", task_id, item=N), then work_validate(action="decide", task_id, '
       + 'verdict="approve", reason="<one line: how the proof meets the goal>"), or verdict="send_back" with the reason naming what is missing. A measured task is met when its '
-      + 'measure reads 0 or the named remainder holds; a task whose job is a decision is met by the owner\'s recorded words above, never by the worker quoting him. '
+      + 'measure reads 0 or the named remainder holds; a task whose job is a decision is met by the owner\'s recorded words above, never by the worker quoting them. '
       + 'A row you do not decide stays waiting and goes to the next decider. For each STALLED row: work_validate(action="retask", task_id, '
       + 'directive="<the next concrete step>") if it can go on; no move means its work has stopped. Never poke, never reassign, never send_to_agent(intent="ASSIGN").]';
     const msgId = uuidv4();

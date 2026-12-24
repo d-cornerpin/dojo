@@ -183,7 +183,7 @@ export function openTrackerTask(p: OpenTrackerTaskInput): string {
   const id = p.id ?? uuidv4();
   const at = now();
   const sourceMessageId = p.origin.kind === 'user_direct' ? p.origin.sourceMessageId : p.origin.sourceMessageId
-    ?? askSourceMessageForCreatingTurn(p.assignedTo ?? p.createdBy);
+    ?? askSourceMessageForCreatingTurn(p.createdBy);
   // `agent_id` is NOT NULL, so an unassigned task belongs to its creator until someone claims it.
   const taskAgents: readonly (string | null | undefined)[] = [p.assignedTo, p.createdBy];
   withUnit(() => {
@@ -234,7 +234,6 @@ export type TrackerAttr =
   | 'watch_json' | 'watch_seen'
   // `tz` is the per-reminder zone (see `scheduleRowColumns`); null means the box timezone.
   | 'tz';
-// The stamp columns are gone: stamps are `work_events` rows of kind `activity` (see `stampTicket`).
 
 export type WorkPatch = Partial<Record<TrackerAttr, unknown>>;
 
@@ -350,13 +349,12 @@ export function deliveryForCompletedChildren(projectId: string): string | null {
 /** The turn-finalize stamp: one `activity` event per task, never touching `updated_at` (the drive
  *  ladder's idle clock). `stampColumns` in `tracker-view.ts` reads each fact back off the log. */
 export function stampTicket(workId: string, f: {
-  activityTurn: number; activityAt: number; activityOutcome: string;
-  answeredTurn: number | null; answeredAt: number | null; deliverySummary: string | null;
+  turn: number; outcome: string; answered: boolean; deliverySummary: string | null;
 }): void {
   appendWorkEvent(workId, WORK_EVENT.activity, 'engine', {
-    turn: f.activityTurn,
-    outcome: f.activityOutcome,
-    answered: f.answeredTurn !== null ? 1 : 0,
+    turn: f.turn,
+    outcome: f.outcome,
+    answered: f.answered ? 1 : 0,
     delivery_summary: f.deliverySummary,
   });
 }

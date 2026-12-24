@@ -1,6 +1,6 @@
 // Which scheduled tasks owe a person a message: declared once at create, never re-judged at close (the closer reads
 // `work.task_kind` only, never a run's prose). A caller's kind is its declaration; otherwise the decision model judges
-// the definition; with no answer, base's word list below decides. A model declaration is named by the same list's
+// the definition; with no answer, the word list below decides. A model declaration is named by the same list's
 // brief or report, else a notify. Lives in work/ because it writes `work` and `work_events`.
 
 import { getDb } from '../db/connection.js';
@@ -121,16 +121,16 @@ function slotOf(at: number, unit: string | null, zone: string): string {
   return `${day} ${w.hour}:${w.minute}`;
 }
 
-/** A live recurring twin for the duplicate guard: matched on cadence, never on the first date, with no time window. A stopped or paused schedule never counts. */
+/** A live recurring twin for the duplicate guard: matched on title and cadence, never on the first date, with no time window. A stopped or paused schedule never counts. */
 export function findLiveRecurringTwin(p: {
   creatorId: string;
   shape: string;
   repeatInterval: number | null;
   repeatUnit: string | null;
   repeatDaysOfWeek: string | null;
-  excludeTaskId?: string | null;
-  /** A reminder is also its words and its slot in the rhythm (`at` null: a watch, which has no time). */
-  words?: { title: string; at: number | null; zone: string };
+  title: string;
+  /** A reminder is also its slot in the rhythm (`at` null: a watch, which has no time). */
+  slot?: { at: number | null; zone: string };
 }): { id: string; title: string | null; nextRunAt: number | null } | null {
   if (!DELIVERABLE_OWING_TASK_KINDS.includes(p.shape)) return null;
   const rows = getDb().prepare(
@@ -144,14 +144,12 @@ export function findLiveRecurringTwin(p: {
         AND schedule_status IN ('waiting', 'running')
         AND is_paused = 0
         AND state NOT IN ('done', 'failed', 'abandoned')
-        AND id <> COALESCE(?, '')
-        AND (? IS NULL OR LOWER(title) = LOWER(?))
+        AND LOWER(title) = LOWER(?)
       ORDER BY opened_at DESC`,
   ).all(
-    p.creatorId, p.shape, p.repeatInterval, p.repeatUnit, p.repeatDaysOfWeek,
-    p.excludeTaskId ?? null, p.words?.title ?? null, p.words?.title ?? null,
+    p.creatorId, p.shape, p.repeatInterval, p.repeatUnit, p.repeatDaysOfWeek, p.title,
   ) as Array<{ id: string; title: string | null; next_run_at: number | null }>;
-  const { at, zone = '' } = p.words ?? {}, slot = at ? slotOf(at, p.repeatUnit, zone) : '';
+  const { at, zone = '' } = p.slot ?? {}, slot = at ? slotOf(at, p.repeatUnit, zone) : '';
   const r = rows.find((row) => !slot || (row.next_run_at !== null && slotOf(row.next_run_at, p.repeatUnit, zone) === slot));
   return r ? { id: r.id, title: r.title, nextRunAt: r.next_run_at } : null;
 }

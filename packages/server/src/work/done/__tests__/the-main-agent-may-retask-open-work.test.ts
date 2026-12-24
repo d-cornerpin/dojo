@@ -23,6 +23,13 @@ describe('who may retask open work', () => {
     expect(row.map((e) => e.actor).join('\n')).toContain(`agent:${MAIN}`);
   });
 
+  it('the main agent may name the task it asked for by its title', async () => {
+    freshBoard();
+    doneDb().prepare("UPDATE work SET requester_id = ?, title = 'Quarterly totals' WHERE id = ?").run(MAIN, TASK);
+    const r = await call(MAIN, 'work_validate', { action: 'retask', task_id: 'Quarterly totals', directive: 'The totals page is missing; add it and send the report again.' });
+    expect(r.content).toMatch(/^\[OK\] Retasked/);
+  });
+
   it('another agent is still refused and the task is untouched', async () => {
     freshBoard();
     const r = await retask(OTHER);

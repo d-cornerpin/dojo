@@ -1,6 +1,7 @@
 // Task stamps: the engine records what it OBSERVED at ONE point, turn finalize, so "what has been done" comes
 // from engine records, never conversation memory. A stamp is one `activity` work event per task (`stampTicket`)
 // and touches no work-row column: not `updated_at` (the drive ladder's idle clock), not status, not *_validated.
+import { REPLY_NEEDED_SQL } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { taskScope } from '../work/tracker-view.js';
@@ -64,7 +65,7 @@ export function composeTurnDeliverySummary(agentId: string, turnNumber: number):
              JOIN messages asked ON asked.a2a_thread_id = sent.a2a_thread_id
             WHERE d.agent_id = ? AND d.turn_number = ? AND d.outcome = 'delivered' AND d.channel = 'a2a'
               AND asked.agent_id = d.agent_id AND asked.source_agent_id = d.recipient_id
-              AND asked.a2a_intent IN ('ASSIGN', 'QUESTION', 'BLOCK')
+              AND asked.a2a_intent IN (${REPLY_NEEDED_SQL})
             LIMIT 1`,
         ).get(agentId, turnNumber);
       } catch { return false; }   // no proof it went back to the requester: not a handover
@@ -154,17 +155,12 @@ export function stampTasksAtTurnFinalize(input: {
     ) as Array<{ id: string }>;
     if (tied.length === 0) return;
 
-    const answered = input.outcome === 'answered';
-
     // One `activity` work event per task (`stampTicket`); the answer MESSAGE id is `deliveries.message_id`.
-    const stampMs = Date.now();
     for (const t of tied) {
       stampTicket(t.id, {
-        activityTurn: input.turnNumber,
-        activityAt: stampMs,
-        activityOutcome: input.outcome,
-        answeredTurn: answered ? input.turnNumber : null,
-        answeredAt: answered ? stampMs : null,
+        turn: input.turnNumber,
+        outcome: input.outcome,
+        answered: input.outcome === 'answered',
         deliverySummary: hasDelivery ? deliverySummary : null,
       });
     }

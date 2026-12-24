@@ -6,14 +6,14 @@ import { taskScope, projectScope, msToText, sqlTime, tsToMs, STATE_TO_STATUS_SQL
 import { workSettled, noteUnsettled, ownerHoldStands, OWNER_HOLD_REFUSAL } from '../work/store.js';
 import { patchWork, setTrackerStatus } from '../work/tracker-store.js';
 import { setNextRun } from '../work/next-run.js';
-import { parseWatch, describeWatch, firstRead, DORMANT } from '../scheduler/watch.js';
+import { parseWatch, describeWatch, firstRead, seenOf, DORMANT } from '../scheduler/watch.js';
 import { activityScope, PEER_WORK_NOTE } from '../work/peer-origin.js';
 import { commitmentPositionLine } from '../work/obligation-memory.js';
 import { findTaskOriginChain, renderTaskOriginChain } from './origin-chain.js';
 import { engineProofLine } from '../work/done/proof.js';
 import { renderTaskStamps, renderStepFacts, type TaskStampFields } from './task-stamps.js';
 import { createLogger } from '../logger.js';
-import { createProject, getProject, createTask, getTask, listTasks, listProjects, updateTask, updateProject, resolveTaskId, resolveProjectId, formatResolveError, setTaskStatusResult, broadcastTaskSettled } from './schema.js';
+import { createProject, getProject, createTask, getTask, listTasks, listProjects, updateTask, updateProject, resolveTaskId, resolveDependencies, resolveProjectId, formatResolveError, setTaskStatusResult, broadcastTaskSettled } from './schema.js';
 import { ensurePMAgentRunning } from './pm-agent.js';
 import { injectTaskAssignmentNotification } from './notify.js';
 import { writeTaskLog } from './task-log.js';
@@ -25,13 +25,14 @@ import { finishedScheduleRefusal, setsASchedule } from './finished-task-schedule
 import { taskReadWithNotes } from './task-notes-view.js';
 import { linkLaterInstruction } from './later-instruction.js';
 import { declareDeliverableOnSchedule, declaredDeliverableShape, findLiveRecurringTwin, DELIVERABLE_OWING_TASK_KINDS } from '../work/deliverable-declaration.js';
-import { calculateNextRun, scheduledTaskFromRow, normalizeDbTimestamp, parseDaysOfWeek, wallToInstant, instantToWall, getBoxTimeZone, type WallClock, type ScheduledTask } from '../scheduler/engine.js';
+import { calculateNextRun, scheduledTaskFromRow, normalizeDbTimestamp, parseDaysOfWeek, wallToInstant, instantToWall, getBoxTimeZone, scheduleEnded, type ScheduledTask } from '../scheduler/engine.js';
 import { broadcast } from '../gateway/ws.js';
 import { isPMAgent, isPrimaryAgent } from '../config/platform.js';
 import { taskWriteRefusal, standardEditRefusal, escalationPointer } from '../work/row-authority.js';
 import { turnContext, getWorkOriginForAgent } from '../agent/turn-context.js';
 import { WORK_EDITABLE_TASK_FIELDS } from '../agent/work-verb-schema.js';
 import { formatTimeForAgent } from '../services/format-time.js';
+import { readModelTime } from '../services/model-time.js';
 import { ageInWords } from '../work/hand-back-facts.js';
 import { setHold, clearHold, ownerAskedToLift, holdOf } from '../work/done/hold.js';
 import { workingExpr } from '../work/terminal-states.js';
@@ -58,29 +59,9 @@ function getTaskStampFields(taskId: string): TaskStampFields | null {
   }
 }
 
-// The one reading of a time the model gave. With Z or an offset it is that instant; with none it is a clock time in
-// `tz`, else on the Mac's clock, and a date alone is the start of that day. A date or time that does not exist is refused.
-const ZONED_RE = /(?:Z|[+-]\d\d:?\d\d)$/i;
-const WALL_CLOCK_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/;
-function readModelTime(text: string, tz?: unknown): { ok: true; ms: number } | { ok: false; why: string } {
-  const t = text.trim();
-  const unread = { ok: false as const, why: `The time "${text}" cannot be read as a date` };
-  if (ZONED_RE.test(t)) return Number.isNaN(Date.parse(t)) ? unread : { ok: true, ms: Date.parse(t) };
-  const m = WALL_CLOCK_RE.exec(t);
-  if (!m) return unread;
-  const zone = typeof tz === 'string' && tz.trim() ? tz.trim() : getBoxTimeZone();
-  const wall: WallClock = { year: +m[1], month: +m[2], day: +m[3], hour: +(m[4] ?? 0), minute: +(m[5] ?? 0), second: +(m[6] ?? 0) };
-  let ms: number;
-  try { ms = wallToInstant(wall, zone).getTime(); } catch { return { ok: false, why: `The time zone "${zone}" is not one the engine knows` }; }
-  // The pattern checks shape, not sense: Feb 30 or hour 25 would slide into a day nobody asked for.
-  const back = Number.isNaN(ms) ? null : instantToWall(ms, zone);
-  if (!back || wall.hour > 23 || wall.minute > 59 || wall.second > 59 || back.year !== wall.year || back.month !== wall.month || back.day !== wall.day) {
-    return { ok: false, why: `"${text}" is not a real date or clock time (check the month, day and hour)` };
-  }
-  return { ok: true, ms };
-}
-
 export const modelTimeMs = (v: unknown): number | null => { const r = isSet(v) ? readModelTime(String(v)) : null; return r?.ok ? r.ms : null; };
+const unreadableResumeTime = (v: unknown): string | null => (isSet(v) && modelTimeMs(v) === null
+  ? `Error: resume_at="${String(v)}" is not a parseable datetime. Nothing was paused; re-call with an ISO 8601 time.` : null);
 /** A time `scheduleError` accepted, as the ISO instant it means. */
 const modelTimeIso = (v: string, tz?: unknown): string => { const r = readModelTime(v, tz); return r.ok ? new Date(r.ms).toISOString() : v; };
 const zoneArg = (args: Record<string, unknown>): string | undefined => {
@@ -211,6 +192,9 @@ export function trackerCreateProject(agentId: string, args: Record<string, unkno
         if (!r.ok) return r.error;
         t.assignedTo = r.id;
       }
+      const deps = resolveDependencies(t.dependsOn, agentId);
+      if (!deps.ok) return `${deps.error} A task of this same call has no id yet: open the project without it, then set it with work_update(action="edit").`;
+      t.dependsOn = deps.ids;
     }
 
     const result = createProject({
@@ -322,7 +306,8 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     }
     const priority = args.priority as 'high' | 'normal' | 'low' | undefined;
     const stepNumber = args.stepNumber as number | undefined;
-    const dependsOn = args.dependsOn as string[] | undefined;
+    const deps = resolveDependencies(args.dependsOn, agentId);
+    if (!deps.ok) return deps.error;
     const phase = args.phase as number | undefined;
 
     // Such a rhythm with no first time starts now; a reminder first comes after one interval.
@@ -373,7 +358,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     }
 
     // Duplicate recurring guard. Unlike the prongs above it has NO time window: a live recurring schedule
-    // is a standing instruction, so two with the same owner, cadence and deliverable shape would be carried
+    // is a standing instruction, so two with the same owner, title, cadence and deliverable shape would be carried
     // out twice indefinitely. Cadence is repeat_interval + repeat_unit + repeat_days_of_week, deliberately
     // not the anchor (a recreated twin usually has a different one). The deliverable shape comes from the
     // declaration in work/deliverable-declaration.ts. Only live schedules count, so replacing a stopped one
@@ -395,7 +380,8 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
           repeatInterval: (args.repeat_interval as number | undefined) ?? null,
           repeatUnit: (args.repeat_unit as string | undefined) ?? null,
           repeatDaysOfWeek: (args.repeat_days_of_week as string | undefined) ?? null,
-          words: shape.shape === 'reminder' ? { title, zone: resolvedScheduleZone ?? getBoxTimeZone(), at: watch ? null : tsToMs((args.anchor_time ?? args.scheduled_start) as string | undefined) } : undefined,
+          title,
+          slot: shape.shape === 'reminder' ? { zone: resolvedScheduleZone ?? getBoxTimeZone(), at: watch ? null : tsToMs((args.anchor_time ?? args.scheduled_start) as string | undefined) } : undefined,
         });
         if (twin) {
           const id8 = twin.id.slice(0, 8);
@@ -422,7 +408,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
       createdBy: agentId,
       priority,
       stepNumber,
-      dependsOn,
+      dependsOn: deps.ids,
       phase,
       kind: args.kind as string | undefined,
       // The goal rides the INSERT so the announcement frame is complete rather than patched after the
@@ -619,7 +605,7 @@ export function trackerUpdateStatus(agentId: string, args: Record<string, unknow
     }
 
     { const no = taskWriteRefusal(agentId, taskId, 'change the status of'); if (no) return no; }   // only the task's holder, its creator, the PM and the main agent change it.
-    // The prior status, for the task_log transition entry below (the row has moved once it is written).
+    // The status before this call: the no-op check below compares against it.
     const db = getDb();
     const taskRow = db.prepare(`SELECT title, repeat_interval, ${STATE_TO_STATUS_SQL('state')} as prior_status FROM work WHERE id = ?`).get(taskId) as { title: string; repeat_interval: number | null; prior_status: string } | undefined;
     const priorStatus = holdOf(taskId)?.kind ?? taskRow?.prior_status ?? null;
@@ -694,6 +680,7 @@ export function trackerUpdateStatus(agentId: string, args: Record<string, unknow
     const hold = status === 'paused' || status === 'blocked' ? status : null;
     const holdReason = typeof args.notes === 'string' ? args.notes.trim() : '';
     const resumeAt = hold === 'paused' ? modelTimeMs(args.resume_at) : null;
+    { const no = hold === 'paused' && unreadableResumeTime(args.resume_at); if (no) return no; }
     if (hold && holdReason.length < 15) {
       return `Error: status="${hold}" requires a clear reason in \`notes\` (minimum 15 characters): `
         + (hold === 'paused' ? 'name what you are waiting for (e.g. "waiting for the vendor to send the tracking number").'
@@ -748,22 +735,12 @@ export function trackerUpdateStatus(agentId: string, args: Record<string, unknow
       return `Error: Task ${taskId} was deleted before the update completed. It no longer exists.`;
     }
 
-    // Write the transition and any supplied notes to task_log; tasks.notes is read-only legacy.
+    // Write any supplied notes to task_log; tasks.notes is read-only legacy.
     {
       const fromEntity = isPMAgent(agentId)
         ? 'pm'
         : `agent:${agentId}`;
 
-      if (status && status !== priorStatus) {
-        writeTaskLog({
-          taskId,
-          fromEntity,
-          entryKind: 'transition',
-          fromStatus: priorStatus,
-          toStatus: status,
-          actionTaken: 'work_update(action="status")',
-        });
-      }
       const persistNotes = typeof args.notes === 'string' ? args.notes.trim() : '';
       if (persistNotes.length > 0) {
         writeTaskLog({
@@ -829,20 +806,33 @@ export function trackerAddNotes(agentId: string, args: Record<string, unknown>):
 }
 
 
+/** When a schedule runs next (`at`) and whether it goes on (`lives`): a words watch waits with no time until its cue is
+ *  pending, a calendar watch is read now, anything else follows its clock. */
+function nextRunOf(row: { watch_json?: unknown; watch_seen?: unknown }, task: ScheduledTask): { at: string | null; lives: boolean } {
+  const watch = row.watch_json ? parseWatch(JSON.parse(String(row.watch_json))) : null;
+  const dormant = !!watch?.ok && DORMANT.has(watch.watch.kind);
+  if (!task.scheduled_start || !(dormant || (watch?.ok && watch.watch.kind === 'calendar'))) {
+    const at = calculateNextRun(task);
+    return { at, lives: at !== null };
+  }
+  if (task.run_count > 0 && scheduleEnded(task)) return { at: null, lives: false };
+  return { at: dormant && !seenOf(row.watch_seen).pending ? null : new Date().toISOString(), lives: true };
+}
+
 /** When a schedule fires next after an edit: its stored fields overlaid with `edited`, counting a run in flight. A
  *  `running` or `paused` status is kept (a run's own close or a resume moves it on); else it becomes `waiting`, unpaused. */
 export function nextRunAfterEdit(taskId: string, edited: Partial<ScheduledTask> = {}):
-  { at: string | null; scheduledStart: string | null; alongside: { schedule_status?: 'waiting'; is_paused?: 0 } } | null {
+  { at: string | null; lives: boolean; scheduledStart: string | null; alongside: { schedule_status?: 'waiting'; is_paused?: 0 } } | null {
   const row = getDb().prepare(`
     SELECT id, ${msToText('scheduled_start')} AS scheduled_start, repeat_interval, repeat_unit, repeat_end_type, repeat_end_value,
            repeat_days_of_week, anchor_local AS anchor_time, tz, is_paused, ${msToText('last_run_at')} AS last_run_at,
-           ${msToText('next_run_at')} AS next_run_at, schedule_status,
+           ${msToText('next_run_at')} AS next_run_at, schedule_status, watch_json, watch_seen,
            attempts + EXISTS (SELECT 1 FROM work o WHERE o.parent_id = work.id AND o.kind = 'occurrence' AND o.state = 'open') AS run_count
-      FROM work WHERE id = ?`).get(taskId) as ScheduledTask | undefined;
+      FROM work WHERE id = ?`).get(taskId) as (ScheduledTask & { watch_json: string | null; watch_seen: string | null }) | undefined;
   if (!row) return null;
   const task = { ...row, ...edited };
   const keeps = row.schedule_status === 'running' || row.schedule_status === 'paused';
-  return { at: calculateNextRun({ ...task, is_paused: 0 }), scheduledStart: task.scheduled_start, alongside: keeps ? {} : { schedule_status: 'waiting', is_paused: 0 } };
+  return { ...nextRunOf(row, { ...task, is_paused: 0 }), scheduledStart: task.scheduled_start, alongside: keeps ? {} : { schedule_status: 'waiting', is_paused: 0 } };
 }
 
 // Edits any structural field on a task: title, description, dependencies, step order, schedule. Status
@@ -904,6 +894,9 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
       if (no) return no;
     }
 
+    const deps = resolveDependencies(dependsOn, agentId);
+    if (!deps.ok) return deps.error;
+
     // Goal edits are special: PM watches for goalpost-narrowing, so both old and new are logged with a
     // diff.
     if (goal !== undefined) {
@@ -963,10 +956,7 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
     if (description !== undefined) {
       updates.description = description === '' ? null : description;
     }
-    if (dependsOn !== undefined) {
-      if (!Array.isArray(dependsOn)) return 'Error: depends_on must be an array of task IDs (or [] to clear)';
-      updates.dependsOn = dependsOn as string[];
-    }
+    if (dependsOn !== undefined) updates.dependsOn = deps.ids;
     if (stepNumber !== undefined) updates.stepNumber = stepNumber;
     if (phase !== undefined) updates.phase = phase;
     const isoOf = (t: string | null): string | null => (t ? modelTimeIso(t, editZone) : null);
@@ -1040,7 +1030,7 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
       try {
         // With no future run (a completed or one-time task that already fired) the status stays as it was.
         const next = nextRunAfterEdit(taskId);
-        if (next?.at) {
+        if (next?.lives) {
           noteUnsettled(setNextRun(taskId, {
             at: tsToMs(next.at), alongside: next.alongside,
             reason: 'a schedule field was edited, so the next fire time was recomputed',
@@ -1232,6 +1222,7 @@ export function trackerGetStatus(agentId: string, args: Record<string, unknown>)
         `  Paused: ${project.tasks.filter((x) => x.hold === 'paused').length}`,
         `  Blocked: ${project.taskCounts.blocked}`,
         `  Fallen: ${project.taskCounts.failed}`,
+        `  Cancelled: ${project.taskCounts.cancelled}`,
       ];
 
       if (project.tasks.length > 0) {
@@ -1287,11 +1278,11 @@ export function trackerListActive(agentId: string, args: Record<string, unknown>
       });
 
     if (scope === 'projects' || scope === 'all') {
-      const projects = listProjects({ status: 'active' });
+      const projects = listProjects({ live: true });
       if (projects.length > 0) {
         parts.push(`Active Projects (${projects.length}):`);
         for (const p of projects) {
-          parts.push(`  [${p.id.slice(0, 8)}] ${p.title} (phase ${p.currentPhase}/${p.phaseCount})`);
+          parts.push(`  [${p.id.slice(0, 8)}] ${p.title} (phase ${p.currentPhase}/${p.phaseCount})${p.status === 'active' ? '' : ` [${p.status.replace('_', ' ')}]`}`);
         }
         totalShown += projects.length;
       } else {
@@ -1377,7 +1368,15 @@ export function trackerListActive(agentId: string, args: Record<string, unknown>
           totalShown += paused.length;
         }
 
-        if (inProgress.length === 0 && pending.length === 0 && blocked.length === 0 && paused.length === 0) {
+        const handedIn = listTasks({ status: 'handed_in', ...taskFilter });
+        if (handedIn.length > 0) {
+          parts.push('');
+          parts.push(`Handed In, waiting for a decision (${handedIn.length}):`);
+          for (const t of handedIn) parts.push(taskRow(t as Parameters<typeof taskRow>[0]));
+          totalShown += handedIn.length;
+        }
+
+        if ([inProgress, pending, blocked, paused, handedIn].every((l) => l.length === 0)) {
           parts.push('');
           parts.push('No active tasks.');
         }
@@ -1528,8 +1527,7 @@ export function trackerActivity(
 
     // ── WHAT REACHED A PERSON. Three narrowings, each load-bearing:
     //    • `outcome = 'delivered'`: the ledger also carries failed, suppressed, held and owner_closed rows,
-    //      and counting those would report attempts and the owner's own close receipt as reaching him
-    //      (agent/v2/__tests__/owner-close-receipt.test.ts walks every production reader for this filter).
+    //      and counting those would report attempts and the owner's own close receipt as reaching them.
     //    • `channel <> 'a2a'`: a peer agent is not a person. ──
     const sinceText = sqlTime(since);
     const deliveries = db.prepare(
@@ -1678,7 +1676,7 @@ export async function trackerRetask(
     return 'Error: directive must be at least 30 characters. Tell the agent concretely what they did wrong and what to do instead (e.g. "you posted the brief in chat but the task specifies email delivery; please call send_email with the same content to user@example.com").';
   }
 
-  const resolved = resolveTaskId(rawTaskId);
+  const resolved = resolveTaskId(rawTaskId, pmAgentId);
   if (!resolved.ok) return formatResolveError('task', rawTaskId, resolved);
   const taskId = resolved.id;
 
@@ -1775,8 +1773,8 @@ export function trackerPauseSchedule(agentId: string, args: Record<string, unkno
     );
   }
 
+  { const no = unreadableResumeTime(args.resume_at); if (no) return no; }
   const until = modelTimeMs(args.resume_at);
-  if (isSet(args.resume_at) && until === null) return `Error: resume_at="${String(args.resume_at)}" is not a parseable datetime. Nothing was paused; re-call with an ISO 8601 time.`;
   if (isSet(args.reason)) writeTaskLog({ taskId, fromEntity: isPMAgent(agentId) ? 'pm' : `agent:${agentId}`, entryKind: 'observation', actionTaken: 'schedule paused', note: String(args.reason) });
   noteUnsettled(patchWork(taskId, { is_paused: 1, schedule_status: 'paused', paused_until: until }), 'trackerPauseSchedule: schedule paused', { taskId });
   const freshSchedPaused = getTask(taskId);
@@ -1785,33 +1783,34 @@ export function trackerPauseSchedule(agentId: string, args: Record<string, unkno
   return `Schedule paused for "${task.title}". ${until ? `It resumes by itself at ${formatTimeForAgent(until)}.` : 'It does not fire until it is resumed.'}`;
 }
 
-/** Resume a paused schedule onto its next occurrence after now (slots passed while paused never fire). */
+/** Resume a paused schedule onto its next occurrence after now (slots passed while paused never fire); null when it has no time. */
 export function resumeSchedule(taskId: string, reason: string): string | null {
   const task = scheduleRow(taskId);
   if (!task) return null;
-  const nextRun = calculateNextRun(scheduledTaskFromRow(task, {
+  const { at, lives } = nextRunOf(task, scheduledTaskFromRow(task, {
     is_paused: 0, next_run_at: null, schedule_status: 'waiting',
     last_run_at: task.repeat_interval ? new Date().toISOString() : task.last_run_at as string | null,
   }));
   // An explicit resume also clears any resume time.
   noteUnsettled(setNextRun(taskId, {
-    at: tsToMs(nextRun), reason,
-    alongside: { is_paused: nextRun ? 0 : 1, schedule_status: nextRun ? 'waiting' : 'completed', paused_until: null },
+    at: tsToMs(at), reason,
+    alongside: { is_paused: lives ? 0 : 1, schedule_status: lives ? 'waiting' : 'completed', paused_until: null },
   }), 'schedule resumed', { taskId });
   const fresh = getTask(taskId);
   if (fresh) broadcast({ type: 'tracker:task_updated', data: fresh });
-  return nextRun;
+  return at;
 }
 
 
-/** Make a repeating task due now and kick the one tick; the claim walks the anchor, so the next scheduled time stays. A refusal, or null once done. */
+/** Make a repeating or watching task due now (a watch is told it was asked to run) and kick the one tick; the claim walks the anchor, so the next scheduled time stays. A refusal, or null once done. */
 export function runScheduleNow(taskId: string): string | null {
   const task = scheduleRow(taskId);
-  if (!task?.repeat_interval) return 'This task runs once; change its time instead.';
+  if (!task?.repeat_interval && !task?.watch_json) return 'This task runs once; change its time instead.';
   if (task.is_paused === 1) return 'The schedule is paused; resume it first.';
   if (task.schedule_status === 'running') return 'A run is going on now.';
   if (task.schedule_status === 'completed') return 'This schedule has finished.';
-  setNextRun(taskId, { at: Date.now(), reason: 'run now: one extra run; the next scheduled time is kept by the anchor' });
+  const asked = task.watch_json ? { alongside: { watch_seen: JSON.stringify({ ...seenOf(task.watch_seen), pending: 'You were asked to run this now.' }) } } : {};
+  setNextRun(taskId, { at: Date.now(), ...asked, reason: 'run now: one extra run; the next scheduled time is kept by the anchor' });
   void import('../scheduler/clock.js').then((m) => m.runSchedulerTick());
   return null;
 }
@@ -1823,9 +1822,10 @@ export function trackerRunNow(agentId: string, args: Record<string, unknown>): s
   if (!resolved.ok) return formatResolveError('task', rawTaskId, resolved);
   const taskId = resolved.id;
   { const no = taskWriteRefusal(agentId, taskId, 'run'); if (no) return no; }
-  const before = getDb().prepare('SELECT title, next_run_at FROM work WHERE id = ?').get(taskId) as { title: string; next_run_at: number | null };
+  const before = getDb().prepare('SELECT title, next_run_at, watch_json FROM work WHERE id = ?').get(taskId) as { title: string; next_run_at: number | null; watch_json: string | null };
   const why = runScheduleNow(taskId);
   if (why) return `Refused: ${why}`;
+  if (before.watch_json) return `Running "${before.title}" now.`;
   return `Running "${before.title}" now. The next scheduled run stays at ${before.next_run_at === null ? 'none' : formatTimeForAgent(before.next_run_at)}.`;
 }
 
@@ -1844,6 +1844,6 @@ export function trackerResumeSchedule(agentId: string, args: Record<string, unkn
   { const no = finishedScheduleRefusal(taskId, String(task.title ?? 'this task'), 'resumed'); if (no) return no; }
   const nextRun = resumeSchedule(taskId, 'the schedule was resumed by the agent; walked to the next anchor');
   logger.info('Schedule resumed', { taskId, nextRun }, agentId);
-  return `Schedule resumed for "${task.title as string}". Next run: ${nextRun ?? 'none'}`;
+  return `Schedule resumed for "${task.title as string}". ${nextRun === null && getTask(taskId)?.scheduleStatus === 'waiting' ? 'It waits for its words to come up.' : `Next run: ${nextRun ?? 'none'}`}`;
 }
 

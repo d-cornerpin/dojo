@@ -178,18 +178,6 @@ describe('the audit trail round-trips through the spine', () => {
 // ════════════════════════════════════════════════════════════════════════════════
 
 describe('a state change is recorded ONCE, by the spine', () => {
-  it('writeTaskLog(transition) mints NO audit row — the spine already wrote the event', () => {
-    seedWork('w1');
-    const before = events().length;
-    const id = writeTaskLog({
-      taskId: 'w1', fromEntity: `agent:courier`, entryKind: 'transition',
-      fromStatus: 'in_progress', toStatus: 'blocked', reason: 'waiting on the owner',
-    });
-    expect(id).toBeNull();
-    expect(events().length).toBe(before);
-    expect(events('audit')).toHaveLength(0);
-  });
-
   it('the history still SHOWS the transition — sourced from the spine event', () => {
     seedWork('w1', { state: 'open' });
     const r = transition('w1', { to: 'claimed', by: 'agent', actorId: AGENT, reason: 'picked it up' });

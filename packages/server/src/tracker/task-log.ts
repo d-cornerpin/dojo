@@ -35,7 +35,8 @@ export interface TaskLogEntryInput {
   taskId: string;
   /** 'agent:<id>' | 'pm' | 'engine' | 'user' | 'scheduler' | 'legacy' */
   fromEntity: string;
-  entryKind: TaskLogEntryKind;
+  /** A `transition` is read from the spine, which records every state change itself. */
+  entryKind: Exclude<TaskLogEntryKind, 'transition'>;
   fromStatus?: string | null;
   toStatus?: string | null;
   reason?: string | null;
@@ -76,12 +77,9 @@ function mapRow(row: TrailRow): TaskLogEntry {
 
 /**
  * Write one entry to the audit trail. Best-effort: failures are logged, never thrown, because the trail must
- * not be able to abort a state change. A `transition` writes nothing and returns null: the spine records every
- * state change inside the state-change transaction, and a second record of one fact is deliberately not kept
- * (the guard lives here, in the seam, so no call site has to know).
+ * not be able to abort a state change.
  */
 export function writeTaskLog(input: TaskLogEntryInput): string | null {
-  if (input.entryKind === 'transition') return null;
   try {
     if (!workExists(input.taskId)) {
       logger.warn('writeTaskLog skipped: no such work row', {

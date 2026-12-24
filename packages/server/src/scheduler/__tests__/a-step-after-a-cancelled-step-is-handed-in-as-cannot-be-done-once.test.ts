@@ -57,7 +57,10 @@ describe('a step after a cancelled step is handed in as cannot be done, once', (
   });
 
   it('an earlier step that no longer exists: handed in once', async () => {
-    const step = await open({ title: 'Print the programmes', goal: 'the programmes are printed', depends_on: ['no-such-step'], scheduled_start: inAnHour() });
+    const earlier = await open({ title: 'Design the programmes', goal: 'the programmes are designed' });
+    const step = await open({ title: 'Print the programmes', goal: 'the programmes are printed', depends_on: [earlier], scheduled_start: inAnHour() });
+    connection.getDb().prepare('DELETE FROM work_events WHERE work_id = ?').run(earlier);
+    connection.getDb().prepare('DELETE FROM work WHERE id = ?').run(earlier);
     await sweep();
     await sweep();
     expect(handIns(step)).toEqual([{ outcome: 'cant_be_done' }]);

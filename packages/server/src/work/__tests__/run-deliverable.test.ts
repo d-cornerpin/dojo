@@ -132,18 +132,14 @@ describe('ARM 1 — THE DECLARATION: decided once, from the DEFINITION, never fr
 });
 
 // ════════════════════════════════════════════════════════════════════════════════
-
-// ════════════════════════════════════════════════════════════════════════════════
-
-// ════════════════════════════════════════════════════════════════════════════════
 describe('ARM 4 — THE DUPLICATE-RECURRING GUARD (Step 3)', () => {
   const twinArgs = {
-    creatorId: AGENT, shape: 'brief', repeatInterval: 1, repeatUnit: 'days',
+    creatorId: AGENT, shape: 'brief', title: 'Tomorrow Brief', repeatInterval: 1, repeatUnit: 'days',
     repeatDaysOfWeek: null,
   };
   const seedLiveBrief = (id: string, extra: Record<string, unknown> = {}): void => {
     seedTrackerTask(mockDb.current!, {
-      id, title: `Tomorrow Brief ${id}`, status: 'on_deck', agentId: AGENT,
+      id, title: 'Tomorrow Brief', status: 'on_deck', agentId: AGENT,
       next_run_at: RUN_OPENED, schedule_status: 'waiting', is_paused: 0,
       repeat_interval: 1, repeat_unit: 'days', task_kind: 'brief', ...extra,
     });
@@ -199,8 +195,8 @@ describe('ARM 4 — THE DUPLICATE-RECURRING GUARD (Step 3)', () => {
       'his duplicate was created DAYS after its twin; a five-minute window cannot see that').toBe('ancient');
   });
 
-  it('4i the row being created is excludable, so a later pass cannot twin a task with itself', () => {
-    seedLiveBrief('me');
-    expect(findLiveRecurringTwin({ ...twinArgs, excludeTaskId: 'me' })).toBeNull();
+  it('4i a brief on another subject is not a twin', () => {
+    seedLiveBrief('tomorrow');
+    expect(findLiveRecurringTwin({ ...twinArgs, title: 'Garden Brief' })).toBeNull();
   });
 });

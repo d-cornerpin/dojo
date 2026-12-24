@@ -346,7 +346,7 @@ export function getProject(id: string): ProjectDetail | null {
   return { ...project, tasks, taskCounts };
 }
 
-export function listProjects(filter?: { status?: string }): Project[] {
+export function listProjects(filter?: { status?: string; live?: boolean }): Project[] {
   const db = getDb();
 
   let sql = `${PROJECT_COLS} WHERE ${PROJECT_WHERE}`;
@@ -356,6 +356,7 @@ export function listProjects(filter?: { status?: string }): Project[] {
     sql += ' AND work.state = ?';
     params.push(statusToState(filter.status));
   }
+  if (filter?.live) sql += ` AND work.state NOT IN (${TERMINAL_STATE_NAMES.map((st) => `'${st}'`).join(', ')})`;
 
   sql += ' ORDER BY work.updated_at DESC';
 
@@ -704,6 +705,19 @@ export function resolveTaskId(idOrPrefix: string, agentId?: string): IdResolutio
 
 export function resolveProjectId(idOrPrefix: string, agentId?: string): IdResolution {
   return resolveIdIn('project', idOrPrefix, agentId);
+}
+
+/** The dependencies a model named (none when omitted), each as a full task id; one that names no task refuses the call. */
+export function resolveDependencies(named: unknown, agentId: string): { ok: true; ids: string[] } | { ok: false; error: string } {
+  if (named === undefined || named === null) return { ok: true, ids: [] };
+  if (!Array.isArray(named)) return { ok: false, error: 'Error: depends_on must be an array of task IDs (or [] to clear)' };
+  const ids: string[] = [];
+  for (const entry of named) {
+    const r = resolveTaskId(String(entry), agentId);
+    if (!r.ok) return { ok: false, error: `${formatResolveError('task', String(entry), r)} Nothing was saved: every entry in depends_on must be a task.` };
+    ids.push(r.id);
+  }
+  return { ok: true, ids };
 }
 
 /** Format a resolver failure as an error string for an agent tool response (call only on failures). */
