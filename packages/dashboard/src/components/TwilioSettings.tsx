@@ -298,7 +298,7 @@ export const VoiceSettingsSection = ({ config, onPatch }: { config: api.TwilioCo
         <Select value={config.voiceUnknownCallerAction} onChange={e => onPatch({ voiceUnknownCallerAction: e.target.value as 'reject' | 'voicemail' | 'agent' })}>
           <option value="reject">Reject the call</option>
           <option value="voicemail">Take a voicemail</option>
-          <option value="agent">Connect to agent (anyone can reach your agent)</option>
+          <option value="agent">Anyone can reach your agent</option>
         </Select>
       </Field>
       <Field label="Max call duration (minutes)">
@@ -335,12 +335,14 @@ const SafeSenderSection = ({ kind }: { kind: 'sms' | 'voice' }) => {
   const toast = useToast();
   const [list, setList] = useState<api.TwilioSafeSenderDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [newAddress, setNewAddress] = useState('');
 
   const reload = useCallback(async () => {
     setLoading(true);
     const r = kind === 'sms' ? await api.listTwilioSmsSafeSendersApi() : await api.listTwilioVoiceSafeCallersApi();
+    setLoadError(r.ok ? null : r.error);
     if (r.ok) setList(r.data);
     setLoading(false);
   }, [kind]);
@@ -374,9 +376,9 @@ const SafeSenderSection = ({ kind }: { kind: 'sms' | 'voice' }) => {
           ? 'Your agent may text these numbers on its own and auto-reply to them. Others only show as notices.'
           : 'Your agent picks up calls from these numbers. Everyone else follows the unknown-caller setting.'}
       </p>
-      {loading && <Loading />}
-      {!loading && list.length === 0 && <p className="t-desc">Nobody yet.</p>}
-      {!loading && list.length > 0 && (
+      {loading ? <Loading /> : loadError ? (
+        <LoadFailed what={kind === 'sms' ? 'the people your agent may text' : 'the safe callers'} error={loadError} onRetry={reload} />
+      ) : list.length === 0 ? <p className="t-desc">Nobody yet.</p> : (
         <div>
           {list.map(s => (
             <Row

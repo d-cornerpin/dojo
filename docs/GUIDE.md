@@ -139,7 +139,7 @@ How people reach your agent, and how the agent reaches your accounts.
 ### Settings → Integrations
 
 Other services the agent can use.
-- Screen Sharing: let the agent see your screen when you ask.
+- Screen Sharing: see and control your Mac's screen from anywhere when your agent needs you.
 - Plaud: bring in your recorded notes.
 - GitHub: let the agent file a problem report on GitHub for you.
 
@@ -161,10 +161,10 @@ How the agent sounds and listens.
 ## How do I
 
 ### Connect a channel
-Settings → Channels. Open the card for the channel (iMessage Bridge, Twilio, Google or Microsoft), follow its steps, then add the people allowed to use it.
+Settings → Channels. iMessage Bridge: tick Enable, add the people allowed to use it and press Save. Twilio: turn its switch on, open the card, connect with your Account SID and Auth Token, then add your numbers and people. Google or Microsoft: press Sign in on the card. To let the agent answer email by itself, turn on its send switch and add the people.
 
 ### Add a second email account
-Settings → Channels → User's Google Accounts (your own mail) or Agent's Google Accounts (the agent's mail). Use the add button on the card and sign in. A Microsoft account has its own card on the same tab. Do it on the Mac that runs the Dojo.
+Settings → Channels → User's Google Accounts (your own mail) or Agent's Google Accounts (the agent's mail). Press Add account on the card (Sign in if it has none) and sign in. A Microsoft account has its own card on the same tab. Do it on the Mac that runs the Dojo.
 
 ### Add a provider
 Settings → Providers → Add provider. Enter the key or address, save, then switch on its models under Settings → Models.

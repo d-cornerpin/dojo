@@ -260,10 +260,17 @@ export const GoogleWorkspaceSettings = () => {
             {collapsed && hasRows && (
               <div className="space-y-2">
                 {accounts.map(a => (
-                  <div key={a.id} className="flex items-center gap-2 t-body text-ink-2">
-                    <span className={`dot ${a.connected ? '' : 'dot--error'}`} />
-                    <span className="min-w-0 break-all">{a.email ?? a.id}</span>
-                    {!a.connected && <span className="t-desc text-error-ink shrink-0">disconnected</span>}
+                  <div key={a.id} className="flex items-start gap-2 t-body text-ink-2">
+                    <span className={`dot mt-1.5 ${a.connected ? '' : 'dot--error'}`} />
+                    <div className="min-w-0 flex flex-wrap items-center gap-x-2">
+                      <span className="min-w-0 break-all">{a.email ?? a.id}</span>
+                      {!a.connected && (
+                        <>
+                          <span className="t-desc text-error-ink shrink-0">disconnected</span>
+                          <Button small busy={connecting?.key === a.id} onClick={() => handleReconnect(a)}>Reconnect</Button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
