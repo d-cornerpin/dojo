@@ -265,7 +265,13 @@ voiceRouter.get('/hume/voices', async (c) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.warn('Hume voice list failed', { error: msg });
-    return c.json({ ok: false, error: msg }, 502);
+    // The provider's refusal or silence, not a fault of this server: 422, in words the Voice page can show.
+    const status = (err as { statusCode?: number }).statusCode;
+    const error = status === 401 || status === 403 ? 'Hume rejected the API key. Set a working Hume key'
+      : status === 429 || status! >= 500 ? `Hume is not sending its voice list (it answered ${status}). Try again later`
+      : status ? `Hume did not send its voice list (it answered ${status}). Check the Hume key`
+      : 'Hume did not answer. Check the connection';
+    return c.json({ ok: false, error }, 422);
   }
 });
 

@@ -117,7 +117,7 @@ export const ProfileTab = () => {
         ) : (
           <ul className="space-y-1">
             {mailboxes.map((m) => (
-              <li key={m.accountId} className="flex flex-wrap items-baseline gap-x-2">
+              <li key={`${m.provider}:${m.accountId}`} className="flex flex-wrap items-baseline gap-x-2">
                 <span className="t-body min-w-0 break-words">{m.address}</span>
                 <span className="t-desc">{PROVIDER_LABEL[m.provider]}</span>
               </li>

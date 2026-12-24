@@ -226,8 +226,8 @@ export function createServer() {
     const url = new URL(c.req.url);
     const path = url.pathname;
 
-    // Match patterns like /api/chat/primary/... or /api/agents/primary or /api/memory/primary/...
-    const aliasMatch = path.match(/^\/api\/(chat|agents|memory)\/(primary|pm)(\/.*)?$/);
+    // Match patterns like /api/chat/primary/... or /api/agents/primary
+    const aliasMatch = path.match(/^\/api\/(chat|agents|memory|interagent|files)\/(primary|pm)(\/.*)?$/);
     if (aliasMatch) {
       const [, segment, alias, rest = ''] = aliasMatch;
       const realId = alias === 'pm' ? getPMAgentId() : getPrimaryAgentId();
