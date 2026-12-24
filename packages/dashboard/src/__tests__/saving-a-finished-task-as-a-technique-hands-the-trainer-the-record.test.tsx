@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { NEW_SESSION_DIVIDER } from '@dojo/shared';
 
 const request = vi.hoisted(() => vi.fn());
 const getSetting = vi.hoisted(() => vi.fn());
@@ -54,6 +55,23 @@ describe('saving a finished task as a technique hands the Trainer the record', (
     expect(outgoing).toContain('task T1: "Book the venue"');
     expect(outgoing).toContain('Result: Booked for 40');
     expect(outgoing.endsWith(`${USER_PROMPT_MARKER_OPEN}make this a technique`)).toBe(true);
+  });
+
+  it('an earlier build conversation in the history does not swallow the record', async () => {
+    getChatHistory.mockResolvedValue({ ok: true, data: [{ role: 'user', content: 'I want to build a new technique' }, { role: 'assistant', content: 'x' }] });
+    getTrackerTask.mockResolvedValue({ ok: true, data: finished });
+    mountRoute();
+    expect(await firstContext()).toContain('Start from this finished task:');
+  });
+
+  it('a build conversation from before the last reset is not resumed', async () => {
+    getChatHistory.mockResolvedValue({ ok: true, data: [{ role: 'user', content: 'I want to build a new technique' }, { role: 'system', content: NEW_SESSION_DIVIDER }] });
+    mount();
+    await waitFor(() => expect(getSetting).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    act(() => latest.start('new'));
+    await waitFor(() => expect(latest.ready).toBe(true));
+    expect(latest.prepareOutgoing('hello').outgoing).toContain('I want to build a new technique for the dojo');
   });
 
   it('the route at ?task= starts from the finished task named in the address', async () => {

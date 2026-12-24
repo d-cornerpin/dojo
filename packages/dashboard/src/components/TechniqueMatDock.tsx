@@ -1,19 +1,31 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useTechniqueSession, type CanvasState } from './TechniqueSessionProvider';
+import { useTechniqueSession, type CanvasState, type MatFile } from './TechniqueSessionProvider';
+import { stateBadge } from './TechniqueCard';
 import { useRightDock } from './RightDockProvider';
 import { isEnterNotComposing } from '../lib/enter-key';
 import { Button, Field, Note, Icon } from './ui';
 
+// The file's text, or null when it cannot be read as text (a text reader would corrupt it).
+const readText = (file: File) => new Promise<string | null>((resolve) => {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(reader.result as ArrayBuffer);
+      resolve(text.includes('\0') ? null : text);
+    } catch { resolve(null); }
+  };
+  reader.onerror = () => resolve(null);
+  reader.readAsArrayBuffer(file);
+});
+
 /*
  * The Technique Mat, rendered inside the right dock while a technique-build
  * session is active. It reads the canvas + handlers from the session provider,
- * so trainer edits (via tools) and the user's manual edits stay in sync. UI
- * ported from the old TechniqueBuilder's inline Mat; only the data source
- * (props -> context) and the close affordance changed.
+ * so trainer edits (via tools) and the user's manual edits stay in sync.
  */
 export function TechniqueMatDock() {
-  const { canvas, handleCanvasChange, saveTechnique, saving, error } = useTechniqueSession();
+  const { canvas, handleCanvasChange, saveTechnique, saving, error, setError } = useTechniqueSession();
   const { close } = useRightDock();
   const navigate = useNavigate();
   const [tagInput, setTagInput] = useState('');
@@ -29,18 +41,20 @@ export function TechniqueMatDock() {
 
   const canPublish = canvas.displayName.trim() && canvas.description.trim() && canvas.instructions.trim();
 
-  const handleFileUpload = (files: File[]) => {
-    const readers = files.map((file) => new Promise<{ path: string; content: string }>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve({ path: file.name, content: reader.result as string });
-      reader.onerror = () => resolve({ path: file.name, content: `(failed to read ${file.name})` });
-      reader.readAsText(file);
-    }));
-    Promise.all(readers).then((newFiles) => {
-      const existingPaths = new Set(newFiles.map((f) => f.path));
-      const kept = canvas.files.filter((f) => !existingPaths.has(f.path));
-      onChange({ files: [...kept, ...newFiles] });
+  const published = canvas.state === 'published';
+  const badge = stateBadge[canvas.state ?? 'draft'];
+
+  const handleFileUpload = async (files: File[]) => {
+    const read = await Promise.all(files.map(async (file) => ({ path: file.name, content: await readText(file) })));
+    const refused = read.filter((f) => f.content === null).map((f) => f.path);
+    if (refused.length > 0) setError(`Not added, the Mat takes only files it can read as text: ${refused.join(', ')}`);
+    const added: MatFile[] = read.flatMap(({ path, content }) => {
+      if (content === null) return [];
+      const old = canvas.files.find((f) => f.path === path);
+      return [{ path, content, added: true, was: old?.added ? old.was : old }];
     });
+    const replaced = new Set(added.map((f) => f.path));
+    onChange({ files: [...canvas.files.filter((f) => !replaced.has(f.path)), ...added] });
   };
 
   const closeMat = () => {
@@ -55,7 +69,7 @@ export function TechniqueMatDock() {
         <div className="flex items-center justify-between gap-2">
           <h2 className="t-title">Technique Mat</h2>
           <div className="flex items-center gap-2">
-            <span className="badge badge--warn">Draft</span>
+            <span className={`badge ${badge?.cls ?? ''}`}>{badge?.label ?? canvas.state}</span>
             <Button kind="icon" tip="Close" aria-label="Close technique mat" onClick={closeMat}>
               <Icon name="x" />
             </Button>
@@ -136,9 +150,11 @@ export function TechniqueMatDock() {
               <div key={i} className="row flex items-center gap-2 py-1">
                 <Icon name="file" small />
                 <span className="t-value min-w-0 flex-1 break-all">{f.path}</span>
-                <Button kind="icon" small tip={`Remove ${f.path}`} onClick={() => onChange({ files: canvas.files.filter((_, idx) => idx !== i) })}>
-                  <Icon name="x" small />
-                </Button>
+                {f.added && (
+                  <Button kind="icon" small tip={`Remove ${f.path}`} onClick={() => onChange({ files: canvas.files.flatMap((x, idx) => idx !== i ? [x] : x.was ? [x.was] : []) })}>
+                    <Icon name="x" small />
+                  </Button>
+                )}
               </div>
             ))}
 
@@ -169,8 +185,8 @@ export function TechniqueMatDock() {
 
       {/* Actions */}
       <div className="shrink-0 p-4 border-t border-hair flex gap-2">
-        <Button busy={saving} onClick={() => saveTechnique(false)} disabled={saving || !canvas.displayName.trim()} className="flex-1">Save draft</Button>
-        <Button kind="main" busy={saving} onClick={() => saveTechnique(true)} disabled={saving || !canPublish} className="flex-1">Publish</Button>
+        <Button kind={published ? 'main' : undefined} busy={saving} onClick={() => saveTechnique(false)} disabled={saving || !canvas.displayName.trim()} className="flex-1">{published ? 'Save' : 'Save draft'}</Button>
+        {!published && <Button kind="main" busy={saving} onClick={() => saveTechnique(true)} disabled={saving || !canPublish} className="flex-1">Publish</Button>}
       </div>
     </div>
   );

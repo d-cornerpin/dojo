@@ -101,6 +101,15 @@ describe('The Techniques list always matches the state tab, tag filter and searc
     expect(shown()).toEqual(['Alpha Draft']);
   });
 
+  it('the Disabled tab shows the techniques that are switched off', async () => {
+    mocked().request.mockImplementation(async (path: string) => path === '/techniques?'
+      ? { ok: true, data: [...TABLE, { ...make('Beta Off', 'published'), enabled: false }] } as never
+      : answer(path));
+    mount();
+    fireEvent.click(screen.getByRole('tab', { name: 'Disabled' }));
+    await waitFor(() => expect(shown()).toEqual(['Beta Off']));
+  });
+
   it('⚠ a slow answer to an old filter does not overwrite the answer to the current one', async () => {
     const pending: Record<string, (v: never) => void> = {};
     mocked().request.mockImplementation((path: string) => {

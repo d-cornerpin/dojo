@@ -50,6 +50,12 @@ describe('technique tabs tell the truth', () => {
     expect(screen.getByText('TEXT OF B')).toBeTruthy();
   });
 
+  it('asks for a file whose name has #, ? or & by its whole name', () => {
+    render(<FilesTab technique={{ id: 't1', files: [{ path: 'notes/R&D #1?.md', size: 1, isDirectory: false }] }} />);
+    fireEvent.click(screen.getByText(/R&D/));
+    expect(server.calls).toEqual(['GET /techniques/t1/files/notes/R%26D%20%231%3F.md']);
+  });
+
   it('a failed read shows the error, not the previous file', async () => {
     render(<FilesTab technique={technique} />);
     fireEvent.click(screen.getByText(/a\.md/));

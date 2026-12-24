@@ -19,13 +19,15 @@ interface UsageData {
   agentId: string;
   agentName: string | null;
   usedAt: string;
-  notes: string | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function api(path: string, options?: RequestInit): Promise<any> {
   return request(`/techniques${path}`, options);
 }
+
+// Each segment is encoded, so a name with '#', '?' or '&' reaches the server whole.
+export const filePathForUrl = (filePath: string) => filePath.split('/').map(encodeURIComponent).join('/');
 
 // ── Files Tab (read-only) ──
 
@@ -43,7 +45,7 @@ export const FilesTab = ({ technique }: { technique: { id: string; files: Array<
     setSelectedFile(filePath);
     setFileContent('');
     setFileError(null);
-    const data = await api(`/${technique.id}/files/${filePath}`);
+    const data = await api(`/${technique.id}/files/${filePathForUrl(filePath)}`);
     if (mine !== latest.current) return;
     if (data.ok) setFileContent(data.data.content);
     else setFileError(data.error ?? 'The file could not be read.');
@@ -123,7 +125,6 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
           <tr className="border-b border-hair">
             <th className="text-left p-3">Agent</th>
             <th className="text-left p-3">When</th>
-            <th className="text-left p-3">Notes</th>
           </tr>
         </thead>
         <tbody>
@@ -131,7 +132,6 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
             <tr key={u.id} className="border-b border-hair">
               <td className="p-3 break-words">{u.agentName ?? u.agentId.slice(0, 8)}</td>
               <td className="p-3 text-ink-2">{formatDate(u.usedAt)}</td>
-              <td className="p-3 text-ink-2 break-words">{u.notes ?? '-'}</td>
             </tr>
           ))}
         </tbody>

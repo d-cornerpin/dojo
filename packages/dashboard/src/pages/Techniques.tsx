@@ -36,10 +36,9 @@ const fetchTechniques = (
   search?: string,
 ): Promise<ApiResponse<Technique[]>> => {
   const params = new URLSearchParams();
-  if (state && state !== 'All') {
-    const stateMap: Record<string, string> = { Published: 'published', Drafts: 'draft', Disabled: 'disabled' };
-    params.set('state', stateMap[state] ?? state);
-  }
+  // 'Disabled' is the card's switch, not a stored state: `load` keeps those rows itself.
+  const wanted = state === 'Published' ? 'published' : state === 'Drafts' ? 'draft' : undefined;
+  if (wanted) params.set('state', wanted);
   if (tag) params.set('tag', tag);
   if (search) params.set('search', search);
   return request<Technique[]>(`/techniques?${params}`);
@@ -103,7 +102,8 @@ export const Techniques = () => {
     setLoadError(null);
     // Newest-first by createdAt: the grid is for the human, who wants the
     // freshest on top; the server sorts by usage_count for agent-tool consumers.
-    const sorted = [...result.data].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+    const shown = stateFilter === 'Disabled' ? result.data.filter((t) => !t.enabled) : result.data;
+    const sorted = [...shown].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
     setTechniques(sorted);
     setKnownTags(prev => new Set([...prev, ...result.data.flatMap(t => t.tags)]));
   };

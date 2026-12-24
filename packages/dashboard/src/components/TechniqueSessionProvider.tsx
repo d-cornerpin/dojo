@@ -3,10 +3,11 @@ import {
   type ReactNode,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { Message, WsEvent, ChatToolCallEvent } from '@dojo/shared';
+import { NEW_SESSION_DIVIDER, type Message, type WsEvent, type ChatToolCallEvent } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useRequestGuard } from '../lib/load-guard';
+import { filePathForUrl } from './TechniqueDetailTabs';
 
 /*
  * Technique-session fusion: building or editing a technique happens in the
@@ -24,7 +25,19 @@ export interface CanvasState {
   description: string;
   tags: string[];
   instructions: string;
-  files: Array<{ path: string; content?: string }>;
+  /** The stored state; unset until the technique exists. */
+  state?: string;
+  /** Typed on the Mat since the last load: only then does Save write the instructions. */
+  instructionsEdited?: boolean;
+  /** `added`: put on the Mat and not yet saved; `was`: the stored file it stands in for. */
+  files: MatFile[];
+}
+
+export interface MatFile {
+  path: string;
+  content?: string;
+  added?: boolean;
+  was?: MatFile;
 }
 
 // ── Context injected as the first user message ──
@@ -98,6 +111,12 @@ const EMPTY_CANVAS: CanvasState = {
   name: '', displayName: '', description: '', tags: [], instructions: '', files: [],
 };
 
+/** The stored list with the files still unsaved on the Mat laid over it. */
+function withUnsaved(stored: MatFile[], onMat: MatFile[]): MatFile[] {
+  const unsaved = onMat.filter((f) => f.added).map((f) => ({ ...f, was: stored.find((s) => s.path === f.path) }));
+  return [...stored.filter((s) => !unsaved.some((f) => f.path === s.path)), ...unsaved];
+}
+
 export interface OutgoingPlan {
   /** The full message to send to the trainer (context + marker + typed). */
   outgoing: string;
@@ -148,12 +167,9 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
   const [error, setError] = useState<string | null>(null);
   const [createdTechniqueId, setCreatedTechniqueId] = useState<string | null>(null);
 
-  // Context-injection gate + stale-state tracking.
+  // Context-injection gate.
   const contextSentRef = useRef(false);
-  const techniqueStateRef = useRef<string | null>(null);
-  const techniqueUpdatedAtRef = useRef<string | null>(null);
   const techniqueDirectoryPathRef = useRef<string | null>(null);
-  const lastTrainerActivityAtRef = useRef<string | null>(null);
   // Bumped on every start() so an in-flight resume check for a stale session
   // is ignored once a newer session begins.
   // (the shared stale-answer guard, lib/load-guard.ts: every canvas load and the resume check ask it)
@@ -182,63 +198,43 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const data = await api.request<any>(`/techniques/${id}`);
     if (data.ok) {
-      // Load each file's BODY so it is editable on the canvas and round-trips
-      // on save (only files carrying `content` upload); segments URL-encoded.
-      const filePaths: string[] = (data.data.files ?? [])
+      // Names only: a stored file's body is never held here, so Save cannot rewrite it.
+      const files: MatFile[] = (data.data.files ?? [])
         .filter((f: { isDirectory: boolean }) => !f.isDirectory)
-        .map((f: { path: string }) => f.path);
-      const files = await Promise.all(
-        filePaths.map(async (p) => {
-          const enc = p.split('/').map(encodeURIComponent).join('/');
-          const fd = await api.request<{ content: string }>(`/techniques/${data.data.id}/files/${enc}`);
-          return fd.ok ? { path: p, content: fd.data.content } : { path: p };
-        }),
-      );
+        .map((f: { path: string }) => ({ path: f.path }));
       if (!startGuard.isCurrent(token)) return;   // the session this was started for is gone
-      setCanvas({
+      setCanvas((prev) => ({
         name: data.data.id,
         displayName: data.data.name,
         description: data.data.description ?? '',
         tags: data.data.tags ?? [],
         instructions: data.data.instructions ?? '',
-        files,
-      });
-      if (typeof data.data.updatedAt === 'string') techniqueUpdatedAtRef.current = data.data.updatedAt;
-      if (typeof data.data.state === 'string') techniqueStateRef.current = data.data.state;
+        files: withUnsaved(files, prev.files),
+        state: data.data.state,
+      }));
       if (typeof data.data.directoryPath === 'string') techniqueDirectoryPathRef.current = data.data.directoryPath;
     }
   }, [startGuard]);
 
-  // Decide whether to resume the trainer's existing conversation (if it's about
-  // THIS technique) or start it on a fresh session. Sets `ready` when resolved so
-  // the chat can load history.
-  const resolveSession = useCallback(async (mode: 'new' | 'edit', token: number) => {
+  // Decide whether to resume the trainer's existing conversation or start it on a fresh session. Only a
+  // plain new-technique session resumes: an edit reloads from disk, and a task record must be sent.
+  // Sets `ready` when resolved so the chat can load history.
+  const resolveSession = useCallback(async (resumable: boolean, token: number) => {
     const trainerId = trainerAgentIdRef.current;
     if (!trainerId) { if (startGuard.isCurrent(token)) setReady(true); return; }
 
     const result = await api.getChatHistory(trainerId, 200);
     let conversationMatches = false;
-    if (result.ok && result.data.length > 1) {
-      const firstUserMsg = result.data.find((m: Message) => m.role === 'user');
-      if (firstUserMsg) {
-        if (mode === 'edit') {
-          // Edit sessions always start a fresh thread: the technique's current
-          // state is loaded from disk and re-sent via the edit-context header
-          // on the first message, so a fresh thread loses nothing.
-          conversationMatches = false;
-        } else {
-          conversationMatches = firstUserMsg.content.includes('build a new technique');
-        }
-      }
+    if (result.ok && resumable) {
+      const sinceReset = result.data.slice(result.data.map((m: Message) => m.content).lastIndexOf(NEW_SESSION_DIVIDER) + 1);
+      conversationMatches = sinceReset.find((m: Message) => m.role === 'user')?.content.includes('build a new technique') ?? false;
     }
 
     if (!startGuard.isCurrent(token)) return; // superseded
 
-    if (conversationMatches && result.ok) {
-      // Resume: the trainer already saw the technique in this thread.
+    if (conversationMatches) {
+      // Resume: the trainer already saw the context in this thread.
       contextSentRef.current = true;
-      const latest = result.data[result.data.length - 1] as Message | undefined;
-      lastTrainerActivityAtRef.current = latest?.createdAt ?? null;
     } else if (result.ok) {
       // Fresh start through Reset's door: the earlier conversation is archived behind the boundary, never deleted.
       await api.request(`/chat/${trainerId}/new-session`, { method: 'POST' }); // best effort
@@ -257,10 +253,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
   const start = useCallback((mode: 'new' | 'edit', editId?: string, from?: string) => {
     const token = startGuard.begin();
     contextSentRef.current = false;
-    techniqueStateRef.current = null;
-    techniqueUpdatedAtRef.current = null;
     techniqueDirectoryPathRef.current = null;
-    lastTrainerActivityAtRef.current = null;
     setError(null);
     setReady(false);
     setCreatedTechniqueId(editId ?? null);
@@ -272,7 +265,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
         await loadTechniqueFromDisk(editId, token);
       }
       if (!startGuard.isCurrent(token)) return;
-      await resolveSession(mode, token);
+      await resolveSession(mode === 'new' && !from, token);
     })();
   }, [loadTechniqueFromDisk, resolveSession, startGuard]);
 
@@ -286,42 +279,35 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
   }, [startGuard]);
 
   const handleCanvasChange = useCallback((updates: Partial<CanvasState>) => {
-    setCanvas((prev) => ({ ...prev, ...updates }));
+    setCanvas((prev) => ({ ...prev, ...updates, ...(updates.instructions !== undefined && { instructionsEdited: true }) }));
   }, []);
 
-  // Canvas <- trainer tool calls: the Mat reflects what the trainer just
-  // wrote, so a later Save doesn't clobber it.
-  const handleToolCallForCanvas = useCallback((toolName: string, args: Record<string, unknown>) => {
-    if (toolName === 'save_technique') {
-      const techName = (args.name as string) || '';
-      const slug = techName.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
-      // Provisional id for immediate UI. The server may persist under a
-      // different id; the technique:updated handler upgrades us to the real one.
-      if (slug) setCreatedTechniqueId(slug);
-      awaitingTechniqueIdRef.current = true;
-      setCanvas((prev) => ({
-        ...prev,
-        name: techName || prev.name,
-        displayName: (args.display_name as string) || (args.displayName as string) || prev.displayName,
-        description: (args.description as string) || prev.description,
-        instructions: (args.instructions as string) || prev.instructions,
-        tags: Array.isArray(args.tags) ? (args.tags as string[]) : prev.tags,
-        files: Array.isArray(args.files)
-          ? (args.files as Array<{ path: string; content?: string }>)
-          : prev.files,
-      }));
-    } else if (toolName === 'update_technique') {
-      setCanvas((prev) => ({
-        ...prev,
-        instructions: typeof args.instructions === 'string' ? (args.instructions as string) : prev.instructions,
-        files: Array.isArray(args.files)
-          ? [
-              ...prev.files.filter((p) => !(args.files as Array<{ path: string }>).some((nf) => nf.path === p.path)),
-              ...(args.files as Array<{ path: string; content?: string }>),
-            ]
-          : prev.files,
-      }));
-    }
+  // Canvas <- the trainer's save_technique: the Mat shows a new technique while it is being written.
+  // Later changes arrive through the technique events below.
+  const showSavedTechnique = useCallback((args: Record<string, unknown>) => {
+    const techName = (args.name as string) || '';
+    const slug = techName.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
+    // A second save of a stored technique is refused: the Mat keeps showing what is stored.
+    const stored = canvasRef.current.state ? createdTechniqueIdRef.current : null;
+    if (stored === slug) return;
+    // Provisional id for immediate UI. The server may persist under a
+    // different id; the technique:created handler upgrades us to the real one.
+    if (slug) setCreatedTechniqueId(slug);
+    awaitingTechniqueIdRef.current = true;
+    setCanvas((prev) => ({
+      ...prev,
+      name: techName || prev.name,
+      displayName: (args.display_name as string) || (args.displayName as string) || prev.displayName,
+      description: (args.description as string) || prev.description,
+      instructions: (args.instructions as string) || prev.instructions,
+      instructionsEdited: !args.instructions && prev.instructionsEdited,
+      tags: Array.isArray(args.tags) ? (args.tags as string[]) : prev.tags,
+      // Another technique than the stored one starts without that one's state and files.
+      state: stored ? undefined : prev.state,
+      files: Array.isArray(args.files)
+        ? withUnsaved(args.files as MatFile[], stored ? [] : prev.files)
+        : stored ? [] : prev.files,
+    }));
   }, []);
 
   // Trainer-driven canvas sync, active only during a session.
@@ -329,20 +315,21 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     if (!session) return;
     const unsubToolCall = subscribe('chat:tool_call', (event: WsEvent) => {
       const e = event as ChatToolCallEvent;
-      if (e.agentId !== trainerAgentIdRef.current) return;
-      handleToolCallForCanvas(e.tool, e.args);
+      // An edit session's Mat holds one technique; a save_technique there is for another.
+      if (e.agentId !== trainerAgentIdRef.current || e.tool !== 'save_technique' || session.mode === 'edit') return;
+      showSavedTechnique(e.args);
     });
-    const unsubTechUpdated = subscribe('technique:updated', (event: WsEvent) => {
-      const e = event as { type: 'technique:updated'; data: { id: string } };
+    const reload = (event: WsEvent) => {
+      const e = event as { type: string; data: { id: string } };
       const serverId = e.data?.id;
       if (!serverId) return;
       const currentId = createdTechniqueIdRef.current || session.editId;
       const exact = !!currentId && serverId === currentId;
-      // In a NEW session right after save_technique, the first technique:updated
+      // In a NEW session right after save_technique, the first technique:created
       // is ours even if the server id differs from our provisional slug, adopt
       // the authoritative id so Save updates the right technique (and we don't
       // PUT/POST a dead slug). Edit mode always has a real editId, so never adopt.
-      const adopt = !exact && session.mode !== 'edit' && awaitingTechniqueIdRef.current;
+      const adopt = !exact && e.type === 'technique:created' && session.mode !== 'edit' && awaitingTechniqueIdRef.current;
       if (!exact && !adopt) return;
       awaitingTechniqueIdRef.current = false;
       if (adopt) {
@@ -350,25 +337,24 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
         createdTechniqueIdRef.current = serverId;
       }
       loadTechniqueFromDisk(serverId, startGuard.current())
-        .then(() => { lastTrainerActivityAtRef.current = new Date().toISOString(); })
         .catch(() => { /* best effort */ });
-    });
-    return () => { unsubToolCall(); unsubTechUpdated(); };
-  }, [session, subscribe, handleToolCallForCanvas, loadTechniqueFromDisk, startGuard]);
+    };
+    const unsubs = (['technique:created', 'technique:updated', 'technique:published', 'technique:state_changed'] as const)
+      .map((type) => subscribe(type, reload));
+    return () => { unsubToolCall(); unsubs.forEach((unsub) => unsub()); };
+  }, [session, subscribe, showSavedTechnique, loadTechniqueFromDisk, startGuard]);
 
-  // Build the outgoing message, injecting build/edit/setup/refresh context
-  // on the first (or post-edit) turn.
+  // Build the outgoing message, injecting build/edit/setup context on the first turn.
   const prepareOutgoing = useCallback((typed: string): OutgoingPlan => {
     const sess = sessionRef.current;
     if (!sess) return { outgoing: typed, commit: () => {}, rollback: () => {} };
     const isEditMode = sess.mode === 'edit';
     const isFirstMessage = !contextSentRef.current;
     let outgoing = typed;
-    let wasStale = false;
 
     if (isFirstMessage) {
-      const isSetupMode = isEditMode && techniqueStateRef.current === 'needs_setup';
       const c = canvasRef.current;
+      const isSetupMode = isEditMode && c.state === 'needs_setup';
       const contextMessage = isSetupMode
         ? getSetupContext(c.displayName, c.name, techniqueDirectoryPathRef.current)
         : isEditMode
@@ -377,27 +363,9 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
             ? `${BUILDER_CONTEXT}\n\nStart from this finished task:\n${sess.from}\nWrite the steps that made it work; ask me only for what the record does not show.`
             : BUILDER_CONTEXT;
       outgoing = `${contextMessage}${USER_PROMPT_MARKER_OPEN}${typed}`;
-    } else if (
-      isEditMode &&
-      techniqueUpdatedAtRef.current &&
-      lastTrainerActivityAtRef.current &&
-      techniqueUpdatedAtRef.current > lastTrainerActivityAtRef.current
-    ) {
-      const c = canvasRef.current;
-      const refresh =
-        `[Technique state refresh, the technique has been edited since our last conversation. ` +
-        `Treat THIS as the source of truth, not earlier messages in this thread.]\n\n` +
-        getEditContext(c.displayName, c.description, c.instructions);
-      outgoing = `${refresh}${USER_PROMPT_MARKER_OPEN}${typed}`;
-      wasStale = true;
     }
 
-    const commit = () => {
-      if (isFirstMessage) contextSentRef.current = true;
-      if (isFirstMessage || wasStale) {
-        if (techniqueUpdatedAtRef.current) lastTrainerActivityAtRef.current = techniqueUpdatedAtRef.current;
-      }
-    };
+    const commit = () => { if (isFirstMessage) contextSentRef.current = true; };
     const rollback = () => { if (isFirstMessage) contextSentRef.current = false; };
     return { outgoing, commit, rollback };
   }, []);
@@ -409,20 +377,20 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     const c = canvasRef.current;
     if (!c.displayName.trim()) return;
     setSaving(true);
+    setError(null);
     const slug = c.name.trim() || c.displayName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     try {
       const sess = sessionRef.current;
       const existingId = createdTechniqueIdRef.current || (sess?.mode === 'edit' ? sess.editId : null);
       if (existingId) {
-        const filesToUpload = c.files.filter((f) => typeof f.content === 'string');
-        for (const file of filesToUpload) {
-          const enc = file.path.split('/').map(encodeURIComponent).join('/');
-          const fr = await api.request(`/techniques/${existingId}/files/${enc}`, {
+        // Only what was changed on the Mat is written; the rest is already on disk.
+        for (const file of c.files.filter((f) => f.added)) {
+          const fr = await api.request(`/techniques/${existingId}/files/${filePathForUrl(file.path)}`, {
             method: 'PUT', body: JSON.stringify({ content: file.content }),
           });
           if (!fr.ok) throw new Error(`Failed to save file "${file.path}": ${fr.error}`);
         }
-        if (c.instructions.trim()) {
+        if (c.instructionsEdited && c.instructions.trim()) {
           const ir = await api.request(`/techniques/${existingId}/instructions`, {
             method: 'PUT',
             body: JSON.stringify({ content: c.instructions.trim(), changeSummary: 'Updated from Technique Trainer' }),
