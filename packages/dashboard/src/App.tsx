@@ -2,6 +2,7 @@ import { Routes, Route, Navigate, useNavigate, useLocation, Outlet } from 'react
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { WebSocketProvider, useWebSocket } from './hooks/useWebSocket';
+import { useFollowTheme } from './lib/theme';
 import { ToastProvider, useToast } from './hooks/useToast';
 import { PLATFORM_SENDER, type WsEvent, type ChatErrorEvent } from '@dojo/shared';
 import { Login } from './pages/Login';
@@ -93,13 +94,16 @@ const WebSocketShell = () => {
 
 
 // Shared chrome for every authenticated surface: the toast system.
-const DashboardChrome = () => (
-  // One toast queue, drawn by the dojo3 stage's orb-anchored cards (Dojo3Notifications).
-  <ToastProvider>
-    <SystemRestartOverlay />
-    <Outlet />
-  </ToastProvider>
-);
+const DashboardChrome = () => {
+  useFollowTheme();
+  return (
+    // One toast queue, drawn by the dojo3 stage's orb-anchored cards (Dojo3Notifications).
+    <ToastProvider>
+      <SystemRestartOverlay />
+      <Outlet />
+    </ToastProvider>
+  );
+};
 
 // The server broadcasts system:restart just before it exits to restart. One
 // chrome-level overlay lets every connected device (not just the one that

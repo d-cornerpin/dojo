@@ -1,18 +1,15 @@
-import { useState } from 'react';
-import { THEMES, chooseTheme, currentTheme, type ThemeId } from '../../lib/theme';
+import { useSyncExternalStore } from 'react';
+import { THEMES, chooseTheme, currentTheme, watchTheme, type ThemeId } from '../../lib/theme';
 import { useToast } from '../../hooks/useToast';
 
 /** Ten small pictures of the Dojo, each drawn from its own palette. A tap changes the whole Dojo. */
 export const ThemeSettings = () => {
-  const [chosen, setChosen] = useState<ThemeId>(currentTheme);
+  const chosen = useSyncExternalStore(watchTheme, currentTheme);
   const toast = useToast();
 
   const choose = async (id: ThemeId) => {
-    setChosen(id);
     const refused = await chooseTheme(id);
-    if (!refused) return;
-    setChosen(currentTheme());
-    toast.error(`The theme was not saved: ${refused}`);
+    if (refused) toast.error(`The theme was not saved: ${refused}`);
   };
 
   return (

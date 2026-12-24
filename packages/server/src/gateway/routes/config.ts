@@ -22,6 +22,7 @@ import { refuseBadClockTime, CLOCK_TIME_SETTING_KEYS } from '../../config/clock-
 import { whereDataLeaves } from '../../services/capability-registry.js';
 import { TERMINAL_JOB_STATUS_SQL } from '../../services/media-job-status.js';
 import { getConfigValue, setConfigValue } from '../../config/config-value.js';
+import { broadcast } from '../ws.js';
 
 const logger = createLogger('config-routes');
 
@@ -192,6 +193,7 @@ configRouter.put('/settings/:key', async (c) => {
   } else {
     setConfigValue(key, body.value);
   }
+  if (key === 'theme') broadcast({ type: 'theme:changed', theme: body.value });
 
   // Mirror channel safe-sender lists into the contacts store so a name the user
   // just trusted (a contact on the iMessage list) resolves when they later

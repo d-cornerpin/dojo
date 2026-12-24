@@ -391,6 +391,7 @@ export type WsEvent =
   | MigrationDepsetupEvent
   | SystemRestartEvent
   | PresenceChangedEvent
+  | ThemeChangedEvent
   | AgentWindowEvent;
 
 /** The canvas/dock was collapsed to the edge handle (by the user or another device); content stays
@@ -672,3 +673,12 @@ export interface PresenceChangedEvent {
   type: 'presence:changed';
   status: 'in_dojo' | 'away';
 }
+
+/** The Dojo's theme was saved; every open page wears it. */
+export interface ThemeChangedEvent {
+  type: 'theme:changed';
+  theme: string;
+}
+
+/** Where a browser keeps the chosen theme's colors, for the page shown while the Dojo is starting. */
+export const THEME_PAINT_KEY = 'dojo_theme_paint';
