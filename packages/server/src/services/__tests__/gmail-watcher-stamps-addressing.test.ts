@@ -292,4 +292,14 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
     expect(storedRow('g7b').meta.mailAddressing).toMatchObject({ placement: 'neither' });
     otherOutlookViews.current = [];
   });
+
+  it('case 8: header names written in another case are still the sender, subject and date', async () => {
+    setMailbox('agent', 'agent@example.com');
+    await mailArrives([{ ...G1, id: 'g8', headers: [
+      { name: 'FROM', value: 'Cousin <cousin@y.test>' },
+      { name: 'subject', value: 'Plan' },
+      { name: 'DATE', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
+    ] }]);
+    expect(storedRow('g8').meta).toMatchObject({ sender: 'cousin@y.test', emailSubject: 'Plan' });
+  });
 });

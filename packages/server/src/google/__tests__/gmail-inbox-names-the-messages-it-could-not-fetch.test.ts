@@ -31,7 +31,7 @@ describe('gmail_inbox names the messages it could not fetch', () => {
   it('a failed detail fetch names the missing id instead of dropping it silently', async () => {
     wire({ messages: [{ id: 'a', threadId: 't' }, { id: 'b', threadId: 't' }, { id: 'c', threadId: 't' }] }, ['b']);
     const out = await inbox({});
-    expect(out).toContain('Inbox (3 messages)');
+    expect(out).toContain('Inbox (2 shown)');
     expect(out).toContain('ID: a');
     expect(out).toContain('ID: c');
     expect(out).toContain('Note: 1 of 3 messages on this page could not be fetched and are not shown (ids b); read one with gmail_read(message_id=<id>) or check the inbox again.');

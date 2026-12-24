@@ -4,13 +4,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const readUrls: string[] = [];
+let fileMime = 'text/plain';
 const googleRead = vi.fn(async (...a: unknown[]) => {
   const u = String(a[0]);
   readUrls.push(u);
-  if (u.includes('/export?')) return { ok: false as const, error: 'not exportable' };
+  if (u.includes('/export?')) return { ok: true as const, data: 'hello' };
   if (u.includes('alt=media')) return { ok: true as const, data: 'hello' };
   if (u.includes('/revisions')) return { ok: true as const, data: { revisions: [] } };
-  if (u.includes('fields=id,name,mimeType')) return { ok: true as const, data: { id: 'f1', name: 'n', mimeType: 'text/plain' } };
+  if (u.includes('fields=id,name,mimeType')) return { ok: true as const, data: { id: 'f1', name: 'n', mimeType: fileMime } };
   return { ok: true as const, data: { files: [] } };
 });
 const googleWrite = vi.fn(async () => ({ ok: true, data: {}, error: null, apiEndpoint: 'x' }));
@@ -49,10 +50,11 @@ describe('Drive calls reach shared-drive files', () => {
     expect(readUrls[0]).toContain('corpora=allDrives');
   });
 
-  it('drive_read metadata, export and download all carry supportsAllDrives', async () => {
+  it.each(['text/plain', 'application/vnd.google-apps.presentation'])('drive_read on %s: metadata and content both carry supportsAllDrives', async (mime) => {
+    fileMime = mime;
     const out = await executeGoogleReadTool('drive_read', { file_id: 'f1' }, 'agent-1', 'Agent');
     expect(out).toContain('hello');
-    expect(readUrls.length).toBe(3);
+    expect(readUrls.length).toBe(2);
     for (const u of readUrls) expect(u).toContain('supportsAllDrives=true');
   });
 

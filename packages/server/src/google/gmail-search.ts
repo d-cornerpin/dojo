@@ -2,6 +2,7 @@
 // page, so `page_token` goes in and the next one comes out as a line the model can copy.
 
 import { googleRead } from './client.js';
+import { gmailHeader } from './gmail-attachments.js';
 import { formatTimeForAgent, parseFlexibleTime } from '../services/format-time.js';
 import { gmailSnippetText } from '../services/mail-inbound-facts.js';
 import { outsideSpan } from '../tools/external-content.js';
@@ -57,10 +58,10 @@ export async function searchMailForAccount(
     if (detail.ok) {
       const msgData = detail.data as { id: string; snippet: string; payload?: { headers?: Array<{ name: string; value: string }> } };
       const headers = msgData?.payload?.headers ?? [];
-      const from = headers.find(h => h.name === 'From')?.value ?? '';
-      const to = headers.find(h => h.name === 'To')?.value ?? '';
-      const subject = headers.find(h => h.name === 'Subject')?.value ?? '(no subject)';
-      const date = headers.find(h => h.name === 'Date')?.value ?? '';
+      const from = gmailHeader(headers, 'From') ?? '';
+      const to = gmailHeader(headers, 'To') ?? '';
+      const subject = gmailHeader(headers, 'Subject') ?? '(no subject)';
+      const date = gmailHeader(headers, 'Date') ?? '';
       const snippet = gmailSnippetText(msgData?.snippet);
       const parsed = date ? parseFlexibleTime(date) : null;
       items.push({ id: msg.id, from, to, subject, dateDisplay: fmtEmailDate(date), dateSortMs: parsed ? parsed.getTime() : 0, snippet, read: undefined });
@@ -72,6 +73,8 @@ export async function searchMailForAccount(
 }
 
 export async function executeGmailSearch(
+  /** The name the tool was called by, so the next calls it prints reach the same mailbox. */
+  toolName: string,
   args: Record<string, unknown>,
   slot: string,
   acctLabel: string | null,
@@ -91,13 +94,15 @@ export async function executeGmailSearch(
   const { otherMailboxesCountSection } = await import('../tools/unified-read.js');
   const others = await otherMailboxesCountSection({ provider: 'google', accountId: slot }, query, 0, agentId, agentName);
 
+  const v = toolName.startsWith('user_') ? 'user_' : '';
+  const accountArg = typeof args.account === 'string' && args.account ? `, account="${args.account}"` : '';
   const inAcct = acctLabel ? ` in ${acctLabel}` : '';
   const paging = fetched.nextPageToken
-    ? `\n\nnext_page_token: ${fetched.nextPageToken}\nMore results exist: re-call with page_token="${fetched.nextPageToken}"`
+    ? `\n\nnext_page_token: ${fetched.nextPageToken}\nMore results exist: re-call with page_token="${fetched.nextPageToken}"${accountArg}`
     : '';
   // Failed detail fetches must stay visible: name the ids so the worker can read them itself.
   const note = fetched.unfetched.length > 0
-    ? `\n\nNote: ${fetched.unfetched.length} of ${fetched.total} messages on this page could not be fetched and are not shown (ids ${fetched.unfetched.join(', ')}); read one with gmail_read(message_id=<id>) or search again.`
+    ? `\n\nNote: ${fetched.unfetched.length} of ${fetched.total} messages on this page could not be fetched and are not shown (ids ${fetched.unfetched.join(', ')}); read one with ${v}gmail_read(message_id=<id>${accountArg}) or search again.`
     : '';
   if (fetched.total === 0) return `No emails found matching that query${inAcct}${paging ? ' on this page' : ''}.${paging}` + others;
 
@@ -114,5 +119,5 @@ export async function executeGmailSearch(
   // Only the emails are outside text; the paging line, notes, counts and re-call hints are the platform's.
   const header = `Found ${fetched.total} email(s)${inAcct}:\n\n${details.map((item) => outsideSpan(item)).join(verbose ? '\n---\n' : '\n')}${paging}${note}`;
   if (verbose) return header + others;
-  return `${header}\n\n${compactCountNote(details.length)}. For full body of one: gmail_read(message_id=<id>). For To/CC + full snippet on every result: re-call gmail_search with verbose=true.${others}`;
+  return `${header}\n\n${compactCountNote(details.length)}. For full body of one: ${v}gmail_read(message_id=<id>${accountArg}). For To/CC + full snippet on every result: re-call ${toolName} with verbose=true.${others}`;
 }

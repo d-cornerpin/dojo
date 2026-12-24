@@ -9,6 +9,10 @@ export type GmailMessagePart = {
   parts?: GmailMessagePart[];
 };
 
+/** A header's value by name; mail header names have no fixed case. */
+export const gmailHeader = (headers: GmailMessagePart['headers'], name: string): string | undefined =>
+  headers?.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value;
+
 export function collectAttachmentParts(part: GmailMessagePart, out: GmailMessagePart[]): void {
   if (part.filename && part.filename.length > 0 && (part.body?.attachmentId || part.body?.data)) {
     out.push(part);

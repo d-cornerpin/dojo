@@ -3,6 +3,7 @@
 
 import { googleRead } from '../google/client.js';
 import { GMAIL_BASE } from '../google/gmail-search.js';
+import { gmailHeader } from '../google/gmail-attachments.js';
 import { listGoogleAccountViews } from '../google/auth.js';
 import { gmailAddressingFacts, gmailSnippetText, isAutomaticMail } from './mail-inbound-facts.js';
 import { judgeGmailOwnerEmail } from './mail-owner-intake.js';
@@ -32,8 +33,7 @@ const gmail = new MailWatcher<{ id: string; threadId?: string }>({
     if (!r.ok) return null;
     const msg = r.data as { snippet?: string; internalDate?: string; payload?: { headers?: Array<{ name: string; value: string }> } } | null;
     const headers = msg?.payload?.headers ?? [];
-    const header = (name: string): string | undefined => headers.find((h) => h.name === name)?.value;
-    const from = header('From') ?? 'Unknown sender';
+    const from = gmailHeader(headers, 'From') ?? 'Unknown sender';
     // Only this mailbox's own address places the copy on To or Cc (the owner-mail blind-copy check reads it).
     const addressing = gmailAddressingFacts(headers, view.email ? [view.email] : []);
     return {
@@ -41,8 +41,8 @@ const gmail = new MailWatcher<{ id: string; threadId?: string }>({
       threadRoot: ref.threadId ?? ref.id,
       from,
       fromAddr: (from.match(/<([^>]+)>/) ?? from.match(/(\S+@\S+)/))?.[1]?.toLowerCase() ?? '',
-      subject: header('Subject') ?? '(no subject)',
-      date: header('Date') ?? '',
+      subject: gmailHeader(headers, 'Subject') ?? '(no subject)',
+      date: gmailHeader(headers, 'Date') ?? '',
       snippet: gmailSnippetText(msg?.snippet),
       addressing,
       automatic: isAutomaticMail(headers),

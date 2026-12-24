@@ -1,7 +1,5 @@
 // ════════════════════════════════════════
 // Google Forms Toolkit, Native REST API
-// Available to: primary agent ONLY (write tools), all agents (read tools)
-//
 // Lets agents create surveys/quizzes, add and edit questions, delete items,
 // inspect form structure, and read submitted responses.
 //
@@ -622,8 +620,8 @@ export async function executeGoogleFormsTool(
         // Forms API updateItem identifies the target via location.index, NOT
         // by itemId in the body. We must look up the item's current index
         // first (a fixed index would overwrite whichever item sits at that position).
-        const targetIdx = await findItemIndex(formId, itemId, slot);
-        if (targetIdx === null) return err(`item ${itemId} not found in form ${formId}`);
+        const targetIdx = await findItemIndex(formId, itemId, agentId, slot);
+        if (typeof targetIdx === 'string') return err(targetIdx);
         const res = await batchUpdate(formId, [{
           updateItem: {
             item, // do NOT include itemId (the Forms API ignores it for updates)
@@ -658,8 +656,8 @@ export async function executeGoogleFormsTool(
           maskFields.push('questionItem.question.required');
         }
         if (maskFields.length === 0) return err('Pass at least one of: title, description, required');
-        const targetIdx = await findItemIndex(formId, itemId, slot);
-        if (targetIdx === null) return err(`item ${itemId} not found in form ${formId}`);
+        const targetIdx = await findItemIndex(formId, itemId, agentId, slot);
+        if (typeof targetIdx === 'string') return err(targetIdx);
         const res = await batchUpdate(formId, [{
           updateItem: {
             item: partialItem,
@@ -708,8 +706,8 @@ export async function executeGoogleFormsTool(
         const itemId = args.item_id as string;
         // Forms API deleteItem takes a location (index). We have to look up
         // the item's current index first via a forms.get.
-        const idx = await findItemIndex(formId, itemId, slot);
-        if (idx === null) return err(`item ${itemId} not found in form ${formId}`);
+        const idx = await findItemIndex(formId, itemId, agentId, slot);
+        if (typeof idx === 'string') return err(idx);
         const res = await batchUpdate(formId, [{
           deleteItem: { location: { index: idx } },
         }], agentId, agentName, 'forms_delete_item', { formId, itemId, index: idx }, slot);
@@ -808,9 +806,9 @@ export async function executeGoogleFormsTool(
  * doesn't pollute the activity log with a separate "forms_*:lookup" entry;
  * the user-visible parent action is the one that gets logged.
  */
-async function fetchItemsSilent(formId: string, accountId: string): Promise<Array<{ itemId: string }> | null> {
-  const result = await googleSilentFetch('GET', `${FORMS_BASE}/${formId}?fields=items(itemId)`, undefined, undefined, accountId);
-  if (!result.ok) return null;
+async function fetchItemsSilent(formId: string, agentId: string, accountId: string): Promise<Array<{ itemId: string }> | string> {
+  const result = await googleSilentFetch('GET', `${FORMS_BASE}/${formId}?fields=items(itemId)`, undefined, undefined, accountId, agentId);
+  if (!result.ok) return `looking up the items of form ${formId}: ${result.error}`;
   return (result.data as { items?: Array<{ itemId: string }> }).items ?? [];
 }
 
@@ -827,8 +825,8 @@ async function createItem(
   // append. Silent fetch: only the createItem batchUpdate logs as an activity.
   let index = position;
   if (typeof index !== 'number') {
-    const items = await fetchItemsSilent(formId, accountId);
-    if (items === null) return err(`looking up form ${formId} for append position`);
+    const items = await fetchItemsSilent(formId, agentId, accountId);
+    if (typeof items === 'string') return err(items);
     index = items.length;
   }
   const res = await batchUpdate(formId, [{
@@ -843,11 +841,11 @@ async function createItem(
 /**
  * Find the current index of an item by ID. Silent (no activity log entry),
  * because this is plumbing for the user-visible parent action (delete,
- * update, move).
+ * update, move). A string is why there is no index.
  */
-async function findItemIndex(formId: string, itemId: string, accountId: string): Promise<number | null> {
-  const items = await fetchItemsSilent(formId, accountId);
-  if (items === null) return null;
+async function findItemIndex(formId: string, itemId: string, agentId: string, accountId: string): Promise<number | string> {
+  const items = await fetchItemsSilent(formId, agentId, accountId);
+  if (typeof items === 'string') return items;
   const idx = items.findIndex((it) => it.itemId === itemId);
-  return idx >= 0 ? idx : null;
+  return idx >= 0 ? idx : `item ${itemId} not found in form ${formId}`;
 }

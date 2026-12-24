@@ -1,5 +1,4 @@
-// Google Workspace READ tools (native REST API). Available to: primary, trainer, ronin, apprentice.
-// Not available to: PM agent.
+// Google Workspace READ tools (native REST API).
 
 import { docBlocksToText, type DocBlock } from './docs-text.js';
 import type { ToolDefinition } from '../agent/tools/types.js';
@@ -8,8 +7,9 @@ import { outsideSpan } from '../tools/external-content.js';
 import { googleRead } from './client.js';
 import { firstTabRange } from './sheets-first-tab.js';
 import { extractGmailBodyText } from './gmail-body.js';
-import { downloadableAttachments, type GmailMessagePart } from './gmail-attachments.js';
+import { downloadableAttachments, gmailHeader, type GmailMessagePart } from './gmail-attachments.js';
 import { driveSearchQuery, withoutQuotedValues } from './drive-query.js';
+import { isTextMime } from '../tools/text-mime.js';
 import { formatTimeForAgent, parseFlexibleTime } from '../services/format-time.js';
 import { toRfc3339WithOffset } from '../services/rfc3339-offset.js';
 import { executeGmailSearch, fmtEmailDate, GMAIL_BASE } from './gmail-search.js';
@@ -182,11 +182,13 @@ export const googleReadToolDefinitions: ToolDefinition[] = [
       properties: {
         query: { type: 'string', description: "Drive search query. Quote every value with single quotes, e.g. \"name contains 'report'\", \"mimeType = 'application/pdf'\", \"fullText contains 'budget'\". A bare word or phrase (e.g. report) searches file names and contents." },
         folder_id: { type: 'string', description: 'List files in a specific folder' },
-        max_results: { type: 'number', description: 'Maximum results (default: 20)' },
+        max_results: { type: 'number', description: 'Maximum results per page (default: 20)' },
+        page_token: { type: 'string', description: 'next_page_token from the previous page of the same search.' },
         verbose: { type: 'boolean', description: 'If true, include full mime type and full timestamps per file. Default false (compact rows).' },
       },
       required: [],
     },
+    scale: { pages: { arg: 'max_results', pageSize: 1000, tokenArg: 'page_token' }, note: 'one call returns up to {pageSize} results (max_results); page_token continues the same query' },   // 1000: Drive page maximum
     concurrency: 'safe',
     maxResultTokens: 3000,
   },
@@ -443,9 +445,14 @@ export async function executeGoogleReadTool(
   const slot = resolved.account.id;
   const acctLabel = resolved.labelAccount ? (resolved.account.email ?? slot) : null;
 
+  // A next call a result prints keeps this call's mailbox: the same user_ prefix and the account it named.
+  const v = kind === 'user' ? 'user_' : '';
+  const named = typeof args.account === 'string' && args.account ? { account: args.account } : {};
+  const accountArg = named.account ? `, account="${named.account}"` : '';
+
   switch (canonicalName) {
     case 'gmail_search':
-      return executeGmailSearch(args, slot, acctLabel, agentId, agentName);
+      return executeGmailSearch(name, args, slot, acctLabel, agentId, agentName);
 
     case 'gmail_read': {
       const messageId = args.message_id as string;
@@ -460,12 +467,12 @@ export async function executeGoogleReadTool(
       };
 
       const headers = data?.payload?.headers ?? [];
-      const from = headers.find(h => h.name === 'From')?.value ?? '';
-      const to = headers.find(h => h.name === 'To')?.value ?? '';
-      const subject = headers.find(h => h.name === 'Subject')?.value ?? '(no subject)';
-      const date = headers.find(h => h.name === 'Date')?.value ?? '';
-      const cc = headers.find(h => h.name === 'Cc')?.value ?? '';
-      const replyToHeader = headers.find(h => h.name.toLowerCase() === 'reply-to')?.value ?? '';
+      const from = gmailHeader(headers, 'From') ?? '';
+      const to = gmailHeader(headers, 'To') ?? '';
+      const subject = gmailHeader(headers, 'Subject') ?? '(no subject)';
+      const date = gmailHeader(headers, 'Date') ?? '';
+      const cc = gmailHeader(headers, 'Cc') ?? '';
+      const replyToHeader = gmailHeader(headers, 'Reply-To') ?? '';
 
       const body = extractGmailBodyText(data?.payload);
 
@@ -475,9 +482,9 @@ export async function executeGoogleReadTool(
       // Headers are always included in full; pagination only affects the body.
       const pagedBody = applyTextPagination(
         body || gmailSnippetText(data?.snippet) || '(empty body)',
-        'gmail_read',
+        name,
         { offset: args.offset as number | undefined, limit: args.limit as number | undefined },
-        { message_id: messageId },
+        { message_id: messageId, ...named },
         12_000,
       );
 
@@ -489,7 +496,7 @@ export async function executeGoogleReadTool(
           const size = a.body?.size ? ` ${Math.round(a.body.size / 1024)}KB` : '';
           return `- ${name} (${a.mimeType}${size})\n  attachment_id: ${a.body?.attachmentId}`;
         });
-        output += `\n\nAttachments (${attachments.length}):\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse gmail_read_attachment(message_id, attachment_id) to download.`;   // a filename is the sender's
+        output += `\n\nAttachments (${attachments.length}):\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse ${v}gmail_read_attachment(message_id, attachment_id${accountArg}) to download.`;   // a filename is the sender's
       }
       return output;
     }
@@ -507,7 +514,7 @@ export async function executeGoogleReadTool(
           return `- ${name} (${a.mimeType}, ${size})\n  attachment_id: ${a.body?.attachmentId}`;
         });
       if (items.length === 0) return 'No attachments on this email.';
-      return `Attachments (${items.length}):\n\n${items.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse gmail_read_attachment(message_id, attachment_id) to download to local disk.`;
+      return `Attachments (${items.length}):\n\n${items.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse ${v}gmail_read_attachment(message_id, attachment_id${accountArg}) to download to local disk.`;
     }
 
     case 'gmail_inbox': {
@@ -530,11 +537,11 @@ export async function executeGoogleReadTool(
         if (detail.ok) {
           const msgData = detail.data as { id: string; snippet: string; labelIds?: string[]; payload?: { headers?: Array<{ name: string; value: string }> } };
           const headers = msgData?.payload?.headers ?? [];
-          const from = headers.find(h => h.name === 'From')?.value ?? '';
-          const subject = headers.find(h => h.name === 'Subject')?.value ?? '(no subject)';
-          const date = headers.find(h => h.name === 'Date')?.value ?? '';
+          const from = gmailHeader(headers, 'From') ?? '';
+          const subject = gmailHeader(headers, 'Subject') ?? '(no subject)';
+          const date = gmailHeader(headers, 'Date') ?? '';
           const unread = msgData?.labelIds?.includes('UNREAD') ? ' [UNREAD]' : '';
-          details.push(`${unread}ID: ${msg.id} | From: ${from} | Subject: ${subject} | Date: ${fmtEmailDate(date)}`);
+          details.push(`ID: ${msg.id}${unread} | From: ${from} | Subject: ${subject} | Date: ${fmtEmailDate(date)}`);
         } else {
           unfetched.push(msg.id);
         }
@@ -543,9 +550,9 @@ export async function executeGoogleReadTool(
       const total = data.messages.length;
       if (details.length === 0) return `Inbox${acctLabel ? ` for ${acctLabel}` : ''} has ${total} message(s) but could not fetch details (ids ${unfetched.join(', ')}); try again.`;
       const note = unfetched.length > 0
-        ? `\n\nNote: ${unfetched.length} of ${total} messages on this page could not be fetched and are not shown (ids ${unfetched.join(', ')}); read one with gmail_read(message_id=<id>) or check the inbox again.`
+        ? `\n\nNote: ${unfetched.length} of ${total} messages on this page could not be fetched and are not shown (ids ${unfetched.join(', ')}); read one with ${v}gmail_read(message_id=<id>${accountArg}) or check the inbox again.`
         : '';
-      return `Inbox${acctLabel ? ` for ${acctLabel}` : ''} (${total} messages):\n\n${details.map((item) => outsideSpan(item)).join('\n')}${note}`;
+      return `Inbox${acctLabel ? ` for ${acctLabel}` : ''} (${details.length} shown):\n\n${details.map((item) => outsideSpan(item)).join('\n')}${note}`;
     }
 
     case 'calendar_agenda': {
@@ -648,6 +655,7 @@ export async function executeGoogleReadTool(
       const folderId = args.folder_id as string | undefined;
       const maxResults = (args.max_results as number) ?? 20;
       const verbose = args.verbose as boolean | undefined;
+      const pageToken = typeof args.page_token === 'string' && args.page_token ? args.page_token : undefined;
 
       // Drive's `and` binds tighter than `or`, so a search with an either-or in it is bracketed before any
       // `and` clause (the folder, then the Trash) joins it. Every test reads the search with its quoted values
@@ -670,17 +678,22 @@ export async function executeGoogleReadTool(
       const params = new URLSearchParams({
         q,
         pageSize: String(maxResults),
-        fields: 'files(id, name, mimeType, modifiedTime, size)',
+        fields: 'nextPageToken, incompleteSearch, files(id, name, mimeType, modifiedTime, size)',
         supportsAllDrives: 'true',
         includeItemsFromAllDrives: 'true',
         corpora: 'allDrives',
+        ...(pageToken ? { pageToken } : {}),
       });
       const url = `${DRIVE_BASE}/files?${params.toString()}`;
       const result = await googleRead(url, agentId, agentName, 'drive_list', { query: driveQuery, folderId, maxResults }, slot);
       if (!result.ok) return `Error listing Drive files: ${result.error}`;
 
-      const data = result.data as { files?: Array<{ id: string; name: string; mimeType: string; modifiedTime: string; size?: string }> };
-      if (!data?.files || data.files.length === 0) return `No files found${acctLabel ? ` in ${acctLabel}` : ''}.${trashLeftOut ? ' Files in the Trash were left out; to search the Trash, add trashed = true to the query.' : ''}`;
+      const data = result.data as { files?: Array<{ id: string; name: string; mimeType: string; modifiedTime: string; size?: string }>; nextPageToken?: string; incompleteSearch?: boolean };
+      // Drive may answer a short or empty page and still have more.
+      const paging = (data?.nextPageToken
+        ? `\n\nnext_page_token: ${data.nextPageToken}\nMore results exist: re-call with page_token="${data.nextPageToken}"${accountArg}`
+        : '') + (data?.incompleteSearch ? '\n\nDrive did not search every shared drive, so this list may be incomplete.' : '');
+      if (!data?.files || data.files.length === 0) return `No files found${acctLabel ? ` in ${acctLabel}` : ''}${data?.nextPageToken ? ' on this page' : ''}.${trashLeftOut ? ' Files in the Trash were left out; to search the Trash, add trashed = true to the query.' : ''}${paging}`;
 
       const files = data.files.map(f => {
         const size = f.size ? ` (${Math.round(parseInt(f.size) / 1024)}KB)` : '';
@@ -689,9 +702,10 @@ export async function executeGoogleReadTool(
         }
         // Compact: one line per file (name, id, short type, modified date).
         // Drop the full mime type for known types; just say "doc" / "sheet" / etc.
-        const shortType = f.mimeType.includes('document') ? 'doc'
-          : f.mimeType.includes('spreadsheet') ? 'sheet'
+        // Every Office type spells "officedocument", so "document" alone says nothing.
+        const shortType = f.mimeType.includes('spreadsheet') ? 'sheet'
           : f.mimeType.includes('presentation') ? 'slides'
+          : /wordprocessingml|google-apps\.document|msword|opendocument\.text/.test(f.mimeType) ? 'doc'
           : f.mimeType.includes('folder') ? 'folder'
           : f.mimeType.includes('pdf') ? 'pdf'
           : f.mimeType.startsWith('image/') ? 'image'
@@ -699,20 +713,20 @@ export async function executeGoogleReadTool(
         return `- ${f.name}${size} [${shortType}] (${f.id}), ${f.modifiedTime.slice(0, 10)}`;
       });
 
-      const header = `Found ${data.files.length} file(s)${acctLabel ? ` in ${acctLabel}` : ''}:\n\n${files.map((item) => outsideSpan(item)).join(verbose ? '\n\n' : '\n')}`;
+      const header = `Found ${data.files.length} file(s)${acctLabel ? ` in ${acctLabel}` : ''}:\n\n${files.map((item) => outsideSpan(item)).join(verbose ? '\n\n' : '\n')}${paging}`;
       if (verbose) return header;
-      return `${header}\n\n${compactCountNote(files.length)}. For file content: drive_read(file_id=<id>). For full mime types + timestamps on every result: re-call drive_list with verbose=true.`;
+      return `${header}\n\n${compactCountNote(files.length)}. For file content: ${v}drive_read(file_id=<id>${accountArg}). For full mime types + timestamps on every result: re-call ${name} with verbose=true.`;
     }
 
     case 'drive_read': {
       const fileId = args.file_id as string;
 
       // Get file metadata to determine type
-      const metaUrl = `${DRIVE_BASE}/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType&supportsAllDrives=true`;
+      const metaUrl = `${DRIVE_BASE}/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size&supportsAllDrives=true`;
       const meta = await googleRead(metaUrl, agentId, agentName, 'drive_read', { fileId }, slot);
       if (!meta.ok) return `Error reading file metadata: ${meta.error}`;
 
-      const metaData = meta.data as { mimeType: string; name: string };
+      const metaData = meta.data as { mimeType: string; name: string; size?: string };
       const mimeType = metaData?.mimeType ?? '';
 
       // Google Docs: use Docs API (forwards offset/limit through)
@@ -725,24 +739,21 @@ export async function executeGoogleReadTool(
         return executeGoogleReadTool(kind === 'user' ? 'user_sheets_read' : 'sheets_read', { spreadsheet_id: fileId, offset: args.offset, limit: args.limit, account: args.account }, agentId, agentName);
       }
 
-      // Other files: export as text and paginate.
-      let body = '';
-      const exportUrl = `${DRIVE_BASE}/files/${encodeURIComponent(fileId)}/export?mimeType=text/plain&supportsAllDrives=true`;
-      const result = await googleRead(exportUrl, agentId, agentName, 'drive_read', { fileId, name: metaData?.name }, slot);
-      if (!result.ok) {
-        const downloadUrl = `${DRIVE_BASE}/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`;
-        const dlResult = await googleRead(downloadUrl, agentId, agentName, 'drive_read', { fileId, name: metaData?.name }, slot);
-        if (!dlResult.ok) return `Error reading file content: ${dlResult.error}`;
-        body = typeof dlResult.data === 'string' ? dlResult.data : JSON.stringify(dlResult.data, null, 2);
-      } else {
-        body = typeof result.data === 'string' ? result.data : JSON.stringify(result.data, null, 2);
+      // Google's own types are exported as text and a text file is downloaded; any other bytes are not text.
+      const native = mimeType.startsWith('application/vnd.google-apps.');
+      if (!native && !isTextMime(mimeType)) {
+        return `File: ${outsideSpan(metaData?.name ?? fileId)}\nType: ${mimeType || 'unknown'}\nSize: ${metaData?.size ? Math.round(Number(metaData.size) / 1024) + 'KB' : 'unknown'}\n\n(Binary file: this tool reads text only and cannot read the content of this one.)`;
       }
+      const contentUrl = `${DRIVE_BASE}/files/${encodeURIComponent(fileId)}${native ? '/export?mimeType=text/plain&' : '?alt=media&'}supportsAllDrives=true`;
+      const result = await googleRead(contentUrl, agentId, agentName, 'drive_read', { fileId, name: metaData?.name }, slot);
+      if (!result.ok) return `Error reading file content: ${result.error}`;
+      const body = typeof result.data === 'string' ? result.data : JSON.stringify(result.data, null, 2);
 
       const paged = applyTextPagination(
         body,
-        'drive_read',
+        name,
         { offset: args.offset as number | undefined, limit: args.limit as number | undefined },
-        { file_id: fileId },
+        { file_id: fileId, ...named },
         16_000,
       );
       return `File: ${outsideSpan(metaData?.name ?? fileId)}\n\n${paged}`;
@@ -762,9 +773,9 @@ export async function executeGoogleReadTool(
       const text = docTabsToText(data?.tabs) ?? docBlocksToText(data?.body?.content);
       const paged = applyTextPagination(
         text || '(empty document)',
-        'docs_read',
+        name,
         { offset: args.offset as number | undefined, limit: args.limit as number | undefined },
-        { document_id: docId },
+        { document_id: docId, ...named },
         16_000,
       );
       return `Document: ${outsideSpan(title)}\n\n${paged}`;
@@ -780,16 +791,18 @@ export async function executeGoogleReadTool(
       const data = result.data as { values?: string[][]; range?: string };
       if (!data?.values || data.values.length === 0) return `Spreadsheet range "${range}" is empty.`;
 
+      // Rows carry the sheet's own numbers: the range Google answers says where it starts ("Tab!A5:D10").
+      const firstRow = Number(/![A-Z]*(\d+)[^!]*$/.exec(data.range ?? '')?.[1] ?? 1);
       const rows = data.values.map((row, i) => {
         const cells = row.map(cell => String(cell ?? '')).join(' | ');
-        return `Row ${i + 1}: ${cells}`;
+        return `Row ${firstRow + i}: ${cells}`;
       });
       const fullText = rows.join('\n');
       const paged = applyTextPagination(
         fullText,
-        'sheets_read',
+        name,
         { offset: args.offset as number | undefined, limit: args.limit as number | undefined },
-        { spreadsheet_id: spreadsheetId, range },
+        { spreadsheet_id: spreadsheetId, range, ...named },
         16_000,
       );
       return `Spreadsheet data (${data.range ?? range}):\n\n${paged}`;
@@ -832,15 +845,12 @@ export async function executeGoogleReadTool(
       const attendees = args.attendees as string[];
       const start = args.start as string;
       const end = args.end as string;
-      // Google's freeBusy endpoint is a POST that takes a body. googleRead
-      // only supports GET, so use googleWrite which threads body cleanly.
-      const { googleWrite } = await import('./client.js');
       const body = {
         timeMin: toRfc3339WithOffset(start),
         timeMax: toRfc3339WithOffset(end),
         items: attendees.map(email => ({ id: email })),
       };
-      const result = await googleWrite('POST', 'https://www.googleapis.com/calendar/v3/freeBusy', body, agentId, agentName, 'calendar_freebusy', { attendees, start, end }, undefined, slot);
+      const result = await googleRead('https://www.googleapis.com/calendar/v3/freeBusy', agentId, agentName, 'calendar_freebusy', { attendees, start, end }, slot, body);
       if (!result.ok) return `Error checking free/busy: ${result.error}`;
       const data = result.data as { calendars?: Record<string, { busy?: Array<{ start: string; end: string }>; errors?: Array<{ domain: string; reason: string }> }> };
       const calendars = data?.calendars ?? {};
@@ -880,7 +890,7 @@ export async function executeGoogleReadTool(
         lines.push('System labels:');
         system.forEach(l => lines.push(`- ${l.name} [system]\n    ID: ${l.id}`));
       }
-      return `${labels.length} label(s) total (${custom.length} custom, ${system.length} system):\n\n${lines.join('\n')}\n\nPass the label NAME (not ID) to gmail_label add_labels / remove_labels - Gmail accepts either, but names are more readable.`;
+      return `${labels.length} label(s) total (${custom.length} custom, ${system.length} system):\n\n${lines.join('\n')}\n\nPass the label NAME (not ID) to ${v}gmail_label add_labels / remove_labels - Gmail accepts either, but names are more readable.`;
     }
 
     default:

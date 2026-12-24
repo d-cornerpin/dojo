@@ -129,7 +129,7 @@ export function getTodayActivityCounts(): { reads: number; writes: number } {
       SUM(CASE WHEN action_type = 'read' THEN 1 ELSE 0 END) as reads,
       SUM(CASE WHEN action_type = 'write' THEN 1 ELSE 0 END) as writes
     FROM google_activity
-    WHERE date(created_at) = date('now')
+    WHERE created_at >= datetime('now','localtime','start of day','utc')
   `).get() as { reads: number | null; writes: number | null } | undefined;
 
   return {

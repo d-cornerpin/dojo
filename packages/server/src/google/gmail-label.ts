@@ -17,8 +17,7 @@ export const NOTHING_TO_CHANGE =
 
 /** The plain failure text; a bare Gmail 400 gets its remedy from `tools/error-remedies.ts`, which the
  *  engine appends to the failing result. */
-export function labelFailureText(error: string | undefined, _toolName: string): string {
-  // The remedy for an invalid label lives in tools/error-remedies.ts; the engine appends it to the failing result.
+export function labelFailureText(error: string | undefined): string {
   return `Error modifying labels: ${error}`;
 }
 
@@ -42,7 +41,7 @@ async function labelIdsFor(labels: string[], gmailBase: string, agentId: string,
 }
 
 export async function executeGmailLabel(
-  toolName: string,
+  _toolName: string,
   args: Record<string, unknown>,
   gmailBase: string,
   agentId: string,
@@ -59,14 +58,14 @@ export async function executeGmailLabel(
   const messageIds = idList(args.message_ids);
   const threadIds = idList(args.thread_ids);
   if (messageIds.length > 0 || threadIds.length > 0) {
-    return executeBatch(toolName, args, gmailBase, addLabels, removeLabels, messageIds, threadIds, agentId, agentName, slot);
+    return executeBatch(args, gmailBase, addLabels, removeLabels, messageIds, threadIds, agentId, agentName, slot);
   }
 
   const target = await resolveGmailLabelTarget(args, gmailBase, agentId, agentName, slot);
   if (!target.ok) return target.error;
 
   const result = await googleWrite('POST', target.url, { addLabelIds: addLabels, removeLabelIds: removeLabels }, agentId, agentName, 'gmail_label', { messageId: target.messageId, threadId: target.threadId, addLabels, removeLabels }, undefined, slot);
-  if (!result.ok) return labelFailureText(result.error, toolName);
+  if (!result.ok) return labelFailureText(result.error);
   if (!target.conversation) return `Labels updated on message ${target.messageId}`;
   const count = (result.data as { messages?: unknown[] } | null)?.messages?.length;
   return `Labels updated on the WHOLE conversation ${target.threadId}${count ? ` (${count} message${count === 1 ? '' : 's'})` : ''}. To change only one message next time, pass message_id with this_message_only=true.`;
@@ -82,7 +81,6 @@ export const APPLIED_PHRASE = 'The change WAS applied to ';
 export const NOT_CHANGED_PHRASE = '\nIt was NOT changed on ';
 
 async function executeBatch(
-  toolName: string,
   args: Record<string, unknown>,
   gmailBase: string,
   addLabels: string[],
@@ -142,7 +140,7 @@ async function executeBatch(
   if (failedMessages.length) notDone.push(`${plural(failedMessages.length, 'message', 'messages')} (ids ${failedMessages.join(', ')})`);
   if (failedThreads.length) notDone.push(`${plural(failedThreads.length, 'conversation', 'conversations')} (thread ids ${failedThreads.join(', ')})`);
   return (
-    labelFailureText(unique(errors).join('; '), toolName) +
+    labelFailureText(unique(errors).join('; ')) +
     (done.length ? `\n${APPLIED_PHRASE}${done.join(' and ')}.` : '') +
     `${NOT_CHANGED_PHRASE}${notDone.join(' and ')}; retry those.`
   );
