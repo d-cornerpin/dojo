@@ -75,7 +75,7 @@ async function openChat(historyRows: unknown[], waitText: string) {
 
 const QUESTION = 'Which one do you want?\n1. A (recommended)\n2. B\nAny other answer is fine.';
 const choiceButtons = () => screen.queryAllByRole('button').filter(
-  (b) => b.querySelector('.dojo3-canvas-chip__label') !== null,
+  (b) => b.closest('.choices') !== null,
 );
 
 beforeEach(() => { resetFrames(); vi.clearAllMocks(); });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import RFB from '@novnc/novnc/core/rfb.js';
 import { useRightDock } from './RightDockProvider';
 import { getSavedVncPassword, saveVncPassword, forgetVncPassword } from '../lib/api';
-import { Button, Icon, Note } from './ui';
+import { Button, Check, Icon, Note } from './ui';
 
 // Live view of the agent's Mac screen in the right dock. Connects to the JWT-
 // gated VNC bridge (/api/screen/vnc) and renders with noVNC. View-only by
@@ -290,82 +290,61 @@ export function ScreenShareViewer() {
   const showCancel = status === 'connecting' || status === 'credential';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div className="tech__head" style={{ padding: '6px 10px', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+    <div className="flex flex-col h-full">
+      <div className="flex flex-wrap items-center gap-2 px-2.5 py-1.5">
         {status === 'connected' && <span className="badge badge--good">Connected</span>}
-        {status === 'connecting' && <span className="t-desc text-ink-2">Connecting...</span>}
-        {status === 'credential' && <span className="t-desc text-ink-2">VNC password required</span>}
-        {status === 'disconnected' && <span className="t-desc text-ink-2">Disconnected</span>}
-        {status === 'error' && <span className="t-desc text-ink-2">Not connected</span>}
+        {status === 'connecting' && <span className="t-desc">Connecting...</span>}
+        {status === 'disconnected' && <span className="t-desc">Disconnected</span>}
         {noteError && <span className="t-desc text-error-ink">{noteError}</span>}
 
         {status === 'connected' && (
-          <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <div className="flex items-center gap-1">
             <Button kind="icon" small tip="Zoom out" onClick={zoomOut} disabled={zoom <= 1}><Icon name="minus" small /></Button>
-            <Button small aria-pressed={zoom <= 1} tip="Fit to window" onClick={zoomFit}>
+            <Button kind="word" small aria-pressed={zoom <= 1} tip="Fit to window" onClick={zoomFit}>
               {zoom > 1 ? `${zoom.toFixed(1)}×` : 'Fit'}
             </Button>
             <Button kind="icon" small tip="Zoom in" onClick={zoomIn} disabled={zoom >= ZOOM_MAX}><Icon name="plus" small /></Button>
           </div>
         )}
 
-        <span className="toolbar__spacer" />
-        {status === 'connected' && (
-          <>
-            <Button kind={controlling ? 'main' : 'quiet'} small tip={controlling ? 'Stop sending mouse/keyboard' : 'Send mouse/keyboard to this Mac'} onClick={toggleControl}>
-              {controlling ? 'Release control' : 'Take control'}
+        <div className="flex flex-wrap items-center gap-1 ml-auto">
+          {hasSaved && (status === 'connected' || status === 'error') && (
+            <Button kind="word" small tip="Forget the saved VNC password on this dojo" onClick={forgetSaved}>
+              Forget password
             </Button>
-            <Button small tip="End the screen share and close" onClick={cancel}>
-              Disconnect
-            </Button>
-            {hasSaved && (
-              <Button small tip="Forget the saved VNC password on this dojo" onClick={forgetSaved}>
-                Forget password
+          )}
+          {status === 'connected' && (
+            <>
+              <Button kind="danger" small tip="End the screen share and close" onClick={cancel}>Disconnect</Button>
+              <Button kind={controlling ? 'main' : 'quiet'} small tip={controlling ? 'Stop sending mouse/keyboard' : 'Send mouse/keyboard to this Mac'} onClick={toggleControl}>
+                {controlling ? 'Release control' : 'Take control'}
               </Button>
-            )}
-          </>
-        )}
-        {(status === 'error' || status === 'disconnected') && (
-          <Button small onClick={reconnect}>Reconnect</Button>
-        )}
-        {status === 'error' && hasSaved && (
-          <Button small tip="Forget the saved VNC password on this dojo" onClick={forgetSaved}>
-            Forget password
-          </Button>
-        )}
-        {showCancel && (
-          <Button small onClick={cancel}>Cancel</Button>
-        )}
+            </>
+          )}
+          {(status === 'error' || status === 'disconnected') && <Button small onClick={reconnect}>Reconnect</Button>}
+          {showCancel && <Button kind="word" small onClick={cancel}>Cancel</Button>}
+        </div>
       </div>
 
       {status === 'credential' && (
-        <form onSubmit={submit} className="well round-l p-3" style={{ margin: 10 }}>
-          <p className="t-desc text-ink-2" style={{ marginBottom: 8 }}>
-            Enter the screen-sharing password set on this Mac.
-          </p>
-          {error && <Note kind="error" className="mb-3">{error}</Note>}
+        <form onSubmit={submit} className="flex flex-col items-start gap-2 p-3">
+          <p className="t-body text-ink-2">Enter the screen-sharing password set on this Mac.</p>
+          {error && <Note kind="error">{error}</Note>}
           {needsUsername && (
-            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus placeholder="Username" aria-label="Username" autoComplete="off" className="mb-2" />
+            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus placeholder="Username" aria-label="Username" autoComplete="off" />
           )}
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={!needsUsername} placeholder="VNC password" aria-label="VNC password" className="mb-2" />
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={!needsUsername} placeholder="VNC password" aria-label="VNC password" />
           {!needsUsername && (
-            <label className="t-desc text-ink-2" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: 'pointer' }}>
-              <input type="checkbox" checked={savePref} onChange={(e) => setSavePref(e.target.checked)} />
-              Save this password (encrypted, filled in next time)
-            </label>
+            <Check label="Save this password (encrypted, filled in next time)" checked={savePref} onChange={setSavePref} />
           )}
           <Button kind="main" small type="submit">Connect</Button>
         </form>
       )}
 
-      {status === 'error' && (
-        <div style={{ margin: 10 }}>
-          <Note kind="error" className="mb-3">{error || 'Connection error.'}</Note>
-        </div>
-      )}
+      {status === 'error' && <Note kind="error" className="p-3">{error || 'Connection error.'}</Note>}
 
-      <div ref={outerRef} style={{ flex: 1, minHeight: 0, overflow: 'auto', position: 'relative', background: 'var(--screen)' }}>
-        <div ref={screenRef} style={{ width: '100%', height: '100%' }} />
+      <div ref={outerRef} className="relative flex-1 min-h-0 overflow-auto bg-screen">
+        <div ref={screenRef} className="w-full h-full" />
       </div>
     </div>
   );

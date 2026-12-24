@@ -60,7 +60,7 @@ async function openEmptyChat() {
   })) as unknown as typeof api.getAgent);
   vi.mocked(api).getChatHistory.mockImplementation((async () => ({ ok: true, data: [] })) as unknown as typeof api.getChatHistory);
   render(shell(<Chat />));
-  await waitFor(() => expect(screen.queryAllByText('Send a message to get started.').length).toBeGreaterThan(0));
+  await waitFor(() => expect(screen.queryAllByText(/^Chat with /).length).toBeGreaterThan(0));
 }
 
 const pick = (label: string) => screen.queryByRole('button', { name: label });
@@ -121,7 +121,7 @@ describe('a starter shows only when what it needs is connected', () => {
   it('a failed reach load shows only the entries with no needs', async () => {
     vi.mocked(api).getReach.mockImplementation(async () => ({ ok: false, error: 'x' } as ApiResponse<ReachData>));
     render(shell(<Chat />));
-    await waitFor(() => expect(screen.queryAllByText('Send a message to get started.').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.queryAllByText(/^Chat with /).length).toBeGreaterThan(0));
     await waitFor(() => expect(pick('Research helper')).not.toBeNull());
     await settleReachAnswer();
     for (const label of ['Important email', "Today's calendar", 'Morning brief', 'Bill heads-up', 'Inbox tidy']) {

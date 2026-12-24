@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Icon } from './ui';
+import { Button, Icon } from './ui';
 import type { AttachmentInfo } from '../lib/api';
 
 // When the server refuses a message the chat hands it back here: the text goes back into the
@@ -24,6 +24,22 @@ export function truncateName(name: string): string {
   return name.length > 26 ? `${name.slice(0, 24)}…` : name;
 }
 
+/** One file waiting to go with the message: what it is, and the way to take it out again. */
+export function FileTag({ name, detail = name, preview, label, size, onRemove }: {
+  name: string; detail?: string; preview?: string; label?: string; size?: string; onRemove: () => void;
+}) {
+  return (
+    <span className="badge badge--own shrink-0 pr-0.5" data-tip={detail}>
+      {preview ? <img src={preview} alt={name} className="w-6 h-6 round-s object-cover" /> : <Icon name="file" small />}
+      {label && <span className="truncate">{label}</span>}
+      {size && <span className="text-ink-4">{size}</span>}
+      <Button kind="icon" small tip={`Remove ${name}`} onClick={onRemove} onPointerDown={(e) => e.preventDefault()}>
+        <Icon name="x" small />
+      </Button>
+    </span>
+  );
+}
+
 export function useRestoredDraft(
   agentId: string, refused: RefusedDraft | undefined, input: string, stagedCount: number, setInput: (v: string) => void,
 ) {
@@ -39,11 +55,8 @@ export function useRestoredDraft(
   const node = kept.length > 0 ? (
     <div className="composer__thumbs" aria-label="Attached files kept from the unsent message">
       {kept.map((a, i) => (
-        <div className="composer__thumb" key={`kept-${i}`} data-tip={a.filename}>
-          <span className="composer__thumb-doc"><span className="composer__thumb-ext">{truncateName(a.filename)}</span></span>
-          <button type="button" className="composer__thumb-x" aria-label={`Remove ${a.filename}`}
-            onClick={() => setKept((k) => k.filter((_, j) => j !== i))}><Icon name="x" small /></button>
-        </div>
+        <FileTag key={`kept-${i}`} name={a.filename} label={truncateName(a.filename)}
+          onRemove={() => setKept((k) => k.filter((_, j) => j !== i))} />
       ))}
     </div>
   ) : null;

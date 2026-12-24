@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
-import { Button, Loading, Note } from './ui';
+import { Dots, Loading, Note, Switch } from './ui';
 
 // Settings > Integrations > Screen Sharing. Off by default. Turning it on keeps an existing macOS Screen
 // Sharing setup, or sets one up with an admin prompt on the Mac. The Dojo stores no password.
@@ -48,46 +48,40 @@ export const ScreenShareSettings = () => {
   const enabled = status?.enabled ?? false;
 
   return (
-    <div className="card space-y-4">
+    <div className="card space-y-3">
       <div>
-        <div className="t-title mb-1.5">Screen Sharing</div>
-        <div className="t-desc mb-3.5">See and control this Mac's screen from anywhere when your agent needs you.</div>
-        <p className="t-desc mt-1.5">
-          To connect, type the password set in System Settings &gt; General &gt; Sharing &gt; Screen Sharing (i) &gt;
-          Computer Settings &gt; "VNC viewers may control screen with password". The Dojo never stores it.
-        </p>
+        <div className="flex items-center gap-3">
+          <h3 className="t-title flex-1">Screen Sharing</h3>
+          {busy && <Dots />}
+          <Switch label="Screen Sharing" on={enabled} disabled={busy} onChange={(on) => { void (on ? onEnable() : onDisable()); }} />
+        </div>
+        <p className="t-desc mt-1">See and control this Mac's screen from anywhere when your agent needs you.</p>
       </div>
 
-      {error && (
-        <Note kind="warn" className="mb-3">{error}</Note>
+      {enabled && (
+        <div className="flex items-center gap-2">
+          <span className={`dot ${status?.running ? '' : 'dot--off'}`} aria-hidden="true" />
+          <span className="t-body">{status?.running ? 'Running' : 'Not running'}</span>
+          <span className="t-desc ml-auto">{status?.managedByDojo ? 'Set up by the Dojo' : 'Was already on'}</span>
+        </div>
       )}
 
+      {error && <Note kind="warn">{error}</Note>}
+
       {status?.restartStrands && (
-        <Note kind="warn" className="mb-3">
+        <Note kind="warn">
           If this Mac restarts while you are away, it stops at the login window (FileVault is on or automatic login
           is off). The Dojo and Screen Sharing stay off until someone logs in there.
         </Note>
       )}
 
-      {enabled ? (
-        <div className="well round-l p-3 space-y-2">
-          <div className="tech__head">
-            <span className="badge badge--good">Enabled</span>
-            <span className="t-desc">{status?.managedByDojo ? 'Set up by the Dojo' : 'Was already on'}</span>
-            <span className="toolbar__spacer" />
-            <span className="t-desc">{status?.running ? 'Running' : 'Not running'}</span>
-          </div>
-          <Button small busy={busy} onClick={onDisable}>Disable</Button>
-        </div>
-      ) : (
-        <div className="well round-l p-3 space-y-2">
-          <p className="t-desc mt-1.5">
-            This turns on macOS Screen Sharing. Be at this Mac to approve the admin prompt (and maybe a Privacy
-            request), and set the password above.
-          </p>
-          <Button kind="main" small busy={busy} onClick={onEnable}>Enable</Button>
-        </div>
+      {!enabled && (
+        <p className="t-desc">Be at this Mac when you turn it on: macOS asks for an admin approval (and maybe a Privacy request).</p>
       )}
+      <p className="t-desc">
+        To connect, use the password set in System Settings &gt; General &gt; Sharing &gt; Screen Sharing (i) &gt;
+        Computer Settings &gt; "VNC viewers may control screen with password".
+      </p>
     </div>
   );
 };

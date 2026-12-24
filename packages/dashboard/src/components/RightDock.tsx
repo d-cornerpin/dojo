@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Icon } from './ui';
+import { Button, Icon } from './ui';
 import { useRightDock, isMediaDock, type DockSpec } from './RightDockProvider';
 import { CanvasView } from './CanvasView';
 import { ScreenShareViewer } from './ScreenShareViewer';
@@ -36,14 +36,13 @@ export function RightDock({ dock }: { dock: DockSpec }) {
         <div key={refreshKey} className="dojo3-dock__shot">
           <img src={dock.url} alt={title} className="dojo3-dock__shot-img" />
         </div>
-        <button
-          type="button"
+        <Button
           className="dojo3-dock__shot-open"
+          tip="Open the live site in a new browser window"
           onClick={() => window.open(dock.sourceUrl, '_blank', 'noopener,noreferrer')}
-          data-tip="Open the live site in a new browser window"
         >
           Open in new window <Icon name="external" small />
-        </button>
+        </Button>
       </div>
     );
   } else if (dock.kind === 'screen') {
@@ -56,24 +55,12 @@ export function RightDock({ dock }: { dock: DockSpec }) {
         <header className="dojo3-dock__bar">
           <span className="dojo3-dock__title" data-tip={title}>{title}</span>
           <div className="dojo3-dock__actions">
-            <button
-              type="button"
-              className="dojo3-dock__btn"
-              onClick={() => setRefreshKey((k) => k + 1)}
-              data-tip="Refresh"
-              aria-label="Refresh"
-            >
+            <Button kind="icon" tip="Refresh" onClick={() => setRefreshKey((k) => k + 1)}>
               <Icon name="refresh" />
-            </button>
-            <button
-              type="button"
-              className="dojo3-dock__btn"
-              onClick={close}
-              data-tip="Close"
-              aria-label="Close"
-            >
+            </Button>
+            <Button kind="icon" tip="Close" onClick={close}>
               <Icon name="x" />
-            </button>
+            </Button>
           </div>
         </header>
       )}

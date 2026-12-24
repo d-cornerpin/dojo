@@ -53,18 +53,12 @@ export function TechniqueMatDock() {
       {/* Header */}
       <div className="shrink-0 px-4 py-3 border-b border-hair">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="t-title text-ink-2">Technique Mat</h2>
+          <h2 className="t-title">Technique Mat</h2>
           <div className="flex items-center gap-2">
             <span className="badge badge--warn">Draft</span>
-            <button
-              type="button"
-              onClick={closeMat}
-              className="text-ink-3 hover:text-ink transition-colors"
-              data-tip="Close"
-              aria-label="Close technique mat"
-            >
+            <Button kind="icon" tip="Close" aria-label="Close technique mat" onClick={closeMat}>
               <Icon name="x" />
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -98,7 +92,6 @@ export function TechniqueMatDock() {
             value={canvas.description}
             onChange={(e) => onChange({ description: e.target.value })}
             placeholder="What does this technique do?"
-            className="w-full px-3 py-2 t-body resize-none"
             rows={3}
           />
         </Field>
@@ -107,9 +100,9 @@ export function TechniqueMatDock() {
           <label className="t-field block mb-1.5">Tags</label>
           <div className="flex flex-wrap gap-1.5 mb-2">
             {canvas.tags.map((tag) => (
-              <span key={tag} className="badge badge--own">
+              <span key={tag} className="badge badge--own pr-0.5">
                 {tag}
-                <button onClick={() => removeTag(tag)} aria-label={`Remove tag ${tag}`} className="text-ink-3 hover:text-ink ml-0.5"><Icon name="x" small /></button>
+                <Button kind="icon" small tip={`Remove tag ${tag}`} onClick={() => removeTag(tag)}><Icon name="x" small /></Button>
               </span>
             ))}
           </div>
@@ -131,52 +124,44 @@ export function TechniqueMatDock() {
             value={canvas.instructions}
             onChange={(e) => onChange({ instructions: e.target.value })}
             placeholder="# Technique Name&#10;&#10;## Purpose&#10;&#10;## Steps&#10;&#10;1. ..."
-            className="w-full px-4 py-3 resize-y"
+            className="min-h-[280px]"
             rows={14}
-            style={{ minHeight: '280px' }}
           />
         </Field>
 
         <div>
           <label className="t-field block mb-1.5">Supporting files ({canvas.files.length})</label>
-          <div className="card p-3 space-y-1.5">
+          <div>
             {canvas.files.map((f, i) => (
-              <div key={i} className="t-desc text-ink-2 flex items-center justify-between">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Icon name="file" small />
-                  <span className="t-value min-w-0 break-all">{f.path}</span>
-                </div>
-                <button
-                  onClick={() => onChange({ files: canvas.files.filter((_, idx) => idx !== i) })}
-                  className="text-ink-3 hover:text-error-ink transition-colors shrink-0 ml-2 t-body"
-                  data-tip="Remove file"
-                  aria-label={`Remove ${f.path}`}
-                >
+              <div key={i} className="row flex items-center gap-2 py-1">
+                <Icon name="file" small />
+                <span className="t-value min-w-0 flex-1 break-all">{f.path}</span>
+                <Button kind="icon" small tip={`Remove ${f.path}`} onClick={() => onChange({ files: canvas.files.filter((_, idx) => idx !== i) })}>
                   <Icon name="x" small />
-                </button>
+                </Button>
               </div>
             ))}
 
             <label
-              className="block mt-2 border border-dashed border-hair hover:border-ink-4 round-s p-3 text-center cursor-pointer transition-colors"
-              onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('border-warn-line', 'bg-warn-soft'); }}
-              onDragLeave={(e) => { e.currentTarget.classList.remove('border-warn-line', 'bg-warn-soft'); }}
+              className="empty mt-2 cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-focus"
+              onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('is-over'); }}
+              onDragLeave={(e) => { e.currentTarget.classList.remove('is-over'); }}
               onDrop={(e) => {
                 e.preventDefault();
-                e.currentTarget.classList.remove('border-warn-line', 'bg-warn-soft');
+                e.currentTarget.classList.remove('is-over');
                 handleFileUpload(Array.from(e.dataTransfer.files));
               }}
             >
               <input
                 type="file"
                 multiple
-                className="hidden"
+                className="sr-only"
                 onChange={(e) => {
                   if (e.target.files) handleFileUpload(Array.from(e.target.files));
                   e.target.value = '';
                 }}
               />
-              <span className="t-desc text-ink-3">Drop files here or click to upload</span>
+              Drop files here or click to upload
             </label>
           </div>
         </div>

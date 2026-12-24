@@ -95,7 +95,7 @@ export const ToolCallCard = ({ name, input }: ToolCallCardProps) => {
   const headline = deriveChipLabel(name, input);
 
   return (
-    <div className="my-1.5 round-s border border-hair overflow-hidden">
+    <div className="my-1.5 well overflow-hidden">
       <button
         type="button"
         className="w-full text-left flex items-center gap-2 px-3 py-1.5 cursor-pointer transition-colors"
@@ -107,7 +107,7 @@ export const ToolCallCard = ({ name, input }: ToolCallCardProps) => {
         <span className="t-value text-ink-3 truncate min-w-0 flex-1" data-tip={summary}>
           {summary}
         </span>
-        <span className="t-desc text-ink-3 shrink-0">{showRaw ? '-' : '+'}</span>
+        <Icon name={showRaw ? 'down' : 'right'} small className="text-ink-4" />
       </button>
       {showRaw && (
         <pre className="px-3 py-2 t-value text-ink-2 border-t border-hair overflow-x-auto max-h-48 overflow-y-auto whitespace-pre-wrap break-all">
@@ -136,15 +136,9 @@ export const ToolResultBlock = ({ content: raw, isError }: ToolResultBlockProps)
   const displayContent = isTruncated ? content.slice(0, TRUNCATE_LENGTH) : content;
 
   return (
-    <div
-      className={`my-1.5 round-s border overflow-hidden ${
-        isError
-          ? 'border-error-line bg-error-soft'
-          : 'border-good-line bg-good-soft'
-      }`}
-    >
+    <div className="my-1.5 well overflow-hidden">
       <div className="px-3 py-1 flex items-center gap-1.5">
-        <span className={`t-field ${isError ? 'text-error-ink' : 'text-good-ink'}`}>
+        <span className={`t-field ${isError ? 'text-error-ink' : 'text-ink-3'}`}>
           {isError ? 'error' : 'result'}
         </span>
       </div>
@@ -156,12 +150,11 @@ export const ToolResultBlock = ({ content: raw, isError }: ToolResultBlockProps)
         {displayContent}
       </pre>
       {content.length > TRUNCATE_LENGTH && (
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="w-full px-3 py-1 t-desc text-ink-3 hover:text-ink-2 border-t border-hair transition-colors"
-        >
-          {expanded ? 'Show less' : 'Show all'}
-        </button>
+        <div className="px-3 py-1 border-t border-hair">
+          <button type="button" className="link t-desc" onClick={() => setExpanded(!expanded)}>
+            {expanded ? 'Show less' : 'Show all'}
+          </button>
+        </div>
       )}
     </div>
   );

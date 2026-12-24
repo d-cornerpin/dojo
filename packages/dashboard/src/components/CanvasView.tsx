@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Icon } from './ui';
+import { Button, Icon, Loading, Note, Tabs } from './ui';
 import type { WsEvent } from '@dojo/shared';
 import * as api from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
@@ -199,7 +199,7 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
           <CanvasCode content={htmlSource} ext=".html" />
         </div>
       ) : (
-        <div className="dojo3-canvas__state">This page is too large to show its code.</div>
+        <div className="p-6"><div className="empty">This page is too large to show its code.</div></div>
       );
     } else if (htmlInline) {
       body = (
@@ -212,9 +212,9 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
         />
       );
     } else if (renderErr) {
-      body = <div className="dojo3-canvas__state dojo3-canvas__state--err">Could not load this page ({renderErr}).</div>;
+      body = <Note kind="error" className="p-6">Could not load this page ({renderErr}).</Note>;
     } else if (renderedHtml == null) {
-      body = <div className="dojo3-canvas__state">Loading…</div>;
+      body = <Loading className="h-full" />;
     } else {
       body = (
         <iframe
@@ -228,9 +228,9 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
     }
   } else if (fileBacked) {
     if (loading && !meta) {
-      body = <div className="dojo3-canvas__state">Loading…</div>;
+      body = <Loading className="h-full" />;
     } else if (error) {
-      body = <div className="dojo3-canvas__state dojo3-canvas__state--err">{error}</div>;
+      body = <Note kind="error" className="p-6">{error}</Note>;
     } else if (meta) {
       if (isImage) {
         body = (
@@ -263,9 +263,7 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
       } else {
         // Binary / unpreviewable type (e.g. .doc, .pptx, a zip): offer the download.
         body = (
-          <div className="dojo3-canvas__state">
-            No preview for {ext || 'this file type'}. Download it to open it.
-          </div>
+          <div className="p-6"><div className="empty">No preview for {ext || 'this file type'}. Download it to open it.</div></div>
         );
       }
     }
@@ -276,60 +274,21 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
       <header className="dojo3-dock__bar">
         <span className="dojo3-dock__title" data-tip={title}>{title}</span>
         {isHtmlCanvas && (
-          <div className="dojo3-dock__tabs" role="tablist" aria-label="Canvas view">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={htmlView === 'rendered'}
-              className={`dojo3-dock__tab ${htmlView === 'rendered' ? 'is-active' : ''}`}
-              onClick={() => setHtmlView('rendered')}
-              data-tip="Rendered"
-            >
-              <Icon name="screen" />
-              <span className="dojo3-dock__tab-label">Rendered</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={htmlView === 'code'}
-              className={`dojo3-dock__tab ${htmlView === 'code' ? 'is-active' : ''}`}
-              onClick={() => setHtmlView('code')}
-              data-tip="Code"
-            >
-              <Icon name="code" />
-              <span className="dojo3-dock__tab-label">Code</span>
-            </button>
-          </div>
+          <Tabs label="Canvas view" value={htmlView} onChange={setHtmlView} options={[{ v: 'rendered', l: 'Rendered' }, { v: 'code', l: 'Code' }]} />
         )}
         <div className="dojo3-dock__actions">
           {canCopy && (
-            <button
-              type="button"
-              className={`dojo3-dock__btn ${copied ? 'is-copied' : ''}`}
-              onClick={handleCopy}
-              data-tip={copied ? 'Copied' : 'Copy contents'}
-              aria-label="Copy contents"
-            >
-              {copied ? <Icon name="check" /> : <Icon name="copy" />}
-            </button>
+            <Button kind="icon" tip={copied ? 'Copied' : 'Copy contents'} aria-label="Copy contents" onClick={handleCopy}>
+              <Icon name={copied ? 'check' : 'copy'} className={copied ? 'text-good-ink' : ''} />
+            </Button>
           )}
           {canDownload && (
-            <a
-              className="dojo3-dock__btn"
-              href={meta!.downloadUrl}
-              download={meta!.filename}
-              data-tip="Download"
-              aria-label="Download"
-            >
+            <a className="btn btn--icon" href={meta!.downloadUrl} download={meta!.filename} data-tip="Download" aria-label="Download">
               <Icon name="download" />
             </a>
           )}
-          <button type="button" className="dojo3-dock__btn" onClick={refresh} data-tip="Refresh" aria-label="Refresh">
-            <Icon name="refresh" />
-          </button>
-          <button type="button" className="dojo3-dock__btn" onClick={close} data-tip="Close" aria-label="Close">
-            <Icon name="x" />
-          </button>
+          <Button kind="icon" tip="Refresh" onClick={refresh}><Icon name="refresh" /></Button>
+          <Button kind="icon" tip="Close" onClick={close}><Icon name="x" /></Button>
         </div>
       </header>
       <div className="dojo3-dock__body">{body}</div>

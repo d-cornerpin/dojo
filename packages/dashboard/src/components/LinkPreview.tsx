@@ -46,7 +46,7 @@ export const LinkPreview = ({ url }: { url: string }) => {
 
   return (
     <a href={url} target="_blank" rel="noopener noreferrer"
-      className="block my-2 round-s border border-hair bg-tint hover:bg-tint-2 transition-colors overflow-hidden no-underline">
+      className="block my-2 well overflow-hidden no-underline hover:bg-tint transition-colors">
       {data.image && !imgError && (
         <div className="w-full h-36 overflow-hidden bg-tint">
           <img

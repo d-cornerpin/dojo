@@ -9,7 +9,7 @@ import {
   type ClipboardEvent,
   type ChangeEvent,
 } from 'react';
-import { Icon } from './ui';
+import { Button, Icon } from './ui';
 import { createPortal } from 'react-dom';
 import { UPLOAD_FILE_CAP_BYTES, UPLOAD_MESSAGE_CAP_BYTES } from '@dojo/shared';
 import * as api from '../lib/api';
@@ -21,7 +21,7 @@ import { useToast } from '../hooks/useToast';
 import { usePresence } from './PresenceProvider';
 import { composerStopControl } from '../lib/stop-affordance';
 import { useAgentState } from '../hooks/useAgentScopedState';
-import { formatFileSize, truncateName, useRestoredDraft, type RefusedDraft } from './composer-restore';
+import { FileTag, formatFileSize, truncateName, useRestoredDraft, type RefusedDraft } from './composer-restore';
 import { isPlainEnter } from '../lib/enter-key';
 
 const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.gif,.webp,.heic,.heif,.pdf,.txt,.md,.csv,.json,.xml,.doc,.docx,.xls,.xlsx,.pptx,.js,.ts,.tsx,.jsx,.py,.html,.css,.sh,.yaml,.yml,.toml,.env,.sql,.rs,.go,.java,.rb,.php,.swift,.kt,.c,.cpp,.h,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm,.mp4,.mov,.mkv,.avi';
@@ -528,6 +528,9 @@ export function Dojo3Composer({
   const ss = String(Math.floor(elapsed % 60)).padStart(2, '0');
   const timerLabel = `${mm}:${ss}`;
 
+  const presenceTip = isAway ? 'Out: urgent approvals are texted. Tap to come back in.' : 'In the dojo. Tap to step out.';
+  const voiceTip = !voice.enabled ? 'Start voice session' : voice.muted ? 'Unmute microphone' : 'Mute microphone';
+
   const canSend = !uploading && (input.trim().length > 0 || pendingFiles.length > 0 || restored.kept.length > 0);
 
   return (
@@ -546,34 +549,16 @@ export function Dojo3Composer({
             {restored.node}
             {pendingFiles.length > 0 && (
               <div className="composer__thumbs" aria-label="Attached files">
-                {pendingFiles.map((pf, i) => {
-                  const ext = (pf.file.name.split('.').pop() ?? '').slice(0, 4).toUpperCase();
-                  return (
-                    <div
-                      className="composer__thumb"
-                      key={`thumb-${pf.file.name}-${i}`}
-                      data-tip={`${pf.file.name} (${formatFileSize(pf.file.size)})`}
-                    >
-                      {pf.previewUrl ? (
-                        <img src={pf.previewUrl} alt={pf.file.name} />
-                      ) : (
-                        <span className="composer__thumb-doc">
-                          <Icon name="file" />
-                          <span className="composer__thumb-ext">{ext}</span>
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        className="composer__thumb-x"
-                        aria-label={`Remove ${pf.file.name}`}
-                        onClick={() => removeFile(i)}
-                        onPointerDown={(e) => e.preventDefault()}
-                      >
-                        <Icon name="x" small />
-                      </button>
-                    </div>
-                  );
-                })}
+                {pendingFiles.map((pf, i) => (
+                  <FileTag
+                    key={`thumb-${pf.file.name}-${i}`}
+                    name={pf.file.name}
+                    detail={`${pf.file.name} (${formatFileSize(pf.file.size)})`}
+                    preview={pf.previewUrl}
+                    label={pf.previewUrl ? undefined : (pf.file.name.split('.').pop() ?? '').slice(0, 4).toUpperCase()}
+                    onRemove={() => removeFile(i)}
+                  />
+                ))}
               </div>
             )}
             {/* Custom caret for the EMPTY field: iOS floats the native empty
@@ -601,37 +586,23 @@ export function Dojo3Composer({
             />
           </div>
           <div className="composer__layer composer__layer--file">
-            <div
-              className={`composer__drop ${dragOver ? 'is-over' : ''}`}
-              role="button"
-              tabIndex={0}
+            <button
+              type="button"
+              className={`empty composer__drop ${dragOver ? 'is-over' : ''}`}
               onClick={openFilePicker}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  openFilePicker();
-                }
-              }}
             >
-              <Icon name="clip" />
-              <span>Drop files here or click to browse</span>
-            </div>
+              <span className="inline-flex items-center gap-2"><Icon name="clip" />Drop files here or click to browse</span>
+            </button>
             {pendingFiles.length > 0 && (
             <div className="composer__chips">
               {pendingFiles.map((pf, i) => (
-                <span className="chip" key={`${pf.file.name}-${i}`} data-tip={pf.file.name}>
-                  <Icon name="file" />
-                  <span>{truncateName(pf.file.name)}</span>
-                  <span className="chip__size">{formatFileSize(pf.file.size)}</span>
-                  <button
-                    type="button"
-                    className="chip__x"
-                    aria-label={`Remove ${pf.file.name}`}
-                    onClick={() => removeFile(i)}
-                  >
-                    <Icon name="x" small />
-                  </button>
-                </span>
+                <FileTag
+                  key={`${pf.file.name}-${i}`}
+                  name={pf.file.name}
+                  label={truncateName(pf.file.name)}
+                  size={formatFileSize(pf.file.size)}
+                  onRemove={() => removeFile(i)}
+                />
               ))}
             </div>
             )}
@@ -652,85 +623,70 @@ export function Dojo3Composer({
               an urgent Healer approval is texted instead of waiting in Vitals.
               Hidden otherwise. */}
           {presence?.imessageConfigured && (
-          <button
-            type="button"
-            className={`composer__presence ${isAway ? 'is-out' : ''}`}
+          <Button
+            kind="word"
+            small
+            tip={presenceTip}
+            aria-label={presenceTip}
+            aria-pressed={isAway}
             onClick={() => { void togglePresence(); }}
             onPointerDown={(e) => e.preventDefault()}
-            aria-label={isAway ? 'Out: urgent approvals are texted. Tap to come back in.' : 'In the dojo. Tap to step out.'}
-            aria-pressed={isAway}
           >
-            <span className="composer__presence-dot" aria-hidden="true" />
-            <span className="composer__presence-text">{isAway ? 'Out' : 'In the Dojo'}</span>
-          </button>
+            <span className={`dot ${isAway ? 'dot--off' : ''}`} aria-hidden="true" />
+            {isAway ? 'Out' : 'In the Dojo'}
+          </Button>
           )}
 
           <div className="composer__actions">
             {/* ATTACH: toggles the in-box drop zone */}
-            <button
-              type="button"
-              className="composer__btn"
+            <Button
+              kind="icon"
               id="attachBtn"
-              onClick={toggleAttach}
-              aria-label={mode === 'file' ? 'Close attachments' : 'Attach files'}
+              tip={mode === 'file' ? 'Close attachments' : 'Attach files'}
               aria-pressed={mode === 'file'}
+              onClick={toggleAttach}
               onPointerDown={(e) => e.preventDefault()}
             >
               <Icon name={mode === 'file' ? 'x' : 'clip'} />
-            </button>
+            </Button>
 
-            {/* VOICE */}
-            <button
-              type="button"
-              className={`composer__btn ${voice.enabled && !voice.muted ? 'is-live' : ''} ${voice.muted ? 'is-muted' : ''}`}
+            {/* VOICE: filled while the microphone is live */}
+            <Button
+              kind={voice.enabled && !voice.muted ? 'main' : 'icon'}
               id="voiceBtn"
+              tip={voiceTip}
+              aria-label={voiceTip}
+              aria-pressed={voice.enabled}
               onClick={handleVoiceClick}
               onPointerDown={(e) => e.preventDefault()}
-              aria-label={!voice.enabled ? 'Start voice session' : voice.muted ? 'Unmute microphone' : 'Mute microphone'}
-              aria-pressed={voice.enabled}
             >
-              <Icon name={voice.muted ? 'mic-off' : 'mic'} />
-            </button>
+              <Icon name={voice.muted ? 'mic-off' : 'mic'} className={voice.muted ? 'text-error-ink' : ''} />
+            </Button>
 
             {/* STOP FOR WORK THAT OUTLIVED THE TURN. Beside send, not instead of it:
                 the agent is idle and messageable, and the render can still be cut. */}
             {showBackgroundStop && (
-              <button
-                type="button"
-                className="composer__btn composer__btn--stop"
-                onClick={onStop}
-                onPointerDown={(e) => e.preventDefault()}
-                aria-label="Stop background job"
-                data-tip="Stop background job"
-              >
+              <Button kind="icon" tip="Stop background job" onClick={onStop} onPointerDown={(e) => e.preventDefault()}>
                 <Icon name="stop" />
-              </button>
+              </Button>
             )}
 
             {/* SEND: becomes STOP while the agent is working */}
             {showStop ? (
-              <button
-                type="button"
-                className="composer__btn composer__btn--stop"
-                onClick={onStop}
-                onPointerDown={(e) => e.preventDefault()}
-                aria-label="Stop"
-                data-tip="Stop"
-              >
+              <Button kind="main" tip="Stop" aria-label="Stop" onClick={onStop} onPointerDown={(e) => e.preventDefault()}>
                 <Icon name="stop" />
-              </button>
+              </Button>
             ) : (
-              <button
-                type="button"
-                className="composer__btn composer__btn--send"
+              <Button
+                kind="main"
+                tip="Send"
+                aria-label="Send message"
+                disabled={!canSend}
                 onClick={() => { void handleSend(); }}
                 onPointerDown={(e) => e.preventDefault()}
-                disabled={!canSend}
-                aria-label="Send message"
-                data-tip="Send"
               >
                 <Icon name="send" />
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -757,14 +713,9 @@ export function Dojo3Composer({
                   />
                 ))}
               </div>
-              <button
-                type="button"
-                className="voice-capsule__end"
-                aria-label="End voice session"
-                onClick={() => { void voice.toggle(); }}
-              >
-                <Icon name="x" />
-              </button>
+              <Button kind="icon" small tip="End voice session" className="voice-capsule__end" onClick={() => { void voice.toggle(); }}>
+                <Icon name="x" small />
+              </Button>
             </div>
             <div
               className={`voice-capsule__transcript ${transcriptShown ? 'is-visible' : ''}`}

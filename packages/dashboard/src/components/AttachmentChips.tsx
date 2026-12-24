@@ -1,5 +1,5 @@
 import { useEscape } from '../lib/escape';
-import { Icon, type IconName } from './ui';
+import { Button, Icon, type IconName } from './ui';
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useRightDock } from './RightDockProvider';
@@ -51,12 +51,10 @@ function getImageUrl(att: Attachment): string {
 const ImageLightbox = ({
   src,
   alt,
-  caption,
   onClose,
 }: {
   src: string;
   alt: string;
-  caption?: string | null;
   onClose: () => void;
 }) => {
   const handleDownload = useCallback(() => {
@@ -108,67 +106,21 @@ const ImageLightbox = ({
   // until the page was refreshed).
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center cursor-pointer"
-      style={{ background: 'color-mix(in srgb, var(--screen) 88%, transparent)' }}
+      className="fixed inset-0 z-[100] flex items-center justify-center cursor-pointer bg-[color-mix(in_srgb,var(--screen)_88%,transparent)]"
       onClick={onClose}
     >
-      {/* Image + overlay controls wrapper. `relative inline-block`
-          sizes the wrapper to the image so the absolutely-positioned
-          buttons land on the image's top-right corner instead of the
-          viewport corner (where they previously sat over empty
-          dark space and were nearly invisible). */}
-      <div
-        className="relative inline-block"
-        onClick={(e) => e.stopPropagation()}
-        style={{ lineHeight: 0 /* kill the inline-block baseline gap below the img */ }}
-      >
-        <img
-          src={src}
-          alt={alt}
-          style={{
-            maxWidth: '90vw',
-            maxHeight: caption ? '80vh' : '88vh',
-            objectFit: 'contain',
-            borderRadius: '8px',
-            boxShadow: '0 20px 60px var(--shadow)',
-            cursor: 'default',
-            display: 'block',
-          }}
-        />
-
-        {/* Top-right controls overlaid on the image itself. Solid
-            backdrop + white text gives high contrast against any
-            image content (light, dark, busy). */}
+      {/* The wrapper is the image's size, so the buttons sit on its top-right corner. */}
+      <div className="relative inline-block leading-[0] cursor-default" onClick={(e) => e.stopPropagation()}>
+        <img src={src} alt={alt} className="block max-w-[90vw] max-h-[88vh] object-contain round-s" />
         <div className="absolute top-3 right-3 flex items-center gap-2">
-          <button
-            onClick={handleDownload}
-            data-tip="Download image (D)"
-            className="px-3 py-1.5 round-s bg-screen border border-shine hover:border-on-stop t-field text-on-stop backdrop-blur transition-colors"
-          >
-            <Icon name="download" small /> Download
-          </button>
-          <button
-            onClick={onClose}
-            data-tip="Close (Esc)"
-            className="w-9 h-9 flex items-center justify-center round-s bg-screen border border-shine hover:border-on-stop text-on-stop backdrop-blur transition-colors"
-            aria-label="Close"
-          >
-            <Icon name="x" />
-          </button>
+          <Button small tip="Download image (D)" onClick={handleDownload}>
+            <Icon name="download" small />Download
+          </Button>
+          <Button small tip="Close (Esc)" aria-label="Close" onClick={onClose}>
+            <Icon name="x" small />
+          </Button>
         </div>
       </div>
-
-      {/* Optional caption */}
-      {caption && (
-        <div
-          className="mt-4 max-w-3xl text-center t-desc text-on-stop px-4"
-          onClick={(e) => e.stopPropagation()}
-          style={{ cursor: 'default' }}
-        >
-          {caption}
-        </div>
-      )}
-
     </div>,
     document.body,
   );
@@ -176,7 +128,7 @@ const ImageLightbox = ({
 
 // A file the dock cannot preview: its name and size.
 const FileChip = ({ att }: { att: Attachment }) => (
-  <div className="flex items-center gap-1.5 px-2 py-1 round-s bg-tint border border-hair t-desc max-w-full">
+  <div className="flex items-center gap-1.5 px-2 py-1 well t-desc max-w-full">
     <Icon name={fileIcon(att.category)} />
     <span className="text-ink-2 min-w-0 break-all">{att.filename}</span>
     <span className="text-ink-3 shrink-0">{formatFileSize(att.size)}</span>
@@ -190,7 +142,7 @@ const FileChip = ({ att }: { att: Attachment }) => (
 const AudioChip = ({ att }: { att: Attachment }) => {
   const url = getImageUrl(att); // same path-derivation as images
   return (
-    <div className="flex flex-col gap-1 px-2 py-1.5 round-s bg-tint border border-hair min-w-[260px] max-w-[420px]">
+    <div className="flex flex-col gap-1 px-2 py-1.5 well min-w-[260px] max-w-[420px]">
       <div className="flex items-center gap-1.5 t-desc">
         <Icon name="music" />
         <span className="text-ink-2 min-w-0 break-all flex-1">{att.filename}</span>
@@ -207,7 +159,7 @@ const AudioChip = ({ att }: { att: Attachment }) => {
 const VideoChip = ({ att }: { att: Attachment }) => {
   const url = getImageUrl(att);
   return (
-    <div className="flex flex-col gap-1 round-s overflow-hidden bg-tint border border-hair max-w-[480px]">
+    <div className="flex flex-col gap-1 well overflow-hidden max-w-[480px]">
       <video
         controls
         preload="metadata"
@@ -230,7 +182,7 @@ const VideoChip = ({ att }: { att: Attachment }) => {
 const ImageMediaCard = ({ att, onOpen }: { att: Attachment; onOpen: (src: string, alt: string) => void }) => {
   const url = getImageUrl(att);
   return (
-    <div className="media">
+    <div className="card media p-0 overflow-hidden">
       <div
         className="media__poster"
         role="button"
@@ -259,9 +211,9 @@ const ImageMediaCard = ({ att, onOpen }: { att: Attachment; onOpen: (src: string
 const VideoMediaCard = ({ att }: { att: Attachment }) => {
   const url = getImageUrl(att);
   return (
-    <div className="media">
+    <div className="card media p-0 overflow-hidden">
       <div className="media__poster">
-        <video controls preload="metadata" src={url} className="w-full h-full object-contain bg-screen" style={{ position: 'absolute', inset: 0 }} />
+        <video controls preload="metadata" src={url} className="absolute inset-0 w-full h-full object-contain bg-screen" />
       </div>
       <div className="media__meta">
         <span>{att.filename}</span>
@@ -276,10 +228,10 @@ const VideoMediaCard = ({ att }: { att: Attachment }) => {
 const CanvasOpenChip = ({ att }: { att: Attachment }) => {
   const { open } = useRightDock();
   return (
-    <button
-      type="button"
-      className="dojo3-canvas-chip"
-      data-tip={`Open ${att.filename} in the canvas`}
+    <Button
+      small
+      className="max-w-full"
+      tip={`Open ${att.filename} in the canvas`}
       onClick={() =>
         open({
           kind: 'canvas',
@@ -290,9 +242,9 @@ const CanvasOpenChip = ({ att }: { att: Attachment }) => {
       }
     >
       <Icon name="external" small />
-      <span className="dojo3-canvas-chip__label">Open in canvas</span>
-      <span className="dojo3-canvas-chip__name">{att.filename}</span>
-    </button>
+      Open in canvas
+      <span className="t-desc truncate max-w-[150px]">{att.filename}</span>
+    </Button>
   );
 };
 
@@ -300,15 +252,10 @@ const CanvasOpenChip = ({ att }: { att: Attachment }) => {
 const ScreenOpenChip = () => {
   const { open } = useRightDock();
   return (
-    <button
-      type="button"
-      className="dojo3-canvas-chip"
-      data-tip="Open the shared screen"
-      onClick={() => open({ kind: 'screen', title: 'Screen' })}
-    >
+    <Button small tip="Open the shared screen" onClick={() => open({ kind: 'screen', title: 'Screen' })}>
       <Icon name="screen" small />
-      <span className="dojo3-canvas-chip__label">Open screen</span>
-    </button>
+      Open screen
+    </Button>
   );
 };
 
@@ -399,21 +346,17 @@ export const AttachmentChips = ({
                   type="button"
                   aria-label={`Open ${att.filename}`}
                   key={att.fileId || i}
-                  className="relative cursor-pointer group"
-                  style={isStacked && i > 0 ? { marginLeft: '-8px' } : undefined}
+                  className={`relative cursor-pointer ${isStacked && i > 0 ? '-ml-2' : ''}`}
                   onClick={() => setLightboxSrc({ src: url, alt: att.filename })}
                 >
                   <img
                     src={url}
                     alt={att.filename}
-                    className="w-14 h-14 round-s object-cover border-2 border-hair transition-colors"
-                    style={isStacked ? { boxShadow: '0 2px 8px var(--shadow)' } : undefined}
+                    className="w-14 h-14 round-s object-cover border-2 border-hair"
                   />
                   {/* Count badge for stacked images */}
                   {isStacked && i === images.length - 1 && images.length > 2 && (
-                    <div className="absolute -top-1 -right-1 w-5 h-5 round bg-tint-2 backdrop-blur-sm t-field text-ink flex items-center justify-center border border-hair">
-                      {images.length}
-                    </div>
+                    <span className="badge badge--own absolute -top-1 -right-1">{images.length}</span>
                   )}
                 </button>
               );

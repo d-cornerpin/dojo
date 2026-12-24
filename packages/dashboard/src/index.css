@@ -506,7 +506,6 @@ details[open] > summary::after { transform: rotate(45deg); }
   overflow: hidden;
   background: var(--raised);
   border-left: 1px solid var(--hair);
-  box-shadow: -24px 0 60px -30px var(--shadow);
   transition: flex-basis 0.42s cubic-bezier(.4, 0, .2, 1);
 }
 .dojo3-stage.is-resizing .dojo3-dock,
@@ -528,68 +527,26 @@ details[open] > summary::after { transform: rotate(45deg); }
 }
 .dojo3-dock__bar {
   flex: 0 0 auto;
-  position: relative; /* for the absolutely-centred Rendered/Code tabs */
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px 12px 18px;
+  gap: 8px;
+  padding: 10px 12px 10px 18px;
   border-bottom: 1px solid var(--hair);
 }
 .dojo3-dock__title {
+  flex: 1 1 0;
+  min-width: 80px;
   font: var(--t-field);
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 34%; /* leave the centre clear for the tabs */
 }
-/* Rendered / Code toggle, centred at the top of an HTML canvas */
-.dojo3-dock__tabs {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  background:
-    linear-gradient(180deg, var(--glass-hi), var(--glass-lo)) padding-box,
-    var(--edge-soft) border-box;
+.dojo3-dock__actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; margin-left: auto; }
+@media (max-width: 768px) {
+  .dojo3-dock__bar .tabs { order: 1; }
 }
-.dojo3-dock__tab {
-  appearance: none;
-  border: 0;
-  cursor: pointer;
-  padding: 5px 12px;
-  border-radius: 999px;
-  font: var(--t-label);
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  background: transparent;
-  transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
-}
-.dojo3-dock__tab:hover { color: var(--ink); }
-.dojo3-dock__tab.is-active {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line), 0 0 14px -4px var(--accent-glow);
-}
-.dojo3-dock__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.dojo3-dock__btn {
-  width: 32px; height: 32px; border-radius: 50%;
-  display: grid; place-items: center;
-  border: 1px solid var(--hair);
-  background: var(--btn-lo);
-  color: var(--ink-2); cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
-}
-.dojo3-dock__btn:hover { background: var(--accent-soft); color: var(--ink-2); box-shadow: 0 0 12px -3px var(--accent-glow); }
-.dojo3-dock__btn { text-decoration: none; }
-.dojo3-dock__btn.is-copied { color: var(--good-ink); background: var(--good-soft); box-shadow: inset 0 0 0 1px var(--good-line); }
 .dojo3-dock__body { flex: 1 1 auto; min-height: 0; position: relative; overflow: auto; }
 .dojo3-dock__frame { width: 100%; height: 100%; border: 0; display: block; background: var(--paper); }
 /* Screenshot fallback (site blocks iframe embedding): the captured PNG scrolls
@@ -597,67 +554,9 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dojo3-dock__shot-wrap { position: absolute; inset: 0; }
 .dojo3-dock__shot { height: 100%; overflow: auto; background: var(--paper); }
 .dojo3-dock__shot-img { display: block; width: 100%; height: auto; }
-.dojo3-dock__shot-open {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  z-index: 5;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 13px;
-  border-radius: var(--r-s);
-  border: 1px solid var(--ctl);
-  background: var(--raised);
-  color: var(--accent-ink);
-  font: var(--t-btn);
-  cursor: pointer;
-  box-shadow: 0 6px 18px -8px var(--shadow);
-  transition: border-color 0.16s ease;
-}
-.dojo3-dock__shot-open:hover { border-color: var(--accent); }
-
-/* Tab icons (monitor = Rendered, </> = Code) are mobile-only; desktop shows the
-   text labels instead. */
-.dojo3-dock__tab .icon { display: none; }
-
-/* Mobile: the Rendered/Code tabs are absolutely centred on desktop, which on a
-   narrow screen lands them on top of the title and crams the action buttons
-   together. Bring the tabs into normal flow and shrink them to icon-only so the
-   whole bar fits one clean row: title … [monitor] [</>] [actions]. The title
-   takes the remaining space and ellipsizes. */
-@media (max-width: 768px) {
-  .dojo3-dock__bar { gap: 8px; padding: 10px 12px; }
-  /* Title is the ONLY shrinkable item (flex-basis 0 + min-width 0), so it
-     absorbs all the negative space and ellipsizes before it can reach the
-     tabs/buttons. The base rule already sets nowrap + overflow:hidden +
-     text-overflow:ellipsis. */
-  .dojo3-dock__title { flex: 1 1 0; min-width: 0; max-width: none; }
-  .dojo3-dock__tabs {
-    position: static;
-    transform: none;
-    left: auto;
-    top: auto;
-    flex-shrink: 0; /* tabs hold their size; the title yields instead */
-  }
-  .dojo3-dock__tab {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 6px 11px;
-  }
-  .dojo3-dock__tab .icon { display: block; }
-  .dojo3-dock__tab-label { display: none; }
-}
+.dojo3-dock__shot-open { position: absolute; top: 10px; right: 12px; z-index: 5; }
 
 /* ── Canvas content (file-backed: markdown / text / images / states) ── */
-.dojo3-canvas__state {
-  display: grid; place-items: center; height: 100%;
-  padding: 24px; text-align: center;
-  font: var(--t-value);
-  color: var(--ink-3);
-}
-.dojo3-canvas__state--err { color: var(--error-ink); }
 .dojo3-canvas__media {
   display: grid; place-items: center; min-height: 100%;
   padding: 22px; box-sizing: border-box;
@@ -665,7 +564,7 @@ details[open] > summary::after { transform: rotate(45deg); }
     linear-gradient(45deg, var(--tint) 25%, transparent 25%) 0 0 / 22px 22px,
     linear-gradient(-45deg, var(--tint) 25%, transparent 25%) 0 0 / 22px 22px;
 }
-.dojo3-canvas__media img { max-width: 100%; max-height: 100%; border-radius: var(--r-s); box-shadow: 0 8px 30px -12px var(--shadow); }
+.dojo3-canvas__media img { max-width: 100%; max-height: 100%; border-radius: var(--r-s); }
 .dojo3-canvas__doc {
   min-height: 100%;
   padding: 26px 30px 60px;
@@ -693,34 +592,6 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dojo3-canvas__code--hl .tok-key  { color: var(--busy-ink); }
 .dojo3-canvas__code--hl .tok-punc { color: var(--ink-3); }
 
-/* "Open in canvas" chip on an agent reply that produced a canvas document.
-   Reopens the doc in the right dock after the user has closed it. */
-.dojo3-canvas-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--accent-line);
-  background: var(--accent-soft) padding-box;
-  color: var(--accent-ink);
-  font: var(--t-desc);
-  cursor: pointer;
-  transition: box-shadow 0.2s ease, transform 0.15s ease, background 0.2s ease;
-}
-.dojo3-canvas-chip:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 7px 16px -8px var(--shadow), 0 0 14px -4px var(--accent-glow);
-}
-.dojo3-canvas-chip__label { white-space: nowrap; }
-.dojo3-canvas-chip__name {
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  opacity: 0.62;
-  font-weight: 500;
-}
 /* Markdown prose inside the canvas */
 .dojo3-canvas__doc--md h1,
 .dojo3-canvas__doc--md h2,
@@ -1693,45 +1564,8 @@ details[open] > summary::after { transform: rotate(45deg); }
    (or scrolling back down) re-pins the view to the newest messages. Rendered as
    a child of .dojo3-chat (position:absolute; inset:0), so bottom is measured from
    the stage bottom: clears the composer (bottom:22px, ~70px tall). */
-.dojo3-jump-latest {
-  position: absolute;
-  bottom: 106px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 6;
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 1px solid transparent;
-  color: var(--accent-ink);
-  background:
-    linear-gradient(180deg, var(--raised), var(--raised)) padding-box,
-    var(--edge-soft) border-box;
-  backdrop-filter: blur(12px) saturate(1.2);
-  -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  box-shadow:
-    inset 0 1px 0 var(--hl),
-    0 10px 24px -10px var(--shadow),
-    0 2px 6px -2px var(--shadow-soft);
-  cursor: pointer;
-  opacity: 0;
-  animation: dojo3-jump-in 0.18s ease forwards;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
-}
-.dojo3-jump-latest:hover {
-  transform: translateX(-50%) translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 var(--hl),
-    0 14px 28px -10px var(--shadow),
-    0 2px 6px -2px var(--shadow-soft);
-}
-.dojo3-jump-latest:active { transform: translateX(-50%) translateY(0); }
-@keyframes dojo3-jump-in {
-  from { opacity: 0; transform: translateX(-50%) translateY(6px); }
-  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
-}
+.dojo3-jump-latest { position: absolute; bottom: 106px; left: 50%; translate: -50% 0; z-index: 6; backdrop-filter: blur(12px); }
+
 /* ============================================================
    DOJO3 COMPOSER: bespoke glass pill flanked by two orbit
    lenses. Ported from the v3 prototype, scoped under
@@ -1764,10 +1598,7 @@ details[open] > summary::after { transform: rotate(45deg); }
     var(--edge-soft) border-box;
   backdrop-filter: blur(16px) saturate(1.25);
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  box-shadow:
-    inset 0 1px 0 var(--hl),
-    0 22px 46px -20px var(--shadow),
-    0 2px 6px -2px var(--shadow-soft);
+  box-shadow: var(--sh-lift);
   transition: box-shadow .3s ease, background .3s ease,
     opacity .4s ease, filter .4s ease, transform .4s ease;
 }
@@ -1783,22 +1614,18 @@ details[open] > summary::after { transform: rotate(45deg); }
   background:
     linear-gradient(180deg, var(--glass-hi), var(--glass-lo)) padding-box,
     var(--edge-lit) border-box;
-  box-shadow:
-    inset 0 1px 0 var(--hl),
-    inset 0 -16px 30px -20px var(--inglow),
-    0 22px 46px -20px var(--shadow),
-    0 0 0 1px var(--accent-line),
-    0 0 38px -10px var(--accent-glow);
+  box-shadow: var(--sh-lift), 0 0 0 1px var(--accent-line), 0 0 0 4px var(--accent-soft);
 }
 
 /* message area: cross-fading text / file (drop-zone) layers in one grid cell */
 .dojo3-stage .composer__body {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
   min-height: 38px;
   overflow: hidden;
-  border-radius: 24px 24px 0 0;
+  border-radius: var(--r-l) var(--r-l) 0 0;
 }
 
 /* bottom control bar */
@@ -1818,95 +1645,10 @@ details[open] > summary::after { transform: rotate(45deg); }
   margin-left: auto;
 }
 
-/* presence toggle (bottom-left): in the dojo vs out */
-.dojo3-stage .composer__presence {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 13px 0 11px;
-  border-radius: 999px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-2);
-  font: var(--t-btn);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background .2s ease, color .2s ease;
-}
-.dojo3-stage .composer__presence:hover { background: var(--accent-soft); color: var(--ink); }
-.dojo3-stage .composer__presence-dot {
-  width: 8px; height: 8px; border-radius: 50%; flex: none;
-  background: var(--good);
-  box-shadow: 0 0 8px var(--good);
-  transition: background .3s ease, box-shadow .3s ease;
-}
-.dojo3-stage .composer__presence.is-out .composer__presence-dot {
-  background: var(--ink-4);
-  box-shadow: none;
-}
-
-/* action buttons (attach / voice / send / stop) */
-.dojo3-stage .composer__btn {
-  width: 34px; height: 34px;
-  border-radius: 50%;
-  border: 1px solid transparent;
-  display: grid; place-items: center;
-  color: var(--ink-2);
-  background: transparent;
-  cursor: pointer;
-  transition: background .2s ease, color .2s ease, box-shadow .2s ease, transform .15s ease;
-}
-.dojo3-stage .composer__btn:hover { background: var(--accent-soft); color: var(--ink); }
-.dojo3-stage .composer__btn:active { transform: scale(0.94); }
-.dojo3-stage .composer__btn .icon { width: 19px; height: 19px; }
-
-/* live voice (mic): lit while a session is running */
-.dojo3-stage #voiceBtn.is-live {
-  color: var(--on-pri);
-  border-color: var(--pri-edge);
-  background:
-    linear-gradient(180deg, var(--pri-hi), var(--pri-lo)) padding-box;
-  box-shadow: inset 0 1px 0 var(--shine), 0 6px 14px -6px var(--shadow);
-}
-.dojo3-stage #voiceBtn.is-muted { color: var(--error-ink); }
-
-/* SEND: accent filled when there's something to send, faded when empty */
-.dojo3-stage .composer__btn--send {
-  color: var(--ink);
-  border-color: var(--pri-edge);
-  background:
-    linear-gradient(180deg, var(--pri-hi), var(--pri-lo)) padding-box;
-  box-shadow: inset 0 1px 0 var(--shine), 0 6px 14px -6px var(--shadow);
-}
-.dojo3-stage .composer__btn--send:hover {
-  color: var(--ink);
-  box-shadow: inset 0 1px 0 var(--shine), 0 9px 18px -6px var(--shadow), 0 0 18px -4px var(--accent-glow);
-}
-.dojo3-stage .composer__btn--send:disabled {
-  color: var(--ink-4);
-  background: transparent;
-  box-shadow: none;
-  cursor: default;
-}
-.dojo3-stage .composer__btn--send:disabled:hover { background: transparent; color: var(--ink-4); }
-
-/* STOP: coral filled while the agent is working */
-.dojo3-stage .composer__btn--stop {
-  color: var(--on-stop);
-  border-color: var(--stop-lo);
-  background:
-    linear-gradient(180deg, var(--stop-hi), var(--stop-lo)) padding-box;
-  box-shadow: inset 0 1px 0 var(--shine), 0 6px 14px -6px var(--shadow);
-}
-.dojo3-stage .composer__btn--stop:hover {
-  color: var(--on-stop);
-  box-shadow: inset 0 1px 0 var(--shine), 0 9px 18px -6px var(--shadow);
-}
-
 /* layered mode content, cross-fading in one grid cell */
 .dojo3-stage .composer__layer {
   grid-area: 1 / 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   /* top-padded so the text sits near the top of the card, above the bar */
@@ -1933,35 +1675,11 @@ details[open] > summary::after { transform: rotate(45deg); }
   scrollbar-width: none;
 }
 .dojo3-stage .composer__thumbs::-webkit-scrollbar { display: none; }
-.dojo3-stage .composer__thumb {
-  position: relative; width: 34px; height: 34px; border-radius: var(--r-s);
-  flex-shrink: 0; overflow: hidden;
-  background: var(--glass-hi);
-  box-shadow: inset 0 0 0 1px var(--hair), 0 2px 6px -2px var(--shadow-soft);
+@media (max-width: 768px) {
+  /* The files stand on their own line above the text, which keeps its width. */
+  .dojo3-stage .composer__layer--text { flex-wrap: wrap; row-gap: 4px; }
+  .dojo3-stage .composer__thumbs { max-width: 100%; width: 100%; }
 }
-.dojo3-stage .composer__thumb img {
-  width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-s); display: block;
-}
-.dojo3-stage .composer__thumb-doc {
-  display: grid; place-items: center; width: 100%; height: 100%;
-  position: relative; color: var(--ink-3);
-}
-.dojo3-stage .composer__thumb-ext {
-  position: absolute; bottom: 3px; left: 0; right: 0; text-align: center;
-  font: var(--t-desc);
-  color: var(--accent-ink);
-}
-.dojo3-stage .composer__thumb-x {
-  position: absolute; top: 2px; right: 2px;
-  width: 14px; height: 14px; border-radius: 50%;
-  display: grid; place-items: center;
-  background: var(--screen); color: var(--on-stop);
-  font-size: 11px; line-height: 1; cursor: pointer; border: 0;
-  box-shadow: 0 1px 3px var(--shadow);
-  opacity: .7; transition: opacity .15s ease, background .15s ease;
-}
-.dojo3-stage .composer__thumb:hover .composer__thumb-x { opacity: 1; background: var(--stop-lo); }
-
 .dojo3-stage .composer__input {
   flex: 1 1 auto; min-width: 0; width: auto;
   align-self: center;
@@ -2018,63 +1736,11 @@ details[open] > summary::after { transform: rotate(45deg); }
   flex-direction: column; align-items: stretch;
   justify-content: center; gap: 7px; padding: 6px 16px;
 }
-.dojo3-stage .composer__drop {
-  display: flex; align-items: center; justify-content: center; gap: 10px;
-  min-height: 26px;
-  border-radius: var(--r-l);
-  color: var(--ink-3);
-  font: var(--t-body);
-  cursor: pointer;
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px var(--hair);
-  transition: box-shadow .25s ease, color .25s ease, background .25s ease;
-  padding: 5px 16px;
-}
-.dojo3-stage .composer__drop:hover,
-.dojo3-stage .composer__drop.is-over {
-  color: var(--ink-2);
-  background: var(--accent-soft);
-  box-shadow:
-    inset 0 0 0 1px var(--accent-line),
-    inset 0 0 26px var(--accent-soft),
-    0 0 18px -6px var(--accent-glow);
-}
+.dojo3-stage .composer__drop { width: 100%; min-height: 34px; padding: 4px 16px; background: none; cursor: pointer; }
+.dojo3-stage .empty.is-over { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
 
 .dojo3-stage .composer__chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .dojo3-stage .composer__chips:empty { display: none; }
-.dojo3-stage .chip {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 5px 7px 5px 11px;
-  border-radius: var(--r-s);
-  border: 1px solid transparent;
-  background:
-    linear-gradient(180deg, var(--raised), var(--glass-hi)) padding-box,
-    var(--edge-soft) border-box;
-  box-shadow: inset 0 1px 0 var(--hl), 0 2px 8px -2px var(--shadow-soft);
-  font: var(--t-value);
-  color: var(--ink-2);
-}
-.dojo3-stage .chip__size { color: var(--ink-4); font-weight: 400; }
-.dojo3-stage .chip__x {
-  appearance: none; border: 0; cursor: pointer;
-  width: 18px; height: 18px; border-radius: 50%;
-  display: grid; place-items: center;
-  background: var(--tint-2);
-  color: var(--ink-2); font-size: 11px; line-height: 1;
-  transition: background .2s ease;
-}
-.dojo3-stage .chip__x:hover { background: var(--track); }
-
-/* When attach is active (file mode), the paperclip button lights up. */
-.dojo3-stage .composer[data-mode="file"] #attachBtn {
-  color: var(--on-pri);
-  border-color: var(--pri-edge);
-  background:
-    linear-gradient(180deg, var(--pri-hi), var(--pri-lo)) padding-box;
-  box-shadow: inset 0 1px 0 var(--shine), 0 6px 14px -6px var(--shadow);
-}
-.dojo3-stage #voiceBtn.is-live { animation: dojo3-voice-pulse 2.2s ease-in-out infinite; }
-
 /* ------------------------------------------------------------
    VOICE SESSION CAPSULE: docks beneath the orb.
    ------------------------------------------------------------ */
@@ -2093,10 +1759,7 @@ details[open] > summary::after { transform: rotate(45deg); }
     var(--edge) border-box;
   backdrop-filter: blur(24px) saturate(1.25);
   -webkit-backdrop-filter: blur(24px) saturate(1.25);
-  box-shadow:
-    inset 0 1px 0 var(--hl),
-    inset 0 -10px 16px -12px var(--inglow),
-    0 18px 38px -16px var(--shadow);
+  box-shadow: var(--sh-lift);
   opacity: 0;
   pointer-events: none;
   transition: opacity .3s ease, transform .3s ease;
@@ -2180,35 +1843,6 @@ details[open] > summary::after { transform: rotate(45deg); }
   background: var(--ctl);
   box-shadow: none;
 }
-.dojo3-stage .voice-capsule__end {
-  appearance: none; border: 0; cursor: pointer;
-  width: 28px; height: 28px; border-radius: 50%;
-  flex: 0 0 auto;
-  display: grid; place-items: center;
-  background: var(--tint-2);
-  color: var(--ink-2);
-  transition: background .2s ease, color .2s ease, box-shadow .2s ease;
-}
-.dojo3-stage .voice-capsule__end:hover {
-  background: var(--error-soft);
-  color: var(--error-ink);
-  box-shadow: 0 0 12px -2px var(--error);
-}
-
-@keyframes dojo3-voice-pulse {
-  0%, 100% { box-shadow:
-      inset 0 1px 0 var(--shine),
-      inset 0 -7px 12px -4px var(--shadow),
-      0 10px 26px -8px var(--shadow),
-      0 0 14px var(--accent-glow); }
-  50% {
-    box-shadow:
-      inset 0 1px 0 var(--shine),
-      inset 0 -7px 12px -4px var(--shadow),
-      0 10px 26px -8px var(--shadow),
-      0 0 30px var(--accent-glow); }
-}
-
 /* the light mote that carries a sent message up to the orb */
 .dojo3-stage .mote {
   position: absolute;
@@ -2238,9 +1872,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 
 @media (prefers-reduced-motion: reduce) {
   .dojo3-stage .composer,
-  .dojo3-stage .composer__layer,
-  .dojo3-stage .composer__btn { transition: none; }
-  .dojo3-stage #voiceBtn.is-live { animation: none; }
+  .dojo3-stage .composer__layer { transition: none; }
 }
 
 @media (max-width: 768px) {
@@ -2331,41 +1963,6 @@ details[open] > summary::after { transform: rotate(45deg); }
   .dojo3-fan-btn--reset.is-confirm {
     animation: none;
   }
-}
-
-/* ── Typing / Thinking Indicator ── */
-.thinking-dots {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 0;
-}
-
-.thinking-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: var(--ink-3);
-  animation: thinking-bounce 0.6s infinite alternate;
-}
-
-.thinking-dot:nth-child(2) { animation-delay: 0.2s; }
-.thinking-dot:nth-child(3) { animation-delay: 0.4s; }
-
-@keyframes thinking-bounce {
-  to {
-    transform: translateY(-6px);
-    background-color: var(--ink-2);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .thinking-dot {
-    animation: thinking-fade 1.5s infinite alternate;
-  }
-  .thinking-dot:nth-child(2) { animation-delay: 0.5s; }
-  .thinking-dot:nth-child(3) { animation-delay: 1.0s; }
-  @keyframes thinking-fade { to { opacity: 0.3; } }
 }
 
 /* groups */
@@ -2584,74 +2181,13 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   .dojo3-stage .dojo3-agent-enter { animation: none; }
 }
 
-/* Tool chip: a small mono UPPERCASE pill with a soft dispersion border and
-   a green status dot. The collapsed look for a tool-only turn; clicking it
-   expands the canonical ToolCallCard / ToolResultBlock detail below. */
-.dojo3-stage .chip-tool {
-  align-self: flex-start;
-  display: inline-flex; align-items: center; gap: 8px;
-  font: var(--t-label);
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  padding: 7px 13px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  background:
-    linear-gradient(180deg, var(--glass-hi), var(--glass-lo)) padding-box,
-    var(--edge-soft) border-box;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  cursor: pointer;
-  animation: dojo3-msgIn .38s cubic-bezier(.22, .9, .26, 1) both;
-  transition: color .18s ease;
-}
-.dojo3-stage .chip-tool:hover,
-.dojo3-stage .chip-tool:focus-visible {
-  color: var(--ink-2);
-}
-.dojo3-stage .chip-tool::before {
-  content: ""; width: 5px; height: 5px; border-radius: 50%;
-  background: var(--good);
-  box-shadow: 0 0 7px var(--good), 0 0 2px var(--good);
-}
-.dojo3-stage .chip-tool__detail { animation: dojo3-msgIn .3s cubic-bezier(.22, .9, .26, 1) both; }
-
-/* Grouped tool chip: N same-named calls collapsed to one pill with a corner
-   count badge. Same .chip-tool pill (relative so the badge can sit on its
-   corner). */
-.dojo3-stage .chip-tool--group { position: relative; }
-.dojo3-stage .chip-tool__count {
-  position: absolute; top: -6px; right: -6px;
-  min-width: 16px; height: 16px; padding: 0 4px;
-  display: inline-flex; align-items: center; justify-content: center;
-  font: var(--t-desc);
-  border-radius: 999px;
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--hair);
-  color: var(--ink-3);
-}
-
 /* Media card: generated/attached image or video/audio rendered as a poster
    tile with optional duration and a filename/size meta row. */
-.dojo3-stage .media {
-  width: 340px; max-width: 100%;
-  border-radius: var(--r-l); overflow: hidden;
-  border: 1px solid transparent;
-  background:
-    linear-gradient(180deg, var(--raised), var(--glass-lo)) padding-box,
-    var(--edge-soft) border-box;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow:
-    inset 0 1px 0 var(--hl),
-    0 24px 48px -22px var(--shadow);
-}
+.dojo3-stage .media { width: 340px; max-width: 100%; }
 .dojo3-stage .media__poster {
   position: relative; aspect-ratio: 16/9;
   display: grid; place-items: center;
   background: var(--tint);
-  font-size: 46px;
   cursor: pointer;
 }
 .dojo3-stage .media__poster:focus-visible {
@@ -2695,28 +2231,4 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   background: linear-gradient(90deg, var(--hair), transparent);
 }
 
-/* Typing indicator: the accent filament plus three pulsing accent dots.
-   Restyles the shared ThinkingBubble when it sits inside the dojo3 stage; the
-   filament already comes from the .bubble-assistant::before rule above. */
-.dojo3-stage .thinking-dots {
-  gap: 6px;
-}
-.dojo3-stage .thinking-dot {
-  width: 5px; height: 5px;
-  background-color: var(--accent);
-  box-shadow: 0 0 6px var(--accent-glow);
-  animation: dojo3-tp 1.1s infinite ease-in-out;
-}
-.dojo3-stage .thinking-dot:nth-child(2) { animation-delay: .18s; }
-.dojo3-stage .thinking-dot:nth-child(3) { animation-delay: .36s; }
 
-@keyframes dojo3-tp {
-  0%, 70%, 100% { opacity: .25; transform: translateY(0); }
-  35%           { opacity: 1;   transform: translateY(-3px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dojo3-stage .chip-tool,
-  .dojo3-stage .chip-tool__detail { animation: none; }
-  .dojo3-stage .thinking-dot { animation: dojo3-tp 1.5s infinite alternate; opacity: .6; }
-}

@@ -1,24 +1,9 @@
-// Class-aware tool badge for tool-only assistant turns. The class comes from
-// the canonical classifier (lib/tool-display) and this shared atom keeps the
-// style from drifting across chat pages. Effectful turns read a touch more
-// present, retrieval is muted, and bookkeeping turns never reach here.
+// One tool call as a small button; opening it shows the call's arguments and its result.
 import { useState } from 'react';
-import { Icon } from './ui';
-import { toolFriendlyLabel, type ToolTurnSummary } from '../lib/tool-display';
+import { Button } from './ui';
+import { toolFriendlyLabel } from '../lib/tool-display';
 import { ToolCallCard, ToolResultBlock } from './ToolCallBlock';
 
-export const ToolBadge = ({ summary }: { summary: ToolTurnSummary }) => {
-  const retrieval = summary.primaryClass === 'retrieval';
-  return (
-    <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 round bg-tint ${retrieval ? 'text-ink-4' : 'text-ink-2'} t-desc`}>
-      <Icon name={retrieval ? 'search' : 'tune'} small className="text-ink-3" />
-      <span>{summary.label}</span>
-    </div>
-  );
-};
-
-// One tool call as a mono pill (.chip-tool, styled only under the dojo3
-// stage); clicking expands the canonical args card plus the result block.
 export interface ToolChipData {
   key: string;
   name: string;
@@ -39,16 +24,12 @@ const ToolChip = ({ chip }: { chip: ToolChipData }) => {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col items-start gap-1 min-w-0 max-w-full">
-      <button
-        type="button"
-        className="chip-tool"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        {chipLabel(chip)}{chip.isError ? ' (failed)' : ''}
-      </button>
+      <Button small className="max-w-full" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <span className={`dot ${chip.isError ? 'dot--error' : ''}`} aria-hidden="true" />
+        <span className="truncate min-w-0 first-letter:uppercase">{chipLabel(chip)}{chip.isError ? ' (failed)' : ''}</span>
+      </Button>
       {open && (
-        <div className="chip-tool__detail w-full max-w-[420px]">
+        <div className="w-full max-w-[420px]">
           <ToolCallCard name={chip.name} input={chip.input} />
           {chip.result !== undefined && (
             <ToolResultBlock toolUseId="" content={chip.result} isError={!!chip.isError} />
@@ -59,8 +40,8 @@ const ToolChip = ({ chip }: { chip: ToolChipData }) => {
   );
 };
 
-// A run of chips sharing one pill label collapses to one chip-tool pill with
-// a corner count badge; clicking expands it inline into standalone ToolChips.
+// A run of chips sharing one pill label collapses to one button with
+// its count; clicking expands it inline into standalone ToolChips.
 const GroupedToolChip = ({ name, members }: { name: string; members: ToolChipData[] }) => {
   const [expanded, setExpanded] = useState(false);
   if (expanded) {
@@ -68,18 +49,17 @@ const GroupedToolChip = ({ name, members }: { name: string; members: ToolChipDat
   }
   const failed = members.filter((c) => c.isError).length;
   return (
-    <div className="flex flex-col items-start gap-1">
-      <button
-        type="button"
-        className="chip-tool chip-tool--group"
-        aria-expanded={false}
-        aria-label={`${name}, ${members.length} calls${failed > 0 ? `, ${failed} failed` : ''} (expand)`}
-        onClick={() => setExpanded(true)}
-      >
-        {name}{failed > 0 ? ` (${failed} failed)` : ''}
-        <span className="chip-tool__count" aria-hidden="true">{members.length}</span>
-      </button>
-    </div>
+    <Button
+      small
+      className="max-w-full"
+      aria-expanded={false}
+      aria-label={`${name}, ${members.length} calls${failed > 0 ? `, ${failed} failed` : ''} (expand)`}
+      onClick={() => setExpanded(true)}
+    >
+      <span className={`dot ${failed > 0 ? 'dot--error' : ''}`} aria-hidden="true" />
+      <span className="truncate min-w-0 first-letter:uppercase">{name}{failed > 0 ? ` (${failed} failed)` : ''}</span>
+      <span className="t-desc" aria-hidden="true">{members.length}</span>
+    </Button>
   );
 };
 
@@ -103,35 +83,16 @@ function groupChipsByLabel(chips: ToolChipData[]): Array<{ name: string; members
   return order.map((name) => ({ name, members: byLabel.get(name)! }));
 }
 
-// One or more tool badges in a left-aligned wrap row; nothing when every turn
-// was bookkeeping. With `chips` (dojo3 chat) each call becomes an expandable
-// chip pill; other callers pass only `items` and get the unchanged badge row.
-export const ToolBadgeGroup = ({
-  items,
-  chips,
-}: {
-  items: Array<{ id: string; summary: ToolTurnSummary }>;
-  chips?: ToolChipData[];
-}) => {
-  if (chips && chips.length > 0) {
-    // Groups repeat by label; the React key is the first member's stable key.
-    const groups = groupChipsByLabel(chips);
-    return (
-      <div className="flex flex-wrap items-start gap-1.5 justify-start">
-        {groups.map((g) =>
-          g.members.length > 1 ? (
-            <GroupedToolChip key={g.members[0].key} name={g.name} members={g.members} />
-          ) : (
-            <ToolChip key={g.members[0].key} chip={g.members[0]} />
-          ),
-        )}
-      </div>
-    );
-  }
-  if (items.length === 0) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 justify-start">
-      {items.map((it) => <ToolBadge key={it.id} summary={it.summary} />)}
-    </div>
-  );
-};
+// A turn's calls as one left-aligned wrapping row; nothing when every call was bookkeeping.
+export const ToolChipRow = ({ chips }: { chips: ToolChipData[] }) => chips.length === 0 ? null : (
+  <div className="flex flex-wrap items-start gap-1.5 justify-start">
+    {/* Groups repeat by label; the React key is the first member's stable key. */}
+    {groupChipsByLabel(chips).map((g) =>
+      g.members.length > 1 ? (
+        <GroupedToolChip key={g.members[0].key} name={g.name} members={g.members} />
+      ) : (
+        <ToolChip key={g.members[0].key} chip={g.members[0]} />
+      ),
+    )}
+  </div>
+);

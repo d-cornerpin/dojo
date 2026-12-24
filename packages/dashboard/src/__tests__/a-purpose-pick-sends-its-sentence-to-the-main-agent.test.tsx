@@ -65,11 +65,11 @@ async function openChat(historyRows: unknown[], at = '/') {
     { ok: true, data: before ? [] : historyRows }
   )) as unknown as typeof api.getChatHistory);
   render(shell(<Chat />, at));
-  await waitFor(() => expect(screen.queryAllByText(historyRows.length === 0 ? 'Send a message to get started.' : /a request/).length).toBeGreaterThan(0));
+  await waitFor(() => expect(screen.queryAllByText(historyRows.length === 0 ? /^Chat with / : /a request/).length).toBeGreaterThan(0));
 }
 
 const pickButtons = () => screen.queryAllByRole('button').filter(
-  (b) => b.querySelector('.dojo3-canvas-chip__label') !== null,
+  (b) => b.closest('.choices') !== null,
 );
 const starterOf = (label: string) => STARTER_ROUTINES.find((s) => s.label === label);
 
@@ -136,7 +136,7 @@ describe('a purpose pick sends its sentence to the main agent', () => {
     let session: TechniqueSessionApi;
     const SessionProbe = () => { session = useTechniqueSession(); return null; };
     render(shell(<><Chat /><SessionProbe /></>));
-    await waitFor(() => expect(screen.queryAllByText('Send a message to get started.').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.queryAllByText(/^Chat with /).length).toBeGreaterThan(0));
     act(() => session.start('new'));
     await waitFor(() => expect(session.active).toBe(true));
     expect(pickButtons(), 'a technique session offers the starters').toHaveLength(0);

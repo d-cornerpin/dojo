@@ -72,7 +72,7 @@ const status = (s: string) => act(() => {
   emitFrame('agent:status', { agentId: AGENT, status: s, userFacing: true });
 });
 
-const dots = () => document.querySelectorAll('.thinking-dot');
+const dots = () => document.querySelectorAll('.thinking-dots');
 const bubbleText = () => dots()[0]?.closest('.bubble-assistant')?.textContent ?? '';
 const switchToB = () => act(() => { fireEvent.click(screen.getByText('go-to-b')); });
 
@@ -83,7 +83,7 @@ describe('the working dots name the latest step', () => {
   it('a tool frame from the agent puts its label beside the dots', async () => {
     await arrive();
     status('working');
-    await waitFor(() => expect(dots().length).toBe(3));
+    await waitFor(() => expect(dots().length).toBe(1));
 
     act(() => {
       emitFrame('chat:tool_call', { agentId: AGENT, tool: 'web_search', args: {} });
@@ -95,7 +95,7 @@ describe('the working dots name the latest step', () => {
   it('CONTROL: before any tool frame the dots show and no word like "Thinking" appears', async () => {
     await arrive();
     status('working');
-    await waitFor(() => expect(dots().length).toBe(3));
+    await waitFor(() => expect(dots().length).toBe(1));
 
     await new Promise((r) => setTimeout(r, 50));
     expect(bubbleText(), 'the bubble carried a word before the first tool').not.toMatch(/thinking/i);
@@ -104,20 +104,20 @@ describe('the working dots name the latest step', () => {
   it('a bookkeeping tool frame leaves the dots alone and names nothing', async () => {
     await arrive();
     status('working');
-    await waitFor(() => expect(dots().length).toBe(3));
+    await waitFor(() => expect(dots().length).toBe(1));
 
     act(() => {
       emitFrame('chat:tool_call', { agentId: AGENT, tool: 'list_agents', args: {} });
     });
 
-    expect(dots().length).toBe(3);
+    expect(dots().length).toBe(1);
     expect(screen.queryByText(/Latest step/), 'the bookkeeping frame added a line').toBeNull();
   });
 
   it('an idle status frame removes the line', async () => {
     await arrive();
     status('working');
-    await waitFor(() => expect(dots().length).toBe(3));
+    await waitFor(() => expect(dots().length).toBe(1));
 
     act(() => {
       emitFrame('chat:tool_call', { agentId: AGENT, tool: 'web_search', args: {} });
@@ -130,7 +130,7 @@ describe('the working dots name the latest step', () => {
 
   it('switching the active agent does not carry the line over', async () => {
     await arrive();
-    await waitFor(() => expect(dots().length).toBe(3));
+    await waitFor(() => expect(dots().length).toBe(1));
 
     act(() => {
       emitFrame('chat:tool_call', { agentId: AGENT, tool: 'web_search', args: {} });
@@ -143,14 +143,14 @@ describe('the working dots name the latest step', () => {
       emitFrame('agent:status', { agentId: B, status: 'working', kind: 'user', userFacing: true });
     });
 
-    await waitFor(() => expect(dots().length).toBe(3));
+    await waitFor(() => expect(dots().length).toBe(1));
     expect(screen.queryByText(/Latest step/), "the last agent's line rode over").toBeNull();
   });
 
   it('a tool frame for another agent shows nothing', async () => {
     await arrive();
     status('working');
-    await waitFor(() => expect(dots().length).toBe(3));
+    await waitFor(() => expect(dots().length).toBe(1));
 
     act(() => {
       emitFrame('chat:tool_call', { agentId: 'other-agent', tool: 'web_search', args: {} });

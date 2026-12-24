@@ -1,5 +1,5 @@
 import { useFollowGrowth } from '../hooks/useFollowGrowth';
-import { Icon } from '../components/ui';
+import { Icon, Button, Dots, Loading, LoadFailed, type IconName } from '../components/ui';
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
 import type { ChatChunkEvent, ChatReasoningChunkEvent, ChatMessageEvent, ChatToolCallEvent, ChatToolResultEvent, ChatErrorEvent, ChatWorkingNoteEvent, WsEvent } from '@dojo/shared';
 import { classifyMessageForDisplay, classifyTool, parseInboundChannel, stripInboundChannelMarker, parseOutboundRouting, channelOfSendTool, parseWorkingNote, isOwnerAlertSystemNote, stripSourceEnvelope, stripAttachmentTags, OWNER_ALERT_PROJECT_ATTENTION_PREFIX, WORKING_NOTE_PREFIX, INTERNAL_WORKING_NOTE_PREFIX, NO_REPLY_CLOSED_MARKER } from '@dojo/shared';
@@ -9,7 +9,7 @@ import { toolResultText } from '../lib/tool-result-text';
 import { parseMessageContent, isBackgroundTurnRow, type ContentBlock } from '../lib/message-content';
 import { turnEnds } from '../lib/turn-ends';
 import { inboundBadge, inboundSenderName, outboundBadge, withoutFence, type ChannelBadge } from '../lib/channel-display';
-import { ToolBadgeGroup, type ToolChipData } from '../components/ToolBadge';
+import { ToolChipRow, type ToolChipData } from '../components/ToolBadge';
 import * as api from '../lib/api';
 import type { AttachmentInfo } from '../lib/api';
 import { formatDate } from '../lib/dates';
@@ -114,7 +114,7 @@ const WorkingNoteBubble = ({ text }: { text: string }) => {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="max-w-[92%] sm:max-w-[75%] round-s border border-hair bg-tint px-3 py-1.5 text-left t-desc text-ink-3 italic"
+        className="max-w-[92%] sm:max-w-[75%] well px-3 py-1.5 text-left t-desc italic"
       >
         {open ? <span className="whitespace-pre-wrap break-words">{text}</span> : collapsed}
       </button>
@@ -123,6 +123,11 @@ const WorkingNoteBubble = ({ text }: { text: string }) => {
 };
 
 // Inbound framing is stripped by the canonical @dojo/shared helpers; badges live in ../lib/channel-display.
+
+/** Above a bubble: where the message came from, or where the reply went. */
+const Origin = ({ icon, label, className = '' }: { icon: IconName; label: string; className?: string }) => (
+  <span className={`badge badge--own ${className}`}><Icon name={icon} small />{label}</span>
+);
 
 const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
   msg: ChatMessage; wordyMode?: boolean; waiting?: boolean; onTakeBack?: () => void;
@@ -148,18 +153,8 @@ const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
 
   return (
     <div className="flex flex-col items-end">
-      {badge && !mailbox && (
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-tint text-ink-4 t-desc mb-1 mr-1">
-          <Icon name={badge.icon} small className="text-ink-3" />
-          <span>{badge.label}</span>
-        </div>
-      )}
-      {fromVoice && !badge && (
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-good-soft text-good-ink t-desc mb-1 mr-1">
-          <Icon name="mic" small />
-          <span>via voice</span>
-        </div>
-      )}
+      {badge && !mailbox && <Origin icon={badge.icon} label={badge.label} className="mb-1 mr-1" />}
+      {fromVoice && !badge && <Origin icon="mic" label="via voice" className="mb-1 mr-1" />}
       <div className="bubble-user max-w-[92%] sm:max-w-[75%] px-3 py-2 sm:px-4 sm:py-3 text-ink">
         {mailbox ? (
           <div className="t-talk break-words space-y-1">
@@ -223,28 +218,16 @@ const AssistantBubble = ({
             the engine auto-routed this reply to iMessage / Teams /
             email. The standalone routing-marker system message is
             hidden in the feed; the info rides this bubble instead. */}
-        {outboundChannel && (
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-tint text-ink-4 t-desc mb-1 ml-1">
-            <Icon name={outboundChannel.icon} small className="text-ink-3" />
-            <span>{outboundChannel.label}</span>
-          </div>
-        )}
-        {/* "via voice" badge, left-aligned mirror of the user-side badge,
-            stamped by the server when voice-mode TTS routes this message
-            through Kokoro or Hume. */}
-        {spokenAloud && (
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-good-soft text-good-ink t-desc mb-1 ml-1">
-            <Icon name="mic" small />
-            <span>via voice</span>
-          </div>
-        )}
+        {outboundChannel && <Origin icon={outboundChannel.icon} label={outboundChannel.label} className="mb-1 ml-1" />}
+        {/* "via voice", stamped by the server when voice-mode TTS routes this message. */}
+        {spokenAloud && <Origin icon="mic" label="via voice" className="mb-1 ml-1" />}
         {/* Reasoning / "Thinking…" panel, appears above the answer text.
             The HEADER announces that thinking is happening (pulsing dots while it
             streams); the BODY stays closed until the reader asks for it, and stays
             open once they have. Wordy-mode only: in regular chat we just see the
             standard three bouncing dots from the streaming bubble below. */}
         {hasReasoning && wordyMode && (
-          <div className="mb-1.5 round-s border border-hair bg-tint overflow-hidden">
+          <div className="mb-1.5 well overflow-hidden">
             <button
               type="button"
               onClick={() => setReasoningOpen((v) => !v)}
@@ -252,13 +235,7 @@ const AssistantBubble = ({
             >
               <span className="inline-flex items-center gap-1.5">
                 <span>{msg.isReasoningStreaming ? 'Thinking…' : 'Thought'}</span>
-                {msg.isReasoningStreaming && (
-                  <span className="inline-flex gap-0.5">
-                    <span className="w-1 h-1 round bg-tint-2 animate-bounce" style={{ animationDelay: '0ms' }} />
-                    <span className="w-1 h-1 round bg-tint-2 animate-bounce" style={{ animationDelay: '150ms' }} />
-                    <span className="w-1 h-1 round bg-tint-2 animate-bounce" style={{ animationDelay: '300ms' }} />
-                  </span>
-                )}
+                {msg.isReasoningStreaming && <Dots />}
               </span>
               <Icon name={reasoningOpen ? 'down' : 'right'} small />
             </button>
@@ -277,24 +254,14 @@ const AssistantBubble = ({
               <div className="t-desc text-ink-3 mb-1">{modelNames[msg.modelId] ?? msg.modelId}</div>
             )}
             <Markdown content={displayText} />
-            {msg.isStreaming && (
-              <span className="inline-flex gap-1 ml-1 align-middle">
-                <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '150ms' }} />
-                <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '300ms' }} />
-              </span>
-            )}
+            {msg.isStreaming && <span className="inline-flex ml-1 align-middle text-accent"><Dots /></span>}
           </div>
         )}
 
         {/* Streaming cursor when no text yet */}
         {!text && msg.isStreaming && (
-          <div className="bubble-assistant px-4 py-3">
-            <span className="inline-flex gap-1">
-              <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '0ms' }} />
-              <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '150ms' }} />
-              <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '300ms' }} />
-            </span>
+          <div className="bubble-assistant px-4 py-3 text-accent">
+            <Dots />
           </div>
         )}
 
@@ -347,25 +314,6 @@ const NoteAsAnswer = ({ msg, text, wordyMode, modelNames }: {
     wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null}
   />
 );
-
-// Shared components/ToolBadge renders it (no style drift); this builds its {id, summary} items.
-const toolBadgeItems = (
-  msgs: ChatMessage[],
-  resultById: Map<string, ToolResultInfo>,
-  wordyMode: boolean,
-): Array<{ id: string; summary: ToolTurnSummary }> =>
-  msgs
-    .map((m) => {
-      // Background/engine run: drop the badge in regular mode (text still renders); wordy keeps everything.
-      if (!wordyMode && isBackgroundTurnRow(m)) return null;
-      const calls = (parseMessageContent(m.content).blocks ?? [])
-        .filter((b) => b.type === 'tool_use')
-        .filter((b) => wordyMode || !isErroredToolResult(b.id ? resultById.get(b.id) : undefined))
-        .map((b) => ({ name: b.name ?? '', input: b.input }));
-      const summary = summarizeToolTurn(calls);
-      return summary ? { id: m.id, summary } : null;
-    })
-    .filter((x): x is { id: string; summary: ToolTurnSummary } => x !== null);
 
 // dojo3: tool-only turns become one chip pill per visible tool (input + result); bookkeeping tools drop.
 interface ToolResultInfo { content: string; isError: boolean }
@@ -447,10 +395,7 @@ const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; to
   const badge = serverBadge ?? outboundBadge(channel, sendToolRecipient(name, (toolUse.input as Record<string, unknown>) ?? {}));
   return (
     <div className="flex flex-col items-start">
-      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-tint text-ink-4 t-desc mb-1 ml-1">
-        <Icon name={badge.icon} small className="text-ink-3" />
-        <span>{badge.label}</span>
-      </div>
+      <Origin icon={badge.icon} label={badge.label} className="mb-1 ml-1" />
       <div className="bubble-assistant max-w-[75%] px-4 py-3 text-ink">
         {messageText && (
           <pre className="whitespace-pre-wrap t-body break-words">
@@ -530,6 +475,9 @@ export const Chat = ({ panel = null }: ChatProps) => {
   const [backgroundStoppable, setBackgroundStoppable] = useAgentState(AGENT_ID, false);
   const [loading, setLoading] = useAgentState(AGENT_ID, true);
   const [loadingMore, setLoadingMore] = useAgentState(AGENT_ID, false);
+  // Why the history could not be loaded; each Retry is a new attempt.
+  const [loadError, setLoadError] = useAgentState<string | null>(AGENT_ID, null);
+  const [attempt, setAttempt] = useState(0);
   const [hasMore, setHasMore] = useAgentState(AGENT_ID, true);
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -696,6 +644,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
 
       const result = await api.getChatHistory(AGENT_ID, 200);
       if (!active) return;
+      setLoadError(result.ok ? null : result.error);
       if (result.ok) {
         // Dig up older pages until real conversation renders (the blank-chat guarantee).
         const loaded = await backfillUntilRenderable(result.data, wordyMode,
@@ -720,7 +669,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
     return () => { active = false; };
     // wordyMode is a dep: Wordy changes which rows can be drawn, so the dig for a drawable page runs again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [AGENT_ID, techSession.active, techSession.ready, wordyMode]);
+  }, [AGENT_ID, techSession.active, techSession.ready, wordyMode, attempt]);
 
   const loadOlderMessages = useCallback(async () => {
     if (loadingMore || !hasMore || messages.length === 0) return;
@@ -1349,15 +1298,9 @@ export const Chat = ({ panel = null }: ChatProps) => {
   // Jump-to-latest: shown when scrolled up; rendered at stage level (above the
   // composer's stacking context); clicking re-pins to the newest messages.
   const jumpToLatest = !pinnedToBottom ? (
-    <button
-      type="button"
-      className="dojo3-jump-latest"
-      aria-label="Jump to latest messages"
-      data-tip="Jump to latest"
-      onClick={jumpToBottom}
-    >
+    <Button className="dojo3-jump-latest" tip="Jump to latest" aria-label="Jump to latest messages" onClick={jumpToBottom}>
       <Icon name="down" />
-    </button>
+    </Button>
   ) : null;
 
   const toggleWordyMode = () => {
@@ -1399,25 +1342,22 @@ export const Chat = ({ panel = null }: ChatProps) => {
     >
       {/* Messages */}
       <div ref={messagesContainerRef} className="dojo3-chat-scroll px-2 sm:px-4 md:px-6 py-3 sm:py-6 space-y-2 sm:space-y-4">
-        {loadingMore && (
-          <div className="text-center py-2">
-            <span className="t-desc text-ink-3">Loading older messages...</span>
-          </div>
-        )}
+        {loadingMore && <Loading className="py-2" />}
         {/* Brief in-stage loader while the switched-to agent's history loads.
             The orb + composer stay put (no full-stage unmount), so the switch
             reads as a transition, not a cut. */}
-        {loading && (
-          <div className="flex-1 flex items-center justify-center h-full">
-            <span className="t-desc text-ink-3 animate-pulse">Loading…</span>
+        {loading && <Loading className="h-full" />}
+
+        {!loading && loadError && (
+          <div className={`flex items-center justify-center ${messages.length === 0 ? 'h-full' : ''}`}>
+            <LoadFailed what="this chat" error={loadError} onRetry={() => { setLoading(true); setLoadError(null); setAttempt((n) => n + 1); }} />
           </div>
         )}
 
-        {!loading && messages.length === 0 && (
+        {!loading && !loadError && messages.length === 0 && (
           <div className="flex-1 flex items-center justify-center h-full">
             <div className="text-center">
-              <h2 className="t-page text-ink-2 mb-2">Chat with {agentName || 'your agent'}</h2>
-              <p className="t-body text-ink-2">Send a message to get started.</p>
+              <h2 className="t-page">Chat with {agentName || 'your agent'}</h2>
               {isPrimary && !techSession.active && <PurposePicks onPick={(s) => { void handleSend(s); }} />}
             </div>
           </div>
@@ -1507,10 +1447,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
               const badge = outboundBadge(routed.channel, routed.recipient, routed.state);
               return (
                 <div key={msg.id} className="flex justify-start my-1 px-1">
-                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-tint text-ink-4 t-desc">
-                    <Icon name={badge.icon} small className="text-ink-3" />
-                    <span>{badge.label}</span>
-                  </div>
+                  <Origin icon={badge.icon} label={badge.label} />
                 </div>
               );
             }
@@ -1520,7 +1457,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
             if (!wordyMode && isOwnerAlertSystemNote(trimmedSys)) {
               return (
                 <div key={msg.id} className="flex justify-start my-1">
-                  <div className="max-w-[92%] sm:max-w-[75%] round-s border border-hair bg-tint px-3 py-2 t-desc text-ink-2 whitespace-pre-wrap break-words">
+                  <div className="max-w-[92%] sm:max-w-[75%] well px-3 py-2 t-desc text-ink-2 whitespace-pre-wrap break-words">
                     {ownerAlertDisplayText(trimmedSys)}
                   </div>
                 </div>
@@ -1574,11 +1511,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
               const group = toolPillGrouping.groupByFirstId.get(msg.id);
               const members = group ?? [msg];
               return (
-                <ToolBadgeGroup
-                  key={msg.id}
-                  items={toolBadgeItems(members, toolResultById, wordyMode)}
-                  chips={toolChips(members, toolResultById, wordyMode, liveTurnCutoff)}
-                />
+                <ToolChipRow key={msg.id} chips={toolChips(members, toolResultById, wordyMode, liveTurnCutoff)} />
               );
             }
           }
