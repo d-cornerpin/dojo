@@ -56,7 +56,7 @@ Use these literally. They are the right shape for an entry of that type.
 The transformation is the whole job. Every example below is a real-shaped source on the left and the correct compressed entry on the right.
 
 **Tunnel choice**
-- ❌ "The user mentioned during a conversation that he prefers to use Cloudflare for his tunnel infrastructure rather than other options because it integrates well with his existing setup and provides reliable performance for his self-hosted services."
+- ❌ "The user mentioned during a conversation that they prefer to use Cloudflare for their tunnel infrastructure rather than other options because it integrates well with their existing setup and provides reliable performance for their self-hosted services."
 - ✅ `Tunnel: Cloudflare named. Reason: integration with self-hosted setup.`
 
 **Test result**
@@ -68,7 +68,7 @@ The transformation is the whole job. Every example below is a real-shaped source
 - ✅ `Active project: Dreamer overhaul. Goals: lower token cost, sharper entries.`
 
 **Behavioral feedback**
-- ❌ "The owner told the primary agent during today's conversation that he doesn't want him to push or release without explicit approval anymore."
+- ❌ "The owner told the primary agent during today's conversation that they don't want it to push or release without explicit approval anymore."
 - ✅ Pin it verbatim in the vault (a standing "never" instruction; see the EXCEPTION at the top). You never edit SOUL.md; standing rules live as pinned verbatim vault entries.
 
 **Inter-agent decision**
@@ -94,7 +94,7 @@ nothing from it. **Verdict: discard, don't vault.**
 **Bad, bug report disguised as a procedure (do NOT write entries like this):**
 ```
 [2026-04-30] <an agent>'s persistent thread delivery failure: that agent consistently receives
-deliverables via A2A and closes threads herself, then sends the primary agent a "FYI" context
+deliverables via A2A and closes threads itself, then sends the primary agent a "FYI" context
 message instead of allowing the primary agent to reply on the original thread…
 ```
 This is a platform bug report, not durable memory. Bugs get fixed; once fixed, the

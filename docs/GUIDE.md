@@ -121,7 +121,7 @@ Who you are, so the agents know.
 ### Settings → Security
 
 - Where your data can leave this Mac: a list of what is sent out and to whom.
-- Let your agent use sudo: off until you turn it on. On, your Mac password is saved and the Dojo types it in for your main agent's admin commands. The agent never sees it.
+- Let your agent use sudo: off until you turn it on. On, your Mac password is saved and the Dojo types it into the sudo commands of your main agent, and of a helper you let use saved logins. The agent never sees it.
 - Change password: needs at least 8 characters.
 - Sign out clears your sign-in in this browser. A sign-in lasts while you keep using the Dojo and ends after 30 days unused.
 

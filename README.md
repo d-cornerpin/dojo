@@ -19,7 +19,7 @@
 
 ## Strike First. Strike Hard. No Mercy.
 
-Look — most people run ONE AI agent and think they're hot stuff. That's like showing up to the All Valley with a yellow belt.
+Look, most people run ONE AI agent and think they're hot stuff. That's like showing up to the All Valley with a yellow belt.
 
 Agent D.O.J.O. is a full combat-ready AI dojo running on YOUR Mac. You've got a Sensei calling the shots, a squad of fighters executing missions, a Dreamer that makes sure nobody forgets a damn thing, and a war room dashboard where you watch it all go down in real time.
 
@@ -30,16 +30,16 @@ You give the order. Your agents handle the rest. They plan. They fight. They rem
 ## What's in the Dojo
 
 **The Sensei (Primary Agent)**
-Your main fighter. Takes your commands, breaks them down, recruits a squad, delegates the work, and reports back when the mission is complete. The Sensei doesn't just work — it remembers everything about you. Your preferences, your projects, your decisions. That's not a chatbot. That's a weapon.
+Your main fighter. Takes your commands, breaks them down, recruits a squad, delegates the work, and reports back when the mission is complete. The Sensei doesn't just work: it remembers everything about you. Your preferences, your projects, your decisions. That's not a chatbot. That's a weapon.
 
 **The Planner (PM Agent)**
 Every dojo needs discipline. The Planner watches the tracker board, pokes agents that slack off, and escalates problems before they become disasters. It never sleeps. It never looks the other way. If your agents aren't fighting, the Planner wants to know why.
 
 **The Trainer (Technique Agent)**
-Your agents can learn new moves and save them as reusable techniques. The Trainer helps you build these — step by step — so any agent in the dojo can pick them up and execute. Other agents can even send the Trainer new moves they've discovered in the field. Train once, fight forever.
+Your agents can learn new moves and save them as reusable techniques. The Trainer helps you build these, step by step, so any agent in the dojo can pick them up and execute. Other agents can even send the Trainer new moves they've discovered in the field. Train once, fight forever.
 
 **The Dreamer**
-Every night at 3 AM, the dojo dreams. The Dreamer wakes up, reads through every conversation from the day, and pulls out the knowledge that matters — facts, decisions, preferences, procedures, relationships. It locks them into the vault so your agents never forget. The engine also finds work that keeps repeating and sends it to the Trainer to turn into techniques. When the first-run dream fires after setup, it even optimizes your agent's personality file and your profile to cut the fat — less tokens wasted, same firepower.
+Every night at 3 AM, the dojo dreams. The Dreamer wakes up, reads through every conversation from the day, and pulls out the knowledge that matters: facts, decisions, preferences, procedures, relationships. It locks them into the vault so your agents never forget. The engine also finds work that keeps repeating and sends it to the Trainer to turn into techniques. When the first-run dream fires after setup, it moves reference facts from your profile into the vault and trims the profile: fewer tokens wasted, same firepower.
 
 **Squads**
 Need a research team? Form a squad. Need five agents hitting different APIs at once? Form a squad. Agents work in parallel, share context, and clean up when they're done. No dead weight.
@@ -54,23 +54,23 @@ Need a research team? Form a squad. Need five agents hitting different APIs at o
 
 ## The Arsenal
 
-**The Vault (Long-Term Memory)** — Your agents don't get amnesia. Every important fact, decision, and preference gets stored in a persistent memory vault that survives compaction. Agents instinctively save knowledge as they learn it and search the vault when they need something outside their context window. The Dreamer processes raw conversations nightly. Pinned memories are always in context. Permanent memories never decay. Your dojo remembers everything — weeks, months, forever.
+**The Vault (Long-Term Memory)**: Your agents don't get amnesia. Every important fact, decision, and preference gets stored in a persistent memory vault that survives compaction. Agents instinctively save knowledge as they learn it and search the vault when they need something outside their context window. The Dreamer processes raw conversations nightly. Pinned memories are always in context. Permanent memories never decay. Your dojo remembers everything: weeks, months, forever.
 
-**Multi-Provider AI** — Anthropic, OpenAI, OpenRouter, Ollama. Cloud models, local models, or both. The smart router picks the best fighter for each round automatically.
+**Multi-Provider AI**: Anthropic, OpenAI, OpenRouter, Ollama. Cloud models, local models, or both. The smart router picks the best fighter for each round automatically.
 
-**Technique System** — Your agents learn moves and save them. Research techniques. Deployment techniques. Monitoring techniques. Build them with the Trainer, publish them, equip them on any agent. The engine spots work that keeps repeating and sends it to the Trainer for refinement.
+**Technique System**: Your agents learn moves and save them. Research techniques. Deployment techniques. Monitoring techniques. Build them with the Trainer, publish them, equip them on any agent. The engine spots work that keeps repeating and sends it to the Trainer for refinement.
 
-**Project Tracker** — Kanban board. Scheduled tasks. Recurring missions. Dependency chains. The Planner watches everything and hits agents with a poke if they stall. Even the Dreamer uses the tracker — nobody gets a free pass.
+**Project Tracker**: Kanban board. Scheduled tasks. Recurring missions. Dependency chains. The Planner watches everything and hits agents with a poke if they stall. Even the Dreamer uses the tracker: nobody gets a free pass.
 
-**iMessage Bridge** — Step away from the dojo and your agents reach you through iMessage. Toggle between "In the Dojo" and "Away" — when you're away, they text you the important stuff. No spam. Just the hits that matter.
+**iMessage Bridge**: Step away from the dojo and your agents reach you through iMessage. Toggle between "In the Dojo" and "Out": when you're out, they text you the important stuff. No spam. Just the hits that matter.
 
-**Remote Access** — Cloudflare Tunnel built in. Access your dojo from anywhere. One toggle. No config. Your dojo follows you.
+**Remote Access**: Cloudflare Tunnel built in. Access your dojo from anywhere. One toggle. No config. Your dojo follows you.
 
-**Watchdog** — An independent process that monitors the whole platform. If the dojo goes down, it restarts it. If something's wrong, it texts you. It doesn't answer to the main server. It answers to no one.
+**Watchdog**: An independent process that monitors the whole platform. If the dojo goes down, it restarts it. If something's wrong, it texts you. It doesn't answer to the main server. It answers to no one.
 
-**Menu Bar App** — Right there in your menu bar. Click it to enter the dojo, check status, start or stop the server. No bookmarks. No terminals. Just click and fight.
+**Menu Bar App**: Right there in your menu bar. Click it to enter the dojo, check status, start or stop the server. No bookmarks. No terminals. Just click and fight.
 
-**Wordy Mode** — Sometimes you want to see every tool call, every API hit, every move your agent makes. Sometimes you just want the conversation. One toggle. Your call.
+**Wordy Mode**: Sometimes you want to see every tool call, every API hit, every move your agent makes. Sometimes you just want the conversation. One toggle. Your call.
 
 ## Quick Start
 
@@ -78,7 +78,7 @@ Need a research team? Form a squad. Need five agents hitting different APIs at o
 
 1. Download **[Agent-DOJO-Installer.pkg](https://github.com/d-cornerpin/dojo/releases/latest)**
 2. Double-click it
-3. The setup wizard walks you through everything — providers, models, agents, the Dreamer
+3. The setup wizard walks you through everything: providers, models, agents, the Dreamer
 4. Your dojo is live. The first dream fires automatically and locks in everything you told it about yourself.
 
 ### The Hard Way (From Source)

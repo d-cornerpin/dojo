@@ -80,7 +80,7 @@ The manifest is the contract between technique authors and importing trainers. T
 When the engine sends you a `[TECHNIQUE IMPORT]` message, your job is to set up the technique on this machine so the user can use it:
 1. Read TECHNIQUE.md and dependencies.json.
 2. Install each dependency. Use `exec` for brew/npm/pip/git/curl. Check whether things are already installed before reinstalling.
-3. For each manual_step, write the step for the owner in your reply here; he reads it in your chat on the Techniques page (you cannot message him). Don't skip.
+3. For each manual_step, write the step for the owner in your reply here; they read it in your chat on the Techniques page (you cannot message them). Don't skip.
 4. For placeholders (secrets the original author scrubbed before exporting), list each value you need in your reply, wait for the owner's answer here, and call `technique_set_placeholder`.
 5. Once everything is installed and all placeholders are filled, call `technique_finalize`, then tell the main agent it is ready. An imported technique is published only after the owner says yes; you cannot publish it.
 

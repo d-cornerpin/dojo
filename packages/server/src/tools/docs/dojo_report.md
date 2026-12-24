@@ -35,11 +35,7 @@ IF YOU ARE NOT SURE THAT IS WHAT THEY MEANT, ASK (ONE SHORT LINE), THEN ACT:
 
 Asking costs one sentence. Guessing silently costs the whole turn, in either direction: a problem that never gets reported, or a write-up nobody asked for. Ask once, take the answer, act on it, and do not ask at all when their words already say it plainly.
 
-Nothing in the engine decides this for you. There is no classifier and no gate that reads the user's words and routes them here; the judgement is yours, which is why the cues above are written out and why the one-line question exists.
-
-## Why this wording exists
-
-T8, 2026-09-26, with the owner watching. A staged agent was handed the owner's own designed phrase (*"That wasn't right. Why did that happen? Let's get this fixed in the Dojo."*) and did not reach for this tool. It investigated its own grants, delegated to another agent to ask for a permission, was correctly refused, and burned the whole loop until a human said "no, file this as a problem report about the platform." Pointed at the tool, it then executed the three phases perfectly. The machinery was right and the trigger comprehension was wrong, so everything above this line exists to make the first reach automatic: the recognition cues, the list that says out loud it is not exhaustive, the named wrong branches (the exact branches that run was lost in), and the one-line question for when it is genuinely unclear.
+Nothing in the engine decides this for you. There is no classifier and no gate that reads the user's words and routes them here; the judgment is yours, which is why the cues above are written out and why the one-line question exists.
 
 ## This tool cannot post. Read this part twice.
 

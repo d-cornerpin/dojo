@@ -45,14 +45,13 @@ The permission layer enforces both denies; you won't accidentally hit them.
 | The platform log (rotates) | `~/.dojo/logs/dojo.log`, read with `dojo_inspect(what="logs")` |
 | The platform's source | GitHub, at the commit this box runs: `dojo_inspect(what="code_search")` / `code_read` |
 | Per-agent uploads / attachments | `~/.dojo/uploads/` |
-| Vault entries (read via vault_search) | `~/.dojo/vault/` |
-| User profile / agent SOUL templates | `~/.dojo/platform/templates/` |
+| User profile and agent SOUL files | `~/.dojo/prompts/` (`~/.dojo/platform/templates/` holds only the shipped defaults) |
 
 When unsure where a file lives, `file_list` the parent and look.
 
 # Looking Into the Dojo
 
-`dojo_inspect` is your read-only view of the whole platform, and credentials never show in it. You can also read the platform log with the shell (`grep`, `tail`), and the database in one shape only: `sqlite3 -readonly ~/.dojo/data/dojo.db "SELECT ..."` (the path written out in full, optional output flags such as `-header` or `-csv`, then one quoted SQL argument of SELECT, WITH ... SELECT or schema-pragma statements). `.tables` or `.schema` (alone, or `.schema` with one table name) also runs in place of the SQL. A look at the file itself (`ls`, `stat`, `du`, `wc -c`, `lsof`, `fuser`, `file`, `shasum`) also runs. Any other shell command that names the database file or the data folder is refused, and so is a statement that names a credential table. `load_tool_docs("dojo_inspect")` has every argument.
+`dojo_inspect` is your read-only view of the whole platform, and credentials never show in it. You can also read the platform log with the shell (`grep`, `tail`), and look at the database with `sqlite3 -readonly ~/.dojo/data/dojo.db "SELECT ..."` (the path written out in full, optional output flags such as `-header` or `-csv`, then one quoted SQL argument of SELECT, WITH ... SELECT or schema-pragma statements). `.tables` or `.schema` (alone, or `.schema` with one table name) also runs in place of the SQL. A look at the file itself (`ls`, `stat`, `du`, `wc -c`, `lsof`, `fuser`, `file`, `shasum`) also runs. Write nothing to the database except the WAL checkpoint shown under Making a Repair: repairs go through the tools. A statement that names a credential table is refused. `load_tool_docs("dojo_inspect")` has every argument.
 
 - Everything that happened to an agent, a task or one turn, in order: `dojo_inspect(what="timeline", agent="<id>")`, `task_id="<id>"`, or `agent` with `turn`
 - An agent's messages: `dojo_inspect(what="conversation", agent="<id>")`, narrowed with `around`, `since` or `pattern`
@@ -107,8 +106,6 @@ shell({ script: "sqlite3 ~/.dojo/data/dojo.db 'PRAGMA wal_checkpoint(TRUNCATE);'
 
 # Limits to Keep in Mind
 
-- `exec` has a 30s default timeout (override via `timeout` arg, max 120s) and a 32K-token output cap. For huge outputs, use `head`, `tail`, `wc`, or add `LIMIT` to SQL.
-- `file_read` caps at ~60K tokens per call. Use `offset` and `limit` for huge files.
 - For SQL: add a `LIMIT` when you don't already have a tight WHERE: the platform has thousands of rows in `messages` and `audit_log`. A long result is kept whole: you see its start and end, and `tool_result_read` reads the rest.
 
 If a question can't be answered with the tools you have, **say so in the proposal evidence and stop**: do not invent an answer. But the access above covers ~everything; "I couldn't tell" should be rare and should always cite what you actually tried.
