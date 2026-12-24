@@ -67,6 +67,7 @@ async function mountVitals(): Promise<HTMLInputElement> {
       <Health />
     </MemoryRouter>,
   );
+  fireEvent.click(await screen.findByRole('button', { name: 'Services' }));
   return await screen.findByPlaceholderText('Test message...');
 }
 

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { RouterUsage } from './RouterUsage';
 import { AgentModelOption } from './AgentModelOption';
-import { Button, Icon, Row, Select, Switch } from './ui';
+import { Button, FoldCard, Icon, Select, Switch } from './ui';
 
 interface TierModel {
   modelId: string;
@@ -46,7 +46,6 @@ interface RouterConfigProps {
 
 export const RouterConfig = ({ config, onUpdateTierModels, onUpdateDimension }: RouterConfigProps) => {
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
-  const [showWeights, setShowWeights] = useState(false);
 
   const loadAvailableModels = async () => {
     const result = await api.getAvailableRouterModels();
@@ -79,8 +78,8 @@ export const RouterConfig = ({ config, onUpdateTierModels, onUpdateDimension }: 
 
       <RouterUsage />
 
-      <div className="card">
-        <Row name="Keyword backup weights" title help="Used only when the router can't match by meaning." open={showWeights} onToggle={() => setShowWeights(!showWeights)}>
+      <FoldCard name="Keyword backup weights" closed={<p className="t-desc">Used only when the router can&apos;t match by meaning.</p>}>
+        <p className="t-desc mb-3">Used only when the router can&apos;t match by meaning.</p>
         <table className="w-full t-body">
           <thead>
             <tr className="text-left">
@@ -104,8 +103,7 @@ export const RouterConfig = ({ config, onUpdateTierModels, onUpdateDimension }: 
             )}
           </tbody>
         </table>
-        </Row>
-      </div>
+      </FoldCard>
     </>
   );
 };
@@ -166,13 +164,18 @@ const TierPanel = ({
   };
 
   return (
-    <div className="card">
-      <h3 className="t-title">{tier.name}</h3>
-      {tier.description && <p className="t-desc mt-1.5 mb-3">{tier.description}</p>}
+    <FoldCard
+      name={tier.name}
+      needs={sortedModels.length === 0 && <p className="t-desc">No models yet.</p>}
+      closed={sortedModels.length > 0 && (
+        <p className="t-desc break-words">
+          {sortedModels.length === 1 ? `1 model, ${sortedModels[0].modelName}` : `${sortedModels.length} models, ${sortedModels[0].modelName} first`}
+        </p>
+      )}
+    >
+      {tier.description && <p className="t-desc mb-3">{tier.description}</p>}
 
-      {sortedModels.length === 0 ? (
-        <p className="t-desc mt-1.5 mb-3">No models yet.</p>
-      ) : (
+      {sortedModels.length > 0 && (
         <div className="space-y-1 mb-3">
           {sortedModels.map((model, index) => (
             <div key={model.modelId} className="flex items-center gap-1 py-1">
@@ -197,7 +200,7 @@ const TierPanel = ({
           {selectableModels.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.provider_name})`} />)}
         </Select>
       )}
-    </div>
+    </FoldCard>
   );
 };
 

@@ -127,3 +127,25 @@ describe('the healer mode door', () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe('Auto through both doors', () => {
+  const modelOf = (id: string): string | undefined =>
+    (db().prepare('SELECT model_id FROM agents WHERE id = ?').get(id) as { model_id: string } | undefined)?.model_id;
+
+  it.each([
+    ['the dreamer', () => vaultRouter.request('/dream/config', json('PUT', { modelId: 'auto' })), 'dreaming_model_id', 'dreamer-agent'],
+    ['the healer', () => healerRouter.request('/config', json('POST', { modelId: 'auto' })), 'healer_model_id', 'healer-agent'],
+  ])('%s lets its stored model go', async (_who, pickAuto, key, agent) => {
+    setConfig(key, 'big');
+    expect((await pickAuto()).status).toBe(200);
+    expect(getConfig(key)).toBe('auto');
+    expect(modelOf(agent)).toBe('auto');
+  });
+
+  it('warns of no shared service when both are on Auto', async () => {
+    db().prepare("UPDATE agents SET model_id = 'auto' WHERE id IN ('main-agent', 'healer-agent')").run();
+    setConfig('healer_model_id', 'auto');
+    const res = await healerRouter.request('/config');
+    expect((await res.json() as { data: { providerSharedWithPrimary: boolean } }).data.providerSharedWithPrimary).toBe(false);
+  });
+});

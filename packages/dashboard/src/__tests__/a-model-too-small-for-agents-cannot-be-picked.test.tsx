@@ -55,6 +55,8 @@ describe('a model too small for agents cannot be picked', () => {
 
   it('the Dreaming tab and its Healer card do the same', async () => {
     render(<DreamingTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Dreaming' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Healing' }));
     await waitFor(() => expect(optionsNamed(/tiny-8k/).length).toBeGreaterThanOrEqual(2));
     expect(optionsNamed(/tiny-8k/).every((o) => o.disabled && /too small for an agent/.test(o.textContent ?? ''))).toBe(true);
   });

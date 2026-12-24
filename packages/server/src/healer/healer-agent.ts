@@ -158,22 +158,14 @@ export function getHealerConfig(): {
     const primaryModelId = ownModel(primaryId);
     const healerModelId = modelRow?.value ?? primaryModelId ?? null;
 
-    if (primaryModelId) {
-      const row = db.prepare(`
-        SELECT p.name FROM models m
-        JOIN providers p ON p.id = m.provider_id
-        WHERE m.id = ?
-      `).get(primaryModelId) as { name: string } | undefined;
-      primaryProviderName = row?.name ?? null;
-    }
-    if (healerModelId) {
-      const row = db.prepare(`
-        SELECT p.name FROM models m
-        JOIN providers p ON p.id = m.provider_id
-        WHERE m.id = ?
-      `).get(healerModelId) as { name: string } | undefined;
-      healerProviderName = row?.name ?? null;
-    }
+    // The router's own entry is not a service: an agent on Auto shares none.
+    const providerName = (modelId: string | null): string | null => (db.prepare(`
+      SELECT p.name FROM models m
+      JOIN providers p ON p.id = m.provider_id
+      WHERE m.id = ? AND p.id != '__system__'
+    `).get(modelId) as { name: string } | undefined)?.name ?? null;
+    primaryProviderName = providerName(primaryModelId ?? null);
+    healerProviderName = providerName(healerModelId);
     if (primaryProviderName && healerProviderName && primaryProviderName === healerProviderName) {
       providerSharedWithPrimary = true;
     }

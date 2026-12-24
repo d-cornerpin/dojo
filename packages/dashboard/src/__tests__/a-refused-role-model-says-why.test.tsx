@@ -99,6 +99,7 @@ describe('the Dreamer: setup step and Settings tab', () => {
   it('the Dreaming tab shows the refusal and no "Saved!"', async () => {
     vi.mocked(api.updateDreamingConfig).mockResolvedValue({ ok: false, error: SENTENCE } as never);
     render(<DreamingTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Dreaming' }));
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Save' }).length).toBeGreaterThan(0));
     fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]);   // the Dreamer's own (the Healer card follows)
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));

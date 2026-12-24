@@ -10,7 +10,7 @@ import { HealerVitals } from '../components/HealerVitals';
 import { WatcherCards } from '../components/WatcherCards';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { PanelHead } from '../components/PanelHead';
-import { Button, Loading, Note, Row, Select } from '../components/ui';
+import { Button, FoldCard, Loading, Note, Row, Select } from '../components/ui';
 
 // There is no server-push health feed, so a mount-time snapshot would go stale; we poll on this cadence.
 
@@ -42,6 +42,7 @@ const levelPill: Record<string, string> = {
 interface ProviderStatus {
   id: string;
   name: string;
+  type: string;
   healthy: boolean;
   lastSuccess: string | null;
   errorCount: number;
@@ -63,17 +64,8 @@ interface IMBridgeStatus {
 
 type TunnelCardStatus = { enabled: boolean; mode: string; status: string; url: string | null; startedAt: number | null };
 
-const RemoteAccessRow = () => {
-  const [tunnel, setTunnel] = useState<TunnelCardStatus | null>(null);
+const RemoteAccessRow = ({ tunnel }: { tunnel: TunnelCardStatus | null }) => {
   const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    // Through the one door. A failure leaves `tunnel` null and
-    // the card renders nothing, which is this card's own "not configured" state.
-    void api.request<TunnelCardStatus>('/system/tunnel').then((r) => {
-      if (r.ok) setTunnel(r.data);
-    });
-  }, []);
 
   if (!tunnel || !tunnel.enabled) return null;
 
@@ -162,11 +154,19 @@ export const Health = () => {
   const [watchdog, setWatchdog] = useState<WatchdogStatus | null>(null);
   const [imBridge, setImBridge] = useState<IMBridgeStatus | null>(null);
   const [resources, setResources] = useState<api.ResourceData | null>(null);
+  const [tunnel, setTunnel] = useState<TunnelCardStatus | null>(null);
   const [testTo, setTestTo] = useState('');
   const [testMsg, setTestMsg] = useState('');
   const [sendingTest, setSendingTest] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const { subscribe } = useWebSocket();
+
+  // A failed read leaves `tunnel` null: the row renders nothing, its "not configured" state.
+  useEffect(() => {
+    void api.request<TunnelCardStatus>('/system/tunnel').then((r) => {
+      if (r.ok) setTunnel(r.data);
+    });
+  }, []);
 
   // Load initial data
   useEffect(() => {
@@ -201,6 +201,7 @@ export const Health = () => {
         setProviderStatuses(providerList.map(p => ({
           id: p.id ?? 'unknown',
           name: p.name ?? 'Unknown',
+          type: p.type ?? '',
           healthy: p.healthy ?? true,
           lastSuccess: p.lastSuccess ?? null,
           errorCount: p.errorCount ?? 0,
@@ -315,6 +316,26 @@ export const Health = () => {
   const bar = (pct: number) => <div className="bar"><i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>;
   const value = (text: string, tone = '') => <span className={`t-value ${tone}`}>{text}</span>;
 
+  // A box with no Ollama provider reads as stopped too; that is nothing to mend.
+  const usesOllama = providerStatuses.some((p) => p.type === 'ollama');
+  const ollamaStopped = usesOllama && !!ollama && !ollama.running;
+  const waiting = (lock?.queuedRequests ?? 0) + (lock?.sameModelWaiters ?? 0);
+  const readings = [
+    health && `Up ${formatUptime(health.uptime)}`,
+    memPct != null && `memory ${memPct.toFixed(0)}%`,
+    cpuPct != null && `CPU ${cpuPct.toFixed(0)}%`,
+  ].filter(Boolean).join(', ');
+
+  const imDown = !!imBridge?.enabled && !imBridge.connected;
+  const tunnelDown = tunnel?.enabled && tunnel.status !== 'active' ? tunnel.status : null;
+  const notRunning = [
+    !watchdog ? 'Watchdog unavailable' : !watchdog.running && 'Watchdog stopped',
+    !imBridge ? 'iMessage unavailable' : imDown && 'iMessage disconnected',
+    tunnelDown && `Remote access ${tunnelDown === 'starting' ? 'starting' : 'inactive'}`,
+  ].filter(Boolean).join(', ');
+  const serviceFailed = watchdog?.running === false || imDown
+    || (tunnelDown !== null && tunnelDown !== 'starting') || testResult?.ok === false;
+
   return (
     <div className="vitals">
       <PanelHead title="Vitals">
@@ -335,7 +356,19 @@ export const Health = () => {
 
       <HealerVitals />
 
-      <div className="card card--rows anim">
+      <div className="anim">
+      <FoldCard
+        name="This Mac"
+        needs={dbDown || ollamaStopped}
+        closed={(
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="t-desc">{readings || 'No reading yet'}</span>
+            {dbDown && <span className="badge badge--error">Database error</span>}
+            {ollamaStopped && <span className="badge badge--warn">Ollama stopped</span>}
+            {waiting > 0 && <span className="badge badge--warn">{waiting} waiting</span>}
+          </div>
+        )}
+      >
         <Row name="Uptime" control={value(health ? formatUptime(health.uptime) : '--')} />
         <Row name="Agents" control={value(health ? String(health.agents) : '--')} />
         <Row name="Database" control={value(health?.db === 'ok' ? 'OK' : health ? 'Error' : '--', health?.db === 'error' ? 'text-error-ink' : '')} />
@@ -355,7 +388,7 @@ export const Health = () => {
               ollama.running
                 ? `Running${ollama.models.length > 0 ? ` · ${ollama.models.length} model${ollama.models.length !== 1 ? 's' : ''} installed` : ''}`
                 : 'Stopped',
-              ollama.running ? 'text-good-ink' : 'text-error-ink',
+              ollama.running ? 'text-good-ink' : ollamaStopped ? 'text-error-ink' : '',
             )}
           />
         )}
@@ -375,6 +408,7 @@ export const Health = () => {
             . A local model answers one at a time.
           </Note>
         )}
+      </FoldCard>
       </div>
 
       <WatcherCards />
@@ -384,7 +418,12 @@ export const Health = () => {
         <ProviderHealth providers={providerStatuses} />
       </section>
 
-      <div className="card card--rows anim">
+      <div className="anim">
+      <FoldCard
+        name="Services"
+        needs={serviceFailed}
+        closed={<p className="t-desc">{notRunning || 'All running'}</p>}
+      >
         <Row
           name="Watchdog"
           help={watchdog ? `Last check ${formatTimestamp(watchdog.lastHeartbeat)}` : undefined}
@@ -404,7 +443,7 @@ export const Health = () => {
             : <span className="t-desc">Unavailable</span>}
         >
           {imBridge?.enabled && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2" data-unsaved={!!testMsg || testTo !== (imBridge.ownerAddress ?? '')}>
               <input
                 type="text"
                 value={testTo}
@@ -426,8 +465,9 @@ export const Health = () => {
             </div>
           )}
         </Row>
-        <RemoteAccessRow />
+        <RemoteAccessRow tunnel={tunnel} />
         <GoogleWorkspaceRow />
+      </FoldCard>
       </div>
 
       <section>

@@ -10,7 +10,7 @@ import { isListedAgentModel } from '../../lib/role-models';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useToast } from '../../hooks/useToast';
 import { AgentModelOption } from '../AgentModelOption';
-import { Button, Cards, Field, Loading, Note, Question, Select, Saved } from '../ui';
+import { Button, Cards, Field, FoldCard, Loading, Note, Question, Select, Saved } from '../ui';
 
 type DreamingConfig = Awaited<ReturnType<typeof api.getDreamingConfig>> extends infer R ? (R extends { ok: true; data: infer D } ? D : never) : never;
 
@@ -27,16 +27,17 @@ export const DreamingTab = () => {
       </Note>
     );
   }
-  return <DreamingEditor initial={load.data!} />;
+  return <DreamingEditor config={load.data!} refresh={load.refresh} />;
 };
 
-const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
+const DreamingEditor = ({ config, refresh }: { config: DreamingConfig; refresh: () => Promise<void> }) => {
   const toast = useToast();
   const [models, setModels] = useState<Model[]>([]);
-  const [dreamModelId, setDreamModelId] = useState(initial.modelId ?? '');
-  const [dreamTime, setDreamTime] = useState(initial.dreamTime);
+  const [dreamModelId, setDreamModelId] = useState(config.modelId ?? 'auto');
+  const [dreamTime, setDreamTime] = useState(config.dreamTime);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [lastDream, setLastDream] = useState<api.DreamReport | null>(null);
   const [running, setRunning] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -53,14 +54,18 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
 
   const handleSave = async () => {
     setSaving(true);
+    setSaveFailed(false);
     const result = await api.updateDreamingConfig({
-      modelId: dreamModelId || undefined,
+      modelId: dreamModelId,
       dreamTime,
     });
-    if (!result.ok) toast.error(result.error ?? 'The Dreaming settings could not be saved.');
     if (result.ok) {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
+      await refresh();
+    } else {
+      setSaveFailed(true);
+      toast.error(result.error ?? 'The Dreaming settings could not be saved.');
     }
     setSaving(false);
   };
@@ -80,17 +85,23 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
     setTimeout(() => setRunStatus({ kind: 'idle', message: '' }), 6000);
   };
 
+  const storedModelId = config.modelId ?? 'auto';
+  const modelName = storedModelId === 'auto' ? 'Auto (Smart Router)' : models.find((m) => m.id === storedModelId)?.name;
+  const unsaved = dreamModelId !== storedModelId || dreamTime !== config.dreamTime;
+
   return (
     <Cards>
-      <div className="card space-y-4">
-        <div>
-          <div className="t-title">Dreaming</div>
-          <p className="t-desc mt-1.5">Turns each day&apos;s chats into long-term memory, overnight.</p>
-        </div>
+      <FoldCard
+        name="Dreaming"
+        needs={saveFailed || runStatus.kind === 'err'}
+        closed={<p className="t-desc">Every night at {config.dreamTime}{modelName && ` · ${modelName}`}</p>}
+      >
+        <div className="space-y-4" data-unsaved={unsaved}>
+        <p className="t-desc">Turns each day&apos;s chats into long-term memory, overnight.</p>
 
         <Field label="Dreamer model">
           <Select value={dreamModelId} onChange={(e) => setDreamModelId(e.target.value)}>
-            <option value="">Auto (first Standard tier model)</option>
+            <option value="auto">Auto (Smart Router)</option>
             {models.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.apiModelId})`} />)}
           </Select>
         </Field>
@@ -125,7 +136,8 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
             </pre>
           </div>
         )}
-      </div>
+        </div>
+      </FoldCard>
       <HealerCard models={models} />
     </Cards>
   );

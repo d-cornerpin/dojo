@@ -1,7 +1,7 @@
 // An agent's model pickers never list a model the server says is not for agents with a reason that
 // removes it from the list ('not a chat model'). The server is a scripted `api`.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 vi.mock('../lib/api', async () => {
@@ -33,6 +33,7 @@ const optionsNamed = (name: RegExp): HTMLOptionElement[] => screen.getAllByRole(
 describe('a video model is not offered for an agent', () => {
   it('the Dreaming tab does not list a video model', async () => {
     render(<DreamingTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Dreaming' }));
     await waitFor(() => expect(optionsNamed(/roomy-200k/).length).toBeGreaterThanOrEqual(1));
     expect(screen.queryAllByRole('option', { name: /clip-maker|odd-one/ })).toHaveLength(0);
   });

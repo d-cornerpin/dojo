@@ -10,7 +10,7 @@ import { engineRoleId, loadEngineRoleIds } from '../../lib/engine-role-ids';
 import { formatDate } from '../../lib/dates';
 import { AgentModelOption } from '../AgentModelOption';
 import { isListedAgentModel } from '../../lib/role-models';
-import { Button, Choice, Field, Loading, Note, Select, Saved } from '../ui';
+import { Button, Choice, Field, FoldCard, Loading, Note, Saved, Select } from '../ui';
 
 
 // Platform-wide fallback vision pick: which vision-capable model takes over when the calling
@@ -260,11 +260,12 @@ export const HealerCard = ({ models }: { models: Model[] }) => {
 };
 
 const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: HealerCfg; refresh: () => Promise<void> }) => {
-  const [healerModelId, setHealerModelId] = useState(config.modelId ?? '');
+  const [healerModelId, setHealerModelId] = useState(config.modelId ?? 'auto');
   const [healerTime, setHealerTime] = useState(config.healerTime);
   const [healerMode, setHealerMode] = useState<'active' | 'monitor'>(config.healerMode);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [running, setRunning] = useState(false);
   const [lastDiagnostic, setLastDiagnostic] = useState<api.HealerDiagnostic | null>(null);
   const [sendingReport, setSendingReport] = useState(false);
@@ -283,8 +284,9 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
 
   const handleSave = async () => {
     setSaving(true);
+    setFailed(false);
     const result = await api.updateHealerConfig({
-      modelId: healerModelId || undefined,
+      modelId: healerModelId,
       healerTime,
       healerMode,
     });
@@ -293,12 +295,16 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
       setTimeout(() => setSaved(false), 2000);
       // reload so the provider-isolation banner reflects the new pick without a page refresh.
       await refresh();
-    } else toast.error(result.error ?? 'The Healer settings could not be saved.');   // e.g. the 64K floor or the memory fit
+    } else {
+      setFailed(true);
+      toast.error(result.error ?? 'The Healer settings could not be saved.');   // e.g. the 64K floor or the memory fit
+    }
     setSaving(false);
   };
 
   const handleRunNow = async () => {
     setRunning(true);
+    setFailed(false);
     const result = await api.triggerHealerRun();
     if (result.ok) {
       // Wait until the Healer finishes, matched BY CONFIGURED ID (never a name or a guess). No count: it
@@ -316,6 +322,7 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
       if (diagResult.ok && diagResult.data) setLastDiagnostic(diagResult.data);
       toast.success('Healing cycle complete');
     } else {
+      setFailed(true);
       toast.error(result.error ?? 'Healing cycle failed');
     }
     setRunning(false);
@@ -336,18 +343,28 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
     setSendingReport(false);
   };
 
+  const unsaved = healerModelId !== (config.modelId ?? 'auto') || healerTime !== config.healerTime || healerMode !== config.healerMode;
 
   return (
-    <div className="card space-y-4">
-      <div>
-        <div className="t-title">Healing</div>
-        <p className="t-desc mt-1.5">Fixes small problems daily and asks before big ones, on the Vitals page.</p>
-      </div>
+    <FoldCard
+      name="Healing"
+      needs={failed}
+      closed={(
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="t-desc">{config.healerMode === 'active' ? 'Active' : 'Monitor'}, daily at {config.healerTime}</span>
+          {!!lastDiagnostic?.critical_count && <span className="badge badge--error">{lastDiagnostic.critical_count} critical</span>}
+          {!!lastDiagnostic?.warning_count && <span className="badge badge--warn">{lastDiagnostic.warning_count} warning{lastDiagnostic.warning_count === 1 ? '' : 's'}</span>}
+          {providerSharedWithPrimary && <span className="badge badge--warn">Same service as main</span>}
+        </div>
+      )}
+    >
+      <div className="space-y-4" data-unsaved={unsaved}>
+      <p className="t-desc">Fixes small problems daily and asks before big ones, on the Vitals page.</p>
 
       <div>
         <Field label="Healer model">
           <Select value={healerModelId} onChange={(e) => setHealerModelId(e.target.value)}>
-            <option value="">Auto (first mid-tier model)</option>
+            <option value="auto">Auto (Smart Router)</option>
             {models.filter(isListedAgentModel).map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.apiModelId})`} />)}
           </Select>
         </Field>
@@ -393,6 +410,7 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
           ].filter(Boolean).join(', ') || 'All clear'}
         </p>
       )}
-    </div>
+      </div>
+    </FoldCard>
   );
 };

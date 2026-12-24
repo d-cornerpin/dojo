@@ -32,9 +32,10 @@ afterEach(() => { vi.clearAllMocks(); });
 describe('saving the dreaming settings', () => {
   it('offers no dream mode and saves only the model and the time', async () => {
     render(<DreamingTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Dreaming' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
     expect(screen.queryByRole('radio')).toBeNull();
-    await waitFor(() => expect(mocked().updateDreamingConfig).toHaveBeenCalledWith({ modelId: undefined, dreamTime: '03:00' }));
+    await waitFor(() => expect(mocked().updateDreamingConfig).toHaveBeenCalledWith({ modelId: 'auto', dreamTime: '03:00' }));
   });
 
   it('does not save defaults when the stored settings could not be read', async () => {
