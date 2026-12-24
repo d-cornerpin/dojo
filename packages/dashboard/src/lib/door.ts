@@ -1,6 +1,6 @@
 // THE DASHBOARD'S ONE NETWORK DOOR: fetch is called in exactly one place here, in `throughTheDoor`.
-// `api.ts` is a catalogue; its size ratchet pushes policy like this into leaf files. It re-exports
-// this, so `lib/api` stays the import and `vi.mock('../lib/api')` the one mock seam for the package.
+// `api.ts` is the catalogue and re-exports this file, so `lib/api` stays the import and
+// `vi.mock('../lib/api')` the one mock seam for the package.
 
 import type { ApiResponse } from '@dojo/shared';
 

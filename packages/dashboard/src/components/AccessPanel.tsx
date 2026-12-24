@@ -291,7 +291,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
               name="Can use techniques"
               help="Step-by-step recipes it may follow."
               on={techniqueAccessOn(draft)}
-              onChange={(v) => edit(setTechniqueAccess(draft, v, techniqueIds))}
+              onChange={(v) => edit(setTechniqueAccess(draft, v))}
             />
             {techniqueAccessOn(draft) ? (
               <div className="pl-4 border-l border-hair">

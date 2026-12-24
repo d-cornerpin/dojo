@@ -40,7 +40,7 @@ const IntentChip = ({ intent, engine }: { intent: string | null; engine: boolean
 /** `thread` is what the thread is called: a sender the heading already names is not named again. */
 const MessageRow = ({ msg, thread, recipientFallback }: { msg: InterAgentMessage; thread: string; recipientFallback: string }) => {
   const engine = msg.originKind === 'engine';
-  const sender = msg.senderName ?? msg.sourceAgentId ?? (engine ? 'The dojo' : 'an agent');
+  const sender = msg.senderName ?? msg.sourceAgentId ?? (engine ? 'The Dojo' : 'an agent');
   const recipient = msg.recipientName ?? recipientFallback;
   const body = cleanContent(msg.content);
   return (
@@ -182,7 +182,7 @@ export function InterAgentLane() {
       {loading ? <Loading /> : loadError !== null && groups.length === 0 ? (
         <LoadFailed what="these messages" error={loadError} onRetry={() => void loadHistory()} />
       ) : groups.length === 0 ? (
-        <p className="empty">No messages yet. What other agents and the dojo send {agentName || 'this agent'} shows up here.</p>
+        <p className="empty">No messages yet. What other agents and the Dojo send {agentName || 'this agent'} shows up here.</p>
       ) : (
         <>
           {linkedMissing && (

@@ -49,10 +49,9 @@ export const techniqueAccessOn = (g: AccessGrants): boolean => {
   return t === '*' || t.length > 0;
 };
 
-export function setTechniqueAccess(g: AccessGrants, on: boolean, allIds: string[]): AccessGrants {
+export function setTechniqueAccess(g: AccessGrants, on: boolean): AccessGrants {
   const next = clone(g);
   next.techniques = on ? '*' : [];
-  void allIds;
   return next;
 }
 

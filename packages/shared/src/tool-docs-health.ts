@@ -19,7 +19,7 @@ export function toolDocsShortfall(d: ToolDocsHealth | null | undefined): string 
   const parts = [
     `${d.missing} of ${d.expected} tool ${manuals} could not be written`,
     d.dir ? ` to ${d.dir}` : '',
-    `. Agents asking for those ${d.missing === 1 ? 'instructions' : 'instructions'} get whatever was on disk before`,
+    `. Agents asking for those instructions get whatever was on disk before`,
     ': after an upgrade that means the previous version\'s manuals, which read exactly like current ones.',
   ];
   if (d.lastError) parts.push(` Last error: ${d.lastError}`);

@@ -14,7 +14,7 @@ import { createAgentAccess, readLegacyAccess } from '../lib/manifest-edits';
 import { TechniqueSelector } from '../components/TechniqueSelector';
 import { PanelHead } from '../components/PanelHead';
 import { AgentModelSelect } from '../components/AgentModelOption';
-import { isListedAgentModel } from '../lib/role-models';
+import { isListedAgentModel, isPickableAgentModel } from '../lib/role-models';
 import { Button, Choice, Dialog, Field, Icon, LoadFailed, Loading, Menu, Note, Question, Row, Select } from '../components/ui';
 
 // ── Create Agent Modal ──
@@ -34,7 +34,7 @@ const CreateAgentModal = ({
 }) => {
   const [name, setName] = useState('');
   const [systemPrompt, setSystemPrompt] = useState('');
-  const [modelId, setModelId] = useState(models.length > 0 ? models[0].id : '');
+  const [modelId, setModelId] = useState(models.find(isPickableAgentModel)?.id ?? '');
   const [timeout, setTimeout_] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [classification, setClassification] = useState<'apprentice' | 'ronin'>('apprentice');

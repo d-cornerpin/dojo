@@ -103,7 +103,11 @@ export const Memory = () => {
   // previous agent must not overdraw the new agent's DAG (and must not clear
   // the spinner the newest request still needs).
   const dagSeq = useRef(0);
+  const shownAgent = useRef(agentId);
+  shownAgent.current = agentId;
   const loadDag = useCallback(async () => {
+    // A reload held by work that began on another agent is dropped.
+    if (agentId !== shownAgent.current) return;
     const mine = ++dagSeq.current;
     setDagLoading(true);
     const result = await api.getMemoryDag(agentId);
@@ -190,8 +194,7 @@ export const Memory = () => {
       dreamNoteTimer.current = setTimeout(() => setDreamNote(null), 6000);
       return;
     }
-    loadVault();
-    loadDreamReports();
+    dreamRefresh.current();
   };
 
   const handleSelectSummary = (id: string) => {
@@ -216,6 +219,8 @@ export const Memory = () => {
     setCompacting(true);
     setCompactResult(null);
     const result = await api.triggerCompaction(agentId);
+    setCompacting(false);
+    if (agentId !== shownAgent.current) return;
     if (result.ok) {
       const n = result.data.leafSummariesCreated;
       setCompactResult({ ok: true, text: `Created ${n} summar${n === 1 ? 'y' : 'ies'}` });
@@ -223,7 +228,6 @@ export const Memory = () => {
     } else {
       setCompactResult({ ok: false, text: `Could not compact. ${result.error}` });
     }
-    setCompacting(false);
     setTimeout(() => setCompactResult(null), 5000);
   };
 

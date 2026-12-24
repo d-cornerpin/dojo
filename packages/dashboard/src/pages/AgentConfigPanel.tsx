@@ -107,13 +107,13 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
         manifestEditable={!isSensei}
         manifestNote={isThisPrimary
           ? 'Your main agent already has full access to your files, commands and system. That is not changed here.'
-          : 'A built-in agent: the dojo sets its file, command and system settings.'}
+          : 'A built-in agent: the Dojo sets its file, command and system settings.'}
       />
     </div>
 
     <Cards>
       <div className="card">
-        <Row name="Name" help={isSensei ? 'This renames it across the whole dojo.' : undefined} control={(
+        <Row name="Name" help={isSensei ? 'This renames it across the whole Dojo.' : undefined} control={(
           <div className="flex items-center gap-2 w-3/5">
             <input aria-label="Name" value={editedName} onChange={(e) => setEditedName(e.target.value)} />
             {newName && newName !== agent.name && (

@@ -104,7 +104,7 @@ const BalanceRow = ({ name, balancePath, thresholdPath, addHref, addTitle, detai
   if (!credits) return null;
 
   const balance = cents(credits.balance);
-  const tone = balance >= 100 ? 'text-good-ink' : balance >= 25 ? 'text-warn-ink' : 'text-error-ink';
+  const tone = threshold && balance <= Number(threshold) ? 'text-error-ink' : 'text-good-ink';
 
   return (
     <Row

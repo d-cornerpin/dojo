@@ -150,14 +150,14 @@ describe('the techniques section is a switch over a list', () => {
   });
 
   it('OFF grants nothing at all', () => {
-    const off = setTechniqueAccess(wide(), false, IDS);
+    const off = setTechniqueAccess(wide(), false);
     expect(techniqueAccessOn(off)).toBe(false);
     expect(techniqueGrantOf(off)).toEqual([]);
     for (const id of IDS) expect(techniqueChecked(off, id)).toBe(false);
   });
 
   it('⚠ ON DEFAULTS TO ALL CHECKED — including techniques published later', () => {
-    const on = setTechniqueAccess(setTechniqueAccess(wide(), false, IDS), true, IDS);
+    const on = setTechniqueAccess(setTechniqueAccess(wide(), false), true);
     expect(techniqueAccessOn(on)).toBe(true);
     expect(techniqueGrantOf(on)).toBe('*');
   });
