@@ -123,6 +123,11 @@ describe('channel parsers — real marker shapes', () => {
     expect(parseOutboundRouting(formatRoutingMarker(withRoutingState('Teams to chat 19abcdef…', 'sending')))).toMatchObject({ channel: 'teams', recipient: '19abcdef…' });
   });
 
+  it('a voicemail and a text ingested late still name their channel and sender', () => {
+    expect(parseInboundChannel('[SOURCE: VOICEMAIL FROM Nephew (+15550003333)]\n\nhi')).toEqual({ channel: 'phone', sender: 'Nephew' });
+    expect(parseInboundChannel('[Delivered late: sent 2026-03-01T09:00:00.000Z.] [SOURCE: IMESSAGE FROM Nephew] hi')).toEqual({ channel: 'imessage', sender: 'Nephew' });
+  });
+
   it('stripInboundChannelMarker removes the header + phone trailer', () => {
     expect(stripInboundChannelMarker('[SOURCE: IMESSAGE FROM Nephew] hello there')).toBe('hello there');
     const phone = '[SOURCE: PHONE CALL FROM Nephew]\n\nHey there\n\nCall SID: CA123\nTo: +1555\nDirection: inbound';

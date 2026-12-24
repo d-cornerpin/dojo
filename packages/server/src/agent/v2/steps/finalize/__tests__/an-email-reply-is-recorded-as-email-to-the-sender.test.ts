@@ -48,7 +48,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); mockDb.current?.clo
 describe('an email turn\'s written reply is recorded as email, to the sender', () => {
   it('the ledger holds an email row whose recipient is the sender (the watcher stamps `sender`, not a separate reply address)', async () => {
     const inboundMeta = JSON.stringify({ channel: 'email', accountKind: 'agent', authorized: true, sender: OWNER_MAILBOX, emailMessageId: 'm1', emailService: 'gmail', emailAccount: 'agent@x.test', emailSubject: 'hello', relation: 'owner', ownerWords: 'Yes.' });
-    const r = resolveInbound({ agentId: 'primary', content: 'x', channel: 'email', inboundMeta });
+    const r = resolveInbound({ content: 'x', channel: 'email', inboundMeta });
     expect(r.inboundChannel).toBe('email');
     const state = { lastAssistantTextForIM: 'received', explicitSendThisTurn: {}, repliedToCounterpartyThisTurn: {}, steerQueue: { pending: [], fired: [] }, inboundContext: r.inboundContext, inboundChannel: 'email' } as never;
     const address = { kind: 'person', isOwner: true, boundChannel: 'email', autoRoutes: true };

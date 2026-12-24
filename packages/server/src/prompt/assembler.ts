@@ -144,13 +144,13 @@ function readPromptFile(filename: string, defaultContent: string): string {
   return defaultContent;
 }
 
-// One markdown section body by header text (`#` to `###`), up to the next header; '' when absent.
+// One markdown section body by header text (`#` to `###`), up to the next header of the same or a higher
+// level; '' when absent.
 // Carries the owner's standing `# Rules` from SOUL.md into sub-agents without the primary's identity.
 export function extractMarkdownSection(markdown: string, header: string): string {
   const lines = markdown.split('\n');
   const start = lines.findIndex((l) => /^#{1,3}\s+/.test(l) && l.replace(/^#{1,3}\s+/, '').trim().toLowerCase() === header.toLowerCase());
   if (start === -1) return '';
-  // A deeper header belongs to the section.
   const end = new RegExp(`^#{1,${lines[start].indexOf(' ')}}\\s+`);
   const body: string[] = [];
   for (let i = start + 1; i < lines.length; i++) {
@@ -991,7 +991,6 @@ export function resolveInboundContext(agentId: string): InboundContext {
     // The hint comes from the same resolver the engine routes the reply with (`inbound-channel.ts`),
     // so the hint and the actual route always agree.
     const resolved = resolveInbound({
-      agentId,
       content: lastContent || null,
       channel: lastRow?.channel ?? null,
       inboundMeta: lastRow?.inbound_meta ?? null,

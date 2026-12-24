@@ -176,6 +176,8 @@ export const NEW_SESSION_DIVIDER = formatDivider(NEW_SESSION_DIVIDER_LABEL);
 const INBOUND_CHANNEL_RES: ReadonlyArray<{ channel: ChannelKind; re: RegExp }> = [
   { channel: 'imessage', re: /^\[SOURCE: IMESSAGE FROM ([^\]]+)\]/i },
   { channel: 'phone', re: /^\[SOURCE: PHONE CALL FROM ([^\]]+)\]/i },
+  // A voicemail's header and the platform's sentence after it, so what is left is what the caller said.
+  { channel: 'phone', re: /^\[SOURCE: VOICEMAIL FROM ([^\]]+)\](?:\s+[^\n]*? left a voicemail on [^\n]*?Twilio number \S+\.(?: Transcript:\n)?)?/i },
   { channel: 'teams', re: /^\[SOURCE: TEAMS MESSAGE FROM ([^\]]+)\]/i },
   { channel: 'sms', re: /^\[SOURCE: SMS FROM ([^\]]+)\]/i },
   { channel: 'sms', re: /^\[SOURCE: SMS NOTIFICATION\b[^\]]*\]/i },
@@ -257,8 +259,11 @@ export function cleanSenderLabel(raw: string | null | undefined): string | null 
   return cut && cut.length > 0 ? cut : null;
 }
 
+// The platform's note on a text ingested late stands in front of the channel header.
+const LATE_LINE_RE = /^\s*\[Delivered late:[^\]]*\]\s*/;
+
 export function parseInboundChannel(content: string): InboundChannelMatch | null {
-  const c = content.trimStart();
+  const c = content.replace(LATE_LINE_RE, '').trimStart();
   for (const { channel, re } of INBOUND_CHANNEL_RES) {
     const m = c.match(re);
     if (m) return { channel, sender: cleanSenderLabel(m[1] ?? null) };
@@ -270,7 +275,7 @@ const PHONE_TRAILER_RE =
   /\n+Call SID:\s*\S+(?:\n(?:To|Direction|Voicemail|Disclosures|Their Name|Purpose|Callback):\s*[^\n]*)*\s*$/;
 
 export function stripInboundChannelMarker(content: string): string {
-  let out = content;
+  let out = content.replace(LATE_LINE_RE, '');
   for (const { re } of INBOUND_CHANNEL_RES) {
     if (re.test(out.trimStart())) {
       out = out.replace(re, '').replace(/^\s+/, '');

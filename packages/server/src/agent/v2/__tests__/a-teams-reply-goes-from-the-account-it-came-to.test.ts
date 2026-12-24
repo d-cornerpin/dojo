@@ -32,7 +32,7 @@ beforeEach(() => {
 describe('a Teams reply goes from the account it came to', () => {
   it('the reply is posted into the same chat with the receiving account', async () => {
     const meta = { channel: 'teams', accountKind: 'agent', authorized: true, sender: 'colleague@example.com', recipientAddress: 'colleague@example.com', chatId: 'chat-42', chatType: 'dm', teamsAccount: 'work-2' };
-    const { inboundContext } = resolveInbound({ agentId: 'agent-main', content: 'x', channel: 'teams', inboundMeta: JSON.stringify(meta) });
+    const { inboundContext } = resolveInbound({ content: 'x', channel: 'teams', inboundMeta: JSON.stringify(meta) });
     await routeTerminalReply(...personTurn('the deck is in the shared folder', { channel: 'teams', sender: 'colleague@example.com' }, 1, inboundContext));
     testDb().prepare('UPDATE deliveries SET next_attempt_at = ? WHERE payload_json IS NOT NULL').run(T0);
     await deliverDueReplies(T0);

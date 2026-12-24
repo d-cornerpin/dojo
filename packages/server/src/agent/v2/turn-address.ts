@@ -37,8 +37,6 @@ export interface ComputeTurnAddressInput {
   inboundChannel: InboundChannel;
   inboundContext: ChannelInboundContext | null;
   autoRoutes: boolean;
-  /** Every visible conversation was answered at turn start: such a wake is held, not pushed. */
-  settledContextWakeTurn?: boolean;
 }
 
 /** Where the written reply goes: a routed inbound (voice included, which is spoken back) is answered on the

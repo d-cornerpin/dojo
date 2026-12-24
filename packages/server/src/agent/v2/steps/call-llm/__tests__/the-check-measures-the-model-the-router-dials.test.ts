@@ -193,7 +193,7 @@ async function oneRoutedCall(): Promise<{ turnWindow: number; dialedModelId: str
   // 3. the assemble step's routing, before anything is built (t212).
   const turnCtx = undefined as unknown as PromptTurnContext;
   const routed = await selectModel(state, {
-    agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', lastUserMessageContent: ASK, conversationId: null,
+    agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', asked: ASK, conversationId: null,
     turnNumber: 201, turnContext: turnCtx, revertTriggerStampOnAbort: () => undefined,
   });
   if (routed.said !== undefined) throw new Error(`no pick holds: ${routed.said}`);

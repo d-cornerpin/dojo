@@ -19,6 +19,7 @@ vi.mock('../../db/connection.js', () => ({
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { routingView } from '../routing-view.js';
+import { inboundIMessageText } from '../../tools/inbound-fences.js';
 
 const AGENT = 'agent-t212-view';
 
@@ -44,6 +45,17 @@ describe('t212 — the routing view', () => {
       { role: 'assistant', content: 'Here is the draft rota: Monday has two on the early shift and two on the late shift.' },
       { role: 'user', content: 'yes, do it' },
     ]);
+  });
+
+  it('a text or mail the person sent reads as what they wrote, without the platform\'s header', () => {
+    const sent = (channel: string, content: string, inboundMeta: object): void => {
+      insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content, turnNumber: 1, channel, inboundMeta: JSON.stringify(inboundMeta) });
+    };
+    sent('imessage', `[SOURCE: IMESSAGE FROM Owner - this person texted your account.] ${inboundIMessageText(true, 'Owner', 'Plan the north dock rota for next week.')}`, { channel: 'imessage' });
+    row('assistant', 'Here is the draft rota.');
+    sent('email', '[SOURCE: GMAIL NOTIFICATION: inbox]\n\nSubject: Re: rota\nPreview: Yes, do it', { channel: 'email', relation: 'owner', accountKind: 'agent', sender: 'owner@example.com', ownerWords: 'Yes, do it', ownerWordsAt: 1 });
+    expect(routingView(AGENT, { conversationId: null, query: 'Yes, do it' }).map((m) => m.content))
+      .toEqual(['Plan the north dock rota for next week.', 'Here is the draft rota.', 'Yes, do it']);
   });
 
   it('several waiting asks ride as one message (the assembler merges them the same way); a tool turn is read as its blocks', () => {

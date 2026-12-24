@@ -32,7 +32,6 @@ export function runInboundAndAbort(
   const revertTriggerStampOnAbort = () => { turnCtx.abortHandBack = true; };
   // One resolver for the inbound channel and reply context; the reply-destination resolver reads them.
   const resolvedInbound = resolveInbound({
-    agentId,
     content: lastUserMessageContent ?? row?.content ?? null,
     channel: row?.channel ?? null,
     inboundMeta: row?.inbound_meta ?? null,

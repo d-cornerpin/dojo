@@ -52,7 +52,7 @@ function stateWith(patch: Partial<AgentTurnState> = {}): AgentTurnState {
 
 async function picked(state: AgentTurnState): Promise<string | undefined> {
   const out = await selectModel(state, {
-    agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', lastUserMessageContent: 'Is the north dock open?',
+    agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', asked: 'Is the north dock open?',
     conversationId: null, turnNumber: 3, turnContext: undefined as unknown as PromptTurnContext, revertTriggerStampOnAbort: () => {},
   });
   return out.selection?.modelId;

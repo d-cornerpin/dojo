@@ -17,7 +17,7 @@ import { resolveInbound } from '../inbound-channel.js';
 const meta = (over: Record<string, unknown> = {}): string => JSON.stringify({
   channel: 'email', accountKind: 'agent', authorized: true, sender: 'owner@home.test', emailMessageId: 'm1', emailService: 'gmail', emailAccount: 'agent@example.com', ...over,
 });
-const resolve = (inboundMeta: string) => resolveInbound({ agentId: 'primary', content: 'x', channel: 'email', inboundMeta });
+const resolve = (inboundMeta: string) => resolveInbound({ content: 'x', channel: 'email', inboundMeta });
 
 beforeEach(() => {
   mockDb.current = new Database(':memory:');

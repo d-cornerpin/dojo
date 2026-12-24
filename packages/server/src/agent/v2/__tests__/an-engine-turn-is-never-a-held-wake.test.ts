@@ -25,7 +25,7 @@ const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation:
 function address(settled: boolean, isEngineTurn: boolean) {
   return computeTurnAddress({
     counterparty: owner, isEngineTurn, isNotificationTurn: false, inboundChannel: null, inboundContext: null,
-    autoRoutes: true, settledContextWakeTurn: settled,
+    autoRoutes: true,
   });
 }
 /** The channel the reply was queued on; a held or dashboard reply leaves the text in the dashboard. */

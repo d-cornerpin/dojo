@@ -85,6 +85,10 @@ export function personWords(row: { content: string; channel: string | null; inbo
   return base;
 }
 
+/** The same, for a reader that weighs how long it is: the owner's confirmed mail is its new words alone. */
+export const typedWords = (row: Parameters<typeof personWords>[0]): string =>
+  (row.channel === 'email' ? confirmedOwnerEmailWords(row.inbound_meta, 0) : null) ?? personWords(row);
+
 interface SaidOpts { whole?: boolean; sender?: string | null }
 const saidIn = (rows: Row[], q: string, floorMs: number, { whole = false, sender = null }: SaidOpts): boolean =>
   rows.some((m) => {

@@ -18,7 +18,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 import { runMigrations } from '../../db/migrations.js';
 import { anchoredWords } from '../../services/channel-safe-senders.js';
 import { personWords } from '../owner-words.js';
-import { inboundIMessageText } from '../../tools/inbound-fences.js';
+import { inboundIMessageText, voicemailNoticeContent } from '../../tools/inbound-fences.js';
 
 const AGENT = 'agent-sw';
 let tmpDir: string;
@@ -79,6 +79,16 @@ describe('what a person wrote is read one way', () => {
 
   it("the owner's dashboard row reads as its content", () => {
     expect(personWords({ channel: 'dashboard', content: 'book the dentist', inbound_meta: null })).toBe('book the dentist');
+  });
+
+  it("the owner's voicemail reads as what they said", () => {
+    const content = voicemailNoticeContent('Owner', '+15550009999', '+15550003333', 'Book the dentist.', 'CA1', 'owner');
+    expect(personWords({ channel: 'phone', content, inbound_meta: null })).toBe('Book the dentist.');
+  });
+
+  it("the owner's text ingested late reads as what they wrote", () => {
+    const content = '[Delivered late: sent 2026-03-01T09:00:00.000Z, ingested when this Mac reconnected.] [SOURCE: IMESSAGE FROM Owner] book the dentist';
+    expect(personWords({ channel: 'imessage', content, inbound_meta: null })).toBe('book the dentist');
   });
 
   it('an outbound call keeps why the agent called', () => {

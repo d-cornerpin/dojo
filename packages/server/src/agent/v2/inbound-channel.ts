@@ -35,7 +35,6 @@ export interface ResolvedInbound {
 }
 
 export interface ResolveInboundArgs {
-  agentId: string;
   content: string | null;
   /** The triggering message row's stamped `channel` ('voice' | 'imessage' | ... | null). */
   channel: string | null;

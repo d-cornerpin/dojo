@@ -45,7 +45,6 @@ export interface CounterpartyAndRecordInputs {
   readonly isAutoRouted: boolean;
   readonly configuredModelId: string;
   readonly isNotificationTurn?: boolean;
-  readonly settledContextWakeTurn?: boolean;
   readonly notificationTriggerRowid: number | null;  // a notice wake's own reason (messages.seq)
 }
 
@@ -93,7 +92,6 @@ export async function runCounterpartyAndRecord(
   turnCtx.address = computeTurnAddress({
     counterparty, isEngineTurn, isNotificationTurn: input.isNotificationTurn ?? false,
     inboundChannel, inboundContext, autoRoutes: isPrimaryAgent(agentId),
-    settledContextWakeTurn: input.settledContextWakeTurn,
   });
 
   // The turn number is allocated by the `turns` table in-transaction, never derived from `messages`,

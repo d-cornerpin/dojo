@@ -23,8 +23,8 @@ export interface SelectModelInput {
   readonly agentId: string;
   readonly isAutoRouted: boolean;
   readonly configuredModelId: string;
-  /** The turn's authoritative ask, clean of engine injections; null on an engine or peer turn. */
-  readonly lastUserMessageContent: string | null;
+  /** What the person typed to start this turn (`typedWords`); null on an engine or peer turn. */
+  readonly asked: string | null;
   readonly conversationId: string | null;
   readonly turnNumber: number;
   readonly turnContext: PromptTurnContext;
@@ -57,8 +57,8 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
       import('../../../../router/decide.js'), import('../../../../router/selector.js'), import('../../../../router/routing-view.js'),
     ]);
     // Layered decision (structural rules -> semantic classifier -> keyword fallback), on the newest rows.
-    const view = routingView(agentId, { conversationId: input.conversationId, query: input.lastUserMessageContent, servedIds: servedIds(agentId) });
-    const decision = await decideTier(view, agentId, input.lastUserMessageContent);
+    const view = routingView(agentId, { conversationId: input.conversationId, query: input.asked, servedIds: servedIds(agentId) });
+    const decision = await decideTier(view, agentId, input.asked);
     routerTier = decision.tier;
     // After an empty answer the retry goes to another model of the tier when one can take it.
     const emptyOn = state.retriedEmptyResponse ? turnCtxOf(agentId)?.dialledModelId ?? undefined : undefined;

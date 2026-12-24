@@ -124,7 +124,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
         });
         turnCtx.state = assembled.state;
         if (assembled.directive === 'exit') break;
-        const { assembled: ctx, messages, systemPrompt, volatileFrom, modelContext: mctx, steerAwaitingConfirm, assemblyTurnContext, selection } = assembled;
+        const { assembled: ctx, messages, systemPrompt, volatileFrom, modelContext: mctx, steerAwaitingConfirm, assemblyTurnContext, selection, personSaid } = assembled;
         // Capability gate, retry-fallback and true streaming; the model was chosen in `assemble`. `abandon` leaves
         // the turn: returning skips finalize and only the `finally` runs. Six inputs come from `assemble` this round.
         turnCtx.state = advance(turnCtx.state!, { phase: 'callLLM' });
@@ -159,7 +159,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
           chosenConvKey, hasUnansweredUser, triggerRow, isA2ATurn, isEngineTurn,
           isHumanContinuation, mostRecentIsA2A, mostRecentInbound, pendingEngineEvent,
           unrepliedAssign, a2aReplyContext, a2aReplyAssignMessageId, settledContextWakeTurn,
-          waitingConvs, inboundChannel, latestUserSource, lastUserMessageContent,
+          waitingConvs, inboundChannel, latestUserSource, lastUserMessageContent, personSaid,
           configuredModelId, turnStartedAt, messageId, result,
           // Closures over driver state, passed as values so they keep the bindings they closed over.
           reArmIfStrandedNoAnswer, noteTerminalAnswer, deliverEngineUserAck, startAckRepliedNow,

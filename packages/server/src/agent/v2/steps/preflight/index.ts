@@ -150,7 +150,7 @@ export async function runPreflight(
     lastUserMessageId, triggerRow, triggerWorkId, chosenConvKey, inboundChannel,
     inboundContext, latestUserSource, isA2ATurn, isEngineTurn,
     terminalWakeA2A, terminalWakeDrivesTurn, pendingEngineEvent,
-    contextWindow, isAutoRouted, configuredModelId, isNotificationTurn, settledContextWakeTurn, notificationTriggerRowid: isNotificationTurn ? (mostRecentInbound?.rowid ?? null) : null,
+    contextWindow, isAutoRouted, configuredModelId, isNotificationTurn, notificationTriggerRowid: isNotificationTurn ? (mostRecentInbound?.rowid ?? null) : null,
   });
 
   const {

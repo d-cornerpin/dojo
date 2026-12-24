@@ -38,7 +38,7 @@ describe('a routed pick that finds every model limited ends the turn as a provid
     try {
       const state = initState({ agentId: AGENT, turnNumber: 1, contextWindow: 128_000, isAutoRouted: true, configuredModelId: 'auto' } as Parameters<typeof initState>[0]);
       const out = await selectModel(state, {
-        agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', lastUserMessageContent: 'hello', conversationId: null,
+        agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', asked: 'hello', conversationId: null,
         turnNumber: 1, turnContext: {} as never, revertTriggerStampOnAbort: () => {},
       });
       expect(out.said).toContain('rate-limited');

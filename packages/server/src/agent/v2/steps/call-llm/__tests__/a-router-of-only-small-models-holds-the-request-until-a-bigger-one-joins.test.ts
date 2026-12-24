@@ -54,7 +54,7 @@ async function aTurn(): Promise<boolean> {
   }), { phase: CALL_LLM_PHASE, loopCount: 1 });
   const reArmed = vi.fn();
   const thrown = await selectModel(state, {
-    agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', lastUserMessageContent: 'Is the dock open?',
+    agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', asked: 'Is the dock open?',
     conversationId: null, turnNumber: 2, turnContext: undefined as never, revertTriggerStampOnAbort: reArmed,
   }).then(() => null, (err: unknown) => err);
   expect(reArmed, 'the request is kept with no re-serve spent').toHaveBeenCalled();

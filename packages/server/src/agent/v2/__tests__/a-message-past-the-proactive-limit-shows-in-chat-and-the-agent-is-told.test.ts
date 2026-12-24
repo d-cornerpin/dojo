@@ -23,7 +23,7 @@ import type { TurnCounterparty } from '../counterparty.js';
 const LIMIT = "the owner has not answered the agent's last unprompted messages";
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
 const address = computeTurnAddress({
-  counterparty: owner, isEngineTurn: true, isNotificationTurn: false, inboundChannel: 'imessage', inboundContext: null, autoRoutes: true, settledContextWakeTurn: true,
+  counterparty: owner, isEngineTurn: true, isNotificationTurn: false, inboundChannel: 'imessage', inboundContext: null, autoRoutes: true,
 });
 
 async function reply(pushHeld: string | null): Promise<void> {

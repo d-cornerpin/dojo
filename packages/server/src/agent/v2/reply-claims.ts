@@ -39,7 +39,7 @@ export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassif
   if (entry?.messageId !== messageId) {
     const stateForModel = {
       reply: stripMoodMarker(reply),
-      last_user_message: ctx.lastUserMessageContent ?? null,
+      last_user_message: ctx.personSaid || null,
       tool_calls_this_turn: state.toolResults.map((r) => r.name).filter(Boolean),
     };
     const { standing_promise, promises_later_follow_up, ...rest } = QUESTIONS;

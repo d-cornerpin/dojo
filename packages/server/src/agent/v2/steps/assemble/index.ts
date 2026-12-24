@@ -9,7 +9,7 @@ import type { AssemblyContext } from '../../../../prompt/registry/types.js';
 import type { PromptTurnContext } from '../../../../prompt/assembler.js';
 import { broadcast } from '../../../../gateway/ws.js';
 import { inboundIsWork, wordListSaysWork } from '../../classifiers/inbound-routing.js';
-import { personWords } from '../../../../tracker/owner-words.js';
+import { personWords, typedWords } from '../../../../tracker/owner-words.js';
 import { onCall } from '../../turn-address.js';
 import type { AgentTurnState } from '../../state.js';
 import type { SteerEntry } from '../../steer-queue.js';
@@ -74,6 +74,8 @@ export type AssembleOutcome =
       readonly systemPrompt: string;
       readonly volatileFrom: number;
       readonly modelContext: AssemblyContext;
+      /** What the person wrote to start this turn; '' on an engine or peer turn. */
+      readonly personSaid: string;
       readonly steerAwaitingConfirm: SteerEntry | null;
       readonly selection: ModelSelection;
       /** The context `assembleContext` saw: callLLM's fit re-assembly reuses it, or headers and counts diverge. */
@@ -92,10 +94,11 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   let state = stateIn;
 
   // What the person wrote, without the header, fence and notice the platform put around it.
-  const personSaid = lastUserMessageContent === null ? '' : personWords({
+  const askRow = lastUserMessageContent === null ? null : {
     content: lastUserMessageContent, channel: null, inbound_meta: null,
     ...(db.prepare('SELECT channel, inbound_meta FROM messages WHERE id = ?').get(turnCtx.root?.sourceMessageId ?? null) as object | undefined),
-  });
+  };
+  const personSaid = askRow ? personWords(askRow) : '';
   // Intent companion: a quick conversational ask must not spin up a tracked task that then churns.
   // A live call waits for no small local model (the embedder law): on a call turn the word list
   // answers this one pre-model line at once, and the judgment's verdict is recorded unawaited below.
@@ -128,7 +131,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   }
   // Chosen before the build, so an auto-routed turn is built once, for its pick.
   const routed = await selectModel(state, {
-    agentId, isAutoRouted, configuredModelId: contextModelId, lastUserMessageContent, conversationId: turnCtx.conversationId ?? null,
+    agentId, isAutoRouted, configuredModelId: contextModelId, asked: askRow && typedWords(askRow), conversationId: turnCtx.conversationId ?? null,
     turnNumber, turnContext: sharedTurnContext, revertTriggerStampOnAbort: ctxIn.revertTriggerStampOnAbort,
   });
   state = routed.state;
@@ -184,7 +187,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
 
   return {
     ...proceed(state), directive: 'proceed', state,
-    assembled: ctx, messages, systemPrompt, volatileFrom, modelContext: mctx, steerAwaitingConfirm,
+    assembled: ctx, messages, systemPrompt, volatileFrom, modelContext: mctx, personSaid, steerAwaitingConfirm,
     selection: routed.selection, assemblyTurnContext: sharedTurnContext,
   } as AssembleOutcome;
 }

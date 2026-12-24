@@ -52,6 +52,8 @@ export interface PostCallClassifyContext {
   readonly inboundChannel: string | null;
   readonly latestUserSource: string | null;
   readonly lastUserMessageContent: string | null;
+  /** The same ask as the person wrote it (`personWords`); '' when no person asked. */
+  readonly personSaid: string;
   readonly configuredModelId: string;
   readonly turnStartedAt: string;
 
