@@ -1,11 +1,10 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createOrbEngine, type OrbEngine } from './dojoOrbEngine';
 import { useOrbRegistration } from './OrbProvider';
 import {
   getOrbQualityCached,
   refreshOrbQualityFromServer,
   subscribeOrbQuality,
-  engineQuality,
   type OrbQualityPref,
 } from './orbQuality';
 
@@ -18,10 +17,7 @@ interface DojoOrbProps {
 }
 
 /* Renders the WebGL canvas, the refraction backdrop <img> and the pearl fallback. */
-export const DojoOrb = forwardRef<OrbEngine | null, DojoOrbProps>(function DojoOrb(
-  { stageRef, className, quality },
-  ref,
-) {
+export function DojoOrb({ stageRef, className, quality }: DojoOrbProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -39,8 +35,6 @@ export const DojoOrb = forwardRef<OrbEngine | null, DojoOrbProps>(function DojoO
     const unsub = subscribeOrbQuality(setPref);
     return () => { cancelled = true; unsub(); };
   }, [quality]);
-
-  useImperativeHandle<OrbEngine | null, OrbEngine | null>(ref, () => engineRef.current, []);
 
   /* Create the engine once. All three modes are real WebGL render modes, so
      the pearl fallback below means genuine WebGL failure, not a power choice. */
@@ -69,7 +63,7 @@ export const DojoOrb = forwardRef<OrbEngine | null, DojoOrbProps>(function DojoO
       wrap.classList.add('no-webgl');
       return;
     }
-    engine.setQuality(engineQuality(getOrbQualityCached()));
+    engine.setQuality(getOrbQualityCached());
     wrap.classList.remove('no-webgl');
     engineRef.current = engine;
     register(engine);
@@ -83,7 +77,7 @@ export const DojoOrb = forwardRef<OrbEngine | null, DojoOrbProps>(function DojoO
 
   /* Quality changes apply live; no context recreation. */
   useEffect(() => {
-    engineRef.current?.setQuality(engineQuality(pref));
+    engineRef.current?.setQuality(pref);
   }, [pref]);
 
   return (
@@ -93,4 +87,4 @@ export const DojoOrb = forwardRef<OrbEngine | null, DojoOrbProps>(function DojoO
       <div className="orb-fallback dojo3-orb-fallback" aria-hidden="true" />
     </div>
   );
-});
+}

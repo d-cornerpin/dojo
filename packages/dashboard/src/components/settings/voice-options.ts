@@ -7,7 +7,7 @@ export const VAD_OPTIONS: Array<{ id: 'quick' | 'normal' | 'patient'; label: str
 ];
 
 export const STT_LABELS: Record<string, string> = {
-  'moonshine-base':  'Moonshine base · English only · fastest, no native deps',
+  'moonshine-base':  'Moonshine base · English only · fastest, nothing extra to install',
   'base.en':         'Whisper Base · English only · fast, lower quality',
   'small.en':        'Whisper Small · English only',
   'medium.en':       'Whisper Medium · English only',

@@ -1541,7 +1541,10 @@ void main(){
       this._active = name;
       this._pendingIcon = idx;
       this._target = 1;
-      this._isAgent = name === 'dreamer' || name === 'healer';
+      const isAgent = name === 'dreamer' || name === 'healer';
+      /* a memory task's mood goes with it */
+      if (this._isAgent && !isAgent) setEmotion(null);
+      this._isAgent = isAgent;
       this._progress = typeof opts.progress === 'number' ? opts.progress : -1;
       if (name === 'dreamer') setEmotion('sleepy');
       if (name === 'healer') setEmotion('calm');
@@ -1560,7 +1563,10 @@ void main(){
       const dt = Math.min(now - (this._last || now), 0.05);
       this._last = now;
       const speed = 5.0;
-      this.amt += (this._target - this.amt) * Math.min(1, dt * speed);
+      if (this._pendingIcon === this.icon) this._pendingIcon = null;
+      /* a different glyph is waiting: fade the old one out first */
+      const fadeTo = this._pendingIcon != null && this.icon >= 0 ? 0 : this._target;
+      this.amt += (fadeTo - this.amt) * Math.min(1, dt * speed);
       /* swap icon at the bottom of a fade so it doesn't pop */
       if (this._pendingIcon != null && (this.amt < 0.06 || this.icon < 0)) {
         this.icon = this._pendingIcon;

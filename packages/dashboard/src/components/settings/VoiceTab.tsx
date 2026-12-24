@@ -1,7 +1,7 @@
 // ── Settings → The Voice tab. VAD options, STT labels and `formatBytes` come from voice-options.ts.
 
 import { noteVoiceInstallFailure } from '../../lib/voice-install-failures';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useUnmountSignal } from '../../lib/use-unmount-signal';
 import * as api from '../../lib/api';
 import { useWebSocket } from '../../hooks/useWebSocket';
@@ -54,6 +54,8 @@ export const VoiceTab = () => {
   // ── Hume cloud TTS: the Local | Cloud sub-tabs; the choice persists as voice.tts_engine.
   // Cloud becomes the saved engine only once a valid Hume key is on file.
   const [ttsTab, setTtsTab] = useState<'local' | 'cloud'>('local');
+  const tabShown = useRef(ttsTab);
+  tabShown.current = ttsTab;
   const [humeKeySet, setHumeKeySet] = useState(false);
   const [humeKeyInput, setHumeKeyInput] = useState('');
   const [humeKeyBusy, setHumeKeyBusy] = useState(false);
@@ -98,6 +100,8 @@ export const VoiceTab = () => {
       }
       setHumeKeySet(true);
       setHumeKeyInput('');
+      // Cloud was showing without a key, so it was not stored as the engine yet.
+      if (tabShown.current === 'cloud') pick('voice.tts_engine', 'engine', 'local', 'cloud', setTtsTab);
       await refreshHumeVoices();
     } finally {
       setHumeKeyBusy(false);
@@ -116,12 +120,11 @@ export const VoiceTab = () => {
     setHumeKeyMsg({ kind: 'ok', text: 'Key cleared.' });
     // If we were on the Cloud tab, snap back to Local: the engine dropped out from under us.
     if (ttsTab === 'cloud') {
-      setTtsTab('local');
-      void saveSetting('voice.tts_engine', 'local', 'engine');
+      pick('voice.tts_engine', 'engine', 'cloud', 'local', setTtsTab);
     }
   };
 
-  const handleSwitchTtsTab = async (next: 'local' | 'cloud') => {
+  const handleSwitchTtsTab = (next: 'local' | 'cloud') => {
     if (next === ttsTab) return;
     if (next === 'cloud' && !humeKeySet) {
       // Don't persist cloud as the engine when there's no key yet.
@@ -129,8 +132,7 @@ export const VoiceTab = () => {
       setTtsTab('cloud');
       return;
     }
-    setTtsTab(next);
-    await saveSetting('voice.tts_engine', next, 'engine');
+    pick('voice.tts_engine', 'engine', ttsTab, next, setTtsTab);
   };
 
   useEffect(() => {
@@ -165,7 +167,7 @@ export const VoiceTab = () => {
       // A failed read of any saved voice setting is not "the default": the toggles and phrase boxes save
       // what they show, so the tab is not offered until every setting was read.
       const settingReads = [vSetting, sSetting, vadSetting, sttSetting, wakeEnabled, wakeP, sleepP, primaryName, bargeIn, sfx,
-        ttsEngineSetting, cloudVoiceSetting, cloudVoiceProviderSetting, cloudDescriptionSetting, cloudSpeedSetting];
+        ttsEngineSetting, cloudVoiceSetting, cloudVoiceProviderSetting, cloudDescriptionSetting, cloudSpeedSetting, humeStatus];
       if (settingReads.some((r) => !r.ok)) { setLoadFailed(true); setLoading(false); return; }
       setLoadFailed(false);
       if (presets.ok) {
@@ -281,6 +283,12 @@ export const VoiceTab = () => {
     return stored;
   };
 
+  // Shows a pick at once and takes it back when the server refuses to store it.
+  const pick = <T,>(settingKey: string, uiKey: string, was: T, next: T, set: (v: T) => void) => {
+    set(next);
+    void saveSetting(settingKey, String(next), uiKey).then((stored) => { if (!stored) set(was); });
+  };
+
   const handleInstall = async (kind: api.VoiceKind, id: string) => {
     setInstallError(null);
     setInstalling(`${kind}/${id}`);
@@ -308,8 +316,7 @@ export const VoiceTab = () => {
   const savedMark = (...keys: string[]) => savedKey && keys.includes(savedKey) && <Saved />;
 
   const toggle = (key: string, settingKey: string, set: (v: boolean) => void) => (next: boolean) => {
-    set(next);
-    void saveSetting(settingKey, String(next), key).then((stored) => { if (!stored) set(!next); });
+    pick(settingKey, key, !next, next, set);
     invalidateSavedVoiceSettings();
   };
 
@@ -382,8 +389,7 @@ export const VoiceTab = () => {
       : m.approxBytes ? `~${formatBytes(m.approxBytes)} to download` : kind === 'moonshine' ? '~65 MB to download' : 'Not installed';
     const download = () => startDownload(kind, m.id, m.approxBytes ?? 0);
     const use = () => {
-      setSttModel(m.id);
-      void saveSetting('voice.stt_model', m.id, 'stt');
+      pick('voice.stt_model', 'stt', sttModel, m.id, setSttModel);
       if (!m.installed && !dl) download();
     };
     return (
@@ -420,7 +426,7 @@ export const VoiceTab = () => {
   const whisperMissing = models?.whisperBinaryAvailable === false;
   const whisperNote = whisperMissing && (
     <Note kind="warn">
-      Whisper models are greyed out until you run <code className="t-value break-all">brew install whisper-cpp</code> in Terminal.
+      Whisper models are grayed out until you run <code className="t-value break-all">brew install whisper-cpp</code> in Terminal.
     </Note>
   );
   // The speech model in use waits for him: it cannot run, or it is not on this Mac yet.
@@ -432,7 +438,7 @@ export const VoiceTab = () => {
     <div className="space-y-4">
       {/* Cloud is selectable without a key (picking it shows the key form); it is only saved once a key is on file. */}
       <div className="flex flex-wrap items-center gap-2">
-        <Choice label="Text-to-speech" value={ttsTab} options={[{ v: 'local', l: 'Local (Phonon)' }, { v: 'cloud', l: 'Cloud (Hume)' }]} onChange={(v) => void handleSwitchTtsTab(v)} />
+        <Choice label="Text-to-speech" value={ttsTab} options={[{ v: 'local', l: 'Local (Phonon)' }, { v: 'cloud', l: 'Cloud (Hume)' }]} onChange={handleSwitchTtsTab} />
         {savedMark('engine')}
         {ttsTab === 'cloud' && !humeKeySet && <span className="t-desc">Needs a key</span>}
       </div>
@@ -442,7 +448,7 @@ export const VoiceTab = () => {
       <div className="card space-y-3">
         <h3 className="t-title">Voice {savedMark('voice')}</h3>
         <VoicePicker voices={voices} value={voice} fallback={defaultVoice} speed={speed} clip={clip}
-          onChange={(id) => { setVoice(id); void saveSetting('voice.preferred_voice', id, 'voice'); }} />
+          onChange={(id) => pick('voice.preferred_voice', 'voice', voice, id, setVoice)} />
         {clip.error && <Note kind="error">{clip.error}</Note>}
         {speedField('speed', 'voice.playback_speed', speed, setSpeed, 0.85)}
       </div>
@@ -498,12 +504,8 @@ export const VoiceTab = () => {
           <div className="flex items-center gap-2">
             <Select aria-label="Cloud voice" value={cloudVoice} onChange={(e) => {
                 const selected = humeVoices.find((v) => v.id === e.target.value);
-                setCloudVoice(e.target.value);
-                if (selected) {
-                  setCloudVoiceProvider(selected.provider);
-                  void saveSetting('voice.cloud_voice_provider', selected.provider, 'cloud_voice');
-                }
-                void saveSetting('voice.cloud_voice', e.target.value, 'cloud_voice');
+                if (selected) pick('voice.cloud_voice_provider', 'cloud_voice', cloudVoiceProvider, selected.provider, setCloudVoiceProvider);
+                pick('voice.cloud_voice', 'cloud_voice', cloudVoice, e.target.value, setCloudVoice);
               }} className="flex-1 min-w-0">
               <option value="">Pick a voice</option>
               {humeVoices.map((v) => (
@@ -536,7 +538,7 @@ export const VoiceTab = () => {
         <div>
           <Row name="Patience" help={patience?.hint}>
             <Choice label="Turn-taking patience" value={vad} options={VAD_OPTIONS.map((o) => ({ v: o.id, l: o.label, tip: o.hint }))}
-              onChange={(v) => { setVad(v); void saveSetting('voice.vad_sensitivity', v, 'vad'); }} />
+              onChange={(v) => pick('voice.vad_sensitivity', 'vad', vad, v, setVad)} />
           </Row>
           <SwitchRow name="Voice interruption" label="Allow voice to interrupt the agent"
             help="Talking over your agent stops its reply, on the dashboard and on calls. Headphones work best, or the mic may hear the agent."

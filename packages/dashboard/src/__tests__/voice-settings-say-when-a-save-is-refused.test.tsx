@@ -64,6 +64,16 @@ describe('Voice settings and refused saves', () => {
     await waitFor(() => expect(isOn(box)).toBe(before));
   });
 
+  it('a refused pick goes back to what the server holds', async () => {
+    vi.mocked(api.setSetting).mockResolvedValue({ ok: false, error: 'disk full' } as never);
+    render(<VoiceTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Conversation' }));
+    const picked = () => screen.getByRole('radio', { name: /patient/i }).getAttribute('aria-checked');
+    fireEvent.click(screen.getByRole('radio', { name: /patient/i }));
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalled());
+    await waitFor(() => expect(picked()).toBe('false'));
+  });
+
   it('a saved toggle shows no error and keeps its new state', async () => {
     vi.mocked(api.setSetting).mockResolvedValue({ ok: true, data: {} } as never);
     render(<VoiceTab />);

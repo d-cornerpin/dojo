@@ -40,7 +40,7 @@ describe('first-run voice setup', () => {
   it('downloads exactly that list through the one installer', async () => {
     render(<VoiceSetupStep />);
     fireEvent.click(await screen.findByRole('button', { name: 'Download voice models' }));
-    await waitFor(() => expect(api.installMissingVoiceModels).toHaveBeenCalledWith(missing, expect.any(AbortSignal)));
+    await waitFor(() => expect(api.installMissingVoiceModels).toHaveBeenCalledWith(missing));
     expect(api.installVoiceModel).not.toHaveBeenCalled();
   });
 

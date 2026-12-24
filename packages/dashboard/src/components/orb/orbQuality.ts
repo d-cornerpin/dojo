@@ -4,7 +4,7 @@
 import * as api from '../../lib/api';
 import type { OrbQuality } from './dojoOrbEngine';
 
-export type OrbQualityPref = 'full' | 'lite' | 'static';
+export type OrbQualityPref = OrbQuality;
 
 const SERVER_KEY = 'orb_quality';
 const LS_KEY = 'dojo_orb_quality';
@@ -52,9 +52,4 @@ export function setOrbQuality(q: OrbQualityPref): void {
 export function subscribeOrbQuality(cb: Listener): () => void {
   listeners.add(cb);
   return () => { listeners.delete(cb); };
-}
-
-/** 1:1 onto the engine flag; all three prefs are real WebGL render modes. */
-export function engineQuality(pref: OrbQualityPref): OrbQuality {
-  return pref;
 }

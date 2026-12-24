@@ -102,8 +102,10 @@ export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResu
   // falls back to a generic "Standing by" label when this is empty.
   const [resolvedWakePhrase, setResolvedWakePhrase] = useState('');
   const clientRef = useRef<VoiceClient | null>(null);
+  const agentRef = useRef(agentId);
+  agentRef.current = agentId;
 
-  // Tear down whenever agentId disappears or component unmounts.
+  // Tear down when the component unmounts.
   const mountedRef = useRef(true);
   const inFlightRef = useRef<Promise<VoiceClient | null> | null>(null);
   const startingRef = useRef(false);
@@ -116,8 +118,9 @@ export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResu
     };
   }, []);
 
+  // A session belongs to the agent it was started on: another agent on screen, or none, ends it.
   useEffect(() => {
-    if (!agentId && clientRef.current) {
+    if (clientRef.current && clientRef.current.agentId !== agentId) {
       void clientRef.current.stop();
       clientRef.current = null;
       setState('idle');
@@ -126,25 +129,24 @@ export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResu
 
   const buildClient = useCallback(async (): Promise<VoiceClient | null> => {
     if (!agentId) return null;
-    if (clientRef.current && clientRef.current.agentId !== agentId) {
-      void clientRef.current.stop();
-      clientRef.current = null;
-    }
-    if (!clientRef.current) {
-      // The saved Settings, Voice values (read again after any save there).
-      const saved = await loadSavedVoiceSettings();
-      if (!mountedRef.current) return null;   // left the page while settings loaded: build nothing
-      setResolvedWakeWordEnabled(saved.wakeWordEnabled);
-      setResolvedWakePhrase(saved.wakePhrase);
-      setResolvedBargeInEnabled(saved.bargeInEnabled);
-      setResolvedSoundEffectsEnabled(saved.soundEffectsEnabled);
-      const client = new VoiceClient({
-        agentId,
-        wakePhrase: saved.wakePhrase,
-        sleepPhrase: saved.sleepPhrase,
-        bargeInEnabled: saved.bargeInEnabled,
-        soundEffectsEnabled: saved.soundEffectsEnabled,
-      });
+    // The saved Settings, Voice values, read at every start so a save there reaches the client already built.
+    const saved = await loadSavedVoiceSettings();
+    // Left the page, or another agent came on screen, while the settings loaded: build nothing.
+    if (!mountedRef.current || agentRef.current !== agentId) return null;
+    setResolvedWakeWordEnabled(saved.wakeWordEnabled);
+    setResolvedWakePhrase(saved.wakePhrase);
+    setResolvedBargeInEnabled(saved.bargeInEnabled);
+    setResolvedSoundEffectsEnabled(saved.soundEffectsEnabled);
+    const heard = {
+      wakePhrase: saved.wakePhrase,
+      sleepPhrase: saved.sleepPhrase,
+      bargeInEnabled: saved.bargeInEnabled,
+      soundEffectsEnabled: saved.soundEffectsEnabled,
+    };
+    if (clientRef.current) {
+      Object.assign(clientRef.current, heard);
+    } else {
+      const client = new VoiceClient({ agentId, ...heard });
       client.on('state-change', (s) => {
         setState(s);
         // Drop the meter when we're no longer capturing; keeps the banner clean.

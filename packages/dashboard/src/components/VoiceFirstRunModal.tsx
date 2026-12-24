@@ -13,7 +13,6 @@
 import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useUnmountSignal } from '../lib/use-unmount-signal';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { formatBytes } from './settings/voice-options';
@@ -37,7 +36,6 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
   const [downloads, setDownloads] = useState<Record<string, { downloaded: number; total: number }>>({});
   const [minimized, setMinimized] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
-  const closeSignal = useUnmountSignal();
 
   // Load model status on mount and on Retry.
   useEffect(() => {
@@ -86,17 +84,17 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
   // What needs to download: the server's list for the saved engines, as read when the panel opened.
   const missing = models?.missing ?? null;
 
-  // Auto-close once all required items finished downloading.
+  // Auto-close once all required items finished downloading, or at once when there is nothing to install.
   useEffect(() => {
-    if (!installing || !missing || missing.length === 0) return;
-    const allDone = missing.every((m) => {
+    if (!missing) return;
+    const allDone = installing && missing.every((m) => {
       const dl = downloads[`${m.kind}/${m.id}`];
       return dl && dl.total > 0 && dl.downloaded >= dl.total;
     });
-    if (allDone) {
-      // Small delay so the final 100% bar is visible.
-      setTimeout(() => onComplete(), 800);
-    }
+    if (missing.length > 0 && !allDone) return;
+    // Small delay so the final 100% bar is visible.
+    const timer = setTimeout(() => onComplete(), missing.length > 0 ? 800 : 0);
+    return () => clearTimeout(timer);
   }, [installing, missing, downloads, onComplete]);
 
   const totalBytes = useMemo(
@@ -119,7 +117,7 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
       }
       return next;
     });
-    const res = await api.installMissingVoiceModels(missing, closeSignal());
+    const res = await api.installMissingVoiceModels(missing);
     if (!res.ok) { setError(res.error); setInstalling(false); }
   };
 
@@ -135,11 +133,8 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
       : <Loading />);
   }
 
-  // Nothing to install: defer to caller (shouldn't normally render at all).
-  if (missing.length === 0) {
-    setTimeout(onComplete, 0);
-    return null;
-  }
+  // Nothing to install: the effect above hands back to the caller.
+  if (missing.length === 0) return null;
 
   // Minimized pill: still anchored above the chat input, just compact.
   if (minimized) {

@@ -8,7 +8,6 @@
  */
 import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
 import { useEffect, useState } from 'react';
-import { useUnmountSignal } from '../lib/use-unmount-signal';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { formatBytes } from './settings/voice-options';
@@ -28,7 +27,6 @@ export const VoiceSetupStep = () => {
   const [downloadStarted, setDownloadStarted] = useState(false);
   const clip = useClip();
   const [error, setError] = useState<string | null>(null);
-  const closeSignal = useUnmountSignal();
 
   // Initial load: voices + model state + any saved preferred voice
   useEffect(() => {
@@ -102,7 +100,8 @@ export const VoiceSetupStep = () => {
     setDownloadStarted(true);
     setError(null);
     try {
-      const res = await api.installMissingVoiceModels(models.missing, closeSignal());
+      // No unmount signal: the rest of the list is still asked for after the wizard is left.
+      const res = await api.installMissingVoiceModels(models.missing);
       if (!res.ok) {
         setError(res.error);
         setDownloadStarted(false); // let the person try again

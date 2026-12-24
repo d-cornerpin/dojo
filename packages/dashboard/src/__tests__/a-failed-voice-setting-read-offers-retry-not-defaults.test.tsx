@@ -33,4 +33,11 @@ describe('the voice tab', () => {
     expect(container.querySelector('input')).toBeNull();
     expect(vi.mocked(api).setSetting).not.toHaveBeenCalled();
   });
+
+  it('a failed read of the Hume key status is not read as having no key', async () => {
+    vi.mocked(api).getSetting.mockImplementation((async (k: string) => ({ ok: true, data: { key: k, value: null } })) as never);
+    vi.mocked(api).getHumeStatus.mockResolvedValue({ ok: false, error: 'down' } as never);
+    render(<VoiceTab />);
+    await screen.findByText('Retry');
+  });
 });

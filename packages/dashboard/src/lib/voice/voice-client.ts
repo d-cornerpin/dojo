@@ -101,6 +101,8 @@ export class VoiceClient {
   state: VoiceState = 'idle';
   private ws: WebSocket | null = null;
   private vad: MicVAD | null = null;
+  // Advanced by every teardown: a start that finds it moved was ended while it waited.
+  private session = 0;
   private audioContext: AudioContext | null = null;
 
   private scheduledSources: AudioBufferSourceNode[] = [];
@@ -137,10 +139,6 @@ export class VoiceClient {
   on<T extends keyof VoiceClientEvents>(event: T, fn: Listener<T>): void {
     if (!this.listeners[event]) this.listeners[event] = new Set();
     this.listeners[event]!.add(fn);
-  }
-
-  off<T extends keyof VoiceClientEvents>(event: T, fn: Listener<T>): void {
-    this.listeners[event]?.delete(fn);
   }
 
   private emit<T extends keyof VoiceClientEvents>(event: T, ...args: Parameters<Listener<T>>): void {
@@ -215,16 +213,9 @@ export class VoiceClient {
 
   isActive(): boolean { return this.state !== 'idle' && this.state !== 'error'; }
 
-  async toggle(): Promise<void> {
-    if (this.isActive()) {
-      await this.stop();
-    } else {
-      await this.start();
-    }
-  }
-
   async start(): Promise<void> {
     if (this.isActive()) return;
+    const session = this.session;
     // A fresh session always starts unmuted; a carried mute reads as a broken mic.
     if (this.muted) {
       this.muted = false;
@@ -270,13 +261,18 @@ export class VoiceClient {
       return;
     }
 
+    let ws: WebSocket;
     try {
-      await this.openWebSocket();
+      ws = await this.openWebSocket();
     } catch (err) {
-      this.fail('ws_open_failed', err);
+      if (session === this.session) this.fail('ws_open_failed', err);
       return;
     }
-    const session = this.ws;
+    if (session !== this.session) {
+      ws.close();
+      return;
+    }
+    this.ws = ws;
 
     try {
       const vad = await MicVAD.new({
@@ -320,14 +316,21 @@ export class VoiceClient {
         },
       });
       // The session ended (a dropped connection, or Stop) while the microphone was opening: release it.
-      if (this.ws !== session) {
+      if (session !== this.session) {
         try { vad.destroy(); } catch { /* ignore */ }
         return;
       }
       this.vad = vad;
-      await vad.start();
-      if (this.ws === session) this.setState('listening');
+      // A mute pressed during startup holds: the library has the microphone open by now.
+      if (this.muted) {
+        this.setMicTrackEnabled(false);
+        await vad.pause();
+      } else {
+        await vad.start();
+      }
+      if (session === this.session) this.setState('listening');
     } catch (err) {
+      if (session !== this.session) return;
       // Reword permission errors; the iOS toast alone says "an error occurred".
       const name = err instanceof Error ? err.name : '';
       if (name === 'NotAllowedError' || name === 'SecurityError') {
@@ -359,6 +362,7 @@ export class VoiceClient {
   // Ends everything a session holds: the microphone, playback, the server socket, the audio context and the
   // page listener. Every way out of a session (stop, a failed start, a dropped connection) ends here.
   private async teardown(): Promise<void> {
+    this.session += 1;
     try { this.vad?.destroy(); } catch { /* ignore */ }
     this.vad = null;
     this.cancelPlayback();
@@ -385,7 +389,7 @@ export class VoiceClient {
     console.error('[voice]', detail, err);
   }
 
-  private openWebSocket(): Promise<void> {
+  private openWebSocket(): Promise<WebSocket> {
     return new Promise((resolve, reject) => {
       const token = getToken();
       if (!token) {
@@ -402,12 +406,11 @@ export class VoiceClient {
       }, 5000);
       ws.onopen = () => {
         clearTimeout(timer);
-        this.ws = ws;
         // The server reads voice, speed, engines and wake words from the saved settings; it needs only the sample rate.
         try {
           ws.send(JSON.stringify({ type: 'config', pcmSampleRate: 16_000 }));
         } catch { /* ignore */ }
-        resolve();
+        resolve(ws);
       };
       ws.onerror = () => {
         clearTimeout(timer);
