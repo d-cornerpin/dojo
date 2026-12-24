@@ -21,13 +21,15 @@ vi.mock('../hooks/useToast', async () => {
   return { useToast: () => stub.value };
 });
 
-import { OllamaSettings, AgentLimitsSettings, SearchSettings } from '../components/settings/PlatformTab';
+import { SearchRow } from '../components/settings/PlatformTab';
+import { NumberRow } from '../components/settings/SettingRow';
 import { DreamingTab } from '../components/settings/DreamingTab';
 import { HealerCard } from '../components/settings/CapabilityModelCards';
 import { ProfileTab } from '../components/settings/ProfileTab';
 
 const FAIL = { ok: false, error: 'down' };
 const ok = (data: unknown) => ({ ok: true, data });
+const limit = <NumberRow name="Local models at once" setting="ollama_max_concurrent_models" fallback={1} max={8} means="" />;
 
 beforeEach(() => {
   for (const f of Object.values(fns)) f.mockReset();
@@ -41,19 +43,11 @@ const writes = () => [fns.setSetting, fns.updateDreamingConfig, fns.updateHealer
   .reduce((n, f) => n + f.mock.calls.length, 0);
 
 describe('a failed read leaves no editor and no write', () => {
-  it('Ollama concurrency', async () => {
+  it('a number of the Dojo tab', async () => {
     fns.getSetting.mockResolvedValue(FAIL);
-    render(<OllamaSettings />);
+    render(limit);
     await screen.findByText('Retry');
-    expect(screen.queryByText('Save')).toBeNull();
-    expect(writes()).toBe(0);
-  });
-
-  it('Dojo capacity (all four limits)', async () => {
-    fns.getSetting.mockImplementation(async (k: string) => k === 'spawn_max_children' ? FAIL : ok({ key: k, value: '7' }));
-    render(<AgentLimitsSettings />);
-    await screen.findByText('Retry');
-    expect(screen.queryByText('Save limits')).toBeNull();
+    expect(screen.queryByRole('spinbutton')).toBeNull();
     expect(writes()).toBe(0);
   });
 
@@ -75,7 +69,7 @@ describe('a failed read leaves no editor and no write', () => {
 
   it('Search', async () => {
     fns.getSearchConfig.mockResolvedValue(FAIL);
-    render(<SearchSettings />);
+    render(<SearchRow />);
     await screen.findByText('Retry');
     expect(screen.queryByText('Save')).toBeNull();
     expect(writes()).toBe(0);
@@ -104,12 +98,13 @@ describe('a good read saves on top of what was read', () => {
     expect(fns.updateIdentity.mock.calls[0]).toEqual(['USER.md', 'REAL PROFILE and more', 'REAL PROFILE']);
   });
 
-  it('Ollama saves the value it read, changed', async () => {
+  it('a number starts from the value it read and saves what is typed', async () => {
     fns.getSetting.mockResolvedValue(ok({ key: 'k', value: '3' }));
-    render(<OllamaSettings />);
-    await screen.findByDisplayValue('3');
-    fireEvent.click(screen.getByText('Save'));
-    await waitFor(() => expect(fns.setSetting).toHaveBeenCalledWith('ollama_max_concurrent_models', '3'));
+    render(limit);
+    const field = await screen.findByDisplayValue('3');
+    fireEvent.change(field, { target: { value: '4' } });
+    fireEvent.blur(field);
+    await waitFor(() => expect(fns.setSetting).toHaveBeenCalledWith('ollama_max_concurrent_models', '4'));
   });
 });
 

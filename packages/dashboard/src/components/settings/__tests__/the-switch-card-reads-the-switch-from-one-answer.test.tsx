@@ -19,15 +19,15 @@ describe('the switch card reads the switch', () => {
   it('ticked when the one answer says on, even if a separate settings read would fail', async () => {
     api.getRaised.mockResolvedValue(answer(true));
     render(<LooksSettings />);
-    await waitFor(() => expect(screen.getByText(/Last 7 days: 0 looks and follow-ups/)).toBeTruthy());
-    expect(screen.getByRole('switch', { name: 'On' }).getAttribute('aria-checked')).toBe('true');
+    await screen.findByText('$0.00 this week');
+    expect(screen.getByRole('switch', { name: 'Acts on its own' }).getAttribute('aria-checked')).toBe('true');
     expect(api.getSetting).not.toHaveBeenCalled();
   });
 
   it('not ticked when the one answer says off', async () => {
     api.getRaised.mockResolvedValue(answer(false));
     render(<LooksSettings />);
-    await waitFor(() => expect(screen.getByText(/Last 7 days: 0 looks and follow-ups/)).toBeTruthy());
-    expect(screen.getByRole('switch', { name: 'On' }).getAttribute('aria-checked')).toBe('false');
+    await screen.findByText('$0.00 this week');
+    expect(screen.getByRole('switch', { name: 'Acts on its own' }).getAttribute('aria-checked')).toBe('false');
   });
 });

@@ -39,6 +39,8 @@ vi.mock('../hooks/useToast', async () => {
 
 import { PlatformTab } from '../components/settings/PlatformTab';
 
+const remote = () => screen.findByRole('switch', { name: 'Remote access' });
+
 const stopped = {
   ok: true,
   data: { enabled: false, mode: 'quick', status: 'stopped', url: null, error: null, startedAt: null, cloudflaredInstalled: true },
@@ -54,7 +56,7 @@ describe('a refused remote-access action', () => {
   it('(a) shows the reason when Enable is refused', async () => {
     answers['/system/tunnel/enable'] = { ok: false, error: 'tunnel refused' };
     render(<PlatformTab />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }));
+    fireEvent.click(await remote());
     expect(await screen.findByText('tunnel refused')).toBeTruthy();
   });
 
@@ -62,8 +64,9 @@ describe('a refused remote-access action', () => {
     answers['/system/tunnel/token'] = { ok: false, error: 'token refused' };
     answers['/system/tunnel/enable'] = { ok: true, data: {} };
     render(<PlatformTab />);
-    await screen.findByRole('button', { name: 'Turn on' });
-    fireEvent.click(screen.getByLabelText(/Named tunnel/));
+    await remote();
+    fireEvent.click(screen.getByRole('button', { name: 'Remote access' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Named' }));
     fireEvent.change(screen.getByPlaceholderText(/Cloudflare tunnel token/), { target: { value: 'eyJabc' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     expect(await screen.findByText('token refused')).toBeTruthy();
@@ -74,11 +77,10 @@ describe('a refused remote-access action', () => {
   it('(c) a later successful action clears the message', async () => {
     answers['/system/tunnel/enable'] = { ok: false, error: 'tunnel refused' };
     render(<PlatformTab />);
-    const enable = await screen.findByRole('button', { name: 'Turn on' });
-    fireEvent.click(enable);
+    fireEvent.click(await remote());
     await screen.findByText('tunnel refused');
     answers['/system/tunnel/enable'] = { ok: true, data: {} };
-    fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }));
+    fireEvent.click(await remote());
     await waitFor(() => expect(screen.queryByText('tunnel refused')).toBeNull());
   });
 });

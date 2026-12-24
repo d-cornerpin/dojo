@@ -7,7 +7,7 @@
 // and answers ACTIVE with a URL so the Copy control is on screen.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 vi.mock('../lib/api', async () => {
@@ -50,7 +50,8 @@ import { PlatformTab } from '../components/settings/PlatformTab';
 describe('the tunnel copy control', () => {
   it('is a real button, so a keyboard-only owner can reach it', async () => {
     render(<PlatformTab />);
-    // The card starts on "Loading…" and shows the active state once the door answers.
+    await screen.findByRole('switch', { name: 'Remote access' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remote access' }));
     const copy = await screen.findByRole('button', { name: 'Copy' });
     expect(copy).toBeTruthy();
   });

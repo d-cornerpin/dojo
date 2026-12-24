@@ -35,7 +35,7 @@ import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { RightDockProvider } from '../components/RightDockProvider';
 import { TechniqueSessionProvider } from '../components/TechniqueSessionProvider';
 import { OrbProvider } from '../components/orb/OrbProvider';
-import { TourCard } from '../components/settings/TourCard';
+import { TourRow } from '../components/settings/UpkeepCard';
 import { ACTIVE_AGENT_STORAGE_KEY } from '../lib/active-agent-memory';
 
 /** Prints the router's current path so a test can read where it landed. */
@@ -51,7 +51,7 @@ const renderSettings = () => {
     <MemoryRouter initialEntries={['/settings']}>
       <AuthProvider><OrbProvider><ActiveAgentProvider>
         <RightDockProvider><TechniqueSessionProvider>
-          <Chat panel={{ content: <TourCard /> }} /><PathPrinter />
+          <Chat panel={{ content: <TourRow /> }} /><PathPrinter />
         </TechniqueSessionProvider></RightDockProvider>
       </ActiveAgentProvider></OrbProvider></AuthProvider>
     </MemoryRouter>,
@@ -59,7 +59,7 @@ const renderSettings = () => {
 };
 
 const openTour = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Show me around' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
   return screen.getByRole('dialog', { name: 'How the Dojo works' });
 };
 
@@ -73,7 +73,7 @@ afterEach(() => { localStorage.removeItem(ACTIVE_AGENT_STORAGE_KEY); vi.resetAll
 describe('closing the tour keeps Settings open', () => {
   it('Escape closes the tour and leaves the path at /settings', async () => {
     renderSettings();
-    await waitFor(() => expect(screen.queryByText('How the Dojo works')).not.toBeNull());
+    await waitFor(() => expect(screen.queryByText('Tour')).not.toBeNull());
     openTour();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'How the Dojo works' })).toBeNull();
@@ -82,7 +82,7 @@ describe('closing the tour keeps Settings open', () => {
 
   it('a tap on the tour backdrop closes the tour and leaves the path at /settings', async () => {
     renderSettings();
-    await waitFor(() => expect(screen.queryByText('How the Dojo works')).not.toBeNull());
+    await waitFor(() => expect(screen.queryByText('Tour')).not.toBeNull());
     const dialog = openTour();
     fireEvent.click(dialog.parentElement as HTMLElement);
     expect(screen.queryByRole('dialog', { name: 'How the Dojo works' })).toBeNull();
@@ -91,7 +91,7 @@ describe('closing the tour keeps Settings open', () => {
 
   it('with no dialog open, Escape still steps back to the chat', async () => {
     renderSettings();
-    await waitFor(() => expect(screen.queryByText('How the Dojo works')).not.toBeNull());
+    await waitFor(() => expect(screen.queryByText('Tour')).not.toBeNull());
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'How the Dojo works' })).toBeNull();
     expect(path()).toBe('/');

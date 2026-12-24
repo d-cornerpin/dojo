@@ -75,15 +75,18 @@ House rules. The tabs are Dojo, Providers, Models, Router, Profile, Security, Se
 ### Settings → Dojo
 
 The Dojo's own machinery.
-- Your agent acts on its own: off until you turn it on. On, the agent looks over what changed by itself and comes back to what it promised. The card shows what that cost in the last 7 days.
-- Restart: a "Restart the Dojo" button, for when the Dojo looks stuck or asks for a restart.
-- Migration: move your Dojo to another Mac, or bring one in.
-- Local models: the free models that run on this Mac, and how many stay loaded at once ("Models loaded at once").
-- Dojo capacity: how many helpers one agent may have at once, and how deep helpers may make helpers.
-- Web search: which search service the agents use.
-- Tour: the "How the Dojo works" card reopens the short tour.
+A small arrow after a name opens what it means. A change is saved at once; a number when you leave its field.
+- Acts on its own: off until you turn it on. On, the agent looks over what changed by itself and comes back to what it promised. The row shows what that cost this week.
+- Helpers per agent and Helper depth: how many helpers one agent may have at once, and how deep helpers may make helpers.
+- Local models at once: how many of the free models on this Mac stay loaded, and the state of the Dojo's own two.
+- Web search: which search service the agents use, and its key.
 - Remote access: reach your Dojo from anywhere through a Cloudflare tunnel.
 - Orb: how much effort the animated orb spends drawing.
+- Theme: ten sets of colors.
+- Tour: Start reopens the short tour.
+- Move to another Mac: Export saves your Dojo to a file, Import brings one in.
+- Restart the Dojo: for when it looks stuck or asks for a restart.
+- Old backups: the versions kept from before each update, and Clean up when there are more than needed.
 
 ### Settings → Providers
 

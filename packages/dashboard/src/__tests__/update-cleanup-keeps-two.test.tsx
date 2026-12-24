@@ -57,7 +57,7 @@ describe('the backups clean-up keeps what the server keeps', () => {
   it('the button names two, and a press asks the server to keep two', async () => {
     render(<MemoryRouter><PlatformTab /></MemoryRouter>);
     const button = await screen.findByRole('button', { name: /Clean up/ });
-    expect(button.textContent, 'the button says how many stay').toContain('keep most recent 2');
+    expect(button.dataset.tip, 'the button says how many stay').toContain('newest 2');
     fireEvent.click(button);
     await waitFor(() => expect(mocked().cleanupPlatformBackups).toHaveBeenCalledTimes(1));
     expect(mocked().cleanupPlatformBackups.mock.calls[0]![0], 'the owner chose two backups (decision 21)').toBe(2);

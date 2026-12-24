@@ -12,6 +12,7 @@ vi.mock('../lib/api', async () => {
 
 import * as api from '../lib/api';
 import { SetupDeps } from '../components/SetupDeps';
+import { LocalModelsRow } from '../components/settings/PlatformTab';
 import { StandardModels } from '../components/settings/StandardModels';
 
 const TAGS = { decision: 'decider-tag:1', writer: 'writer-tag:1' };
@@ -86,6 +87,13 @@ describe('Settings → Platform: the Ollama tile', () => {
     expect(screen.getByText(/Not installed yet: the writer/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Repair' }));
     await waitFor(() => expect(posts).toContain('/setup/ollama/standard'));
+  });
+
+  it('a missing one opens its row by itself, on what the number means and on Repair', async () => {
+    standard.current = { ...standard.current, decision: 'installed', writer: 'missing', lines: [], note: '' };
+    render(<LocalModelsRow />);
+    expect(await screen.findByRole('button', { name: 'Repair' })).toBeTruthy();
+    expect(screen.getByText(/How many different agent models each Ollama may keep loaded at once, beside the Dojo's own/)).toBeTruthy();
   });
 
   it('offers no Repair when both are installed', async () => {

@@ -17,7 +17,7 @@ describe('the switch card', () => {
   it('says the server words when a save is refused and drops them after a good save', async () => {
     api.setSetting.mockResolvedValueOnce({ ok: false, error: 'The Dojo could not be reached.' });
     render(<LooksSettings />);
-    const box = await screen.findByRole('switch', { name: 'On' });
+    const box = await screen.findByRole('switch', { name: 'Acts on its own' });
     await waitFor(() => expect((box as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(box);
     expect((await screen.findByRole('alert')).textContent).toBe('The Dojo could not be reached.');

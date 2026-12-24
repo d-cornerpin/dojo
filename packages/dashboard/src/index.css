@@ -2561,13 +2561,13 @@ details[open] > summary::after { transform: rotate(45deg); }
 /* A table's column headings wear the label look, each over its own column. */
 :is(.dojo3-panel__body, [role="dialog"]) th { font: var(--t-label); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
 th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
-.dojo3-stage .themes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px 8px; margin-top: 12px; }
-.dojo3-stage .theme { position: relative; border-radius: var(--r-s); display: grid; justify-items: center; gap: 7px; cursor: pointer; }
+.dojo3-stage .themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px 8px; }
+.dojo3-stage .theme { position: relative; border-radius: var(--r-s); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 7px; cursor: pointer; }
 .dojo3-stage .theme input { position: absolute; opacity: 0; pointer-events: none; }
-.dojo3-stage .theme__swatch { width: 44px; height: 44px; border-radius: var(--r-l); border: 1px solid var(--hair); background: radial-gradient(circle, var(--accent) 9px, transparent 9.5px), linear-gradient(180deg, var(--bg-a), var(--bg-c)); }
+.dojo3-stage .theme__swatch { width: 100%; height: 44px; border-radius: var(--r-s); border: 1px solid var(--hair); background: radial-gradient(circle at 24% 50%, var(--accent) 6.5px, transparent 7px), linear-gradient(var(--ink-4), var(--ink-4)) 82% 50% / 44% 3px no-repeat, linear-gradient(180deg, var(--bg-a), var(--bg-c)); }
 .dojo3-stage .theme__name { font: var(--t-desc); color: var(--ink-3); white-space: nowrap; }
 .dojo3-stage .theme input:checked ~ .theme__swatch { outline: 2px solid var(--accent); outline-offset: 3px; }
-.dojo3-stage .theme input:checked ~ .theme__name { color: var(--ink); font-weight: 600; }
+.dojo3-stage .theme input:checked ~ .theme__name { color: var(--ink); }
 .dojo3-stage .theme:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 7px; }
 
 /* panel body gets the prototype's content padding when a rebuilt page

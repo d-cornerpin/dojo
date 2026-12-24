@@ -2,16 +2,16 @@ import { useState, type FormEvent } from 'react';
 import { requestRaw } from '../lib/api';
 import { localDateStamp } from '../lib/dates';
 import { saveBlobAs } from '../lib/save-file';
-import { Button, Dialog, Field, Note, Icon } from './ui';
+import { Button, Dialog, Field, Note } from './ui';
 
 export const MigrationExport = () => {
   const [showModal, setShowModal] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [exporting, setExporting] = useState(false);
-  const [stage, setStage] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [showDetails, setShowDetails] = useState(false);
+
+  const close = () => { setShowModal(false); setPassword(''); setConfirmPassword(''); setError(null); };
 
   const handleExport = async (e: FormEvent) => {
     e.preventDefault();
@@ -27,7 +27,6 @@ export const MigrationExport = () => {
     }
 
     setExporting(true);
-    setStage('Exporting...');
 
     try {
       // `requestRaw`, not `request`: the body is a ZIP to hand the browser, not an
@@ -48,9 +47,7 @@ export const MigrationExport = () => {
       const blob = await res.blob();
       saveBlobAs(blob, `dojo-export-${localDateStamp()}.zip`);
 
-      setShowModal(false);
-      setPassword('');
-      setConfirmPassword('');
+      close();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Export failed');
     } finally {
@@ -60,55 +57,37 @@ export const MigrationExport = () => {
 
   return (
     <>
-      <Button kind="main" onClick={() => setShowModal(true)}>
-        Export Dojo
-      </Button>
+      <Button small onClick={() => setShowModal(true)}>Export</Button>
 
       {showModal && (
-        <Dialog title="Export your Dojo" size="wide" locked={exporting} closeOnBackdrop={false} onClose={() => setShowModal(false)}>
-            <p className="t-desc mb-3.5">
+        <Dialog title="Export your Dojo" size="wide" locked={exporting} closeOnBackdrop={false} onClose={close}>
+          <form onSubmit={handleExport} className="space-y-3">
+            <p className="t-desc">
               Saves your whole Dojo to one encrypted file. You need this password to open it on another Mac.
             </p>
+            <Field label="Password">
+              <input type="password" value={password} disabled={exporting} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" autoFocus />
+            </Field>
+            <Field label="Confirm password">
+              <input type="password" value={confirmPassword} disabled={exporting} onChange={(e) => setConfirmPassword(e.target.value)} />
+            </Field>
 
-            {!exporting ? (
-              <form onSubmit={handleExport} className="space-y-3">
-                <Field label="Password">
-                  <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" autoFocus />
-                </Field>
-                <Field label="Confirm password">
-                  <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
-                </Field>
+            <details>
+              <summary className="t-field">What&apos;s included</summary>
+              <p className="t-desc mt-1.5">
+                Your agents, memory, techniques, settings, and your API keys and account sign-ins (encrypted).
+                Logs and downloaded models are left out.
+              </p>
+            </details>
 
-                <button type="button" onClick={() => setShowDetails(!showDetails)} aria-expanded={showDetails} className="link">
-                  What&apos;s included <Icon name={showDetails ? 'down' : 'right'} small />
-                </button>
+            {error && <Note kind="error">{error}</Note>}
+            {exporting && <p className="t-desc" role="status">Exporting. This can take a while.</p>}
 
-                {showDetails && (
-                  <div className="t-desc mt-1.5">
-                    Your agents, memory, techniques, settings, and your API keys and account sign-ins (encrypted).
-                    Logs and downloaded models are left out.
-                  </div>
-                )}
-
-                {error && <Note kind="error" className="mb-3">{error}</Note>}
-
-                <div className="flex items-center gap-2 justify-end flex-wrap">
-                  <Button onClick={() => { setShowModal(false); setPassword(''); setConfirmPassword(''); setError(null); }}>
-                    Cancel
-                  </Button>
-                  <Button kind="main" disabled={!password || !confirmPassword} type="submit">
-                    Export
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <div className="space-y-3">
-                <div className="h-2 bg-tint-2 round overflow-hidden">
-                  <div className="h-full bg-busy-ink round animate-pulse" style={{ width: '60%' }} />
-                </div>
-                <p className="t-desc mt-1.5 text-center">{stage}</p>
-              </div>
-            )}
+            <div className="flex items-center gap-2 justify-end flex-wrap">
+              <Button kind="word" disabled={exporting} onClick={close}>Cancel</Button>
+              <Button kind="main" type="submit" busy={exporting} disabled={!password || !confirmPassword}>Export</Button>
+            </div>
+          </form>
         </Dialog>
       )}
     </>

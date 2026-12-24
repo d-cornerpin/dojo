@@ -1,8 +1,8 @@
-// The owner's ruling: the switch card is the first card of the Dojo tab, and it carries the
+// The owner's ruling: the switch card is the first row of the Dojo tab, and it carries the
 // switch, its words and the cost line only. The list of what the agent brought him is the chat's.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import { resetFrames } from './helpers/frames';
@@ -59,35 +59,34 @@ const at = (url: string) => render(
   </MemoryRouter>,
 );
 
-const TITLE = 'Your agent acts on its own';
+const NAME = 'Acts on its own';
 
 beforeEach(() => { resetFrames(); });
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('the switch card on the Dojo tab', () => {
-  it('is the first card of the Dojo tab', async () => {
+  it('is the first row of the Dojo tab', async () => {
     const { container } = at('/settings?tab=platform');
-    await screen.findByText(TITLE);
-    const titles = Array.from(container.querySelectorAll('.card .t-title'));
-    expect(titles[0].textContent).toBe(TITLE);
+    await screen.findByText(NAME);
+    expect(container.querySelector('.card .t-field')?.textContent).toBe(NAME);
   });
 
   it('is not on the Channels tab', async () => {
     at('/settings?tab=channels');
     await screen.findByRole('tab', { name: 'Channels' });
-    expect(screen.queryByText(TITLE)).toBeNull();
+    expect(screen.queryByText(NAME)).toBeNull();
   });
 
   it('does not say it reaches the owner where it judges best', async () => {
     const { container } = at('/settings?tab=platform');
-    await screen.findByText(TITLE);
+    fireEvent.click(await screen.findByRole('button', { name: NAME }));
     expect(container.textContent).not.toContain('judges best');
   });
 
   it('carries no list of what the agent brought, and keeps the cost line', async () => {
-    const { container } = at('/settings?tab=platform');
-    await screen.findByText(TITLE);
+    at('/settings?tab=platform');
+    await screen.findByText(NAME);
     expect(screen.queryByText('What your agent brought you')).toBeNull();
-    expect(container.textContent).toContain('Last 7 days: 0 looks and follow-ups');
+    expect(await screen.findByText('$0.00 this week')).toBeTruthy();
   });
 });

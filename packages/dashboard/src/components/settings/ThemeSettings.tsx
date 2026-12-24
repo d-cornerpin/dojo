@@ -16,17 +16,14 @@ export const ThemeSettings = () => {
   };
 
   return (
-    <div className="card">
-      <div className="t-title mb-1.5">Theme</div>
-      <div className="themes" role="radiogroup" aria-label="Theme">
-        {THEMES.map(({ id, name }) => (
-          <label key={id} className="theme">
-            <input type="radio" name="theme" checked={chosen === id} onChange={() => void choose(id)} />
-            <span className="theme__swatch" data-theme={id} aria-hidden="true" />
-            <span className="theme__name">{name}</span>
-          </label>
-        ))}
-      </div>
+    <div className="card themes" role="radiogroup" aria-label="Theme">
+      {THEMES.map(({ id, name }) => (
+        <label key={id} className="theme">
+          <input type="radio" name="theme" checked={chosen === id} onChange={() => void choose(id)} />
+          <span className="theme__swatch" data-theme={id} aria-hidden="true" />
+          <span className="theme__name">{name}</span>
+        </label>
+      ))}
     </div>
   );
 };

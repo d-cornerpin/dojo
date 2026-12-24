@@ -1,9 +1,14 @@
-// ── Settings → Dojo → the Remote Access card (Cloudflare Tunnel).
+// ── Settings, Dojo: the Remote access row (Cloudflare Tunnel).
 
 import { SETTINGS_CARDS } from '@dojo/shared';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useTunnel } from './useTunnel';
-import { Button, Loading, Note } from '../ui';
+import { useFold } from './SettingRow';
+import { Button, Choice, Dots, Field, LoadFailed, Note, Row, Switch } from '../ui';
+
+const Out = ({ href, children }: { href: string; children: string }) => (
+  <a href={href} target="_blank" rel="noopener noreferrer" className="link">{children}</a>
+);
 
 export const RemoteAccessSettings = () => {
   const {
@@ -11,133 +16,78 @@ export const RemoteAccessSettings = () => {
     acting, installing, actionError, load,
     handleSaveNamedUrl, handleEnable, handleDisable, handleInstall,
   } = useTunnel();
+  const error = actionError ?? status?.error;
+  const { fold, setOpen } = useFold(!!loadError || !!error);
 
-  const copyUrl = () => {
-    if (status?.url) {
-      void copyTextToClipboard(status.url);
-    }
-  };
+  const active = status?.status === 'active';
+  const starting = status?.status === 'starting';
+  const on = active || starting;
+  const address = <input type="text" value={namedUrl} aria-label="Public address" placeholder="https://dojo.example.com" onChange={(e) => setNamedUrl(e.target.value)} />;
 
-  if (loading) return <Loading className="card" />;
-
-  const isActive = status?.status === 'active';
-  const isStarting = status?.status === 'starting';
+  // Turned on, the row opens: the address is what the person came for.
+  const turn = (to: boolean) => { if (to) { setOpen(true); void handleEnable(); } else void handleDisable(); };
 
   return (
-    <div className="card space-y-3">
-      <div>
-        <div className="t-title mb-1.5">{SETTINGS_CARDS.remoteAccess.title}</div>
-        <div className="t-desc mb-3.5">Reach your Dojo from anywhere, through a Cloudflare tunnel.</div>
-      </div>
-
-      {(isActive || isStarting) && (
-        <Note kind="warn" className="mb-3">
-          Your Dojo can be reached from the internet. Use a strong password (Security tab).
-        </Note>
-      )}
-
-      {loadError && (
-        <Note kind="warn" className="mb-3">
-          Could not read the tunnel status: {loadError}{' '}
-          <Button small onClick={() => { void load(); }}>Retry</Button>
-        </Note>
-      )}
-
-      {actionError && <Note kind="error" className="mb-3">{actionError}</Note>}
-
+    <Row name={SETTINGS_CARDS.remoteAccess.title} {...fold} control={<>
+      {loading && <Dots />}
       {/* only claimed when the status actually ARRIVED */}
-      {status && !status.cloudflaredInstalled && (
-        <div className="space-y-2">
-          <p className="t-desc mt-1.5">cloudflared is not installed.</p>
-          <Button kind="main" small busy={installing} onClick={handleInstall}>Install cloudflared</Button>
-        </div>
-      )}
+      {status && !status.cloudflaredInstalled && <Button small busy={installing} onClick={handleInstall}>Install cloudflared</Button>}
+      {status?.cloudflaredInstalled && <>
+        {starting && <span className="t-desc">Starting</span>}
+        {on && <span className="dot dot--warn" role="img" aria-label="Reachable from the internet" data-tip="Reachable from the internet" />}
+        <Switch label={SETTINGS_CARDS.remoteAccess.title} on={on} disabled={acting} onChange={turn} />
+      </>}
+    </>}>
+      {loadError && <LoadFailed what="the tunnel status" error={loadError} onRetry={() => { void load(); }} />}
+      {error && <Note kind="error">{error}</Note>}
+      {!on && <p className="t-desc">Reach your Dojo from anywhere, through a Cloudflare tunnel.</p>}
 
-      {status?.cloudflaredInstalled && (
-        <>
-          {isActive && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="badge badge--good">On</span>
-                <span className="t-desc">{status.mode === 'named' ? 'Named tunnel' : 'Quick tunnel'}</span>
-                <span className="toolbar__spacer" />
-                {status.url && <button type="button" className="link" onClick={copyUrl}>Copy</button>}
-              </div>
-              {status.url && (
-                <a href={status.url} target="_blank" rel="noopener noreferrer" className="mono-url block">{status.url}</a>
-              )}
-              {/* a named tunnel without its URL can be given one without turning it off */}
-              {status.mode === 'named' && !status.url && (
-                <div>
-                  <p className="t-desc mt-1.5">Add the public address you set up in Cloudflare.</p>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={namedUrl}
-                      onChange={(e) => setNamedUrl(e.target.value)}
-                      placeholder="https://dojo.example.com"
+      {status?.cloudflaredInstalled && <>
+        {active && status.url && (
+          <div className="flex items-center gap-2">
+            <a href={status.url} target="_blank" rel="noopener noreferrer" className="well t-value flex-1 min-w-0 px-3 py-2 break-all">{status.url}</a>
+            <Button small onClick={() => { void copyTextToClipboard(status.url!); }}>Copy</Button>
+          </div>
+        )}
+        {/* a named tunnel without its URL can be given one without turning it off */}
+        {active && status.mode === 'named' && !status.url && <>
+          <p className="t-desc">Add the public address you set up in Cloudflare.</p>
+          <div className="flex items-center gap-2">
+            {address}
+            <Button small onClick={handleSaveNamedUrl} disabled={acting || !namedUrl.trim()}>Save</Button>
+          </div>
+        </>}
 
-                      style={{ flex: 1, width: 'auto' }}
-                    />
-                    <Button kind="main" small onClick={handleSaveNamedUrl} disabled={acting || !namedUrl.trim()}>
-                      Save
-                    </Button>
-                  </div>
-                </div>
-              )}
-              <Button kind="danger" small busy={acting} onClick={handleDisable}>Turn off</Button>
-            </div>
-          )}
-
-          {isStarting && <span className="badge badge--warn">Starting</span>}
-
-          {status?.error && <Note kind="error" className="mb-3">{status.error}</Note>}
-
-          {!isActive && !isStarting && (
-            <div className="space-y-3">
-              <div className="space-y-2">
-                {([['quick', 'Quick tunnel', 'no account needed'], ['named', 'Named tunnel', 'same address every time']] as const).map(([id, name, hint]) => (
-                  <label key={id} className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" name="tunnel-mode" checked={mode === id} onChange={() => setMode(id)} className="w-4 h-4" />
-                    <span className="t-desc">{name} <span className="t-desc">({hint})</span></span>
-                  </label>
-                ))}
-              </div>
-
-              {mode === 'quick' && <p className="t-desc mt-1.5">A random address that changes at every restart.</p>}
-
-              {mode === 'named' && (
-                <div className="space-y-2">
-                  <p className="t-desc mt-1.5">
-                    Needs a free Cloudflare account and a domain on it.{' '}
-                    <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/create-remote-tunnel/" target="_blank" rel="noopener noreferrer" className="link">Cloudflare guide →</a>
-                  </p>
-                  <div className="t-label mb-1.5">1. Get the token</div>
-                  <ol className="t-desc mt-1.5 list-decimal pl-4 space-y-1">
-                    <li>Sign in at <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" className="link">one.dash.cloudflare.com</a> (not dash.cloudflare.com). Pick a team name the first time.</li>
-                    <li>Go to Networks → Connectors → Cloudflare Tunnels → Create a tunnel.</li>
-                    <li>Choose Cloudflared, name it (for example dojo) and save.</li>
-                    <li>In the install command shown, copy only the long token starting with eyJ, after &quot;service install&quot;.</li>
-                  </ol>
-                  <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Cloudflare tunnel token (eyJ...)" />
-                  <div className="t-label mb-1.5">2. Give it an address</div>
-                  <ol className="t-desc mt-1.5 list-decimal pl-4 space-y-1">
-                    <li>In your tunnel, open Published application routes → Add a route.</li>
-                    <li>Pick a subdomain and your domain. Type HTTP (not HTTPS), URL localhost:3001, then save.</li>
-                    <li>Paste the address below.</li>
-                  </ol>
-                  <input type="text" value={namedUrl} onChange={(e) => setNamedUrl(e.target.value)} placeholder="https://dojo.example.com" />
-                  <p className="t-desc mt-1.5">
-                    No domain there? <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" className="link">Add one (free)</a> or buy one through Cloudflare (about $8 to $10 a year).
-                  </p>
-                </div>
-              )}
-
-              <Button kind="main" busy={acting} onClick={handleEnable} disabled={acting || (mode === 'named' && !token.trim())}>{mode === 'named' ? 'Connect' : 'Turn on'}</Button>
-            </div>
-          )}
-        </>
-      )}
-    </div>
+        <Choice label="Kind of tunnel" value={mode} onChange={setMode}
+          options={[{ v: 'quick' as const, l: 'Quick' }, { v: 'named' as const, l: 'Named' }].map((o) => ({ ...o, off: on && o.v !== mode }))} />
+        {on && <Note kind="warn">Reachable from the internet. Use a strong password.</Note>}
+        {!on && mode === 'quick' && <p className="t-desc">No account needed. A random address that changes at every restart.</p>}
+        {!on && mode === 'named' && <>
+          <p className="t-desc">
+            The same address every time. Needs a free Cloudflare account and a domain on it.{' '}
+            <Out href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/create-remote-tunnel/">Cloudflare guide</Out>
+          </p>
+          <Field label="1. Get the token">
+            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Cloudflare tunnel token (eyJ...)" />
+          </Field>
+          <ol className="t-desc list-decimal pl-4 space-y-1">
+            <li>Sign in at <Out href="https://one.dash.cloudflare.com/">one.dash.cloudflare.com</Out> (not dash.cloudflare.com). Pick a team name the first time.</li>
+            <li>Go to Networks, Connectors, Cloudflare Tunnels, Create a tunnel.</li>
+            <li>Choose Cloudflared, name it (for example dojo) and save.</li>
+            <li>In the install command shown, copy only the long token starting with eyJ, after &quot;service install&quot;.</li>
+          </ol>
+          <Field label="2. Give it an address">{address}</Field>
+          <ol className="t-desc list-decimal pl-4 space-y-1">
+            <li>In your tunnel, open Published application routes, Add a route.</li>
+            <li>Pick a subdomain and your domain. Type HTTP (not HTTPS), URL localhost:3001, then save.</li>
+            <li>Paste the address here.</li>
+          </ol>
+          <p className="t-desc">
+            No domain there? <Out href="https://dash.cloudflare.com/">Add one (free)</Out> or buy one through Cloudflare (about $8 to $10 a year).
+          </p>
+          <Button kind="main" small busy={acting} onClick={handleEnable} disabled={!token.trim()}>Connect</Button>
+        </>}
+      </>}
+    </Row>
   );
 };

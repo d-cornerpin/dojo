@@ -1,7 +1,7 @@
-// The Settings page carries the tour card, with its Show me around button.
+// The Settings page carries the tour, which its Start button opens.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import { resetFrames } from './helpers/frames';
@@ -53,9 +53,9 @@ const openSettingsDojoTab = () =>
   render(shell(<Settings />));
 
 describe('the tour opens from Settings', () => {
-  it('the card offers a Show me around button', () => {
+  it('Start opens it', () => {
     openSettingsDojoTab();
-    expect(screen.getByText('How the Dojo works')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Show me around' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.getByRole('dialog', { name: 'How the Dojo works' })).toBeTruthy();
   });
 });

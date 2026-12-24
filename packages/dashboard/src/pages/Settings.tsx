@@ -42,8 +42,8 @@ export const Settings = () => {
   }, [tabFromUrl]);
 
   // Agent-driven deep-link: when navigated with ?section=, scroll the matching
-  // settings card into view once its tab has rendered. Matches against the
-  // section heading text (.t-title) so no per-section anchors are needed.
+  // card or row into view once its tab has rendered. Matches against the words of
+  // card titles, then row names, then group labels, so no anchors are needed.
   // The agent emits this via the open_settings tool (ui:navigate -> URL).
   const sectionParam = searchParams.get('section');
   useEffect(() => {
@@ -51,10 +51,11 @@ export const Settings = () => {
     const want = sectionParam.trim().toLowerCase();
     if (!want) return;
     const tryScroll = (): boolean => {
-      const titles = Array.from(document.querySelectorAll('.card .t-title')) as HTMLElement[];
-      const match = titles.find(t => (t.textContent ?? '').trim().toLowerCase().includes(want));
+      const match = ['.card .t-title', '.row__name .t-field', 'section > .t-label']
+        .flatMap((s) => [...document.querySelectorAll<HTMLElement>(s)])
+        .find((t) => (t.textContent ?? '').trim().toLowerCase().includes(want));
       if (!match) return false;
-      (match.closest('.card') ?? match).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      (match.closest('.row, .card, section') ?? match).scrollIntoView({ behavior: 'smooth', block: 'start' });
       return true;
     };
     if (tryScroll()) return;

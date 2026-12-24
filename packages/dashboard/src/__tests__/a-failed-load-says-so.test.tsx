@@ -131,7 +131,7 @@ describe('Remote Access stops claiming cloudflared is missing when it simply doe
   it('⚠ draws the failure, and NOT the lie about the box', async () => {
     render(shell(<Settings />));
 
-    const banner = await screen.findByText(/Could not read the tunnel status/);
+    const banner = await screen.findByText(/Could not load the tunnel status/);
     expect(banner.textContent).toContain('offline');
 
     // ── THE ASSERTION THIS CLAUSE EXISTS FOR ──
@@ -139,14 +139,14 @@ describe('Remote Access stops claiming cloudflared is missing when it simply doe
     // render as an install offer. An error banner beside a surviving lie would
     // pass a weaker test; the lie has to be GONE.
     expect(
-      screen.queryByText(/cloudflared is not installed/),
+      screen.queryByRole('button', { name: 'Install cloudflared' }),
       'the card still tells the owner his box is missing software, on a failed READ',
     ).toBeNull();
   });
 
   it('⚠ Retry asks the door again', async () => {
     render(shell(<Settings />));
-    const banner = await screen.findByText(/Could not read the tunnel status/);
+    const banner = await screen.findByText(/Could not load the tunnel status/);
 
     mocked().request.mockClear();
     fireEvent.click(within(banner).getByRole('button', { name: 'Retry' }));

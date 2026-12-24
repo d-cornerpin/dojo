@@ -37,11 +37,8 @@ export const QuietTimeCard = ({ agent, onUpdated }: { agent: AgentDetail; onUpda
 
   return (
     <div className="card">
-      <div className="t-title mb-1.5">Long jobs</div>
-      <div className="t-desc mb-3.5">
-        You are told if this agent shows no sign of work for this long. Empty means 2 hours.
-      </div>
-      <label className="t-field block mb-1.5" htmlFor={`quiet-${agent.id}`}>Quiet time before you are told (minutes)</label>
+      <div className="t-title mb-3">Long jobs</div>
+      <label className="t-field block mb-1.5" htmlFor={`quiet-${agent.id}`}>Quiet time before you are told</label>
       <div className="flex items-center gap-2">
         <input
           id={`quiet-${agent.id}`}
@@ -52,8 +49,10 @@ export const QuietTimeCard = ({ agent, onUpdated }: { agent: AgentDetail; onUpda
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
-        <Button kind="main" small busy={saving} onClick={save}>Save</Button>
+        <span className="t-desc">minutes</span>
+        <Button small busy={saving} onClick={save}>Save</Button>
       </div>
+      <p className="t-desc mt-1.5">Without a sign of work for this long, the agent counts as silent. Empty means 2 hours.</p>
     </div>
   );
 };
