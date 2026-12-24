@@ -21,6 +21,7 @@ import { blocksToBodyInnerXml, generateWordBuffer, type ContentBlock, type WordD
 import { generateExcelBuffer, type ExcelSheetSpec } from './office-excel.js';
 import { generatePptxBuffer, type PptxOptions, type PptxSlide, type PptxTheme } from './office-pptx.js';
 import { registerConcurrency } from '../agent/v2/classifiers/concurrency.js';
+import { BARE_NAME_IN_UPLOADS } from '../agent/pdf-tools.js';
 
 // Shared edit helpers. .docx and .pptx are ZIP archives of XML: download the bytes, unzip with JSZip, modify
 // the XML, re-zip and PUT back to the same OneDrive path (keeps the file_id).
@@ -63,6 +64,15 @@ async function getFileMeta(fileId: string, accountId: string | null, agentId: st
   if (!resp.ok) throw new Error(`Meta fetch failed: HTTP ${resp.status}`);
   const data = await resp.json() as { name: string; parentReference?: { id?: string } };
   return { name: data.name, parentId: data.parentReference?.id };
+}
+
+/** The named worksheet, else the workbook's first one. */
+async function workbookSheet(sheetName: string | undefined, token: string, fileId: string, agentId: string, drive: string): Promise<{ name: string } | { error: string }> {
+  if (sheetName) return { name: sheetName };
+  const resp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!resp.ok) return { error: `Error listing worksheets: HTTP ${resp.status}` };
+  const first = (await resp.json() as { value?: Array<{ name: string }> }).value?.[0]?.name;
+  return first ? { name: first } : { error: 'Error: workbook has no worksheets' };
 }
 
 /** The Workbook API base URL of an item on a drive: every Excel call builds its URL on this. */
@@ -137,6 +147,11 @@ async function loadLocalWorkbook(absPath: string): Promise<any> {
   return wb;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function saveLocalWorkbook(wb: any, absPath: string): Promise<void> {
+  effectFs.writeFileSync(absPath, Buffer.from(await wb.xlsx.writeBuffer()));
+}
+
 export function colLettersToIndex(letters: string): number {
   let n = 0;
   for (const ch of letters.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
@@ -189,16 +204,21 @@ export function columnIndexToLetter(idx: number): string {
 
 // ── Tool Definitions ──
 
+/** One block of a list whose schema is `content`'s; `path` is listed because a picture is read from it. */
+const blockItems = () => ({ type: 'object', properties: { path: { type: 'string', description: 'Image block: the picture file on this Mac.' } } });
+
 export const officeToolDefinitions: ToolDefinition[] = [
   {
     name: 'office_create_word_document',
-    description: 'Create a Word document (.docx) with formatted content. When Microsoft is connected, the file uploads to OneDrive and you get back a file ID (and the file_id-driven edit tools, append, insert, replace, etc., become usable). When Microsoft is NOT connected, the file is saved locally under your agent uploads dir and the result tells you the absolute path, and the Word edit tools (replace / insert / delete / append) work on that LOCAL path directly (pass path="..."), so you NEVER need to regenerate a document just to make a small change.\n\nThe document is composed of `content` blocks (paragraphs, headings, tables, lists, images, page breaks, table of contents). Optional top-level fields control page setup, default font, headers, footers, footnotes, and multi-column layouts.\n\nDefaults: US Letter, 1" margins, Arial 12pt, full-width tables with light-blue header row and grey borders. You only need to specify these if you want to override the default.\n\n**For long documents, use chunked create + append.** Everything you write into the `content` array counts against your model\'s output token budget (typically 8K-32K tokens depending on which model is in play). A single multi-page document with rich blocks (paragraphs, tables, lists, formatting) can blow that budget mid-tool-call and the call will truncate / fail. The correct pattern for anything longer than ~3-5 dense pages: open the doc with this tool carrying the first section (title page, intro, opening section), then use **office_append_to_word_document** for each subsequent chunk. The file_id stays alive across appends; the doc grows in place. Plan for this upfront, don\'t try to cram a whole report into one call.\n\nKey rules the renderer follows for you (no manual handling needed):\n- Tables get proper widths and cell margins automatically, no more 1-character-wide columns.\n- Bullet/numbered lists use real Word list semantics, not unicode bullet characters.\n- Headings include outlineLevel so Word\'s navigation pane and Table of Contents work.\n- Page breaks are wrapped in valid paragraphs.\n- Cell text can be a plain string; only wrap it in a cell object when you actually need per-cell formatting. Plain strings save a lot of output budget.',
+    description: 'Create a Word document (.docx) with formatted content. When Microsoft is connected, the file uploads to OneDrive and you get back a file ID (and the file_id-driven edit tools, append, insert, replace, etc., become usable). When Microsoft is NOT connected, the file is saved locally under your agent uploads dir and the result tells you the absolute path, and the Word edit tools (replace / insert / delete / append) work on that LOCAL path directly (pass path="..."), so you NEVER need to regenerate a document just to make a small change.\n\nThe document is composed of `content` blocks (paragraphs, headings, tables, lists, images, page breaks, table of contents). Optional top-level fields control page setup, default font, headers, footers, footnotes, and multi-column layouts.\n\nDefaults: US Letter, 1" margins, Arial 12pt, full-width tables with light-blue header row and gray borders. You only need to specify these if you want to override the default.\n\n**For long documents, use chunked create + append.** Everything you write into the `content` array counts against your model\'s output token budget (typically 8K-32K tokens depending on which model is in play). A single multi-page document with rich blocks (paragraphs, tables, lists, formatting) can blow that budget mid-tool-call and the call will truncate / fail. The correct pattern for anything longer than ~3-5 dense pages: open the doc with this tool carrying the first section (title page, intro, opening section), then use **office_append_to_word_document** for each subsequent chunk. The file_id stays alive across appends; the doc grows in place. Plan for this upfront, don\'t try to cram a whole report into one call.\n\nKey rules the renderer follows for you (no manual handling needed):\n- Tables get proper widths and cell margins automatically, no more 1-character-wide columns.\n- Bullet/numbered lists use real Word list semantics, not unicode bullet characters.\n- Headings include outlineLevel so Word\'s navigation pane and Table of Contents work.\n- Page breaks are wrapped in valid paragraphs.\n- Cell text can be a plain string; only wrap it in a cell object when you actually need per-cell formatting. Plain strings save a lot of output budget.',
     effects: [
       { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } },
       { kind: 'fs_read', from: 'args.content[].path', leaves: true },
+      { kind: 'fs_read', from: 'args.header[].path', leaves: true },
+      { kind: 'fs_read', from: 'args.footer[].path', leaves: true },
     ],
     nonEffects: {
-      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
+      filename: BARE_NAME_IN_UPLOADS,
       'content[].runs[].url': 'stored as a hyperlink target inside the document; nothing fetches it',
     },
     input_schema: {
@@ -231,12 +251,12 @@ export const officeToolDefinitions: ToolDefinition[] = [
         header: {
           type: 'array',
           description: 'Content blocks rendered at the top of every page (same block schema as `content`). Common pattern: one centered paragraph with the document title.',
-          items: { type: 'object' },
+          items: blockItems(),
         },
         footer: {
           type: 'array',
           description: 'Content blocks rendered at the bottom of every page (same block schema as `content`).',
-          items: { type: 'object' },
+          items: blockItems(),
         },
         footer_includes_page_number: {
           type: 'boolean',
@@ -301,11 +321,11 @@ export const officeToolDefinitions: ToolDefinition[] = [
               // paragraph_rich
               runs: {
                 type: 'array',
-                description: 'Array of runs for paragraph_rich. Each run has a `kind`: "text" (styled text), "hyperlink" (external `url` or internal `bookmark`), "footnote_ref" (with footnote_id matching a key in `footnotes`), "page_number"/"page_count" (live fields for headers/footers), "line_break" (soft break), or "tab".',
+                description: 'Array of runs for paragraph_rich. Each run has a `kind`: "text" (styled text), "hyperlink" (external `url` or internal `bookmark`), "footnote_ref" (with footnote_id matching a key in `footnotes`), "page_number"/"page_count" (live fields for headers/footers), "line_break" (soft break), "tab", or "tracked_insert"/"tracked_delete" (tracked changes).',
                 items: {
                   type: 'object',
                   properties: {
-                    kind: { type: 'string', enum: ['text', 'hyperlink', 'footnote_ref', 'page_number', 'page_count', 'line_break', 'tab'] },
+                    kind: { type: 'string', enum: ['text', 'hyperlink', 'footnote_ref', 'page_number', 'page_count', 'line_break', 'tab', 'tracked_insert', 'tracked_delete'] },
                     text: { type: 'string' },
                     bold: { type: 'boolean' },
                     italic: { type: 'boolean' },
@@ -361,6 +381,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
       { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
+      { kind: 'fs_read', from: 'args.content[].path', leaves: true },
     ],
     input_schema: {
       type: 'object',
@@ -370,7 +391,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
         content: {
           type: 'array',
           description: 'Content blocks to append (same schema as office_create_word_document)',
-          items: { type: 'object' },
+          items: blockItems(),
         },
       },
       required: ['content'],
@@ -432,6 +453,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
       { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
+      { kind: 'fs_read', from: 'args.content[].path', leaves: true },
     ],
     input_schema: {
       type: 'object',
@@ -442,7 +464,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
         content: {
           type: 'array',
           description: 'Content blocks to insert (same schema as office_create_word_document)',
-          items: { type: 'object' },
+          items: blockItems(),
         },
       },
       required: ['position', 'content'],
@@ -568,7 +590,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
       formula: 'a key of the cell object described in prose inside `sheets[].rows`, not a parameter of this tool',
     },
     nonEffects: {
-      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
+      filename: BARE_NAME_IN_UPLOADS,
     },
     input_schema: {
       type: 'object',
@@ -688,7 +710,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
       { kind: 'net', from: 'args.slides[].elements[].url' },
     ],
     nonEffects: {
-      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
+      filename: BARE_NAME_IN_UPLOADS,
     },
     input_schema: {
       type: 'object',
@@ -697,7 +719,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
         folder_id: { type: 'string', description: 'OneDrive folder ID (omit for root)' },
         theme: {
           type: 'object',
-          description: 'Deck-level theme. All fields optional. Colors are hex without #. Default: blue/grey palette, Calibri fonts, widescreen (16:9).',
+          description: 'Deck-level theme. All fields optional. Colors are hex without #. Default: blue/gray palette, Calibri fonts, widescreen (16:9).',
           properties: {
             primary: { type: 'string', description: 'Primary brand color (titles, accents). Hex without #.' },
             secondary: { type: 'string' },
@@ -854,7 +876,7 @@ async function saveOfficeBuffer(
   return (
     `${kindLabel} created locally at ${outPath} (${buffer.length} bytes). ` +
     shareLine + ' ' +
-    `Microsoft is not connected, so this was saved to disk instead of OneDrive: the file_id-driven slide edit tools are NOT available for it. To edit presentations in place, connect Microsoft in Settings → Channels; otherwise recreate the file with your changes.`
+    `This file was saved on this Mac. The slide edit tools work only on a OneDrive file, so to change this one, recreate it with your changes.`
   );
 }
 
@@ -927,6 +949,8 @@ export async function executeOfficeTool(
   if ('error' in account) return `Error: ${account.error}`;
   const accountId = account.id;
   const drive = account.drive;
+  // A next-call line names the drive and account this call was given, so following it reaches the same file.
+  const reach = `${args.drive_id ? `, drive_id="${args.drive_id}"` : ''}${args.account ? `, account="${args.account}"` : ''}`;
 
   switch (name) {
     case 'office_create_word_document': {
@@ -974,9 +998,9 @@ export async function executeOfficeTool(
         const documentXml = await docFile.async('string');
         const { prefix, bodyInner, suffix } = splitDocumentXml(documentXml);
 
-        const newInner = await blocksToBodyInnerXml(blocks);
+        const newInner = await blocksToBodyInnerXml(blocks, zip);
         const updatedDocXml = prefix + bodyInner + newInner + suffix;
-        const updatedBuffer = await rewriteDocumentXml(existingBuffer, updatedDocXml);
+        const updatedBuffer = await rewriteDocumentXml(zip, updatedDocXml);
 
         const w = await target.writeBack(updatedBuffer, DOCX_MIME);
         logMicrosoftActivity({ agentId, agentName, action: 'office_append_to_word_document', actionType: 'write', details: JSON.stringify({ local: target.isLocal, blocksAppended: blocks.length }), apiEndpoint: target.isLocal ? 'local' : 'drive/upload', success: true });
@@ -1097,7 +1121,7 @@ export async function executeOfficeTool(
         }
         // The document is outside text; the "next slice" call is the platform's.
         const more = offset + parsed.length < totalBlocks
-          ? `\n[truncated: ${totalBlocks - offset - parsed.length} more blocks. Call office_read_word_document(${target.isLocal ? `path="${target.handle}"` : `file_id="${target.handle}"`}, offset=${offset + parsed.length}) for the next slice.]`
+          ? `\n[truncated: ${totalBlocks - offset - parsed.length} more blocks. Call office_read_word_document(${target.isLocal ? `path="${target.handle}"` : `file_id="${target.handle}"${reach}`}, offset=${offset + parsed.length}) for the next slice.]`
           : '';
         return outsideSpan(lines.join('\n').trim()) + more;
       } catch (err) {
@@ -1122,7 +1146,7 @@ export async function executeOfficeTool(
         if (replacements === 0) {
           return `No matches for "${find}" found in the document. Note: find/replace only matches text within a single formatted run: text spanning bold/italic boundaries can't be matched this way.`;
         }
-        const updatedBuffer = await rewriteDocumentXml(existingBuffer, newXml);
+        const updatedBuffer = await rewriteDocumentXml(zip, newXml);
         const w = await target.writeBack(updatedBuffer, DOCX_MIME);
         logMicrosoftActivity({ agentId, agentName, action: 'office_replace_in_word_document', actionType: 'write', details: JSON.stringify({ local: target.isLocal, replacements }), apiEndpoint: target.isLocal ? 'local' : 'drive/upload', success: true });
         return `Replaced ${replacements} occurrence(s) of "${find}" in "${w.name}".\n${w.ref}`;
@@ -1149,12 +1173,12 @@ export async function executeOfficeTool(
         if (position < 0 || position > existingBlocks.length) {
           return `Error: position ${position} out of range. Document has ${existingBlocks.length} blocks (valid positions: 0 to ${existingBlocks.length}).`;
         }
-        const newInner = await blocksToBodyInnerXml(blocks);
+        const newInner = await blocksToBodyInnerXml(blocks, zip);
         const before = existingBlocks.slice(0, position).join('');
         const after = existingBlocks.slice(position).join('');
         const updatedBodyInner = before + newInner + after;
         const updatedDocXml = prefix + updatedBodyInner + suffix;
-        const updatedBuffer = await rewriteDocumentXml(existingBuffer, updatedDocXml);
+        const updatedBuffer = await rewriteDocumentXml(zip, updatedDocXml);
         const w = await target.writeBack(updatedBuffer, DOCX_MIME);
         logMicrosoftActivity({ agentId, agentName, action: 'office_insert_in_word_document', actionType: 'write', details: JSON.stringify({ local: target.isLocal, position, blocksInserted: blocks.length }), apiEndpoint: target.isLocal ? 'local' : 'drive/upload', success: true });
         return `Inserted ${blocks.length} block(s) at position ${position} in "${w.name}".\n${w.ref}`;
@@ -1185,7 +1209,7 @@ export async function executeOfficeTool(
         const actualCount = Math.min(count, existingBlocks.length - start);
         const updatedBlocks = [...existingBlocks.slice(0, start), ...existingBlocks.slice(start + actualCount)];
         const updatedDocXml = prefix + updatedBlocks.join('') + suffix;
-        const updatedBuffer = await rewriteDocumentXml(existingBuffer, updatedDocXml);
+        const updatedBuffer = await rewriteDocumentXml(zip, updatedDocXml);
         const w = await target.writeBack(updatedBuffer, DOCX_MIME);
         logMicrosoftActivity({ agentId, agentName, action: 'office_delete_block_in_word_document', actionType: 'write', details: JSON.stringify({ local: target.isLocal, start, count: actualCount }), apiEndpoint: target.isLocal ? 'local' : 'drive/upload', success: true });
         return `Deleted ${actualCount} block(s) starting at position ${start} in "${w.name}".\n${w.ref}`;
@@ -1221,29 +1245,10 @@ export async function executeOfficeTool(
         const token = await officeToken(accountId);
         if (!token) return 'Error: Not authenticated with Microsoft';
 
-        // Resolve sheet name if not specified: use the first one
-        const sheetSegment = sheetName
-          ? `worksheets('${odataQuoted(sheetName)}')`
-          : `worksheets/$/Default`; // workbook default sheet
-        let url: string;
-        if (sheetName) {
-          if (range) {
-            url = `${workbookBase(fileId, drive)}/${sheetSegment}/range(address='${encodeURIComponent(range)}')`;
-          } else {
-            url = `${workbookBase(fileId, drive)}/${sheetSegment}/usedRange`;
-          }
-        } else {
-          // Get the first sheet via listing then read
-          const listResp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets`, { headers: { Authorization: `Bearer ${token}` } });
-          if (!listResp.ok) return `Error listing worksheets: HTTP ${listResp.status}`;
-          const listData = await listResp.json() as { value?: Array<{ name: string }> };
-          const firstSheet = listData.value?.[0]?.name;
-          if (!firstSheet) return 'Error: workbook has no worksheets';
-          const seg = `worksheets('${odataQuoted(firstSheet)}')`;
-          url = range
-            ? `${workbookBase(fileId, drive)}/${seg}/range(address='${encodeURIComponent(range)}')`
-            : `${workbookBase(fileId, drive)}/${seg}/usedRange`;
-        }
+        const sheet = await workbookSheet(sheetName, token, fileId, agentId, drive);
+        if ('error' in sheet) return sheet.error;
+        const part = range ? `range(address='${encodeURIComponent(range)}')` : 'usedRange';
+        const url = `${workbookBase(fileId, drive)}/worksheets('${odataQuoted(sheet.name)}')/${part}`;
         const resp = await graphFetch(agentId, url, { headers: { Authorization: `Bearer ${token}` } });
         if (!resp.ok) return `Error reading range: HTTP ${resp.status} ${(await resp.text()).slice(0, 300)}`;
         const data = await resp.json() as { values?: unknown[][]; address?: string };
@@ -1277,7 +1282,7 @@ export async function executeOfficeTool(
               ws.getCell(bounds.startRow + i, bounds.startCol + j).value = rowVals[j] as any;
             }
           }
-          await wb.xlsx.writeFile(lp);
+          await saveLocalWorkbook(wb, lp);
           logMicrosoftActivity({ agentId, agentName, action: 'office_write_spreadsheet_range', actionType: 'write', details: JSON.stringify({ local: true, sheet: ws.name, range, rowCount: values.length }), apiEndpoint: 'local', success: true });
           return `Wrote ${values.length} row(s) to ${ws.name}!${range}. Saved to ${lp}.`;
         }
@@ -1286,14 +1291,9 @@ export async function executeOfficeTool(
         const token = await officeToken(accountId);
         if (!token) return 'Error: Not authenticated with Microsoft';
 
-        let resolvedSheet = sheetName;
-        if (!resolvedSheet) {
-          const listResp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets`, { headers: { Authorization: `Bearer ${token}` } });
-          if (!listResp.ok) return `Error listing worksheets: HTTP ${listResp.status}`;
-          const listData = await listResp.json() as { value?: Array<{ name: string }> };
-          resolvedSheet = listData.value?.[0]?.name;
-          if (!resolvedSheet) return 'Error: workbook has no worksheets';
-        }
+        const sheet = await workbookSheet(sheetName, token, fileId, agentId, drive);
+        if ('error' in sheet) return sheet.error;
+        const resolvedSheet = sheet.name;
         const url = `${workbookBase(fileId, drive)}/worksheets('${odataQuoted(resolvedSheet)}')/range(address='${encodeURIComponent(range)}')`;
         const resp = await graphFetch(agentId, url, {
           method: 'PATCH',
@@ -1321,8 +1321,10 @@ export async function executeOfficeTool(
           const wb = await loadLocalWorkbook(lp);
           const ws = resolveLocalSheet(wb, sheetName);
           if (!ws) return `Error: sheet "${sheetName ?? '(first)'}" not found.`;
-          for (const row of rows) ws.addRow(row as unknown[]);
-          await wb.xlsx.writeFile(lp);
+          // Rows start in the sheet's first used column, not always in column A.
+          const indent: null[] = Array((ws.dimensions?.left || 1) - 1).fill(null);
+          for (const row of rows) ws.addRow([...indent, ...row]);
+          await saveLocalWorkbook(wb, lp);
           logMicrosoftActivity({ agentId, agentName, action: 'office_append_spreadsheet_rows', actionType: 'write', details: JSON.stringify({ local: true, sheet: ws.name, rowCount: rows.length }), apiEndpoint: 'local', success: true });
           return `Appended ${rows.length} row(s) to ${ws.name}. Saved to ${lp}.`;
         }
@@ -1331,23 +1333,20 @@ export async function executeOfficeTool(
         const token = await officeToken(accountId);
         if (!token) return 'Error: Not authenticated with Microsoft';
 
-        let resolvedSheet = sheetName;
-        if (!resolvedSheet) {
-          const listResp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets`, { headers: { Authorization: `Bearer ${token}` } });
-          if (!listResp.ok) return `Error listing worksheets: HTTP ${listResp.status}`;
-          const listData = await listResp.json() as { value?: Array<{ name: string }> };
-          resolvedSheet = listData.value?.[0]?.name;
-          if (!resolvedSheet) return 'Error: workbook has no worksheets';
-        }
+        const sheet = await workbookSheet(sheetName, token, fileId, agentId, drive);
+        if ('error' in sheet) return sheet.error;
+        const resolvedSheet = sheet.name;
 
         // Find the next empty row: read usedRange.address to get the bottom-right cell.
-        const usedResp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets('${odataQuoted(resolvedSheet)}')/usedRange?$select=address,rowIndex,rowCount,columnCount`, { headers: { Authorization: `Bearer ${token}` } });
+        const usedResp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets('${odataQuoted(resolvedSheet)}')/usedRange?$select=address,rowIndex,rowCount,columnIndex,columnCount,values`, { headers: { Authorization: `Bearer ${token}` } });
         if (!usedResp.ok) return `Error appending rows: the sheet's used range could not be read (HTTP ${usedResp.status}), so no rows were written.`;
-        const usedData = await usedResp.json() as { rowIndex?: number; rowCount?: number };
-        const firstAppendRow = (usedData.rowIndex ?? 0) + (usedData.rowCount ?? 0) + 1;
-        const colCount = (rows[0] as unknown[]).length;
-        const endCol = columnIndexToLetter(colCount - 1);
-        const range = `A${firstAppendRow}:${endCol}${firstAppendRow + rows.length - 1}`;
+        const used = await usedResp.json() as { rowIndex?: number; rowCount?: number; columnIndex?: number; columnCount?: number; values?: unknown[][] };
+        // An empty sheet still reports a used range of one empty cell, which is itself the first free row.
+        const empty = used.rowCount === 1 && used.columnCount === 1 && used.values?.[0]?.[0] === '';
+        const firstAppendRow = (used.rowIndex ?? 0) + (empty ? 0 : used.rowCount ?? 0) + 1;
+        const startCol = used.columnIndex ?? 0;
+        const endCol = columnIndexToLetter(startCol + (rows[0] as unknown[]).length - 1);
+        const range = `${columnIndexToLetter(startCol)}${firstAppendRow}:${endCol}${firstAppendRow + rows.length - 1}`;
         const url = `${workbookBase(fileId, drive)}/worksheets('${odataQuoted(resolvedSheet)}')/range(address='${encodeURIComponent(range)}')`;
         const resp = await graphFetch(agentId, url, {
           method: 'PATCH',
@@ -1373,7 +1372,7 @@ export async function executeOfficeTool(
           const wb = await loadLocalWorkbook(lpAdd);
           if (wb.getWorksheet(sheetName)) return `Error: a worksheet named "${sheetName}" already exists.`;
           wb.addWorksheet(sheetName);
-          await wb.xlsx.writeFile(lpAdd);
+          await saveLocalWorkbook(wb, lpAdd);
           logMicrosoftActivity({ agentId, agentName, action: 'office_add_sheet', actionType: 'write', details: JSON.stringify({ local: true, sheetName }), apiEndpoint: 'local', success: true });
           return `Added worksheet "${sheetName}". Saved to ${lpAdd}.`;
         }
@@ -1406,7 +1405,7 @@ export async function executeOfficeTool(
           if (!ws) return `Error: no worksheet named "${sheetName}". Sheets: ${wb.worksheets.map((w: { name: string }) => w.name).join(', ')}.`;
           if (wb.worksheets.length <= 1) return 'Error: cannot delete the only worksheet in a workbook.';
           wb.removeWorksheet(ws.id);
-          await wb.xlsx.writeFile(lpDel);
+          await saveLocalWorkbook(wb, lpDel);
           logMicrosoftActivity({ agentId, agentName, action: 'office_delete_sheet', actionType: 'write', details: JSON.stringify({ local: true, sheetName }), apiEndpoint: 'local', success: true });
           return `Deleted worksheet "${sheetName}". Saved to ${lpDel}.`;
         }
@@ -1544,7 +1543,7 @@ export async function executeOfficeTool(
         }
         // The deck is outside text; the "next slice" call is the platform's.
         const more = offset + slides.length < totalSlides
-          ? `\n[truncated: ${totalSlides - offset - slides.length} more slides. Call office_read_presentation(file_id="${fileId}", offset=${offset + slides.length}) for the next slice.]`
+          ? `\n[truncated: ${totalSlides - offset - slides.length} more slides. Call office_read_presentation(file_id="${fileId}"${reach}, offset=${offset + slides.length}) for the next slice.]`
           : '';
         return outsideSpan(lines.join('\n').trim()) + more;
       } catch (err) {
@@ -1735,16 +1734,9 @@ export async function executeOfficeTool(
         const newSldIdEntry = `<p:sldId id="${newSldId}" r:id="${newRId}"/>`;
 
         // Parse the existing <p:sldId> list and rebuild with the new entry inserted at `position`.
-        const sldIdsList = [...presXml.matchAll(/<p:sldId[^>]*\/?>/g)].map((mm2) => mm2[0]);
-        if (sldIdsList.length === 0) {
-          // No existing list: insert one inside <p:sldIdLst>
-          presXml = presXml.replace(/<p:sldIdLst\s*\/?>/, `<p:sldIdLst>${newSldIdEntry}</p:sldIdLst>`);
-        } else {
-          const newList = [...sldIdsList];
-          newList.splice(position, 0, newSldIdEntry);
-          // Replace the existing sldIdLst content with the new list.
-          presXml = presXml.replace(/(<p:sldIdLst[^>]*>)[\s\S]*?(<\/p:sldIdLst>)/, `$1${newList.join('')}$2`);
-        }
+        const sldIds = [...presXml.matchAll(/<p:sldId\s[^>]*\/?>/g)].map((mm2) => mm2[0]);
+        sldIds.splice(position, 0, newSldIdEntry);
+        presXml = presXml.replace(/<p:sldIdLst\s*\/>|<p:sldIdLst[^>]*>[\s\S]*?<\/p:sldIdLst>/, `<p:sldIdLst>${sldIds.join('')}</p:sldIdLst>`);
         zip.file('ppt/presentation.xml', presXml);
 
         // 5. Add the slide's content-type override.

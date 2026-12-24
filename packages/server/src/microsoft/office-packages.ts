@@ -1,5 +1,5 @@
-// Office package installer and availability check (docx, xlsx, pptxgenjs, installed when Microsoft
-// connects).
+// Office package installer and availability check (docx, xlsx, exceljs, pptxgenjs, installed when
+// Microsoft connects).
 
 import { exec } from 'node:child_process';
 import path from 'node:path';
@@ -14,7 +14,7 @@ const moduleRequire = createRequire(import.meta.url);
 
 const logger = createLogger('office-packages');
 
-const REQUIRED_PACKAGES = ['docx', 'xlsx', 'pptxgenjs'];
+const REQUIRED_PACKAGES = ['docx', 'xlsx', 'exceljs', 'pptxgenjs'];
 
 let installStatus: 'not_installed' | 'installing' | 'installed' | 'failed' = 'not_installed';
 let installError: string | null = null;
@@ -78,7 +78,7 @@ export function installOfficePackages(): void {
   installStatus = 'installing';
   installError = null;
 
-  logger.info('Installing Office packages: docx, xlsx, pptxgenjs');
+  logger.info(`Installing Office packages: ${REQUIRED_PACKAGES.join(', ')}`);
 
   const cwd = process.cwd();
   const npmGlobalBin = path.join(homeDir(), '.npm-global', 'bin');
@@ -91,7 +91,7 @@ export function installOfficePackages(): void {
       timeout: 120000,
       env: { ...process.env, PATH: extendedPath },
     },
-    (err, stdout, stderr) => {
+    (err, _stdout, stderr) => {
       if (err) {
         installStatus = 'failed';
         installError = err.message;

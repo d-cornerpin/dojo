@@ -17,13 +17,14 @@ import { executeOfficeTool } from '../tools-office.js';
 
 const reply = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body, text: async () => '' }) as unknown as Response;
 
+const TABLE = { address: 'Sheet1!A5:B7', rowIndex: 4, rowCount: 3, columnIndex: 0, columnCount: 2 };
+
 /** Data starts on row 5 and fills rows 5 to 7. Graph returns only the fields `$select` names. */
-function graphWithUsedRange(usedOk: boolean) {
+function graphWithUsedRange(usedOk: boolean, full: Record<string, unknown> = TABLE) {
   vi.mocked(graphFetch).mockImplementation((async (_agent: unknown, url: string) => {
     if (url.includes('/usedRange')) {
       if (!usedOk) return reply({}, false);
       const select = decodeURIComponent(url.split('$select=')[1] ?? '').split(',');
-      const full: Record<string, unknown> = { address: 'Sheet1!A5:B7', rowIndex: 4, rowCount: 3, columnCount: 2 };
       return reply(Object.fromEntries(Object.entries(full).filter(([k]) => select.includes(k))));
     }
     if (url.includes('?$select=name,parentReference')) return reply({ name: 'book.xlsx' });
@@ -46,6 +47,15 @@ describe('an Excel append', () => {
     expect(out).toContain('A8:B8');
     expect(patches()).toHaveLength(1);
     expect(patches()[0]).toContain("range(address='A8:B8')");
+  });
+
+  it.each([
+    ['starts in the table\'s first column', { ...TABLE, columnIndex: 2 }, 'C8:D8'],
+    ['starts on row 1 of an empty sheet', { rowIndex: 0, rowCount: 1, columnIndex: 0, columnCount: 1, values: [['']] }, 'A1:B1'],
+  ])('%s', async (_what, used, range) => {
+    graphWithUsedRange(true, used);
+    await executeOfficeTool('office_append_spreadsheet_rows', { file_id: 'f1', sheet_name: 'Sheet1', rows: [['x', 'y']] }, 'agent-main', 'Main');
+    expect(patches()[0]).toContain(`range(address='${range}')`);
   });
 
   it('writes nothing when the used range cannot be read', async () => {

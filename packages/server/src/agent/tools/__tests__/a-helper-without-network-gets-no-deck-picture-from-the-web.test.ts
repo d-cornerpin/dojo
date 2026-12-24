@@ -9,7 +9,7 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRo
 
 const NO_NETWORK = { file_read: ['~/work/**'], file_write: ['~/work/**'], exec_allow: [], exec_deny: [], network_domains: 'none', max_processes: 1, can_spawn_agents: false, can_assign_permissions: false, system_control: [] };
 const { text, blocked, run } = await scratchDojo('pptx-no-network', {}, NO_NETWORK);
-const picture = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'image/png' }).end('PICTURE'));
+const picture = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'image/png' }).end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')));
 beforeAll(() => new Promise<void>((done) => picture.listen(0, '127.0.0.1', done)));
 afterAll(() => { picture.close(); });
 const pictureUrl = () => `http://127.0.0.1:${(picture.address() as { port: number }).port}/a.png`;

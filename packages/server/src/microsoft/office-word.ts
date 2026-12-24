@@ -1,10 +1,7 @@
 import * as effectFs from '../agent/effects/fs.js';
 import path from 'node:path';
-import { createLogger } from '../logger.js';
-import JSZip from 'jszip';
-import { splitDocumentXml } from './office-xml-edit.js';
-
-const logger = createLogger('office-word');
+import type JSZip from 'jszip';
+import { adoptBody } from './office-xml-edit.js';
 
 // Word document schema: the canonical shape an agent passes to office_create_word_document and its append
 // and insert siblings. Defaults are US Letter and Arial 12pt. Tables set width, columnWidths and per-cell
@@ -224,7 +221,7 @@ function resolveAlign(docx: any, align?: string): any { // eslint-disable-line @
  * Styles config for the Document: overrides Heading 1/2/3 to use the chosen default font and include
  * outlineLevel (needed for Word's navigation pane and Table of Contents).
  */
-function buildStylesConfig(docx: any, defaultFont: string, defaultSizeHalfPt: number): any { // eslint-disable-line @typescript-eslint/no-explicit-any
+function buildStylesConfig(defaultFont: string, defaultSizeHalfPt: number): any { // eslint-disable-line @typescript-eslint/no-explicit-any
   return {
     default: {
       document: { run: { font: defaultFont, size: defaultSizeHalfPt } },
@@ -278,7 +275,7 @@ function buildRunFromSpec(
   docx: any, // eslint-disable-line @typescript-eslint/no-explicit-any
   spec: TextRunSpec,
   defaultFont: string,
-  ctx?: { smartQuotes?: boolean; revisionAuthor?: string },
+  ctx: RenderContext,
 ): any { // eslint-disable-line @typescript-eslint/no-explicit-any
   const formatting = {
     bold: spec.bold ?? false,
@@ -289,8 +286,8 @@ function buildRunFromSpec(
     font: spec.font ?? defaultFont,
   };
   const rawText = spec.text ?? '';
-  const text = ctx?.smartQuotes ? smartenQuotes(rawText) : rawText;
-  const revisionAuthor = spec.revision_author ?? ctx?.revisionAuthor ?? 'Claude';
+  const text = ctx.smartQuotes ? smartenQuotes(rawText) : rawText;
+  const revisionAuthor = spec.revision_author ?? ctx.revisionAuthor;
   const revisionDate = spec.revision_date ?? new Date().toISOString();
   switch (spec.kind) {
     case 'text':
@@ -329,7 +326,7 @@ function buildRunFromSpec(
         ...formatting,
         author: revisionAuthor,
         date: revisionDate,
-        id: 0, // docx auto-assigns IDs from this seed
+        id: ++ctx.lastRevisionId,
       });
     case 'tracked_delete':
       // DeletedTextRun emits <w:del> + <w:delText>; rendered as
@@ -339,10 +336,10 @@ function buildRunFromSpec(
         ...formatting,
         author: revisionAuthor,
         date: revisionDate,
-        id: 0,
+        id: ++ctx.lastRevisionId,
       });
     default:
-      return null;
+      throw new Error(`unknown run kind "${spec.kind}"`);
   }
 }
 
@@ -380,8 +377,7 @@ function buildTableCell(
   widthDxa: number,
   defaults: { isHeader: boolean; headerShadingHex: string; borderColorHex: string; defaultFont: string; defaultSizeHalfPt: number; firstRowBold: boolean; smartQuotes: boolean },
 ): any { // eslint-disable-line @typescript-eslint/no-explicit-any
-  const rawSpec: TableCellSpec = typeof input === 'string' ? { text: input } : input;
-  const spec: TableCellSpec = { ...rawSpec, text: rawSpec.text };
+  const spec: TableCellSpec = typeof input === 'string' ? { text: input } : input;
   const borderStyle = defaults.borderColorHex
     ? { style: docx.BorderStyle.SINGLE, size: 1, color: defaults.borderColorHex }
     : { style: docx.BorderStyle.NONE, size: 0, color: 'auto' };
@@ -406,17 +402,21 @@ function buildTableCell(
   });
 }
 
+interface RenderContext {
+  contentWidthDxa: number;
+  defaultFont: string;
+  defaultSizeHalfPt: number;
+  smartQuotes: boolean;
+  revisionAuthor: string;
+  /** Each tracked run takes the next number: revision ids are unique in a document. */
+  lastRevisionId: number;
+}
+
 /** Render one ContentBlock into docx-js child objects (paragraphs, tables, TOC entries, list items). */
 function renderBlock(
   docx: any, // eslint-disable-line @typescript-eslint/no-explicit-any
   block: ContentBlock,
-  ctx: {
-    contentWidthDxa: number;
-    defaultFont: string;
-    defaultSizeHalfPt: number;
-    smartQuotes: boolean;
-    revisionAuthor: string;
-  },
+  ctx: RenderContext,
 ): unknown[] {
   const smarten = (t: string): string => ctx.smartQuotes ? smartenQuotes(t) : t;
   switch (block.type) {
@@ -455,7 +455,7 @@ function renderBlock(
     }
     case 'paragraph_rich': {
       const runs = (block.runs ?? [])
-        .map((r) => buildRunFromSpec(docx, r, block.font ?? ctx.defaultFont, { smartQuotes: ctx.smartQuotes, revisionAuthor: ctx.revisionAuthor }))
+        .map((r) => buildRunFromSpec(docx, r, block.font ?? ctx.defaultFont, ctx))
         .filter((r) => r !== null);
       // If the paragraph also defines a bookmark anchor, wrap the first
       // text run in a Bookmark element so internal hyperlinks can target
@@ -526,12 +526,8 @@ function renderBlock(
       return [new docx.Paragraph({ children: [new docx.PageBreak()] })];
     case 'image': {
       const imgPath = block.path;
-      if (!imgPath) return [];
+      if (!imgPath) throw new Error('an image block has no path');
       try {
-        if (!effectFs.existsSync(imgPath)) {
-          logger.warn('Word image block: file not found, skipping', { path: imgPath });
-          return [];
-        }
         const data = effectFs.readFileSync(imgPath);
         const ext = (block.image_type ?? path.extname(imgPath).slice(1).toLowerCase());
         const widthPx = Math.round((block.width_in ?? 3) * 96); // 1in ≈ 96px
@@ -546,10 +542,7 @@ function renderBlock(
           })],
         })];
       } catch (err) {
-        logger.warn('Word image block render failed (non-fatal)', {
-          path: imgPath, error: err instanceof Error ? err.message : String(err),
-        });
-        return [];
+        throw new Error(`the image ${imgPath} could not be added: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     case 'toc': {
@@ -564,7 +557,7 @@ function renderBlock(
       ];
     }
     default:
-      return [];
+      throw new Error(`unknown content block type "${block.type}"`);
   }
 }
 
@@ -586,7 +579,7 @@ export async function generateWordBuffer(blocks: ContentBlock[], options: WordDo
 
   const smartQuotes = options.smart_quotes ?? false;
   const revisionAuthor = options.revision_author ?? 'Claude';
-  const renderCtx = { contentWidthDxa: contentDxa, defaultFont, defaultSizeHalfPt, smartQuotes, revisionAuthor };
+  const renderCtx = { contentWidthDxa: contentDxa, defaultFont, defaultSizeHalfPt, smartQuotes, revisionAuthor, lastRevisionId: 0 };
 
   // Render top-level body content.
   const children: unknown[] = [];
@@ -660,7 +653,7 @@ export async function generateWordBuffer(blocks: ContentBlock[], options: WordDo
   }
 
   const docConfig: Record<string, unknown> = {
-    styles: buildStylesConfig(docx, defaultFont, defaultSizeHalfPt),
+    styles: buildStylesConfig(defaultFont, defaultSizeHalfPt),
     numbering: buildNumberingConfig(docx),
     sections: [section],
   };
@@ -671,15 +664,10 @@ export async function generateWordBuffer(blocks: ContentBlock[], options: WordDo
 }
 
 /**
- * Body-inner XML for a list of content blocks: generateWordBuffer builds a temporary document and its
- * inner body is extracted, so every block type works for inserts and appends without reimplementing OOXML.
+ * Body-inner XML for content blocks going into an existing Word file (`target`): generateWordBuffer builds a
+ * temporary document, so every block type works for inserts and appends, and what its body refers to is
+ * copied into the target.
  */
-export async function blocksToBodyInnerXml(blocks: ContentBlock[]): Promise<string> {
-  const buf = await generateWordBuffer(blocks);
-  const zip = await JSZip.loadAsync(buf);
-  const docFile = zip.file('word/document.xml');
-  if (!docFile) throw new Error('Generated docx is missing word/document.xml');
-  const xml = await docFile.async('string');
-  const { bodyInner } = splitDocumentXml(xml);
-  return bodyInner;
+export async function blocksToBodyInnerXml(blocks: ContentBlock[], target: JSZip): Promise<string> {
+  return adoptBody(target, await generateWordBuffer(blocks));
 }

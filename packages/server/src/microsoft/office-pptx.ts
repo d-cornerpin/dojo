@@ -1,8 +1,6 @@
 import * as effectFs from '../agent/effects/fs.js';
 import path from 'node:path';
-import { createLogger } from '../logger.js';
-
-const logger = createLogger('office-pptx');
+import imageSize from 'image-size';
 
 // PowerPoint generation: a deck-level theme (colors, font pair, 4:3 or 16:9), seven layout presets (title,
 // content, two_column, comparison, big_stat, image, blank) that auto-place content, free-form `elements[]`
@@ -158,13 +156,8 @@ function resolveTheme(theme: PptxTheme | undefined): ResolvedTheme {
   };
 }
 
-/** Map our agent-facing align value to pptxgenjs's string. */
-function pptxAlign(a?: 'left' | 'center' | 'right' | 'justify'): 'left' | 'center' | 'right' | 'justify' | undefined {
-  return a;
-}
-
-/** Convert PptxTextContent → array of runs that pptxgenjs.addText understands. */
-function pptxRuns(content: PptxTextContent | undefined, defaultColor: string, defaultFont: string): unknown {
+/** Convert PptxTextContent → array of runs that pptxgenjs.addText understands. `bullet` marks each line of a list of strings. */
+function pptxRuns(content: PptxTextContent | undefined, defaultColor: string, defaultFont: string, bullet?: boolean | { type: 'number' }): unknown {
   if (content === undefined || content === null) return '';
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return String(content);
@@ -172,12 +165,13 @@ function pptxRuns(content: PptxTextContent | undefined, defaultColor: string, de
   if ((content as unknown[]).every((c) => typeof c === 'string')) {
     return (content as string[]).map((s, i) => ({
       text: s,
-      options: { breakLine: i < content.length - 1, color: defaultColor, fontFace: defaultFont },
+      options: { bullet, breakLine: i < content.length - 1, color: defaultColor, fontFace: defaultFont },
     }));
   }
-  // Array of run objects.
-  return (content as PptxTextRun[]).map((r) => {
-    if (typeof r === 'string') return { text: r, options: { color: defaultColor, fontFace: defaultFont } };
+  // Array of run objects. pptxgenjs breaks the line after a run, so a run's `break` is set on the run before it.
+  return (content as PptxTextRun[]).map((item, i) => {
+    const r = typeof item === 'string' ? { text: item } : item;
+    const next = content[i + 1];
     return {
       text: r.text,
       options: {
@@ -187,7 +181,7 @@ function pptxRuns(content: PptxTextContent | undefined, defaultColor: string, de
         color: r.color ?? defaultColor,
         fontSize: r.size,
         fontFace: r.font ?? defaultFont,
-        breakLine: r.break,
+        breakLine: typeof next === 'object' && next.break,
         hyperlink: r.url ? { url: r.url } : undefined,
       },
     };
@@ -195,7 +189,7 @@ function pptxRuns(content: PptxTextContent | undefined, defaultColor: string, de
 }
 
 /** Map shape_type → pptxgenjs ShapeType. Tolerant of pptxgenjs version differences. */
-function pptxShapeType(docx: any, kind: PptxShape['shape_type']): unknown { // eslint-disable-line @typescript-eslint/no-explicit-any
+function pptxShapeType(PptxGenJS: any, kind: PptxShape['shape_type']): unknown { // eslint-disable-line @typescript-eslint/no-explicit-any
   const map: Record<string, string> = {
     rect: 'rect',
     rounded_rect: 'roundRect',
@@ -205,7 +199,7 @@ function pptxShapeType(docx: any, kind: PptxShape['shape_type']): unknown { // e
     arrow: 'rightArrow',
   };
   // pptxgenjs exposes shape constants on the constructor as `ShapeType`.
-  return docx.ShapeType?.[map[kind]] ?? map[kind];
+  return PptxGenJS.ShapeType?.[map[kind]] ?? map[kind];
 }
 
 /** Render one PptxElement onto a slide; `s` is the pptxgenjs slide handle. */
@@ -213,16 +207,16 @@ function pptxShapeType(docx: any, kind: PptxShape['shape_type']): unknown { // e
 function renderPptxElement(PptxGenJS: any, s: any, el: PptxElement, theme: ResolvedTheme, pictures: Pictures): void {
   switch (el.type) {
     case 'text': {
-      const runs = pptxRuns(el.text, el.color ?? theme.text, el.font_face ?? theme.bodyFont);
-      s.addText(runs, {
+      const bullet = el.bullet === true ? true : el.bullet === 'numbered' ? { type: 'number' as const } : undefined;
+      s.addText(pptxRuns(el.text, el.color ?? theme.text, el.font_face ?? theme.bodyFont, bullet), {
         x: el.x ?? 0.5, y: el.y ?? 0.5, w: el.w ?? 9, h: el.h ?? 1,
         fontSize: el.font_size,
         bold: el.bold,
         italic: el.italic,
         color: el.color ?? theme.text,
-        align: pptxAlign(el.align),
+        align: el.align,
         valign: el.v_align,
-        bullet: el.bullet === true ? true : el.bullet === 'numbered' ? { type: 'number' } : undefined,
+        bullet,
         fill: el.fill_hex ? { color: el.fill_hex } : undefined,
         fontFace: el.font_face ?? theme.bodyFont,
       });
@@ -242,26 +236,18 @@ function renderPptxElement(PptxGenJS: any, s: any, el: PptxElement, theme: Resol
           x: el.x, y: el.y, w: el.w, h: el.h,
           fontSize: el.text_size,
           color: el.text_color ?? theme.text,
-          align: pptxAlign(el.text_align),
+          align: el.text_align,
           valign: el.text_v_align,
         });
       }
       return;
     }
     case 'image': {
-      const opts: Record<string, unknown> = { x: el.x, y: el.y, w: el.w, h: el.h };
-      if (el.path || el.url) Object.assign(opts, pptxPicture(el.path, el.url, pictures));
-      else if (el.data) opts.data = `data:image/png;base64,${el.data}`;
-      if (el.alt) opts.altText = el.alt;
-      if (el.sizing === 'contain') opts.sizing = { type: 'contain', w: el.w, h: el.h };
-      else if (el.sizing === 'cover') opts.sizing = { type: 'cover', w: el.w, h: el.h };
-      try {
-        s.addImage(opts);
-      } catch (err) {
-        logger.warn('PPTX image element failed to render', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
+      const picture = el.path || el.url ? pptxPicture(el.path, el.url, pictures)
+        : el.data ? { data: `data:image/png;base64,${el.data}` } : undefined;
+      const box = { x: el.x, y: el.y, w: el.w, h: el.h };
+      const placed = picture && (el.sizing === 'contain' || el.sizing === 'cover') ? pptxSized(picture, box, el.sizing, el.path ?? el.url ?? 'given as data') : { ...box, ...picture };
+      s.addImage({ ...placed, ...(el.alt ? { altText: el.alt } : {}) });
       return;
     }
     case 'table': {
@@ -289,6 +275,8 @@ function renderPptxElement(PptxGenJS: any, s: any, el: PptxElement, theme: Resol
       });
       return;
     }
+    default:
+      throw new Error(`unknown element type "${(el as { type: string }).type}"`);
   }
 }
 
@@ -325,66 +313,35 @@ function placeLayoutContent(PptxGenJS: any, s: any, slide: PptxSlide, theme: Res
         });
       }
       if (slide.body !== undefined) {
-        const isBullets = Array.isArray(slide.body) && slide.body.every((b) => typeof b === 'string');
-        s.addText(pptxRuns(slide.body, theme.text, theme.bodyFont), {
+        s.addText(pptxRuns(slide.body, theme.text, theme.bodyFont, true), {
           x: 0.5, y: 1.3, w: slideW - 1, h: 4.5,
           fontSize: 18, color: theme.text, fontFace: theme.bodyFont,
-          bullet: isBullets ? true : undefined,
         });
       }
       return;
     }
-    case 'two_column': {
-      if (slide.title !== undefined) {
-        s.addText(pptxRuns(slide.title, theme.primary, theme.titleFont), {
-          x: 0.5, y: 0.3, w: slideW - 1, h: 0.9,
-          fontSize: 32, bold: true, color: theme.primary, fontFace: theme.titleFont,
-        });
-      }
-      const colW = (slideW - 1.5) / 2;
-      const isLeftBullets = Array.isArray(slide.body_left) && (slide.body_left as unknown[]).every((b) => typeof b === 'string');
-      const isRightBullets = Array.isArray(slide.body_right) && (slide.body_right as unknown[]).every((b) => typeof b === 'string');
-      if (slide.body_left !== undefined) {
-        s.addText(pptxRuns(slide.body_left, theme.text, theme.bodyFont), {
-          x: 0.5, y: 1.3, w: colW, h: 4.5, fontSize: 18, color: theme.text, fontFace: theme.bodyFont,
-          bullet: isLeftBullets ? true : undefined,
-        });
-      }
-      if (slide.body_right !== undefined) {
-        s.addText(pptxRuns(slide.body_right, theme.text, theme.bodyFont), {
-          x: 0.5 + colW + 0.5, y: 1.3, w: colW, h: 4.5, fontSize: 18, color: theme.text, fontFace: theme.bodyFont,
-          bullet: isRightBullets ? true : undefined,
-        });
-      }
-      return;
-    }
+    case 'two_column':
     case 'comparison': {
-      // Same as two_column but with column headers and a vertical
-      // divider line drawn between the two halves.
       if (slide.title !== undefined) {
         s.addText(pptxRuns(slide.title, theme.primary, theme.titleFont), {
           x: 0.5, y: 0.3, w: slideW - 1, h: 0.9,
           fontSize: 32, bold: true, color: theme.primary, fontFace: theme.titleFont,
         });
       }
-      const colW = (slideW - 1.5) / 2;
-      s.addShape(pptxShapeType(PptxGenJS, 'line'), {
-        x: midX, y: 1.3, w: 0, h: 4.5,
-        line: { color: theme.accent, width: 1 },
-      });
-      if (slide.body_left !== undefined) {
-        const isLeftBullets = Array.isArray(slide.body_left) && (slide.body_left as unknown[]).every((b) => typeof b === 'string');
-        s.addText(pptxRuns(slide.body_left, theme.text, theme.bodyFont), {
-          x: 0.5, y: 1.3, w: colW, h: 4.5, fontSize: 18, color: theme.text, fontFace: theme.bodyFont,
-          bullet: isLeftBullets ? true : undefined,
+      // A comparison is two columns with a vertical divider between them.
+      if (layout === 'comparison') {
+        s.addShape(pptxShapeType(PptxGenJS, 'line'), {
+          x: midX, y: 1.3, w: 0, h: 4.5,
+          line: { color: theme.accent, width: 1 },
         });
       }
-      if (slide.body_right !== undefined) {
-        const isRightBullets = Array.isArray(slide.body_right) && (slide.body_right as unknown[]).every((b) => typeof b === 'string');
-        s.addText(pptxRuns(slide.body_right, theme.text, theme.bodyFont), {
-          x: 0.5 + colW + 0.5, y: 1.3, w: colW, h: 4.5, fontSize: 18, color: theme.text, fontFace: theme.bodyFont,
-          bullet: isRightBullets ? true : undefined,
-        });
+      const colW = (slideW - 1.5) / 2;
+      for (const [body, x] of [[slide.body_left, 0.5], [slide.body_right, 0.5 + colW + 0.5]] as const) {
+        if (body !== undefined) {
+          s.addText(pptxRuns(body, theme.text, theme.bodyFont, true), {
+            x, y: 1.3, w: colW, h: 4.5, fontSize: 18, color: theme.text, fontFace: theme.bodyFont,
+          });
+        }
       }
       return;
     }
@@ -417,11 +374,8 @@ function placeLayoutContent(PptxGenJS: any, s: any, slide: PptxSlide, theme: Res
         });
       }
       if (slide.image_path || slide.image_url) {
-        s.addImage({
-          ...pptxPicture(slide.image_path, slide.image_url, pictures),
-          x: 1, y: 1.2, w: slideW - 2, h: 4.5,
-          sizing: { type: 'contain', w: slideW - 2, h: 4.5 },
-        });
+        const picture = pptxPicture(slide.image_path, slide.image_url, pictures);
+        s.addImage(pptxSized(picture, { x: 1, y: 1.2, w: slideW - 2, h: 4.5 }, 'contain', slide.image_path ?? slide.image_url));
       }
       if (slide.body !== undefined) {
         s.addText(pptxRuns(slide.body, theme.text, theme.bodyFont), {
@@ -442,6 +396,14 @@ function pptxPicture(file: string | undefined, url: string | undefined, pictures
   if (!file) return { data: pictures.get(url ?? '') ?? '' };
   const ext = path.extname(file).slice(1).toLowerCase() || 'png';
   return { data: `image/${ext === 'svg' ? 'svg+xml' : ext};base64,${effectFs.readFileSync(file).toString('base64')}` };
+}
+
+/** addImage options that fit or crop a picture into a box: w/h carry the picture's own proportions, from which pptxgenjs works out the sizing. */
+function pptxSized(picture: { data: string }, box: { x: number; y: number; w: number; h: number }, type: 'contain' | 'cover', name?: string): Record<string, unknown> {
+  let size: { width?: number; height?: number };
+  try { size = imageSize(Buffer.from(picture.data.split('base64,')[1], 'base64')); } catch { throw new Error(`the picture ${name} is not an image that can be read`); }
+  const { width, height } = size;
+  return { ...picture, x: box.x, y: box.y, w: box.w, h: box.w * (height ?? 1) / (width ?? 1), sizing: { type, w: box.w, h: box.h } };
 }
 
 /** Each distinct picture address is fetched once, with a time limit; one that fails ends the call with its reason. */

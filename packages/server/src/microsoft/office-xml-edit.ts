@@ -15,11 +15,11 @@ export function splitDocumentXml(documentXml: string): { prefix: string; bodyInn
     throw new Error('Malformed document.xml: missing <w:body> markers');
   }
   const bodyOpenEnd = bodyOpenMatch.index! + bodyOpenMatch[0].length;
-  // Section properties (sectPr) live as the LAST child of body. Preserve them
-  // by treating from the first sectPr we find at end-of-body forward as suffix.
-  // Tolerant of presence/absence of sectPr.
-  const sectPrMatch = documentXml.slice(bodyOpenEnd, bodyCloseIdx).match(/<w:sectPr\b[\s\S]*$/);
-  const bodyInnerEnd = sectPrMatch ? bodyOpenEnd + sectPrMatch.index! : bodyCloseIdx;
+  // The document's own sectPr is the last child of body and goes with the suffix; a section break's sectPr
+  // sits inside its paragraph and stays where it is.
+  const body = documentXml.slice(bodyOpenEnd, bodyCloseIdx);
+  const last = parseBodyBlocks(body).at(-1) ?? '';
+  const bodyInnerEnd = last.startsWith('<w:sectPr') ? bodyOpenEnd + body.lastIndexOf(last) : bodyCloseIdx;
   return {
     prefix: documentXml.slice(0, bodyOpenEnd),
     bodyInner: documentXml.slice(bodyOpenEnd, bodyInnerEnd),
@@ -94,50 +94,132 @@ export function extractTableText(blockXml: string): string[][] {
   return rows;
 }
 
-/** Slide text from slide XML, split into title (the ctrTitle or title placeholder shape) and body
- *  (all else), for office_read_presentation. */
-export function extractSlideText(slideXml: string): { title: string; body: string[] } {
-  // Title shape: find a <p:sp> shape that contains a placeholder of type
-  // ctrTitle or title. Use \b after `sp` so we don't accidentally match
-  // <p:spTree> (a wrapper element, not a shape).
-  const titleSpMatch = slideXml.match(/<p:sp\b[^>]*>[\s\S]*?<p:ph[^>]*type="(?:ctrTitle|title)"[^>]*\/?>([\s\S]*?)<\/p:sp>/);
-  const titleScope = titleSpMatch ? titleSpMatch[0] : '';
-  const titleTexts: string[] = [];
-  if (titleScope) {
-    const re = /<a:t[^>]*>([^<]*)<\/a:t>/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(titleScope)) !== null) titleTexts.push(m[1]);
-  }
-  const title = xmlUnescape(titleTexts.join('')).trim();
-  // Body: walk each shape, extract its text. Skip the title shape if found.
-  const body: string[] = [];
-  const spRe = /<p:sp\b[^>]*>([\s\S]*?)<\/p:sp>/g;
-  let spM: RegExpExecArray | null;
-  while ((spM = spRe.exec(slideXml)) !== null) {
-    const spXml = spM[0];
-    if (titleSpMatch && spXml === titleSpMatch[0]) continue;
-    // For body, extract paragraphs (<a:p>) so each line becomes its own entry.
-    const paraRe = /<a:p\b[^>]*>([\s\S]*?)<\/a:p>/g;
-    let paraM: RegExpExecArray | null;
-    while ((paraM = paraRe.exec(spXml)) !== null) {
-      const paraInner = paraM[1];
-      const texts: string[] = [];
-      const tRe = /<a:t[^>]*>([^<]*)<\/a:t>/g;
-      let tM: RegExpExecArray | null;
-      while ((tM = tRe.exec(paraInner)) !== null) texts.push(tM[1]);
-      const line = xmlUnescape(texts.join('')).trim();
-      if (line) body.push(line);
-    }
-  }
-  return { title, body };
+/** The joined, unescaped text of a piece of slide XML. */
+function slideText(xml: string): string {
+  return xmlUnescape([...xml.matchAll(/<a:t[^>]*>([^<]*)<\/a:t>/g)].map((m) => m[1]).join('')).trim();
 }
 
-/** Open a .docx buffer, replace document.xml with the given string, and return the repacked buffer.
- *  All other parts of the archive are kept. */
-export async function rewriteDocumentXml(buffer: Buffer, newDocumentXml: string): Promise<Buffer> {
-  const zip = await JSZip.loadAsync(buffer);
+/** The non-empty lines (`<a:p>`) of a shape. */
+function slideLines(shapeXml: string): string[] {
+  return (shapeXml.match(/<a:p\b[^>]*>[\s\S]*?<\/a:p>/g) ?? []).map(slideText).filter(Boolean);
+}
+
+/** A slide's shapes, its title placeholder shape if it has one, and its title: that shape's text, else
+ *  the first line on the slide. `\b` keeps <p:spTree> (the wrapper) from matching as a shape. */
+function slideShapes(slideXml: string): { shapes: string[]; titleShape?: string; title: string } {
+  const shapes: string[] = slideXml.match(/<p:sp\b[^>]*>[\s\S]*?<\/p:sp>/g) ?? [];
+  const titleShape = shapes.find((sp) => /<p:ph[^>]*type="(?:ctrTitle|title)"/.test(sp));
+  return { shapes, titleShape, title: titleShape ? slideText(titleShape) : shapes.flatMap(slideLines)[0] ?? '' };
+}
+
+/** Slide text from slide XML, split into title and body (every shape but the title placeholder), for
+ *  office_read_presentation. */
+export function extractSlideText(slideXml: string): { title: string; body: string[] } {
+  const { shapes, titleShape, title } = slideShapes(slideXml);
+  return { title, body: shapes.filter((sp) => sp !== titleShape).flatMap(slideLines) };
+}
+
+/** Replace document.xml in an open .docx and return the repacked buffer. All other parts of the archive
+ *  are kept. */
+export async function rewriteDocumentXml(zip: JSZip, newDocumentXml: string): Promise<Buffer> {
   zip.file('word/document.xml', newDocumentXml);
   return Buffer.from(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
+}
+
+const XML_PART = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+async function partText(zip: JSZip, name: string): Promise<string | undefined> {
+  return zip.file(name)?.async('string');
+}
+
+/** Copies the numbering definitions the lists in `xml` use into `target` under unused ids, and answers the XML
+ *  pointing at them. `declare` adds the numbering part to a target that has none. */
+async function adoptLists(target: JSZip, donor: JSZip, xml: string, declare: () => void): Promise<string> {
+  const listIds = new Set([...xml.matchAll(/<w:numId w:val="(\d+)"/g)].map((m) => m[1]));
+  if (listIds.size === 0) return xml;
+  const donorNumbering = (await partText(donor, 'word/numbering.xml'))!;
+  let numbering = await partText(target, 'word/numbering.xml');
+  if (numbering === undefined) {
+    numbering = donorNumbering.replace(/<w:abstractNum [\s\S]*(?=<\/w:numbering>)/, '');
+    declare();
+  }
+  const highest = (re: RegExp): number => Math.max(0, ...[...numbering!.matchAll(re)].map((m) => Number(m[1])));
+  let numId = highest(/<w:num [^>]*w:numId="(\d+)"/g);
+  let abstractId = highest(/w:abstractNumId="(\d+)"/g);
+  const newIds = new Map<string, number>();
+  let abstracts = '';
+  let nums = '';
+  for (const oldId of listIds) {
+    const num = new RegExp(`<w:num w:numId="${oldId}"[\\s\\S]*?</w:num>`).exec(donorNumbering)![0];
+    const oldAbstract = /<w:abstractNumId w:val="(\d+)"/.exec(num)![1];
+    const definition = new RegExp(`<w:abstractNum w:abstractNumId="${oldAbstract}"[\\s\\S]*?</w:abstractNum>`).exec(donorNumbering)![0];
+    newIds.set(oldId, ++numId);
+    // The w15 attributes are dropped: the target may not declare that namespace.
+    abstracts += definition.replace(/ w15:\w+="[^"]*"/g, '').replace(`w:abstractNumId="${oldAbstract}"`, `w:abstractNumId="${++abstractId}"`);
+    nums += num.replace(`w:numId="${oldId}"`, `w:numId="${numId}"`).replace(`<w:abstractNumId w:val="${oldAbstract}"`, `<w:abstractNumId w:val="${abstractId}"`);
+  }
+  // Every abstractNum stands before the first num.
+  numbering = numbering.replace(/<w:numbering\b[^>]*\/>/, (empty) => `${empty.slice(0, -2)}></w:numbering>`);
+  const firstNum = numbering.search(/<w:num |<w:numIdMacAtCleanup|<\/w:numbering>/);
+  numbering = numbering.slice(0, firstNum) + abstracts + numbering.slice(firstNum);
+  target.file('word/numbering.xml', numbering.replace(/(<w:numIdMacAtCleanup[^>]*>)?<\/w:numbering>/, (end) => nums + end));
+  return xml.replace(/(<w:numId w:val=")(\d+)/g, (_m, open, oldId) => `${open}${newIds.get(oldId)}`);
+}
+
+/**
+ * The body XML of a rendered .docx, made ready to splice into `target`: the pictures and links it refers to
+ * are copied across under new relationship ids, its lists get numbering definitions under unused ids, and
+ * its drawing, bookmark and revision ids are moved past the target's. A footnote reference is refused,
+ * because there is no footnote text to carry.
+ */
+export async function adoptBody(target: JSZip, rendered: Buffer): Promise<string> {
+  const donor = await JSZip.loadAsync(rendered);
+  let { bodyInner: xml } = splitDocumentXml((await partText(donor, 'word/document.xml'))!);
+  if (xml.includes('<w:footnoteReference')) {
+    throw new Error('a footnote cannot be added to an existing document; write the note into the text instead.');
+  }
+  const relsName = 'word/_rels/document.xml.rels';
+  const donorRels = (await partText(donor, relsName))!;
+  let rels = (await partText(target, relsName))
+    ?? '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  let types = (await partText(target, '[Content_Types].xml'))!;
+  let relNumber = 0;
+  const addRel = (relationship: (id: string) => string): string => {
+    do relNumber++; while (rels.includes(`Id="rIdAdded${relNumber}"`));
+    rels = rels.replace('</Relationships>', `${relationship(`rIdAdded${relNumber}`)}</Relationships>`);
+    return `rIdAdded${relNumber}`;
+  };
+  const addType = (present: string, entry: string): void => {
+    if (!types.includes(present)) types = types.replace('</Types>', `${entry}</Types>`);
+  };
+
+  for (const oldId of new Set([...xml.matchAll(/r:(?:id|embed)="([^"]+)"/g)].map((m) => m[1]))) {
+    const rel = donorRels.match(/<Relationship [^>]*\/>/g)!.find((r) => r.includes(`Id="${oldId}"`))!;
+    const newId = addRel((id) => rel.replace(`Id="${oldId}"`, `Id="${id}"`));
+    xml = xml.replaceAll(`"${oldId}"`, `"${newId}"`);
+    const media = /Target="(media\/[^"]+)"/.exec(rel)?.[1];
+    if (!media) continue;
+    target.file(`word/${media}`, await donor.file(`word/${media}`)!.async('nodebuffer'));
+    const ext = media.slice(media.lastIndexOf('.') + 1);
+    const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+    addType(`Extension="${ext}"`, `<Default Extension="${ext}" ContentType="${mime}"/>`);
+  }
+
+  xml = await adoptLists(target, donor, xml, () => {
+    addRel((id) => `<Relationship Id="${id}" Type="${REL_NS}/numbering" Target="numbering.xml"/>`);
+    addType('PartName="/word/numbering.xml"', `<Override PartName="/word/numbering.xml" ContentType="${XML_PART}.numbering+xml"/>`);
+  });
+
+  const taken = (await partText(target, 'word/document.xml'))!;
+  let drawing = Math.max(0, ...[...taken.matchAll(/<wp:docPr [^>]*?\bid="(\d+)"/g)].map((m) => Number(m[1])));
+  xml = xml.replace(/(<wp:docPr id=")\d+/g, (_m, open) => `${open}${++drawing}`);
+  const marked = Math.max(0, ...[...taken.matchAll(/ w:id="(\d+)"/g)].map((m) => Number(m[1])));
+  xml = xml.replace(/( w:id=")(\d+)/g, (_m, open, id) => `${open}${marked + Number(id)}`);
+
+  target.file(relsName, rels);
+  target.file('[Content_Types].xml', types);
+  return xml;
 }
 
 /** Escape a string for safe insertion into XML attribute or text content. */
@@ -221,14 +303,6 @@ export async function getSlideOrder(zip: JSZip): Promise<Array<{ rId: string; fi
   return order;
 }
 
-/** A slide's title: the first <a:t> in a "title" or "ctrTitle" placeholder, else the first anywhere. */
 export function slideTitleFromXml(slideXml: string): string {
-  // Title placeholder shape first; \b after `sp` avoids matching <p:spTree> (the wrapper).
-  const titleSpMatch = slideXml.match(/<p:sp\b[^>]*>[\s\S]*?<p:ph[^>]*type="(?:ctrTitle|title)"[^>]*\/?>([\s\S]*?)<\/p:sp>/);
-  const searchScope = titleSpMatch ? titleSpMatch[0] : slideXml;
-  const texts: string[] = [];
-  const re = /<a:t[^>]*>([^<]*)<\/a:t>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(searchScope)) !== null) texts.push(m[1]);
-  return texts.join('').trim();
+  return slideShapes(slideXml).title;
 }
