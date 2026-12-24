@@ -48,7 +48,7 @@ export const ProvidersTab = () => {
       if (usage.ok && usage.data.usages.length > 0) {
         const affected = usage.data.usages.flatMap(u => u.usedBy.map((a: { name: string }) => a.name));
         const unique = [...new Set(affected)];
-        warning += ` Used by ${unique.join(', ')}. They will have no model until you pick one.`;
+        warning += ` Used by ${unique.join(', ')}. They move to the cheapest other model.`;
       }
     }
 
@@ -496,6 +496,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
   const key = isManual || (signIn !== 'none' && signIn !== 'agent-sdk') ? credential.trim() : '';
   const typed = `${preset}|${key}|${url}`;
   const stored = useRef('');   // what the last provider was made from
+  const created = useRef(new Set<string>());   // the ids this form made, which a retry may write again
 
   const add: AddTyped = async () => {
     if (!canSubmit) { setError('Give the provider a name and its key or address.'); return null; }
@@ -518,6 +519,15 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
     }
 
     const id = name.toLowerCase().replace(/[^a-z0-9]/g, '-');
+    // The server writes over a provider with the same id, so a name that is taken is refused here.
+    const list = await api.getProviders();
+    const refused = !list.ok ? list.error
+      : !created.current.has(id) && list.data.some((p) => p.id === id) ? 'That name is already used. Pick another name.' : null;
+    if (refused) {
+      setError(refused);
+      setStatus('idle');
+      return null;
+    }
     const result = await api.createProvider({
       id,
       name,
@@ -539,6 +549,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
       return null;
     }
     stored.current = typed;
+    created.current.add(id);
 
     // The provider is stored whether or not the check below passes, so the list
     // learns about it now: a failed check must not leave it invisible.

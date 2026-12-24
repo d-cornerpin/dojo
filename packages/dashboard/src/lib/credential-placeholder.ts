@@ -22,8 +22,8 @@ export function splitCredentialPlaceholders(text: string): CredentialSegment[] {
 
 export const CREDENTIAL_CHIP_LABEL = 'credential hidden';
 
-/** Names Memory's Credentials tab, not the Vault (a credential isn't memory); named, not linked. */
-export const CREDENTIAL_CHIP_HINT = 'Stored safely, see Memory → Credentials';
+/** Names the Vault page's Credentials tab; named, not linked. */
+export const CREDENTIAL_CHIP_HINT = 'Stored safely, see Vault → Credentials';
 
 export function credentialChipTitle(tag: string | null): string {
   return tag ? `${CREDENTIAL_CHIP_HINT} (${tag})` : CREDENTIAL_CHIP_HINT;

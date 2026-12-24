@@ -21,6 +21,7 @@ import { StepBody, StepDots, StepForm, type StepProps } from '../components/Setu
 import { AgentModelOption, modelLabel } from '../components/AgentModelOption';
 import { AddProviderForm, type AddTyped } from '../components/settings/ProvidersTab';
 import { IMBridgeSettings } from '../components/settings/IMBridgeSettings';
+import { useModelSearch } from '../components/settings/ModelsTab';
 import { Button, Check, Choice, Field, Icon, LoadFailed, Loading, Note, Question, Row, Select } from '../components/ui';
 
 // `waits`: Next is shut until the step is ready. `saves`: Next submits the step's form.
@@ -245,34 +246,10 @@ export const ProviderStep = ({ onCloudProviderChange, pendingRef }: {
 // ── Models ──
 
 export const SetupBrowseModels = ({ providerId, providerName, onModelsAdded }: { providerId: string; providerName: string; onModelsAdded: () => void }) => {
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<api.BrowseModelResult[]>([]);
-  const [searching, setSearching] = useState(false);
+  const { query, setQuery, results, setResults, searching, searched, searchError, handleSearch } = useModelSearch(providerId);
   const [adding, setAdding] = useState<string | null>(null);
   const [addedCount, setAddedCount] = useState(0);
-  const [searched, setSearched] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
-  const latestSearch = useRef(0);
-  const inFlightQuery = useRef('');
-
-  const handleSearch = async () => {
-    // Same words already on their way: ignore Enter. Different words: the newer search takes over.
-    if (!query.trim() || (searching && inFlightQuery.current === query.trim())) return;
-    inFlightQuery.current = query.trim();
-    const mine = ++latestSearch.current;
-    setSearching(true);
-    setSearched(true);
-    setSearchError(null);
-    try {
-      const result = await api.browseProviderModels(providerId, query.trim());
-      if (mine !== latestSearch.current) return;
-      if (result.ok) setResults(result.data);
-      else setSearchError(result.error ?? 'The search did not work.');
-    } finally {
-      if (mine === latestSearch.current) setSearching(false);
-    }
-  };
 
   const handleAdd = async (model: api.BrowseModelResult) => {
     setAdding(model.apiModelId);
@@ -319,7 +296,7 @@ export const SetupBrowseModels = ({ providerId, providerName, onModelsAdded }: {
             <Row
               key={model.apiModelId}
               name={model.name}
-              help={[model.apiModelId, model.contextWindow && `${(model.contextWindow / 1000).toFixed(0)}k context`, `in ${formatCost(model.inputCostPerM)}/M`, `out ${formatCost(model.outputCostPerM)}/M`].filter(Boolean).join(' · ')}
+              help={[model.apiModelId, model.contextWindow && `${(model.contextWindow / 1000).toFixed(0)}k context`, ...(model.priceAvailable === false ? ['No price listed'] : [`in ${formatCost(model.inputCostPerM)}/M`, `out ${formatCost(model.outputCostPerM)}/M`])].filter(Boolean).join(' · ')}
               control={<Button small busy={adding === model.apiModelId} onClick={() => handleAdd(model)}>Add & enable</Button>}
             />
           ))}
@@ -455,7 +432,7 @@ const ModelField = ({ from: { models, picked, pick, labelOf }, help, markFree, o
   <Field label="Model" help={help}>
     <Select value={picked ?? ''} onChange={(e) => { pick(e.target.value); onEdit(); }}>
       {picked === 'auto' && <option value="auto">Auto (Smart Router)</option>}
-      {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + (markFree && !m.inputCostPerM ? ', free' : '')} />)}
+      {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + (markFree && !m.priceUnknown && m.inputCostPerM === 0 ? ', free' : '')} />)}
     </Select>
   </Field>
 ));
@@ -773,7 +750,7 @@ export const WorkspaceStep = () => {
   };
 
   return (
-    <StepBody lead="Lets your agents use Gmail, Calendar, Drive, Docs, Sheets and Slides. Your main agent gets full access; other agents can only read.">
+    <StepBody lead="Lets your agents use Gmail, Calendar, Drive, Docs, Sheets and Slides. Your main agent gets full access. You choose what each other agent may use on its page.">
       {email ? <Note kind="good">Connected as <strong>{email}</strong></Note> : (
         <div className="flex flex-wrap items-center gap-2">
           <Button busy={connecting} onClick={handleConnect}>Sign in with Google</Button>

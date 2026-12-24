@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const list = vi.hoisted(() => ({ calls: 0 }));
+const server = vi.hoisted(() => ({ stored: false }));
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
@@ -21,10 +21,10 @@ vi.mock('../lib/api', async () => {
   };
   return {
     ...actual,
-    // The first read sees an empty setup; every read after the create sees the row
+    // Every read before the create sees an empty setup; every read after it sees the row
     // the fake server stored.
-    getProviders: vi.fn(async () => (++list.calls === 1 ? { ok: true, data: [] } : { ok: true, data: [added] })),
-    createProvider: vi.fn(async () => ({ ok: true, data: {} })),
+    getProviders: vi.fn(async () => ({ ok: true, data: server.stored ? [added] : [] })),
+    createProvider: vi.fn(async () => { server.stored = true; return { ok: true, data: {} }; }),
     validateProvider: vi.fn(async () => ({ ok: true, data: { valid: false } })),
   };
 });
@@ -53,7 +53,7 @@ const addOpenaiThatFailsItsCheck = (container: HTMLElement) => {
 };
 
 beforeEach(() => {
-  list.calls = 0;
+  server.stored = false;
   vi.mocked(api.getProviders).mockClear();
 });
 
@@ -69,7 +69,8 @@ describe('a provider that fails its first check', () => {
     const { container } = renderTab();
     await screen.findByText('No providers yet. Add one to start.');
     addOpenaiThatFailsItsCheck(container);
-    await waitFor(() => expect(api.getProviders).toHaveBeenCalledTimes(2));
+    // The tab's own read, the form's look for a taken name, and the reload after the create.
+    await waitFor(() => expect(api.getProviders).toHaveBeenCalledTimes(3));
     // The card title outside the form. The form stays open after a failed check and its
     // own preset option carries the same text, so the query names the heading element.
     await screen.findByText('OpenAI', { selector: 'h3' });

@@ -17,15 +17,13 @@ import { isListedAgentModel } from '../../lib/role-models';
 import { Button, Cards, Choice, Dialog, Field, Loading, Note, Question, Select, Icon } from '../ui';
 
 
-export const BrowseModels = ({ providerId, providerName, onModelAdded }: { providerId: string; providerName: string; onModelAdded: () => void }) => {
+/** A search of one provider's catalog: only the newest search's answer is shown. */
+export const useModelSearch = (providerId: string) => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<api.BrowseModelResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [searched, setSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  // The model the user clicked "Add" on; drives the pricing modal. Adding
-  // is confirmed from inside the modal so the user can pull/enter a price.
-  const [pricingModalModel, setPricingModalModel] = useState<api.BrowseModelResult | null>(null);
   const latestSearch = useRef(0);
   const inFlightQuery = useRef('');
 
@@ -46,6 +44,15 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
       if (mine === latestSearch.current) setSearching(false);
     }
   };
+
+  return { query, setQuery, results, setResults, searching, searched, searchError, handleSearch };
+};
+
+export const BrowseModels = ({ providerId, providerName, onModelAdded }: { providerId: string; providerName: string; onModelAdded: () => void }) => {
+  const { query, setQuery, results, setResults, searching, searched, searchError, handleSearch } = useModelSearch(providerId);
+  // The model the user clicked "Add" on; drives the pricing modal. Adding
+  // is confirmed from inside the modal so the user can pull/enter a price.
+  const [pricingModalModel, setPricingModalModel] = useState<api.BrowseModelResult | null>(null);
 
   const handleAdded = (apiModelId: string) => {
     setResults(prev => prev.filter(r => r.apiModelId !== apiModelId));
@@ -117,6 +124,14 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
   );
 };
 
+// Empty means unknown, "0" means free: two different saved states.
+const parsePrice = (s: string): number | null => {
+  const trimmed = s.trim();
+  if (trimmed === '') return null;
+  const n = parseFloat(trimmed);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
+
 // Add-from-catalog pricing modal: pre-fills a catalog price, says so in red when the
 // provider lists none; every unit is offered so per-song / per-clip models price correctly.
 
@@ -154,13 +169,6 @@ const AddModelPricingModal = ({
   const [unitPrice, setUnitPrice] = useState('');
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const parsePrice = (s: string): number | null => {
-    const trimmed = s.trim();
-    if (trimmed === '') return null;
-    const n = parseFloat(trimmed);
-    return Number.isFinite(n) && n >= 0 ? n : null;
-  };
 
   const handleConfirm = async () => {
     setAdding(true);
@@ -265,14 +273,6 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
       else next.add(key);
       return next;
     });
-  };
-
-  // Empty means unknown, "0" means free: two different saved states.
-  const parsePrice = (s: string): number | null => {
-    const trimmed = s.trim();
-    if (trimmed === '') return null;
-    const n = parseFloat(trimmed);
-    return Number.isFinite(n) && n >= 0 ? n : null;
   };
 
   const handleAdd = async () => {
@@ -399,13 +399,12 @@ export const ModelsTab = () => {
   const [settingModel, setSettingModel] = useState(false);
 
   const [primaryAgentId, setPrimaryAgentId] = useState('primary');
-  // False until both look-ups (which agent is primary, and its model) have answered.
-  const [primaryKnown, setPrimaryKnown] = useState(false);
+  // True when the last read of which agent is primary, or of its model, failed.
+  const [primaryFailed, setPrimaryFailed] = useState(false);
   // Turning off a model that is in use asks first, under its row.
   const [asking, setAsking] = useState<{ id: string; ask: string } | null>(null);
 
   const loadData = async () => {
-    setPrimaryKnown(false);
     const pidResult = await api.getSetting('primary_agent_id');
     const pid = pidResult.ok && pidResult.data.value ? pidResult.data.value : 'primary';
     setPrimaryAgentId(pid);
@@ -416,7 +415,7 @@ export const ModelsTab = () => {
     ]);
     if (modelsResult.ok) setModels(modelsResult.data);
     if (agentResult.ok) setPrimaryModelId(agentResult.data.modelId);
-    setPrimaryKnown(pidResult.ok && agentResult.ok);
+    setPrimaryFailed(!pidResult.ok || !agentResult.ok);
     if (providersResult.ok) setProviders(providersResult.data);
     setLoading(false);
   };
@@ -469,11 +468,11 @@ export const ModelsTab = () => {
   if (loading) return <Loading />;
 
   const enabledModels = models.filter((m) => m.isEnabled);
-  const showWarning = primaryKnown && !primaryModelId && enabledModels.length > 0;
+  const showWarning = !primaryFailed && !primaryModelId && enabledModels.length > 0;
 
   return (
     <div className="space-y-3 max-w-4xl">
-      {!primaryKnown && <Note kind="warn">Could not read the main agent&apos;s model right now.</Note>}
+      {primaryFailed && <Note kind="warn">Could not read the main agent&apos;s model right now.</Note>}
       {showWarning && (
         <Note kind="warn">
           <p>Your main agent can&apos;t respond to messages without a model.</p>

@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { Provider, Model, GenerationParamSpec, VoiceOption } from '@dojo/shared';
 import * as api from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
+import { numInput } from '../../lib/provider-edits';
 import { UnsetWindowNote, contextInputId } from './UnsetWindowNote';
 import { Button, Check, Choice, Field, FoldCard, Icon, Note, Question, Row, Select, Switch, SwitchRow, Saved } from '../ui';
 
@@ -199,8 +200,9 @@ export const ModelRow = ({
   }, [goTo]);
   const show = (fieldId: string) => { setOpen(true); setGoTo(fieldId); };
   const priceId = `model-price-${model.id}`;
-  const [inputCost, setInputCost] = useState(String(model.inputCostPerM ?? 0));
-  const [outputCost, setOutputCost] = useState(String(model.outputCostPerM ?? 0));
+  // A blank box is an unknown price; 0 is free.
+  const [inputCost, setInputCost] = useState(String(model.inputCostPerM ?? ''));
+  const [outputCost, setOutputCost] = useState(String(model.outputCostPerM ?? ''));
   const [unitCost, setUnitCost] = useState(
     model.costPerUnit === null || model.costPerUnit === undefined
       ? (model.costPerMegapixel === null || model.costPerMegapixel === undefined
@@ -247,20 +249,23 @@ export const ModelRow = ({
   const isOllama = providerType === 'ollama';
   const effectiveNumCtx =
     model.numCtxOverride ?? model.numCtxRecommended ?? null;
-  const [numCtxInput, setNumCtxInput] = useState(
-    effectiveNumCtx === null ? '' : String(effectiveNumCtx),
-  );
+  const [numCtxInput, setNumCtxInput] = useState(numInput(effectiveNumCtx));
+  // A reload can bring a new suggestion (the host's memory was saved): the box follows it.
+  useEffect(() => setNumCtxInput(numInput(effectiveNumCtx)), [effectiveNumCtx]);
   const [ctxSaving, setCtxSaving] = useState(false);
   const [ctxSaved, setCtxSaved] = useState(false);
   const [ctxError, setCtxError] = useState<string | null>(null);
 
-  // Parse the per-unit cost input. Empty string → null (unknown).
-  const parsedUnit = unitCost.trim() === '' ? null : Number(unitCost);
+  // Empty string → null (unknown).
+  const typedPrice = (raw: string) => (raw.trim() === '' ? null : Number(raw));
+  const parsedUnit = typedPrice(unitCost);
+  const typedInput = typedPrice(inputCost);
+  const typedOutput = typedPrice(outputCost);
   const currentSavedUnitValue = model.costPerUnit ?? model.costPerMegapixel ?? null;
   const unitHasChanges = parsedUnit !== currentSavedUnitValue;
   const tokenHasChanges =
-    Number(inputCost) !== (model.inputCostPerM ?? 0) ||
-    Number(outputCost) !== (model.outputCostPerM ?? 0);
+    (typedInput !== null && typedInput !== model.inputCostPerM) ||
+    (typedOutput !== null && typedOutput !== model.outputCostPerM);
   const hasChanges =
     pricingUnit !== (model.pricingUnit ?? 'token') ||
     (pricingUnit === 'token' ? tokenHasChanges : unitHasChanges);
@@ -271,8 +276,8 @@ export const ModelRow = ({
       pricingUnit,
     };
     if (pricingUnit === 'token') {
-      payload.inputCostPerM = Number(inputCost) || 0;
-      payload.outputCostPerM = Number(outputCost) || 0;
+      if (typedInput !== null) payload.inputCostPerM = typedInput;
+      if (typedOutput !== null) payload.outputCostPerM = typedOutput;
     } else {
       // null is meaningful (unknown), so send it through explicitly.
       payload.costPerUnit = parsedUnit;
@@ -286,6 +291,13 @@ export const ModelRow = ({
       toast.error(result.error ?? 'The price could not be saved.');
     }
     setSaving(false);
+  };
+
+  // A token price cannot be taken back to unknown, so an emptied box shows the saved one again.
+  const handlePriceBlur = () => {
+    if (typedInput === null) setInputCost(String(model.inputCostPerM ?? ''));
+    if (typedOutput === null) setOutputCost(String(model.outputCostPerM ?? ''));
+    if (hasChanges) void handleSave();
   };
 
   const handleUnitToggle = async (next: PricingUnit) => {
@@ -415,7 +427,7 @@ export const ModelRow = ({
       {open && question}
       <Choice label="What it can do" value={caps} options={CAPABILITIES.map((c) => ({ v: c.key, l: c.label, tip: c.title }))} onChange={toggleCap} />
       {supportsThinking && (
-        <div data-tip="Off asks the model to answer without thinking first. Works with Ollama and OpenRouter models.">
+        <div data-tip="Off asks the model to answer without thinking first. Works with Ollama, OpenRouter and DeepSeek models.">
           <SwitchRow name="Enable thinking" on={thinkingEnabled} onChange={handleThinkingToggle} />
         </div>
       )}
@@ -450,7 +462,8 @@ export const ModelRow = ({
                 aria-label="Input $/M"
                 value={inputCost}
                 onChange={(e) => setInputCost(e.target.value)}
-                onBlur={() => hasChanges && handleSave()}
+                onBlur={handlePriceBlur}
+                placeholder="unknown"
               />
             </Field>
             <Field label="Output $/M">
@@ -461,7 +474,8 @@ export const ModelRow = ({
                 aria-label="Output $/M"
                 value={outputCost}
                 onChange={(e) => setOutputCost(e.target.value)}
-                onBlur={() => hasChanges && handleSave()}
+                onBlur={handlePriceBlur}
+                placeholder="unknown"
               />
             </Field>
           </>

@@ -252,7 +252,7 @@ type HealerCfg = Awaited<ReturnType<typeof api.getHealerConfig>> extends infer R
 
 export const HealerCard = ({ models }: { models: Model[] }) => {
   // Read before shown: a failed read must not look like the defaults (auto model, 04:00, active).
-  // Save writes what is on screen, and could switch a Healer set to monitor or off back on.
+  // Save writes what is on screen, and could switch a Healer set to monitor back to active.
   const load = useGuardedLoad<HealerCfg>('healer', () => api.getHealerConfig());
   if (load.status === 'loading') return <Loading className="card" />;
   if (load.status === 'failed') return <Note kind="error">Could not load the Healer settings, so it can&apos;t be changed right now. Nothing has been changed.{' '}<Button small onClick={load.reload}>Retry</Button></Note>;

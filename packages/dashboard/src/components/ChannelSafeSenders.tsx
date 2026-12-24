@@ -31,7 +31,7 @@ export const SHARING_LEVEL_HINTS: Record<SharingLevel, string> = {
   project_only: 'Discuss only the specific project this contact is on.',
 };
 
-const isSharingLevel = (v: unknown): v is SharingLevel =>
+export const isSharingLevel = (v: unknown): v is SharingLevel =>
   v === 'open_book' || v === 'dont_overshare' || v === 'cautious' || v === 'project_only';
 
 // Returns null when a stored value exists but cannot be read as a list, so the caller never
@@ -116,11 +116,10 @@ export const ChannelSafeSenders = ({
   const loadFailed = load.status === 'failed';
   const senders = load.data?.list ?? [];
 
-  // `edit` receives the last good list and returns the new one (or null for "nothing to save").
-  const persist = async (edit: (current: SafeSender[]) => SafeSender[] | null) => {
-    if (busy.current || !load.canSave(configKey) || !load.data) return;
+  // `edit` receives the last good list and returns the new one. True when it was saved.
+  const persist = async (edit: (current: SafeSender[]) => SafeSender[]): Promise<boolean> => {
+    if (busy.current || !load.canSave(configKey) || !load.data) return false;
     const next = edit(load.data.list);
-    if (!next) return;
     busy.current = true;
     setSaving(true);
     setError(null);
@@ -134,10 +133,11 @@ export const ChannelSafeSenders = ({
       setTimeout(() => setSaved(false), 1500);
     } else {
       // The server refuses a save built on an out-of-date list; show its plain message and
-      // bring in the list as it is now.
-      load.reload();
+      // bring in the list as it is now, leaving the form and what was typed in it on screen.
+      void load.refresh();
       setError(res.error || 'Failed to save');
     }
+    return res.ok;
   };
 
   const clearForm = () => {
@@ -161,9 +161,9 @@ export const ChannelSafeSenders = ({
       is_primary: false,
       sharing_level: newSharingLevel,
     };
-    clearForm();
-    await persist((current) => [...current, entry]);
-    return true;
+    const added = await persist((current) => [...current, entry]);
+    if (added) clearForm();
+    return added;
   };
 
   const remove = async (address: string) => {

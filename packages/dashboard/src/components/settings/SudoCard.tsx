@@ -1,5 +1,5 @@
-// Settings → Security: the switch that lets the Dojo type the saved Mac password into the main
-// agent's sudo lines. The switch's state IS the saved login named "mac": no second store, no flag.
+// Settings → Security: the switch that lets the Dojo type the saved Mac password into sudo lines of the main
+// agent and of a helper let use saved logins. The switch IS the saved login "mac": no second store, no flag.
 
 import { useState } from 'react';
 import * as api from '../../lib/api';
@@ -41,7 +41,7 @@ export const SudoCard = () => {
         <Switch label="Let your agent use sudo" on={Boolean(mac)} disabled={logins.status !== 'ready' || busy} onChange={(on) => { if (on) { setError(null); setEditing(true); } else void turnOff(); }} />
       )} />
       <div className="space-y-3">
-      <div className="t-desc mt-1.5">Off by default. On: your Mac password is saved as the login named mac and typed into your main agent&apos;s sudo commands, so the agent never sees it. Turning it off deletes that login. Your agent runs the same either way; sudo then asks for the password.</div>
+      <div className="t-desc mt-1.5">Off by default. On: your Mac password is saved as the login named mac and typed into the sudo commands of your main agent, and of a helper you let use saved logins, so the agent never sees it. Turning it off deletes that login. Your agent runs the same either way; sudo then asks for the password.</div>
       {logins.status === 'failed' ? (
         <div className="space-y-2">
           <Note kind="error">Could not load your saved logins, so this can&apos;t be shown right now.</Note>

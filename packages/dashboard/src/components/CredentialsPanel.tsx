@@ -41,16 +41,14 @@ export const CredentialsPanel = () => {
     return values;
   };
 
+  const forget = (id: string) => setRevealed(r => {
+    const copy = { ...r };
+    delete copy[id];
+    return copy;
+  });
+
   const handleReveal = async (id: string) => {
-    if (revealed[id]) {
-      // Toggle off - hide the value.
-      setRevealed(r => {
-        const copy = { ...r };
-        delete copy[id];
-        return copy;
-      });
-      return;
-    }
+    if (revealed[id]) { forget(id); return; }
     await ensureRevealed(id);
   };
 
@@ -73,11 +71,7 @@ export const CredentialsPanel = () => {
       return;
     }
     toast.info(`Deleted "${serviceName}".`);
-    setRevealed(r => {
-      const copy = { ...r };
-      delete copy[id];
-      return copy;
-    });
+    forget(id);
     load();
   };
 
@@ -148,7 +142,7 @@ export const CredentialsPanel = () => {
                     mode="edit"
                     initial={{ service_name: c.service_name, description: c.description ?? '', credentials: values ?? {} }}
                     credentialId={c.id}
-                    onSaved={() => { setEditing(null); load(); }}
+                    onSaved={() => { forget(c.id); setEditing(null); load(); }}
                     onCancel={() => setEditing(null)}
                   />
                 )}
@@ -183,6 +177,8 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
     const entries = Object.entries(init).map(([k, v]) => ({ key: k, value: typeof v === 'string' ? v : JSON.stringify(v) }));
     return entries.length > 0 ? entries : [{ key: 'api_key', value: '' }];
   });
+  // The field names the form opened with: hiding the values meanwhile must not change what counts as removed.
+  const [openedWith] = useState(() => Object.keys(initial?.credentials ?? {}));
   const [saving, setSaving] = useState(false);
 
   const updateField = (i: number, key: 'key' | 'value', val: string) => {
@@ -208,7 +204,7 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
     // here has to say so out loud. `null` is that sentinel and JSON carries it;
     // `undefined` would be dropped by `JSON.stringify`, turning a deliberate clear into a no-op.
     if (mode === 'edit') {
-      for (const k of Object.keys(initial?.credentials ?? {})) {
+      for (const k of openedWith) {
         if (!(k in credentials)) credentials[k] = null;
       }
     }

@@ -1,5 +1,5 @@
-// The identity door refuses this field by name, so a wrong send 400s a save
-// or clears a number nobody meant to clear.
+// The provider's reading speed (`prefillTokensPerSec`): the identity door refuses it by name, so a wrong send
+// 400s a save or clears a number nobody meant to clear.
 
 /** The bounds are the server's: `agent/stream-patience.ts` `PREFILL_THROUGHPUT_MIN/MAX_TOK_PER_SEC`. */
 export const THROUGHPUT_MIN_TOK_PER_SEC = 1;

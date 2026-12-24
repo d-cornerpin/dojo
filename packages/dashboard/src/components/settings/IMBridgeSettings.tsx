@@ -5,7 +5,7 @@ import { fullDiskAccessInstructions, fullDiskAccessWhy, FULL_DISK_ACCESS_VERIFY 
 import * as api from '../../lib/api';
 import { ownerChanged, removeOwnerQuestion } from '../../lib/owner-star';
 import { isEnterNotComposing } from '../../lib/enter-key';
-import { SharingLevelSelect, SHARING_LEVEL_HINTS, SHARING_LEVEL_LABELS, type SharingLevel } from '../ChannelSafeSenders';
+import { SharingLevelSelect, isSharingLevel, SHARING_LEVEL_HINTS, SHARING_LEVEL_LABELS, type SharingLevel } from '../ChannelSafeSenders';
 import { AddForm } from '../AddForm';
 import { Button, Check, Field, FoldCard, Icon, Loading, LoadFailed, Note, Question, Row, Saved, Switch } from '../ui';
 
@@ -21,9 +21,6 @@ interface SafeSender {
    *  work-acks and damps content-free courtesy volleys toward it. */
   is_agent?: boolean;
 }
-
-const isSharingLevel = (v: unknown): v is SharingLevel =>
-  v === 'open_book' || v === 'dont_overshare' || v === 'cautious' || v === 'project_only';
 
 // A stored value that is not a JSON list cannot be told apart from "empty" by `parseSenders`, so
 // the load checks it here first: an unreadable list is never edited or saved over.
