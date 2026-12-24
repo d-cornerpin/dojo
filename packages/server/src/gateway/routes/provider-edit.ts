@@ -4,6 +4,7 @@ import { setProviderCredential } from '../../config/loader.js';
 import { clearClientCache } from '../../agent/model.js';
 import { EditProviderSchema, ProviderPatienceSchema, ProviderPrefillThroughputSchema } from '../../config/schema.js';
 import { createLogger } from '../../logger.js';
+import { noteProviderSuccess } from '../../providers/billing-breaker.js';
 import { rowToProvider } from './model-rows.js';
 
 const logger = createLogger('config-routes');
@@ -108,7 +109,10 @@ providerEditRouter.patch('/providers/:id', async (c) => {
   // changed-file invalidation (config/loader.ts) does not fire for our own write. Without this line a
   // rotated key leaves the cache key unchanged and every later call sends the replaced key.
   // Test: `agent/__tests__/an-edited-provider-is-the-one-that-gets-called.test.ts`.
-  if (connectionChanged) clearClientCache(id);
+  if (connectionChanged) {
+    clearClientCache(id);
+    noteProviderSuccess(id);   // a stopped provider is tried again on its new connection
+  }
 
   const row = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as Record<string, unknown>;
   logger.info('Provider edited', {

@@ -203,15 +203,12 @@ export function writerPassedOver(modelId: string, agentId?: string): boolean {
   return !!writerBreaker(modelId) || waiting(EVERY_AGENT, modelId) !== null || (agentId !== undefined && waiting(agentId, modelId) !== null);
 }
 
-/** The writers that may be dialled now, and for `span` when given (less those that cannot hold it). `passWriter`, a
- *  pass's own resolved writer, stays first for the rest of that pass. */
+/** The writers that may be dialled now, and for `span` when given (less those that cannot hold it). */
 export function eligibleSummaryWriters(
-  preferredModelId?: string, agentId?: string, span?: ReadonlyArray<{ id: string; content: string }>, passWriter?: string,
+  preferredModelId?: string, agentId?: string, span?: ReadonlyArray<{ id: string; content: string }>,
 ): string[] {
   const key = span && agentId ? spanKeyOf(span) : null;
-  const candidates = summaryWriterCandidates(preferredModelId, agentId);
-  const first = passWriter && candidates.includes(passWriter) ? [passWriter] : [];
-  return [...new Set([...first, ...candidates.filter((w) => !writerPassedOver(w, agentId))])]
+  return [...new Set(summaryWriterCandidates(preferredModelId, agentId).filter((w) => !writerPassedOver(w, agentId)))]
     .filter((w) => !(key !== null && waiting(agentId!, w, key) === 'cannot-hold'));
 }
 

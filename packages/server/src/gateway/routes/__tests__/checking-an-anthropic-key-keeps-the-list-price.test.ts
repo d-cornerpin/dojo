@@ -9,9 +9,9 @@ vi.mock('../../../db/connection.js', () => ({
   closeDb: vi.fn(),
 }));
 vi.mock('../../../config/loader.js', () => ({ getProviderCredential: () => 'test-key' }));
+vi.mock('../../../services/litellm-pricing-sync.js', () => ({ syncLitellmPricing: async () => ({}) }));
 vi.mock('@anthropic-ai/sdk', () => ({
   default: class {
-    messages = { create: async () => ({}) };
     models = { list: async () => ({ data: [{ id: 'claude-opus-4-5', max_input_tokens: 200_000, max_tokens: 64_000 }] }) };
   },
 }));

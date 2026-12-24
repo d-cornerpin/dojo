@@ -5,7 +5,7 @@
 // COALESCE-preserve: a price the API returns updates the row; a row the API omits keeps what it had, so a
 // transient gap never wipes known data. The validate endpoint in gateway/routes/provider-validate.ts writes through this writer too.
 //
-// Not synced: Anthropic (static name-to-cost map), OpenAI and DeepSeek (/models returns no pricing), Ollama (local).
+// Not synced here: Anthropic, OpenAI and DeepSeek (/models returns no pricing; see litellm-pricing-sync.ts), Ollama (local).
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';

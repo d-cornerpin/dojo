@@ -1,8 +1,7 @@
 // Circuit breaker for PERMANENT provider failures (402 no balance, 401 rejected key, 403 refused), which
 // retrying cannot fix. After PERMANENT_FAILURES_TO_BREAK of them the provider is OPEN: the router and summary
-// writer skip it and the owner gets one card. It never decays; it closes only on a genuine success.
-// It never gates the last door: `mayDialProvider` admits a caller whose only provider this is,
-// so a single-provider box is told it is out of balance instead of going silent.
+// writer skip it and the owner gets one card. It never decays; it closes on a successful call, a saved
+// key or a successful check of the provider.
 
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
@@ -67,7 +66,7 @@ function cardText(providerId: string, reason: PermanentReason): string {
   switch (reason) {
     case 'no_balance':
       return `Provider "${providerId}" is out of balance: it refused every call (HTTP 402). `
-        + 'Top up that account or switch this agent to another provider in Settings → Providers. '
+        + 'Top up that account and press Sync Models and Pricing on it in Settings → Providers, or switch this agent to another provider. '
         + 'Nothing will be retried against it until you do; your agents keep working on any other provider.';
     case 'credential_rejected':
       return `Provider "${providerId}" rejected its credential (HTTP 401). `
@@ -75,7 +74,7 @@ function cardText(providerId: string, reason: PermanentReason): string {
         + 'Nothing will be retried against it until you do.';
     case 'access_refused':
       return `Provider "${providerId}" refused access to this model (HTTP 403). `
-        + 'Check the account has that model enabled, or switch this agent to another provider. '
+        + 'Enable that model on the account and press Sync Models and Pricing in Settings → Providers, or switch this agent to another provider. '
         + 'Nothing will be retried against it until you do.';
   }
 }
@@ -130,7 +129,7 @@ export function noteProviderFailure(
 export function noteProviderSuccess(providerId: string): void {
   permanentFailureCounts.delete(providerId);
   if (openBreakers.delete(providerId)) {
-    logger.info('Provider breaker closed by a successful call', { providerId });
+    logger.info('Provider breaker closed', { providerId });
   }
 }
 
@@ -138,17 +137,8 @@ export function providerBreaker(providerId: string): OpenBreaker | null {
   return openBreakers.get(providerId) ?? null;
 }
 
-/** `isOnlyOption` is the last-door carve-out: a caller with no alternative is admitted. */
-export function mayDialProvider(providerId: string, isOnlyOption = false): boolean {
-  const open = openBreakers.get(providerId);
-  if (!open) return true;
-  if (isOnlyOption) {
-    logger.warn('Dialling an OPEN provider because it is the only one this caller has', {
-      providerId, reason: open.reason,
-    });
-    return true;
-  }
-  return false;
+export function mayDialProvider(providerId: string): boolean {
+  return !openBreakers.has(providerId);
 }
 
 export function __resetBreakersForTests(): void {

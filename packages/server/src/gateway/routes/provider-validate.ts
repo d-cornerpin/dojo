@@ -5,13 +5,18 @@ import { getDb } from '../../db/connection.js';
 import { getProviderCredential } from '../../config/loader.js';
 import { THINKING_OUTPUT_FLOOR_TOKENS } from '../../agent/model.js';
 import { clearOn } from '../../memory/writer.js';
+import { noteProviderSuccess } from '../../providers/billing-breaker.js';
+import { probeAndStoreCapabilities } from '../../services/capabilities.js';
 import { createLogger } from '../../logger.js';
 import { getOllamaModelInfo } from '../../services/ollama.js';
 import { STANDARD_DECISION_MODEL } from '../../services/local-standard.js';
 import { apiRootIsBareHost, speaksGeminiApi } from '../../agent/model-contract.js';
 import { checkGoogleKey } from '../../services/image-gemini.js';
 import { rowToProvider } from './model-rows.js';
-import { OPENAI_MODELS, seedDeepSeekModels, fetchAnthropicModels, openAiCompatibleApiRoot, openAiCompatibleAuthHeaders } from './provider-catalogs.js';
+import {
+  seedDeepSeekModels, fetchAnthropicModels, anthropicClient, storeListedModels, unlistedOpenAIModels, positiveOrNull,
+  openAiCompatibleApiRoot, openAiCompatibleAuthHeaders,
+} from './provider-catalogs.js';
 import { writeListPrices, type ProviderModelEntry } from '../../services/pricing-sync.js';
 
 const logger = createLogger('config-routes');
@@ -85,15 +90,9 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
         if (existing) {
           updateModel.run(contextWindow, maxOutputTokens, id, m.name);
         } else {
-          insertModel.run(
-            uuidv4(),
-            id,
-            m.name,
-            m.name,
-            JSON.stringify(capabilities),
-            contextWindow,
-            maxOutputTokens,
-          );
+          const modelId = uuidv4();
+          insertModel.run(modelId, id, m.name, m.name, JSON.stringify(capabilities), contextWindow, maxOutputTokens);
+          await probeAndStoreCapabilities(modelId);   // the server's own answer replaces the name's guess
         }
       }
       logger.info('Ollama models synced', { providerId: id, count: ollamaModels.length });
@@ -108,67 +107,29 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
 
       // Agent SDK models: family-level only (SDK always uses the latest version)
       const sdkModels = [
-        { name: 'Claude Opus (latest)', apiModelId: 'opus', contextWindow: 200000, maxOutputTokens: 32768, inputCostPerM: 15.0, outputCostPerM: 75.0 },
-        { name: 'Claude Sonnet (latest)', apiModelId: 'sonnet', contextWindow: 200000, maxOutputTokens: 64000, inputCostPerM: 3.0, outputCostPerM: 15.0 },
-        { name: 'Claude Haiku (latest)', apiModelId: 'haiku', contextWindow: 200000, maxOutputTokens: 8192, inputCostPerM: 0.80, outputCostPerM: 4.0 },
+        { name: 'Claude Opus (latest)', apiModelId: 'opus', contextWindow: 200000, maxOutputTokens: 32768 },
+        { name: 'Claude Sonnet (latest)', apiModelId: 'sonnet', contextWindow: 200000, maxOutputTokens: 64000 },
+        { name: 'Claude Haiku (latest)', apiModelId: 'haiku', contextWindow: 200000, maxOutputTokens: 8192 },
       ];
       const insertModel = db.prepare(`
-        INSERT OR IGNORE INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, input_cost_per_m, output_cost_per_m, is_enabled, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
+        INSERT OR IGNORE INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, is_enabled, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
       `);
       for (const m of sdkModels) {
         const modelId = `${id}_${m.apiModelId}`;
-        insertModel.run(modelId, id, m.name, m.apiModelId, JSON.stringify(['chat', 'code', 'analysis', 'tools']), m.contextWindow, m.maxOutputTokens, m.inputCostPerM, m.outputCostPerM);
+        insertModel.run(modelId, id, m.name, m.apiModelId, JSON.stringify(['chat', 'code', 'analysis', 'tools']), m.contextWindow, m.maxOutputTokens);
       }
     } else if (provider.type === 'anthropic') {
-      const useOAuth = provider.authType === 'oauth' || credential!.includes('sk-ant-oat');
-      logger.info('Provider validation: calling Anthropic API', { providerId: id, authType: useOAuth ? 'oauth' : 'api_key' });
-      let client: Anthropic;
-      if (useOAuth) {
-        client = new Anthropic({
-          authToken: credential,
-          defaultHeaders: {
-            'anthropic-beta': 'oauth-2025-04-20,claude-code-20250219,interleaved-thinking-2025-05-14',
-            'User-Agent': 'dojo-platform',
-          },
-        });
-      } else {
-        client = new Anthropic({ apiKey: credential });
-      }
-      await client.messages.create({
-        model: 'claude-haiku-4-5',
-        max_tokens: 10,
-        messages: [{ role: 'user', content: 'Hi' }],
+      const { client, signIn } = anthropicClient(credential!, provider.authType);
+      logger.info('Provider validation: calling Anthropic API', { providerId: id, authType: signIn ? 'oauth' : 'api_key' });
+      // Reading the model list is the key check. A sign-in token that may not read it is checked with one message.
+      const listed = await fetchAnthropicModels(client).catch(async (err: unknown) => {
+        if (!signIn) throw err;
+        await client.messages.create({ model: 'claude-haiku-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'Hi' }] });
+        return [];
       });
       logger.info('Provider validation: Anthropic API call succeeded', { providerId: id });
-
-      // Sync model metadata (max_output_tokens, context_window) from the API. An existing row's price
-      // belongs to the price list sync; only a new row starts with the family figure.
-      try {
-        const freshModels = await fetchAnthropicModels(client);
-        const updateModel = db.prepare(`
-          UPDATE models SET
-            max_output_tokens = COALESCE(?, max_output_tokens),
-            context_window = COALESCE(?, context_window),
-            updated_at = datetime('now')
-          WHERE provider_id = ? AND api_model_id = ?
-        `);
-        const insertModel = db.prepare(`
-          INSERT OR IGNORE INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, input_cost_per_m, output_cost_per_m, is_enabled, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
-        `);
-        for (const m of freshModels) {
-          const existing = db.prepare('SELECT id FROM models WHERE provider_id = ? AND api_model_id = ?').get(id, m.apiModelId);
-          if (existing) {
-            updateModel.run(m.maxOutputTokens, m.contextWindow, id, m.apiModelId);
-          } else {
-            insertModel.run(uuidv4(), id, m.name, m.apiModelId, JSON.stringify(m.capabilities), m.contextWindow, m.maxOutputTokens, m.inputCostPerM, m.outputCostPerM);
-          }
-        }
-        logger.info('Synced Anthropic model metadata', { providerId: id, modelCount: freshModels.length });
-      } catch (syncErr) {
-        logger.warn('Failed to sync Anthropic model metadata', { error: syncErr instanceof Error ? syncErr.message : String(syncErr) });
-      }
+      await storeListedModels(db, id, listed);
     } else if (provider.type === 'openai') {
       logger.info('Provider validation: checking OpenAI API', { providerId: id });
 
@@ -185,29 +146,8 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
       logger.info('Provider validation: OpenAI API call succeeded', { providerId: id });
 
       try {
-        const data = await response.json() as { data?: Array<{ id: string; owned_by?: string }> };
-        const apiModels = (data.data ?? []).filter(m => m.id.startsWith('gpt-') || m.id.match(/^o[1-4]/));
-        const knownMap = new Map(OPENAI_MODELS.map(m => [m.apiModelId, m]));
-
-        const insertModel = db.prepare(`
-          INSERT OR IGNORE INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, input_cost_per_m, output_cost_per_m, is_enabled, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
-        `);
-
-        for (const m of apiModels) {
-          const known = knownMap.get(m.id);
-          if (!known) {
-            const existing = db.prepare('SELECT id FROM models WHERE provider_id = ? AND api_model_id = ?').get(id, m.id);
-            if (!existing) {
-              insertModel.run(
-                uuidv4(), id, m.id, m.id,
-                JSON.stringify(['chat', 'code', 'tools']),
-                null, null, null, null,   // a model the catalog does not list has no known window, cap or price
-              );
-            }
-          }
-        }
-        logger.info('Synced OpenAI models from API', { providerId: id, apiModelCount: apiModels.length });
+        const data = await response.json() as { data?: Array<{ id: string }> };
+        await storeListedModels(db, id, unlistedOpenAIModels(data.data ?? []));
       } catch (syncErr) {
         logger.warn('Failed to sync OpenAI models', { error: syncErr instanceof Error ? syncErr.message : String(syncErr) });
       }
@@ -259,14 +199,13 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
         for (const existing of existingModels) {
           const apiModel = apiMap.get(existing.api_model_id);
           if (apiModel) {
-            const reported = (n: unknown): number | null => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null);
-            const reportedWindow = reported(apiModel.context_length) ?? reported(apiModel.top_provider?.context_length);
+            const reportedWindow = positiveOrNull(apiModel.context_length) ?? positiveOrNull(apiModel.top_provider?.context_length);
             // The derived cap `floor(cw / 4)` is exactly 1024 for a 4096-window model (llama.cpp's
             // default `n_ctx`), and a stored cap of 1024 guarantees an empty answer for anything that
             // reasons before it writes, so a derived cap may not fall below the floor; a provider-stated
             // `max_completion_tokens` is taken verbatim. The derivation only fills a blank cap, and only
             // from a window the provider reported.
-            const maxOutputTokens = reported(apiModel.top_provider?.max_completion_tokens)
+            const maxOutputTokens = positiveOrNull(apiModel.top_provider?.max_completion_tokens)
               ?? (reportedWindow !== null && existing.max_output_tokens === null
                 ? Math.max(THINKING_OUTPUT_FLOOR_TOKENS, Math.min(Math.floor(reportedWindow / 4), 16384))
                 : null);
@@ -275,9 +214,9 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
           }
         }
         writeListPrices(id, apiModels);
-        if (updated > 0) logger.info('Updated metadata for existing OpenRouter models', { providerId: id, count: updated });
+        if (updated > 0) logger.info('Updated metadata for existing provider models', { providerId: id, count: updated });
       } catch (syncErr) {
-        logger.warn('Failed to update OpenRouter model metadata', { error: syncErr instanceof Error ? syncErr.message : String(syncErr) });
+        logger.warn('Failed to update provider model metadata', { error: syncErr instanceof Error ? syncErr.message : String(syncErr) });
       }
     } else {
       return c.json({ ok: false, error: `Validation not implemented for provider type: ${provider.type}` }, 400);
@@ -289,6 +228,7 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
     `).run(id);
 
     logger.info('Provider validated successfully', { providerId: id });
+    noteProviderSuccess(id);   // the owner topped up or changed something: dial it again
     clearOn({ kind: 'writer-answered', providerKey: id });   // a waiting summary writer there is re-tested
     return c.json({ ok: true, data: { valid: true } });
   } catch (err) {

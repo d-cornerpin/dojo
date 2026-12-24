@@ -1,82 +1,51 @@
 import { v4 as uuidv4 } from 'uuid';
 import Anthropic from '@anthropic-ai/sdk';
+import type { getDb } from '../../db/connection.js';
 import { resolveOpenAIBaseUrl } from '../../agent/model.js';
+import { probeAndStoreCapabilities } from '../../services/capabilities.js';
+import { syncLitellmPricing } from '../../services/litellm-pricing-sync.js';
 import { createLogger } from '../../logger.js';
 
 const logger = createLogger('config-routes');
 
-// Fallback Anthropic models, used only if the models.list() API call fails
-export const ANTHROPIC_MODELS_FALLBACK = [
-  {
-    name: 'Claude Opus 4.6',
-    apiModelId: 'claude-opus-4-6',
-    capabilities: ['chat', 'code', 'analysis', 'tools'],
-    contextWindow: 200000,
-    maxOutputTokens: 32768,
-    inputCostPerM: 15.0,
-    outputCostPerM: 75.0,
-  },
-  {
-    name: 'Claude Opus 4',
-    apiModelId: 'claude-opus-4-0-20250415',
-    capabilities: ['chat', 'code', 'analysis', 'tools'],
-    contextWindow: 200000,
-    maxOutputTokens: 32768,
-    inputCostPerM: 15.0,
-    outputCostPerM: 75.0,
-  },
-  {
-    name: 'Claude Sonnet 4.6',
-    apiModelId: 'claude-sonnet-4-6',
-    capabilities: ['chat', 'code', 'analysis', 'tools'],
-    contextWindow: 200000,
-    maxOutputTokens: 64000,
-    inputCostPerM: 3.0,
-    outputCostPerM: 15.0,
-  },
-  {
-    name: 'Claude Sonnet 4',
-    apiModelId: 'claude-sonnet-4-0-20250514',
-    capabilities: ['chat', 'code', 'analysis', 'tools'],
-    contextWindow: 200000,
-    maxOutputTokens: 64000,
-    inputCostPerM: 3.0,
-    outputCostPerM: 15.0,
-  },
-  {
-    name: 'Claude Sonnet 3.5 v2',
-    apiModelId: 'claude-3-5-sonnet-20241022',
-    capabilities: ['chat', 'code', 'analysis', 'tools'],
-    contextWindow: 200000,
-    maxOutputTokens: 8192,
-    inputCostPerM: 3.0,
-    outputCostPerM: 15.0,
-  },
-  {
-    name: 'Claude Haiku 4.5',
-    apiModelId: 'claude-haiku-4-5-20251001',
-    capabilities: ['chat', 'code', 'tools'],
-    contextWindow: 200000,
-    maxOutputTokens: 8192,
-    inputCostPerM: 0.80,
-    outputCostPerM: 4.0,
-  },
-];
+/** One model as a provider's own list, or the reference table, describes it. A figure nobody reported is null. */
+export interface ListedModel {
+  name: string;
+  apiModelId: string;
+  contextWindow: number | null;
+  maxOutputTokens: number | null;
+  inputCostPerM: number | null;
+  outputCostPerM: number | null;
+}
 
-// Cost lookup for Anthropic models (per million tokens)
-const ANTHROPIC_COST_MAP: Record<string, { input: number; output: number }> = {
-  opus: { input: 15.0, output: 75.0 },
-  sonnet: { input: 3.0, output: 15.0 },
-  haiku: { input: 0.80, output: 4.0 },
-};
+export const positiveOrNull = (n: unknown): number | null => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null);
 
-// A family the catalog does not list has NO price (NULL, which the Models page flags as unknown),
-// never another family's price.
-function getAnthropicCost(modelId: string): { input: number; output: number } | null {
-  for (const [key, cost] of Object.entries(ANTHROPIC_COST_MAP)) {
-    if (modelId.includes(key)) return cost;
+/** Stores a provider's model list. A new model is added switched off, its abilities probed and the public price
+ *  list read for it; a model already stored only takes a newly reported window or cap. */
+export async function storeListedModels(db: ReturnType<typeof getDb>, providerId: string, listed: ListedModel[]): Promise<void> {
+  const find = db.prepare('SELECT id FROM models WHERE provider_id = ? AND api_model_id = ?');
+  const update = db.prepare(`
+    UPDATE models SET max_output_tokens = COALESCE(?, max_output_tokens), context_window = COALESCE(?, context_window), updated_at = datetime('now')
+    WHERE id = ?
+  `);
+  const insert = db.prepare(`
+    INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, input_cost_per_m, output_cost_per_m, is_enabled, created_at, updated_at)
+    VALUES (?, ?, ?, ?, '[]', ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
+  `);
+  let added = 0;
+  for (const m of listed) {
+    const stored = find.get(providerId, m.apiModelId) as { id: string } | undefined;
+    if (stored) {
+      update.run(m.maxOutputTokens, m.contextWindow, stored.id);
+      continue;
+    }
+    const id = uuidv4();
+    insert.run(id, providerId, m.name, m.apiModelId, m.contextWindow, m.maxOutputTokens, m.inputCostPerM, m.outputCostPerM);
+    await probeAndStoreCapabilities(id);
+    added++;
   }
-  return null;
+  if (added > 0) void syncLitellmPricing();
+  logger.info('Stored provider model list', { providerId, listed: listed.length, added });
 }
 
 // DeepSeek models: OpenAI-compatible provider at https://api.deepseek.com.
@@ -239,69 +208,47 @@ export const OPENAI_MODELS = [
   { name: 'o1 Mini', apiModelId: 'o1-mini', contextWindow: 128000, maxOutputTokens: 65536, inputCostPerM: 1.10, outputCostPerM: 4.40 },
 ];
 
-// Fetch models dynamically from Anthropic's models.list() API
-export async function fetchAnthropicModels(client: Anthropic): Promise<Array<{
-  name: string;
-  apiModelId: string;
-  capabilities: string[];
-  contextWindow: number | null;
-  maxOutputTokens: number | null;
-  inputCostPerM: number | null;
-  outputCostPerM: number | null;
-}>> {
-  try {
-    const models: Array<{
-      name: string;
-      apiModelId: string;
-      capabilities: string[];
-      contextWindow: number | null;
-      maxOutputTokens: number | null;
-      inputCostPerM: number | null;
-      outputCostPerM: number | null;
-    }> = [];
+/** The chat models in OpenAI's live list that the reference table does not know: no window, cap or price. */
+export function unlistedOpenAIModels(live: Array<{ id: string }>): ListedModel[] {
+  const known = new Set(OPENAI_MODELS.map(m => m.apiModelId));
+  return live
+    .filter(m => (m.id.startsWith('gpt-') || /^o[1-4]/.test(m.id)) && !known.has(m.id))
+    .map(m => ({ name: m.id, apiModelId: m.id, contextWindow: null, maxOutputTokens: null, inputCostPerM: null, outputCostPerM: null }));
+}
 
-    const response = await client.models.list({ limit: 100 });
+/** A client for the stored Anthropic credential. A sign-in token is sent as one, with the headers it needs. */
+export function anthropicClient(credential: string, authType: string): { client: Anthropic; signIn: boolean } {
+  const signIn = authType === 'oauth' || credential.includes('sk-ant-oat');
+  const client = signIn
+    ? new Anthropic({
+        authToken: credential,
+        defaultHeaders: {
+          'anthropic-beta': 'oauth-2025-04-20,claude-code-20250219,interleaved-thinking-2025-05-14',
+          'User-Agent': 'dojo-platform',
+        },
+      })
+    : new Anthropic({ apiKey: credential });
+  return { client, signIn };
+}
 
-    for (const model of response.data) {
-      // Only include Claude chat models (skip embeddings, legacy, etc.)
-      if (!model.id.startsWith('claude-')) continue;
+/** The Claude models Anthropic lists for this client. A failed read throws: it is also the key check. */
+export async function fetchAnthropicModels(client: Anthropic): Promise<ListedModel[]> {
+  const response = await client.models.list({ limit: 100 });
+  return response.data.filter(model => model.id.startsWith('claude-')).map((model) => {
+    const idParts = model.id.split('-');
+    const familyName = idParts.slice(0, 2).map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+    const version = idParts.slice(2).join('.');
 
-      const idParts = model.id.split('-');
-      const familyName = idParts.slice(0, 2).map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
-      const version = idParts.slice(2).join('.');
-      const displayName = `${familyName} ${version}`;
-
-      const cost = getAnthropicCost(model.id);
-
-      // The API reports `max_input_tokens` (the window) and `max_tokens` (the output cap). A figure it
-      // does not report is NULL, not a stand-in: a stand-in is stored looking like a real one.
-      const apiModel = model as unknown as Record<string, unknown>;
-      const positive = (n: unknown): number | null => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null);
-      const maxOutput = positive(apiModel.max_tokens) ?? positive(apiModel.max_output_tokens);
-      const contextWindow = positive(apiModel.max_input_tokens) ?? positive(apiModel.context_window);
-
-      models.push({
-        name: model.display_name ?? displayName,
-        apiModelId: model.id,
-        capabilities: ['chat', 'code', 'analysis', 'tools'],
-        contextWindow,
-        maxOutputTokens: maxOutput,
-        inputCostPerM: cost?.input ?? null,
-        outputCostPerM: cost?.output ?? null,
-      });
-    }
-
-    if (models.length === 0) {
-      logger.warn('Anthropic models.list() returned no claude models, using fallback');
-      return ANTHROPIC_MODELS_FALLBACK;
-    }
-
-    logger.info('Fetched Anthropic models dynamically', { count: models.length, models: models.map(m => m.apiModelId) });
-    return models;
-  } catch (err) {
-    logger.warn('Failed to fetch Anthropic models dynamically, using fallback', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return ANTHROPIC_MODELS_FALLBACK;
-  }
+    // The API reports `max_input_tokens` (the window) and `max_tokens` (the output cap). A figure it
+    // does not report is NULL, not a stand-in: a stand-in is stored looking like a real one.
+    const apiModel = model as unknown as Record<string, unknown>;
+    return {
+      name: model.display_name ?? `${familyName} ${version}`,
+      apiModelId: model.id,
+      contextWindow: positiveOrNull(apiModel.max_input_tokens) ?? positiveOrNull(apiModel.context_window),
+      maxOutputTokens: positiveOrNull(apiModel.max_tokens) ?? positiveOrNull(apiModel.max_output_tokens),
+      inputCostPerM: null,   // the list has no prices; the price sync fills them
+      outputCostPerM: null,
+    };
+  });
 }

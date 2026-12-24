@@ -234,16 +234,9 @@ describe('§1 a 402 is permanent, and two of them end the dialling', () => {
     const cards = frames.filter(f => f.type === 'chat:error' && f.code === 'QUOTA_EXHAUSTED');
     expect(cards.length).toBe(1);
     expect(cards[0].error).toContain('is out of balance');
-    expect(cards[0].error).toContain('Top up that account or switch this agent to another provider');
+    expect(cards[0].error).toContain('Top up that account and press Sync Models and Pricing');
     for (let i = 0; i < 20; i += 1) noteProviderFailure(DEAD_PROVIDER, HTTP_402, AGENT);
     expect(frames.filter(f => f.code === 'QUOTA_EXHAUSTED').length, 'the card repeated').toBe(1);
-  });
-
-  it('never gates the LAST door — a single-provider box is told, not stopped', () => {
-    noteProviderFailure(DEAD_PROVIDER, HTTP_402, AGENT);
-    noteProviderFailure(DEAD_PROVIDER, HTTP_402, AGENT);
-    expect(mayDialProvider(DEAD_PROVIDER), 'with an alternative: skipped').toBe(false);
-    expect(mayDialProvider(DEAD_PROVIDER, true), 'as the only option: allowed through').toBe(true);
   });
 
   it('a real success closes it, and the count restarts from zero', () => {

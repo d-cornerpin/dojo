@@ -14,19 +14,25 @@ import { isStopFenced } from '../agent/shared-state.js';
 
 const logger = createLogger('capabilities');
 
-export type Capability =
-  | 'tools'
-  | 'vision'
-  | 'thinking'
-  | 'embedding'
-  | 'image_generation'
-  | 'video_generation'
+const CAPABILITIES = [
+  'tools',
+  'vision',
+  'thinking',
+  'embedding',
+  'image_generation',
+  'video_generation',
   // Speech synthesis (drives `tts_create`), distinct from music_generation.
-  | 'audio_generation'
+  'audio_generation',
   // Music / sound-effect composition from a creative prompt (a different request shape from TTS).
-  | 'music_generation'
-  | 'transcription'
-  | 'text';
+  'music_generation',
+  'transcription',
+  'text',
+] as const;
+
+export type Capability = (typeof CAPABILITIES)[number];
+
+/** Whether a stored or sent word is one of the abilities above. */
+export const isCapability = (word: string): word is Capability => (CAPABILITIES as readonly string[]).includes(word);
 
 export interface ProbeInput {
   providerId: string;
@@ -38,32 +44,15 @@ export interface ProbeInput {
 
 // ── Curated maps for providers that don't self-report ──
 
-// Anthropic: all Claude 3+ models support tools + vision. Thinking is
-// enabled on claude-3-7-sonnet and claude-opus-4/4.5/4.6 / sonnet-4/4.5/4.6.
+// Anthropic: all Claude models support tools + vision. Every one but the Claude 3 line thinks, 3.7 included.
 function anthropicCapabilities(apiModelId: string): Capability[] {
   const id = apiModelId.toLowerCase();
-  const caps: Capability[] = [];
-
-  // All Claude chat models (claude-3, claude-3-5, claude-3-7, claude-4*) support tools + vision
-  if (id.includes('claude')) {
-    caps.push('tools', 'vision');
-  }
-
-  // Extended thinking models
-  if (
-    id.includes('claude-3-7') ||
-    id.includes('claude-opus-4') ||
-    id.includes('claude-sonnet-4') ||
-    id.includes('claude-haiku-4-5') ||
-    id.includes('claude-haiku-4.5')
-  ) {
-    caps.push('thinking');
-  }
-
-  return caps;
+  if (!id.includes('claude')) return [];
+  const thinks = !id.includes('claude-3') || id.includes('claude-3-7');
+  return thinks ? ['tools', 'vision', 'thinking'] : ['tools', 'vision'];
 }
 
-// OpenAI: GPT-4 family supports tools + vision. o1/o3/o4 are reasoning
+// OpenAI: GPT-4 family supports tools + vision. gpt-5 and o1/o3/o4 are reasoning
 // (thinking) models. Embedding models are embedding-only.
 function openaiCapabilities(apiModelId: string): Capability[] {
   const id = apiModelId.toLowerCase();
@@ -95,7 +84,7 @@ function openaiCapabilities(apiModelId: string): Capability[] {
   }
 
   // Reasoning / thinking models
-  if (id.startsWith('o1') || id.startsWith('o3') || id.startsWith('o4')) {
+  if (id.includes('gpt-5') || id.startsWith('o1') || id.startsWith('o3') || id.startsWith('o4')) {
     caps.push('thinking');
   }
 
@@ -367,14 +356,7 @@ export function getModelCapabilities(modelId: string): Capability[] {
     for (const c of parsed) {
       if (typeof c !== 'string') continue;
       const norm = c.toLowerCase();
-      if ((norm === 'tools' || norm === 'vision' || norm === 'thinking' ||
-           norm === 'embedding' || norm === 'image_generation' ||
-           norm === 'video_generation' || norm === 'audio_generation' ||
-           norm === 'music_generation' || norm === 'transcription' ||
-           norm === 'text')
-          && !caps.includes(norm as Capability)) {
-        caps.push(norm as Capability);
-      }
+      if (isCapability(norm) && !caps.includes(norm)) caps.push(norm);
     }
     return caps;
   } catch {
@@ -480,7 +462,7 @@ export async function probeByCall(modelId: string): Promise<'tools' | 'text' | '
     const r = await callModel({
       agentId: main, modelId, purpose: 'model_probe', tools: false, forceReply: true, bestEffort: true,
       abortScope: 'background', systemPrompt: 'You are being tested.',
-      messages: [{ role: 'user', content: 'Reply with the single word READY.' }],
+      messages: [{ role: 'user', content: 'Use the reply tool to answer with the single word READY.' }],
     });
     if (!r.content.toUpperCase().includes('READY')) return 'none';
     return r.replyCall === undefined ? null : r.replyCall ? 'tools' : 'text';
@@ -491,20 +473,8 @@ export async function probeByCall(modelId: string): Promise<'tools' | 'text' | '
 
 // Boot backfill: probe every model whose capabilities look stale, i.e. (1) the normalized set is empty (`[]`,
 // unparseable, or only non-modern strings such as legacy Ollama `['chat']`), or (2) the raw JSON holds any string
-// outside the modern vocabulary, which marks a row written by the pre-probe code path even when the
+// that is not an ability, which marks a row written by the pre-probe code path even when the
 // normalizer would keep `tools`.
-
-const MODERN_CAPABILITY_VOCAB = new Set<string>([
-  'tools',
-  'vision',
-  'thinking',
-  'embedding',
-  'image_generation',
-  'video_generation',
-  'audio_generation',
-  'music_generation',
-  'transcription',
-]);
 
 export async function backfillEmptyCapabilities(): Promise<void> {
   const db = getDb();
@@ -521,7 +491,7 @@ export async function backfillEmptyCapabilities(): Promise<void> {
       const raw = JSON.parse(r.capabilities);
       if (Array.isArray(raw)) {
         for (const c of raw) {
-          if (typeof c === 'string' && !MODERN_CAPABILITY_VOCAB.has(c)) {
+          if (typeof c === 'string' && !isCapability(c)) {
             return true;
           }
         }

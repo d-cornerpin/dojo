@@ -47,13 +47,15 @@ vi.mock('../../../config/loader.js', async (orig) => ({
   setProviderCredential: () => undefined,
 }));
 
-// The Anthropic client: `models.list()` answers whatever the case sets; `messages.create` is the credential probe.
+// The public price list is another module's work, and runs in the background.
+vi.mock('../../../services/litellm-pricing-sync.js', () => ({ syncLitellmPricing: async () => ({}) }));
+
+// The Anthropic client: `models.list()` answers whatever the case sets.
 const { anthropicList } = vi.hoisted(() => ({ anthropicList: { data: [] as Array<Record<string, unknown>> } }));
 vi.mock('@anthropic-ai/sdk', () => {
   class APIError extends Error {}
   class Anthropic {
     static APIError = APIError;
-    messages = { create: async () => ({}) };
     models = { list: async () => ({ data: anthropicList.data }) };
   }
   return { default: Anthropic };
@@ -154,13 +156,13 @@ describe('M41 — the Anthropic validate', () => {
     expect(row('an', 'claude-sonnet-x')).toMatchObject({ cw: 1_000_000, mo: 64_000 });
   });
 
-  it('a new model the provider says nothing about is stored NULL; a known family keeps its catalog price, an unknown family has none', async () => {
+  it('a new model the provider says nothing about is stored NULL, prices too', async () => {
     anthropicList.data = [
       { id: 'claude-haiku-new', display_name: 'Haiku New' },
       { id: 'claude-mystery-1', display_name: 'Mystery' },
     ];
     await post('/providers/an/validate');
-    expect(row('an', 'claude-haiku-new')).toEqual({ cw: null, mo: null, ci: 0.8, co: 4 });
+    expect(row('an', 'claude-haiku-new')).toEqual(NOTHING);
     expect(row('an', 'claude-mystery-1')).toEqual(NOTHING);
   });
 });

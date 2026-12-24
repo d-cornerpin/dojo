@@ -86,7 +86,7 @@ providerBalancesRouter.post('/deepseek/threshold', async (c) => {
   setConfigValue('deepseek_warning_threshold', String(body.threshold));
   // The latch is NOT reset here: the background check re-arms on its own when the balance sits above the
   // new line, and a balance still under it after a threshold edit is not a new crossing.
-  return c.json({ ok: true });
+  return c.json({ ok: true, data: { value: String(body.threshold) } });
 });
 
 // POST /api/config/openrouter/threshold: save warning threshold
@@ -99,5 +99,5 @@ providerBalancesRouter.post('/openrouter/threshold', async (c) => {
     return c.json({ ok: false, error: 'threshold must be zero or more' }, 400);
   }
   setConfigValue('openrouter_warning_threshold', String(body.threshold));
-  return c.json({ ok: true });
+  return c.json({ ok: true, data: { value: String(body.threshold) } });
 });

@@ -23,10 +23,7 @@ function getModelUsage(modelId: string): ModelUsage {
   const model = db.prepare('SELECT id, name FROM models WHERE id = ?').get(modelId) as { id: string; name: string } | undefined;
   const usedBy: ModelUsage['usedBy'] = [];
 
-  const agents = db.prepare(
-    "SELECT id, name FROM agents WHERE model_id = ? AND status != 'terminated'"
-  ).all(modelId) as Array<{ id: string; name: string }>;
-  for (const a of agents) {
+  for (const a of agentsOnModel(modelId)) {
     usedBy.push({ type: 'agent', id: a.id, name: a.name });
   }
 
@@ -58,7 +55,7 @@ export function forgetModelReferences(modelId: string): void {
   bumpToolConfigGeneration();
 }
 
-// GET /models (all enabled models)
+// GET /models (all models)
 modelsRouter.get('/models', (c) => {
   const db = getDb();
   // Each model row brings its provider in the same read, so the list costs one query whatever its length.
@@ -101,7 +98,7 @@ modelsRouter.delete('/models/:id', async (c) => {
   db.prepare('DELETE FROM models WHERE id = ?').run(id);
   logger.info('Model deleted', { modelId: id, name: model.name, apiModelId: model.api_model_id });
 
-  return c.json({ ok: true });
+  return c.json({ ok: true, data: { id } });
 });
 
 // POST /models/enable

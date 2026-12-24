@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { floorFor, refuseSmallMainModel, windowOf } from '../../agent/main-model-floor.js';
-import { bumpToolConfigGeneration } from '../../agent/tool-config-generation.js';
+import { isCapability } from '../../services/capabilities.js';
+import { STANDARD_ROW_STAYS, isStandardModelRow } from '../../services/local-standard.js';
 import { rowToModel, thinkingLevelsForRow } from './model-rows.js';
 import { agentsOnModel } from './models.js';
 
@@ -14,26 +15,21 @@ export const modelSettingsRouter = new Hono();
 // the dashboard's Edit Capabilities UI when a probe missed a model's
 // true capabilities (e.g. OpenRouter not advertising an audio-output
 // modality on a newly-launched SKU). Body: { capabilities: string[] }.
-// Validates each string against the known vocabulary; unknown entries
-// are dropped silently. Returns the updated model row.
+// Unknown words are dropped silently. The Dojo's own two models keep theirs. Returns the updated model row.
 modelSettingsRouter.put('/models/:id/capabilities', async (c) => {
   const id = c.req.param('id');
   const db = getDb();
   const exists = db.prepare('SELECT id FROM models WHERE id = ?').get(id);
   if (!exists) return c.json({ ok: false, error: 'Model not found' }, 404);
+  if (isStandardModelRow(id)) return c.json({ ok: false, error: STANDARD_ROW_STAYS }, 409);
 
   const body = await c.req.json().catch(() => null);
   const raw = Array.isArray(body?.capabilities) ? body.capabilities : null;
   if (!raw) {
     return c.json({ ok: false, error: 'Request body must include `capabilities` as an array of strings' }, 400);
   }
-  const VALID = new Set([
-    'tools', 'vision', 'thinking', 'embedding',
-    'image_generation', 'video_generation', 'audio_generation', 'music_generation', 'transcription',
-    'text',
-  ]);
   const filtered = Array.from(new Set(
-    raw.filter((v: unknown): v is string => typeof v === 'string' && VALID.has(v)),
+    raw.filter((v: unknown): v is string => typeof v === 'string' && isCapability(v)),
   )).sort();
 
   db.prepare(`
@@ -44,7 +40,7 @@ modelSettingsRouter.put('/models/:id/capabilities', async (c) => {
   logger.info('Model capabilities set manually', { modelId: id, capabilities: filtered });
 
   // Newly granted vision capability may make this model the sole obvious
-  // fallback. Same auto-config call refresh-capabilities makes.
+  // fallback.
   try {
     const { autoConfigureFallbackVisionModelIfObvious } = await import('../../services/vision-model.js');
     autoConfigureFallbackVisionModelIfObvious();
@@ -134,7 +130,6 @@ modelSettingsRouter.put('/models/:id/voice-catalog', async (c) => {
   const raw = body?.voiceCatalog;
   if (raw === null) {
     db.prepare("UPDATE models SET voice_catalog = NULL, updated_at = datetime('now') WHERE id = ?").run(id);
-    bumpToolConfigGeneration();
     const cleared = db.prepare('SELECT * FROM models WHERE id = ?').get(id) as Record<string, unknown>;
     logger.info('Model voice catalog cleared', { modelId: id });
     return c.json({ ok: true, data: rowToModel(cleared) });
@@ -170,7 +165,6 @@ modelSettingsRouter.put('/models/:id/voice-catalog', async (c) => {
 
   db.prepare("UPDATE models SET voice_catalog = ?, updated_at = datetime('now') WHERE id = ?")
     .run(JSON.stringify(catalog), id);
-  bumpToolConfigGeneration();
   const row = db.prepare('SELECT * FROM models WHERE id = ?').get(id) as Record<string, unknown>;
   logger.info('Model voice catalog set', { modelId: id, voices: catalog.length });
   return c.json({ ok: true, data: rowToModel(row) });
@@ -237,10 +231,9 @@ modelSettingsRouter.patch('/models/:id/num-ctx', async (c) => {
 // Body: { maxOutputTokens?: number | null, contextWindow?: number | null }
 //
 // `max_output_tokens` and `context_window` set `max_tokens` on every request through
-// `resolveOutputBudget`, and for a manual provider both are guesses (browse-add stores NULL,
-// provider-validate stores `context_length ?? 128000` and a derived cap, and vLLM's `max_model_len` /
-// LM Studio's `max_context_length` are not read). Every other writer is a discovery sync, so this is
-// the only way to correct either.
+// `resolveOutputBudget`, and a manual provider may report neither (vLLM's `max_model_len` and LM Studio's
+// `max_context_length` are not read). Every other writer is a discovery sync, so this is the only way to
+// correct either.
 //
 // Partial, in the shape of `/models/:id/num-ctx`: only the fields present in the body move. NULL is not
 // the same as absent: it hands the field back to discovery.
@@ -301,7 +294,7 @@ modelSettingsRouter.patch('/models/:id/limits', async (c) => {
 // (`model-contract.ts` `thinkingLevels`). A level the contract does not offer is refused here,
 // so the stored value is always one the wire would accept.
 // Only meaningful when the model's capabilities include 'thinking'; the update is accepted for any
-// model but only affects call-time behavior on providers we've wired (ollama, openrouter).
+// model but only affects call-time behavior where the provider's request has a thinking switch.
 modelSettingsRouter.patch('/models/:id/thinking', async (c) => {
   const id = c.req.param('id');
   const body = await c.req.json().catch(() => null);
@@ -371,7 +364,7 @@ modelSettingsRouter.put('/models/:id/pricing', async (c) => {
     ? (body.pricingUnit as typeof VALID_UNITS[number])
     : undefined;
   // costPerUnit is the new unified column. null is meaningful (unknown).
-  // Negative numbers and non-numerics are silently ignored.
+  // A non-numeric value is ignored.
   const costPerUnit =
     body.costPerUnit === null
       ? null

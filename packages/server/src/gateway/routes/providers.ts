@@ -1,6 +1,4 @@
 import { Hono } from 'hono';
-import { v4 as uuidv4 } from 'uuid';
-import Anthropic from '@anthropic-ai/sdk';
 import { getDb } from '../../db/connection.js';
 import { setProviderCredential, clearSecretsCache } from '../../config/loader.js';
 import { clearClientCache } from '../../agent/model.js';
@@ -12,7 +10,8 @@ import type { Provider } from '@dojo/shared';
 import { apiRootIsBareHost } from '../../agent/model-contract.js';
 import { rowToProvider } from './model-rows.js';
 import { agentsOnModel, forgetModelReferences } from './models.js';
-import { ANTHROPIC_MODELS_FALLBACK, OPENAI_MODELS, seedDeepSeekModels, fetchAnthropicModels } from './provider-catalogs.js';
+import { OPENAI_MODELS, seedDeepSeekModels, fetchAnthropicModels, anthropicClient, storeListedModels, unlistedOpenAIModels, type ListedModel } from './provider-catalogs.js';
+import { noteProviderSuccess } from '../../providers/billing-breaker.js';
 import { reassignAffectedAgents, cheapestAgentModel } from '../../agent/main-model-floor.js';
 
 const logger = createLogger('config-routes');
@@ -39,24 +38,7 @@ providersRouter.post('/providers', async (c) => {
   const { id, name, type, baseUrl, authType, credential, behavesLike, firstChunkTimeoutMs, streamIdleTimeoutMs, prefillTokensPerSec } = parsed.data;
   const db = getDb();
 
-  const existing = db.prepare('SELECT id FROM providers WHERE id = ?').get(id);
-  if (existing) {
-    db.prepare(`
-      UPDATE providers SET name = ?, type = ?, base_url = ?, auth_type = ?, behaves_like = ?, first_chunk_timeout_ms = ?, stream_idle_timeout_ms = ?, prefill_tokens_per_sec = ?, updated_at = datetime('now')
-      WHERE id = ?
-    `).run(name, type, baseUrl ?? null, authType, behavesLike ?? null, firstChunkTimeoutMs ?? null, streamIdleTimeoutMs ?? null, prefillTokensPerSec ?? null, id);
-
-    if (credential) {
-      setProviderCredential(id, credential, authType as 'api_key' | 'oauth');
-      clearClientCache(id);
-    }
-
-    const updated = db.prepare('SELECT * FROM providers WHERE id = ?').get(id);
-    clearOn({ kind: 'writer-answered', providerKey: id });   // the owner saved this provider: a summary span waiting on a writer there is re-tested
-    return c.json({ ok: true, data: updated });
-  }
-
-  // Store credential securely (skip for Ollama which has no auth)
+  // Store credential securely (skip for Ollama which has no auth). A newly saved key is tried afresh.
   if (credential) {
     logger.info('Storing provider credential', {
       providerId: id,
@@ -65,8 +47,22 @@ providersRouter.post('/providers', async (c) => {
     });
     setProviderCredential(id, credential, authType as 'api_key' | 'oauth');
     clearClientCache(id);
+    noteProviderSuccess(id);
   } else {
     logger.info('No credential to store (local provider)', { providerId: id });
+  }
+
+  const existing = db.prepare('SELECT id FROM providers WHERE id = ?').get(id);
+  if (existing) {
+    // A second save replaces the connection, so it is unchecked until the next check.
+    db.prepare(`
+      UPDATE providers SET name = ?, type = ?, base_url = ?, auth_type = ?, behaves_like = ?, first_chunk_timeout_ms = ?, stream_idle_timeout_ms = ?, prefill_tokens_per_sec = ?, is_validated = 0, validated_at = NULL, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(name, type, baseUrl ?? null, authType, behavesLike ?? null, firstChunkTimeoutMs ?? null, streamIdleTimeoutMs ?? null, prefillTokensPerSec ?? null, id);
+
+    const updated = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as Record<string, unknown>;
+    clearOn({ kind: 'writer-answered', providerKey: id });   // the owner saved this provider: a summary span waiting on a writer there is re-tested
+    return c.json({ ok: true, data: rowToProvider(updated) });
   }
 
   // Insert provider into DB. `behaves_like` (the owner's declared dialect behind the URL) is NULL for
@@ -78,68 +74,20 @@ providersRouter.post('/providers', async (c) => {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
   `).run(id, name, type, baseUrl ?? null, authType, behavesLike ?? null, firstChunkTimeoutMs ?? null, streamIdleTimeoutMs ?? null, prefillTokensPerSec ?? null);
 
-  // Auto-insert models for Anthropic providers (dynamically fetched, with fallback)
-  if (type === 'anthropic') {
-    let anthropicModels: Awaited<ReturnType<typeof fetchAnthropicModels>> = ANTHROPIC_MODELS_FALLBACK;
-    if (credential) {
-      try {
-        const useOAuth = authType === 'oauth' || credential.includes('sk-ant-oat');
-        const client = useOAuth
-          ? new Anthropic({
-              authToken: credential,
-              defaultHeaders: {
-                'anthropic-beta': 'oauth-2025-04-20,claude-code-20250219,interleaved-thinking-2025-05-14',
-                'User-Agent': 'dojo-platform',
-              },
-            })
-          : new Anthropic({ apiKey: credential });
-        anthropicModels = await fetchAnthropicModels(client);
-      } catch {
-        logger.warn('Could not fetch models dynamically at provider creation, using fallback');
-      }
+  // Anthropic: what the live list gives. With no key, or a list that cannot be read, the check that follows adds them.
+  if (type === 'anthropic' && credential) {
+    try {
+      await storeListedModels(db, id, await fetchAnthropicModels(anthropicClient(credential, authType).client));
+    } catch (err) {
+      logger.warn('Could not read the Anthropic model list, no models added yet', {
+        providerId: id, error: err instanceof Error ? err.message : String(err),
+      });
     }
-
-    const insertModel = db.prepare(`
-      INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, input_cost_per_m, output_cost_per_m, is_enabled, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
-    `);
-
-    for (const model of anthropicModels) {
-      insertModel.run(
-        uuidv4(),
-        id,
-        model.name,
-        model.apiModelId,
-        JSON.stringify(model.capabilities),
-        model.contextWindow,
-        model.maxOutputTokens,
-        model.inputCostPerM,
-        model.outputCostPerM,
-      );
-    }
-    logger.info('Auto-inserted Anthropic models', { providerId: id, count: anthropicModels.length });
   }
 
-  // Auto-insert known models for OpenAI providers
+  // OpenAI: the reference table, plus the live models it does not know.
   if (type === 'openai') {
-    const insertModel = db.prepare(`
-      INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, input_cost_per_m, output_cost_per_m, is_enabled, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
-    `);
-
-    for (const model of OPENAI_MODELS) {
-      const capabilities = ['chat', 'code', 'tools'];
-      if (model.apiModelId.includes('gpt-4o') || model.apiModelId.includes('gpt-5')) {
-        capabilities.push('vision');
-      }
-      insertModel.run(
-        uuidv4(), id, model.name, model.apiModelId,
-        JSON.stringify(capabilities),
-        model.contextWindow, model.maxOutputTokens,
-        model.inputCostPerM, model.outputCostPerM,
-      );
-    }
-
+    let extras: ListedModel[] = [];
     if (credential) {
       try {
         const response = await fetch('https://api.openai.com/v1/models', {
@@ -147,29 +95,14 @@ providersRouter.post('/providers', async (c) => {
           signal: AbortSignal.timeout(10000),
         });
         if (response.ok) {
-          const data = await response.json() as { data?: Array<{ id: string; owned_by?: string }> };
-          const apiModels = (data.data ?? []).filter(m => m.id.startsWith('gpt-') || m.id.match(/^o[1-4]/));
-          const knownIds = new Set(OPENAI_MODELS.map(m => m.apiModelId));
-          const insertExtra = db.prepare(`
-            INSERT OR IGNORE INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, input_cost_per_m, output_cost_per_m, is_enabled, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
-          `);
-          for (const m of apiModels) {
-            if (!knownIds.has(m.id)) {
-              insertExtra.run(
-                uuidv4(), id, m.id, m.id,
-                JSON.stringify(['chat', 'code', 'tools']),
-                null, null, null, null,   // a model the catalog does not list has no known window, cap or price
-              );
-            }
-          }
+          const data = await response.json() as { data?: Array<{ id: string }> };
+          extras = unlistedOpenAIModels(data.data ?? []);
         }
       } catch {
         logger.warn('Could not discover additional OpenAI models from API');
       }
     }
-
-    logger.info('Auto-inserted OpenAI models', { providerId: id, count: OPENAI_MODELS.length });
+    await storeListedModels(db, id, [...OPENAI_MODELS, ...extras]);
   }
 
   // Auto-insert DeepSeek models when the provider is openai-compatible AND the baseUrl points at
