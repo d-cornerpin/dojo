@@ -18,6 +18,7 @@ import { measuredItemsLeft } from '../measure-close-gate.js';
 import { checkProof, proofFor, type HandInOutcome, type ProofItemInput } from './proof.js';
 import { workerOf, unitOrRollback, type HandInRecord, type HandInScope } from './record.js';
 import { onHandedIn } from './effects.js';
+import { projectCloseRefusal } from '../row-authority.js';
 import { isHousekeeping, settleHousekeeping } from './housekeeping.js';
 import { WORKING_STATES, workingExpr } from '../terminal-states.js';
 import { serveLater } from '../../agent/v2/serve-later.js';
@@ -93,6 +94,8 @@ export function handIn(input: HandInInput): HandInResult {
     appendWorkEvent(row.id, 'hand_in_refused', filedBy, { outcome: input.outcome, reasons: whys.map((w) => redactHandedCredentials(row.worker, w)) });
     return refused(row, whys);
   }
+  const held = row.kind === 'project' && input.by.kind === 'worker' ? projectCloseRefusal(row.worker, row.id) : null;
+  if (held) return refused(row, [held]);
 
   const scope = input.scope ?? (row.live_schedule ? 'run' : row.open_run ? 'schedule' : undefined);
   const record: HandInRecord = { outcome: input.outcome, items: proof.items, note, filedBy, ...(scope ? { scope } : {}) };

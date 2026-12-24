@@ -9,11 +9,11 @@
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { getPMAgentId, isPrimaryAgent } from '../../config/platform.js';
-import { ownerAskedInThisTurn } from '../row-authority.js';
+import { ownerAskedInThisTurn, projectCloseRefusal } from '../row-authority.js';
 import { recordDecisionReceipt, deliveryIdOf } from '../../agent/v2/deliveries.js';
 import { transition, appendWorkEvent, isTerminal, askIdForMessage, jobOfPieceSql, type Actor, type WorkOutcome, type WorkState } from '../store.js';
 import { taskScope, projectScope, heldByOwnerSql, ENGINE_SCAFFOLD_ROOT_KIND } from '../tracker-view.js';
-import { tellUnfinishedTasks } from './project-state.js';
+import { tellUnfinishedTasks, tellHolder } from './project-state.js';
 import { latestHandIn, workerOf, workersOf, unitOrRollback, recordAdjudication, OWNER_ID, ENGINE_ID } from './record.js';
 import { assignTaskOnThread } from './hand-in.js';
 import { openedEveryItem } from './open-proof.js';
@@ -199,8 +199,8 @@ onRequestAnswered((askId) => {
 export function decide(input: DecideInput): DecideResult {
   if (!VERDICTS.includes(input.verdict)) return refused(`"${String(input.verdict)}" is not a verdict. Use approve or send_back.`);
   const row = getDb().prepare(
-    `SELECT id, title, state, agent_id AS worker, a2a_thread_id AS thread, source_message_id AS request FROM work w WHERE w.id = ? AND ((${taskScope('w')}) OR (${projectScope('w')}))`,
-  ).get(input.workId) as { id: string; title: string | null; state: WorkState; worker: string; thread: string | null; request: string | null } | undefined;
+    `SELECT id, kind, title, state, agent_id AS worker, a2a_thread_id AS thread, source_message_id AS request FROM work w WHERE w.id = ? AND ((${taskScope('w')}) OR (${projectScope('w')}))`,
+  ).get(input.workId) as { id: string; kind: string; title: string | null; state: WorkState; worker: string; thread: string | null; request: string | null } | undefined;
   if (!row) return refused(`there is no task or project ${input.workId} on the board.`);
   const name = `"${row.title ?? row.id}" [${row.id}]`;
   const reason = input.reason.trim();
@@ -213,6 +213,8 @@ export function decide(input: DecideInput): DecideResult {
       : ['called_off', 'ended', 'left'].includes(standing(askIdForMessage(row.request ?? '')) ?? ''));
     if (!who.owner && !ended) return refused(`only the owner cancels or closes ${name} directly. Nothing changed.`);
     if (isTerminal(row.state)) return refused(`${name} is already closed (${row.state}).`);
+    const held = row.kind === 'project' && input.deciderAgentId !== null ? projectCloseRefusal(input.deciderAgentId, row.id) : null;
+    if (held) return refused(held);
   } else {
     if (row.state !== 'handed_in') return refused(`${name} is ${row.state}, not handed in; there is nothing to decide.`);
     const no = who.owner ? null : agentRefusal(who.agentId, row.id, name, input.verdict, input.engineBasis);
@@ -237,8 +239,9 @@ export function decide(input: DecideInput): DecideResult {
       `SELECT w.id, w.state FROM work w WHERE w.parent_id = ? AND ${taskScope('w')} AND w.state NOT IN ('done','failed','abandoned')`,
     ).all(row.id) as Array<{ id: string; state: WorkState }>;
     for (const t of open) {   // a task has no proof of its own here, so it never ends done with its project
-      const child = applyDecision(t.id, t.state, to === 'done' ? 'abandoned' : to, { ...p, reason: `closed with its project: ${reason}`, outcome: 'cant_be_done', run: false });
+      const child = applyDecision(t.id, t.state, 'abandoned', { ...p, reason: `closed with its project: ${reason}`, outcome: 'cant_be_done', run: false });
       if (child.kind !== 'applied') unclosed.push(t.id);
+      else tellHolder(t.id, row.id, reason, input.deciderAgentId);
     }
     if (input.verdict !== 'cancel' && input.verdict !== 'owner_done') tellUnfinishedTasks(row.id);   // his own close is not news to him
   }

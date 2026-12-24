@@ -23,6 +23,7 @@ import { workSettled, noteUnsettled, findObligationByTypedId, type Actor } from 
 import { moveAssignee, writeAssignee } from '../work/row-authority.js';
 import { linkedTaskOf } from '../work/ask-settlement.js';
 import { callOff, OWNER } from '../work/call-off.js';
+import { tellHolder } from '../work/done/project-state.js';
 import { requestOfTurn } from '../work/job-continuation.js';
 import { isTerminalName } from '../work/terminal-states.js';
 import { decide } from '../work/done/decide.js';
@@ -384,7 +385,9 @@ export function closeProjectAndOpenTasks(params: {
   // One unit: each open task called off as what it is, then the project's own decision.
   const pr = withUnit(() => {
     if (verdict === 'cancel' && !isTerminalName(stateNow(projectId))) {
-      for (const t of tasks) if (!isTerminalName(t.state)) callOff(t.id, OWNER, reason);
+      for (const t of tasks) {
+        if (!isTerminalName(t.state) && callOff(t.id, OWNER, reason).kind === 'decided') tellHolder(t.id, projectId, reason, null);
+      }
     }
     return isTerminalName(stateNow(projectId)) ? null : decide({ workId: projectId, deciderAgentId: null, verdict, reason });
   });

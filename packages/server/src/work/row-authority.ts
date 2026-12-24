@@ -19,6 +19,7 @@ import { currentAddress } from '../agent/v2/turn-address.js';
 import { recordMove } from './move-record.js';
 import { isTerminal, type Actor, type WorkState } from './store.js';
 import { holdOf } from './done/hold.js';
+import { taskScope } from './tracker-view.js';
 import { normalizeQuote, ownerSaidSince } from '../tracker/owner-words.js';
 
 const logger = createLogger('row-authority');
@@ -164,6 +165,24 @@ export function standardEditRefusal(actorId: string, workId: string, next: { goa
     && (next.measure === undefined || JSON.stringify(next.measure) === f.measureJson)) return null;
   return `Error: the goal and the measure of ${f.kind} "${f.title}" (${f.id.slice(0, 8)}) belong to whoever gave you the work, `
     + 'so you cannot change them. If they are wrong, tell whoever gave you the work: an agent with send_to_agent, the owner in your reply.';
+}
+
+
+/** Closing a project closes its unfinished tasks. With another live agent's among them, every agent but the main
+ *  agent is refused; the main agent is warned once a turn and the same close again goes through. */
+export function projectCloseRefusal(actorId: string, projectId: string): string | null {
+  const held = (getDb().prepare(
+    `SELECT w.id, w.title, COALESCE(w.assignee_agent, w.agent_id) AS holder FROM work w
+      WHERE w.parent_id = ? AND ${taskScope('w')} AND w.state NOT IN ('done', 'failed', 'abandoned', 'handed_in')`,
+  ).all(projectId) as Array<{ id: string; title: string | null; holder: string }>).filter((t) => t.holder !== actorId && isLiveAgent(t.holder));
+  if (held.length === 0) return null;
+  const named = held.map((t) => `"${t.title ?? '(untitled)'}" [${t.id}] (held by ${who(t.holder)})`).join(', ');
+  const would = `Closing this project would cancel unfinished work of other agents: ${named}.`;
+  if (!isPrimaryAgent(actorId)) return `${would} Have each handed in or cancelled first.`;
+  const turn = turnContext(actorId);
+  if (!turn || turn.refusedOnceSigs.has(`project-close|${projectId}`)) return null;
+  turn.refusedOnceSigs.add(`project-close|${projectId}`);
+  return `${would} If that is what you mean to do, repeat the exact same call in this same turn and it will go through.`;
 }
 
 

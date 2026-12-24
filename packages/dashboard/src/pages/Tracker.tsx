@@ -277,7 +277,7 @@ export const Tracker = () => {
         <CloseProjectModal
           projectId={selectedProjectId}
           projectTitle={project?.title ?? 'this project'}
-          openTaskCount={tasks.length - finishedCount}
+          openTasks={tasks.filter((t) => !isFinished(t)).map((t) => t.title)}
           onClose={() => setCloseProjectModalOpen(false)}
           onClosed={() => {
             setCloseProjectModalOpen(false);

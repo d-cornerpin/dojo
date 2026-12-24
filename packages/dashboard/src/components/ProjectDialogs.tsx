@@ -163,13 +163,13 @@ export const CreateProjectModal = ({
 export const CloseProjectModal = ({
   projectId,
   projectTitle,
-  openTaskCount,
+  openTasks,
   onClose,
   onClosed,
 }: {
   projectId: string;
   projectTitle: string;
-  openTaskCount: number;
+  openTasks: string[];
   onClose: () => void;
   onClosed: () => void;
 }) => {
@@ -197,7 +197,7 @@ export const CloseProjectModal = ({
         )}
 
         <div className="t-body text-ink-2 mb-4">
-          This also closes its open tasks ({openTaskCount}). Each one records who closed it and why.
+          This also closes its open tasks ({openTasks.length}{openTasks.length > 0 && `: ${openTasks.join(', ')}`}). Each one records who closed it and why.
         </div>
 
         <div className="space-y-4">

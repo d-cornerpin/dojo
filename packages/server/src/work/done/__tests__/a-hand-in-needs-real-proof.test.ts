@@ -1,6 +1,6 @@
 // The hand-in door: finished or can't be done, with proof items that pass the one proof check. A status
 // claim is never proof, a weak model's old close habit reaches this same door, and a project with open
-// tasks is handed in only as can't be done, its decision closing them.
+// tasks is handed in only as can't be done, its decision cancelling them.
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/done-db.js')).connectionMock());
@@ -74,7 +74,7 @@ describe('a hand-in needs real proof', () => {
     const dec = await call(PM, 'work_validate', { action: 'decide', task_id: 'proj-1', verdict: 'approve', reason: 'The owner cut the scope' });
     expect(dec.isError, dec.content).toBe(false);
     expect(stateOf('proj-1')).toBe('failed');
-    expect(stateOf()).toBe('failed');
+    expect(stateOf()).toBe('abandoned');
   });
 
   it('a scheduled task closed with its can\'t-be-done project is decided like any task, and never fires again', async () => {
@@ -88,7 +88,7 @@ describe('a hand-in needs real proof', () => {
     await call(WORKER, 'work_update', { action: 'hand_in', project_id: 'proj-2', outcome: 'cant_be_done', proof: [{ kind: 'remainder', ref: 'the digest', reason: 'the owner stopped the weekly digest' }], note: 'Stopped' });
     await call(PM, 'work_validate', { action: 'open_proof', task_id: 'proj-2', item: 0 });
     expect((await call(PM, 'work_validate', { action: 'decide', task_id: 'proj-2', verdict: 'approve', reason: 'The owner stopped it' })).isError).toBe(false);
-    expect(stateOf()).toBe('failed');
+    expect(stateOf()).toBe('abandoned');
     expect(eventCount('decided')).toBe(1);
     await vi.waitFor(() => expect(doneDb().prepare('SELECT schedule_status, next_run_at FROM work WHERE id = ?').get(TASK)).toEqual({ schedule_status: 'completed', next_run_at: null }));
   });

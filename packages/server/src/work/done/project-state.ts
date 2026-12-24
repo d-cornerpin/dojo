@@ -8,7 +8,9 @@ import { taskScope, projectScope } from '../tracker-view.js';
 import { tellOwner } from '../../healer/owner-notices.js';
 import { deliveryForCompletedChildren } from '../tracker-store.js';
 import { recordDecisionReceipt, deliveryIdOf } from '../../agent/v2/deliveries.js';
-import { unitOrRollback, recordAdjudication } from './record.js';
+import { unitOrRollback, recordAdjudication, workerOf } from './record.js';
+import { isLiveAgent } from '../row-authority.js';
+import { postAgentNotice } from '../../agent/agent-notice.js';
 
 const logger = createLogger('project-state');
 
@@ -31,6 +33,15 @@ export function tellUnfinishedTasks(projectId: string): void {
   ).all(projectId) as Array<{ project: string | null; title: string | null; state: string }>;
   if (left.length > 0) tellOwner(`projectend:${projectId}`, `The project "${left[0].project ?? 'Untitled'}" ended with ${left.length === 1 ? 'a task' : `${left.length} tasks`} not done: `
     + `${left.map((t) => `"${t.title ?? 'Untitled'}" (${t.state === 'failed' ? 'could not be done' : 'cancelled'})`).join(', ')}.`);
+}
+
+/** A task closed with its project: the agent that held it is told to stop, unless it closed the project itself. */
+export function tellHolder(taskId: string, projectId: string, reason: string, closerId: string | null): void {
+  const holder = workerOf(taskId);
+  if (holder === closerId || !isLiveAgent(holder)) return;
+  const titleOf = (id: string): string => (getDb().prepare('SELECT title FROM work WHERE id = ?').get(id) as { title: string | null } | undefined)?.title ?? id;
+  postAgentNotice({ toAgentId: holder, fromName: 'the task board', selfIntro: false,
+    brief: `The project "${titleOf(projectId)}" was closed (${reason}), so your task "${titleOf(taskId)}" [${taskId}] is cancelled. Stop working on it.` });
 }
 
 /** Move a still-open project to its derived end, if its tasks have one. True when it moved. */
