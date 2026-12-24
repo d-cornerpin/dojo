@@ -126,6 +126,17 @@ describe('searchSource', () => {
     expect(out).toContain(pointerLine());
   });
 
+  it('shows the lines that hold what was searched: a word ending in a colon, and a quoted phrase', async () => {
+    token.current = 'synthetic-connection-value';
+    fetchMock.mockImplementation(async (url: string) => (String(url).startsWith('https://api.github.com/')
+      ? json({ total_count: 1, items: [{ path: 'a.ts', repository: REPO }] })
+      : text('// TODO: tidy\nconst a = "not found";\nfound, not so\n')));
+    expect((await searchSource('TODO:')).match(/^ +\d+: /gm)).toHaveLength(1);
+    const phrase = await searchSource('"not found"');
+    expect(phrase).toMatch(/^ +2: const a/m);
+    expect(phrase.match(/^ +\d+: /gm)).toHaveLength(1);
+  });
+
   it('fix round 1: the hit files are read one at a time, never as an unbounded burst', async () => {
     token.current = 'synthetic-connection-value';
     let inFlight = 0; let most = 0;

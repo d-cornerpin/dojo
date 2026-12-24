@@ -34,7 +34,7 @@ const CHILD_SOURCE = `
       if (!/^(select|with|values)\\b/i.test(lead)) throw new Error('only a read runs here');
       const Database = require(req.betterSqlitePath);
       const db = new Database(req.dbPath, { readonly: true, fileMustExist: true });
-      // t285 F1: the credential values of \`config\` are blanked BEFORE any expression, filter, window or
+      // The credential values of \`config\` are blanked BEFORE any expression, filter, window or
       // aggregate of the query can see them: a TEMP VIEW of the same name (temp is searched first)
       // returns the placeholder for every row whose key names a credential. The parent refuses a
       // schema-qualified name, which would skip the view.
@@ -42,7 +42,7 @@ const CHILD_SOURCE = `
       db.function('dojo_credential_key', { deterministic: true }, (k) => (typeof k === 'string' && !/_at$/i.test(k) && keyRules.some((r) => r.test(k)) ? 1 : 0));
       const cfg = db.prepare("SELECT name FROM pragma_table_info('config')").all().map((r) => r.name);
       if (cfg.includes('key') && cfg.includes('value')) {
-        // t285 fix round 2: a COPY, not a view. The copy lives in temp with its credential values already
+        // A COPY, not a view. The copy lives in temp with its credential values already
         // blanked, and the statement is then compiled and its bytecode read: any b-tree it would open in
         // the MAIN database that belongs to the real config table (or an index of it) is refused, whatever
         // spelling of the name reached it (schema-qualified, quoted, hidden behind comments, aliased).

@@ -42,4 +42,13 @@ describe('a change the Healer closes itself leaves the card count true', () => {
     expect(cards).toHaveLength(1);
     expect(cards[0].words).toContain('a change');
   });
+
+  it('a run with a check missing from its report closes no change as cleared', async () => {
+    const db = mockDb.current!;
+    db.prepare(`INSERT INTO healer_proposals (id, category, severity, title, description, proposed_fix, status, agent_id)
+      VALUES ('kept', 'cleanup', 'warning', 't', 'd', 'f', 'pending', 'x')`).run();
+    db.exec('ALTER TABLE vault_conversations RENAME TO vault_conversations_gone');   // the dream check now throws
+    await runHealingCycle();
+    expect(db.prepare("SELECT status FROM healer_proposals WHERE id = 'kept'").pluck().get()).toBe('pending');
+  });
 });

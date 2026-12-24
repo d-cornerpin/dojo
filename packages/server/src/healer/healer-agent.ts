@@ -187,9 +187,6 @@ export function setHealerConfig(config: { modelId?: string; healerTime?: string;
   if (config.healerMode !== undefined) setConfigValue('healer_mode', config.healerMode);
 }
 
-// ── Default Model ──
-
-
 // The Healer's charter (HEALER-SOUL.md) is not written as a message row at creation: soulFileForAgent in
 // prompt/assembler.ts declares it and the runtime (getSoulContent) and Settings card (agent-prompt-surface.ts)
 // read it, so a doctrine update reaches a running Healer and the identity survives pruning.
@@ -363,6 +360,8 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
         currentCodes.add(item.code.toUpperCase());
         if (item.agentId) currentAgents.add(item.agentId);
       }
+      // A report with a failed check or items left out cannot show that an issue is gone.
+      const partial = report.items.some((i) => i.code === 'COLLECTOR_FAILED' || i.code === 'items_left_out');
       for (const p of pending) {
         // (0) A token-bearing proposal is an engine-HELD destructive consent, not a diagnostic anomaly: its agent_id
         // is the caller (the Healer), so issue-matching would wrongly close it. The texted class (surface='imessage')
@@ -395,7 +394,8 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
           continue;
         }
 
-        // (2) Issue-match, only with usable provenance.
+        // (2) Issue-match, only with usable provenance and a whole report.
+        if (partial) continue;
         const hasAgentScope = !!p.agent_id;
         const code = p.diagnostic_code?.trim().toUpperCase() || null;
         const hasCode = !!code;
@@ -436,7 +436,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
     autoFixCount = autoResult.fixCount;
   }
 
-  // Step 3: wake the permanent Healer for a warning or critical item it was not yet woken for, OR when
+  // Step 4: wake the permanent Healer for a warning or critical item it was not yet woken for, OR when
   // approved-but-unapplied proposals wait (an approval with no new issue must still get executed).
   const standing = new Set(report.items.filter(i => i.severity !== 'info').map(issueKey));
   wokenFor = new Set([...wokenFor].filter((k) => standing.has(k)));
@@ -538,7 +538,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
               postAgentNotice({
                 toAgentId: getPrimaryAgentId(),
                 fromName: 'Healer',
-                brief: `A fix the owner approved ("${p.title}") still hasn't gone through after ${MAX_APPROVAL_REWAKES} tries, so I have stopped retrying it on my own. It is listed under Previous Suggestions in the Healer section of the dashboard; ask the owner whether to try it another way.`,
+                brief: `A fix the owner approved ("${p.title}") still hasn't gone through after ${MAX_APPROVAL_REWAKES} tries, so I have stopped retrying it on my own. It is listed under Earlier suggestions in the Healer section of the dashboard; ask the owner whether to try it another way.`,
                 intent: 'agent_health',
               });
             } catch (noticeErr) {
@@ -561,10 +561,10 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
     logger.info('Healer in monitor mode, report compiled but no fixes applied');
   }
 
-  // Step 4: Append to the healer log file
+  // Step 5: Append to the healer log file
   appendToHealerLog(report, autoFixCount);
 
-  // Step 5: ONE daily heartbeat to the primary: "all systems operational" or what needs attention (real-time
+  // Step 6: ONE daily heartbeat to the primary: "all systems operational" or what needs attention (real-time
   // injury alerts are separate, healer/injury-notice.ts). Re-compiled AFTER the auto-fixes so it reports
   // the true remaining state. A manual dashboard-triggered cycle also posts, since a reply to a run is expected.
   try {
@@ -650,7 +650,7 @@ const HEALER_LOG_PATH = path.join(homeDir(), '.dojo', 'logs', 'healer-report.log
 const HEALER_ARCHIVE_DIR = path.join(homeDir(), '.dojo', 'logs', 'healer-archives');
 
 /** A generic role label for an agent (never its given name), for the Healer's log and report lines. */
-function agentRoleLabel(agentId?: string, agentName?: string): string {
+function agentRoleLabel(agentId?: string): string {
   if (!agentId) return 'unknown agent';
   if (isPrimaryAgent(agentId)) return 'Main Agent';
   if (isPMAgent(agentId)) return 'PM Agent';
@@ -676,7 +676,7 @@ function appendToHealerLog(report: ReturnType<typeof compileDiagnosticReport>, a
     lines.push('');
 
     for (const item of problems) {
-      const roleLabel = agentRoleLabel(item.agentId, item.agentName);
+      const roleLabel = agentRoleLabel(item.agentId);
       // Replace agent name with role label in title and detail
       let title = item.title;
       let detail = item.detail;
@@ -705,7 +705,7 @@ function appendToHealerLog(report: ReturnType<typeof compileDiagnosticReport>, a
         if (action.agent_id) {
           const name = getAgentNameById(action.agent_id);
           if (name) {
-            desc = desc.replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), agentRoleLabel(action.agent_id, name));
+            desc = desc.replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), agentRoleLabel(action.agent_id));
           }
         }
         lines.push(`  ✓ ${desc}`);

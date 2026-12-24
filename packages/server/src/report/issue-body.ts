@@ -58,7 +58,7 @@ function telemetryJsonWithin(telemetry: Record<string, unknown>, room: number): 
   return JSON.stringify({
     omitted: true,
     chars: full.length,
-    note: 'the machine-built attachment did not fit GitHub\'s issue body; its whole copy is on '
+    note: 'the machine-built attachment was left out to fit the size limit; its whole copy is on '
       + 'the reporting machine under this report id',
   }, null, 2);
 }
@@ -70,7 +70,7 @@ const ATTACHMENT_NOTE = [
   'machine under this report id.',
 ];
 
-/** The report as the world sees it ('' for a briefless row); `room` bounds the attachment, 0 leaves it off. */
+/** The report as the world sees it ('' for a briefless row); `room` bounds the attachment, 0 replaces it with a note. */
 export function renderIssueBody(row: ReportRow, room?: number): string {
   const brief = row.brief;
   if (!brief) return '';

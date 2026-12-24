@@ -9,7 +9,7 @@ import { classifyProviderErrorText } from '../agent/provider-error.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../agent/stream-patience.js';
 import { broadcast } from '../gateway/ws.js';
 import { clearAgentLastError } from '../agent/agent-status.js';
-import { TRANSIENT_PROVIDER_ERROR_SQL } from './diagnostic.js';
+import { isDeclaredPatienceText, isTransientProviderError } from './diagnostic.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
 import { workingExpr } from '../work/terminal-states.js';
 import { healerRepairs } from './healer-mode.js';
@@ -197,11 +197,11 @@ function maybeRecordProviderPattern(agentId: string): string | null {
     `).get(agentId) as { provider_name: string } | undefined;
     if (!row?.provider_name) return null;
 
-    // Peers must be currently injured and pass the outage detector's transient-error filter (the shared
-    // TRANSIENT_PROVIDER_ERROR_SQL), so recovered agents with a stale last_error do not inflate the count.
+    // Peers must be currently injured with a transient error (the outage detector's own test), so recovered
+    // agents with a stale last_error do not inflate the count.
     const lookbackSec = Math.floor(PROVIDER_PATTERN_LOOKBACK_MS / 1000);
-    const peers = db.prepare(`
-      SELECT COUNT(*) AS cnt FROM agents a
+    const peers = (db.prepare(`
+      SELECT a.last_error FROM agents a
       JOIN models m ON m.id = a.model_id
       JOIN providers p ON p.id = m.provider_id
       WHERE p.name = ?
@@ -209,16 +209,15 @@ function maybeRecordProviderPattern(agentId: string): string | null {
         AND a.status IN ('error', 'paused') AND instr(COALESCE(a.last_error, ''), '[budget_stop]') != 1 AND instr(COALESCE(a.last_error, ''), '[no_model_fits]') != 1
         AND a.last_error IS NOT NULL
         AND a.last_error_at > datetime('now', '-${lookbackSec} seconds')
-        AND ${TRANSIENT_PROVIDER_ERROR_SQL}
-    `).get(row.provider_name, agentId) as { cnt: number };
+    `).all(row.provider_name, agentId) as Array<{ last_error: string }>).filter((p) => isTransientProviderError(p.last_error)).length;
 
-    if (peers.cnt < PROVIDER_PATTERN_PEER_THRESHOLD) return null;
+    if (peers < PROVIDER_PATTERN_PEER_THRESHOLD) return null;
 
     providerPatternAlerted.set(row.provider_name, Date.now());
     logger.info('Provider-wide injury pattern detected, Healer will run ONE cycle for it', {
       provider: row.provider_name,
       triggeredBy: agentId,
-      peerCount: peers.cnt,
+      peerCount: peers,
       windowMinutes: PROVIDER_PATTERN_WINDOW_MS / 60_000,
     });
     return row.provider_name;
@@ -239,11 +238,9 @@ const primaryTold = new Map<string, 'injured' | 'paused'>();
 // is gone), so it reuses classifyProviderErrorText; the corruption and config buckets are dojo-specific.
 function classifyError(error: string | null, code?: string): string {
   // Checked first: a declared-patience exhaustion arrives as a code on the live path, or after a restart as the literal
-  // phrases agent/model.ts throws (first-chunk timeout, pre-dial refusal). The phrases are copied, not imported, since
-  // model.ts is too heavy for this leaf module; checked before the prose table, where "timeout" would read as network.
-  if (code === DECLARED_PATIENCE_EXCEEDED_CODE
-    || (error ?? '').toLowerCase().includes('model first-chunk timeout')
-    || (error ?? '').toLowerCase().includes('refused before any network dial')) {
+  // phrases agent/model.ts throws (first-chunk timeout, pre-dial refusal). Checked before the prose table, where
+  // "timeout" would read as network.
+  if (code === DECLARED_PATIENCE_EXCEEDED_CODE || isDeclaredPatienceText(error ?? '')) {
     return 'declared_patience_exceeded';
   }
 
@@ -412,27 +409,22 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
   autoWakeTimers.set(agentId, wakeTimer);
   } // end of "not known-permanent" auto-wake block
 
-  // After the auto-wake, notify the Healer once the grace period ends if the agent is still injured. Skip
-  // dispatch when a provider-wide pattern is already being handled, since that report sees all the injuries.
-  const alreadyHandledProvider = isProviderPatternHandled(agentId);
-  if (alreadyHandledProvider) {
+  // A transient injury under a provider-wide pattern already alerted does not wake the Healer: that cycle's report
+  // sees them all. Otherwise record an emerging pattern now, so injuries during the grace period are deduped.
+  const providerHandled = isTransient ? isProviderPatternHandled(agentId) : null;
+  if (providerHandled) {
     logger.info('Skipping per-agent Healer dispatch, provider-wide pattern already in flight', {
       agentId,
-      provider: alreadyHandledProvider,
+      provider: providerHandled,
     });
-    // Still bump attempts so the per-agent backoff ladder progresses on repeat injuries.
-    setAttempts(agentId, attempts + 1);
-    return !isKnownPermanent;
+  } else if (isTransient) {
+    maybeRecordProviderPattern(agentId);
   }
-
-  // Record an emerging pattern (enough peers on the same provider errored in the last hour) BEFORE scheduling,
-  // so injuries during the dispatch window are deduped.
-  maybeRecordProviderPattern(agentId);
 
   const timer = setTimeout(() => {
     pendingTimers.delete(agentId);
     setAttempts(agentId, attempts + 1);
-    notifyHealerOfInjury(agentId, errorMessage);
+    notifyHealerOfInjury(agentId, errorMessage, providerHandled !== null);
   }, gracePeriodMs);
 
   pendingTimers.set(agentId, timer);
@@ -479,9 +471,9 @@ export function onAgentRecovered(agentId: string, basis: RecoveryBasis = 'eviden
     return; // Recovered before the healer needed to know
   }
 
-  // Recovered after the Healer was notified: tell it so it can close the loop. Not awaited (a recovery FYI must not
-  // block the agent's turn) but tracked, so drainRecoveryNotices() can settle it.
-  trackRecoveryNotice(notifyHealerOfRecovery(agentId));
+  // Recovered on evidence after the Healer was notified: tell it so it can close the loop. Not awaited (a recovery FYI
+  // must not block the agent's turn) but tracked, so drainRecoveryNotices() can settle it.
+  if (basis === 'evidence') trackRecoveryNotice(notifyHealerOfRecovery(agentId));
 }
 
 const pendingRecoveryNotices = new Set<Promise<void>>();
@@ -498,7 +490,7 @@ export async function drainRecoveryNotices(): Promise<void> {
   }
 }
 
-async function notifyHealerOfInjury(agentId: string, errorMessage: string): Promise<void> {
+async function notifyHealerOfInjury(agentId: string, errorMessage: string, providerHandled: boolean): Promise<void> {
   try {
     const db = getDb();
 
@@ -521,7 +513,8 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string): Prom
       });
     }
 
-    if (!healerRepairs()) return;   // Monitor only reports: the primary agent is told, the Healer is not woken
+    // Monitor only reports, and a handled provider pattern already woke the Healer: the primary agent is still told.
+    if (!healerRepairs() || providerHandled) return;
     const healerRow = db.prepare("SELECT value FROM config WHERE key = 'healer_agent_id'")
       .get() as { value: string } | undefined;
     const healerId = healerRow?.value ?? 'healer';
@@ -822,7 +815,7 @@ export function rehydrateInjuredAgents(): void {
     // a NULL last_error.
     const injured = db.prepare(`
       SELECT id, last_error, recovery_attempts FROM agents
-      WHERE status IN ('error', 'paused') AND instr(COALESCE(last_error, ''), '[budget_stop]') != 1 AND instr(COALESCE(last_error, ''), '[no_model_fits]') != 1  -- t148: a parked agent is not an injury
+      WHERE status IN ('error', 'paused') AND instr(COALESCE(last_error, ''), '[budget_stop]') != 1 AND instr(COALESCE(last_error, ''), '[no_model_fits]') != 1  -- a parked agent is not an injury
     `).all() as Array<{ id: string; last_error: string | null; recovery_attempts: number | null }>;
 
     if (injured.length > 0) {

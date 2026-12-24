@@ -10,6 +10,7 @@ vi.mock('../../../tracker/pm-agent.js', async (orig) => ({ ...(await orig<object
 vi.mock('../../../services/imessage-bridge.js', async (orig) => ({ ...(await orig<object>()), sendAlert: (await import('./helpers/ladder-world.js')).texts }));
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
+import { decide } from '../decide.js';
 import { runLadder } from '../ladder.js';
 import { runPMReview } from '../../../tracker/pm-agent.js';
 import { standingOwnerNotices, sweepOwnerNotices } from '../../../healer/owner-notice-kinds.js';
@@ -78,6 +79,13 @@ describe('the owner hears by one card until he writes', () => {
     await runLadder(Date.now() + 16 * MIN);
     await runLadder(Date.now() + DAY);
     expect(stallCards()).toHaveLength(1);
+  });
+
+  it('a sent-back task takes its card and the card\'s words with it, on reload too', async () => {
+    await runLadder(Date.now() + 16 * MIN);
+    decide({ workId: TASK, deciderAgentId: null, verdict: 'send_back', reason: 'The totals page is missing' });
+    expect(stateOf()).toBe('sent_back');
+    expect(standing()).not.toContain(`stall:${TASK}`);
   });
 
   it('a task that stops being stuck clears its card', async () => {

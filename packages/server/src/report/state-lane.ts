@@ -116,16 +116,7 @@ function renderRow(r: ReportStateRow): string {
 /** A non-terminal row never ages out and is never elided by the cap, and the negative claim ("anything not
  *  listed is not on their dashboard") is made only when every live row was read: otherwise a live card could
  *  be called history and die at the gate. Terminal rows age out: `cancelReport` stamps `updated_at`. */
-export function renderReportStateBlock(read: ReportStateRead): string | null;
-export function renderReportStateBlock(
-  rows: readonly ReportStateRow[], totalInWindow?: number,
-): string | null;
-export function renderReportStateBlock(
-  arg: ReportStateRead | readonly ReportStateRow[], totalInWindow?: number,
-): string | null {
-  const read: ReportStateRead = Array.isArray(arg)
-    ? { live: [], settled: arg as ReportStateRow[], settledInWindow: totalInWindow ?? arg.length, liveTruncated: false }
-    : arg as ReportStateRead;
+export function renderReportStateBlock(read: ReportStateRead): string | null {
   const rows = [...read.live, ...read.settled];
   if (rows.length === 0) return null;
   const lines = rows.map((r, i) => `${i + 1}. ${renderRow(r)}`);

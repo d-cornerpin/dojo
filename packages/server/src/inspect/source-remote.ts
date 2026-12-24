@@ -177,7 +177,7 @@ export async function searchSource(pattern: string, pathPrefix?: string, agentId
   }
   if (paths.length === 0 && stopped) return `${stopped} Browse the source at ${ref.url}.\n\n${pointerLine(ref)}`;
   if (paths.length === 0) return `No match for "${terms0}"${prefix ? ` under ${prefix}` : ''} in the Dojo's source.\n\n${pointerLine(ref)}`;
-  const terms = terms0.toLowerCase().split(/\s+/).filter((t) => t && !t.includes(':'));
+  const terms = [...terms0.toLowerCase().matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
   // One file at a time: a broad pattern names up to a thousand files, which must not become a thousand
   // simultaneous reads; a stop pressed part-way ends the search there.
   const files: string[] = [];

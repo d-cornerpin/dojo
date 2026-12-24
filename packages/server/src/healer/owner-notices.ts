@@ -64,9 +64,9 @@ export const stallKey = (workId: string): string => `stall:${workId}`;
 const STALL_TRIED: Record<string, string> = {
   ladder_hint: 'a hint to its worker', ladder_pm: 'the project manager was told', review_miss: 'a project manager review with no verdict', ladder_decider: 'the main agent was asked to decide',
 };
-/** A decided row's stall card leaves every open dashboard now; the day's told record stays. */
+/** A decided row's standing stall card ends, words and all; a dismissed one keeps its rows. */
 export function endStallCard(workId: string): void {
-  if (ownerToldOf(stallKey(workId))) frame(toldWords(stallKey(workId)), 'info', stallKey(workId));
+  if (ownerToldOf(stallKey(workId))) ownerConditionCleared(stallKey(workId));
 }
 export const toldWords = (key: string): string =>
   (getDb().prepare('SELECT value FROM healer_state WHERE scope = ? AND key = ?').get(TOLD, key) as { value: string | null } | undefined)?.value ?? '';

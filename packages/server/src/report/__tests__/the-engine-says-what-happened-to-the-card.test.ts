@@ -245,7 +245,7 @@ describe('§2b a live card cannot be elided, aged out, or called history', () =>
 describe('§3 an agent with no recent reports renders nothing at all', () => {
   it('no rows → null, not an empty header', () => {
     expect(buildReportStateInjection(AGENT)).toBeNull();
-    expect(renderReportStateBlock([])).toBeNull();
+    expect(renderReportStateBlock({ live: [], settled: [], settledInWindow: 0, liveTruncated: false })).toBeNull();
   });
 
   it('a SETTLED row outside the window → still null (126 of 138 agents on the owner\'s box are this case)', () => {

@@ -8,6 +8,7 @@ import { DORMANT_THRESHOLD_DAYS } from '../agent/stuck-thresholds.js';
 import { getBudgets } from '../costs/budget.js';
 import { getDailySpend } from '../costs/tracker.js';
 import { createLogger } from '../logger.js';
+import { classifyProviderErrorText } from '../agent/provider-error.js';
 import { v4 as uuidv4 } from 'uuid';
 import { getRecurringToolErrors } from './recurring-tool-errors.js';
 import { collect } from './collect-guard.js';
@@ -64,7 +65,7 @@ function getAgentStatusAnomalies(): DiagnosticItem[] {
   const troubled = db.prepare(`
     SELECT id, name, status, updated_at FROM agents
     WHERE status IN ('error', 'paused')
-      AND status != 'terminated' AND instr(COALESCE(last_error, ''), '[budget_stop]') != 1 AND instr(COALESCE(last_error, ''), '[no_model_fits]') != 1  -- t148: a parked agent is not an injury
+      AND status != 'terminated' AND instr(COALESCE(last_error, ''), '[budget_stop]') != 1 AND instr(COALESCE(last_error, ''), '[no_model_fits]') != 1  -- a parked agent is not an injury
   `).all() as Array<{ id: string; name: string; status: string; updated_at: string }>;
 
   // From the one stuck-threshold table (7 days).
@@ -122,14 +123,13 @@ function getErrorDigest(): DiagnosticItem[] {
 
   // Count errors per agent in last 24h from audit_log
   const errors = db.prepare(`
-    SELECT agent_id, result, COUNT(*) as cnt,
-           GROUP_CONCAT(DISTINCT substr(detail, 1, 100)) as sample_details
+    SELECT agent_id, COUNT(*) as cnt
     FROM audit_log
     WHERE result = 'error' AND created_at > datetime('now', '-24 hours')
     GROUP BY agent_id
     HAVING cnt >= 3
     ORDER BY cnt DESC
-  `).all() as Array<{ agent_id: string; result: string; cnt: number; sample_details: string }>;
+  `).all() as Array<{ agent_id: string; cnt: number }>;
 
   for (const row of errors) {
     const agentName = getAgentName(row.agent_id);
@@ -276,7 +276,7 @@ function getDreamHealth(): DiagnosticItem[] {
       ))} hours ago`
     : 'never (no completed cycle on record for this box)';
 
-  // ── DREAM_STALE (age signal), only when dreaming is enabled ──
+  // ── DREAM_STALE (age signal) ──
   if (oldestHours >= DREAM_STALE_HOURS) {
     const days = Math.floor(oldestHours / 24);
     const ageStr = days >= 1 ? `${days} day${days > 1 ? 's' : ''}` : `${Math.round(oldestHours)} hours`;
@@ -285,7 +285,7 @@ function getDreamHealth(): DiagnosticItem[] {
       code: 'DREAM_STALE',
       title: `Nightly memory processing hasn't run in over ${Math.floor(DREAM_STALE_HOURS / 24)} days`,
       detail:
-        `The dojo's nightly memory catch-up (the Dreamer) hasn't finished a cycle recently ` +
+        `The Dojo's nightly memory catch-up (the Dreamer) hasn't finished a cycle recently ` +
         `(last successful run: ${lastDreamPhrase}), and unfiled conversation memory is piling up ` +
         `(${backlog} conversation${backlog === 1 ? '' : 's'} waiting, the oldest ${ageStr} old). ` +
         `Recent conversations are still remembered short-term but are NOT yet saved to long-term memory, ` +
@@ -299,7 +299,7 @@ function getDreamHealth(): DiagnosticItem[] {
   }
 
   // ── DREAM_BACKLOG (volume signal) ──
-  // Info at >= 25 keeps a fresh box quiet; the warning tier at >= 200 applies only when dreaming is enabled.
+  // Info at >= 25 keeps a fresh box quiet.
   if (backlog >= DREAM_BACKLOG_WARN_THRESHOLD) {
     items.push({
       severity: 'warning',
@@ -322,7 +322,7 @@ function getDreamHealth(): DiagnosticItem[] {
 
   // ── DREAM_POISONED ──
   // An archive that failed MAX_DREAM_ATTEMPTS terminal passes is parked: excluded from the work queue, the
-  // backlog and the DREAM_STALE age, and surfaced here so a human sees it. Not gated on dreaming being on.
+  // backlog and the DREAM_STALE age, and surfaced here so a human sees it.
   if (poison.count > 0) {
     items.push({
       severity: 'warning',
@@ -342,48 +342,40 @@ function getDreamHealth(): DiagnosticItem[] {
   return items;
 }
 
-// Shared transient-provider-error SQL predicate on the `a` (agents) alias: 5xx / overloaded / network-reset
-// last_error strings are a provider fault, not a per-agent one. injury-recovery's provider-pattern dedup
-// imports this exact filter so the two outage predicates cannot drift apart.
-export const TRANSIENT_PROVIDER_ERROR_SQL = `(
-          a.last_error LIKE '%500%'
-          OR a.last_error LIKE '%502%'
-          OR a.last_error LIKE '%503%'
-          OR a.last_error LIKE '%504%'
-          OR a.last_error LIKE '%529%'
-          OR a.last_error LIKE '%overloaded%'
-          OR a.last_error LIKE '%fetch failed%'
-          OR a.last_error LIKE '%ECONNRESET%'
-          OR a.last_error LIKE '%ETIMEDOUT%'
-        )`;
+// A provider's fault rather than the agent's (5xx, overloaded, network), read from the error's words. The outage
+// item and injury-recovery's provider-pattern dedup both ask here.
+export const isDeclaredPatienceText = (error: string): boolean =>
+  /model first-chunk timeout|refused before any network dial/i.test(error);
+export const isTransientProviderError = (error: string): boolean =>
+  !isDeclaredPatienceText(error) && ['network', 'server', 'overloaded'].includes(classifyProviderErrorText(error).class);
 
-// Provider-wide outage detector: 3+ agents on one provider with transient errors (5xx / network /
-// overloaded) in the last hour is a provider problem, so the Healer should propose failover.
+// Provider-wide outage detector: 3+ agents on one provider with transient errors in the last hour is a provider
+// problem, so the Healer should propose failover.
 function getProviderOutagePatterns(): DiagnosticItem[] {
   const db = getDb();
   const items: DiagnosticItem[] = [];
   try {
-    // Agents with a transient last_error in the last hour, grouped by provider.
     const rows = db.prepare(`
-      SELECT p.name AS provider_name,
-             COUNT(DISTINCT a.id) AS agent_count,
-             GROUP_CONCAT(DISTINCT a.name) AS agent_names
+      SELECT p.name AS provider_name, a.name AS agent_name, a.last_error
       FROM agents a
       JOIN models m ON m.id = a.model_id
       JOIN providers p ON p.id = m.provider_id
       WHERE a.last_error IS NOT NULL
         AND a.last_error_at > datetime('now', '-1 hours')
-        AND ${TRANSIENT_PROVIDER_ERROR_SQL}
-      GROUP BY p.name
-      HAVING agent_count >= 3
-    `).all() as Array<{ provider_name: string; agent_count: number; agent_names: string }>;
+    `).all() as Array<{ provider_name: string; agent_name: string; last_error: string }>;
 
-    for (const row of rows) {
+    const byProvider = new Map<string, string[]>();
+    for (const row of rows.filter((r) => isTransientProviderError(r.last_error))) {
+      byProvider.set(row.provider_name, [...(byProvider.get(row.provider_name) ?? []), row.agent_name]);
+    }
+
+    for (const [provider, names] of byProvider) {
+      if (names.length < 3) continue;
       items.push({
         severity: 'warning',
         code: 'PROVIDER_OUTAGE_PATTERN',
-        title: `${row.provider_name} appears to be having problems`,
-        detail: `${row.agent_count} agents (${row.agent_names}) hit a transient ${row.provider_name} error in the last hour. Consider routing affected agents to a different provider until this clears.`,
+        title: `${provider} appears to be having problems`,
+        detail: `${names.length} agents (${names.join(', ')}) hit a transient ${provider} error in the last hour. Consider routing affected agents to a different provider until this clears.`,
       });
     }
   } catch (err) {
@@ -414,7 +406,7 @@ function getBudgetStatus(): DiagnosticItem[] {
         ? `Spending is getting close to the daily limit ($${spend.toFixed(2)} of $${limit})`
         : `Spending is normal ($${spend.toFixed(2)} of $${limit} daily limit)`,
       detail: percentage > 80
-        ? `The dojo has used ${percentage.toFixed(0)}% of today's budget. Agents may be slowed or stopped if the limit is reached.`
+        ? `The Dojo has used ${percentage.toFixed(0)}% of today's budget. Agents may be slowed or stopped if the limit is reached.`
         : `Everything is within the daily budget. No action needed.`,
     });
   } catch { /* budget tracking may not be set up */ }
@@ -445,12 +437,12 @@ function getUpdateCheckHealthItems(): DiagnosticItem[] {
     items.push({
       severity: 'warning',
       code: 'UPDATE_CHECK_FAILING',
-      title: `The dojo hasn't been able to check for updates ${sincePhrase}`,
+      title: `The Dojo hasn't been able to check for updates ${sincePhrase}`,
       detail:
-        `The daily check that looks for new dojo versions has failed ${health.consecutiveFailures} times in a row` +
+        `The daily check that looks for new Dojo versions has failed ${health.consecutiveFailures} times in a row` +
         `${health.lastError ? ` (last error: ${health.lastError.slice(0, 160)})` : ''}. ` +
         `That usually means GitHub is unreachable from this box, the internet is down, or a rate limit is in effect. ` +
-        `Nothing is wrong with the running dojo and NO update will be installed automatically, but while this ` +
+        `Nothing is wrong with the running Dojo and NO update will be installed automatically, but while this ` +
         `keeps failing, the box can't see new versions, including fixes. Let the owner know in plain language that ` +
         `automatic update checks are failing and it may be worth checking the box's internet connection. Do NOT try ` +
         `to force an update; the fix is getting the check to reach GitHub again.`,
@@ -480,12 +472,12 @@ function getUpdateRollbackItems(): DiagnosticItem[] {
       items.push({
         severity: 'critical',
         code: 'UPDATE_FAILED_PERMANENTLY',
-        title: 'A dojo update failed to start and could not be safely undone',
+        title: 'A Dojo update failed to start and could not be safely undone',
         detail:
-          `A recent dojo update did not boot correctly, and the system could not undo it automatically (the watchdog ` +
+          `A recent Dojo update did not boot correctly, and the system could not undo it automatically (the watchdog ` +
           `told the owner why). The box may keep restarting or stay on a version that will not run. ` +
-          `This needs a person: open the dojo dashboard and restore a previous version from the update screen, or ` +
-          `get help. Let the owner know in plain language that a dojo update failed and the box needs manual ` +
+          `This needs a person: open the Dojo dashboard and restore a previous version from the update screen, or ` +
+          `get help. Let the owner know in plain language that a Dojo update failed and the box needs manual ` +
           `attention. Do NOT try to force another update.`,
       });
     } else if (marker.phase === 'interrupted') {
@@ -493,9 +485,9 @@ function getUpdateRollbackItems(): DiagnosticItem[] {
       items.push({
         severity: 'info',
         code: 'UPDATE_INTERRUPTED',
-        title: 'A dojo update did not finish; the box is on its previous version',
+        title: 'A Dojo update did not finish; the box is on its previous version',
         detail:
-          `A recent dojo update did not finish, and the box is running its previous version` +
+          `A recent Dojo update did not finish, and the box is running its previous version` +
           `${marker.previousVersion ? ` (version ${marker.previousVersion})` : ''}. ` +
           `Nothing needs fixing; if it comes up, tell the owner they can run the update again whenever they like. ` +
           `Do NOT force an update and do NOT try to roll anything back.`,
@@ -505,9 +497,9 @@ function getUpdateRollbackItems(): DiagnosticItem[] {
       items.push({
         severity: 'warning',
         code: 'UPDATE_ROLLED_BACK',
-        title: 'A failed dojo update was automatically undone',
+        title: 'A failed Dojo update was automatically undone',
         detail:
-          `A recent dojo update did not start up correctly, so the system automatically put the previous version` +
+          `A recent Dojo update did not start up correctly, so the system automatically put the previous version` +
           `${toVer} back, and the box is running normally on it. No data was lost. The newer version still has a ` +
           `problem on this box, so let the owner know in plain language that an update was rolled back and it may be ` +
           `worth waiting for the next version before updating again. Do NOT re-apply the same update.`,
@@ -586,7 +578,7 @@ export function compileDiagnosticReport(): DiagnosticReport {
   }
 
   if (infoCount > 0) {
-    lines.push('ALL GOOD:');
+    lines.push('FOR INFORMATION:');
     let n = 1;
     for (const item of items.filter(i => i.severity === 'info')) {
       lines.push(`  ${n}. ${item.title}`);

@@ -46,8 +46,9 @@ export function agentLabel(names: Map<string, string>, id: string | null | undef
 export function resolveAgent(db: Database.Database, input: string): AgentRef {
   const names = agentNames(db);
   if (names.has(input)) return { id: input, name: names.get(input) ?? null, label: agentLabel(names, input), deleted: false };
-  const byName = [...names].find(([, n]) => n.toLowerCase() === input.toLowerCase());
-  if (byName) return { id: byName[0], name: byName[1], label: agentLabel(names, byName[0]), deleted: false };
+  const byName = db.prepare(`SELECT id, name FROM agents WHERE name = ? COLLATE NOCASE
+      ORDER BY status = 'terminated', created_at DESC, rowid DESC LIMIT 1`).get(input) as { id: string; name: string } | undefined;
+  if (byName) return { id: byName.id, name: byName.name, label: agentLabel(names, byName.id), deleted: false };
   return { id: input, name: null, label: `${input} (agent deleted)`, deleted: true };
 }
 

@@ -62,7 +62,7 @@ export function capItemsByText(
 
 /**
  * `capItemsByText` plus one visible line when it left items out, so the report never drops items
- * silently (R25): the person reading it sees "N more were left out" for that check.
+ * silently: the person reading it sees "N more were left out" for that check.
  */
 export function capItemsShowingOmissions(
   items: DiagnosticItem[],

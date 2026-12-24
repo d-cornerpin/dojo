@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import Database from 'better-sqlite3';
-import { toMs, msExpr } from '../scope.js';
+import { toMs, msExpr, resolveAgent } from '../scope.js';
 
 describe('toMs', () => {
   it('reads a SQLite UTC datetime and an ISO string as the same epoch ms, and an hour:minute form too', () => {
@@ -40,6 +40,19 @@ describe('msExpr', () => {
     db.prepare('INSERT INTO t (created_at) VALUES (?)').run('2026-10-19 09:23:07');
     const got = db.prepare(`SELECT ${msExpr('created_at', 'text')} AS ms FROM t`).get() as { ms: number };
     expect(got.ms).toBe(toMs('2026-10-19 09:23:07'));
+    db.close();
+  });
+});
+
+describe('resolveAgent', () => {
+  it('reads a reused name as the live agent, the newest of them, not a dismissed one', () => {
+    const db = new Database(':memory:');
+    db.exec('CREATE TABLE agents (id TEXT, name TEXT, status TEXT, created_at TEXT)');
+    const add = db.prepare("INSERT INTO agents VALUES (?, 'Scout', ?, ?)");
+    add.run('dismissed', 'terminated', '2026-10-03');
+    add.run('older', 'idle', '2026-10-01');
+    add.run('live', 'idle', '2026-10-02');
+    expect(resolveAgent(db, 'scout').id).toBe('live');
     db.close();
   });
 });

@@ -24,6 +24,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { onAgentInjured, onAgentRecovered } from '../injury-recovery.js';
+import { deliverA2AMessage } from '../../agent/a2a-transport.js';
 
 const db = (): Database.Database => mockDb.current!;
 const injure = async (status: 'error' | 'paused'): Promise<void> => {
@@ -60,5 +61,23 @@ describe('the main agent hears of an injury once', () => {
     onAgentRecovered('ag', 'evidence');
     await injure('error');
     expect(told).toEqual([false, true, false]);
+  });
+});
+
+describe('a provider outage already being handled', () => {
+  it('still tells the main agent; the Healer is woken only for an error of another kind', async () => {
+    const d = db();
+    d.prepare("INSERT INTO providers (id, name, type, auth_type) VALUES ('p', 'P', 'anthropic', 'api_key')").run();
+    d.prepare("INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled) VALUES ('m', 'p', 'M', 'm-1', '[]', 200000, 1)").run();
+    d.prepare("INSERT INTO agents (id, name, status, model_id) VALUES ('out', 'Out', 'error', 'm'), ('bad', 'Bad', 'error', 'm')").run();
+    d.prepare("INSERT INTO healer_state (scope, key, at_ms) VALUES ('provider_alert', 'P', ?)").run(Date.now());
+    const woken = vi.mocked(deliverA2AMessage);
+    woken.mockClear();
+    onAgentInjured('out', '503 overloaded');
+    await vi.runAllTimersAsync();
+    expect([told.length, woken.mock.calls.length]).toEqual([1, 0]);
+    onAgentInjured('bad', 'tool_result malformed');
+    await vi.runAllTimersAsync();
+    expect([told.length, woken.mock.calls.length]).toEqual([2, 1]);
   });
 });
