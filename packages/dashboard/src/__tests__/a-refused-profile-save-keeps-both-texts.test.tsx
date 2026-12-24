@@ -4,7 +4,7 @@
 // it, and pressing Save again builds on the newer text instead of the one he loaded.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
@@ -35,16 +35,18 @@ beforeEach(() => {
 });
 afterEach(() => { vi.clearAllMocks(); });
 
+// Every answer is mocked, so `act` runs the page to rest: no wait here can run out on a busy machine.
+const open = () => act(async () => { render(<ProfileTab />); });
+const save = () => act(async () => { fireEvent.click(profileSaveButton()); });
+
 describe('A refused profile save keeps both texts', () => {
   it('⚠ keeps the owner\'s typing and shows the text saved meanwhile under it', async () => {
     mocked().updateIdentity.mockResolvedValueOnce(REFUSAL as never);
-    render(<ProfileTab />);
-
-    await screen.findByDisplayValue('OLD');
+    await open();
     fireEvent.change(boxHolding('OLD') as HTMLTextAreaElement, { target: { value: 'MINE' } });
-    fireEvent.click(profileSaveButton());
+    await save();
 
-    expect(await screen.findByText(/Your profile changed since you loaded it/)).toBeTruthy();
+    expect(screen.getByText(/Your profile changed since you loaded it/)).toBeTruthy();
     expect(boxHolding('MINE')?.readOnly).toBe(false);
     expect(boxHolding('NEWER')?.readOnly).toBe(true);
     expect(screen.queryByText('Load the saved version')).toBeNull();
@@ -52,19 +54,13 @@ describe('A refused profile save keeps both texts', () => {
 
   it('⚠ saving again puts the owner\'s text on top of the newer one', async () => {
     mocked().updateIdentity.mockResolvedValueOnce(REFUSAL as never).mockResolvedValueOnce({ ok: true, data: undefined } as never);
-    render(<ProfileTab />);
-
-    await screen.findByDisplayValue('OLD');
+    await open();
     fireEvent.change(boxHolding('OLD') as HTMLTextAreaElement, { target: { value: 'MINE' } });
-    fireEvent.click(profileSaveButton());
-    await screen.findByText(/Your profile changed since you loaded it/);
+    await save();
+    await save();
 
-    fireEvent.click(profileSaveButton());
-
-    await vi.waitFor(() => {
-      expect(mocked().updateIdentity.mock.calls[1]).toEqual(['USER.md', 'MINE', 'NEWER']);
-      expect(screen.queryByText('Saved meanwhile')).toBeNull();
-      expect(boxes().some((box) => box.value === 'NEWER')).toBe(false);
-    });
+    expect(mocked().updateIdentity.mock.calls[1]).toEqual(['USER.md', 'MINE', 'NEWER']);
+    expect(screen.queryByText('Saved meanwhile')).toBeNull();
+    expect(boxes().some((box) => box.value === 'NEWER')).toBe(false);
   });
 });

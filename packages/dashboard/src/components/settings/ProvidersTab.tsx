@@ -457,6 +457,8 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
   // The manual choice: the owner types the URL, the key is OPTIONAL (a local
   // ollama / vLLM / LM Studio server usually has none), and the dialect is declared.
   const isManual = preset === 'manual';
+  // Only Anthropic has a choice of sign-in; every other type has the one way, whatever was chosen before.
+  const signIn = preset === 'anthropic' ? authType : preset === 'ollama' ? 'none' : 'api_key';
 
   // Translate UI preset → backend (type, default baseUrl, suggested name).
   const presetConfig = (() => {
@@ -487,12 +489,12 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
   const canSubmit = Boolean(name.trim()) && (
     isManual
       ? Boolean(baseUrl.trim())
-      : preset === 'ollama' || authType === 'agent-sdk' || Boolean(credential.trim())
+      : signIn === 'none' || signIn === 'agent-sdk' || Boolean(credential.trim())
   );
 
   // Only a field on screen counts: what was typed under another type stays out.
   const url = isManual || preset === 'ollama' ? baseUrl.trim() : '';
-  const key = isManual || (preset !== 'ollama' && !(preset === 'anthropic' && authType === 'agent-sdk')) ? credential.trim() : '';
+  const key = isManual || (signIn !== 'none' && signIn !== 'agent-sdk') ? credential.trim() : '';
   const typed = `${preset}|${key}|${url}`;
   const stored = useRef('');   // what the last provider was made from
 
@@ -507,8 +509,8 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
 
     // Validated here in the unit the user typed, so the message names seconds rather than
     // the millisecond bound the server would have reported.
-    const first = parsePatienceSeconds(firstChunkSec, 'The wait for the first word');
-    const idle = parsePatienceSeconds(idleSec, 'The wait during an answer');
+    const first = parsePatienceSeconds(isManual ? firstChunkSec : '', 'The wait for the first word');
+    const idle = parsePatienceSeconds(isManual ? idleSec : '', 'The wait during an answer');
     if (!first.ok || !idle.ok) {
       setError(!first.ok ? first.error : (idle as { ok: false; error: string }).error);
       setShowPatience(true);
@@ -522,10 +524,10 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
       name,
       type: presetConfig.backendType,
       baseUrl: url || presetConfig.defaultBaseUrl,
-      authType: isManual ? manualAuthType : preset === 'ollama' ? 'none' : authType,
+      authType: isManual ? manualAuthType : signIn,
       credential: isManual
         ? (credential.trim() || undefined)
-        : preset === 'ollama' || authType === 'agent-sdk' ? undefined : credential,
+        : signIn === 'none' || signIn === 'agent-sdk' ? undefined : credential,
       ...(isManual ? { behavesLike } : preset === 'google-images' ? { behavesLike: 'gemini-api' } : {}),
       // Sent only when actually declared, so an undeclared pair never enters the create body.
       ...(first.ms === null ? {} : { firstChunkTimeoutMs: first.ms }),
@@ -663,22 +665,22 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
             </Field>
           )}
 
-          {authType === 'agent-sdk' && preset === 'anthropic' ? (
+          {signIn === 'agent-sdk' ? (
             <AgentSdkSetup />
           ) : (
             <div>
-              <Field label={authType === 'oauth' && preset === 'anthropic' ? 'OAuth token' : 'API key'}>
+              <Field label={signIn === 'oauth' ? 'OAuth token' : 'API key'}>
                 <input
                   type="password"
                   value={credential}
                   onChange={(e) => setCredential(e.target.value)}
-                  placeholder={preset === 'google-images' ? 'AIza...' : authType === 'oauth' && preset === 'anthropic' ? 'sk-ant-oat...' : 'sk-...'}
+                  placeholder={preset === 'google-images' ? 'AIza...' : signIn === 'oauth' ? 'sk-ant-oat...' : 'sk-...'}
                 />
               </Field>
-              {preset === 'anthropic' && authType !== 'oauth' && (
+              {preset === 'anthropic' && signIn !== 'oauth' && (
                 <KeyLinks keys="https://console.anthropic.com/settings/keys" signup="https://console.anthropic.com/signup" />
               )}
-              {preset === 'anthropic' && authType === 'oauth' && (
+              {signIn === 'oauth' && (
                 <div className="t-desc mt-1.5 space-y-1">
                   <p>Get a token with the Claude Code tool:</p>
                   <p>1. Install it:</p>
