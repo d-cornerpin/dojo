@@ -225,7 +225,7 @@ async function textFaces(pdfDoc: PDFDocument, faces: StandardFonts[], text: stri
   const fonts: PDFFont[] = await Promise.all(faces.map((face) => pdfDoc.embedFont(face)));
   const lacking = new Set<string>();
   const builtIn = new Set(fonts[0]!.getCharacterSet());
-  if ([...text].every((ch) => /\s/.test(ch) || builtIn.has(ch.codePointAt(0)!))) {
+  if ([...text].every((ch) => /[\t\n\r]/.test(ch) || builtIn.has(ch.codePointAt(0)!))) {
     return { fonts, write: (s: string) => s, lacking };
   }
   pdfDoc.registerFontkit(fontkit);
@@ -456,13 +456,13 @@ async function renderImage(ctx: RenderCtx, block: PdfImageBlock): Promise<string
     logger.warn('PDF image block: only PNG/JPG supported', { ext });
     return `image is not PNG or JPG: ${block.path}`;
   }
-  // A side left out follows the picture's proportions, and the picture is then no taller than the page holds.
+  // A side left out follows the picture's proportions, and the picture then stays inside the page.
   const own = img as { width: number; height: number };
   let w = block.width_in ? block.width_in * 72
     : block.height_in ? (block.height_in * 72 * own.width) / own.height : 3 * 72;
   let h = block.height_in ? block.height_in * 72 : (w * own.height) / own.width;
   if (!block.width_in || !block.height_in) {
-    const fit = Math.min(1, (ctx.pageH - 2 * ctx.marginPt - 4) / h);
+    const fit = Math.min(1, (ctx.pageH - 2 * ctx.marginPt - 4) / h, (ctx.pageW - 2 * ctx.marginPt) / w);
     w *= fit;
     h *= fit;
   }

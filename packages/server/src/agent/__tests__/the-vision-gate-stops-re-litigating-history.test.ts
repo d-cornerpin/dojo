@@ -28,7 +28,7 @@ import Database from 'better-sqlite3';
 const mockDb: { current: Database.Database | null } = { current: null };
 const broadcastSpy = vi.fn();
 const capabilitiesMock = vi.fn<(modelId: string) => string[]>(() => []);
-const captionCalls: number[] = [];
+const captionCalls: Array<{ purpose?: string }> = [];
 const captionResult = { text: 'a red bicycle leaning on a blue fence', throwErr: false };
 
 vi.mock('../../db/connection.js', async () => {
@@ -53,8 +53,8 @@ vi.mock('../../services/vision-model.js', () => ({
   }),
 }));
 vi.mock('../model.js', () => ({
-  callModel: async () => {
-    captionCalls.push(Date.now());
+  callModel: async (p: { purpose?: string }) => {
+    captionCalls.push(p);
     if (captionResult.throwErr) throw new Error('400 Provider returned error');
     return { content: captionResult.text, toolCalls: [], usage: {} };
   },
@@ -190,5 +190,10 @@ describe('ARM 2 — the arrival turn is untouched', () => {
     const msgs: Msg[] = [{ role: 'user', content: [imageBlock('A'), imageBlock('B')] }];
     await enforceModelCapabilities(AGENT, MODEL, msgs as never);
     expect(captionCalls.length).toBe(2);
+  });
+
+  it('a description is filed as a caption, not as the agent\'s own turn', async () => {
+    await enforceModelCapabilities(AGENT, MODEL, [{ role: 'user', content: [imageBlock('C')] }] as never);
+    expect(captionCalls.map((p) => p.purpose)).toEqual(['vision_caption']);
   });
 });

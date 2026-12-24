@@ -8,10 +8,7 @@ vi.mock('../../../../../db/connection.js', () => ({
   getDb: () => { if (!mockDb.current) throw new Error('test DB not initialized'); return mockDb.current; },
 }));
 const callModelSpy = vi.fn();
-vi.mock('../../../../model.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../model.js')>()),
-  callModel: (...a: unknown[]) => callModelSpy(...(a as [])),
-}));
+vi.mock('../../../../model.js', { spy: true });
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => undefined, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../../../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 0 }));
 vi.mock('../../../../../services/vision-model.js', () => ({
@@ -22,6 +19,7 @@ import { runMigrations } from '../../../../../db/migrations.js';
 import { imageFingerprint, lookupVisionCaption, recordVisionCaption } from '../../../../../services/vision-captions.js';
 import { advance, initState } from '../../../state.js';
 import { runCallLLM, CALL_LLM_PHASE, type CallLLMContext } from '../index.js';
+import { callModel } from '../../../../model.js';
 
 const AGENT = 'courier';
 const PICTURE = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'BIKE' } };
@@ -42,6 +40,7 @@ async function call(messages: unknown[], opts: { loopCount?: number; root?: stri
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(callModel).mockImplementation((...a) => callModelSpy(...a));
   const db = mockDb.current = new Database(':memory:');
   runMigrations();
   db.prepare("INSERT INTO providers (id, name, type, auth_type) VALUES ('p', 'P', 'openai', 'api_key')").run();

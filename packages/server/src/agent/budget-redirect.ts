@@ -13,6 +13,7 @@ import { isStopFenced } from './shared-state.js';
 import { AgentError } from './errors.js';
 import { resolveAgentDisplayName } from './tool-helpers.js';
 import { passesMainModelFloor } from './main-model-floor.js';
+import { getModelCapabilities } from '../services/capabilities.js';
 import { FREE_FALLBACK_DOWN_CODE } from './v2/honest-stop-lock.js';
 import type { BudgetCheckResult } from '../costs/budget.js';
 import type { ModelCallParams, ModelCallResult } from './model.js';
@@ -48,13 +49,25 @@ function announce(agentId: string, check: BudgetCheckResult, modelName: string):
   } catch { /* notification is best-effort */ }
 }
 
+const holdsPicture = (content: unknown): boolean => Array.isArray(content)
+  && content.some((b: { type?: string; content?: unknown }) => b.type === 'image' || holdsPicture(b.content));
+
+/** As in the vision gate, a model whose abilities are not known is taken to see. */
+const mayBeAbleToSee = (modelId: string): boolean => {
+  const caps = getModelCapabilities(modelId);
+  return caps.length === 0 || caps.includes('vision');
+};
+
 export async function redirectToAFreeModel(
   params: ModelCallParams, check: BudgetCheckResult,
   dial: (p: ModelCallParams) => Promise<ModelCallResult>,
 ): Promise<ModelCallResult> {
   const { agentId } = params;
+  // A call that cannot re-fit its messages sends its pictures as they are.
+  const needsSight = !params.refitFor && !!params.messages?.some((m) => holdsPicture(m.content));
   const candidates = (check.freeModelFallbacks ?? (check.freeModelFallback ? [check.freeModelFallback] : []))
-    .filter((fb) => params.purpose !== 'agent_turn' || passesMainModelFloor(fb.modelId, agentId));   // judged at the turn's own agent's floor
+    .filter((fb) => (params.purpose !== 'agent_turn' || passesMainModelFloor(fb.modelId, agentId))   // judged at the turn's own agent's floor
+      && (!needsSight || mayBeAbleToSee(fb.modelId)));
   let refusal: SystemPromptTooLargeError | null = null;
   let failure: unknown = null;
   for (const fb of candidates) {

@@ -8,7 +8,7 @@ import * as effectFs from './effects/fs.js';
 import path from 'node:path';
 import type { BrowserContext } from 'playwright';
 import { createLogger } from '../logger.js';
-import { callModel } from './model.js';
+import { askPicture } from './ask-picture.js';
 import { getEffectiveVisionModel } from '../services/vision-model.js';
 import { inlineHtmlAssets, canvasMayRead } from '../services/canvas-html.js';
 import { renderOfficeToHtml, isOfficeRenderable } from '../services/office-render.js';
@@ -102,22 +102,11 @@ async function describeImage(
     ? `Look at this canvas (a document/render the user and I are viewing together) and answer: ${userPrompt.trim()}.${accuracy}`
     : `Describe what is shown in this canvas in detail, layout, text, visuals, and anything notable.${accuracy}`;
   try {
-    const result = await callModel({
-      agentId,
-      modelId: visionModel.modelId,
-      // An engine caption for the agent to read, not the user's turn.
-      purpose: 'vision_caption',
-      messages: [{
-        role: 'user' as const,
-        content: [
-          { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
-          { type: 'text', text: instruction },
-        ] as never,
-      }],
-      systemPrompt: 'You are looking at a canvas the user is viewing in their dojo. Be literal and precise about what is and is not actually visible; never claim an image or element is present if it did not render. Describe concisely; answer any question asked.',
-      tools: false,
-    });
-    return result.content;
+    const { text, cutNote } = await askPicture(agentId, visionModel,
+      { type: 'base64', media_type: mediaType, data: base64 },
+      instruction,
+      'You are looking at a canvas the user is viewing in their dojo. Be literal and precise about what is and is not actually visible; never claim an image or element is present if it did not render. Describe concisely; answer any question asked.');
+    return text + cutNote;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.warn('Vision model failed for canvas_read', { error: msg }, agentId);

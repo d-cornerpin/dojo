@@ -66,43 +66,20 @@ export async function enforceModelCapabilities(
       const src = extractImageSource(block);
       if (!src) return null;
       try {
-        // Mutual recursion is safe: callModel re-enters with the fallback's own (vision-capable) modelId.
-        const { callModel } = await import('../../../model.js');
-        const captionMsg = [{
-          role: 'user' as const,
-          content: [
-            (src.base64
-              ? {
-                  type: 'image' as const,
-                  source: {
-                    type: 'base64' as const,
-                    media_type: (src.mediaType as 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp') ?? 'image/png',
-                    data: src.base64,
-                  },
-                }
-              : {
-                  type: 'image' as const,
-                  source: { type: 'url' as const, url: src.url as string },
-                }
-            ) as Anthropic.ContentBlockParam,
-            {
-              type: 'text' as const,
-              text:
-                `Describe this image in detail for an assistant who cannot see it but will use your description to discuss it with ${userWords(currentAddress(agentId))}. ` +
-                'Include: what is shown, notable text and signage, layout / composition, mood or context, anything else relevant. ' +
-                'Plain text only, no preamble like "This image shows", just the description.',
-            },
-          ],
-        }];
-        const result = await callModel({
-          agentId,
-          modelId: fallback.modelId,
-          messages: captionMsg,
-          systemPrompt: 'You are an accessibility describer producing concise, useful image descriptions for a downstream agent.',
-          tools: false,
-        });
-        const text = (result.content ?? '').trim();
-        return text.length > 0 ? text : null;
+        const { askPicture } = await import('../../../ask-picture.js');
+        // Its model call re-enters this gate only with the fallback's own modelId, which can see.
+        // All the output room the model has: a stored description is not cut at the caption's everyday cap.
+        const answer = await askPicture(agentId, fallback,
+          src.base64
+            ? { type: 'base64', media_type: src.mediaType ?? 'image/png', data: src.base64 }
+            : { type: 'url', url: src.url as string },
+          `Describe this image in detail for an assistant who cannot see it but will use your description to discuss it with ${userWords(currentAddress(agentId))}. ` +
+            'Include: what is shown, notable text and signage, layout / composition, mood or context, anything else relevant. ' +
+            'Plain text only, no preamble like "This image shows", just the description.',
+          'You are an accessibility describer producing concise, useful image descriptions for a downstream agent.',
+          Number.MAX_SAFE_INTEGER);
+        const text = (answer.text ?? '').trim();
+        return text.length > 0 ? text + answer.cutNote : null;
       } catch (err) {
         logger.warn('Fallback vision caption failed, falling back to strip for this image', {
           modelId, fallbackModelId: fallback.modelId,

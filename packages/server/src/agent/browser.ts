@@ -6,7 +6,7 @@
 import { settingsPath } from '@dojo/shared';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { createLogger } from '../logger.js';
-import { callModel } from './model.js';
+import { askPicture } from './ask-picture.js';
 import { getEffectiveVisionModel } from '../services/vision-model.js';
 import { assertPublicHttpTarget } from './net-guard.js';
 import { isPrimaryAgent } from '../config/platform.js';
@@ -178,33 +178,12 @@ export class BrowserSession {
     }
 
     try {
-      const result = await callModel({
-        agentId,
-        modelId: visionModel.modelId,
-        // An engine caption for the agent to read, not the user's turn.
-        purpose: 'vision_caption',
-        messages: [{
-          role: 'user' as const,
-          content: [
-            {
-              type: 'image',
-              source: {
-                type: 'base64',
-                media_type: 'image/png',
-                data: base64,
-              },
-            },
-            {
-              type: 'text',
-              text: 'Describe this web page screenshot. Identify interactive elements (buttons, links, text fields, menus) with their CSS selectors where possible, or describe their position. Be concise but thorough.',
-            },
-          ] as never,
-        }],
-        systemPrompt: 'You are a web page analyzer. Describe what you see precisely. Focus on interactive elements and their selectors.',
-        tools: false,
-      });
+      const { text, cutNote } = await askPicture(agentId, visionModel,
+        { type: 'base64', media_type: 'image/png', data: base64 },
+        'Describe this web page screenshot. Identify interactive elements (buttons, links, text fields, menus) with their CSS selectors where possible, or describe their position. Be concise but thorough.',
+        'You are a web page analyzer. Describe what you see precisely. Focus on interactive elements and their selectors.');
 
-      return outsideSpan(result.content);   // a description of the page is the page's text
+      return outsideSpan(text) + cutNote;   // a description of the page is the page's text
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       logger.warn('Vision model failed for browser screenshot', { error: msg }, agentId);

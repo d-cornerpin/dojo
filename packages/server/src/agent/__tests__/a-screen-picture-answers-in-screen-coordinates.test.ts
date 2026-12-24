@@ -17,11 +17,9 @@ vi.mock('../model.js', () => ({ callModel: (p: unknown) => callModel(p) }));
 vi.mock('../../services/vision-model.js', () => ({
   getEffectiveVisionModel: () => ({ modelId: 'v', apiModelId: 'v', providerId: 'p', source: 'agent' }),
 }));
-vi.mock('../abortable-call.js', () => ({
-  openAgentCall: () => ({ refused: false, signal: undefined, release: () => undefined, cutBy: () => null, cutByStop: () => false }),
-}));
 
 import { screenRead } from '../system-control.js';
+import { stoppedAgents } from '../shared-state.js';
 import { takeScreenPicture } from '../screen-picture.js';
 
 const resamples = (): string[][] => mac.ran.filter((r) => r[1] === '--resampleWidth');
@@ -51,5 +49,33 @@ describe('the screen picture and the mouse share one set of coordinates', () => 
     await screenRead('agent-a', { region: { x: 300, y: 120, width: 200, height: 100 } });
     const asked = JSON.stringify(callModel.mock.calls[0][0]);
     expect(asked).toContain('top-left corner is at [300,120]');
+  });
+
+  it('a description cut off at its length limit says so', async () => {
+    callModel.mockResolvedValueOnce({ content: 'a butt', stopReason: 'length' });
+    expect(await screenRead('agent-a', {})).toMatch(/a butt[\s\S]*cut off at its length limit/);
+  });
+
+  it('a picture model that hangs is given up on at the time limit', async () => {
+    const clock = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort());
+    callModel.mockRejectedValueOnce(new Error('aborted'));
+    expect(await screenRead('agent-a', {})).toContain('screen_screenshot timed out after 60s');
+    clock.mockRestore();
+  });
+
+  it('part of an answer, returned after the time limit cut the call, is not passed off as the description', async () => {
+    const limit = new AbortController();
+    const clock = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(limit.signal);
+    callModel.mockImplementationOnce(async () => { limit.abort(); return { content: 'half a butt', stopReason: 'end_turn' }; });
+    const said = await screenRead('agent-a', {});
+    expect(said).toContain('screen_screenshot timed out after 60s');
+    expect(said).not.toContain('half a butt');
+    clock.mockRestore();
+  });
+
+  it('part of an answer, returned after the user stopped the agent, is not passed off as the description', async () => {
+    callModel.mockImplementationOnce(async () => { stoppedAgents.add('agent-a'); return { content: 'half a butt', stopReason: 'end_turn' }; });
+    expect(await screenRead('agent-a', {})).not.toContain('half a butt');
+    stoppedAgents.delete('agent-a');
   });
 });

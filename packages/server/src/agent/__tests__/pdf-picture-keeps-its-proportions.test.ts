@@ -51,4 +51,7 @@ describe('a picture in a new PDF', () => {
   it('is made smaller when its shape would carry it off the page', async () => {
     expect(await drawnSize(png(10, 100), {})).toEqual([64, 644]);
   });
+  it('is made smaller when its given height would make it wider than the page', async () => {
+    expect(await drawnSize(png(600, 100), { height_in: 2 })).toEqual([468, 78]);
+  });
 });

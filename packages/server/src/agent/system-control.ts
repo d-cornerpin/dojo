@@ -8,9 +8,7 @@
 import { settingsPath } from '@dojo/shared';
 import fs from 'node:fs';
 import { createLogger } from '../logger.js';
-import { callModel } from './model.js';
-import { openAgentCall } from './abortable-call.js';
-import { utilityDial } from './utility-dial.js';
+import { askPicture, PictureModelTimeout } from './ask-picture.js';
 import { getEffectiveVisionModel } from '../services/vision-model.js';
 import {
   clickArgv, moveArgv, keyComboArgv, typeTextArgv,
@@ -145,60 +143,21 @@ export async function screenRead(
       ? `${basePrompt}\nThis picture is the part of the screen whose top-left corner is at [${region.x},${region.y}]: add ${region.x} to every x and ${region.y} to every y you give.`
       : basePrompt;
 
-    // The bound rides the model call's own signal through `openAgentCall`: expiry
-    // CUTS the request, the registry lets the owner's stop reach it, and the slot
-    // releases on settle. `Promise.race` cannot cancel the call it abandons; the
-    // timeout branch below attaches only when a bound (not a stop) cut the call.
-    const boundMs = utilityDial('vision_caption')!.latencyBudgetMs!;
-    const slot = openAgentCall(agentId, 'turn', AbortSignal.timeout(boundMs));
-    if (slot.refused) {
-      slot.release();
-      try { fs.unlinkSync(screenshotPath); } catch { /* best-effort */ }
-      return 'Error: Screen read failed: the user stopped this agent before the vision call began';
-    }
-    const modelCall = callModel({
-      abortSignal: slot.signal,
-      agentId,
-      modelId: visionModel.modelId,
-      // A caption of what is on screen, for the agent to read: an engine artifact.
-      purpose: 'vision_caption',
-      messages: [{
-        role: 'user' as const,
-        content: [
-          {
-            type: 'image',
-            source: {
-              type: 'base64',
-              media_type: 'image/png',
-              data: base64Image,
-            },
-          },
-          {
-            type: 'text',
-            text: visionPrompt,
-          },
-        ] as never,
-      }],
-      systemPrompt: 'You are a screen reader assistant for a macOS automation platform. Be precise and thorough in describing screen contents.',
-      tools: false,
-    });
-    let result;
+    let answer;
     try {
-      result = await modelCall;
+      answer = await askPicture(agentId, visionModel,
+        { type: 'base64', media_type: 'image/png', data: base64Image },
+        visionPrompt,
+        'You are a screen reader assistant for a macOS automation platform. Be precise and thorough in describing screen contents.');
     } catch (callErr) {
-      const cut = slot.cutBy();
-      if (cut && !slot.cutByStop()) {
-        throw new Error(`screen_screenshot timed out after ${boundMs / 1000}s waiting for ${visionModel.apiModelId} (provider ${visionModel.providerId}). The screenshot was captured fine; the model call hung. Try again, or pick a different vision model in Settings → Models.`);
-      }
-      throw callErr;
-    } finally {
-      slot.release();
+      if (!(callErr instanceof PictureModelTimeout)) throw callErr;
+      throw new Error(`screen_screenshot ${callErr.message}. The screenshot was captured fine; the model call hung. Try again, or pick a different vision model in Settings → Models.`);
     }
 
     // Clean up screenshot
     try { fs.unlinkSync(screenshotPath); } catch { /* best-effort */ }
 
-    return result.content;
+    return answer.text + answer.cutNote;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Screen read failed', { error: msg }, agentId);

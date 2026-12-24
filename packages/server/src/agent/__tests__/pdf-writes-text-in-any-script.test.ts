@@ -20,6 +20,11 @@ describe('text in any script', () => {
     expect(text).toContain('Łódź');
   });
 
+  it('pdf_create writes a narrow no-break space', async () => {
+    await pdf('pdf_create', { filename: 'spaced', header_text: '10\u202f000', content: [{ type: 'paragraph', text: 'total' }] });
+    expect(await textOf(path.join(uploads(), 'spaced.pdf'))).toContain('10 000');
+  });
+
   it('pdf_watermark stamps it', async () => {
     const source = path.join(uploads(), 'blank.pdf');
     const doc = await PDFDocument.create();
