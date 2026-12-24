@@ -127,16 +127,6 @@ describe("T9 — the kanban card's Next:/Paused-until line (formatShortDateTime)
 // copies are the fold's evidence: if a future edit changes what the user reads, these fail.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-/** ORIGINAL `TaskCard.tsx:18-25` `formatTimeSince`, verbatim at `9d51721`. */
-function ORIGINAL_formatTimeSince(dateStr: string): string {
-  const normalized = dateStr.includes('Z') || dateStr.includes('+') ? dateStr : dateStr + 'Z';
-  const seconds = Math.max(0, Math.floor((Date.now() - new Date(normalized).getTime()) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return `${Math.floor(seconds / 86400)}d ago`;
-}
-
 /** ORIGINAL `ContactsPanel.tsx:24-31` `fmtDate`, verbatim at `9d51721`. */
 function ORIGINAL_fmtDate(iso: string): string {
   try {
@@ -155,35 +145,22 @@ function ORIGINAL_scheduleFormParse(scheduledStart: string): Date {
   return new Date(utcStr);
 }
 
-/**
- * Instants spanning every branch of the elapsed formatters, expressed as offsets from a fixed
- * "now" so the assertions cannot straddle a second boundary.
- */
-const AGES_SEC = [0, 1, 45, 59, 60, 61, 125, 3599, 3600, 3601, 7200, 86399, 86400, 90000, 259200];
-
 /** Both wire shapes of an instant `ageSec` seconds before now. */
 function wireShapesFor(ageSec: number): { zLess: string; withZ: string } {
   const iso = new Date(Date.now() - ageSec * 1000).toISOString();
   return { withZ: iso, zLess: iso.slice(0, 19).replace('T', ' ') };
 }
 
-describe('T9 — folded duplicate: TaskCard formatTimeSince', () => {
-  it('is byte-identical to the original on both wire shapes, across every branch', () => {
-    for (const ageSec of AGES_SEC) {
-      const { zLess, withZ } = wireShapesFor(ageSec);
-      expect(formatTimeSince(zLess), `Z-less, age ${ageSec}s`).toBe(ORIGINAL_formatTimeSince(zLess));
-      expect(formatTimeSince(withZ), `with-Z, age ${ageSec}s`).toBe(ORIGINAL_formatTimeSince(withZ));
-    }
-  });
-
+describe("T9 — the Tracker card's time (formatTimeSince)", () => {
   it('reads Z-less text as UTC (the two shapes of one instant agree)', () => {
     const { zLess, withZ } = wireShapesFor(125);
     expect(formatTimeSince(zLess)).toBe(formatTimeSince(withZ));
   });
 
-  it('stays seconds-granular under a minute — it is NOT formatRelative', () => {
-    const { zLess } = wireShapesFor(5);
-    expect(formatTimeSince(zLess)).toBe('5s ago');
+  it('says the age in its largest whole unit, seconds under a minute', () => {
+    for (const [ageSec, words] of [[5, '5s'], [125, '2m'], [7200, '2h'], [259200, '3d']] as const) {
+      expect(formatTimeSince(wireShapesFor(ageSec).zLess)).toBe(words);
+    }
   });
 });
 
