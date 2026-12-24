@@ -1,10 +1,10 @@
 import { useFollowGrowth } from '../hooks/useFollowGrowth';
 import { Icon, Button, Dots, Loading, LoadFailed, type IconName } from '../components/ui';
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
-import type { ChatChunkEvent, ChatReasoningChunkEvent, ChatMessageEvent, ChatToolCallEvent, ChatToolResultEvent, ChatErrorEvent, ChatWorkingNoteEvent, WsEvent } from '@dojo/shared';
-import { classifyMessageForDisplay, classifyTool, parseInboundChannel, stripInboundChannelMarker, parseOutboundRouting, channelOfSendTool, parseWorkingNote, isOwnerAlertSystemNote, stripSourceEnvelope, stripAttachmentTags, OWNER_ALERT_PROJECT_ATTENTION_PREFIX, WORKING_NOTE_PREFIX, INTERNAL_WORKING_NOTE_PREFIX, NO_REPLY_CLOSED_MARKER } from '@dojo/shared';
+import type { ChatChunkEvent, ChatReasoningChunkEvent, ChatMessageEvent, ChatErrorEvent, ChatWorkingNoteEvent, WsEvent } from '@dojo/shared';
+import { classifyMessageForDisplay, classifyTool, parseInboundChannel, stripInboundChannelMarker, parseOutboundRouting, channelOfSendTool, parseDivider, parseMoodMarker, parseWorkingNote, isOwnerAlertSystemNote, stripSourceEnvelope, stripAttachmentTags, OWNER_ALERT_PROJECT_ATTENTION_PREFIX, WORKING_NOTE_PREFIX, INTERNAL_WORKING_NOTE_PREFIX, NO_REPLY_CLOSED_MARKER } from '@dojo/shared';
 import type { DisplayKind, MessageOrigin } from '@dojo/shared';
-import { summarizeToolTurn, deriveChipLabel, type ToolTurnSummary } from '../lib/tool-display';
+import { summarizeToolTurn, deriveChipLabel } from '../lib/tool-display';
 import { toolResultText } from '../lib/tool-result-text';
 import { parseMessageContent, isBackgroundTurnRow, type ContentBlock } from '../lib/message-content';
 import { turnEnds } from '../lib/turn-ends';
@@ -18,7 +18,7 @@ import { renderWorkingNote } from '../lib/working-note-visibility';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useAnswerThreads } from '../hooks/useAnswerThreads';
 import { ToolCallCard, ToolResultBlock } from '../components/ToolCallBlock';
-import { stripVoiceMarkers, stripVoiceMarkersForStream, parseMoodMarker } from '../lib/voice-markers';
+import { stripVoiceMarkers, stripVoiceMarkersForStream } from '../lib/voice-markers';
 import { useDojoOrb } from '../components/orb/OrbProvider';
 import type { OrbEmotionName } from '../components/orb/dojoOrbEngine';
 import { parseMailboxEvent } from '../lib/mailbox-event';
@@ -64,13 +64,6 @@ function moodToEmotion(raw: string | null): OrbEmotionName | null {
   return EMOTION_SYNONYMS[raw] ?? null;
 }
 
-interface ToolCallData {
-  name: string;
-  args: Record<string, unknown>;
-  result?: string;
-  isError?: boolean;
-}
-
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system' | 'tool';
@@ -78,7 +71,6 @@ interface ChatMessage {
   blocks?: ContentBlock[]; // parsed content blocks (if JSON array)
   createdAt: string;
   modelId?: string | null;
-  toolCalls?: ToolCallData[];
   isStreaming?: boolean;
   /** Streamed thinking from providers like DeepSeek. A collapsible panel above the text. */
   reasoningContent?: string | null;
@@ -280,9 +272,6 @@ const AssistantBubble = ({
           </div>
         )}
 
-        {/* No msg.toolCalls render path: tool_use blocks render via the hasToolUse path
-            above, so live-streamed calls cannot attach to the next bubble (the duplicate). */}
-
         {/* The one slot under an answer, where AnswerFooter puts what belongs under it. */}
         {under}
 
@@ -357,7 +346,7 @@ const isChannelSendBubbleTool = (name: string): boolean =>
 // The recipient the send targeted, from the tool's arguments; replies (no explicit one) return null.
 const sendToolRecipient = (name: string, input: Record<string, unknown>): string | null => {
   const s = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
-  switch (name) {
+  switch (name.replace(/^user_/, '')) {
     case 'imessage_send': return s(input.to) ?? s(input.recipient) ?? s(input.handle);
     case 'sms_send': return s(input.to) ?? s(input.number) ?? s(input.recipient);
     case 'teams_send_message': {
@@ -366,7 +355,9 @@ const sendToolRecipient = (name: string, input: Record<string, unknown>): string
       return chat ? `${chat.slice(0, 8)}…` : null;
     }
     case 'gmail_send':
-    case 'outlook_send': return s(input.to);
+    case 'gmail_forward':
+    case 'outlook_send':
+    case 'outlook_forward': return s(input.to);
     default: return null; // replies: inbound thread, no explicit recipient in input
   }
 };
@@ -390,7 +381,6 @@ const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; to
         ? toolUse.input.text
         : '';
   const files = sendFiles(msg, toolUse);
-  if (!messageText && files.length === 0) return null;
   // Prefer the server-resolved badge (carries the display name); fall back to the raw handle, never both.
   const badge = serverBadge ?? outboundBadge(channel, sendToolRecipient(name, (toolUse.input as Record<string, unknown>) ?? {}));
   return (
@@ -521,7 +511,6 @@ export const Chat = ({ panel = null }: ChatProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, on mount
   }, []);
   const { subscribe, reconnectCount } = useWebSocket();
-  const currentToolCallsRef = useRef<ToolCallData[]>([]);
   const statusFrameSeqRef = useRef(0); // frames heard for this agent: lets a load tell if its answer is stale
 
   // The agent can lead a reply with a `((mood: NAME))` marker; we read it and emote the orb.
@@ -550,7 +539,6 @@ export const Chat = ({ panel = null }: ChatProps) => {
   useEffect(() => {
     lastEmotionKeyRef.current = null;
     streamTextRef.current.clear();
-    currentToolCallsRef.current = [];
     lastMessageIdRef.current = null;
     lastMessageSigRef.current = null;
     pinnedToBottomRef.current = true;
@@ -778,12 +766,6 @@ export const Chat = ({ panel = null }: ChatProps) => {
       applyMood(e.messageId, accum);
       if (e.done) streamTextRef.current.delete(e.messageId);
 
-      // Snapshot and clear the tool-call ref on every done event BEFORE the updater, never per-branch.
-      const toolCallsSnapshot = e.done && currentToolCallsRef.current.length > 0
-        ? [...currentToolCallsRef.current]
-        : null;
-      if (e.done) currentToolCallsRef.current = [];
-
       setMessages((prev) => {
         // Look up by messageId, not the tail: answer chunks must update the reasoning bubble created first.
         const idx = prev.findIndex((m) => m.id === e.messageId && m.isStreaming);
@@ -798,7 +780,6 @@ export const Chat = ({ panel = null }: ChatProps) => {
           if (e.done) {
             updated.isStreaming = false;
             updated.modelId = e.modelId ?? null;
-            updated.toolCalls = toolCallsSnapshot ?? undefined;
             if (pinnedToBottomRef.current) requestAnimationFrame(() => scrollToBottom());
           }
           const out = [...prev];
@@ -861,27 +842,6 @@ export const Chat = ({ panel = null }: ChatProps) => {
       });
     });
 
-    const unsubToolCall = subscribe('chat:tool_call', (event: WsEvent) => {
-      const e = event as ChatToolCallEvent;
-      if (e.agentId !== agentIdRef.current) return;
-      // LIVE = RELOAD: inter-agent badges follow the text's suppression (else pills flash, reload hides).
-      if (hiddenStreamFrame(e)) return;
-      currentToolCallsRef.current.push({
-        name: e.tool,
-        args: e.args,
-      });
-    });
-
-    const unsubToolResult = subscribe('chat:tool_result', (event: WsEvent) => {
-      const e = event as ChatToolResultEvent;
-      if (e.agentId !== agentIdRef.current) return;
-      if (hiddenStreamFrame(e)) return;
-      const tc = currentToolCallsRef.current.find((t) => t.name === e.tool && !t.result);
-      if (tc) {
-        tc.result = e.result;
-      }
-    });
-
     const unsubError = subscribe('chat:error', (event: WsEvent) => {
       const e = event as ChatErrorEvent;
       if (e.agentId !== agentIdRef.current) return;
@@ -925,8 +885,6 @@ export const Chat = ({ panel = null }: ChatProps) => {
             content: e.message.content,
             attachments: e.message.attachments ?? existing.attachments,
             createdAt: e.message.createdAt ?? existing.createdAt,
-            // JSON content is now truth: tool_use renders via hasToolUse, so drop streaming toolCalls.
-            toolCalls: undefined,
             isStreaming: false,
             // Carry the turn's conversation key so a finalized tool-only row's chips
             // read background-vs-user live exactly as on reload (null = background run).
@@ -953,9 +911,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
               id: e.message.id,
               createdAt: e.message.createdAt,
               attachments: e.message.attachments ?? updated[tempIdx].attachments,
-              // Carry the frame's conversation: the optimistic bubble has none (only the server
-              // resolves one), and an anchor without it fails the visibility R4 test live, so
-              // the owner's reply stays collapsed until a refresh.
+              // The optimistic bubble has no conversation; without the frame's the reply shows collapsed.
               conversationId: e.message.conversationId ?? updated[tempIdx].conversationId,
             };
             return updated;
@@ -982,7 +938,6 @@ export const Chat = ({ panel = null }: ChatProps) => {
     });
 
     // A retraction is its own event: dropping a bubble that isn't there is a no-op.
-    // The old empty-content chat:message carried "delete" inside a "message" event.
     const unsubRetract = subscribe('chat:retract', (event: WsEvent) => {
       const e = event as { agentId: string; messageId: string };
       if (e.agentId !== agentIdRef.current) return;
@@ -995,10 +950,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       const e = event as { agentId: string; status: string; turnKind?: 'user' | 'a2a'; userFacing?: boolean; stopping?: boolean };
       if (e.agentId !== agentIdRef.current) return;
       statusFrameSeqRef.current++;
-      // `working` + `stopping: true` is the engine being honest: the run is still unwinding
-      // (a forced compaction measured at 285 s) and keeps saying so. Read it here as "no
-      // longer accepting" so a stop already pressed doesn't re-raise the dots; the status
-      // field keeps telling every other reader the truth.
+      // `working` + `stopping: true` is a run still unwinding after a stop: the dots stay down.
       if (e.stopping === true) {
         setIsWorking(false);
         setAwaitingUserReply(false);
@@ -1026,8 +978,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       }
     });
 
-    // The only frame that speaks AFTER a turn's `idle`, which is the window the
-    // defect lived in. Read the flag, never re-derive it from the counts.
+    // The only frame that speaks after a turn's `idle`. Read the flag, never re-derive it from the counts.
     const unsubJobs = subscribe('agent:jobs', (event: WsEvent) => {
       const e = event as { agentId: string; stoppable: boolean };
       if (e.agentId !== agentIdRef.current) return;
@@ -1061,8 +1012,6 @@ export const Chat = ({ panel = null }: ChatProps) => {
       unsubWorkingNote();
       unsubChunk();
       unsubReasoning();
-      unsubToolCall();
-      unsubToolResult();
       unsubError();
       unsubMessage();
       unsubRetract();
@@ -1078,6 +1027,8 @@ export const Chat = ({ panel = null }: ChatProps) => {
 
   const handleSend = async (content: string, attachments?: AttachmentInfo[]) => {
     const wasWorking = isWorking; // a send made behind a running turn is the one that can be taken back
+    const wasAwaiting = awaitingUserReply;
+    const framesAtSend = statusFrameSeqRef.current;
     setIsWorking(true);
     setAwaitingUserReply(true); // user is now waiting on a reply, keep the working UI up through any a2a sub-work
     // Sending re-pins: the user wants to see their message and the reply.
@@ -1102,7 +1053,11 @@ export const Chat = ({ panel = null }: ChatProps) => {
     const result = await api.sendMessage(AGENT_ID, outgoing, attachments);
     if (!result.ok) {
       plan?.rollback();
-      setIsWorking(false);
+      // Put the working state back as it was, unless a status frame has since said how it is.
+      if (statusFrameSeqRef.current === framesAtSend) {
+        setIsWorking(wasWorking);
+        setAwaitingUserReply(wasAwaiting);
+      }
       // The server refused it: take the bubble back out and put the text (and attachments) back in the
       // composer. If he has typed something new since, keep his work and show a short preview instead.
       setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
@@ -1361,7 +1316,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
         {!loading && !loadError && messages.length === 0 && (
           <div className="flex-1 flex items-center justify-center h-full">
             <div className="text-center">
-              <h2 className="t-page">Chat with {agentName || 'your agent'}</h2>
+              <h2 className="t-page">Chat with {activeAgentName || agentName || 'your agent'}</h2>
               {isPrimary && !techSession.active && <PurposePicks onPick={(s) => { void handleSend(s); }} />}
             </div>
           </div>
@@ -1429,14 +1384,13 @@ export const Chat = ({ panel = null }: ChatProps) => {
             // Divider-style markers: any system message shaped "── label ──" renders as a
             // divider with the label centered. "Memory Compacted" is diagnostic chrome,
             // wordy-only; "New Session" and the like stay always-visible.
-            const dividerMatch = trimmedSys.match(/^──\s*(.+?)\s*──$/);
-            if (dividerMatch) {
-              const isCompactionDivider = /^Memory Compacted/.test(dividerMatch[1]);
-              if (isCompactionDivider && !wordyMode) return null;
+            const divider = parseDivider(trimmedSys);
+            if (divider) {
+              if (divider.isMemoryCompaction && !wordyMode) return null;
               return (
                 <div key={msg.id} className="dojo3-divider flex items-center gap-3 my-4 px-4">
                   <div className="dojo3-divider__rule dojo3-divider__rule--l flex-1 h-px bg-tint-2" />
-                  <span className="dojo3-divider__label t-desc text-ink-3 shrink-0">{dividerMatch[1]}</span>
+                  <span className="dojo3-divider__label t-desc text-ink-3 shrink-0">{divider.label}</span>
                   <div className="dojo3-divider__rule dojo3-divider__rule--r flex-1 h-px bg-tint-2" />
                 </div>
               );

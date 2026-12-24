@@ -213,16 +213,15 @@ export function InlineMarkdown({ text }: { text: string }): React.ReactNode {
 // quote marks; unopened closers ] } > ); a stray backslash from failed escaping.
 const HREF_TRAIL_JUNK_RE = /[.,;:!?`"'’”\]\}>)\\]+$/;
 
-// Agents sometimes emit the same URL twice with no space between them; the greedy regex
-// would capture the concatenation as one 404 href. Truncate at the second scheme; the
-// remainder re-processes as surrounding text, so the duplicate renders as its own link.
+// Agents sometimes write one URL twice with no space, which captures as one 404 href: link the first,
+// leave the repeat as plain text. A different address nested inside a URL is part of that URL.
 function splitOnRepeatedScheme(url: string): { primary: string; rest: string } {
   // Look for "http://" or "https://" AFTER position 8 (past the initial scheme).
   const re = /https?:\/\//g;
   const matches = Array.from(url.matchAll(re));
   if (matches.length <= 1) return { primary: url, rest: '' };
   const secondIdx = matches[1].index ?? -1;
-  if (secondIdx <= 8) return { primary: url, rest: '' };
+  if (secondIdx <= 8 || !url.slice(secondIdx).startsWith(url.slice(0, secondIdx))) return { primary: url, rest: '' };
   return { primary: url.slice(0, secondIdx), rest: url.slice(secondIdx) };
 }
 

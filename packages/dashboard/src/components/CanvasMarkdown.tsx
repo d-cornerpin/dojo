@@ -17,7 +17,7 @@ const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 const UL_RE = /^(\s*)[-*+]\s+(.*)$/;
 const OL_RE = /^(\s*)\d+[.)]\s+(.*)$/;
 const QUOTE_RE = /^>\s?(.*)$/;
-const TABLE_SEP_RE = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)+\|?\s*$/;
+const TABLE_SEP_RE = /^(?=.*\|)\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
 const TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
 
 function splitRow(line: string): string[] {
@@ -120,8 +120,8 @@ export function CanvasMarkdown({ content }: { content: string }) {
       continue;
     }
 
-    // Paragraph: gather consecutive plain lines until a blank or a block start.
-    const para: string[] = [];
+    // Paragraph: this line, then plain lines until a blank or a block start.
+    const para: string[] = [lines[i++]];
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&

@@ -63,7 +63,6 @@ export function Dojo3Stage({
   const navigate = useNavigate();
   const location = useLocation();
   const stageRef = useRef<HTMLDivElement>(null);
-  const fanRef = useRef<HTMLElement>(null);
   const dojoOrb = useDojoOrb();
   const activeAgent = useActiveAgent();
   const isPrimary = activeAgent.isPrimary;
@@ -309,7 +308,7 @@ export function Dojo3Stage({
         aria-expanded={fanOpen}
       />
 
-      <nav ref={fanRef} className="dojo3-orb-fan" aria-label="Dojo controls" aria-hidden={!fanOpen}>
+      <nav className="dojo3-orb-fan" aria-label="Dojo controls" aria-hidden={!fanOpen}>
         {fanItems.map((item, i) => {
           const isReset = 'destructive' in item && item.destructive;
           const isTrace = 'trace' in item && item.trace;

@@ -1,21 +1,9 @@
-import { stripNoReplySentinel } from '@dojo/shared';
+import { stripNoReplySentinel, MOOD_MARKER_SOURCE } from '@dojo/shared';
 
 const DELIVER_CUE_RE = /^\s*\(\(\s*deliver\s*:\s*[^)]*?\s*\)\)\s*/i;
 const PAUSE_MARKER_RE = /\s*\[(?:long\s+)?pause\]\s*/gi;
-/** Orb mood marker `((mood: NAME))`: drives the orb's emotion, never shown to the user.
- *  Stripped wherever it appears; agents lead a reply with it. */
-const MOOD_MARKER_RE = /\(\(\s*mood\s*:\s*[a-z]+\s*\)\)/gi;
-
-/** Mood name from the last `((mood: NAME))` marker, lowercased; the most recent wins so a
- *  mid-message shift takes over. Emotion validation happens at the call site. */
-export function parseMoodMarker(text: string): string | null {
-  if (!text) return null;
-  let last: string | null = null;
-  for (const m of text.matchAll(MOOD_MARKER_RE)) {
-    last = m[0].replace(/\(\(\s*mood\s*:\s*/i, '').replace(/\s*\)\)$/, '').trim().toLowerCase();
-  }
-  return last;
-}
+// The orb's mood mark, never shown: stripped wherever it appears.
+const MOOD_MARKER_RE = new RegExp(MOOD_MARKER_SOURCE, 'gi');
 const TRAILING_PARTIAL_PAUSE_RE =
   /\s*\[(?:long(?:\s+(?:p(?:a(?:u(?:s(?:e)?)?)?)?)?)?|p(?:a(?:u(?:s(?:e)?)?)?)?)?$/i;
 const TRAILING_PARTIAL_NO_REPLY_RE =

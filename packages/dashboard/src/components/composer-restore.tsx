@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Button, Icon } from './ui';
 import type { AttachmentInfo } from '../lib/api';
+import { useAgentState } from '../hooks/useAgentScopedState';
 
 // When the server refuses a message the chat hands it back here: the text goes back into the
 // box and the already-uploaded attachments are held beside it for the next send. Anything the
@@ -43,7 +44,7 @@ export function FileTag({ name, detail = name, preview, label, size, onRemove }:
 export function useRestoredDraft(
   agentId: string, refused: RefusedDraft | undefined, input: string, stagedCount: number, setInput: (v: string) => void,
 ) {
-  const [kept, setKept] = useState<AttachmentInfo[]>([]);
+  const [kept, setKept] = useAgentState<AttachmentInfo[]>(agentId, [], true);
   const handled = useRef(0);
   useEffect(() => {
     if (!refused || refused.id === handled.current) return;
@@ -51,7 +52,7 @@ export function useRestoredDraft(
     const free = refused.agentId === agentId && input.trim() === '' && stagedCount === 0 && kept.length === 0;
     if (free) { setInput(refused.text); setKept(refused.attachments ?? []); }
     refused.done(free);
-  }, [refused, agentId, input, stagedCount, kept.length, setInput]);
+  }, [refused, agentId, input, stagedCount, kept.length, setInput, setKept]);
   const node = kept.length > 0 ? (
     <div className="composer__thumbs" aria-label="Attached files kept from the unsent message">
       {kept.map((a, i) => (

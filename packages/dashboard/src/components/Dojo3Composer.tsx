@@ -316,7 +316,7 @@ export function Dojo3Composer({
 
   /* ---- auto-grow the message box ----
      The input word-wraps as a textarea; we grow its height to fit the text,
-     capped at 2 lines on mobile and 4 on desktop (then it scrolls). Growth
+     capped at 2 lines on mobile and 8 on desktop (then it scrolls). Growth
      only kicks in once there's enough text to need a second line. */
   const autoGrowInput = useCallback(() => {
     const ta = inputRef.current;
@@ -351,7 +351,7 @@ export function Dojo3Composer({
   /* Cleanup preview URLs + animation frames on unmount. */
   useEffect(() => {
     return () => {
-      pendingFiles.forEach((pf) => {
+      pendingRef.current.forEach((pf) => {
         if (pf.previewUrl) URL.revokeObjectURL(pf.previewUrl);
       });
       if (moteRafRef.current != null) cancelAnimationFrame(moteRafRef.current);
