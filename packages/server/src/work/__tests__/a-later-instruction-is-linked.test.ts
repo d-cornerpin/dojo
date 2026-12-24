@@ -425,11 +425,11 @@ describe('t145 A1 — a later owner message that updates an open task is linked 
       ownerSays(`msg-l${i}`, `Further change number ${i}: ${'detail '.repeat(40)}`);
       writeTaskLog({ taskId: id, fromEntity: 'engine', entryKind: 'newer_instruction', reason: `msg-l${i}` });
     }
-    // a small window: the list gets what the loop's own later appends leave of 2,500 tokens
+    // a small window: the list gets what the loop's own later appends leave of 2,825 tokens
     const list = (await buildWorkBoardLane(PRIMARY, {
-      availableTokens: 2500, emitted: [], blocks: [], liveRows: [],
+      availableTokens: 2825, emitted: [], blocks: [], liveRows: [],
     })).activeTasks ?? '';
-    expect(estimateTokens(list)).toBeLessThanOrEqual(2500);
+    expect(estimateTokens(list)).toBeLessThanOrEqual(2825);
     expect(list).toMatch(/\[\d+ older later messages? sent while this task was open[^\]]*the newest of them is message msg-l\d+; history_get\(id="msg-l\d+"\) returns it\]/);
     // a waiting task prints no later messages (it is not current work): pointer only
     setHold(id, 'paused', 'waiting on the owner to answer the question I asked', PRIMARY);
@@ -461,7 +461,7 @@ describe('t145 A1 — a later owner message that updates an open task is linked 
     writeTaskLog({ taskId: id, fromEntity: 'engine', entryKind: 'newer_instruction', reason: 'msg-blue' });
     // a tight view: room for roughly a thousand characters of words
     let proved = false;
-    for (const available of [1500, 1650, 1800, 1950, 2100, 2300]) {
+    for (const available of [1825, 1975, 2125, 2275, 2425, 2625]) {
       const list = (await buildWorkBoardLane(PRIMARY, { availableTokens: available, emitted: [], blocks: [], liveRows: [] })).activeTasks ?? '';
       if (list.includes('history_get(id="msg-big")') && !list.includes('BIGASK-END')) {
         expect(list, `room ${available}: the newest words must be whole`).toContain('Actually, use blue. USE-BLUE-END');

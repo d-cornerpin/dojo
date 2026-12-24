@@ -9,6 +9,7 @@
 // the POST_BUDGET_LANES literal to it.
 
 import { recentDeliveriesToConversation, findRecentDeliveriesKeyed, type OutboundDelivery } from '../agent/v2/outbound-ledger.js';
+import { unpromptedSendsToOwner } from '../services/owner-now.js';
 import { recordedInstant } from './message-stamp.js';
 import { MessageSlot } from '../prompt/registry/types.js';
 import {
@@ -24,6 +25,8 @@ export interface DeliveriesLaneContext {
   counterpartyName: string;
   /** The counterparty's address, and the owner's name: when the served conversation has no delivery, the newest delivery to them. */
   recipientHints: string[];
+  /** The owner is being answered: the newest message the agent sent him unasked is quoted whole. */
+  ownerTurn?: boolean;
   /** Is this text ALREADY in the assembled array? Then it is not quoted twice. It matches nothing on a fresh
    *  body but stays for old echo rows still in older histories. */
   alreadyVisible: (probe: string) => boolean;
@@ -66,11 +69,12 @@ function toLaneRender(
 
 const rowCap = () => laneLimit(DELIVERIES_LANE_ID, 'rows', 'deliveries');
 const quotedChars = () => laneLimit(DELIVERIES_LANE_ID, 'chars', 'quoted');
+const wholeChars = () => laneLimit(DELIVERIES_LANE_ID, 'chars', 'whole');
 const probeChars = () => laneLimit(DELIVERIES_LANE_ID, 'chars', 'echoProbe');
 const quotedFloor = () => laneLimit(DELIVERIES_LANE_ID, 'chars', 'quotedFloor');
 const windowHours = () => laneLimit(DELIVERIES_LANE_ID, 'retrieval', 'windowHours');
 
-export function readDeliveriesLaneRows(ctx: DeliveriesLaneContext): OutboundDelivery[] {
+export function readDeliveriesLaneRows(ctx: DeliveriesLaneContext): Array<OutboundDelivery & { whole?: true }> {
   let rows: OutboundDelivery[] = ctx.conversationId
     ? recentDeliveriesToConversation(ctx.agentId, ctx.conversationId, windowHours(), rowCap())
     : [];
@@ -81,7 +85,14 @@ export function readDeliveriesLaneRows(ctx: DeliveriesLaneContext): OutboundDeli
       if (newest) { rows = [newest]; break; }
     }
   }
-  return rows;
+  // His "yes, send it" binds to what he was told, on whichever channel; on the dashboard it is in the conversation.
+  const told = ctx.ownerTurn
+    ? unpromptedSendsToOwner(Date.now() - windowHours() * 3_600_000).find((s) => s.outcome === 'delivered' && s.channel !== 'dashboard')
+    : undefined;
+  const own = told && findRecentDeliveriesKeyed(ctx.agentId, null, windowHours()).find((d) => d.id === told.id);
+  if (!own) return rows;
+  return [...rows.filter((d) => d.id !== own.id).slice(0, rowCap() - 1), { ...own, whole: true as const }]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export function renderDeliveriesLane(ctx: DeliveriesLaneContext): LaneRender<DeliveriesLanePayload> | null {
@@ -92,7 +103,8 @@ export function renderDeliveriesLane(ctx: DeliveriesLaneContext): LaneRender<Del
     const text = (d.sentText ?? '').trim();
     if (!text) continue;
     if (ctx.alreadyVisible(text.slice(0, probe))) continue;
-    rows.push({ at: recordedInstant(d.createdAt), text: text.slice(0, quoted) });
+    const limit = d.whole ? wholeChars() : quoted;
+    rows.push({ at: recordedInstant(d.createdAt), text: text.length > limit ? `${text.slice(0, limit - 1)}…` : text });
   }
   return toLaneRender(rows, ctx.counterpartyName, false);
 }
@@ -126,10 +138,10 @@ export const truncateDeliveriesLane: Lane<DeliveriesLaneContext, DeliveriesLaneP
 };
 
 export function deliveriesLaneWorstCaseTokens(): number {
-  const rows = Array.from({ length: rowCap() }, () => ({
+  const rows = Array.from({ length: rowCap() }, (_, i) => ({
     // The widest stamp `recordedInstant` can return (fixed width apart from the month name) and a quote at the cap.
     at: recordedInstant('2026-09-30T23:41:59Z'),
-    text: 'x'.repeat(quotedChars()),
+    text: 'x'.repeat(i === 0 ? wholeChars() : quotedChars()),
   }));
   // `cut: true` keeps the truncation marker inside the worst case.
   return toLaneRender(rows, 'x'.repeat(64), true)?.tokens ?? 0;

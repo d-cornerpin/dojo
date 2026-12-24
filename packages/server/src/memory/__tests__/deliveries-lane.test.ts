@@ -69,7 +69,7 @@ beforeEach(() => {
     CREATE TABLE deliveries (
       id TEXT PRIMARY KEY, agent_id TEXT, turn_number INTEGER, tool TEXT, channel TEXT,
       recipient_id TEXT, recipient_display TEXT, conversation_id TEXT, message_id TEXT,
-      receipt_id TEXT, outcome TEXT, detail TEXT, created_at TEXT
+      receipt_id TEXT, outcome TEXT, detail TEXT, payload_json TEXT, created_at TEXT
     );
     CREATE TABLE tool_receipts (
       id TEXT PRIMARY KEY, agent_id TEXT, tool TEXT, turn_number INTEGER,
@@ -184,7 +184,7 @@ describe('the lane reads the deliveries rows natively', () => {
     const cap = laneLimit(DELIVERIES_LANE_ID, 'chars', 'quoted');
     seedSend('y'.repeat(cap + 500), 1);
     expect(text()!).not.toContain('y'.repeat(cap + 1));
-    expect(text()!).toContain('y'.repeat(cap));
+    expect(text()!).toContain(`"${'y'.repeat(cap - 1)}…"`);
   });
 });
 
@@ -391,7 +391,7 @@ describe('the receipt attributes the lane to itself, measured', () => {
     expect(del.status).toBe('admitted');
     expect(del.granted).toBeGreaterThan(50);
     expect(del.reason).toContain('deliveries lane, MEASURED');
-    expect(del.reason).toContain('331-token reserve'); // T69b: 316 -> 323; t141: 323 -> 331, the stamp's UTC offset
+    expect(del.reason).toContain('656-token reserve'); // T69b: 316 -> 323; t141: 323 -> 331, the stamp's UTC offset
     // The same tokens must not also be billed to the loop tail's reserve.
     expect(tail.reason).toContain('msg.turn-context');
     expect(tail.reason).not.toContain('msg.deliveries');

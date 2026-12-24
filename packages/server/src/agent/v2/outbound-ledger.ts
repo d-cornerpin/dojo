@@ -17,6 +17,7 @@ const logger = createLogger('outbound-ledger');
 const NON_SEND_RECEIPT_TOOLS = ['calendar_create', 'calendar_update', 'calendar_create_ms'] as const;
 
 export interface OutboundDelivery {
+  id?: string;
   tool: string;
   /** Human-facing channel label for the send tool, or 'a2a' for inter-agent. */
   channel: ChannelKind | 'a2a';
@@ -84,6 +85,9 @@ interface DeliveryJoinRow {
   turn_number: number | null;
   receipt_id: string | null;
   created_at: string;
+  id: string;
+  /** The row's own copy of the words, whole; a receipt keeps only their start. */
+  words: string | null;
 }
 
 interface ReceiptFacts { sent_text: string | null; conv_key: string | null; verified: number }
@@ -110,12 +114,13 @@ function joinSentText(db: ReturnType<typeof getDb>, agentId: string, d: Delivery
 function deliveryJoinToOutbound(db: ReturnType<typeof getDb>, agentId: string, d: DeliveryJoinRow): OutboundDelivery {
   const joined = joinSentText(db, agentId, d);
   return {
+    id: d.id,
     tool: d.tool,
     // The row carries its channel directly (readers here only see channel
     // sends; dashboard/voice rows are excluded in the SQL below).
     channel: d.channel as ChannelKind,
     recipient: d.recipient_display ?? d.recipient_id,
-    sentText: joined.sentText,
+    sentText: d.words ?? joined.sentText,
     convKey: joined.convKey,
     turnNumber: d.turn_number,
     verified: joined.verified,
@@ -137,7 +142,7 @@ export function recentDeliveriesToConversation(
     const hours = Math.max(1, Math.floor(windowHours));
     const n = Math.max(1, Math.floor(limit));
     const rows = db.prepare(
-      `SELECT tool, channel, recipient_id, recipient_display, turn_number, receipt_id, created_at
+      `SELECT tool, channel, recipient_id, recipient_display, turn_number, receipt_id, created_at, id, json_extract(payload_json, '$.text') AS words
          FROM deliveries
         WHERE agent_id = ? AND conversation_id = ? AND outcome = 'delivered'
           AND channel NOT IN ('dashboard', 'voice')
@@ -164,7 +169,7 @@ export function findRecentDeliveriesKeyed(
     const db = getDb();
     const hours = Math.max(1, Math.floor(windowHours));
     const rows = db.prepare(
-      `SELECT tool, channel, recipient_id, recipient_display, turn_number, receipt_id, created_at
+      `SELECT tool, channel, recipient_id, recipient_display, turn_number, receipt_id, created_at, id, json_extract(payload_json, '$.text') AS words
          FROM deliveries
         WHERE agent_id = ? AND outcome = 'delivered'
           AND channel NOT IN ('dashboard', 'voice')

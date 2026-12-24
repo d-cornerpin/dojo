@@ -121,6 +121,7 @@ export async function injectAndRecord(
         agentId,
         conversationId: pendConvId,
         counterpartyName: counterparty.name,
+        ownerTurn: counterparty.relation === 'owner',
         recipientHints: [counterparty.senderId, counterparty.relation === 'owner' ? counterparty.name : null].filter(
           (h): h is string => !!h && h.trim().length > 0,
         ),

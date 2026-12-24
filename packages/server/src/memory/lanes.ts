@@ -173,7 +173,8 @@ export const LANE_LIMITS: Record<string, LaneLimits> = {
   // `deliveries` 3 is a cap, not a target; its reserve in `POST_BUDGET_LANES` pays for it.
   'lane.deliveries': {
     rows: { deliveries: 3 },
-    chars: { quoted: 300, echoProbe: 120, quotedFloor: 40 },
+    // `whole` is a text's own carrier limit.
+    chars: { quoted: 300, whole: 1600, echoProbe: 120, quotedFloor: 40 },
     retrieval: { windowHours: 48 },
   },
 };
@@ -256,7 +257,7 @@ export const POST_BUDGET_LANES: PostBudgetLane[] = [
     slot: MessageSlot.Deliveries,
     // Derived by calling `deliveriesLaneWorstCaseTokens()`, which `deliveries-lane.test.ts` pins this
     // literal to.
-    reserveTokens: 331,
+    reserveTokens: 656,
   },
   {
     id: 'lane.relevant-memory',

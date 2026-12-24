@@ -37,7 +37,7 @@ beforeEach(() => {
     CREATE TABLE deliveries (
       id TEXT PRIMARY KEY, agent_id TEXT, turn_number INTEGER, tool TEXT, channel TEXT,
       recipient_id TEXT, recipient_display TEXT, conversation_id TEXT, message_id TEXT,
-      receipt_id TEXT, outcome TEXT, detail TEXT, created_at TEXT
+      receipt_id TEXT, outcome TEXT, detail TEXT, payload_json TEXT, created_at TEXT
     );
     CREATE TABLE tool_receipts (
       id TEXT PRIMARY KEY, agent_id TEXT, tool TEXT, turn_number INTEGER,
