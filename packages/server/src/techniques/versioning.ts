@@ -157,7 +157,6 @@ export function getUsage(techniqueId: string): Array<{
   agentId: string;
   agentName: string | null;
   usedAt: string;
-  notes: string | null;
 }> {
   const db = getDb();
   const rows = db.prepare(`
@@ -169,7 +168,6 @@ export function getUsage(techniqueId: string): Array<{
     agentId: row.agent_id as string,
     agentName: row.agent_name as string | null,
     usedAt: row.used_at as string,
-    notes: row.notes as string | null,
   }));
 }
 

@@ -20,6 +20,7 @@ import {
   TechniqueValidationError,
   readImportManifest,
   findRemainingPlaceholders,
+  noteTechniqueChanged,
 } from './store.js';
 import {
   applyPlaceholderToTechnique,
@@ -164,9 +165,8 @@ export function executeListTechniques(agentId: string, classification: string, a
   // offers what `use_technique` then refuses.
   const techniques = listTechniques({
     tag,
-    includeDrafts,
     state: includeDrafts ? undefined : 'published',
-  }).filter((t) => mayUseTechnique(agentId, t.id));
+  }).filter((t) => mayUseTechnique(agentId, t.id) && (t.enabled || isTrainerAgent(agentId) || isPrimaryAgent(agentId)));
 
   if (techniques.length === 0) {
     return 'No techniques available.' + (includeDrafts ? '' : ' Try include_drafts=true to see drafts (Sensei only).');
@@ -257,6 +257,9 @@ export function executeUpdateTechnique(agentId: string, _agentName: string, clas
     effectFs.mkdirSync(path.dirname(filePath), { recursive: true });
     effectFs.writeFileSync(filePath, file.content, 'utf-8');
   }
+  if (files?.length) noteTechniqueChanged(resolved.id);
+  // A refusal below leaves these on disk, so it names them.
+  const written = files?.length ? `\nAlready written: ${files.map((f) => f.path).join(', ')}.` : '';
 
   // Dependencies update is independent of the .md change. If both are
   // provided, write deps first so the .md validator sees the new manifest.
@@ -264,7 +267,7 @@ export function executeUpdateTechnique(agentId: string, _agentName: string, clas
     try {
       updateTechniqueDependencies(resolved.id, dependencies);
     } catch (err) {
-      return formatValidationError(err, 'Error updating dependencies');
+      return formatValidationError(err, 'Error updating dependencies') + written;
     }
   }
 
@@ -272,7 +275,7 @@ export function executeUpdateTechnique(agentId: string, _agentName: string, clas
     try {
       updateTechniqueInstructions(resolved.id, instructions, changeSummary, agentId);
     } catch (err) {
-      return formatValidationError(err, 'Error updating instructions');
+      return formatValidationError(err, 'Error updating instructions') + written;
     }
   }
 
@@ -327,7 +330,7 @@ export function executeTechniqueSetPlaceholder(agentId: string, classification: 
     return `Placeholder "${label}" was already filled in (no remaining markers in the files). Remaining placeholders: ${remaining.length === 0 ? 'none, ready to finalize.' : remaining.join(', ')}.`;
   }
   if (remaining.length === 0) {
-    return `Placeholder "${label}" set across ${replacements} location(s). All placeholders are now filled: call technique_finalize to publish this technique as a draft.`;
+    return `Placeholder "${label}" set across ${replacements} location(s). All placeholders are now filled: call technique_finalize to turn this technique into a draft.`;
   }
   return `Placeholder "${label}" set across ${replacements} location(s). Remaining placeholders: ${remaining.join(', ')}.`;
 }
@@ -371,7 +374,7 @@ export function executeSubmitForReview(agentId: string, classification: string, 
   if (technique.state !== 'draft') return `Technique "${technique.name}" is not in draft state (current: ${technique.state}).`;
 
   updateTechnique(resolved.id, { state: 'review' });
-  return `Technique "${technique.name}" submitted for Sensei review.`;
+  return `Technique "${technique.name}" is now marked as in review. Nobody is notified: tell the owner or the main agent.`;
 }
 
 // technique_read: targeted partial reads instead of slurping the whole technique, because agents avoided
@@ -438,7 +441,7 @@ function checkTechniqueAccess(
     return `Error: Technique "${technique.name}" is not in this agent's technique grants. The request was not performed. Ask the primary agent to grant it if this needs to happen.`;
   }
   if (technique.state === 'published' && technique.enabled) return null;
-  if ((technique.state === 'draft' || technique.state === 'review') && technique.buildSquadId === agentGroupId) return null;
+  if ((technique.state === 'draft' || technique.state === 'review') && technique.buildSquadId !== null && technique.buildSquadId === agentGroupId) return null;
   return `Error: Technique "${technique.name}" is not available (state: ${technique.state}). Only published techniques can be read by agents outside the build squad.`;
 }
 
@@ -480,7 +483,26 @@ function formatOutline(technique: { name: string; directoryPath: string; descrip
   return parts.join('\n');
 }
 
-function formatSection(technique: { name: string; instructions: string | null }, args: Record<string, unknown>): string {
+function numberedLines(lines: string[], startLine: number): string {
+  return lines.map((ln, idx) => `${String(startLine + idx).padStart(5, ' ')}  ${ln}`).join('\n');
+}
+
+// A line range within the cap, how to page a longer one, or the head of a single line that alone is over it.
+function readRange(what: string, file: string, lines: string[], startLine: number, endLine: number, cap: number): { text: string } | { error: string } {
+  const picked = lines.slice(startLine - 1, endLine);
+  const size = picked.join('\n').length;
+  if (size <= cap) return { text: numberedLines(picked, startLine) };
+  if (startLine === endLine) {
+    return {
+      text: `${numberedLines([picked[0].slice(0, cap)], startLine)}\n` +
+        `(Line ${startLine} is ${size.toLocaleString()} chars; these are its first ${cap.toLocaleString()}. file_read cuts a line this long too, so read the rest with exec: sed -n '${startLine}p' '${file.replaceAll("'", "'\\''")}' | cut -c${cap + 1}-${cap * 2})`,
+    };
+  }
+  const midpoint = startLine + Math.floor((endLine - startLine) / 2);
+  return { error: `Error: ${what} is ${size.toLocaleString()} chars, too large for a single read (cap: ${cap.toLocaleString()}). Page through with explicit line ranges, e.g. lines="${startLine}-${midpoint}" then lines="${midpoint + 1}-${endLine}".` };
+}
+
+function formatSection(technique: { name: string; directoryPath: string; instructions: string | null }, args: Record<string, unknown>): string {
   const md = technique.instructions ?? '';
   const lines = md.split('\n');
   const sectionName = args.section_name as string | undefined;
@@ -522,15 +544,9 @@ function formatSection(technique: { name: string; instructions: string | null },
     return 'Error: provide either section_name="<title>" or lines="start-end". Use action="outline" to see options.';
   }
 
-  const slice = lines.slice(startLine - 1, endLine).join('\n');
-  if (slice.length > SECTION_SOFT_CAP) {
-    const midpoint = startLine + Math.floor((endLine - startLine) / 2);
-    return `Error: Section ${label} is ${slice.length.toLocaleString()} chars, too large for a single read (cap: ${SECTION_SOFT_CAP.toLocaleString()}). Page through with explicit line ranges, e.g. lines="${startLine}-${midpoint}" then lines="${midpoint + 1}-${endLine}". Or narrow with action="search" query="<term>".`;
-  }
-  const numbered = lines.slice(startLine - 1, endLine)
-    .map((ln, idx) => `${String(startLine + idx).padStart(5, ' ')}  ${ln}`)
-    .join('\n');
-  return `=== ${technique.name} ${label} ===\n${numbered}\n=== End Section ===`;
+  const read = readRange(`Section ${label}`, path.join(technique.directoryPath, 'TECHNIQUE.md'), lines, startLine, endLine, SECTION_SOFT_CAP);
+  if ('error' in read) return `${read.error} Or narrow with action="search" query="<term>".`;
+  return `=== ${technique.name} ${label} ===\n${read.text}\n=== End Section ===`;
 }
 
 function formatSearch(technique: { name: string; directoryPath: string; instructions: string | null }, args: Record<string, unknown>): string {
@@ -648,15 +664,9 @@ function formatReadFile(technique: { name: string; directoryPath: string }, args
     startLine = Math.max(1, parseInt(m[1], 10));
     endLine = Math.min(lines.length, parseInt(m[2], 10));
   }
-  const slice = lines.slice(startLine - 1, endLine).join('\n');
-  if (slice.length > READ_FILE_SOFT_CAP) {
-    const midpoint = startLine + Math.floor((endLine - startLine) / 2);
-    return `Error: ${normalized} L${startLine}-${endLine} is ${slice.length.toLocaleString()} chars, too large for a single read (cap: ${READ_FILE_SOFT_CAP.toLocaleString()}). Page through, e.g. lines="${startLine}-${midpoint}" then lines="${midpoint + 1}-${endLine}".`;
-  }
-  const numbered = lines.slice(startLine - 1, endLine)
-    .map((ln, idx) => `${String(startLine + idx).padStart(5, ' ')}  ${ln}`)
-    .join('\n');
-  return `=== ${technique.name}/${normalized} L${startLine}-${endLine} ===\n${numbered}\n=== End File ===`;
+  const read = readRange(`${normalized} L${startLine}-${endLine}`, full, lines, startLine, endLine, READ_FILE_SOFT_CAP);
+  if ('error' in read) return read.error;
+  return `=== ${technique.name}/${normalized} L${startLine}-${endLine} ===\n${read.text}\n=== End File ===`;
 }
 
 export function executeTechniqueRead(
@@ -689,8 +699,10 @@ export function executeTechniqueRead(
       // refusal message.
       return `Error: unknown action "${action}". Valid actions: outline, section, search, list_files, read_file.`;
   }
-  if (!body.startsWith('Error')) recordTechniqueUse([technique.id], agentId);
-  // An imported technique the owner has not published is someone else's text: the door fences the marked body.
+  // An imported technique the owner has not published is someone else's text: the door fences what is marked.
   const outside = isUnpublishedImport(resolved.id);
+  // A failed read is no technique content: no banner and no use counted, and it still begins with "Error".
+  if (body.startsWith('Error')) return outside ? `Error reading an unpublished import. ${outsideSpan(body)}` : body;
+  recordTechniqueUse([technique.id], agentId);
   return wrapTechniqueResult(technique.name, outside ? outsideSpan(body) : body);
 }

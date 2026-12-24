@@ -9,7 +9,7 @@ import * as effectFs from '../agent/effects/fs.js';
 import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { broadcast } from '../gateway/ws.js';
-import { readImportManifest, findRemainingPlaceholders } from './store.js';
+import { readImportManifest, findRemainingPlaceholders, noteTechniqueChanged } from './store.js';
 
 const logger = createLogger('technique-import-setup');
 
@@ -37,9 +37,8 @@ export function applyPlaceholderToTechnique(directoryPath: string, label: string
     }
   }
   // An open training mat reloads, so it shows the filled text and not the marker.
-  const row = total > 0 ? getDb().prepare('SELECT id, name, version FROM techniques WHERE directory_path = ?').get(directoryPath) as
-    { id: string; name: string; version: number } | undefined : undefined;
-  if (row) broadcast({ type: 'technique:updated', data: row });
+  const row = total > 0 ? getDb().prepare('SELECT id FROM techniques WHERE directory_path = ?').get(directoryPath) as { id: string } | undefined : undefined;
+  if (row) noteTechniqueChanged(row.id);
   return total;
 }
 

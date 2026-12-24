@@ -9,7 +9,7 @@ import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { turnContext } from '../agent/turn-context.js';
 import { refreshEmbedding } from '../memory/embeddings.js';
-import { writeDiskVersionSnapshot } from './versioning.js';
+import { writeDiskVersionSnapshot, VERSIONS_SUBDIR } from './versioning.js';
 import {
   type DependencyManifest,
   emptyDependencyManifest,
@@ -215,8 +215,6 @@ export function listTechniques(filters?: {
   state?: string;
   tag?: string;
   search?: string;
-  includeDrafts?: boolean;
-  squadId?: string;
 }): TechniqueMetadata[] {
   const db = getDb();
   const conditions: string[] = [];
@@ -236,11 +234,6 @@ export function listTechniques(filters?: {
     conditions.push('(name LIKE ? OR description LIKE ? OR tags LIKE ?)');
     const term = `%${filters.search}%`;
     params.push(term, term, term);
-  }
-
-  if (!filters?.includeDrafts && !filters?.state) {
-    // By default, show published + disabled (dashboard can see all)
-    // This filter is for the API; agent tools filter further
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -394,12 +387,17 @@ export function updateTechniqueDependencies(id: string, manifest: DependencyMani
   }
 
   writeDependencyManifest(technique.directoryPath, manifest);
-  const db = getDb();
-  db.prepare("UPDATE techniques SET updated_at = datetime('now') WHERE id = ?").run(id);
-
   logger.info('Technique dependency manifest updated', { id });
-  broadcast({ type: 'technique:updated', data: { id, name: technique.name, version: technique.version } });
+  noteTechniqueChanged(id);
   return getTechnique(id);
+}
+
+// The technique's files changed with no new TECHNIQUE.md version: date the row and tell the open pages.
+export function noteTechniqueChanged(id: string): void {
+  const technique = getTechnique(id);
+  if (!technique) return;
+  getDb().prepare("UPDATE techniques SET updated_at = datetime('now') WHERE id = ?").run(id);
+  broadcast({ type: 'technique:updated', data: { id, name: technique.name, version: technique.version } });
 }
 
 /** Read a technique's import manifest, or null if it was created locally (not imported). */
@@ -477,6 +475,7 @@ export function deleteTechnique(id: string): boolean {
   }
 
   logger.info('Technique deleted', { id });
+  broadcast({ type: 'technique:state_changed', data: { id, name: technique.name, oldState: technique.state, newState: 'deleted' } });
   return true;
 }
 
@@ -520,6 +519,8 @@ function getFileTree(dirPath: string): Array<{ path: string; size: number; isDir
       for (const entry of entries) {
         const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
         if (entry.name === 'metadata.json') continue; // Don't expose in file tree
+        // The engine's snapshots sit at the top level; a deeper folder of that name is the author's.
+        if (!prefix && entry.name === VERSIONS_SUBDIR && entry.isDirectory()) continue;
         if (entry.isDirectory()) {
           results.push({ path: relPath, size: 0, isDirectory: true });
           walk(path.join(dir, entry.name), relPath);

@@ -1,0 +1,78 @@
+// Every change to a technique's files, and its deletion, reaches the open pages; a refused update says what it wrote.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
+import Database from 'better-sqlite3';
+
+const env = vi.hoisted(() => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const fsx = require('node:fs'); const osx = require('node:os'); const px = require('node:path');
+  return { db: null as unknown, home: fsx.mkdtempSync(px.join(osx.tmpdir(), 'tech-events-')) as string, events: [] as Array<{ type: string; data: Record<string, unknown> }> };
+});
+vi.mock('../../db/connection.js', () => ({ getDb: () => env.db, getDbPath: () => ':memory:', closeDb: vi.fn() }));
+vi.mock('../../home.js', () => ({ homeDir: () => env.home }));
+vi.mock('../../gateway/ws.js', () => ({ broadcast: (e: { type: string; data: Record<string, unknown> }) => env.events.push(e) }));
+vi.mock('../../memory/embeddings.js', () => ({ refreshEmbedding: vi.fn() }));
+// The effects facade refuses a path outside an authorized tool call, which a handler called here is not.
+vi.mock('../../agent/effects/fs.js', async () => ({ ...(await import('node:fs')) }));
+
+import { runMigrations } from '../../db/migrations.js';
+import { clearPlatformConfigCache } from '../../config/platform.js';
+import { TECHNIQUES_DIR, createTechnique, getTechnique } from '../store.js';
+import { techniqueHandlers } from '../../agent/tools/cat/techniques.js';
+
+beforeEach(() => {
+  fs.rmSync(path.join(env.home, '.dojo'), { recursive: true, force: true });
+  env.db = new Database(':memory:');
+  runMigrations(env.db as Database.Database);
+  const db = env.db as Database.Database;
+  db.prepare("INSERT INTO agents (id, name, status, config, classification) VALUES ('agent-main', 'main', 'idle', '{}', 'sensei')").run();
+  db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', 'agent-main')").run();
+  db.prepare("INSERT INTO agents (id, name, status, config, classification) VALUES ('agent-helper', 'helper', 'idle', '{}', 'apprentice')").run();
+  clearPlatformConfigCache();
+  fs.mkdirSync(TECHNIQUES_DIR, { recursive: true });
+  env.events.length = 0;
+});
+afterEach(() => { (env.db as Database.Database).close(); });
+afterAll(() => { fs.rmSync(env.home, { recursive: true, force: true }); });
+
+const make = (name: string, extra: Partial<Parameters<typeof createTechnique>[0]> = {}) =>
+  createTechnique({ name, displayName: name, description: 'd', instructions: `# ${name}\n\nSteps.`, validateReferences: false, ...extra });
+const call = (agentId: string, name: keyof typeof techniqueHandlers, args: Record<string, unknown>) =>
+  techniqueHandlers[name]!({ agentId, args } as never) as Promise<{ content: string; isError: boolean }>;
+
+const sent = (type: string) => env.events.filter((e) => e.type === type).map((e) => e.data);
+
+describe('a technique changed on disk tells the open pages', () => {
+  it('a files-only update dates the technique and sends the update event', async () => {
+    const { id } = make('files-only');
+    (env.db as Database.Database).prepare("UPDATE techniques SET updated_at = '2000-01-01 00:00:00'").run();
+    env.events.length = 0;
+    await call('agent-main', 'update_technique', { name: id, files: [{ path: 'a.sh', content: 'x' }] });
+    expect(sent('technique:updated')).toEqual([{ id, name: 'files-only', version: 1 }]);
+    expect(getTechnique(id)!.updatedAt).not.toBe('2000-01-01 00:00:00');
+  });
+
+  it('a refused update says which files it had already written', async () => {
+    const { id } = make('refused');
+    const res = await call('agent-main', 'update_technique', { name: id, instructions: '[run](./missing.py)', files: [{ path: 'a.sh', content: 'x' }] });
+    expect(res.isError).toBe(true);
+    expect(res.content).toContain('Already written: a.sh.');
+  });
+
+  it('a filled placeholder sends the update event', async () => {
+    const { id, directoryPath } = make('imported');
+    fs.writeFileSync(path.join(directoryPath, 'TECHNIQUE.md'), 'Call {{NEEDS_FROM_USER:HOST}}');
+    fs.writeFileSync(path.join(directoryPath, 'IMPORT_MANIFEST.json'), JSON.stringify({ placeholders: [{ label: 'HOST', files: ['TECHNIQUE.md'] }] }));
+    env.events.length = 0;
+    await call('agent-main', 'technique_set_placeholder', { technique: id, label: 'HOST', value: 'example.com' });
+    expect(sent('technique:updated')).toEqual([{ id, name: 'imported', version: 1 }]);
+  });
+
+  it('a deleted technique sends its state as deleted', async () => {
+    const { id } = make('gone');
+    await call('agent-main', 'delete_technique', { name: id });
+    expect(sent('technique:state_changed')).toEqual([{ id, name: 'gone', oldState: 'draft', newState: 'deleted' }]);
+  });
+});

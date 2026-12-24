@@ -22,7 +22,7 @@ techniquesRouter.get('/', (c) => {
   const tag = c.req.query('tag') ?? undefined;
   const search = c.req.query('search') ?? undefined;
 
-  const techniques = listTechniques({ state, tag, search, includeDrafts: true });
+  const techniques = listTechniques({ state, tag, search });
   return c.json({ ok: true, data: techniques });
 });
 
@@ -149,13 +149,24 @@ techniquesRouter.get('/:id/usage', (c) => {
   return c.json({ ok: true, data: { uses: getUsage(id), spentUsd30d: techniqueSpendUsd(id) } });
 });
 
+// The path after the route's own /techniques/:id/files/, each segment decoded; null when a segment is not valid percent-encoding.
+function requestedFile(url: string): string | null {
+  const { pathname } = new URL(url);
+  try {
+    return pathname.replace(/^.*?\/techniques\/[^/]+\/files\//, '').split('/').map(decodeURIComponent).join('/');
+  } catch {
+    return null;
+  }
+}
+
 // GET /:id/files/*: read a file
 techniquesRouter.get('/:id/files/*', (c) => {
   const id = c.req.param('id');
   const technique = getTechnique(id);
   if (!technique) return c.json({ ok: false, error: 'Technique not found' }, 404);
 
-  const filePath = c.req.path.replace(`/api/techniques/${id}/files/`, '');
+  const filePath = requestedFile(c.req.url);
+  if (filePath === null) return c.json({ ok: false, error: 'File path is not valid' }, 400);
   const fullPath = insideFolder(technique.directoryPath, filePath);
   if (!fullPath) return c.json({ ok: false, error: 'File path is outside the technique folder' }, 400);
 
@@ -174,7 +185,8 @@ techniquesRouter.put('/:id/files/*', async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body?.content && body?.content !== '') return c.json({ ok: false, error: 'content is required' }, 400);
 
-  const filePath = c.req.path.replace(`/api/techniques/${id}/files/`, '');
+  const filePath = requestedFile(c.req.url);
+  if (filePath === null) return c.json({ ok: false, error: 'File path is not valid' }, 400);
   const fullPath = insideFolder(technique.directoryPath, filePath);
   if (!fullPath) return c.json({ ok: false, error: 'File path is outside the technique folder' }, 400);
 
