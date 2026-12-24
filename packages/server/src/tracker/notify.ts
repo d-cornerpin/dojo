@@ -10,7 +10,7 @@ import { broadcast } from '../gateway/ws.js';
 import { getAgentRuntime } from '../agent/runtime.js';
 import { engineMayWake } from '../agent/agent-status.js';
 import { insertEngineEvent } from '../memory/message-store.js';
-import { isDreamerAgent, isPrimaryAgent } from '../config/platform.js';
+import { isDreamerToPrimary } from '../config/platform.js';
 import { assignmentMeasureLine } from '../work/measure-view.js';
 import { planStepLineOf } from '../work/plan-store.js';
 
@@ -43,9 +43,7 @@ export function injectTaskAssignmentNotification(
   if (!assignedAgentId) return { ok: false, content: null };
   if (assignedAgentId === creatorAgentId) return { ok: false, content: null };
 
-  // The Dreamer's output is the vault: it must never message or wake the primary agent. A Dreamer-created
-  // task assigned to the primary would do both (the handleMessage below), so refuse at this choke point.
-  if (isDreamerAgent(creatorAgentId) && isPrimaryAgent(assignedAgentId)) {
+  if (isDreamerToPrimary(creatorAgentId, assignedAgentId)) {
     logger.warn('Suppressed Dreamer-created task assignment to the primary agent (Dreamer must never message/wake the primary)', {
       taskId, assignedAgentId,
     }, creatorAgentId);

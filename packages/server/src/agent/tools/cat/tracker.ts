@@ -3,7 +3,7 @@
 //
 // The table is keyed on the DISPATCH KEY (`workOperation(name, args) ?? name`),
 // not the tool name: the six `work_*` verbs fan out (one `work_update` reaches
-// seven bodies, `work_validate` five) and a by-name map cannot express that.
+// seven bodies, `work_validate` three) and a by-name map cannot express that.
 //
 // ── THE PER-OPERATION `checkRequired` SITES ARE ALL HERE ──
 // The work verbs' `input_schema.required` is `[]`: the wire carries a UNION of
@@ -25,6 +25,7 @@ import { turnContext } from '../../turn-context.js';
 import { checkRequired, friendlyDbError, pauseActionMissing } from '../../tool-helpers.js';
 import { terminalDeliveryForTurn } from '../../v2/answered-edge.js';
 import { serveLater } from '../../v2/serve-later.js';
+import { announceReassignment } from '../../agent-notice.js';
 import { openCommitment, resolveCommitment, dismissCommitment, findObligationByTypedId } from '../../../work/store.js';
 import { callOff } from '../../../work/call-off.js';
 import { moveAssignee } from '../../../work/row-authority.js';
@@ -55,7 +56,7 @@ import type { ToolHandlerMap } from '../handler.js';
 
 // Accepts names ("mon"), ints (0-6) or a CSV string; returns the canonical
 // CSV-of-ints stored in the DB ("1,3"). null clears, undefined is unsupplied,
-// and the literal '__INVALID__' means nothing parsed (callers refuse that).
+// and the literal '__INVALID__' means an item is no day (callers refuse that).
 const REPEAT_DAY_NAME_MAP: Record<string, number> = {
   sun: 0, sunday: 0,
   mon: 1, monday: 1,
@@ -65,6 +66,7 @@ const REPEAT_DAY_NAME_MAP: Record<string, number> = {
   fri: 5, friday: 5,
   sat: 6, saturday: 6,
 };
+const BAD_REPEAT_DAY = 'Error: a day in repeat_days_of_week could not be read. Accepted: sun/mon/tue/wed/thu/fri/sat or 0-6.';
 function normalizeRepeatDaysOfWeek(rawDays: unknown): string | null | undefined {
   if (rawDays === undefined) return undefined;
   if (rawDays === null) return null;
@@ -81,12 +83,11 @@ function normalizeRepeatDaysOfWeek(rawDays: unknown): string | null | undefined 
     } else if (typeof item === 'string') {
       const trimmed = item.trim().toLowerCase();
       if (trimmed === '') continue;
-      const asNum = parseInt(trimmed, 10);
-      if (Number.isInteger(asNum) && asNum >= 0 && asNum <= 6) {
-        nums.add(asNum);
-      } else if (REPEAT_DAY_NAME_MAP[trimmed] !== undefined) {
-        nums.add(REPEAT_DAY_NAME_MAP[trimmed]);
-      }
+      const day = /^[0-6]$/.test(trimmed) ? Number(trimmed) : REPEAT_DAY_NAME_MAP[trimmed];
+      if (day === undefined) return '__INVALID__';
+      nums.add(day);
+    } else {
+      return '__INVALID__';
     }
   }
   if (nums.size === 0) return '__INVALID__';
@@ -189,7 +190,7 @@ const tableOfHandlers: ToolHandlerMap = {
     // Day names/ints/CSV become the canonical CSV-of-ints the scheduler stores.
     const normalizedDays = normalizeRepeatDaysOfWeek(args.repeat_days_of_week);
     if (normalizedDays === '__INVALID__') {
-      content = 'Error: repeat_days_of_week contained no valid days. Accepted: sun/mon/tue/wed/thu/fri/sat or 0-6.';
+      content = BAD_REPEAT_DAY;
       isError = true;
       return { content, isError };
     }
@@ -241,7 +242,7 @@ const tableOfHandlers: ToolHandlerMap = {
     // Same day-of-week normalization as the task path: ["mon","wed"] in, CSV-of-ints out.
     const normalizedDays = normalizeRepeatDaysOfWeek(args.repeat_days_of_week);
     if (normalizedDays === '__INVALID__') {
-      content = 'Error: repeat_days_of_week contained no valid days. Accepted: sun/mon/tue/wed/thu/fri/sat or 0-6.';
+      content = BAD_REPEAT_DAY;
       isError = true;
       return { content, isError };
     }
@@ -297,7 +298,7 @@ const tableOfHandlers: ToolHandlerMap = {
     const r = args.task_id && isHousekeeping(String(args.task_id)) ? { ok: true as const, id: String(args.task_id) }
       : args.task_id ? resolveTaskId(String(args.task_id), agentId) : resolveProjectId(String(args.project_id), agentId);
     if (!r.ok) return { content: formatResolveError(args.task_id ? 'task' : 'project', raw, r), isError: true };
-    await remeasureTask(agentId, r.id);
+    await remeasureTask(r.id);
     const done = handIn({
       workId: r.id, by: { kind: 'worker', agentId }, outcome: outcomeOf(args),
       items: proofItemsOf(r.id, args.proof), note: noteWithReason(args.note, noteWithReason(args.notes, args.reason)) ?? '',
@@ -351,7 +352,7 @@ const tableOfHandlers: ToolHandlerMap = {
     if (args.repeat_days_of_week !== undefined) {
       const normalizedDays = normalizeRepeatDaysOfWeek(args.repeat_days_of_week);
       if (normalizedDays === '__INVALID__') {
-        content = 'Error: repeat_days_of_week contained no valid days. Accepted: sun/mon/tue/wed/thu/fri/sat or 0-6, or [] to clear.';
+        content = `${BAD_REPEAT_DAY} Or [] to clear.`;
         isError = true;
         return { content, isError };
       }
@@ -551,13 +552,18 @@ const tableOfHandlers: ToolHandlerMap = {
     }
     // A promise is kept by DELIVERING it: the delivery is resolved from this turn's own
     // receipts, not the model's, so no argument can make an undelivered promise look kept.
-    const crTurn = turnContext(agentId)?.turnNumber ?? null;
+    const crCtx = turnContext(agentId);
+    const crTurn = crCtx?.turnNumber ?? null;
     const crDelivery = terminalDeliveryForTurn(agentId, crTurn, crRow.conversationId);
     const rr = resolveCommitment(crRow.id, {
       agentId, resultDeliveryId: crDelivery, note: crNote,
     });
     if (rr.kind === 'applied') {
       content = `[OK] Closed: ${crRow.title ?? crRow.id}.`;
+    } else if (rr.kind === 'refused' && rr.reason === 'done-requires-delivery' && crCtx && crTurn !== null) {
+      // This turn's reply goes out after this call: teardown closes the promise on its delivery.
+      crCtx.keptOnDelivery.push({ workId: crRow.id, conversationId: crRow.conversationId, note: crNote });
+      content = `[OK] "${crRow.title ?? crRow.id}" closes when this turn's message to them is delivered. If nothing is delivered to them on this turn, it stays owed.`;
     } else if (rr.kind === 'refused' && rr.reason === 'done-requires-delivery') {
       content = `Not closed: nothing was delivered for "${crRow.title ?? crRow.id}" on this turn, so it is still owed. Send it first, then call this again, or use disposition "dropped" if it is no longer owed.`;
       isError = true;
@@ -639,7 +645,7 @@ const tableOfHandlers: ToolHandlerMap = {
     // `work/row-authority.ts:moveAssignee`, which writes the row and records the move.
     const rawReassignTaskId = args.task_id as string;
     if (!rawReassignTaskId) return { content: 'Error: task_id is required', isError: true };
-    const reassignResolved = resolveTaskId(rawReassignTaskId);
+    const reassignResolved = resolveTaskId(rawReassignTaskId, agentId);
     if (!reassignResolved.ok) {
       return { content: formatResolveError('task', rawReassignTaskId, reassignResolved), isError: true };
     }
@@ -678,15 +684,13 @@ const tableOfHandlers: ToolHandlerMap = {
       door: 'work_update(action="reassign")',
     });
     if (!moved.ok) return { content: moved.text, isError: true };
+    announceReassignment({ taskId: reassignTaskId, fromAgentId: moved.from, toAgentId: newAgent, byAgentId: agentId });
     const title = (reassignDb.prepare('SELECT title FROM work WHERE id = ?').get(reassignTaskId) as { title: string } | undefined)?.title ?? reassignTaskId;
     const agentName = (reassignDb.prepare('SELECT name FROM agents WHERE id = ?').get(newAgent) as { name: string } | undefined)?.name ?? newAgent;
     return { content: `Task "${title}" reassigned to ${agentName}${newGroup && !args.assigned_to ? ` from group ${newGroup}` : ''} (cause: ${moved.cause}).`, isError: false };
   },
 };
 
-// ── ONE RULE FOR "IS THIS AN ERROR" ──
-// The error rule is stated once here for the whole table, so a handler added later
-// gets it; a handler may still set `isError` itself for a refusal not starting with `Error`.
 /** A close or verdict door READS the natural note-like argument a model puts on it instead
  * of refusing the whole call over it. `primary` is the door's own field; `extra` is the
  * sibling spelling kept beside it when both are given, so neither is silently lost. */
@@ -696,6 +700,9 @@ function noteWithReason(primary: unknown, extra: unknown): string | undefined {
   return parts.length ? parts.join('\n') : undefined;
 }
 
+// ── ONE RULE FOR "IS THIS AN ERROR" ──
+// The error rule is stated once here for the whole table, so a handler added later
+// gets it; a handler may still set `isError` itself for a refusal not starting with `Error`.
 export const trackerHandlers: ToolHandlerMap = Object.fromEntries(
   Object.entries(tableOfHandlers).map(([key, handler]) => [key, async (ctx) => {
     const out = await handler(ctx);

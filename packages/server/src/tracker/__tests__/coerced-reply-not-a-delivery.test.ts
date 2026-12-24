@@ -52,7 +52,7 @@ describe('a spin-braked (engine-coerced) reply is STATUS, never a delivery', () 
     stampTasksAtTurnFinalize({
       agentId: AGENT, turnNumber: TURN, outcome: 'brake',
       answerMessageId: 'msg-the-coerced-reply', 
-      convKey: null, servedTaskId: null,
+      servedTaskId: null,
     });
     const t = ticket();
     expect(t.last_activity_turn).toBe(TURN);
@@ -67,7 +67,7 @@ describe('a spin-braked (engine-coerced) reply is STATUS, never a delivery', () 
     stampTasksAtTurnFinalize({
       agentId: AGENT, turnNumber: TURN, outcome: 'brake',
       answerMessageId: 'msg-the-coerced-reply', 
-      convKey: null, servedTaskId: null,
+      servedTaskId: null,
     });
     const t = ticket();
     // The receipt is recorded (honest: a real delivery row exists for the turn).
@@ -81,7 +81,7 @@ describe('a spin-braked (engine-coerced) reply is STATUS, never a delivery', () 
     stampTasksAtTurnFinalize({
       agentId: AGENT, turnNumber: TURN, outcome: 'answered',
       answerMessageId: 'msg-a-real-answer', 
-      convKey: null, servedTaskId: null,
+      servedTaskId: null,
     });
     const t = ticket();
     expect(t.last_answered_turn).toBe(TURN);
@@ -92,13 +92,13 @@ describe('a spin-braked (engine-coerced) reply is STATUS, never a delivery', () 
     stampTasksAtTurnFinalize({
       agentId: AGENT, turnNumber: TURN, outcome: 'answered',
       answerMessageId: 'msg-a-real-answer', 
-      convKey: null, servedTaskId: null,
+      servedTaskId: null,
     });
     stampTasksAtTurnFinalize({
       agentId: AGENT, turnNumber: TURN + 1, outcome: 'brake',
       answerMessageId: 'msg-the-coerced-reply', 
       // TURN+1 misses origin_turn, so only servedTaskId ties the stamp to the work.
-      convKey: null, servedTaskId: 't-braked',
+      servedTaskId: 't-braked',
     });
     const t = ticket();
     expect(t.last_answered_turn).toBe(TURN);

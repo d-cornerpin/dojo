@@ -25,7 +25,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => { /* no-op */ } }));
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({ handleMessage: async () => { /* no-op */ } }),
 }));
-vi.mock('../../agent/agent-notice.js', () => ({ postAgentNotice: () => { /* no-op */ } }));
+vi.mock('../../agent/agent-notice.js', () => ({ postAgentNotice: () => { /* no-op */ }, announceReassignment: () => { /* no-op */ } }));
 const relayed = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 vi.mock('../../agent/a2a-notice.js', () => ({
   deliverA2ANotice: async (env: Record<string, unknown>) => { relayed.push(env); return { delivered: true }; },

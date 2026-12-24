@@ -48,7 +48,7 @@ export async function gatedMeasureCount(m: Measure, agentId: string): Promise<Me
 
 // A close of a measured task re-reads its measure first, made as the task's OWN agent, whoever
 // closes; a reading that cannot be taken never refuses the close, and is recorded as such.
-export async function remeasureTask(_closer: string, taskId: string | null): Promise<void> {
+export async function remeasureTask(taskId: string | null): Promise<void> {
   if (!taskId) return;
   const row = getDb().prepare('SELECT measure_json, agent_id FROM work WHERE id = ?').get(taskId) as { measure_json: string | null; agent_id: string } | undefined;
   if (!row?.measure_json) return;
@@ -85,7 +85,7 @@ export async function completeTaskHandIn(agentId: string, status: 'complete' | '
   const row = getDb().prepare('SELECT state, a2a_thread_id AS thread FROM work WHERE id = ?').get(taskId) as
     { state: string; thread: string | null } | undefined;
   if (!row || !['open', ...WORKING_STATES].includes(row.state)) return null;
-  await remeasureTask(agentId, taskId);
+  await remeasureTask(taskId);
   const r = handIn({
     workId: taskId, by: { kind: 'worker', agentId }, outcome: status === 'complete' ? 'finished' : 'cant_be_done',
     items: status === 'complete' ? proofFor(taskId).map(({ kind, ref }) => ({ kind, ref }))

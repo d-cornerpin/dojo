@@ -1147,7 +1147,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'work_close_request',
-    description: 'Closes an item from the OPEN WORK block once you have actually delivered it, or drops it when it is no longer owed. Call it with the id in [brackets] exactly as shown. Use disposition "kept" the moment you deliver the thing, that only works if the message or file really went out this turn, because a promise is kept by delivering it, not by saying so. Use disposition "dropped" when the person told you to forget it or it no longer applies. If you are unsure whether it is truly done, leave it open, an unfulfilled promise is meant to survive until it is actually fulfilled.',
+    description: 'Closes an item from the OPEN WORK block when you deliver it, or drops it when it is no longer owed. Call it with the id in [brackets] exactly as shown. Use disposition "kept" when you deliver the thing: it closes on what is delivered to them this turn, your reply after this call included, and stays owed if nothing is delivered. Use disposition "dropped" when the person told you to forget it or it no longer applies. If you are unsure whether it is truly done, leave it open, an unfulfilled promise is meant to survive until it is actually fulfilled.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -1157,7 +1157,7 @@ export const toolDefinitions: ToolDefinition[] = [
         disposition: {
           type: 'string',
           enum: ['kept', 'dropped'],
-          description: '"kept" = you delivered it this turn. "dropped" = it is no longer owed.',
+          description: '"kept" = you deliver it this turn. "dropped" = it is no longer owed.',
         },
         note: { type: 'string', description: 'Short note on how it was resolved. To drop a request someone made to you, the exact words that person wrote when they called it off.' },
       },

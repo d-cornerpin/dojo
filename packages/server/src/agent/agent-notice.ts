@@ -7,6 +7,12 @@ import { broadcast } from '../gateway/ws.js';
 import { createLogger } from '../logger.js';
 import { insertEngineEventIfAbsent } from '../memory/message-store.js';
 import { inFlightOccurrence } from '../work/occurrences.js';
+import { getDb } from '../db/connection.js';
+import { workingExpr } from '../work/terminal-states.js';
+import { notWaitingForItsTimeSql } from '../work/tracker-view.js';
+import { heldExpr } from '../work/done/hold.js';
+import { isDreamerToPrimary } from '../config/platform.js';
+import type { ENGINE_RIDER_INTENTS } from './v2/engine-riders.js';
 
 const logger = createLogger('agent-notice');
 
@@ -15,7 +21,7 @@ export interface AgentNoticeOpts {
   fromName: string;
   /** ONE short first-person sentence. */
   brief: string;
-  intent?: string;
+  intent?: (typeof ENGINE_RIDER_INTENTS)[number];
   selfIntro?: boolean;
 }
 
@@ -85,5 +91,26 @@ export async function redriveWithoutReply(opts: {
   } catch (err) {
     logger.warn('re-drive could not be delivered', { toAgentId: opts.toAgentId, error: err instanceof Error ? err.message : String(err) });
     return false;
+  }
+}
+
+/** A task moved from one agent to another (`byAgentId`, null for the owner): the new one is woken when the task can be
+ *  worked now, the old one told to stop when it was working on it. Nobody is told of their own move. */
+export function announceReassignment(p: { taskId: string; fromAgentId: string | null; toAgentId: string; byAgentId: string | null }): void {
+  const { taskId, fromAgentId, toAgentId, byAgentId } = p;
+  if (fromAgentId === toAgentId) return;
+  const task = getDb().prepare(
+    `SELECT w.title, ${workingExpr('w')} AS working,
+            (${workingExpr('w', true)} AND w.is_paused = 0 AND NOT ${heldExpr('w')} AND ${notWaitingForItsTimeSql('w')}) AS startable
+       FROM work w WHERE w.id = ?`,
+  ).get(Date.now(), taskId) as { title: string | null; working: number; startable: number } | undefined;
+  if (!task) return;
+  const by = byAgentId ? (getDb().prepare('SELECT name FROM agents WHERE id = ?').get(byAgentId) as { name: string } | undefined)?.name ?? byAgentId : 'the owner';
+  const named = `"${task.title ?? taskId}" [${taskId}]`;
+  if (task.working && fromAgentId && fromAgentId !== byAgentId) {
+    postAgentNotice({ toAgentId: fromAgentId, fromName: 'the task board', selfIntro: false, brief: `Your task ${named} was given to another agent by ${by}. Stop working on it.` });
+  }
+  if (task.startable && toAgentId !== byAgentId && !isDreamerToPrimary(byAgentId, toAgentId)) {
+    void redriveWithoutReply({ toAgentId, fromAgentId: byAgentId, taskId, content: `[Engine hint: ${by} gave you the task ${named}. Start it now.]` });
   }
 }

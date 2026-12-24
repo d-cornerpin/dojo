@@ -125,6 +125,11 @@ export function isDreamerAgent(agentId: string): boolean {
   return agentId === getDreamerAgentId();
 }
 
+/** The Dreamer's output is the vault: a task it gives the main agent sends it nothing and does not wake it. */
+export function isDreamerToPrimary(fromAgentId: string | null, toAgentId: string): boolean {
+  return !!fromAgentId && isDreamerAgent(fromAgentId) && isPrimaryAgent(toAgentId);
+}
+
 
 // Agent ids whose distilled vault memory is shared: the main agent and the Dreamer, which files memory on
 // its behalf (one person per Dojo). OWNER_VAULT_AGENT_ID is not here: the recall scope adds owner entries.

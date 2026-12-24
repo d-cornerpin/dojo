@@ -62,7 +62,7 @@ const bagFor = (over: Record<string, unknown> = {}): Bag => ({
   agentId: AGENT, root: undefined, servedWork: undefined, convKey: 'dashboard:owner',
   startAckSteerRequested: false, 
   engineStartAckDeliveredThisTurn: false, startAckSteersInjected: 0,
-  anyToolStartedThisTurn: false, toolPhaseEndedByRepeats: false,
+  anyToolStartedThisTurn: false, toolPhaseEndedByRepeats: false, keptOnDelivery: [],
   ...over,
 });
 

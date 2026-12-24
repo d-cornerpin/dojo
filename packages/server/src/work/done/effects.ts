@@ -48,7 +48,7 @@ export function onHandedIn(workId: string, handInEventId?: number, wordsFollow?:
 async function decideOrReview(workId: string, h: HandInRecord): Promise<void> {
   try {
     if (h.scope && h.outcome === 'finished') {   // a run's hand-in: a live schedule's, or the final run's
-      await remeasureTask(ENGINE_ID, workId);
+      await remeasureTask(workId);
       if (decide({ workId, deciderAgentId: ENGINE_ID, verdict: 'approve', reason: 'its own count reads 0 for this run' }).kind === 'decided') return;
       if (decide({ workId, deciderAgentId: ENGINE_ID, verdict: 'approve', engineBasis: 'delivered',
         reason: 'its run delivered the message its task owes' }).kind === 'decided') return;

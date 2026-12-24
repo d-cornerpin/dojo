@@ -118,13 +118,11 @@ export function stampTasksAtTurnFinalize(input: {
   turnNumber: number;
   outcome: string;
   answerMessageId: string | null;
-  convKey: string | null;
   servedTaskId: string | null;
 }): void {
   try {
     const db = getDb();
-    // Only work THIS turn's trigger names (a job's own turn names the task it was started from),
-    // never by conversation: `input.convKey` kept a same-conversation abandoned task fresh.
+    // Only work THIS turn's trigger names (a job's own turn names the task it was started from).
     const deliverySummary = composeTurnDeliverySummary(input.agentId, input.turnNumber);
     const hasDelivery = deliverySummary.length > 0;
     // A wake by a re-drive or assignment notice is not progress, and the turn's reply to it is an ANSWER: only a

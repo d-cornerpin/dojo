@@ -4,11 +4,11 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../agent/v2/loop.js', () => ({ runV2Turn: async () => {} }));
-// Only the sweep's own count is held; any other caller of the measure returns at once.
+// Only the sweep's own count, the first taken, is held; any later caller of the measure returns at once.
 let hold: Promise<void> | null = null;
 vi.mock('../../agent/tools/cat/measure-door.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  remeasureTask: async (closer: string) => { if (closer === 'scheduler') await hold; },
+  remeasureTask: async () => { const held = hold; hold = null; await held; },
 }));
 const box = await import('./helpers/reminders-box.js');
 const { at, db, turn, line, reminder, openRun, runState, checkScheduledTasks } = box;

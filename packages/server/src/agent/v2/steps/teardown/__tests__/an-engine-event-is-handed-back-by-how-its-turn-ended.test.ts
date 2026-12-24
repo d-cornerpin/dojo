@@ -32,7 +32,7 @@ const turnEnds = (state: AgentTurnState, bag: { retryAt?: number; abortHandBack?
     isA2ATurn: false, isEngineTurn: true, turnStartedAt: '2030-01-01 00:00:00', inboundChannel: 'dashboard', inboundContext: null,
     reArmIfStrandedNoAnswer: () => {}, stopStatusHeartbeat: () => {},
     claimedEngineEvent: { rowid, turnNumber: TURN },
-    turnCtx: { agentId: AGENT, root: null, retryAt: bag.retryAt ?? null, abortHandBack: bag.abortHandBack ?? false },
+    turnCtx: { agentId: AGENT, keptOnDelivery: [], root: null, retryAt: bag.retryAt ?? null, abortHandBack: bag.abortHandBack ?? false },
   } as unknown as TeardownContext);
 const event = (): { served: number | null; swept: number | null; attempts: number; due: number | null } =>
   testDb().prepare('SELECT served_by_turn AS served, swept_at AS swept, delivery_attempts AS attempts, next_attempt_at AS due FROM messages WHERE seq = ?')

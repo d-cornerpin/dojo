@@ -103,7 +103,7 @@ const DELIVERED_CLOSE = 'the run delivered its message without being handed in; 
 export async function closeRunsThatDelivered(): Promise<number> {
   let closed = 0;
   for (const row of runsReadyToCloseOnDelivery()) {
-    try { await (await import('../agent/tools/cat/measure-door.js')).remeasureTask('scheduler', row.taskId); }   // judge the run on a fresh reading
+    try { await (await import('../agent/tools/cat/measure-door.js')).remeasureTask(row.taskId); }   // judge the run on a fresh reading
     catch (err) { logger.warn('Scheduler: re-reading a delivered run\'s measure failed; left for the next tick', { taskId: row.taskId, runId: row.occurrenceId, error: String(err) }); continue; }   // one row never stops the sweep
     if (inFlightOccurrence(row.taskId)?.id !== row.occurrenceId) { logger.info('Scheduler: a delivered run was closed elsewhere while its measure was read; left alone', { taskId: row.taskId, runId: row.occurrenceId }); continue; }
     logger.info('Scheduler: a run delivered, closing it on the message', { taskId: row.taskId, runId: row.occurrenceId, deliveryId: row.deliveryId });

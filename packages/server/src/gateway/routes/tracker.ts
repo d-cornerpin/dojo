@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { createProject, listProjects, getProject, createTask, getTask, listTasksPage, updateTask, closeProjectAndOpenTasks, resolveTaskId, formatResolveError, setTaskStatusResult, broadcastTaskSettled } from '../../tracker/schema.js';
 import { getDb } from '../../db/connection.js';
-import { taskScope, projectScope, type TrackerStatus } from '../../work/tracker-view.js';
+import { taskScope, projectScope, tsToMs, type TrackerStatus } from '../../work/tracker-view.js';
 // The schedule's fire time has one writing module.
 import { setNextRun } from '../../work/next-run.js';
 import { armScheduleOnOwnerSave } from '../../tracker/finished-task-schedule.js';
@@ -11,8 +11,7 @@ import { callOff, deleteTrackerRow, OWNER } from '../../work/call-off.js';
 import { setHold, clearHold } from '../../work/done/hold.js';
 import { workerOf } from '../../work/done/record.js';
 import { workingExpr } from '../../work/terminal-states.js';
-import { postAgentNotice, redriveWithoutReply } from '../../agent/agent-notice.js';
-import { tsToMs } from '../../work/tracker-view.js';
+import { postAgentNotice, redriveWithoutReply, announceReassignment } from '../../agent/agent-notice.js';
 import { calculateNextRun, scheduledTaskFromRow } from '../../scheduler/engine.js';
 import { scheduleError, nextRunAfterEdit, runScheduleNow } from '../../tracker/tools.js';
 import { deleteOccurrencesOf } from '../../work/occurrences.js';
@@ -31,8 +30,8 @@ const ENDED_ASSIGNEE = 'That agent has ended, so it cannot take a task. Pick a l
 const endedAssignee = (id: unknown): boolean => typeof id === 'string' && id !== '' && !isLiveAgent(id);
 
 // Projects and tasks owned by internal system agents (Dreamer, PM, Healer) are engine artifacts: the
-// dashboard list endpoints hide them by default (?includeSystem=true shows them); agent-side tools still see
-// them. The set is getDashboardHiddenAgentIds() (config/platform.ts), also used by the auto-create gate.
+// dashboard list endpoints hide them; agent-side tools still see them. The set is
+// getDashboardHiddenAgentIds() (config/platform.ts), also used by the auto-create gate.
 function hiddenAgentIdSet(): Set<string> {
   return getDashboardHiddenAgentIds();
 }
@@ -40,9 +39,7 @@ function hiddenAgentIdSet(): Set<string> {
 // GET /projects: list all projects (filtered to user-facing only)
 trackerRouter.get('/projects', (c) => {
   const status = c.req.query('status');
-  const includeSystem = c.req.query('includeSystem') === 'true';
   const all = listProjects(status ? { status } : undefined);
-  if (includeSystem) return c.json({ ok: true, data: all });
   const hidden = hiddenAgentIdSet();
   const projects = all.filter(p => !hidden.has(p.createdBy));
   return c.json({ ok: true, data: projects });
@@ -108,7 +105,6 @@ trackerRouter.get('/tasks', (c) => {
   const assignedTo = c.req.query('assignedTo') ?? undefined;
   const priority = c.req.query('priority') ?? undefined;
   const projectId = c.req.query('projectId') ?? undefined;
-  const includeSystem = c.req.query('includeSystem') === 'true';
 
   const filter: Record<string, string | undefined> = {};
   if (status) filter.status = status;
@@ -120,13 +116,13 @@ trackerRouter.get('/tasks', (c) => {
   // with the cursor of the oldest one the caller holds for the page before.
   const closedBefore = c.req.query('closedBefore');
   const closedBeforeId = c.req.query('closedBeforeId');
-  // System-agent tasks are platform mechanics hidden from the board by default; one in dispute (thrown back,
+  // System-agent tasks are platform mechanics hidden from the board; one in dispute (thrown back,
   // awaiting the owner's verdict, or a STALEMATE task) stays visible so he can intervene. The hiding happens
   // in the page's own query, before the page is cut, so a page of hidden tasks can never stall the "show
   // older" cursor.
   const page = listTasksPage(Object.keys(filter).length > 0 ? filter : undefined, {
     ...(closedBefore && closedBeforeId ? { before: { at: closedBefore, id: closedBeforeId } } : {}),
-    ...(includeSystem ? {} : { hideAgentIds: hiddenAgentIdSet() }),
+    hideAgentIds: hiddenAgentIdSet(),
   });
   return c.json({ ok: true, data: page.tasks, closedHasOlder: page.closedHasOlder });
 });
@@ -356,6 +352,8 @@ trackerRouter.put('/tasks/:id', async (c) => {
   if (Object.hasOwn(BOARD_REFUSES, body.status)) return c.json({ ok: false, error: BOARD_REFUSES[body.status] }, 409);
   if (endedAssignee(body.assignedTo)) return c.json({ ok: false, error: ENDED_ASSIGNEE }, 400);
 
+  // Announced once the whole Save has landed, so a status or schedule in it decides who is told.
+  let moved: { fromAgentId: string; toAgentId: string } | null = null;
   try {
     const updates: Record<string, string> = {};
     if (body.status) updates.status = body.status;
@@ -364,6 +362,7 @@ trackerRouter.put('/tasks/:id', async (c) => {
 
     if (Object.keys(updates).length > 0) {
       const prior = getTask(id);
+      const holder = workerOf(id);
       const { status: statusUpdate, ...columnUpdates } = updates;
       if (Object.keys(columnUpdates).length > 0) updateTask(id, columnUpdates);
       // A PERSON moving a task is the only reassignment this platform still has (the PM has no such verb),
@@ -374,6 +373,7 @@ trackerRouter.put('/tasks/:id', async (c) => {
           taskId: id, actor: 'user', fromAgentId: prior?.assignedTo ?? null,
           toAgentId: updates.assignedTo, reason: 'reassigned by a person through the dashboard',
         });
+        if (updates.assignedTo) moved = { fromAgentId: holder, toAgentId: updates.assignedTo };
       }
       if (statusUpdate) {
         const refusal = ownerMoveRefusal(id, statusUpdate);
@@ -417,7 +417,7 @@ trackerRouter.put('/tasks/:id', async (c) => {
 
         // a schedule on a FINISHED task = run it again: reopen + arm land in one unit (or nothing does)
         const armErr = armScheduleOnOwnerSave(id, () => setNextRun(id, {
-          at: tsToMs(next?.at ?? body.scheduled_start),
+          at: tsToMs(next?.lives ? next.at : body.scheduled_start),
           reason: 'the owner edited the schedule on the dashboard; the fire time was recomputed',
           alongside: { ...edited, scheduled_start: tsToMs(body.scheduled_start), anchor_local: anchorTime, ...next?.alongside },
         }));
@@ -431,6 +431,8 @@ trackerRouter.put('/tasks/:id', async (c) => {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Failed to update task', { error: msg, taskId: id });
     return c.json({ ok: false, error: msg }, 500);
+  } finally {
+    if (moved) announceReassignment({ taskId: id, ...moved, byAgentId: null });
   }
 });
 
