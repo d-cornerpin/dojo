@@ -138,7 +138,7 @@ export const ManageManifestItems = ({ state, onChange, editable, note }: Props) 
               help="On top of the dojo's block list."
               control={(
                 <input
-                  className="max-w-[260px]" aria-label="Commands it may never run"
+                  className="max-w-[45%] sm:max-w-[260px]" aria-label="Commands it may never run"
                   value={state.execDeny} placeholder="rm -rf *, sudo *"
                   onChange={(e) => edit({ execDeny: e.target.value })}
                 />
@@ -149,7 +149,7 @@ export const ManageManifestItems = ({ state, onChange, editable, note }: Props) 
               help="Empty means all its groups allow."
               control={(
                 <input
-                  className="max-w-[260px]" aria-label="Tools it may use, by name"
+                  className="max-w-[45%] sm:max-w-[260px]" aria-label="Tools it may use, by name"
                   value={state.rawAllow} placeholder="empty = all"
                   onChange={(e) => edit({ rawAllow: e.target.value })}
                 />
@@ -160,7 +160,7 @@ export const ManageManifestItems = ({ state, onChange, editable, note }: Props) 
               help="Blocked whatever else is granted."
               control={(
                 <input
-                  className="max-w-[260px]" aria-label="Tools it may never use, by name"
+                  className="max-w-[45%] sm:max-w-[260px]" aria-label="Tools it may never use, by name"
                   value={state.rawDeny} placeholder="spawn_agent, kill_agent"
                   onChange={(e) => edit({ rawDeny: e.target.value })}
                 />

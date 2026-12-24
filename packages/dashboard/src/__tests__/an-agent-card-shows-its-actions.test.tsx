@@ -1,4 +1,4 @@
-// An agent's card shows what can be done with it without a hover: talk to it, or open its page.
+// An opened agent's card shows what can be done with it without a hover: talk to it, or open its page.
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
@@ -33,7 +33,7 @@ const show = () => render(
       <AuthProvider>
         <ActiveAgentProvider>
           <Routes>
-            <Route path="/agents" element={<AgentCard agent={agent} models={[]} providerNameById={{}} onModelChanged={() => {}} />} />
+            <Route path="/agents" element={<AgentCard agent={agent} models={[]} providerNameById={{}} onModelChanged={() => {}} open onToggle={() => undefined} />} />
             <Route path="/agents/:id" element={<p>The page of one agent</p>} />
             <Route path="/" element={<p>The chat</p>} />
           </Routes>

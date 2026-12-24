@@ -2381,71 +2381,48 @@ details[open] > summary::after { transform: rotate(45deg); }
   background: linear-gradient(180deg, var(--accent-hi), var(--accent) 45%, transparent);
   box-shadow: 0 0 8px var(--accent-glow);
 }
-.dojo3-stage .group__note { margin-top: 4px; font: var(--t-desc); color: var(--accent-ink); }
 .dojo3-stage .group__side {
   margin-left: auto; flex-shrink: 0; display: flex; gap: 4px; align-items: center;
   font: var(--t-desc); color: var(--ink-3);
 }
 
-/* cards grid + agent card */
+/* A grid of cards, on every page that has one */
 .dojo3-stage .cards {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(238px, 1fr)); gap: 14px; margin-top: 16px;
 }
-.dojo3-stage .agent-card {
-  border-radius: var(--r-l); border: 1px solid transparent;
-  background: linear-gradient(170deg, var(--glass-hi), var(--glass-lo)) padding-box, var(--edge-soft) border-box;
-  backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  box-shadow: inset 0 1px 0 var(--hl), inset 0 -12px 20px -14px var(--inglow), 0 16px 34px -18px var(--shadow);
-  padding: 14px 16px 13px; transition: transform .25s ease, box-shadow .25s ease;
-  display: flex; flex-direction: column;
-}
+
+/* agents: a squad's name over its cards; a card opens in place */
+.dojo3-stage .squad { margin-top: 32px; }
+.dojo3-stage .squad[data-over="true"] { outline: 2px solid var(--focus); outline-offset: 6px; border-radius: var(--r-l); }
+.dojo3-stage .note summary { display: block; }
+.dojo3-stage .note summary::after { display: inline-block; margin-left: 8px; vertical-align: 2px; }
+.dojo3-stage .squad__name { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 4px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.dojo3-stage .squad .cards { margin-top: 10px; }
+.dojo3-stage .agent-card { padding: 12px 13px; scroll-margin: 220px 0 180px; cursor: pointer; transition: box-shadow var(--move); }
+.dojo3-stage .agent-card:hover { box-shadow: var(--sh-lift); }
 .dojo3-stage .dojo3-panel .agent-card { animation: dojo3-msgIn .45s cubic-bezier(.22,.9,.26,1) backwards; animation-delay: var(--ci); }
-.dojo3-stage .agent-card:hover {
-  transform: translateY(-2px);
-  box-shadow: inset 0 1px 0 var(--hl), inset 0 -12px 20px -14px var(--inglow), 0 22px 40px -18px var(--shadow), 0 0 24px -8px var(--accent-glow);
-}
-.dojo3-stage .agent-card__head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 13px; }
-.dojo3-stage .agent-card__avatar {
-  width: 38px; height: 38px; border-radius: var(--r-s); flex-shrink: 0; display: grid; place-items: center;
+.dojo3-stage .agent-card__head { display: flex; align-items: center; gap: 12px; }
+.dojo3-stage .agent-card__picture { position: relative; flex: none; }
+.dojo3-stage .agent-card__picture .dot { position: absolute; right: -3px; bottom: -3px; outline: 2px solid var(--raised); }
+.dojo3-stage .agent-card__picture .dot--busy { box-shadow: 0 0 0 5px var(--accent-soft); }
+.dojo3-stage :is(.agent-card__avatar, .popup .swatches button[type]) {
+  display: grid; place-items: center; width: 38px; height: 38px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-s);
   font: var(--t-title); color: hsl(var(--h), var(--av-ink));
   background: radial-gradient(circle at 34% 28%, hsla(var(--h), var(--av-a)), hsla(var(--h), var(--av-b)));
-  box-shadow: inset 0 0 0 1px hsla(var(--h),var(--av-ring)), inset 0 1px 0 var(--hl);
+  box-shadow: inset 0 0 0 1px hsla(var(--h),var(--av-ring)), inset 0 1px 0 var(--hl); transition: box-shadow var(--move);
 }
-/* Editable avatar (non-primary): the box becomes the agent's colour picker. */
-.dojo3-stage .agent-card__avatar-wrap { position: relative; flex-shrink: 0; }
-.dojo3-stage .agent-card__avatar--btn { cursor: pointer; padding: 0; transition: transform .14s ease, box-shadow .18s ease; }
-.dojo3-stage .agent-card__avatar--btn:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px hsla(var(--h),var(--av-ring)), inset 0 1px 0 var(--hl), 0 0 0 3px hsla(var(--h),var(--av-ring)); }
-.dojo3-stage .agent-color-backdrop { position: fixed; inset: 0; z-index: 60; }
-.dojo3-stage .agent-color-pop {
-  position: absolute; top: 46px; left: 0; z-index: 61;
-  display: grid; grid-template-columns: repeat(5, 26px); gap: 9px;
-  padding: 12px; border-radius: var(--r-l);
-  background: var(--raised);
-  backdrop-filter: blur(18px) saturate(1.3);
-  box-shadow: 0 18px 44px -16px var(--shadow), inset 0 0 0 1px var(--hair);
-  animation: dojo3-pop-in .14s ease;
-}
-@keyframes dojo3-pop-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } to { opacity: 1; transform: none; } }
-.dojo3-stage .agent-color-swatch {
-  width: 26px; height: 26px; border-radius: var(--r-s); cursor: pointer; padding: 0;
-  background: radial-gradient(circle at 34% 28%, hsla(var(--h), var(--av-a)), hsla(var(--h), var(--av-b)));
-  box-shadow: inset 0 0 0 1px hsla(var(--h),var(--av-ring)), inset 0 1px 0 var(--hl);
-  transition: transform .12s ease;
-}
-.dojo3-stage .agent-color-swatch:hover { transform: scale(1.14); }
-.dojo3-stage .agent-color-swatch.is-active { box-shadow: inset 0 0 0 1px hsla(var(--h),var(--av-ring)), 0 0 0 2px var(--ink-3); }
-.dojo3-stage .agent-card__id { min-width: 0; }
-.dojo3-stage .agent-card__name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; font: var(--t-title); color: var(--ink); }
-.dojo3-stage .agent-card__role { margin-top: 4px; font: var(--t-desc); color: var(--ink-3); }
-.dojo3-stage .status { margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; font: var(--t-label); letter-spacing: .1em; text-transform: uppercase; color: var(--good-ink); }
-.dojo3-stage .status i { width: 5px; height: 5px; border-radius: 50%; background: var(--good); box-shadow: 0 0 7px var(--good); }
-.dojo3-stage .agent-card__stats { display: flex; flex-direction: column; gap: 8px; }
-.dojo3-stage .agent-card__stats > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.dojo3-stage .agent-card__stats dt { font: var(--t-desc); color: var(--ink-3); }
-.dojo3-stage .agent-card__stats dd { font: var(--t-value); color: var(--ink-2); font-variant-numeric: tabular-nums; max-width: 62%; text-align: right; }
-.dojo3-stage .agent-card__stats dd.acc { color: var(--accent-ink); }
-/* The card's actions are always on show: talk to the agent, open its page, stop or dismiss it. */
-.dojo3-stage .agent-card__foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 12px; }
+.dojo3-stage button.agent-card__avatar { cursor: pointer; }
+.dojo3-stage .agent-card button.agent-card__avatar:hover { box-shadow: inset 0 0 0 1px hsla(var(--h),var(--av-ring)), 0 0 0 3px hsla(var(--h),var(--av-ring)); }
+.dojo3-stage .swatches { display: grid; grid-template-columns: repeat(5, 34px); gap: 8px; padding: 6px; }
+.dojo3-stage .popup .swatches button[type] { width: 34px; height: 34px; }
+.dojo3-stage .popup .swatches button[type]:is(:hover, [aria-checked="true"]) { box-shadow: 0 0 0 2px var(--ink-3); }
+.dojo3-stage .popup .swatches button[type]:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.dojo3-stage .agent-card__name { display: block; max-width: 100%; min-height: 0; padding: 0; border: 0; background: none; font: var(--t-title); color: var(--ink); text-align: left; cursor: pointer; }
+.dojo3-stage .agent-card__line { margin-top: 2px; font: var(--t-desc); }
+.dojo3-stage .agent-card[data-open="false"] :is(.agent-card__name, .agent-card__line) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dojo3-stage .agent-card[data-off="true"] .agent-card__name { color: var(--ink-3); }
+.dojo3-stage .agent-card[data-off="true"] .agent-card__avatar { filter: saturate(.3); opacity: .75; }
+.dojo3-stage .agent-card__more { display: grid; gap: 10px; margin-top: 12px; cursor: default; }
 
 /* panel chrome: header, buttons, toolbar, tabs, fields */
 .dojo3-stage .phead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 0 2px 16px; }

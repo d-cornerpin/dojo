@@ -1,313 +1,179 @@
-import { useEscape } from '../lib/escape';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useState, useEffect, type CSSProperties } from 'react';
 import type { AgentDetail, Model } from '@dojo/shared';
 import * as api from '../lib/api';
+import { useEscape } from '../lib/escape';
 import { stopAffordance } from '../lib/stop-affordance';
+import { resolveAgentHue } from '../lib/agent-hue';
 import { useToast } from '../hooks/useToast';
 import { useNowDoing } from '../hooks/useNowDoing';
 import { useActiveAgent } from './ActiveAgentProvider';
-import { resolveAgentHue, ORB_PALETTE } from '../lib/agent-hue';
-import { AgentModelOption, modelLabel } from './AgentModelOption';
-import { Button, Question, Select } from './ui';
+import { AgentAvatar } from './AgentAvatar';
+import { AgentModelSelect } from './AgentModelOption';
+import { Button, Icon, Question } from './ui';
 
 interface AgentCardProps {
   agent: AgentDetail;
   models: Model[];
   providerNameById: Record<string, string>;
-  onModelChanged: () => void;
+  /** Reads the agents again; settles when they are here. */
+  onModelChanged: () => Promise<void>;
+  /** One card of the page is open at a time, so the page knows which. */
+  open: boolean;
+  onToggle: () => void;
   /** Stagger index for the card-entry animation (sets --ci). */
   index?: number;
 }
 
-// The six faces an agent's card may show; anything else stored as config.face falls back to the letter.
-const FACES = ['🙂', '😌', '😄', '😉', '🧐', '😴'] as const;
-
-function chosenFace(config: Record<string, unknown> | undefined | null): string | null {
-  const v = config?.face;
-  return typeof v === 'string' && (FACES as readonly string[]).includes(v) ? v : null;
-}
-
-// Cached sensei role lookup
-let _senseiRoles: Record<string, string> | null = null;
-async function getSenseiRoles(): Promise<Record<string, string>> {
-  if (_senseiRoles) return _senseiRoles;
-  const [primary, pm, trainer, healer, dreamer] = await Promise.all([
-    api.getSetting('primary_agent_id'),
-    api.getSetting('pm_agent_id'),
-    api.getSetting('trainer_agent_id'),
-    api.getSetting('healer_agent_id'),
-    api.getSetting('dreamer_agent_id'),
-  ]);
-  _senseiRoles = {};
-  if (primary.ok && primary.data.value) _senseiRoles[primary.data.value] = 'Dojo Master · Main Agent';
-  if (pm.ok && pm.data.value) _senseiRoles[pm.data.value] = 'Dojo Planner · Task Agent';
-  if (trainer.ok && trainer.data.value) _senseiRoles[trainer.data.value] = 'Dojo Trainer · Technique Agent';
-  if (healer.ok && healer.data.value) _senseiRoles[healer.data.value] = 'Dojo Healer · Health Agent';
-  if (dreamer.ok && dreamer.data.value) _senseiRoles[dreamer.data.value] = 'Dojo Dreamer · Memory Agent';
-  return _senseiRoles;
-}
-
-// Classification -> badge style + label. Apprentice reuses the ronin style.
-const classificationBadge: Record<string, { cls: string; label: string }> = {
-  sensei: { cls: 'badge--on', label: 'Sensei' },
-  ronin: { cls: '', label: 'Ronin' },
-  apprentice: { cls: '', label: 'Apprentice' },
+const ROLE_SETTINGS = {
+  primary_agent_id: 'Dojo Master · Main Agent',
+  pm_agent_id: 'Dojo Planner · Task Agent',
+  trainer_agent_id: 'Dojo Trainer · Technique Agent',
+  healer_agent_id: 'Dojo Healer · Health Agent',
+  dreamer_agent_id: 'Dojo Dreamer · Memory Agent',
 };
 
-// The avatar tint (--h) now comes from the shared resolver (lib/agent-hue), so
-// the box and the orb always use the same hue. A small popover on the avatar
-// lets the owner pick a colour (non-primary agents) and a face (any agent).
+let rolesById: Record<string, string> | null = null;
+async function senseiRoles(): Promise<Record<string, string>> {
+  if (rolesById) return rolesById;
+  const found = await Promise.all(Object.entries(ROLE_SETTINGS).map(async ([key, role]) => {
+    const r = await api.getSetting(key);
+    return r.ok && r.data.value ? [[r.data.value, role]] : [];
+  }));
+  rolesById = Object.fromEntries(found.flat()) as Record<string, string>;
+  return rolesById;
+}
 
-// Popover under an avatar: the ten hue swatches (non-primary only), a Letter swatch, then the six faces.
-const AvatarPicker = ({ current, face, letter, showHues, onPickHue, onPickFace, onClose }: {
-  current: number; face: string | null; letter: string; showHues: boolean;
-  onPickHue: (hue: number) => void; onPickFace: (face: string | null) => void; onClose: () => void;
-}) => (
-  <>
-    <div className="agent-color-backdrop" onClick={(e) => { e.stopPropagation(); onClose(); }} />
-    <div className="agent-color-pop" onClick={(e) => e.stopPropagation()} role="menu" aria-label="Agent colour">
-      {showHues && ORB_PALETTE.map((c) => (
-        <button
-          key={c.hue}
-          type="button"
-          className={`agent-color-swatch${Math.round(current) === c.hue ? ' is-active' : ''}`}
-          style={{ '--h': c.hue } as CSSProperties}
-          data-tip={c.name}
-          aria-label={c.name}
-          onClick={() => onPickHue(c.hue)}
-        />
-      ))}
-      <button type="button" className={`agent-color-swatch${face === null ? ' is-active' : ''}`} data-tip="Letter" aria-label="Letter" onClick={() => onPickFace(null)}>{letter}</button>
-      {FACES.map((f) => (
-        <button key={f} type="button" className={`agent-color-swatch${face === f ? ' is-active' : ''}`} data-tip="Face" aria-label="Face" onClick={() => onPickFace(f)}>{f}</button>
-      ))}
-    </div>
-  </>
-);
+export const RANK: Record<string, string> = { sensei: 'Sensei', ronin: 'Ronin', apprentice: 'Apprentice' };
 
-// "Ready" is green; every other status names its own color.
-const statusPresentation: Record<string, { label: string; color?: string }> = {
-  idle: { label: 'Ready' },
-  paused: { label: 'Paused', color: 'var(--warn-ink)' },   // never "Ready" for an agent the platform parked
-  working: { label: 'Working', color: 'var(--warn-ink)' },
-  error: { label: 'Error', color: 'var(--error-ink)' },
-  terminated: { label: 'Ended', color: 'var(--ink-4)' },
+/** What a status is called, and the dot on the agent's picture that stands for it. */
+const STATE: Record<string, { word: string; dot: string }> = {
+  idle: { word: 'Ready', dot: '' },
+  working: { word: 'Working', dot: 'dot--busy' },
+  paused: { word: 'Paused', dot: 'dot--off' },
+  error: { word: 'Not responding', dot: 'dot--error' },
 };
 
-const formatUptime = (seconds: number): string => {
+/** Agents are moved by dragging, which a phone has no room for. */
+export const canDrag = () => window.innerWidth >= 768;
+
+export const formatUptime = (seconds: number): string => {
   if (seconds < 60) return `${seconds}s`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
   return `${Math.floor(seconds / 86400)}d ${Math.floor((seconds % 86400) / 3600)}h`;
 };
 
-export const AgentCard = ({ agent, models, providerNameById, onModelChanged, index = 0 }: AgentCardProps) => {
+export const messagesSaid = (count: number): string => `${count.toLocaleString()} ${count === 1 ? 'message' : 'messages'}`;
+
+/** Closed: who it is, what it does now or its model, and the two things done most: stop it, talk to it.
+ *  A click opens it in place, with everything else. */
+export const AgentCard = ({ agent, models, providerNameById, onModelChanged, open, onToggle, index = 0 }: AgentCardProps) => {
   const navigate = useNavigate();
   const toast = useToast();
   const nowDoing = useNowDoing(agent.id);
-  const { selectAgent, agentId: activeAgentId, primaryId } = useActiveAgent();
-  const [changingModel, setChangingModel] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [confirmTerminate, setConfirmTerminate] = useState(false);
-  const [senseiRole, setSenseiRole] = useState<string | null>(null);
-  const [colorOpen, setColorOpen] = useState(false);
-  useEscape(colorOpen, () => setColorOpen(false));
-  // Local override so a freshly-picked colour shows immediately (the agent prop
-  // only refreshes on reload). null = use the agent's stored/derived hue.
-  const [localHue, setLocalHue] = useState<number | null>(null);
-  // undefined = use the stored face; null = the letter.
-  const [localFace, setLocalFace] = useState<string | null | undefined>(undefined);
-  const face = localFace === undefined ? chosenFace(agent.config) : localFace;
+  const { selectAgent, primaryId } = useActiveAgent();
+  // A picked colour shows at once; the agent itself is only read again on a reload.
+  const [pickedHue, setPickedHue] = useState<number | null>(null);
+  const [role, setRole] = useState<string>();
+  useEscape(open, onToggle);
+  // Opened low on the page, the card comes up from under the message box.
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => { if (open) card.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, [open]);
 
   useEffect(() => {
-    if (agent.classification === 'sensei') {
-      getSenseiRoles().then(roles => {
-        setSenseiRole(roles[agent.id] ?? null);
-      });
-    }
-  }, [agent.id, agent.classification]);
+    if (open && agent.classification === 'sensei') void senseiRoles().then((roles) => setRole(roles[agent.id]));
+  }, [open, agent.id, agent.classification]);
 
-  const badge = classificationBadge[agent.classification] ?? classificationBadge.apprentice;
-  const isThisPrimary = primaryId != null && agent.id === primaryId;
-  // One hue for both the avatar box and the orb. The primary wears the theme's.
-  const hue = localHue ?? resolveAgentHue(agent);
-  const status = statusPresentation[agent.status] ?? statusPresentation.idle;
-  // A parked agent's true cause (the server's owner-facing words) rides the pill as its tooltip.
-  const parkedCause = agent.status === 'paused' ? agent.parkedCause ?? undefined : undefined;
-
-  const pickColor = async (h: number) => {
-    const prev = hue;
-    setLocalHue(h);
-    setColorOpen(false);
-    // Live-update the orb if this agent is the active one.
-    if (activeAgentId === agent.id) selectAgent({ id: agent.id, name: agent.name, hue: h });
-    const res = await api.updateAgentConfig(agent.id, { config: { orbHue: h } });
-    if (!res.ok) {
-      // The server refused the colour: put the old one back on the card and the orb, and say why.
-      setLocalHue(prev);
-      if (activeAgentId === agent.id) selectAgent({ id: agent.id, name: agent.name, hue: prev });
-      toast.error(res.error ?? 'The colour could not be saved.');
-    }
-  };
-  // A face is display-only: it never reaches the orb, so unlike pickColor it leaves the active agent alone.
-  const pickFace = async (next: string | null) => {
-    const prev = face;
-    setLocalFace(next);
-    setColorOpen(false);
-    // face: null is sent explicitly for Letter: the stored config merges keys, so a missing key would keep the old face.
-    const res = await api.updateAgentConfig(agent.id, { config: { face: next } });
-    if (!res.ok) {
-      setLocalFace(prev);
-      toast.error(res.error ?? 'The face could not be saved.');
-    }
-  };
-  const isAuto = agent.modelId === 'auto';
-
-  // The Stop button is offered by the RULE, not by the status: a background media job
-  // outlives its turn, so an agent reading `idle` can still have work the button would cut.
+  const isPrimary = primaryId != null && agent.id === primaryId;
+  const hue = pickedHue ?? resolveAgentHue(agent);
+  const state = STATE[agent.status] ?? STATE.idle;
+  const modelName = agent.modelId === 'auto' ? 'Auto (Smart Router)' : agent.model?.name ?? 'No model selected';
+  const movable = !open && agent.classification !== 'sensei' && canDrag();
+  // Offered by what is running, not by the status: a background job outlives its turn.
   const stop = stopAffordance(agent);
-  const isTerminated = agent.status === 'terminated';
-  const canDismiss = agent.classification !== 'sensei' && !isTerminated;
-  const canDelete = agent.classification !== 'sensei' && isTerminated;
+  const now = { working: nowDoing, paused: agent.parkedCause ?? state.word, error: state.word }[agent.status as string] ?? null;
+  const rank = [RANK[agent.classification] ?? RANK.apprentice, role].filter(Boolean).join(' · ');
+  const line = open ? rank : agent.status === 'paused' ? modelName : now ?? modelName;
 
-  const handleModelChange = async (modelId: string) => {
-    setSaving(true);
-    const result = await api.setAgentModel(agent.id, modelId);
-    if (result.ok) onModelChanged();
-    else toast.error(result.error ?? 'The model could not be changed.');
-    setSaving(false);
-    setChangingModel(false);
+  const openChat = () => { selectAgent({ id: agent.id, name: agent.name, hue: isPrimary ? undefined : hue }); navigate('/'); };
+  const stopIt = async () => {
+    const r = await api.stopAgent(agent.id);
+    if (r.ok) toast.info(r.data.said); else toast.error(r.error ?? 'The stop did not go through.');
+    void onModelChanged();
   };
-
-  // A purge that the server refuses must say why, so the card does not vanish as
-  // if it had worked.
-  const handlePurge = async () => {
-    const r = await api.purgeAgent(agent.id);
-    if (r.ok) {
-      onModelChanged();
-    } else {
-      toast.error(r.error ?? 'The agent could not be deleted.');
-    }
-    setConfirmDelete(false);
-  };
-
-  const cardStyle = {
-    '--h': isThisPrimary ? 'var(--hue)' : hue,
-    '--ci': `${index * 35}ms`,
-    position: 'relative',
-    cursor: 'pointer',
-    opacity: agent.status === 'terminated' ? 0.55 : 1,
-  } as CSSProperties;
-
-  // An ended agent takes no messages: its card opens nothing and offers no Chat.
-  const ended = agent.status === 'terminated';
-  const openChat = () => { if (ended) return; selectAgent({ id: agent.id, name: agent.name, hue: isThisPrimary ? undefined : hue }); navigate('/'); };
 
   return (
     <article
-      className="agent-card"
-      style={cardStyle}
-      onClick={openChat}
-      draggable={agent.classification !== 'sensei' && window.innerWidth >= 768}
-      onDragStart={(e) => {
-        if (agent.classification === 'sensei' || window.innerWidth < 768) { e.preventDefault(); return; }
-        e.dataTransfer.setData('agent-id', agent.id);
-        e.dataTransfer.effectAllowed = 'move';
-      }}
-      data-tip={`Chat with ${agent.name}`}
+      ref={card}
+      className={`card agent-card ${open ? 'card--open' : ''}`}
+      data-open={open}
+      data-off={agent.status === 'paused'}
+      style={{ '--h': isPrimary ? 'var(--hue)' : hue, '--ci': `${index * 35}ms` } as CSSProperties}
+      onClick={onToggle}
+      draggable={movable}
+      onDragStart={(e) => { e.dataTransfer.setData('agent-id', agent.id); e.dataTransfer.effectAllowed = 'move'; }}
     >
       <header className="agent-card__head">
-        <div className="agent-card__avatar-wrap" onClick={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            className="agent-card__avatar agent-card__avatar--btn"
-            onClick={() => setColorOpen((o) => !o)}
-            data-tip={isThisPrimary ? `Set ${agent.name}'s face` : `Set ${agent.name}'s colour`}
-            aria-haspopup="menu"
-            aria-expanded={colorOpen}
-          >
-            {face ?? agent.name.charAt(0).toUpperCase()}
-          </button>
-          {colorOpen && (
-            <AvatarPicker
-              current={hue}
-              face={face}
-              letter={agent.name.charAt(0).toUpperCase()}
-              showHues={!isThisPrimary}
-              onPickHue={pickColor}
-              onPickFace={pickFace}
-              onClose={() => setColorOpen(false)}
-            />
-          )}
+        <div className="agent-card__picture">
+          <AgentAvatar agent={agent} hue={hue} onHue={setPickedHue} hasOwnHue={!isPrimary} canPick={open} />
+          <i className={`dot ${state.dot}`} role="img" aria-label={state.word} data-tip={state.word} />
         </div>
-        <div className="agent-card__id min-w-0">
-          <div className="agent-card__name min-w-0">
-            <span className={`badge ${badge.cls} shrink-0`}>{badge.label}</span>
-            <span>{agent.name}</span>
+        <div className="flex-1 min-w-0">
+          <button type="button" className="agent-card__name" aria-expanded={open} data-tip={agent.name}>{agent.name}</button>
+          <p className={`agent-card__line ${!open && agent.status === 'error' ? 'text-error-ink' : 'text-ink-3'}`} data-tip={line}>{line}</p>
+        </div>
+        {!open && (
+          <div className="flex" onClick={(e) => e.stopPropagation()}>
+            {stop.show && <Button kind="icon" small tip={stop.label} onClick={() => void stopIt()}><Icon name="stop" small /></Button>}
+            <Button kind="icon" small tip="Chat" onClick={openChat}><Icon name="chat" /></Button>
           </div>
-          {senseiRole && <div className="agent-card__role">{senseiRole}</div>}
-          {agent.status === 'working' && nowDoing && <div className="agent-card__role">{nowDoing}</div>}
-        </div>
-        <span className="status" data-tip={parkedCause} style={status.color ? { color: status.color } : undefined}>
-          <i style={status.color ? { background: status.color, boxShadow: 'none' } : undefined} />
-          {status.label}
-        </span>
+        )}
       </header>
 
-      <dl className="agent-card__stats">
-        <div>
-          <dt>Model</dt>
-          {changingModel ? (
-            <dd>
-              <Select value={isAuto ? 'auto' : (agent.modelId ?? '')} onChange={(e) => void handleModelChange(e.target.value)} disabled={saving} autoFocus onBlur={() => !saving && setChangingModel(false)} className="max-w-[170px]">
-                <option value="auto">Auto (Smart Router)</option>
-                {models.map((m) => <AgentModelOption key={m.id} model={m} helper={agent.isHelper} label={modelLabel(m, providerNameById)} />)}
-              </Select>
-            </dd>
-          ) : (
-            <dd
-              className={isAuto ? 'acc' : undefined}
-              onClick={(e) => { e.stopPropagation(); setChangingModel(true); }}
-              style={{ cursor: 'pointer' }}
-              data-tip="Change model"
-            >
-              {isAuto
-                ? 'Auto (Router)'
-                : agent.model?.name || 'Not set'}
-            </dd>
-          )}
+      {open && (
+        <div className="agent-card__more" onClick={(e) => e.stopPropagation()}>
+          {(now ?? stop.why) && <p className={`t-body ${agent.status === 'error' ? 'text-error-ink' : ''}`}>{now ?? stop.why}</p>}
+          <ModelPick agent={agent} models={models} providerNameById={providerNameById} onChanged={onModelChanged} />
+          <p className="t-desc">Up {formatUptime(agent.uptime)} · {messagesSaid(agent.messageCount)}</p>
+          <div className="flex flex-wrap items-center gap-1">
+            <Button kind="main" small onClick={openChat}>Chat</Button>
+            <Button kind="word" small onClick={() => navigate(`/agents/${agent.id}`)}>Settings</Button>
+            <span className="flex-1" />
+            {stop.show && <Button kind="word" small tip={stop.why} onClick={() => void stopIt()}>{stop.label}</Button>}
+            {agent.classification !== 'sensei' && <DismissAgent agent={agent} onDismissed={onModelChanged} />}
+          </div>
         </div>
-        <div>
-          <dt>Uptime</dt>
-          <dd>{formatUptime(agent.uptime)}</dd>
-        </div>
-        <div>
-          <dt>Messages</dt>
-          <dd>{agent.messageCount.toLocaleString()}</dd>
-        </div>
-      </dl>
-
-      <div className="agent-card__foot" onClick={(e) => e.stopPropagation()}>
-        {!ended && <Button kind="main" small onClick={openChat}>Chat</Button>}
-        <Button small onClick={() => navigate(`/agents/${agent.id}`)}>Settings</Button>
-        {stop.show && (
-          <Button small tip={stop.why} onClick={async () => { const r = await api.stopAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The stop did not go through.'); else toast.info(r.data.said); onModelChanged(); }}>
-            {stop.label}
-          </Button>
-        )}
-        {canDismiss && <Button kind="danger" small onClick={() => setConfirmTerminate(true)}>Dismiss</Button>}
-        {canDelete && <Button kind="danger" small onClick={() => setConfirmDelete(true)}>Delete agent</Button>}
-      </div>
-
-      {confirmTerminate && (
-        <Question ask={<>Dismiss {agent.name}?</>} yes="Yes, dismiss" onYes={async () => { const r = await api.terminateAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The agent could not be dismissed.'); onModelChanged(); setConfirmTerminate(false); }} onCancel={() => setConfirmTerminate(false)} />
-      )}
-
-      {confirmDelete && (
-        <Question ask={<>Delete {agent.name} for good?</>} yes="Yes, delete" onYes={handlePurge} onCancel={() => setConfirmDelete(false)} />
       )}
     </article>
   );
+};
+
+const ModelPick = ({ agent, models, providerNameById, onChanged }: {
+  agent: AgentDetail; models: Model[]; providerNameById: Record<string, string>; onChanged: () => Promise<void>;
+}) => {
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  const change = async (modelId: string) => {
+    setSaving(true);
+    const result = await api.setAgentModel(agent.id, modelId);
+    if (result.ok) await onChanged(); else toast.error(result.error ?? 'The model could not be changed.');
+    setSaving(false);
+  };
+  return <AgentModelSelect agent={agent} value={agent.modelId ?? ''} models={models} providerNameById={providerNameById} disabled={saving} onChange={(e) => void change(e.target.value)} />;
+};
+
+const takeFocus = (el: HTMLElement | null) => el?.focus();
+
+/** The word, then the question under it. The keyboard's focus goes into the question, and back when it is taken back. */
+const DismissAgent = ({ agent, onDismissed }: { agent: AgentDetail; onDismissed: () => Promise<void> }) => {
+  const toast = useToast();
+  const [asking, setAsking] = useState<boolean>();
+  const dismiss = async () => {
+    const r = await api.terminateAgent(agent.id);
+    if (r.ok) void onDismissed(); else toast.error(r.error ?? 'The agent could not be dismissed.');
+    setAsking(false);
+  };
+  if (!asking) return <Button kind="danger" small autoFocus={asking === false} onClick={() => setAsking(true)}>Dismiss</Button>;
+  return <Question ask={<span ref={takeFocus} tabIndex={-1}>Dismiss {agent.name}?</span>} yes="Yes, dismiss" onYes={() => void dismiss()} onCancel={() => setAsking(false)} />;
 };

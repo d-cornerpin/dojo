@@ -23,7 +23,6 @@ import * as api from '../lib/api';
 import { AgentCard } from '../components/AgentCard';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { AuthProvider } from '../hooks/useAuth';
-import { byTip } from './helpers/by-tip';
 
 const agent = (over: Partial<AgentDetail> = {}): AgentDetail => ({
   id: 'a1', name: 'Kite', modelId: 'auto', status: 'idle', config: { orbHue: 172 }, agentType: 'standard', classification: 'ronin',
@@ -39,7 +38,7 @@ afterEach(() => { vi.clearAllMocks(); });
 
 const show = (a: AgentDetail) => render(
   <MemoryRouter><AuthProvider><ActiveAgentProvider>
-    <AgentCard agent={a} models={[]} providerNameById={{}} onModelChanged={() => undefined} />
+    <AgentCard agent={a} models={[]} providerNameById={{}} onModelChanged={() => undefined} open onToggle={() => undefined} />
   </ActiveAgentProvider></AuthProvider></MemoryRouter>,
 );
 
@@ -47,7 +46,6 @@ describe('a refusal on the agent card says why', () => {
   it('a refused model change', async () => {
     vi.mocked(api.setAgentModel).mockResolvedValue({ ok: false, error: 'That model is too small for an agent.' } as never);
     show(agent({ modelId: 'm-old' }));
-    fireEvent.click(byTip('Change model'));
     fireEvent.change(document.querySelector('select') as HTMLSelectElement, { target: { value: 'auto' } });
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'That model is too small for an agent.' }));
   });
@@ -61,7 +59,9 @@ describe('a refusal on the agent card says why', () => {
     vi.mocked(api.terminateAgent).mockResolvedValue({ ok: false, error: 'Not allowed.' } as never);
     show(agent());
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(document.activeElement?.textContent).toBe('Dismiss Kite?');
     fireEvent.click(screen.getByRole('button', { name: 'Yes, dismiss' }));
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'Not allowed.' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Dismiss' }));
   });
 });

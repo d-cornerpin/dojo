@@ -27,7 +27,6 @@ import { ModelsTab } from '../components/settings/ModelsTab';
 import { AgentCard } from '../components/AgentCard';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { AuthProvider } from '../hooks/useAuth';
-import { allByTip, byTip } from './helpers/by-tip';
 
 const model = (id: string, tooSmall: boolean) =>
   ({ id, name: id, apiModelId: id, providerId: 'p', capabilities: ['chat'], isEnabled: true, inputCostPerM: 1, outputCostPerM: 1, notForAgents: tooSmall ? 'too small for an agent' : null }) as never;
@@ -70,19 +69,15 @@ describe('a model too small for agents cannot be picked', () => {
     const tiny32k = [{ id: 'mid-40k', name: 'mid-40k', apiModelId: 'mid-40k', providerId: 'p', capabilities: ['chat'], isEnabled: true, inputCostPerM: 1, outputCostPerM: 1, notForAgents: 'too small for an agent', notForHelpers: null } as never];
     render(
       <MemoryRouter><AuthProvider><ActiveAgentProvider>
-        <AgentCard agent={cardAgent({ id: 'h1', isHelper: true })} models={tiny32k} providerNameById={{}} onModelChanged={() => undefined} index={0} />
-        <AgentCard agent={cardAgent({ id: 'm1' })} models={tiny32k} providerNameById={{}} onModelChanged={() => undefined} index={1} />
+        <AgentCard agent={cardAgent({ id: 'h1', isHelper: true })} models={tiny32k} providerNameById={{}} onModelChanged={() => undefined} index={0} open onToggle={() => undefined} />
+        <AgentCard agent={cardAgent({ id: 'm1' })} models={tiny32k} providerNameById={{}} onModelChanged={() => undefined} index={1} open onToggle={() => undefined} />
       </ActiveAgentProvider></AuthProvider></MemoryRouter>,
     );
-    fireEvent.click(allByTip('Change model')[0]);
-    const helperOptions = optionsNamed(/mid-40k/);
-    expect(helperOptions).toHaveLength(1);
-    expect(helperOptions[0].disabled).toBe(false);
-    expect(helperOptions[0].textContent).not.toMatch(/too small/);
-    fireEvent.click(byTip('Change model'));
-    const mainOptions = optionsNamed(/mid-40k/);
-    expect(mainOptions).toHaveLength(1);
-    expect(mainOptions[0].disabled).toBe(true);
-    expect(mainOptions[0].textContent).toMatch(/too small for an agent/);
+    const [helperOption, mainOption, ...more] = optionsNamed(/mid-40k/);
+    expect(more).toHaveLength(0);
+    expect(helperOption.disabled).toBe(false);
+    expect(helperOption.textContent).not.toMatch(/too small/);
+    expect(mainOption.disabled).toBe(true);
+    expect(mainOption.textContent).toMatch(/too small for an agent/);
   });
 });

@@ -38,7 +38,7 @@ afterEach(() => { vi.clearAllMocks(); });
 
 const show = (a: AgentDetail) => render(
   <MemoryRouter><AuthProvider><ActiveAgentProvider>
-    <AgentCard agent={a} models={[]} providerNameById={{}} onModelChanged={() => undefined} />
+    <AgentCard agent={a} models={[]} providerNameById={{}} onModelChanged={() => undefined} open onToggle={() => undefined} />
   </ActiveAgentProvider></AuthProvider></MemoryRouter>,
 );
 

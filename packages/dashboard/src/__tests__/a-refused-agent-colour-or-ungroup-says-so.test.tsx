@@ -44,22 +44,22 @@ afterEach(() => { vi.clearAllMocks(); });
 
 const show = (a: AgentDetail) => render(
   <MemoryRouter><AuthProvider><ActiveAgentProvider>
-    <AgentCard agent={a} models={[]} providerNameById={{}} onModelChanged={() => undefined} />
+    <AgentCard agent={a} models={[]} providerNameById={{}} onModelChanged={() => undefined} open onToggle={() => undefined} />
   </ActiveAgentProvider></AuthProvider></MemoryRouter>,
 );
 
 // Which palette swatch the open picker marks as current — the colour the card itself is showing.
-const activeSwatch = () => document.querySelector('.agent-color-swatch.is-active')?.getAttribute('aria-label') ?? null;
+const activeSwatch = () => document.querySelector('.swatches [aria-checked="true"]')?.getAttribute('aria-label') ?? null;
 
 describe('the card colour picker', () => {
   it('a refused colour says why and the old one is shown again', async () => {
     vi.mocked(api.updateAgentConfig).mockResolvedValue({ ok: false, error: 'denied' } as never);
     show(agent());
-    fireEvent.click(byTip("Set Kite's colour"));
+    fireEvent.click(byTip('Change color or face'));
     expect(activeSwatch()).toBe('Teal');   // the stored colour is the active swatch to begin with
-    fireEvent.click(screen.getByRole('button', { name: 'Rose' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Rose' }));
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'denied' }));
-    fireEvent.click(byTip("Set Kite's colour"));
+    fireEvent.click(byTip('Change color or face'));
     expect(activeSwatch()).toBe('Teal');   // the refusal put the old colour back, not the one it rejected
   });
 });

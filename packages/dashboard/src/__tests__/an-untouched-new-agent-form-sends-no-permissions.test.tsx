@@ -31,7 +31,7 @@ beforeEach(() => { vi.clearAllMocks(); });
 
 const openForm = async () => {
   render(<MemoryRouter><AuthProvider><ActiveAgentProvider><Agents /></ActiveAgentProvider></AuthProvider></MemoryRouter>);
-  fireEvent.click(await screen.findByRole('button', { name: 'Recruit agent' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Recruit' }));
   fireEvent.change(screen.getByPlaceholderText('Agent name'), { target: { value: 'Researcher' } });
   fireEvent.change(screen.getByPlaceholderText('Instructions for the agent...'), { target: { value: 'Read the docs.' } });
 };

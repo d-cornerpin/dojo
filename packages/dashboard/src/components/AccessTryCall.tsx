@@ -31,12 +31,12 @@ export const AccessTryCall = ({ agentId }: { agentId: string }) => {
   return (
     <div className="mt-4">
       <div className="t-field mb-2">What would happen if it tried this?</div>
-      <div className="flex items-center gap-2">
-        <Select className="max-w-[180px]" aria-label="Action to try" value={action} onChange={(e) => { setAction(e.target.value as TryAction); setAnswer(null); }}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Select className="sm:max-w-[180px]" aria-label="Action to try" value={action} onChange={(e) => { setAction(e.target.value as TryAction); setAnswer(null); }}>
           {ACTIONS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
         </Select>
         <input
-          aria-label="What to try it on"
+          className="flex-1" aria-label="What to try it on"
           value={target} placeholder={ACTIONS.find((a) => a.value === action)?.placeholder}
           onChange={(e) => { setTarget(e.target.value); setAnswer(null); }}
         />

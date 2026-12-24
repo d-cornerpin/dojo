@@ -28,7 +28,7 @@ import { AuthProvider } from '../hooks/useAuth';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { ToastProvider } from '../hooks/useToast';
 
-// One terminated, non-sensei agent: it sits in "Recent History" and its row shows
+// One terminated, non-sensei agent: it sits in "History" and its row shows
 // a delete control.
 const ENDED_AGENT = {
   id: 'a1',
@@ -61,9 +61,9 @@ const renderAgents = () => render(
   </MemoryRouter>,
 );
 
-// Expand "Recent History", open the terminated row, and open its delete confirm.
+// Expand "History", open the terminated row, and open its delete confirm.
 const openConfirm = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: /recent history/i }));
+  fireEvent.click(await screen.findByText(/^History/));
   fireEvent.click(screen.getByText('Old Dock'));
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
   expect(screen.getByText(/for good\?/)).toBeTruthy();

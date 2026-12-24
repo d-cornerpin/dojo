@@ -21,7 +21,7 @@ import { CHANNEL_LABEL, accessDigest, knowsSummary, reachSummary, talkSummary, t
 import {
   buildLegacyAccess, legacyDirty, legacyReachSummary, manageSummary, readLegacyAccess, type LegacyAccess,
 } from '../lib/manifest-edits';
-import { Button, Check, Choice, Note, Row, Select, SwitchRow } from './ui';
+import { Button, Check, Choice, LoadFailed, Note, Row, Select, SwitchRow } from './ui';
 
 // The one place the owner sets what an agent may do: a collapsed digest, then five folded questions.
 // It computes nothing: every control is a field one save sends to the validated resolver.
@@ -123,6 +123,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
   const loaded = stored && draft;
   const card = {
     name: 'Access',
+    title: true,
     help: !loaded
       ? 'Loading this agent’s access…'
       : collapsed
@@ -143,12 +144,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
 
   const accountRows = (provider: Provider, rows: AccountRow[], load: { status: string; reload: () => void }) => (
     load.status === 'failed'
-      ? [(
-        <div className="t-desc mt-1.5" key="failed">
-          Could not load your connected {PROVIDER_LABEL[provider]} accounts, so their access can&apos;t be changed right now.{' '}
-          <Button small onClick={load.reload}>Retry</Button>
-        </div>
-      )]
+      ? [<LoadFailed key="failed" what={`your connected ${PROVIDER_LABEL[provider]} accounts, so their access can't be changed right now`} onRetry={load.reload} />]
       : load.status === 'loading'
         ? [<div className="t-desc mt-1.5" key="loading">Loading your {PROVIDER_LABEL[provider]} accounts…</div>]
         : rows.length > 0
@@ -179,7 +175,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
           name={`${kind === 'user' ? 'Your' : 'The dojo’s'} ${PROVIDER_LABEL[provider]} account`}
           help="Nothing is connected yet. This applies once one is."
           control={(
-            <Select aria-label={`${PROVIDER_LABEL[provider]} ${kind === 'user' ? 'your' : 'dojo'} account access`} value={draft.integrations[provider][kind]} onChange={(e) => edit(setKindLevel(draft, provider, kind, e.target.value as IntegrationLevel))}>
+            <Select className="max-w-[45%] sm:max-w-[180px]" aria-label={`${PROVIDER_LABEL[provider]} ${kind === 'user' ? 'your' : 'dojo'} account access`} value={draft.integrations[provider][kind]} onChange={(e) => edit(setKindLevel(draft, provider, kind, e.target.value as IntegrationLevel))}>
               {LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
             </Select>
           )}
@@ -209,12 +205,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
           options={[{ v: 'full', l: 'Full tool access' }, { v: 'individual', l: 'Individual tool access' }]}
           onChange={(v) => { if (catalog) edit(setToolMode(draft, v, labels)); }}
         />
-        {catalogLoad.status === 'failed' && (
-          <div className="t-desc mt-1.5">
-            Could not load the tool list, so tool groups can&apos;t be changed right now.{' '}
-            <Button small onClick={catalogLoad.reload}>Retry</Button>
-          </div>
-        )}
+        {catalogLoad.status === 'failed' && <LoadFailed what="the tool list, so tool groups can't be changed right now" onRetry={catalogLoad.reload} />}
         <div className="t-desc mt-1.5">
           {mode === 'full'
             ? 'Every tool group, including new ones.'
@@ -331,7 +322,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
                   ))}
                 </div>
                 <div className="mt-3">
-                  <div className="t-label mb-2">Always in its head</div>
+                  <div className="t-field mb-2">Always in its head</div>
                   <TechniqueSelector
                     selected={(agent.equippedTechniques ?? []).filter((id) => techniqueChecked(draft, id))}
                     only={grantedTechniqueIds}

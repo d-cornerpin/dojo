@@ -12,17 +12,17 @@ The home screen is your chat with an agent, under an animated orb. The orb shows
 ## Agents
 
 The page where you make, change, stop and remove agents.
-- "+ Recruit agent" makes a new agent. "+ Form squad" makes a group of agents.
-- On an agent's card, "Chat" talks to it and "Settings" opens its page: its personality, its model, and its Access panel, which sets what it can do, reach, speak with, know and manage.
-- "Agent Threads" shows the messages the agent received from other agents and from the Dojo itself.
+- "+ Recruit" makes a new agent. The three dots hold "Agent threads" and "Form squad", which makes a group of agents.
+- The speech bubble on an agent's card talks to it. A click on the card opens it: its model, "Dismiss", and "Settings", its page with its personality and its Access panel, which sets what it can do, reach, speak with, know and manage.
+- A click on a squad's name shows what it is for, with "Edit" and "Delete". Drag a card to move an agent to another squad.
 - On an agent's page, the "So far" card counts what it has done and "Export conversation" saves its chat to a file. On the Access panel, "What would happen if it tried this?" says whether one action would run, wait for approval or be refused. An agent's card shows the face you pick for it.
 - On an agent's page, the "Long jobs" card sets how long an agent may show no sign of work before you are told. The default is 2 hours.
 
 To make your agent's personality shorter and plainer, send it: "Read your personality file and rewrite it shorter and plainer. Keep my Rules section word for word. Show me the new text before you save it."
 
-## Agent Threads
+## Agent threads
 
-The messages that pass between agents, and from the Dojo to an agent, for the agent you are viewing. Open it from the Agents page. It shows the newest 200 messages and adds new ones as they arrive.
+The messages that pass between agents, and from the Dojo to an agent, for the agent you are viewing. Open it from the three dots on the Agents page. It shows the newest 200 messages and adds new ones as they arrive.
 
 ## Vault
 
@@ -177,7 +177,7 @@ Settings → Providers → Add provider. Enter the key or address, save, then sw
 Settings → Models to allow models. Then open the agent from Agents and pick its model. To let the Dojo choose per message, set the agent to automatic and tune it under Settings → Router.
 
 ### Make a helper
-Agents → "+ Recruit agent". Name it, say what it is for, pick its model, then set what it may do in its Access panel. Or ask your main agent to make one for you.
+Agents → "+ Recruit". Name it, say what it is for, pick its model, then set what it may do in its Access panel. Or ask your main agent to make one for you.
 
 ### Set up a routine
 Tracker → "New task", then set its schedule (once, or repeating). A starter routine can fill in the schedule for you. You can also ask your agent to set one up.

@@ -41,7 +41,7 @@ const renderCard = () => {
   const onReload = vi.fn();
   render(
     <ToastProvider>
-      <GroupCard group={GROUP} agents={[]} models={[]} providerNameById={{}} onReload={onReload} />
+      <GroupCard group={GROUP} agents={[]} models={[]} providerNameById={{}} onReload={onReload} openAgentId={null} onOpenAgent={() => {}} />
       <Dojo3Notifications />
     </ToastProvider>,
   );
@@ -49,6 +49,7 @@ const renderCard = () => {
 };
 
 const renameAndSave = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Steward' }));   // opens the squad
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   fireEvent.change(screen.getByDisplayValue('Steward'), { target: { value: name } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));

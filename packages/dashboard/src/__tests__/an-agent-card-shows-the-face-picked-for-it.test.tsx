@@ -41,7 +41,7 @@ afterEach(() => { vi.clearAllMocks(); });
 
 const show = (a: AgentDetail) => render(
   <MemoryRouter><AuthProvider><ActiveAgentProvider>
-    <AgentCard agent={a} models={[]} providerNameById={{}} onModelChanged={() => undefined} />
+    <AgentCard agent={a} models={[]} providerNameById={{}} onModelChanged={() => undefined} open onToggle={() => undefined} />
   </ActiveAgentProvider></AuthProvider></MemoryRouter>,
 );
 
@@ -77,11 +77,11 @@ describe('picking a face on the card', () => {
   });
 
   // The six face swatches in the open popover, in palette order.
-  const faceSwatches = () => screen.getAllByRole('button', { name: 'Face' });
+  const faceSwatches = () => screen.getAllByRole('menuitemradio', { name: /^Face/ });
 
   it('picking a face saves it and shows it at once', () => {
     show(agent());
-    fireEvent.click(byTip("Set Kite's colour"));
+    fireEvent.click(byTip('Change color or face'));
     fireEvent.click(faceSwatches().find((b) => b.textContent === '😴')!);
     expect(api.updateAgentConfig).toHaveBeenCalledWith('a1', { config: { face: '😴' } });
     expect(avatar()?.textContent).toBe('😴');
@@ -90,7 +90,7 @@ describe('picking a face on the card', () => {
   it('a refused face says why and the old face is shown again', async () => {
     vi.mocked(api.updateAgentConfig).mockResolvedValue({ ok: false, error: 'denied' } as never);
     show(agent({ config: { orbHue: 172, face: '😉' } }));
-    fireEvent.click(byTip("Set Kite's colour"));
+    fireEvent.click(byTip('Change color or face'));
     fireEvent.click(faceSwatches().find((b) => b.textContent === '😴')!);
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'denied' }));
     expect(avatar()?.textContent).toBe('😉');
@@ -98,8 +98,8 @@ describe('picking a face on the card', () => {
 
   it('picking Letter saves face null and shows the letter again', () => {
     show(agent({ config: { orbHue: 172, face: '😴' } }));
-    fireEvent.click(byTip("Set Kite's colour"));
-    fireEvent.click(screen.getByRole('button', { name: 'Letter' }));
+    fireEvent.click(byTip('Change color or face'));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Letter' }));
     expect(api.updateAgentConfig).toHaveBeenCalledWith('a1', { config: { face: null } });
     expect(avatar()?.textContent).toBe('K');
   });
@@ -107,18 +107,18 @@ describe('picking a face on the card', () => {
   it('the main agent picker offers the faces and no colour', async () => {
     vi.mocked(api.getSetting).mockImplementation(async (key: string) => ({ ok: true, data: { key, value: key === 'primary_agent_id' ? 'a1' : '' } }) as never);
     show(agent());
-    await waitFor(() => expect(byTip("Set Kite's face")).toBeTruthy());
-    fireEvent.click(byTip("Set Kite's face"));
+    await waitFor(() => expect(byTip('Change face')).toBeTruthy());
+    fireEvent.click(byTip('Change face'));
     expect(faceSwatches()).toHaveLength(6);
-    expect(screen.getByRole('button', { name: 'Letter' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Rose' })).toBeNull();
+    expect(screen.getByRole('menuitemradio', { name: 'Letter' })).toBeTruthy();
+    expect(screen.queryByRole('menuitemradio', { name: 'Rose' })).toBeNull();
   });
 
   it('a non-primary picker offers the colours and the faces', () => {
     show(agent());
-    fireEvent.click(byTip("Set Kite's colour"));
-    expect(screen.getByRole('button', { name: 'Rose' })).toBeTruthy();
+    fireEvent.click(byTip('Change color or face'));
+    expect(screen.getByRole('menuitemradio', { name: 'Rose' })).toBeTruthy();
     expect(faceSwatches()).toHaveLength(6);
-    expect(screen.getByRole('button', { name: 'Letter' })).toBeTruthy();
+    expect(screen.getByRole('menuitemradio', { name: 'Letter' })).toBeTruthy();
   });
 });

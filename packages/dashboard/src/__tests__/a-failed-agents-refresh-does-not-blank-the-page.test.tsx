@@ -65,7 +65,7 @@ describe('a failed agents refresh does not blank the page', () => {
   it('CONTROL: a first load that fails still shows only the error', async () => {
     getAgents().mockResolvedValue({ ok: false, error: 'down' });
     mount();
-    await screen.findByText('down');
+    await screen.findByText(/Could not load your agents: down/);
     expect(screen.queryByText('Dock Desk')).toBeNull();
   });
 });

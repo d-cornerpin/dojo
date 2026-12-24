@@ -1,25 +1,93 @@
 import { useState, type DragEvent } from 'react';
 import type { AgentDetail, Model } from '@dojo/shared';
-import { AgentCard } from './AgentCard';
 import * as api from '../lib/api';
+import { useEscape } from '../lib/escape';
 import { useToast } from '../hooks/useToast';
-import { Button, Question } from './ui';
+import { AgentCard, canDrag } from './AgentCard';
+import { Button, Check, Icon, Question } from './ui';
 
 interface GroupCardProps {
-  group: api.AgentGroup;
+  /** null: the agents in no squad. */
+  group: api.AgentGroup | null;
   agents: AgentDetail[];
   models: Model[];
   providerNameById: Record<string, string>;
-  onReload: () => void;
+  openAgentId: string | null;
+  onOpenAgent: (id: string | null) => void;
+  onReload: () => Promise<void>;
 }
 
-export const GroupCard = ({ group, agents, models, providerNameById, onReload }: GroupCardProps) => {
+/** A squad: its name over its agents' cards. The name opens what it is for and how to change it; an agent dropped
+ *  anywhere on it joins it (or, on the agents in no squad, leaves its own). */
+export const GroupCard = ({ group, agents, models, providerNameById, openAgentId, onOpenAgent, onReload }: GroupCardProps) => {
   const toast = useToast();
-  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  useEscape(open, () => setOpen(false));
+  const isSystem = group?.id === 'system-group';
+
+  const handleDrop = async (e: DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    const agentId = e.dataTransfer.getData('agent-id');
+    if (isSystem || !agentId) return;
+    const res = await api.assignAgentToGroupApi(agentId, group?.id ?? null);
+    if (res.ok) void onReload(); else toast.error(res.error ?? 'The agent could not be moved.');
+  };
+
+  return (
+    <section
+      className="squad"
+      data-over={dragOver}
+      onDragOver={(e) => { if (!isSystem) { e.preventDefault(); setDragOver(true); } }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => void handleDrop(e)}
+    >
+      <button type="button" className="t-label squad__name" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {group?.name ?? 'Unassigned'} <Icon name={open ? 'down' : 'right'} small />
+      </button>
+      {open && (group ? <SquadMore group={group} fixed={isSystem} onReload={onReload} />
+        : <p className="t-body mt-2">Agents in no squad.{canDrag() && ' Drag one here to take it out of its squad.'}</p>)}
+      <div className="cards items-start">
+        {agents.map((agent, i) => (
+          <AgentCard key={agent.id} agent={agent} models={models} providerNameById={providerNameById} onModelChanged={onReload} index={i}
+            open={openAgentId === agent.id} onToggle={() => onOpenAgent(openAgentId === agent.id ? null : agent.id)} />
+        ))}
+        {agents.length === 0 && <p className="empty">{!isSystem && canDrag() ? 'Drag an agent here' : 'No agents yet'}</p>}
+      </div>
+    </section>
+  );
+};
+
+/** What a squad is for, with the way to change or delete it (the Dojo's own squad stays as it is). */
+const SquadMore = ({ group, fixed, onReload }: { group: api.AgentGroup; fixed: boolean; onReload: () => void }) => {
+  const toast = useToast();
+  const [doing, setDoing] = useState<'edit' | 'delete' | null>(null);
+
+  const handleDelete = async () => {
+    const res = await api.deleteGroupApi(group.id);
+    if (res.ok) { onReload(); return; }
+    toast.error(res.error || 'The squad could not be deleted.');
+    setDoing(null);
+  };
+
+  if (doing === 'edit') return <SquadEditor group={group} onClose={() => setDoing(null)} onReload={onReload} />;
+  return (
+    <div className="flex flex-wrap items-center gap-x-1 mt-2 max-w-4xl">
+      <p className="t-body mr-3">{group.description} {group.dreamerIgnore && 'Kept out of the Vault.'}</p>
+      {!fixed && <Button kind="word" small onClick={() => setDoing('edit')}>Edit</Button>}
+      {!fixed && <Button kind="danger" small onClick={() => setDoing('delete')}>Delete</Button>}
+      {doing === 'delete' && <Question ask="Delete this squad?" yes="Yes, delete" onYes={() => void handleDelete()} onCancel={() => setDoing(null)} />}
+    </div>
+  );
+};
+
+const SquadEditor = ({ group, onClose, onReload }: { group: api.AgentGroup; onClose: () => void; onReload: () => void }) => {
+  const toast = useToast();
   const [name, setName] = useState(group.name);
   const [description, setDescription] = useState(group.description ?? '');
   const [dreamerIgnore, setDreamerIgnore] = useState(group.dreamerIgnore === true);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  useEscape(true, onClose);
 
   const handleSave = async () => {
     const res = await api.updateGroupApi(group.id, { name, description, dreamerIgnore });
@@ -27,115 +95,19 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
       toast.error(res.error || 'The squad could not be saved.');
       return;
     }
-    setEditing(false);
+    onClose();
     onReload();
-  };
-
-  const handleDelete = async () => {
-    const res = await api.deleteGroupApi(group.id);
-    if (!res.ok) {
-      toast.error(res.error || 'The squad could not be deleted.');
-      setConfirmDelete(false);
-      return;
-    }
-    onReload();
-  };
-
-  const [dragOver, setDragOver] = useState(false);
-  const isSystem = group.id === 'system-group';
-
-  const handleDrop = async (e: DragEvent) => {
-    e.preventDefault();
-    setDragOver(false);
-    if (isSystem) return; // Can't drop into system group
-    const agentId = e.dataTransfer.getData('agent-id');
-    if (agentId) {
-      const res = await api.assignAgentToGroupApi(agentId, group.id);
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      onReload();
-    }
   };
 
   return (
-    <section
-      className="group"
-      style={dragOver && !isSystem ? { outline: '2px solid var(--focus)', outlineOffset: 6, borderRadius: 8 } : undefined}
-      onDragOver={(e) => { if (!isSystem) { e.preventDefault(); setDragOver(true); } }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={handleDrop}
-    >
-      <div className="group__head">
-        <div style={{ minWidth: 0, flex: 1 }}>
-          {editing ? (
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoFocus
-              aria-label="Squad name"
-
-              style={{ width: 240, maxWidth: '100%', marginBottom: 8 }}
-            />
-          ) : (
-            <div className="t-title">{group.name}</div>
-          )}
-          {editing ? (
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              aria-label="Squad description"
-
-              rows={2}
-              className="max-w-[420px]"
-            />
-          ) : (
-            group.description && <div className="t-desc mt-1">{group.description}</div>
-          )}
-          {editing && (
-            <label className="t-desc text-ink-2 flex items-center gap-2 mt-2">
-              <input
-                type="checkbox"
-                checked={dreamerIgnore}
-                onChange={(e) => setDreamerIgnore(e.target.checked)}
-              />
-              Keep out of the Vault (the Dreamer learns nothing from these chats)
-            </label>
-          )}
-          {!editing && group.dreamerIgnore === true && (
-            <div className="group__note">Kept out of the Vault.</div>
-          )}
-        </div>
-
-        <div className="group__side">
-          <span>{agents.length} agent{agents.length !== 1 ? 's' : ''}</span>
-          {editing ? (
-            <>
-              <Button kind="word" small onClick={handleSave}>Save</Button>
-              <Button kind="word" small onClick={() => setEditing(false)}>Cancel</Button>
-            </>
-          ) : !isSystem ? (
-            <>
-              <Button kind="word" small onClick={() => setEditing(true)}>Edit</Button>
-              <Button kind="danger" small onClick={() => setConfirmDelete(true)}>Delete</Button>
-            </>
-          ) : null}
-        </div>
-        {confirmDelete && <Question ask="Delete this squad?" yes="Yes, delete" onYes={handleDelete} onCancel={() => setConfirmDelete(false)} />}
+    <div className="grid gap-2 mt-2 max-w-[420px]">
+      <input value={name} onChange={(e) => setName(e.target.value)} autoFocus aria-label="Squad name" />
+      <textarea value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Squad description" />
+      <Check label="Keep out of the Vault" hint="The Dreamer learns nothing from these chats." checked={dreamerIgnore} onChange={setDreamerIgnore} />
+      <div className="flex gap-1">
+        <Button small onClick={() => void handleSave()}>Save</Button>
+        <Button kind="word" small onClick={onClose}>Cancel</Button>
       </div>
-
-      {agents.length === 0 ? (
-        <p className="empty mt-4">
-          {isSystem ? 'No agents in this squad.' : dragOver ? 'Drop here to add to this squad' : 'No agents yet. Drag one here.'}
-        </p>
-      ) : (
-        <div className="cards">
-          {agents.map((agent, i) => (
-            <AgentCard key={agent.id} agent={agent} models={models} providerNameById={providerNameById} onModelChanged={onReload} index={i} />
-          ))}
-        </div>
-      )}
-    </section>
+    </div>
   );
 };

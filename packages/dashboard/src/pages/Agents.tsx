@@ -7,15 +7,15 @@ import * as api from '../lib/api';
 import { formatDateShort } from '../lib/dates';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
-import { AgentCard } from '../components/AgentCard';
+import { formatUptime, messagesSaid } from '../components/AgentCard';
 import { GroupCard } from '../components/GroupCard';
 import { PermissionsEditor } from '../components/PermissionsEditor';
 import { createAgentAccess, readLegacyAccess } from '../lib/manifest-edits';
 import { TechniqueSelector } from '../components/TechniqueSelector';
 import { PanelHead } from '../components/PanelHead';
-import { AgentModelOption, modelLabel } from '../components/AgentModelOption';
+import { AgentModelSelect } from '../components/AgentModelOption';
 import { isListedAgentModel } from '../lib/role-models';
-import { Button, Choice, Dialog, Field, Icon, Loading, Note, Question, Select } from '../components/ui';
+import { Button, Choice, Dialog, Field, Icon, LoadFailed, Loading, Menu, Note, Question, Row, Select } from '../components/ui';
 
 // ── Create Agent Modal ──
 
@@ -38,7 +38,6 @@ const CreateAgentModal = ({
   const [timeout, setTimeout_] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [classification, setClassification] = useState<'apprentice' | 'ronin'>('apprentice');
-  const [showPerms, setShowPerms] = useState(false);
   // Starts from the server's helper default and sends permissions only if the owner changes one.
   const [initialAccess] = useState(() => readLegacyAccess(DEFAULT_SUBAGENT_PERMISSIONS, undefined, false, null));
   const [access, setAccess] = useState(initialAccess);
@@ -73,8 +72,6 @@ const CreateAgentModal = ({
 
   return (
     <Dialog title="Recruit agent" size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
-
-
         <div className="space-y-4">
           <Field label="Name">
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Agent name" />
@@ -85,18 +82,15 @@ const CreateAgentModal = ({
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
               placeholder="Instructions for the agent..."
-              rows={6}
-              style={{ height: 'auto', lineHeight: 1.55, padding: '10px 12px', resize: 'vertical' }}
+              className="min-h-[120px]"
             />
           </Field>
 
           <div className="flex flex-wrap gap-4">
             <Field label="Model" className="flex-1 min-w-0">
-              <Select value={modelId} onChange={(e) => setModelId(e.target.value)}>
+              <AgentModelSelect value={modelId} onChange={(e) => setModelId(e.target.value)} models={models} providerNameById={providerNameById}>
                 <option value="">No model selected</option>
-                <option value="auto">Auto (Smart Router)</option>
-                {models.map((m) => <AgentModelOption key={m.id} model={m} label={modelLabel(m, providerNameById)} />)}
-              </Select>
+              </AgentModelSelect>
             </Field>
             <Field label="Time limit (seconds)" className="w-40">
               <input value={timeout} onChange={(e) => setTimeout_(e.target.value)} placeholder="None" type="number" min="0" />
@@ -120,115 +114,52 @@ const CreateAgentModal = ({
             </Field>
           )}
 
-          <div>
-            <button type="button" aria-expanded={showPerms} onClick={() => setShowPerms(!showPerms)} className="link">
-              Permissions{!showPerms && ' (careful defaults)'} <Icon name={showPerms ? 'down' : 'right'} small />
-            </button>
-            {showPerms && (
-              <div className="card mt-3">
-                <PermissionsEditor state={access} onChange={setAccess} />
-              </div>
-            )}
-          </div>
+          <details>
+            <summary className="t-field">Permissions (careful defaults)</summary>
+            <PermissionsEditor state={access} onChange={setAccess} />
+          </details>
 
           <div>
-            <span className="t-label block mb-1.5">Always in its head (techniques)</span>
+            <span className="t-field block mb-1.5">Always in its head (techniques)</span>
             <TechniqueSelector selected={equippedTechniques} onChange={setEquippedTechniques} />
           </div>
         </div>
 
         <div className="flex gap-3 justify-end mt-6">
-          <Button onClick={onClose}>
-            Cancel
-          </Button>
+          <Button kind="word" onClick={onClose}>Cancel</Button>
           <Button kind="main" busy={saving} onClick={handleCreate} disabled={saving || !name.trim() || !systemPrompt.trim()}>Recruit agent</Button>
         </div>
     </Dialog>
   );
 };
 
-// ── Ended agent row ──
-
-const TerminatedAgentRow = ({
-  agent,
-  onReload,
-}: {
-  agent: AgentDetail;
-  onReload: () => void;
-}) => {
+/** An ended agent: a line of its history; opened, its page, its model, and deleting it for good. */
+const EndedAgentRow = ({ agent, onReload }: { agent: AgentDetail; onReload: () => void }) => {
   const navigate = useNavigate();
-  const [expanded, setExpanded] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const pillClass = agent.status === 'terminated' ? '' : 'badge--error';
-  const statusLabel = agent.status === 'terminated' ? 'Ended' : agent.status;
+  const purge = async () => {
+    const res = await api.purgeAgent(agent.id);
+    if (res.ok) { onReload(); setAsking(false); }
+    setError(res.ok ? null : res.error);
+  };
 
-  const duration = agent.uptime > 0
-    ? agent.uptime < 60
-      ? `${agent.uptime}s`
-      : agent.uptime < 3600
-        ? `${Math.floor(agent.uptime / 60)}m`
-        : `${Math.floor(agent.uptime / 3600)}h ${Math.floor((agent.uptime % 3600) / 60)}m`
-    : '--';
-
+  const facts = ['Ended', agent.uptime > 0 && formatUptime(agent.uptime), messagesSaid(agent.messageCount), formatDateShort(agent.updatedAt)];
   return (
-    <div style={{ borderBottom: '1px solid var(--hair)' }}>
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-        className="w-full flex flex-wrap items-center gap-3 px-4 py-2.5 text-left bg-transparent border-0 cursor-pointer"
-      >
-        <Icon name={expanded ? 'down' : 'right'} small className="text-ink-4" />
-        <span className="t-field flex-1 min-w-0 break-words">{agent.name}</span>
-        <span className={`badge ${pillClass}`}>{statusLabel}</span>
-        <span className="t-desc">{duration}</span>
-        <span className="t-desc">{agent.messageCount} msgs</span>
-        <span className="t-desc">{formatDateShort(agent.updatedAt)}</span>
-      </button>
-
-      {expanded && (
-        <div className="flex flex-wrap items-center gap-3.5 px-4 pb-3 pt-0.5">
-          <button
-            type="button"
-            className="link"
-            onClick={(e) => { e.stopPropagation(); navigate(`/agents/${agent.id}`); }}
-          >
-            View
-          </button>
-          {agent.classification !== 'sensei' && (
-            confirmDelete ? (
-              <Question ask={<>Delete {agent.name} for good?</>} yes="Yes, delete" onYes={async () => {
-                    setDeleteError(null);
-                    const res = await api.purgeAgent(agent.id);
-                    if (res.ok) {
-                      onReload();
-                      setConfirmDelete(false);
-                    } else {
-                      setDeleteError(res.error);
-                    }
-                  }} onCancel={() => { setConfirmDelete(false); setDeleteError(null); }} />
-            ) : (
-              <button
-                type="button"
-                className="group__action"
-                style={{ color: 'var(--error-ink)' }}
-                onClick={(e) => { e.stopPropagation(); setConfirmDelete(true); }}
-              >
-                Delete
-              </button>
-            )
-          )}
-          {deleteError && (
-            <span role="alert" className="t-desc text-error-ink">{deleteError}</span>
-          )}
-          <span className="t-desc ml-auto">
-            Model: {agent.model?.name || 'None'}
-          </span>
-        </div>
-      )}
-    </div>
+    <Row name={agent.name} help={facts.filter(Boolean).join(' · ')} open={open} onToggle={() => setOpen(!open)}>
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="t-desc mr-auto">{agent.modelId === 'auto' ? 'Auto (Smart Router)' : agent.model?.name ?? 'No model selected'}</span>
+        <Button kind="word" small onClick={() => navigate(`/agents/${agent.id}`)}>View</Button>
+        {agent.classification !== 'sensei' && <Button kind="danger" small onClick={() => setAsking(true)}>Delete</Button>}
+        {asking && (
+          <Question ask={`Delete ${agent.name} for good?`} yes="Yes, delete" onYes={() => void purge()} onCancel={() => { setAsking(false); setError(null); }}>
+            {error && <Note kind="error">{error}</Note>}
+          </Question>
+        )}
+      </div>
+    </Row>
   );
 };
 
@@ -244,10 +175,9 @@ export const Agents = () => {
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
-  const [historyExpanded, setHistoryExpanded] = useState(false);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [ollamaWarnings, setOllamaWarnings] = useState<api.OllamaLockWarning[]>([]);
-  const [ollamaWarningExpanded, setOllamaWarningExpanded] = useState(false);
+  const [openAgentId, setOpenAgentId] = useState<string | null>(null);
   const { subscribe, connectionStatus } = useWebSocket();
   const prevConnectionRef = useRef<typeof connectionStatus>('disconnected');
   const toast = useToast();
@@ -343,109 +273,65 @@ export const Agents = () => {
 
   if (loading) return <Loading />;
 
-  if (error && agents.length === 0) {
-    return (
-      <div className="empty">
-        <p>Could not load your agents.</p>
-        <p style={{ color: 'var(--error-ink)' }}>{error}</p>
-        <Button small onClick={() => void loadAgents()}>Retry</Button>
-      </div>
-    );
-  }
+  if (error && agents.length === 0) return <><PanelHead title="Agents" /><LoadFailed what="your agents" error={error} onRetry={() => void loadAgents()} /></>;
+
+  // The Dojo's own squad first, then the owner's, then the agents in none.
+  const squads = [...groups.filter((g) => g.id === 'system-group'), ...groups.filter((g) => g.id !== 'system-group'), null];
 
   return (
     <>
-      <PanelHead title="Agents" meta={`${activeAgents.length} agent${activeAgents.length !== 1 ? 's' : ''}`}>
-        <Button onClick={() => navigate('/interagent')}>Agent Threads</Button>
-        <Button onClick={() => setShowCreateGroup(true)}><Icon name="plus" small /> Form squad</Button>
-        <Button kind="main" onClick={() => setShowCreate(true)}><Icon name="plus" small /> Recruit agent</Button>
+      <PanelHead title="Agents">
+        <Menu label="More" items={[
+          { label: 'Agent threads', onPick: () => navigate('/interagent') },
+          { label: 'Form squad', onPick: () => setShowCreateGroup(true) },
+        ]} />
+        <Button kind="main" onClick={() => setShowCreate(true)}><Icon name="plus" small /> Recruit</Button>
       </PanelHead>
 
       {error && <Note kind="warn" className="mb-3">Could not refresh the agent list: {error}</Note>}
 
-      {/* One warning per machine with more local models in use than it can hold */}
-      {ollamaWarnings.length > 0 && (
-        <div className="mb-4">
-          {ollamaWarnings.map((w) => (
-            <Note kind="warn" key={w.providerId} className="mb-3">
-              {w.count} local models are in use on <b>{w.providerName}</b>, which runs {w.maxConcurrentModels} at a time. Some agents may wait.{' '}
-              <button type="button" className="link" aria-expanded={ollamaWarningExpanded} onClick={() => setOllamaWarningExpanded(!ollamaWarningExpanded)}>
-                {ollamaWarningExpanded ? 'Hide' : 'Learn more'}
-              </button>
-              {ollamaWarningExpanded && (
-                <p className="mt-2">
-                  In use there: {w.models.join(', ')}. To avoid waiting, give those agents one model, move some elsewhere,
-                  or <Link to="/settings?tab=platform" className="link">raise the limit</Link> if that machine has enough memory.
-                </p>
-              )}
-            </Note>
-          ))}
-        </div>
-      )}
-
-      {/* System Group first */}
-      {groups.filter(g => g.id === 'system-group').map((group) => (
-        <GroupCard key={group.id} group={group} agents={activeAgents.filter(a => a.groupId === group.id)} models={models} providerNameById={providerNameById} onReload={loadAgents} />
+      {/* One line per machine with more local models in use than it can hold */}
+      {ollamaWarnings.map((w) => (
+        <Note kind="warn" key={w.providerId} className="mb-3">
+          <details>
+            <summary>{w.count} local models share {w.providerName}, {w.maxConcurrentModels} at a time. Some agents may wait.</summary>
+            <p className="mt-1 max-w-4xl">
+              In use there: {w.models.join(', ')}. To avoid waiting, give those agents one model, move some elsewhere,
+              or <Link to="/settings?tab=platform" className="link">raise the limit</Link> if that machine has enough memory.
+            </p>
+          </details>
+        </Note>
       ))}
 
-      {/* User-created groups */}
-      {groups.filter(g => g.id !== 'system-group').map((group) => (
-        <GroupCard key={group.id} group={group} agents={activeAgents.filter(a => a.groupId === group.id)} models={models} providerNameById={providerNameById} onReload={loadAgents} />
+      {squads.map((group) => (
+        <GroupCard
+          key={group?.id ?? 'none'}
+          group={group}
+          agents={activeAgents.filter((a) => (group ? a.groupId === group.id : !a.groupId))}
+          models={models}
+          providerNameById={providerNameById}
+          openAgentId={openAgentId}
+          onOpenAgent={setOpenAgentId}
+          onReload={loadAgents}
+        />
       ))}
-
-      {/* Ungrouped at the bottom, also a drop zone to remove from groups */}
-      <UngroupedSection agents={activeAgents.filter(a => !a.groupId)} models={models} providerNameById={providerNameById} onReload={loadAgents} />
-
-      {showCreateGroup && (
-        <CreateGroupModal onClose={() => setShowCreateGroup(false)} onCreated={loadAgents} />
-      )}
 
       {terminatedAgents.length > 0 && (
-        <section className="group">
-          <div className="group__head">
-            <div>
-              <button
-                type="button"
-                className="t-title"
-                onClick={() => setHistoryExpanded(!historyExpanded)}
-                style={{ background: 'transparent', border: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <Icon name={historyExpanded ? 'down' : 'right'} small />
-                Recent history
-              </button>
-            </div>
-            <div className="group__side">
-              <span>{terminatedAgents.length} ended</span>
-              {historyExpanded && (
-                <button type="button" className="group__action" onClick={handleClearHistory}>
-                  Clear older than 7 days
-                </button>
+        <details className="squad">
+          <summary className="t-label squad__name">History {terminatedAgents.length}</summary>
+          <div className="card mt-3">
+            {visibleTerminated.map((agent) => <EndedAgentRow key={agent.id} agent={agent} onReload={loadAgents} />)}
+            <div className="flex flex-wrap gap-1 pt-3 -ml-2 border-t border-hair">
+              {!showAllHistory && terminatedAgents.length > visibleTerminated.length && (
+                <Button kind="word" small onClick={() => setShowAllHistory(true)}>Show all {terminatedAgents.length} ended agents</Button>
               )}
+              <Button kind="word" small onClick={() => void handleClearHistory()}>Clear older than 7 days</Button>
             </div>
           </div>
-
-          {historyExpanded && (
-            <div className="card" style={{ marginTop: 16, padding: 0, overflow: 'hidden' }}>
-              {visibleTerminated.map((agent) => (
-                <TerminatedAgentRow
-                  key={agent.id}
-                  agent={agent}
-                  onReload={loadAgents}
-                />
-              ))}
-
-              {terminatedAgents.length > 20 && !showAllHistory && (
-                <div style={{ padding: '10px 16px', borderTop: '1px solid var(--hair)' }}>
-                  <button type="button" className="link" onClick={() => setShowAllHistory(true)}>
-                    Show all {terminatedAgents.length} ended agents
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </section>
+        </details>
       )}
 
+      {showCreateGroup && <CreateGroupModal onClose={() => setShowCreateGroup(false)} onCreated={loadAgents} />}
       {showCreate && (
         <CreateAgentModal
           models={models}
@@ -491,73 +377,14 @@ const CreateGroupModal = ({ onClose, onCreated }: { onClose: () => void; onCreat
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Research Team" autoFocus />
           </Field>
           <Field label="Description">
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this squad does..." style={{ height: 'auto', lineHeight: 1.5, padding: '8px 12px' }} rows={3} />
+            <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this squad does..." />
           </Field>
         </div>
 
         <div className="flex gap-3 justify-end mt-6">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button kind="word" onClick={onClose}>Cancel</Button>
           <Button kind="main" busy={saving} onClick={handleCreate} disabled={saving || !name.trim()}>Form squad</Button>
         </div>
     </Dialog>
-  );
-};
-
-// ── Agents in no squad (dropping one here takes it out of its squad) ──
-
-const UngroupedSection = ({
-  agents,
-  models,
-  providerNameById,
-  onReload,
-}: {
-  agents: AgentDetail[];
-  models: Model[];
-  providerNameById: Record<string, string>;
-  onReload: () => void;
-}) => {
-  const toast = useToast();
-  const [dragOver, setDragOver] = useState(false);
-
-  const handleDrop = async (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOver(false);
-    const agentId = e.dataTransfer.getData('agent-id');
-    if (agentId) {
-      const res = await api.assignAgentToGroupApi(agentId, null);
-      if (!res.ok) toast.error(res.error ?? 'The agent could not be moved.');
-      onReload();
-    }
-  };
-
-  return (
-    <section
-      className="group"
-      style={dragOver ? { outline: '2px solid var(--focus)', outlineOffset: 6, borderRadius: 8 } : undefined}
-      onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={handleDrop}
-    >
-      <div className="group__head">
-        <div>
-          <div className="t-title">Unassigned</div>
-          <div className="t-desc mt-1">Agents in no squad. Drag one here to take it out of its squad.</div>
-        </div>
-        <div className="group__side">
-          <span>{agents.length} agent{agents.length !== 1 ? 's' : ''}</span>
-        </div>
-      </div>
-      {agents.length === 0 ? (
-        <p className="empty mt-4">
-          {dragOver ? 'Drop here to remove from squad' : 'No unassigned agents'}
-        </p>
-      ) : (
-        <div className="cards">
-          {agents.map((agent, i) => (
-            <AgentCard key={agent.id} agent={agent} models={models} providerNameById={providerNameById} onModelChanged={onReload} index={i} />
-          ))}
-        </div>
-      )}
-    </section>
   );
 };

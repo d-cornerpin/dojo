@@ -7,7 +7,7 @@ import { useWebSocket } from '../hooks/useWebSocket';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { formatDate } from '../lib/dates';
 import { withoutFence } from '../lib/channel-display';
-import { Button, Note } from '../components/ui';
+import { LoadFailed, Loading } from '../components/ui';
 
 // What the viewed agent received from other agents and the engine, apart from the owner's chat.
 // Live rows arrive as `interagent:message`.
@@ -37,7 +37,8 @@ const IntentChip = ({ intent, engine }: { intent: string | null; engine: boolean
   return <span className={`badge ${engine ? 'badge--warn' : ''}`}>{intent.replace(/[_-]+/g, ' ')}</span>;
 };
 
-const MessageRow = ({ msg, recipientFallback }: { msg: InterAgentMessage; recipientFallback: string }) => {
+/** `thread` is what the thread is called: a sender the heading already names is not named again. */
+const MessageRow = ({ msg, thread, recipientFallback }: { msg: InterAgentMessage; thread: string; recipientFallback: string }) => {
   const engine = msg.originKind === 'engine';
   const sender = msg.senderName ?? msg.sourceAgentId ?? (engine ? 'The dojo' : 'an agent');
   const recipient = msg.recipientName ?? recipientFallback;
@@ -45,7 +46,7 @@ const MessageRow = ({ msg, recipientFallback }: { msg: InterAgentMessage; recipi
   return (
     <div className="py-2 border-t border-hair first:border-t-0">
       <div className="flex flex-wrap items-center gap-1.5 mb-1">
-        <span className="t-field text-ink">{sender}</span>
+        {sender !== thread && <span className="t-field text-ink">{sender}</span>}
         <span className="text-ink-4 t-desc">to {recipient}</span>
         <IntentChip intent={msg.intent} engine={engine} />
         {msg.requiresResponse && (
@@ -176,19 +177,12 @@ export function InterAgentLane() {
 
   return (
     <>
-      <PanelHead title="Agent Threads" back={{ to: '/agents', label: 'Agents' }} />
+      <PanelHead title="Agent threads" back={{ to: '/agents', label: 'Agents' }} />
 
-      {loading ? (
-        <p className="t-desc">Loading...</p>
-      ) : loadError !== null && groups.length === 0 ? (
-        <Note kind="error" className="mb-3">
-          <p>Could not load these messages: {loadError}</p>
-          <Button small onClick={() => void loadHistory()} className="mt-2">Retry</Button>
-        </Note>
+      {loading ? <Loading /> : loadError !== null && groups.length === 0 ? (
+        <LoadFailed what="these messages" error={loadError} onRetry={() => void loadHistory()} />
       ) : groups.length === 0 ? (
-        <p className="t-desc">
-          No messages yet. What other agents and the dojo send {agentName || 'this agent'} shows up here.
-        </p>
+        <p className="empty">No messages yet. What other agents and the dojo send {agentName || 'this agent'} shows up here.</p>
       ) : (
         <>
           {linkedMissing && (
@@ -208,13 +202,13 @@ export function InterAgentLane() {
               style={{ '--ci': `${40 + i * 30}ms` } as React.CSSProperties}
             >
               <div className="flex items-center gap-2 mb-1">
-                <span className="t-field text-ink">{group.label}</span>
+                <span className="t-title">{group.label}</span>
                 <span className="text-ink-4 t-desc ml-auto">
                   {group.messages.length} message{group.messages.length === 1 ? '' : 's'}
                 </span>
               </div>
               {group.messages.map((m) => (
-                <MessageRow key={m.id} msg={m} recipientFallback={agentName} />
+                <MessageRow key={m.id} msg={m} thread={group.label} recipientFallback={agentName} />
               ))}
             </div>
           ))}
