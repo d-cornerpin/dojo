@@ -14,10 +14,8 @@ const QUEUE_TIMEOUT_MS = 60000; // 60 seconds
 interface QueuedRequest {
   providerId: string;
   modelName: string;
-  resolve: () => void;
-  reject: (err: Error) => void;
-  queuedAt: number;
-  timer: ReturnType<typeof setTimeout>;
+  /** Hands this request the slot: ends its timer and its Stop listener. */
+  grant: () => void;
 }
 
 interface ModelSlot {
@@ -82,17 +80,53 @@ class OllamaModelLock {
   }
 
   /**
+   * Waits in `list` until granted. A timeout or Stop takes the request out of whichever list holds it by
+   * then, so a request that gave up is never handed a slot it would not release.
+   */
+  private waitIn(list: QueuedRequest[], providerId: string, modelName: string, timeoutMs: number, timedOut: string, signal?: AbortSignal): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const done = (): void => { clearTimeout(timer); signal?.removeEventListener('abort', stopped); };
+      const request: QueuedRequest = { providerId, modelName, grant: () => { done(); resolve(); } };
+      const leave = (message: string): void => {
+        done();
+        this.queue = this.queue.filter(q => q !== request);
+        for (const slot of this.slots) slot.waiters = slot.waiters.filter(w => w !== request);
+        this.logQueueWarnings();
+        reject(new Error(message));
+      };
+      const stopped = (): void => leave(`Stopped while waiting for the Ollama model ${modelName}.`);
+      const timer = setTimeout(() => leave(timedOut), timeoutMs);
+      if (signal?.aborted) { stopped(); return; }
+      signal?.addEventListener('abort', stopped, { once: true });
+      list.push(request);
+      this.logQueueWarnings();
+    });
+  }
+
+  /** A lowered limit takes this provider's idle slots beyond it, other models' before `wanted`'s. */
+  private dropSurplusSlots(providerId: string, wanted?: string): void {
+    const slots = this.slotsForProvider(providerId);
+    const idle = slots.filter(s => s.activeRequests === 0)
+      .sort((a, b) => Number(a.modelName === wanted) - Number(b.modelName === wanted));
+    const surplus = new Set(idle.slice(0, Math.max(0, slots.length - this.maxConcurrentModels)));
+    this.slots = this.slots.filter(s => !surplus.has(s));
+  }
+
+  /**
    * Acquire a slot for the given provider+model. Resolves when the caller may proceed.
    *
    * `declaredFirstChunkMs` is the caller's declared first-chunk patience (`agent/model.ts` passes the same
-   * lifted `bounds.firstChunkMs` its watchdog arms); it bounds the wait on BOTH queueing paths.
+   * lifted `bounds.firstChunkMs` its watchdog arms); it bounds the wait on BOTH queueing paths, and
+   * `signal` (the call's Stop) ends either wait at once.
    */
-  async acquire(providerId: string, modelName: string, declaredFirstChunkMs?: number, pinned = false): Promise<void> {
+  async acquire(providerId: string, modelName: string, declaredFirstChunkMs?: number, pinned = false, signal?: AbortSignal): Promise<void> {
     // An ENGINE call on the Dojo's own resident pair (`pinned`, decided by the caller from the call and the
     // local provider's own row, never by tag) holds no slot: it never waits behind an agent's turn and the
     // lock never swaps the agent's model for it. It counts as unslotted local work; `release` mirrors this.
     if (pinned) { unslotted++; return; }
     this.loadConfig();   // re-read config on each acquire (single DB read, ~0.1ms)
+    this.dropSurplusSlots(providerId, modelName);
+    const timeoutMs = sameModelQueueTimeoutMs(declaredFirstChunkMs);
 
     const existingSlot = this.slots.find(s => s.providerId === providerId && s.modelName === modelName);
     if (existingSlot) {
@@ -109,22 +143,11 @@ class OllamaModelLock {
       logger.info('Ollama request queuing behind a same-model call already in flight', {
         providerId, modelName, activeRequests: existingSlot.activeRequests,
       });
-      return new Promise<void>((resolve, reject) => {
-        const timeoutMs = sameModelQueueTimeoutMs(declaredFirstChunkMs);
-        const timer = setTimeout(() => {
-          const idx = existingSlot.waiters.findIndex(w => w.resolve === resolve);
-          if (idx !== -1) existingSlot.waiters.splice(idx, 1);
-          this.logQueueWarnings();
-          reject(new Error(
-            `Ollama request timed out after ${Math.round(timeoutMs / 1000)}s waiting behind a long ` +
-            `prefill on the same model (${modelName}) on provider ${providerId}: the earlier ` +
-            `request has not finished yet. Try again once it completes, or raise this provider's ` +
-            `declared patience if this keeps happening.`
-          ));
-        }, timeoutMs);
-        existingSlot.waiters.push({ providerId, modelName, resolve, reject, queuedAt: Date.now(), timer });
-        this.logQueueWarnings();
-      });
+      return this.waitIn(existingSlot.waiters, providerId, modelName, timeoutMs,
+        `Ollama request timed out after ${Math.round(timeoutMs / 1000)}s waiting behind a long ` +
+        `prefill on the same model (${modelName}) on provider ${providerId}: the earlier ` +
+        `request has not finished yet. Try again once it completes, or raise this provider's ` +
+        `declared patience if this keeps happening.`, signal);
     }
 
     const providerSlots = this.slotsForProvider(providerId);
@@ -159,21 +182,10 @@ class OllamaModelLock {
       queueLength,
     });
 
-    return new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        const idx = this.queue.findIndex(q => q.resolve === resolve);
-        if (idx !== -1) this.queue.splice(idx, 1);
-        this.logQueueWarnings();
-        reject(new Error(
-          `Ollama model swap timed out after ${Math.round(sameModelQueueTimeoutMs(declaredFirstChunkMs) / 1000)}s ` +
-          `on provider ${providerId}: other model(s) (${currentModels}) still in use. ` +
-          `Try again, switch this agent to the same model, or raise this provider's declared patience.`
-        ));
-      }, sameModelQueueTimeoutMs(declaredFirstChunkMs));
-
-      this.queue.push({ providerId, modelName, resolve, reject, queuedAt: Date.now(), timer });
-      this.logQueueWarnings();
-    });
+    return this.waitIn(this.queue, providerId, modelName, timeoutMs,
+      `Ollama model swap timed out after ${Math.round(timeoutMs / 1000)}s ` +
+      `on provider ${providerId}: other model(s) (${currentModels}) still in use. ` +
+      `Try again, switch this agent to the same model, or raise this provider's declared patience.`, signal);
   }
 
   /** Release a slot after a call completes, success or error. */
@@ -193,14 +205,14 @@ class OllamaModelLock {
       // one waiter proceeds per release, keeping at most one active request per model.
       const nextWaiter = slot.waiters.shift();
       if (nextWaiter) {
-        clearTimeout(nextWaiter.timer);
         slot.activeRequests = 1;
         logger.info('Ollama same-model queue: next waiter proceeding', {
           providerId, modelName, remainingWaiters: slot.waiters.length,
         });
-        nextWaiter.resolve();
+        nextWaiter.grant();
       } else {
-        // Idle: a different model queued for this provider can swap in.
+        // Idle: a slot beyond the limit goes; else a different model queued for this provider can swap in.
+        this.dropSurplusSlots(providerId);
         this.processQueueForProvider(providerId);
       }
     }
@@ -229,19 +241,16 @@ class OllamaModelLock {
     });
     idleSlot.modelName = nextModelName;
 
-    const toRelease = this.queue.filter(q => q.providerId === providerId && q.modelName === nextModelName);
+    // One starts; the rest wait behind it like any same-model request.
+    const [first, ...rest] = this.queue.filter(q => q.providerId === providerId && q.modelName === nextModelName);
     this.queue = this.queue.filter(q => !(q.providerId === providerId && q.modelName === nextModelName));
-
-    idleSlot.activeRequests = toRelease.length;
-
-    for (const req of toRelease) {
-      clearTimeout(req.timer);
-      req.resolve();
-    }
+    idleSlot.activeRequests = 1;
+    idleSlot.waiters = rest;
+    first.grant();
 
     logger.info('Dequeued Ollama requests', {
       providerId, modelName: nextModelName,
-      count: toRelease.length,
+      waitingBehind: rest.length,
       remainingQueue: this.queue.length,
     });
   }

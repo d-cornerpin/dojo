@@ -114,7 +114,7 @@ describe('t195 (b) — the thinking level reaches the wire only where the contra
       const p = fresh();
       applyProviderRequestParams(p, contractForModel(entry), { supportsThinking: true, thinkingEnabled: true, thinkingLevel: 'max' });
       expect('reasoning_effort' in read(p)).toBe(false);
-      expect(JSON.stringify(read(p).extra_body ?? {})).not.toContain('effort');
+      expect(JSON.stringify(read(p).reasoning ?? {})).not.toContain('effort');
     }
   });
 

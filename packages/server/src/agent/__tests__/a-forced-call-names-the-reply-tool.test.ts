@@ -29,7 +29,7 @@ describe('a forced call names the reply tool where it can', () => {
     await callOn('openrouter', true);
     expect(bodyOf(0).thinking).toEqual({ type: 'disabled' });
     expect(bodyOf(0).reasoning_effort).toBeUndefined();
-    expect(bodyOf(1).extra_body).toEqual({ reasoning: { enabled: false } });
+    expect(bodyOf(1).reasoning).toEqual({ enabled: false });
   });
 
   it.each(['anthropic', 'ollama', 'sdk'] as const)('%s: the forced call goes out as the ordinary one', async (form) => {

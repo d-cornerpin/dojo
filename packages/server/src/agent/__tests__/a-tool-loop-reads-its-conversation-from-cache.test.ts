@@ -16,9 +16,9 @@ useProviderWire({ beforeAll, afterAll, beforeEach, afterEach });
 type Msg = (typeof HISTORY)[number];
 type Request = { messages: Array<{ content: unknown }> };
 
-const call = async (stableUntil?: number, messages: Msg[] = structuredClone(HISTORY)): Promise<void> => {
+const call = async (stableUntil?: number, messages: Msg[] = structuredClone(HISTORY), purpose = 'agent_turn'): Promise<void> => {
   await (await import('../model.js')).callModel({
-    agentId: 'a-anthropic', modelId: 'm-anthropic', messages, systemPrompt: 'You are a helpful agent.', stableUntil,
+    agentId: 'a-anthropic', modelId: 'm-anthropic', messages, systemPrompt: 'You are a helpful agent.', stableUntil, purpose,
   });
 };
 
@@ -152,6 +152,12 @@ describe('a tool loop reads its conversation from cache', () => {
     await call(3);
     // tools, instructions, the stable region: an hour; the request's last block: the shorter life.
     expect(ttlsInOrder(0)).toEqual(['1h', '1h', '1h', undefined]);
+  });
+
+  it('a utility call under the main agent carries no one-hour mark', async () => {
+    await setPrimary('a-anthropic');
+    await call(undefined, undefined, 'memory_summarize');
+    expect(ttlsInOrder(0).filter(Boolean)).toEqual([]);
   });
 
   it('another agent carries no one-hour mark anywhere in its request', async () => {

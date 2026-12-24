@@ -63,6 +63,7 @@ describe('T63 — what HEAD did for a local install, pinned', () => {
       apiRootIsBareHost: false,
       systemPromptCacheMarker: 'provider-auto',
       promptCacheKey: false,
+      outputLimitField: 'max_tokens',
     });
   });
 
@@ -98,6 +99,7 @@ describe('T63 — the declaration is the knob', () => {
       apiRootIsBareHost: false,
       systemPromptCacheMarker: 'provider-auto',
       promptCacheKey: false,
+      outputLimitField: 'max_tokens',
     });
   });
 
@@ -180,6 +182,7 @@ describe('T63 — RULE 4: every configured provider is byte-identical', () => {
       apiRootIsBareHost: true,
       systemPromptCacheMarker: 'provider-auto',
       promptCacheKey: false,
+      outputLimitField: 'max_tokens',
     });
 
     expect(contractForModel({ providerBaseUrl: 'https://openrouter.ai/api', apiModelId: 'minimax/minimax-m2.7' })).toEqual({
@@ -194,6 +197,7 @@ describe('T63 — RULE 4: every configured provider is byte-identical', () => {
       apiRootIsBareHost: false,
       systemPromptCacheMarker: 'explicit-ephemeral',
       promptCacheKey: false,
+      outputLimitField: 'max_tokens',
     });
 
     expect(contractForModel({ providerBaseUrl: 'https://api.example.com', apiModelId: 'some-model' })).toEqual({
@@ -208,6 +212,7 @@ describe('T63 — RULE 4: every configured provider is byte-identical', () => {
       apiRootIsBareHost: false,
       systemPromptCacheMarker: 'provider-auto',
       promptCacheKey: false,
+      outputLimitField: 'max_tokens',
     });
 
     // A DeepSeek model THROUGH the proxy keeps the one model-keyed field.

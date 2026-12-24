@@ -14,8 +14,8 @@ export const FIXED_TOOLS = ['file_read', 'load_tool_docs', 'web_fetch'].map((nam
   input_schema: { type: 'object', properties: { arg: { type: 'string' } }, required: ['arg'] },
 }));
 
-/** What the next HTTP request is answered with. A text reply may carry its own `usage`, which the stub sends in place of the fixed one, and `pieces`, the text cut into the stream pieces it is sent as. */
-export type StubReply = { text: string; pieces?: string[]; headers?: Record<string, string>; usage?: Record<string, unknown> } | { toolCall: { name: string; args: string } } | { toolCalls: Array<{ name: string; args: string; id?: string }> }
+/** What the next HTTP request is answered with. A text reply may carry its own `usage`, which the stub sends in place of the fixed one (`null`: the server counted nothing), and `pieces`, the text cut into the stream pieces it is sent as. */
+export type StubReply = { text: string; pieces?: string[]; headers?: Record<string, string>; usage?: Record<string, unknown> | null } | { toolCall: { name: string; args: string } } | { toolCalls: Array<{ name: string; args: string; id?: string }> }
   | { status: number; message?: string; headers?: Record<string, string> } | { cut: string } | { refused: true }
   | { unfinished: string } | { errorLine: string };
 
@@ -81,7 +81,7 @@ function answer(res: http.ServerResponse, url: string, reply: StubReply): void {
   }
   res.write(chunk({}, 'text' in reply ? 'stop' : 'tool_calls'));
   // A text reply may bring its own usage; a tool reply keeps the fixed one.
-  res.write(sse({ id: 'c1', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [], usage: ('usage' in reply && reply.usage) ? reply.usage : { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } }));
+  res.write(sse({ id: 'c1', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [], usage: 'usage' in reply && reply.usage !== undefined ? reply.usage : { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } }));
   res.end('data: [DONE]\n\n');
 }
 

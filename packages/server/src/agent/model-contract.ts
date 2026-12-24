@@ -29,6 +29,8 @@ export interface ModelContract {
   readonly systemPromptCacheMarker: SystemPromptCacheMarker;
   /** The provider documents a cache routing key per sender (`prompt_cache_key`). */
   readonly promptCacheKey: boolean;
+  /** The request field that caps the answer. OpenAI's own chat models all take the newer name. */
+  readonly outputLimitField: 'max_tokens' | 'max_completion_tokens';
 }
 
 
@@ -74,6 +76,7 @@ const BASE_CONTRACT: ModelContract = {
   apiRootIsBareHost: false,
   systemPromptCacheMarker: 'provider-auto',
   promptCacheKey: false,
+  outputLimitField: 'max_tokens',
 };
 
 /** The profiles a provider may DECLARE it behaves like: the contract ids below, nothing else.
@@ -162,8 +165,9 @@ export function contractForModel(modelInfo: {
 
   if (facts.apiRootIsBareHost) return profileContract('deepseek-native', facts);
   if (isOpenRouterHost(baseUrl)) return profileContract('openrouter-proxy', facts);
-  // Only OpenAI's own API documents the cache routing key; declared profiles return earlier and never send it.
-  return { ...profileContract('generic-openai-compatible', facts), promptCacheKey: modelInfo.providerType === 'openai' };
+  // Only OpenAI's own API takes the cache routing key and the newer limit field; declared profiles return earlier.
+  const openai = modelInfo.providerType === 'openai';
+  return { ...profileContract('generic-openai-compatible', facts), promptCacheKey: openai, outputLimitField: openai ? 'max_completion_tokens' : 'max_tokens' };
 }
 
 export function contractForModelId(

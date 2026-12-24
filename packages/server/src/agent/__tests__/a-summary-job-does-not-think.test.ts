@@ -51,7 +51,7 @@ import { callModel, clearClientCache } from '../model.js';
 vi.setConfig({ testTimeout: 20_000 });
 const FAKE_DOJO = path.join((process.env.DOJO_TEST_HOME_ROOT || realOs.tmpdir()), 'dojo-t269-no-think', '.dojo');
 
-type Body = Record<string, unknown> & { thinking?: { type?: string }; reasoning_effort?: string; reasoning?: { enabled?: boolean }; extra_body?: { reasoning?: { enabled?: boolean } }; think?: boolean; options?: { num_predict?: number; num_ctx?: number } };
+type Body = Record<string, unknown> & { thinking?: { type?: string }; reasoning_effort?: string; reasoning?: { enabled?: boolean }; think?: boolean; options?: { num_predict?: number; num_ctx?: number } };
 let openaiBodies: Body[] = [];
 let ollamaBodies: Body[] = [];
 let openaiServer: http.Server;
@@ -135,7 +135,7 @@ const summaryCall = (modelId: string, extra: Record<string, unknown> = {}) => ca
 const agentTurn = (modelId: string) => callModel({
   agentId: 'a-t269', modelId, messages: [{ role: 'user', content: 'hello' }], systemPrompt: 'You are an agent.', tools: false,
 });
-const orReasoning = (b: Body): boolean | undefined => b.reasoning?.enabled ?? b.extra_body?.reasoning?.enabled;
+const orReasoning = (b: Body): boolean | undefined => b.reasoning?.enabled;
 
 describe('t269 cause 3 — thinking is off for a summary job on every transport that can switch it', () => {
   it('DeepSeek (native thinking parameter): the summary job sends thinking disabled and no effort level', async () => {

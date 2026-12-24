@@ -105,7 +105,7 @@ describe('HL1 — the request shape is byte-identical per configured model', () 
     expect(byLabel.get('deepseek-v4-flash (thinking on)')!.extras).toEqual({ thinking: { type: 'enabled' } });
     expect(byLabel.get('deepseek-v4-pro (thinking off)')!.extras).toEqual({ thinking: { type: 'disabled' } });
     expect(byLabel.get('openrouter minimax/minimax-m2.7 (thinking capable)')!.extras)
-      .toEqual({ extra_body: { reasoning: { enabled: true } } });
+      .toEqual({ reasoning: { enabled: true } });
     expect(byLabel.get('openrouter google/gemini-2.5-flash-image (no thinking capability)')!.extras).toEqual({});
     expect(byLabel.get('generic openai-compatible')!.extras).toEqual({});
     expect(byLabel.get('openai default (no base url)')!.extras).toEqual({ prompt_cache_key: 'test-agent' });

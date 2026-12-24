@@ -110,6 +110,32 @@ describe('a same-model request queues behind a running one instead of stacking',
     lock.release(PROVIDER, OTHER_MODEL);
   });
 
+  it('after a model swap the queued requests for the new model still go one at a time', async () => {
+    const { getOllamaLock } = await import('../ollama-lock.js');
+    const lock = getOllamaLock();
+    vi.useFakeTimers();
+
+    await lock.acquire(PROVIDER, MODEL, 80_000);
+    const order: string[] = [];
+    const first = lock.acquire(PROVIDER, OTHER_MODEL, 80_000).then(() => order.push('first'));
+    const second = lock.acquire(PROVIDER, OTHER_MODEL, 80_000).then(() => order.push('second'));
+    const third = lock.acquire(PROVIDER, OTHER_MODEL, 80_000).then(() => order.push('third'), () => order.push('third gave up'));
+
+    lock.release(PROVIDER, MODEL);
+    await first;
+    expect(order).toEqual(['first']);
+    lock.release(PROVIDER, OTHER_MODEL);
+    await second;
+    expect(order).toEqual(['first', 'second']);
+
+    // A request that gives up after the swap leaves the slot's line and is never handed the slot.
+    await vi.advanceTimersByTimeAsync(85_000);
+    await third;
+    expect(order).toEqual(['first', 'second', 'third gave up']);
+    lock.release(PROVIDER, OTHER_MODEL);
+    expect(lock.localBusy(PROVIDER)).toBe(0);
+  });
+
   it('CONTROL: two DIFFERENT providers never contend for each other\'s slot', async () => {
     const OTHER_PROVIDER = 'prov-fixture-88';
     const { getOllamaLock } = await import('../ollama-lock.js');

@@ -113,7 +113,7 @@ beforeEach(() => {
     INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window,
                         max_output_tokens, thinking_enabled, num_ctx_recommended, is_enabled,
                         created_at, updated_at)
-    VALUES ('m-small-local', 'local-ollama', 'Small Local', 'small-local', '["text"]', 32768,
+    VALUES ('m-small-local', 'local-ollama', 'Small Local', 'small-local', '["text","thinking"]', 32768,
             ?, 1, ?, 1, datetime('now'), datetime('now'))
   `).run(MAX_OUTPUT_TOKENS, RECOMMENDED_NUM_CTX);
   // A vision-sized sibling: the engine charges an IMAGE a large fixed cost against the assembly budget

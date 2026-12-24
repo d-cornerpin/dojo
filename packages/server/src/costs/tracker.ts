@@ -66,9 +66,8 @@ export interface RecordCostParams {
   estimatorCharsPerToken?: number;
   /**
    * True when `inputTokens` is the char-derived fallback rather than a provider-billed count (the no-usage
-   * path in agent/model.ts). NOT stored: the prefill speedometer reads it to refuse such a row, since an
-   * inflated numerator tips its quotient above the true rate and the estimator takes a maximum. Cost
-   * accounting is unaffected.
+   * path in agent/model.ts). NOT stored: costs/ledger-calibration.ts reads it to refuse such a row, which
+   * would measure the estimator against itself. Cost accounting is unaffected.
    */
   inputTokensEstimated?: boolean;
 }

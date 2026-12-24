@@ -333,7 +333,7 @@ function getClient(providerId: string, patience: StreamPatience): CachedClient {
   logger.info('Creating Anthropic client', {
     providerId,
     authType: useOAuth ? 'oauth' : 'api_key',
-    credentialLength: credential.length, // never log secret bytes (audit finding 8/21)
+    credentialLength: credential.length, // never log secret bytes
   });
 
   // Spread, not set: when nothing is declared this object has exactly the keys the control
@@ -482,7 +482,7 @@ function getModelInfo(modelId: string): { providerId: string; apiModelId: string
     // Declared patience; NULL = never said: `resolveStreamPatience` turns NULL into the standing constants.
     firstChunkTimeoutMs: row.provider_first_chunk_timeout_ms,
     streamIdleTimeoutMs: row.provider_stream_idle_timeout_ms,
-    // Declared prefill throughput in tok/sec; NULL on every row today = no ceiling, gate skipped.
+    // Declared prefill throughput in tok/sec; NULL = no ceiling, gate skipped.
     prefillTokensPerSec: row.provider_prefill_tokens_per_sec,
     // Default ON, matching the migration default.
     thinkingEnabled: row.thinking_enabled === null || row.thinking_enabled === undefined
@@ -809,9 +809,9 @@ async function callOllamaModel(
     model: ollamaModelName,
     messages: nativeMessages,
     stream: true,
-    // `think` follows the per-model toggle; a no-op on non-thinking models, ignored by always-think ones.
+    // `think` follows the per-model toggle, only for a model that can think: Ollama refuses it for any other.
     // A UTILITY DIAL NEVER THINKS: inherited, the agent-turn toggle can eat the whole output budget.
-    think: dial ? false : modelInfo.thinkingEnabled,
+    think: !dial && modelInfo.thinkingEnabled && modelInfo.capabilities.includes('thinking'),
     // An engine job on the Dojo's own resident writer stays loaded and takes no lock slot.
     ...(pinned ? { keep_alive: -1 } : {}),
   };
@@ -882,7 +882,7 @@ async function callOllamaModel(
   // THE WAIT BOUND IS THE NUMBER THE OCCUPANT IS ENTITLED TO: the lock gets the identical number
   // the watchdog arms below, so a queued call is never rejected at 90s while the holder gets 300s.
   await refuseUncheckedAtFirstLoad(modelId);   // a model picked while it could not be sized is judged now
-  await lock.acquire(modelInfo.providerId, ollamaModelName, patience.firstChunkMs, pinned);
+  await lock.acquire(modelInfo.providerId, ollamaModelName, patience.firstChunkMs, pinned, params.abortSignal);
 
   const startTime = Date.now();
 
@@ -1075,7 +1075,7 @@ async function callOllamaModel(
       outputTokens,
       latencyMs,
       requestType: routerTier ?? purpose ?? 'completion',
-      // The purpose on its OWN axis; `requestType` above, ?? chain included, is byte-unchanged.
+      // The purpose on its OWN axis, beside `requestType` above.
       callPurpose: purpose,
     });
 
@@ -1244,25 +1244,11 @@ export async function buildOpenAIMessages(
             const { around, isBracket } = attachmentBrackets(contentBlocks as Array<{ type: string; text?: unknown }>);
             const textParts = contentBlocks.filter((b, i) => b.type === 'text' && !isBracket[i]).map(b => (b.text as string) ?? '').join('\n');
             const imageBlks = contentBlocks.flatMap((b, i) => (b.type === 'image' ? [{ b, fence: around[i] }] : []));
-            const docBlks = contentBlocks.flatMap((b, i) => (b.type === 'document' ? [{ b, fence: around[i] }] : []));
 
-            // PDF text stays in the tool message: a user message between tool results breaks the order.
-            const pdfTexts: string[] = [];
-            for (const { b: doc, fence } of docBlks) {
-              const source = doc.source as Record<string, unknown> | undefined;
-              if (source?.type === 'base64' && typeof source.data === 'string') {
-                try {
-                  const { extractPdfText } = await import('../services/pdf-extract.js');
-                  const extracted = await extractPdfText(source.data as string);
-                  const title = (doc.title as string) ?? 'document';
-                  pdfTexts.push(withinFence(fence, `[PDF: ${title}]\n${extracted.text}\n[end of ${title}]`));
-                } catch { /* PDF extraction failed, skip */ }
-              }
-            }
             openaiMessages.push({
               role: 'tool',
               tool_call_id: tr.tool_use_id as string,
-              content: [textParts, ...pdfTexts].filter(Boolean).join('\n') || (imageBlks.length > 0 ? '[Image loaded, see below]' : '(the tool returned nothing)'),
+              content: textParts || (imageBlks.length > 0 ? '[Image loaded, see below]' : '(the tool returned nothing)'),
             });
 
             for (const { b: img, fence } of imageBlks) {
@@ -1490,11 +1476,7 @@ export function applyProviderRequestParams(
   opts: { supportsThinking: boolean; thinkingEnabled: boolean; thinkingLevel?: string | null; cacheKey?: string },
 ): void {
   if (contract.thinkingToggle === 'openrouter-reasoning' && opts.supportsThinking) {
-    // `extra_body` survives the SDK's pass-through, so the reasoning object reaches the wire untouched.
-    (requestParams as unknown as { extra_body?: Record<string, unknown> }).extra_body = {
-      ...((requestParams as unknown as { extra_body?: Record<string, unknown> }).extra_body ?? {}),
-      reasoning: { enabled: opts.thinkingEnabled },
-    };
+    (requestParams as unknown as { reasoning?: { enabled: boolean } }).reasoning = { enabled: opts.thinkingEnabled };
   }
 
   const thinkingActive = opts.thinkingEnabled && opts.supportsThinking;
@@ -1545,9 +1527,6 @@ async function callOpenAIModel(
   const { filtered, toolsByText, wireTools: openaiTools } = await requestTools(agentId, tools, modelInfo.capabilities);
   const openaiMessages = await buildOpenAIMessages(toolsByText ? systemPrompt + formatToolsForPrompt(filtered) : systemPrompt, messages, agentId, contract, params.stableUntil);
 
-  // o-series models take `max_completion_tokens`, the rest take `max_tokens`.
-  const isReasoningModel = modelInfo.apiModelId.match(/^o[1-4]/);
-
   // No front-trimmer: NEVER EXCEED THE PROVIDER'S WINDOW; upstream (allocator + assembly) enforces it.
 
   // Output reserve: at most 25% of context or what's left after input; the math is `resolveOutputBudget`.
@@ -1582,9 +1561,7 @@ async function callOpenAIModel(
     stream: true,
     // A final usage chunk makes real prompt-cache hits visible (DeepSeek/OpenAI); harmless if ignored.
     stream_options: { include_usage: true },
-    ...(isReasoningModel
-      ? { max_completion_tokens: effectiveMaxTokens }
-      : { max_tokens: effectiveMaxTokens }),
+    ...{ [contract.outputLimitField]: effectiveMaxTokens },
     ...(openaiTools && openaiTools.length > 0 ? { tools: openaiTools } : {}),
   };
   if (params.forceReply && !toolsByText) {
@@ -1645,8 +1622,14 @@ async function callOpenAIModel(
   try {
     const requestOptions = { signal: watchdog.signal };
     // .withResponse() returns the stream AND the raw Response (rate limits) without consuming the body.
-    const { data: stream, response: rawResponse } =
-      await client.chat.completions.create(requestParams, requestOptions).withResponse();
+    const send = () => client.chat.completions.create(requestParams, requestOptions).withResponse();
+    // Some models refuse to have reasoning switched off: such a call goes once more without the switch.
+    const { data: stream, response: rawResponse } = await send().catch((err: unknown) => {
+      const body = requestParams as { reasoning?: { enabled: boolean } };
+      if (body.reasoning?.enabled !== false || !(err instanceof OpenAI.APIError) || err.status !== 400) throw err;
+      delete body.reasoning;
+      return send();
+    });
     accepted = true;   // the provider took the call: from here a cut call is a call it bills
 
     let fullReasoning = '';
@@ -1799,12 +1782,11 @@ async function callOpenAIModel(
         cacheHitRatio: promptTokens > 0 ? Math.round((cachedTokens / promptTokens) * 100) / 100 : 0,
       }, agentId);
     } else {
-      inputTokens = Math.ceil((systemPrompt.length + JSON.stringify(openaiMessages).length) / 4);
+      inputTokens = finalInputEstimate;
       outputTokens = Math.ceil((fullText.length + JSON.stringify(toolCalls).length) / 4);
       uncachedInputTokens = inputTokens;
       cacheReadTokens = undefined;
-      // The ONE estimated-input branch: chars/4 runs ABOVE truth and the prefill speedometer keeps a
-      // maximum, so an inflated count must never reach it.
+      // The ONE estimated-input branch: the ledger calibration must never measure the estimator against itself.
       inputTokensEstimated = true;
     }
 
@@ -1816,7 +1798,7 @@ async function callOpenAIModel(
       providerId: modelInfo.providerId,
       inputTokens: uncachedInputTokens, outputTokens, latencyMs,
       requestType: routerTier ?? purpose ?? 'completion',
-      // The purpose on its OWN axis; `requestType` above, ?? chain included, is byte-unchanged.
+      // The purpose on its OWN axis, beside `requestType` above.
       callPurpose: purpose,
       cacheReadTokens,
       cacheCreationTokens,
@@ -1824,7 +1806,7 @@ async function callOpenAIModel(
       estimatedInputTokens: finalInputEstimate,
       // The divisor THIS estimate used; `chars = estimate x divisor` recovers the count, per-request.
       estimatorCharsPerToken: openaiEstimate.effectiveCharsPerToken,
-      // True only on the no-usage fallback above; the speedometer refuses such a row.
+      // True only on the no-usage fallback above; the ledger calibration refuses such a row.
       inputTokensEstimated,
     });
     accepted = false;   // this call is priced; a throw from here on must not bill it twice
@@ -1984,7 +1966,6 @@ async function callAnthropicSdkModel(
 
     // Record cost (estimated for subscription)
     try {
-      const { recordCost } = await import('../costs/tracker.js');
       recordCost({
         agentId,
         modelId,
@@ -1993,7 +1974,7 @@ async function callAnthropicSdkModel(
         outputTokens: result.outputTokens,
         latencyMs,
         requestType: routerTier ?? purpose ?? 'completion',
-        // The purpose on its OWN axis; `requestType` above, ?? chain included, is byte-unchanged.
+        // The purpose on its OWN axis, beside `requestType` above.
         callPurpose: purpose,
         cacheReadTokens: result.cacheReadTokens,
         cacheCreationTokens: result.cacheCreationTokens,
@@ -2235,8 +2216,8 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   // turn's calls: the last always-loaded tool, the instructions, the stable conversation region, this
   // request's last block. The OAuth passphrase block stays unmarked; sub-minimum blocks ignore them.
   const CACHE_EPHEMERAL = { type: 'ephemeral' as const };
-  // The main agent's stable parts stay an hour (the owner returns after a pause); longer-lived marks come before shorter ones, so the last block keeps five minutes.
-  const CACHE_LONG = isPrimaryAgent(agentId) ? { type: 'ephemeral' as const, ttl: '1h' as const } : CACHE_EPHEMERAL;
+  // The stable parts of the main agent's turns stay an hour (the owner returns after a pause); longer-lived marks come before shorter ones, so the last block keeps five minutes.
+  const CACHE_LONG = isPrimaryAgent(agentId) && params.purpose === 'agent_turn' ? { type: 'ephemeral' as const, ttl: '1h' as const } : CACHE_EPHEMERAL;
   const systemParam: Anthropic.TextBlockParam[] = isOAuth
     ? [
         { type: 'text' as const, text: OAUTH_SYSTEM_PASSPHRASE },
@@ -2324,7 +2305,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
     })) } : {}),
   };
 
-  // The budget wall's check sits at the top of callModel, above dispatch, for every paid transport.
+  // The budget wall's check sits in dialModel, above dispatch, for every paid transport.
   const msgPreview = anthropicMessages.map((m, i) => ({
     idx: i,
     role: m.role,
@@ -2344,7 +2325,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   const startTime = Date.now();
 
   // Provider-declared bounds from the PROVIDER row: a column that silently did nothing would be
-  // a form that lies; NULL (every provider today) = the two standing constants the client uses.
+  // a form that lies; NULL = the two standing constants the client uses.
   const anthWatchdog = makeStreamWatchdog(params.abortSignal, anthPatience.firstChunkMs, anthPatience.idleMs);
   // Declared above the `try` so the catch can price what arrived before the cut: the provider accepted
   // the call (`accepted`), and `message_start` already carried its real input counts.
@@ -2427,7 +2408,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       outputTokens,
       latencyMs,
       requestType: routerTier ?? purpose ?? 'completion',
-      // The purpose on its OWN axis; `requestType` above, ?? chain included, is byte-unchanged.
+      // The purpose on its OWN axis, beside `requestType` above.
       callPurpose: purpose,
       cacheReadTokens,
       cacheCreationTokens,

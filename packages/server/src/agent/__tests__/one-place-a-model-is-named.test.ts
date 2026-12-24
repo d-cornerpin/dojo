@@ -31,6 +31,7 @@ describe('HL1 — the capability contract is the only place a model or provider 
       apiRootIsBareHost: true,
       systemPromptCacheMarker: 'provider-auto',
       promptCacheKey: false,
+      outputLimitField: 'max_tokens',
     });
 
     const proxied = contractForModel({ providerBaseUrl: 'https://openrouter.ai/api', apiModelId: 'minimax/minimax-m2.7' });
@@ -74,6 +75,7 @@ const FICTIONAL: ModelContract = {
   apiRootIsBareHost: true,
   systemPromptCacheMarker: 'explicit-ephemeral',
   promptCacheKey: true,
+  outputLimitField: 'max_tokens',
 };
 
 const NOTHING: ModelContract = {
@@ -89,6 +91,7 @@ const NOTHING: ModelContract = {
   apiRootIsBareHost: false,
   systemPromptCacheMarker: 'provider-auto',
   promptCacheKey: false,
+  outputLimitField: 'max_tokens',
 };
 
 const TOOL_CALL_MSG = {
@@ -118,11 +121,11 @@ describe('HL1 — every declared field moves the request', () => {
     const native = freshParams();
     applyProviderRequestParams(native, FICTIONAL, { supportsThinking: true, thinkingEnabled: true });
     expect((native as unknown as Record<string, unknown>).thinking).toEqual({ type: 'enabled' });
-    expect((native as unknown as Record<string, unknown>).extra_body).toBeUndefined();
+    expect((native as unknown as Record<string, unknown>).reasoning).toBeUndefined();
 
     const proxy = freshParams();
     applyProviderRequestParams(proxy, { ...FICTIONAL, thinkingToggle: 'openrouter-reasoning' }, { supportsThinking: true, thinkingEnabled: false });
-    expect((proxy as unknown as Record<string, unknown>).extra_body).toEqual({ reasoning: { enabled: false } });
+    expect((proxy as unknown as Record<string, unknown>).reasoning).toEqual({ enabled: false });
     expect((proxy as unknown as Record<string, unknown>).thinking).toBeUndefined();
 
     const none = freshParams();
