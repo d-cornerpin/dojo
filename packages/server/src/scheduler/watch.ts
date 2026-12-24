@@ -125,7 +125,8 @@ export async function checkWatch(row: Record<string, unknown>): Promise<{ fire: 
   if (!parsed.ok) throw new Error(parsed.error);
   const seen = seenOf(row.watch_seen);
   const { kind } = parsed.watch;
-  if (DORMANT.has(kind)) return { fire: seen.pending ?? '', seen: { ...seen, pending: undefined, at: Date.now() } };
+  // A set `pending` (a words cue, a run asked for) starts a run for any kind.
+  if (DORMANT.has(kind) || seen.pending) return { fire: seen.pending ?? '', seen: { ...seen, pending: undefined, at: Date.now() } };
   // A schedule that ran out while live reads nothing more: no re-arm time closes the watch.
   if (endedWhileLive(scheduledTaskFromRow(row))) return { rearmAt: null, seen };
   const w = parsed.watch;
@@ -185,7 +186,8 @@ function compareRead(row: Record<string, unknown>, seen: Seen, read: { text: str
 /** The command's output through the one tool door, with the holder's ordinary permissions. */
 async function readCommand(holder: string, script: string): Promise<{ text: string } | { error: string }> {
   const { executeTool, toolResultOf } = await import('../agent/tools/index.js');
-  const o = toolResultOf(await executeTool(holder, { id: uuidv4(), name: 'shell', arguments: { script } }));
+  const { waitsForItsCommand } = await import('../agent/tools/cat/fs.js');
+  const o = toolResultOf(await executeTool(holder, waitsForItsCommand({ id: uuidv4(), name: 'shell', arguments: { script } })));
   if (o.isError) return { error: o.content.split('\n')[0] ?? o.content };
   const status = exitStatusOf(o.content);
   return status === 'exit 0' ? { text: o.content } : { error: status };

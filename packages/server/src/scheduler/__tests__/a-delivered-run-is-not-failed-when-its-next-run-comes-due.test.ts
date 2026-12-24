@@ -15,21 +15,6 @@ const runs = (task: string) => db().prepare(
 ).all(task) as Array<{ id: string; state: string; result_delivery_id: string | null }>;
 
 describe('a delivered run is not failed when its next run comes due', () => {
-  it('a run that delivered its line without a hand-in is closed done on that line', async () => {
-    at('2026-03-02T07:38:00Z');
-    const task = await reminder('Water the plants', '2026-03-02T07:53:00Z', 30);
-    at('2026-03-02T07:53:25Z');
-    await checkScheduledTasks();
-    const first = openRun(task);
-    let sent = '';
-    await turn({ kind: 'occurrence', id: first }, () => { sent = line('Time to water the plants.', 'imessage'); });
-    at('2026-03-02T08:23:25Z');
-    await checkScheduledTasks();
-    expect(runs(task)[0]).toEqual({ id: first, state: 'done', result_delivery_id: sent });
-    expect(runs(task)[1]?.state).toBe('open');
-    expect(routineCards()).toBe(0);
-  });
-
   it('a run handed in during its turn is closed done, and its hand-in reaches its decision', async () => {
     at('2026-03-03T07:38:00Z');
     const task = await reminder('Call the shop', '2026-03-03T07:53:00Z', 30);
@@ -49,6 +34,21 @@ describe('a delivered run is not failed when its next run comes due', () => {
     await vi.dynamicImportSettled();
     expect(runs(task)[1]?.state).toBe('open');
     expect(db().prepare("SELECT 1 FROM work_events WHERE kind = 'floor_ghosted' AND work_id = ?").get(runs(task)[1]?.id)).toBeUndefined();
+  });
+
+  it('a run that delivered its line without a hand-in is closed done on that line', async () => {
+    at('2026-03-02T07:38:00Z');
+    const task = await reminder('Water the plants', '2026-03-02T07:53:00Z', 30);
+    at('2026-03-02T07:53:25Z');
+    await checkScheduledTasks();
+    const first = openRun(task);
+    let sent = '';
+    await turn({ kind: 'occurrence', id: first }, () => { sent = line('Time to water the plants.', 'imessage'); });
+    at('2026-03-02T08:23:25Z');
+    await checkScheduledTasks();
+    expect(runs(task)[0]).toEqual({ id: first, state: 'done', result_delivery_id: sent });
+    expect(runs(task)[1]?.state).toBe('open');
+    expect(routineCards()).toBe(0);
   });
 
   it('a run that delivered nothing and was not handed in is still closed as failed, and its next run opens', async () => {

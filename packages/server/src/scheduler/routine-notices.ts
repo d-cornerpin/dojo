@@ -13,7 +13,7 @@ export interface Missed { count: number; recentMs: number | null; cause: string 
 
 /** Records the decision on the task's history and the log, then tells the owner on one card per task. Its count is
  *  every run missed since the routine last ran well; a card he has seen or dismissed is told again. */
-export function tellMissedRuns(row: Record<string, unknown>, nowMs: number, m: Missed, done: string): void {
+export function tellMissedRuns(row: Record<string, unknown>, m: Missed, done: string): void {
   const taskId = row.id as string;
   const title = (row.title as string | null) ?? 'A scheduled task';
   writeTaskLog({ taskId, fromEntity: 'scheduler', entryKind: 'auto_sweep', reason: m.cause, evidenceJson: JSON.stringify({ missed: m.count }),

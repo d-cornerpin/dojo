@@ -20,7 +20,6 @@ import { proofDelivery } from './done/proof.js';
 import { bumpWorkAttempts } from './tracker-store.js';
 import { servedBy } from './task-turns.js';
 import { turnContext } from '../agent/turn-context.js';
-import { activeRuns } from '../agent/shared-state.js';
 
 const logger = createLogger('occurrences');
 
@@ -102,11 +101,9 @@ export const RUN_STATUS_UNDELIVERED = 'undelivered';
 /** A run that owes a message and delivered it, or that was handed in during its own turn (delivered or not). */
 export interface RunReadyToClose { occurrenceId: string; taskId: string; deliveryId: string | null; handedIn: boolean }
 
-/** Is a turn that served this run still running: its worker is in a turn right now (`activeRuns`), or the turn its
- *  worker runs now in this process holds the run in its served set. A row nothing runs any more never holds a run. */
+/** Is the turn its worker runs now in this process one that served this run? A row nothing runs never holds a run. */
 export function runServedByOpenTurn(runId: string): boolean {
   const worker = (getDb().prepare('SELECT agent_id FROM work WHERE id = ?').get(runId) as { agent_id: string } | undefined)?.agent_id;
-  if (worker && activeRuns.has(worker)) return true;
   const live = worker ? turnContext(worker)?.turnNumber : undefined;
   return live !== undefined && servedBy(worker!, live).some((s) => s.id === runId);
 }
@@ -233,13 +230,14 @@ export function skipOpenOccurrences(workId: string, reason: string): number {
   const open = getDb().prepare(
     `SELECT id FROM work WHERE kind = ? AND parent_id = ? AND state IN ('open','claimed')`,
   ).all(OCCURRENCE_KIND, workId) as Array<{ id: string }>;
-  let closed = 0;
-  for (const o of open) {
-    if (runSettleApplied(settleOccurrence(o.id, 'skipped', null, `Skipped: ${reason}; schedule stopped`))) {
-      closed += 1;
-    }
-  }
-  return closed;
+  return open.filter((o) => skipRun(o.id, workId, `Skipped: ${reason}; schedule stopped`)).length;
+}
+
+/** Close an open run as skipped and advance the count with it, so the next run's sequence is free. */
+function skipRun(occurrenceId: string, workId: string, summary: string): boolean {
+  if (!runSettleApplied(settleOccurrence(occurrenceId, 'skipped', null, summary))) return false;
+  bumpWorkAttempts(workId);
+  return true;
 }
 
 /** The age guard before an open run counts as orphaned, so the sweep never races an in-flight advance. */
@@ -259,12 +257,7 @@ export function sweepOrphanedOccurrences(nowMs = Date.now()): number {
 
   let swept = 0;
   for (const o of orphans) {
-    const settled = settleOccurrence(
-      o.id, 'skipped', null,
-      'Auto-skipped: orphaned run (parent task not running this occurrence)',
-    );
-    if (runSettleApplied(settled)) {
-      bumpWorkAttempts(o.parent_id);   // the count advances with the run it closed, so the next run's sequence is free
+    if (skipRun(o.id, o.parent_id, 'Auto-skipped: orphaned run (parent task not running this occurrence)')) {
       swept += 1;
       logger.warn('swept orphaned occurrence', {
         workId: o.parent_id, occurrenceId: o.id, sequence: o.sequence,

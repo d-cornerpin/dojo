@@ -10,6 +10,7 @@ vi.mock('../../agent/v2/loop.js', () => ({ runV2Turn: async () => {} }));
 const box = await import('./helpers/reminders-box.js');
 const { at, db, turn, line, reminder, runState, handIn, routineCards, checkScheduledTasks, closeRunsThatDelivered, otherTasksHint, MAIN } = box;
 const { resetWorkingAgentsToIdleAtBoot } = await import('../../agent/agent-status.js');
+const { activeRuns } = await import('../../agent/shared-state.js');
 
 beforeAll(() => box.openBox());
 afterAll(() => box.closeBox());
@@ -31,10 +32,12 @@ describe('a run closes while its worker keeps busy', () => {
       expect((await handIn(shop, shopLine)).isError).toBe(false);
     });
     at('2026-03-02T07:53:40Z');
+    activeRuns.add(MAIN);   // the runtime holds a worker here for the whole of each of its turns
     await turn(await otherTasksHint('busy-2'), async () => {
       line('Step two is done.', 'dashboard');
       await closeRunsThatDelivered();
     });
+    activeRuns.delete(MAIN);
     expect(runState(shop)).toEqual({ state: 'done', result_delivery_id: shopLine });
     expect(routineCards()).toBe(0);
   });

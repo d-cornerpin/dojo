@@ -27,8 +27,9 @@ const logger = createLogger('work-effects');
 /** The PM module, loaded once and shared, so a burst of hand-ins never races its own import. */
 let pmAgent: Promise<typeof import('../../tracker/pm-agent.js')> | null = null;
 
-/** The hand-in-time effects, in order; a run owing a message waits while a turn that served it is open (`waits`). */
-export function onHandedIn(workId: string, handInEventId?: number, wordsFollow?: true): void {
+/** The hand-in-time effects, in order; a run owing a message waits while a turn that served it is open (`waits`).
+ *  `decided` is for a caller that must not move the task on before the decision is made. */
+export function onHandedIn(workId: string, handInEventId?: number, wordsFollow?: true): { decided: Promise<void> } | void {
   const h = latestHandIn(workId, handInEventId);
   if (!h) return;
   const run = h.scope ? inFlightOccurrence(workId) : null;
@@ -39,7 +40,7 @@ export function onHandedIn(workId: string, handInEventId?: number, wordsFollow?:
     .catch((err: unknown) => logger.warn('run hand-in: the schedule did not advance', { workId, error: String(err) }));
   if (!wordsFollow) void handInHeard(workId, h).catch((err: unknown) => logger.warn('hand-in: last words failed', { workId, error: String(err) }));
   retireQueuedPrompts(workerOf(workId), workId);
-  if (!atTurnEnd) void advanced.then(() => decideOrReview(workId, h));
+  if (!atTurnEnd) return { decided: advanced.then(() => decideOrReview(workId, h)) };
 }
 
 /** A finished run is decided by the engine on its own fresh count, or on the message its task owes that its turn
