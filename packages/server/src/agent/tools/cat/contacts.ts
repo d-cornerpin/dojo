@@ -1,9 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════
-// DOJO Contacts (7 tools) + Squad Coordination (2 tools), one module because they shared
-// a run of the switch.
-// The `await import('../contacts/tools.js')` calls are kept on purpose: pinned sanctioned,
-// moving with their handlers. `contacts/tools.js` imports nothing from the toolbox, so they
-// could also be static; the squad vault calls are static.
+// DOJO Contacts (7 tools) + Squad Coordination (2 tools).
+// `contacts/tools.js` is loaded by `await import` on purpose; the squad vault calls are static.
 // ════════════════════════════════════════════════════════════════════════════
 
 import { getDb } from '../../../db/connection.js';

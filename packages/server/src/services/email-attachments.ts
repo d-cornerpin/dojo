@@ -3,6 +3,7 @@
 
 import * as effectFs from '../agent/effects/fs.js';
 import { basename, extname } from 'node:path';
+import { MIME_BY_EXT } from '../agent/tools/util.js';
 
 export interface LocalAttachment {
   /** Absolute path on disk, or '<original-message-attachment>' when re-attached from a forwarded message. */
@@ -17,47 +18,8 @@ export interface LocalAttachment {
   content: Buffer;
 }
 
-// Common MIME types; anything not listed falls back to application/octet-stream (mail clients sniff the extension).
-const MIME_BY_EXT: Record<string, string> = {
-  '.pdf': 'application/pdf',
-  '.txt': 'text/plain',
-  '.csv': 'text/csv',
-  '.md': 'text/markdown',
-  '.html': 'text/html',
-  '.htm': 'text/html',
-  '.json': 'application/json',
-  '.xml': 'application/xml',
-  '.yaml': 'application/yaml',
-  '.yml': 'application/yaml',
-  '.zip': 'application/zip',
-  '.tar': 'application/x-tar',
-  '.gz': 'application/gzip',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.svg': 'image/svg+xml',
-  '.heic': 'image/heic',
-  '.mp3': 'audio/mpeg',
-  '.wav': 'audio/wav',
-  '.m4a': 'audio/mp4',
-  '.mp4': 'video/mp4',
-  '.mov': 'video/quicktime',
-  '.webm': 'video/webm',
-  '.doc': 'application/msword',
-  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  '.xls': 'application/vnd.ms-excel',
-  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  '.ppt': 'application/vnd.ms-powerpoint',
-  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  '.ics': 'text/calendar',
-  '.eml': 'message/rfc822',
-};
-
 export function guessMimeType(filename: string): string {
-  const ext = extname(filename).toLowerCase();
-  return MIME_BY_EXT[ext] ?? 'application/octet-stream';
+  return MIME_BY_EXT[extname(filename).toLowerCase()] ?? 'application/octet-stream';
 }
 
 /** Read absolute paths into LocalAttachment records; one missing file fails the whole send (no partial sends). */

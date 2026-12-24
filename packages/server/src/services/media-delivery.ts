@@ -15,7 +15,7 @@ import { engineMayRouteTo } from '../agent/access/engine-route.js';
 import { replyAddressFor, type ReplyAddress } from '../agent/v2/channel-sender.js';
 import { queueReply } from '../agent/v2/deliveries.js';
 import { createPublicShare } from './public-share.js';
-import { registerSharedFile, sharedFileIdOf } from '../agent/tools/util.js';
+import { registerSharedFile, sharedFileIdOf, channelLine, opensOnlyOnThisMac } from '../agent/tools/util.js';
 
 const logger = createLogger('media-delivery');
 
@@ -112,9 +112,13 @@ async function queueForPhone(m: FinishedMedia, paths: string[]): Promise<string>
     const { iMessageFileRefusal } = await import('./imessage-bridge.js');
     const root = m.requestMessageId ? { kind: 'ask' as const, id: m.requestMessageId, sourceMessageId: m.requestMessageId, conversationId: m.conversationId } : null;
     const linked = paths.filter((p) => m.kind === 'video' || iMessageFileRefusal(p));
-    const text = linked.map((p) => `Download: ${createPublicShare({ sourcePath: p }).url}`).join('\n');
+    const links = linked.map((p) => ({ path: p, url: createPublicShare({ sourcePath: p }).url }));
+    const text = links.map((l) => channelLine(l.url, l.path)).join('\n');
     const files = paths.filter((p) => !linked.includes(p));
     if (!await queueReply({ agentId: m.agentId, turnNumber: null, root, text, address, files, kind: 'download-links' })) return '';
+    if (links.some((l) => opensOnlyOnThisMac(l.url))) {
+      return `. No tunnel is running, so the person who asked by iMessage is only texted that ${files.length ? 'the files too big for a text open' : 'it opens'} on this Mac until the tunnel is on${files.length ? '; the other files are texted' : ''}`;
+    }
     return ` and is being texted to the person who asked by iMessage${!linked.length ? '' : files.length ? ', the files too big for a text as links' : ' as a link'}`;
   } catch (err) {
     logger.warn('media delivery: the phone copy was not queued', { jobId: m.jobId, error: err instanceof Error ? err.message : String(err) });

@@ -9,56 +9,34 @@
 // (`memory/tool-result-view.ts`); the assembler's cap stays as the backstop for unpaged output and its
 // note says what was kept.
 //
-// Driven through the real handler on a real file, and through the assembler's real cap — records,
-// not prose.
+// Driven through the real tool door on a received file (the door fences it before the view is measured),
+// and through the assembler's real cap: records, not prose.
 // ════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { scratchDojo, MAIN } from './scratch-dojo.js';
 
-vi.mock('../../../db/connection.js', () => ({
-  getDb: () => ({
-    prepare: () => ({ run: () => ({}), get: () => ({}), all: () => [] }),
-    exec: () => ({}),
-    transaction: (fn: () => unknown) => () => fn(),
-  }),
-}));
-vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => { /* no-op */ } }));
+vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 
-import { fsHandlers } from '../cat/fs.js';
-import { runWithToolCallId } from '../../turn-state.js';
-import { attachCallCapability, mintCallCapability } from '../../effects/capability.js';
-import { grantsForCall } from '../../effects/scopes.js';
-import { effectsFor } from '../registry.js';
-import { resultViewChars } from '../index.js';
-import { capLargeToolResultStrings } from '../../../memory/assembler.js';
-import { V2_MAX_TOOL_RESULT_TOKENS, TOOL_RESULT_VIEW_CHARS, toolResultView } from '../../../memory/tool-result-view.js';
-import { estimateTokens } from '../../../memory/budget.js';
-import { toolDefinitions } from '../definitions.js';
-import type { ToolCall } from '@dojo/shared';
-import { stripOutsideMarks } from '../../../tools/external-content.js';
+const { home, text } = await scratchDojo('page-fits');
+const { resultViewChars } = await import('../index.js');
+const { capLargeToolResultStrings } = await import('../../../memory/assembler.js');
+const { V2_MAX_TOOL_RESULT_TOKENS, TOOL_RESULT_VIEW_CHARS, toolResultView } = await import('../../../memory/tool-result-view.js');
+const { estimateTokens } = await import('../../../memory/budget.js');
+const { toolDefinitions } = await import('../definitions.js');
 
-const AGENT = 'agent-1';
 let tmpDir: string;
 
-beforeEach(() => { tmpDir = fs.mkdtempSync(path.join((process.env.DOJO_TEST_HOME_ROOT || os.tmpdir()), 't159-h-')); });
+beforeEach(() => {
+  const uploads = path.join(home, '.dojo', 'uploads', MAIN);
+  fs.mkdirSync(uploads, { recursive: true });
+  tmpDir = fs.mkdtempSync(path.join(uploads, 't159-h-'));
+});
 afterEach(() => { fs.rmSync(tmpDir, { recursive: true, force: true }); });
 
-function read(args: Record<string, unknown>): Promise<string> {
-  return runWithToolCallId(AGENT, 't159-read', async () => {
-    attachCallCapability(mintCallCapability({
-      agentId: AGENT, tool: 'file_read', callId: 't159-read',
-      grants: grantsForCall(AGENT, effectsFor('file_read'), args),
-    }));
-    const out = await fsHandlers['file_read']({
-      agentId: AGENT, name: 'file_read', args, callId: 't159-read',
-      toolCall: { id: 't159-read', name: 'file_read', input: args } as unknown as ToolCall,
-    });
-    return stripOutsideMarks(out.content);   // v3.5 K33 fix round 2: the door's marks, read without the door
-  });
-}
+const read = (args: Record<string, unknown>): Promise<string> => text(MAIN, 'file_read', args);
 
 /** The measured shape: ~900 lines of ~270 chars, a needle on the way. */
 function bigLog(): { file: string; lines: string[]; needleLine: number } {
@@ -74,7 +52,7 @@ function bigLog(): { file: string; lines: string[]; needleLine: number } {
 /** What the model's view does to one tool result: the assembler's real cap over a stored tool row. */
 function throughTheView(content: string): string {
   const row = {
-    id: 'm1', agentId: AGENT, role: 'tool', tokenCount: null,
+    id: 'm1', agentId: MAIN, role: 'tool', tokenCount: null,
     content: JSON.stringify([{ type: 'tool_result', tool_use_id: 'tc1', content }]),
   };
   const [out] = capLargeToolResultStrings([row as never]);

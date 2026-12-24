@@ -8,8 +8,11 @@ import { fenceRanges, fenceHead, fenceEnd } from '../tools/external-content.js';
 
 export const V2_MAX_TOOL_RESULT_TOKENS = 15000;
 
-/** The view bound in characters; `file_read` sizes its page under it so its "continue" footer stays in. */
 export const TOOL_RESULT_VIEW_CHARS = V2_MAX_TOOL_RESULT_TOKENS * CHARS_PER_TOKEN;
+
+/** One page of a tool that pages itself. The room under the view is for what goes round a page on its way to
+ *  the agent (the fence on received text, a note appended to the result), so a full page is still seen whole. */
+export const TOOL_PAGE_CHARS = TOOL_RESULT_VIEW_CHARS - 1_000;
 
 export const RESULT_READ_TOOL = 'tool_result_read';
 

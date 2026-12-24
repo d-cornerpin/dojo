@@ -26,4 +26,15 @@ describe('a picture on a silent SMS turn writes no reply', () => {
     await routeTerminalReply(state as never, ctx as never);
     expect(testDb().prepare('SELECT COUNT(*) AS n FROM deliveries').get()).toEqual({ n: 0 });
   });
+
+  it('writes none either when the words had already gone and only the picture is left', async () => {
+    const ctx = personTurn('', { channel: 'sms' } as never)[1] as unknown as { turnCtx: { replyFiles: object[]; phoneHushedAnswer: string } };
+    const state = advance(initState({ agentId: AGENT, turnNumber: 1 } as Parameters<typeof initState>[0]), {
+      lastAssistantTextForIM: 'here it is', inboundChannel: 'sms', inboundContext: { smsFromNumber: PERSON, smsToNumber: '+12025550199' },
+    } as Partial<AgentTurnState>);
+    ctx.turnCtx.phoneHushedAnswer = 'here it is';
+    ctx.turnCtx.replyFiles = [{ fileId: 'p1', filename: 'photo.jpg', path: '/tmp/dojo-test-photo.jpg', category: 'image' }];
+    await routeTerminalReply(state as never, ctx as never);
+    expect(testDb().prepare('SELECT COUNT(*) AS n FROM deliveries').get()).toEqual({ n: 0 });
+  });
 });

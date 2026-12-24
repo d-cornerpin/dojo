@@ -12,7 +12,7 @@ import { callModel } from './model.js';
 import { getEffectiveVisionModel } from '../services/vision-model.js';
 import { inlineHtmlAssets, canvasMayRead } from '../services/canvas-html.js';
 import { renderOfficeToHtml, isOfficeRenderable } from '../services/office-render.js';
-import { getCurrentCanvas, type CanvasState } from './canvas-state.js';
+import { getCurrentCanvas } from './canvas-state.js';
 import { resolveHomePath } from './path-resolve.js';
 import { captureSiteScreenshot, getBrowser } from './site-snapshot.js';
 
@@ -125,21 +125,10 @@ async function describeImage(
   }
 }
 
-export async function viewCanvas(agentId: string, args: Record<string, unknown>): Promise<string> {
-  // Explicit target overrides the currently-shown canvas.
-  const argHtml = typeof args.html === 'string' ? args.html : undefined;
-  const argUrl = typeof args.url === 'string' ? args.url : undefined;
-  const argPath = typeof args.path === 'string' ? args.path : undefined;
-  const prompt = typeof args.prompt === 'string' ? args.prompt : undefined;
-
-  let target: CanvasState | null;
-  if (argHtml || argUrl || argPath) {
-    target = { kind: 'canvas', html: argHtml, url: argUrl, path: argPath };
-  } else {
-    target = getCurrentCanvas(agentId);
-  }
+export async function viewCanvas(agentId: string, prompt?: string): Promise<string> {
+  const target = getCurrentCanvas(agentId);
   if (!target || (!target.html && !target.url && !target.path)) {
-    return 'Error: nothing is open in the canvas. Show something first with canvas_render (or pass html / url / path to view a specific thing).';
+    return 'Error: nothing is open in the canvas. Show something first with canvas_render or open_browser.';
   }
 
   logger.info('canvas_read', { kind: target.kind, hasHtml: !!target.html, hasUrl: !!target.url, hasPath: !!target.path }, agentId);

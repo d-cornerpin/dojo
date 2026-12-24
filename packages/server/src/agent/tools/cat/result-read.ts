@@ -12,7 +12,7 @@
 import { numberArg } from '../pagination.js';
 import { askText, skipNote } from '../../ask-text.js';
 import { findToolResult } from '../../../memory/kept-results.js';
-import { RESULT_READ_TOOL, TOOL_RESULT_VIEW_CHARS, charBoundary, readCall, resultLines } from '../../../memory/tool-result-view.js';
+import { RESULT_READ_TOOL, TOOL_PAGE_CHARS, charBoundary, readCall, resultLines } from '../../../memory/tool-result-view.js';
 import type { ToolHandlerMap } from '../handler.js';
 import { fenceRanges, fenceHead, fenceEnd, newFenceCode, type FenceRange } from '../../../tools/external-content.js';
 
@@ -66,11 +66,6 @@ function presentSlice(text: string, start: number, end: number): string {
   return out + (pos < end ? text.slice(pos, end) : '');
 }
 
-/** One page of an answer. The room left under the view is for the header, the footer and the
- *  short engine notes that are appended to a result after it is admitted (a link reminder, a
- *  repeat rule note), so a full page plus those still fits the view whole. */
-const PAGE_CHARS = TOOL_RESULT_VIEW_CHARS - 1_000;
-
 /** How much of a long matching line a search shows around the match. */
 const SEARCH_CONTEXT_CHARS = 150;
 
@@ -112,7 +107,7 @@ export function readResultPage(text: string, id: string, args: ReadArgs): string
       const end = charBoundary(line, Math.min(line.length, at + needle.length + SEARCH_CONTEXT_CHARS), 'forward');
       const shown = `${start > 0 ? '…' : ''}${line.slice(start, end)}${end < line.length ? '…' : ''}`;
       const r = row(i + 1, shown);
-      if (used + r.length + 1 > PAGE_CHARS) { more = true; break; }
+      if (used + r.length + 1 > TOOL_PAGE_CHARS) { more = true; break; }
       out.push(r);
       lineOf.push(i + 1);
       used += r.length + 1;
@@ -135,7 +130,7 @@ export function readResultPage(text: string, id: string, args: ReadArgs): string
     if (asked >= text.length) return `[Tool result ${id} has ${n(text.length)} characters; offset ${n(asked)} is past its end.]`;
     // A page opens and ends on a character boundary, never inside a surrogate pair.
     const start = charBoundary(text, asked, 'back');
-    const cut = charBoundary(text, Math.min(text.length, start + PAGE_CHARS), 'back');
+    const cut = charBoundary(text, Math.min(text.length, start + TOOL_PAGE_CHARS), 'back');
     const end = cut > start ? cut : charBoundary(text, start + 1, 'forward');
     const foot = end < text.length
       ? `[Characters ${n(start)}–${n(end)} of ${n(text.length)}. Continue: ${readCall(id, { offset: end })}]`
@@ -152,7 +147,7 @@ export function readResultPage(text: string, id: string, args: ReadArgs): string
   let last = from - 1;
   for (let i = from; i <= to; i++) {
     const r = row(i, lines[i - 1]);
-    if (used + r.length + 1 <= PAGE_CHARS) {
+    if (used + r.length + 1 <= TOOL_PAGE_CHARS) {
       out.push(r);
       at.push(i);
       used += r.length + 1;
@@ -161,7 +156,7 @@ export function readResultPage(text: string, id: string, args: ReadArgs): string
     }
     if (out.length === 0) {
       // One line longer than a page: its start, and the offset that reads on inside it.
-      const take = charBoundary(lines[i - 1], PAGE_CHARS - width - 1, 'back');   // never half a character
+      const take = charBoundary(lines[i - 1], TOOL_PAGE_CHARS - width - 1, 'back');   // never half a character
       let lineStart = 0;
       for (let k = 0; k < i - 1; k++) lineStart += lines[k].length + 1;
       return `${presentRows([row(i, lines[i - 1].slice(0, take))], [i], map).join('\n')}\n[Line ${n(i)} is longer than one page; this is its first `

@@ -14,11 +14,12 @@ import { keptVersionLine } from '../../effects/kept-versions.js';
 import { noteSeen, changedSinceSeen } from '../../read-record.js';
 import { NOTHING_RAN } from '../../engine-lines.js';
 import { isPrimaryAgent } from '../../../config/platform.js';
-import type { Stats } from 'node:fs';
 import path from 'node:path';
 import { getDb } from '../../../db/connection.js';
 import { numberArg } from '../pagination.js';
-import { TOOL_RESULT_VIEW_CHARS } from '../../../memory/tool-result-view.js';
+import { TOOL_PAGE_CHARS } from '../../../memory/tool-result-view.js';
+import { readPdfText } from '../../pdf-tools.js';
+import type { ToolCall } from '@dojo/shared';
 import { imagePixelDimensions } from '../../../memory/budget.js';
 import { queueLinkArtifact } from '../../pending-attachments.js';
 import { resolvePath } from '../../path-guards.js';
@@ -33,6 +34,14 @@ import { askText, skipNote } from '../../ask-text.js';
 
 function processAuditFor(agentId: string): ProcessAudit {
   return (target, result, detail) => auditLog(agentId, 'exec', target, result, detail);
+}
+
+const waited = new WeakSet<ToolCall>();
+
+/** A call whose caller reads the command's own output, so no person's message hands it back. Kept off the model's arguments. */
+export function waitsForItsCommand(call: ToolCall): ToolCall {
+  waited.add(call);
+  return call;
 }
 
 const wakeOnFor = (args: Record<string, unknown>): string | undefined => (typeof args.wake_on === 'string' ? args.wake_on.trim() : '') || undefined;
@@ -68,7 +77,7 @@ async function executeArgv(agentId: string, args: Record<string, unknown>, asWri
  * Semantics match `execFile('/bin/zsh', ['-c', script])` byte for byte; the
  * script arrives as one named argument and the audit row carries it all.
  */
-async function executeShellScript(agentId: string, args: Record<string, unknown>, asWritten: Record<string, unknown>, env?: Record<string, string>): Promise<string> {
+async function executeShellScript(agentId: string, args: Record<string, unknown>, asWritten: Record<string, unknown>, handsBack: boolean, env?: Record<string, string>): Promise<string> {
   const script = typeof args.script === 'string' ? args.script : '';
   if (script.trim().length === 0) {
     return 'Error: shell requires a non-empty `script` string, e.g. shell({script:"ls -la | wc -l"}).';
@@ -84,7 +93,7 @@ async function executeShellScript(agentId: string, args: Record<string, unknown>
     timeout, cwd, note,
     audit: processAuditFor(agentId),
     // Person-first wake label: the call as written, never a saved login's value.
-    personFirst: personFirstFor(agentId, `shell script "${typeof asWritten.script === 'string' ? asWritten.script : ''}"`),
+    ...(handsBack ? { personFirst: personFirstFor(agentId, `shell script "${typeof asWritten.script === 'string' ? asWritten.script : ''}"`) } : {}),
     background: args.background === true,
     wakeOn: wakeOnFor(args),
     ...(env ? { env } : {}),
@@ -92,7 +101,6 @@ async function executeShellScript(agentId: string, args: Record<string, unknown>
 }
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp']);
-const PDF_EXTENSIONS = new Set(['.pdf']);
 const IMAGE_MEDIA_TYPES: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.gif': 'image/gif', '.webp': 'image/webp',
@@ -117,7 +125,7 @@ interface StoredAttachment {
 // never content; a corrected retry still runs every permission check.
 function findAttachmentByName(agentId: string, requested: string): StoredAttachment | null {
   const wantBase = path.basename(requested).toLowerCase();
-  // Mirror the upload sanitizer (gateway/routes/upload.ts:100).
+  // Mirror the upload sanitizer (`storeUnder`, gateway/upload-store.ts).
   const sanitize = (s: string): string => s.replace(/[^a-zA-Z0-9._-]/g, '_');
   const wantSanitized = sanitize(path.basename(requested)).toLowerCase();
 
@@ -230,25 +238,13 @@ async function executeFileRead(
       };
     }
 
-    // ── PDF files: return as document content block ──
-    if (PDF_EXTENSIONS.has(ext)) {
-      if (stat.size > MAX_VISION_FILE_SIZE) {
-        auditLog(agentId, 'file_read', filePath, 'error', `PDF too large: ${stat.size} bytes`);
-        return `Error: PDF is too large (${(stat.size / 1024 / 1024).toFixed(1)}MB). Max is 20MB.`;
-      }
-      const data = await effectFs.promises.readFile(filePath);
-      const base64 = data.toString('base64');
-
-      auditLog(agentId, 'file_read', filePath, 'success', `pdf ${stat.size} bytes`);
-      noteSeen(agentId, filePath);
-
-      return {
-        text: `PDF loaded: ${filePath} (${(stat.size / 1024).toFixed(0)}KB)`,
-        contentBlocks: [
-          { type: 'text', text: `PDF: ${path.basename(filePath)} (${(stat.size / 1024).toFixed(0)}KB)` },
-          { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: base64 }, title: path.basename(filePath) },
-        ],
-      };
+    // A PDF is read as its text, by the reader `pdf_read` uses.
+    if (ext === '.pdf') {
+      const text = await readPdfText(filePath);
+      const failed = text.startsWith('Error');
+      auditLog(agentId, 'file_read', filePath, failed ? 'error' : 'success', `pdf ${stat.size} bytes`);
+      if (!failed) noteSeen(agentId, filePath);
+      return text;
     }
 
     // ── Text files: return as text ──
@@ -273,15 +269,17 @@ async function executeFileRead(
     const offset = offsetNum !== null ? Math.max(0, Math.floor(offsetNum)) : null;
     const limit = limitNum !== null ? Math.max(1, Math.floor(limitNum)) : null;
 
-    // Paginated read is the only path, the old raw-string fallback is gone.
+    if (offset !== null && offset >= totalLines) {
+      auditLog(agentId, 'file_read', filePath, 'success', `offset ${offset} past the end (${totalLines} lines)`);
+      return `${skippedNote}[${filePath} has ${totalLines} lines; offset ${offset} is past its end.]`;
+    }
     {
       const startLine = offset ?? 0;
       const requestedCount = limit ?? 5000;
       const endLine = Math.min(startLine + requestedCount, totalLines);
 
-      // The page is sized to what the model's VIEW shows of one tool result
-      // (`memory/tool-result-view.ts`), gutters and footer included, so the
-      // "continue at offset N" footer at its end is always seen.
+      // One page (`memory/tool-result-view.ts`), gutters, note and footer included, so the whole of it
+      // and the "continue at offset N" footer at its end are seen.
       // Per-line cap: one huge line (e.g. embedded base64) must not blow the
       // model context through `slice.length > 0`, which always admits row one.
       const MAX_LINE_CHARS = 4_000;
@@ -298,7 +296,7 @@ async function executeFileRead(
           ` To continue: file_read(path="${filePath}", offset=${end}, limit=${Math.min(remaining, 5000)}).\n` +
           ` To search for specific content: use grep instead.]`;
       };
-      const budget = TOOL_RESULT_VIEW_CHARS - footerFor(totalLines).length;
+      const budget = TOOL_PAGE_CHARS - footerFor(totalLines).length - skippedNote.length;
       const slice: string[] = [];
       let chars = 0;
       let actualEnd = startLine;
@@ -330,13 +328,13 @@ async function executeFileRead(
 
 // Corrective, NON-crashing guidance for file_write/file_append aimed at a
 // DIRECTORY; used by both the up-front check and the catch, no raw EISDIR.
-function directoryTargetGuidance(dirPath: string): string {
+function directoryTargetGuidance(tool: 'file_write' | 'file_append', dirPath: string): string {
   const base = dirPath.replace(/[/\\]+$/, '');
   const example = path.join(base, 'brief.md');
   return (
     `That path is a directory, not a file, so nothing was written. ` +
     `Pass a full file path that includes a filename and extension, for example: ${example} ` +
-    `(pick a name and extension that fit what you are saving), then call file_write again with that path.`
+    `(pick a name and extension that fit what you are saving), then call ${tool} again with that path.`
   );
 }
 
@@ -364,11 +362,11 @@ async function executeFileWrite(agentId: string, args: Record<string, unknown>):
   // Directory target: an existing directory, or trailing-separator intent
   // before the folder exists. Guidance, not is_error; never let EISDIR throw.
   const trailingSep = /[/\\]\s*$/.test(String(args.path ?? '')) || /[/\\]$/.test(filePath);
-  let existing: Stats | null = null;
+  let existing: Awaited<ReturnType<typeof effectFs.promises.stat>> | null = null;
   try { existing = await effectFs.promises.stat(filePath); } catch { /* not present yet */ }
   if (existing?.isDirectory() || trailingSep) {
     auditLog(agentId, 'file_write', filePath, 'error', 'target is a directory, not a file (no filename supplied)');
-    return directoryTargetGuidance(filePath);
+    return directoryTargetGuidance('file_write', filePath);
   }
 
   // The file moved after this agent last saw it: a helper is refused, the main agent
@@ -398,7 +396,7 @@ async function executeFileWrite(agentId: string, args: Record<string, unknown>):
     auditLog(agentId, 'file_write', filePath, 'error', msg);
     // A slipped EISDIR becomes the same guidance, not an is_error crash.
     if ((err as NodeJS.ErrnoException)?.code === 'EISDIR') {
-      return directoryTargetGuidance(filePath);
+      return directoryTargetGuidance('file_write', filePath);
     }
     return `Error writing file: ${msg}`;
   }
@@ -420,7 +418,7 @@ async function executeFileAppend(agentId: string, args: Record<string, unknown>)
   try { existingDir = (await effectFs.promises.stat(filePath)).isDirectory(); } catch { /* not present yet */ }
   if (existingDir || trailingSep) {
     auditLog(agentId, 'file_write', filePath, 'error', 'target is a directory, not a file (no filename supplied)');
-    return directoryTargetGuidance(filePath);
+    return directoryTargetGuidance('file_append', filePath);
   }
 
   try {
@@ -463,7 +461,7 @@ async function executeFileAppend(agentId: string, args: Record<string, unknown>)
     const msg = err instanceof Error ? err.message : String(err);
     auditLog(agentId, 'file_write', filePath, 'error', msg);
     if ((err as NodeJS.ErrnoException)?.code === 'EISDIR') {
-      return directoryTargetGuidance(filePath);
+      return directoryTargetGuidance('file_append', filePath);
     }
     return `Error appending to file: ${msg}`;
   }
@@ -666,7 +664,7 @@ export const fsHandlers: ToolHandlerMap = {
   async "shell"({ agentId, args, toolCall, env }) {
     let content = '';
     let isError = false;
-    content = await executeShellScript(agentId, args, toolCall?.arguments ?? args, env);
+    content = await executeShellScript(agentId, args, toolCall?.arguments ?? args, !waited.has(toolCall), env);
     isError = content.startsWith('Error');
     return { content, isError };
   },

@@ -55,7 +55,8 @@ export async function routeTerminalReply(
       const wholeRepeat = own !== '' && wordsNotYetSent(own, sent) === '';
       // Nothing else is queued, so the start line that carried those words is written as the answer itself.
       if (wholeRepeat) promoteStartLineToAnswer(agentId, turnNumber, turnCtx.root?.conversationId ?? null);
-      state = await appendUndeliveredLinks(state, ctx, destination, files);
+      // Only a file the reply really carries stands in for its link.
+      state = await appendUndeliveredLinks(state, ctx, destination, destination === 'dashboard' || destination === 'imessage' ? files : []);
       // Words the person already has from this turn are not sent or spoken again: only what follows them goes.
       const unsent = wordsNotYetSent(state.lastAssistantTextForIM!, sent);
       // A user-facing CHANNEL PUSH needs an affirmative root (`outbound-root.ts`); with none it is held.
@@ -78,13 +79,13 @@ export async function routeTerminalReply(
           outcome: heldNow ? 'held' : (destination === 'dashboard' ? 'dashboard' : `channel:${destination}`),
           outboundRoot: routeRoot.root, outboundRoots: routeRoot.roots,
           explicitSend: Object.values(state.explicitSendThisTurn).some(Boolean),
-          snippet: (state.lastAssistantTextForIM ?? '').replace(/\s+/g, ' ').slice(0, 140),
+          replyChars: (state.lastAssistantTextForIM ?? '').length,
         }, agentId);
       }
 
       await sendOrHold(state, ctx, { destination, settledContextHold, routeRoot, imessageConfigured: isImessageConfigured(), unsent, wholeRepeat, files });
     } catch (err) {
-      logger.warn('v2.7.23: reply-destination routing failed', {
+      logger.warn('reply-destination routing failed', {
         agentId,
         error: err instanceof Error ? err.message : String(err),
       }, agentId);
@@ -136,7 +137,7 @@ async function sendOrHold(state: AgentTurnState, ctx: FinalizeContext, r: RouteD
   } else if (destination === 'phone' && state.inboundContext?.phoneCallSid) {
     if (r.unsent) await speakOnCall(state, ctx, r.unsent);
   } else if (isTextChannel(destination)) {
-    if (!r.unsent && r.files.length === 0) return;
+    if (!r.unsent && (destination !== 'imessage' || r.files.length === 0)) return;
     // An iMessage reply goes to this turn's iMessage counterparty; with none, to the owner.
     const sender = counterparty.kind === 'user' && counterparty.channel === 'imessage' ? counterparty.senderId ?? undefined : undefined;
     const address = destination === 'imessage' && !r.imessageConfigured
@@ -144,9 +145,10 @@ async function sendOrHold(state: AgentTurnState, ctx: FinalizeContext, r: RouteD
       : replyAddressFor({ ...state.inboundContext, channel: destination, sender, relation: counterparty.kind === 'user' ? counterparty.relation : undefined });
     const queued = address !== null && await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text: r.unsent, address, files: r.files, kind: r.wholeRepeat ? 'download-links' : 'reply' }) !== null;
     if (!queued) {
-      recordedId(recordHeld({ agentId, tool: 'auto-route', channel: destination, conversationId }, `no ${destination} address to reply to; the reply is in the dashboard chat`),
-        'v2: auto-route held (no address)', { agentId, turnNumber, destination });
-      if (address === null) tellAgentReplyHeld(agentId, destination, `there was no ${destination} address to send it to`);
+      const why = address === null ? `there was no ${destination} address to send it to` : 'it could not be queued';
+      recordedId(recordHeld({ agentId, tool: 'auto-route', channel: destination, conversationId }, `${why}; the reply is in the dashboard chat`),
+        'v2: auto-route held (not queued)', { agentId, turnNumber, destination });
+      tellAgentReplyHeld(agentId, destination, why);
     }
   }
 }
@@ -183,7 +185,7 @@ async function speakOnCall(state: AgentTurnState, ctx: FinalizeContext, unsent: 
       // one was queued. One reply is one outbound row, however many parts it is spoken in.
       const heard = (await Promise.all([...turnCtx.phoneStreamSaid])).some(Boolean);
       persistRoutingMarker(pill(heard));
-      logger.info('v2.9.23: routed reply via phone TTS (streamed)', {
+      logger.info('routed reply via phone TTS (streamed)', {
         agentId,
         callSid: inbound.phoneCallSid,
         totalTextLength: replyOut.length,
@@ -198,14 +200,14 @@ async function speakOnCall(state: AgentTurnState, ctx: FinalizeContext, unsent: 
         () => session.queueAgentSay(replyOut),
       );
       persistRoutingMarker(pill(heard));
-      logger.info('v2.9.18: routed reply via phone TTS', {
+      logger.info('routed reply via phone TTS', {
         agentId,
         callSid: inbound.phoneCallSid,
         textLength: replyOut.length,
       }, agentId);
     }
   } catch (err) {
-    logger.warn('v2.9.18: phone auto-reply crashed', {
+    logger.warn('phone auto-reply crashed', {
       agentId, error: err instanceof Error ? err.message : String(err),
     }, agentId);
   }

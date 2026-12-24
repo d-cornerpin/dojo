@@ -8,7 +8,7 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRo
 
 const MAIN = 'agent-main';
 const ASK = 'Please add Tutor at +15055550101 to my iMessage list.';
-const REFUSAL = 'Adding someone to the approved list needs the owner to ask for it in his own message. Ask him, and do it when he says so.';
+const REFUSAL = 'Adding someone to the approved list needs the owner to ask for it in their own message. Ask them, and do it when they say so.';
 const home = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'safe-sender-words-'));
 vi.stubEnv('DOJO_HOME', home);
 const connection = await import('../../../db/connection.js');

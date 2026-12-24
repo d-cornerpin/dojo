@@ -37,7 +37,7 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRo
 vi.mock('../../runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: async () => undefined }) }));
 
 import { runMigrations } from '../../../db/migrations.js';
-import { fsHandlers } from '../cat/fs.js';
+import { fsHandlers, waitsForItsCommand } from '../cat/fs.js';
 import { noteArrivalWhileBusy } from '../../shared-state.js';
 import { backgroundCommandsOf, endAgentCommands } from '../../effects/proc-tree.js';
 import { recordHandOff, tellAgentsOfCommandsCutByRestart } from '../../background-commands.js';
@@ -199,5 +199,21 @@ describe('a person\'s message arriving mid-command hands it back, and the comman
     expect(told).toContain('npm run build');
     expect(told).toMatch(/was ended by a Dojo restart before it finished\. Its result will not come/);
     expect(await tellAgentsOfCommandsCutByRestart()).toBe(0);
+  });
+});
+
+describe('a caller that reads the command\'s own output', () => {
+  it('gets the output even when a person writes mid-command', async () => {
+    const g = gate();
+    const script = `${g.wait}; echo real-output`;
+    const toolCall = waitsForItsCommand({ id: 'w1', name: 'shell', arguments: { script } });
+    const run = fsHandlers.shell({ agentId: AGENT, args: { script, timeout: 60_000 }, toolCall } as never);
+    await new Promise((r) => setTimeout(r, 50));
+    personWrites(Date.now());
+    noteArrivalWhileBusy(AGENT);
+    g.release();
+    const out = (await run).content;
+    expect(out).toContain('real-output');
+    expect(out).not.toMatch(/background/);
   });
 });

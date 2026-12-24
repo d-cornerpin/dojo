@@ -245,3 +245,11 @@ describe('a request with no channel door is answered on the dashboard, with noth
     expect(replyAddressFor({ channel: 'teams', sender: 'a@example.com', chatId: 'chat-1', chatType: 'dm' })).not.toBeNull();
   });
 });
+
+describe('a send verb without the grant', () => {
+  it('says the grant is missing and who can give it, not that only the primary agent may', async () => {
+    const out = await commsHandlers['sms_send']!({ agentId: 'no-grant-helper', args: { to: '+17075550100', body: 'hi' } } as never);
+    expect(out.content).toContain('this agent has no grant for this channel');
+    expect(out.content).not.toContain('only the primary agent');
+  });
+});

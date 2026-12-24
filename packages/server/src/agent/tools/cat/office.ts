@@ -1,6 +1,6 @@
 // OFFICE DOCUMENTS: Word, Excel, PowerPoint, local files and OneDrive alike.
 // NINETEEN dispatch keys onto ONE body that branches on `name`: all resolve
-// to the same function (the old fall-through), each on its own line for `git grep`.
+// to the same function, each on its own line for `git grep`.
 // Account writes are primary-only here (the owner's cloud is the owner's); a local
 // document's path is asked by the one file check, from the declared effects.
 

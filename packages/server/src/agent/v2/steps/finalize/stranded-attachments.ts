@@ -7,6 +7,7 @@ import { createLogger } from '../../../../logger.js';
 import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { turnParkedTheJob } from '../../engine-exit.js';
+import { filesNotCarried } from '../../../tools/util.js';
 import type { FinalizeContext } from './index.js';
 
 const logger = createLogger('v2-loop');
@@ -50,9 +51,11 @@ export async function surfaceStrandedAttachments(
       if (stranded.captions.length === 0) {
         try {
           const { postAgentNotice } = await import('../../../agent-notice.js');
+          const names = stranded.attachments.map((a: { filename?: string }) => a.filename ?? 'file').join(', ');
+          const stayed = filesNotCarried(agentId);
           postAgentNotice({
             toAgentId: agentId, fromName: 'File delivery', intent: 'file_delivery_outcome', selfIntro: false,
-            brief: `your file(s) ${stranded.attachments.map((a: { filename?: string }) => a.filename ?? 'file').join(', ')} were delivered to the person with no caption: the Dojo wrote no words around them. If you want to say something about them, say it in your own words.`,
+            brief: `your file(s) ${names} ${stayed ? 'were posted in the dashboard chat' : 'were delivered to the person'} with no caption: the Dojo wrote no words around them. ${stayed ? `${stayed} ` : ''}If you want to say something about them, say it in your own words.`,
           });
         } catch { /* awareness note is best-effort */ }
       }

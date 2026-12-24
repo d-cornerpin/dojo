@@ -1,7 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════
 // COMMUNICATION verbs: chat attachments (show_to_user), publishing (share_file,
-// share_publicly), iMessage, SMS, voice calls, and raise. Bodies relocated from the
-// executor switch unchanged; share_*'s sharePathGuard moved with its body, not re-declared.
+// share_publicly), iMessage, SMS, voice calls, and raise.
 // The three dynamic `await import('.../twilio/voice-outbound.js')` calls MUST stay
 // dynamic: that module's top level reads config/platform.js, which lands in the toolbox
 // graph ahead of the partial vi.mock in the suites. The sharePathGuard body calls are
@@ -21,14 +20,13 @@ import { writeToolReceipt } from '../../../receipts/store.js';
 import { turnContext } from '../../turn-context.js';
 import { refuseSendWithNoRecipient, routedReplyWords } from '../../v2/send-recipient.js';
 import { sharePathGuard } from '../../path-guards.js';
-import { auditLog, linkReach, permissionDeniedMessage, registerSharedFile } from '../util.js';
+import { guessMimeType } from '../../../services/email-attachments.js';
+import { auditLog, filesNotCarried, linkReach, permissionDeniedMessage, registerSharedFile } from '../util.js';
 import { appendTeamsSafeSender, appendMailSafeSender } from '../../../services/channel-safe-senders.js';
 import { createPublicShare } from '../../../services/public-share.js';
 import { executeSmsSend } from '../../../twilio/sms-outbound.js';
-import { isEmailSendingEnabled } from '../../../google/auth.js';
-import { getPrimaryGoogleAccount } from '../../../google/accounts.js';
-import { isMsEmailSendingEnabled } from '../../../microsoft/auth.js';
-import { getPrimaryMicrosoftAccount } from '../../../microsoft/accounts.js';
+import { listGoogleAccounts } from '../../../google/accounts.js';
+import { listMicrosoftAccounts } from '../../../microsoft/accounts.js';
 import { parseSafeSenders, reloadApprovedSenders, getSafeSenders, getIMBridgeStatus, findSafeSenderByAddress, sendIMessageWithAttachments, MAX_IMESSAGE_FILE_BYTES } from '../../../services/imessage-bridge.js';
 import { iMessageListHasHumanOwner } from '../../../services/imessage-owner-gate.js';
 import { sanitizeForIMessage } from '../../../services/imessage-sanitize.js';
@@ -47,29 +45,15 @@ import { createLogger } from '../../../logger.js';
 
 const logger = createLogger('comms');
 
-const ADD_SENDER_NEEDS_OWNER = 'Adding someone to the approved list needs the owner to ask for it in his own message. Ask him, and do it when he says so.';
+const ADD_SENDER_NEEDS_OWNER = 'Adding someone to the approved list needs the owner to ask for it in their own message. Ask them, and do it when they say so.';
+const NO_CHANNEL_GRANT = 'Permission denied: this agent has no grant for this channel, so nothing was sent. The owner or the main agent can give it.';
 
-const guessMime = (filename: string): string => {
-  const ext = path.extname(filename).toLowerCase();
-  if (ext === '.png') return 'image/png';
-  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
-  if (ext === '.gif') return 'image/gif';
-  if (ext === '.webp') return 'image/webp';
-  if (ext === '.pdf') return 'application/pdf';
-  if (['.txt', '.md', '.csv', '.json', '.xml', '.html', '.js', '.ts', '.py', '.sh', '.yaml', '.yml'].includes(ext)) return 'text/plain';
-  if (ext === '.docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  if (ext === '.xlsx') return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  if (ext === '.pptx') return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-  return 'application/octet-stream';
-};
 const categorize = (mimeType: string, filename: string): 'image' | 'pdf' | 'text' | 'office' | 'audio' | 'video' | 'unknown' => {
   if (['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(mimeType)) return 'image';
   if (mimeType === 'application/pdf') return 'pdf';
   if (mimeType.startsWith('audio/')) return 'audio';
   if (mimeType.startsWith('video/')) return 'video';
   const ext = path.extname(filename).toLowerCase();
-  if (['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm'].includes(ext)) return 'audio';
-  if (['.mp4', '.mov', '.mkv', '.avi'].includes(ext)) return 'video';
   if (['.txt', '.md', '.csv', '.json', '.xml', '.html', '.js', '.ts', '.py', '.sh', '.yaml', '.yml'].includes(ext)) return 'text';
   if (['.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx'].includes(ext)) return 'office';
   if (mimeType.startsWith('text/')) return 'text';
@@ -88,7 +72,7 @@ function intoUploads(agentId: string, srcPath: string, size: number): PendingAtt
     destPath = path.join(uploadsDir, `${fileId}_${filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`);
     effectFs.copyFileSync(srcPath, destPath);
   }
-  const mimeType = guessMime(filename);
+  const mimeType = guessMimeType(filename);
   return { fileId, filename, mimeType, size, path: destPath, category: categorize(mimeType, filename) };
 }
 
@@ -178,7 +162,7 @@ export const commsHandlers: ToolHandlerMap = {
           break;
         }
         const filename = path.basename(srcPath);
-        const mimeType = guessMime(filename);
+        const mimeType = guessMimeType(filename);
         const category = categorize(mimeType, filename);
 
         // show_to_user is for inline chat media; documents belong in the CANVAS.
@@ -209,7 +193,8 @@ export const commsHandlers: ToolHandlerMap = {
         ? `${a.filename} (${a.category}) -> shareable link: ${url}`
         : `${a.filename} (${a.category})`;
     }).join('\n');
-    content = `Queued ${attachments.length} file(s) for your next reply (they attach as thumbnails):\n${fileList}\nWhen you point the user to a file, give them the shareable link above, never a raw file path. Now write your reply text in your next assistant message. Do NOT call show_to_user again for these same files.`;
+    const stayed = filesNotCarried(agentId);
+    content = `Queued ${attachments.length} file(s) for your next reply (they attach as thumbnails):\n${fileList}\n${stayed ? `${stayed}\n` : ''}When you point the user to a file, give them the shareable link above, never a raw file path. Now write your reply text in your next assistant message. Do NOT call show_to_user again for these same files.`;
     return { content, isError };
   },
 
@@ -328,17 +313,26 @@ export const commsHandlers: ToolHandlerMap = {
           auditLog(agentId, 'add_safe_sender', `${channelArg}:${address}`, 'error', `missing slot arg; quote: "${auditQuote}"`);
           return { content, isError };
         }
-        // The slot's first mailbox: its sending switch, its address for the messages below, and its id for the list.
-        const sendingEnabled = channelArg === 'gmail' ? isEmailSendingEnabled(slot) : isMsEmailSendingEnabled(slot);
-        const account = channelArg === 'gmail' ? getPrimaryGoogleAccount(slot) : getPrimaryMicrosoftAccount(slot);
+        // The named mailbox, else the slot's first: its sending switch, its address below, and its id for the list.
+        const mailboxes = channelArg === 'gmail' ? listGoogleAccounts(slot) : listMicrosoftAccounts(slot);
+        const asked = typeof args.account === 'string' ? args.account.trim().toLowerCase() : '';
+        const account = asked ? mailboxes.find(a => a.email?.toLowerCase() === asked) : mailboxes[0];
+        if (asked && !account) {
+          const connected = mailboxes.filter(a => a.connected && a.email).map(a => a.email).join(', ');
+          content = `Error: no ${channelArg} mailbox "${asked}" on the ${slot} slot. Connected: ${connected || 'none'}. Nothing was added.`;
+          auditLog(agentId, 'add_safe_sender', `${channelArg}/${slot}:${address}`, 'error', `unknown account; quote: "${auditQuote}"`);
+          return { content, isError: true };
+        }
+        const sendingEnabled = account?.sendEmail ?? slot === 'agent';
         const accountEmail = account?.email ?? null;
         if (!sendingEnabled) {
           const acctLabel = accountEmail ? `${accountEmail} (the ${slot} slot)` : `the ${slot} slot`;
           const channelLabel = channelArg === 'gmail' ? 'Gmail' : 'Outlook';
+          const switchName = slot === 'user' ? 'The agent may send as me' : 'The agent may send from this account';
           content =
-            `Refused: ${acctLabel} has "The agent may send as me" turned OFF on the ${channelLabel} integration. ` +
+            `Refused: ${acctLabel} has "${switchName}" turned OFF on the ${channelLabel} integration. ` +
             `Safe senders are only useful on a slot that can actually auto-reply, so adding them here would be misleading. ` +
-            `Tell ${userWords(currentAddress(agentId))} that the owner needs to open Settings → Channels and toggle "The agent may send as me" ON for ${acctLabel}, then retry. ` +
+            `Tell ${userWords(currentAddress(agentId))} that the owner needs to open Settings → Channels and toggle "${switchName}" ON for ${acctLabel}, then retry. ` +
             `Don't try this call again until they confirm they've turned it on.`;
           isError = true;
           auditLog(agentId, 'add_safe_sender', `${channelArg}:${address}`, 'denied', `slot=${slot} sendEmail=off; quote: "${auditQuote}"`);
@@ -475,9 +469,7 @@ export const commsHandlers: ToolHandlerMap = {
             + (route ? `sms_send instead. If that fails too, ${route.where}. ` : 'sms_send instead. Only if that fails too should you tell the user and answer in '
             + 'the dashboard chat. ')
           : (route ? `${route.down} ` : 'Tell the user that iMessage is turned off on this server and respond to them in the dashboard chat instead. ')) +
-        (bridgeStatus.enabled
-          ? 'To re-enable iMessage delivery, the user can start it from Settings → Channels → iMessage Bridge.'
-          : 'The user can enable iMessage by adding an approved sender in Settings → Channels → iMessage Bridge.');
+        'To re-enable iMessage delivery, the user can start it from Settings → Channels → iMessage Bridge.';
       isError = true;
       auditLog(agentId, 'imessage_send', recipient ?? '(no recipient)', 'denied', 'bridge disabled');
       return { content, isError };
@@ -543,6 +535,7 @@ export const commsHandlers: ToolHandlerMap = {
       // text did not go, so this answer stands on its own.
       content = result.textTimedOut
         ? 'iMessage NOT confirmed - the send ended at its time limit and was not sent again, so the text may already have gone. Check Messages, or ask the user, before sending the same words again.'
+          + (attachmentPaths.length > 0 ? ' None of the files were tried: once you have checked Messages, send them on their own.' : '')
         : (result.fileWhy ? `iMessage NOT sent - nothing went out. The file was not sent: ${result.fileWhy}. `
           : result.textWhy ? `iMessage NOT sent - nothing went out. The words were not sent: ${result.textWhy}. `
           : 'iMessage NOT sent - nothing went out. Either neither the imsg CLI nor AppleScript could deliver it, or the owner pressed Stop. ') +
@@ -643,9 +636,9 @@ export const commsHandlers: ToolHandlerMap = {
     let content = '';
     let isError = false;
     if (!mayUseChannel(agentId, 'sms')) {
-      content = 'Permission denied: only the primary agent can use sms_send.';
+      content = NO_CHANNEL_GRANT;
       isError = true;
-      auditLog(agentId, 'sms_send', null, 'denied', 'sms_send restricted to primary agent');
+      auditLog(agentId, 'sms_send', null, 'denied', 'no grant for sms');
       return { content, isError };
     }
     const result = await executeSmsSend({
@@ -675,9 +668,9 @@ export const commsHandlers: ToolHandlerMap = {
     let content = '';
     let isError = false;
     if (!mayUseChannel(agentId, 'voice')) {
-      content = 'Permission denied: only the primary agent can use voice_call.';
+      content = NO_CHANNEL_GRANT;
       isError = true;
-      auditLog(agentId, 'voice_call', null, 'denied', 'voice_call restricted to primary agent');
+      auditLog(agentId, 'voice_call', null, 'denied', 'no grant for voice');
       return { content, isError };
     }
     const { executeVoiceCall } = await import('../../../twilio/voice-outbound.js');
@@ -708,7 +701,7 @@ export const commsHandlers: ToolHandlerMap = {
     let content = '';
     let isError = false;
     if (!mayUseChannel(agentId, 'voice')) {
-      content = 'Permission denied: only the primary agent can use voice_call_end.';
+      content = NO_CHANNEL_GRANT;
       isError = true;
       return { content, isError };
     }
@@ -723,7 +716,7 @@ export const commsHandlers: ToolHandlerMap = {
     let content = '';
     let isError = false;
     if (!mayUseChannel(agentId, 'voice')) {
-      content = 'Permission denied: only the primary agent can use voice_call_status.';
+      content = NO_CHANNEL_GRANT;
       isError = true;
       return { content, isError };
     }

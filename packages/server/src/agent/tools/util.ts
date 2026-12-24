@@ -1,5 +1,5 @@
-// Toolbox helpers shared by relocated handlers: a category module may NOT import
-// `agent/tools.ts` (that closes the cycle the split undoes), so shared helpers live here.
+// Helpers shared by the tool handlers: a category module may not import `agent/tools/index.ts`
+// (that closes an import cycle), so what several of them need lives here.
 
 import path from 'node:path';
 // The fs probes below answer their own `catch` with null / { opened: false }: they run on
@@ -12,7 +12,7 @@ import { isDreamerAgent, isHealerAgent } from '../../config/platform.js';
 import { outsideBase } from '../../services/tunnel.js';
 import { getCurrentToolCallId } from '../turn-state.js';
 import { turnStamp } from '../turn-context.js';
-import { userWords, currentAddress } from '../v2/turn-address.js';
+import { userWords, currentAddress, replyChannelWords } from '../v2/turn-address.js';
 import { redactText } from '../../inspect/redact.js';
 import { broadcast } from '../../gateway/ws.js';
 import { queueCanvasDoc } from '../pending-attachments.js';
@@ -27,6 +27,7 @@ const AUDIT_ACTION_MAP: Record<string, string> = {
   file_write: 'file_write',
   file_patch: 'file_write',
   exec: 'exec',
+  shell: 'exec',
 };
 
 export function auditActionOf(tool: string): string {
@@ -66,6 +67,18 @@ function getDownloadUrl(fileId: string): string {
 
 export const opensOnlyOnThisMac = (url: string): boolean => /^https?:\/\/localhost[:/]/i.test(url);
 
+/** The "Download:" line that leaves the dashboard. A link only this Mac can open is never sent off it: the line says so instead. */
+export const channelLine = (url: string, file: string): string =>
+  opensOnlyOnThisMac(url) ? `Download: ${path.basename(file)} opens only on the Mac running the Dojo until its tunnel is on.` : `Download: ${url}`;
+
+/** For a turn whose reply leaves by a channel that carries no files (only iMessage does): what to tell the agent; else null. */
+export function filesNotCarried(agentId: string): string | null {
+  const addr = currentAddress(agentId);
+  if (!addr || !['sms', 'email', 'teams'].includes(addr.deliveryChannel)) return null;
+  return `This turn's reply goes by ${replyChannelWords(addr)}, which carries no files: they show only in the dashboard chat, `
+    + 'so give the person a link to each file in your reply (share_file makes one and says where it opens).';
+}
+
 /** Where a link opens: from anywhere while the Cloudflare tunnel runs, else only on this Mac. */
 export function linkReach(url: string): string {
   return opensOnlyOnThisMac(url)
@@ -81,19 +94,22 @@ export function toDashboardPath(downloadUrl: string): string {
 
 /** File extension to MIME type. Where several extensions share a type, the first listed is the one to write. */
 export const MIME_BY_EXT: Readonly<Record<string, string>> = {
-  '.txt': 'text/plain', '.md': 'text/markdown', '.json': 'application/json',
-  '.csv': 'text/csv', '.html': 'text/html', '.xml': 'application/xml',
+  '.txt': 'text/plain', '.js': 'text/plain', '.ts': 'text/plain', '.py': 'text/plain', '.sh': 'text/plain',
+  '.md': 'text/markdown', '.json': 'application/json', '.yaml': 'application/yaml', '.yml': 'application/yaml',
+  '.csv': 'text/csv', '.html': 'text/html', '.htm': 'text/html', '.xml': 'application/xml',
+  '.ics': 'text/calendar', '.eml': 'message/rfc822',
   '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
   '.heic': 'image/heic', '.heif': 'image/heif',
-  '.svg': 'image/svg+xml', '.zip': 'application/zip',
+  '.svg': 'image/svg+xml', '.zip': 'application/zip', '.tar': 'application/x-tar', '.gz': 'application/gzip',
   '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mpeg': 'video/mpeg', '.mpg': 'video/mpeg',
-  '.wmv': 'video/x-ms-wmv', '.3gp': 'video/3gpp', '.flv': 'video/x-flv',
-  '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
+  '.wmv': 'video/x-ms-wmv', '.3gp': 'video/3gpp', '.flv': 'video/x-flv', '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac',
   '.doc': 'application/msword',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   '.xls': 'application/vnd.ms-excel',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt': 'application/vnd.ms-powerpoint',
   '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
 
@@ -158,7 +174,7 @@ export function permissionDeniedMessage(reason: string | undefined, agentId: str
 }
 
 // The canvas-open cluster: six helpers answering "the agent wrote a file; does the user get
-// to SEE it?", needed by every category that writes and unable to live in `agent/tools.ts`.
+// to SEE it?", needed by every category that writes and unable to live in `agent/tools/index.ts`.
 // The update ping below matches the dock on absolute path, so an in-place edit to a document
 // the user is watching refreshes it with no manual step.
 export function broadcastCanvasUpdate(agentId: string, filePath: string): void {

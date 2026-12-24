@@ -13,7 +13,14 @@ vi.mock('../../db/connection.js', () => ({ getDb: () => db }));
 vi.mock('../effects/fs.js', async () => ({ ...(await import('node:fs')) }));
 
 const { viewCanvas } = await import('../canvas-view.js');
+const { setCurrentCanvas } = await import('../canvas-state.js');
 const { uploadRouter } = await import('../../gateway/routes/upload.js');
+
+/** canvas_read reads what is on the canvas, so the file is put there first. */
+const readShown = (file: string): Promise<string> => {
+  setCurrentCanvas('main', { kind: 'canvas', path: file });
+  return viewCanvas('main');
+};
 
 describe('canvas_read and secret files', () => {
   it('refuses the keys file, and a link to it, without returning their text', async () => {
@@ -22,7 +29,7 @@ describe('canvas_read and secret files', () => {
     fs.writeFileSync(path.join(dojo, 'secrets.yaml'), 'providers: KEY-VALUE');
     fs.symlinkSync(path.join(dojo, 'secrets.yaml'), path.join(homeDir(), 'notes.yaml'));
     for (const p of ['~/.dojo/secrets.yaml', path.join(homeDir(), 'notes.yaml')]) {
-      const out = await viewCanvas('main', { path: p });
+      const out = await readShown(p);
       expect(out).not.toContain('KEY-VALUE');
       expect(out).toMatch(/secret/i);
     }
@@ -30,7 +37,7 @@ describe('canvas_read and secret files', () => {
 
   it('still returns the text of an ordinary file', async () => {
     fs.writeFileSync(path.join(homeDir(), 'plan.yaml'), 'step: one');
-    expect(await viewCanvas('main', { path: path.join(homeDir(), 'plan.yaml') })).toContain('step: one');
+    expect(await readShown(path.join(homeDir(), 'plan.yaml'))).toContain('step: one');
   });
 
   it('the dashboard canvas gets no text for the keys file', async () => {

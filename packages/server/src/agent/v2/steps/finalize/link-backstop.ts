@@ -2,21 +2,16 @@
 // rows. A shared file's link is added wherever the reply goes; a written file gets one only when the reply leaves
 // the dashboard (there the opened file is enough), never for a file the reply already carries or a secret file.
 
-import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../../../../logger.js';
 import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
 import { sharePathGuard } from '../../../path-guards.js';
-import { registerSharedFile, opensOnlyOnThisMac } from '../../../tools/util.js';
+import { registerSharedFile, channelLine } from '../../../tools/util.js';
 import type { ReplyDestination } from '../../reply-destination.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import type { FinalizeContext } from './index.js';
 
 const logger = createLogger('v2-loop');
-
-/** A link only this Mac can open is never sent off it: the line says so instead. */
-const channelLine = (url: string, file: string): string =>
-  opensOnlyOnThisMac(url) ? `Download: ${path.basename(file)} opens only on the Mac running the Dojo until its tunnel is on.` : `Download: ${url}`;
 
 /** Returns the advanced state; the caller has proven the reply text non-null. */
 export async function appendUndeliveredLinks(

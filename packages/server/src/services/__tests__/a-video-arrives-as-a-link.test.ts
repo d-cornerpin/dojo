@@ -1,7 +1,10 @@
 // A finished video asked for by iMessage reaches the asker's phone as a link to the video, never as the file.
+// With no tunnel the link would open only on this Mac, so it is not sent: the text and the agent say so.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const notice = vi.hoisted(() => vi.fn((_opts: { brief: string }) => null));
+const tunnel = vi.hoisted(() => ({ base: null as string | null }));
+vi.mock('../tunnel.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), outsideBase: () => tunnel.base }));
 vi.mock('../../db/connection.js', async () => (await import('../../agent/v2/__tests__/helpers/reply-sender.js')).connectionMock());
 vi.mock('../imessage-bridge.js', async (orig) => (await import('../../agent/v2/__tests__/helpers/reply-sender.js')).bridgeMock(await orig()));
 vi.mock('../../agent/access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
@@ -18,6 +21,8 @@ import { freshReplyDb, imessage, testDb, AGENT, PERSON } from '../../agent/v2/__
 const realFetch = globalThis.fetch;
 
 beforeEach(() => {
+  tunnel.base = null;
+  vi.clearAllMocks();
   freshReplyDb(runMigrations);
   const db = testDb();
   db.prepare("INSERT INTO providers (id, name, type, base_url, auth_type) VALUES ('prov', 'Test', 'openai-compatible', 'https://example.test/api', 'api_key')").run();
@@ -32,11 +37,20 @@ beforeEach(() => {
 afterEach(() => { globalThis.fetch = realFetch; });
 
 describe('a video arrives as a link', () => {
-  it('asked by iMessage: the asker is texted a link to the video and no file', async () => {
+  it('asked by iMessage with a tunnel: the asker is texted a link to the video and no file', async () => {
+    tunnel.base = 'https://box.example.com';
     await enqueueVideoJob('vid_beach123');
     await deliverDueReplies(Date.now());
-    expect(imessage.send).toHaveBeenCalledWith(PERSON, expect.stringMatching(/^Download: http:\/\/localhost:\d+\/share\/[^/]+\/beach-day-beach123\.mp4$/));
+    expect(imessage.send).toHaveBeenCalledWith(PERSON, expect.stringMatching(/^Download: https:\/\/box\.example\.com\/share\/[^/]+\/beach-day-beach123\.mp4$/));
     expect(imessage.sendFile).not.toHaveBeenCalled();
     expect(notice.mock.calls[0][0].brief).toContain('your video was posted in the dashboard and is being texted to the person who asked by iMessage as a link');
+  });
+
+  it('with no tunnel: no localhost link is texted, and the agent is told the video opens only on this Mac', async () => {
+    await enqueueVideoJob('vid_beach123');
+    await deliverDueReplies(Date.now());
+    expect(imessage.send).toHaveBeenCalledWith(PERSON, 'Download: beach-day-beach123.mp4 opens only on the Mac running the Dojo until its tunnel is on.');
+    expect(imessage.sendFile).not.toHaveBeenCalled();
+    expect(notice.mock.calls[0][0].brief).toContain('only texted that it opens on this Mac until the tunnel is on');
   });
 });

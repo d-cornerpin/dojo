@@ -51,7 +51,11 @@ vi.mock('../../../../services/imessage-bridge.js', async (importOriginal) => {
 
 import { runMigrations } from '../../../../db/migrations.js';
 import { commsHandlers } from '../comms.js';
-import { reloadApprovedSenders } from '../../../../services/imessage-bridge.js';
+import { runWithToolCallId } from '../../../turn-state.js';
+import { attachCallCapability, mintCallCapability } from '../../../effects/capability.js';
+import { grantsForCall } from '../../../effects/scopes.js';
+import { effectsFor } from '../../registry.js';
+import { reloadApprovedSenders, sendIMessageWithAttachments } from '../../../../services/imessage-bridge.js';
 
 const AGENT = 'sub-agent-1';
 const db = (): Database.Database => mockDb.current!;
@@ -90,5 +94,15 @@ describe('the imessage send-failure door', () => {
   it('no longer blames the system level as the only cause', async () => {
     const out = await send();
     expect(out.content).not.toContain('at the system level');
+  });
+
+  it('a send that ended at its time limit with files says the files were never tried', async () => {
+    vi.mocked(sendIMessageWithAttachments).mockResolvedValueOnce({ ok: false, sentFiles: [], failedFiles: [__filename], textSent: false, textTimedOut: true } as never);
+    const args = { recipient: '+17075550100', message: 'hi', attachments: [__filename] };
+    const out = await runWithToolCallId(AGENT, 'call-1', async () => {
+      attachCallCapability(mintCallCapability({ agentId: AGENT, tool: 'imessage_send', callId: 'call-1', grants: grantsForCall(AGENT, effectsFor('imessage_send'), args) }));
+      return commsHandlers['imessage_send']!({ agentId: AGENT, args, callId: 'call-1' } as never);
+    });
+    expect(out.content).toContain('None of the files were tried');
   });
 });

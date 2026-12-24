@@ -183,3 +183,11 @@ describe('the declaration names the one path, and widens nothing', () => {
     expect(fs.readFileSync(other, 'utf-8')).toBe('untouched');
   });
 });
+
+describe('file_append aimed at a folder', () => {
+  it('says to call file_append again, never file_write', async () => {
+    const out = await append({ path: tmpDir, content: 'x' });
+    expect(out.content).toContain('call file_append again');
+    expect(out.content).not.toContain('file_write');
+  });
+});

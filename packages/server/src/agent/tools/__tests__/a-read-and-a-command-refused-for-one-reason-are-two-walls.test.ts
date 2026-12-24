@@ -34,3 +34,11 @@ describe('a read and a command refused for one reason are two walls', () => {
     expect(told[told.length - 1].content).toContain('was refused file_read twice for the same reason.');
   });
 });
+
+describe('a refused shell command', () => {
+  it('is stored as a command, not as any other tool call', async () => {
+    expect(blocked(await run(HELPER, 'shell', { script: 'cat ~/.dojo/secrets.yaml' }))).toBe(true);
+    const row = getDb().prepare("SELECT action_type FROM audit_log WHERE agent_id = ? AND result = 'denied' ORDER BY rowid DESC LIMIT 1").get(HELPER);
+    expect(row).toEqual({ action_type: 'exec' });
+  });
+});

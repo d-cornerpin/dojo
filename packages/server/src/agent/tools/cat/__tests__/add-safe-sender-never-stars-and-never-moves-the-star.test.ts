@@ -13,6 +13,7 @@ vi.mock('../../../../work/row-authority.js', async (orig) => ({ ...(await orig<t
 
 import { runMigrations } from '../../../../db/migrations.js';
 import { commsHandlers } from '../comms.js';
+import { insertGoogleAccount } from '../../../../google/accounts.js';
 
 const AGENT = 'a1';
 const setList = (key: string, list: unknown[]) => mockDb.current!.prepare("INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)").run(key, JSON.stringify(list));
@@ -47,6 +48,19 @@ describe('add_safe_sender', () => {
     setList('imessage_approved_senders', [rec('+13035550100', false), rec('+15055550100', true)]);
     await add('imessage', '+15055550101');
     expect(getList('imessage_approved_senders').map((s) => [s.address, s.is_primary])).toEqual([['+13035550100', false], ['+15055550100', true], ['+15055550101', false]]);
+  });
+  it('adds to the mailbox the call names, and refuses one that is not there', async () => {
+    insertGoogleAccount({ kind: 'user', email: 'first@example.com', connected: true, sendEmail: true });
+    const second = insertGoogleAccount({ kind: 'user', email: 'second@example.com', connected: true, sendEmail: true });
+    const addTo = (account: string) => commsHandlers['add_safe_sender']!(
+      { agentId: AGENT, args: { channel: 'gmail', slot: 'user', account, address: 'friend@example.com', user_quote: 'add my friend' } } as never);
+    const out = await addTo('Second@example.com');
+    expect(out.content).toContain('second@example.com');
+    const keys = mockDb.current!.prepare("SELECT key FROM config WHERE key LIKE '%approved_senders%'").all() as Array<{ key: string }>;
+    expect(keys.map((k) => k.key)).toEqual([expect.stringContaining(second.id)]);
+    const unknown = await addTo('third@example.com');
+    expect(unknown.isError).toBe(true);
+    expect(unknown.content).toContain('first@example.com, second@example.com');
   });
   it('the Teams list is the same', async () => {
     setList('teams_approved_senders', [rec('a@x.test', true)]);

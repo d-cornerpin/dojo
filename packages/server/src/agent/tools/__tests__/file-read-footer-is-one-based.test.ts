@@ -90,3 +90,11 @@ describe('t192 D13: the footer says the lines the gutter shows', () => {
     expect(gutterRange(first)[1] + 1).toBe(gutterRange(second)[0]);
   });
 });
+
+describe('a read that starts past the end', () => {
+  it('says so and gives the line count, never a backwards range', async () => {
+    const out = await read({ path: tenLines(), offset: 500 });
+    expect(out).toContain('has 10 lines; offset 500 is past its end');
+    expect(out).not.toContain('Read lines');
+  });
+});
