@@ -3,8 +3,7 @@
 
 import { getConfigValue, setConfigValue } from '../config/config-value.js';
 import { tellOwner, toldAtMs } from '../healer/owner-notices.js';
-import { listCustomVoices } from './custom-voices.js';
-import { deleteKokoro, isKokoroOnDisk } from './model-manager.js';
+import { deleteKokoro, importedVoiceName, isKokoroOnDisk } from './model-manager.js';
 import { downloadPhonon } from './tts-service.js';
 import { DEFAULT_VOICE, VOICES, firstVoiceOf, type VoiceGroup } from './voices.js';
 
@@ -19,7 +18,7 @@ export async function moveFromKokoro(): Promise<void> {
 
   if (group) {
     const voice = firstVoiceOf(group);
-    const imported = listCustomVoices().find((v) => v.id === saved)?.name;
+    const imported = importedVoiceName(saved);
     const old = imported ?? saved[3].toUpperCase() + saved.slice(4);
     setConfigValue('voice.preferred_voice', voice.id);
     tellOwner(CARD, `Your agents have a new, better local voice. ${old} became ${voice.name}; pick another in Settings, Voice.`

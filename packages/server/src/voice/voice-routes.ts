@@ -34,13 +34,6 @@ import { VOICES, DEFAULT_VOICE } from './voices.js';
 import { pcmFloatToWav } from './wav.js';
 import { DEFAULT_STT_MODEL_KEY, isWhisperBinaryAvailable, ensureSttReady } from './stt-service.js';
 import {
-  installCustomVoice,
-  listCustomVoices,
-  deleteCustomVoice,
-  isValidCustomVoiceId,
-  EXPECTED_VOICE_BYTES,
-} from './custom-voices.js';
-import {
   isHumeConfigured,
   validateHumeKey,
   invalidateHumeClient,
@@ -59,8 +52,7 @@ voiceRouter.get('/voices', (c) => {
   return c.json({
     ok: true,
     data: {
-      // An imported voice is listed for its card only: Phonon cannot speak it.
-      voices: [...VOICES, ...listCustomVoices().map((v) => ({ ...v, custom: true }))],
+      voices: VOICES,
       defaultVoice: DEFAULT_VOICE,
     },
   });
@@ -217,68 +209,6 @@ voiceRouter.delete('/models/:kind/:id', async (c) => {
 // ── Voice preview ──
 
 const DEFAULT_PREVIEW_TEXT = 'Hi, this is your voice for the dojo. How does it sound?';
-
-// ── Custom voice import / delete ──
-
-voiceRouter.post('/custom-voices', async (c) => {
-  let form: Record<string, unknown>;
-  try {
-    form = await c.req.parseBody();
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return c.json({ ok: false, error: `Could not parse upload: ${msg}` }, 400);
-  }
-  const file = form.file;
-  if (!(file instanceof File)) {
-    return c.json({ ok: false, error: 'Missing "file" field (the .bin voicepack)' }, 400);
-  }
-  if (file.size > EXPECTED_VOICE_BYTES * 2) {
-    // Avoid pulling a multi-MB blob into memory only to reject it; the
-    // validator will reject anything that isn't exactly EXPECTED_VOICE_BYTES,
-    // so cap the upload at 2x that as a defence-in-depth limit.
-    return c.json({ ok: false, error: `File too large (${file.size} bytes)` }, 413);
-  }
-
-  const id = typeof form.id === 'string' ? form.id.trim().toLowerCase() : '';
-  const name = typeof form.name === 'string' ? form.name : '';
-  const language = form.language === 'en-gb' ? 'en-gb' : 'en-us';
-  const gender = form.gender === 'Female' ? 'Female' : 'Male';
-
-  if (!isValidCustomVoiceId(id)) {
-    return c.json(
-      { ok: false, error: 'Voice id must look like am_myvoice (a/b = US/GB, f/m = female/male) and not collide with a built-in.' },
-      400,
-    );
-  }
-  try {
-    const arrayBuffer = await file.arrayBuffer();
-    const meta = installCustomVoice({
-      id,
-      name,
-      language: language as 'en-us' | 'en-gb',
-      gender: gender as 'Male' | 'Female',
-      binary: Buffer.from(arrayBuffer),
-    });
-    return c.json({ ok: true, data: meta }, 201);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return c.json({ ok: false, error: msg }, 400);
-  }
-});
-
-voiceRouter.delete('/custom-voices/:id', (c) => {
-  const id = c.req.param('id');
-  if (!isValidCustomVoiceId(id)) {
-    return c.json({ ok: false, error: `Invalid voice id: ${id}` }, 400);
-  }
-  try {
-    deleteCustomVoice(id);
-    return c.json({ ok: true, data: { id, deleted: true } });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return c.json({ ok: false, error: msg }, 500);
-  }
-});
 
 // ── Hume cloud TTS ──
 

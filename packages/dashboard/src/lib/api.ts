@@ -946,21 +946,11 @@ export const getRaised = () => request<{ on: boolean; looks: { count: number; in
 export interface VoicePreset {
   id: string;
   name: string;
-  /** The pulldown's heading. A voice the user imported has none. */
-  group?: string;
-  /** True when this preset was imported by the user. */
-  custom?: boolean;
+  /** The pulldown's heading. */
+  group: string;
 }
 
 export type VoiceKind = 'whisper' | 'phonon' | 'moonshine';
-
-export interface CustomVoiceMeta {
-  id: string;
-  name: string;
-  language: 'en-us' | 'en-gb';
-  gender: 'Male' | 'Female';
-  createdAt: string;
-}
 
 export interface VoiceModelInfo {
   kind: VoiceKind;
@@ -1048,23 +1038,6 @@ export const installMissingVoiceModels = async (missing: VoiceMissingModel[], si
 
 export const deleteVoiceModel = async (kind: VoiceKind, id: string): Promise<ApiResponse<{ kind: string; id: string; deleted: boolean }>> => {
   return request(`/voice/models/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' });
-};
-
-/** Upload a Kokoro voicepack `.bin` and register it under the given id. */
-export const importCustomVoice = async (
-  args: { id: string; name: string; language: 'en-us' | 'en-gb'; gender: 'Male' | 'Female'; file: File },
-): Promise<ApiResponse<CustomVoiceMeta>> => {
-  const form = new FormData();
-  form.append('id', args.id);
-  form.append('name', args.name);
-  form.append('language', args.language);
-  form.append('gender', args.gender);
-  form.append('file', args.file, args.file.name);
-  return requestForm<CustomVoiceMeta>('/voice/custom-voices', form, { credentials: 'include' });
-};
-
-export const deleteCustomVoice = async (id: string): Promise<ApiResponse<{ id: string; deleted: boolean }>> => {
-  return request(`/voice/custom-voices/${encodeURIComponent(id)}`, { method: 'DELETE' });
 };
 
 /** Fetch a synthesized preview clip as a Blob (audio/wav) for inline <audio> playback. */

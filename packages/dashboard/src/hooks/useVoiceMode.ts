@@ -200,7 +200,7 @@ export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResu
     startingRef.current = true;
     try {
     // Turning on: the saved engines' models must be on disk first, else a fresh user
-    // gets ~20s of silence while the speech model downloads and Kokoro loads.
+    // gets ~20s of silence while the speech model downloads and the voice loads.
     try {
       const modelsRes = await api.getVoiceModels();
       if (modelsRes.ok && modelsRes.data.missing.length > 0) {

@@ -29,20 +29,19 @@ export const useClip = () => {
   return { busy, error, play };
 };
 
-/** The local voices under their groups, and a preview of the chosen one. A voice with no group (an imported file)
- *  cannot be spoken, so it is not offered, and a saved choice that is not offered shows as the default. */
+/** The local voices under their groups, and a preview of the chosen one. A saved choice that is not offered shows
+ *  as the default. */
 export const VoicePicker = ({ voices, value, fallback, onChange, speed, clip, ready = true }: {
   voices: api.VoicePreset[]; value: string; fallback: string; onChange: (id: string) => void;
   speed?: number; clip: ReturnType<typeof useClip>; ready?: boolean;
 }) => {
-  const offered = voices.filter((v) => v.group);
-  const shown = offered.some((v) => v.id === value) ? value : fallback;
+  const shown = voices.some((v) => v.id === value) ? value : fallback;
   return (
     <div className="flex items-center gap-2">
       <Select aria-label="Voice" value={shown} onChange={(e) => onChange(e.target.value)} className="flex-1 min-w-0">
-        {[...new Set(offered.map((v) => v.group))].map((group) => (
+        {[...new Set(voices.map((v) => v.group))].map((group) => (
           <optgroup key={group} label={group}>
-            {offered.filter((v) => v.group === group).map((v) => (
+            {voices.filter((v) => v.group === group).map((v) => (
               <option key={v.id} value={v.id}>{v.name}{v.id === fallback ? ' (default)' : ''}</option>
             ))}
           </optgroup>

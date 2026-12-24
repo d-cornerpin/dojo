@@ -1,5 +1,5 @@
-// The local voice pulldown lists the voices the Mac can speak, under their groups. A saved voice that is an
-// imported file cannot be spoken, so the default shows and is what Preview plays.
+// The local voice pulldown lists the voices the Mac can speak, under their groups. With a saved voice it
+// cannot speak, the default shows and is what Preview plays.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -17,7 +17,6 @@ vi.mock('../lib/api', async () => {
         voices: [
           { id: 'zoey', name: 'Zoey', group: 'US women' },
           { id: 'east', name: 'Easton', group: 'US men' },
-          { id: 'am_mine', name: 'Narrator', custom: true },
         ],
       },
     })),
@@ -42,7 +41,7 @@ import { VoiceTab } from '../components/settings/VoiceTab';
 beforeEach(() => { resetFrames(); });
 
 describe('the local voice pulldown', () => {
-  it('lists groups without the imported voice and previews the default in its place', async () => {
+  it('lists the groups, and previews the default in place of a saved voice it does not have', async () => {
     render(<VoiceTab />);
     const select = (await screen.findByRole('combobox', { name: 'Voice' })) as HTMLSelectElement;
     expect([...select.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['US women', 'US men']);

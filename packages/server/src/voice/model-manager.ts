@@ -115,6 +115,10 @@ export function moonshineCacheBytes(): number {
 const KOKORO_DIR = path.join(VOICE_ROOT, 'kokoro');
 export const isKokoroOnDisk = (): boolean => fs.existsSync(path.join(KOKORO_DIR, 'onnx-community'));
 export const deleteKokoro = (): Promise<void> => fsp.rm(KOKORO_DIR, { recursive: true, force: true });
+/** The name its owner gave an imported Kokoro voice; undefined for any other. */
+export const importedVoiceName = (id: string): string | undefined => {
+  try { return (JSON.parse(fs.readFileSync(path.join(VOICE_ROOT, 'custom', `${id}.json`), 'utf8')) as { name?: string }).name; } catch { return undefined; }
+};
 
 export interface DownloadProgress {
   kind: 'whisper' | 'phonon' | 'moonshine';

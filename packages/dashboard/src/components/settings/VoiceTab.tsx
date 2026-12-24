@@ -51,20 +51,6 @@ export const VoiceTab = () => {
     if (m.ok) setModels(m.data);
   };
 
-  const refreshVoices = async () => {
-    const v = await api.getVoicePresets();
-    if (v.ok) setVoices(v.data.voices);
-  };
-
-  // Custom voice import form.
-  const [importName, setImportName] = useState('');
-  const [importId, setImportId] = useState('');
-  const [importLang, setImportLang] = useState<'en-us' | 'en-gb'>('en-us');
-  const [importGender, setImportGender] = useState<'Male' | 'Female'>('Male');
-  const [importFile, setImportFile] = useState<File | null>(null);
-  const [importBusy, setImportBusy] = useState(false);
-  const [importMsg, setImportMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-
   // ── Hume cloud TTS: the Local | Cloud sub-tabs; the choice persists as voice.tts_engine.
   // Cloud becomes the saved engine only once a valid Hume key is on file.
   const [ttsTab, setTtsTab] = useState<'local' | 'cloud'>('local');
@@ -297,8 +283,6 @@ export const VoiceTab = () => {
     return stored;
   };
 
-  const handlePreview = (id: string) => clip.play(() => api.fetchVoicePreview(id, speed));
-
   const handleInstall = async (kind: api.VoiceKind, id: string) => {
     setInstallError(null);
     setInstalling(`${kind}/${id}`);
@@ -316,72 +300,6 @@ export const VoiceTab = () => {
     const res = await api.deleteVoiceModel(kind, id);
     if (!res.ok) setInstallError(res.error);
     await refreshModels();
-  };
-
-  // Candidate voice id from a display name. Kokoro convention: first char language (a=US, b=GB),
-  // second char gender (f/m), then underscore + slug; '' when the name has nothing to slug.
-  const buildVoiceId = (name: string, lang: 'en-us' | 'en-gb', gender: 'Male' | 'Female'): string => {
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
-    if (!slug) return '';
-    const langChar = lang === 'en-gb' ? 'b' : 'a';
-    const genderChar = gender === 'Female' ? 'f' : 'm';
-    return `${langChar}${genderChar}_${slug}`;
-  };
-
-  const handleImportVoice = async () => {
-    if (!importFile) {
-      setImportMsg({ kind: 'err', text: 'Choose a .bin file first.' });
-      return;
-    }
-    const name = importName.trim();
-    if (!name) {
-      setImportMsg({ kind: 'err', text: 'Give the voice a name.' });
-      return;
-    }
-    const id = (importId.trim() || buildVoiceId(name, importLang, importGender)).toLowerCase();
-    setImportBusy(true);
-    setImportMsg(null);
-    try {
-      const res = await api.importCustomVoice({
-        id,
-        name,
-        language: importLang,
-        gender: importGender,
-        file: importFile,
-      });
-      if (!res.ok) {
-        setImportMsg({ kind: 'err', text: res.error });
-        return;
-      }
-      setImportMsg({ kind: 'ok', text: `Imported ${res.data.name}. Try it with Preview.` });
-      setImportFile(null);
-      setImportName('');
-      setImportId('');
-      await refreshVoices();
-      // Auto-select the new voice and save so the user can hit Preview straight away.
-      setVoice(res.data.id);
-      void saveSetting('voice.preferred_voice', res.data.id, 'voice');
-    } catch (err) {
-      setImportMsg({ kind: 'err', text: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setImportBusy(false);
-    }
-  };
-
-  const handleDeleteCustomVoice = async (id: string, name: string) => {
-    if (!confirm(`Delete "${name}"? You need the original .bin file to add it again.`)) return;
-    const res = await api.deleteCustomVoice(id);
-    if (!res.ok) {
-      setImportMsg({ kind: 'err', text: res.error });
-      return;
-    }
-    await refreshVoices();
-    // If the user was using the deleted voice, fall back to the default.
-    if (voice === id) {
-      setVoice(defaultVoice);
-      void saveSetting('voice.preferred_voice', defaultVoice, 'voice');
-    }
-    setImportMsg({ kind: 'ok', text: `Deleted ${name}.` });
   };
 
   if (loading) return <Loading />;
@@ -518,50 +436,6 @@ export const VoiceTab = () => {
         {speedField('speed', 'voice.playback_speed', speed, setSpeed, 0.85)}
       </div>
 
-      <div className="card space-y-3">
-        <h3 className="t-title mb-1.5">Custom voices</h3>
-        <p className="t-desc mb-3.5">Add your own Kokoro voice from a .bin file.</p>
-        {voices.filter((v) => v.custom).map((v) => (
-          <div key={v.id} className="flex flex-wrap items-center gap-2 t-body">
-            <span className="flex-1 min-w-0 break-words text-ink">{v.name} <span className="t-desc">· {v.id}</span></span>
-            <Button small onClick={() => void handlePreview(v.id)} disabled={clip.busy}>Preview</Button>
-            <Button kind="danger" small onClick={() => void handleDeleteCustomVoice(v.id, v.name)}>Delete</Button>
-          </div>
-        ))}
-        <Field label="Display name">
-          <input type="text" value={importName} onChange={(e) => setImportName(e.target.value)} placeholder="My voice" />
-        </Field>
-        <Field label="Voice id (optional)">
-          <input
-            type="text"
-            value={importId}
-            onChange={(e) => setImportId(e.target.value)}
-            placeholder={importName ? buildVoiceId(importName, importLang, importGender) : 'am_myvoice'}
-          />
-        </Field>
-        <Field label="Language">
-          <Select value={importLang} onChange={(e) => setImportLang(e.target.value as 'en-us' | 'en-gb')}>
-            <option value="en-us">English (US)</option>
-            <option value="en-gb">English (UK)</option>
-          </Select>
-        </Field>
-        <Field label="Gender">
-          <Select value={importGender} onChange={(e) => setImportGender(e.target.value as 'Male' | 'Female')}>
-            <option value="Male">Male</option>
-            <option value="Female">Female</option>
-          </Select>
-        </Field>
-        <div className="flex flex-wrap items-center gap-2">
-          {/* The native file input stays hidden behind a button so it matches the theme. */}
-          <label className="btn btn--quiet btn--s">
-            Choose file
-            <input type="file" accept=".bin,application/octet-stream" onChange={(e) => setImportFile(e.target.files?.[0] ?? null)} className="hidden" />
-          </label>
-          <span className="t-desc min-w-0 break-words">{importFile ? importFile.name : 'No file chosen'}</span>
-        </div>
-        <Button kind="main" busy={importBusy} onClick={() => void handleImportVoice()} disabled={importBusy || !importFile || !importName.trim()}>Import voice</Button>
-        {importMsg && <Note kind={importMsg.kind === 'ok' ? 'good' : 'error'}>{importMsg.text}</Note>}
-      </div>
       </>)}
 
       {ttsTab === 'cloud' && (<>
