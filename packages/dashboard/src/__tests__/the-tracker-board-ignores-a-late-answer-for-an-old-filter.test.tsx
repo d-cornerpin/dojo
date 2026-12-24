@@ -13,7 +13,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import type { Task } from '@dojo/shared';
@@ -41,6 +41,7 @@ vi.mock('../hooks/useToast', async () => {
 
 import * as api from '../lib/api';
 import { Tracker } from '../pages/Tracker';
+import { pickProject } from './helpers/tracker';
 
 const mocked = () => vi.mocked(api);
 
@@ -98,10 +99,10 @@ describe('the tracker board ignores a late answer for an old filter', () => {
     renderTracker();
     await screen.findByText('Alpha one');
 
-    fireEvent.change(screen.getByLabelText('Project filter'), { target: { value: 'p1' } });
+    pickProject('Alpha');
     await waitFor(() => expect(slowP1).not.toBeNull());
 
-    fireEvent.change(screen.getByLabelText('Project filter'), { target: { value: 'p2' } });
+    pickProject('Beta');
 
     await waitFor(() => expect(screen.queryByText('Alpha one')).toBeNull());
     expect(screen.getByText('Beta one')).toBeTruthy();

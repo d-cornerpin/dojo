@@ -16,7 +16,7 @@ vi.mock('../hooks/useWebSocket', async () => {
 });
 import { ToastProvider } from '../hooks/useToast';
 import { Dojo3Notifications } from '../components/Dojo3Notifications';
-import { TaskDetailPanel } from '../pages/Tracker';
+import { TaskDetailPanel } from '../components/TaskDetails';
 
 const task = {
   id: 't1',

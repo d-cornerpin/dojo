@@ -16,7 +16,7 @@ vi.mock('../hooks/useWebSocket', async () => {
   return { useWebSocket: fakeUseWebSocket };
 });
 import { ToastProvider } from '../hooks/useToast';
-import { TaskDetailPanel } from '../pages/Tracker';
+import { TaskDetailPanel } from '../components/TaskDetails';
 
 const task = {
   id: 't1',

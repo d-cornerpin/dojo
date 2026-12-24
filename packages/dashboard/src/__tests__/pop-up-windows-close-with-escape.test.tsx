@@ -42,6 +42,7 @@ vi.mock('../hooks/useToast', async () => {
 import * as api from '../lib/api';
 import { AuthProvider } from '../hooks/useAuth';
 import { Tracker } from '../pages/Tracker';
+import { pickProject } from './helpers/tracker';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { RightDockProvider } from '../components/RightDockProvider';
 import { TechniqueSessionProvider } from '../components/TechniqueSessionProvider';
@@ -148,12 +149,13 @@ describe('Dialog', () => {
 describe('the Tracker create-project window', () => {
   it('Escape closes it', async () => {
     render(shell(<Tracker />));
-    fireEvent.click(await screen.findByRole('button', { name: 'Create project' }));
-    await screen.findByRole('heading', { name: 'Create project' });
+    await screen.findByText('Tracker');
+    pickProject('New project');
+    await screen.findByRole('heading', { name: 'New project' });
 
     fireEvent.keyDown(document, { key: 'Escape' });
 
     await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Create project' })).toBeNull());
+      expect(screen.queryByRole('heading', { name: 'New project' })).toBeNull());
   });
 });

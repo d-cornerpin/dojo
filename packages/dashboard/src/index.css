@@ -455,81 +455,6 @@ details[open] > summary::after { transform: rotate(45deg); }
   -webkit-backdrop-filter: blur(24px);
 }
 
-/* A working card: a turning light runs along its edge (.card-working-border), with a blurred copy behind it. */
-.card-working-wrap {
-  position: relative;
-}
-
-.card-working-border {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: var(--r-l);
-  z-index: 0;
-  pointer-events: none;
-}
-.card-working-border::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(0deg);
-  width: 99999px;
-  height: 99999px;
-  background-image: conic-gradient(
-    transparent,
-    var(--accent),
-    transparent 25%
-  );
-  animation: card-border-rotate 4s linear infinite;
-}
-
-.card-working-glow {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: var(--r-l);
-  z-index: 0;
-  pointer-events: none;
-  filter: blur(16px);
-  opacity: 0.6;
-}
-.card-working-glow::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(0deg);
-  width: 99999px;
-  height: 99999px;
-  background-image: conic-gradient(
-    transparent,
-    var(--accent),
-    transparent 25%
-  );
-  animation: card-border-rotate 4s linear infinite;
-}
-
-@keyframes card-border-rotate {
-  100% { transform: translate(-50%, -50%) rotate(1turn); }
-}
-
-/* Error state: a pulse */
-.card-error-glow {
-  position: absolute;
-  inset: -3px;
-  border-radius: var(--r-l);
-  z-index: -1;
-  pointer-events: none;
-  background: var(--error-soft);
-  animation: card-error-pulse 2s ease-in-out infinite;
-  filter: blur(8px);
-}
-@keyframes card-error-pulse {
-  0%, 100% { opacity: 0.3; }
-  50% { opacity: 0.8; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -2569,7 +2494,6 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dojo3-stage .tech__meta { margin-top: 12px; display: flex; justify-content: space-between; gap: 10px; font: var(--t-desc); color: var(--ink-3); }
 .dojo3-stage .tech__foot { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--hair); display: flex; justify-content: space-between; align-items: center; font: var(--t-desc); color: var(--ink-3); }
 
-/* tracker / kanban */
 /* ledger, vitals and files: one column of cards, their lines as rows */
 :is(.ledger, .vitals) { display: flex; flex-direction: column; gap: 16px; }
 .dojo3-stage :is(.ledger, .vitals) > :is(.phead, .stats, .cards) { margin: 0; padding-bottom: 0; }
@@ -2596,43 +2520,36 @@ details[open] > summary::after { transform: rotate(45deg); }
 .vlog__text { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
 .vlog__meta { max-height: 192px; margin: 0; padding: 0 16px 12px; overflow-y: auto; font: var(--t-value); color: var(--ink-3); white-space: pre-wrap; word-break: break-all; }
 
-/* The board's panel is wide, so six columns fit a desktop window; on less room the board scrolls sideways,
-   a column at a time, with the bar above it. */
-.dojo3-panel:has(.kanban) { width: min(96%, 1400px); }
-.dojo3-stage:has(.kanban) .dojo3-panel__close { right: max(2%, calc(50% - 700px)); }
-.dojo3-stage .kanban { display: flex; gap: 14px; align-items: flex-start; overflow-x: auto; padding: 2px 2px 12px; scrollbar-width: none; scroll-snap-type: x proximity; }
-
-/* subtle custom horizontal scrollbar above the board (KanbanScrollbar) */
-.dojo3-stage .kscroll { position: relative; height: 5px; margin: 0 2px 10px; cursor: pointer; touch-action: none; }
-.dojo3-stage .kscroll__thumb { position: absolute; top: 0; height: 100%; min-width: 40px; border-radius: 999px; background: var(--bar); cursor: grab; transition: background .15s ease; touch-action: none; }
-.dojo3-stage .kscroll__thumb:active { cursor: grabbing; }
-.dojo3-stage .kcol { flex: 1 0 180px; min-width: 0; scroll-snap-align: start; }
+/* tracker / kanban */
+.dojo3-stage .kanban { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 24px 14px; margin-top: 8px; }
+.dojo3-stage .kcol { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 120px; border-radius: var(--r-l); transition: box-shadow var(--move); }
+.dojo3-stage .kcol__title { padding: 0 3px; }
+.dojo3-stage .kcol[data-over="true"] { background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); }
+/* Where a dragged card can be let go for a column that is out of sight. */
+.dojo3-stage .kdrop { display: grid; place-items: center; height: 34px; padding: 0 16px; border: 1px dashed var(--ctl); border-radius: var(--r-s); }
+.dojo3-stage .kdrop[data-over="true"] { color: var(--accent-ink); background: var(--accent-soft); }
+.dojo3-stage .kcard { display: flex; flex-direction: column; gap: 12px; min-height: 96px; padding: 13px 14px; }
+.dojo3-stage .kcard:not(.card--open) { cursor: pointer; }
+.dojo3-stage .kcard[data-dragging="true"] { opacity: .4; }
+.dojo3-stage .kcard__top { display: flex; align-items: flex-start; gap: 8px; }
+.dojo3-stage .kcard__title { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.dojo3-stage .kcard__title[aria-expanded="false"] { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dojo3-stage .kcard__flag { color: var(--accent-ink); }
+.dojo3-stage .kcard__line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dojo3-stage .kcard:not(.card--open) .kcard__line { margin-top: auto; }
+.dojo3-stage .card--open .kcard__line { align-items: flex-start; }
+.dojo3-stage .kcard__when { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+.dojo3-stage .kcard__set { padding-top: 6px; border-top: 1px solid var(--hair); }
+.dojo3-stage .kcard__set > label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+.dojo3-stage .kcard__foot { display: flex; justify-content: space-between; padding-top: 8px; margin-bottom: -4px; border-top: 1px solid var(--hair); }
+.dojo3-stage .kcard__foot > :first-child { margin-left: -8px; }
+.dojo3-stage .kcard__foot > :last-child { margin-right: -8px; }
+.dojo3-stage .kcard .question { margin-top: 0; }
 @media (max-width: 768px) {
   /* On a phone the board shows one column and the edge of the next, and stops on a column. */
-  .dojo3-stage .kcol { flex-basis: 78vw; }
-  .dojo3-stage .kanban { scroll-snap-type: x mandatory; }
+  .dojo3-stage .kanban { display: flex; align-items: flex-start; overflow-x: auto; padding: 2px 2px 24px; scrollbar-width: none; scroll-snap-type: x mandatory; }
+  .dojo3-stage .kcol { flex: 0 0 72vw; scroll-snap-align: start; }
 }
-.dojo3-stage .kcol__head { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; padding: 0 3px; }
-.dojo3-stage .kcol__title { font: var(--t-title); color: var(--ink); }
-.dojo3-stage .kcol--progress .kcol__title { color: var(--busy-ink); }
-.dojo3-stage .kcol--purple   .kcol__title { color: var(--review-ink); }
-.dojo3-stage .kcol--complete .kcol__title { color: var(--good-ink); }
-.dojo3-stage .kcol--amber    .kcol__title { color: var(--warn-ink); }
-.dojo3-stage .kcol__count { font: var(--t-desc); padding: 3px 7px; border-radius: 999px; background: var(--btn-lo); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink-3); }
-.dojo3-stage .kcard { padding: 12px 13px; position: relative; cursor: pointer; }
-/* The delete mark has the card's corner to itself: the title row keeps clear of it. */
-.dojo3-stage .kcard__top { padding-right: 16px; }
-.dojo3-stage .kcard__x { position: absolute; top: 2px; right: 2px; }
-.dojo3-stage .kcard + .kcard { margin-top: 10px; }
-.dojo3-stage .kcard__top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: flex-start; }
-.dojo3-stage .kcard__title { flex: 1 1 110px; font: var(--t-field); color: var(--ink); min-width: 0; }
-.dojo3-stage .kcard__line { margin-top: 7px; font: var(--t-desc); color: var(--busy-ink); }
-.dojo3-stage .kcard__sub  { margin-top: 3px; font: var(--t-desc); color: var(--ink-3); }
-.dojo3-stage .kcard__warn { margin-top: 3px; font: var(--t-desc); color: var(--warn-ink); }
-.dojo3-stage .kcard__foot { margin-top: 9px; display: flex; justify-content: space-between; gap: 10px; font: var(--t-desc); color: var(--ink-3); }
-.dojo3-stage .kcard__foot > :last-child { flex-shrink: 0; }
-.dojo3-stage .kcard--dim { background: var(--well); border-color: var(--hair); box-shadow: none; }
-.dojo3-stage .kcard--dim .kcard__title { color: var(--ink-2); font-weight: 500; }
 
 /* settings */
 /* cap the multi-column card grid to the same 56rem the prose tabs (max-w-4xl)
@@ -2722,7 +2639,7 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
 
 /* Grouped tool chip: N same-named calls collapsed to one pill with a corner
    count badge. Same .chip-tool pill (relative so the badge can sit on its
-   corner); the badge reuses the dojo3 count-pill idiom from .kcol__count. */
+   corner). */
 .dojo3-stage .chip-tool--group { position: relative; }
 .dojo3-stage .chip-tool__count {
   position: absolute; top: -6px; right: -6px;

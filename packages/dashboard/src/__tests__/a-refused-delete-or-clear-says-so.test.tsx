@@ -48,7 +48,7 @@ vi.mock('../hooks/useWebSocket', async () => {
 });
 
 import * as api from '../lib/api';
-import { TaskCard } from '../components/TaskCard';
+import { Card } from './helpers/tracker';
 import { AgentCard } from '../components/AgentCard';
 import { AuthProvider } from '../hooks/useAuth';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
@@ -102,11 +102,11 @@ describe('the task card delete', () => {
     vi.mocked(api.deleteTask).mockResolvedValueOnce({ ok: false, error: 'locked' });
     render(
       <ToastProvider>
-        <TaskCard task={task} onClick={() => {}} onDeleted={onDeleted} />
+        <Card task={task} startOpen onChanged={onDeleted} />
         <Dojo3Notifications />
       </ToastProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     await screen.findByText('locked');
     expect(onDeleted).not.toHaveBeenCalled();
@@ -117,11 +117,11 @@ describe('the task card delete', () => {
     vi.mocked(api.deleteTask).mockResolvedValueOnce({ ok: true, data: undefined } as any);
     render(
       <ToastProvider>
-        <TaskCard task={task} onClick={() => {}} onDeleted={onDeleted} />
+        <Card task={task} startOpen onChanged={onDeleted} />
         <Dojo3Notifications />
       </ToastProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
   });

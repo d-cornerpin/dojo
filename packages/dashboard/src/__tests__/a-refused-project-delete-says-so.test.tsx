@@ -40,6 +40,7 @@ vi.mock('../hooks/useToast', () => {
 
 import * as api from '../lib/api';
 import { Tracker } from '../pages/Tracker';
+import { pickProject, projectPicker } from './helpers/tracker';
 
 const mocked = () => vi.mocked(api);
 
@@ -64,20 +65,20 @@ const BY_PROJECT: Record<string, Task[]> = {
   p2: [task('t2', 'Beta one', 'p2')],
 };
 
-const filterValue = () => (screen.getByLabelText('Project filter') as HTMLSelectElement).value;
+const chosen = () => projectPicker().textContent;
 
-/** Mount the Tracker with project p1 selected: the action bar's delete control
-    is then on screen. */
+/** Mount the Tracker with project p1 selected: the picker then offers
+    its delete. */
 const renderOnProject = async () => {
   render(<MemoryRouter><Tracker /></MemoryRouter>);
   await screen.findByText('Alpha one');
-  fireEvent.change(screen.getByLabelText('Project filter'), { target: { value: 'p1' } });
-  await screen.findByRole('button', { name: 'Delete project' });
+  pickProject('Alpha');
+  await waitFor(() => expect(chosen()).toBe('Alpha'));
 };
 
 /** Arm the confirm row, then answer it. */
 const clickYesDelete = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Delete project' }));
+  pickProject('Delete this project');
   fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
 };
 
@@ -109,9 +110,23 @@ describe('a refused project delete says so', () => {
 
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'has running tasks' }));
     expect(
-      filterValue(),
+      chosen(),
       'the board left a project the server refused to delete',
-    ).toBe('p1');
+    ).toBe('Alpha');
+  });
+
+  it('tasks being worked on are named in the page and deleting them needs a second yes', async () => {
+    mocked().deleteProject
+      .mockResolvedValueOnce({ ok: false, status: 409, error: 'Kite is working on Alpha one. Delete anyway?' } as never)
+      .mockResolvedValueOnce({ ok: true } as never);
+    await renderOnProject();
+    clickYesDelete();
+
+    await screen.findByText('Kite is working on Alpha one. Delete anyway?');
+    expect(mocked().deleteProject).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+    await waitFor(() => expect(mocked().deleteProject).toHaveBeenLastCalledWith('p1', true));
+    await waitFor(() => expect(chosen()).toBe('All projects'));
   });
 
   it('an accepted delete returns the board to All', async () => {
@@ -119,7 +134,7 @@ describe('a refused project delete says so', () => {
     await renderOnProject();
     clickYesDelete();
 
-    await waitFor(() => expect(filterValue()).toBe('all'));
+    await waitFor(() => expect(chosen()).toBe('All projects'));
     expect(toast.calls.filter((c) => c.level === 'error')).toEqual([]);
   });
 });

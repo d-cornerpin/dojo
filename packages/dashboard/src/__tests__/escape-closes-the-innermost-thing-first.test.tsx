@@ -1,4 +1,4 @@
-// Escape closes the innermost open thing only: a card's question first, the panel around it on the next press.
+// Escape closes the innermost open thing only: a card's question first, then the opened card, then the panel.
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -10,7 +10,7 @@ vi.mock('../lib/api', async () => {
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
 });
 
-import { TaskCard } from '../components/TaskCard';
+import { Card } from './helpers/tracker';
 import { Dialog } from '../components/ui';
 import { ToastProvider } from '../hooks/useToast';
 import { useEscape } from '../lib/escape';
@@ -26,14 +26,19 @@ const task = {
 const Panel = ({ onClose, children }: { onClose: () => void; children: ReactNode }) => { useEscape(true, onClose, true); return <section>{children}</section>; };
 
 describe('Escape', () => {
-  it('closes a card\'s question before the panel it is in', () => {
+  it('closes a card\'s question, then the card, then the panel they are in', () => {
     const closePanel = vi.fn();
-    render(<ToastProvider><Panel onClose={closePanel}><TaskCard task={task} onClick={() => {}} /></Panel></ToastProvider>);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
+    render(<ToastProvider><Panel onClose={closePanel}><Card task={task} /></Panel></ToastProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Call the caterer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(screen.getByText('Delete this task?')).toBeTruthy();
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByText('Delete this task?')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
     expect(closePanel).not.toHaveBeenCalled();
 
     fireEvent.keyDown(document, { key: 'Escape' });

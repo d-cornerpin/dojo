@@ -306,7 +306,7 @@ function ownerMoveRefusal(id: string, status: string): string | null {
     return r.kind === 'decided' ? null : r.text;
   }
   if (status === 'paused' || status === 'blocked') {
-    const held = setHold(id, status, `${status} by the owner on the dashboard`, 'owner');
+    const held = setHold(id, status, 'set by the owner on the dashboard', 'owner');
     return held.ok ? null : held.why;
   }
   if (getTask(id)?.status === status) clearHold(id, 'owner');   // already there: only the hold lifts

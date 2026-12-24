@@ -12,7 +12,7 @@ describe('a card dropped on Closed', () => {
   it('shows Cancelled at once and still sends the drop as it was', async () => {
     let board: Task[] = [task];
     const setTasks = (next: Task[] | ((prev: Task[]) => Task[])) => { board = typeof next === 'function' ? next(board) : next; };
-    await cardMover([task], setTasks as never, () => {})('t1', 'fallen');
+    await cardMover([task], setTasks as never, () => {}, () => {})('t1', 'fallen');
     expect(board[0].status).toBe('cancelled');
     expect(api.updateTask).toHaveBeenCalledWith('t1', { status: 'fallen' });
   });

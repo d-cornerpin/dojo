@@ -18,7 +18,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import type { Task } from '@dojo/shared';
@@ -46,6 +46,7 @@ vi.mock('../hooks/useToast', async () => {
 
 import * as api from '../lib/api';
 import { Tracker } from '../pages/Tracker';
+import { pickProject } from './helpers/tracker';
 
 const mocked = () => vi.mocked(api);
 
@@ -105,7 +106,7 @@ describe('the project board ignores other projects’ updates', () => {
     await screen.findByText('Alpha one');
     await screen.findByText('Beta one');
 
-    fireEvent.change(screen.getByLabelText('Project filter'), { target: { value: 'p1' } });
+    pickProject('Alpha');
     await waitFor(() => expect(screen.queryByText('Beta one'), 'the reload for Alpha finished').toBeNull());
 
     act(() => { emitFrame('tracker:task_updated', { data: task('t4', 'Other project task', 'p2') }); });
@@ -117,7 +118,7 @@ describe('the project board ignores other projects’ updates', () => {
     await screen.findByText('Alpha one');
     await screen.findByText('Beta one');
 
-    fireEvent.change(screen.getByLabelText('Project filter'), { target: { value: 'p1' } });
+    pickProject('Alpha');
     await waitFor(() => expect(screen.queryByText('Beta one')).toBeNull());
 
     act(() => { emitFrame('tracker:task_updated', { data: task('t5', 'Alpha two', 'p1') }); });

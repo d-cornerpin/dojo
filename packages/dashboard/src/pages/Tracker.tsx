@@ -1,514 +1,35 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Link } from 'react-router-dom';
 import type { Project, ProjectDetail, Task, AgentDetail } from '@dojo/shared';
 import type { WsEvent, TrackerTaskUpdatedEvent, TrackerProjectUpdatedEvent } from '@dojo/shared';
 import * as api from '../lib/api';
-import { formatDate, formatShortDateTime } from '../lib/dates';
-import { isEnterNotComposing } from '../lib/enter-key';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
 import { cardMover } from './tracker-card-move';
-import { KanbanBoard } from '../components/KanbanBoard';
+import { DropPlace, KanbanBoard } from '../components/KanbanBoard';
 import { doneOfTotal } from '../lib/project-progress';
-import { HOLD_WORDS, STATUS_WORDS, entryWords, statusWords, whoWords } from '../lib/task-status';
-import { TaskRunHistory } from '../components/TaskRunHistory';
-import { TaskScheduleForm, DEFAULT_SCHEDULE, type ScheduleConfig } from '../components/TaskScheduleForm';
-import { STARTER_ROUTINES, starterSchedule } from '../components/StarterRoutines';
+import { FINISHED_COLUMNS, LIVE_COLUMNS, COLUMN_WORDS, columnKeyForStatus, type KanbanColumnKey } from '../lib/task-status';
 import { PanelHead } from '../components/PanelHead';
-import { Button, Dialog, Field, Loading, Note, Question, Select, Icon } from '../components/ui';
+import { TaskDetailPanel } from '../components/TaskDetails';
+import { CreateProjectModal, CloseProjectModal } from '../components/ProjectDialogs';
+import { CreateTaskModal } from '../components/NewTask';
+import { Button, LoadFailed, Loading, Menu, Question, Icon } from '../components/ui';
 
-// ── Task Detail Slide-Out Panel ──
-
-export const TaskDetailPanel = ({
-  task,
-  agents,
-  allTasks,
-  onClose,
-  onUpdate,
-}: {
-  task: Task;
-  agents: AgentDetail[];
-  allTasks: Task[];
-  onClose: () => void;
-  onUpdate: () => void;
-}) => {
-  const toast = useToast();
-  const [status, setStatus] = useState<string>(task.hold ?? task.status);
-  const [priority, setPriority] = useState(task.priority);
-  const [assignedTo, setAssignedTo] = useState(task.assignedTo || '');
-  const [noteInput, setNoteInput] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [decisionReason, setDecisionReason] = useState('');
-  const [logEntries, setLogEntries] = useState<api.TaskLogEntry[]>([]);
-  const [logLoading, setLogLoading] = useState(false);
-
-  useEffect(() => {
-    setStatus(task.hold ?? task.status);
-    setPriority(task.priority);
-    setAssignedTo(task.assignedTo || '');
-  }, [task]);
-
-  // Load the structured audit log for this task.
-  useEffect(() => {
-    let cancelled = false;
-    setLogLoading(true);
-    api.getTaskLog(task.id, { limit: 50 }).then((res) => {
-      if (cancelled) return;
-      if (res.ok) setLogEntries(res.data);
-      setLogLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [task.id, task.updatedAt]);
-
-  const handleFieldUpdate = async (updates: Record<string, string | null | undefined>): Promise<boolean> => {
-    setSaving(true);
-    const result = await api.updateTask(task.id, updates);
-    if (result.ok) {
-      onUpdate();
-    } else {
-      toast.error(result.error ?? 'The change could not be saved.');
-    }
-    setSaving(false);
-    return result.ok;
-  };
-
-  const handleAddNote = async () => {
-    if (!noteInput.trim()) return;
-    setSaving(true);
-    // User observations go into task_log as entries, not the legacy tasks.notes column.
-    const result = await api.addTaskObservation(task.id, noteInput.trim());
-    if (result.ok) {
-      setNoteInput('');
-      // Refresh the task_log feed.
-      const logRes = await api.getTaskLog(task.id, { limit: 50 });
-      if (logRes.ok) setLogEntries(logRes.data);
-      onUpdate();
-    } else {
-      toast.error(result.error ?? 'That did not go through.');
-    }
-    setSaving(false);
-  };
-
-  return (
-    <Dialog title={task.title} size="wide" locked={saving} onClose={onClose}>
-        <div className="space-y-6">
-          <div className="pr-8">
-            {task.status === 'complete' && (
-              <Link to={`/techniques/new?task=${task.id}`} className="btn btn--quiet btn--s mt-2">Save as technique</Link>
-            )}
-          </div>
-
-          {/* Description */}
-          {task.description && (
-            <div>
-              <h3 className="t-label mb-1.5">Description</h3>
-              <p className="t-body text-ink-2 whitespace-pre-wrap">{task.description}</p>
-            </div>
-          )}
-
-          {/* Goal, result and evidence: what a decider reads before deciding. */}
-          {(task.goal || task.result || task.evidence.length > 0) && (
-            <div className="space-y-3 well round-s p-3 border border-hair">
-              {task.goal && (
-                <div>
-                  <h3 className="t-label mb-1.5">Goal</h3>
-                  <p className="t-body text-ink whitespace-pre-wrap">{task.goal}</p>
-                </div>
-              )}
-              {task.result && (
-                <div>
-                  <h3 className="t-label mb-1.5">Result</h3>
-                  <p className="t-body text-ink whitespace-pre-wrap">{task.result}</p>
-                </div>
-              )}
-              {task.evidence.length > 0 && (
-                <div>
-                  <h3 className="t-label mb-1.5">Evidence</h3>
-                  <div className="space-y-1.5">
-                    {task.evidence.map((ev, i) => {
-                      const { kind, ...rest } = ev;
-                      const detail = Object.entries(rest)
-                        .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
-                        .join(' / ');
-                      return (
-                        <div key={i} className="t-desc">
-                          <span className="uppercase text-ink-2 mr-2">{kind}</span>
-                          <span className="text-ink-2 whitespace-pre-wrap">{detail || '(no detail)'}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Status */}
-          <div>
-            <h3 className="t-field mb-1.5">Status</h3>
-            <Select value={status} onChange={async (e) => {
-                const prevStatus = status;
-                const newStatus = e.target.value;
-                setStatus(newStatus);
-                const ok = await handleFieldUpdate({ status: newStatus });
-                if (!ok) setStatus(prevStatus);
-              }} disabled={saving} aria-label="Status">
-              <option value="on_deck">{STATUS_WORDS.on_deck}</option>
-              <option value="in_progress">{STATUS_WORDS.in_progress}</option>
-              <option value="paused">{HOLD_WORDS.paused}</option>
-              <option value="blocked">{HOLD_WORDS.blocked}</option>
-              {(['handed_in', 'sent_back', 'fallen'] as string[]).includes(task.status) && <option value={task.status} disabled>{STATUS_WORDS[task.status]}</option>}
-              <option value="complete">{STATUS_WORDS.complete}</option>
-              <option value="cancelled">{STATUS_WORDS.cancelled}</option>
-            </Select>
-            {task.status === 'handed_in' && (
-              <Note kind="warn" className="mt-2 mb-3">
-                <div className="mb-1">Handed in: waiting for a decision</div>
-                {task.handIn && (
-                  <div className="t-desc text-ink-2 mb-2 space-y-1">
-                    <div className="whitespace-pre-wrap">{task.handIn.outcome === 'finished' ? 'Finished' : "Can't be done"}: {task.handIn.note}</div>
-                    {task.handIn.proof.map((line, i) => <div key={i} className="whitespace-pre-wrap">{i + 1}. {line}</div>)}
-                  </div>
-                )}
-                <input
-                  value={decisionReason}
-                  onChange={(e) => setDecisionReason(e.target.value)}
-                  placeholder="Reason, one line"
-                  aria-label="Reason for your decision"
-                />
-                <div className="flex gap-2 mt-2">
-                  {(['approve', 'send_back'] as const).map((verdict) => (
-                    <Button small key={verdict} onClick={async () => {
-                        setSaving(true);
-                        const res = await api.decideTask(task.id, verdict, decisionReason);
-                        if (res.ok) { setDecisionReason(''); onUpdate(); } else toast.error(res.error ?? 'That did not go through.');
-                        setSaving(false);
-                      }} disabled={saving || decisionReason.trim() === ''}>
-                      {verdict === 'approve' ? 'Approve' : 'Send back'}
-                    </Button>
-                  ))}
-                </div>
-              </Note>
-            )}
-          </div>
-
-          {/* Priority */}
-          <div>
-            <h3 className="t-field mb-1.5">Priority</h3>
-            <Select value={priority} onChange={async (e) => {
-                const prevPriority = priority;
-                const newPriority = e.target.value;
-                setPriority(newPriority as Task['priority']);
-                const ok = await handleFieldUpdate({ priority: newPriority });
-                if (!ok) setPriority(prevPriority);
-              }} disabled={saving} aria-label="Priority">
-              <option value="high">High</option>
-              <option value="normal">Normal</option>
-              <option value="low">Low</option>
-            </Select>
-          </div>
-
-          {/* Assigned Agent */}
-          <div>
-            <h3 className="t-field mb-1.5">Assigned to</h3>
-            <Select value={assignedTo} onChange={async (e) => {
-                const prevAgent = assignedTo;
-                const newAgent = e.target.value;
-                setAssignedTo(newAgent);
-                const ok = await handleFieldUpdate({ assignedTo: newAgent || null });
-                if (!ok) setAssignedTo(prevAgent);
-              }} disabled={saving} aria-label="Assigned to">
-              <option value="">Unassigned</option>
-              {task.assignedTo && !agents.some((a) => a.id === task.assignedTo) && <option value={task.assignedTo}>Ended agent</option>}
-              {agents.map((a) => (
-                <option key={a.id} value={a.id}>{a.name}</option>
-              ))}
-            </Select>
-            {task.assignedTo && (
-              <Link
-                to={`/agents/${task.assignedTo}`}
-                className="link mt-1 inline-block"
-              >
-                Open agent
-              </Link>
-            )}
-          </div>
-
-          {/* Dependencies */}
-          {task.dependsOn.length > 0 && (
-            <div>
-              <h3 className="t-label mb-1.5">Waits for</h3>
-              <div className="space-y-1">
-                {task.dependsOn.map((depId) => {
-                  const depTask = allTasks.find(t => t.id === depId);
-                  return (
-                    <div key={depId} className="t-body text-ink-2">
-                      {depTask ? `${depTask.title} (${statusWords(depTask.status)})` : 'A task not shown here'}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Schedule, editable */}
-          <ScheduleEditor task={task} onUpdate={onUpdate} />
-
-          {/* Run History */}
-          {task.scheduleStatus && task.scheduleStatus !== 'unscheduled' && task.runCount > 0 && (
-            <div>
-              <h3 className="t-label mb-1.5">Past runs</h3>
-              <TaskRunHistory taskId={task.id} />
-            </div>
-          )}
-
-          {/* Meta */}
-          <div className="t-desc text-ink-3 space-y-1">
-            {task.stepNumber && (
-              <div>Step {task.stepNumber}{task.totalSteps ? ` of ${task.totalSteps}` : ''}</div>
-            )}
-            <div>{task.madeBy}</div>
-            {task.watch && <div>{task.watch}</div>}
-            <div>Created: {formatDate(task.createdAt)}</div>
-            <div>Updated: {formatDate(task.updatedAt)}</div>
-            {task.completedAt && <div>Completed: {formatDate(task.completedAt)}</div>}
-          </div>
-
-          {/* Activity log: task_log entries, newest first. */}
-          <div>
-            <h3 className="t-label mb-1.5">Activity</h3>
-            {logLoading ? (
-              <div className="t-desc mt-1.5">Loading...</div>
-            ) : logEntries.length === 0 ? (
-              <div className="t-desc mt-1.5">Nothing yet.</div>
-            ) : (
-              <div className="well round-l p-3 mb-3 max-h-72 overflow-y-auto space-y-2">
-                {logEntries.map((e) => {
-                  const kindColor: Record<string, string> = {
-                    reject: 'text-error-ink',
-                  };
-                  const k = kindColor[e.entryKind] ?? 'text-ink';
-                  return (
-                    <div key={e.id} className="t-desc text-ink-2 border-l-2 border-hair pl-2 break-words">
-                      <div className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="text-ink-2">{formatDate(e.createdAt)}</span>
-                        <span className="text-ink-2">{whoWords(e.fromEntity, (id) => agents.find((a) => a.id === id)?.name)}</span>
-                        <span className={`font-medium ${k}`}>{entryWords(e.entryKind)}</span>
-                        {e.fromStatus && e.toStatus && (
-                          <span className="text-ink-2">{statusWords(e.fromStatus)} → {statusWords(e.toStatus)}</span>
-                        )}
-                      </div>
-                      {e.actionTaken && <div className="text-ink-2 mt-0.5">{e.actionTaken}</div>}
-                      {e.reason && <div className="text-ink-2 italic mt-0.5">reason: {e.reason}</div>}
-                      {e.note && <div className="text-ink mt-1 whitespace-pre-wrap">{e.note}</div>}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            <textarea
-              value={noteInput}
-              onChange={(e) => setNoteInput(e.target.value)}
-              placeholder="Add a note..."
-              aria-label="Add a note"
-              rows={3}
-              className="w-full resize-none"
-            />
-            <Button small onClick={handleAddNote} disabled={saving || !noteInput.trim()} className="mt-2">
-              Add note
-            </Button>
-            {task.notes && (
-              <details className="mt-3">
-                <summary className="t-desc text-ink-2 cursor-pointer">Earlier notes</summary>
-                <pre className="t-desc text-ink-2 whitespace-pre-wrap mt-2 p-2 well round-s">{task.notes}</pre>
-              </details>
-            )}
-          </div>
-        </div>
-    </Dialog>
-  );
-};
-
-// ── Create Project Modal ──
-
-interface NewTask {
-  title: string;
-  description: string;
-  priority: string;
-  assignedTo: string;
-}
-
-const CreateProjectModal = ({
-  onClose,
-  onCreate,
-  agents,
-}: {
-  onClose: () => void;
-  onCreate: () => void;
-  agents: AgentDetail[];
-}) => {
-  const activeAgents = agents.filter(a => a.status !== 'terminated' && a.agentType !== 'archived');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [level, setLevel] = useState(1);
-  const [tasks, setTasks] = useState<NewTask[]>([]);
-  const [taskTitle, setTaskTitle] = useState('');
-  const [taskAssignee, setTaskAssignee] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const addTask = () => {
-    if (!taskTitle.trim()) return;
-    setTasks([...tasks, { title: taskTitle.trim(), description: '', priority: 'normal', assignedTo: taskAssignee }]);
-    setTaskTitle('');
-  };
-
-  const removeTask = (index: number) => {
-    setTasks(tasks.filter((_, i) => i !== index));
-  };
-
-  const handleCreate = async () => {
-    if (!title.trim()) return;
-    setSaving(true);
-    setError(null);
-
-    const result = await api.createProject({
-      title: title.trim(),
-      description: description.trim() || undefined,
-      level,
-      tasks: tasks.length > 0
-        ? tasks.map((t, i) => ({
-            title: t.title,
-            description: t.description || undefined,
-            priority: t.priority,
-            assignedTo: t.assignedTo || undefined,
-            stepNumber: i + 1,
-          }))
-        : undefined,
-    });
-
-    if (result.ok) {
-      onCreate();
-      onClose();
-    } else {
-      setError(result.error);
-    }
-    setSaving(false);
-  };
-
-  return (
-    <Dialog title="Create project" size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
-
-
-        {error && (
-          <Note kind="error" className="mb-4">
-            {error}
-          </Note>
-        )}
-
-        <div className="space-y-4">
-          <Field label="Title">
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Project title"
-              aria-label="Title"
-            />
-          </Field>
-
-          <Field label="Description">
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Optional"
-              aria-label="Description"
-              rows={3}
-              className="w-full resize-none"
-            />
-          </Field>
-
-          <Field label="How complex">
-            <Select value={level} onChange={(e) => setLevel(Number(e.target.value))} aria-label="How complex">
-              <option value={1}>Simple</option>
-              <option value={2}>Medium</option>
-              <option value={3}>Complex</option>
-            </Select>
-          </Field>
-
-          {/* Task builder */}
-          <div>
-            <label className="t-field block mb-1.5">Tasks</label>
-            {tasks.length > 0 && (
-              <div className="space-y-1 mb-2">
-                {tasks.map((t, i) => (
-                  <div key={i} className="flex items-center gap-2 well round-l px-3 py-2">
-                    <span className="t-value text-ink-3 w-6">{i + 1}.</span>
-                    <span className="t-body text-ink flex-1 min-w-0 break-words">{t.title}</span>
-                    <Select value={t.assignedTo} onChange={(e) => {
-                        const updated = [...tasks];
-                        updated[i] = { ...t, assignedTo: e.target.value };
-                        setTasks(updated);
-                      }} aria-label="Assign to">
-                      <option value="">Unassigned</option>
-                      {activeAgents.map((a) => (
-                        <option key={a.id} value={a.id}>{a.name}</option>
-                      ))}
-                    </Select>
-                    <button
-                      onClick={() => removeTask(i)}
-                      className="text-ink-2 hover:text-error-ink t-body px-1"
-                      aria-label={`Remove ${t.title}`}
-                    >
-                      &times;
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <input
-                value={taskTitle}
-                onChange={(e) => setTaskTitle(e.target.value)}
-                placeholder="Add a task..."
-                onKeyDown={(e) => isEnterNotComposing(e) && addTask()}
-                aria-label="New task title"
-                className="flex-1 min-w-0"
-              />
-              <Select value={taskAssignee} onChange={(e) => setTaskAssignee(e.target.value)} aria-label="Assign the new task to">
-                <option value="">Unassigned</option>
-                {activeAgents.map((a) => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
-                ))}
-              </Select>
-              <Button onClick={addTask} disabled={!taskTitle.trim()}>
-                Add
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex gap-3 justify-end mt-6">
-          <Button onClick={onClose}>
-            Cancel
-          </Button>
-          <Button kind="main" busy={saving} onClick={handleCreate} disabled={saving || !title.trim()}>Create project</Button>
-        </div>
-    </Dialog>
-  );
-};
-
-// ── Main Tracker Component ──
+const isFinished = (t: Task): boolean => (FINISHED_COLUMNS as readonly (KanbanColumnKey | null)[]).includes(columnKeyForStatus(t.status));
 
 export const Tracker = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [agents, setAgents] = useState<AgentDetail[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
+  const [showFinished, setShowFinished] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showCreateProject, setShowCreateProject] = useState(false);
   const [showCreateTask, setShowCreateTask] = useState(false);
-  const [confirmDeleteProject, setConfirmDeleteProject] = useState(false);
+  // The question before a project is deleted; the server may ask a second one, in its own words.
+  const [askDelete, setAskDelete] = useState<{ ask: string; force: boolean } | null>(null);
   const [closeProjectModalOpen, setCloseProjectModalOpen] = useState(false);
   const { subscribe, reconnectCount } = useWebSocket();
   const toast = useToast();
@@ -557,7 +78,7 @@ export const Tracker = () => {
   const loadingOlder = useRef(false);
   const showOlderFinished = useCallback(async () => {
     if (loadingOlder.current) return;
-    const finished = tasks.filter((t) => ['complete', 'fallen', 'cancelled'].includes(t.status) && t.completedAt);
+    const finished = tasks.filter((t) => isFinished(t) && t.completedAt);
     const oldest = finished.reduce<Task | null>((o, t) => (!o || `${t.completedAt}|${t.id}` < `${o.completedAt}|${o.id}` ? t : o), null);
     if (!oldest?.completedAt) { setClosedHasOlder(false); return; }
     loadingOlder.current = true;
@@ -639,108 +160,87 @@ export const Tracker = () => {
     };
   }, [subscribe]);
 
-  const handleStatusChange = cardMover(tasks, setTasks, toast.error);
+  const move = cardMover(tasks, setTasks, toast.error, (taskId) => {
+    setOpenTaskId(taskId);
+    // The field is there once the card has opened.
+    setTimeout(() => document.querySelector<HTMLElement>('.card--open input')?.focus());
+  });
+  // A card that leaves the board on its drop is gone before the browser can say that the drag ended.
+  const drop = (taskId: string, column: KanbanColumnKey) => { setDragging(false); void move(taskId, column); };
 
-  const selectedTask = selectedTaskId ? tasks.find((t) => t.id === selectedTaskId) : null;
+  const deleteProject = async () => {
+    const res = await api.deleteProject(selectedProjectId, askDelete?.force);
+    // Tasks being worked on: the server names them and he may go on.
+    if (!res.ok && res.status === 409 && !askDelete?.force) return setAskDelete({ ask: res.error, force: true });
+    setAskDelete(null);
+    if (!res.ok) return toast.error(res.error || 'The project could not be deleted.');
+    setSelectedProjectId('all');
+    loadData();
+  };
 
-  // Project selector only lists active projects, completed/cancelled
-  // clutter is filtered out so the dropdown reflects "what am I working on,"
-  // not project history. Selected-project lookup falls back to the full
-  // project list so the action bar still resolves the name even when the
-  // selected project transitions out of 'active' (e.g. just got closed).
+  const openTask = tasks.find((t) => t.id === openTaskId);
+
+  // The picker lists what is being worked on; a project closed while it is chosen keeps its name.
   const activeProjects = projects.filter(p => p.status === 'active');
 
   if (loading) return <Loading />;
 
-  const selectedProjectTitle = projects.find(p => p.id === selectedProjectId)?.title;
+  const project = projects.find((p) => p.id === selectedProjectId);
   const progress = projectCounts && doneOfTotal(projectCounts);
+  const finishedCount = tasks.filter(isFinished).length;
+  const pick = (id: string) => { setSelectedProjectId(id); setAskDelete(null); };
 
   return (
     <>
-      <PanelHead title="Tracker">
-        <Button onClick={() => setShowCreateProject(true)}><Icon name="plus" small /> Create project</Button>
-        <Button kind="main" onClick={() => setShowCreateTask(true)}><Icon name="plus" small /> Create task</Button>
+      <PanelHead title="Tracker" meta={
+        <span className="flex items-center gap-3">
+          <Menu kind="word" label="Project" items={[
+            { label: 'All projects', on: !project, onPick: () => pick('all') },
+            ...activeProjects.map((p) => ({ label: p.title, on: p.id === selectedProjectId, onPick: () => pick(p.id) })),
+            { label: 'New project', line: true, onPick: () => setShowCreateProject(true) },
+            ...(project ? [
+              { label: 'Close this project', onPick: () => setCloseProjectModalOpen(true) },
+              { label: 'Delete this project', danger: true, onPick: () => setAskDelete({ ask: 'Delete this project and all its tasks?', force: false }) },
+            ] : []),
+          ]}>
+            <span className="truncate py-1 max-w-[42vw] md:max-w-[260px]">{project?.title ?? 'All projects'}</span><Icon name="down" small />
+          </Menu>
+          {progress && <span className="whitespace-nowrap">{progress.done} of {progress.total} done</span>}
+        </span>
+      }>
+        {dragging ? (showFinished ? LIVE_COLUMNS : FINISHED_COLUMNS).map((column) => (
+          <DropPlace key={column} column={column} className="kdrop t-label" onDrop={drop}>{COLUMN_WORDS[column]}</DropPlace>
+        )) : (
+          <Button kind="word" onClick={() => { setShowFinished(!showFinished); setOpenTaskId(null); }}>
+            {showFinished ? <><Icon name="back" small /> Board</> : <><Icon name="check" small /> Finished {finishedCount}{closedHasOlder && '+'}</>}
+          </Button>
+        )}
+        <Button kind="main" onClick={() => setShowCreateTask(true)}><Icon name="plus" small /> New task</Button>
       </PanelHead>
-      {loadError && (
-        <Note kind="warn" className="mb-3">
-          Could not load the tasks, nothing was changed: {loadError}{' '}
-          <button type="button" className="link" onClick={loadData}>Retry</button>
-        </Note>
-      )}
-      {!loadError && tasks.length === 0 && <p className="t-desc mt-1.5">No tasks yet. Create one to start.</p>}
-
-      {/* Toolbar: project filter. Dropdown lists active projects only;
-          closed/cancelled ones live in history, not the working view. */}
-      <div className="toolbar">
-        <span className="t-label">Project</span>
-        <Select aria-label="Project filter" value={selectedProjectId} onChange={(e) => { setSelectedProjectId(e.target.value); setConfirmDeleteProject(false); }}>
-          <option value="all">All active projects</option>
-          {activeProjects.map((p) => (
-            <option key={p.id} value={p.id}>{p.title}</option>
-          ))}
-        </Select>
-      </div>
-
-      {/* Project action bar, shows when a specific project is selected. */}
-      {selectedProjectId !== 'all' && (
-        <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '11px 16px', margin: '0 2px 16px' }}>
-          <div className="t-desc text-ink-2">
-            Project: <b style={{ color: 'var(--ink)' }}>{selectedProjectTitle}</b>
-            {progress && <span style={{ marginLeft: 12, color: 'var(--ink-4)' }}>{progress.done} of {progress.total} done</span>}
-            {progress && progress.total > 0 && (
-              <div className="bar" style={{ margin: '8px 0 0' }}><i className="is-green" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <Button small tip="Closes the project and every open task in it." onClick={() => setCloseProjectModalOpen(true)}>
-              Close project
-            </Button>
-
-            {confirmDeleteProject ? (
-              <Question ask="Delete this project and all its tasks?" yes="Yes, delete" onYes={async () => {
-                    let res = await api.deleteProject(selectedProjectId);
-                    setConfirmDeleteProject(false);
-                    // Tasks being worked on: the server names them and he may go on.
-                    if (!res.ok && res.status === 409) {
-                      if (!window.confirm(res.error)) return;
-                      res = await api.deleteProject(selectedProjectId, true);
-                    }
-                    if (!res.ok) {
-                      toast.error(res.error || 'The project could not be deleted.');
-                      return;
-                    }
-                    setSelectedProjectId('all');
-                    loadData();
-                  }} onCancel={() => setConfirmDeleteProject(false)} />
-            ) : (
-              <Button kind="danger" small onClick={() => setConfirmDeleteProject(true)}>
-                Delete project
-              </Button>
-            )}
-          </div>
+      {loadError && <div className="mb-4"><LoadFailed what="the tasks" error={loadError} onRetry={loadData} /></div>}
+      {!loadError && tasks.length === 0 && <p className="t-desc mb-4">No tasks yet. Create one to start.</p>}
+      {askDelete && (
+        <div className="mb-6">
+          <Question ask={askDelete.ask} yes="Yes, delete" onYes={deleteProject} onCancel={() => setAskDelete(null)} />
         </div>
       )}
 
-      {/* Kanban Board */}
       <KanbanBoard
+        key={showFinished ? 'finished' : 'live'}
+        columns={showFinished ? FINISHED_COLUMNS : LIVE_COLUMNS}
         tasks={tasks}
-        workingAgentIds={new Set(agents.filter(a => a.status === 'working').map(a => a.id))}
-        onTaskClick={(taskId) => setSelectedTaskId(taskId)}
-        onStatusChange={handleStatusChange}
-        onTaskDeleted={loadData}
-        onShowOlderFinished={closedHasOlder ? showOlderFinished : undefined}
+        agents={agents}
+        openTaskId={openTaskId}
+        onToggle={(id) => { setOpenTaskId(id === openTaskId ? null : id); setShowDetails(false); }}
+        onDetails={() => setShowDetails(true)}
+        onChanged={loadData}
+        onMove={drop}
+        onDrag={setDragging}
+        onShowOlder={showFinished && closedHasOlder ? showOlderFinished : undefined}
       />
 
-      {/* Task Detail Panel */}
-      {selectedTask && (
-        <TaskDetailPanel
-          task={selectedTask}
-          agents={agents}
-          allTasks={tasks}
-          onClose={() => setSelectedTaskId(null)}
-          onUpdate={loadData}
-        />
+      {openTask && showDetails && (
+        <TaskDetailPanel task={openTask} agents={agents} allTasks={tasks} onClose={() => setShowDetails(false)} onUpdate={loadData} />
       )}
 
       {/* Create Project Modal */}
@@ -766,8 +266,8 @@ export const Tracker = () => {
       {closeProjectModalOpen && selectedProjectId !== 'all' && (
         <CloseProjectModal
           projectId={selectedProjectId}
-          projectTitle={projects.find(p => p.id === selectedProjectId)?.title ?? 'this project'}
-          openTaskCount={tasks.filter(t => !['complete', 'fallen', 'cancelled'].includes(t.status)).length}
+          projectTitle={project?.title ?? 'this project'}
+          openTaskCount={tasks.length - finishedCount}
           onClose={() => setCloseProjectModalOpen(false)}
           onClosed={() => {
             setCloseProjectModalOpen(false);
@@ -776,316 +276,5 @@ export const Tracker = () => {
         />
       )}
     </>
-  );
-};
-
-// ── Close Project Modal ──
-
-const CloseProjectModal = ({
-  projectId,
-  projectTitle,
-  openTaskCount,
-  onClose,
-  onClosed,
-}: {
-  projectId: string;
-  projectTitle: string;
-  openTaskCount: number;
-  onClose: () => void;
-  onClosed: () => void;
-}) => {
-  const [status, setStatus] = useState<'complete' | 'cancelled'>('cancelled');
-  const [reason, setReason] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleClose = async () => {
-    setSaving(true);
-    setError(null);
-    const result = await api.closeProject(projectId, { status, reason: reason.trim() });
-    if (result.ok) {
-      onClosed();
-    } else {
-      setError(result.error);
-    }
-    setSaving(false);
-  };
-
-  return (
-    <Dialog title={`Close project: ${projectTitle}`} size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
-
-
-        {error && (
-          <Note kind="error" className="mb-4">{error}</Note>
-        )}
-
-        <div className="t-body text-ink-2 mb-4">
-          This also closes its open tasks ({openTaskCount}). Each one records who closed it and why.
-        </div>
-
-        <div className="space-y-4">
-          <Field label="How it ended">
-            <Select value={status} onChange={e => setStatus(e.target.value as 'complete' | 'cancelled')} aria-label="How it ended">
-              <option value="cancelled">Cancelled: it is not going ahead</option>
-              <option value="complete">Done: all the work was finished</option>
-            </Select>
-          </Field>
-
-          <Field label="Reason" help="A few words are needed.">
-            <textarea
-              value={reason}
-              onChange={e => setReason(e.target.value)}
-              placeholder="Why it is being closed"
-              aria-label="Reason"
-              rows={3}
-              className="w-full resize-none"
-            />
-          </Field>
-        </div>
-
-        <div className="flex gap-3 justify-end mt-6">
-          <Button onClick={onClose}>
-            Cancel
-          </Button>
-          <Button kind="main" busy={saving} onClick={handleClose} disabled={saving || reason.trim().length < 4}>Close project</Button>
-        </div>
-    </Dialog>
-  );
-};
-
-// ── Create Task Modal (with scheduling) ──
-
-const CreateTaskModal = ({
-  onClose,
-  onCreate,
-  agents,
-  projects,
-}: {
-  onClose: () => void;
-  onCreate: () => void;
-  agents: AgentDetail[];
-  projects: Project[];
-}) => {
-  const activeAgents = agents.filter(a => a.status !== 'terminated' && a.agentType !== 'archived');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [priority, setPriority] = useState('normal');
-  const [assignedTo, setAssignedTo] = useState('');
-  const [projectId, setProjectId] = useState('');
-  const [schedule, setSchedule] = useState<ScheduleConfig>(DEFAULT_SCHEDULE);
-  const [starterNo, setStarterNo] = useState(0);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleCreate = async () => {
-    if (!title.trim()) return;
-    setSaving(true);
-    setError(null);
-
-    const taskData: Record<string, unknown> = {
-      title: title.trim(),
-      description: description.trim() || undefined,
-      priority,
-      assignedTo: assignedTo || undefined,
-      projectId: projectId || undefined,
-    };
-
-    // Add schedule data if enabled
-    if (schedule.scheduledStart) {
-      taskData.scheduled_start = schedule.scheduledStart;
-      if (schedule.repeatInterval && schedule.repeatUnit) {
-        taskData.repeat_interval = schedule.repeatInterval;
-        taskData.repeat_unit = schedule.repeatUnit;
-        taskData.repeat_end_type = schedule.repeatEndType;
-        taskData.repeat_end_value = schedule.repeatEndValue;
-        taskData.repeat_days_of_week = schedule.repeatDaysOfWeek;
-        taskData.anchor_time = schedule.anchorTime ?? schedule.scheduledStart;
-      }
-    }
-
-    const result = await api.createTask(taskData as unknown as Parameters<typeof api.createTask>[0]);
-    if (result.ok) {
-      onCreate();
-      onClose();
-    } else {
-      setError(result.error);
-    }
-    setSaving(false);
-  };
-
-  return (
-    <Dialog title="Create task" size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
-
-
-        {error && <Note kind="error" className="mb-4">{error}</Note>}
-
-        <div className="space-y-4">
-          <div>
-            <label className="t-field block mb-1.5">Start from</label>
-            <div className="flex flex-wrap gap-1.5">
-              {STARTER_ROUTINES.filter((s) => s.schedule).map((s) => (
-                <Button small key={s.label} onClick={() => {
-                    setTitle(s.title);
-                    setDescription(s.description);
-                    setSchedule(starterSchedule(s));
-                    setStarterNo((n) => n + 1);
-                  }}>
-                  {s.label}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          <Field label="Title">
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Task title" aria-label="Title"
-            autoFocus />
-          </Field>
-
-          <Field label="Description">
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What needs to be done..." aria-label="Description"
-            rows={3} />
-          </Field>
-
-          <div className="flex gap-3">
-            <Field label="Priority" className="flex-1">
-              <Select value={priority} onChange={(e) => setPriority(e.target.value)} aria-label="Priority">
-                <option value="high">High</option>
-                <option value="normal">Normal</option>
-                <option value="low">Low</option>
-              </Select>
-            </Field>
-            <Field label="Assign to" className="flex-1">
-              <Select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} aria-label="Assign to">
-                <option value="">Unassigned</option>
-                {activeAgents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </Select>
-            </Field>
-          </div>
-
-          {projects.length > 0 && (
-            <Field label="Project">
-              <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project">
-                <option value="">No project</option>
-                {projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
-              </Select>
-            </Field>
-          )}
-
-          {/* Schedule */}
-          <div className="well round-l p-3">
-            {/* The key remounts the form on a starter pick so its switches re-read the value. */}
-            <TaskScheduleForm key={starterNo} value={schedule} onChange={setSchedule} />
-          </div>
-        </div>
-
-        <div className="flex gap-3 justify-end mt-6">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button kind="main" busy={saving} onClick={handleCreate} disabled={saving || !title.trim()}>Create task</Button>
-        </div>
-    </Dialog>
-  );
-};
-
-// ── Schedule Editor for Task Detail Panel ──
-
-export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () => void }) => {
-  const [schedule, setSchedule] = useState<ScheduleConfig>({
-    scheduledStart: task.scheduledStart,
-    repeatInterval: task.repeatInterval,
-    repeatUnit: task.repeatUnit,
-    repeatEndType: task.repeatEndType ?? 'never',
-    repeatEndValue: task.repeatEndValue ?? null,
-    repeatDaysOfWeek: task.repeatDaysOfWeek ?? null,
-    anchorTime: task.anchorTime ?? null,
-  });
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [runError, setRunError] = useState<string | null>(null);
-
-  const handleRunNow = async () => {
-    const res = await api.runTaskNow(task.id);
-    if (!res.ok) return setRunError(res.error);
-    setRunError(null);
-    onUpdate();
-  };
-
-  const handleChange = (config: ScheduleConfig) => {
-    setSchedule(config);
-    setDirty(true);
-    setSaveError(null);
-  };
-
-  const handleSave = async () => {
-    setSaving(true);
-    const body: Record<string, unknown> = {};
-
-    if (schedule.scheduledStart) {
-      body.scheduled_start = schedule.scheduledStart;
-      body.repeat_interval = schedule.repeatInterval;
-      body.repeat_unit = schedule.repeatUnit;
-      body.repeat_end_type = schedule.repeatEndType;
-      body.repeat_end_value = schedule.repeatEndValue;
-      body.repeat_days_of_week = schedule.repeatDaysOfWeek;
-      body.anchor_time = schedule.anchorTime ?? schedule.scheduledStart;
-    } else {
-      body.scheduled_start = null;
-    }
-
-    setSaveError(null);
-    const res = await api.updateTask(task.id, body as Parameters<typeof api.updateTask>[1]);
-    setSaving(false);
-    if (!res.ok) {
-      // The server refused the schedule: keep the owner's edit on screen and
-      // show why, instead of discarding it and reloading the old one.
-      setSaveError(res.error);
-      return;
-    }
-    setDirty(false);
-    onUpdate();
-  };
-
-  return (
-    <div>
-      <h3 className="t-label mb-1.5">Schedule</h3>
-      <div className="well round-l p-3">
-        <TaskScheduleForm value={schedule} onChange={handleChange} />
-
-        {task.scheduleStatus && task.scheduleStatus !== 'unscheduled' && (
-          <div className="mt-3 pt-3 border-t border-hair space-y-1 t-desc">
-            {task.nextRunAt && (
-              <div className="flex justify-between text-ink-2">
-                <span>Next run</span>
-                <span>{formatShortDateTime(task.nextRunAt)}</span>
-              </div>
-            )}
-            <div className="flex justify-between text-ink-2">
-              <span>Status</span>
-              <span className="capitalize">
-                {task.isPaused ? 'Paused' : task.scheduleStatus}
-              </span>
-            </div>
-            <div className="flex justify-between text-ink-2">
-              <span>Runs so far</span>
-              <span>{task.runCount}</span>
-            </div>
-          </div>
-        )}
-
-        {task.repeatInterval && !task.isPaused && task.scheduleStatus === 'waiting' && (
-          <>
-            {runError && <Note kind="error" className="mt-2 mb-3">{runError}</Note>}
-            <Button onClick={handleRunNow} className="mt-3 w-full">Run now</Button>
-          </>
-        )}
-
-        {dirty && (
-          <>
-            {saveError && <Note kind="error" className="mt-2 mb-3">{saveError}</Note>}
-            <Button kind="main" busy={saving} onClick={handleSave} className="mt-3 w-full">Save schedule</Button>
-          </>
-        )}
-      </div>
-    </div>
   );
 };

@@ -36,7 +36,7 @@ describe('the ladder leaves some work alone', () => {
   });
 
   it('a pause the owner set on the dashboard, dated or not, gets no hint', async () => {
-    expect(setHold(TASK, 'paused', 'paused by the owner on the dashboard', 'owner').ok).toBe(true);
+    expect(setHold(TASK, 'paused', 'set by the owner on the dashboard', 'owner').ok).toBe(true);
     await runLadder(Date.now() + 60 * MIN);
     expect(clearHold(TASK, 'owner')).toBe(true);
     expect(setHold(TASK, 'paused', 'paused by the owner until Monday', 'owner', Date.now() + DAY).ok).toBe(true);

@@ -1,154 +1,84 @@
 import { useState } from 'react';
-import type { Task } from '@dojo/shared';
-import * as api from '../lib/api';
-import { useToast } from '../hooks/useToast';
+import type { AgentDetail, Task } from '@dojo/shared';
 import { DORMANT_MS } from '@dojo/shared';
-import { formatDateShort, formatShortDateTime, formatTimeSince, parseUtc } from '../lib/dates';
+import { useEscape } from '../lib/escape';
+import { formatDateShort, formatTimeSince, formatWhen, parseUtc } from '../lib/dates';
 import { HOLD_WORDS, terminalOutcomeLabel } from '../lib/task-status';
-import { Button, Icon, Question } from './ui';
+import { TaskOpened } from './TaskOpened';
+import { Icon } from './ui';
 
 interface TaskCardProps {
   task: Task;
-  agentIsWorking?: boolean;
-  onClick: () => void;
-  onDeleted?: () => void;
+  agents: AgentDetail[];
+  open: boolean;
+  /** A click opens the card in place; a second one, or Escape, closes it. */
+  onToggle: () => void;
+  onDetails: () => void;
+  onChanged: () => void;
+  onDrag?: (dragging: boolean) => void;
 }
 
-// Only a priority that differs from the ordinary one is worth a tag.
-const priorityLabels: Record<string, string> = { high: 'High', low: 'Low' };
-
-// Instants arrive as Z-less UTC text; every read goes through `lib/dates.ts`.
-
-const DAY_NAMES_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-const formatRepeat = (interval: number, unit: string, daysCSV: string | null = null): string => {
-  if (unit === 'weekdays') {
-    return interval === 1 ? 'Every weekday' : `Every ${interval} weekdays`;
-  }
-  if (unit === 'specific_days') {
-    if (!daysCSV) return 'Every (no days selected)';
-    const nums = daysCSV
-      .split(',')
-      .map((s) => parseInt(s.trim(), 10))
-      .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
-      .sort((a, b) => a - b);
-    if (nums.length === 0) return 'Every (no days selected)';
-    if (nums.length === 7) return 'Every day';
-    if (nums.length === 5 && [1, 2, 3, 4, 5].every((n) => nums.includes(n))) return 'Every weekday';
-    if (nums.length === 2 && nums.includes(0) && nums.includes(6)) return 'Every weekend';
-    return `Every ${nums.map((n) => DAY_NAMES_SHORT[n]).join(', ')}`;
-  }
-  if (interval === 1) return `Every ${unit.replace(/s$/, '')}`;
-  return `Every ${interval} ${unit}`;
+/** What about a task needs a look, the most pressing first; red only when the work is blocked. */
+const alertsOf = (task: Task): Array<{ words: string; red?: boolean }> => {
+  const alerts: Array<{ words: string; red?: boolean }> = [];
+  const until = task.pausedUntil ? ` until ${formatWhen(task.pausedUntil)}` : '';
+  if (task.hold) alerts.push({ red: task.hold === 'blocked', words: `${HOLD_WORDS[task.hold]}${task.hold === 'paused' ? until : ''}${task.holdReason ? `: ${task.holdReason}` : ''}` });
+  // A finished schedule also carries the pause flag.
+  if (!task.hold && task.isPaused && task.scheduleStatus !== 'completed') alerts.push({ words: `Schedule paused${until}` });
+  if (task.assigneeGone) alerts.push({ words: 'Agent no longer exists' });
+  const movedAt = parseUtc(task.lastMovedAt);
+  if (!task.hold && task.status === 'in_progress' && movedAt && Date.now() - movedAt.getTime() >= DORMANT_MS) alerts.push({ words: `No activity since ${formatDateShort(task.lastMovedAt)}` });
+  return alerts;
 };
 
-export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardProps) => {
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const toast = useToast();
-  const priorityLabel = priorityLabels[task.priority];
-  const isScheduled = task.scheduleStatus && task.scheduleStatus !== 'unscheduled';
+export const TaskCard = ({ task, agents, open, onToggle, onDetails, onChanged, onDrag }: TaskCardProps) => {
+  const [dragging, setDragging] = useState(false);
+  useEscape(open, onToggle);
 
-  const handleDelete = async () => {
-    const result = await api.deleteTask(task.id);
-    if (result.ok) {
-      if (onDeleted) onDeleted();
-    } else {
-      // The delete was refused: say why, so the card does not vanish as if it worked.
-      toast.error(result.error ?? 'The task could not be deleted.');
-    }
-    setConfirmDelete(false);
-  };
+  const drag = (on: boolean) => { setDragging(on); onDrag?.(on); };
+  const alerts = alertsOf(task);
+  const working = task.status === 'in_progress' && agents.some((a) => a.id === task.assignedTo && a.status === 'working');
+  const outcome = terminalOutcomeLabel(task.status);
+  const who = task.assignedTo ? task.assignedToName ?? task.assignedTo : task.assignedToGroup ? 'Group' : 'Unassigned';
+  const waits = task.scheduleStatus === 'waiting' && task.nextRunAt;
 
-  // The working animation shows only while the assigned agent is in a turn right now.
-  const isActive = task.status === 'in_progress' && !!agentIsWorking;
-  const isBlocked = task.hold === 'blocked';
-  // A paused schedule is a pause too (a finished schedule also carries the flag, so it is left out).
-  const schedulePaused = task.isPaused && task.scheduleStatus !== 'completed';
-  const isPaused = task.hold === 'paused' || schedulePaused;
-  // Paused and complete cards read as dimmed in the prototype.
-  const isDim = isPaused || task.status === 'complete';
-  const outcomeLabel = terminalOutcomeLabel(task.status);
-  const movedAt = parseUtc(task.lastMovedAt);
-  const isDormant = task.status === 'in_progress' && !task.hold && !!movedAt && Date.now() - movedAt.getTime() >= DORMANT_MS;
-
-  // The repeat line (e.g. "Every weekday · 13 runs") sits in .kcard__sub.
-  let repeatLine: string | null = null;
-  if (isScheduled && !isPaused && task.repeatInterval && task.repeatUnit) {
-    repeatLine = formatRepeat(task.repeatInterval, task.repeatUnit, task.repeatDaysOfWeek);
-    if (task.runCount > 0) repeatLine += ` · ${task.runCount} runs`;
-  }
-
-  const card = (
+  return (
     <article
-      onClick={onClick}
-      className={`card kcard${isDim ? ' kcard--dim' : ''}`}
+      className={`card kcard ${open ? 'card--open' : ''}`}
+      data-dragging={dragging}
+      draggable={!open}
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/plain', task.id);
+        e.dataTransfer.effectAllowed = 'move';
+        // The browser gives up a drag whose page changes in the same moment.
+        setTimeout(() => drag(true));
+      }}
+      onDragEnd={() => setTimeout(() => drag(false))}
+      onClick={open ? undefined : onToggle}
     >
       <div className="kcard__top">
-        {/* The keyboard's way in: its click bubbles to the card. */}
-        <button type="button" className="kcard__title text-left">{task.title}</button>
-        {priorityLabel && <span className={`badge ${task.priority === 'high' ? 'badge--error' : ''}`}>{priorityLabel}</span>}
+        <button type="button" className="kcard__title t-title" aria-expanded={open} onClick={(e) => { e.stopPropagation(); onToggle(); }}>{task.title}</button>
+        {task.priority === 'high' && !open && <span role="img" aria-label="High priority" data-tip="High priority" className="kcard__flag"><Icon name="flag" small /></span>}
       </div>
 
-      {/* A Closed card says whether it could not be done or was cancelled. */}
-      {outcomeLabel && <div className="kcard__sub">{outcomeLabel}</div>}
-
-      {/* Next-run line, only when waiting on a schedule and not paused. */}
-      {isScheduled && !isPaused && task.nextRunAt && task.scheduleStatus === 'waiting' && (
-        <div className="kcard__line">Next: {formatShortDateTime(task.nextRunAt)}</div>
-      )}
-
-      {/* Repeat cadence / run count. */}
-      {repeatLine && <div className="kcard__sub">{repeatLine}</div>}
-      {isScheduled && <div className="kcard__sub">{task.madeBy}</div>}
-
-      {/* A held Working task: its hold and reason, with the resume time if set. */}
-      {task.hold && (
-        <div className="kcard__warn" data-tip={task.holdReason ?? undefined}>
-          {HOLD_WORDS[task.hold]}: {task.holdReason}
-          {isPaused && task.pausedUntil ? ` (until ${formatShortDateTime(task.pausedUntil)})` : ''}
+      {(open ? alerts : alerts.slice(0, 1)).map(({ words, red }) => (
+        <div key={words} className={`kcard__line t-desc ${red ? 'text-error-ink' : 'text-warn-ink'}`}>
+          <Icon name="alert" small /><span className={open ? '' : 'truncate'} data-tip={words}>{words}</span>
         </div>
-      )}
+      ))}
 
-      {!task.hold && schedulePaused && (
-        <div className="kcard__warn">Schedule paused{task.pausedUntil ? ` until ${formatShortDateTime(task.pausedUntil)}` : ''}</div>
-      )}
-
-      {isDormant && <div className="kcard__warn">No activity since {formatDateShort(task.lastMovedAt)}</div>}
-      {task.assigneeGone && <div className="kcard__warn">Agent no longer exists</div>}
-
-      <div className="kcard__foot">
-        {task.assignedTo ? (
-          <span>{task.assignedToName ?? task.assignedTo}</span>
-        ) : task.assignedToGroup ? (
-          <span>Group</span>
-        ) : (
-          <span>Unassigned</span>
-        )}
-        <span>{formatTimeSince(task.updatedAt)}</span>
-      </div>
-
-      <Button kind="icon" small tip="Delete task" className="kcard__x" onClick={(e) => { e.stopPropagation(); setConfirmDelete(true); }}><Icon name="x" small /></Button>
-
-      {confirmDelete && (
-        <Question ask="Delete this task?" yes="Yes, delete" onYes={handleDelete} onCancel={() => setConfirmDelete(false)} />
+      {open ? (
+        <TaskOpened task={task} agents={agents} onDetails={onDetails} onChanged={onChanged} />
+      ) : !alerts.length && (
+        <div className="kcard__line t-desc">
+          {working && <span className="dot dot--busy" role="img" aria-label="Working now" data-tip="Working now" />}
+          <span className="truncate" data-tip={who}>{who}</span>
+          <span className="kcard__when">
+            {waits && task.repeatUnit && <Icon name="repeat" small />}
+            {waits ? formatWhen(task.nextRunAt) : `${outcome ? `${outcome}, ` : ''}${formatTimeSince(task.completedAt ?? task.updatedAt)}`}
+          </span>
+        </div>
       )}
     </article>
   );
-
-  if (isActive || isBlocked) {
-    return (
-      <div className={isActive ? 'card-working-wrap' : 'relative'}>
-        {isActive && (
-          <>
-            <div className="card-working-glow" />
-            <div className="card-working-border" />
-          </>
-        )}
-        {isBlocked && <div className="card-error-glow" />}
-        {card}
-      </div>
-    );
-  }
-
-  return card;
 };

@@ -2,7 +2,7 @@
 // server, and asks again when one of that project's tasks changes.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import type { Task } from '@dojo/shared';
@@ -28,6 +28,7 @@ vi.mock('../hooks/useToast', async () => {
 
 import * as api from '../lib/api';
 import { Tracker } from '../pages/Tracker';
+import { pickProject } from './helpers/tracker';
 
 const mocked = () => vi.mocked(api);
 
@@ -49,7 +50,7 @@ const renderTracker = () => render(<MemoryRouter><Tracker /></MemoryRouter>);
 const selectAlpha = async () => {
   renderTracker();
   await screen.findByText('Alpha one');
-  fireEvent.change(screen.getByLabelText('Project filter'), { target: { value: 'p1' } });
+  pickProject('Alpha');
   await screen.findByText('60 of 62 done');
 };
 

@@ -1,221 +1,29 @@
-import { useState, useRef, useEffect, useCallback, type DragEvent } from 'react';
-import type { Task } from '@dojo/shared';
+import { useState, type ReactNode } from 'react';
+import type { AgentDetail, Task } from '@dojo/shared';
 import { TaskCard } from './TaskCard';
-import { columnKeyForStatus, COLUMN_WORDS, KANBAN_COLUMN_KEYS, type KanbanColumnKey } from '../lib/task-status';
+import { columnKeyForStatus, COLUMN_WORDS, type KanbanColumnKey } from '../lib/task-status';
 import { Button } from './ui';
 
-// Subtle horizontal scrollbar rendered ABOVE the board. The board itself hides
-// its native scrollbar (scrollbar-width: none), and a native one would sit at
-// the bottom, below the fold when columns are tall. This thin track is always
-// visible at the top so mouse users (no horizontal trackpad swipe) can drag to
-// scroll the columns. Bidirectionally synced with the board's scrollLeft.
-const KanbanScrollbar = ({ boardRef }: { boardRef: React.RefObject<HTMLDivElement> }) => {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ startX: number; startScroll: number } | null>(null);
-  const [m, setM] = useState({ visible: false, widthPct: 0, leftPct: 0 });
-
-  const recompute = useCallback(() => {
-    const board = boardRef.current;
-    if (!board) return;
-    const { scrollWidth, clientWidth, scrollLeft } = board;
-    if (scrollWidth <= clientWidth + 1) {
-      setM((prev) => (prev.visible ? { visible: false, widthPct: 0, leftPct: 0 } : prev));
-      return;
-    }
-    setM({
-      visible: true,
-      widthPct: (clientWidth / scrollWidth) * 100,
-      leftPct: (scrollLeft / scrollWidth) * 100,
-    });
-  }, [boardRef]);
-
-  useEffect(() => {
-    const board = boardRef.current;
-    if (!board) return;
-    recompute();
-    board.addEventListener('scroll', recompute, { passive: true });
-    const ro = new ResizeObserver(recompute);
-    ro.observe(board);
-    return () => {
-      board.removeEventListener('scroll', recompute);
-      ro.disconnect();
-    };
-  }, [boardRef, recompute]);
-
-  const onThumbDown = (e: React.PointerEvent) => {
-    const board = boardRef.current;
-    if (!board) return;
-    e.preventDefault();
-    e.stopPropagation();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { startX: e.clientX, startScroll: board.scrollLeft };
-  };
-  const onThumbMove = (e: React.PointerEvent) => {
-    const board = boardRef.current;
-    const track = trackRef.current;
-    if (!drag.current || !board || !track) return;
-    const dx = e.clientX - drag.current.startX;
-    board.scrollLeft = drag.current.startScroll + dx * (board.scrollWidth / track.clientWidth);
-  };
-  const onThumbUp = (e: React.PointerEvent) => {
-    drag.current = null;
-    (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
-  };
-  const onTrackDown = (e: React.PointerEvent) => {
-    const board = boardRef.current;
-    const track = trackRef.current;
-    if (!board || !track || e.target !== track) return;
-    const rect = track.getBoundingClientRect();
-    const clickPct = (e.clientX - rect.left) / rect.width;
-    board.scrollLeft = clickPct * board.scrollWidth - board.clientWidth / 2;
-  };
-
-  if (!m.visible) return null;
-  return (
-    <div className="kscroll" ref={trackRef} onPointerDown={onTrackDown}>
-      <div
-        className="kscroll__thumb"
-        style={{ width: `${m.widthPct}%`, left: `${m.leftPct}%` }}
-        onPointerDown={onThumbDown}
-        onPointerMove={onThumbMove}
-        onPointerUp={onThumbUp}
-      />
-    </div>
-  );
-};
-
-interface KanbanBoardProps {
-  tasks: Task[];
-  workingAgentIds?: Set<string>;
-  onTaskClick: (taskId: string) => void;
-  onStatusChange: (taskId: string, newStatus: Task['status']) => void;
-  onTaskDeleted?: () => void;
-  /** The server pages older finished tasks; the finished columns offer the page before. */
-  onShowOlderFinished?: () => void;
-}
-
-/** The columns that hold finished tasks (the server pages these). */
-const FINISHED_COLUMNS: ReadonlySet<KanbanColumnKey> = new Set<KanbanColumnKey>(['complete', 'fallen']);
-
-interface ColumnDef {
-  key: KanbanColumnKey;
-  label: string;
-  /** The column title's color; Open has none. */
-  flavor: '' | 'kcol--progress' | 'kcol--purple' | 'kcol--complete' | 'kcol--amber';
-}
-
-const FLAVORS: Record<KanbanColumnKey, ColumnDef['flavor']> = {
-  on_deck: '', in_progress: 'kcol--progress', handed_in: 'kcol--purple',
-  sent_back: 'kcol--amber', complete: 'kcol--complete', fallen: 'kcol--amber',
-};
-
-const columns: ColumnDef[] = KANBAN_COLUMN_KEYS.map((key) => ({ key, label: COLUMN_WORDS[key], flavor: FLAVORS[key] }));
-
-const KanbanColumn = ({
-  column,
-  tasks,
-  workingAgentIds,
-  index,
-  onTaskClick,
-  onTaskDeleted,
-  onDrop,
-  onShowOlder,
-}: {
-  column: ColumnDef;
-  tasks: Task[];
-  workingAgentIds?: Set<string>;
-  index: number;
-  onTaskClick: (taskId: string) => void;
-  onTaskDeleted?: () => void;
-  onDrop: (taskId: string, newStatus: Task['status']) => void;
-  onShowOlder?: () => void;
+/** A place a dragged card can be let go on: a column, or a word standing for a column out of sight. */
+export const DropPlace = ({ column, className, onDrop, children }: {
+  column: KanbanColumnKey; className: string; onDrop: (taskId: string, column: KanbanColumnKey) => void; children: ReactNode;
 }) => {
-  const [dragOver, setDragOver] = useState(false);
-
-  const handleDragOver = (e: DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    setDragOver(true);
-  };
-
-  const handleDragLeave = () => {
-    setDragOver(false);
-  };
-
-  const handleDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setDragOver(false);
-    const taskId = e.dataTransfer.getData('text/plain');
-    if (taskId) {
-      onDrop(taskId, column.key);
-    }
-  };
-
+  const [over, setOver] = useState(false);
   return (
     <div
-      className={`kcol anim ${column.flavor}`}
-      style={{ '--ci': `${40 + index * 40}ms` } as React.CSSProperties}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
+      className={className}
+      data-over={over}
+      onDragEnter={() => setOver(true)}
+      onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const taskId = e.dataTransfer.getData('text/plain');
+        if (taskId) onDrop(taskId, column);
+      }}
     >
-      <div className="kcol__head">
-        <span className="kcol__title">{column.label}</span>
-        <span className="kcol__count">{tasks.length}</span>
-      </div>
-
-      {tasks.map((task) => (
-        <DraggableTaskCard
-          key={task.id}
-          task={task}
-          agentIsWorking={!!(task.assignedTo && workingAgentIds?.has(task.assignedTo))}
-          onClick={() => onTaskClick(task.id)}
-          onDeleted={onTaskDeleted}
-        />
-      ))}
-
-      {tasks.length === 0 && (
-        <div className="empty">{dragOver ? 'Drop here' : 'No tasks'}</div>
-      )}
-
-      {onShowOlder && (
-        <Button small onClick={onShowOlder}>Show older</Button>
-      )}
-    </div>
-  );
-};
-
-const DraggableTaskCard = ({
-  task,
-  agentIsWorking,
-  onClick,
-  onDeleted,
-}: {
-  task: Task;
-  agentIsWorking?: boolean;
-  onClick: () => void;
-  onDeleted?: () => void;
-}) => {
-  const [dragging, setDragging] = useState(false);
-
-  const handleDragStart = (e: DragEvent) => {
-    e.dataTransfer.setData('text/plain', task.id);
-    e.dataTransfer.effectAllowed = 'move';
-    setDragging(true);
-  };
-
-  const handleDragEnd = () => {
-    setDragging(false);
-  };
-
-  return (
-    <div
-      draggable
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      style={{ cursor: 'grab', opacity: dragging ? 0.4 : undefined }}
-    >
-      <TaskCard task={task} agentIsWorking={agentIsWorking} onClick={onClick} onDeleted={onDeleted} />
+      {children}
     </div>
   );
 };
@@ -224,7 +32,7 @@ const DraggableTaskCard = ({
 // Done latest-completed first, Closed newest first.
 type Cmp = (a: Task, b: Task) => number;
 
-const NULL_TAIL = '￿'; // any real ISO timestamp sorts BEFORE this string.
+const NULL_TAIL = '\uffff'; // any real ISO timestamp sorts BEFORE this string.
 const asc = (av: string | null, bv: string | null): number => {
   const a = av ?? NULL_TAIL;
   const b = bv ?? NULL_TAIL;
@@ -248,45 +56,34 @@ const SORT_BY_COLUMN: Record<KanbanColumnKey, Cmp> = {
   fallen: (a, b) => desc(a.updatedAt, b.updatedAt),
 };
 
-export const KanbanBoard = ({ tasks, workingAgentIds, onTaskClick, onStatusChange, onTaskDeleted, onShowOlderFinished }: KanbanBoardProps) => {
-  const tasksByStatus = columns.reduce(
-    (acc, col) => {
-      acc[col.key] = tasks
-        .filter((t) => columnKeyForStatus(t.status) === col.key)
-        .sort(SORT_BY_COLUMN[col.key]);
-      return acc;
-    },
-    {} as Record<KanbanColumnKey, Task[]>,
-  );
+interface KanbanBoardProps {
+  columns: readonly KanbanColumnKey[];
+  tasks: Task[];
+  agents: AgentDetail[];
+  openTaskId: string | null;
+  onToggle: (taskId: string) => void;
+  onDetails: () => void;
+  onChanged: () => void;
+  onMove: (taskId: string, column: KanbanColumnKey) => void;
+  onDrag?: (dragging: boolean) => void;
+  /** The server pages older finished tasks; their columns offer the page before. */
+  onShowOlder?: () => void;
+}
 
-  const handleDrop = (taskId: string, newStatus: Task['status']) => {
-    // Find the task to check if status actually changed
-    const task = tasks.find(t => t.id === taskId);
-    if (task && columnKeyForStatus(task.status) !== newStatus) {
-      onStatusChange(taskId, newStatus);
-    }
-  };
-
-  const boardRef = useRef<HTMLDivElement>(null);
-
-  return (
-    <div className="kanban-wrap">
-      <KanbanScrollbar boardRef={boardRef} />
-      <div className="kanban" ref={boardRef}>
-        {columns.map((col, i) => (
-          <KanbanColumn
-            key={col.key}
-            column={col}
-            index={i}
-            tasks={tasksByStatus[col.key] || []}
-            workingAgentIds={workingAgentIds}
-            onTaskClick={onTaskClick}
-            onTaskDeleted={onTaskDeleted}
-            onDrop={handleDrop}
-            onShowOlder={FINISHED_COLUMNS.has(col.key) ? onShowOlderFinished : undefined}
-          />
-        ))}
-      </div>
-    </div>
-  );
-};
+export const KanbanBoard = ({ columns, tasks, agents, openTaskId, onToggle, onDetails, onChanged, onMove, onDrag, onShowOlder }: KanbanBoardProps) => (
+  <div className="kanban">
+    {columns.map((column) => {
+      const mine = tasks.filter((t) => columnKeyForStatus(t.status) === column).sort(SORT_BY_COLUMN[column]);
+      return (
+        <DropPlace key={column} column={column} className="kcol" onDrop={onMove}>
+          <h3 className="kcol__title t-label"><span>{COLUMN_WORDS[column]}</span> {mine.length}</h3>
+          {mine.map((task) => (
+            <TaskCard key={task.id} task={task} agents={agents} open={task.id === openTaskId} onToggle={() => onToggle(task.id)}
+              onDetails={onDetails} onChanged={onChanged} onDrag={onDrag} />
+          ))}
+          {onShowOlder && <Button small className="self-start" onClick={onShowOlder}>Show older</Button>}
+        </DropPlace>
+      );
+    })}
+  </div>
+);

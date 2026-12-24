@@ -1,11 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════
-// A REFUSED TASK FIELD CHANGE IS UNDONE — the TaskDetailPanel Status, Priority
-// and Assignee selects set the new value locally and then threw api.updateTask's
-// answer away, so a refused change left the box showing a value the server never
-// stored and said nothing about it (the [task] effect never re-ran). A refusal
-// must toast the reason and put the select back; an accepted change keeps the
-// new value and reloads once.
-// ════════════════════════════════════════════════════════════════════════════
+// A refused change of a task's status or priority in its opened card says why and puts the old value back;
+// an accepted one keeps the new value and reloads once.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -27,7 +21,7 @@ vi.mock('../hooks/useWebSocket', async () => {
 });
 import { ToastProvider } from '../hooks/useToast';
 import { Dojo3Notifications } from '../components/Dojo3Notifications';
-import { TaskDetailPanel } from '../pages/Tracker';
+import { Card } from './helpers/tracker';
 
 const task = {
   id: 't1',
@@ -57,22 +51,14 @@ const renderPanel = () => {
   const onUpdate = vi.fn();
   render(
     <ToastProvider>
-      <TaskDetailPanel
-        task={task}
-        agents={[]}
-        allTasks={[]}
-        onClose={() => {}}
-        onUpdate={onUpdate}
-      />
+      <Card task={task} startOpen onChanged={onUpdate} />
       <Dojo3Notifications />
     </ToastProvider>,
   );
   return onUpdate;
 };
 
-// Each field's select sits in the same div as its h3 heading.
-const selectFor = (heading: string) =>
-  screen.getByText(heading, { selector: 'h3' }).parentElement!.querySelector('select') as HTMLSelectElement;
+const selectFor = (name: string) => screen.getByLabelText(name) as HTMLSelectElement;
 
 beforeEach(() => {
   vi.mocked(api.updateTask).mockResolvedValue({ ok: true, data: {} } as never);

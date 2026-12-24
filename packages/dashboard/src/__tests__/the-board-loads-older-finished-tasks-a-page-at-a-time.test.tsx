@@ -51,6 +51,7 @@ describe('S4: older finished tasks come a page at a time', () => {
       .mockResolvedValueOnce({ ok: true, data: [OPEN, NEW_DONE], closedHasOlder: true } as never)
       .mockResolvedValueOnce({ ok: true, data: [OLD_DONE], closedHasOlder: false } as never);
     render(<MemoryRouter><Tracker /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: /^Finished 1/ }));
     await screen.findByText('Finished yesterday');
     expect(screen.queryByText('Finished last month')).toBeNull();
     const more = screen.getAllByRole('button', { name: 'Show older' });
@@ -59,13 +60,15 @@ describe('S4: older finished tasks come a page at a time', () => {
     fireEvent.click(more[0]);
     await screen.findByText('Finished last month');
     expect(mocked().getTasks).toHaveBeenLastCalledWith(expect.objectContaining({ closedBefore: '2026-11-03 10:00:00', closedBeforeId: 't-new' }));
-    expect(screen.getByText('Still going')).toBeTruthy();   // the live columns stay as they were
     await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Show older' })).toHaveLength(0));
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    expect(screen.getByText('Still going')).toBeTruthy();   // the live columns stay as they were
   });
 
   it('with nothing older, no such button is shown', async () => {
     mocked().getTasks.mockResolvedValue({ ok: true, data: [OPEN, NEW_DONE], closedHasOlder: false } as never);
     render(<MemoryRouter><Tracker /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: /^Finished 1/ }));
     await screen.findByText('Finished yesterday');
     expect(screen.queryAllByRole('button', { name: 'Show older' })).toHaveLength(0);
   });

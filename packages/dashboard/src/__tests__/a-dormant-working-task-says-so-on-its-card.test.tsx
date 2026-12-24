@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { Task } from '@dojo/shared';
-import { TaskCard } from '../components/TaskCard';
+import { Card } from './helpers/tracker';
 import { ToastProvider } from '../hooks/useToast';
 import { formatDateShort } from '../lib/dates';
 
@@ -11,7 +11,7 @@ const task = (lastMovedAt: string, hold: Task['hold'] = null) => ({ id: 't1', ti
 beforeEach(() => { vi.setSystemTime(Date.UTC(2026, 10, 8, 12, 0, 0)); });
 afterEach(() => { vi.useRealTimers(); });
 
-const renderCard = (t: Task) => render(<ToastProvider><TaskCard task={t} onClick={() => {}} /></ToastProvider>);
+const renderCard = (t: Task) => render(<ToastProvider><Card task={t} /></ToastProvider>);
 
 describe('a dormant working task says so on its card', () => {
   it('shows the label with the last activity date after 14 days', () => {

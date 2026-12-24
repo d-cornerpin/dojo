@@ -62,7 +62,7 @@ const mocked = () => vi.mocked(api);
 /** Renders the page and opens the Create Task dialog. */
 const openCreateTask = async () => {
   render(shell(<Tracker />));
-  fireEvent.click(await screen.findByRole('button', { name: 'Create task' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'New task' }));
 };
 
 /** The repeat-unit select of the schedule form: the only one listing 'weekdays'. */

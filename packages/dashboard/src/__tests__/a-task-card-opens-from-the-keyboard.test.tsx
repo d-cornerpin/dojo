@@ -1,5 +1,5 @@
-// A task card is opened by a real button, which Tab reaches and Enter or Space presses; deleting
-// does not open it.
+// A task card is opened in place by a real button, which Tab reaches and Enter or Space presses; what is
+// pressed inside it does not close it, the button does.
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -10,7 +10,7 @@ vi.mock('../lib/api', async () => {
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
 });
 
-import { TaskCard } from '../components/TaskCard';
+import { Card } from './helpers/tracker';
 import { ToastProvider } from '../hooks/useToast';
 
 const task = {
@@ -21,9 +21,9 @@ const task = {
 } as unknown as Task;
 
 describe('a task card', () => {
-  it('opens from a button the keyboard reaches, and not from delete', () => {
+  it('opens from a button the keyboard reaches, and stays open while it is used', () => {
     const onClick = vi.fn();
-    render(<ToastProvider><TaskCard task={task} onClick={onClick} /></ToastProvider>);
+    render(<ToastProvider><Card task={task} onToggled={onClick} /></ToastProvider>);
 
     const opener = screen.getByRole('button', { name: 'Call the caterer' });
     opener.focus();
@@ -31,8 +31,12 @@ describe('a task card', () => {
     fireEvent.click(opener);
     expect(onClick).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClick).toHaveBeenCalledTimes(1);
+    expect(opener.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(opener);
+    expect(opener.getAttribute('aria-expanded')).toBe('false');
   });
 });

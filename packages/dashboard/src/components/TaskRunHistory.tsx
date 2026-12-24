@@ -3,7 +3,7 @@ import type { WsEvent } from '@dojo/shared';
 import * as api from '../lib/api';
 import { formatShortDateTime, parseUtc } from '../lib/dates';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { Note } from './ui';
+import { Icon, LoadFailed, Loading } from './ui';
 
 interface TaskRunHistoryProps {
   taskId: string;
@@ -61,26 +61,19 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
     return () => { unsubStarted(); unsubComplete(); };
   }, [subscribe, taskId, load]);
 
-  if (loading) return <p className="t-desc mt-1.5">Loading...</p>;
-  if (error) {
-    return (
-      <Note kind="error" className="mb-3">
-        Could not load the past runs: {error}{' '}
-        <button type="button" className="link" onClick={() => void load()}>Retry</button>
-      </Note>
-    );
-  }
+  if (loading) return <Loading />;
+  if (error) return <LoadFailed what="the past runs" error={error} onRetry={() => void load()} />;
   if (runs.length === 0) return <p className="t-desc mt-1.5">No runs yet</p>;
 
   return (
-    <div className="space-y-1">
+    <div className="divide-y divide-hair">
       {runs.map((run) => (
         <div key={run.id}>
           <button
             type="button"
             onClick={() => setExpandedRun(expandedRun === run.id ? null : run.id)}
             aria-expanded={expandedRun === run.id}
-            className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 well round-s text-left t-desc text-ink-2"
+            className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-left t-desc text-ink-2"
           >
             <span className="t-value">#{run.runNumber}</span>
             <span className={`badge ${statusColors[run.status] ?? ''}`}>{run.statusLabel ?? run.status}</span>
@@ -89,10 +82,11 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
             {run.costUsd != null && <span>${run.costUsd.toFixed(2)}</span>}
             {run.unpriced && <span className="text-warn-ink">(set a rate)</span>}
             <span className="min-w-0 break-words">{run.agentName ?? run.assignedTo}</span>
+            {(run.resultSummary || run.error) && <Icon name={expandedRun === run.id ? 'down' : 'right'} small className="ml-auto" />}
           </button>
 
           {expandedRun === run.id && (run.resultSummary || run.error) && (
-            <div className="ml-4 mb-1 px-3 py-2 well round-s t-desc break-words">
+            <div className="pb-3 t-desc break-words">
               {run.resultSummary && (
                 <div className="text-ink-2 whitespace-pre-wrap">{run.resultSummary}</div>
               )}

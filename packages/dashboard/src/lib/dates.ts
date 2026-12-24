@@ -22,7 +22,7 @@ export function formatDateShort(dateStr: string | null | undefined): string {
   return d.toLocaleDateString();
 }
 
-/** "Aug 10, 7:00 PM": the kanban card's "Next:" and "Paused until" lines. */
+/** "Aug 10, 7:00 PM". */
 export function formatShortDateTime(dateStr: string | null | undefined): string {
   const d = parseUtc(dateStr);
   if (!d || isNaN(d.getTime())) return '';
@@ -30,15 +30,26 @@ export function formatShortDateTime(dateStr: string | null | undefined): string 
     d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-/** "45s ago" / "3m ago" / "2h ago" / "5d ago"; unlike formatRelative, never says "just now". */
+/** When something is due, as short as it can be said: "Today 7:00 PM", "Tomorrow 7:00 PM", "Sat 7:00 PM", "Aug 10". */
+export function formatWhen(dateStr: string | null | undefined): string {
+  const d = parseUtc(dateStr);
+  if (!d || isNaN(d.getTime())) return '';
+  const midnight = (t: Date): number => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+  const days = Math.round((midnight(d) - midnight(new Date())) / 86400000);
+  if (days < 0 || days > 6) return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'short' });
+  return `${day} ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+}
+
+/** How long ago, as a card says it: "45s", "3m", "2h", "5d". */
 export function formatTimeSince(dateStr: string | null | undefined): string {
   const d = parseUtc(dateStr);
   if (!d || isNaN(d.getTime())) return '';
   const seconds = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return `${Math.floor(seconds / 86400)}d ago`;
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  return `${Math.floor(seconds / 86400)}d`;
 }
 
 /** Time only, e.g. "7:00:00 PM" - activity-log rows. */

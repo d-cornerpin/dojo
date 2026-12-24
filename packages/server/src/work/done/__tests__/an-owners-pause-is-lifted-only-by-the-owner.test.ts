@@ -34,7 +34,7 @@ describe('an owner\'s pause is lifted only by the owner', () => {
       const r = await call(WORKER, 'work_update', { action: 'status', task_id: TASK, ...args });
       expect(r.content, JSON.stringify(args)).toMatch(REFUSED);
     }
-    expect(holdOf(TASK)).toMatchObject({ kind: 'paused', reason: 'paused by the owner on the dashboard' });
+    expect(holdOf(TASK)).toMatchObject({ kind: 'paused', reason: 'set by the owner on the dashboard' });
   });
 
   it('the owner resumes it from the dashboard', async () => {

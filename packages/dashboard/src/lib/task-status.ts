@@ -17,12 +17,12 @@ export const STATUS_WORDS: Record<TaskStatus, string> = {
 
 export const HOLD_WORDS: Record<NonNullable<Task['hold']>, string> = { paused: 'Paused', blocked: 'Blocked' };
 
-/** The board columns, in display order; `cancelled` has no column, it renders in Closed. */
-export const KANBAN_COLUMN_KEYS = [
-  'on_deck', 'in_progress', 'handed_in', 'sent_back', 'complete', 'fallen',
-] as const;
+/** The board's columns: the work still going on, and what is finished, shown on its own.
+ *  `cancelled` has no column, it stands in Closed. */
+export const LIVE_COLUMNS = ['on_deck', 'in_progress', 'handed_in', 'sent_back'] as const;
+export const FINISHED_COLUMNS = ['complete', 'fallen'] as const;
 
-export type KanbanColumnKey = (typeof KANBAN_COLUMN_KEYS)[number];
+export type KanbanColumnKey = (typeof LIVE_COLUMNS)[number] | (typeof FINISHED_COLUMNS)[number];
 
 export const COLUMN_WORDS: Record<KanbanColumnKey, string> = { ...STATUS_WORDS, fallen: 'Closed' };
 

@@ -1,7 +1,7 @@
-// A task card carries a priority tag only when the priority is not the ordinary one.
+// A closed task card marks only a high priority; the opened card names whichever it is.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { Task } from '@dojo/shared';
 
 vi.mock('../lib/api', async () => {
@@ -9,7 +9,7 @@ vi.mock('../lib/api', async () => {
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
 });
 
-import { TaskCard } from '../components/TaskCard';
+import { Card } from './helpers/tracker';
 import { ToastProvider } from '../hooks/useToast';
 
 const task = (priority: Task['priority']) => ({
@@ -19,16 +19,22 @@ const task = (priority: Task['priority']) => ({
   updatedAt: '2026-10-30T00:00:00Z', lastMovedAt: '2026-10-30T00:00:00Z',
 } as unknown as Task);
 
-const show = (priority: Task['priority']) => render(<ToastProvider><TaskCard task={task(priority)} onClick={() => {}} /></ToastProvider>);
+const show = (priority: Task['priority']) => render(<ToastProvider><Card task={task(priority)} /></ToastProvider>);
 
 describe('a task card', () => {
-  it('shows no tag for a normal priority', () => {
-    show('normal');
-    expect(screen.queryByText('Normal')).toBeNull();
+  it('shows no mark for a normal or a low priority, and names it once opened', () => {
+    for (const [priority, word] of [['normal', 'Normal'], ['low', 'Low']] as const) {
+      const { unmount } = show(priority);
+      expect(screen.queryByRole('img')).toBeNull();
+      expect(screen.queryByText(word)).toBeNull();
+      fireEvent.click(screen.getByText('Call the caterer'));
+      expect((screen.getByLabelText('Priority') as HTMLSelectElement).selectedOptions[0].textContent).toBe(word);
+      unmount();
+    }
   });
 
-  it('shows High for a high priority', () => {
+  it('shows a flag for a high priority', () => {
     show('high');
-    expect(screen.getByText('High')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'High priority' })).toBeTruthy();
   });
 });

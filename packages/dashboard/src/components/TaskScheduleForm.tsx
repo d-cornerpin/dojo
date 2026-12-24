@@ -123,12 +123,12 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <span className="t-body text-ink-2">Schedule this task</span>
+        <span className="t-field">Schedule this task</span>
         <Switch label="Schedule this task" on={enabled} onChange={() => handleToggle(!enabled)} />
       </div>
 
       {enabled && (
-        <div className="space-y-3 pl-2 border-l-2 border-hair">
+        <div className="space-y-3">
           <Field label="Starts">
             <input
               type="datetime-local"
@@ -144,7 +144,7 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
           </Field>
 
           <div className="flex items-center justify-between">
-            <span className="t-desc text-ink-2">Repeat</span>
+            <span className="t-field">Repeat</span>
             <Switch label="Repeat" on={repeatEnabled} onChange={() => {
                 setRepeatEnabled(!repeatEnabled);
                 if (repeatEnabled) {
@@ -184,7 +184,6 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
                       value={value.repeatInterval ?? 1}
                       onChange={(e) => update({ repeatInterval: Number(e.target.value) })}
                       aria-label="Repeat every"
-                      className="!w-20 text-center"
                     />
                   </>
                 )}
@@ -196,7 +195,7 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
                     } else {
                       update({ repeatUnit: nextUnit, repeatDaysOfWeek: null });
                     }
-                  }} aria-label="Repeat unit">
+                  }} aria-label="Repeat unit" className="!w-auto">
                   <option value="minutes">Minutes</option>
                   <option value="hours">Hours</option>
                   <option value="days">Days</option>
@@ -225,30 +224,18 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
 
               <div>
                 <span className="t-field block mb-1.5">Ends</span>
-                <div className="space-y-1.5">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" checked={value.repeatEndType === 'never'} onChange={() => update({ repeatEndType: 'never', repeatEndValue: null })} />
-                    <span className="t-desc text-ink-2">Never</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" checked={value.repeatEndType === 'after_count'} onChange={() => update({ repeatEndType: 'after_count', repeatEndValue: '10' })} />
-                    <span className="t-desc text-ink-2">After</span>
-                    {value.repeatEndType === 'after_count' && (
-                      <input type="number" min={1} value={value.repeatEndValue ?? '10'}
-                        onChange={(e) => update({ repeatEndValue: e.target.value })}
-                        aria-label="Number of runs" className="!w-20 text-center" />
-                    )}
-                    <span className="t-desc text-ink-2">runs</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" checked={value.repeatEndType === 'on_date'} onChange={() => update({ repeatEndType: 'on_date', repeatEndValue: localDateDaysFromNow(30) })} />
-                    <span className="t-desc text-ink-2">On</span>
-                    {value.repeatEndType === 'on_date' && (
-                      <input type="date" value={value.repeatEndValue ?? ''}
-                        onChange={(e) => update({ repeatEndValue: e.target.value })}
-                        aria-label="End date" className="!w-auto" />
-                    )}
-                  </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Choice label="Ends" value={value.repeatEndType} options={[{ v: 'never', l: 'Never' }, { v: 'after_count', l: 'After' }, { v: 'on_date', l: 'On a date' }]}
+                    onChange={(end) => update({ repeatEndType: end, repeatEndValue: end === 'after_count' ? '10' : end === 'on_date' ? localDateDaysFromNow(30) : null })} />
+                  {value.repeatEndType === 'after_count' && (
+                    <>
+                      <input type="number" min={1} value={value.repeatEndValue ?? '10'} onChange={(e) => update({ repeatEndValue: e.target.value })} aria-label="Number of runs" />
+                      <span className="t-desc">runs</span>
+                    </>
+                  )}
+                  {value.repeatEndType === 'on_date' && (
+                    <input type="date" value={value.repeatEndValue ?? ''} onChange={(e) => update({ repeatEndValue: e.target.value })} aria-label="End date" className="!w-auto" />
+                  )}
                 </div>
               </div>
             </div>

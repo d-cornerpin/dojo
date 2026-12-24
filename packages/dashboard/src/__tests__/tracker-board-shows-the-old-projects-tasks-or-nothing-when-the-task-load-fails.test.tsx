@@ -1,6 +1,6 @@
 // A failed task load must say so and must not leave another project's cards on the board.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import type { Task } from '@dojo/shared';
@@ -28,6 +28,7 @@ vi.mock('../hooks/useToast', async () => {
 
 import * as api from '../lib/api';
 import { Tracker } from '../pages/Tracker';
+import { pickProject } from './helpers/tracker';
 
 const mocked = () => vi.mocked(api);
 
@@ -76,12 +77,12 @@ describe('a failed task load never shows the previous project’s cards', () => 
   it('shows the error and no stale cards when the new project’s load fails', async () => {
     renderTracker();
     await screen.findByText('Alpha one');
-    fireEvent.change(screen.getByLabelText('Project filter'), { target: { value: 'p1' } });
+    pickProject('Alpha');
     await waitFor(() => expect(screen.queryByText('Beta one')).toBeNull());
     expect(screen.getByText('Alpha one')).toBeTruthy();
 
     mocked().getTasks.mockImplementation(async () => ({ ok: false, error: 'db busy' }) as never);
-    fireEvent.change(screen.getByLabelText('Project filter'), { target: { value: 'p2' } });
+    pickProject('Beta');
     await screen.findByText(/db busy/);
     expect(screen.queryByText('Alpha one'), 'project A’s card is still on project B’s board').toBeNull();
   });

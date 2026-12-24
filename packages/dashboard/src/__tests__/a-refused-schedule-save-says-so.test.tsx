@@ -13,7 +13,7 @@ vi.mock('../lib/api', async () => {
 });
 
 import * as api from '../lib/api';
-import { ScheduleEditor } from '../pages/Tracker';
+import { ScheduleEditor } from '../components/TaskDetails';
 
 const task = {
   id: 't1',

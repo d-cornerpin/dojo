@@ -609,7 +609,7 @@ describe('§10 a job parked between stretches is work the Stop button offers to 
     serveLater(job, null, 'claimed by its job turn');
     expect(await told(), 'a claim clears the due').toBe(false);
     expect(await park()).toBe(true);
-    expect(setHold(job.id, 'paused', 'paused by the owner on the dashboard', 'owner').ok).toBe(true);
+    expect(setHold(job.id, 'paused', 'set by the owner on the dashboard', 'owner').ok).toBe(true);
     expect(await told(), 'the owner held it').toBe(false);
     expect(clearHold(job.id, 'owner')).toBe(true);
     expect(await told(), 'his lift parks it again').toBe(true);
