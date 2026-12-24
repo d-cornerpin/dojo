@@ -29,7 +29,7 @@ describe('the iMessage setup step', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save and test/ }));
     await screen.findByText(/locked/);
     expect(vi.mocked(api.request).mock.calls.some((c) => String(c[0]).includes('/system/imessage/welcome'))).toBe(false);
-    await waitFor(() => expect(onReady).not.toHaveBeenCalledWith(true));
+    await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(false));
     expect(screen.queryByText(/configured!/)).toBeNull();
   });
 });

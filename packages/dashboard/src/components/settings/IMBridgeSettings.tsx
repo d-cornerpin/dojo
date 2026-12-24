@@ -1,6 +1,6 @@
 // Settings > Channels: the iMessage card (approved senders and sharing levels).
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, type MutableRefObject } from 'react';
 import { fullDiskAccessInstructions, fullDiskAccessWhy, FULL_DISK_ACCESS_VERIFY } from '@dojo/shared';
 import * as api from '../../lib/api';
 import { ownerChanged, removeOwnerQuestion } from '../../lib/owner-star';
@@ -70,15 +70,15 @@ const parseSenders = (raw: string | undefined): SafeSender[] => {
   }
 };
 
-export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel = () => 'Save', saveDisabled = false }: {
-  onLoaded?: (setUpBefore: boolean) => void;
+export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = () => 'Save', saveDisabled = false }: {
   onSaved?: (enabled: boolean, primaryAddress: string) => void;
-  onDirtyChange?: (dirty: boolean) => void;
-  saveLabel?: (enabled: boolean) => string;
+  onDirtyChange?: (dirty: boolean, enabled: boolean) => void;
+  saveRef?: MutableRefObject<() => Promise<boolean>>;   // lets the setup wizard's Next save
+  saveLabel?: (enabled: boolean) => string | null;   // null: no button
   saveDisabled?: boolean;
 } = {}) => {
-  const hooks = useRef({ onLoaded, onSaved, onDirtyChange });
-  hooks.current = { onLoaded, onSaved, onDirtyChange };
+  const hooks = useRef({ onSaved, onDirtyChange });
+  hooks.current = { onSaved, onDirtyChange };
   const cleanSnapshot = useRef('');   // the switch and list as loaded or last saved: any difference is an unsaved edit
   const [enabled, setEnabled] = useState(false);
   const [permissions, setPermissions] = useState<Record<string, string> | null>(null);   // null until the server answers
@@ -140,18 +140,16 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
       baseList.current = loaded.map(s => ({ ...s }));
       setSenders(loaded);
       cleanSnapshot.current = JSON.stringify({ enabled: enabledResult.data.value === 'true', senders: loaded });
-      hooks.current.onLoaded?.(enabledResult.data.value !== null);
-      hooks.current.onDirtyChange?.(false);
       setLoading(false);
   }, []);
 
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    if (!loading && !loadFailed) hooks.current.onDirtyChange?.(JSON.stringify({ enabled, senders }) !== cleanSnapshot.current);
-  }, [enabled, senders, loading, loadFailed]);
+    if (!loading && !loadFailed) hooks.current.onDirtyChange?.(JSON.stringify({ enabled, senders }) !== cleanSnapshot.current, enabled);
+  }, [enabled, senders, loading, loadFailed, saving]);
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     setSaving(true);
     setSaved(false);
     setError(null);
@@ -159,7 +157,7 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
     if (enabled && senders.length === 0) {
       setError('Add at least one approved sender');
       setSaving(false);
-      return;
+      return false;
     }
 
     const normalized = senders.map(s => ({ ...s }));
@@ -175,7 +173,7 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
     if (badProjectOnly) {
       setError(`"${badProjectOnly.name || badProjectOnly.address}" is Project Only but has no description. Name the project, or change the sharing level.`);
       setSaving(false);
-      return;
+      return false;
     }
     const primary = normalized.find(s => s.is_primary);
 
@@ -186,7 +184,7 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
       setError(listResult.error || 'Failed to save settings');
       setSaving(false);
       await load();
-      return;
+      return false;
     }
     baseRaw.current = listText;
     baseList.current = normalized.map(s => ({ ...s }));
@@ -198,16 +196,17 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
       api.setSetting('imessage_default_sender', primary?.address ?? ''),
     ]);
 
-    if (results.every(r => r.ok)) {
+    const stored = results.every(r => r.ok);
+    if (stored) {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
       cleanSnapshot.current = JSON.stringify({ enabled, senders });
-      hooks.current.onDirtyChange?.(false);
       hooks.current.onSaved?.(enabled, primary?.address ?? '');
     } else {
       setError(results.find(r => !r.ok)?.error || 'Failed to save settings');
     }
     setSaving(false);
+    return stored;
   };
 
   const clearForm = () => {
@@ -270,12 +269,14 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
     setSenders(senders.map((s, i) => i === index ? { ...s, ...patch } : s));
   };
 
+  if (saveRef) saveRef.current = handleSave;
+
   if (loading) return null;
 
   if (loadFailed) {
     return (
       <div className="card space-y-3">
-        <Row title name="iMessage Bridge" />
+        {!onSaved && <Row title name="iMessage Bridge" />}
         <Note kind="error">
           Could not load your approved senders, so they can&apos;t be edited right now. Your saved list has not been changed.
         </Note>
@@ -303,10 +304,12 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
   );
 
   const dirty = JSON.stringify({ enabled, senders }) !== cleanSnapshot.current;
+  const label = saveLabel(enabled);
 
   return (
     <div className="card space-y-3">
-      <Row title name="iMessage Bridge" />
+      {/* In setup the page's own title says it. */}
+      {!onSaved && <Row title name="iMessage Bridge" />}
       <Check label="Enable iMessage Bridge" checked={enabled} onChange={setEnabled} />
 
       {enabled && (
@@ -394,8 +397,8 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
       )}
 
       <div className="flex items-center gap-2">
-        {/* The page's main button only while there is something to save; a setup step's way on is always main. */}
-        <Button kind={dirty || onSaved ? 'main' : 'quiet'} busy={saving} onClick={handleSave} disabled={saving || saveDisabled}>{saveLabel(enabled)}</Button>
+        {/* The page's main button only while there is something to save. */}
+        {label && <Button kind={dirty ? 'main' : 'quiet'} busy={saving} onClick={handleSave} disabled={saving || saveDisabled}>{label}</Button>}
         {saved && <span className="t-desc">Saved</span>}
       </div>
     </div>

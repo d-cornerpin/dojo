@@ -3,7 +3,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { request } from '../lib/api';
 import { automationInstructions, AUTOMATION_VERIFY } from '../lib/automation-permission';
 import { StandardModels } from './settings/StandardModels';
-import { Button, Note, Icon, Dots } from './ui';
+import { StepBody } from './SetupFrame';
+import { Button, Dots, Icon, Note, Question, Row } from './ui';
 
 // Dependencies & Local Models: OOBE step.
 
@@ -33,39 +34,37 @@ interface OllamaModel {
   details?: { parameter_size?: string };
 }
 
+const gb = (bytes: number): string => (bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(1)} GB` : `${Math.round(bytes / 2 ** 20)} MB`);
+
 // ── Dep check item ──
+
+const DEP_WORD: Record<DepStatus, string> = {
+  checking: 'Checking', installing: 'Installing', installed: 'Installed', failed: 'Failed', 'not-installed': 'Not installed',
+};
 
 const DepItem = ({ label, status, detail, error, onRetry }: {
   label: string;
   status: DepStatus;
-  detail?: string;
+  detail: string;
   error?: string;
   onRetry?: () => void;
-}) => {
-
-  return (
-    <div className="flex items-center justify-between gap-2 py-2.5">
-      <div className="flex items-center gap-3 min-w-0">
+}) => (
+  <Row name={label} help={detail} control={
+    <>
+      <span role="img" aria-label={DEP_WORD[status]} data-tip={DEP_WORD[status]} className={status === 'installed' ? 'text-good' : status === 'failed' ? 'text-error' : 'text-ink-3'}>
         {status === 'installing' || status === 'checking' ? <Dots />
-          : <Icon name={status === 'installed' ? 'check' : status === 'failed' ? 'x' : 'minus'} className={status === 'installed' ? 'text-good' : status === 'failed' ? 'text-error' : 'text-ink-4'} />}
-        <div className="min-w-0 break-words">
-          <span className="t-body text-ink">{label}</span>
-          {detail && <p className="t-desc mt-1.5">{detail}</p>}
-          {error && <Note kind="error" className="mb-3">{error}</Note>}
-        </div>
-      </div>
-      <div className="flex items-center gap-2 shrink-0">
-        {status === 'installing' && <span className="t-desc animate-pulse">Installing...</span>}
-        {status === 'checking' && <span className="t-desc animate-pulse">Checking...</span>}
-        {(status === 'failed' || status === 'not-installed') && onRetry && (
-          <Button small onClick={onRetry} aria-label={`${status === 'failed' ? 'Retry' : 'Install'} ${label}`}>
-            {status === 'failed' ? 'Retry' : 'Install'}
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-};
+          : <Icon name={status === 'installed' ? 'check' : status === 'failed' ? 'x' : 'minus'} />}
+      </span>
+      {(status === 'failed' || status === 'not-installed') && onRetry && (
+        <Button small onClick={onRetry} aria-label={`${status === 'failed' ? 'Retry' : 'Install'} ${label}`}>
+          {status === 'failed' ? 'Retry' : 'Install'}
+        </Button>
+      )}
+    </>
+  }>
+    {error && <Note kind="error">{error}</Note>}
+  </Row>
+);
 
 // ── Main component ──
 
@@ -80,6 +79,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
   const [pulling, setPulling] = useState<string | null>(null);
   const [pullError, setPullError] = useState<string | null>(null);
   const [pullProgress, setPullProgress] = useState<{ completed: number; total: number; status: string } | null>(null);
+  const [removing, setRemoving] = useState<{ name: string; busy?: boolean; refused?: string } | null>(null);   // the model asked about
   const [manualModel, setManualModel] = useState('');
 
   const [pullElapsed, setPullElapsed] = useState(0);
@@ -106,6 +106,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
 
   const checkDeps = useCallback(async () => {
     setDeps(d => ({ ...d, node: 'checking', brew: 'checking', ollama: 'checking', cliclick: 'checking', playwright: 'checking', nomic: 'checking', gws: 'checking', gcloud: 'checking' }));
+    setDepErrors({});
 
     const result = await request<{
       node: { installed: boolean; version: string };
@@ -120,7 +121,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
 
     if (!result.ok) {
       setDeps(d => ({ ...d, node: 'failed', brew: 'failed', ollama: 'failed', cliclick: 'failed', playwright: 'failed', nomic: 'failed', gws: 'failed', gcloud: 'failed' }));
-      setDepErrors({ node: result.error, brew: result.error, ollama: result.error, cliclick: result.error, playwright: result.error, nomic: result.error, gws: result.error, gcloud: result.error });
+      setDepErrors({ check: result.error });
       return;
     }
     const d = result.data;
@@ -297,170 +298,133 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
   // ── Remove a model ──
 
   const removeModel = async (name: string) => {
-    await request(`${API}/ollama/models/${encodeURIComponent(name)}`, { method: 'DELETE' });
-    await loadInstalledModels();
+    setRemoving({ name, busy: true });
+    const r = await request(`${API}/ollama/models/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    if (r.ok) await loadInstalledModels();
+    setRemoving(r.ok ? null : { name, refused: r.error });
   };
 
   const hasFailed = [deps.ollama, deps.cliclick, deps.playwright, deps.nomic, deps.gws, deps.gcloud].some(s => s === 'failed');
 
+  const pct = pullProgress && pullProgress.total > 0 ? Math.round((pullProgress.completed / pullProgress.total) * 100) : null;
+  const speed = pullProgress && pullElapsed > 0 && pullProgress.completed > 0 ? `${(pullProgress.completed / 1048576 / pullElapsed).toFixed(1)} MB/s` : null;
+
   return (
     <div className="space-y-6">
-      <div>
-        <h3 className="t-title mb-1.5">What the Dojo needs</h3>
-        <div className="well round-l p-4 divide-y divide-hair">
-          <DepItem label="Node.js" status={deps.node} detail="Runs the Dojo" />
-          <DepItem label="Homebrew" status={deps.brew} detail="Installs the other tools" />
-          <DepItem
-            label="Ollama"
-            status={deps.ollama}
-            detail={deps.ollamaRunning ? 'Running' : deps.ollama === 'installed' ? 'Installed, starting...' : 'Runs models on this Mac'}
-            error={depErrors.ollama}
-            onRetry={() => installDep('ollama')}
-          />
-          <DepItem
-            label="cliclick"
-            status={deps.cliclick}
-            detail="Mouse and keyboard control"
-            error={depErrors.cliclick}
-            onRetry={() => installDep('cliclick')}
-          />
-          <DepItem
-            label="Playwright Chromium"
-            status={deps.playwright}
-            detail="The browser your agents use"
-            error={depErrors.playwright}
-            onRetry={() => installDep('playwright')}
-          />
-          <DepItem
-            label="Google Workspace CLI"
-            status={deps.gws}
-            detail="Gmail, Calendar, Drive, Docs, Sheets, Slides"
-            error={depErrors.gws}
-            onRetry={() => installDep('gws')}
-          />
-          <DepItem
-            label="Google Cloud SDK"
-            status={deps.gcloud}
-            detail="Needed for Google sign-in"
-            error={depErrors.gcloud}
-            onRetry={() => installDep('gcloud')}
-          />
-          <DepItem
-            label="nomic-embed-text"
-            status={deps.nomic}
-            detail="Powers memory search"
-            error={depErrors.nomic}
-            onRetry={deps.ollamaRunning ? () => installDep('nomic') : undefined}
-          />
+      <StepBody lead="What the Dojo needs. Whatever is missing is installed now; this can take a few minutes.">
+        {depErrors.check && <Note kind="error">{depErrors.check}</Note>}
+        {hasFailed && !allInstalling && <Button onClick={installAllMissing}>Retry all</Button>}
+        <div>
+        <DepItem label="Node.js" status={deps.node} detail="Runs the Dojo" />
+        <DepItem label="Homebrew" status={deps.brew} detail="Installs the other tools" />
+        <DepItem
+          label="Ollama"
+          status={deps.ollama}
+          detail={deps.ollamaRunning ? 'Running' : deps.ollama === 'installed' ? 'Installed, starting...' : 'Runs models on this Mac'}
+          error={depErrors.ollama}
+          onRetry={() => installDep('ollama')}
+        />
+        <DepItem
+          label="cliclick"
+          status={deps.cliclick}
+          detail="Mouse and keyboard control"
+          error={depErrors.cliclick}
+          onRetry={() => installDep('cliclick')}
+        />
+        <DepItem
+          label="Playwright Chromium"
+          status={deps.playwright}
+          detail="The browser your agents use"
+          error={depErrors.playwright}
+          onRetry={() => installDep('playwright')}
+        />
+        <DepItem
+          label="Google Workspace CLI"
+          status={deps.gws}
+          detail="Gmail, Calendar, Drive, Docs, Sheets, Slides"
+          error={depErrors.gws}
+          onRetry={() => installDep('gws')}
+        />
+        <DepItem
+          label="Google Cloud SDK"
+          status={deps.gcloud}
+          detail="Needed for Google sign-in"
+          error={depErrors.gcloud}
+          onRetry={() => installDep('gcloud')}
+        />
+        <DepItem
+          label="nomic-embed-text"
+          status={deps.nomic}
+          detail="Powers memory search"
+          error={depErrors.nomic}
+          onRetry={deps.ollamaRunning ? () => installDep('nomic') : undefined}
+        />
         </div>
-
-        {hasFailed && (
-          <div className="mt-3 flex items-center justify-between gap-2 px-1">
-            <span className="t-desc">Some installs failed.</span>
-            <Button small onClick={installAllMissing} disabled={allInstalling}>
-              Retry all
-            </Button>
-          </div>
-        )}
-
-        {allInstalling && <Note kind="warn" className="mt-3 mb-3">Installing. This can take a few minutes.</Note>}
-
-        {requiredReady && <Note kind="good" className="mt-3 mb-3">Ready. Go to the next step.</Note>}
-      </div>
+      </StepBody>
 
       {phase === 'models' && deps.ollamaRunning && deps.nomic === 'installed' && (
-        <div>
-          <h3 className="t-title mb-1.5">Dojo's two models</h3>
-          <p className="t-desc mb-3.5">
-            The Dojo installs two small local models of its own: one answers its yes/no questions, the other writes
-            titles, and memory summaries when an agent's own model cannot be reached. They download by themselves.
-          </p>
-          <div className="well round-l p-4 mb-5 border border-hair">
+        <>
+          <div className="card">
+            <h2 className="t-title mb-1.5">Dojo's two models</h2>
+            <p className="t-desc mb-3">
+              One answers the Dojo's yes/no questions, the other writes titles, and memory summaries when an agent's own
+              model cannot be reached. They run on this Mac and download by themselves.
+            </p>
             <StandardModels repair />
           </div>
 
-          <h3 className="t-title mb-1.5">Models for your agents</h3>
-          <p className="t-desc mb-3.5">
-            Optional. Download a local model for your agents, or skip this and use cloud models.
-          </p>
-
-          <div className="flex gap-2 mb-4">
-            <input
-              value={manualModel}
-              onChange={(e) => setManualModel(e.target.value)}
-              placeholder="Model name, e.g. llama3.3"
-              aria-label="Model name"
-              className="flex-1 min-w-0"
-            />
-            <Button busy={pulling !== null} onClick={() => { if (manualModel.trim()) pullModel(manualModel.trim()); }} disabled={!manualModel.trim() || pulling !== null} className="shrink-0">Download</Button>
-          </div>
-
-          {pulling && (() => {
-            const pct = pullProgress && pullProgress.total > 0
-              ? Math.round((pullProgress.completed / pullProgress.total) * 100)
-              : null;
-            const downloadedMb = pullProgress ? Math.round(pullProgress.completed / (1024 * 1024)) : 0;
-            const totalMb = pullProgress && pullProgress.total > 0 ? Math.round(pullProgress.total / (1024 * 1024)) : null;
-            const speed = pullElapsed > 0 && downloadedMb > 0 ? (downloadedMb / pullElapsed).toFixed(1) : null;
-            const statusText = pullProgress?.status ?? 'downloading';
-            const isVerifying = statusText.includes('verifying') || statusText.includes('writing');
-
-            return (
-              <Note kind="warn" className="mb-3">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="min-w-0 break-words">
-                    {isVerifying ? 'Verifying' : 'Downloading'} {pulling}
-                  </span>
-                  <span className="shrink-0">
-                    {Math.floor(pullElapsed / 60)}m {pullElapsed % 60}s
-                  </span>
-                </div>
-
-                <div className="w-full h-2 round bg-tint overflow-hidden mb-1.5">
-                  <div className="h-full round bg-warn transition-all duration-300" style={{ width: `${pct ?? 0}%` }} />
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span>
-                    {pct !== null ? `${pct}%` : 'Starting...'}{' '}
-                    {totalMb ? `, ${downloadedMb}MB / ${totalMb > 1024 ? `${(totalMb / 1024).toFixed(1)}GB` : `${totalMb}MB`}` : ''}
-                  </span>
-                  <span>{speed ? `${speed} MB/s` : ''}</span>
-                </div>
-
-                <p className="mt-1.5">Stay on this page, or the download stops.</p>
-              </Note>
-            );
-          })()}
-
-          {pullError && (
-            <Note kind="error" className="mb-3">{pullError}</Note>
-          )}
-
-          {installedModels.length > 0 && (
+          <div className="card space-y-4">
             <div>
-              <h4 className="t-label mb-1.5">Installed models</h4>
-              <div className="well round-l divide-y divide-hair">
+              <h2 className="t-title mb-1.5">Models for your agents</h2>
+              <p className="t-desc">Optional. Download a local model, or skip this and use cloud models.</p>
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                value={manualModel}
+                onChange={(e) => setManualModel(e.target.value)}
+                placeholder="Model name, e.g. llama3.3"
+                aria-label="Model name"
+              />
+              <Button busy={pulling !== null} onClick={() => pullModel(manualModel.trim())} disabled={!manualModel.trim()}>Download</Button>
+            </div>
+
+            {pulling && (
+              <div className="space-y-1.5">
+                <div className="flex justify-between gap-2">
+                  <span className="t-field min-w-0 break-words">{/verifying|writing/.test(pullProgress?.status ?? '') ? 'Verifying' : 'Downloading'} {pulling}</span>
+                  <span className="t-desc shrink-0">{Math.floor(pullElapsed / 60)}m {pullElapsed % 60}s</span>
+                </div>
+                <div className="bar"><i style={{ width: `${pct ?? 0}%` }} /></div>
+                <p className="t-desc">
+                  {pct === null ? 'Starting...' : [`${pct}%`, `${gb(pullProgress!.completed)} of ${gb(pullProgress!.total)}`, speed].filter(Boolean).join(' · ')}
+                </p>
+                <p className="t-desc">Stay on this page, or the download stops.</p>
+              </div>
+            )}
+
+            {pullError && <Note kind="error">{pullError}</Note>}
+
+            {installedModels.length > 0 && (
+              <div>
+                <h3 className="t-label">Installed models</h3>
                 {installedModels.map((m) => {
-                  const sizeMb = Math.round(m.size / (1024 * 1024));
-                  const isEmbedding = m.name.includes('nomic-embed') || m.name.includes('embed');
+                  const isEmbedding = m.name.includes('embed');
                   return (
-                    <div key={m.name} className="flex items-center justify-between gap-2 px-4 py-2">
-                      <div className="min-w-0 break-all">
-                        <span className="t-body text-ink">{m.name}</span>
-                        <span className="t-desc ml-2">{sizeMb > 1024 ? `${(sizeMb / 1024).toFixed(1)}GB` : `${sizeMb}MB`}</span>
-                        {isEmbedding && <span className="t-desc ml-2">(for memory search)</span>}
-                      </div>
-                      {!isEmbedding && !m.protected && (
-                        <button onClick={() => removeModel(m.name)} className="link shrink-0" aria-label={`Remove ${m.name}`}>Remove</button>
+                    <Row key={m.name} name={m.name} help={`${gb(m.size)}${isEmbedding ? ', for memory search' : ''}`}
+                      control={!isEmbedding && !m.protected && <Button kind="danger" small onClick={() => setRemoving({ name: m.name })} aria-label={`Remove ${m.name}`}>Remove</Button>}>
+                      {removing?.name === m.name && (
+                        <Question ask="Remove this model from this Mac?" yes="Remove" busy={removing.busy} onYes={() => removeModel(m.name)} onCancel={() => setRemoving(null)}>
+                          {removing.refused && <Note kind="error">{removing.refused}</Note>}
+                        </Question>
                       )}
-                    </div>
+                    </Row>
                   );
                 })}
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
@@ -521,69 +485,40 @@ export const SetupPermissions = () => {
 
   // Three states because `unknown` is a real server answer (e.g. Accessibility without
   // cliclick); folding it into denied would accuse an owner of denying what they never denied.
-  const statusOf = (key: string): string => permissions[key] ?? 'unknown';
-  const allGranted = permItems.every(item => statusOf(item.key) === 'granted');
-  const anyDenied = permItems.some(item => statusOf(item.key) === 'denied');
-  const unprobeable = permItems.filter(item => statusOf(item.key) === 'unknown').length;
+  const STATE = {
+    granted: { icon: 'check', color: 'text-good', word: 'Granted' },
+    denied: { icon: 'x', color: 'text-error', word: 'Not granted' },
+    unknown: { icon: 'info', color: 'text-ink-3', word: 'The Dojo cannot check this from here. Tap the name to see how.' },
+  } as const;
 
   return (
-    <div className="space-y-4">
-      <p className="t-desc mb-3.5">
-        These let your agents use your Mac. They are optional; you can grant them later in System Settings.
-      </p>
-
-      <p className="t-desc mt-1.5">The Dojo runs as "node", so grant them to node, not Terminal.</p>
-
-      <div className="well round-l p-4 divide-y divide-hair">
+    <StepBody lead="These let your agents use your Mac. They are optional; you can grant them later in System Settings.">
+      <div>
         {permItems.map((item) => {
-          const status = permissions[item.key] ?? 'unknown';
-          const isExpanded = expandedHint === item.key;
-
+          const key = (permissions[item.key] ?? 'unknown') as keyof typeof STATE;
+          const state = STATE[key] ?? STATE.unknown;
+          const granted = key === 'granted';
           return (
-            <div key={item.key} className="py-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-3 min-w-0">
-                  <Icon name={status === 'granted' ? 'check' : status === 'denied' ? 'x' : 'info'} className={status === 'granted' ? 'text-good' : status === 'denied' ? 'text-error' : 'text-ink-4'} />
-                  <div className="min-w-0 break-words">
-                    <span className="t-body text-ink">{item.label}</span>
-                    <p className="t-desc mt-1.5">{item.description}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {status === 'granted' ? (
-                    <span className="t-desc">Granted</span>
-                  ) : (
-                    <>
-                      <button onClick={() => setExpandedHint(isExpanded ? null : item.key)} className="link" aria-expanded={isExpanded}>
-                        {isExpanded ? 'Hide help' : 'Help'}
-                      </button>
-                      <Button small onClick={() => openSettings(item.apiKey)}>
-                        Open Settings
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {isExpanded && status !== 'granted' && <Note className="mt-2 ml-9 mb-3">{item.hint}</Note>}
-            </div>
+            <Row
+              key={item.key} name={item.label} help={item.description}
+              open={expandedHint === item.key}
+              onToggle={granted ? undefined : () => setExpandedHint(expandedHint === item.key ? null : item.key)}
+              control={
+                <>
+                  <span role="img" aria-label={state.word} data-tip={state.word} className={state.color}><Icon name={state.icon} /></span>
+                  {!granted && <Button small onClick={() => openSettings(item.apiKey)}>Open Settings</Button>}
+                </>
+              }
+            >
+              {!granted && <p className="t-body text-ink-2 break-words">{item.hint}</p>}
+            </Row>
           );
         })}
       </div>
-
-      {checking && <p className="t-desc mt-1.5 animate-pulse">Checking...</p>}
-
-      <div className="flex items-center justify-between gap-2">
-        <button onClick={checkPermissions} className="link">
-          Check again
-        </button>
-        {allGranted && <span className="t-desc">All permissions granted</span>}
-        {!allGranted && !anyDenied && unprobeable > 0 && (
-          <span className="t-desc">
-            Nothing is blocked. The Dojo cannot check {unprobeable === 1 ? 'one row' : `${unprobeable} rows`} from here; see Help.
-          </span>
-        )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button busy={checking} onClick={checkPermissions}>Check again</Button>
+        <span className="t-desc">The Dojo runs as "node", so grant them to node, not Terminal.</span>
       </div>
-    </div>
+    </StepBody>
   );
 };

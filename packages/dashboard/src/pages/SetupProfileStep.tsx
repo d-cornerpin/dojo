@@ -3,19 +3,17 @@
 
 import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
-import { Button, Field, LoadFailed, Note } from '../components/ui';
+import { StepForm, type StepProps } from '../components/SetupFrame';
+import { Field, LoadFailed, Note } from '../components/ui';
 
-// The one "could not load" state for a wizard step (lib/load-guard.ts says why): a step whose saved
-// settings could not be read shows this, and no Save, so it cannot write defaults over the real ones.
-export const YourProfileStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
+export const YourProfileStep = (step: StepProps) => {
   const [userName, setUserName] = useState('');
   const [aboutYou, setAboutYou] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
-
-  useEffect(() => { onReady?.(saved); }, [saved, onReady]);
 
   // Hydrate from existing config so re-running the wizard shows what's already
   // set up instead of forcing re-entry. If it's already configured the step
@@ -37,6 +35,7 @@ export const YourProfileStep = ({ onReady }: { onReady?: (ready: boolean) => voi
       if (name) setUserName(name);
       if (about) setAboutYou(about);
       if (name && about.trim()) setSaved(true);
+      setLoaded(true);
     })();
     return () => { cancelled = true; };
   }, [loadTry]);
@@ -50,33 +49,27 @@ export const YourProfileStep = ({ onReady }: { onReady?: (ready: boolean) => voi
     if (aboutYou.trim()) calls.push(() => api.updateIdentity('USER.md', aboutYou.trim()));
     for (const call of calls) {
       const r = await call();
-      if (!r.ok) { setError(r.error ?? 'Could not save your profile.'); return; }
+      if (!r.ok) { setError(r.error ?? 'Could not save your profile.'); return false; }
     }
     setSaved(true);
+    return true;
   };
 
   if (loadFailed) return <LoadFailed what="your saved settings for this step" onRetry={() => setLoadTry((n) => n + 1)} />;
 
   return (
-    <div className="space-y-4">
-      <p className="t-desc mb-3.5">Tell your agents about you. You can change it in Settings, Profile.</p>
-
+    <StepForm {...step} ready={loaded && !!userName.trim() && !!aboutYou.trim()} saved={saved} save={handleSave}
+      lead="Tell your agents about you. You can change it in Settings, Profile.">
       <Field label="Your name">
-        <input id="profile-name" type="text" value={userName} onChange={(e) => { setUserName(e.target.value); setSaved(false); }} placeholder="Your name"
-        />
+        <input type="text" value={userName} onChange={(e) => { setUserName(e.target.value); setSaved(false); }} placeholder="Your name" />
       </Field>
 
       <Field label="About you" help="Your work, projects and how you like to be answered.">
-        <textarea id="profile-about" value={aboutYou} onChange={(e) => { setAboutYou(e.target.value); setSaved(false); }} rows={5}
-        placeholder="I run a small tech company in City, State. I prefer concise, direct communication..."
-        className="w-full resize-none" />
+        <textarea value={aboutYou} onChange={(e) => { setAboutYou(e.target.value); setSaved(false); }}
+          placeholder="I run a small tech company in City, State. I prefer concise, direct communication..." />
       </Field>
 
-      {error && <Note kind="error" className="mb-3">{error}</Note>}
-
-      <Button kind="main" onClick={handleSave} disabled={!userName.trim() || !aboutYou.trim() || saved}>
-        {saved ? 'Profile saved' : 'Save profile'}
-      </Button>
-    </div>
+      {error && <Note kind="error">{error}</Note>}
+    </StepForm>
   );
 };

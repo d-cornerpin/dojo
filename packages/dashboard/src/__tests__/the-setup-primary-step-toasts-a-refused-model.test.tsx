@@ -24,15 +24,16 @@ vi.mock('../hooks/useToast', () => {
 });
 
 import { PrimaryAgentStep } from '../pages/Setup';
+import { pressNext, renderStep } from './helpers/setup-step';
 
 beforeEach(() => { toast.calls.length = 0; });
 
 describe('PrimaryAgentStep', () => {
   it('a refused model rides the error toast, never an inline line in the step', async () => {
-    render(<PrimaryAgentStep />);
+    renderStep(PrimaryAgentStep);
     await waitFor(() => expect(screen.getByPlaceholderText(/Your agent's name/)).toBeTruthy());
     fireEvent.change(screen.getByPlaceholderText(/Your agent's name/), { target: { value: 'Scout' } });
-    fireEvent.click(screen.getByRole('button', { name: /Configure Scout/ }));
+    await pressNext();
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });

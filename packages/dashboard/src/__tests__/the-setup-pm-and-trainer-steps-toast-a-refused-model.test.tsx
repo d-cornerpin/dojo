@@ -36,6 +36,7 @@ vi.mock('../hooks/useToast', () => {
 
 import * as api from '../lib/api';
 import { PMAgentStep, TrainerAgentStep } from '../pages/Setup';
+import { pressNext, renderStep } from './helpers/setup-step';
 
 const model = (id: string, cost: number | null, caps: string[] = ['chat'], notForAgents: string | null = null) =>
   ({ id, name: id, apiModelId: id, providerId: 'p', capabilities: caps, isEnabled: true, inputCostPerM: cost, outputCostPerM: cost, notForAgents, notAChatModel: notForAgents === 'not a chat model' }) as never;
@@ -51,20 +52,20 @@ afterEach(() => { vi.clearAllMocks(); });
 
 describe('the setup PM and Trainer steps', () => {
   it('the PM step rides the refusal on the error toast, never a line in the step', async () => {
-    render(<PMAgentStep />);
+    renderStep(PMAgentStep);
     await waitFor(() => expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('cloud-small'));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Tracker' } });
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'local-9b' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await pressNext();
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });
   it('the Trainer step rides the refusal on the error toast, never a line in the step', async () => {
-    render(<TrainerAgentStep />);
+    renderStep(TrainerAgentStep);
     await waitFor(() => expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('cloud-small'));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Sensei' } });
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'local-9b' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await pressNext();
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });

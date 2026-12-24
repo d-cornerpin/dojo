@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type ComponentType } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Model, Provider } from '@dojo/shared';
 import * as api from '../lib/api';
@@ -15,35 +15,33 @@ import { Dojo3Notifications } from '../components/Dojo3Notifications';
 import { DojoTutorial } from '../components/DojoTutorial';
 import { YourProfileStep } from './SetupProfileStep';
 import { formatCost } from '../lib/model-cost';
-
 import { ImportWizard } from '../components/ImportWizard';
 import { LaunchButton } from '../components/SetupLaunchButton';
+import { StepBody, StepDots, StepForm, type StepProps } from '../components/SetupFrame';
 import { AgentModelOption, modelLabel } from '../components/AgentModelOption';
 import { AddProviderForm } from '../components/settings/ProvidersTab';
 import { IMBridgeSettings } from '../components/settings/IMBridgeSettings';
-import { Button, Field, LoadFailed, Note, Select, Icon } from '../components/ui';
+import { Button, Check, Choice, Field, Icon, LoadFailed, Loading, Note, Question, Row, Select } from '../components/ui';
 
-type Step = 'welcome' | 'dependencies' | 'permissions' | 'provider' | 'models' | 'your-profile' | 'primary-agent' | 'pm-agent' | 'trainer-agent' | 'dreamer' | 'imessage' | 'workspace' | 'web-search' | 'voice' | 'complete';
-
-const STEPS: Step[] = ['welcome', 'dependencies', 'permissions', 'provider', 'models', 'your-profile', 'primary-agent', 'pm-agent', 'trainer-agent', 'dreamer', 'imessage', 'web-search', 'workspace', 'voice', 'complete'];
-
-const STEP_LABELS: Record<Step, string> = {
-  welcome: 'Welcome',
-  dependencies: 'Equip the Dojo',
-  permissions: 'macOS Permissions',
-  provider: 'AI Providers',
-  models: 'Enable Models',
-  'your-profile': 'Your Profile',
-  'primary-agent': 'Main Agent',
-  'pm-agent': 'Project Manager',
-  'trainer-agent': 'Technique Trainer',
-  dreamer: 'Dreamer',
-  imessage: 'iMessage',
-  workspace: 'Google Workspace',
-  'web-search': 'Web Search',
-  voice: 'Voice Mode',
-  complete: 'Enter the Dojo',
-};
+// `waits`: Next is shut until the step is ready. `saves`: Next submits the step's form.
+const STEPS: Array<{ id: string; title: string; waits?: boolean; saves?: boolean; Body?: ComponentType<StepProps> }> = [
+  { id: 'welcome', title: 'Welcome' },
+  { id: 'dependencies', title: 'Equip the Dojo', waits: true, Body: (p) => <SetupDeps {...p} /> },
+  { id: 'permissions', title: 'macOS Permissions', Body: () => <SetupPermissions /> },
+  { id: 'provider', title: 'AI Providers', Body: ({ onReady }) => <ProviderStep onCloudProviderChange={onReady} /> },
+  { id: 'models', title: 'Models', waits: true, saves: true, Body: (p) => <ModelsStep {...p} /> },
+  { id: 'your-profile', title: 'Your Profile', waits: true, saves: true, Body: (p) => <YourProfileStep {...p} /> },
+  { id: 'primary-agent', title: 'Main Agent', waits: true, saves: true, Body: (p) => <PrimaryAgentStep {...p} /> },
+  { id: 'pm-agent', title: 'Project Manager', waits: true, saves: true, Body: (p) => <PMAgentStep {...p} /> },
+  { id: 'trainer-agent', title: 'Technique Trainer', waits: true, saves: true, Body: (p) => <TrainerAgentStep {...p} /> },
+  { id: 'dreamer', title: 'Dreamer', waits: true, saves: true, Body: (p) => <DreamerStep {...p} /> },
+  { id: 'imessage', title: 'iMessage', waits: true, saves: true, Body: (p) => <IMessageStep {...p} /> },
+  { id: 'web-search', title: 'Web Search', waits: true, saves: true, Body: (p) => <WebSearchStep {...p} /> },
+  { id: 'workspace', title: 'Google Workspace', Body: () => <WorkspaceStep /> },
+  { id: 'voice', title: 'Voice Mode', Body: () => <VoiceSetupStep /> },
+  { id: 'complete', title: 'Enter the Dojo' },
+];
+const LAST = STEPS.length - 1;
 
 // The setup wizard renders OUTSIDE the authenticated chrome (and thus outside
 // the app-wide OrbProvider + WebSocketProvider), so it brings its own, the
@@ -60,271 +58,116 @@ export const Setup = () => (
 );
 
 const SetupWizard = () => {
-  const [currentStep, setCurrentStep] = useState<Step>('welcome');
-  const [stepReady, setStepReady] = useState<Record<string, boolean>>({});
-  const [visitedSteps, setVisitedSteps] = useState<Set<Step>>(new Set(['welcome']));
+  const [at, setAt] = useState(0);
+  const reached = useRef(0);   // a step stays mounted once visited, so Back and Next keep what was typed
+  reached.current = Math.max(reached.current, at);
+  const [ready, setReady] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState<string | null>(null);   // the step whose save runs
+  const [importing, setImporting] = useState(false);
+  const [asking, setAsking] = useState(false);   // no cloud provider yet: go on all the same?
   const stageRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
   const dojoOrb = useDojoOrb();
 
-  // The orb sits at the top of the stage, observing, a calm, attentive presence
-  // (curious mood over the idle base) watching the user equip their dojo.
+  const step = STEPS[at];
+  const open = (at === 0 && !importing) || at === LAST;   // the first and the last page: the orb large, no card
+
   useEffect(() => {
     dojoOrb.setState('listening');
     dojoOrb.setEmotion('curious');
   }, [dojoOrb]);
 
-  // Re-run orb layout once after mount: the engine reads --dojo3-orb-top /
-  // --dojo3-orb-size at create time and can resolve to the fallback on the
-  // first synchronous read (WebKit), parking the orb. A post-paint resize()
-  // re-reads them once settled. (Same fix Login uses.)
+  // The orb engine reads its place and size from the stage's css when told to, and only after a paint are they settled.
   useEffect(() => {
+    scrollRef.current?.scrollTo?.(0, 0);
     const id = requestAnimationFrame(() => dojoOrb.resize());
     return () => cancelAnimationFrame(id);
-  }, [dojoOrb]);
+  }, [dojoOrb, open, at]);
 
-  const markReady = useCallback((step: Step, ready: boolean) => {
-    setStepReady(prev => {
-      if (prev[step] === ready) return prev;
-      return { ...prev, [step]: ready };
-    });
-  }, []);
+  // One lasting callback a step, so a step's own effects do not run again at every render.
+  const report = useMemo(() => Object.fromEntries(STEPS.map(({ id }) => [id, (is: boolean) => {
+    setReady((prev) => (prev[id] === is ? prev : { ...prev, [id]: is }));
+  }])), []);
 
-  const currentIndex = STEPS.indexOf(currentStep);
-
-  // Track visited steps so we can keep them mounted
+  // The pressed button is gone after a change of page or a question: the keyboard goes to what took its place.
+  const focus = (what: string) => stageRef.current?.querySelector<HTMLElement>(what)?.focus();
   useEffect(() => {
-    setVisitedSteps(prev => {
-      if (prev.has(currentStep)) return prev;
-      const next = new Set(prev);
-      next.add(currentStep);
-      return next;
-    });
-  }, [currentStep]);
+    if (!asking) return;
+    focus('.stepnav > .question .btn--main');
+    return () => focus('.stepdots + .btn');
+  }, [asking]);
+  const page = `${at} ${importing}`;
+  const lastPage = useRef(page);
+  useEffect(() => {
+    if (lastPage.current === page) return;
+    lastPage.current = page;
+    focus('h1, .dojo3-setup__open .btn');
+  }, [page]);
 
-  // Steps that require explicit completion before proceeding
-  const gatedSteps: Step[] = ['dependencies', 'your-profile', 'primary-agent', 'pm-agent', 'trainer-agent', 'dreamer', 'imessage', 'web-search'];
-  const isNextDisabled = gatedSteps.includes(currentStep) && !stepReady[currentStep];
-
-  // Stable callbacks for step onReady props (prevents infinite re-render loops)
-  const onDepsReady = useCallback((ready: boolean) => markReady('dependencies', ready), [markReady]);
-  const onProviderReady = useCallback((r: boolean) => markReady('provider', r), [markReady]);
-  const onProfileReady = useCallback((r: boolean) => markReady('your-profile', r), [markReady]);
-  const onPrimaryReady = useCallback((r: boolean) => markReady('primary-agent', r), [markReady]);
-  const onPMReady = useCallback((r: boolean) => markReady('pm-agent', r), [markReady]);
-  const onTrainerReady = useCallback((r: boolean) => markReady('trainer-agent', r), [markReady]);
-  const onDreamerReady = useCallback((r: boolean) => markReady('dreamer', r), [markReady]);
-  const onImessageReady = useCallback((r: boolean) => markReady('imessage', r), [markReady]);
-  const onWebSearchReady = useCallback((r: boolean) => markReady('web-search', r), [markReady]);
-
-  // Provider step: "are you sure?" when only Ollama is configured
-  const [hasCloudProvider, setHasCloudProvider] = useState(false);
-  const [showProviderConfirm, setShowProviderConfirm] = useState(false);
-
-  const goNext = () => {
-    // Intercept the provider step: warn if no cloud provider
-    if (currentStep === 'provider' && !hasCloudProvider) {
-      setShowProviderConfirm(true);
-      return;
-    }
-    setShowProviderConfirm(false);
-    if (currentIndex < STEPS.length - 1) {
-      setCurrentStep(STEPS[currentIndex + 1]);
-    }
-  };
-
-  const goNextForce = () => {
-    setShowProviderConfirm(false);
-    if (currentIndex < STEPS.length - 1) {
-      setCurrentStep(STEPS[currentIndex + 1]);
-    }
-  };
-
-  const goBack = () => {
-    setShowProviderConfirm(false);
-    if (currentIndex > 0) {
-      setCurrentStep(STEPS[currentIndex - 1]);
-    }
-  };
+  const go = (to: number) => { setAsking(false); setAt(to); };
+  const noCloud = step.id === 'provider' && !ready.provider;
+  const waiting = !!step.waits && !ready[step.id];
 
   return (
-    <div ref={stageRef} className="dojo3-stage dojo3-setup">
+    <div ref={stageRef} className={`dojo3-stage dojo3-setup ${open ? 'is-open' : ''}`}>
       <div className="dojo3-stage__main">
         <div className="dojo3-backdrop" aria-hidden="true" />
         <DojoOrb stageRef={stageRef} />
         <Dojo3Notifications />
         <div className="dojo3-setup__layout">
-          {/* Fixed chrome: the orb (above), the DOJO wordmark, the progress, and
-              the step label all stay put; only the card below scrolls */}
-          <div className="dojo3-setup__chrome">
-            <span className="dojo3-setup__wordmark">DOJO</span>
+          {open ? <span className="wordmark">DOJO</span> : <h1 className="t-page outline-none" tabIndex={-1}>{importing ? 'Import a Dojo' : step.title}</h1>}
 
-            {/* Progress */}
-            <div className="dojo3-setup__progress" aria-label={`Step ${currentIndex + 1} of ${STEPS.length}`}>
-              {STEPS.map((step, i) => (
-                <div key={step} className="dojo3-setup__progseg">
-                  <span className={`dojo3-setup__dot ${i < currentIndex ? 'is-done' : i === currentIndex ? 'is-current' : ''}`}>
-                {i < currentIndex ? <Icon name="check" small /> : i + 1}
-                  </span>
-                  {i < STEPS.length - 1 && (
-                    <span className={`dojo3-setup__rail ${i < currentIndex ? 'is-done' : ''}`} />
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {/* Step Label */}
-            <h2 className="dojo3-setup__step">{STEP_LABELS[currentStep]}</h2>
+          <div ref={scrollRef} className="dojo3-setup__scroll">
+            {importing && <ImportWizard isOobe onClose={() => setImporting(false)} onComplete={() => navigate('/')} />}
+            {at === 0 && !importing && <WelcomeStep onBegin={() => go(1)} onImport={() => setImporting(true)} />}
+            {STEPS.slice(0, reached.current + 1).map(({ id, Body }, i) => Body && (
+              <div key={id} hidden={i !== at}>
+                <Body formId={`setup-${id}`} shown={i === at} onReady={report[id]} onBusy={(is) => setBusy(is ? id : null)}
+                  onSaved={() => setAt((now) => (now === i ? i + 1 : now))} />
+              </div>
+            ))}
+            {at === LAST && <CompleteStep />}
           </div>
 
-          {/* Only this region scrolls */}
-          <div className="dojo3-setup__scroll">
-            {/* Step Content: steps stay mounted once visited so state is preserved on back/next */}
-            <div className="dojo3-setup__card">
-          <div style={{ display: currentStep === 'welcome' ? 'block' : 'none' }}>
-            {visitedSteps.has('welcome') && <WelcomeStep />}
-          </div>
-          <div style={{ display: currentStep === 'dependencies' ? 'block' : 'none' }}>
-            {visitedSteps.has('dependencies') && <SetupDeps onReady={onDepsReady} />}
-          </div>
-          <div style={{ display: currentStep === 'permissions' ? 'block' : 'none' }}>
-            {visitedSteps.has('permissions') && <SetupPermissions />}
-          </div>
-          <div style={{ display: currentStep === 'provider' ? 'block' : 'none' }}>
-            {visitedSteps.has('provider') && <ProviderStep onReady={onProviderReady} onCloudProviderChange={setHasCloudProvider} />}
-          </div>
-          <div style={{ display: currentStep === 'models' ? 'block' : 'none' }}>
-            {visitedSteps.has('models') && <ModelsStep />}
-          </div>
-          <div style={{ display: currentStep === 'your-profile' ? 'block' : 'none' }}>
-            {visitedSteps.has('your-profile') && <YourProfileStep onReady={onProfileReady} />}
-          </div>
-          <div style={{ display: currentStep === 'primary-agent' ? 'block' : 'none' }}>
-            {visitedSteps.has('primary-agent') && <PrimaryAgentStep onReady={onPrimaryReady} />}
-          </div>
-          <div style={{ display: currentStep === 'pm-agent' ? 'block' : 'none' }}>
-            {visitedSteps.has('pm-agent') && <PMAgentStep onReady={onPMReady} />}
-          </div>
-          <div style={{ display: currentStep === 'trainer-agent' ? 'block' : 'none' }}>
-            {visitedSteps.has('trainer-agent') && <TrainerAgentStep onReady={onTrainerReady} />}
-          </div>
-          <div style={{ display: currentStep === 'dreamer' ? 'block' : 'none' }}>
-            {visitedSteps.has('dreamer') && <DreamerStep onReady={onDreamerReady} />}
-          </div>
-          <div style={{ display: currentStep === 'imessage' ? 'block' : 'none' }}>
-            {visitedSteps.has('imessage') && <IMessageStep onReady={onImessageReady} />}
-          </div>
-          <div style={{ display: currentStep === 'workspace' ? 'block' : 'none' }}>
-            {visitedSteps.has('workspace') && <WorkspaceStep />}
-          </div>
-          <div style={{ display: currentStep === 'web-search' ? 'block' : 'none' }}>
-            {visitedSteps.has('web-search') && <WebSearchStep onReady={onWebSearchReady} />}
-          </div>
-          <div style={{ display: currentStep === 'voice' ? 'block' : 'none' }}>
-            {visitedSteps.has('voice') && <VoiceSetupStep />}
-          </div>
-          <div style={{ display: currentStep === 'complete' ? 'block' : 'none' }}>
-            {visitedSteps.has('complete') && <CompleteStep />}
-          </div>
-        </div>
-
-        {/* Provider confirmation dialog */}
-        {showProviderConfirm && (
-          <Note kind="warn" className="mt-4 mb-3">
-            <p>Only Ollama, which runs on this Mac, is set up. Complex tasks work much better with a cloud provider such as Anthropic or OpenAI.</p>
-            <div className="flex flex-wrap gap-2 mt-2">
-              <Button kind="main" small onClick={() => setShowProviderConfirm(false)}>
-                I'll add one
-              </Button>
-              <Button small onClick={goNextForce}>
-                Continue anyway
-              </Button>
-            </div>
-          </Note>
-        )}
-
-          </div>
-
-          {/* Fixed footer: the nav stays put while the card scrolls */}
-          <div className="dojo3-setup__footer">
-            <div className="dojo3-setup__nav">
-              <Button onClick={goBack} disabled={currentIndex === 0}>
-                Back
-              </Button>
-              {currentStep === 'complete' ? (
-                <LaunchButton />
-              ) : (
-                <Button kind="main" onClick={goNext} disabled={isNextDisabled}>
-                  Next
-                </Button>
+          {!importing && (
+            <div className="dojo3-setup__footer stepnav">
+              {asking && (
+                <Question safe ask="Only a cloud provider, such as Anthropic or OpenAI, does complex tasks well." yes="Continue without one" onYes={() => go(at + 1)} onCancel={() => setAsking(false)} />
+              )}
+              {at > 0 && <Button kind="word" onClick={() => go(at - 1)}>Back</Button>}
+              <StepDots count={STEPS.length} at={at} name={step.title} />
+              {!open && !asking && (
+                <Button key={step.id} kind={waiting || noCloud ? 'quiet' : 'main'} disabled={waiting} busy={busy === step.id}
+                  {...(step.saves ? { type: 'submit', form: `setup-${step.id}` } : { onClick: () => (noCloud ? setAsking(true) : go(at + 1)) })}>Next</Button>
               )}
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>
   );
 };
 
-// ══════════════════════════════════════
-// Step Components
-// ══════════════════════════════════════
+// ── Welcome ──
 
-const WelcomeStep = () => {
-  const [health, setHealth] = useState<{ backend: boolean; db: boolean } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [showImport, setShowImport] = useState(false);
-  const navigate = useNavigate();
+const WelcomeStep = ({ onBegin, onImport }: { onBegin: () => void; onImport: () => void }) => {
+  const [broken, setBroken] = useState<string[] | null>(null);   // what does not work; null while it is looked at
 
   useEffect(() => {
-    const check = async () => {
-      const result = await api.getHealth();
-      if (result.ok) {
-        setHealth({ backend: true, db: result.data.db === 'ok' });
-      } else {
-        setHealth({ backend: false, db: false });
-      }
-      setLoading(false);
-    };
-    check();
+    void api.getHealth().then((r) => setBroken(!r.ok ? ['Dojo server', 'Database'] : r.data.db === 'ok' ? [] : ['Database']));
   }, []);
 
-  if (showImport) {
-    return (
-      <ImportWizard
-        isOobe
-        onClose={() => setShowImport(false)}
-        onComplete={() => navigate('/')}
-      />
-    );
-  }
-
   return (
-    <div className="space-y-6">
-      <p className="text-center text-ink">
-        Prepare to enter the <strong className="text-ink">DOJO</strong>.
-      </p>
-
-      {loading ? (
-        <p className="t-desc mb-3.5 text-center py-4">Checking...</p>
-      ) : (
-        <div className="space-y-3">
-          {[
-            { label: 'Dojo server', ok: health?.backend },
-            { label: 'Database', ok: health?.db },
-          ].map((check) => (
-            <div key={check.label} className="flex items-center gap-3">
-              <span role="img" aria-label={check.ok ? 'OK' : 'Not working'} className={check.ok ? 'text-good' : 'text-error'}><Icon name={check.ok ? 'check' : 'x'} /></span>
-              <span className="text-ink">{check.label}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <p className="border-t border-hair pt-4 text-center t-desc mt-1.5">
+    <div className="dojo3-setup__open">
+      <p className="t-talk text-ink-2">Prepare to enter the Dojo.</p>
+      <Button kind="main" onClick={onBegin}>Begin</Button>
+      {!broken ? <Loading />
+        : broken.length > 0 ? <Note kind="error">Not working: {broken.join(', ')}</Note>
+          : <Note kind="good">Server and database ready</Note>}
+      <p className="t-body text-ink-3 mt-auto">
         Moving from another Mac?{' '}
-        <button type="button" onClick={() => setShowImport(true)} className="link">
-          Import your Dojo
-        </button>
+        <button type="button" onClick={onImport} className="link">Import your Dojo</button>
       </p>
     </div>
   );
@@ -332,16 +175,12 @@ const WelcomeStep = () => {
 
 // ── Provider ──
 
-export const ProviderStep = ({ onReady, onCloudProviderChange }: { onReady?: (ready: boolean) => void; onCloudProviderChange?: (has: boolean) => void }) => {
-  const [hasCloudProvider, setHasCloudProvider] = useState(false);
+export const ProviderStep = ({ onCloudProviderChange }: { onCloudProviderChange?: (has: boolean) => void }) => {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [formKey, setFormKey] = useState(0);   // a fresh, empty form after each provider is added
 
-  // Always allow Next (we handle the "are you sure" in the parent via the cloud signal)
-  useEffect(() => { onReady?.(true); }, [onReady]);
-
   // The one cloud signal: told the moment a validated cloud provider exists, and never taken back.
-  const cloudFound = useCallback(() => { setHasCloudProvider(true); onCloudProviderChange?.(true); }, [onCloudProviderChange]);
+  const cloudFound = useCallback(() => onCloudProviderChange?.(true), [onCloudProviderChange]);
 
   // Load existing providers (on mount + after adding one) so the step shows everything already set up. A stored
   // provider counts as cloud chat when it is validated, is not Ollama, and stores no `behavesLike` (only the manual
@@ -358,33 +197,26 @@ export const ProviderStep = ({ onReady, onCloudProviderChange }: { onReady?: (re
 
   return (
     <div className="space-y-4">
-      <p className="t-desc mb-3.5">
-        Connect a cloud AI provider for your agents. You can add more in Settings.
-      </p>
+      <p className="t-body text-ink-2 text-center">Connect a cloud AI provider for your agents. You can add more in Settings.</p>
 
       {providers.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="t-title mb-1.5">Configured providers</h3>
-          <div className="space-y-1.5">
+        <>
+          <h2 className="t-label">Configured providers</h2>
+          <div className="card py-1">
             {providers.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-2 well px-3 py-2 round-s">
-                <span className="t-body text-ink min-w-0 break-words">{p.name}</span>
-                <span className="t-desc shrink-0">{p.isValidated ? 'Connected' : 'Not connected'}</span>
-              </div>
+              <Row key={p.id} name={p.name} control={<span className="t-desc">{p.isValidated ? 'Connected' : 'Not connected'}</span>} />
             ))}
           </div>
-        </div>
+          <h2 className="t-label">Add another provider</h2>
+        </>
       )}
 
-      <div className="space-y-4">
-        <h3 className="t-title mb-1.5">{hasCloudProvider ? 'Add another provider' : 'Add a cloud provider'}</h3>
-        <AddProviderForm
-          key={formKey}
-          onValidated={(cloud) => { if (cloud) cloudFound(); }}
-          onCreated={() => { void loadProviders(); }}
-          onAdded={() => { void loadProviders(); setFormKey((k) => k + 1); }}
-        />
-      </div>
+      <AddProviderForm
+        key={formKey}
+        onValidated={(cloud) => { if (cloud) cloudFound(); }}
+        onCreated={() => { void loadProviders(); }}
+        onAdded={() => { void loadProviders(); setFormKey((k) => k + 1); }}
+      />
     </div>
   );
 };
@@ -441,90 +273,75 @@ export const SetupBrowseModels = ({ providerId, providerName, onModelsAdded }: {
   };
 
   return (
-    <div className="space-y-3">
-      <p className="t-desc mb-3.5">
-        {providerName} has thousands of models. Search for the ones you want.
-      </p>
-
+    <div className="card space-y-4">
+      <div>
+        <h2 className="t-title mb-1.5">{providerName}</h2>
+        <p className="t-desc">It has thousands of models. Search for the ones you want.</p>
+      </div>
       <div className="flex gap-2">
         <input
-          type="text"
+          type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => isEnterNotComposing(e) && handleSearch()}
           placeholder="Search models, e.g. claude or llama"
           aria-label={`Search ${providerName} models`}
-          className="flex-1 min-w-0"
         />
-        <Button busy={searching} onClick={handleSearch} disabled={searching || !query.trim()} className="shrink-0">Search</Button>
+        <Button busy={searching} onClick={handleSearch} disabled={!query.trim()}>Search</Button>
       </div>
 
-      {searchError && <Note kind="error" className="mb-3">{searchError}</Note>}
+      {searchError && <Note kind="error">{searchError}</Note>}
 
       {results.length > 0 && (
-        <div className="space-y-1.5 max-h-64 overflow-y-auto">
+        <div className="max-h-64 overflow-y-auto pr-2">
           {results.map((model) => (
-            <div key={model.apiModelId} className="flex items-center justify-between well p-2.5 round-s">
-              <div className="min-w-0 flex-1">
-                <div className="t-body text-ink break-words">{model.name}</div>
-                <div className="t-desc mt-1.5 flex flex-wrap items-center gap-x-2">
-                  <span className="break-all">{model.apiModelId}</span>
-                  {model.contextWindow && <span>{(model.contextWindow / 1000).toFixed(0)}k context</span>}
-                  <span>In: {formatCost(model.inputCostPerM)}/M</span>
-                  <span>Out: {formatCost(model.outputCostPerM)}/M</span>
-                </div>
-              </div>
-              <Button small busy={adding === model.apiModelId} onClick={() => handleAdd(model)} className="ml-2 shrink-0">Add & enable</Button>
-            </div>
+            <Row
+              key={model.apiModelId}
+              name={model.name}
+              help={[model.apiModelId, model.contextWindow && `${(model.contextWindow / 1000).toFixed(0)}k context`, `in ${formatCost(model.inputCostPerM)}/M`, `out ${formatCost(model.outputCostPerM)}/M`].filter(Boolean).join(' · ')}
+              control={<Button small busy={adding === model.apiModelId} onClick={() => handleAdd(model)}>Add & enable</Button>}
+            />
           ))}
         </div>
       )}
 
-      {searched && results.length === 0 && !searching && !searchError && (
-        <p className="t-desc mt-1.5 text-center">No models match &ldquo;{query}&rdquo;.</p>
-      )}
-
-      {addError && <Note kind="error" className="mb-3">{addError}</Note>}
-
-      {addedCount > 0 && (
-        <Note kind="good" className="mb-3">{addedCount} model{addedCount !== 1 ? 's' : ''} added and enabled.</Note>
-      )}
+      {searched && results.length === 0 && !searching && !searchError && <p className="t-desc">No models match &ldquo;{query}&rdquo;.</p>}
+      {addError && <Note kind="error">{addError}</Note>}
+      {addedCount > 0 && <Note kind="good">{addedCount} model{addedCount !== 1 ? 's' : ''} added and enabled.</Note>}
     </div>
   );
 };
 
-export const ModelsStep = () => {
+export const ModelsStep = ({ shown = true, ...step }: StepProps) => {
   const [models, setModels] = useState<Model[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const known = useRef<Set<string>>(new Set());   // the models listed so far: their ticks are the owner's
   const [loading, setLoading] = useState(true);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(true);   // false once a tick changed
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const loadModels = async () => {
-    const modelsResult = await api.getModels();
-    if (modelsResult.ok) {
-      setModels(modelsResult.data);
-      const enabled = new Set<string>(modelsResult.data.filter((m: Model) => m.isEnabled).map((m: Model) => m.id));
-      setSelected(enabled);
-    }
-  };
-
-  useEffect(() => {
-    const load = async () => {
-      const providersResult = await api.getProviders();
-      if (!providersResult.ok || providersResult.data.length === 0) {
-        setLoading(false);
-        setError('No providers yet. Go back and add one.');
-        return;
-      }
-      setProviders(providersResult.data);
-      await loadModels();
-      setLoading(false);
-    };
-    load();
+  const loadModels = useCallback(async () => {
+    const r = await api.getModels();
+    if (!r.ok) return;
+    const before = known.current;
+    setModels(r.data);
+    setSelected((prev) => new Set(r.data.filter((m) => (before.has(m.id) ? prev.has(m.id) : m.isEnabled)).map((m) => m.id)));
+    known.current = new Set(r.data.map((m) => m.id));
   }, []);
+
+  // Each time the step is shown: a provider may have been added since.
+  useEffect(() => {
+    if (!shown) return;
+    void (async () => {
+      const r = await api.getProviders();
+      const none = !r.ok || r.data.length === 0;
+      setError(none ? 'No providers yet. Go back and add one.' : null);
+      if (!none) { setProviders(r.data); await loadModels(); }
+      setLoading(false);
+    })();
+  }, [shown, loadModels]);
 
   const hasAggregatorProviders = providers.some(p => p.type === 'openai-compatible');
   const hasDirectProviders = providers.some(p => p.type !== 'openai-compatible');
@@ -548,77 +365,95 @@ export const ModelsStep = () => {
     const failed = !enabled.ok ? enabled : !disabled.ok ? disabled : null;
     if (failed) setSaveError(failed.error ?? 'The models could not be saved.');
     else setSaved(true);
+    return !failed;
   };
-
-  if (loading) return <p className="t-desc mb-3.5 text-center py-8">Loading...</p>;
-  if (error) return <Note kind="error" className="mb-3">{error}</Note>;
 
   return (
     <div className="space-y-4">
-      {/* Direct providers (Anthropic, OpenAI, Ollama): show toggle checkboxes */}
-      {hasDirectProviders && models.length > 0 && (
-        <>
-          <p className="t-desc mb-3.5">Pick the models your agents may use. You can change this in Settings.</p>
-          <div className="space-y-2 max-h-64 overflow-y-auto">
-            {models.map((model) => {
-              const providerName = providers.find((p) => p.id === model.providerId)?.name;
-              return (
-              <label key={model.id} className="flex items-center gap-3 px-3 py-2 round-s hover:bg-tint cursor-pointer">
-                <input type="checkbox" checked={selected.has(model.id)} onChange={() => toggleModel(model.id)}
-                  className="w-4 h-4 round-s shrink-0" />
-                <div className="min-w-0 break-words">
-                  <span className="t-body text-ink">{model.name}</span>
-                  {providerName && (
-                    <span className="t-desc ml-2">{providerName}</span>
-                  )}
-                </div>
-              </label>
-              );
-            })}
-          </div>
-          {saveError && <Note kind="error" className="mb-3">{saveError}</Note>}
-          <Button kind="main" onClick={handleSave} disabled={selected.size === 0}>
-            {saved ? `${selected.size} enabled` : `Enable ${selected.size} model${selected.size === 1 ? '' : 's'}`}
-          </Button>
-        </>
-      )}
+      <StepForm {...step} ready={!loading} saved={saved} save={handleSave}>
+        {loading ? <Loading /> : error ? <Note kind="error">{error}</Note>
+          // Direct providers (Anthropic, OpenAI, Ollama): their models are ticked on a list.
+          : hasDirectProviders && models.length > 0 && (
+            <StepBody lead="Pick the models your agents may use. You can change this in Settings.">
+              <div className="max-h-64 overflow-y-auto pr-2">
+                {models.map((model) => (
+                  <Check key={model.id} label={model.name} hint={providers.find((p) => p.id === model.providerId)?.name} checked={selected.has(model.id)} onChange={() => toggleModel(model.id)} />
+                ))}
+              </div>
+              {saveError && <Note kind="error">{saveError}</Note>}
+            </StepBody>
+          )}
+      </StepForm>
 
-      {/* Aggregator providers (OpenRouter): show browse UI */}
-      {providers.filter(p => p.type === 'openai-compatible').map(p => (
+      {/* Aggregator providers (OpenRouter): theirs are searched for */}
+      {!error && providers.filter(p => p.type === 'openai-compatible').map(p => (
         <SetupBrowseModels key={p.id} providerId={p.id} providerName={p.name} onModelsAdded={loadModels} />
       ))}
 
-      {/* No models at all and no aggregator */}
-      {!hasAggregatorProviders && models.length === 0 && (
-        <p className="t-desc mb-3.5 text-center py-4">This provider offers no models.</p>
-      )}
+      {!loading && !error && !hasAggregatorProviders && models.length === 0 && <p className="empty">This provider offers no models.</p>}
     </div>
   );
 };
 
-// What a model is called in a wizard list: with its provider, as on the Agents pages.
-const useModelLabel = () => {
+/** The model a step gives its agent. The list is read each time the step is shown; the choice stays while its model
+ *  is there or the agent is on Auto. Else `best` picks one, and `onPicked` says it is not saved yet. `picked` is null until known. */
+const useModelPick = (shown: boolean, best: (models: Model[]) => string | Promise<string>, onPicked: () => void) => {
+  const [models, setModels] = useState<Model[] | null>(null);
   const [providerNames, setProviderNames] = useState<Record<string, string>>({});
+  const [stored, setStored] = useState<string | null>(null);   // what the step read as saved, '' for none
+  const [picked, pick] = useState<string | null>(null);
+
   useEffect(() => {
+    if (!shown) return;
+    void api.getModels().then((r) => setModels((prev) => (r.ok ? r.data.filter(isListedAgentModel) : prev ?? [])));
     void api.getProviders().then((r) => {
       if (r.ok) setProviderNames(Object.fromEntries((r.data as Provider[]).map((p) => [p.id, p.name])));
     });
-  }, []);
-  return (m: Model) => modelLabel(m, providerNames);
+  }, [shown]);
+
+  useEffect(() => {
+    if (!models || stored === null) return;
+    const now = picked ?? stored;
+    if (models.length === 0 || now === 'auto' || models.some((m) => m.id === now)) { pick(now); return; }
+    let cancelled = false;
+    void Promise.resolve(best(models)).then((id) => {
+      if (cancelled) return;
+      pick(id);
+      if (id !== now) onPicked();
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [models, stored]);
+
+  return { models: models ?? [], picked, pick, setStored, labelOf: (m: Model) => modelLabel(m, providerNames) };
 };
-const freeMark = (m: Model) => (m.inputCostPerM === 0 || m.inputCostPerM === null ? ', free' : '');
+
+const ModelField = ({ from: { models, picked, pick, labelOf }, help, markFree, onEdit }: {
+  from: ReturnType<typeof useModelPick>; help?: string; markFree?: boolean; onEdit: () => void;
+}) => (models.length === 0 ? null : (
+  <Field label="Model" help={help}>
+    <Select value={picked ?? ''} onChange={(e) => { pick(e.target.value); onEdit(); }}>
+      {picked === 'auto' && <option value="auto">Auto (Smart Router)</option>}
+      {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + (markFree && !m.inputCostPerM ? ', free' : '')} />)}
+    </Select>
+  </Field>
+));
+
+const firstPickable = (models: Model[]) => models.find(isPickableAgentModel)?.id ?? '';
+// A Sonnet-class model, else the cheapest the server accepts for an agent.
+const dreamerModel = (models: Model[]) => models.find((m) => m.apiModelId.includes('sonnet'))?.id ?? defaultRoleModel(models);
 
 // ── Primary Agent ──
 
-export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
-  const labelOf = useModelLabel();
+export const PrimaryAgentStep = ({ shown = true, ...step }: StepProps) => {
   const toast = useToast();
   const [agentName, setAgentName] = useState('');
-  const [models, setModels] = useState<Model[]>([]);
-  const [selectedModel, setSelectedModel] = useState('');
   const [style, setStyle] = useState('balanced');
   const [personality, setPersonality] = useState('');
   const [saved, setSaved] = useState(false);
+  const unsaved = () => setSaved(false);
+  const model = useModelPick(shown, firstPickable, unsaved);
+  const { setStored } = model;
   const [restyled, setRestyled] = useState(false);
   const [styleChosen, setStyleChosen] = useState(false);
   const [noRules, setNoRules] = useState(false), [error, setError] = useState<string | null>(null);
@@ -626,42 +461,38 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
 
-  useEffect(() => { onReady?.(saved); }, [saved, onReady]);
-
   // Hydrate from the existing primary agent (name + model) so re-running the
   // wizard shows what's set up. Already-configured → starts "saved" so you can
   // step through without re-entering or re-saving.
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [modelsRes, nameRes, idRes] = await Promise.all([
-        api.getModels(),
+      const [nameRes, idRes] = await Promise.all([
         api.getSetting('primary_agent_name'),
         api.getSetting('primary_agent_id'),
       ]);
       if (cancelled) return;
       // A failed read of the saved settings is not "nothing saved": nothing here may be saved from it.
       if (!(nameRes.ok && idRes.ok)) { setLoadFailed(true); return; }
-      setLoadFailed(false);
-      const enabled = modelsRes.ok ? modelsRes.data.filter(isListedAgentModel) : [];
-      setModels(enabled);
       const existingName = nameRes.ok ? (nameRes.data.value ?? '') : '';
       const existingId = idRes.ok ? (idRes.data.value ?? '') : '';
       let existingModel = '';
       if (existingId) {
         const agentRes = await api.getAgent(existingId);
-        if (!cancelled && agentRes.ok) existingModel = agentRes.data.modelId ?? '';
+        if (cancelled) return;
+        if (!agentRes.ok && agentRes.status !== 404) { setLoadFailed(true); return; }   // its model is not known
+        if (agentRes.ok) existingModel = agentRes.data.modelId ?? '';
       }
       if (cancelled) return;
+      setLoadFailed(false);
       if (existingName) setAgentName(existingName);
-      setSelectedModel(existingModel || (enabled.find(isPickableAgentModel)?.id ?? ''));
       if (existingName) setSaved(true);
+      setStored(existingModel);
     })();
     return () => { cancelled = true; };
-  }, [loadTry]);
+  }, [loadTry, setStored]);
 
   const handleSave = async () => {
-    if (!agentName.trim()) return;
     setError(null);
 
     const primaryId = agentName.trim().toLowerCase().replace(/[^a-z0-9]/g, '-');
@@ -670,13 +501,13 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
     // lets the server find the stored primary by id (a renamed primary is renamed, never duplicated).
     const provisionResult = await api.request<{ id?: string }>('/setup/provision-agent', {
       method: 'POST',
-      body: JSON.stringify({ id: primaryId, name: agentName.trim(), modelId: selectedModel || undefined, classification: 'sensei', primary: true }),
+      body: JSON.stringify({ id: primaryId, name: agentName.trim(), modelId: model.picked || undefined, classification: 'sensei', primary: true }),
     });
 
-    if (!provisionResult.ok) { toast.error(provisionResult.error ?? 'The agent could not be created.'); return; }
+    if (!provisionResult.ok) { toast.error(provisionResult.error ?? 'The agent could not be created.'); return false; }
     for (const [key, value] of [['primary_agent_name', agentName.trim()], ['primary_agent_id', provisionResult.data?.id || primaryId]]) {
       const res = await api.setSetting(key, value);
-      if (!res.ok) { setError(res.error ?? 'Failed to save the agent settings'); return; }
+      if (!res.ok) { setError(res.error ?? 'Failed to save the agent settings'); return false; }
     }
     // Generate identity files (SOUL.md etc.)
     const userNameResult = await api.getSetting('owner_name');
@@ -690,299 +521,171 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
       userPreferences: '',
       restyle: restyled,
     });
-    if (!identityResult.ok) { setError(`Agent created, but its identity files could not be written: ${identityResult.error ?? 'unknown error'}`); return; }
+    if (!identityResult.ok) { setError(`Agent created, but its identity files could not be written: ${identityResult.error ?? 'unknown error'}`); return false; }
 
-    setNoRules(identityResult.data?.soulHasNoRules === true);
+    const unread = identityResult.data?.soulHasNoRules === true;   // said in a note: the page stays until the next Next
+    setNoRules(unread);
     setSaved(true);
+    return !unread;
   };
 
   if (loadFailed) return <LoadFailed what="your saved settings for this step" onRetry={() => setLoadTry((n) => n + 1)} />;
 
   return (
-    <div className="space-y-4">
-      <p className="t-desc mb-3.5">
-        Your <strong className="text-ink">main agent</strong> is the one you talk to. It manages other agents, does tasks, searches the web, controls your Mac, and messages you here or by iMessage.
-      </p>
-
+    <StepForm {...step} ready={model.picked !== null && !!agentName.trim()} saved={saved} save={handleSave}
+      lead="The one you talk to. It manages the other agents, does tasks, searches the web, uses your Mac, and messages you here or by iMessage.">
       <Field label="Agent name">
-        <input id="primary-name" type="text" value={agentName} onChange={(e) => { setAgentName(e.target.value); setSaved(false); }} placeholder="Your agent's name"
-        />
+        <input type="text" value={agentName} onChange={(e) => { setAgentName(e.target.value); setSaved(false); }} placeholder="Your agent's name" />
       </Field>
 
-      {models.length > 0 && (
-        <Field label="Model">
-          <Select id="primary-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}>
-            {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m)} />)}
-          </Select>
-        </Field>
-      )}
+      <ModelField from={model} onEdit={unsaved} />
 
       <div>
-        <span className="t-label block mb-1.5">Communication style</span>
-        <div className="flex flex-wrap gap-4">
-          {['casual', 'balanced', 'formal'].map((s) => (
-            <label key={s} className="flex items-center gap-2 cursor-pointer">
-              <input type="radio" name="style" value={s} checked={style === s} onChange={() => { setStyle(s); setStyleChosen(true); setRestyled(true); setSaved(false); }}
-                className="w-4 h-4" />
-              <span className="t-body text-ink capitalize">{s}</span>
-            </label>
-          ))}
-        </div>
+        <span className="t-field block mb-1.5">Communication style</span>
+        <Choice
+          label="Communication style"
+          value={style}
+          options={[{ v: 'casual', l: 'Casual' }, { v: 'balanced', l: 'Balanced' }, { v: 'formal', l: 'Formal' }]}
+          onChange={(v) => { setStyle(v); setStyleChosen(true); setRestyled(true); setSaved(false); }}
+        />
       </div>
 
       <Field label="Instructions (optional)" help="You can change this later with Settings on the agent's card in Agents.">
-        <textarea id="primary-rules" value={personality} onChange={(e) => { setPersonality(e.target.value); setRestyled(true); setSaved(false); }} rows={4}
-        placeholder="e.g. Explain your reasoning. Ask before making changes."
-        className="w-full resize-none" />
+        <textarea value={personality} onChange={(e) => { setPersonality(e.target.value); setRestyled(true); setSaved(false); }} placeholder="e.g. Explain your reasoning. Ask before making changes." />
       </Field>
 
-      {error && <Note kind="error" className="mb-3">{error}</Note>}
-      {saved && noRules && (
-        <Note kind="warn" className="mb-3">Your agent's personality has no Rules section, so its style and rules were not changed.</Note>
-      )}
-
-      <Button kind="main" onClick={handleSave} disabled={!agentName.trim() || saved}>
-        {saved ? `${agentName} configured` : `Configure ${agentName || 'agent'}`}
-      </Button>
-    </div>
+      {error && <Note kind="error">{error}</Note>}
+      {saved && noRules && <Note kind="warn">Your agent's personality has no Rules section, so its style and rules were not changed.</Note>}
+    </StepForm>
   );
 };
 
-// ── Project Manager ──
+// ── Project Manager and Technique Trainer ──
 
-export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
-  const labelOf = useModelLabel();
+const RoleAgentStep = ({ role, lead, placeholder, modelHelp, shown = true, ...step }: StepProps & {
+  role: 'pm' | 'trainer'; lead: string; placeholder: string; modelHelp: string;
+}) => {
   const toast = useToast();
-  const [pmName, setPmName] = useState('');
-  const [models, setModels] = useState<Model[]>([]);
-  const [selectedModel, setSelectedModel] = useState('');
+  const [name, setName] = useState('');
   const [saved, setSaved] = useState(false);
-
+  const unsaved = () => setSaved(false);
+  const model = useModelPick(shown, defaultRoleModel, unsaved);   // never a local one the server refuses
+  const { setStored } = model;
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
-
-  useEffect(() => { onReady?.(saved); }, [saved, onReady]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [modelsRes, nameRes, modelRes] = await Promise.all([
-        api.getModels(),
-        api.getSetting('pm_agent_name'),
-        api.getSetting('pm_agent_model'),
+      const [nameRes, modelRes] = await Promise.all([
+        api.getSetting(`${role}_agent_name`),
+        api.getSetting(`${role}_agent_model`),
       ]);
       if (cancelled) return;
       // A failed read of the saved settings is not "nothing saved": nothing here may be saved from it.
       if (!(nameRes.ok && modelRes.ok)) { setLoadFailed(true); return; }
       setLoadFailed(false);
-      const enabled = modelsRes.ok ? modelsRes.data.filter(isListedAgentModel) : [];
-      setModels(enabled);
-      const existingName = nameRes.ok ? (nameRes.data.value ?? '') : '';
-      const existingModel = modelRes.ok ? (modelRes.data.value ?? '') : '';
-      if (existingName) setPmName(existingName);
-      // The cheapest model the server accepts for an agent (never a local one it refuses).
-      setSelectedModel(existingModel || await defaultRoleModel(enabled));
-      if (existingName) setSaved(true);   // already set up → step through freely
+      if (nameRes.data.value) setName(nameRes.data.value);
+      if (nameRes.data.value) setSaved(true);   // already set up: step through freely
+      setStored(modelRes.data.value ?? '');
     })();
     return () => { cancelled = true; };
-  }, [loadTry]);
+  }, [loadTry, role, setStored]);
 
   const handleSave = async () => {
-    const refused = await saveRoleAgent('pm', pmName, selectedModel);   // the server's sentence, never "saved"
-    if (refused) toast.error(refused);
+    const refused = await saveRoleAgent(role, name, model.picked ?? '');   // the server's sentence, never "saved"
     setSaved(!refused);
+    if (refused) toast.error(refused);
+    return !refused;
   };
 
   if (loadFailed) return <LoadFailed what="your saved settings for this step" onRetry={() => setLoadTry((n) => n + 1)} />;
 
   return (
-    <div className="space-y-4">
-      <p className="t-desc mb-3.5">
-        The <strong className="text-ink">project manager</strong> tracks tasks, reminds agents about work that has stopped moving, and tells you about problems.
-      </p>
-
+    <StepForm {...step} ready={model.picked !== null && !!name.trim()} saved={saved} save={handleSave}
+      lead={lead}>
       <Field label="Name">
-        <input id="pm-name" type="text" value={pmName} onChange={(e) => { setPmName(e.target.value); setSaved(false); }}
-        placeholder="e.g. Scout" />
+        <input type="text" value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} placeholder={placeholder} />
       </Field>
 
-      {models.length > 0 && (
-        <Field label="Model" help="A cheaper model is enough.">
-          <Select id="pm-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}>
-            {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + freeMark(m)} />)}
-          </Select>
-        </Field>
-      )}
-
-      <Button kind="main" onClick={handleSave} disabled={saved || !pmName.trim()}>
-        {saved ? 'Saved' : 'Save'}
-      </Button>
-    </div>
+      <ModelField from={model} help={modelHelp} markFree onEdit={unsaved} />
+    </StepForm>
   );
 };
 
-// ── Trainer Agent ──
+export const PMAgentStep = (props: StepProps) => (
+  <RoleAgentStep {...props} role="pm" placeholder="e.g. Scout" modelHelp="A cheaper model is enough."
+    lead="Tracks tasks, reminds agents about work that has stopped moving, and tells you about problems." />
+);
 
-export const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
-  const labelOf = useModelLabel();
-  const toast = useToast();
-  const [trainerName, setTrainerName] = useState('');
-  const [models, setModels] = useState<Model[]>([]);
-  const [selectedModel, setSelectedModel] = useState('');
-  const [saved, setSaved] = useState(false);
-
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [loadTry, setLoadTry] = useState(0);
-
-  useEffect(() => { onReady?.(saved); }, [saved, onReady]);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const [modelsRes, nameRes, modelRes] = await Promise.all([
-        api.getModels(),
-        api.getSetting('trainer_agent_name'),
-        api.getSetting('trainer_agent_model'),
-      ]);
-      if (cancelled) return;
-      // A failed read of the saved settings is not "nothing saved": nothing here may be saved from it.
-      if (!(nameRes.ok && modelRes.ok)) { setLoadFailed(true); return; }
-      setLoadFailed(false);
-      const enabledModels = modelsRes.ok ? modelsRes.data.filter(isListedAgentModel) : [];
-      setModels(enabledModels);
-      const existingName = nameRes.ok ? (nameRes.data.value ?? '') : '';
-      const existingModel = modelRes.ok ? (modelRes.data.value ?? '') : '';
-      if (existingName) setTrainerName(existingName);
-      setSelectedModel(existingModel || await defaultRoleModel(enabledModels));
-      if (existingName) setSaved(true);
-    })();
-    return () => { cancelled = true; };
-  }, [loadTry]);
-
-  const handleSave = async () => {
-    const refused = await saveRoleAgent('trainer', trainerName, selectedModel);
-    if (refused) toast.error(refused);
-    setSaved(!refused);
-  };
-
-  if (loadFailed) return <LoadFailed what="your saved settings for this step" onRetry={() => setLoadTry((n) => n + 1)} />;
-
-  return (
-    <div className="space-y-4">
-      <p className="t-desc mb-3.5">
-        The <strong className="text-ink">technique trainer</strong> turns repeated work into techniques your agents can reuse.
-      </p>
-
-      <Field label="Name">
-        <input id="trainer-name" type="text" value={trainerName} onChange={(e) => { setTrainerName(e.target.value); setSaved(false); }}
-        placeholder="e.g. Coach" />
-      </Field>
-
-      {models.length > 0 && (
-        <Field label="Model" help="A capable model works best: it writes detailed instructions.">
-          <Select id="trainer-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}>
-            {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + freeMark(m)} />)}
-          </Select>
-        </Field>
-      )}
-
-      <Button kind="main" onClick={handleSave} disabled={saved || !trainerName.trim()}>
-        {saved ? 'Saved' : 'Save'}
-      </Button>
-    </div>
-  );
-};
+export const TrainerAgentStep = (props: StepProps) => (
+  <RoleAgentStep {...props} role="trainer" placeholder="e.g. Coach" modelHelp="A capable model works best: it writes detailed instructions."
+    lead="Turns repeated work into techniques your agents can reuse." />
+);
 
 // ── Dreamer ──
 
-export const DreamerStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
-  const labelOf = useModelLabel();
+export const DreamerStep = ({ shown = true, ...step }: StepProps) => {
   const toast = useToast();
-  const [models, setModels] = useState<Model[]>([]);
-  const [selectedModel, setSelectedModel] = useState('');
   const [dreamTime, setDreamTime] = useState('03:00');
   const [saved, setSaved] = useState(false);
+  const unsaved = () => setSaved(false);
+  const model = useModelPick(shown, dreamerModel, unsaved);
+  const { setStored } = model;
 
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
 
-  useEffect(() => { onReady?.(saved); }, [saved, onReady]);
-
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [modelsRes, cfgRes] = await Promise.all([
-        api.getModels(),
-        api.getDreamingConfig(),
-      ]);
+      const cfgRes = await api.getDreamingConfig();
       if (cancelled) return;
       // A failed read of the saved settings is not "nothing saved": nothing here may be saved from it.
       if (!(cfgRes.ok)) { setLoadFailed(true); return; }
       setLoadFailed(false);
-      const enabledModels = modelsRes.ok ? modelsRes.data.filter(isListedAgentModel) : [];
-      setModels(enabledModels);
-      const cfg = cfgRes.ok ? cfgRes.data : null;
-      // Default to a Sonnet-class model, else the cheapest the server accepts for an agent
-      const sonnet = enabledModels.find((m: Model) => m.apiModelId.includes('sonnet'));
-      setSelectedModel(cfg?.modelId || sonnet?.id || await defaultRoleModel(enabledModels));
-      if (cfg?.dreamTime) setDreamTime(cfg.dreamTime);
+      const cfg = cfgRes.data;
+      if (cfg.dreamTime) setDreamTime(cfg.dreamTime);
       // An existing dreamer config (a model was chosen) → step through freely.
-      if (cfg?.modelId) setSaved(true);
+      if (cfg.modelId) setSaved(true);
+      setStored(cfg.modelId ?? '');
     })();
     return () => { cancelled = true; };
-  }, [loadTry]);
+  }, [loadTry, setStored]);
 
   const handleSave = async () => {
-    const r = await api.updateDreamingConfig({ modelId: selectedModel || undefined, dreamTime });
-    if (!r.ok) toast.error(r.error ?? 'The Dreamer settings could not be saved.');   // the server's refusal, never "saved"
+    const r = await api.updateDreamingConfig({ modelId: model.picked || undefined, dreamTime });
     setSaved(r.ok);
+    if (!r.ok) toast.error(r.error ?? 'The Dreamer settings could not be saved.');   // the server's refusal, never "saved"
+    return r.ok;
   };
 
   if (loadFailed) return <LoadFailed what="your saved settings for this step" onRetry={() => setLoadTry((n) => n + 1)} />;
 
   return (
-    <div className="space-y-4">
-      <p className="t-desc mb-3.5">
-        Each night the <strong className="text-ink">Dreamer</strong> reads the day's conversations and saves what matters to the Vault, so your agents do not forget it.
-      </p>
-
-      <div>
-        <label className="t-field block mb-1.5" htmlFor="dreamer-model">Model</label>
-        {models.length > 0 && (
-          <Select id="dreamer-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}>
-            {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + freeMark(m)} />)}
-          </Select>
-        )}
-        <p className="t-desc mt-1.5">It runs every night, so cost counts. A mid-size model such as Sonnet works well.</p>
-      </div>
+    <StepForm {...step} ready={model.picked !== null && !!dreamTime} saved={saved} save={handleSave}
+      lead="Each night the Dreamer reads the day's conversations and saves what matters to the Vault, so your agents do not forget it.">
+      <ModelField from={model} help="It runs every night, so cost counts. A mid-size model such as Sonnet works well." markFree onEdit={unsaved} />
 
       <Field label="Time" help="Pick a time when you are not using the Dojo.">
-        <input id="dreamer-time" type="time" value={dreamTime} onChange={(e) => { setDreamTime(e.target.value); setSaved(false); }}
-        />
+        <input type="time" value={dreamTime} onChange={(e) => { setDreamTime(e.target.value); setSaved(false); }} />
       </Field>
-
-      <Button kind="main" onClick={handleSave} disabled={saved}>
-        {saved ? 'Saved' : 'Save'}
-      </Button>
-    </div>
+    </StepForm>
   );
 };
 
 // ── iMessage ──
 
-export const IMessageStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
-  const [setUp, setSetUp] = useState(false);   // set up before, or saved in this visit
-  const [dirty, setDirty] = useState(false);   // an edit the card has not saved yet
+export const IMessageStep = (step: StepProps) => {
+  const [card, setCard] = useState<{ on: boolean; dirty: boolean } | null>(null);   // null until the saved list is read
+  const saveCard = useRef(async () => false);
+  const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [welcome, setWelcome] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Next is open once the step is set up, and shut again while there is an unsaved edit.
-  useEffect(() => { onReady?.(setUp && !dirty); }, [setUp, dirty, onReady]);
-
   // After a save that landed: an enabled bridge sends its welcome text to prove it works; a text that did not go says so.
   const afterSave = async (enabled: boolean, primary: string) => {
-    setSetUp(true);
-    if (!enabled) { setWelcome({ ok: true, text: 'iMessage is off.' }); return; }
+    if (!enabled) { setWelcome(null); return; }
     if (!primary) { setWelcome({ ok: true, text: 'Saved. No sender is starred as you, so no welcome message was sent.' }); return; }
     setWelcome(null);
     setSending(true);
@@ -990,24 +693,28 @@ export const IMessageStep = ({ onReady }: { onReady?: (ready: boolean) => void }
     setSending(false);
     setWelcome(result.ok
       ? { ok: true, text: 'iMessage is set up. Check your phone for a welcome message.' }
-      : { ok: false, text: `iMessage saved, but the welcome message did not send: ${result.error}. ${AUTOMATION_SEND_HINT}` });
+      : { ok: false, text: `iMessage saved, but the welcome message did not send: ${result.error?.replace(/\.$/, '')}. ${AUTOMATION_SEND_HINT}` });
   };
 
   return (
     <div className="space-y-4">
-      <p className="t-desc mb-3.5">
-        Text your main agent from your phone and get its alerts by iMessage. Needs Full Disk Access.
-      </p>
-      <IMBridgeSettings
-        onLoaded={setSetUp}
-        onSaved={(enabled, primary) => { void afterSave(enabled, primary); }}
-        onDirtyChange={setDirty}
-        saveDisabled={sending}
-        saveLabel={(on) => (sending ? 'Sending...' : on ? 'Save and test' : 'Leave off')}
-      />
+      {/* On, the card's own button saves and sends a test; off, there is nothing to test, so Next saves. */}
+      <StepForm {...step} ready={!!card && !(card.on && card.dirty)} saved={!card?.dirty} save={() => saveCard.current()}
+        onBusy={(is) => { setSaving(is); step.onBusy?.(is); }}>
+        <p className="t-body text-ink-2 text-center">Text your agent from your phone. To go on without it, leave this off and press Next.</p>
+      </StepForm>
+      <fieldset disabled={saving} className="min-w-0">
+        <IMBridgeSettings
+          saveRef={saveCard}
+          onSaved={(enabled, primary) => { void afterSave(enabled, primary); }}
+          onDirtyChange={(dirty, on) => setCard({ dirty, on })}
+          saveDisabled={sending}
+          saveLabel={(on) => (!on ? null : sending ? 'Sending...' : 'Save and test')}
+        />
+      </fieldset>
       {welcome && (welcome.ok
-        ? <Note kind="good" role="status" className="mb-3">{welcome.text}</Note>
-        : <Note kind="error" className="mb-3">{welcome.text}</Note>)}
+        ? <Note kind="good" role="status">{welcome.text}</Note>
+        : <Note kind="error">{welcome.text}</Note>)}
     </div>
   );
 };
@@ -1015,36 +722,22 @@ export const IMessageStep = ({ onReady }: { onReady?: (ready: boolean) => void }
 // ── Google Workspace ──
 
 export const WorkspaceStep = () => {
-  const [connected, setConnected] = useState(false);
-  const [email, setEmail] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [email, setEmail] = useState<string | null>(null);   // the connected account
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
 
-  useEffect(() => {
-    api.request<{ connected: boolean; email: string | null }>('/google/status').then(data => {
-      if (data.ok && data.data.connected) {
-        setConnected(true);
-        setEmail(data.data.email);
-        setSaved(true);
-      }
-    });
+  const look = useCallback(async () => {
+    const r = await api.request<{ connected: boolean; email: string | null }>('/google/status');
+    if (r.ok && r.data.connected) { setEmail(r.data.email ?? 'Google'); setConnecting(false); }
   }, []);
+  useEffect(() => { void look(); }, [look]);
 
-  // Poll while connecting (user is in browser doing OAuth)
+  // While the owner signs in in the other window, ask again and again.
   useEffect(() => {
     if (!connecting) return;
-    const interval = setInterval(async () => {
-      const data = await api.request<{ connected: boolean; email: string | null }>('/google/status');
-      if (data.ok && data.data.connected) {
-        setConnected(true);
-        setEmail(data.data.email);
-        setConnecting(false);
-        setSaved(true);
-      }
-    }, 3000);
+    const interval = setInterval(() => { void look(); }, 3000);
     return () => clearInterval(interval);
-  }, [connecting]);
+  }, [connecting, look]);
 
   const handleConnect = async () => {
     setConnecting(true);
@@ -1058,120 +751,62 @@ export const WorkspaceStep = () => {
     }
   };
 
-  if (connected) {
-    return (
-      <div className="space-y-4">
-        <p className="t-desc mb-3.5">Your agents can use Gmail, Calendar, Drive, Docs, Sheets and Slides.</p>
-        <Note kind="good" className="mb-3">Connected as <strong>{email}</strong></Note>
-      </div>
-    );
-  }
-
-  if (saved) {
-    return (
-      <div className="space-y-4">
-        <p className="t-desc mb-3.5">Connect Google so your agents can use Gmail, Calendar, Drive, Docs, Sheets and Slides.</p>
-        <Note className="mb-3">Skipped. You can connect later in Settings.</Note>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-4">
-      <p className="t-desc mb-3.5">
-        Connect Google so your agents can use Gmail, Calendar, Drive, Docs, Sheets and Slides.
-        Your main agent gets full access; other agents can only read.
-      </p>
-
-      <div className="flex flex-wrap gap-2">
-        <Button kind="main" busy={connecting} onClick={handleConnect}>Sign in with Google</Button>
-        <Button onClick={() => setSaved(true)}>Skip</Button>
-      </div>
-
-      {connecting && (
-        <div className="flex items-center gap-3">
-          <p className="t-desc mt-1.5">Finish signing in in the window that opened.</p>
-          <Button small onClick={() => setConnecting(false)}>Cancel</Button>
+    <StepBody lead="Lets your agents use Gmail, Calendar, Drive, Docs, Sheets and Slides. Your main agent gets full access; other agents can only read.">
+      {email ? <Note kind="good">Connected as <strong>{email}</strong></Note> : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button busy={connecting} onClick={handleConnect}>Sign in with Google</Button>
+          {connecting
+            ? <><Button kind="word" onClick={() => setConnecting(false)}>Cancel</Button><span className="t-desc">Finish signing in in the window that opened.</span></>
+            : <span className="t-desc">Or later, in Settings.</span>}
         </div>
       )}
-
-      {error && <Note kind="error" className="mb-3">{error}</Note>}
-    </div>
+      {error && <Note kind="error">{error}</Note>}
+    </StepBody>
   );
 };
 
 // ── Web Search ──
 
-export const WebSearchStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
+export const WebSearchStep = (step: StepProps) => {
   const [provider, setProvider] = useState('brave');
   const [apiKey, setApiKey] = useState('');
-  const [saved, setSaved] = useState(false);
-  const [hasExistingKey, setHasExistingKey] = useState(false);
-
-  useEffect(() => { onReady?.(saved); }, [saved, onReady]);
-  const [validating, setValidating] = useState(false);
+  const [hasKey, setHasKey] = useState(false);   // one is stored; it is a secret, never echoed
   const [error, setError] = useState<string | null>(null);
 
-  // Hydrate from existing search config. The key is a secret (never echoed), but
-  // hasKey tells us it's configured, so pre-fill the provider and mark ready so you
-  // can step through without re-entering the key.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const res = await api.getSearchConfig();
+    void api.getSearchConfig().then((res) => {
       if (cancelled || !res.ok) return;
       if (res.data.provider) setProvider(res.data.provider);
-      if (res.data.hasKey) { setSaved(true); setHasExistingKey(true); }
-    })();
+      if (res.data.hasKey) setHasKey(true);
+    });
     return () => { cancelled = true; };
   }, []);
 
+  const typed = apiKey.trim() !== '';
+
   const handleSave = async () => {
-    if (!apiKey.trim()) {
-      // Skip: no key provided
-      setSaved(true);
-      return;
-    }
-
-    setValidating(true);
     setError(null);
-
-    const valResult = await api.validateSearchKey(provider, apiKey.trim());
-    if (valResult.ok && valResult.data.valid) {
-      const stored = await api.setSearchConfig(provider, apiKey.trim());
-      if (stored.ok) setSaved(true);
-      else setError(`The key works but could not be saved: ${stored.error}`);
-    } else {
-      setError('That key did not work. Check it and try again.');
-    }
-    setValidating(false);
+    const checked = await api.validateSearchKey(provider, apiKey.trim());
+    const stored = checked.ok && checked.data.valid ? await api.setSearchConfig(provider, apiKey.trim()) : null;
+    if (!stored) setError('That key did not work. Check it and try again.');
+    else if (!stored.ok) setError(`The key works but could not be saved: ${stored.error}`);
+    else { setHasKey(true); setApiKey(''); }
+    return !!stored?.ok;
   };
 
   return (
-    <div className="space-y-4">
-      <p className="t-desc mb-3.5">
-        Lets your agents search the web. It needs a Brave Search API key; there is a free tier at brave.com/search/api.
-        You can add it later in Settings.
-      </p>
-
-      <Field label="Search provider">
-        <Select id="search-provider" value={provider} onChange={(e) => { setProvider(e.target.value); setSaved(false); }}>
-          <option value="brave">Brave Search</option>
-        </Select>
+    <StepForm {...step} ready saved={!typed} save={handleSave}
+      lead="Lets your agents search the web. Without a key, press Next; you can add one later in Settings.">
+      <Field
+        label="Brave Search key (optional)"
+        help={hasKey && !typed ? 'A key is saved. Enter a new one to replace it.' : <>There is a free tier. <a href="https://brave.com/search/api" target="_blank" rel="noopener noreferrer" className="link">Get a key <Icon name="external" small /></a></>}
+      >
+        <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="BSA..." />
       </Field>
-
-      <div>
-        <Field label="API key (optional)">
-          <input id="search-key" type="password" value={apiKey} onChange={(e) => { setApiKey(e.target.value); setSaved(false); }}
-          placeholder="BSA..." />
-        </Field>
-        {hasExistingKey && !apiKey.trim() && <p className="t-desc mt-1.5">A key is already saved. Enter a new one to replace it.</p>}
-      </div>
-
-      {error && <Note kind="error" className="mb-3">{error}</Note>}
-
-      <Button kind="main" busy={validating} onClick={handleSave} disabled={validating || saved}>{saved ? (!hasExistingKey && !apiKey.trim() ? 'Skipped' : 'Saved') : apiKey.trim() ? 'Validate & save' : 'Skip for now'}</Button>
-    </div>
+      {error && <Note kind="error">{error}</Note>}
+    </StepForm>
   );
 };
 
@@ -1181,17 +816,13 @@ const CompleteStep = () => {
   const [showTutorial, setShowTutorial] = useState(false);
 
   return (
-    <div className="text-center space-y-4">
-      <h3 className="t-page text-ink">You're all set!</h3>
-      <p className="t-desc mb-3.5">New to the Dojo? Take a short tour.</p>
-      <div>
-        <Button onClick={() => setShowTutorial(true)}>
-          Show me around
-        </Button>
-      </div>
-      <p className="t-desc mt-1.5">
-        Click <strong className="text-ink">Enter</strong>, then tap a suggestion in your first chat.
-        A tap sends one normal message; a suggestion that sets up a routine then runs on its own schedule, and each run costs a message.
+    <div className="dojo3-setup__open">
+      <h1 className="t-page outline-none" tabIndex={-1}>You're all set</h1>
+      <LaunchButton />
+      <Button kind="word" onClick={() => setShowTutorial(true)}>Show me around</Button>
+      <p className="t-desc">
+        In your first chat, tap a suggestion to start. It sends one normal message;
+        one that sets up a routine runs on its own schedule, and each run costs a message.
       </p>
       {showTutorial && <DojoTutorial onClose={() => setShowTutorial(false)} />}
     </div>

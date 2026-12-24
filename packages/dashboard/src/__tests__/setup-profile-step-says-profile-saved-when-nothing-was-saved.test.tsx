@@ -1,4 +1,4 @@
-// The first-run profile step must only say "Profile saved" (and open Next)
+// The first-run profile step only goes on
 // when the server actually stored the name and the "about you" text.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -17,14 +17,15 @@ vi.mock('../lib/api', async () => {
 
 import * as api from '../lib/api';
 import { YourProfileStep } from '../pages/SetupProfileStep';
+import { pressNext, renderStep } from './helpers/setup-step';
 
-const fillAndSave = () => {
-  const onReady = vi.fn();
-  render(<YourProfileStep onReady={onReady} />);
+const fillAndSave = async () => {
+  const goneOn = vi.fn();
+  renderStep(YourProfileStep, goneOn);
   fireEvent.change(screen.getByPlaceholderText(/Your name/), { target: { value: 'Tutor' } });
   fireEvent.change(screen.getByPlaceholderText(/small tech company/), { target: { value: 'I like short answers' } });
-  fireEvent.click(screen.getByRole('button', { name: /save profile/i }));
-  return onReady;
+  await pressNext();
+  return goneOn;
 };
 
 beforeEach(() => {
@@ -34,19 +35,26 @@ beforeEach(() => {
 });
 
 describe('profile step honesty', () => {
-  it('shows the refusal and does not claim the profile was saved', async () => {
+  it('shows the refusal and stays', async () => {
     vi.mocked(api.setSetting).mockResolvedValue({ ok: false, error: 'disk full' } as never);
-    const onReady = fillAndSave();
+    const goneOn = await fillAndSave();
     await screen.findByText('disk full');
-    expect(screen.queryByText('Profile saved')).toBeNull();
-    expect(onReady).not.toHaveBeenCalledWith(true);
+    expect(goneOn).not.toHaveBeenCalled();
     expect(api.updateIdentity).not.toHaveBeenCalled();
   });
 
-  it('says saved when every call is accepted', async () => {
+  it('a second refusal, after the name was stored, stays too and keeps what was typed', async () => {
     vi.mocked(api.setSetting).mockResolvedValue({ ok: true, data: {} } as never);
-    const onReady = fillAndSave();
-    await screen.findByText('Profile saved');
-    await waitFor(() => expect(onReady).toHaveBeenCalledWith(true));
+    vi.mocked(api.updateIdentity).mockResolvedValue({ ok: false, error: 'file locked' } as never);
+    const goneOn = await fillAndSave();
+    await screen.findByText('file locked');
+    expect(goneOn).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue('I like short answers')).toBeTruthy();
+  });
+
+  it('goes on when every call is accepted', async () => {
+    vi.mocked(api.setSetting).mockResolvedValue({ ok: true, data: {} } as never);
+    const goneOn = await fillAndSave();
+    await waitFor(() => expect(goneOn).toHaveBeenCalled());
   });
 });

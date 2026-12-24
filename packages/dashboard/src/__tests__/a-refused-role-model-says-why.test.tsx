@@ -39,6 +39,7 @@ vi.mock('../hooks/useToast', () => {
 import * as api from '../lib/api';
 import { defaultRoleModel, saveRoleAgent, isPickableAgentModel } from '../lib/role-models';
 import { PMAgentStep, DreamerStep } from '../pages/Setup';
+import { pressNext, renderStep } from './helpers/setup-step';
 import { DreamingTab } from '../components/settings/DreamingTab';
 
 const model = (id: string, cost: number | null, caps: string[] = ['chat'], notForAgents: string | null = null) =>
@@ -76,11 +77,11 @@ describe('the setup PM step', () => {
     expect(screen.queryByRole('option', { name: /decider/ })).toBeNull();
   });
   it('shows the refusal instead of "saved"', async () => {
-    render(<PMAgentStep />);
+    renderStep(PMAgentStep);
     await waitFor(() => expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('cloud-small'));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Tracker' } });
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'local-9b' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await pressNext();
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
     expect(screen.queryByText(/will manage your projects/)).toBeNull();
   });
@@ -89,9 +90,9 @@ describe('the setup PM step', () => {
 describe('the Dreamer: setup step and Settings tab', () => {
   it('setup step shows the refusal', async () => {
     vi.mocked(api.updateDreamingConfig).mockResolvedValue({ ok: false, error: SENTENCE } as never);
-    render(<DreamerStep />);
+    renderStep(DreamerStep);
     await waitFor(() => expect(screen.getAllByRole('combobox').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await pressNext();
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
     expect(screen.queryByText(/will process conversations every night/)).toBeNull();
   });

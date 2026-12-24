@@ -1,4 +1,4 @@
-// The wizard's iMessage step keeps what the old step did: Leave off, Next locked while editing, an honest failed welcome text.
+// The wizard's iMessage step goes on when left off, shuts Next while an edit is unsaved, and is honest about the welcome text.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -15,10 +15,10 @@ vi.mock('../lib/api', async () => {
 
 import * as api from '../lib/api';
 import { IMessageStep } from '../pages/Setup';
+import { nextButton, pressNext, renderStep } from './helpers/setup-step';
 
 beforeEach(() => { vi.mocked(api.setSetting).mockClear(); welcome.result = { ok: true, data: {} }; });
 
-const lastReady = (onReady: ReturnType<typeof vi.fn>) => onReady.mock.calls.at(-1)?.[0];
 const enableAndAddOwner = async () => {
   fireEvent.click(await screen.findByRole('checkbox', { checked: false }));
   fireEvent.click(screen.getByRole('button', { name: /Add sender/ }));
@@ -27,21 +27,25 @@ const enableAndAddOwner = async () => {
 };
 
 describe('the setup iMessage step', () => {
-  it('Leave off saves the bridge off and opens Next', async () => {
-    const onReady = vi.fn();
-    render(<IMessageStep onReady={onReady} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Leave off' }));
-    await waitFor(() => expect(lastReady(onReady)).toBe(true));
-    expect(vi.mocked(api.setSetting).mock.calls.some((c) => c[0] === 'imessage_enabled' && c[1] === 'false')).toBe(true);
-    expect(await screen.findByRole('status')).toBeTruthy();
+  it('left off, Next goes on and nothing is saved', async () => {
+    const goneOn = vi.fn();
+    renderStep(IMessageStep, goneOn);
+    await pressNext();
+    await waitFor(() => expect(goneOn).toHaveBeenCalled());
+    expect(api.setSetting).not.toHaveBeenCalled();
   });
-  it('an edit after the save shuts Next again', async () => {
-    const onReady = vi.fn();
-    render(<IMessageStep onReady={onReady} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Leave off' }));
-    await waitFor(() => expect(lastReady(onReady)).toBe(true));
-    fireEvent.click(screen.getByRole('checkbox', { checked: false }));
-    await waitFor(() => expect(lastReady(onReady)).toBe(false));
+  it('an unsaved edit shuts Next; switched off again after a save, Next saves that and goes on', async () => {
+    const goneOn = vi.fn();
+    renderStep(IMessageStep, goneOn);
+    await enableAndAddOwner();
+    await waitFor(() => expect(nextButton().disabled).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: /Save and test/ }));
+    await screen.findByRole('status');
+    expect(goneOn).not.toHaveBeenCalled();   // the result of the test can be read
+    fireEvent.click(screen.getByRole('checkbox', { checked: true }));
+    await pressNext();
+    await waitFor(() => expect(goneOn).toHaveBeenCalled());
+    expect(vi.mocked(api.setSetting).mock.calls.filter((c) => c[0] === 'imessage_enabled').at(-1)?.[1]).toBe('false');
   });
   it('a welcome text that goes says configured, in the green box', async () => {
     render(<IMessageStep />);

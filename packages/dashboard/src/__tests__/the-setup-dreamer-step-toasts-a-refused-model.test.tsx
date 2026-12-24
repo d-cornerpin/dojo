@@ -18,8 +18,9 @@ vi.mock('../hooks/useToast', () => {
 
 import * as api from '../lib/api';
 import { DreamerStep } from '../pages/Setup';
+import { pressNext, renderStep } from './helpers/setup-step';
 
-// A Sonnet-class model: the step defaults to it, so no model-fit request runs while the test drives Save.
+// A Sonnet-class model: the step defaults to it, so no model-fit request runs while the test presses Next.
 const SONNET = { id: 'cloud-sonnet', name: 'cloud-sonnet', apiModelId: 'claude-sonnet-4', providerId: 'p', capabilities: ['chat'], isEnabled: true, inputCostPerM: 3, outputCostPerM: 15, notForAgents: null, notAChatModel: false } as never;
 
 beforeEach(() => {
@@ -32,9 +33,9 @@ afterEach(() => { vi.clearAllMocks(); });
 
 describe('the setup Dreamer step', () => {
   it('a refused model rides the toast, shows no red line and never says the nightly line', async () => {
-    render(<DreamerStep />);
+    renderStep(DreamerStep);
     await waitFor(() => expect(screen.getAllByRole('combobox').length).toBeGreaterThan(0));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await pressNext();
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
     expect(screen.queryByText(SENTENCE)).toBeNull();
     expect(screen.queryByText(/will process conversations every night/)).toBeNull();

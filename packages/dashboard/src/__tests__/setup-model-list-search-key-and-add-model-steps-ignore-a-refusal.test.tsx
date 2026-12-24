@@ -2,7 +2,7 @@
 // when the server refuses, and must not show their success state.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
@@ -22,6 +22,7 @@ vi.mock('../lib/api', async () => {
 
 import * as api from '../lib/api';
 import { WebSearchStep, ModelsStep, SetupBrowseModels } from '../pages/Setup';
+import { pressNext, renderStep } from './helpers/setup-step';
 
 beforeEach(() => {
   vi.mocked(api.setSearchConfig).mockReset();
@@ -30,33 +31,38 @@ beforeEach(() => {
 });
 
 describe('setup steps tell the owner about a refusal', () => {
-  it('web search: a refused key save is shown and the button is not Saved', async () => {
+  it('web search: a refused key save is shown and the page stays', async () => {
     vi.mocked(api.setSearchConfig).mockResolvedValue({ ok: false, error: 'locked' } as never);
-    render(<WebSearchStep />);
+    const goneOn = vi.fn();
+    renderStep(WebSearchStep, goneOn);
     fireEvent.change(screen.getByPlaceholderText('BSA...'), { target: { value: 'abc' } });
-    fireEvent.click(screen.getByRole('button', { name: /validate & save/i }));
+    await pressNext();
     await screen.findByText(/locked/);
-    expect(screen.queryByText('API key validated!')).toBeNull();
-    expect(screen.queryByText(/Saved/)).toBeNull();
+    expect(goneOn).not.toHaveBeenCalled();
   });
 
-  it('web search: skipping with no key says Skipped and saves nothing', async () => {
-    vi.mocked(api.setSearchConfig).mockClear();
-    render(<WebSearchStep />);
-    fireEvent.click(await screen.findByRole('button', { name: /skip for now/i }));
-    await screen.findByRole('button', { name: 'Skipped' });
-    expect(screen.queryByText(/Saved/)).toBeNull();
+  it('web search: Next goes on without a key and saves nothing; a typed key is saved first', async () => {
+    vi.mocked(api.setSearchConfig).mockResolvedValue({ ok: true, data: {} } as never);
+    const goneOn = vi.fn();
+    renderStep(WebSearchStep, goneOn);
+    await pressNext();
+    await waitFor(() => expect(goneOn).toHaveBeenCalledTimes(1));
     expect(api.setSearchConfig).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByPlaceholderText('BSA...'), { target: { value: 'abc' } });
+    await pressNext();
+    await waitFor(() => expect(goneOn).toHaveBeenCalledTimes(2));
+    expect(api.setSearchConfig).toHaveBeenCalledWith('brave', 'abc');
   });
 
-  it('models: a refused enable is shown and the button does not say Enabled', async () => {
+  it('models: a refused enable is shown and the page stays', async () => {
     vi.mocked(api.enableModels).mockResolvedValue({ ok: false, error: 'nope' } as never);
     vi.mocked(api.disableModels).mockResolvedValue({ ok: true, data: {} } as never);
-    render(<ModelsStep />);
+    const goneOn = vi.fn();
+    renderStep(ModelsStep, goneOn);
     fireEvent.click(await screen.findByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: /enable 1 model/i }));
+    await pressNext();
     await screen.findByText(/nope/);
-    expect(screen.queryByText(/Enabled/)).toBeNull();
+    expect(goneOn).not.toHaveBeenCalled();
     expect(screen.getByText('Model One')).toBeTruthy();
   });
 

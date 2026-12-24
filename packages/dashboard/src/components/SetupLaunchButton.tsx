@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as api from '../lib/api';
-import { Button } from './ui';
+import { Button, Note } from './ui';
 
 export const LaunchButton = () => {
   const navigate = useNavigate();
@@ -25,7 +25,7 @@ export const LaunchButton = () => {
   return (
     <>
       <Button kind="main" busy={launching} onClick={handleLaunch}>Enter</Button>
-      {launchError && <div className="mt-3 px-3 py-2 round-s bg-error-soft border border-error-line text-error-ink t-body">{launchError}</div>}
+      {launchError && <Note kind="error">{launchError}</Note>}
     </>
   );
 };

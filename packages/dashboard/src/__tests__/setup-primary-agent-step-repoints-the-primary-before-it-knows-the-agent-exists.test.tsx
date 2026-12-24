@@ -27,38 +27,41 @@ vi.mock('../hooks/useToast', () => {
 });
 
 import { PrimaryAgentStep } from '../pages/Setup';
+import { pressNext, renderStep } from './helpers/setup-step';
+
+const goneOn = vi.fn();
 
 const run = async () => {
-  render(<PrimaryAgentStep />);
+  renderStep(PrimaryAgentStep, goneOn);
   await waitFor(() => expect(screen.getByPlaceholderText(/Your agent's name/)).toBeTruthy());
   fireEvent.change(screen.getByPlaceholderText(/Your agent's name/), { target: { value: 'Scout' } });
-  fireEvent.click(screen.getByRole('button', { name: /Configure Scout/ }));
+  await pressNext();
 };
 
-beforeEach(() => { state.settingWrites.length = 0; state.identity = { ok: true }; });
+beforeEach(() => { goneOn.mockClear(); state.settingWrites.length = 0; state.identity = { ok: true }; });
 
 describe('PrimaryAgentStep', () => {
-  it('a refused provision writes no primary_agent_id and shows the error, not "configured"', async () => {
+  it('a refused provision writes no primary_agent_id and shows the error, and the page stays', async () => {
     state.provision = { ok: false, error: 'refused' };
     await run();
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'refused' }));
     expect(state.settingWrites.some(([k]) => k === 'primary_agent_id')).toBe(false);
-    expect(screen.queryByText(/is configured!/)).toBeNull();
+    expect(goneOn).not.toHaveBeenCalled();
   });
 
   it('writes the id the server answered with, after provisioning', async () => {
     state.provision = { ok: true, data: { id: 'stored-id', name: 'Scout', action: 'updated' } };
     await run();
-    await screen.findByText(/Scout configured/);
+    await waitFor(() => expect(goneOn).toHaveBeenCalled());
     expect(state.settingWrites).toContainEqual(['primary_agent_id', 'stored-id']);
   });
 
-  it('a failed identity write is not marked configured', async () => {
+  it('a failed identity write says so and the page stays', async () => {
     state.provision = { ok: true, data: { id: 'zed', name: 'Scout', action: 'created' } };
     state.identity = { ok: false, error: 'x' };
     await run();
     await screen.findByText('Agent created, but its identity files could not be written: x');
-    expect(screen.queryByText(/is configured!/)).toBeNull();
+    expect(goneOn).not.toHaveBeenCalled();
   });
 });
 
@@ -70,10 +73,11 @@ describe('PrimaryAgentStep re-run soul', () => {
     const lastCall = () => (api.generateIdentity as unknown as { mock: { calls: Array<[{ restyle?: boolean; communicationStyle?: string }]> } }).mock.calls.at(-1)![0];
     await run();
     await screen.findByText(/has no Rules section, so its style and rules were not changed/);
+    expect(goneOn).not.toHaveBeenCalled();
     expect(lastCall().restyle).toBe(false);
     expect(lastCall().communicationStyle).toBeUndefined();
-    fireEvent.click(screen.getByLabelText(/formal/i));
-    fireEvent.click(screen.getByRole('button', { name: /Configure Scout/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /formal/i }));
+    await pressNext();
     await waitFor(() => expect(lastCall().restyle).toBe(true));
     expect(lastCall().communicationStyle).toBe('formal');
   });

@@ -15,6 +15,7 @@ vi.mock('../hooks/useToast', async () => {
 });
 
 import { DreamerStep } from '../pages/Setup';
+import { nextButton, pressNext, renderStep } from './helpers/setup-step';
 
 const ok = (data: unknown) => ({ ok: true, data });
 beforeEach(() => {
@@ -26,11 +27,11 @@ beforeEach(() => {
 describe('setup Dreamer step', () => {
   it('offers no dream mode and saves only the model and the time', async () => {
     fns.getDreamingConfig.mockResolvedValue(ok({ modelId: 'm1', dreamTime: '03:00' }));
-    render(<DreamerStep />);
-    await screen.findByText(/Saved/);
+    renderStep(DreamerStep);
+    await waitFor(() => expect(nextButton().disabled).toBe(false));
     expect(screen.queryByRole('radio')).toBeNull();
     fireEvent.change(document.querySelector('input[type="time"]')!, { target: { value: '04:30' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await pressNext();
     await waitFor(() => expect(fns.updateDreamingConfig).toHaveBeenCalledWith({ modelId: 'm1', dreamTime: '04:30' }));
   });
 });

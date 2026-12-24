@@ -125,8 +125,8 @@ function LoginStage() {
         <DojoOrb stageRef={stageRef} quality="full" />
 
         <div className="dojo3-login__center">
-          <span className="dojo3-login__wordmark">DOJO</span>
-          <form onSubmit={handleSubmit} className="dojo3-login__card card">
+          <span className="wordmark">DOJO</span>
+          <form onSubmit={handleSubmit} className="dojo3-login__form">
             <Field label={isFirstRun ? 'Create password' : 'Password'}>
               <input
                 type="password"
@@ -136,10 +136,8 @@ function LoginStage() {
                 autoComplete={isFirstRun ? 'new-password' : 'current-password'}
               />
             </Field>
-            {error && (
-              <Note kind="error">{error}</Note>
-            )}
-            <Button kind="main" busy={isSubmitting} disabled={isSubmitting || !password.trim()} type="submit">{isFirstRun ? 'Set password' : 'Sign in'}</Button>
+            {error && <Note kind="error">{error}</Note>}
+            <Button kind="main" busy={isSubmitting} disabled={!password.trim()} type="submit">{isFirstRun ? 'Set password' : 'Sign in'}</Button>
           </form>
         </div>
       </div>
