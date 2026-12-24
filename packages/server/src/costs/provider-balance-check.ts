@@ -118,7 +118,7 @@ const WATCHED: readonly Watched[] = [
     thresholdKey: 'deepseek_warning_threshold', latchKey: 'deepseek_threshold_alerted',
     label: 'DeepSeek', topUpAt: 'platform.deepseek.com',
     find: findDeepSeekProvider,
-    balance: async (cred) => { const r = await readDeepSeekBalance(cred); return r.ok ? r.data.balance : null; },
+    balance: async (cred) => { const r = await readDeepSeekBalance(cred); return r.ok && r.data.currency === 'USD' ? r.data.balance : null; },
   },
 ];
 

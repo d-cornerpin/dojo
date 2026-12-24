@@ -2,13 +2,19 @@
 // Ollama streams a JSON progress line per chunk, so arrival is the proof of liveness: the idle bound re-arms
 // on each line, a registry that goes quiet is cut, and a non-re-arming ceiling bounds a pull that dribbles.
 
-import { idleStreamDeadline } from './idle-stream-deadline.js';
+import { idleStreamDeadline, type IdleStreamBound } from './idle-stream-deadline.js';
 import { localWorkBegins } from './ollama-lock.js';
 
 // The pull's three bounds: a registry that never answers differs from one that stops mid-download.
 const OLLAMA_PULL_FIRST_BYTE_MS = 60_000;
 export const OLLAMA_PULL_IDLE_MS = 2 * 60_000;
 const OLLAMA_PULL_CEILING_MS = 6 * 60 * 60_000;
+
+const OLLAMA_PULL_CUT: Record<IdleStreamBound, string> = {
+  'first-byte': `the pull sent no progress within ${OLLAMA_PULL_FIRST_BYTE_MS / 1000}s and was stopped`,
+  idle: `the pull stopped making progress for ${OLLAMA_PULL_IDLE_MS / 1000}s and was stopped`,
+  ceiling: `the pull was still running after ${OLLAMA_PULL_CEILING_MS / 3_600_000} hours and was stopped`,
+};
 
 export interface PullProgress {
   model: string;
@@ -103,8 +109,9 @@ export async function pullOllamaModel(
     return { ok: true, status: lastStatus };
   } catch (err) {
     // Say which bound ended it: a quiet registry is a different problem from a model too big to pull.
-    if (pullDeadline.fired()) {
-      const error = `the pull stopped making progress for ${Math.round(OLLAMA_PULL_IDLE_MS / 1000)}s and was stopped`;
+    const bound = pullDeadline.fired();
+    if (bound) {
+      const error = OLLAMA_PULL_CUT[bound];
       report({ model, status: 'error', completed: 0, total: 0, layers: 0, error });
       return { ok: false, error, stalled: true };
     }

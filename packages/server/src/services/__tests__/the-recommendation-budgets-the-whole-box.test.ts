@@ -1,9 +1,15 @@
 // The KV window is budgeted against the whole box: desktop reserve, engine, model weights and
 // other resident models are each subtracted, and residents come from what the runtime registers.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import Database from 'better-sqlite3';
+
 import {
-  kvBudgetBytes, pickDesktopReserve, otherResidentWeights, ENGINE_RESERVE_BYTES,
+  kvBudgetBytes, pickDesktopReserve, otherResidentWeights, ENGINE_RESERVE_BYTES, computeAndStoreRecommendedNumCtx,
 } from '../num-ctx-calculator.js';
+import { runMigrations } from '../../db/migrations.js';
+
+const mockDb = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock('../../db/connection.js', () => ({ getDb: () => mockDb.current, getDbPath: () => ':memory:' }));
 
 const GIB = 1024 ** 3;
 /** A 16 GiB desktop box. */
@@ -102,17 +108,37 @@ describe('the other-resident-models reserve reads the runtime, not a column', ()
     { name: 'not-registered:7b', size: Math.floor(4 * GIB) },
   ];
 
-  it('sums the ENABLED registered models and excludes the one being sized', () => {
-    const sum = otherResidentWeights('small-local:4b', installed,
-      ['small-local:4b', 'an-embedder:latest', 'a-bigger-local:14b']);
-    expect(sum).toBe(Math.floor(0.3 * GIB) + Math.floor(9 * GIB));
+  it('counts every always-resident model, and of the others only the largest the slots can hold', () => {
+    const sum = (slots: number): number => otherResidentWeights('small-local:4b', installed,
+      ['an-embedder'], ['small-local:4b', 'a-bigger-local:14b', 'not-registered:7b'], slots);
+    expect(sum(1)).toBe(Math.floor(0.3 * GIB));   // the one slot is this model's own
+    expect(sum(2)).toBe(Math.floor(0.3 * GIB) + Math.floor(9 * GIB));
+    expect(sum(3)).toBe(Math.floor(0.3 * GIB) + Math.floor(9 * GIB) + Math.floor(4 * GIB));
   });
 
-  it('⚠ AND IT IS NOT A SILENT ZERO — the first version read a column that does not exist', () => {
-    expect(otherResidentWeights('small-local:4b', installed, ['small-local:4b', 'an-embedder:latest']))
-      .toBeGreaterThan(0);
-    expect(otherResidentWeights('small-local:4b', installed, ['small-local:4b', 'not-registered:7b']))
-      .toBe(Math.floor(4 * GIB));
-    expect(otherResidentWeights('small-local:4b', installed, ['small-local:4b'])).toBe(0);
+  it('⚠ AN ALWAYS-RESIDENT MODEL takes no slot, so the others keep all of them', () => {
+    expect(otherResidentWeights('an-embedder:latest', installed, ['an-embedder'], ['small-local:4b', 'a-bigger-local:14b'], 1))
+      .toBe(Math.floor(9 * GIB));
+  });
+});
+
+describe('the stored recommendation charges only what the box can hold at once', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('a 64 GiB box with three enabled 20 GiB models and one slot is not sized at the floor', async () => {
+    const db = new Database(':memory:');
+    mockDb.current = db;
+    runMigrations(db);
+    db.prepare("INSERT INTO providers (id, name, type, base_url, auth_type, is_validated, host_ram_gb) VALUES ('box', 'Box', 'ollama', 'http://gpu-box:11434', 'none', 1, 64)").run();
+    for (const name of ['a:20b', 'b:20b', 'c:20b']) {
+      db.prepare("INSERT INTO models (id, provider_id, name, api_model_id, capabilities, is_enabled) VALUES (?, 'box', ?, ?, '[]', 1)").run(name, name, name);
+    }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).endsWith('/api/tags')
+      ? Response.json({ models: ['a:20b', 'b:20b', 'c:20b'].map((name) => ({ name, size: 20 * GIB })) })
+      : Response.json({ model_info: {
+        'general.architecture': 'x', 'x.context_length': 32_768, 'x.block_count': 36,
+        'x.attention.head_count': 8, 'x.attention.head_count_kv': 8, 'x.embedding_length': 640,
+      } }))));
+    expect(await computeAndStoreRecommendedNumCtx('a:20b')).toBe(32_768);
   });
 });

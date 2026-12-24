@@ -22,6 +22,12 @@ describe('a reset time in milliseconds is read', () => {
     expect(isRateLimited('m')).toBe(false);
   });
 
+  it('reads no reset from a bare number too small to be a moment, so retry-after sets it', () => {
+    updateRateLimits('m', { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '60', 'retry-after': '60' });
+    expect(getRateLimitInfo('m')?.resetAt).toBe(Date.now() + 60_000);
+    expect(isRateLimited('m')).toBe(true);
+  });
+
   it('does not hold the model when the reset moment is already past', () => {
     updateRateLimits('m', { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Date.now() - 1_000) });
     expect(isRateLimited('m')).toBe(false);

@@ -123,7 +123,7 @@ async function keep(reason: UpkeepReason, need: Need): Promise<UpgradeResult> {
     ids[which] = registerStandardRow(local.id, tag, CAPABILITIES[which], await getOllamaModelInfo(tag, local.baseUrl));
     await computeAndStoreRecommendedNumCtx(ids[which] as string).catch(() => null);
   }
-  assignStandard(ids.writer, ids.decision);
+  assignStandard(ids.writer);
   let windowMade = false;
   if (ids.decision) {
     const tag = await import('./decision-window.js');   // dynamic: the import graph's order

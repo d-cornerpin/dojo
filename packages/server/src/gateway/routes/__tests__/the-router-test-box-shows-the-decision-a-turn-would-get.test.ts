@@ -53,6 +53,6 @@ describe('the router test box shows the decision a turn would get', () => {
     expect(res.status).toBe(200);
     const d = ((await res.json()) as { data: Data }).data;
     expect(d.method).toBe('fallback');
-    expect(d.tier).toBe(scoreQuery('', [{ role: 'user', content: 'hi' }]).tier);
+    expect(d.tier).toBe(scoreQuery([{ role: 'user', content: 'hi' }]).tier);
   });
 });

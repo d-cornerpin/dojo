@@ -1,7 +1,6 @@
 // The database rows the Dojo's two standard models carry, written after each look at what Ollama lists.
 
 import { getDb } from '../db/connection.js';
-import { setConfigValue } from '../config/config-value.js';
 
 /** The `models` row for `tag` on the provider: made, or repaired and re-enabled when discovery made it first. */
 export function registerStandardRow(providerId: string, tag: string, capabilities: string[], info: { contextWindow: number | null; maxOutputTokens: number | null } | null): string {
@@ -21,23 +20,20 @@ export function registerStandardRow(providerId: string, tag: string, capabilitie
 }
 
 /** The writer owns the `system` tier outright; the summary writer is never set here (each agent's own model does). */
-export function assignStandard(writerId: string | null, decisionId: string | null): void {
+export function assignStandard(writerId: string | null): void {
+  if (!writerId) return;
   const db = getDb();
   db.transaction(() => {
-    if (writerId) {
-      db.prepare('DELETE FROM router_tier_models WHERE tier_id = ?').run('system');
-      db.prepare('INSERT INTO router_tier_models (tier_id, model_id, priority) VALUES (?, ?, 0)').run('system', writerId);
-    }
-    if (decisionId) setConfigValue('decision_model_id', decisionId);
+    db.prepare('DELETE FROM router_tier_models WHERE tier_id = ?').run('system');
+    db.prepare('INSERT INTO router_tier_models (tier_id, model_id, priority) VALUES (?, ?, 0)').run('system', writerId);
   })();
 }
 
-/** The DECISION model is not installed: disable its row (it reads as absent) and `decision_model_id`.
+/** The DECISION model is not installed: disable its row (it reads as absent).
  *  Decision row only: the writer's row may be an agent's model, which a failed download says nothing about. */
 export function unregisterStandardRow(providerId: string, tag: string): void {
   const db = getDb();
   const row = db.prepare(`SELECT id FROM models WHERE provider_id = ? AND api_model_id = ? AND is_enabled = 1 AND capabilities LIKE '%"decision"%'`).get(providerId, tag) as { id: string } | undefined;
   if (!row) return;
   db.prepare("UPDATE models SET is_enabled = 0, updated_at = datetime('now') WHERE id = ?").run(row.id);
-  db.prepare("DELETE FROM config WHERE key = 'decision_model_id' AND value = ?").run(row.id);
 }

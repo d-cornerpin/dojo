@@ -7,9 +7,10 @@ export interface IdleStreamOptions {
   firstByteMs: number;
   idleMs: number;
   ceilingMs: number;
-  /** Composed in, never replaced: the agent's stop must still cut the stream. */
-  external?: AbortSignal;
 }
+
+/** Which of the three bounds cut the stream. */
+export type IdleStreamBound = 'first-byte' | 'idle' | 'ceiling';
 
 export interface IdleStreamDeadline {
   signal: AbortSignal;
@@ -17,44 +18,41 @@ export interface IdleStreamDeadline {
   bump(): void;
   /** Settle: clear both timers. Safe to call twice. */
   done(): void;
-  /** True when THIS deadline aborted the stream (never true for an external stop). */
-  fired(): boolean;
+  /** The bound that aborted the stream, or null when none did. */
+  fired(): IdleStreamBound | null;
 }
 
 export function idleStreamDeadline(opts: IdleStreamOptions): IdleStreamDeadline {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let settled = false;
-  let didFire = false;
+  let cutBy: IdleStreamBound | null = null;
 
-  const arm = (ms: number): void => {
+  const cut = (bound: IdleStreamBound): void => {
+    cutBy ??= bound;
+    controller.abort();
+  };
+
+  const arm = (ms: number, bound: IdleStreamBound): void => {
     if (settled) return;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      didFire = true;
-      controller.abort();
-    }, ms);
+    timer = setTimeout(() => cut(bound), ms);
     timer.unref?.();
   };
 
-  const ceilingTimer = setTimeout(() => {
-    didFire = true;
-    controller.abort();
-  }, opts.ceilingMs);
+  const ceilingTimer = setTimeout(() => cut('ceiling'), opts.ceilingMs);
   ceilingTimer.unref?.();
 
-  arm(opts.firstByteMs);
+  arm(opts.firstByteMs, 'first-byte');
 
   return {
-    signal: opts.external
-      ? AbortSignal.any([controller.signal, opts.external])
-      : controller.signal,
-    bump: (): void => { arm(opts.idleMs); },
+    signal: controller.signal,
+    bump: (): void => { arm(opts.idleMs, 'idle'); },
     done: (): void => {
       settled = true;
       if (timer) { clearTimeout(timer); timer = null; }
       clearTimeout(ceilingTimer);
     },
-    fired: () => didFire,
+    fired: () => cutBy,
   };
 }

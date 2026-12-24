@@ -14,6 +14,8 @@ import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { kvBytesPerTokenOf } from './kv-bytes.js';
 import { STANDARD_TAGS } from './local-standard.js';
+import { getOllamaLock, getOllamaMaxConcurrent } from './ollama-lock.js';
+import { readEmbeddingConfig } from '../memory/embedding-model.js';
 import { dojoWorkingBytes } from './dojo-working-memory.js';
 import { isThisMachineUrl } from '../agent/stream-patience.js';
 
@@ -34,19 +36,6 @@ const MAX_RECOMMENDED_NUM_CTX = 2_097_152;
 
 const GIB = 1024 ** 3;
 
-export interface NumCtxComputation {
-  recommended: number;
-  archField: string;
-  modelContext: number;
-  kvBytesPerToken: number;
-  weightsBytes: number;
-  totalRamBytes: number;
-  headroomBytes: number;
-  availableForKvBytes: number;
-  rawNumCtx: number;
-  clampedByModelContext: boolean;
-}
-
 export interface NumCtxComputationFailure {
   reason: string;
 }
@@ -60,8 +49,8 @@ export interface ObligationsInput {
   readonly totalRamBytes: number;
   readonly weightsBytes: number;
   /**
-   * The weights of OTHER local models this box keeps resident (the embedder above all). Ollama's
-   * `keep_alive` keeps them loaded, so the machine holds the sum.
+   * The weights of the OTHER local models this box holds beside it. Ollama's `keep_alive` keeps them
+   * loaded, so the machine holds the sum.
    */
   readonly otherResidentWeightsBytes: number;
 }
@@ -87,13 +76,6 @@ export function kvBudgetBytes(input: ObligationsInput): number {
     - ENGINE_RESERVE_BYTES
     - Math.max(0, input.otherResidentWeightsBytes)
     - Math.max(0, input.weightsBytes);
-}
-
-function pickHeadroom(totalRamBytes: number): number {
-  // Reporting only: the headroom of the earlier policy, logged beside the current budget. No decision
-  // uses it; `availableForKvBytes` is the policy.
-  const adaptive = Math.floor(totalRamBytes * 0.125);
-  return Math.max(4 * GIB, Math.min(8 * GIB, adaptive));
 }
 
 function floorToMultiple(n: number, multiple: number): number {
@@ -160,31 +142,33 @@ async function fetchInstalledModels(
   }
 }
 
+const tagged = (name: string): string => (name.includes(':') ? name : `${name}:latest`);   // Ollama lists an untagged pull so
+
 /**
- * The weights of the OTHER enabled local models on this box, which Ollama keeps resident once used.
- * Read from what the platform has registered, not from what is loaded this second: a recommendation is
- * a steady-state promise. Best-effort: an unreadable model table gives zero here.
+ * The weights this box holds beside this model: the Dojo's always-resident models, and the largest of the
+ * provider's other enabled models, one for each of the lock's slots this model does not take itself.
  */
 export function otherResidentWeights(
   thisApiModelId: string,
   installed: ReadonlyArray<{ name: string; size: number }>,
-  enabledApiModelIds: ReadonlyArray<string>,
+  residentIds: ReadonlyArray<string>,
+  enabledIds: ReadonlyArray<string>,
+  slots: number,
 ): number {
-  // Sizes come from the runtime's `/api/tags`, which is already fetched for this model's own weights.
-  const enabled = new Set(enabledApiModelIds.filter((id) => id !== thisApiModelId));
-  return installed
-    .filter((m) => enabled.has(m.name))
-    .reduce((sum, m) => sum + (typeof m.size === 'number' ? m.size : 0), 0);
+  const self = tagged(thisApiModelId);
+  const resident = new Set(residentIds.map(tagged));
+  const sizeByName = new Map(installed.map((m) => [m.name, m.size]));
+  const sizesOf = (names: string[]): number[] => names.filter((n) => n !== self).map((n) => sizeByName.get(n) ?? 0);
+  const others = sizesOf(enabledIds.map(tagged).filter((n) => !resident.has(n))).sort((a, b) => b - a)
+    .slice(0, resident.has(self) ? slots : slots - 1);
+  return [...sizesOf([...resident]), ...others].reduce((sum, size) => sum + size, 0);
 }
 
-/** The enabled local models this box has REGISTERED, which is what Ollama will keep resident. */
-function enabledOllamaApiModelIds(): string[] {
+/** The provider's enabled models. */
+function enabledApiModelIds(providerId: string): string[] {
   try {
-    const rows = getDb().prepare(`
-      SELECT m.api_model_id AS apiModelId
-      FROM models m JOIN providers p ON p.id = m.provider_id
-      WHERE p.type = 'ollama' AND m.is_enabled = 1
-    `).all() as Array<{ apiModelId: string }>;
+    const rows = getDb().prepare('SELECT api_model_id AS apiModelId FROM models WHERE provider_id = ? AND is_enabled = 1')
+      .all(providerId) as Array<{ apiModelId: string }>;
     return rows.map((r) => r.apiModelId);
   } catch {
     // Best-effort: an unreadable model table still leaves the desktop and engine reserves.
@@ -192,12 +176,12 @@ function enabledOllamaApiModelIds(): string[] {
   }
 }
 
-
-export async function computeRecommendedNumCtx(
+async function computeRecommendedNumCtx(
+  providerId: string,
   baseUrl: string,
   apiModelId: string,
   totalRamBytes: number,
-): Promise<NumCtxComputation | NumCtxComputationFailure> {
+): Promise<number | NumCtxComputationFailure> {
   if (!Number.isFinite(totalRamBytes) || totalRamBytes <= 0) {
     return { reason: 'invalid total RAM (must be a positive number of bytes)' };
   }
@@ -205,14 +189,10 @@ export async function computeRecommendedNumCtx(
   const arch = await fetchModelArchInfo(baseUrl, apiModelId);
   if (!arch) return { reason: 'could not read model architecture from /api/show' };
 
-  const mi = arch.modelInfo;
-  const archField = arch.archField;
-
-  const modelContextRaw = mi[`${archField}.context_length`];
+  const modelContextRaw = arch.modelInfo[`${arch.archField}.context_length`];
   // The per-token KV arithmetic (fp16, GQA-aware) lives in `kv-bytes.ts`, shared with the fit gate.
-  const kv = kvBytesPerTokenOf(mi, archField);
+  const kv = kvBytesPerTokenOf(arch.modelInfo, arch.archField);
   if (typeof kv !== 'number') return kv;
-  const kvBytesPerToken = kv;
 
   const installed = await fetchInstalledModels(baseUrl);
   if (installed === null) {
@@ -224,11 +204,13 @@ export async function computeRecommendedNumCtx(
   }
   const weightsBytes = thisEntry.size;
 
-  const headroomBytes = pickHeadroom(totalRamBytes);
-  // Budget against the box's obligations (see `kvBudgetBytes`). On the Dojo's own box a model is also not
-  // sized into the room the Dojo's writer needs for its largest job.
-  const otherResidentWeightsBytes = otherResidentWeights(apiModelId, installed, enabledOllamaApiModelIds())
-    + (isLocalOllamaBaseUrl(baseUrl) && !STANDARD_TAGS.includes(apiModelId) ? await dojoWorkingBytes(baseUrl) : 0);
+  // Budget against the box's obligations (see `kvBudgetBytes`). On the Dojo's own box its own models stay
+  // resident, and a model is not sized into the room the writer needs for its largest job.
+  const local = isLocalOllamaBaseUrl(baseUrl);
+  getOllamaLock().reloadConfig();
+  const otherResidentWeightsBytes = otherResidentWeights(apiModelId, installed,
+    local ? [readEmbeddingConfig().model, ...STANDARD_TAGS] : [], enabledApiModelIds(providerId), getOllamaMaxConcurrent())
+    + (local && !STANDARD_TAGS.includes(apiModelId) ? await dojoWorkingBytes(baseUrl) : 0);
   const availableBytes = kvBudgetBytes({
     totalRamBytes, weightsBytes, otherResidentWeightsBytes,
   });
@@ -240,7 +222,7 @@ export async function computeRecommendedNumCtx(
     otherResidentWeightsGiB: +(otherResidentWeightsBytes / GIB).toFixed(1),
     weightsGiB: +(weightsBytes / GIB).toFixed(1),
     availableForKvGiB: +(availableBytes / GIB).toFixed(1),
-    previousPolicyAvailableGiB: +((totalRamBytes - headroomBytes - weightsBytes) / GIB).toFixed(1),
+    kvBytesPerToken: kv,
   });
 
   if (availableBytes <= 0) {
@@ -251,24 +233,12 @@ export async function computeRecommendedNumCtx(
       totalRamGiB: +(totalRamBytes / GIB).toFixed(1),
       weightsGiB: +(weightsBytes / GIB).toFixed(1),
     });
-    return {
-      recommended: MIN_RECOMMENDED_NUM_CTX,
-      archField,
-      modelContext: typeof modelContextRaw === 'number' ? modelContextRaw : 0,
-      kvBytesPerToken,
-      weightsBytes,
-      totalRamBytes,
-      headroomBytes,
-      availableForKvBytes: 0,
-      rawNumCtx: 0,
-      clampedByModelContext: false,
-    };
+    return MIN_RECOMMENDED_NUM_CTX;
   }
 
-  const rawNumCtx = Math.floor(availableBytes / kvBytesPerToken);
   // Clamp to the model's advertised max context.
   const modelMaxContext = typeof modelContextRaw === 'number' ? modelContextRaw : MAX_RECOMMENDED_NUM_CTX;
-  const capped = Math.min(rawNumCtx, modelMaxContext, MAX_RECOMMENDED_NUM_CTX);
+  const capped = Math.min(Math.floor(availableBytes / kv), modelMaxContext, MAX_RECOMMENDED_NUM_CTX);
 
   if (capped < MIN_RECOMMENDED_NUM_CTX) {
     // Same fail-closed direction: a window below the floor is still a bound, and recommending nothing
@@ -276,34 +246,10 @@ export async function computeRecommendedNumCtx(
     logger.warn('num-ctx: computed window is below the floor: recommending the floor rather than nothing', {
       apiModelId, computed: capped, floor: MIN_RECOMMENDED_NUM_CTX,
     });
-    return {
-      recommended: MIN_RECOMMENDED_NUM_CTX,
-      archField,
-      modelContext: typeof modelContextRaw === 'number' ? modelContextRaw : 0,
-      kvBytesPerToken,
-      weightsBytes,
-      totalRamBytes,
-      headroomBytes,
-      availableForKvBytes: availableBytes,
-      rawNumCtx,
-      clampedByModelContext: false,
-    };
+    return MIN_RECOMMENDED_NUM_CTX;
   }
 
-  const recommended = floorToMultiple(capped, 1024);
-
-  return {
-    recommended,
-    archField,
-    modelContext: typeof modelContextRaw === 'number' ? modelContextRaw : 0,
-    kvBytesPerToken,
-    weightsBytes,
-    totalRamBytes,
-    headroomBytes,
-    availableForKvBytes: availableBytes,
-    rawNumCtx,
-    clampedByModelContext: rawNumCtx > modelMaxContext,
-  };
+  return floorToMultiple(capped, 1024);
 }
 
 
@@ -325,12 +271,13 @@ export function resolveOllamaTotalRamBytes(
 export async function computeAndStoreRecommendedNumCtx(modelId: string): Promise<number | null> {
   const db = getDb();
   const row = db.prepare(`
-    SELECT m.api_model_id, p.type AS provider_type, p.base_url AS provider_base_url, p.host_ram_gb AS host_ram_gb
+    SELECT m.api_model_id, m.provider_id, p.type AS provider_type, p.base_url AS provider_base_url, p.host_ram_gb AS host_ram_gb
     FROM models m
     JOIN providers p ON p.id = m.provider_id
     WHERE m.id = ?
   `).get(modelId) as {
     api_model_id: string;
+    provider_id: string;
     provider_type: string;
     provider_base_url: string | null;
     host_ram_gb: number | null;
@@ -354,9 +301,9 @@ export async function computeAndStoreRecommendedNumCtx(modelId: string): Promise
     return null;
   }
 
-  const result = await computeRecommendedNumCtx(baseUrl, row.api_model_id, totalRamBytes);
+  const result = await computeRecommendedNumCtx(row.provider_id, baseUrl, row.api_model_id, totalRamBytes);
 
-  if ('reason' in result) {
+  if (typeof result !== 'number') {
     logger.info('num-ctx: recommendation not computed', {
       modelId,
       apiModelId: row.api_model_id,
@@ -368,21 +315,16 @@ export async function computeAndStoreRecommendedNumCtx(modelId: string): Promise
   }
 
   db.prepare("UPDATE models SET num_ctx_recommended = ?, updated_at = datetime('now') WHERE id = ?")
-    .run(result.recommended, modelId);
+    .run(result, modelId);
 
   logger.info('num-ctx: stored recommendation', {
     modelId,
     apiModelId: row.api_model_id,
-    recommended: result.recommended,
+    recommended: result,
     ramSource: isLocalOllamaBaseUrl(row.provider_base_url) ? 'localhost' : 'provider.host_ram_gb',
-    weightsGiB: (result.weightsBytes / GIB).toFixed(2),
-    totalRamGiB: (result.totalRamBytes / GIB).toFixed(2),
-    headroomGiB: (result.headroomBytes / GIB).toFixed(2),
-    kvBytesPerToken: result.kvBytesPerToken,
-    clampedByModelContext: result.clampedByModelContext,
   });
 
-  return result.recommended;
+  return result;
 }
 
 // Recompute num_ctx recommendations for every Ollama model on a provider, one at a time (a handful of

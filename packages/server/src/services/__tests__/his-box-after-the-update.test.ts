@@ -68,8 +68,6 @@ async function expectSettingsTellTheTruth(): Promise<void> {
   const text = [...s.lines, s.note].join('\n');
   expect(text).not.toMatch(NO_CHORES);
   expect(text).not.toContain('—');
-  const decisionRow = db().prepare("SELECT value FROM config WHERE key = 'decision_model_id'").get() as { value: string } | undefined;
-  expect(!!decisionRow, 'decision_model_id is set only for a model Ollama lists').toBe(ollama.installed.has(DECISION));
   expect(!!getDecisionProvider()).toBe(ollama.installed.has(DECISION));
 }
 
@@ -128,7 +126,6 @@ describe('his box, upgraded from 3.4.1', () => {
   it('the same boot on the box preflight.2 left: Homebrew\'s program already new on disk, the old serve still running, a phantom decision row and its old cards', async () => {
     mac.disk.formula = LATEST;   // preflight.2 ran `brew upgrade ollama` and stopped there
     db().prepare("INSERT INTO models (id, provider_id, name, api_model_id, capabilities, is_enabled) VALUES ('ollama-tev1-4b-q4-K-M', 'ollama-local', ?, ?, '[\"decision\"]', 1)").run(DECISION, DECISION);
-    db().prepare("INSERT INTO config (key, value) VALUES ('decision_model_id', 'ollama-tev1-4b-q4-K-M')").run();
     db().prepare("INSERT INTO healer_state (scope, key, at_ms) VALUES ('owner_told', 'ollama-restart-needed', 1), ('owner_told', 'ollama-limit-set', 1)").run();
     await updateFirstBoot();
     expect(liveCards()).toEqual([]);
@@ -145,7 +142,7 @@ describe('his box, upgraded from 3.4.1', () => {
     expect(liveCards()[0]).toMatch(/^Dojo: /);
     expect(liveCards()[0]).not.toMatch(NO_CHORES);
     expect(ollama.serving?.version).toBe('0.30.10');
-    await expectSettingsTellTheTruth();   // the decision model is "missing", never "installed"; no decision_model_id
+    await expectSettingsTellTheTruth();   // the decision model is "missing", never "installed"
     const told = liveCards().length;
     mac.failBrew = false;                 // the network is back; the owner presses Repair once
     await setupDepsRouter.request('/ollama/standard', { method: 'POST' });
@@ -165,7 +162,6 @@ describe('his box, upgraded from 3.4.1', () => {
 
   it('E1: a decision model that waits for Ollama is never "installed", never registered, and a phantom row from preflight.2 is retired', async () => {
     db().prepare("INSERT INTO models (id, provider_id, name, api_model_id, capabilities, is_enabled) VALUES ('ollama-tev1-4b-q4-K-M', 'ollama-local', ?, ?, '[\"decision\"]', 1)").run(DECISION, DECISION);
-    db().prepare("INSERT INTO config (key, value) VALUES ('decision_model_id', 'ollama-tev1-4b-q4-K-M')").run();
     mac.running = formulaServe('0.30.10', { foreign: true });   // one the Dojo truly cannot stop
     await updateFirstBoot();
     expect(standardModelRowId('decision')).toBeNull();
@@ -191,40 +187,36 @@ describe('his box, upgraded from 3.4.1', () => {
 describe('round 5: the pair\'s rows follow what Ollama lists, at every boot and health answer', () => {
   const MIGRATION_209 = (): string => fs.readFileSync(path.resolve(__dirname, '../../db/migrations/209_field_failure_2_retired_records.sql'), 'utf8');
   const DECISION_ROW = 'ollama-tev1-4b-q4-K-M';
-  /** A box with both models in Ollama and registered, the decision model assigned. */
+  /** A box with both models registered, the decision model in Ollama when `listed`. */
   function v35Box(listed: boolean): void {
     db().prepare("INSERT INTO models (id, provider_id, name, api_model_id, capabilities, is_enabled) VALUES (?, 'ollama-local', ?, ?, '[\"decision\"]', 1)").run(DECISION_ROW, DECISION, DECISION);
     db().prepare("UPDATE models SET capabilities = '[\"chat\"]' WHERE api_model_id = ?").run(WRITER);
-    db().prepare("INSERT INTO config (key, value) VALUES ('decision_model_id', ?)").run(DECISION_ROW);
     if (listed) ollama.installed.add(DECISION);
     mac = fakeMac({ running: appServe(LATEST), app: LATEST }); useOllamaHost(mac);   // current, and the app: nothing to take over
   }
   const decisionRow = (): { is_enabled: number } | undefined => db().prepare('SELECT is_enabled FROM models WHERE id = ?').get(DECISION_ROW) as { is_enabled: number } | undefined;
-  const decisionId = (): string | undefined => (db().prepare("SELECT value FROM config WHERE key = 'decision_model_id'").get() as { value: string } | undefined)?.value;
 
-  it('(a) the dev box: Ollama current with the model listed, the row enabled before the update; migration 209 then the boot: enabled, assigned, zero cards', async () => {
+  it('(a) the dev box: Ollama current with the model listed, the row enabled before the update; migration 209 then the boot: enabled, zero cards', async () => {
     v35Box(true);
     db().exec(MIGRATION_209());   // the update's migration, as it ran on that box
     await updateFirstBoot();
     expect(mac.brews).toEqual([]);   // no install, no upgrade: the box needed nothing
     expect(decisionRow()?.is_enabled).toBe(1);
-    expect(decisionId()).toBe(DECISION_ROW);
     expect(getDecisionProvider()).not.toBeNull();
     expect(liveCards()).toEqual([]);
     expect(await standingCards()).toEqual([]);
   });
 
-  it('(b) the preflight.2 phantom: the row registered but the model not listed; the boot disables it and clears the id', async () => {
+  it('(b) the preflight.2 phantom: the row registered but the model not listed; the boot disables it', async () => {
     v35Box(false);
     ollama.failPulls = true;   // it cannot arrive at this boot either
     db().exec(MIGRATION_209());
     await updateFirstBoot();
     expect(decisionRow()?.is_enabled).toBe(0);
-    expect(decisionId()).toBeUndefined();
     expect(getDecisionProvider()).toBeNull();
   });
 
-  it('(c) the model appears later: the next health answer after the retry window enables its row and assigns it, with no install and no card', async () => {
+  it('(c) the model appears later: the next health answer after the retry window enables its row, with no install and no card', async () => {
     v35Box(false);
     ollama.failPulls = true;
     await updateFirstBoot();
@@ -236,7 +228,6 @@ describe('round 5: the pair\'s rows follow what Ollama lists, at every boot and 
     upkeepWhenIncomplete([...ollama.installed], ollama.serving ? (db().prepare("SELECT base_url FROM providers WHERE id = 'ollama-local'").get() as { base_url: string }).base_url : '');
     await upkeepSettled();
     expect(decisionRow()?.is_enabled).toBe(1);
-    expect(decisionId()).toBe(DECISION_ROW);
     expect(ollama.pulls.length).toBe(pulls);   // nothing was installed for it
     expect(liveCards().length).toBe(told);   // no new card
     expect(await standingCards()).toEqual([]);   // and the missing-models card ended
@@ -251,7 +242,6 @@ describe('round 5: the pair\'s rows follow what Ollama lists, at every boot and 
     db().exec(MIGRATION_209());
     await updateFirstBoot();   // no dashboard: nothing else ever asks Ollama
     expect(decisionRow()?.is_enabled).toBe(1);
-    expect(decisionId()).toBe(DECISION_ROW);
     expect(liveCards()).toEqual([]);
   });
 

@@ -17,7 +17,7 @@ const frames = vi.hoisted(() => ({ list: [] as Array<{ error?: string; severity?
 vi.mock('../../gateway/ws.js', () => ({ broadcast: (f: { error?: string }) => { frames.list.push(f); }, stampPersistedRow: (e: unknown) => e }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { STANDARD_DECISION_MODEL, STANDARD_WRITER_MODEL } from '../local-standard.js';
+import { standardModelRowId, STANDARD_DECISION_MODEL, STANDARD_WRITER_MODEL } from '../local-standard.js';
 import { standardProgressLines, standardState, upkeep, upkeepSettled, upkeepWhenIncomplete } from '../ollama-upkeep.js';
 
 import { parseOllamaVersion, ollamaAtLeast, requiredOllamaVersion, isVersionRefusal } from '../ollama-version.js';
@@ -173,7 +173,7 @@ describe('what the Dojo truly cannot fix: ONE plain card, and no endless pulling
     expect(shown).toContain('it runs as another user or as the system');
     expect(shown).not.toMatch(NO_CHORES);
     expect(shown).not.toMatch(/412|manifest|OLLAMA_MAX|newer version of Ollama\./);
-    expect(db().prepare("SELECT value FROM config WHERE key = 'decision_model_id'").get()).toBeUndefined();
+    expect(standardModelRowId('decision')).toBeNull();
   });
 
   it('no Homebrew, or brew failing: the same card, the raw failure only in the log', async () => {

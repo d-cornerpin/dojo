@@ -9,7 +9,7 @@ import type { DimensionScore } from './types.js';
 
 const logger = createLogger('router-decide');
 
-export type RouteMethod = 'structural' | 'semantic' | 'heuristic' | 'fallback';
+export type RouteMethod = 'structural' | 'semantic' | 'fallback';
 export type Tier = 'light' | 'standard' | 'heavy';
 
 export interface RouteDecision {
@@ -146,7 +146,7 @@ export async function decideTier(
       };
     }
     // Embedder unavailable -> keyword heuristic safety net.
-    const h = scoreQuery('', messages);
+    const h = scoreQuery(messages);
     return {
       tier: h.tier, method: 'fallback', confidence: h.confidence,
       scores: h.scores, rawScore: h.rawScore, latencyMs: performance.now() - start,
@@ -156,7 +156,7 @@ export async function decideTier(
     logger.warn('Semantic routing errored; heuristic fallback', {
       error: err instanceof Error ? err.message : String(err),
     }, agentId);
-    const h = scoreQuery('', messages);
+    const h = scoreQuery(messages);
     return {
       tier: h.tier, method: 'fallback', confidence: h.confidence,
       scores: h.scores, rawScore: h.rawScore, latencyMs: performance.now() - start,

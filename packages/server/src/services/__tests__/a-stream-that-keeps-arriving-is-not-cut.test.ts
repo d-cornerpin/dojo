@@ -30,6 +30,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { idleStreamDeadline } from '../idle-stream-deadline.js';
+import { pullOllamaModel } from '../ollama-pull.js';
 
 // ── t128 — §1 RUNS ON A FAKE CLOCK ──
 //
@@ -57,7 +58,7 @@ describe('§1 the idle-stream bound: a stream that keeps arriving survives', () 
     }
 
     expect(d.signal.aborted, 'a stream that keeps delivering is never cut').toBe(false);
-    expect(d.fired()).toBe(false);
+    expect(d.fired()).toBeNull();
     d.done();
   });
 
@@ -67,7 +68,7 @@ describe('§1 the idle-stream bound: a stream that keeps arriving survives', () 
     await vi.advanceTimersByTimeAsync(200);
 
     expect(d.signal.aborted, 'silence is still a kill').toBe(true);
-    expect(d.fired(), 'and it is OUR bound that fired, which is what makes the message honest').toBe(true);
+    expect(d.fired(), 'and it is OUR bound that fired, which is what makes the message honest').toBe('idle');
     d.done();
   });
 
@@ -76,6 +77,7 @@ describe('§1 the idle-stream bound: a stream that keeps arriving survives', () 
     await vi.advanceTimersByTimeAsync(200);
 
     expect(d.signal.aborted).toBe(true);
+    expect(d.fired()).toBe('first-byte');
     d.done();
   });
 
@@ -89,26 +91,7 @@ describe('§1 the idle-stream bound: a stream that keeps arriving survives', () 
     }
 
     expect(d.signal.aborted, 'the ceiling is immune to bumping').toBe(true);
-    expect(d.fired()).toBe(true);
-    d.done();
-  });
-
-  it('CONTROL: an external stop still cuts, and is NOT misreported as our deadline', async () => {
-    // t128: the external signal is an explicit `AbortController`, not `AbortSignal.timeout`.
-    // Two reasons, and the first is a measured trap: `AbortSignal.timeout` is a PLATFORM api, not a
-    // patched `setTimeout`, so a fake clock cannot advance it and the stop never arrives — this
-    // clause went red on exactly that when §1 moved to fake timers. The second is that the subject
-    // needs no clock at all: "a stop is not misreported as our deadline" is about WHICH signal
-    // fired, so aborting it outright is both exact and closer to what a user's stop actually is.
-    const external = new AbortController();
-    const d = idleStreamDeadline({
-      firstByteMs: 10_000, idleMs: 10_000, ceilingMs: 10_000, external: external.signal,
-    });
-    external.abort();
-    await vi.advanceTimersByTimeAsync(140);
-
-    expect(d.signal.aborted, 'the agent\'s stop still reaches the stream').toBe(true);
-    expect(d.fired(), 'a stop is not a timeout and must never wear its name').toBe(false);
+    expect(d.fired()).toBe('ceiling');
     d.done();
   });
 
@@ -118,5 +101,19 @@ describe('§1 the idle-stream bound: a stream that keeps arriving survives', () 
     await vi.advanceTimersByTimeAsync(180);
 
     expect(d.signal.aborted, 'a settled stream has no live clock').toBe(false);
+  });
+});
+
+describe('a cut model pull names the bound that ended it', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('says no progress came at all, not that progress stopped', async () => {
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    })));
+    const outcome = pullOllamaModel('some-model:4b');
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(await outcome).toEqual({ ok: false, stalled: true, error: 'the pull sent no progress within 60s and was stopped' });
   });
 });

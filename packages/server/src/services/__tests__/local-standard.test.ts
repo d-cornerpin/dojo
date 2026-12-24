@@ -15,6 +15,7 @@ vi.mock('../../db/connection.js', () => ({
 import { runMigrations } from '../../db/migrations.js';
 import { standardModelRowId, STANDARD_DECISION_MODEL, STANDARD_WRITER_MODEL } from '../local-standard.js';
 import { standardState, upkeep } from '../ollama-upkeep.js';
+import { writerAssignedSummaries } from '../dojo-working-memory.js';
 import { getSystemModel } from '../../router/selector.js';
 import { summaryWriterCandidates } from '../../memory/writer.js';
 
@@ -75,7 +76,7 @@ const systemTier = (): string[] =>
   (db().prepare("SELECT model_id FROM router_tier_models WHERE tier_id = 'system' ORDER BY priority").all() as Array<{ model_id: string }>).map((r) => r.model_id);
 
 describe('the upkeep installs the pair', () => {
-  it('on a box with neither model pulls both, registers both rows, assigns the tier and the two keys, and leaves the role agents alone', async () => {
+  it('on a box with neither model pulls both, registers both rows, assigns the tier, and leaves the role agents alone', async () => {
     const before = roleKeys();
     const state = await repair();
     expect(ollama.pulls).toEqual([STANDARD_DECISION_MODEL.tag, STANDARD_WRITER_MODEL.tag]);
@@ -94,7 +95,6 @@ describe('the upkeep installs the pair', () => {
     expect(systemTier()).toEqual([writerId]);
     // Owner ruling 2026-10-24 ("The agents model."): the install never picks the summary writer; each agent's own model writes.
     expect(configValue('compaction_model_id')).toBeUndefined();
-    expect(configValue('decision_model_id')).toBe(decisionId);
     expect(roleKeys()).toEqual(before);
 
     expect(state.decision).toBe('installed');
@@ -106,13 +106,21 @@ describe('the upkeep installs the pair', () => {
     await repair();
     ollama.pulls = [];
     db().prepare("DELETE FROM router_tier_models WHERE tier_id = 'system'").run();
-    db().prepare("DELETE FROM config WHERE key IN ('decision_model_id', 'compaction_model_id')").run();
+    db().prepare("DELETE FROM config WHERE key = 'compaction_model_id'").run();
 
     await repair();
     expect(ollama.pulls).toEqual([]);
     expect(systemTier()).toEqual([standardModelRowId('writer')]);
-    expect(configValue('decision_model_id')).toBe(standardModelRowId('decision'));
     expect(configValue('compaction_model_id')).toBeUndefined();
+  });
+
+  it('a terminated agent on the writer reserves no room for its summaries; a living one does', async () => {
+    await repair();
+    db().prepare("UPDATE agents SET model_id = 'some-cloud-model'").run();
+    db().prepare("INSERT INTO agents (id, name, model_id, status) VALUES ('ended', 'Ended helper', ?, 'terminated')").run(standardModelRowId('writer'));
+    expect(writerAssignedSummaries()).toBe(false);
+    db().prepare("UPDATE agents SET status = 'idle' WHERE id = 'ended'").run();
+    expect(writerAssignedSummaries()).toBe(true);
   });
 
   it("never overwrites a summary writer the owner picked", async () => {

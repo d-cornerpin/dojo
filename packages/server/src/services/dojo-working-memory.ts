@@ -23,7 +23,7 @@ export const BUILTIN_DECISION_WINDOW = 8_192;
 
 export function decisionTagWindow(): number | null {
   try {
-    const v = Number((getDb().prepare("SELECT value FROM config WHERE key = 'decision_model_window'").get() as { value: string } | undefined)?.value);
+    const v = Number((getDb().prepare('SELECT value FROM config WHERE key = ?').get(DECISION_WINDOW_KEY) as { value: string } | undefined)?.value);
     return Number.isInteger(v) && v > 0 ? v : null;
   } catch { return null; }
 }
@@ -40,9 +40,9 @@ export function writerAssignedSummaries(): boolean {
   const writerId = standardModelRowId('writer');
   if (!writerId) return false;
   const db = getDb();
-  if (db.prepare('SELECT 1 FROM agents WHERE model_id = ? LIMIT 1').get(writerId)) return true;
+  if (db.prepare("SELECT 1 FROM agents WHERE model_id = ? AND status != 'terminated' LIMIT 1").get(writerId)) return true;
   return standardTierModels().includes(writerId)
-    && !!db.prepare("SELECT 1 FROM agents WHERE model_id IS NULL OR model_id IN ('', 'auto', '__auto__') LIMIT 1").get();
+    && !!db.prepare("SELECT 1 FROM agents WHERE (model_id IS NULL OR model_id IN ('', 'auto', '__auto__')) AND status != 'terminated' LIMIT 1").get();
 }
 
 /** The writer's reserved room in tokens: the summary window if summaries are assigned to it, else the smallest. */

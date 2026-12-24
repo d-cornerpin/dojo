@@ -114,10 +114,9 @@ export function checkAlertsAfterCost(agentId: string): void {
 export interface BudgetCheckResult {
   allowed: boolean;
   reason?: string;
-  budgetExceeded?: boolean;       // true if the budget is exceeded (but free models may be available)
   dailySpend?: number;
   dailyLimit?: number;
-  freeModelFallback?: FreeModel | null;     // populated when budget exceeded but free models exist: the first
+  freeModelFallback?: FreeModel | null;     // populated when budget exceeded but free models exist: the first of freeModelFallbacks.
   /** Every free model, in the order they are offered; the wall walks them until one answers. */
   freeModelFallbacks?: FreeModel[];
 }
@@ -165,7 +164,6 @@ export function checkBudget(agentId: string, estimatedCost: number): BudgetCheck
     const freeModels = findFreeModels();
     return {
       allowed: false,
-      budgetExceeded: true,
       dailySpend: over.spend,
       dailyLimit: over.limitUsd,
       reason: `Daily budget limit reached ($${over.spend.toFixed(2)} spent of $${over.limitUsd.toFixed(2)} limit).`,

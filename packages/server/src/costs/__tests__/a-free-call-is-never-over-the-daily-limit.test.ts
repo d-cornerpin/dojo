@@ -50,7 +50,6 @@ describe('a free call is never over the daily limit', () => {
   it('a paid call is still over the limit', () => {
     const r = checkBudget('a1', 0.01);
     expect(r.allowed).toBe(false);
-    expect(r.budgetExceeded).toBe(true);
     expect(r.dailySpend).toBe(30);
     expect(r.dailyLimit).toBe(25);
     expect(r.reason).toBe('Daily budget limit reached ($30.00 spent of $25.00 limit).');

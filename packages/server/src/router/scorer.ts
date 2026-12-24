@@ -65,15 +65,8 @@ function extractMessageText(msg: { role: string; content: string | object[] }): 
   return '';
 }
 
-function extractScoringText(systemPrompt: string, messages: Array<{ role: string; content: string | object[] }>): string {
-  // Weighted scoring: the user's latest message is the primary signal.
-  // Prior context is included but repeated fewer times so its keywords
-  // have less influence on the regex scorers.
-  //
-  // User's latest message: included 3x (dominant signal)
-  // Last assistant message: included 1x (catches "go for it" after complex plan)
-  // Older messages: not included (prevents stale context from inflating scores)
-
+function extractScoringText(messages: Array<{ role: string; content: string | object[] }>): string {
+  // Scored: the last user message plus the last assistant message.
   const userMessages = messages.filter(m => m.role === 'user');
   const assistantMessages = messages.filter(m => m.role === 'assistant');
   if (userMessages.length === 0) return '';
@@ -83,12 +76,8 @@ function extractScoringText(systemPrompt: string, messages: Array<{ role: string
     ? extractMessageText(assistantMessages[assistantMessages.length - 1])
     : '';
 
-  // Count each keyword once. Earlier versions repeated the user's message 3x
-  // to make it "dominant", but that tripled every keyword count and pushed
-  // borderline queries into higher match buckets, biasing toward heavy.
   const parts = [lastUserText];
 
-  // Include last assistant message once for context
   if (lastAssistantText) {
     parts.push(lastAssistantText);
   }
@@ -336,9 +325,8 @@ function scoreAgenticIndicators(text: string): number {
     if (found) matches += found.length;
   }
 
-  // Softened: these words ("research", "search", "tool", "file", "command")
-  // fire on nearly every agent turn, so a strong push here meant almost
-  // everything routed heavy. Keep it as a mild nudge, not a dominant signal.
+  // These words ("research", "search", "tool", "file", "command") appear on nearly
+  // every agent turn, so this is a mild nudge, not a dominant signal.
   if (matches === 0) return 0.0;
   if (matches < 3) return 0.1;
   if (matches < 6) return 0.25;
@@ -355,7 +343,7 @@ function scoreToolCallPresence(text: string): number {
   return 0.5; // Heavy tool use: a real signal, capped at half the scale
 }
 
-function scoreConversationMomentum(text: string, messages: Array<{ role: string; content: string | object[] }>): number {
+function scoreConversationMomentum(messages: Array<{ role: string; content: string | object[] }>): number {
   // If the user's latest message is very short but the conversation has been complex,
   // maintain momentum: don't drop tiers on "yes", "do it", "go ahead", etc.
   const userMessages = messages.filter(m => m.role === 'user');
@@ -398,7 +386,7 @@ function scoreVisionMultimodal(messages: Array<{ role: string; content: string |
 
 // ── Scorer map ──
 
-const DIMENSION_SCORERS: Record<string, (text: string, systemPrompt: string, messages: Array<{ role: string; content: string | object[] }>) => number> = {
+const DIMENSION_SCORERS: Record<string, (text: string, messages: Array<{ role: string; content: string | object[] }>) => number> = {
   token_count: (text) => scoreTokenCount(text),
   code_presence: (text) => scoreCodePresence(text),
   reasoning_markers: (text) => scoreReasoningMarkers(text),
@@ -411,8 +399,8 @@ const DIMENSION_SCORERS: Record<string, (text: string, systemPrompt: string, mes
   output_format: (text) => scoreOutputFormat(text),
   agentic_indicators: (text) => scoreAgenticIndicators(text),
   tool_call_presence: (text) => scoreToolCallPresence(text),
-  conversation_momentum: (text, _sys, messages) => scoreConversationMomentum(text, messages),
-  vision_multimodal: (_text, _sys, messages) => scoreVisionMultimodal(messages),
+  conversation_momentum: (_text, messages) => scoreConversationMomentum(messages),
+  vision_multimodal: (_text, messages) => scoreVisionMultimodal(messages),
 };
 
 // ── Sigmoid ──
@@ -424,15 +412,12 @@ function sigmoid(x: number): number {
 // ── Main scorer ──
 
 export function scoreQuery(
-  systemPrompt: string,
   messages: Array<{ role: string; content: string | object[] }>,
 ): ScoringResult {
   const start = performance.now();
 
   const dimensions = loadDimensions();
-  // Score based on the user's query, NOT the system prompt or conversation history
-  const text = extractScoringText(systemPrompt, messages);
-  const combinedText = text; // Don't include system prompt in scoring text
+  const text = extractScoringText(messages);
 
   const scores: DimensionScore[] = [];
   let totalWeighted = 0;
@@ -443,7 +428,7 @@ export function scoreQuery(
     const scorer = DIMENSION_SCORERS[dimId];
     if (!scorer) continue;
 
-    const raw = Math.max(-1, Math.min(1, scorer(combinedText, systemPrompt, messages)));
+    const raw = Math.max(-1, Math.min(1, scorer(text, messages)));
     const weighted = raw * dimConfig.weight;
 
     scores.push({

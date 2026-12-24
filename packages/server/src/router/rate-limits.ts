@@ -10,15 +10,13 @@ const logger = createLogger('rate-limits');
 interface RateLimitState {
   remaining: number;
   resetAt: number;    // Unix ms
-  retryAfter: number; // seconds
-  lastUpdated: number;
 }
 
 const rateLimits = new Map<string, RateLimitState>();
 
 // The retry/reset value is a count of seconds ("30", "1.5") or a Go-style duration of <number><unit>
 // parts (h, m, s, ms; e.g. "1h2m3s", "250ms"). Returns seconds, or null when it is neither (e.g. "soon"
-// or an HTTP date), so the caller leaves retryAfter at 0.
+// or an HTTP date), so the caller sets no reset from it.
 function parseDurationSeconds(value: string): number | null {
   const str = value.trim();
   if (str === '') return null;
@@ -51,31 +49,23 @@ export function updateRateLimits(modelId: string, headers: Record<string, string
 
   let resetAt = 0;
   if (resetStr) {
-    // A bare number of at least 1e12 is epoch milliseconds (OpenRouter); anything else is a date string.
-    const parsed = /^\d+$/.test(resetStr) && Number(resetStr) >= 1e12 ? Number(resetStr) : Date.parse(resetStr);
+    // A bare number is a reset only as epoch milliseconds (OpenRouter, at least 1e12); other text is a date string.
+    const bare = /^\d+(?:\.\d+)?$/.test(resetStr);
+    const parsed = !bare ? Date.parse(resetStr) : Number(resetStr) >= 1e12 ? Number(resetStr) : NaN;
     if (!isNaN(parsed)) {
       resetAt = parsed;
     }
   }
 
-  let retryAfter = 0;
-  if (retryAfterStr) {
-    // Seconds (a bare number) or a Go-style duration like "1h2m3s"; an unrecognized value
-    // leaves retryAfter at 0.
+  // Seconds (a bare number) or a Go-style duration like "1h2m3s"; it sets the reset only when none was given.
+  if (retryAfterStr && !resetAt) {
     const seconds = parseDurationSeconds(retryAfterStr);
-    if (seconds !== null) {
-      retryAfter = seconds;
-      if (!resetAt) {
-        resetAt = Date.now() + retryAfter * 1000;
-      }
-    }
+    if (seconds !== null) resetAt = Date.now() + seconds * 1000;
   }
 
   const state: RateLimitState = {
     remaining: isNaN(remaining) ? -1 : remaining,
     resetAt,
-    retryAfter,
-    lastUpdated: Date.now(),
   };
 
   rateLimits.set(modelId, state);
@@ -126,7 +116,7 @@ const rootKeyOf = (agentId: string): string | null => { const r = turnContext(ag
 export function holdModelAfterFailure(agentId: string, modelId: string, facts?: ProviderErrorFacts, code?: string): void {
   if (facts?.class === 'rate_limit' || facts?.class === 'overloaded') {
     const secs = facts.retryAfterSeconds ?? 60;
-    rateLimits.set(modelId, { remaining: 0, resetAt: Date.now() + secs * 1000, retryAfter: secs, lastUpdated: Date.now() });
+    rateLimits.set(modelId, { remaining: 0, resetAt: Date.now() + secs * 1000 });
     return;
   }
   const rootKey = rootKeyOf(agentId);
