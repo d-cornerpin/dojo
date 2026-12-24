@@ -81,10 +81,6 @@ setupDepsRouter.get('/deps/check', async (c) => {
     catch { return false; }
   });
 
-  // Check gws CLI and gcloud
-  const hasGws = cmdExists('gws');
-  const hasGcloud = cmdExists('gcloud') || fs.existsSync('/opt/homebrew/share/google-cloud-sdk/bin/gcloud');
-
   // Check nomic-embed-text
   let hasNomic = false;
   if (ollamaRunning) {
@@ -106,8 +102,6 @@ setupDepsRouter.get('/deps/check', async (c) => {
       cliclick: { installed: hasCli },
       playwright: { installed: hasPlaywright },
       nomic: { installed: hasNomic },
-      gws: { installed: hasGws },
-      gcloud: { installed: hasGcloud },
     },
   });
 });
@@ -148,30 +142,6 @@ setupDepsRouter.post('/deps/install/:dep', async (c) => {
       }
       case 'playwright': {
         await installIdleBounded('npx playwright install chromium', { cwd: process.cwd() });
-        return c.json({ ok: true, data: { installed: true } });
-      }
-      case 'gws': {
-        // Global install first (works where the npm prefix is user-writable); on EACCES, point npm at
-        // ~/.npm-global and retry, which avoids sudo.
-        try {
-          await installIdleBounded('npm install -g @googleworkspace/cli');
-        } catch (firstErr) {
-          const errMsg = firstErr instanceof Error ? firstErr.message : String(firstErr);
-          if (errMsg.includes('EACCES')) {
-            const globalDir = path.join(homeDir(), '.npm-global');
-            execSync(`mkdir -p "${globalDir}"`, { encoding: 'utf-8', env: execEnv });
-            execSync(`npm config set prefix "${globalDir}"`, { encoding: 'utf-8', env: execEnv });
-            const npmGlobalEnv = { ...execEnv, PATH: `${globalDir}/bin:${execEnv.PATH}` };
-            await installIdleBounded('npm install -g @googleworkspace/cli', { env: npmGlobalEnv });
-          } else {
-            throw firstErr;
-          }
-        }
-        return c.json({ ok: true, data: { installed: true } });
-      }
-      case 'gcloud': {
-        if (!cmdExists('brew')) return c.json({ ok: false, error: 'Homebrew required' }, 400);
-        await installIdleBounded('brew install --cask gcloud-cli');
         return c.json({ ok: true, data: { installed: true } });
       }
       default:
@@ -313,7 +283,7 @@ setupDepsRouter.post('/ollama/auto-configure', async (c) => {
       for (const m of models) {
         if (m.name === STANDARD_DECISION_MODEL.windowTag) continue;   // the Dojo's own window tag, never a model row
         const modelId = `ollama-${m.name.replace(/[^a-z0-9]/gi, '-')}`;
-        const existingModel = db.prepare('SELECT id FROM models WHERE id = ? OR api_model_id = ?').get(modelId, m.name);
+        const existingModel = db.prepare('SELECT id FROM models WHERE id = ? OR (provider_id = ? AND api_model_id = ?)').get(modelId, providerId, m.name);
         if (!existingModel) {
           // Store what Ollama reports about the model; what it does not report is NULL, never a stand-in.
           const info = await getOllamaModelInfo(m.name, 'http://localhost:11434');

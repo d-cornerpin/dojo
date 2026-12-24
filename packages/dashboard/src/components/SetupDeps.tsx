@@ -23,8 +23,6 @@ interface DepState {
   cliclick: DepStatus;
   playwright: DepStatus;
   nomic: DepStatus;
-  gws: DepStatus;
-  gcloud: DepStatus;
 }
 
 interface OllamaModel {
@@ -71,7 +69,7 @@ const DepItem = ({ label, status, detail, error, onRetry }: {
 export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
   const [deps, setDeps] = useState<DepState>({
     node: 'checking', brew: 'checking', ollama: 'checking',
-    ollamaRunning: false, cliclick: 'checking', playwright: 'checking', nomic: 'checking', gws: 'checking', gcloud: 'checking',
+    ollamaRunning: false, cliclick: 'checking', playwright: 'checking', nomic: 'checking',
   });
   const [depErrors, setDepErrors] = useState<Record<string, string>>({});
   const [phase, setPhase] = useState<'deps' | 'models'>('deps');
@@ -92,11 +90,9 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
     deps.brew === 'installed' &&
     deps.ollama === 'installed' &&
     deps.ollamaRunning &&
-    deps.nomic === 'installed' &&
-    deps.gws === 'installed' &&
-    deps.gcloud === 'installed';
+    deps.nomic === 'installed';
 
-  const allInstalling = [deps.ollama, deps.cliclick, deps.playwright, deps.nomic, deps.gws, deps.gcloud].some(s => s === 'installing');
+  const allInstalling = [deps.ollama, deps.cliclick, deps.playwright, deps.nomic].some(s => s === 'installing');
 
   useEffect(() => {
     onReady?.(requiredReady);
@@ -105,7 +101,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
   // ── Check deps (no auto-install) ──
 
   const checkDeps = useCallback(async () => {
-    setDeps(d => ({ ...d, node: 'checking', brew: 'checking', ollama: 'checking', cliclick: 'checking', playwright: 'checking', nomic: 'checking', gws: 'checking', gcloud: 'checking' }));
+    setDeps(d => ({ ...d, node: 'checking', brew: 'checking', ollama: 'checking', cliclick: 'checking', playwright: 'checking', nomic: 'checking' }));
     setDepErrors({});
 
     const result = await request<{
@@ -115,12 +111,10 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
       cliclick: { installed: boolean };
       playwright: { installed: boolean };
       nomic: { installed: boolean };
-      gws: { installed: boolean };
-      gcloud: { installed: boolean };
     }>(`${API}/deps/check`);
 
     if (!result.ok) {
-      setDeps(d => ({ ...d, node: 'failed', brew: 'failed', ollama: 'failed', cliclick: 'failed', playwright: 'failed', nomic: 'failed', gws: 'failed', gcloud: 'failed' }));
+      setDeps(d => ({ ...d, node: 'failed', brew: 'failed', ollama: 'failed', cliclick: 'failed', playwright: 'failed', nomic: 'failed' }));
       setDepErrors({ check: result.error });
       return;
     }
@@ -134,8 +128,6 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
       cliclick: d.cliclick.installed ? 'installed' : 'not-installed',
       playwright: d.playwright.installed ? 'installed' : 'not-installed',
       nomic: d.nomic.installed ? 'installed' : 'not-installed',
-      gws: d.gws.installed ? 'installed' : 'not-installed',
-      gcloud: d.gcloud.installed ? 'installed' : 'not-installed',
     });
 
     if (d.ollama.installed && d.nomic.installed) {
@@ -173,14 +165,6 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
       const r = await request(`${API}/deps/install/playwright`, { method: 'POST' });
       setDeps(d => ({ ...d, playwright: r.ok ? 'installed' : 'failed' }));
       if (!r.ok) setDepErrors(e => ({ ...e, playwright: r.error }));
-    } else if (dep === 'gws') {
-      const r = await request(`${API}/deps/install/gws`, { method: 'POST' });
-      setDeps(d => ({ ...d, gws: r.ok ? 'installed' : 'failed' }));
-      if (!r.ok) setDepErrors(e => ({ ...e, gws: r.error }));
-    } else if (dep === 'gcloud') {
-      const r = await request(`${API}/deps/install/gcloud`, { method: 'POST' });
-      setDeps(d => ({ ...d, gcloud: r.ok ? 'installed' : 'failed' }));
-      if (!r.ok) setDepErrors(e => ({ ...e, gcloud: r.error }));
     } else if (dep === 'nomic') {
       const r = await request(`${API}/ollama/pull`, {
         method: 'POST',
@@ -217,8 +201,6 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
 
     if (!d.cliclick.installed) await installDep('cliclick');
     if (!d.playwright.installed) await installDep('playwright');
-    if (!d.gws.installed) await installDep('gws');
-    if (!d.gcloud.installed) await installDep('gcloud');
 
     // Re-check Ollama running state before pulling nomic
     const recheck = await request<{ ollama: { running: boolean }; nomic: { installed: boolean } }>(`${API}/deps/check`);
@@ -304,7 +286,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
     setRemoving(r.ok ? null : { name, refused: r.error });
   };
 
-  const hasFailed = [deps.ollama, deps.cliclick, deps.playwright, deps.nomic, deps.gws, deps.gcloud].some(s => s === 'failed');
+  const hasFailed = [deps.ollama, deps.cliclick, deps.playwright, deps.nomic].some(s => s === 'failed');
 
   const pct = pullProgress && pullProgress.total > 0 ? Math.round((pullProgress.completed / pullProgress.total) * 100) : null;
   const speed = pullProgress && pullElapsed > 0 && pullProgress.completed > 0 ? `${(pullProgress.completed / 1048576 / pullElapsed).toFixed(1)} MB/s` : null;
@@ -337,20 +319,6 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
           detail="The browser your agents use"
           error={depErrors.playwright}
           onRetry={() => installDep('playwright')}
-        />
-        <DepItem
-          label="Google Workspace CLI"
-          status={deps.gws}
-          detail="Gmail, Calendar, Drive, Docs, Sheets, Slides"
-          error={depErrors.gws}
-          onRetry={() => installDep('gws')}
-        />
-        <DepItem
-          label="Google Cloud SDK"
-          status={deps.gcloud}
-          detail="Needed for Google sign-in"
-          error={depErrors.gcloud}
-          onRetry={() => installDep('gcloud')}
         />
         <DepItem
           label="nomic-embed-text"

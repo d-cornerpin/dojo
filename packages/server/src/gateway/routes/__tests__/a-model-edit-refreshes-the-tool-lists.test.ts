@@ -1,4 +1,4 @@
-// Editing a model's voice list or deleting a model announces a new tool surface, so agents' cached tool lists
+// Editing, switching or deleting a model announces a new tool surface, so agents' cached tool lists
 // (the speech tool names the current voices) are rebuilt.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -54,6 +54,15 @@ describe('a model edit refreshes the tool lists', () => {
   it('deleting an unused model bumps the tool-config generation', async () => {
     const before = getToolConfigGeneration();
     const res = await configRouter.request('/models/voice-model', { method: 'DELETE' });
+    expect(res.status).toBe(200);
+    expect(getToolConfigGeneration()).toBeGreaterThan(before);
+  });
+
+  it('switching a model off bumps the tool-config generation', async () => {
+    const before = getToolConfigGeneration();
+    const res = await configRouter.request('/models/disable', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ modelIds: ['voice-model'] }),
+    });
     expect(res.status).toBe(200);
     expect(getToolConfigGeneration()).toBeGreaterThan(before);
   });

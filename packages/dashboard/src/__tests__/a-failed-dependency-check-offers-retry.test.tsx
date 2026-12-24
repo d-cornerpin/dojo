@@ -31,8 +31,6 @@ const CHECK_OK = {
     cliclick: { installed: true },
     playwright: { installed: true },
     nomic: { installed: true },
-    gws: { installed: true },
-    gcloud: { installed: true },
   },
 };
 

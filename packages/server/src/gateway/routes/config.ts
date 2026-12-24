@@ -12,7 +12,7 @@ import { providersRouter } from './providers.js';
 import { providerEditRouter } from './provider-edit.js';
 import { providerBalancesRouter } from './provider-balances.js';
 import { identityRouter } from './identity.js';
-import { renameAgent, roleNameKeyToIdKey } from '../../prompt/agent-rename.js';
+import { renameAgent, roleNameKeyToIdKey, ROLE_NAME_TO_ID_KEY } from '../../prompt/agent-rename.js';
 import { dismissOwnerNotice, ownerToldOf } from '../../healer/owner-notices.js';
 import { servedOwnerNotices } from '../../healer/owner-notice-kinds.js';
 import { refuseUnfitLocalModel } from '../../agent/local-model-fit.js';
@@ -22,17 +22,21 @@ import { refuseBadClockTime, CLOCK_TIME_SETTING_KEYS } from '../../config/clock-
 import { whereDataLeaves } from '../../services/capability-registry.js';
 import { TERMINAL_JOB_STATUS_SQL } from '../../services/media-job-status.js';
 import { getConfigValue, setConfigValue } from '../../config/config-value.js';
+import { parseSafeSenders } from '../../services/safe-senders.js';
+import { bumpToolConfigGeneration } from '../../agent/tool-config-generation.js';
 import { broadcast } from '../ws.js';
 
 const logger = createLogger('config-routes');
 
 const configRouter = new Hono();
 
-// Every saved change to a provider or a model (window, limits, patience, speed, availability) can make a
-// parked agent fit again: a no-fit park gets another look, through the one release path.
+// Every saved change to a provider or a model (window, limits, abilities, availability) renews the cached tool
+// descriptions, and can make a parked agent fit again: a no-fit park gets another look.
 for (const doors of ['/providers/*', '/models/*']) configRouter.use(doors, async (c, next) => {
   await next();
-  if (c.req.method !== 'GET' && c.res.ok) await (await import('../../agent/v2/honest-stop-lock.js')).noteModelsChanged();
+  if (c.req.method === 'GET' || !c.res.ok) return;
+  bumpToolConfigGeneration();
+  await (await import('../../agent/v2/honest-stop-lock.js')).noteModelsChanged();
 });
 
 configRouter.route('/', modelsRouter);
@@ -53,27 +57,21 @@ configRouter.get('/generation-jobs', (c) => {
   const statusFilter = c.req.query('status');
   const activeOnly = statusFilter === 'active';
 
-  let genRows: Array<Record<string, unknown>> = [];
-  try {
-    genRows = (activeOnly
-      ? db.prepare(
-          `SELECT id, kind, agent_id, model_id, provider_id, prompt, title, status, started_at, updated_at, finished_at, duration_seconds, cost_usd, error FROM generation_jobs WHERE status NOT IN (${TERMINAL_JOB_STATUS_SQL}) ORDER BY started_at DESC`
-        ).all()
-      : db.prepare(
-          "SELECT id, kind, agent_id, model_id, provider_id, prompt, title, status, started_at, updated_at, finished_at, duration_seconds, cost_usd, error FROM generation_jobs ORDER BY started_at DESC LIMIT 50"
-        ).all()) as Array<Record<string, unknown>>;
-  } catch { /* table may not exist on a pre-migration DB */ }
+  const genRows = (activeOnly
+    ? db.prepare(
+        `SELECT id, kind, agent_id, model_id, provider_id, prompt, title, status, started_at, updated_at, finished_at, duration_seconds, cost_usd, error FROM generation_jobs WHERE status NOT IN (${TERMINAL_JOB_STATUS_SQL}) ORDER BY started_at DESC`
+      ).all()
+    : db.prepare(
+        "SELECT id, kind, agent_id, model_id, provider_id, prompt, title, status, started_at, updated_at, finished_at, duration_seconds, cost_usd, error FROM generation_jobs ORDER BY started_at DESC LIMIT 50"
+      ).all()) as Array<Record<string, unknown>>;
 
-  let vidRows: Array<Record<string, unknown>> = [];
-  try {
-    vidRows = (activeOnly
-      ? db.prepare(
-          `SELECT id, agent_id, model_id, provider_id, prompt, title, status, started_at, updated_at, finished_at, duration_seconds, cost_usd, error FROM video_jobs WHERE status NOT IN (${TERMINAL_JOB_STATUS_SQL}) ORDER BY started_at DESC`
-        ).all()
-      : db.prepare(
-          "SELECT id, agent_id, model_id, provider_id, prompt, title, status, started_at, updated_at, finished_at, duration_seconds, cost_usd, error FROM video_jobs ORDER BY started_at DESC LIMIT 50"
-        ).all()) as Array<Record<string, unknown>>;
-  } catch { /* table may not exist on a pre-migration DB */ }
+  const vidRows = (activeOnly
+    ? db.prepare(
+        `SELECT id, agent_id, model_id, provider_id, prompt, title, status, started_at, updated_at, finished_at, duration_seconds, cost_usd, error FROM video_jobs WHERE status NOT IN (${TERMINAL_JOB_STATUS_SQL}) ORDER BY started_at DESC`
+      ).all()
+    : db.prepare(
+        "SELECT id, agent_id, model_id, provider_id, prompt, title, status, started_at, updated_at, finished_at, duration_seconds, cost_usd, error FROM video_jobs ORDER BY started_at DESC LIMIT 50"
+      ).all()) as Array<Record<string, unknown>>;
 
   const normalize = (r: Record<string, unknown>, kind: string) => ({
     id: r.id,
@@ -128,6 +126,14 @@ configRouter.put('/settings/:key', async (c) => {
   if (!body || typeof body.value !== 'string') {
     return c.json({ ok: false, error: 'value string is required' }, 400);
   }
+  const roleIdKey = roleNameKeyToIdKey(key);
+  if (roleIdKey) body.value = body.value.trim();   // a name is stored as the rename door writes it
+  if (roleIdKey && !body.value) return c.json({ ok: false, error: 'A name cannot be blank' }, 400);
+  // An id key that names an existing agent stays: a new name renames that agent and keeps its id.
+  if (Object.values(ROLE_NAME_TO_ID_KEY).includes(key)) {
+    const held = db.prepare('SELECT id FROM agents WHERE id = ?').get(getConfigValue(key)) as { id: string } | undefined;
+    if (held) return c.json({ ok: true, data: { key, value: held.id } });
+  }
 
   if (CLOCK_TIME_SETTING_KEYS.includes(key)) {
     const badTime = refuseBadClockTime(body.value);
@@ -150,7 +156,6 @@ configRouter.put('/settings/:key', async (c) => {
     // say so (`ownerChange: true`). Deleting a row, or any other edit, never moves the star as a side effect.
     // Judged by the ONE reader every other part of the platform uses, on both sides - so a bare-address list,
     // or an unstarred list whose legacy default-sender key names an entry, has the owner it is read as having.
-    const { parseSafeSenders } = await import('../../services/safe-senders.js');
     const owners = (raw: string | null): string =>
       parseSafeSenders(raw).filter((e) => e.is_primary).map((e) => e.address.trim().toLowerCase()).sort().join('|');
     if (owners(body.value) !== owners(stored) && body.ownerChange !== true) {
@@ -172,8 +177,7 @@ configRouter.put('/settings/:key', async (c) => {
   // `<role>_agent_name` is the display name for the primary / PM / trainer / healer / dreamer:
   // `config/platform.ts`'s getters read this key, not the `agents` row, and `substitutePlatformNames`
   // bakes it into the stored soul at seed time. So a rename goes through the one door that writes the
-  // row, writes this key and re-fills the souls. The generic upsert below still runs and is idempotent.
-  const roleIdKey = roleNameKeyToIdKey(key);
+  // row, writes this key and re-fills the souls. The upsert below then writes the same trimmed name.
   if (roleIdKey) {
     const idRow = db.prepare('SELECT value FROM config WHERE key = ?').get(roleIdKey) as { value: string } | undefined;
     const targetId = idRow?.value;
@@ -204,12 +208,10 @@ configRouter.put('/settings/:key', async (c) => {
     const { configKeyToChannel, syncSafeSendersToContacts } = await import('../../contacts/from-safe-senders.js');
     const channel = configKeyToChannel(key);
     if (channel) {
-      const { parseSafeSenders } = await import('../../services/imessage-bridge.js');
       syncSafeSendersToContacts(channel, parseSafeSenders(body.value), null);
     }
   } catch (err) {
-    const { createLogger } = await import('../../logger.js');
-    createLogger('config').warn('Failed to mirror safe senders to contacts', {
+    logger.warn('Failed to mirror safe senders to contacts', {
       key, error: err instanceof Error ? err.message : String(err),
     });
   }
@@ -232,8 +234,7 @@ configRouter.put('/settings/:key', async (c) => {
       const { reloadApprovedSenders } = await import('../../services/imessage-bridge.js');
       reloadApprovedSenders();
     } catch (err) {
-      const { createLogger } = await import('../../logger.js');
-      createLogger('config').error('Failed to reload iMessage approved senders', {
+      logger.error('Failed to reload iMessage approved senders', {
         error: err instanceof Error ? err.message : String(err),
       });
     }
@@ -305,22 +306,20 @@ configRouter.post('/search/validate', async (c) => {
 // GET /api/config/agent-sdk/status: check if Claude CLI is installed and authenticated
 configRouter.get('/agent-sdk/status', async (c) => {
   try {
-    const { isClaudeCliInstalled, getClaudeCliVersion, isSdkPackageAvailable } = await import('../../providers/anthropic-sdk-auth.js');
+    const { isClaudeCliInstalled, getClaudeCliVersion } = await import('../../providers/anthropic-sdk-auth.js');
     const cliInstalled = isClaudeCliInstalled();
     const version = cliInstalled ? getClaudeCliVersion() : null;
-    const packageAvailable = isSdkPackageAvailable();
 
     return c.json({
       ok: true,
       data: {
         cliInstalled,
         version,
-        packageAvailable,
       },
     });
   } catch (err) {
     noteRouteFailure(c, logger, err);
-    return c.json({ ok: true, data: { cliInstalled: false, version: null, packageAvailable: false } });
+    return c.json({ ok: true, data: { cliInstalled: false, version: null } });
   }
 });
 

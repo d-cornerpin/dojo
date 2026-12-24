@@ -155,12 +155,12 @@ const SearchEditor = ({ name, initial }: { name: string; initial: { provider?: s
 };
 
 export const AgentSdkSetup = () => {
-  const [status, setStatus] = useState<{ cliInstalled: boolean; version: string | null; packageAvailable: boolean } | null>(null);
+  const [status, setStatus] = useState<{ cliInstalled: boolean; version: string | null } | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [authResult, setAuthResult] = useState<{ authenticated: boolean; error?: string } | null>(null);
 
   useEffect(() => {
-    api.request<{ cliInstalled: boolean; version: string | null; packageAvailable: boolean }>('/config/agent-sdk/status').then(res => {
+    api.request<{ cliInstalled: boolean; version: string | null }>('/config/agent-sdk/status').then(res => {
       if (res.ok) setStatus(res.data);
     });
   }, []);

@@ -2,6 +2,7 @@
 
 import { execSync } from 'node:child_process';
 import { createLogger } from '../logger.js';
+import { SdkRefusalWatch } from './sdk-refusal.js';
 
 const logger = createLogger('agent-sdk-auth');
 
@@ -23,15 +24,6 @@ export function getClaudeCliVersion(): string | null {
   }
 }
 
-export function isSdkPackageAvailable(): boolean {
-  try {
-    require.resolve('@anthropic-ai/claude-agent-sdk');
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Verifies Agent SDK auth by running a minimal one-turn query. */
 export async function checkSdkAuth(): Promise<{ authenticated: boolean; error?: string }> {
   if (!isClaudeCliInstalled()) {
@@ -42,6 +34,7 @@ export async function checkSdkAuth(): Promise<{ authenticated: boolean; error?: 
     // Dynamic import so a missing SDK package does not crash at load.
     const sdk = await import('@anthropic-ai/claude-agent-sdk');
     const { query } = sdk;
+    const refusal = new SdkRefusalWatch();   // a refusal arrives as an assistant message too
 
     for await (const message of query({
       prompt: 'Say exactly "ok" and nothing else.',
@@ -52,6 +45,7 @@ export async function checkSdkAuth(): Promise<{ authenticated: boolean; error?: 
         permissionMode: 'bypassPermissions' as any,
       },
     })) {
+      if (refusal.observe(message)) continue;
       if (message.type === 'assistant') {
         logger.info('Agent SDK auth verified');
         return { authenticated: true };
@@ -61,7 +55,8 @@ export async function checkSdkAuth(): Promise<{ authenticated: boolean; error?: 
       }
     }
 
-    return { authenticated: true };
+    refusal.throwIfNoReply('');
+    return { authenticated: false, error: 'Claude did not answer' };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.warn('Agent SDK auth check failed', { error: msg });

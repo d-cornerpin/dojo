@@ -19,7 +19,6 @@ export function errorMessageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function routeFailure(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   c: Context<any>,
