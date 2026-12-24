@@ -48,7 +48,7 @@ vi.mock('../../memory/embeddings.js', () => ({
   queueEmbedding: vi.fn(), generateEmbedding: async () => new Float32Array([1, 0, 0, 0]),
   storeEmbedding: async () => { /* not exercised */ }, refreshEmbedding: () => { /* not exercised */ },
 }));
-vi.mock('../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [], hybridSearch: async () => [] }));
+vi.mock('../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [] }));
 vi.mock('../../services/imessage-bridge.js', () => ({
   stripSystemTags: (s: string) => s,
   parseSafeSenders: (raw: string | null) => (raw ? (JSON.parse(raw) as Array<{ address: string }>) : []),

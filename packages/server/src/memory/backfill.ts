@@ -20,10 +20,6 @@ export function isBackfillRunning(): boolean {
   return backfillRunning;
 }
 
-export function getBackfillProgress(): typeof backfillProgress {
-  return { ...backfillProgress };
-}
-
 // The same floor `storeEmbedding` applies, so a row it would skip is never picked (and never counted failed).
 const LONG_ENOUGH = (t: string, column = 'content'): string => `length(trim(${t}.${column}, char(9, 10, 13, 32))) >= 20`;
 

@@ -9,11 +9,9 @@ const mockDb = vi.hoisted(() => ({ current: null as Database.Database | null }))
 vi.mock('../../db/connection.js', () => ({
   getDb: () => mockDb.current!, getDbPath: () => ':memory:', closeDb: () => {},
 }));
-vi.mock('../embeddings.js', () => ({ generateEmbedding: async () => new Float32Array([1, 0, 0, 0]) }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { memoryGrep } from '../retrieval.js';
-import { hybridSearch } from '../vector-search.js';
+import { memoryGrep, searchMemoryRows } from '../retrieval.js';
 import { FTS_CANDIDATE_ROWS } from '../search-bounds.js';
 
 const AGENT = 'agent-main';
@@ -46,12 +44,19 @@ describe('a search past the full-text window', () => {
     for (const loop of loops) expect(loop).toMatch(/^SCAN messages_fts/);
   });
 
-  it("the dashboard's hybrid search does the same", async () => {
+  it("the Memory page's search does the same", async () => {
     prepared.length = 0;
-    const hits = await hybridSearch('roof leaks', AGENT);
-    expect(hits.map((h) => h.sourceId)).toContain('m-roof');
+    const hits = await searchMemoryRows(AGENT, { query: 'roof leaks' });
+    expect(hits.map((h) => h.id)).toContain('m-roof');
     const loops = outerLoops();
     expect(loops.length).toBeGreaterThan(0);
-    for (const loop of loops) expect(loop).toMatch(/^SCAN (messages_)?fts/);
+    for (const loop of loops) expect(loop).toMatch(/^SCAN messages_fts/);
+  });
+
+  it('a find of nothing says nothing was found, and how far back it looked, without counting that as a result', async () => {
+    const out = await memoryGrep(AGENT, { pattern: 'zeppelin', scope: 'messages' });
+    expect(out).toMatch(/^No results found for "zeppelin"/);
+    expect(out).toContain('older history was not scanned');
+    expect(out).not.toContain('RAW MESSAGES');
   });
 });

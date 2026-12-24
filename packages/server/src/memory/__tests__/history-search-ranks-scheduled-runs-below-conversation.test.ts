@@ -9,11 +9,9 @@ const mockDb = vi.hoisted(() => ({ current: null as Database.Database | null }))
 vi.mock('../../db/connection.js', () => ({
   getDb: () => mockDb.current!, getDbPath: () => ':memory:', closeDb: () => {},
 }));
-vi.mock('../embeddings.js', () => ({ generateEmbedding: async () => new Float32Array([1, 0, 0, 0]) }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { memoryGrep } from '../retrieval.js';
-import { hybridSearch } from '../vector-search.js';
+import { memoryGrep, searchMemoryRows } from '../retrieval.js';
 
 const AGENT = 'agent-main';
 // Each case owns rows whose first 8 characters differ, so the order is read by position in the output.
@@ -77,13 +75,13 @@ describe('history search ranks scheduled-run text below conversation', () => {
     expect(at(out, SCHED)).toBeLessThan(at(out, OWNER_A));
   });
 
-  it('(e) a hybrid word search with a small limit keeps the owner row, not the scheduled rows', async () => {
-    const results = await hybridSearch('greenhouse', AGENT, { limit: 2 });
-    expect(results.map((r) => r.sourceId)).toContain(OWNER_A);
+  it('(e) the Memory page search with a small limit keeps the owner row, not the scheduled rows', async () => {
+    const results = await searchMemoryRows(AGENT, { query: 'greenhouse', limit: 2 });
+    expect(results.map((r) => r.id)).toContain(OWNER_A);
   });
 
-  it('(f) a hybrid word search still finds a word only a scheduled row holds', async () => {
-    const results = await hybridSearch('orchard', AGENT);
-    expect(results.map((r) => r.sourceId)).toContain(SCHED_ONLY);
+  it('(f) the Memory page search still finds a word only a scheduled row holds', async () => {
+    const results = await searchMemoryRows(AGENT, { query: 'orchard' });
+    expect(results.map((r) => r.id)).toContain(SCHED_ONLY);
   });
 });

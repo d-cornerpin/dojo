@@ -56,20 +56,26 @@ export interface BoundedScanChunk<T> {
   readonly rowsExamined: number;
 }
 
-/**
- * Walk a recency window in chunks until the caller's limit fills or a budget is spent; the caller owns the SQL.
- * It stops ONLY on `floorRowid` or a budget, never on an empty chunk: `rowsExamined` counts only this agent's
- * rows, so a stretch of the global key owned by other agents examines zero and says nothing about older rows.
- */
-export function boundedRecencyScanSync<T>(opts: {
+interface RecencyScanOptions {
   readonly limit: number;
   readonly startRowidCeiling: number;
+  /** The key below which the caller has nothing (exclusive), so an empty chunk never ends the walk: an indexed
+   *  MIN for `messages`, the table's global MIN(rowid) for `summaries` (no per-agent index). */
   readonly floorRowid?: number;
-  readonly fetchChunk: (rowidCeiling: number, chunkRows: number) => BoundedScanChunk<T>;
   readonly chunkRows?: number;
   readonly maxRows?: number;
   readonly maxBytes?: number;
-}): { rows: T[]; report: BoundedScanReport } {
+}
+
+/**
+ * Walk a recency window in chunks until the caller's limit fills or a budget is spent; the caller owns the SQL.
+ * It yields each chunk to read and is handed what was read, so one walk serves a chunk read now or awaited.
+ * It stops ONLY on `floorRowid` or a budget, never on an empty chunk: `rowsExamined` counts only this agent's
+ * rows, so a stretch of the global key owned by other agents examines zero and says nothing about older rows.
+ */
+function* recencyWalk<T>(opts: RecencyScanOptions): Generator<
+  { ceiling: number; chunkRows: number }, { rows: T[]; report: BoundedScanReport }, BoundedScanChunk<T>
+> {
   const chunkRows = opts.chunkRows ?? LIKE_CHUNK_ROWS;
   const maxRows = opts.maxRows ?? LIKE_MAX_ROWS_SCANNED;
   const maxBytes = opts.maxBytes ?? LIKE_MAX_BYTES_SCANNED;
@@ -84,13 +90,12 @@ export function boundedRecencyScanSync<T>(opts: {
     if (ceiling <= floorRowid) { stoppedBecause = 'exhausted'; break; }
     if (rowsScanned >= maxRows) { stoppedBecause = 'row_budget'; break; }
     if (bytesScanned >= maxBytes) { stoppedBecause = 'byte_budget'; break; }
-    const chunk = opts.fetchChunk(ceiling, chunkRows);
+    const chunk = yield { ceiling, chunkRows };
     chunks += 1;
     rowsScanned += chunk.rowsExamined;
     bytesScanned += chunk.bytesRead;
     rows.push(...chunk.rows.slice(0, opts.limit - rows.length));
     ceiling -= chunkRows;
-    if (rows.length >= opts.limit) { stoppedBecause = 'satisfied'; break; }
   }
   if (rows.length >= opts.limit) stoppedBecause = 'satisfied';
   return {
@@ -102,60 +107,28 @@ export function boundedRecencyScanSync<T>(opts: {
   };
 }
 
-/** The same walk as boundedRecencyScanSync, for a chunk that may be awaited; keep the two in step. */
-export async function boundedRecencyScan<T>(opts: {
-  readonly limit: number;
-  readonly startRowidCeiling: number;
-  /** The key below which the caller has nothing (exclusive), so an empty chunk never ends the walk: an indexed
-   *  MIN for `messages`, the table's global MIN(rowid) for `summaries` (no per-agent index). */
-  readonly floorRowid?: number;
+/** The walk with each chunk read on this thread, now. */
+export function boundedRecencyScanSync<T>(opts: RecencyScanOptions & {
+  readonly fetchChunk: (rowidCeiling: number, chunkRows: number) => BoundedScanChunk<T>;
+}): { rows: T[]; report: BoundedScanReport } {
+  const walk = recencyWalk<T>(opts);
+  let step = walk.next();
+  while (!step.done) step = walk.next(opts.fetchChunk(step.value.ceiling, step.value.chunkRows));
+  return step.value;
+}
+
+/** The walk with a chunk that may be awaited, and a breath between chunks. */
+export async function boundedRecencyScan<T>(opts: RecencyScanOptions & {
   readonly fetchChunk: (rowidCeiling: number, chunkRows: number) => BoundedScanChunk<T> | Promise<BoundedScanChunk<T>>;
-  readonly chunkRows?: number;
-  readonly maxRows?: number;
-  readonly maxBytes?: number;
   readonly breathe?: () => Promise<void>;
 }): Promise<{ rows: T[]; report: BoundedScanReport }> {
-  const chunkRows = opts.chunkRows ?? LIKE_CHUNK_ROWS;
-  const maxRows = opts.maxRows ?? LIKE_MAX_ROWS_SCANNED;
-  const maxBytes = opts.maxBytes ?? LIKE_MAX_BYTES_SCANNED;
-  const floorRowid = opts.floorRowid ?? 0;
-
-  const rows: T[] = [];
-  let rowsScanned = 0;
-  let bytesScanned = 0;
-  let chunks = 0;
-  let ceiling = opts.startRowidCeiling;
-  let stoppedBecause: BoundedStopReason = 'exhausted';
-
-  while (rows.length < opts.limit) {
-    if (ceiling <= floorRowid) { stoppedBecause = 'exhausted'; break; }
-    if (rowsScanned >= maxRows) { stoppedBecause = 'row_budget'; break; }
-    if (bytesScanned >= maxBytes) { stoppedBecause = 'byte_budget'; break; }
-
-    const chunk = await opts.fetchChunk(ceiling, chunkRows);
-    chunks += 1;
-    rowsScanned += chunk.rowsExamined;
-    bytesScanned += chunk.bytesRead;
-    rows.push(...chunk.rows.slice(0, opts.limit - rows.length));
-
-    // No zero-rows break: an empty chunk says nothing about older rows of this agent; floorRowid is the honest answer.
-    ceiling -= chunkRows;
-    if (rows.length >= opts.limit) { stoppedBecause = 'satisfied'; break; }
-    if (opts.breathe) await opts.breathe();
+  const walk = recencyWalk<T>(opts);
+  let step = walk.next();
+  while (!step.done) {
+    step = walk.next(await opts.fetchChunk(step.value.ceiling, step.value.chunkRows));
+    if (!step.done && opts.breathe) await opts.breathe();
   }
-  if (rows.length >= opts.limit) stoppedBecause = 'satisfied';
-
-  return {
-    rows,
-    report: {
-      rowsScanned,
-      bytesScanned,
-      chunks,
-      matched: rows.length,
-      stoppedBecause,
-      truncated: stoppedBecause === 'row_budget' || stoppedBecause === 'byte_budget',
-    },
-  };
+  return step.value;
 }
 
 /** Every fallback is LOUD: the warn carries the NUMBERS, and a truncated answer is a warn even if the search

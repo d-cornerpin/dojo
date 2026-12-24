@@ -163,7 +163,6 @@ describe('a live call waits for no embedder', () => {
     const asked = embedSpy.mock.calls.filter(([text]) => text.includes('case three dashboard'));
     expect(asked).toHaveLength(1);
     expect(asked[0][1]?.timeoutMs).toBeUndefined();
-    expect(searchSpy.mock.calls.at(-1)![2].candidateRows).toBeUndefined();
     expect(block).toContain('Film permit');
   });
 });

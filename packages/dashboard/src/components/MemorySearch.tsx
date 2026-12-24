@@ -12,7 +12,7 @@ interface MemorySearchProps {
   onSelectResult: (id: string, type: 'message' | 'summary') => void;
 }
 
-// Unified result type that handles both FTS and vector results
+// Unified result type that handles both word and meaning results
 interface UnifiedResult {
   id: string;
   type: 'message' | 'summary';
@@ -33,6 +33,8 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
   const [error, setError] = useState<string | null>(null);
   const [embeddingsAvailable, setEmbeddingsAvailable] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Only the newest search's answer is shown.
+  const newestRef = useRef(0);
 
   // Check if embeddings are available for this agent
   useEffect(() => {
@@ -45,10 +47,12 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
 
   const doSearch = useCallback(
     async (q: string) => {
+      const request = ++newestRef.current;
       setError(null);
       if (!q.trim()) {
         setResults([]);
         setSearched(false);
+        setLoading(false);
         return;
       }
       setLoading(true);
@@ -56,6 +60,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
       if (mode === 'semantic') {
         // Vector search
         const result = await api.vectorSearchMemory(q, agentId, 20);
+        if (request !== newestRef.current) return;
         if (result.ok) {
           setResults(
             result.data.map((r) => ({
@@ -75,6 +80,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
       } else {
         // FTS search
         const result = await api.searchMemory(agentId, q, scope, 20);
+        if (request !== newestRef.current) return;
         if (result.ok) {
           setResults(
             result.data.map((r: SearchResult) => ({

@@ -11,7 +11,7 @@ vi.mock('../../gateway/ws.js', () => ({
 
 import { contextWindowPolicy, assertSystemPromptFits, SystemPromptTooLargeError } from '../budget.js';
 import {
-  reportStarvedWindow, noteWindowHolds, windowIsStarved, starvedWindowCardText,
+  reportStarvedWindow, noteWindowHolds, starvedWindowCardText,
   __resetStarvedWindowsForTests,
 } from '../window-starvation-card.js';
 
@@ -53,7 +53,6 @@ describe('a window that cannot hold a conversation says so', () => {
       severity: 'error',
       retryable: false,
     });
-    expect(windowIsStarved(AGENT)).toBe(true);
   });
 
   it('ONE OUTAGE, ONE CARD — assembly runs every turn, and a toast per turn is a toast nobody reads', () => {
@@ -80,7 +79,6 @@ describe('a window that cannot hold a conversation says so', () => {
 
     // a configuration change: a shorter tool list, or a bigger model
     noteWindowHolds(AGENT);
-    expect(windowIsStarved(AGENT), 'the note is gone').toBe(false);
     expect(sent, 'and recovering is not itself a card').toHaveLength(1);
 
     expect(reportStarvedWindow(AGENT, SYSTEM_PROMPT_TOKENS, STARVED_POLICY), 'a NEW outage').toBe(true);
@@ -90,7 +88,6 @@ describe('a window that cannot hold a conversation says so', () => {
   it('a fit on an agent that was never starved does nothing at all', () => {
     noteWindowHolds('never-starved');
     expect(sent).toHaveLength(0);
-    expect(windowIsStarved('never-starved')).toBe(false);
   });
 
   it('names the two repairs the person actually owns', () => {

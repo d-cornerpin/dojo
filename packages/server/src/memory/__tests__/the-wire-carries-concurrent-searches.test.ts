@@ -51,6 +51,7 @@ beforeAll(async () => {
       agent_id TEXT NOT NULL,
       role TEXT NOT NULL,
       content TEXT NOT NULL,
+      token_count INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL
     );
     CREATE VIRTUAL TABLE messages_fts USING fts5(content, content=messages, content_rowid=seq);

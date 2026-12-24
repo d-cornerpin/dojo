@@ -297,18 +297,6 @@ describe('one walk answers many questions', () => {
     expect(vi.mocked(boundedRecencyScan)).toHaveBeenCalledTimes(1);
   });
 
-  it('a window smaller than the table lets the oldest matches fall out', async () => {
-    for (let i = 0; i < 30; i++) storeVector(`permit-${i}`, 'message', 'Film permit for the shoot: 20 March.');
-    for (let i = 0; i < 50; i++) storeVector(`dentist-${i}`, 'message', 'Dentist booking in March.');
-    vi.mocked(boundedRecencyScan).mockClear();
-
-    const answer = await vectorSearchMany([vec('permit')], AGENT, {
-      kinds: ['message'], limit: {}, minSimilarity: 0.3, candidateRows: 50,
-    });
-
-    expect(answer[0].message).toEqual([]);
-  });
-
   it('mustRelateTo leaves out rows that do not relate to the required vector', async () => {
     storeVector('permit-msg', 'message', 'permit campaign');
     storeVector('dentist-msg', 'message', 'permit dentist');

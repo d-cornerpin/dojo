@@ -220,25 +220,11 @@ export function refreshEmbedding(
 }
 
 
-export function getEmbeddingStatus(): {
-  total: number;
-  embedded: number;
-  pending: number;
-  config: EmbeddingConfig;
-} {
+export function getEmbeddingStatus(): { embedded: number } {
   const db = getDb();
-
-  const msgCount = (db.prepare('SELECT COUNT(*) as count FROM messages WHERE length(content) >= 20').get() as { count: number }).count;
-  const sumCount = (db.prepare('SELECT COUNT(*) as count FROM summaries').get() as { count: number }).count;
-  const total = msgCount + sumCount;
 
   // A long message holds several windows; the census counts SOURCES, not rows.
   const embedded = (db.prepare("SELECT COUNT(DISTINCT source_type || ':' || source_id) as count FROM embeddings").get() as { count: number }).count;
 
-  return {
-    total,
-    embedded,
-    pending: Math.max(0, total - embedded),
-    config: getEmbeddingConfig(),
-  };
+  return { embedded };
 }

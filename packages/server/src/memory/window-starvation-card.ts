@@ -70,10 +70,6 @@ export function noteWindowHolds(agentId: string): void {
   }, agentId);
 }
 
-export function windowIsStarved(agentId: string): boolean {
-  return starved.has(agentId);
-}
-
 export function __resetStarvedWindowsForTests(): void {
   starved.clear();
 }

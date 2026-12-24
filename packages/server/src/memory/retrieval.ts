@@ -7,7 +7,9 @@ import {
 import { ftsSafeQuery } from './fts-query.js';
 import { searchKeptResults } from './kept-results.js';
 import { newestMessageSeq } from './store.js';
-import { renderInstant } from './message-stamp.js';
+import { normalizeCreatedAtUtc, renderInstant } from './message-stamp.js';
+import { readModelTime } from '../services/model-time.js';
+import type { SearchResult } from '@dojo/shared';
 import { pickWriter, summaryRoom } from './writer.js';
 import { readerPoolAvailable, readerQuery } from './reader-pool.js';
 import { callModel } from '../agent/model.js';
@@ -47,8 +49,6 @@ export function isPureToolCallMessage(content: string): boolean {
  */
 interface SummariesFtsWindow {
   readonly candidateFloor: number;
-  readonly agentMax: number;
-  readonly globalMax: number;
   /** The global window sat entirely above this agent's history and had to be re-seated on it. */
   readonly reseated: boolean;
 }
@@ -62,7 +62,7 @@ function summariesFtsWindow(db: ReturnType<typeof getDb>, agentId: string): Summ
   const agentMax = (db.prepare('SELECT MAX(rowid) AS r FROM summaries WHERE agent_id = ?')
     .get(agentId) as { r: number | null } | undefined)?.r ?? 0;
   const { floor, reseated } = ftsAgentCandidateFloor(globalMax, agentMax);
-  return { candidateFloor: floor, agentMax, globalMax, reseated };
+  return { candidateFloor: floor, reseated };
 }
 
 /**
@@ -116,73 +116,114 @@ export async function memoryGrep(
   },
 ): Promise<string> {
   const db = getDb();
-  const {
-    pattern,
-    mode = 'full_text',
-    scope = 'both',
-    since,
-    before,
-    limit = 20,
-  } = params;
+  const { pattern, mode = 'full_text', scope = 'both', limit = 20 } = params;
+
+  const times: Array<number | undefined> = [];
+  for (const given of [params.since, params.before]) {
+    const read = given ? readModelTime(given) : null;
+    if (read && !read.ok) return `Error: ${read.why}. Nothing was searched; give an ISO 8601 date or time.`;
+    times.push(read?.ok ? read.ms : undefined);
+  }
+  const [since, before] = times;
 
   const results: string[] = [];
+  // How far back a bounded search reached: said after the hits, never counted as one.
+  const notes: string[] = [];
 
   if (scope === 'messages' || scope === 'both') {
-    const messageResults = await searchMessagesInner(db, agentId, pattern, mode, since, before, limit, params.inView);
-    if (messageResults.length > 0) {
-      results.push(`=== RAW MESSAGES (${messageResults.length} results, exact conversation records) ===`);
-      results.push(...messageResults);
+    const { rows, note } = await findMessages(db, agentId, pattern, mode, since, before, limit);
+    if (rows.length > 0) {
+      const elsewhere = requestForAnotherTurn(agentId);   // a peer's request awaiting its own turn says so
+      results.push(`=== RAW MESSAGES (${rows.length} results, exact conversation records) ===`);
+      results.push(...rows.map((row) => {
+        // The ID lets the agent call history_get for the full body; without it agents loop with new patterns on
+        // content that is right there but cut.
+        const expandHint = row.cut ? ` [snippet only, call history_get(id="${row.id}") for full ${row.content.length}-char message]` : '';
+        const body = shownInView(row, params.inView) ? IN_VIEW : `${clauseFor(elsewhere, row.id)}${row.snippet}${expandHint}`;
+        return `[id=${row.id.slice(0, 8)} ${when(row.created_at)}] (${row.role}) ${body}`;
+      }));
     }
+    if (note) notes.push(note);
     // The word search also reads inside the wholes kept beside the view; an exact phrase does not.
     if (mode === 'full_text') {
-      const keptLines = searchKeptResults(agentId, pattern, limit, since, before);
+      const iso = (ms?: number): string | undefined => (ms === undefined ? undefined : new Date(ms).toISOString());
+      const keptLines = searchKeptResults(agentId, pattern, limit, iso(since), iso(before));
       if (keptLines.length > 0) results.push(`=== INSIDE LONG TOOL RESULTS (${keptLines.length}) ===`, ...keptLines);
     }
   }
 
   if (scope === 'summaries' || scope === 'both') {
-    const summaryResults = await searchSummariesInner(db, agentId, pattern, mode, limit);
-    if (summaryResults.length > 0) {
-      results.push(`=== COMPRESSED SUMMARIES (${summaryResults.length} results, condensed history, details may be lost) ===`);
-      results.push(...summaryResults);
+    const { rows, note } = await findSummaries(db, agentId, pattern, mode, limit);
+    if (rows.length > 0) {
+      results.push(`=== COMPRESSED SUMMARIES (${rows.length} results, condensed history, details may be lost) ===`);
+      results.push(...rows.map((row) =>
+        `[${row.id}] (depth=${row.depth}, ${row.kind}) ${when(row.earliest_at)} - ${when(row.latest_at)}\n  ${row.snippet}`));
     }
+    if (note) notes.push(note);
   }
 
   if (results.length === 0) {
     const firstWord = pattern.trim().split(/\s+/)[0] || 'keyword';
-    return `${NO_RESULTS} for "${pattern}".\n\nSuggestions:\n- Try broader search terms (e.g., "${firstWord}" instead of the full phrase)\n- Try vault_search for semantic (meaning-based) search\n- The information may predate your memory window or may never have been discussed`;
+    results.push(`${NO_RESULTS} for "${pattern}".\n\nSuggestions:\n- Try broader search terms (e.g., "${firstWord}" instead of the full phrase)\n- Try vault_search for semantic (meaning-based) search\n- The information may predate your memory window or may never have been discussed`);
   }
 
-  return results.join('\n');
+  return [...results, ...notes].join('\n');
 }
+
+/** The Memory page's word search: the rows history_search finds, as rows instead of lines. */
+export async function searchMemoryRows(
+  agentId: string,
+  params: { query: string; scope?: 'messages' | 'summaries' | 'both'; limit?: number },
+): Promise<SearchResult[]> {
+  const db = getDb();
+  const { query, scope = 'both', limit = 20 } = params;
+  const row = (type: SearchResult['type'], id: string, snippet: string, at: string, tokenCount: number): SearchResult =>
+    ({ id, type, snippet: snippet.replace(/>>>|<<</g, ''), timestamp: normalizeCreatedAtUtc(at) ?? at, tokenCount });
+  const messages = scope === 'summaries' ? [] : (await findMessages(db, agentId, query, 'full_text', undefined, undefined, limit)).rows;
+  const summaries = scope === 'messages' ? [] : (await findSummaries(db, agentId, query, 'full_text', limit)).rows;
+  return [
+    ...messages.map((m) => row('message', m.id, m.snippet, m.created_at, m.token_count)),
+    ...summaries.map((s) => row('summary', s.id, s.snippet, s.latest_at, s.token_count)),
+  ];
+}
+
+/** A stored time as the agent reads every time: local, with its offset. */
+const when = (at: string): string => renderInstant(at) ?? at;
+
+/** What one arm found, and the sentence that says it did not reach all the way back. */
+interface Found<T> { rows: T[]; note: string | null }
+type MessageRow = { id: string; role: string; content: string; created_at: string; token_count: number };
+/** `snippet` is what a result shows of the row; `cut` says the row holds more than that. */
+type MessageHit = MessageRow & { snippet: string; cut: boolean };
+type SummaryHit = {
+  id: string; depth: number; kind: string; content: string;
+  earliest_at: string; latest_at: string; token_count: number; snippet: string;
+};
 
 // Scheduled-run rows rank after conversation: their daily text would crowd out what was said.
 export const SCHEDULED_RUN_TURN_JOIN = 'LEFT JOIN turns t ON t.agent_id = m.agent_id AND t.turn_number = m.turn_number';
 export const SCHEDULED_RUNS_LAST = "(COALESCE(m.origin_intent, '') = 'scheduler' OR COALESCE(t.root_kind, '') = 'occurrence')";
 
-async function searchMessagesInner(
+async function findMessages(
   db: ReturnType<typeof getDb>,
   agentId: string,
   pattern: string,
-  mode: string,
-  since?: string,
-  before?: string,
-  limit?: number,
-  inView?: ReadonlySet<string>,
-): Promise<string[]> {
-  const results: string[] = [];
-
+  mode: 'full_text' | 'regex',
+  since: number | undefined,
+  before: number | undefined,
+  limit: number,
+): Promise<Found<MessageHit>> {
   if (mode === 'full_text') {
     // FTS5 MATCH, joined with messages to filter by agent_id
     const conditions = ['m.agent_id = ?'];
     const params: unknown[] = [agentId];
 
-    if (since) {
-      conditions.push('m.created_at >= (unixepoch(?) * 1000)');
+    if (since !== undefined) {
+      conditions.push('m.created_at >= ?');
       params.push(since);
     }
-    if (before) {
-      conditions.push('m.created_at < (unixepoch(?) * 1000)');
+    if (before !== undefined) {
+      conditions.push('m.created_at < ?');
       params.push(before);
     }
 
@@ -199,7 +240,7 @@ async function searchMessagesInner(
     }
 
     const sql = `
-      SELECT m.id, m.role, m.content, datetime(m.created_at/1000,'unixepoch') AS created_at,
+      SELECT m.id, m.role, m.content, m.token_count, datetime(m.created_at/1000,'unixepoch') AS created_at,
              snippet(messages_fts, 0, '>>>', '<<<', '...', 64) as snippet
       FROM messages_fts
       CROSS JOIN messages m ON messages_fts.rowid = m.rowid
@@ -212,39 +253,27 @@ async function searchMessagesInner(
 
     try {
       // Over-fetch 3x then filter: the agent's own pure tool-call rows match their own search args (self-echo loop).
-      const fetchLimit = (limit ?? 20) * 3;
+      const fetchLimit = limit * 3;
       // With the reader pool up this runs on the worker's connection so the serving thread stays serviceable.
-      type FtsRow = { id: string; role: string; content: string; created_at: string; snippet: string };
+      type FtsRow = MessageRow & { snippet: string };
       const rawRows = readerPoolAvailable()
         ? await readerQuery<FtsRow>('history_search:fts', sql, [ftsSafeQuery(pattern), ...params, fetchLimit])
         : db.prepare(sql).all(ftsSafeQuery(pattern), ...params, fetchLimit) as FtsRow[];
-      const rows = rawRows.filter((r) => !isPureToolCallMessage(r.content)).slice(0, limit ?? 20);
+      // Hard cap per-match snippet at 300 chars: FTS5 snippet() can exceed that on long-token text.
+      const SNIPPET_CHARS = 300;
+      const rows = rawRows.filter((r) => !isPureToolCallMessage(r.content)).slice(0, limit).map((r) => ({
+        ...r,
+        snippet: r.snippet.length > SNIPPET_CHARS ? r.snippet.slice(0, SNIPPET_CHARS) + '…' : r.snippet,
+        cut: r.snippet.length > SNIPPET_CHARS || r.content.length > r.snippet.length,
+      }));
 
       // A bounded miss is not a miss: the one helper all three FTS arms use says so.
       const note = noteBoundedFtsMiss({
         subsystem: 'history_search:fts', unit: 'messages', agentId,
-        candidateFloor, matched: rows.length, limit: limit ?? 20,
-        sinceGiven: Boolean(since), beforeGiven: Boolean(before),
+        candidateFloor, matched: rows.length, limit,
+        sinceGiven: since !== undefined, beforeGiven: before !== undefined,
       });
-      if (note) results.push(note);
-
-      // Hard cap per-match snippet at 300 chars: FTS5 snippet() can exceed that on long-token text.
-      const SNIPPET_CHARS = 300;
-      const elsewhere = requestForAnotherTurn(agentId);   // a peer's request awaiting its own turn says so
-      for (const row of rows) {
-        const isTruncated = row.snippet.length > SNIPPET_CHARS || row.content.length > row.snippet.length;
-        const snippet = row.snippet.length > SNIPPET_CHARS
-          ? row.snippet.slice(0, SNIPPET_CHARS) + '…'
-          : row.snippet;
-        // Include the message ID so the agent can call history_get(id) for the full body; without it agents loop with
-        // new patterns on content that is right there but truncated.
-        const idShort = row.id.slice(0, 8);
-        const expandHint = isTruncated
-          ? ` [snippet only, call history_get(id="${row.id}") for full ${row.content.length}-char message]`
-          : '';
-        const body = shownInView(row, inView) ? IN_VIEW : `${clauseFor(elsewhere, row.id)}${snippet}${expandHint}`;
-        results.push(`[id=${idShort} ${renderInstant(row.created_at) ?? row.created_at}] (${row.role}) ${body}`);
-      }
+      return { rows, note };
     } catch (err) {
       // FTS5 MATCH can fail with invalid syntax. Log no pattern (the user's own words; this log is pasted into bug
       // reports): patternChars is the only diagnostic part.
@@ -252,41 +281,36 @@ async function searchMessagesInner(
         patternChars: pattern.length,
         error: err instanceof Error ? err.message : String(err),
       });
-      return await searchMessagesLike(db, agentId, pattern, since, before, limit, inView);
     }
-  } else {
-    // Regex mode: use LIKE as SQLite doesn't have native REGEXP without extension
-    return await searchMessagesLike(db, agentId, pattern, since, before, limit, inView);
   }
-
-  return results;
+  // Regex mode: use LIKE as SQLite doesn't have native REGEXP without extension
+  return { rows: await likeMessages(db, agentId, pattern, since, before, limit), note: null };
 }
 
-async function searchMessagesLike(
+async function likeMessages(
   db: ReturnType<typeof getDb>,
   agentId: string,
   pattern: string,
-  since?: string,
-  before?: string,
-  limit?: number,
-  inView?: ReadonlySet<string>,
-): Promise<string[]> {
+  since: number | undefined,
+  before: number | undefined,
+  limit: number,
+): Promise<MessageHit[]> {
   const conditions = ['agent_id = ?', 'content LIKE ?'];
   const params: unknown[] = [agentId, `%${pattern}%`];
 
-  if (since) {
-    conditions.push('created_at >= (unixepoch(?) * 1000)');
+  if (since !== undefined) {
+    conditions.push('created_at >= ?');
     params.push(since);
   }
-  if (before) {
-    conditions.push('created_at < (unixepoch(?) * 1000)');
+  if (before !== undefined) {
+    conditions.push('created_at < ?');
     params.push(before);
   }
 
   // This query had a LIMIT and was still unbounded: a leading-wildcard LIKE cannot use an index, so it walks rows
   // newest-first testing each until the limit fills, and a rare or absent term reads the agent's ENTIRE history in
   // one synchronous call. So it walks in recency chunks with a hard row and byte budget and reports what it touched.
-  const fetchLimit = (limit ?? 20) * 3;
+  const fetchLimit = limit * 3;
   // `seq` is the rowid alias here, and the reader guard refuses a bare rowid projection (it would read undefined).
   // The walk needs both ends: the ceiling says where to start and the floor where to stop, so a long stretch owned
   // by other agents (an empty chunk) is not read as "nothing older" and does not end the search.
@@ -298,7 +322,7 @@ async function searchMessagesLike(
   // Exclusive, so the agent's own oldest row is still inside the walk.
   const minSeq = Math.max(0, oldestSeq - 1);
   const chunkStmt = db.prepare(`
-    SELECT id, role, content, datetime(created_at/1000,'unixepoch') AS created_at, seq AS rowid
+    SELECT id, role, content, token_count, datetime(created_at/1000,'unixepoch') AS created_at, seq AS rowid
     FROM messages
     WHERE ${conditions.join(' AND ')} AND seq <= ? AND seq > ?
     ORDER BY seq DESC
@@ -308,7 +332,7 @@ async function searchMessagesLike(
     SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(content)), 0) AS bytes FROM messages
     WHERE agent_id = ? AND seq <= ? AND seq > ?
   `);
-  type LikeRow = { id: string; role: string; content: string; created_at: string; rowid: number };
+  type LikeRow = MessageRow & { rowid: number };
   type CostRow = { n: number; bytes: number };
   const scanOpts = {
     limit: fetchLimit,
@@ -340,30 +364,22 @@ async function searchMessagesLike(
   if (scan.report.truncated || scan.report.chunks > 1) {
     logBoundedFallback('history_search:like', 'leading-wildcard LIKE cannot use an index', scan.report, agentId);
   }
-  const rows = scan.rows.filter((r) => !isPureToolCallMessage(r.content)).slice(0, limit ?? 20);
+  const rows = scan.rows.filter((r) => !isPureToolCallMessage(r.content)).slice(0, limit);
 
-  const elsewhere = requestForAnotherTurn(agentId);
-  return rows.map(row => {
-    const isTruncated = row.content.length > 200;
-    const preview = isTruncated ? row.content.slice(0, 200) + '...' : row.content;
-    const idShort = row.id.slice(0, 8);
-    const expandHint = isTruncated
-      ? ` [snippet only, call history_get(id="${row.id}") for full ${row.content.length}-char message]`
-      : '';
-    const body = shownInView(row, inView) ? IN_VIEW : `${clauseFor(elsewhere, row.id)}${preview}${expandHint}`;
-    return `[id=${idShort} ${renderInstant(row.created_at) ?? row.created_at}] (${row.role}) ${body}`;
-  });
+  return rows.map((row) => ({
+    ...row,
+    snippet: row.content.length > 200 ? row.content.slice(0, 200) + '...' : row.content,
+    cut: row.content.length > 200,
+  }));
 }
 
-async function searchSummariesInner(
+async function findSummaries(
   db: ReturnType<typeof getDb>,
   agentId: string,
   pattern: string,
-  mode: string,
-  limit?: number,
-): Promise<string[]> {
-  const results: string[] = [];
-
+  mode: 'full_text' | 'regex',
+  limit: number,
+): Promise<Found<SummaryHit>> {
   if (mode === 'full_text') {
     try {
       // Same bound as the messages path: ORDER BY rank scores every match and the join pulls each summary body.
@@ -373,7 +389,7 @@ async function searchSummariesInner(
       const candidateFloor = window.candidateFloor;
       const floorClause = candidateFloor > 0 ? 'AND summaries_fts.rowid > ?' : '';
       const sql = `
-        SELECT s.id, s.depth, s.kind, s.content, s.earliest_at, s.latest_at,
+        SELECT s.id, s.depth, s.kind, s.content, s.earliest_at, s.latest_at, s.token_count,
                snippet(summaries_fts, 0, '>>>', '<<<', '...', 64) as snippet
         FROM summaries_fts
         INNER JOIN summaries s ON summaries_fts.rowid = s.rowid
@@ -384,61 +400,41 @@ async function searchSummariesInner(
         LIMIT ?
       `;
       const sqlParams: unknown[] = candidateFloor > 0
-        ? [ftsSafeQuery(pattern), agentId, candidateFloor, limit ?? 20]
-        : [ftsSafeQuery(pattern), agentId, limit ?? 20];
+        ? [ftsSafeQuery(pattern), agentId, candidateFloor, limit]
+        : [ftsSafeQuery(pattern), agentId, limit];
       // Pool up: the ranked read runs on a worker connection; pool down: the same query on-thread (as the messages path).
-      type SumFtsRow = {
-        id: string; depth: number; kind: string; content: string;
-        earliest_at: string; latest_at: string; snippet: string;
-      };
       const rows = (readerPoolAvailable()
-        ? await readerQuery<SumFtsRow>('summary_search:fts', sql, sqlParams)
-        : db.prepare(sql).all(...sqlParams)) as Array<{
-        id: string;
-        depth: number;
-        kind: string;
-        content: string;
-        earliest_at: string;
-        latest_at: string;
-        snippet: string;
-      }>;
-
-      for (const row of rows) {
-        results.push(`[${row.id}] (depth=${row.depth}, ${row.kind}) ${row.earliest_at} - ${row.latest_at}\n  ${row.snippet}`);
-      }
+        ? await readerQuery<SummaryHit>('summary_search:fts', sql, sqlParams)
+        : db.prepare(sql).all(...sqlParams)) as SummaryHit[];
       // The same bounded-miss note the messages arm has.
       const note = noteBoundedFtsMiss({
         subsystem: 'summary_search:fts', unit: 'summaries', agentId,
-        candidateFloor, matched: rows.length, limit: limit ?? 20, reseated: window.reseated,
+        candidateFloor, matched: rows.length, limit, reseated: window.reseated,
       });
-      if (note) results.push(note);
+      return { rows, note };
     } catch (err) {
       // No pattern: see the messages arm above.
       logger.warn('FTS5 summary search failed, falling back to LIKE', {
         patternChars: pattern.length,
         error: err instanceof Error ? err.message : String(err),
       });
-      return await searchSummariesLike(db, agentId, pattern, limit);
     }
-  } else {
-    return await searchSummariesLike(db, agentId, pattern, limit);
   }
-
-  return results;
+  return { rows: await likeSummaries(db, agentId, pattern, limit), note: null };
 }
 
-async function searchSummariesLike(
+async function likeSummaries(
   db: ReturnType<typeof getDb>,
   agentId: string,
   pattern: string,
-  limit?: number,
-): Promise<string[]> {
+  limit: number,
+): Promise<SummaryHit[]> {
   // Same unbounded shape as the messages LIKE path: a leading-wildcard LIKE cannot use an index, so an absent term
   // would read every summary body. It walks `rowid DESC` (the order summaries were written) because the bounded scan
   // needs a monotonic chunk key and earliest_at is not one (two summaries can share it).
   // `rowid AS rid` is aliased because summaries.id is a TEXT key and the reader guard refuses a bare rowid projection.
   const likeParams: unknown[] = [agentId, `%${pattern}%`];
-  const fetchLimit = (limit ?? 20) * 3;
+  const fetchLimit = limit * 3;
   // The global span (see floorRowid on boundedRecencyScan); the agent filter stays in the chunk SQL.
   // Two single-aggregate statements, for the reason stated at searchMessagesLike.
   const maxRid = (db.prepare('SELECT MAX(rowid) AS r FROM summaries')
@@ -446,7 +442,7 @@ async function searchSummariesLike(
   const minRid = Math.max(0, ((db.prepare('SELECT MIN(rowid) AS r FROM summaries')
     .get() as { r: number | null } | undefined)?.r ?? 1) - 1);
   const chunkSql = `
-    SELECT id, depth, kind, content, earliest_at, latest_at, rowid AS rid FROM summaries
+    SELECT id, depth, kind, content, earliest_at, latest_at, token_count, rowid AS rid FROM summaries
     WHERE agent_id = ? AND content LIKE ? AND rowid <= ? AND rowid > ?
     ORDER BY rowid DESC
     LIMIT ?
@@ -457,10 +453,7 @@ async function searchSummariesLike(
   `;
   const chunkStmt = db.prepare(chunkSql);
   const costStmt = db.prepare(costSql);
-  type SumLikeRow = {
-    id: string; depth: number; kind: string; content: string;
-    earliest_at: string; latest_at: string; rid: number;
-  };
+  type SumLikeRow = Omit<SummaryHit, 'snippet'> & { rid: number };
   type CostRow = { n: number; bytes: number };
   const scanOpts = { limit: fetchLimit, startRowidCeiling: maxRid, floorRowid: minRid };
   // Pool up: each chunk is two worker-side reads (cost, then page); pool down: the same arithmetic on-thread.
@@ -487,12 +480,10 @@ async function searchSummariesLike(
   if (scan.report.truncated || scan.report.chunks > 1) {
     logBoundedFallback('summary_search:like', 'leading-wildcard LIKE cannot use an index', scan.report, agentId);
   }
-  const rows = scan.rows.slice(0, limit ?? 20);
-
-  return rows.map(row => {
-    const preview = row.content.length > 200 ? row.content.slice(0, 200) + '...' : row.content;
-    return `[${row.id}] (depth=${row.depth}, ${row.kind}) ${row.earliest_at} - ${row.latest_at}\n  ${preview}`;
-  });
+  return scan.rows.slice(0, limit).map((row) => ({
+    ...row,
+    snippet: row.content.length > 200 ? row.content.slice(0, 200) + '...' : row.content,
+  }));
 }
 
 // ── history_get: lookup summary or large file by ID ──
@@ -516,9 +507,9 @@ export function memoryDescribe(agentId: string, params: { id: string }): string 
       `Depth: ${summary.depth}`,
       `Kind: ${summary.kind}`,
       `Tokens: ${summary.tokenCount}`,
-      `Time Range: ${summary.earliestAt} - ${summary.latestAt}`,
+      `Time Range: ${when(summary.earliestAt)} - ${when(summary.latestAt)}`,
       `Descendants: ${summary.descendantCount}`,
-      `Created: ${summary.createdAt}`,
+      `Created: ${when(summary.createdAt)}`,
       '',
       'Content:',
       summary.content,
@@ -544,7 +535,7 @@ export function memoryDescribe(agentId: string, params: { id: string }): string 
       `Original Path: ${meta.originalPath ?? 'unknown'}`,
       `MIME Type: ${meta.mimeType ?? 'unknown'}`,
       `Tokens: ${meta.tokenCount}`,
-      `Created: ${meta.createdAt}`,
+      `Created: ${when(meta.createdAt as string)}`,
       '',
       'Exploration Summary:',
       meta.explorationSummary as string,
@@ -571,7 +562,7 @@ export function memoryDescribe(agentId: string, params: { id: string }): string 
       const parts = [
         `Message: ${row.id}`,
         `Role: ${row.role}`,
-        `Created: ${row.created_at}`,
+        `Created: ${when(row.created_at)}`,
         `Length: ${row.content.length} chars`,
       ];
       if (row.attachments) parts.push(`Attachments: ${row.attachments}`);
@@ -713,7 +704,7 @@ export async function memoryExpand(
       if (sourceMessages.length > 0) {
         materialParts.push(`--- Source Messages (${sourceMessages.length}) ---`);
         for (const msg of sourceMessages) {
-          materialParts.push(`[${msg.createdAt}] (${msg.role}) ${msg.content}`);
+          materialParts.push(`[${when(msg.createdAt)}] (${msg.role}) ${msg.content}`);
         }
         materialParts.push('');
       }
@@ -729,7 +720,7 @@ export async function memoryExpand(
       const rows = await expandSummariesFts(db, agentId, query);
 
       for (const row of rows) {
-        materialParts.push(`--- Summary ${row.id} (depth=${row.depth}, ${row.earliest_at} - ${row.latest_at}) ---`);
+        materialParts.push(`--- Summary ${row.id} (depth=${row.depth}, ${when(row.earliest_at)} - ${when(row.latest_at)}) ---`);
         materialParts.push(row.content);
         materialParts.push('');
 
@@ -738,7 +729,7 @@ export async function memoryExpand(
         if (sourceMessages.length > 0 && sourceMessages.length <= 50) {
           materialParts.push(`--- Source Messages (${sourceMessages.length}) ---`);
           for (const msg of sourceMessages) {
-            materialParts.push(`[${msg.createdAt}] (${msg.role}) ${msg.content}`);
+            materialParts.push(`[${when(msg.createdAt)}] (${msg.role}) ${msg.content}`);
           }
           materialParts.push('');
         }
@@ -806,7 +797,7 @@ export async function memoryExpand(
     const why = err instanceof Error ? err.message : String(err);
     const abandoned = /abort|timed out|timeout/i.test(why);
     return abandoned
-      ? `Expanded material (synthesis ran out of time for this much material: ask a narrower question to have it summarised):\n\n${materialParts.join('\n')}`
+      ? `Expanded material (synthesis ran out of time for this much material: ask a narrower question to have it summarized):\n\n${materialParts.join('\n')}`
       : `Expanded material (model call failed):\n\n${materialParts.join('\n')}`;
   }
 }
@@ -823,48 +814,4 @@ export function expandSynthesisBudgetMs(inputTokens: number): number {
     EXPAND_FLOOR_MS + Math.ceil(Math.max(inputTokens, 0) / 1000) * EXPAND_MS_PER_1K_TOKENS,
     EXPAND_CEILING_MS,
   );
-}
-
-// ── memory_search: hybrid FTS + vector search ──
-
-export async function memorySearch(
-  agentId: string,
-  params: { query: string; limit?: number },
-): Promise<string> {
-  const { query, limit = 10 } = params;
-
-  // Check if embeddings are available
-  const db = getDb();
-  const embeddingCount = (db.prepare('SELECT COUNT(*) as count FROM embeddings WHERE agent_id = ?').get(agentId) as { count: number }).count;
-
-  if (embeddingCount > 0) {
-    // Use hybrid search (FTS5 + vector)
-    try {
-      const { hybridSearch } = await import('./vector-search.js');
-      const results = await hybridSearch(query, agentId, { limit });
-
-      if (results.length === 0) {
-        return `${NO_RESULTS} for "${query}".`;
-      }
-
-      const formatted = results.map((r, i) => {
-        const sourceLabel = r.source === 'vector' ? '(semantic)' : '(keyword)';
-        return `${i + 1}. [${r.sourceType}] ${sourceLabel} (score: ${r.score.toFixed(3)})\n   ${r.preview}`;
-      }).join('\n\n');
-
-      return `Search results for "${query}" (${results.length} results, hybrid FTS+vector):\n\n${formatted}`;
-    } catch (err) {
-      logger.warn('Hybrid search failed, falling back to FTS', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  // Fallback to FTS-only search
-  return await memoryGrep(agentId, {
-    pattern: query,
-    mode: 'full_text',
-    scope: 'both',
-    limit,
-  });
 }

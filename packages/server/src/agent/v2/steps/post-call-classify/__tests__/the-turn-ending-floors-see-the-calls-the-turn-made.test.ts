@@ -27,7 +27,7 @@ vi.mock('../../../../../memory/embeddings.js', () => ({
   queueEmbedding: vi.fn(), generateEmbedding: async () => new Float32Array([1, 0, 0, 0]),
   storeEmbedding: async () => { /* not exercised */ }, refreshEmbedding: () => { /* not exercised */ },
 }));
-vi.mock('../../../../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [], hybridSearch: async () => [] }));
+vi.mock('../../../../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [] }));
 vi.mock('../../../../../router/scorer.js', () => ({ scoreQuery: () => ({ tier: 'standard', scores: [], rawScore: 0, confidence: 0.5, latencyMs: 0 }) }));
 vi.mock('../../../../../router/selector.js', () => ({ selectModel: vi.fn(), logRouterDecision: vi.fn(), getSystemModel: () => null }));
 vi.mock('../../../../../logger.js', () => ({
