@@ -31,6 +31,9 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const mockDb = { current: null as Database.Database | null };
 
@@ -267,6 +270,27 @@ describe('t140 W1 — a routed pick below the 200K stand-in still receives the l
     const text = shown(req);
     expect(text.includes('[ask 250]'), 'the newest ask must reach the dialed model').toBe(true);
     expect(text.includes('[reply 249]'), 'the agent\'s own recent work must reach the dialed model').toBe(true);
+  });
+
+  it('the re-fitted call keeps the picture the person just sent', async () => {
+    db().prepare('UPDATE agents SET model_id = ? WHERE id = ?').run(ROOMY, AGENT);   // a fixed model's array, re-fitted for a smaller pick
+    db().prepare('UPDATE models SET context_window = 128000 WHERE id = ?').run(HEAVY);   // roomy enough for a picture
+    seedConversation(250, 4);
+    const dir = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'refit-picture-'));
+    try {
+      const file = path.join(dir, 'crate.png');
+      fs.writeFileSync(file, 'crate picture');
+      insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: 'What is in this picture?', turnNumber: 251,
+        attachments: JSON.stringify([{ fileId: 'f', filename: 'crate.png', mimeType: 'image/png', size: 13, path: file, category: 'image' }]) });
+      const assembled = await assembleContext(AGENT, ROOMY);
+      const re = await reassembleForFitIfNeeded({
+        agentId: AGENT, modelId: HEAVY, messages: assembled.messages as never,
+        systemPrompt: assembled.systemPrompt, volatileFrom: assembled.messages.length,
+        assemblyTurnContext: undefined as unknown as PromptTurnContext,
+      });
+      expect(re, 'the array must have been rebuilt').not.toBeNull();
+      expect(JSON.stringify(re!.messages).includes(Buffer.from('crate picture').toString('base64'))).toBe(true);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 
   it('the auto-routed window is a REAL routed window, never the 200K stand-in', () => {

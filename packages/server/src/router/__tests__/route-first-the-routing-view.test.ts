@@ -67,6 +67,16 @@ describe('t212 — the routing view', () => {
     expect(routingView(AGENT, { conversationId: null, query: null }).at(-1)!.content).toBe('Thanks, and how many bays are open?');
   });
 
+  it('a picture sent while the agent worked counts on the turn that serves it, though an answer and a question stand after it', () => {
+    const id = 'photo-while-busy';
+    insertMessage({ id, agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: 'Look at this crate.', turnNumber: 1,
+      attachments: JSON.stringify([{ category: 'image', path: '/nowhere/crate.png', filename: 'crate.png' }]) });
+    row('user', 'Tell me which bay the crate in the picture belongs to.');
+    row('assistant', 'The berth schedule is done.');
+    expect(routingView(AGENT, { conversationId: null, query: 'Look at this crate.', servedIds: [id] }).at(-1)!.content)
+      .toEqual([{ type: 'text', text: 'Look at this crate.' }, { type: 'image' }]);
+  });
+
   it('a person\'s turn reads its own conversation only', () => {
     row('user', 'Book the van for Friday morning at the depot.', { conversationId: 'conv-a' });
     row('user', 'Unrelated: what is the weather at the harbour?', { conversationId: 'conv-b' });

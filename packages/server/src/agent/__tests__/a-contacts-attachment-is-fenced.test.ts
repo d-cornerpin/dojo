@@ -3,7 +3,7 @@
 //
 // The iMessage bridge and the SMS route fence a contact's TEXT at ingest, but the image or PDF they
 // send is stored as the row's attachment and turned into model blocks each turn by
-// `injectAttachmentBlocks` (the assemble step) — bare, with the sender's file name as the PDF's title.
+// `injectAttachmentBlocks` (the assemble step), bare, with the sender's file name as the PDF's title.
 // Each attachment from anyone but the owner is now bracketed by its fence's head and end (the same
 // shape the tool door gives a received file), so every provider's builder carries it fenced
 // (an-attachment-stays-fenced-on-every-provider.test.ts holds the builders). The owner's own
@@ -26,6 +26,7 @@ vi.mock('../../services/safe-senders.js', async (importOriginal) => ({
 }));
 
 import { injectAttachmentBlocks } from '../v2/steps/assemble/attachments.js';
+import type { LaneMessage } from '../../memory/lanes.js';
 import { attachmentBrackets, fenceRanges } from '../../tools/external-content.js';
 
 const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
@@ -45,11 +46,11 @@ afterEach(() => { mockDb.current?.close(); fs.rmSync(tmp, { recursive: true, for
 function blocksFor(meta: object | null, files: Array<'image' | 'pdf' | 'missing'> = ['image', 'pdf']): Array<{ type: string; text?: string; title?: string }> {
   const att = files.map((f, i) => ({ fileId: `f${i}`, filename: f === 'image' ? 'a.png' : TITLE, mimeType: f === 'image' ? 'image/png' : 'application/pdf',
     size: 10, path: f === 'missing' ? path.join(tmp, 'gone.pdf') : path.join(tmp, f === 'image' ? 'a.png' : 'a.pdf'), category: f === 'image' ? 'image' : 'pdf' }));
-  mockDb.current!.exec('DELETE FROM messages');   // one row per call: the lookup matches by content
+  const id = `m-${Math.random()}`;
   mockDb.current!.prepare('INSERT INTO messages (id, agent_id, role, content, attachments, inbound_meta) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(`m-${Math.random()}`, 'primary', 'user', 'see attached', JSON.stringify(att), meta ? JSON.stringify(meta) : null);
-  const messages: Array<{ role: 'user' | 'assistant'; content: unknown }> = [{ role: 'user', content: 'see attached' }];
-  injectAttachmentBlocks(messages as never, 'primary');
+    .run(id, 'primary', 'user', 'see attached', JSON.stringify(att), meta ? JSON.stringify(meta) : null);
+  const messages: LaneMessage[] = [{ role: 'user', content: 'see attached', attachmentRows: [id] }];
+  injectAttachmentBlocks(messages, 'primary');
   return messages[0].content as Array<{ type: string; text?: string; title?: string }>;
 }
 
@@ -100,8 +101,8 @@ describe('K33 fix round 4 — a contact\'s image or PDF is fenced', () => {
     mockDb.current!.prepare('INSERT INTO messages (id, agent_id, role, content, attachments, inbound_meta) VALUES (?, ?, ?, ?, ?, ?)')
       .run('m-stable', 'primary', 'user', 'see attached', att, meta);
     const call = (): string => {
-      const messages: Array<{ role: 'user' | 'assistant'; content: unknown }> = [{ role: 'user', content: 'see attached' }];
-      injectAttachmentBlocks(messages as never, 'primary');
+      const messages: LaneMessage[] = [{ role: 'user', content: 'see attached', attachmentRows: ['m-stable'] }];
+      injectAttachmentBlocks(messages, 'primary');
       return JSON.stringify(messages[0].content);
     };
     const first = call();

@@ -1,11 +1,14 @@
 // Image preparation for vision-capable models. The API rejects a base64 payload over 5 MB
 // and one rejected request injures the agent; past 1568 px on the long side Anthropic
 // resizes server-side anyway, so a big photo costs vision tokens for nothing.
-// Probe with `sips -g`, resize only when a bound is overshot, cache the variant beside the
-// original; a known type falls back to raw bytes where `sips` is missing, an unknown type is never sent raw.
+// Probe with `sips -g`, resize only when a bound is overshot, cache the variant in the
+// Dojo's own folder; a known type falls back to raw bytes where `sips` is missing, an unknown type is never sent raw.
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
+import { dojoDir } from '../home.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('image-prep');
@@ -33,8 +36,6 @@ export type ModelSafeMediaType =
 export interface PreparedImage {
   data: Buffer;
   mediaType: ModelSafeMediaType;
-  /** True if the bytes were downscaled/recompressed; false if raw passed through. */
-  wasResized: boolean;
   /** True only when the resize ran THIS call (not a cache hit). Drives one-shot user notes. */
   freshlyResized: boolean;
   originalSize: number;
@@ -50,8 +51,8 @@ export function convertHeicToJpeg(srcPath: string, destPath: string): void {
 }
 
 /** Read an image and return a model-safe variant under the 5 MB base64 cap; null if the
- *  file can't be read or sips fails irrecoverably. The resized variant is cached as
- *  `<filePath>.modelsafe.jpg`; the cache goes stale when the source's mtime passes it. */
+ *  file can't be read or sips fails irrecoverably. The resized variant is cached under
+ *  the source's path in `~/.dojo/tmp/model-pictures`, never beside it; any later change to the source outdates it. */
 export function prepareImageForModel(
   filePath: string,
   mediaType: string,
@@ -82,7 +83,6 @@ export function prepareImageForModel(
     return {
       data,
       mediaType: declaredType,
-      wasResized: false,
       freshlyResized: false,
       originalSize,
       finalSize: originalSize,
@@ -90,17 +90,16 @@ export function prepareImageForModel(
   }
 
   // Accept a cache built AFTER the source's last edit that still fits the byte cap.
-  const cachePath = `${filePath}.modelsafe.jpg`;
+  const cachePath = dojoDir('tmp', 'model-pictures', `${createHash('sha256').update(filePath).digest('hex')}.jpg`);
   let cacheStat: fs.Stats | null = null;
   try { cacheStat = fs.statSync(cachePath); } catch { /* no cache yet */ }
-  if (cacheStat && cacheStat.mtimeMs >= stat.mtimeMs && cacheStat.size <= SAFE_RAW_BYTES) {
+  if (cacheStat && cacheStat.mtimeMs >= stat.ctimeMs && cacheStat.size <= SAFE_RAW_BYTES) {
     let data: Buffer;
     try { data = fs.readFileSync(cachePath); }
     catch { return null; }
     return {
       data,
       mediaType: 'image/jpeg',
-      wasResized: true,
       freshlyResized: false,
       originalSize,
       finalSize: cacheStat.size,
@@ -135,7 +134,6 @@ export function prepareImageForModel(
       return {
         data,
         mediaType: 'image/jpeg',
-        wasResized: true,
         freshlyResized: true,
         originalSize,
         finalSize: resizedStat.size,
@@ -155,7 +153,6 @@ export function prepareImageForModel(
   return {
     data: raw,
     mediaType: declaredType,
-    wasResized: false,
     freshlyResized: false,
     originalSize,
     finalSize: originalSize,
@@ -186,6 +183,7 @@ const SIPS_CONVERT_CEILING_MS = 2 * 60_000;
 
 function runSips(src: string, dest: string, longSide: number, quality: number): boolean {
   try {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
     execFileSync(
       '/usr/bin/sips',
       [

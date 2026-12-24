@@ -3,7 +3,7 @@
 // the older front slice still resolves to its own thread through `a2aThreadTokenMatches`.
 import { describe, it, expect } from 'vitest';
 import {
-  a2aThreadShort, a2aThreadShortLegacy, a2aThreadTokenMatches, parseA2AThreadShort,
+  a2aThreadShort, a2aThreadShortLegacy, a2aThreadTokenMatches,
   A2A_THREAD_SHORT_LENGTH,
 } from '@dojo/shared';
 
@@ -42,11 +42,5 @@ describe('the thread key', () => {
   it('an empty or absent token matches nothing', () => {
     expect(a2aThreadTokenMatches('', THREAD_A)).toBe(false);
     expect(a2aThreadTokenMatches(a2aThreadShort(THREAD_A), '')).toBe(false);
-  });
-
-  it('`parseA2AThreadShort` reads whatever the marker carries', () => {
-    expect(parseA2AThreadShort(`[A2A:QUESTION thread:${a2aThreadShort(THREAD_A)} from:Peer] hi`)).toBe('1kq3za-r');
-    expect(parseA2AThreadShort(`[A2A:QUESTION thread:${a2aThreadShortLegacy(THREAD_A)} from:Peer] hi`)).toBe('thread-1');
-    expect(parseA2AThreadShort('no marker here')).toBeNull();
   });
 });

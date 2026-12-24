@@ -182,9 +182,12 @@ describe('the assembly sets the front of the view, and the recall lane skips it'
   it('the front the search reads is the front after the trim, not the front the tail read', async () => {
     seedModel();
     const rows = longRows(150);
+    searchHits.messageIds = [rows[0].id];
+    insertMessage({ id: `${AGENT}-question`, agentId: AGENT, role: 'user', content: 'Which word came first?' });
     openTurnContext(AGENT);
     try {
-      await assembleContext(AGENT, MODEL);
+      const { recallLane } = await assembleContext(AGENT, MODEL);
+      expect(recallLane, 'a row the trim took out of view is recalled').toContain('word word');
       expect(idsInView(AGENT).has(rows[0].id)).toBe(false);
       expect(idsInView(AGENT).has(rows[rows.length - 1].id)).toBe(true);
     } finally {

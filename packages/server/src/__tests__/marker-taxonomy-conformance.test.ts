@@ -1,27 +1,6 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// ONE MARKER TAXONOMY — the conformance walk. PHASE-3 T5 Step 1.
-// Research 06 requirement E17: "one shared module with anchored + unanchored exports for
-// inbound-A2A, platform-noise, engine-scaffolding, new-session and fresh-read sentinels;
-// ZERO LOCAL RE-DECLARATIONS."
-//
-// This is the sibling of `marker-ownership.test.ts` (PHASE-1 T8) and it works the same way,
-// for the reason that file states: a string-literal scan is a starting list, never a
-// completion proof, so the proof is a check that RUNS and fails the build the day a second
-// matcher appears. T8 policed the DISPLAY markers; this polices the ASSEMBLY markers —
-// the families research 06 §5 found written seven ways across the tree.
-//
-// Two halves:
-//   A. BEHAVIOUR — each family's matchers actually match the live spellings, and the
-//      four named drifts are closed. These are the clauses that would have caught the
-//      defects, so they are written as the defect, not as the fix.
-//   B. OWNERSHIP — nobody re-declares a shape the shared module owns.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// One marker taxonomy: each family's shared matchers match the live spellings, and the shared package exports them.
 import { describe, it, expect } from 'vitest';
-import { A2A_INBOUND_PREFIXES, A2A_INBOUND_RE, A2A_INBOUND_ANYWHERE_RE, A2A_ENVELOPE_RE, A2A_THREAD_RE, parseA2AThreadShort, SOURCE_ENVELOPE_PREFIXES, ENGINE_SCAFFOLD_PREFIXES, ENGINE_SCAFFOLD_RE, NEW_SESSION_BRACKET_RE, NEW_SESSION_BRACKET_ANYWHERE_RE, TECHNIQUE_FRESH_SENTINEL, TECHNIQUE_FRESH_HEADER_RE, parseTechniqueFreshRead } from '@dojo/shared';
-
-// ════════════════════════════════════════════════════════════════════════════════════════
-// A. BEHAVIOUR — the four named drifts, written as the defect
-// ════════════════════════════════════════════════════════════════════════════════════════
+import { A2A_INBOUND_PREFIXES, A2A_INBOUND_RE, A2A_INBOUND_ANYWHERE_RE, A2A_ENVELOPE_RE, SOURCE_ENVELOPE_PREFIXES, ENGINE_SCAFFOLD_PREFIXES, ENGINE_SCAFFOLD_RE, NEW_SESSION_BRACKET_RE, NEW_SESSION_BRACKET_ANYWHERE_RE } from '@dojo/shared';
 
 describe('E18 drift 1 — one flag, not two (the /i seed pair)', () => {
   it('matches BOTH cases of the modern envelope from the ONE matcher', () => {
@@ -69,25 +48,9 @@ describe('E18 drift 3 — the [System note:] colon-requirement leak', () => {
   });
 });
 
-describe('E18 drift 4 — thread ids are not hex', () => {
-  it('parses a NAMED thread id, which the [0-9a-f]{8} form silently dropped', () => {
-    // Measured on the live body at T5: of 250 parseable `thread:` tokens, 70 are not hex.
-    expect(parseA2AThreadShort('[A2A:POKE thread:bp0atnn9 from:pm] x')).toBe('bp0atnn9');
-    expect(parseA2AThreadShort('[A2A:POKE thread:pm-review-2026-06-25 from:pm] x'))
-      .toBe('pm-revie');            // slice(0,8) — a2a_replies stores the FULL id
-    expect(/^[0-9a-f]{8}$/.test('bp0atnn9')).toBe(false);   // the old pattern's blind spot
-  });
-
-  it('still parses a hex id, and the envelope regex agrees with the thread regex', () => {
-    expect(parseA2AThreadShort(`[A2A:REPLY thread:9006a872 from:herald] x`)).toBe('9006a872');
-    const m = A2A_ENVELOPE_RE.exec(`[A2A:REPLY thread:bp0atnn9 from:herald] x`);
-    expect(m?.[2]).toBe('bp0atnn9');
-    expect(A2A_THREAD_RE.exec('thread:bp0atnn9]')?.[1]).toBe('bp0atnn9');
-  });
-
-  it('returns null rather than a wrong answer when there is no thread', () => {
-    expect(parseA2AThreadShort('no marker here')).toBeNull();
-    expect(parseA2AThreadShort(null)).toBeNull();
+describe('thread ids are not hex', () => {
+  it('the envelope reads a named thread id', () => {
+    expect(A2A_ENVELOPE_RE.exec('[A2A:REPLY thread:bp0atnn9 from:herald] x')?.[2]).toBe('bp0atnn9');
   });
 });
 
@@ -106,78 +69,16 @@ describe('the new-session family — both live spellings, and no false positive'
   });
 });
 
-describe('the fresh-read sentinel — one literal, one extractor', () => {
-  it('the extractor pulls the technique name', () => {
-    const body = `${TECHNIQUE_FRESH_SENTINEL} deep-research (2026-08-01T00:00:00.000Z)\nbody`;
-    expect(parseTechniqueFreshRead(body)).toBe('deep-research');
-    expect(TECHNIQUE_FRESH_HEADER_RE.test(body)).toBe(true);
+const SHAPES: Record<string, string[]> = {
+  'the inbound-A2A alternation': ['A2A_INBOUND_RE', 'A2A_INBOUND_ANYWHERE_RE', 'A2A_INBOUND_PREFIXES'],
+  'the A2A envelope regex': ['A2A_ENVELOPE_RE'],
+  'the technique fresh-read sentinel': ['TECHNIQUE_FRESH_SENTINEL'],
+  'the engine-scaffolding prefix list': ['ENGINE_SCAFFOLD_PREFIXES', 'ENGINE_SCAFFOLD_RE'],
+};
+
+describe('the shared package exports each shape', () => {
+  it.each(Object.entries(SHAPES))('%s', async (_name, symbols) => {
+    const shared = await import('@dojo/shared') as Record<string, unknown>;
+    for (const sym of symbols) expect(shared[sym], `@dojo/shared does not export ${sym}`).toBeDefined();
   });
-
-  it('returns null on anything else, rather than a partial match', () => {
-    expect(parseTechniqueFreshRead('══ TECHNIQUE FRESH READ ══ no-paren')).toBeNull();
-    expect(parseTechniqueFreshRead('unrelated')).toBeNull();
-  });
-});
-
-// ════════════════════════════════════════════════════════════════════════════════════════
-// B. OWNERSHIP — zero local re-declarations
-// ════════════════════════════════════════════════════════════════════════════════════════
-
-/** A shape the shared module owns, how a SECOND declaration is recognised, and every file
- *  still holding one with the reason it survives. */
-interface OwnedShape {
-  name: string;
-  exports: string[];
-  /** Matches only what a re-DECLARATION looks like, never prose that names the marker. */
-  pattern: RegExp;
-  allow: Record<string, string>;
-}
-
-const SHAPES: OwnedShape[] = [
-  {
-    name: 'the inbound-A2A alternation',
-    exports: ['A2A_INBOUND_RE', 'A2A_INBOUND_ANYWHERE_RE', 'A2A_INBOUND_PREFIXES'],
-    // The alternation itself: an escaped `[A2A:` next to an escaped `[SOURCE: AGENT`.
-    pattern: /\\\[A2A:\|\\\[SOURCE: AGENT MESSAGE FROM/,
-    allow: {},
-  },
-  {
-    name: 'the hex-only thread parse',
-    exports: ['A2A_THREAD_RE', 'parseA2AThreadShort'],
-    // The defect shape itself. It must never come back, in any file, ever.
-    pattern: /thread:\(\[0-9a-f/i,
-    allow: {},
-  },
-  {
-    name: 'the A2A envelope regex',
-    exports: ['A2A_ENVELOPE_RE'],
-    pattern: /\\\[A2A:\(\[A-Z\]\+\)/,
-    allow: {},
-  },
-  {
-    name: 'the technique fresh-read sentinel',
-    exports: ['TECHNIQUE_FRESH_SENTINEL', 'TECHNIQUE_FRESH_HEADER_RE', 'parseTechniqueFreshRead'],
-    pattern: /['"`/]══ TECHNIQUE FRESH READ ══/,
-    allow: {},
-  },
-  {
-    name: 'the engine-scaffolding prefix list',
-    exports: ['ENGINE_SCAFFOLD_PREFIXES', 'ENGINE_SCAFFOLD_RE'],
-    // A LIST literal opening with '[SOURCE:' and containing '[System' — the origin.ts shape.
-    pattern: /\[\s*'\[SOURCE:',\s*'\[System/,
-    allow: {},
-  },
-];
-
-describe('ownership — one declaration per shape', () => {
-
-  for (const s of SHAPES) {
-
-    it(`${s.name}: the owner exports it (${s.exports.join(', ')})`, async () => {
-      const shared = await import('@dojo/shared') as Record<string, unknown>;
-      for (const sym of s.exports) {
-        expect(shared[sym], `@dojo/shared does not export ${sym}`).toBeDefined();
-      }
-    });
-  }
 });

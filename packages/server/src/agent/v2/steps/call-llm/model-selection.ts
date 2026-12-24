@@ -7,6 +7,7 @@ import { advance, type AgentTurnState } from '../../state.js';
 import { createLogger } from '../../../../logger.js';
 import { turnContext as turnCtxOf } from '../../../turn-context.js';
 import { latchEngineCut } from '../../engine-exit.js';
+import { servedIds } from '../../../../memory/served-ask.js';
 import type { PromptTurnContext } from '../../../../prompt/assembler.js';
 
 const logger = createLogger('v2-loop');
@@ -56,7 +57,7 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
       import('../../../../router/decide.js'), import('../../../../router/selector.js'), import('../../../../router/routing-view.js'),
     ]);
     // Layered decision (structural rules -> semantic classifier -> keyword fallback), on the newest rows.
-    const view = routingView(agentId, { conversationId: input.conversationId, query: input.lastUserMessageContent });
+    const view = routingView(agentId, { conversationId: input.conversationId, query: input.lastUserMessageContent, servedIds: servedIds(agentId) });
     const decision = await decideTier(view, agentId, input.lastUserMessageContent);
     routerTier = decision.tier;
     // After an empty answer the retry goes to another model of the tier when one can take it.

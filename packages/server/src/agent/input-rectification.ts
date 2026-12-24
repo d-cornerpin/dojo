@@ -8,13 +8,10 @@ import type { UploadedFile } from '../gateway/upload-store.js';
 /** The shape of an uploaded file, answered in one place: the upload store owns it. */
 export type AttachmentInput = UploadedFile;
 
-/** kept=false: drop the attachment from the model's input and surface the agentNote so
- *  the agent can tell the user; kept=true: the rectified bytes replace the original. */
+/** The rectified bytes that replace the original. */
 export interface RectificationResult {
-  kept: boolean;
-  mediaType?: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
-  /** Base64 bytes ready for the content block. Null when kept=false. */
-  data?: Buffer;
+  mediaType: PreparedImage['mediaType'];
+  data: Buffer;
   agentNote?: string;
   /** True iff this rectification ran fresh THIS turn; it drives the one-shot user note. */
   freshlyApplied: boolean;
@@ -29,12 +26,11 @@ function imageDownscaleRectifier(att: AttachmentInput): RectificationResult | nu
   const prepared: PreparedImage | null = prepareImageForModel(att.path, att.mimeType);
   if (!prepared) return null;
   return {
-    kept: true,
     mediaType: prepared.mediaType,
     data: prepared.data,
     freshlyApplied: prepared.freshlyResized,
     agentNote: prepared.freshlyResized
-      ? `Image \`${att.filename}\` was downscaled from ${formatBytes(prepared.originalSize)} to ${formatBytes(prepared.finalSize)} to fit the model's 5 MB per-image limit.`
+      ? `Image \`${att.filename}\` was downscaled from ${formatBytes(prepared.originalSize)} to ${formatBytes(prepared.finalSize)} to fit the model's picture limits.`
       : undefined,
   };
 }

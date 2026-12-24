@@ -348,7 +348,7 @@ describe('the post-budget appends are DECLARED lanes with reserved tokens (B7)',
   });
 });
 
-describe('over-budget is a recorded EVENT, not a shrug (B8)', () => {
+describe('over-budget is a recorded EVENT, not a shrug', () => {
   it('honours the fresh tail\'s MANDATORY floor even when the budget cannot cover it', () => {
     const tail = textLane('lane.fresh-tail', LANE_PRIORITY['lane.fresh-tail'], 1100, {
       minTokens: 500, mandatoryFloor: true,
@@ -361,7 +361,6 @@ describe('over-budget is a recorded EVENT, not a shrug (B8)', () => {
     expect(ev, 'the forced inclusion was not recorded').toBeTruthy();
     expect(ev!.overBy).toBeGreaterThan(0);
     expect(ev!.reason).toContain('MANDATORY');
-    expect(ev!.reason).toContain('B8');
   });
 
   it('a NON-mandatory floor that cannot be covered is a rejection with a reason, not silence', () => {

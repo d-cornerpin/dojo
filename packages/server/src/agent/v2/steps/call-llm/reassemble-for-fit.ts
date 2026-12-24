@@ -6,6 +6,8 @@ import { estimateTokens, SystemPromptTooLargeError } from '../../../../memory/bu
 import { messageTokens } from '../../../../memory/lanes.js';
 import type { AssembledContext } from '../../../../memory/assembler.js';
 import type { PromptTurnContext } from '../../../../prompt/assembler.js';
+import { turnContext } from '../../../turn-context.js';
+import { injectAttachments } from '../assemble/attachments.js';
 import { createLogger } from '../../../../logger.js';
 
 const logger = createLogger('v2-loop');
@@ -98,6 +100,7 @@ async function refitToThePick(input: ReassembleForFitInput): Promise<ReassembleF
   // Rows the smaller window drops from view are folded before the dial, through the assembly's own door.
   const reassembled = await assembleWithNothingOutOfViewUnsummarised(agentId, policy.contextWindow,
     () => assembleContext(agentId, modelId, assemblyTurnContext), { dialedModelId: modelId });
+  await injectAttachments({ agentId, turnNumber: turnContext(agentId)?.turnNumber, messages: reassembled.messages, roomTokens: reassembled.allocation?.budgetTokens });
   const tail = messages.slice(volatileFrom ?? messages.length);
   return {
     messages: [...reassembled.messages, ...tail],

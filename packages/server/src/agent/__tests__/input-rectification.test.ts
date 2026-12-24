@@ -38,11 +38,10 @@ function mkImage(filename = 'tiny.png'): AttachmentInput {
 }
 
 describe('rectifyAttachment — image branch (lifts v2.3.18 behavior)', () => {
-  it('returns kept=true for a tiny PNG (under budget passthrough)', () => {
+  it('passes a tiny PNG through (under budget passthrough)', () => {
     const att = mkImage();
     const result = rectifyAttachment(att);
     expect(result).not.toBeNull();
-    expect(result!.kept).toBe(true);
     expect(result!.data).toBeDefined();
     expect(result!.mediaType).toBe('image/png');
     // No fresh resize on under-budget passthrough.

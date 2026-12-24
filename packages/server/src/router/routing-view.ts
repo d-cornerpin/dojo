@@ -1,8 +1,9 @@
 // What the router reads, taken from the store before anything is assembled: the user's previous real
-// request, the agent's newest reply before this turn's asks, and this turn's asks as one user message
-// (with an image block when one has an image attached, as `injectAttachmentBlocks` does). Walks stop on
-// a real signal, never on a count. A person's turn reads its own conversation; an engine or peer turn
-// reads the agent's rows. The view only decides which model answers; the model still sees the one assembly.
+// request, the agent's newest reply before this turn's asks, and this turn's asks as one user message,
+// with an image block when one of them, or an older message the turn serves, has an image attached (the
+// rows `chargeTurnAttachments` shows). Walks stop on a real signal, never on a count. A person's turn
+// reads its own conversation; an engine or peer turn reads the agent's rows. The view only decides which
+// model answers; the model still sees the one assembly.
 
 import { getDb } from '../db/connection.js';
 import { isSubstantiveRequest } from './decide.js';
@@ -32,8 +33,8 @@ function carriesImage(attachments: string | null): boolean {
   } catch { return false; }
 }
 
-/** The routing view of `agentId`'s newest rows; `query` is the turn's own ask, `throughSeq` bounds the read. */
-export function routingView(agentId: string, scope: { conversationId: string | null; query: string | null; throughSeq?: number }): RoutingMessage[] {
+/** The routing view of `agentId`'s newest rows; `query` is the turn's own ask, `servedIds` the messages it serves, `throughSeq` bounds the read. */
+export function routingView(agentId: string, scope: { conversationId: string | null; query: string | null; servedIds?: string[]; throughSeq?: number }): RoutingMessage[] {
   const rows = getDb().prepare(`
     SELECT role, content, attachments FROM messages
     WHERE agent_id = ? AND role IN ('user', 'assistant')
@@ -44,7 +45,8 @@ export function routingView(agentId: string, scope: { conversationId: string | n
   const asks: Row[] = [];
   let reply: string | object[] | null = null;
   let turnOpen = true;          // still inside this turn: no plain reply met yet
-  let image = false;
+  let image = (getDb().prepare("SELECT attachments FROM messages WHERE role = 'user' AND id IN (SELECT value FROM json_each(?))")
+    .all(JSON.stringify(scope.servedIds ?? [])) as Array<Pick<Row, 'attachments'>>).some((r) => carriesImage(r.attachments));
   let prior: string | null = null;
   let newestAsk: string | null = null;
   for (const row of rows) {

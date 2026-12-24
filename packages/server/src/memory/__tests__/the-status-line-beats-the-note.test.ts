@@ -73,7 +73,7 @@ import { runMigrations } from '../../db/migrations.js';
 import {
   buildIntegrationStatusLane, renderIntegrationStatusBlock, integrationStatusWorstCaseTokens,
   INTEGRATION_STATUS_LANE_ID,
-  INTEGRATION_STATUS_HEAD, INTEGRATION_STATUS_SUPERSEDES, INTEGRATION_STATUS_NO_LEDGER_NOTE,
+  INTEGRATION_STATUS_HEAD, INTEGRATION_STATUS_SUPERSEDES, INTEGRATION_STATUS_NO_LAST_USE_NOTE,
   type IntegrationStatusRow,
 } from '../integration-status-lane.js';
 import { MessageSlot } from '../../prompt/registry/types.js';
@@ -165,6 +165,7 @@ describe('T76b §1 — the line carries only what a ledger records', () => {
     seedActivity('google_activity', DAY_ONE, 1, 'system');
     const block = await buildIntegrationStatusLane(AGENT);
     expect(block).not.toContain('Last successful use');
+    expect(block).toContain('Where no last successful use is shown, none is on record.');
   });
 
   it('PLAUD HAS NO SUCCESS LEDGER, so it states none — and the block says why', async () => {
@@ -175,8 +176,8 @@ describe('T76b §1 — the line carries only what a ledger records', () => {
     const block = await buildIntegrationStatusLane(AGENT);
     expect(block).toContain('• Plaud: CONNECTED since [');
     expect(block).not.toMatch(/• Plaud[^\n]*Last successful use/);
-    expect(block).toContain(INTEGRATION_STATUS_NO_LEDGER_NOTE);
-    expect(INTEGRATION_STATUS_NO_LEDGER_NOTE).toContain('absence of RECORDS, not a record of failure');
+    expect(block).toContain(INTEGRATION_STATUS_NO_LAST_USE_NOTE);
+    expect(INTEGRATION_STATUS_NO_LAST_USE_NOTE).toContain('absence of RECORDS, not a record of failure');
   });
 
   it('an unresolved failure prints its tool, its instant and its count', async () => {
@@ -386,7 +387,7 @@ describe('T76b §5 — the lane declares a derived reserve and a defended positi
     const rows: IntegrationStatusRow[] = [{
       family: 'plaud', displayName: 'Plaud', connected: true,
       lastSuccessAt: null, connectedSince: '2026-09-14T06:22:14.954Z',
-      unresolved: null, hasSuccessLedger: false,
+      unresolved: null,
     }];
     expect(renderIntegrationStatusBlock(rows)).toContain('• Plaud: CONNECTED since [');
     expect(renderIntegrationStatusBlock([])).toBeNull();

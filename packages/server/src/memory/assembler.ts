@@ -1,6 +1,5 @@
 import { dropEmptyMessages } from './drop-empty.js';
 import type Anthropic from '@anthropic-ai/sdk';
-import fs from 'node:fs';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { type PromptTurnContext } from '../prompt/assembler.js';
@@ -24,7 +23,8 @@ import {
 } from './budget.js';
 import { readCall, toolResultView, POINTER_LABEL_ROOM_CHARS } from './tool-result-view.js';
 import { overRoomRowView } from './kept-row-view.js';
-import { chargeTurnAttachments } from './turn-attachments.js';
+import { chargeTurnAttachments, attachmentRowsOf, picturesRefused } from './turn-attachments.js';
+import { prepareImageForModel } from '../agent/image-prep.js';
 import { noteWindowHolds, reportStarvedWindow } from './window-starvation-card.js';
 import {
   fitLanes,
@@ -43,7 +43,7 @@ import {
   type LaneMessage,
   type LaneRender,
 } from './lanes.js';
-import { tagMessageLane, tagMessageLanes, collectMessageLaneIds } from './message-lane-tag.js';
+import { tagMessageLane, tagMessageLanes, collectMessageLaneIds, messageLaneOf } from './message-lane-tag.js';
 import { summariesInView } from './dag.js';
 import { cachedToolPayloadTokens, toolSurfaceKey } from './assembled-estimate-cache.js';
 import { buildRecallLaneMessage } from './recall-lane.js';
@@ -66,100 +66,13 @@ import { turnBoundary } from '../agent/turn-state.js';
 import { turnContext as liveTurnContext } from '../agent/turn-context.js';
 import type { Summary } from './dag.js';
 import type { Message } from '@dojo/shared';
-import { parseTechniqueFreshRead, parseWorkingNote } from '@dojo/shared';
+import { parseWorkingNote } from '@dojo/shared';
 
 const logger = createLogger('memory-assembler');
-
-
-// Raw tool results are capped at assembly time so one oversized result cannot dominate context; the number
-// and cut note live in `./tool-result-view.ts`, shared by both cap sites and the paging tool.
 
 // After this many turns a tool_result becomes a stub (the vault is the long-term memory), decided at the
 // next compaction boundary (`compaction.ts stubOldToolResultsAtBoundary`).
 export const V2_STUB_AFTER_TURNS = 12;
-
-// Summaries naming a technique freshly re-read this session describe its old version, so they become a stub.
-
-
-function extractFreshlyReadTechniques(messages: Message[]): Set<string> {
-  const names = new Set<string>();
-  for (const m of messages) {
-    if (m.role !== 'tool') continue;
-    let blocks: unknown;
-    try {
-      blocks = JSON.parse(m.content);
-    } catch {
-      continue;
-    }
-    if (!Array.isArray(blocks)) continue;
-    for (const block of blocks) {
-      const b = block as { type?: string; content?: unknown };
-      if (b.type !== 'tool_result' || typeof b.content !== 'string') continue;
-      const name = parseTechniqueFreshRead(b.content);
-      if (name) names.add(name);
-    }
-  }
-  return names;
-}
-
-/** Tool rows for the technique scrub, read over the whole session (not a scrolling window) under a row
- *  limit. */
-function sessionToolRows(agentId: string): Message[] {
-  const db = getDb();
-  const sessionRow = db.prepare('SELECT session_started_at FROM agents WHERE id = ?')
-    .get(agentId) as { session_started_at: string | null } | undefined;
-  const cap = laneLimit('lane.summaries', 'rows', 'scrubWindow');
-  const boundary = sessionRow?.session_started_at ?? null;
-  const rows = boundary
-    ? db.prepare(
-        `SELECT id, content FROM messages
-          WHERE agent_id = ? AND role = 'tool' AND created_at >= (unixepoch(?) * 1000)
-          ORDER BY created_at DESC, rowid DESC LIMIT ?`,
-      ).all(agentId, boundary, cap)
-    : db.prepare(
-        `SELECT id, content FROM messages
-          WHERE agent_id = ? AND role = 'tool'
-          ORDER BY created_at DESC, rowid DESC LIMIT ?`,
-      ).all(agentId, cap);
-  return (rows as Array<{ id: string; content: string }>)
-    .map((r) => ({ ...r, role: 'tool' })) as unknown as Message[];
-}
-
-interface SummaryLike { id: string; content: string; tokenCount: number; }
-
-function scrubSummariesAgainstFreshTechniques<S extends SummaryLike>(
-  summaries: S[],
-  freshTechniqueNames: Set<string>,
-): S[] {
-  if (freshTechniqueNames.size === 0) return summaries;
-  const lowered = [...freshTechniqueNames].map((n) => n.toLowerCase());
-  return summaries.map((s) => {
-    const contentLower = s.content.toLowerCase();
-    const mentionedNames = lowered.filter((n) => contentLower.includes(n));
-    if (mentionedNames.length === 0) return s;
-    const displayNames = [...freshTechniqueNames].filter((n) =>
-      mentionedNames.includes(n.toLowerCase()),
-    );
-    const stub =
-      `[STALE SUMMARY CLEARED by engine], this summary referenced technique${displayNames.length === 1 ? '' : 's'} ` +
-      `"${displayNames.join('", "')}" which you have just read freshly in this session. ` +
-      `Summaries describe a PRIOR version of the technique and may reference scripts, workflows, or steps ` +
-      `that no longer exist on disk. Use the current technique_read result as the source of truth, do NOT ` +
-      `paraphrase from this summary or assume "last time we did X" still applies. If you need detail from ` +
-      `the technique, call technique_read again. Original summary was ${s.content.length} chars.`;
-    return { ...s, content: stub, tokenCount: estimateTokens(stub) };
-  });
-}
-
-
-
-// `reasoningContent` is declared here, on `LaneMessage` (`lanes.ts`) and on `ModelCallParams` (`model.ts`),
-// so assembly cannot drop it unseen: a drop is a type error.
-type LoopMsg = {
-  role: 'user' | 'assistant';
-  content: string | Anthropic.ContentBlockParam[];
-  reasoningContent?: string;
-};
 
 // Each text message carries its own recorded time as its row label (`memory/row-label.ts labelRows`), so the
 // model can compute elapsed time. A row renders byte-identically each call (created_at and the box timezone
@@ -189,8 +102,8 @@ export function labelContent(
 /** Post-combine repairs that make the message array a valid provider request. The pre-combine cap stays
  *  in tail construction; delivery markers and the empty-context fallback run after, on session and
  *  config state. */
-function applyIntegrityPass(messages: LoopMsg[], agentId: string, markerText = END_OF_HISTORY): LoopMsg[] {
-  renderPicturesInPlace(messages, /* maxKeepImages */ 1);
+function applyIntegrityPass(messages: LaneMessage[], agentId: string, markerText = END_OF_HISTORY): LaneMessage[] {
+  renderPicturesInPlace(messages, picturesRefused(agentId) ? 0 : 1);
   capLargeToolResultsInPlace(messages);
 
   // Messages must start with a user role (provider requirement): drop leading assistant and orphan tool_result
@@ -248,7 +161,7 @@ function applyIntegrityPass(messages: LoopMsg[], agentId: string, markerText = E
 
 export interface AssembledContext {
   systemPrompt: string;
-  messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[]; reasoningContent?: string }>;
+  messages: LaneMessage[];
   systemEntryIds?: (string | null)[];
   messageEntryIds?: (string | null)[];
   /** Rows out of the live view: the trim's whole-group drop plus the horizon's unread rows. They are
@@ -264,9 +177,6 @@ export interface AssembledContext {
   /** The allocator's record: one grant per lane (rejected and truncated included) plus over-budget
    *  events. */
   allocation?: AllocationReport;
-  /** Assembly is pure: one-shot markers (A2A preempt, Stop) are cleared by the turn that owns them, not
-   *  here. */
-  consumedOneShotFlags?: ConsumedOneShotFlags;
   /** The recall lane: read here but retrieved against the live ask, so the loop appends it past the cache
    *  boundary as `msg.relevant-memory`. Carried here so one owner decides it, as with `reserveTokens`. */
   recallLane?: string | null;
@@ -286,10 +196,6 @@ export interface AssembledContext {
   eventsLane?: string | null;
   integrationStatusLane?: string | null;
   view?: ContextView;
-}
-
-export interface ConsumedOneShotFlags {
-  a2aPreemptPending?: boolean;
 }
 
 export async function assembleContext(
@@ -640,7 +546,7 @@ function tailRender(payload: TailPayload): LaneRender<TailPayload> {
     const facts = new LabelFacts(payload.agentId);
     for (const msg of withSubjectKinds(payload.agentId, served)) {
       const label = `${renderRowLabel(msg, facts)} (the message this work is answering)`;
-      messages.push({ role: 'user', content: labelContent(parseMessageContent(msg), label) });
+      messages.push({ role: 'user', content: labelContent(parseMessageContent(msg), label), ...attachmentRowsOf(msg) });
     }
   }
   for (const msg of rows) {
@@ -650,7 +556,7 @@ function tailRender(payload: TailPayload): LaneRender<TailPayload> {
     } else if (msg.role === 'user' || msg.role === 'assistant') {
       const said = msg.role === 'assistant' && !silent.has(msg.id) ? narration.get(msg.id) : undefined;   // the demoted working note (demotedNarrationByRow)
       const own = said !== undefined && Array.isArray(parsed) ? [{ type: 'text' as const, text: said }, ...parsed] : parsed;
-      const out: LaneMessage = { role: msg.role, content: labelContent(own, labels.get(msg.id) ?? null) };
+      const out: LaneMessage = { role: msg.role, content: labelContent(own, labels.get(msg.id) ?? null), ...attachmentRowsOf(msg) };
       // A row whose reasoning was retired at a compaction boundary renders without it for ever after: the stamp is
       // one-way, so no prefix byte moves between compactions. The text stays on the row.
       if (msg.role === 'assistant' && msg.reasoningContent && !msg.reasoningAgedOut) {
@@ -673,7 +579,9 @@ function assembleBoardView(a: {
 }, v: BoardViewParts): AssembledContext {
   const { agentId, policy } = a;
   const block = tailTrimBlockGroups(policy.freshTailCount);
-  const present = budgetFreshTail(v.present, v.room, block);
+  const charged = chargeTurnAttachments(agentId, a.modelId, [...v.tail, ...v.present], v.room);
+  const conversation = charged.slice(0, v.tail.length);
+  const present = budgetFreshTail(charged.slice(v.tail.length), v.room, block);
   let left = v.room - rowTokens(present);
   // The look's rules are never left out: their room is taken first, before the pinned part's.
   const rules = v.rules ?? '';
@@ -685,7 +593,6 @@ function assembleBoardView(a: {
   const wantedSummary = v.summary ?? '';
   const summary = estimateTokens(wantedSummary) <= left ? wantedSummary : '';
   left -= estimateTokens(summary);
-  const conversation = chargeTurnAttachments(agentId, a.modelId, v.tail, v.room);
   // What did not fit is said in one line after the conversation, never left out silently; its room is kept first.
   const leftOut = (older: boolean): string => {
     const parts = [v.pinned && !pinned ? 'your pinned memories' : '', v.summary && !summary ? 'your newest summary' : '', v.file && !file ? 'the file of this task' : '', older ? 'older messages of this conversation' : ''];
@@ -741,7 +648,6 @@ function assembleBoardView(a: {
     outOfViewThroughSeq: 0,
     reserveTokens: policy.toolAndOutputReserve,
     allocation: report,
-    consumedOneShotFlags: {},
   };
 }
 
@@ -802,7 +708,7 @@ async function assembleMessageContext(
   // still drops them first under pressure.
 
   let tailCache: ReturnType<LaneRenderCtx['tail']> | null = null;
-  // The front as the tail read it, before the trim: the seq of its oldest row. Recall skips the rows from it on.
+  // The view's front, the seq of its oldest row: as the tail read it, then after the trim. Recall skips the rows from it on.
   let viewFromSeq: number | undefined;
   let horizonSkippedRows = 0;
   let horizonSkippedThroughSeq = 0;
@@ -814,15 +720,7 @@ async function assembleMessageContext(
     policy,
     turnContext,
     summaries: () => {
-      if (summaryCache) return summaryCache;
-      const rawSummaries = summariesInView(agentId);
-      // Scrub summaries describing an earlier version of a technique freshly re-read this session. The window is
-      // the session, not the last N rows, so a scrolled-out read cannot bring the stale summary back.
-      let freshlyReadTechniques: Set<string> = new Set();
-      try {
-        freshlyReadTechniques = extractFreshlyReadTechniques(sessionToolRows(agentId));
-      } catch { /* best effort, fall back to no scrub */ }
-      summaryCache = scrubSummariesAgainstFreshTechniques(rawSummaries, freshlyReadTechniques);
+      summaryCache ??= summariesInView(agentId);
       return summaryCache;
     },
     tail: () => {
@@ -931,11 +829,10 @@ async function assembleMessageContext(
   const merged = applyIntegrityPass(messages, agentId, endOfHistoryMarker(agentId));
 
   const postBudget: string[] = [];
-  const consumedOneShotFlags: ConsumedOneShotFlags = {};
 
   // Guard: with zero messages after filtering, pull the last user message from the DB so the agent sees what
   // to answer. Respect session_started_at, or a pre-reset message makes it call reset_session again.
-  let fallbackLabel: { msg: LoopMsg; label: string | null } | null = null;
+  let fallbackLabel: { msg: LaneMessage; label: string | null } | null = null;
   if (merged.length === 0) {
     postBudget.push('lane.empty-context-fallback');
     try {
@@ -966,7 +863,7 @@ async function assembleMessageContext(
         // The last resort wears the standard row label like every other row, so the model is never handed an
         // unlabelled message. Applied after the markers below are prepended, so the label stays at the start.
         const [row] = withSubjectKinds(agentId, getMessagesByIds([lastUserMsg.id]));
-        const msg = tagMessageLane({ role: 'user' as const, content: row ? overRoomRowView(row, contentBudget).content : lastUserMsg.content }, 'lane.empty-context-fallback');   // never whole over the room
+        const msg = tagMessageLane({ role: 'user' as const, content: row ? overRoomRowView(row, contentBudget).content : lastUserMsg.content, attachmentRows: [lastUserMsg.id] }, 'lane.empty-context-fallback');   // never whole over the room
         fallbackLabel = { msg, label: row ? `${renderRowLabel(row, new LabelFacts(agentId))} (recovered: the last message sent to you)` : null };
         merged.push(msg);
       } else if (sessionBoundary) {
@@ -1001,49 +898,6 @@ async function assembleMessageContext(
     }
   } catch { /* session_started_at column may not exist yet */ }
 
-  try {
-    const db = getDb();
-    const row = db.prepare('SELECT config FROM agents WHERE id = ?').get(agentId) as { config: string } | undefined;
-    if (row?.config) {
-      const config = JSON.parse(row.config) as Record<string, unknown>;
-
-      if (config.a2aPreemptPending && typeof config.a2aPreemptPending === 'object') {
-        const p = config.a2aPreemptPending as {
-          fromName?: string; intent?: string; threadShort?: string; recentCount?: number;
-        };
-        const fromName = p.fromName ?? 'another agent';
-        const intent = p.intent ?? 'message';
-        const threadShort = p.threadShort ?? '';
-        const recentCount = typeof p.recentCount === 'number' ? p.recentCount : 1;
-
-        const stormHint = recentCount >= 3
-          ? ` ${fromName} has interrupted you ${recentCount}x in the last 5 minutes, if this looks like ping-pong (you keep responding, they keep asking), KEEP YOUR REPLY EXTREMELY TERSE (one sentence max) so the back-and-forth burns out and you can return to the original work.`
-          : '';
-
-        const PREEMPT_MARKER = (
-          `[Context note: ${fromName} interrupted your turn with a [A2A:${intent}] message on thread ${threadShort}, that's the message right below this note. ` +
-          `Handle it now: respond via send_to_agent on the same thread (or take whatever action they're asking for). ` +
-          `Your prior tool work was aborted mid-flight, so the most recent tool_use in your fresh tail may NOT have a matching tool_result yet, if you need that result to continue, re-call the tool. ` +
-          `After dealing with this interruption, resume the work you were on before.${stormHint}]`
-        );
-
-        if (merged.length > 0 && merged[merged.length - 1].role === 'user') {
-          const lastMsg = merged[merged.length - 1];
-          if (typeof lastMsg.content === 'string') {
-            lastMsg.content = `${PREEMPT_MARKER}\n\n${lastMsg.content}`;
-          } else if (Array.isArray(lastMsg.content)) {
-            lastMsg.content = [
-              { type: 'text', text: PREEMPT_MARKER } as Anthropic.TextBlockParam,
-              ...(lastMsg.content as Anthropic.ContentBlockParam[]),
-            ];
-          }
-          postBudget.push('lane.a2a-preempt');
-          consumedOneShotFlags.a2aPreemptPending = true;
-        }
-      }
-    }
-  } catch { /* config may not exist or be malformed */ }
-
   if (fallbackLabel) fallbackLabel.msg.content = labelContent(fallbackLabel.msg.content, fallbackLabel.label);
 
   // What the owner said about being told is read beside the recall search: started here, awaited right after
@@ -1060,7 +914,8 @@ async function assembleMessageContext(
     laneCtx.tail();
     const live = liveTurnContext(agentId);
     // The search's front is the one after the trim, not the one the tail read: a dropped row is not in view.
-    if (live) live.viewFromSeq = viewFromSeq === undefined ? undefined : Math.max(viewFromSeq, outOfViewThroughSeq + 1);
+    if (viewFromSeq !== undefined) viewFromSeq = Math.max(viewFromSeq, outOfViewThroughSeq + 1);
+    if (live) live.viewFromSeq = viewFromSeq;
     // `includeVault` is unconditionally true: this lane is the one owner of the vault pull, from the tail.
     const blocks = await buildRecallLaneMessage(
       agentId,
@@ -1147,7 +1002,7 @@ async function assembleMessageContext(
     failedLanes: report.grants.filter((g) => g.status === 'failed').length,
     truncatedLanes: report.grants.filter((g) => g.status === 'truncated').length,
     overBudgetEvents: report.overBudget.length,
-    freshTailCount: tailGrant?.granted ?? 0,
+    freshTailTokens: tailGrant?.granted ?? 0,
     totalMessages: merged.length,
   }, agentId);
 
@@ -1160,7 +1015,6 @@ async function assembleMessageContext(
     outOfViewThroughSeq,
     reserveTokens: policy.toolAndOutputReserve,
     allocation: report,
-    consumedOneShotFlags,
     recallLane,
     ownerWishes,
     recalledVaultIds,
@@ -1228,7 +1082,7 @@ export function scratchpadWorstCaseTokens(): number {
 
 const EVENTS_HEAD =
   '═══ EVENTS & NOTICES (things that happened; each says who it is addressed to. A notice '
-  + 'TO THE OWNER is about his mail or channels: you are AWARE of it but NOT in conversation '
+  + 'TO THE OWNER is about their mail or channels: you are AWARE of it but NOT in conversation '
   + 'with its sender, who is NOT the person you are replying to below; never reply to it. '
   + 'A mail TO YOUR OWN MAILBOX was sent to your own address; its sender is not the person you '
   + 'are replying to below. '
@@ -1322,14 +1176,13 @@ export function stubOldToolResults(messages: Message[], agentId: string): Messag
     let messageChanged = false;
     const newBlocks = blocks.map((b: { type?: string; content?: unknown; tool_use_id?: string; is_error?: boolean }) => {
       if (b.type !== 'tool_result') return b;
-      const contentStr = typeof b.content === 'string' ? b.content : '';
-      const len = contentStr.length;
+      const what = typeof b.content === 'string' ? `${b.content.length} chars` : 'a picture or document';
       const turnLabel = msg.turnNumber !== null && msg.turnNumber !== undefined ? `turn ${msg.turnNumber}` : 'pre-v2 history';
       messageChanged = true;
       const readBack = b.tool_use_id ? `; ${readCall(b.tool_use_id)} reads it back` : '';
       return {
         ...b,
-        content: `[Tool result from ${turnLabel}, ${len} chars${b.is_error === true ? ', the call failed' : ''}, cleared from context${readBack}.]`,
+        content: `[Tool result from ${turnLabel}, ${what}${b.is_error === true ? ', the call failed' : ''}, cleared from context${readBack}.]`,
       };
     });
 
@@ -1419,29 +1272,27 @@ function capLargeToolResultsInPlace(
   }
 }
 
-/** A picture kept by reference is read back from its file so the provider sees it; a file gone or changed since
- *  the read becomes the note an older picture gets. Plain node:fs: the engine's act, outside any call's capability. */
+/** A picture kept by reference is read back from its file, made small enough for the model; a file gone or changed since
+ *  the read becomes the note an older picture gets. */
 function renderPictureReference(block: Record<string, unknown>): Anthropic.ContentBlockParam {
   const source = block.source as { type?: unknown; path?: unknown; media_type?: unknown; bytes?: unknown } | undefined;
   if (source?.type !== 'path' || typeof source.path !== 'string') return block as unknown as Anthropic.ContentBlockParam;
-  try {
-    const stat = fs.statSync(source.path);
-    if (typeof source.bytes === 'number' && stat.size === source.bytes) {
-      const data = fs.readFileSync(source.path);
-      return { type: 'image', source: { type: 'base64', media_type: source.media_type, data: data.toString('base64') } } as unknown as Anthropic.ContentBlockParam;
-    }
-  } catch { /* gone or changed since the read */ }
+  const picture = prepareImageForModel(source.path, String(source.media_type));
+  if (picture && picture.originalSize === source.bytes) {
+    return { type: 'image', source: { type: 'base64', media_type: picture.mediaType, data: picture.data.toString('base64') } };
+  }
   return { type: 'text', text: `[the picture at ${source.path} is gone or changed since it was read; call file_read again if you need to see it]` };
 }
 
 /** Walk newest-first, keep the newest `maxKeepImages` images, and turn every older image and every document
  *  (top-level or inside a tool_result) into a text placeholder. A kept picture stored as a reference to its
- *  file is read back from that file. In place. */
+ *  file is read back from that file. None is kept while the model's refusal of a picture stands. In place. */
 function renderPicturesInPlace(
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] }>,
   maxKeepImages: number,
 ): void {
   let imagesKept = 0;
+  const refused = maxKeepImages === 0 ? '[image not shown: the model refused it]' : null;
   let prunedCount = 0;
 
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -1461,11 +1312,11 @@ function renderPicturesInPlace(
               return renderPictureReference(nested);
             }
             prunedCount++;
-            return { type: 'text', text: '[image previously loaded, call file_read again on the same path if you need to re-examine it]' };
+            return { type: 'text', text: refused ?? '[image previously loaded, call file_read again on the same path if you need to re-examine it]' };
           }
           if (nested.type === 'document') {
             prunedCount++;
-            return { type: 'text', text: '[document previously loaded, call file_read again if you need to re-examine it]' };
+            return { type: 'text', text: '[document previously loaded, call pdf_read on the same path if you need its text]' };
           }
           return nested;
         });
@@ -1478,7 +1329,7 @@ function renderPicturesInPlace(
           return renderPictureReference(blk);
         }
         prunedCount++;
-        return { type: 'text', text: '[image previously loaded]' } as Anthropic.ContentBlockParam;
+        return { type: 'text', text: refused ?? '[image previously loaded]' } as Anthropic.ContentBlockParam;
       }
 
       if (blk.type === 'document') {
@@ -1583,14 +1434,15 @@ function parseMessageContent(
   }
 }
 
-/** Fold consecutive same-role messages so the array alternates. A run's `reasoning_content` bodies are
- *  JOINED in order, earlier first, so merging cannot lose one. */
-function mergeConsecutiveRoles(messages: LoopMsg[]): LoopMsg[] {
-  const merged: LoopMsg[] = [];
+/** Fold consecutive messages of one role and one lane; a lane stays its own message, so the over-budget repair
+ *  can drop it alone. A message with files opens its own: behind a tool result the OpenAI-style and Ollama builders
+ *  would send only its words. A run's `reasoning_content` bodies are JOINED in order. */
+function mergeConsecutiveRoles(messages: LaneMessage[]): LaneMessage[] {
+  const merged: LaneMessage[] = [];
 
   for (const msg of messages) {
-    if (merged.length > 0 && merged[merged.length - 1].role === msg.role) {
-      const prev = merged[merged.length - 1];
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === msg.role && messageLaneOf(prev) === messageLaneOf(msg) && !msg.attachmentRows) {
       // A tool-call message requires reasoning, so a merged run carries every contributor's, in order.
       // A run where nobody had reasoning stays absent, not `''` (that fallback is `model.ts`'s alone).
       if (msg.reasoningContent) {

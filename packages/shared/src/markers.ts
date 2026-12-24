@@ -37,9 +37,6 @@ export const A2A_ENVELOPE_RE = /^\[A2A:([A-Z]+)\s+thread:([^\s\]]+)\s+from:([^\]
 export const A2A_LEGACY_SOURCE_RE =
   /^\[SOURCE: (?:AGENT MESSAGE|GROUP BROADCAST|PM AGENT POKE) FROM ([^\]]+)\]/i;
 
-/** Thread id inside a marker: never hex-only, because named thread ids exist. */
-export const A2A_THREAD_RE = /thread:([^\s\]]+)/;
-
 /** Thread-id characters a marker carries; a stored id may be full or a marker token. */
 export const A2A_THREAD_SHORT_LENGTH = 8;
 
@@ -66,13 +63,6 @@ export function a2aThreadTokenMatchesSql(column: string): string {
   return `(substr(${column}, 1, ${A2A_THREAD_SHORT_LENGTH}) = ?`
     + ` OR substr(${stripped}, 1, ${A2A_THREAD_SHORT_LENGTH}) = ?)`;
 }
-
-export function parseA2AThreadShort(content: string | null | undefined): string | null {
-  if (!content) return null;
-  const m = A2A_THREAD_RE.exec(content);
-  return m ? m[1].slice(0, A2A_THREAD_SHORT_LENGTH) : null;
-}
-
 
 // Platform plumbing, not peer traffic. The A2A forms are absent on purpose: platform-noise.ts keeps an A2A
 // deliverable as vault memory, and compaction layers its own A2A check on top.
@@ -110,7 +100,7 @@ export const ENGINE_SCAFFOLD_PREFIXES: readonly string[] = [
 
 export const ENGINE_SCAFFOLD_RE = anchored(ENGINE_SCAFFOLD_PREFIXES);
 
-// Engine notes memory/assembler.ts puts ahead of a turn open with this, so platform-noise.ts filters them.
+// Stored engine notes can open with this, so platform-noise.ts filters them.
 export const CONTEXT_NOTE_PREFIX = '[Context note:';
 
 export const ENGINE_INJECTION_PREFIXES: readonly string[] = [
@@ -126,11 +116,3 @@ export const NEW_SESSION_BRACKET_ANYWHERE_RE = /\[New Session[\]:]/i;
 
 
 export const TECHNIQUE_FRESH_SENTINEL = '══ TECHNIQUE FRESH READ ══';
-
-export const TECHNIQUE_FRESH_HEADER_RE = /^══ TECHNIQUE FRESH READ ══ (.+?) \(/;
-
-export function parseTechniqueFreshRead(content: string | null | undefined): string | null {
-  if (!content) return null;
-  const m = TECHNIQUE_FRESH_HEADER_RE.exec(content);
-  return m ? m[1] : null;
-}

@@ -4,6 +4,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -133,5 +134,22 @@ describe('a picture kept by reference is shown again from its file', () => {
     const out = await assemble();
     expect(imageSources(out)).toHaveLength(0);
     expect(JSON.stringify(out)).toContain('gone or changed since it was read');
+  });
+
+  it('a picture larger than the model takes is shown smaller, and nothing is written beside it', async () => {
+    const file = path.join(dir, 'photo.png');
+    const tiny = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+    fs.writeFileSync(file, tiny);
+    execFileSync('/usr/bin/sips', ['-z', '2400', '2400', file], { stdio: 'pipe' });
+    row('user', 'read the photo');
+    row('assistant', [use('read-1')]);
+    row('tool', [pictureResult('read-1', { type: 'path', path: file, media_type: 'image/png', width: 2400, height: 2400, bytes: fs.statSync(file).size })]);
+
+    const [source] = imageSources(await assemble());
+    expect(source.media_type).toBe('image/jpeg');
+    const shown = path.join(dir, 'shown.jpg');
+    fs.writeFileSync(shown, Buffer.from(String(source.data), 'base64'));
+    expect(execFileSync('/usr/bin/sips', ['-g', 'pixelWidth', shown], { encoding: 'utf-8' })).toContain('1568');
+    expect(fs.readdirSync(dir).sort()).toEqual(['photo.png', 'shown.jpg']);
   });
 });

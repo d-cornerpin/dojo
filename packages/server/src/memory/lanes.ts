@@ -16,6 +16,8 @@ export type LaneMessage = {
   role: 'user' | 'assistant';
   content: string | Anthropic.ContentBlockParam[];
   reasoningContent?: string;
+  /** The stored rows whose pictures and PDFs the assemble step adds to this message. */
+  attachmentRows?: string[];
 };
 
 export interface LaneRender<P = unknown> {
@@ -113,10 +115,8 @@ export const LANE_LIMITS: Record<string, LaneLimits> = {
   // newest `MAX_PINNED_ENTRIES` other pins (`vault/retrieval.ts`).
   'lane.vault': {},
 
-  // `scrubWindow` caps the tool rows scanned since session start. `relevanceBudget` decides how many older
-  // summaries ride along and never cuts the newest (`summaries-lane.ts`).
+  // `relevanceBudget` decides how many older summaries ride along and never cuts the newest (`summaries-lane.ts`).
   'lane.summaries': {
-    rows: { scrubWindow: 30 },
     tokens: { relevanceBudget: 6000 },
   },
 
@@ -212,11 +212,6 @@ export const POST_BUDGET_LANES: PostBudgetLane[] = [
     reserveTokens: 74,
   },
   {
-    id: 'lane.a2a-preempt',
-    slot: 1180,
-    reserveTokens: 225,
-  },
-  {
     id: 'lane.loop-tail',
     slot: MessageSlot.TurnContext,
     reserveTokens: 1650,
@@ -245,12 +240,12 @@ export const POST_BUDGET_LANES: PostBudgetLane[] = [
   {
     id: 'lane.events',
     slot: MessageSlot.EventsTail,
-    reserveTokens: 2088,
+    reserveTokens: 2089,
   },
   {
     id: 'lane.integration-status',
     slot: MessageSlot.IntegrationStatusTail,
-    reserveTokens: 610,   // the failure term names its account
+    reserveTokens: 598,   // the failure term names its account
   },
   {
     id: 'lane.deliveries',
@@ -500,7 +495,7 @@ export function fitLanes(
         reason:
           `lane declares a MANDATORY ${e.c.lane.minTokens}-token floor and the ${budget}-token ` +
           `budget could not cover it; included anyway because a context with no live ` +
-          `conversation is worse than one over budget (requirement B8)`,
+          `conversation is worse than one over budget`,
       });
     } else {
       e.reserved = -1; // rejected in pass 1; recorded below

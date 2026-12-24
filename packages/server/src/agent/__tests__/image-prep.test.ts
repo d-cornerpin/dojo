@@ -33,7 +33,6 @@ describe('prepareImageForModel', () => {
     fs.writeFileSync(p, TINY_PNG);
     const result = prepareImageForModel(p, 'image/png');
     expect(result).not.toBeNull();
-    expect(result!.wasResized).toBe(false);
     expect(result!.freshlyResized).toBe(false);
     expect(result!.mediaType).toBe('image/png');
     expect(result!.data.length).toBe(TINY_PNG.length);
@@ -57,6 +56,7 @@ describe('prepareImageForModel', () => {
     expect(result!.mediaType).toBe('image/jpeg');
     expect(result!.data[0]).toBe(0xff);
     expect(result!.data[1]).toBe(0xd8);
+    expect(fs.readdirSync(tmpDir).sort(), 'the smaller copy is not written beside the picture').toEqual(['small.tiff', 'tiny.png']);
   });
 
   it('returns null when the source file does not exist', () => {

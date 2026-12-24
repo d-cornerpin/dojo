@@ -1,7 +1,6 @@
-// The turn's attachments are counted inside the fit. The block is injected after assembly
-// (`agent/v2/steps/assemble/attachments.ts` `injectAttachmentBlocks`), so each row it will fill carries `attachmentTokens`, which
-// `storedRowCost` adds. Rows charged follow the injection's rule: current-turn user rows among the ten
-// newest with attachments.
+// Which stored rows show their pictures and PDFs, decided here by row id, and what those cost inside the fit. The
+// blocks are added after assembly (`agent/v2/steps/assemble/attachments.ts` `injectAttachmentBlocks`), so each such
+// row carries `attachmentTokens`, which `storedRowCost` adds, and its rendered message names it in `attachmentRows`.
 
 import type { Message } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
@@ -10,6 +9,8 @@ import { messageTokens } from './lanes.js';
 import { mediaNoteText } from './kept-row-view.js';
 import { getModelCapabilities } from '../services/capabilities.js';
 import { attachmentFenceOf, attachmentFenceTokens } from '../tools/inbound-fences.js';
+import { recoveryRunStreak } from '../agent/shared-state.js';
+import { servedIds } from './served-ask.js';
 
 type Attachment = { filename: string; mimeType: string; size: number; category: string };
 
@@ -30,27 +31,40 @@ function attachmentTokens(att: Attachment, vision: boolean, roomTokens: number):
   return estimateTokens(JSON.stringify([{ type: 'text', text: note }]));
 }
 
+/** The rows that show their files: the person's rows since the agent's last plain answer, and every row the running
+ *  turn serves, however old. Each is marked with the cost of its files (0 for a picture the model cannot see). */
 export function chargeTurnAttachments(agentId: string, modelId: string, rows: Message[], roomTokens: number): Message[] {
-  const recent = getDb().prepare(`SELECT id, attachments, inbound_meta FROM messages WHERE agent_id = ? AND role = 'user' AND attachments IS NOT NULL
-    ORDER BY created_at DESC, rowid DESC LIMIT 10`).all(agentId) as Array<{ id: string; attachments: string; inbound_meta: string | null }>;
-  if (recent.length === 0) return rows;
-  const byId = new Map(recent.map((r) => [r.id, r.attachments]));
-  const metaOf = new Map(recent.map((r) => [r.id, r.inbound_meta]));
-  let turnStart = 0;
-  for (let i = rows.length - 1; i >= 0; i--) {
-    if (rows[i].role === 'assistant' && !/"type":"tool_use"/.test(rows[i].content)) { turnStart = i + 1; break; }
-  }
+  const lastAnswer = rows.map((m) => m.role === 'assistant' && !/"type":"tool_use"/.test(m.content)).lastIndexOf(true);
+  const served = new Set(servedIds(agentId));
+  const shown = rows.filter((m, i) => m.role === 'user' && (i > lastAnswer || served.has(m.id))).map((m) => m.id);
+  if (shown.length === 0) return rows;
+  const stored = getDb().prepare('SELECT id, attachments, inbound_meta FROM messages WHERE attachments IS NOT NULL AND id IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify(shown)) as Array<{ id: string; attachments: string; inbound_meta: string | null }>;
+  if (stored.length === 0) return rows;
+  const byId = new Map(stored.map((r) => [r.id, r]));
   const caps = getModelCapabilities(modelId);
   const vision = caps.length === 0 || caps.includes('vision');
-  return rows.map((m, i) => {
-    const json = i >= turnStart && m.role === 'user' ? byId.get(m.id) : undefined;
-    if (!json) return m;
+  return rows.map((m) => {
+    const row = byId.get(m.id);
+    if (!row) return m;
     let atts: Attachment[];
-    try { atts = JSON.parse(json) as Attachment[]; } catch { return m; }
+    try { atts = JSON.parse(row.attachments) as Attachment[]; } catch { return m; }
+    const files = atts.filter((a) => a.category === 'image' || a.category === 'pdf');
+    if (files.length === 0) return m;
     // A contact's attachment is injected inside its fence; the fence head and end are in the charge too.
-    const fence = attachmentFenceOf(metaOf.get(m.id), m.id);
+    const fence = attachmentFenceOf(row.inbound_meta, m.id);
     const fenceTokens = fence ? attachmentFenceTokens(fence) : 0;
-    const charge = atts.filter((a) => a.category === 'image' || a.category === 'pdf').reduce((t, a) => t + attachmentTokens(a, vision, roomTokens) + fenceTokens, 0);
-    return charge > 0 ? { ...m, attachmentTokens: charge } as Message : m;
+    return { ...m, attachmentTokens: files.reduce((t, a) => t + attachmentTokens(a, vision, roomTokens) + fenceTokens, 0) } as Message;
   });
+}
+
+/** The field a rendered message carries for a charged row, so the assemble step finds its files by row id. */
+export function attachmentRowsOf(m: Message & { attachmentTokens?: number }): { attachmentRows?: string[] } {
+  return m.attachmentTokens === undefined ? {} : { attachmentRows: [m.id] };
+}
+
+/** The provider refused this agent's last request for its pictures: the next try goes without them. */
+export function picturesRefused(agentId: string): boolean {
+  const kind = recoveryRunStreak.get(agentId)?.kind;
+  return kind === 'image_too_large_post_sips' || kind === 'image_too_many';
 }

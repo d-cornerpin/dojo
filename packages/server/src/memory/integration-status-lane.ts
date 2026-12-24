@@ -4,7 +4,7 @@
 //   state: `listIntegrationStatuses()`; Plaud's flag is an episode latch (the first failing call flips it).
 //   last success: `MAX(created_at)` of `google_activity` / `microsoft_activity` (success = 1), this agent
 //   only (system polls on a timer would tick it). Coverage is partial: the stamp can be older than the
-//   true last call, never newer. Plaud has no such ledger: its line has no last use; the footer says why.
+//   true last call, never newer. Plaud has no such ledger: its line has no last use.
 //   last failure: `agent_tool_outcomes` (`agent/v2/tool-outcomes.ts`), per tool; a later success ends it.
 //   connected since: Plaud only (`plaud_connected_at`), rendered only when no last-success term exists.
 // `last_verified_at` on the account tables is not used: the background token refresh rewrites it on a timer.
@@ -40,7 +40,6 @@ export interface IntegrationStatusRow {
   lastSuccessAt: string | number | null;
   connectedSince: string | number | null;
   unresolved: UnresolvedFailure | null;
-  hasSuccessLedger: boolean;
 }
 
 export const INTEGRATION_STATUS_HEAD = '═══ YOUR CONNECTED INTEGRATIONS: LIVE PLATFORM STATUS ═══';
@@ -56,9 +55,8 @@ export const INTEGRATION_STATUS_SUPERSEDES =
   + 'the tool and answer from what it returns, not from what you remember about it.';
 
 /** Footer when some row has no last-use term: an absence of records is not a record of failure. */
-export const INTEGRATION_STATUS_NO_LEDGER_NOTE =
-  'Where no last successful use is shown, the platform keeps no per-call success ledger for '
-  + 'that integration. That is an absence of RECORDS, not a record of failure: it says nothing '
+export const INTEGRATION_STATUS_NO_LAST_USE_NOTE =
+  'Where no last successful use is shown, none is on record. That is an absence of RECORDS, not a record of failure: it says nothing '
   + 'about whether the tool works, so find out by calling it.';
 
 const NO_UNRESOLVED_FAILURE = 'No unresolved tool failure on record.';
@@ -94,8 +92,8 @@ export function integrationStatusLine(r: IntegrationStatusRow): string {
 export function renderIntegrationStatusBlock(rows: IntegrationStatusRow[]): string | null {
   if (rows.length === 0) return null;
   const lines = rows.map(integrationStatusLine);
-  const footer = rows.some((r) => !r.hasSuccessLedger || r.lastSuccessAt === null)
-    ? `\n${INTEGRATION_STATUS_NO_LEDGER_NOTE}`
+  const footer = rows.some((r) => r.lastSuccessAt === null)
+    ? `\n${INTEGRATION_STATUS_NO_LAST_USE_NOTE}`
     : '';
   return `${INTEGRATION_STATUS_HEAD}\n${INTEGRATION_STATUS_SUPERSEDES}\n${lines.join('\n')}${footer}\n${INTEGRATION_STATUS_TAIL}`;
 }
@@ -244,7 +242,6 @@ async function integrationRows(agentId: string): Promise<IntegrationStatusRow[]>
         lastSuccessAt: null,           // no ledger exists
         connectedSince: plaud.connectedAt,
         unresolved: failures.get('plaud') ?? null,
-        hasSuccessLedger: false,
       });
       continue;
     }
@@ -256,7 +253,6 @@ async function integrationRows(agentId: string): Promise<IntegrationStatusRow[]>
       lastSuccessAt: lastSuccessAt(agentId, s.name === 'google' ? 'google_activity' : 'microsoft_activity'),
       connectedSince: null,
       unresolved: failures.get(s.name) ?? null,
-      hasSuccessLedger: true,
     });
   }
   return rows;
@@ -290,10 +286,9 @@ export function integrationStatusWorstCaseTokens(): number {
       lastSuccessAt: widestInstantSource,
       connectedSince: widestInstantSource,
       unresolved: { tool: 't'.repeat(toolCap + 10), lastAt: widestInstantSource, hits: 999_999, account: 'agent' },   // "the agent's own account" is the longer phrase
-      hasSuccessLedger: true,
     });
   }
-  // One no-ledger row so the footer is inside the measurement.
+  // One row with no last use so the footer is inside the measurement.
   rows.push({
     family: 'plaud',
     displayName: widestName,
@@ -301,7 +296,6 @@ export function integrationStatusWorstCaseTokens(): number {
     lastSuccessAt: null,
     connectedSince: widestInstantSource,
     unresolved: null,
-    hasSuccessLedger: false,
   });
   worstCase = estimateTokens(renderIntegrationStatusBlock(rows) ?? '');
   return worstCase;
