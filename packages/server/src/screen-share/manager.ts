@@ -171,11 +171,10 @@ function disableCommand(): string {
 
 // ── Actions ──
 
-// Enable the feature. If Screen Sharing is already running, use it and change nothing (managed=false);
-// otherwise turn it on (managed=true) via the admin prompt on the Mac.
+// Enable the feature. If Screen Sharing is already running, use it and change nothing (whose it is stays as
+// recorded); otherwise turn it on (managed=true) via the admin prompt on the Mac.
 export async function enable(): Promise<ActionResult> {
   if (await isScreenSharingRunning()) {
-    setFlag('screen_share_managed_by_dojo', false);
     setFlag('screen_share_enabled', true);
     logger.info('Using existing Screen Sharing (not dojo-managed)');
     return { state: 'ready', status: await getStatus() };

@@ -22,5 +22,16 @@ export async function takeScreenPicture(
   const out = path.join(tmpDir, `screen_${randomUUID()}.png`);
   // The output path is ONE argv element: directories with spaces work by construction.
   await run('screencapture', screencaptureArgv(out, opts.region ?? null, opts.windowId), { agentId: opts.agentId, timeout: 10000 });
-  return fs.existsSync(out) ? out : null;
+  if (!fs.existsSync(out)) return null;
+  // A window picture is for looking at, not for clicking: it keeps every pixel.
+  if (opts.windowId === undefined) await toOnePixelPerPoint(out, opts.agentId);
+  return out;
+}
+
+/** A Retina capture holds several pixels per screen point (its dpi says how many); the mouse tools take points. */
+async function toOnePixelPerPoint(file: string, agentId?: string): Promise<void> {
+  const info = await run('sips', ['-g', 'dpiWidth', '-g', 'pixelWidth', file], { agentId, timeout: 10000 });
+  const dpi = Number(/dpiWidth: ([\d.]+)/.exec(info)?.[1]);
+  const width = Number(/pixelWidth: (\d+)/.exec(info)?.[1]);
+  if (dpi > 72 && width > 0) await run('sips', ['--resampleWidth', String(Math.round((width * 72) / dpi)), file], { agentId, timeout: 10000 });
 }

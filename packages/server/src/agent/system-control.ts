@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import { createLogger } from '../logger.js';
 import { callModel } from './model.js';
 import { openAgentCall } from './abortable-call.js';
+import { utilityDial } from './utility-dial.js';
 import { getEffectiveVisionModel } from '../services/vision-model.js';
 import {
   clickArgv, moveArgv, keyComboArgv, typeTextArgv,
@@ -19,13 +20,9 @@ import { runBoundToTheStop as run, programOnPath } from './stop-bound-run.js';  
 
 const logger = createLogger('system-control');
 
-let cliclickAvailable: boolean | null = null;
-
-function checkCliclick(): boolean {
-  if (cliclickAvailable !== null) return cliclickAvailable;
-  cliclickAvailable = programOnPath('cliclick');
-  return cliclickAvailable;
-}
+// Only a found program is remembered, so installing it is enough: no restart.
+let cliclickFound = false;
+const checkCliclick = (): boolean => (cliclickFound ||= programOnPath('cliclick'));
 
 export async function mouseClick(
   agentId: string,
@@ -140,16 +137,20 @@ export async function screenRead(
     }, agentId);
 
     // Build the vision prompt
-    const visionPrompt = query
+    const basePrompt = query
       ? `You are a screen reader assistant. Look at this screenshot and answer: ${query}\nFor interactive elements (buttons, links, text fields, menus), provide approximate pixel coordinates as [x,y]. Be precise about positions.`
       : 'You are a screen reader assistant. Describe what you see on the screen. For interactive elements (buttons, links, text fields, menus), provide approximate pixel coordinates as [x,y]. Be precise about positions. List all visible text and UI elements.';
+    // The mouse tools take whole-screen coordinates, so a cut-out's answer is shifted back by its corner.
+    const visionPrompt = region
+      ? `${basePrompt}\nThis picture is the part of the screen whose top-left corner is at [${region.x},${region.y}]: add ${region.x} to every x and ${region.y} to every y you give.`
+      : basePrompt;
 
     // The bound rides the model call's own signal through `openAgentCall`: expiry
     // CUTS the request, the registry lets the owner's stop reach it, and the slot
     // releases on settle. `Promise.race` cannot cancel the call it abandons; the
     // timeout branch below attaches only when a bound (not a stop) cut the call.
-    const SCREEN_READ_MODEL_TIMEOUT_MS = 60_000;
-    const slot = openAgentCall(agentId, 'turn', AbortSignal.timeout(SCREEN_READ_MODEL_TIMEOUT_MS));
+    const boundMs = utilityDial('vision_caption')!.latencyBudgetMs!;
+    const slot = openAgentCall(agentId, 'turn', AbortSignal.timeout(boundMs));
     if (slot.refused) {
       slot.release();
       try { fs.unlinkSync(screenshotPath); } catch { /* best-effort */ }
@@ -187,7 +188,7 @@ export async function screenRead(
     } catch (callErr) {
       const cut = slot.cutBy();
       if (cut && !slot.cutByStop()) {
-        throw new Error(`screen_screenshot timed out after ${SCREEN_READ_MODEL_TIMEOUT_MS / 1000}s waiting for ${visionModel.apiModelId} (provider ${visionModel.providerId}). The screenshot was captured fine; the model call hung. Try again, or pick a different vision model in Settings → Models.`);
+        throw new Error(`screen_screenshot timed out after ${boundMs / 1000}s waiting for ${visionModel.apiModelId} (provider ${visionModel.providerId}). The screenshot was captured fine; the model call hung. Try again, or pick a different vision model in Settings → Models.`);
       }
       throw callErr;
     } finally {
@@ -235,9 +236,9 @@ export async function applescriptRun(
 
     return result.trim() || '(AppleScript completed with no output)';
   } catch (err: unknown) {
-    const error = err as { stderr?: string; message?: string; status?: number };
-    const stderr = error.stderr ?? error.message ?? 'Unknown error';
-    logger.error('AppleScript failed', { error: String(stderr).slice(0, 500) }, agentId);
-    return `AppleScript error: ${String(stderr).slice(0, 1000)}`;
+    // The runner's message carries both the reason and what the script wrote to stderr.
+    const msg = err instanceof Error ? err.message : String(err);
+    logger.error('AppleScript failed', { error: msg.slice(0, 500) }, agentId);
+    return `AppleScript error: ${msg.slice(0, 1000)}`;
   }
 }

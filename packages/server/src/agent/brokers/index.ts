@@ -42,7 +42,3 @@ export function authorizeSystemControl(grant: Grant, category: string, toolName:
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);
   return deny('no-system-control-grant', `system_control permission required: ${category}`);
 }
-
-/** THE SYSTEM-CONTROL CLASSES, declared rather than inferred from a string compare:
- *  the machine-control categories a manifest can name one by one. */
-export const SYSTEM_CONTROL_CLASSES = ['mouse', 'keyboard', 'screen', 'applescript'] as const;

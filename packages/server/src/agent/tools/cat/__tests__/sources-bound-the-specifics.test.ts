@@ -41,7 +41,7 @@ vi.mock('../../../browser.js', () => ({
 }));
 
 import { webHandlers, WEB_RESULT_SOURCE_BOUND } from '../web.js';
-import type { ToolCall } from '../../../types.js';
+import type { ToolCall } from '@dojo/shared';
 
 const call = (name: string, args: Record<string, unknown>) =>
   webHandlers[name]!({
@@ -121,11 +121,19 @@ describe('§2 the negative controls', () => {
     expect(out.content).toBe('Web search failed (HTTP 500): upstream');
   });
 
-  it('a failed fetch is byte-identical', async () => {
-    pageFetch.mockResolvedValue('Fetch failed: ENOTFOUND');
+  it('a failed fetch is byte-identical: no page was read', async () => {
+    const failed = "Couldn't reach https://example.test/x: the domain doesn't resolve. Check the URL for typos or confirm the site is live.";
+    pageFetch.mockResolvedValue(failed);
     const out = await call('web_fetch', { url: 'https://example.test/x', prompt: 'anything' });
-    expect(out.isError).toBe(true);
-    expect(out.content).toBe('Fetch failed: ENOTFOUND');
+    expect(out.isError).toBe(false);
+    expect(out.content).toBe(failed);
+  });
+
+  it('a search over its quota is byte-identical: nothing was searched', async () => {
+    const limited = 'Web search is rate/quota limited right now (HTTP 429). Do NOT retry web_search this turn.';
+    braveSearch.mockResolvedValue(limited);
+    const out = await call('web_search', { query: 'anything' });
+    expect(out.content).toBe(limited);
   });
 
   it('web_fetch\'s missing-prompt refusal is byte-identical, and never reaches the network', async () => {

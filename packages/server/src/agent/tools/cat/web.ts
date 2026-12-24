@@ -10,8 +10,8 @@ import { STOPPED_BY_USER } from '../../abortable-call.js';
 import type { ToolHandlerMap } from '../handler.js';
 
 // The line rides the RESULT because that is the decision moment, and a return
-// value costs zero cached prefix bytes. A refusal is not a source: error and
-// no-results answers are returned byte-identical, with nothing appended.
+// value costs zero cached prefix bytes. A refusal or a failed read is not a source
+// and gets nothing appended; a search with no results does carry the line, on purpose.
 
 /** The line, one literal, shared by both read tools so they cannot drift apart. */
 export const WEB_RESULT_SOURCE_BOUND =
@@ -21,11 +21,15 @@ export const WEB_RESULT_SOURCE_BOUND =
 
 const withSourceBound = (content: string): string => `${content}\n\n${WEB_RESULT_SOURCE_BOUND}`;
 
-/** Answers that hold no results: nothing was read, so the "only sources" line has nothing to be about. */
+/** Search answers where nothing was searched, so the "only sources" line has nothing to be about. */
 const holdsNoSources = (content: string): boolean =>
   content === STOPPED_BY_USER
   || content.startsWith('Web search not configured')
-  || content.startsWith('That URL returned HTTP ');
+  || content.startsWith('Web search is rate/quota limited');
+
+/** A web_fetch answer that holds a page: every other one says why there is none. */
+const holdsAPage = (content: string): boolean =>
+  content.startsWith('Fetched from ') || content.startsWith('(NOTE: your prompt ');
 
 export const webHandlers: ToolHandlerMap = {
   async "web_search"({ agentId, args }) {
@@ -55,8 +59,8 @@ export const webHandlers: ToolHandlerMap = {
       url: args.url as string,
       prompt: args.prompt as string,
     });
-    isError = content.startsWith('Permission denied') || content.startsWith('Fetch failed');
-    if (!isError && !holdsNoSources(content)) content = withSourceBound(content);
+    isError = content.startsWith('Permission denied');
+    if (holdsAPage(content)) content = withSourceBound(content);
     return { content, isError };
   },
 

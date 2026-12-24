@@ -2,7 +2,7 @@
 // Nothing here reaches a shell: `system-control.ts` spawns these directly, so a
 // model-chosen string is one inert argument, never parsed. No escaping exists
 // here and that is the design: bytes reach the program, not a parser.
-// Key combos are stored and built PRE-SPLIT: cliclick takes `kd:cmd t:c ku:cmd`
+// Key combos are built PRE-SPLIT: cliclick takes `kd:cmd t:c ku:cmd`
 // as SEPARATE arguments, so the splitting is explicit data, not the shell's job.
 // These functions are PURE: no process, no fs, no logger, so tests can pin the
 // vectors (injection included) without running one.
@@ -25,61 +25,25 @@ export function moveArgv(x: number, y: number): string[] {
   return [`m:${Math.round(x)},${Math.round(y)}`];
 }
 
-/** Named combos, stored PRE-SPLIT: each vector is what cliclick receives verbatim. */
-const KEY_COMBO_ARGV: Readonly<Record<string, readonly string[]>> = {
-  'cmd+c': ['kd:cmd', 't:c', 'ku:cmd'],
-  'cmd+v': ['kd:cmd', 't:v', 'ku:cmd'],
-  'cmd+a': ['kd:cmd', 't:a', 'ku:cmd'],
-  'cmd+z': ['kd:cmd', 't:z', 'ku:cmd'],
-  'cmd+s': ['kd:cmd', 't:s', 'ku:cmd'],
-  'cmd+x': ['kd:cmd', 't:x', 'ku:cmd'],
-  'cmd+w': ['kd:cmd', 't:w', 'ku:cmd'],
-  'cmd+q': ['kd:cmd', 't:q', 'ku:cmd'],
-  'cmd+n': ['kd:cmd', 't:n', 'ku:cmd'],
-  'cmd+t': ['kd:cmd', 't:t', 'ku:cmd'],
-  'cmd+f': ['kd:cmd', 't:f', 'ku:cmd'],
-  'cmd+tab': ['kd:cmd', 'kp:tab', 'ku:cmd'],
-  'cmd+space': ['kd:cmd', 'kp:space', 'ku:cmd'],
-  'cmd+shift+3': ['kd:cmd', 'kd:shift', 'kp:3', 'ku:shift', 'ku:cmd'],
-  'cmd+shift+4': ['kd:cmd', 'kd:shift', 'kp:4', 'ku:shift', 'ku:cmd'],
-  'cmd+shift+z': ['kd:cmd', 'kd:shift', 't:z', 'ku:shift', 'ku:cmd'],
-  'cmd+shift+t': ['kd:cmd', 'kd:shift', 't:t', 'ku:shift', 'ku:cmd'],
-  'cmd+option+esc': ['kd:cmd', 'kd:alt', 'kp:escape', 'ku:alt', 'ku:cmd'],
-  'ctrl+c': ['kd:ctrl', 't:c', 'ku:ctrl'],
-  'return': ['kp:return'],
-  'enter': ['kp:return'],
-  'escape': ['kp:escape'],
-  'esc': ['kp:escape'],
-  'tab': ['kp:tab'],
-  'delete': ['kp:delete'],
-  'backspace': ['kp:delete'],
-  'space': ['kp:space'],
-  'arrow-up': ['kp:arrow-up'],
-  'arrow-down': ['kp:arrow-down'],
-  'arrow-left': ['kp:arrow-left'],
-  'arrow-right': ['kp:arrow-right'],
-  'up': ['kp:arrow-up'],
-  'down': ['kp:arrow-down'],
-  'left': ['kp:arrow-left'],
-  'right': ['kp:arrow-right'],
-  'home': ['kp:home'],
-  'end': ['kp:end'],
-  'pageup': ['kp:page-up'],
-  'pagedown': ['kp:page-down'],
-  'f1': ['kp:f1'], 'f2': ['kp:f2'], 'f3': ['kp:f3'], 'f4': ['kp:f4'], 'f5': ['kp:f5'],
+/** The keys that have a name, by what a caller writes: each value is cliclick's own name for it. */
+const NAMED_KEYS: Readonly<Record<string, string>> = {
+  'return': 'return', 'enter': 'return', 'escape': 'esc', 'esc': 'esc', 'tab': 'tab', 'space': 'space',
+  'delete': 'delete', 'backspace': 'delete', 'home': 'home', 'end': 'end', 'pageup': 'page-up', 'pagedown': 'page-down',
+  'arrow-up': 'arrow-up', 'arrow-down': 'arrow-down', 'arrow-left': 'arrow-left', 'arrow-right': 'arrow-right',
+  'up': 'arrow-up', 'down': 'arrow-down', 'left': 'arrow-left', 'right': 'arrow-right',
+  'f1': 'f1', 'f2': 'f2', 'f3': 'f3', 'f4': 'f4', 'f5': 'f5',
 };
 
-/** Combos cliclick presses rather than types: a one-character final key is
- *  `t:`, anything longer is `kp:`. */
+/** A named key is pressed by its name; else one character is typed (`t:`) and anything longer is `kp:`. */
 function finalKeyArg(key: string): string {
+  const named = NAMED_KEYS[key];
+  if (named) return `kp:${named}`;
   return key.length === 1 ? `t:${key}` : `kp:${key}`;
 }
 
+/** A combo as SEPARATE argv elements (modifiers down, key, modifiers up), or null when it is no key. */
 export function keyComboArgv(keyCombo: string): string[] | null {
   const combo = keyCombo.toLowerCase();
-  const mapped = KEY_COMBO_ARGV[combo];
-  if (mapped) return [...mapped];
-
   const modifiers: string[] = [];
   let finalKey = '';
   for (const part of combo.split('+')) {
@@ -89,7 +53,7 @@ export function keyComboArgv(keyCombo: string): string[] | null {
     else if (part === 'shift') modifiers.push('shift');
     else finalKey = part;
   }
-  if (!finalKey || modifiers.length === 0) return null;
+  if (!finalKey || (modifiers.length === 0 && !NAMED_KEYS[combo])) return null;
   const down = modifiers.map((m) => `kd:${m}`);
   const up = [...modifiers].reverse().map((m) => `ku:${m}`);
   return [...down, finalKeyArg(finalKey), ...up];

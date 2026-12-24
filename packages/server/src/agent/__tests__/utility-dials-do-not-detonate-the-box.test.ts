@@ -10,7 +10,7 @@ import {
   utilityDial, isUtilityPurpose, utilityOutputCap, utilityNumCtx, utilityNumCtxExceedsConfigured,
   MIN_UTILITY_NUM_CTX, imageTokenAllowance, MIN_IMAGE_TOKENS, MAX_IMAGE_TOKENS,
 } from '../utility-dial.js';
-import { ASK_TITLE_LATENCY_BUDGET_MS, ASK_TITLE_INPUT_CHARS, ASK_TITLE_MAX_CHARS } from '../../work/ask-title.js';
+import { ASK_TITLE_INPUT_CHARS, ASK_TITLE_MAX_CHARS } from '../../work/ask-title.js';
 
 /** The box in the incident: a 4b model whose recommendation came out at 28,672 tokens. */
 const RECOMMENDED_ON_THE_AFFECTED_BOX = 28_672;
@@ -191,10 +191,9 @@ describe('the latency budget on a best-effort dial', () => {
   it('the title dial has one, and it is in the right order of magnitude', () => {
     // 275 seconds is what it cost without one. The budget has to be far below that and comfortably
     // above the 5-20s a right-sized local dial now takes.
-    expect(ASK_TITLE_LATENCY_BUDGET_MS).toBeLessThan(60_000);
-    expect(ASK_TITLE_LATENCY_BUDGET_MS).toBeGreaterThanOrEqual(20_000);
-    expect(ASK_TITLE_LATENCY_BUDGET_MS).toBeLessThan(275_000 / 5);
-    // and the dial table agrees with the caller, so the two cannot drift apart
-    expect(utilityDial('ask_title')!.latencyBudgetMs).toBe(ASK_TITLE_LATENCY_BUDGET_MS);
+    const budget = utilityDial('ask_title')!.latencyBudgetMs!;
+    expect(budget).toBeLessThan(60_000);
+    expect(budget).toBeGreaterThanOrEqual(20_000);
+    expect(budget).toBeLessThan(275_000 / 5);
   });
 });

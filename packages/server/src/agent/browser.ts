@@ -303,7 +303,7 @@ export class BrowserSession {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
     // A helper does not talk to the owner: its word goes through the main agent.
-    const handOff = isPrimaryAgent(this.agentId) ? 'Ask the owner to finish the sign-in there and to tell you when he is done. If he is away from the Mac, open screen_broadcast so he can take control.' : 'Tell the main agent that the page is waiting for the owner\'s sign-in, and wait until it says he is done.';
+    const handOff = isPrimaryAgent(this.agentId) ? 'Ask the owner to finish the sign-in there and to tell you when they are done. If they are away from the Mac, open screen_broadcast so they can take control.' : 'Tell the main agent that the page is waiting for the owner\'s sign-in, and wait until it says the owner is done.';
     return `The page ${url} is now open as a window on this Mac, with what you did so far. ${handOff} Then carry on with web_browse; the window stays until you close it.`;
   }
 
@@ -394,7 +394,7 @@ export async function executeWebBrowse(
 
       case 'type':
         if (!selector) return 'Error: selector is required for type action';
-        if (!text) return 'Error: text is required for type action';
+        if (text === undefined) return 'Error: text is required for type action';   // '' empties the field
         return await session.type(selector, text);
 
       case 'scroll':

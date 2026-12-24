@@ -81,6 +81,33 @@ describe('enabling screen sharing', () => {
     expect(mac.scripts[1]).toContain('launchctl unload -w /System/Library/LaunchDaemons/com.apple.screensharing.plist');
   });
 
+  it('a retry after a slow start still counts as turned on by the Dojo', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+    try {
+      const first = enable();
+      await vi.advanceTimersByTimeAsync(30);
+      mac.answer!(null);
+      mac.listening = false;   // approved, but not listening yet
+      let done = false;
+      void first.then(() => { done = true; });
+      while (!done) {
+        await vi.advanceTimersByTimeAsync(500);
+        await new Promise((r) => setImmediate(r));   // the port probe answers on a real tick
+      }
+      expect((await first).state).toBe('error');
+    } finally {
+      vi.useRealTimers();
+    }
+    mac.listening = true;
+    expect((await enable()).state).toBe('ready');
+    mac.answer = null;
+    const d = disable();
+    await new Promise((r) => setTimeout(r, 30));
+    mac.answer!(null);
+    await d;
+    expect(mac.scripts[1]).toContain('launchctl unload -w');
+  });
+
   it('a cancelled prompt is told plainly', async () => {
     const p = enable();
     await new Promise((r) => setTimeout(r, 30));

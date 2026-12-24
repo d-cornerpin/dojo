@@ -51,11 +51,19 @@ async function processSearchQueue(): Promise<void> {
       const result = await item.execute();
       item.resolve(result);
     } catch (err) {
-      item.resolve(`Web search failed: ${err instanceof Error ? err.message : String(err)}`);
+      item.resolve(`Web search failed: ${failureReason(err)}`);
     }
   }
 
   searchQueueProcessing = false;
+}
+
+/** An error's message with the reason Node keeps in `cause` ("fetch failed" alone says nothing). */
+function failureReason(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const cause = err.cause as { code?: string; message?: string } | undefined;
+  const why = [cause?.code, cause?.message].filter(Boolean).join(' ');
+  return why ? `${err.message} (${why})` : err.message;
 }
 
 function enqueueSearch(execute: () => Promise<string>): Promise<string> {
@@ -135,7 +143,7 @@ export async function webSearch(
         results?: Array<{
           title: string;
           url: string;
-          description: string;
+          description?: string | null;
         }>;
       };
     };
@@ -148,10 +156,11 @@ export async function webSearch(
     // Brave's `description` is the snippet; capping it at 200 chars keeps a 20-result query small.
     const SNIPPET_CHARS = 200;
     const formatted = results.map((r, i) => {
+      const description = r.description ?? '';
       const snippet =
-        r.description.length > SNIPPET_CHARS
-          ? r.description.slice(0, SNIPPET_CHARS) + '…'
-          : r.description;
+        description.length > SNIPPET_CHARS
+          ? description.slice(0, SNIPPET_CHARS) + '…'
+          : description;
       return `${i + 1}. ${r.title}\n   ${r.url}\n   ${snippet}`;
     }).join('\n\n');
 
@@ -168,6 +177,9 @@ export async function webSearch(
 }
 
 // ── Web Fetch ──
+
+/** text/*, and JSON, XML or JavaScript under any top type. */
+const TEXT_MEDIA_TYPE = /^text\/|[/+](x-)?(nd)?(json|xml|javascript|ecmascript)$/;
 
 function extractDomain(url: string): string {
   try {
@@ -239,7 +251,7 @@ export async function webFetch(
 
     if (!response.ok) {
       // A non-2xx from an external url is a fact about that page, not a tool error. Return actionable
-      // guidance without the "Fetch failed"/"Permission denied" prefixes, which web.ts flags as is_error.
+      // guidance without the "Permission denied" prefix, which web.ts flags as is_error.
       logger.warn('Web fetch got a non-OK HTTP status', {
         url, status: response.status, statusText: response.statusText,
       }, agentId);
@@ -250,6 +262,14 @@ export async function webFetch(
     }
 
     const contentType = response.headers.get('content-type') ?? '';
+    const mediaType = contentType.split(';')[0].trim().toLowerCase();
+    if (mediaType && !TEXT_MEDIA_TYPE.test(mediaType)) {
+      void response.body?.cancel();
+      return (
+        `That URL is a file of type ${mediaType}, not a page of text, so web_fetch cannot read it. ` +
+        `Download the file and open it with its own tool (pdf_read for a PDF).`
+      );
+    }
     // Headers are in and redirects resolved: the body gets time sized from this page's declared length.
     deadline.armBody(Number(response.headers.get('content-length') ?? '0') || null);
     const body = await response.text();
@@ -266,26 +286,25 @@ export async function webFetch(
       logger.warn('Web fetch refused by the network guard', { url, address: err.address, reason: err.message }, agentId);
       return `Permission denied: ${err.message}`;
     }
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = failureReason(err);
     // Checked first: the ladder below would turn the user's stop (an AbortError) into a server timeout.
     if (slot.cutByStop()) { slot.release(); return STOPPED_BY_USER; }
     // A network-layer failure to an external url is environmental and handled here with actionable
     // guidance, so it logs at WARN like the non-2xx branch, not ERROR.
     logger.warn('Web fetch failed (handled, returned actionable guidance to the agent)', { error: msg, url }, agentId);
-    // Translate the raw Node error (often just "fetch failed") into something the agent can act on.
+    // Translate the raw Node error into something the agent can act on.
     const lower = msg.toLowerCase();
     let friendly: string;
     if (lower.includes('enotfound') || lower.includes('getaddrinfo')) {
       friendly = `Couldn't reach ${url}: the domain doesn't resolve. Check the URL for typos or confirm the site is live.`;
     } else if (lower.includes('econnrefused')) {
       friendly = `Couldn't reach ${url}: connection refused. The server may be down or blocking the request.`;
-    } else if (lower.includes('etimedout') || lower.includes('timeout')) {
+    } else if (deadline.firedPhase() !== null || lower.includes('etimedout') || lower.includes('timeout')) {
       friendly = `Couldn't reach ${url}: request timed out. The server is slow or unresponsive.`;
     } else if (lower.includes('certificate') || lower.includes('cert_') || lower.includes('ssl')) {
       friendly = `Couldn't reach ${url}: TLS/certificate problem. The site may have an invalid HTTPS certificate.`;
-    } else if (msg === 'fetch failed' || lower === 'fetch failed') {
-      // Generic Node fetch fallback when no `cause` was attached.
-      friendly = `Couldn't reach ${url}: the request failed at the network layer. The domain may not exist or there may be no internet connection.`;
+    } else if (lower.startsWith('fetch failed')) {
+      friendly = `Couldn't reach ${url}: the request failed at the network layer: ${msg}. The domain may not exist or there may be no internet connection.`;
     } else {
       friendly = `Web fetch of ${url} failed: ${msg}`;
     }

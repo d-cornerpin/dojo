@@ -8,6 +8,7 @@
 import { stripInboundChannelMarker, unfenceExternal } from '@dojo/shared';
 import { createLogger } from '../logger.js';
 import { redactHandedCredentials } from '../credentials/secret-values.js';
+import { utilityDial } from '../agent/utility-dial.js';
 import { withUnit } from '../db/unit.js';
 import { getDb } from '../db/connection.js';
 import { withSessionBoundary } from '../memory/session-boundary.js';
@@ -22,9 +23,6 @@ const logger = createLogger('ask-title');
 export const ASK_TITLE_MAX_CHARS = 80;
 
 export const ASK_TITLE_INPUT_CHARS = 2000;
-
-/** Total time the title call may take; past it the id beats the answer. */
-export const ASK_TITLE_LATENCY_BUDGET_MS = 30_000;
 
 /** The instruction sent to the model. Context-free, so it must name no subject to echo. */
 export const TITLE_INSTRUCTION = [
@@ -87,7 +85,7 @@ export function priorOwnerContext(agentId: string, conversationId: string | null
         ORDER BY seq DESC LIMIT ?`,
     ).all(agentId, conversationId, ...session.params, messageId, ASK_TITLE_CONTEXT_MESSAGES) as Array<{ content: string | null }>;
     const texts = rows
-      .map((r) => stripInboundChannelMarker(r.content ?? '').replace(/\s+/g, ' ').trim())
+      .map((r) => unfenceExternal(stripInboundChannelMarker(r.content ?? '')).replace(/\s+/g, ' ').trim())
       .filter((s) => s.length > 0)
       .map((s) => s.slice(0, ASK_TITLE_CONTEXT_PER_MESSAGE))
       .reverse();
@@ -146,7 +144,7 @@ export async function resolveAskTitle(
       // `utility-dial.ts` keys its thinking-off and output cap off this word alone.
       purpose: 'ask_title',
       // Past the budget the id beats the answer; the abort lands in the catch below as a warn.
-      abortSignal: AbortSignal.timeout(ASK_TITLE_LATENCY_BUDGET_MS),
+      abortSignal: AbortSignal.timeout(utilityDial('ask_title')!.latencyBudgetMs!),
       bestEffort: true,
     });
     return acceptModelTitle(agentId, r.content);

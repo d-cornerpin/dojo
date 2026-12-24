@@ -8,7 +8,7 @@ import {
 import { authorizeAppleScript } from '../brokers/applescript.js';
 import { grantForManifest } from '../brokers/grants.js';
 import { resolveCommandArg } from '../brokers/resolve.js';
-import { SYSTEM_CONTROL_CLASSES, authorizeSystemControl } from '../brokers/index.js';
+import { authorizeSystemControl } from '../brokers/index.js';
 import type { PermissionManifest } from '@dojo/shared';
 
 const manifest = (system_control: unknown, exec_allow: string[] = ['ls']): PermissionManifest => ({
@@ -42,9 +42,17 @@ describe('§2 — the argument builders hand back VECTORS, and injections are in
     expect(keyComboArgv('return')).toEqual(['kp:return']);
   });
 
+  it('every named key goes by the name cliclick knows, alone or with modifiers', () => {
+    expect(keyComboArgv('escape')).toEqual(['kp:esc']);
+    expect(keyComboArgv('cmd+option+esc')).toEqual(['kd:cmd', 'kd:alt', 'kp:esc', 'ku:alt', 'ku:cmd']);
+    expect(keyComboArgv('cmd+shift+3')).toEqual(['kd:cmd', 'kd:shift', 't:3', 'ku:shift', 'ku:cmd']);
+    expect(keyComboArgv('cmd+left')).toEqual(['kd:cmd', 'kp:arrow-left', 'ku:cmd']);
+    expect(keyComboArgv('shift+pageup')).toEqual(['kd:shift', 'kp:page-up', 'ku:shift']);
+  });
+
   it('a generic combo is parsed into elements, and an unparseable one is null', () => {
     expect(keyComboArgv('cmd+shift+k')).toEqual(['kd:cmd', 'kd:shift', 't:k', 'ku:shift', 'ku:cmd']);
-    expect(keyComboArgv('cmd+escape')).toEqual(['kd:cmd', 'kp:escape', 'ku:cmd']);
+    expect(keyComboArgv('cmd+escape')).toEqual(['kd:cmd', 'kp:esc', 'ku:cmd']);
     expect(keyComboArgv('nonsense')).toBeNull();
   });
 
@@ -73,18 +81,15 @@ describe('§2 — the argument builders hand back VECTORS, and injections are in
 
 // The AppleScript cage: its own grant class, and the script itself is authorized.
 describe('§3 — the AppleScript cage: its own grant, and the SCRIPT is authorized', () => {
-  it('`applescript` is one of the four declared system-control classes', () => {
-    expect([...SYSTEM_CONTROL_CLASSES].sort()).toEqual(['applescript', 'keyboard', 'mouse', 'screen']);
-  });
-
   it('the four classes are SEPARATELY grantable — that is the decomposition', () => {
+    const classes = ['mouse', 'keyboard', 'screen', 'applescript'];
     const gated: Array<[string, string]> = [
       ['mouse', 'mouse_click'], ['mouse', 'mouse_move'],
       ['keyboard', 'keyboard_type'], ['screen', 'screen_screenshot'],
     ];
     for (const [cls, tool] of gated) {
       expect(authorizeSystemControl(grantOf([cls]), cls, tool).allowed, `${cls} grants ${tool}`).toBe(true);
-      for (const other of SYSTEM_CONTROL_CLASSES) {
+      for (const other of classes) {
         if (other === cls) continue;
         expect(
           authorizeSystemControl(grantOf([cls]), other, `${other}_tool`).allowed,
@@ -92,7 +97,7 @@ describe('§3 — the AppleScript cage: its own grant, and the SCRIPT is authori
         ).toBe(false);
       }
     }
-    for (const cls of SYSTEM_CONTROL_CLASSES) {
+    for (const cls of classes) {
       expect(authorizeSystemControl(grantOf('*'), cls, `${cls}_tool`).allowed, `* grants ${cls}`).toBe(true);
     }
   });

@@ -636,4 +636,17 @@ describe('a title that violates the instruction\'s own format is refused', () =>
     // there must never be one." This clause is what keeps that true after T6.
     expect(acceptModelTitle(AGENT, 'Save sk-live-abc123def456 for weather')).toBe('Save sk-live-abc123def456 for weather');
   });
+
+  it('an earlier fenced text is shown as the words inside the fence, not the fence', async () => {
+    seedSystemTier();
+    mockDb.current!.prepare("INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-fence', ?, 'imessage', 'owner')").run(AGENT);
+    callModel.mockResolvedValue(answered('A title'));
+    const fenced = (words: string): string => fenceExternal('text message', '+15555550100', words, { addressedToAgent: true });
+    insertInboundMessageIfAbsent(ownerInbound({ id: 'm-40', conversationId: 'conv-fence', channel: 'imessage', content: fenced('Book the dentist for Friday') }) as never);
+    await vi.waitFor(() => expect(callModel).toHaveBeenCalledTimes(1), { timeout: 15_000, interval: 10 });
+    insertInboundMessageIfAbsent(ownerInbound({ id: 'm-41', conversationId: 'conv-fence', channel: 'imessage', content: fenced('Did that work?') }) as never);
+    await vi.waitFor(() => expect(callModel).toHaveBeenCalledTimes(2), { timeout: 15_000, interval: 10 });
+    const second = callModel.mock.calls[1][0] as { messages: Array<{ content: string }> };
+    expect(second.messages[0].content).toContain('- Book the dentist for Friday\n');
+  }, 30_000);
 });

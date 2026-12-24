@@ -79,7 +79,7 @@ export function runBoundToTheStop(program: string, argv: readonly string[], opts
   });
 }
 
-/** Whether `program` is on PATH (`which`, argv form: no shell). Asked once per process by the caller. */
+/** Whether `program` is on PATH (`which`, argv form: no shell). */
 export function programOnPath(program: string): boolean {
   try {
     execFileSync('which', [program], { encoding: 'utf-8', timeout: 5000 });

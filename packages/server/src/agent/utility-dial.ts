@@ -15,7 +15,7 @@ export type UtilityPurpose =
 export interface UtilityDial {
   readonly purpose: UtilityPurpose;
   readonly maxOutputTokens: number;
-  /** Abort and fall back after this; null = the caller owns a timeout, or a slow answer beats a truncated one. */
+  /** The caller aborts and falls back after this; null = a slow answer beats a truncated one. */
   readonly latencyBudgetMs: number | null;
 }
 
@@ -31,9 +31,10 @@ const DIALS: Readonly<Record<UtilityPurpose, UtilityDial>> = {
 
   continuity_brief: { purpose: 'continuity_brief', maxOutputTokens: 1_024, latencyBudgetMs: null },
 
-  vision_caption: { purpose: 'vision_caption', maxOutputTokens: 256, latencyBudgetMs: 30_000 },
+  // A description of a whole screen or page, and an extract of up to about 1,000 tokens: room for both.
+  vision_caption: { purpose: 'vision_caption', maxOutputTokens: 2_000, latencyBudgetMs: 60_000 },
 
-  page_summary: { purpose: 'page_summary', maxOutputTokens: 512, latencyBudgetMs: 30_000 },
+  page_summary: { purpose: 'page_summary', maxOutputTokens: 1_024, latencyBudgetMs: 45_000 },
 
   // 10s: past it the fixed Dojo line goes; the deadline decides nothing about the agent's work.
   holding_line: { purpose: 'holding_line', maxOutputTokens: 80, latencyBudgetMs: 10_000 },
