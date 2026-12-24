@@ -7,7 +7,7 @@ import { ownerChanged, removeOwnerQuestion } from '../../lib/owner-star';
 import { isEnterNotComposing } from '../../lib/enter-key';
 import { SharingLevelSelect, SHARING_LEVEL_HINTS, SHARING_LEVEL_LABELS, type SharingLevel } from '../ChannelSafeSenders';
 import { AddForm } from '../AddForm';
-import { Button, Check, Field, Icon, Note, Question, Row, Saved } from '../ui';
+import { Button, Check, Field, FoldCard, Icon, Loading, LoadFailed, Note, Question, Row, Saved, Switch } from '../ui';
 
 // Shape matches packages/server/src/services/imessage-bridge.ts SafeSender.
 // Duplicated rather than imported to keep the dashboard build standalone.
@@ -247,6 +247,17 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
     return true;
   };
 
+  // The switch on the card's head acts at once; with nobody on the list yet it waits for the first sender and Save.
+  const turn = async (on: boolean) => {
+    setError(null);
+    if (!on || baseList.current.length > 0) {
+      const result = await api.setSetting('imessage_enabled', on ? 'true' : 'false');
+      if (!result.ok) { setError(result.error); return; }
+      cleanSnapshot.current = JSON.stringify({ ...JSON.parse(cleanSnapshot.current), enabled: on });
+    }
+    setEnabled(on);
+  };
+
   // The owner entry is removed only on purpose, and the star does not pass to anyone else.
   const removeSender = (address: string) => {
     setRemoving(null);
@@ -274,20 +285,6 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
 
   if (saveRef) saveRef.current = handleSave;
 
-  if (loading) return null;
-
-  if (loadFailed) {
-    return (
-      <div className="card space-y-3">
-        {!onSaved && <Row title name="iMessage Bridge" />}
-        <Note kind="error">
-          Could not load your approved senders, so they can&apos;t be edited right now. Your saved list has not been changed.
-        </Note>
-        <Button small onClick={() => { void load(); }}>Retry</Button>
-      </div>
-    );
-  }
-
   const textField = (label: string, value: string, set: (v: string) => void, placeholder: string, onEnter?: () => void) => (
     <Field label={label} className="min-w-0">
       <input
@@ -309,12 +306,22 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
   const dirty = JSON.stringify({ enabled, senders }) !== cleanSnapshot.current;
   const label = saveLabel(enabled);
 
-  return (
-    <div className="card space-y-3">
-      {/* In setup the page's own title says it. */}
-      {!onSaved && <Row title name="iMessage Bridge" />}
-      <Check label="Enable iMessage Bridge" checked={enabled} onChange={setEnabled} />
+  const nobody = enabled && senders.length === 0;
+  const diskMissing = enabled && permissions !== null && permissions.full_disk !== 'granted';
+  const alerts = !loading && (nobody || diskMissing) && <>
+    {nobody && <Note kind="warn">iMessage is on, but nobody can reach it until you add a sender.</Note>}
+    {diskMissing && (
+      <Note kind="warn">
+        {fullDiskAccessWhy()} {fullDiskAccessInstructions(permissions.serverExecPath)} {FULL_DISK_ACCESS_VERIFY}
+      </Note>
+    )}
+  </>;
+  const failed = loadFailed && (
+    <LoadFailed what="your approved senders, so they can't be edited right now. Your saved list has not been changed" onRetry={() => { void load(); }} />
+  );
 
+  const form = !loading && !loadFailed && (
+    <div className="space-y-3" data-unsaved={dirty}>
       {enabled && (
         <div className="flex flex-col gap-2">
           <span className="t-label">Approved senders</span>
@@ -363,8 +370,6 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
             })}
           </div>
 
-          {senders.length === 0 && <Note kind="warn">iMessage is on, but nobody can reach it until you add a sender.</Note>}
-
           <AddForm label="Add sender" submit="Add sender" ready={!!newAddress.trim()} onAdd={addSender} onCancel={clearForm}>
             <Field label="Phone number or Apple ID">
               <input
@@ -393,17 +398,33 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
 
       {error && <Note kind="error">{error}</Note>}
 
-      {enabled && permissions && permissions.full_disk !== 'granted' && (
-        <Note kind="warn">
-          {fullDiskAccessWhy()} {fullDiskAccessInstructions(permissions.serverExecPath)} {FULL_DISK_ACCESS_VERIFY}
-        </Note>
-      )}
-
       <div className="flex items-center gap-2">
         {/* The page's main button only while there is something to save. */}
         {label && <Button kind={dirty ? 'main' : 'quiet'} busy={saving || sending} onClick={handleSave}>{label}</Button>}
         {saved && <Saved />}
       </div>
     </div>
+  );
+
+  // In setup the page's own title names it, and its Next saves the tick.
+  if (onSaved) {
+    if (loading) return null;
+    return (
+      <div className="card space-y-3">
+        {failed || <Check label="Enable iMessage Bridge" checked={enabled} onChange={setEnabled} />}
+        {!loadFailed && alerts}
+        {form}
+      </div>
+    );
+  }
+  return (
+    <FoldCard
+      name="iMessage Bridge"
+      needs={failed || alerts || !!error}
+      control={loading ? <Loading inline /> : !loadFailed && <Switch label="Enable iMessage Bridge" on={enabled} onChange={(on) => void turn(on)} />}
+      closed={form && enabled && senders.length > 0 && <p className="t-desc">{senders.length} approved {senders.length === 1 ? 'sender' : 'senders'}</p>}
+    >
+      {form}
+    </FoldCard>
   );
 };

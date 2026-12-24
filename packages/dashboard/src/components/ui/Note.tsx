@@ -25,7 +25,7 @@ export const LoadFailed = ({ what, error, onRetry }: {
 
 export const Loading = ({ inline, label = 'Loading...', className = '' }: { inline?: boolean; label?: string; className?: string }) => {
   const Box = inline ? 'span' : 'div';
-  return <Box className={`${inline ? 'text-accent' : 'loading'} ${className}`} role="status"><Dots /><span className="sr-only">{label}</span></Box>;
+  return <Box className={`${inline ? 'text-accent' : 'loading'} ${className}`} role="status" data-loading><Dots /><span className="sr-only">{label}</span></Box>;
 };
 
 export const Saved = () => <span role="status" className="text-good"><Icon name="check" small /><span className="sr-only">Saved</span></span>;

@@ -2,9 +2,8 @@ import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { GoogleActivityLog } from './GoogleActivityLog';
 import { ChannelSafeSenders } from './ChannelSafeSenders';
-import { usePanelCollapse } from '../hooks/usePanelCollapse';
 import { formatDateShort } from '../lib/dates';
-import { Button, Icon, LoadFailed, Loading, Menu, Note, Question, Row, SwitchRow } from './ui';
+import { Button, FoldCard, Icon, LoadFailed, Loading, Menu, Note, Question, Row, SwitchRow } from './ui';
 
 type Slot = 'agent' | 'user';
 
@@ -77,7 +76,6 @@ export const GoogleWorkspaceSettings = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   // Which account card the message belongs under (a refusal on a user account must not appear under the agent's).
   const [errorKind, setErrorKind] = useState<Slot>('agent');
-  const { isCollapsed, toggle } = usePanelCollapse('channels.collapse.google', true);
 
   useEffect(() => { loadStatus(); }, []);
 
@@ -162,9 +160,6 @@ export const GoogleWorkspaceSettings = () => {
     const isPrimary = acc.position === 1;
     const isReconnecting = connecting?.key === acc.id;
     const gmailOn = acc.services.gmail ?? true;
-    const missing = isPrimary
-      ? Array.from(new Set((status.slots[acc.kind].missingScopes ?? []).map(scopeLabel).filter((l): l is string => l !== null)))
-      : [];
 
     const leave = isPrimary ? 'Disconnect' : 'Remove';
     const who = acc.email ?? `${acc.kind} account`;
@@ -173,12 +168,6 @@ export const GoogleWorkspaceSettings = () => {
 
     return (
       <div key={acc.id} className="border-t border-hair [overflow-wrap:anywhere]">
-        {missing.length > 0 && (
-          <Note kind="warn">
-            <p>New permissions available. Reconnect to enable: {missing.join(', ')}</p>
-            <Button small busy={isReconnecting} onClick={() => handleReconnect(acc)}>Reconnect</Button>
-          </Note>
-        )}
         <Row
           name={acc.email ?? '(no email)'}
           help={[!acc.connected ? 'Disconnected' : acc.lastVerified ? `Verified ${formatDateShort(acc.lastVerified)}` : 'Connected', isPrimary && 'primary'].filter(Boolean).join(' \u00b7 ') || undefined}
@@ -248,16 +237,25 @@ export const GoogleWorkspaceSettings = () => {
         const hasRows = accounts.length > 0;
         const atCap = connectedCount >= status.maxPerKind;
         const adding = connecting?.key === `add:${kind}`;
-        const collapsed = isCollapsed(kind);
+        const missing = [...new Set((status.slots[kind].missingScopes ?? []).map(scopeLabel).filter((l) => l !== null))];
+        const refused = error && kind === errorKind;
+        const addAccount = (
+          <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
+        );
 
         return (
-          <div key={kind} className={`card space-y-3 ${collapsed ? '' : 'card--open'}`}>
-            <Row title name={TITLES[kind]} open={!collapsed} onToggle={() => toggle(kind)}
-              control={collapsed && !hasRows && <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>} />
-
-            {error && kind === errorKind && <Note kind="error">{error}</Note>}
-
-            {collapsed && hasRows && (
+          <FoldCard key={kind} name={TITLES[kind]}
+            needs={refused || (hasRows && missing.length > 0) ? <>
+              {refused && <Note kind="error">{error}</Note>}
+              {hasRows && missing.length > 0 && (
+                <Note kind="warn">
+                  <p>New permissions available. Reconnect to enable: {missing.join(', ')}</p>
+                  <Button small busy={connecting?.key === accounts[0].id} onClick={() => handleReconnect(accounts[0])}>Reconnect</Button>
+                </Note>
+              )}
+            </> : connectedCount < accounts.length}
+            control={!hasRows && <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>}
+            closed={hasRows && <>
               <div className="space-y-2">
                 {accounts.map(a => (
                   <div key={a.id} className="flex items-start gap-2 t-body text-ink-2">
@@ -274,11 +272,11 @@ export const GoogleWorkspaceSettings = () => {
                   </div>
                 ))}
               </div>
-            )}
-
-            {!collapsed && !hasRows && (
+              {addAccount}
+            </>}
+          >
+            {!hasRows && (
               <div className="space-y-3">
-                <Button kind="main" busy={adding} onClick={() => handleAdd(kind, true)} className="w-full">Sign in with Google</Button>
                 {adding && <p className="t-desc">Finish signing in in the window that opened.</p>}
                 <p className="t-desc">
                   No Google account?{' '}
@@ -288,7 +286,7 @@ export const GoogleWorkspaceSettings = () => {
               </div>
             )}
 
-            {!collapsed && hasRows && (
+            {hasRows && (
               <div>
                 {accounts.map(renderAccount)}
               </div>
@@ -296,8 +294,8 @@ export const GoogleWorkspaceSettings = () => {
 
             {hasRows && (
               <div className="flex flex-wrap items-center gap-2">
-                <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
-                {!collapsed && kind === 'agent' && (
+                {addAccount}
+                {kind === 'agent' && (
                   <span className="flex flex-wrap items-center gap-2 ml-auto">
                     {(status.todayActivity?.reads > 0 || status.todayActivity?.writes > 0) && (
                       <span className="t-desc">Today: {status.todayActivity.reads} reads, {status.todayActivity.writes} writes</span>
@@ -307,7 +305,7 @@ export const GoogleWorkspaceSettings = () => {
                 )}
               </div>
             )}
-          </div>
+          </FoldCard>
         );
       })}
 

@@ -4,12 +4,14 @@ import * as api from '../lib/api';
 import { useEscape } from '../lib/escape';
 import { useToast } from '../hooks/useToast';
 import { AgentCard, canDrag } from './AgentCard';
-import { Button, Check, Icon, Question } from './ui';
+import { Button, Cards, Check, Icon, Question } from './ui';
 
 interface GroupCardProps {
   /** null: the agents in no squad. */
   group: api.AgentGroup | null;
   agents: AgentDetail[];
+  /** How many agents the page's largest squad has: every squad stands in the same columns. */
+  most: number;
   models: Model[];
   providerNameById: Record<string, string>;
   openAgentId: string | null;
@@ -19,7 +21,7 @@ interface GroupCardProps {
 
 /** A squad: its name over its agents' cards. The name opens what it is for and how to change it; an agent dropped
  *  anywhere on it joins it (or, on the agents in no squad, leaves its own). */
-export const GroupCard = ({ group, agents, models, providerNameById, openAgentId, onOpenAgent, onReload }: GroupCardProps) => {
+export const GroupCard = ({ group, agents, most, models, providerNameById, openAgentId, onOpenAgent, onReload }: GroupCardProps) => {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -48,13 +50,13 @@ export const GroupCard = ({ group, agents, models, providerNameById, openAgentId
       </button>
       {open && (group ? <SquadMore group={group} fixed={isSystem} onReload={onReload} />
         : <p className="t-body mt-2">Agents in no squad.{canDrag() && ' Drag one here to take it out of its squad.'}</p>)}
-      <div className="cards items-start">
+      <Cards small most={most} className="mt-2.5">
         {agents.map((agent, i) => (
           <AgentCard key={agent.id} agent={agent} models={models} providerNameById={providerNameById} onModelChanged={onReload} index={i}
             open={openAgentId === agent.id} onToggle={() => onOpenAgent(openAgentId === agent.id ? null : agent.id)} />
         ))}
         {agents.length === 0 && <p className="empty">{!isSystem && canDrag() ? 'Drag an agent here' : 'No agents yet'}</p>}
-      </div>
+      </Cards>
     </section>
   );
 };

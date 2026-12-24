@@ -1,17 +1,9 @@
-// What the rows of the Dojo tab share: a row that opens by itself when it needs the person, a save that says how it
-// went, and the number field built on both.
+// What the rows of the Dojo tab share: a save that says how it went, and the number field built on it.
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ApiResponse } from '@dojo/shared';
 import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
-import { LoadFailed, Loading, Note, Row, Saved } from '../ui';
-
-/** For a `Row`: folded until its name is pressed, or until something in it needs the person; a new `count` opens it again. */
-export const useFold = (needs = false, count = 0) => {
-  const [open, setOpen] = useState(false);
-  useEffect(() => { if (needs) setOpen(true); }, [needs, count]);
-  return { fold: { open, onToggle: () => setOpen(!open) }, setOpen };
-};
+import { LoadFailed, Loading, Note, Row, Saved, useFold } from '../ui';
 
 /** `saved` holds for two seconds; `refusals` counts them, so that each one opens its row. */
 export const useSave = () => {

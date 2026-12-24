@@ -7,8 +7,7 @@ import { useToast } from '../../hooks/useToast';
 import { DojoTutorial } from '../DojoTutorial';
 import { ImportWizard } from '../ImportWizard';
 import { MigrationExport } from '../MigrationExport';
-import { Button, LoadFailed, Note, Question, Row } from '../ui';
-import { useFold } from './SettingRow';
+import { Button, LoadFailed, Note, Question, Row, useFold } from '../ui';
 
 export const UpkeepCard = () => (
   <div className="card py-1">

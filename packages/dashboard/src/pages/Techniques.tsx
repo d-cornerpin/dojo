@@ -6,7 +6,7 @@ import { PanelHead } from '../components/PanelHead';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { request, requestForm } from '../lib/api';
 import { useToast } from '../hooks/useToast';
-import { Button, Loading, LoadFailed, Note, Select, Tabs } from '../components/ui';
+import { Button, Cards, Loading, LoadFailed, Note, Select, Tabs } from '../components/ui';
 
 interface Technique {
   id: string;
@@ -234,11 +234,11 @@ export const Techniques = () => {
           <p className="t-desc">Create one, or ask an agent to save what it learned.</p>
         </div>
       ) : (
-        <div className="cards">
+        <Cards small className="mt-4">
           {techniques.map((t) => (
             <TechniqueCard key={t.id} technique={t} onChange={handleChange} />
           ))}
-        </div>
+        </Cards>
       )}
     </>
   );

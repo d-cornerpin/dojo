@@ -5,7 +5,7 @@ import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useAuth } from '../../hooks/useAuth';
 import { SudoCard } from './SudoCard';
-import { Button, Field, Loading, Note } from '../ui';
+import { Button, Cards, Field, Loading, Note } from '../ui';
 
 export const SecurityTab = () => {
   const { logout } = useAuth();
@@ -47,7 +47,7 @@ export const SecurityTab = () => {
   };
 
   return (
-    <div className="scards">
+    <Cards>
     <div className="card space-y-3">
       <div className="t-title">Where your data can leave this Mac</div>
       <div className="t-desc">Read-only. Change these under Providers, Channels, Integrations, Voice, Models or Dojo.</div>
@@ -114,6 +114,6 @@ export const SecurityTab = () => {
         <Button onClick={() => void logout()}>Sign out</Button>
       </div>
     </form>
-    </div>
+    </Cards>
   );
 };

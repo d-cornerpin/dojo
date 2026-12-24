@@ -9,7 +9,7 @@ import {
   THROUGHPUT_MIN_TOK_PER_SEC, THROUGHPUT_MAX_TOK_PER_SEC,
 } from '../../lib/provider-edits';
 import { AgentSdkSetup } from './PlatformTab';
-import { Button, Field, Loading, Menu, Note, Question, Select, Icon } from '../ui';
+import { Button, Cards, Field, Loading, Menu, Note, Question, Select, Icon } from '../ui';
 
 
 export const ProvidersTab = () => {
@@ -79,8 +79,9 @@ export const ProvidersTab = () => {
   if (loading) return <Loading />;
 
   return (
-    <div className="scards">
+    <>
       {providers.length === 0 && <p className="t-desc mt-1.5">No providers yet. Add one to start.</p>}
+      <Cards>
           {providers.map((provider) => (
             <div key={provider.id} className="card">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -121,7 +122,7 @@ export const ProvidersTab = () => {
             </div>
           ))}
 
-      {showAdd ? (
+      {showAdd && (
         <AddProviderForm
           onAdded={() => {
             loadProviders();
@@ -130,12 +131,10 @@ export const ProvidersTab = () => {
           onCreated={() => { loadProviders(); }}
           onCancel={() => setShowAdd(false)}
         />
-      ) : (
-        <Button kind="main" onClick={() => setShowAdd(true)}>
-          Add provider
-        </Button>
       )}
-    </div>
+      </Cards>
+      {!showAdd && <Button kind="main" className="mt-7" onClick={() => setShowAdd(true)}>Add provider</Button>}
+    </>
   );
 };
 

@@ -7,7 +7,7 @@ import { DiskSpaceNotice } from '../DiskSpaceNotice';
 import { CanvasMarkdown } from '../CanvasMarkdown';
 import { formatDateShort } from '../../lib/dates';
 import { useRestartWait } from '../../lib/use-restart-wait';
-import { Button, Choice, Loading, Note, Question, Row } from '../ui';
+import { Button, Cards, Choice, Loading, Note, Question, Row } from '../ui';
 
 
 
@@ -98,7 +98,7 @@ export const UpdateTab = () => {
   };
 
   return (
-    <div className="scards">
+    <Cards>
       <div className="card space-y-4">
         <div className="t-title">Updates</div>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -194,7 +194,7 @@ export const UpdateTab = () => {
         )}
       </div>
       <RollbackSection currentVersion={updateInfo?.currentVersion ?? null} />
-    </div>
+    </Cards>
   );
 };
 

@@ -6,7 +6,7 @@ import { useToast } from '../../hooks/useToast';
 import { RouterConfig } from '../RouterConfig';
 import { RouterTest } from '../RouterTest';
 import { RouterWindowSection, type RouterWindowData } from './RouterWindowSection';
-import { Loading, Note } from '../ui';
+import { Cards, Loading, Note } from '../ui';
 
 
 
@@ -85,7 +85,7 @@ export const RouterTab = () => {
   if (!config) return <Note kind="error">Could not load the router settings. Nothing has been changed.</Note>;
 
   return (
-    <div className="scards">
+    <Cards>
       <RouterWindowSection routerWindow={routerWindow} />
       <RouterConfig
         config={config}
@@ -93,6 +93,6 @@ export const RouterTab = () => {
         onUpdateDimension={handleUpdateDimension}
       />
       <RouterTest onTest={handleTest} />
-    </div>
+    </Cards>
   );
 };

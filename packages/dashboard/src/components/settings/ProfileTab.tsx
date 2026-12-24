@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
-import { Button, Loading, Note, Saved } from '../ui';
+import { Button, Cards, Loading, Note, Saved } from '../ui';
 
 type OwnerMailboxRow = { address: string; provider: 'google' | 'microsoft'; accountId: string };
 const PROVIDER_LABEL: Record<OwnerMailboxRow['provider'], string> = { google: 'Google', microsoft: 'Microsoft' };
@@ -78,7 +78,7 @@ export const ProfileTab = () => {
   );
 
   return (
-    <div className="scards">
+    <Cards>
       <div className="card space-y-3">
         <div className="t-title">Your name</div>
         {loadingName ? (
@@ -166,6 +166,6 @@ export const ProfileTab = () => {
           </>
         )}
       </div>
-    </div>
+    </Cards>
   );
 };

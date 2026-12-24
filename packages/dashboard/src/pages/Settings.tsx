@@ -18,7 +18,7 @@ import { UpdateTab } from '../components/settings/UpdateTab';
 import { VoiceTab } from '../components/settings/VoiceTab';
 import { PanelHead } from '../components/PanelHead';
 import { SETTINGS_TABS, isTab, type Tab } from '../lib/settings-tabs';
-import { Note, Tabs } from '../components/ui';
+import { Cards, Note, openCard, Tabs } from '../components/ui';
 
 export const Settings = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -41,8 +41,8 @@ export const Settings = () => {
     if (rawTab !== null && !tabFromUrl) setSearchParams({ tab: 'platform' }, { replace: true });
   }, [tabFromUrl]);
 
-  // Agent-driven deep-link: when navigated with ?section=, scroll the matching
-  // card or row into view once its tab has rendered. Matches against the words of
+  // Agent-driven deep-link: when navigated with ?section=, open and scroll to the
+  // matching card or row once its tab has rendered. Matches against the words of
   // card titles, then row names, then group labels, so no anchors are needed.
   // The agent emits this via the open_settings tool (ui:navigate -> URL).
   const sectionParam = searchParams.get('section');
@@ -55,6 +55,7 @@ export const Settings = () => {
         .flatMap((s) => [...document.querySelectorAll<HTMLElement>(s)])
         .find((t) => (t.textContent ?? '').trim().toLowerCase().includes(want));
       if (!match) return false;
+      openCard(match);
       (match.closest('.row, .card, section') ?? match).scrollIntoView({ behavior: 'smooth', block: 'start' });
       return true;
     };
@@ -93,20 +94,20 @@ export const Settings = () => {
               To connect a Google or Microsoft account, open the dashboard on the Mac that runs the Dojo. A sign-in started from another device does not come back. Once connected, the account works from anywhere.
             </Note>
           )}
-          <div className="scards">
+          <Cards>
             <IMBridgeSettings />
             <TwilioSettings />
             <GoogleWorkspaceSettings />
             <MicrosoftWorkspaceSettings />
-          </div>
+          </Cards>
         </>
       )}
       {activeTab === 'integrations' && (
-        <div className="scards">
+        <Cards>
           <ScreenShareSettings />
           <PlaudSettings />
           <GitHubSettings />
-        </div>
+        </Cards>
       )}
       {activeTab === 'voice' && <VoiceTab />}
       {activeTab === 'update' && <UpdateTab />}

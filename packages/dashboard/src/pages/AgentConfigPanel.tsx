@@ -14,7 +14,7 @@ import { isListedAgentModel } from '../lib/role-models';
 import { PanelHead } from '../components/PanelHead';
 import { resolveAgentHue } from '../lib/agent-hue';
 import { RANK } from '../components/AgentCard';
-import { Button, Choice, LoadFailed, Loading, Row, SwitchRow } from '../components/ui';
+import { Button, Cards, Choice, LoadFailed, Loading, Row, SwitchRow } from '../components/ui';
 
 // One agent's page (/agents/:id): a panel over the chat, built from the Settings card parts.
 
@@ -110,7 +110,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
       />
     </div>
 
-    <div className="scards">
+    <Cards>
       <div className="card">
         <Row name="Name" help={isSensei ? 'This renames it across the whole dojo.' : undefined} control={(
           <div className="flex items-center gap-2 w-3/5">
@@ -170,7 +170,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
         )}
       </div>
 
-    </div>
+    </Cards>
     </>
   );
 };

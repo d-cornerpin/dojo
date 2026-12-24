@@ -165,7 +165,7 @@ How the agent sounds and listens.
 ## How do I
 
 ### Connect a channel
-Settings → Channels. iMessage Bridge: tick Enable, add the people allowed to use it and press Save. Twilio: turn its switch on, open the card, connect with your Account SID and Auth Token, then add your numbers and people. Google or Microsoft: press Sign in on the card. To let the agent answer email by itself, turn on its send switch and add the people.
+Settings → Channels. iMessage Bridge: turn its switch on, open the card, add the people allowed to use it and press Save. Twilio: turn its switch on, open the card, connect with your Account SID and Auth Token, then add your numbers and people. Google or Microsoft: press Sign in on the card. To let the agent answer email by itself, turn on its send switch and add the people.
 
 ### Add a second email account
 Settings → Channels → User's Google Accounts (your own mail) or Agent's Google Accounts (the agent's mail). Press Add account on the card (Sign in if it has none) and sign in. A Microsoft account has its own card on the same tab. Do it on the Mac that runs the Dojo.

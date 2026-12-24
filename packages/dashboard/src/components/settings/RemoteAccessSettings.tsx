@@ -3,8 +3,7 @@
 import { SETTINGS_CARDS } from '@dojo/shared';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useTunnel } from './useTunnel';
-import { useFold } from './SettingRow';
-import { Button, Choice, Field, LoadFailed, Note, Row, Switch, Loading } from '../ui';
+import { Button, Choice, Field, LoadFailed, Note, Row, Switch, Loading, useFold } from '../ui';
 
 const Out = ({ href, children }: { href: string; children: string }) => (
   <a href={href} target="_blank" rel="noopener noreferrer" className="link">{children}</a>

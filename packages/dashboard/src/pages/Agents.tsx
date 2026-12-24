@@ -277,6 +277,8 @@ export const Agents = () => {
 
   // The Dojo's own squad first, then the owner's, then the agents in none.
   const squads = [...groups.filter((g) => g.id === 'system-group'), ...groups.filter((g) => g.id !== 'system-group'), null];
+  const membersOf = (group: api.AgentGroup | null) => activeAgents.filter((a) => (group ? a.groupId === group.id : !a.groupId));
+  const most = Math.max(...squads.map((group) => membersOf(group).length));
 
   return (
     <>
@@ -307,7 +309,8 @@ export const Agents = () => {
         <GroupCard
           key={group?.id ?? 'none'}
           group={group}
-          agents={activeAgents.filter((a) => (group ? a.groupId === group.id : !a.groupId))}
+          agents={membersOf(group)}
+          most={most}
           models={models}
           providerNameById={providerNameById}
           openAgentId={openAgentId}

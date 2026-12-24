@@ -41,7 +41,7 @@ const renderCard = () => {
   const onReload = vi.fn();
   render(
     <ToastProvider>
-      <GroupCard group={GROUP} agents={[]} models={[]} providerNameById={{}} onReload={onReload} openAgentId={null} onOpenAgent={() => {}} />
+      <GroupCard group={GROUP} agents={[]} most={0} models={[]} providerNameById={{}} onReload={onReload} openAgentId={null} onOpenAgent={() => {}} />
       <Dojo3Notifications />
     </ToastProvider>,
   );

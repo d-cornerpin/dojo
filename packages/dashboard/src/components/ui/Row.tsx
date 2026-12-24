@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { Switch } from './Switch';
 
@@ -27,6 +27,13 @@ export const Row = ({ name, title, help, control, risk, open, onToggle, children
       {(!onToggle || open) && children && <div className="row__more">{children}</div>}
     </div>
   );
+};
+
+/** For a `Row`: folded until its name is pressed, or until something in it needs the person; a new `count` opens it again. */
+export const useFold = (needs = false, count = 0) => {
+  const [open, setOpen] = useState(needs);
+  useEffect(() => { if (needs) setOpen(true); }, [needs, count]);
+  return { fold: { open, onToggle: () => setOpen(!open) }, setOpen };
 };
 
 /** A yes or no that acts at once; `children` show while it is on. `label` says more than the name where the name

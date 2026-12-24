@@ -1,10 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
-import { usePanelCollapse } from '../hooks/usePanelCollapse';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { AddForm } from './AddForm';
-import { Button, Field, Icon, LoadFailed, Loading, Note, Question, Row, Select, Switch, SwitchRow } from './ui';
+import { Button, Field, FoldCard, Icon, LoadFailed, Loading, Note, Question, Row, Select, Switch, SwitchRow } from './ui';
 
 // Settings > Channels: the Twilio card (connect with a SID and token, then features, numbers, safe lists, webhooks).
 
@@ -18,8 +17,6 @@ export const TwilioSettings = () => {
   const [saving, setSaving] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [asking, setAsking] = useState(false);
-  const { isCollapsed, toggle } = usePanelCollapse('channels.collapse.twilio', true);
-  const collapsed = isCollapsed('twilio');
 
   const load = useCallback(async () => {
     const r = await api.getTwilioConfigApi();
@@ -84,29 +81,34 @@ export const TwilioSettings = () => {
     setConfig(r.data);
   };
 
-  if (!config) {
-    return (
-      <div className="card space-y-3">
-        <Row title name="Twilio" help="Beta" />
-        {loadError ? <LoadFailed what="your Twilio settings" error={loadError} onRetry={load} /> : <Loading />}
-      </div>
-    );
-  }
+  const needs = loadError
+    ? <LoadFailed what="your Twilio settings" error={loadError} onRetry={load} />
+    : config?.enabled && (!config.configured || (config.webhookError && <Note kind="warn">{config.webhookError}</Note>));
 
   return (
-    <div className={`card space-y-3 ${collapsed ? '' : 'card--open'}`}>
-      <Row
-        title
-        name="Twilio"
-        help="Beta"
-        open={!collapsed}
-        onToggle={() => toggle('twilio')}
-        control={<>
-          {config.configured && <span className="badge badge--good">Connected</span>}
-          <Switch label="Enable Twilio" on={config.enabled} onChange={(on) => void handlePatch({ enabled: on })} />
-        </>}
-      >
-        <p className="t-desc">Texts and phone calls for your agent. Personal accounts only. No call recording.</p>
+    <FoldCard
+      name="Twilio"
+      needs={needs}
+      control={config ? <>
+        {config.configured && <span className="badge badge--good">Connected</span>}
+        <Switch label="Enable Twilio" on={config.enabled} onChange={(on) => void handlePatch({ enabled: on })} />
+      </> : !loadError && <Loading inline />}
+      closed={config?.configured ? (
+        config.numbers.length > 0 ? (
+          <div className="space-y-2">
+            {config.numbers.map(n => (
+              <div key={n.number} className="flex items-center gap-2 t-body text-ink-2">
+                <span className="dot" />
+                <span>{n.number}</span>
+                {n.isDefault && <span className="t-desc">default</span>}
+              </div>
+            ))}
+          </div>
+        ) : <p className="t-desc">Connected, no numbers yet</p>
+      ) : config?.enabled && <p className="t-desc">On, not connected</p>}
+    >
+      {config && <>
+        <p className="t-desc">Beta. Texts and phone calls for your agent. Personal accounts only. No call recording.</p>
 
         {config.enabled && !config.configured && (
           <ConnectForm
@@ -147,25 +149,8 @@ export const TwilioSettings = () => {
             </div>
           </>
         )}
-      </Row>
-
-      {collapsed && config.configured && (
-        config.numbers.length > 0 ? (
-          <div className="space-y-2">
-            {config.numbers.map(n => (
-              <div key={n.number} className="flex items-center gap-2 t-body text-ink-2">
-                <span className="dot" />
-                <span>{n.number}</span>
-                {n.isDefault && <span className="t-desc">default</span>}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="t-desc">Connected, no numbers yet</p>
-        )
-      )}
-      {collapsed && !config.configured && config.enabled && <p className="t-desc">On, not connected</p>}
-    </div>
+      </>}
+    </FoldCard>
   );
 };
 
@@ -179,7 +164,7 @@ const ConnectForm = ({
   onTest: () => void; onConnect: () => void;
   testing: boolean; saving: boolean;
 }) => (
-  <div className="space-y-2">
+  <div className="space-y-2" data-unsaved={!!(sid || token)}>
     <Field label="Account SID">
       <input
         value={sid}
@@ -425,7 +410,6 @@ const WebhookSection = ({ config }: { config: api.TwilioConfigDto }) => {
           </>
         )}
       </Row>
-      {config.webhookError && <Note kind="warn">{config.webhookError}</Note>}
     </div>
   );
 };

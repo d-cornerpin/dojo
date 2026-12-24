@@ -6,7 +6,7 @@ import { formatDate } from '../lib/dates';
 import { useGuardedLoad } from '../lib/load-guard';
 import { formatUsd } from '../lib/money';
 import { PanelHead } from '../components/PanelHead';
-import { Button, LoadFailed, Loading, Note, Row, Select, Tabs, Icon, Saved } from '../components/ui';
+import { Button, Cards, LoadFailed, Loading, Note, Row, Select, Tabs, Icon, Saved } from '../components/ui';
 
 type Period = '24h' | '7d' | '30d' | 'all';
 
@@ -518,11 +518,11 @@ export const Costs = () => {
       {!loadError && modelRows.length + agentRows.length + tierRows.length === 0 ? (
         <div className="empty">Nothing spent yet.</div>
       ) : (
-        <div className="cards">
+        <Cards small>
           <Spend title="By model" rows={modelRows} />
           <Spend title="By agent" rows={agentRows} />
           <Spend title="By tier" rows={tierRows} />
-        </div>
+        </Cards>
       )}
 
       <div className="card card--rows anim">

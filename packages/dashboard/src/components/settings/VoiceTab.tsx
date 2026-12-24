@@ -10,7 +10,7 @@ import { useToast } from '../../hooks/useToast';
 import { voiceSaveRefusal } from './voice-save-error';
 import { VAD_OPTIONS, STT_LABELS, formatBytes, movesSlider } from './voice-options';
 import { DownloadBar, useClip, VoicePicker } from '../VoicePicker';
-import { Button, Choice, Field, Icon, LoadFailed, Loading, Note, Question, Row, Select, SwitchRow, Saved } from '../ui';
+import { Button, Cards, Choice, Field, Icon, LoadFailed, Loading, Note, Question, Row, Select, SwitchRow, Saved } from '../ui';
 
 export const VoiceTab = () => {
   const ws = useWebSocket();
@@ -424,7 +424,7 @@ export const VoiceTab = () => {
         {ttsTab === 'cloud' && !humeKeySet && <span className="t-desc">Needs a key</span>}
       </div>
 
-      <div className="scards">
+      <Cards>
       {ttsTab === 'local' && (<>
       <div className="card space-y-3">
         <h3 className="t-title">Voice {savedMark('voice')}</h3>
@@ -574,7 +574,7 @@ export const VoiceTab = () => {
           </p>
         </div>
       )}
-      </div>
+      </Cards>
       {installError && <Note kind="error">{installError}</Note>}
     </div>
   );

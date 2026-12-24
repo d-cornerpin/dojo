@@ -14,7 +14,7 @@ import {
 } from './CapabilityModelCards';
 import { AgentModelOption } from '../AgentModelOption';
 import { isListedAgentModel } from '../../lib/role-models';
-import { Button, Choice, Dialog, Field, Loading, Note, Question, Select, Icon } from '../ui';
+import { Button, Cards, Choice, Dialog, Field, Loading, Note, Question, Select, Icon } from '../ui';
 
 
 export const BrowseModels = ({ providerId, providerName, onModelAdded }: { providerId: string; providerName: string; onModelAdded: () => void }) => {
@@ -520,14 +520,14 @@ export const ModelsTab = () => {
 
       {/* Platform-level model pickers, below the provider catalogs. They take the live models
           list as a prop, so newly added models show in the dropdowns without a page reload. */}
-      <div className="scards pt-3">
+      <Cards className="pt-3">
         <FallbackVisionModelCard models={models} />
         <ImageGenModelCard models={models} />
         <VideoGenModelCard models={models} />
         <AudioGenModelCard models={models} />
         <MusicGenModelCard models={models} />
         <TranscriptionModelCard models={models} />
-      </div>
+      </Cards>
     </div>
   );
 };

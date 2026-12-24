@@ -10,7 +10,7 @@ import { isListedAgentModel } from '../../lib/role-models';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useToast } from '../../hooks/useToast';
 import { AgentModelOption } from '../AgentModelOption';
-import { Button, Field, Loading, Note, Question, Select, Saved } from '../ui';
+import { Button, Cards, Field, Loading, Note, Question, Select, Saved } from '../ui';
 
 type DreamingConfig = Awaited<ReturnType<typeof api.getDreamingConfig>> extends infer R ? (R extends { ok: true; data: infer D } ? D : never) : never;
 
@@ -81,7 +81,7 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
   };
 
   return (
-    <div className="scards">
+    <Cards>
       <div className="card space-y-4">
         <div>
           <div className="t-title">Dreaming</div>
@@ -127,6 +127,6 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
         )}
       </div>
       <HealerCard models={models} />
-    </div>
+    </Cards>
   );
 };

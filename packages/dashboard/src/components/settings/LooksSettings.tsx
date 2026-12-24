@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../lib/api';
-import { LoadFailed, Note, Row, Switch } from '../ui';
-import { useFold, useSave } from './SettingRow';
+import { LoadFailed, Note, Row, Switch, useFold } from '../ui';
+import { useSave } from './SettingRow';
 
 type Looks = { count: number; inputTokens: number; outputTokens: number; costUsd: number };
 

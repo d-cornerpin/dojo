@@ -9,46 +9,42 @@ import { StandardModels, type StandardModelsState } from './StandardModels';
 import { LooksSettings } from './LooksSettings';
 import { ThemeSettings } from './ThemeSettings';
 import { UpkeepCard } from './UpkeepCard';
-import { NumberRow, useFold, useSave } from './SettingRow';
+import { NumberRow, useSave } from './SettingRow';
 import {
   getOrbQualityCached,
   refreshOrbQualityFromServer,
   setOrbQuality,
   type OrbQualityPref,
 } from '../orb/orbQuality';
-import { Button, Choice, LoadFailed, Loading, Note, Row, Select, Icon, Saved } from '../ui';
+import { Button, Cards, Choice, LoadFailed, Loading, Note, Row, Select, Icon, Saved, useFold } from '../ui';
 
 const Group = ({ name, children }: { name: string; children: ReactNode }) => (
-  <section>
+  <section className="pb-2.5">
     <h2 className="t-label mb-3 ml-0.5">{name}</h2>
     {children}
   </section>
 );
 
 export const PlatformTab = () => (
-  <div className="grid items-start gap-x-5 gap-y-6 md:grid-cols-2 max-w-4xl pt-2">
-    <div className="space-y-6 min-w-0">
-      <Group name="Your agent">
-        <div className="card py-1">
-          <LooksSettings />
-          <NumberRow name="Helpers per agent" setting="spawn_max_children" fallback={3} max={20} means="How many helpers one agent may have running at once." />
-          <NumberRow name="Helper depth" setting="spawn_max_depth" fallback={2} max={10} means="How deep helpers may start helpers of their own." />
-          <LocalModelsRow />
-        </div>
-      </Group>
-      <Group name="This Dojo">
-        <div className="card py-1">
-          <SearchRow />
-          <RemoteAccessSettings />
-          <OrbRow />
-        </div>
-      </Group>
-    </div>
-    <div className="space-y-6 min-w-0">
-      <Group name="Theme"><ThemeSettings /></Group>
-      <Group name="Upkeep"><UpkeepCard /></Group>
-    </div>
-  </div>
+  <Cards className="pt-2">
+    <Group name="Your agent">
+      <div className="card py-1">
+        <LooksSettings />
+        <NumberRow name="Helpers per agent" setting="spawn_max_children" fallback={3} max={20} means="How many helpers one agent may have running at once." />
+        <NumberRow name="Helper depth" setting="spawn_max_depth" fallback={2} max={10} means="How deep helpers may start helpers of their own." />
+        <LocalModelsRow />
+      </div>
+    </Group>
+    <Group name="Theme"><ThemeSettings /></Group>
+    <Group name="This Dojo">
+      <div className="card py-1">
+        <SearchRow />
+        <RemoteAccessSettings />
+        <OrbRow />
+      </div>
+    </Group>
+    <Group name="Upkeep"><UpkeepCard /></Group>
+  </Cards>
 );
 
 const ORB_QUALITY_OPTIONS: { v: OrbQualityPref; l: string; desc: string }[] = [

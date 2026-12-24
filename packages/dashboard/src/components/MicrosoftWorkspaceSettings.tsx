@@ -2,9 +2,8 @@ import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { MicrosoftActivityLog } from './MicrosoftActivityLog';
 import { ChannelSafeSenders } from './ChannelSafeSenders';
-import { usePanelCollapse } from '../hooks/usePanelCollapse';
 import { formatDateShort } from '../lib/dates';
-import { Button, Icon, LoadFailed, Loading, Menu, Note, Question, Row, SwitchRow } from './ui';
+import { Button, FoldCard, Icon, LoadFailed, Loading, Menu, Note, Question, Row, SwitchRow } from './ui';
 
 type Slot = 'agent' | 'user';
 
@@ -61,7 +60,6 @@ export const MicrosoftWorkspaceSettings = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   // Which account card the message belongs under (a refusal on a user account must not appear under the agent's).
   const [errorKind, setErrorKind] = useState<Slot>('agent');
-  const { isCollapsed, toggle } = usePanelCollapse('channels.collapse.microsoft', true);
 
   useEffect(() => {
     loadStatus();
@@ -242,16 +240,20 @@ export const MicrosoftWorkspaceSettings = () => {
         const hasRows = accounts.length > 0;
         const atCap = connectedCount >= status.maxPerKind;
         const adding = connecting?.key === `add:${kind}`;
-        const collapsed = isCollapsed(kind);
+        const refused = error && kind === errorKind;
+        const officeFailed = kind === 'agent' && hasRows && status.officeTools.status === 'failed';
+        const addAccount = (
+          <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
+        );
 
         return (
-          <div key={kind} className={`card space-y-3 ${collapsed ? '' : 'card--open'}`}>
-            <Row title name={TITLES[kind]} open={!collapsed} onToggle={() => toggle(kind)}
-              control={collapsed && !hasRows && <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>} />
-
-            {error && kind === errorKind && <Note kind="error">{error}</Note>}
-
-            {collapsed && hasRows && (
+          <FoldCard key={kind} name={TITLES[kind]}
+            needs={refused || officeFailed ? <>
+              {refused && <Note kind="error">{error}</Note>}
+              {officeFailed && <Note kind="error">Office documents could not be installed{status.officeTools.error && `: ${status.officeTools.error}`}</Note>}
+            </> : connectedCount < accounts.length}
+            control={!hasRows && <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>}
+            closed={hasRows && <>
               <div className="space-y-2">
                 {accounts.map(a => (
                   <div key={a.id} className="flex items-start gap-2 t-body text-ink-2">
@@ -269,11 +271,11 @@ export const MicrosoftWorkspaceSettings = () => {
                   </div>
                 ))}
               </div>
-            )}
-
-            {!collapsed && !hasRows && (
+              {addAccount}
+            </>}
+          >
+            {!hasRows && (
               <div className="space-y-3">
-                <Button kind="main" busy={adding} onClick={() => handleAdd(kind, true)} className="w-full">Sign in with Microsoft</Button>
                 {adding && <p className="t-desc">Finish signing in in your browser.</p>}
                 {kind === 'agent' && <p className="t-desc">Work account asking for admin approval? Your admin approves once.</p>}
                 <p className="t-desc">
@@ -284,7 +286,7 @@ export const MicrosoftWorkspaceSettings = () => {
               </div>
             )}
 
-            {!collapsed && hasRows && (
+            {hasRows && (
               <div>
                 {accounts.map(renderAccount)}
 
@@ -297,9 +299,7 @@ export const MicrosoftWorkspaceSettings = () => {
                       control={status.officeTools.status === 'installed' ? <span className="badge badge--good">Ready</span>
                         : status.officeTools.status === 'installing' ? <Loading inline label="Installing..." />
                         : <Button small onClick={handleInstallOffice}>{status.officeTools.status === 'failed' ? 'Retry' : 'Install'}</Button>}
-                    >
-                      {status.officeTools.status === 'failed' && status.officeTools.error && <Note kind="error">{status.officeTools.error}</Note>}
-                    </Row>
+                    />
                   </div>
                 )}
               </div>
@@ -307,8 +307,8 @@ export const MicrosoftWorkspaceSettings = () => {
 
             {hasRows && (
               <div className="flex flex-wrap items-center gap-2">
-                <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
-                {!collapsed && kind === 'agent' && (
+                {addAccount}
+                {kind === 'agent' && (
                   <span className="flex flex-wrap items-center gap-2 ml-auto">
                     {(status.todayActivity?.reads > 0 || status.todayActivity?.writes > 0) && (
                       <span className="t-desc">Today: {status.todayActivity.reads} reads, {status.todayActivity.writes} writes</span>
@@ -318,7 +318,7 @@ export const MicrosoftWorkspaceSettings = () => {
                 )}
               </div>
             )}
-          </div>
+          </FoldCard>
         );
       })}
 

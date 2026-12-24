@@ -11,7 +11,7 @@ export const AddForm = ({ label, submit = 'Add', ready, busy, onAdd, onCancel, c
     return <Button kind="word" small className="self-start" onClick={() => setOpen(true)}><Icon name="plus" small /> {label}</Button>;
   }
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-unsaved={ready}>
       {children}
       <div className="flex items-center gap-2">
         <Button small busy={busy} disabled={!ready} onClick={async () => { if (await onAdd()) setOpen(false); }}>{submit}</Button>
