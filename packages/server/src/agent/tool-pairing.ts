@@ -28,7 +28,7 @@ export interface PairingRepairReport {
   droppedMessages: number;
 }
 
-/** Repair both directions, IN PLACE: every transport branch below reads this same array. */
+/** Repair both directions, in place: the caller keeps using this same array. */
 export function repairToolPairing(messages: PairedMessage[]): PairingRepairReport {
   const report: PairingRepairReport = { strippedToolUse: 0, strippedToolResult: 0, droppedMessages: 0 };
 

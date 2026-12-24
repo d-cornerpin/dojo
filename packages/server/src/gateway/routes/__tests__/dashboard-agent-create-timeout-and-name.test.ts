@@ -112,6 +112,23 @@ describe('POST /agents — the timeout form and the blank-name door', () => {
     expect(agentCount()).toBe(0);
   });
 
+  it('an unknown or switched-off model is refused in plain words and creates no agent', async () => {
+    db().prepare("INSERT INTO providers (id, name, type, auth_type, is_validated) VALUES ('cloud', 'Cloud', 'anthropic', 'api_key', 1)").run();
+    db().prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled)
+      VALUES ('m-off', 'cloud', 'Off', 'off', '["chat","tools"]', 128000, 0)`).run();
+    for (const modelId of ['m-gone', 'm-off']) {
+      const res = await agentsRouter.request('/', json('POST', { name: 'Echo', systemPrompt: 'x', modelId }));
+      expect(res.status, modelId).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe('Model not found or not enabled');
+    }
+    expect(agentCount()).toBe(0);
+  });
+
+  it('a name is stored without the spaces around it', async () => {
+    const res = await agentsRouter.request('/', json('POST', { name: '  Echo ', systemPrompt: 'x' }));
+    expect(((await res.json()) as { data: { name: string } }).data.name).toBe('Echo');
+  });
+
   it('a non-numeric timeout is refused and creates no agent', async () => {
     const before = agentCount();
     const res = await agentsRouter.request('/', json('POST', { name: 'Echo', systemPrompt: 'x', timeout: 'abc' }));

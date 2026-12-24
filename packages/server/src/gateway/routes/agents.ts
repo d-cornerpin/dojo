@@ -42,6 +42,13 @@ export function dreamerIgnoreRefusal(agentId: string, ignore: boolean): string |
   return ignore && agentId === getPrimaryAgentId() ? 'The main agent always dreams: the Dreamer reads its conversations, and that cannot be switched off.' : null;
 }
 
+/** Why an agent may not be set to `modelId`, or null: every door that names a model asks here before it writes. */
+async function refuseModelChoice(modelId: string, currentModelId?: string | null, agentId?: string): Promise<string | null> {
+  const refused = await refuseAgentModel(modelId, currentModelId, agentId);
+  if (refused || modelId === 'auto') return refused;
+  return getDb().prepare('SELECT 1 FROM models WHERE id = ? AND is_enabled = 1').get(modelId) ? null : 'Model not found or not enabled';
+}
+
 const agentsRouter = new Hono();
 
 // GET / - live agents with detail; ?all=1 adds the ended ones (the Agents page's history)
@@ -91,12 +98,8 @@ agentsRouter.patch('/:id/model', async (c) => {
 
   const { modelId } = body;
 
-  const refused = await refuseAgentModel(modelId, agent.model_id, id);
+  const refused = await refuseModelChoice(modelId, agent.model_id, id);
   if (refused) return c.json({ ok: false, error: refused }, 400);
-
-  if (modelId !== 'auto' && !db.prepare('SELECT 1 FROM models WHERE id = ? AND is_enabled = 1').get(modelId)) {
-    return c.json({ ok: false, error: 'Model not found or not enabled' }, 400);
-  }
   await setAgentModel(id, modelId);
   logger.info('Agent model updated', { agentId: id, modelId });
 
@@ -113,11 +116,12 @@ agentsRouter.post('/', async (c) => {
     return c.json({ ok: false, error: 'name (string) and systemPrompt (string) are required' }, 400);
   }
 
-  if (body.name.trim() === '') {
+  const name = body.name.trim();
+  if (name === '') {
     return c.json({ ok: false, error: 'name must not be blank' }, 400);
   }
 
-  const refused = typeof body.modelId === 'string' ? await refuseAgentModel(body.modelId) : null;   // before any write
+  const refused = body.modelId ? await refuseModelChoice(body.modelId) : null;   // before any write
   if (refused) return c.json({ ok: false, error: refused }, 400);
   try {
     const db = getDb();
@@ -125,7 +129,7 @@ agentsRouter.post('/', async (c) => {
 
     // A name that differs from a live agent's only by capitals would mint a second agent the
     // case-insensitive lookup cannot tell apart. Refuse before any write.
-    const clash = caseVariantClash(body.name);
+    const clash = caseVariantClash(name);
     if (clash) return c.json({ ok: false, error: caseVariantClashMessage(clash.name) }, 400);
 
     // Same validation path as the spawner. The parent scope is the primary agent's, the ceiling for a
@@ -180,12 +184,12 @@ agentsRouter.post('/', async (c) => {
     db.prepare(`
       INSERT INTO agents (id, name, model_id, system_prompt_path, status, config, created_by, created_by_kind,
                           parent_agent, spawn_depth, agent_type, classification, group_id, max_runtime, timeout_at,
-                          permissions, tools_policy, equipped_techniques, task_id, created_at, updated_at)
+                          permissions, tools_policy, equipped_techniques, task_id, charter, created_at, updated_at)
       VALUES (?, ?, ?, NULL, 'idle', ?, 'dashboard', 'user',
-              NULL, 0, 'standard', ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+              NULL, 0, 'standard', ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
     `).run(
       agentId,
-      body.name,
+      name,
       resolvedModelId,
       config,
       classification,
@@ -196,15 +200,11 @@ agentsRouter.post('/', async (c) => {
       JSON.stringify(body.toolsPolicy ?? {}),
       JSON.stringify(body.equippedTechniques ?? []),
       body.taskId ?? null,
+      body.systemPrompt,
     );
 
     // Store system prompt as first message (no spawn injection)
     insertMessageIfAbsent({ id: uuidv4(), agentId, role: 'system', content: body.systemPrompt });
-
-    // Persist the charter durably so getSoulContent reads it directly.
-    try {
-      db.prepare('UPDATE agents SET charter = ? WHERE id = ?').run(body.systemPrompt, agentId);
-    } catch { /* charter column may not exist on a very old database */ }
 
     // Store initial user message (just the task)
     const initMsgId = uuidv4();
@@ -230,36 +230,11 @@ agentsRouter.post('/', async (c) => {
       });
     });
 
-    logger.info('Dashboard agent created', { agentId, name: body.name });
+    logger.info('Dashboard agent created', { agentId, name });
 
-    broadcast({
-      type: 'agent:created',
-      data: {
-        id: agentId,
-        name: body.name,
-        modelId: resolvedModelId,
-        systemPromptPath: null,
-        status: 'idle' as const,
-        config: JSON.parse(config),
-        createdBy: 'dashboard',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        parentAgent: null,
-        spawnDepth: 0,
-        agentType: 'standard' as const,
-        classification: classification as 'ronin' | 'apprentice',
-        groupId: null,
-        maxRuntime: timeoutSeconds,
-        timeoutAt,
-        permissions: scope.manifest,
-        toolsPolicy: body.toolsPolicy ?? {},
-        equippedTechniques: body.equippedTechniques ?? [],
-        taskId: body.taskId ?? null,
-      },
-    });
-
-    const row = db.prepare('SELECT * FROM agents WHERE id = ?').get(agentId) as Record<string, unknown>;
-    return c.json({ ok: true, data: rowToAgentDetail(row) }, 201);
+    const detail = rowToAgentDetail(db.prepare('SELECT * FROM agents WHERE id = ?').get(agentId) as Record<string, unknown>);
+    broadcast({ type: 'agent:created', data: detail });
+    return c.json({ ok: true, data: detail }, 201);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Failed to create agent', { error: msg });
@@ -295,7 +270,7 @@ agentsRouter.put('/:id', async (c) => {
     return c.json({ ok: false, error: 'Request body required' }, 400);
   }
 
-  const refused = typeof body.modelId === 'string' ? await refuseAgentModel(body.modelId, agent.model_id, id) : null;   // before the rename
+  const refused = typeof body.modelId === 'string' ? await refuseModelChoice(body.modelId, agent.model_id, id) : null;   // before the rename
   if (refused) return c.json({ ok: false, error: refused }, 400);
 
   // A new name that differs from another live agent's only by capitals is refused with the other 400
@@ -334,11 +309,6 @@ agentsRouter.put('/:id', async (c) => {
 
   const updates: string[] = [];
   const params: unknown[] = [];
-
-  if (typeof body.modelId === 'string' && body.modelId !== 'auto'
-    && !db.prepare('SELECT 1 FROM models WHERE id = ? AND is_enabled = 1').get(body.modelId)) {
-    return c.json({ ok: false, error: 'Model not found or not enabled' }, 400);
-  }
 
   if (body.permissions !== undefined) {
     // `permissions` is a JSON document carrying the manifest AND the grants. The permissions editor knows
@@ -594,7 +564,7 @@ function rowToAgentDetail(row: Record<string, unknown>, facts: RosterFacts = ros
   };
 }
 
-// POST /archive: hide terminated agents older than N days (default 7)
+// POST /archive: hide terminated agents older than 7 days
 agentsRouter.post('/archive', (c) => {
   const db = getDb();
   const days = 7;

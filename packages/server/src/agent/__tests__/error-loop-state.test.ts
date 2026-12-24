@@ -35,7 +35,7 @@ vi.mock('../../db/connection.js', async () => {
 
 import { runMigrations } from '../../db/migrations.js';
 import {
-  recordErrorInWindow, noteErrorLoopPause, clearErrorLoop, errorLoopPauses,
+  recordErrorInWindow, noteErrorLoopPause, clearErrorLoop,
   ERROR_LOOP_THRESHOLD, ERROR_LOOP_WINDOW_MS,
 } from '../error-loop-state.js';
 
@@ -52,6 +52,11 @@ beforeEach(() => {
   db.prepare(`INSERT INTO agents (id, name, status) VALUES (?, 'Courier', 'idle'), (?, 'Other', 'idle')`)
     .run(AGENT, OTHER);
 });
+
+const errorLoopPauses = (agentId: string): Array<{ atMs: number; detail: string | null }> =>
+  mockDb.current!.prepare(
+    "SELECT at_ms AS atMs, detail FROM error_loop_state WHERE agent_id = ? AND kind = 'paused' ORDER BY at_ms DESC",
+  ).all(agentId) as Array<{ atMs: number; detail: string | null }>;
 
 const rowsOfKind = (kind: string, agentId = AGENT): number =>
   (mockDb.current!.prepare(
@@ -179,18 +184,6 @@ describe('T10 Step 2 — IT SURVIVES A RESTART, and that is the whole point', ()
     expect(w.count, 'the four errors from before the restart are still counted').toBe(5);
     expect(w.tripped, 'the brake engages across the restart').toBe(true);
   });
-
-  it('and the evidence is readable after a restart too', async () => {
-    let w = { count: 0, firstAtMs: null as number | null, tripped: false };
-    for (let i = 1; i <= 5; i++) w = recordErrorInWindow(AGENT, T0 + i);
-    noteErrorLoopPause(AGENT, w, T0 + 6);
-
-    vi.resetModules();
-    const fresh = await import('../error-loop-state.js');
-    const pauses = fresh.errorLoopPauses(AGENT);
-    expect(pauses).toHaveLength(1);
-    expect(JSON.parse(pauses[0].detail!).errorCount).toBe(5);
-  });
 });
 
 describe('T10 Step 2 — direction of error: an unreadable spine never pauses an agent', () => {
@@ -203,9 +196,8 @@ describe('T10 Step 2 — direction of error: an unreadable spine never pauses an
     expect(w).toEqual({ count: 0, firstAtMs: null, tripped: false });
   });
 
-  it('the readers fail soft too, and say so rather than throwing into the error path', () => {
+  it('the writers fail soft too, rather than throwing into the error path', () => {
     mockDb.current!.exec('DROP TABLE error_loop_state');
-    expect(errorLoopPauses(AGENT)).toEqual([]);
     expect(() => clearErrorLoop(AGENT)).not.toThrow();
     expect(() => noteErrorLoopPause(AGENT, { count: 5, firstAtMs: T0, tripped: true })).not.toThrow();
   });

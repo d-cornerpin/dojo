@@ -1,6 +1,6 @@
 // After an update the Dreamer and the PM hold every tool their build lists: each missing name is appended to both stored
 // lists (the column and the grants) unless the list is unrestricted, the owner denied the name in either place, or an
-// audited edit of the agent's access took it out.
+// audited edit of the agent's access took it out. A name its build denies is denied unless its list allows it.
 import { getDb } from '../db/connection.js';
 import { getDreamerAgentId, getPMAgentId } from '../config/platform.js';
 import { forgetAccessGrants } from '../agent/access/read.js';
@@ -25,6 +25,15 @@ function addTo(holder: Holder | undefined, tools: readonly string[], skip: Reado
   return add.length > 0;
 }
 
+/** Deny each of `tools` that `holder` neither denies nor allows, unless its allow list is empty (unrestricted). */
+function denyIn(holder: Holder | undefined, tools: readonly string[]): boolean {
+  if (!holder || names(holder.allow).length === 0) return false;
+  const named = canon([...names(holder.allow), ...names(holder.deny)]);
+  const add = tools.filter((t) => !named.has(t));
+  holder.deny = [...names(holder.deny), ...add];
+  return add.length > 0;
+}
+
 /** Per agent, the names an audited edit of its allow list took out and no later edit put back (one scan of the log). */
 function removedNames(agentIds: string[]): Map<string, Set<string>> {
   const out = new Map(agentIds.map((id) => [id, new Set<string>()]));
@@ -43,12 +52,13 @@ function removedNames(agentIds: string[]): Map<string, Set<string>> {
 export function deliverBuiltInTools(): ReleaseStepOutcome {
   const out: ReleaseStepOutcome = { examined: 0, flagged: 0, repaired: 0 };
   const db = getDb();
-  const agents: Array<[string, readonly string[]]> = [
-    [getDreamerAgentId(), (JSON.parse(DREAMER_TOOLS_POLICY) as { allow: string[] }).allow],
-    [getPMAgentId(), PM_ALLOWED_TOOLS],
+  const dreamer = JSON.parse(DREAMER_TOOLS_POLICY) as { allow: string[]; deny: string[] };
+  const agents: Array<[string, readonly string[], readonly string[]]> = [
+    [getDreamerAgentId(), dreamer.allow, dreamer.deny],
+    [getPMAgentId(), PM_ALLOWED_TOOLS, []],
   ];
   const removed = removedNames(agents.map(([id]) => id));
-  for (const [id, usual] of agents) {
+  for (const [id, usual, denied] of agents) {
     const row = db.prepare("SELECT tools_policy, permissions FROM agents WHERE id = ? AND status <> 'terminated'").get(id) as
       { tools_policy: string | null; permissions: string | null } | undefined;
     if (!row) continue;
@@ -57,8 +67,9 @@ export function deliverBuiltInTools(): ReleaseStepOutcome {
     const perm = parse(row.permissions);
     const grants = (perm?.grants as { tools?: Holder } | undefined)?.tools;
     const skip = new Set([...canonicalizeToolsPolicy({ allow: [], deny: [...names(policy?.deny), ...names(grants?.deny)] }).deny, ...(removed.get(id) ?? [])]);
-    const inColumn = addTo(policy ?? undefined, usual, skip);
-    const inGrants = addTo(grants, usual, skip);
+    const deliver = (holder: Holder | undefined): boolean => [addTo(holder, usual, skip), denyIn(holder, denied)].includes(true);
+    const inColumn = deliver(policy ?? undefined);
+    const inGrants = deliver(grants);
     if (inColumn || inGrants) {
       db.prepare("UPDATE agents SET tools_policy = ?, permissions = ?, updated_at = datetime('now') WHERE id = ?")
         .run(inColumn ? JSON.stringify(policy) : row.tools_policy, inGrants ? JSON.stringify(perm) : row.permissions, id);

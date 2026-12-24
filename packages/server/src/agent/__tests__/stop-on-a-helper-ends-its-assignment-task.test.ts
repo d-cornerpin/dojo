@@ -36,6 +36,6 @@ describe('stop on a helper ends its assignment task', () => {
     expect(nextOwed(HELPER)).toEqual([]);
     await vi.waitFor(() => expect(pieceState(parent)).toBe('abandoned'));
     const why = testDb().prepare("SELECT json_extract(payload, '$.reason') AS r FROM work_events WHERE work_id LIKE 'piece:%' AND kind = 'transition' ORDER BY id DESC LIMIT 1").get() as { r: string };
-    expect(why.r).toBe('called off by the owner: he pressed Stop');
+    expect(why.r).toBe('called off by the owner with Stop');
   });
 });

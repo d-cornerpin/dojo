@@ -68,7 +68,7 @@ export function stopAgent(agentId: string): void {
   const runInFlight = activeRuns.has(agentId);
   if (runInFlight) stopFencedRuns.set(agentId, Date.now());
   // Clear any queued wakeup so the agent doesn't immediately restart after stopping
-  pendingWakeups.delete(agentId);
+  dropQueuedWake(agentId);
   // Abort EVERY in-flight call: model.ts's one dial door (openAgentCall) covers compaction, brief, media.
   // scope:'all' is said in ONLY TWO places; the engine narrows to 'turn' so a barge-in spares a render.
   const cut = abortInFlight(agentId, 'user-stop', { scope: 'all' });
@@ -112,7 +112,7 @@ export function stopByOwner(agentId: string): { ended: number; repliesNotSent: n
   }
   const toEnd = s.asks.length + s.runTasks.length + s.requests.length;
   if (toEnd === 0 && !runIsLive(agentId)) {
-    pendingWakeups.delete(agentId);   // nothing runs, but the agent's own queued wake-ups go
+    dropQueuedWake(agentId);   // nothing runs, but the agent's own queued wake-ups go
     return { ended: 0, repliesNotSent: 0, nothingRunning: true };
   }
   try {
@@ -123,11 +123,11 @@ export function stopByOwner(agentId: string): { ended: number; repliesNotSent: n
       const pieces = s.requests.flatMap((r) => getDb().prepare(`SELECT id FROM work WHERE root_kind = 'a2a_thread' AND root_id = ?
         AND assignee_agent = ? AND state IN ('open', 'claimed', 'blocked')`).all(r.threadId, agentId) as Array<{ id: string }>).map((p) => p.id);
       for (const id of new Set([...s.asks, ...dropped.askIds])) {
-        const r = callOff(id, OWNER, 'called off by the owner: he pressed Stop');
+        const r = callOff(id, OWNER, 'called off by the owner with Stop');
         if (r.kind === 'decided') ended++;
         else logger.debug('stop: a request was not called off', { workId: id, why: r.text }, agentId);
       }
-      for (const id of pieces) callOff(id, OWNER, 'called off by the owner: he pressed Stop');
+      for (const id of pieces) callOff(id, OWNER, 'called off by the owner with Stop');
       for (const r of s.requests) sweepByRowid({ rowid: r.rowid, agentId });
       for (const t of s.jobs) {
         serveLater({ kind: 'task', id: t }, null, 'owner stop');
@@ -156,30 +156,6 @@ export function stopSaid(r: { ended: number; repliesNotSent: number }, lead?: st
   const said = lead ?? (r.ended === 0 ? 'Stopped.' : `Stopped. ${r.ended} ${r.ended === 1 ? 'request' : 'requests'} ended.`);
   const n = r.repliesNotSent;
   return n === 0 ? said : `${said} ${n === 1 ? 'A queued reply was' : `${n} queued replies were`} not sent.`;
-}
-
-// Clear the one-shot preempt marker (a2a-transport); the DELIVERING turn clears, never the assembler: assembly is an
-// outside-turn read.
-export function clearConsumedOneShotFlags(
-  agentId: string,
-  consumed?: { a2aPreemptPending?: boolean },
-): void {
-  if (!consumed?.a2aPreemptPending) return;
-  try {
-    const db = getDb();
-    db.transaction(() => {
-      const row = db.prepare('SELECT config FROM agents WHERE id = ?').get(agentId) as { config: string } | undefined;
-      if (!row?.config) return;
-      const config = JSON.parse(row.config) as Record<string, unknown>;
-      if (config.a2aPreemptPending === undefined) return;
-      delete config.a2aPreemptPending;
-      db.prepare("UPDATE agents SET config = ?, updated_at = datetime('now') WHERE id = ?").run(JSON.stringify(config), agentId);
-    })();
-  } catch (err) {
-    logger.warn('Failed to clear consumed one-shot markers', {
-      error: err instanceof Error ? err.message : String(err),
-    }, agentId);
-  }
 }
 
 // Preempt the current turn so a queued urgent wakeup fires now: abort, mark preempted (catch reads
@@ -225,6 +201,12 @@ const queuedRunWaiters = new Map<string, Array<(o: RunOutcome) => void>>();
 function declineQueuedWaiters(agentId: string): void {
   for (const w of queuedRunWaiters.get(agentId) ?? []) w('not-run');
   queuedRunWaiters.delete(agentId);
+}
+
+/** Throw a queued wake away and tell those who wait for its turn. */
+function dropQueuedWake(agentId: string): void {
+  pendingWakeups.delete(agentId);
+  declineQueuedWaiters(agentId);
 }
 
 class AgentRuntime {
@@ -334,6 +316,7 @@ class AgentRuntime {
           // live stop is honoured. Turn-scoped test: an unscoped read declines an unrelated turn's retry.
           if (turnJustEndedOnDeclaredPatience(agentId)) {
             queueSelfWake(agentId, 'declared-patience-decline-requeue');
+            declineQueuedWaiters(agentId);   // no run is coming for them
             logger.info('Queued wakeup declined: the prior turn ended on a declared-patience exhaustion, not auto-redialing the identical request', { agentId }, agentId);
             return;
           }
@@ -362,6 +345,7 @@ class AgentRuntime {
         }, 500); // 500ms is enough for in-flight DB writes to land
       } else {
         turnBoundary.delete(agentId);
+        declineQueuedWaiters(agentId);   // no queued wake is left, so no run is coming for them
       }
 
       // THE ONE OWNER OF THE STOP FLAG'S CLEAR: a checkpoint that sees the stop honours it (pre-call
@@ -395,7 +379,7 @@ function recoverStuckAgents(): string[] {
     // Read and written in one synchronous step: a row that left `working` (paused, error) is never set idle.
     for (const agent of working.filter((a) => isStaleWorkingRow(a.id, a.status))) {
       writeAgentStatus(agent.id, 'idle');
-      pendingWakeups.delete(agent.id);
+      dropQueuedWake(agent.id);
       broadcast({ type: 'agent:status', agentId: agent.id, status: 'idle' });
       const closedTurns = markTurnsTerminated(agent.id);
       reaped.push(agent.id);
@@ -421,7 +405,7 @@ function recoverStuckAgents(): string[] {
       stopFencedRuns.delete(agentId);
       stoppedAgents.delete(agentId);
       activeRuns.delete(agentId);
-      pendingWakeups.delete(agentId);
+      dropQueuedWake(agentId);
       const status = (db.prepare('SELECT status FROM agents WHERE id = ?').get(agentId) as { status?: string } | undefined)?.status;
       if (status === 'working') {
         writeAgentStatus(agentId, 'idle');

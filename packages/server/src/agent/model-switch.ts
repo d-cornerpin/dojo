@@ -1,4 +1,4 @@
-// Switching models must stay reversible, so this function never rewrites the DB.
+// Switching models must stay reversible, so a switch rewrites no stored message.
 // Flattening of old-model tool ids for cross-provider compatibility happens in memory
 // at API-call time, when the context is assembled; the DB stays the truth.
 
@@ -10,14 +10,6 @@ import { getHealerAgentId, getDreamerAgentId, getPMAgentId, getTrainerAgentId } 
 import { MAIN_MODEL_SETTING_KEYS } from './main-model-floor.js';
 
 const logger = createLogger('model-switch');
-
-/** Non-destructive: logs, returns the old shape so call sites stay accurate.
- *  Rewrites and deletes no existing rows, so a switch stays reversible: switching back restores the tool history. */
-export function sanitizeMessagesOnModelChange(agentId: string): { collapsed: number } {
-  logger.info('Model change recorded (sanitization deferred to assembly time)', { agentId }, agentId);
-  clearOn({ kind: 'own-model-changed', agentId });   // every model-change door calls this
-  return { collapsed: 0 };
-}
 
 /** The service agent whose main model a setting key picks; null for any other key. */
 export function modelKeyAgentId(key: string): string | null {
@@ -44,6 +36,7 @@ export async function setAgentModel(agentId: string, modelId: string): Promise<v
   if (roleKey) {
     setConfigValue(roleKey, modelId);
   }
-  sanitizeMessagesOnModelChange(agentId);
+  logger.info('Model changed', { agentId, modelId }, agentId);
+  clearOn({ kind: 'own-model-changed', agentId });
   await (await import('./v2/honest-stop-lock.js')).noteModelsChanged(agentId);
 }

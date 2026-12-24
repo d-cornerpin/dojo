@@ -11,6 +11,7 @@ import { getPrimaryAgentId, isPrimaryAgent } from '../config/platform.js';
 import { SystemPromptTooLargeError } from '../memory/budget.js';
 import { isStopFenced } from './shared-state.js';
 import { AgentError } from './errors.js';
+import { resolveAgentDisplayName } from './tool-helpers.js';
 import { passesMainModelFloor } from './main-model-floor.js';
 import { FREE_FALLBACK_DOWN_CODE } from './v2/honest-stop-lock.js';
 import type { BudgetCheckResult } from '../costs/budget.js';
@@ -42,7 +43,7 @@ function announce(agentId: string, check: BudgetCheckResult, modelName: string):
     };
     say(agentId, `${NOTE_LEAD} ($${check.dailySpend?.toFixed(2)} of $${check.dailyLimit?.toFixed(2)}). Using ${modelName} (free) instead.`);
     if (!isPrimaryAgent(agentId)) {
-      say(getPrimaryAgentId(), `[SOURCE: SYSTEM, not a message from the user] Agent "${agentId}" switched to free model (${modelName}) due to budget limits.`);
+      say(getPrimaryAgentId(), `[SOURCE: SYSTEM, not a message from the user] Agent "${resolveAgentDisplayName(agentId) ?? agentId}" switched to free model (${modelName}) due to budget limits.`);
     }
   } catch { /* notification is best-effort */ }
 }

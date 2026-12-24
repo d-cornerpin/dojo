@@ -109,6 +109,12 @@ describe('RULING P5-R2 — the AUTHORITATIVE gate bites end to end, through the 
     });
   });
 
+  it('a refused always-loaded list leaves no half-made agent either', async () => {
+    seed(manifestWith({ can_spawn_agents: true }));
+    await expect(spawnAgent({ ...spawnParams, alwaysLoadedTools: 'file_read' })).rejects.toThrow(/must be an array/);
+    expect(agentCount(), 'only the parent may exist').toBe(1);
+  });
+
   it('THE POSITIVE CONTROL: a parent WITH the grant still spawns', async () => {
     seed(manifestWith({ can_spawn_agents: true }));
     const result = await spawnAgent(spawnParams);

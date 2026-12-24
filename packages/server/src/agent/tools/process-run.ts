@@ -106,7 +106,7 @@ export async function runProcess(input: {
   /** Extra environment values for the child, laid over the server's own environment. */
   env?: Record<string, string>;
 }): Promise<string> {
-  const { auditTarget, file, argv, timeout, cwd, audit, personFirst, wakeOn, env } = input;
+  const { auditTarget, file, argv, timeout, cwd, personFirst, wakeOn, env } = input;
   // `timeout` bounds OUTPUT SILENCE here, not total duration; the run streams so each chunk re-arms it.
   let pid: number | undefined;
   const startedAt = Date.now();

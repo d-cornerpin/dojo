@@ -4,6 +4,7 @@ import { createLogger } from '../logger.js';
 import { getPrimaryAgentId, getTrainerAgentId, getTrainerAgentName, isSetupCompleted } from '../config/platform.js';
 import { SEND_TO_PEOPLE } from '../agent/sensei-policy.js';
 import { serviceAgentModelId } from '../agent/main-model-floor.js';
+import { writeAgentStatus } from '../agent/agent-status.js';
 import { googleReadToolDefinitions } from '../google/tools-read.js';
 import { microsoftReadToolDefinitions } from '../microsoft/tools-read.js';
 
@@ -77,21 +78,24 @@ export function ensureTrainerAgentRunning(): void {
   const modelId = serviceAgentModelId('trainer_agent_model', primaryId);   // never a model under the floor
 
   if (trainer) {
-    db.prepare(`
-      UPDATE agents SET
-        name = ?,
-        model_id = ?,
-        status = 'idle',
-        agent_type = 'persistent',
-        parent_agent = ?,
-        spawn_depth = 1,
-        max_runtime = NULL,
-        timeout_at = NULL,
-        permissions = ?,
-        tools_policy = ?,
-        updated_at = datetime('now')
-      WHERE id = ?
-    `).run(trainerName, modelId, primaryId, trainerPermissions, trainerToolsPolicy, trainerId);
+    // Identity columns here; the status through its one writer, both in one transaction.
+    db.transaction(() => {
+      db.prepare(`
+        UPDATE agents SET
+          name = ?,
+          model_id = ?,
+          agent_type = 'persistent',
+          parent_agent = ?,
+          spawn_depth = 1,
+          max_runtime = NULL,
+          timeout_at = NULL,
+          permissions = ?,
+          tools_policy = ?,
+          updated_at = datetime('now')
+        WHERE id = ?
+      `).run(trainerName, modelId, primaryId, trainerPermissions, trainerToolsPolicy, trainerId);
+      writeAgentStatus(trainerId, 'idle');
+    })();
 
     logger.info('Trainer agent reactivated', { trainerId, trainerName });
   } else {

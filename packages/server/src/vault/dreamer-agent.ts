@@ -11,6 +11,7 @@ import {
 } from '../config/platform.js';
 import { homeDir } from '../home.js';
 import { serviceAgentModelId } from '../agent/main-model-floor.js';
+import { writeAgentStatus } from '../agent/agent-status.js';
 
 const logger = createLogger('vault-dreaming');
 
@@ -26,8 +27,7 @@ export const DREAMER_TOOLS_POLICY = JSON.stringify({
     // Person-as-entity records: contact_remember upserts, so re-running each cycle refreshes the record,
     // not duplicates.
     'contact_remember', 'contact_search',
-    // Service credentials: ADD + LIST only, deliberately NO credential_get, credential_update or
-    // credential_delete (editing or removing a credential is the user's call, never the curator's).
+    // Service credentials: ADD + LIST only; reading, editing or removing one is the user's call.
     'credential_add', 'credential_list',
     'file_read', 'file_write',
     // tools_policy.allow is a NAME list (it filters the advertised surface), so it can only name tracker
@@ -35,6 +35,7 @@ export const DREAMER_TOOLS_POLICY = JSON.stringify({
     'work_open', 'work_update', 'work_note',
     'get_current_time', 'load_tool_docs', 'complete_task',
   ],
+  deny: ['credential_get', 'credential_update', 'credential_delete'],
 });
 
 function getDreamerPermissions(): string {
@@ -85,22 +86,25 @@ export function ensureDreamerAgentRunning(): void {
   const modelId = serviceAgentModelId('dreaming_model_id', primaryId);   // never a model under the floor
 
   if (existing) {
-    db.prepare(`
-      UPDATE agents SET
-        name = ?,
-        model_id = ?,
-        status = 'idle',
-        agent_type = 'persistent',
-        parent_agent = ?,
-        spawn_depth = 1,
-        max_runtime = NULL,
-        timeout_at = NULL,
-        permissions = ?,
-        tools_policy = ?,
-        config = '{"persist":true,"shareUserProfile":false}',
-        updated_at = datetime('now')
-      WHERE id = ?
-    `).run(dreamerName, modelId, primaryId, dreamerPermissions, DREAMER_TOOLS_POLICY, dreamerId);
+    // Identity columns here; the status through its one writer, both in one transaction.
+    db.transaction(() => {
+      db.prepare(`
+        UPDATE agents SET
+          name = ?,
+          model_id = ?,
+          agent_type = 'persistent',
+          parent_agent = ?,
+          spawn_depth = 1,
+          max_runtime = NULL,
+          timeout_at = NULL,
+          permissions = ?,
+          tools_policy = ?,
+          config = '{"persist":true,"shareUserProfile":false}',
+          updated_at = datetime('now')
+        WHERE id = ?
+      `).run(dreamerName, modelId, primaryId, dreamerPermissions, DREAMER_TOOLS_POLICY, dreamerId);
+      writeAgentStatus(dreamerId, 'idle');
+    })();
     logger.info('Dreamer agent reactivated', { dreamerId, dreamerName });
   } else {
     db.prepare(`

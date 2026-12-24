@@ -170,7 +170,7 @@ export const MAX_INLOOP_RECOVERIES_SAME_INPUTS = 2;
 export const doomedPrefillCompactionSpent = new Map<string, number>();
 
 // Set only by recordInjury; the queued-wakeup restart declines only if it names the latest turn, then consumes
-// it; preflight clears it at each new turn. It replaced a prose read of `last_error` that declined real retries.
+// it; preflight clears it at each new turn.
 export const declaredPatienceHonestFailTurn = new Map<string, number>();
 
 const arrivalListeners = new Map<string, Set<() => void>>();

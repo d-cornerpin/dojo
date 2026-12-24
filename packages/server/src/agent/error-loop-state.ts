@@ -80,16 +80,3 @@ export function clearErrorLoop(agentId: string): void {
     }, agentId);
   }
 }
-
-export function errorLoopPauses(agentId: string): Array<{ atMs: number; detail: string | null }> {
-  try {
-    return getDb().prepare(
-      "SELECT at_ms AS atMs, detail FROM error_loop_state WHERE agent_id = ? AND kind = 'paused' ORDER BY at_ms DESC",
-    ).all(agentId) as Array<{ atMs: number; detail: string | null }>;
-  } catch (err) {
-    logger.warn('error-loop pause history could not be read', {
-      agentId, error: err instanceof Error ? err.message : String(err),
-    }, agentId);
-    return [];
-  }
-}

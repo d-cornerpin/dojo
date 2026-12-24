@@ -21,7 +21,7 @@ import { DREAMER_TOOLS_POLICY } from '../../vault/dreamer-agent.js';
 import { PM_ALLOWED_TOOLS } from '../../tracker/pm-agent.js';
 import { standingOwnerNotices } from '../../healer/owner-notice-kinds.js';
 
-const DREAMER = JSON.parse(DREAMER_TOOLS_POLICY).allow as string[];
+const { allow: DREAMER, deny: DREAMER_DENY } = JSON.parse(DREAMER_TOOLS_POLICY) as { allow: string[]; deny: string[] };
 const PM = [...PM_ALLOWED_TOOLS];
 // What a PM written before the verb collapse held (old alias names on purpose).
 const ANCIENT_PM = ['tracker_list_projects', 'tracker_get', 'send_to_agent', 'list_agents', 'vault_search', 'get_current_time'];
@@ -68,8 +68,17 @@ describe('an upgraded built-in agent gets every tool its build lists', () => {
     expect(allowOf('pm')).not.toContain(trimmed);
   });
 
+  it('an old Dreamer gets the denied names in the column and the grants, except one its list allows', async () => {
+    addAgent('dreamer', [...DREAMER, 'credential_get']);
+    expect(await run()).toMatchObject({ examined: 1, repaired: 1 });
+    const denied = DREAMER_DENY.filter((t) => t !== 'credential_get');
+    expect(JSON.parse(row('dreamer').tools_policy).deny).toEqual(denied);
+    expect(getAccessGrants('dreamer').tools.deny).toEqual(denied);
+    expect((await run()).repaired).toBe(0);
+  });
+
   it('a denied name and an unrestricted list are left alone, and so is a terminated agent', async () => {
-    addAgent('dreamer', DREAMER.filter((t) => t !== 'lesson_record'), ['lesson_record']);
+    addAgent('dreamer', DREAMER.filter((t) => t !== 'lesson_record'), ['lesson_record', ...DREAMER_DENY]);
     addAgent('pm', []);
     const before = [row('dreamer'), row('pm')];
     expect((await run()).repaired).toBe(0);

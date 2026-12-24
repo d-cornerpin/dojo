@@ -1,7 +1,7 @@
 // ════════════════════════════════════════
 // The right-dock canvas, PER AGENT: what is on it, and whether the dock shows it.
 // A background agent opens its own slot; the dashboard shows only the viewed agent's, so a background
-// open can never replace it. No GC of per-agent rows: accepted at this scale. This module touches no file.
+// open can never replace it. An ended agent keeps its canvas; the purge removes its row. This module touches no file.
 // ════════════════════════════════════════
 
 import { getDb } from '../db/connection.js';
@@ -25,7 +25,7 @@ const currentCanvasByAgent = new Map<string, CanvasState>();
 export type CanvasStatus = 'open' | 'collapsed';
 const canvasStatusByAgent = new Map<string, CanvasStatus>();
 const hydratedAgents = new Set<string>();
-const canvasConfigKey = (agentId: string): string => `current_canvas:${agentId}`;
+export const canvasConfigKey = (agentId: string): string => `current_canvas:${agentId}`;
 
 function persistCanvas(agentId: string): void {
   try {

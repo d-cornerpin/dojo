@@ -7,6 +7,7 @@ import { getAgentRuntime, stopAgent } from './runtime.js';
 import { runIsLive } from './ended-mid-run.js';
 import { NO_RESULTS } from './tool-outcome.js';
 import { getAgentPermissions, checkPermission } from './permissions.js';
+import { stopCanvasWatch } from './canvas-watch.js';
 import { resolveChildScope } from './scope.js';
 import { resolveSpawnGrants, GrantRefusedError } from './access/authorize.js';
 import { inspectGrantRefusal, withoutInheritedInspect } from '../inspect/grant.js';
@@ -60,8 +61,18 @@ function getSpawnConfig() {
   }
 }
 
-const timeoutTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** One timer per helper whose creator was asked and has not decided yet. */
+const undecidedTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+function clearUndecidedTimer(agentId: string): void {
+  clearTimeout(undecidedTimers.get(agentId));
+  undecidedTimers.delete(agentId);
+}
+
+function armUndecidedTimer(agentId: string): void {
+  clearUndecidedTimer(agentId);
+  undecidedTimers.set(agentId, setTimeout(() => { fireSpawnTimeoutUndecided(agentId); }, SPAWN_TIMEOUT_UNDECIDED_GRACE_MS));
+}
 
 export interface SpawnParams {
   parentId: string;
@@ -213,6 +224,9 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
     }
   }
 
+  const declared = validateAlwaysLoadedTools(alwaysLoadedTools);
+  if (!declared.ok) throw new Error(declared.error);
+
   const agentId = uuidv4();
   // Ronin agents persist until the user dismisses them, so no timeout; there is no engine default,
   // a non-ronin spawn has one only when the caller passes it (the tool enforces at the surface).
@@ -252,9 +266,9 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
   db.prepare(`
     INSERT INTO agents (id, name, model_id, system_prompt_path, status, config, created_by, created_by_kind,
                         parent_agent, spawn_depth, agent_type, classification, group_id, max_runtime, timeout_at,
-                        permissions, tools_policy, equipped_techniques, task_id, created_at, updated_at)
+                        permissions, tools_policy, equipped_techniques, task_id, always_loaded_tools, charter, created_at, updated_at)
     VALUES (?, ?, ?, NULL, 'idle', ?, ?, ?,
-            ?, ?, 'standard', ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+            ?, ?, 'standard', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
   `).run(
     agentId,
     name,
@@ -274,12 +288,9 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
     toolsPolicyJson,
     JSON.stringify(equippedTechniques),
     taskId ?? null,
+    declared.names.length > 0 ? JSON.stringify(declared.names) : null,
+    enhancedPrompt,   // the charter getSoulContent reads
   );
-
-  // THE FLOOR for all three callers: the handler owns the good message and refuses before any row.
-  const declared = validateAlwaysLoadedTools(alwaysLoadedTools);
-  if (!declared.ok) throw new Error(declared.error);
-  if (declared.names.length > 0) db.prepare('UPDATE agents SET always_loaded_tools = ? WHERE id = ?').run(JSON.stringify(declared.names), agentId);
 
   logger.info('Agent spawned', {
     agentId,
@@ -293,12 +304,6 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
 
   // Store the system prompt as the first system message
   insertMessageIfAbsent({ id: uuidv4(), agentId, role: 'system', content: enhancedPrompt });
-
-  // Persist the charter durably so getSoulContent reads it directly, not by sniffing the earliest
-  // role='system' row (which false-rejected terse or bracket-prefixed charters). Same content.
-  try {
-    db.prepare('UPDATE agents SET charter = ? WHERE id = ?').run(enhancedPrompt, agentId);
-  } catch { /* charter column may not exist on a very old database */ }
 
   const agentData: Agent = {
     id: agentId,
@@ -327,25 +332,6 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
     type: 'agent:created',
     data: agentData,
   });
-
-  // Set timeout timer: ronin never timeouts, persist agents get their timeout cleared, and an
-  // apprentice's expiry is a CREATOR DECISION: the timer does not terminate, it fires
-  // fireSpawnTimeoutDecision (notify the creator; it runs until an authorized hand extends or ends).
-  if (timeoutSeconds && classification !== 'ronin') {
-    if (persist) {
-      const timer = setTimeout(() => {
-        logger.info('Persist agent timeout reached -- clearing timeout, agent stays alive', { agentId, name, timeout: timeoutSeconds }, agentId);
-        db.prepare(`UPDATE agents SET timeout_at = NULL, updated_at = datetime('now') WHERE id = ?`).run(agentId);
-        timeoutTimers.delete(agentId);
-      }, timeoutSeconds * 1000);
-      timeoutTimers.set(agentId, timer);
-    } else {
-      const timer = setTimeout(() => {
-        fireSpawnTimeoutDecision(agentId);
-      }, timeoutSeconds * 1000);
-      timeoutTimers.set(agentId, timer);
-    }
-  }
 
   return { agentId, name, status: 'idle', persist, warnings };
 }
@@ -422,11 +408,7 @@ export function terminateAgent(agentId: string, reason?: string, byOwner = false
     logger.warn('terminateAgent: hand-back failed (non-fatal)', { agentId, error: err instanceof Error ? err.message : String(err) }, agentId);
   }
 
-  const timer = timeoutTimers.get(agentId);
-  if (timer) {
-    clearTimeout(timer);
-    timeoutTimers.delete(agentId);
-  }
+  clearUndecidedTimer(agentId);
 
   logger.info('Agent terminated', {
     agentId,
@@ -440,6 +422,7 @@ export function terminateAgent(agentId: string, reason?: string, byOwner = false
     reason: reason ?? 'manual termination',
   });
 
+  stopCanvasWatch(agentId);
   import('./browser.js').then(({ closeSession }) => {
     closeSession(agentId).catch(() => {});
   }).catch(() => {});
@@ -478,8 +461,7 @@ export async function completeAgent(
     return;
   }
 
-  // Sensei agents and anything marked `agent_type='persistent'` are persistent regardless of the
-  // config JSON: completeAgent does its own raw status write, so the terminateAgent guard cannot help.
+  // A resident stays alive after its work, whatever its config JSON says.
   let isPersistent = agent.classification === 'sensei' || agent.agent_type === 'persistent';
   if (!isPersistent) {
     try {
@@ -509,17 +491,14 @@ export async function completeAgent(
     writeAgentStatus(agentId, 'terminated');
     endApprentices(agentId);
 
+    stopCanvasWatch(agentId);
     // Close browser session if open (same fire-and-forget as terminateAgent)
     import('./browser.js').then(({ closeSession }) => {
       closeSession(agentId).catch(() => {});
     }).catch(() => {});
   }
 
-  const timer = timeoutTimers.get(agentId);
-  if (timer) {
-    clearTimeout(timer);
-    timeoutTimers.delete(agentId);
-  }
+  clearUndecidedTimer(agentId);
 
   // The explicit agent.task_id link (set at spawn) is the identity. Without it, an assigned task
   // resolves ONLY when unambiguous (exactly one candidate): several must not guess the wrong task.
@@ -598,13 +577,11 @@ export async function completeAgent(
 
 // ── Extend a held agent's timeout ──
 // The destructive gate HOLDS a non-primary worker's call pending the primary's approval, then wakes
-// it to retry; the reaper must not kill the worker mid-approval. Extending only the DB row is INERT:
-// reaping is driven by the per-agent in-memory setTimeout armed at spawn, which the DB write never
-// rescheduled. This reschedules BOTH the timer AND the row, as checkTimeouts' DB sweep expects.
+// it to retry; its timeout must not run out mid-approval. checkTimeouts reads the row written here.
 export function extendAgentTimeout(agentId: string, newTimeoutAtIso: string): void {
   const db = getDb();
-  const agent = db.prepare('SELECT id, name, status, config, timeout_at FROM agents WHERE id = ?').get(agentId) as {
-    id: string; name: string; status: string; config: string; timeout_at: string | null;
+  const agent = db.prepare('SELECT id, name, status, timeout_at FROM agents WHERE id = ?').get(agentId) as {
+    id: string; name: string; status: string; timeout_at: string | null;
   } | undefined;
   if (!agent) {
     logger.warn('extendAgentTimeout: agent not found', { agentId });
@@ -629,34 +606,10 @@ export function extendAgentTimeout(agentId: string, newTimeoutAtIso: string): vo
   // stretched life is no longer waiting on a verdict, so a pending decision is cleared too.
   const dbTimeoutAt = newTimeoutAtIso.replace('T', ' ').replace('Z', '');
   db.prepare(`UPDATE agents SET timeout_at = ?, timeout_decision_pending = 0, updated_at = datetime('now') WHERE id = ?`).run(dbTimeoutAt, agentId);
+  clearUndecidedTimer(agentId);
 
-  // Re-arm the in-memory timer.
-  const existing = timeoutTimers.get(agentId);
-  if (existing) {
-    clearTimeout(existing);
-    timeoutTimers.delete(agentId);
-  }
-  let isPersist = false;
-  try { isPersist = JSON.parse(agent.config || '{}').persist === true; } catch { /* default false */ }
-
-  const delayMs = Math.max(0, newAtMs - Date.now());
-  if (isPersist) {
-    const timer = setTimeout(() => {
-      logger.info('Persist agent extended-timeout reached -- clearing timeout, agent stays alive', { agentId, name: agent.name }, agentId);
-      db.prepare(`UPDATE agents SET timeout_at = NULL, updated_at = datetime('now') WHERE id = ?`).run(agentId);
-      timeoutTimers.delete(agentId);
-    }, delayMs);
-    timeoutTimers.set(agentId, timer);
-  } else {
-    const timer = setTimeout(() => {
-      // Reaching the extended timeout is a creator DECISION, not a kill.
-      fireSpawnTimeoutDecision(agentId);
-    }, delayMs);
-    timeoutTimers.set(agentId, timer);
-  }
-
-  logger.info('extendAgentTimeout: reap rescheduled for held worker', {
-    agentId, name: agent.name, newTimeoutAt: dbTimeoutAt, delayMs,
+  logger.info('extendAgentTimeout: timeout moved for held worker', {
+    agentId, name: agent.name, newTimeoutAt: dbTimeoutAt,
   }, agentId);
 }
 
@@ -684,8 +637,7 @@ export function liveMakerOf(agentId: string): string {
 
 /**
  * The timeout fired: request the creator's decision. Idempotent (guards on
- * timeout_decision_pending) so the in-memory timer, the 30s DB sweep, and the boot re-arm all reach
- * it and notify exactly once; the sub-agent stays running. */
+ * timeout_decision_pending), so it notifies exactly once; the sub-agent stays running. */
 export function fireSpawnTimeoutDecision(agentId: string): void {
   const db = getDb();
   const agent = db.prepare(`
@@ -699,15 +651,14 @@ export function fireSpawnTimeoutDecision(agentId: string): void {
     created_at: string; timeout_decision_pending: number | null;
   } | undefined;
 
-  if (!agent || agent.status === 'terminated') { timeoutTimers.delete(agentId); return; }
-  // Ronin/sensei are never on this flow; persist agents are exempt (their timer
-  // clears timeout_at and they stay alive).
+  if (!agent || agent.status === 'terminated') return;
+  // Ronin, sensei and persist agents are never on this flow: they stay alive.
   if (agent.classification === 'sensei' || agent.classification === 'ronin') return;
   try { if (JSON.parse(agent.config || '{}').persist === true) return; } catch { /* not persist */ }
   // Already awaiting/decided -- fire once.
   if ((agent.timeout_decision_pending ?? 0) !== 0) return;
 
-  // Stamp pending BEFORE posting so a concurrent sweep/boot re-arm can't double-notify; an idle helper's notice waits for the creator's next turn.
+  // Stamp pending BEFORE posting so a second call cannot notify twice; an idle helper's notice waits for the creator's next turn.
   const busy = workerBusy(agentId, {});
   db.prepare(`UPDATE agents SET timeout_decision_pending = ?, updated_at = datetime('now') WHERE id = ?`).run(busy ? 1 : 2, agentId);
 
@@ -744,10 +695,7 @@ export function fireSpawnTimeoutDecision(agentId: string): void {
     });
   } catch { /* runtime not ready -- notice is stored, read next turn */ }
 
-  // The fired decision timer is spent; re-use its slot for the undecided ladder.
-  const existing = timeoutTimers.get(agentId);
-  if (existing) clearTimeout(existing);
-  if (busy) timeoutTimers.set(agentId, setTimeout(() => { fireSpawnTimeoutUndecided(agentId); }, SPAWN_TIMEOUT_UNDECIDED_GRACE_MS));
+  if (busy) armUndecidedTimer(agentId);
 
   logger.warn('Spawn timeout reached: creator decision requested (agent still running)', {
     agentId, name: agent.name, recipientId, chosenMinutes, elapsedMinutes, taskId: agent.task_id,
@@ -761,7 +709,7 @@ export function fireSpawnTimeoutUndecided(agentId: string): void {
   const agent = db.prepare(`SELECT id, name, status, timeout_decision_pending FROM agents WHERE id = ?`).get(agentId) as {
     id: string; name: string; status: string; timeout_decision_pending: number | null;
   } | undefined;
-  timeoutTimers.delete(agentId);
+  undecidedTimers.delete(agentId);
   if (!agent || agent.status === 'terminated') return;
   if ((agent.timeout_decision_pending ?? 0) !== 1) return; // resolved or already escalated
 
@@ -787,7 +735,7 @@ export function fireSpawnTimeoutUndecided(agentId: string): void {
 export interface SpawnTimeoutDecisionResult { ok: boolean; message: string }
 
 /** Apply the creator's or the main agent's decision (the owner's path is the dashboard). extend: new
- *  timeout_at + re-armed decision timer. terminate: flows through terminateAgent. */
+ *  timeout_at, which checkTimeouts reads. terminate: flows through terminateAgent. */
 export async function applySpawnTimeoutDecision(opts: {
   callerAgentId: string;
   agentId: string;
@@ -814,7 +762,7 @@ export async function applySpawnTimeoutDecision(opts: {
 
   if (agent.status === 'terminated') {
     db.prepare(`UPDATE agents SET timeout_decision_pending = 0, updated_at = datetime('now') WHERE id = ?`).run(agentId);
-    const t = timeoutTimers.get(agentId); if (t) { clearTimeout(t); timeoutTimers.delete(agentId); }
+    clearUndecidedTimer(agentId);
     return { ok: true, message: `Sub-agent "${agent.name}" is already stopped. Nothing to decide.` };
   }
 
@@ -833,11 +781,7 @@ export async function applySpawnTimeoutDecision(opts: {
   const dbTimeoutAt = newTimeoutAtIso.replace('T', ' ').replace('Z', '');
   db.prepare(`UPDATE agents SET timeout_at = ?, max_runtime = ?, timeout_decision_pending = 0, updated_at = datetime('now') WHERE id = ?`)
     .run(dbTimeoutAt, minutes * 60, agentId);
-
-  // Re-arm the decision timer for the new window (persist agents never reach here).
-  const existing = timeoutTimers.get(agentId);
-  if (existing) { clearTimeout(existing); timeoutTimers.delete(agentId); }
-  timeoutTimers.set(agentId, setTimeout(() => { fireSpawnTimeoutDecision(agentId); }, minutes * 60_000));
+  clearUndecidedTimer(agentId);
 
   await recordTimeoutDecision(agent.task_id, callerAgentId, agentId, agent.name, 'extend', minutes);
   logger.info('Spawn timeout extended by creator', { agentId, name: agent.name, callerAgentId, minutes }, callerAgentId);
@@ -875,65 +819,16 @@ async function recordTimeoutDecision(
   logger.info('Spawn timeout decision recorded', { subAgentId, subAgentName, action, minutes, callerAgentId });
 }
 
-/** Boot re-arm: in-memory timers vanish on restart, so rebuild them from the DB for live non-ronin
- *  agents: overdue-and-undecided fires the decision now; a future timeout re-arms it; pending 1
- *  re-arms only the undecided ladder; a fully escalated one (pending 2) is left running. */
+/** Boot re-arm of the undecided ladder: its timers are in memory, so each helper still awaiting a decision gets a new one. */
 export function reArmSpawnTimeouts(): void {
-  const db = getDb();
-  type ReArmRow = {
-    id: string; name: string; classification: string | null; config: string;
-    timeout_at: string | null; timeout_decision_pending: number | null;
-  };
-  let rows: ReArmRow[];
-  try {
-    rows = db.prepare(`
-      SELECT id, name, classification, config, timeout_at, timeout_decision_pending
-      FROM agents
-      WHERE status NOT IN ('terminated')
-        AND timeout_at IS NOT NULL
-        AND classification NOT IN ('ronin', 'sensei')
-    `).all() as ReArmRow[];
-  } catch (err) {
-    logger.warn('reArmSpawnTimeouts: query failed (skipping boot re-arm)', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return;
-  }
-
-  let reArmed = 0, firedNow = 0, laddered = 0;
-  for (const a of rows) {
-    if (timeoutTimers.has(a.id)) continue; // already armed this boot
-    try { if (JSON.parse(a.config || '{}').persist === true) continue; } catch { /* not persist */ }
-
-    const pending = a.timeout_decision_pending ?? 0;
-    if (pending >= 2) continue; // fully escalated; still running, nothing to do
-
-    if (pending === 1) {
-      timeoutTimers.set(a.id, setTimeout(() => { fireSpawnTimeoutUndecided(a.id); }, SPAWN_TIMEOUT_UNDECIDED_GRACE_MS));
-      laddered++;
-      continue;
-    }
-
-    // pending === 0
-    if (!a.timeout_at) continue;
-    const atMs = new Date(a.timeout_at.replace(' ', 'T') + (a.timeout_at.includes('Z') ? '' : 'Z')).getTime();
-    if (Number.isNaN(atMs)) continue;
-    const delay = atMs - Date.now();
-    if (delay <= 0) {
-      fireSpawnTimeoutDecision(a.id);
-      firedNow++;
-    } else {
-      timeoutTimers.set(a.id, setTimeout(() => { fireSpawnTimeoutDecision(a.id); }, delay));
-      reArmed++;
-    }
-  }
-
-  if (reArmed || firedNow || laddered) {
-    logger.info('reArmSpawnTimeouts: restored spawn timeout timers on boot', { reArmed, firedNow, laddered, scanned: rows.length });
-  }
+  const rows = getDb().prepare(
+    "SELECT id FROM agents WHERE status != 'terminated' AND timeout_at IS NOT NULL AND timeout_decision_pending = 1",
+  ).all() as Array<{ id: string }>;
+  for (const { id } of rows) armUndecidedTimer(id);
+  if (rows.length > 0) logger.info('Spawn timeout decisions still open after the restart', { count: rows.length });
 }
 
-
+/** The one clock on `timeout_at`: every 30 seconds each expired agent is asked about, or its timeout is cleared. */
 export function checkTimeouts(): void {
   const db = getDb();
 
@@ -950,10 +845,7 @@ export function checkTimeouts(): void {
   `).all() as Array<{ id: string; name: string; timeout_at: string; config: string; classification: string }>;
 
   for (const agent of expiredAgents) {
-    // Sensei agents cannot be terminated by the reaper; terminateAgent refuses them and returns
-    // WITHOUT clearing timeout_at, so the 30s sweep would re-pick the same stray sensei every tick
-    // forever. Clear its timeout so it is not re-reaped; a genuinely stray sensei is cleaned up
-    // out-of-band, not here.
+    // A sensei has no timeout, so it is cleared here.
     if (agent.classification === 'sensei') {
       db.prepare("UPDATE agents SET timeout_at = NULL, updated_at = datetime('now') WHERE id = ?").run(agent.id);
       logger.info('Sensei timeout cleared (senseis are not reaped by the timeout checker)', { agentId: agent.id, name: agent.name }, agent.id);
@@ -970,11 +862,7 @@ export function checkTimeouts(): void {
       }
     } catch { /* ignore parse errors */ }
 
-    // A non-ronin, non-persist apprentice reaching its timeout is a CREATOR
-    // DECISION, not a kill. This is the restart-safe backstop for the in-memory
-    // timer (lost on reboot): fire the decision notice; the sub-agent keeps
-    // running. Idempotent (guards on timeout_decision_pending), so a concurrent
-    // boot re-arm firing the same agent notifies exactly once.
+    // An apprentice reaching its timeout is a CREATOR DECISION, not a kill: it keeps running.
     fireSpawnTimeoutDecision(agent.id);
   }
 }

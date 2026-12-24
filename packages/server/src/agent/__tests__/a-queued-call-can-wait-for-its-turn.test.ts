@@ -26,8 +26,9 @@ vi.mock('../v2/loop.js', () => ({
 }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { getAgentRuntime } from '../runtime.js';
-import { activeRuns, pendingWakeups, stoppedAgents } from '../shared-state.js';
+import { getAgentRuntime, stopAgent } from '../runtime.js';
+import { activeRuns, declaredPatienceHonestFailTurn, pendingWakeups, stoppedAgents } from '../shared-state.js';
+import { currentTurnNumber } from '../v2/turn-record.js';
 
 const AGENT = 'queued-wait-agent';
 const until = async (ok: () => boolean, ms = 5000): Promise<void> => {
@@ -98,6 +99,37 @@ describe('R5: a declined queued wakeup answers its waiters not-run', () => {
     await until(() => q.result() !== null, 3000);
     expect(q.result()).toBe('not-run');
     expect(turns.started).toBe(1);
+  });
+
+  it('the user stopped the agent while its run was still going: the waiter gets not-run at once', async () => {
+    const q = await queueBehindARun();
+    stopAgent(AGENT);
+    await until(() => q.result() !== null, 200);
+    expect(q.result()).toBe('not-run');
+    turns.gates.shift()!();
+    await q.first;
+    expect(turns.started).toBe(1);
+  });
+
+  it('the queued wake was dropped while the run was still going: the waiter gets not-run when that run ends', async () => {
+    const q = await queueBehindARun();
+    pendingWakeups.delete(AGENT);
+    turns.gates.shift()!();
+    await q.first;
+    await until(() => q.result() !== null, 1000);
+    expect(q.result()).toBe('not-run');
+    expect(turns.started).toBe(1);
+  });
+
+  it('the run before it ended on declared patience: the waiter gets not-run, and no turn runs', async () => {
+    const q = await queueBehindARun();
+    declaredPatienceHonestFailTurn.set(AGENT, currentTurnNumber(AGENT));
+    turns.gates.shift()!();
+    await q.first;
+    await until(() => q.result() !== null, 3000);
+    expect(q.result()).toBe('not-run');
+    expect(turns.started).toBe(1);
+    pendingWakeups.delete(AGENT);
   });
 
   it('the agent entered a stop state (terminated) before the wakeup fired: the waiter gets not-run', async () => {

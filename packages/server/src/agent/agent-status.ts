@@ -1,4 +1,4 @@
-// The engine's owner of the `agents.status` write; gateway and Dreamer sweeps keep their own writes.
+// The one writer of an existing agent's `status`; a new row is born with its own.
 // A leaf module, not in `loop.ts`: there it would close an import cycle and bind test mocks to its path.
 
 import { getDb } from '../db/connection.js';
