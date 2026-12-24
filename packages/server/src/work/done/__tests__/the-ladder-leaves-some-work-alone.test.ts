@@ -1,7 +1,8 @@
 // The ladder leaves alone: a pause the owner set, dated or not (its clock restarts when the pause lifts), a Working
 // row whose worker no longer exists, a Working row already idle 14 days when the box first ran the ladder (and a
 // younger idle row's clock starts at that first run, never at its old date), a worker in a live turn, an Open task
-// nobody delegated (one delegated and never started is laddered), and a row decided between two sweeps.
+// nobody delegated (one delegated and never started is laddered), a repeating task waiting for its next run, and a
+// row decided between two sweeps.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/done-db.js')).connectionMock());
@@ -50,6 +51,14 @@ describe('the ladder leaves some work alone', () => {
       await runLadder(Date.now() + 6 * MIN);
       expect(hintsTo(WORKER)).toHaveLength(hints);
     }
+  });
+
+  it('a repeating task that has run and waits for its next run is left alone', async () => {
+    doneDb().prepare(`UPDATE work SET state = 'open', a2a_thread_id = 'thread-daily', repeat_interval = 1, repeat_unit = 'days',
+      scheduled_start = ?, next_run_at = ?, schedule_status = 'waiting' WHERE id = ?`).run(Date.now() - 2 * DAY, Date.now() + DAY, TASK);
+    await runLadder(Date.now() + 60 * MIN);
+    expect(hintsTo(WORKER)).toEqual([]);
+    expect(cards).toEqual([]);
   });
 
   it('a row whose worker no longer exists is never touched', async () => {

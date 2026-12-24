@@ -50,7 +50,7 @@ describe('a relayed owner decision counts only from the message answered', () =>
     doneDb().prepare("INSERT INTO work_events (work_id, kind, actor, payload, created_at) VALUES ('task-other', 'handed_in', ?, '{}', ?)").run(WORKER, Date.now());
     ownerAsked('task-other');
     const r = await relayAnswering(ownerSays('Yes, approve it.'), 'Yes, approve it.');
-    expect(r.content).toMatch(/two of his questions are open/);
+    expect(r.content).toMatch(/two questions to the owner are open/);
     expect(stateOf()).toBe('handed_in');
   });
 

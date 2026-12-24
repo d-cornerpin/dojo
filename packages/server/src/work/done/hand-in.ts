@@ -142,11 +142,13 @@ export function assignTaskOnThread(threadId: string, workerId: string): { id: st
 }
 
 /** A receiver's final reply on the thread of an assign task it holds (Open or Working) hands that task in:
- *  finished on the reply's own delivery, can't be done on a FAIL. A progress reply hands in nothing. */
-export function handInOnAssignReply(threadId: string, workerId: string, intent: string, deliveryId: string | null): void {
-  if (!FINAL_REPLY_INTENTS.has(intent)) return;
+ *  finished on the reply's own delivery, can't be done on a FAIL. A progress reply hands in nothing.
+ *  Returns what the door answered; undefined when nothing was filed. */
+export function handInOnAssignReply(threadId: string, workerId: string, intent: string, deliveryId: string | null): HandInResult | undefined {
+  if (!FINAL_REPLY_INTENTS.has(intent)) return undefined;
   const row = assignTaskOnThread(threadId, workerId);
-  if (!row) return;
-  if (intent === 'FAIL') engineHandIn(row.id, 'the assignee replied FAIL on its assignment thread', { outcome: 'cant_be_done' });
-  else if (deliveryId) engineHandIn(row.id, 'the assignee delivered the work on its assignment thread', { outcome: 'finished', items: [{ kind: 'delivery', ref: deliveryId }] });
+  if (!row) return undefined;
+  if (intent === 'FAIL') return engineHandIn(row.id, 'the assignee replied FAIL on its assignment thread', { outcome: 'cant_be_done' });
+  if (!deliveryId) return undefined;
+  return engineHandIn(row.id, 'the assignee delivered the work on its assignment thread', { outcome: 'finished', items: [{ kind: 'delivery', ref: deliveryId }] });
 }

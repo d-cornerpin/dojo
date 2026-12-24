@@ -310,7 +310,8 @@ export interface Project {
   title: string;
   description: string | null;
   level: number;
-  status: 'active' | 'complete' | 'cancelled';
+  /** An open project reads `active`; the others are the task words for the same states. */
+  status: 'active' | Exclude<Task['status'], 'on_deck'>;
   createdBy: string;
   workerId: string;
   phaseCount: number;

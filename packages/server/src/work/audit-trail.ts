@@ -87,7 +87,7 @@ export function readAuditTrail(
             ${jx('note')} AS note, ${jx('evidence_json')} AS evidence_json,
             e.created_at AS created_at
        FROM work_events e
-      WHERE e.work_id = ? AND e.kind = '${AUDIT_KIND}' AND ${jx('entry_kind')} IS NOT '${LADDER_HELD_ENTRY}'`,
+      WHERE e.work_id = ? AND e.kind = '${AUDIT_KIND}' AND ${jx('entry_kind')} <> '${LADDER_HELD_ENTRY}'`,
     `SELECT e.id, e.work_id, e.actor, 'transition',
             ${STATE_TO_STATUS_SQL(jx('from'))}, ${STATE_TO_STATUS_SQL(jx('to'))},
             ${jx('reason')}, NULL, ${underNote(jx('note'), movedSummary)}, ${jx('evidence_ref')}, e.created_at

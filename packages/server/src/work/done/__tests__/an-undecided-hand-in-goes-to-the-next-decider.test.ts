@@ -1,6 +1,6 @@
 // A hand-in with no verdict after two PM reviews goes to the next decider: the main agent for another
 // agent's task (woken with the hand-in), the owner's card for the main agent's own; never before. After
-// three send-backs the next hand-in goes to the next decider, with the reasons so far.
+// three send-backs the next hand-in goes to the next decider, with the reasons so far. A project likewise.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/done-db.js')).connectionMock());
@@ -14,6 +14,7 @@ import { whoDecides } from '../who-decides.js';
 import { runPMReview } from '../../../tracker/pm-agent.js';
 import { freshBoard, handedIn, call, stateOf, PM, MAIN, WORKER, TASK } from './helpers/decision-world.js';
 import { hintsTo, cards, pmCanRun, resetLadderWorld, anchorBack, MIN } from './helpers/ladder-world.js';
+import { doneDb } from './helpers/done-db.js';
 
 beforeEach(() => resetLadderWorld());
 
@@ -40,6 +41,23 @@ describe('an undecided hand-in goes to the next decider', () => {
     expect(hintsTo(MAIN)).toHaveLength(1);
     expect(hintsTo(WORKER), 'a handed-in task is never put back to its worker').toEqual([]);
     expect(cards).toEqual([]);
+  });
+
+  it('a handed-in project reaches the review and, undecided, the main agent', async () => {
+    freshBoard(); pmCanRun(PM);
+    const project = 'project-decide-0001';
+    doneDb().prepare(
+      `INSERT INTO work (id, kind, agent_id, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, opened_at, updated_at)
+       VALUES (?, 'project', ?, 'owner', 'tracker', ?, 'open', 'project', 1, 0, 'Move house', ?, ?)`,
+    ).run(project, WORKER, project, Date.now(), Date.now());
+    const r = await call(WORKER, 'work_update', { action: 'hand_in', project_id: project, outcome: 'cant_be_done',
+      proof: [{ kind: 'remainder', ref: 'the move', reason: 'The lease on the new flat fell through' }], note: 'The lease fell through' });
+    expect(r.isError, r.content).toBe(false);
+    await twoReviewsWithNoVerdict();
+    expect(whoDecides(project)).toEqual({ kind: 'agent', agentId: MAIN });
+    await runLadder(Date.now() + MIN);
+    expect(hintsTo(MAIN)).toHaveLength(1);
+    expect(hintsTo(MAIN)[0]).toContain('"Move house" was handed in');
   });
 
   it("the main agent's own task goes to the owner's card, never to the main agent", async () => {

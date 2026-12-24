@@ -19,7 +19,7 @@ import { DORMANT_MS } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { getPrimaryAgentId, getPMAgentId } from '../../config/platform.js';
-import { taskScope, heldByOwnerSql, holdWordsSql, holdWords, holdSetBySql } from '../tracker-view.js';
+import { taskScope, projectScope, notWaitingForItsTimeSql, heldByOwnerSql, holdWordsSql, holdWords, holdSetBySql } from '../tracker-view.js';
 import { renderInstant } from '../../memory/message-stamp.js';
 import { taskMovedAtSql, stallSinceSql, cardedSinceStallSql, LADDER_ANCHOR_SQL } from '../task-freshness.js';
 import { appendAuditEntry, AUDIT_KIND } from '../audit-trail.js';
@@ -125,15 +125,15 @@ function ladderStep(workId: string, now: number): LadderStep {
   return { reached: 0, due: now - since >= bound ? 'hint' : null };
 }
 
-/** The rows the ladder looks at: board tasks Working, handed in or Open and delegated, minus the ones it leaves alone. */
+/** The rows the ladder looks at: board tasks Working, handed in or Open and delegated, and handed-in projects, minus the ones it leaves alone. */
 function candidates(now: number): Array<{ id: string }> {
   return getDb().prepare(
     `SELECT w.id FROM work w LEFT JOIN agents a ON a.id = COALESCE(w.assignee_agent, w.agent_id)
-      WHERE ${taskScope('w')} AND (w.state IN (${LIVE.map((st) => `'${st}'`).join(', ')}) OR (w.state = 'open' AND w.a2a_thread_id IS NOT NULL))
+      WHERE ((${taskScope('w')}) OR (${projectScope('w')} AND w.state = 'handed_in')) AND (w.state IN (${LIVE.map((st) => `'${st}'`).join(', ')}) OR (w.state = 'open' AND w.a2a_thread_id IS NOT NULL))
         AND (w.state = 'handed_in' OR a.status != 'terminated')
         AND NOT ${heldByOwnerSql('w')}
         AND COALESCE(w.hold_at >= ${LADDER_ANCHOR_SQL}, 1)
-        AND w.is_paused = 0 AND (w.scheduled_start IS NULL OR w.scheduled_start <= ?)
+        AND w.is_paused = 0 AND (w.state = 'handed_in' OR (${notWaitingForItsTimeSql('w')}))
         AND (w.state = 'handed_in' OR ${taskMovedAtSql('w')} >= ${LADDER_ANCHOR_SQL} - ?)`,
   ).all(now, DORMANT_MS) as Array<{ id: string }>;
 }
@@ -141,7 +141,7 @@ function candidates(now: number): Array<{ id: string }> {
 /** Ladder wakes since `from`, box-wide (or of these entry kinds): each wake marks exactly one of its entries. */
 const wakesSince = (from: number, kinds: string[] = Object.values(LADDER_ENTRY)): number => (getDb().prepare(
   `SELECT COUNT(*) AS n FROM work_events e
-    WHERE e.work_id IN (SELECT w.id FROM work w WHERE ${taskScope('w')}) AND e.kind = '${AUDIT_KIND}' AND e.created_at >= ?
+    WHERE e.work_id IN (SELECT w.id FROM work w WHERE (${taskScope('w')}) OR (${projectScope('w')})) AND e.kind = '${AUDIT_KIND}' AND e.created_at >= ?
       AND json_extract(e.payload, '$.evidence_json') IS NOT NULL AND json_extract(e.payload, '$.entry_kind') IN (${kinds.map(() => '?').join(', ')})`,
 ).get(from, ...kinds) as { n: number }).n;
 
@@ -201,7 +201,7 @@ function hintText({ id, due }: Due): string {
 /** One wake of `agentId` for its due steps, within `room`: the PM's next report and one hint naming every row. Returns
  *  how many wakes it made (the PM holding a Working task of its own can make two). */
 async function wake(agentId: string, steps: Due[], now: number, room: number): Promise<number> {
-  if (selfWakeStandDown(agentId).standDown) return 0;
+  if (selfWakeStandDown(agentId)) return 0;
   const due = steps.filter((s) => s.due === 'pm');
   const pm = due.length > 0 && !pmPending(agentId, now) ? due : [];
   pm.forEach((s, i) => appendAuditEntry(s.id, 'engine', { entryKind: LADDER_ENTRY.pm, reason: SAID[LADDER_ENTRY.pm], evidenceJson: i === 0 ? WAKE : null }));

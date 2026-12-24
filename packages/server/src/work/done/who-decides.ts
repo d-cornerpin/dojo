@@ -8,7 +8,7 @@ import { getPMAgentId, getPrimaryAgentId } from '../../config/platform.js';
 import { turnContext } from '../../agent/turn-context.js';
 import { repliesSince, type ThreadReply } from '../../memory/message-store.js';
 import { AUDIT_KIND } from '../audit-trail.js';
-import { taskScope } from '../tracker-view.js';
+import { taskScope, projectScope } from '../tracker-view.js';
 import { workingExpr } from '../terminal-states.js';
 import { rowsAboveSql } from '../store.js';
 import { latestHandIn, workerOf, workersOf } from './record.js';
@@ -112,7 +112,7 @@ export function whoDecides(workId: string): Decider | null {
 /** The hand-ins `agentId` decides now, oldest first. */
 export function decidedBy(agentId: string): string[] {
   const rows = getDb().prepare(
-    `SELECT w.id FROM work w WHERE ${taskScope('w')} AND w.state = 'handed_in' ORDER BY w.updated_at`,
+    `SELECT w.id FROM work w WHERE ((${taskScope('w')}) OR (${projectScope('w')})) AND w.state = 'handed_in' ORDER BY w.updated_at`,
   ).all() as Array<{ id: string }>;
   return rows.map((r) => r.id).filter((id) => {
     const d = whoDecides(id);

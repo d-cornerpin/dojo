@@ -75,11 +75,11 @@ function deciderOf(input: DecideInput): Who | { refused: string } {
   if (input.verdict === 'cancel') {
     if (!isPrimaryAgent(relayer)) return no('only the main agent cancels a task on the owner\'s words.');
   } else if (input.verdict === 'approve' || input.verdict === 'send_back') {
-    if (workersOf(input.workId).has(relayer)) return no('you worked this, so you cannot pass on his decision of it; he taps the card.');
+    if (workersOf(input.workId).has(relayer)) return no('you worked this, so you cannot pass on the owner\'s decision of it; the owner taps the card.');
     const cards = openOwnerCards();
     after = cards.get(input.workId);
-    if (after === undefined) return no('the owner\'s relayed words decide only a hand-in he was asked about.');
-    if (cards.size > 1) return no('two of his questions are open, so a yes cannot be matched; he taps the card.');
+    if (after === undefined) return no('the owner\'s relayed words decide only a hand-in the owner was asked about.');
+    if (cards.size > 1) return no('two questions to the owner are open, so a yes cannot be matched; the owner taps the card.');
   } else {
     return no('only the owner closes work directly, on the dashboard.');
   }

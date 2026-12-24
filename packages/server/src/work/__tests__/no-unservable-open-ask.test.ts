@@ -168,9 +168,7 @@ describe('an ignored sender opens no ask ticket at all', () => {
 describe('the stand-down law counts only the tickets that exist', () => {
   it('an ignored sender never enters the count, so the agent is not stood down by a stranger', () => {
     insertMessage(imessageInbound() as never);
-    const v = selfWakeStandDown(AGENT);
-    expect(v.humanAsksOpen).toBe(0);
-    expect(v.standDown).toBe(false);
+    expect(selfWakeStandDown(AGENT)).toBe(false);
   });
 
   it('strangers\' tickets alone never hold the agent\'s own wakes back, before or after the reaper', () => {
@@ -180,16 +178,14 @@ describe('the stand-down law counts only the tickets that exist', () => {
       mockDb.current!.prepare('UPDATE messages SET inbound_meta = ? WHERE id = ?')
         .run(JSON.stringify({ channel: 'imessage', authorized: false, relation: 'third_party' }), id.slice('ask:'.length));
     }
-    expect(selfWakeStandDown(AGENT)).toEqual({ standDown: false, humanAsksOpen: 0 });
+    expect(selfWakeStandDown(AGENT)).toBe(false);
     abandonUnservableAsks();
-    expect(selfWakeStandDown(AGENT).standDown).toBe(false);
+    expect(selfWakeStandDown(AGENT)).toBe(false);
   });
 
   it('a real person\'s ticket still stands the self-wakes down', () => {
     insertMessage(imessageInbound({ id: 'm-real', authorized: true }) as never);
-    const v = selfWakeStandDown(AGENT);
-    expect(v.standDown).toBe(true);
-    expect(v.humanAsksOpen).toBe(1);
+    expect(selfWakeStandDown(AGENT)).toBe(true);
   });
 });
 

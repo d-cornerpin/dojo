@@ -40,7 +40,7 @@ describe('a relayed decision counts from his card for that hand-in', () => {
     await runLadder(Date.now() + 16 * MIN);
     expect(stallCards()).toHaveLength(0);
     expect(eventCount('validation_escalated')).toBe(1);
-    expect((await relayAnswering(yes(), 'Yes, approve it.', 'approve', RELAY)).content).toMatch(/decide only a hand-in he was asked about/);
+    expect((await relayAnswering(yes(), 'Yes, approve it.', 'approve', RELAY)).content).toMatch(/decide only a hand-in the owner was asked about/);
     expect(stateOf()).toBe('handed_in');
   });
 

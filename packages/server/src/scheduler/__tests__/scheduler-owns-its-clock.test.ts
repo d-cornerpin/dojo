@@ -32,8 +32,6 @@
 //       `scheduler/runner.ts`), so the owner's "I skipped your reminder" note was written
 //       where no model could ever read it and no agent could ever relay it.
 //
-// The walk reads source with `fs.readFileSync`, not grep — the idiom and the reason are
-// `work/__tests__/single-writer-conformance.test.ts`'s (NUL bytes; ugrep).
 // ════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect } from 'vitest';
@@ -103,10 +101,5 @@ describe('A5 the scheduler tick keeps only scheduling', () => {
   it('there is no hourly prune: work records are kept (field fix 3 audit round #9, ruling 9d)', async () => {
     const { REAPER_KINDS } = await import('../../work/work-reaper.js');
     expect(REAPER_KINDS.find((k) => k.id === 'terminal-task-prune')).toBeUndefined();
-  });
-
-  it('the stall ladder is declared as a kind that WAKES, so the storm law can see it', async () => {
-    const { REAPER_KINDS } = await import('../../work/work-reaper.js');
-    expect(REAPER_KINDS.find((k) => k.id === 'ladder')?.wakes).toBe(true);
   });
 });

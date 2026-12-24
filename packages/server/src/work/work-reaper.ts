@@ -1,8 +1,8 @@
-// The one reaper: every periodic sweep (`REAPER_KINDS`) runs off one timer. The storm law is
-// `selfWakeStandDown()`: self-wakes stand down while any person is due an answer, and an unreadable read
-// also means stand down.
+// The one reaper: every periodic sweep (`REAPER_KINDS`) runs off one timer. It also holds the storm law the
+// ladder asks before a wake (`selfWakeStandDown`): none while a person is due an answer or that cannot be read.
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
+import { REPLY_NEEDED_SQL } from '@dojo/shared';
 import { transition, abandonUnservableAsks, clearPhantomCountdowns, purgeDeadA2AThreads, openPieceOnSql, helperWorksOnSql } from './store.js';
 import { sweepByRowid } from '../memory/message-store.js';
 // Single-sourced so the boot sweep's exclusion window cannot drift from the eligibility gate it mirrors.
@@ -14,11 +14,9 @@ import { senderWords } from './inherited-backlog.js';
 const logger = createLogger('work-reaper');
 
 
-/** The storm law in one call: every caller about to queue a wakeup the platform decided on (never a real
- *  inbound) asks this first, and records the count it stood down on. */
-export function selfWakeStandDown(agentId: string): { standDown: boolean; humanAsksOpen: number } {
-  const n = personsWaiting(agentId);
-  return { standDown: n !== 0, humanAsksOpen: n };
+/** The storm law: true when the ladder must not wake this agent, because a person is waiting on it. */
+export function selfWakeStandDown(agentId: string): boolean {
+  return personsWaiting(agentId) !== 0;
 }
 
 /** The base tick: the 30-second timeout/approval interval this module absorbed. Every kind runs at an exact
@@ -29,8 +27,6 @@ export interface ReaperKind {
   readonly id: string;
   /** How often this kind runs. Always a multiple of the base tick. */
   readonly everyMs: number;
-  /** True if running this kind can queue a WAKEUP. Those obey the storm law. */
-  readonly wakes: boolean;
   /** Started and not awaited: a kind that can wait on the network never holds up the others. */
   readonly kicked?: true;
   readonly run: () => Promise<void>;
@@ -40,7 +36,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'stale-approvals',
     everyMs: 30_000,
-    wakes: true, // it re-wakes the primary once for a stale pending request
     run: async () => {
       const { sweepStaleApprovals } = await import('../agent/destructive-gate.js');
       await sweepStaleApprovals();
@@ -49,7 +44,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'unservable-asks',
     everyMs: 5 * 60_000,
-    wakes: false,
     run: async () => {
       const { abandoned, byClass } = abandonUnservableAsks();
       if (abandoned > 0) {
@@ -70,7 +64,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
     id: 'orphaned-and-stale-runs',
     everyMs: 30_000,
     // One kind for two functions: both close or repair a run row out of step with itself.
-    wakes: false,
     run: async () => {
       const { cleanupOrphanedRuns, cleanupStaleRuns } = await import('../scheduler/runner.js');
       cleanupOrphanedRuns();
@@ -80,7 +73,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'expired-pauses',
     everyMs: 30_000,
-    wakes: false,
     run: async () => {
       const { resumeExpiredPauses } = await import('../scheduler/runner.js');
       resumeExpiredPauses();
@@ -89,7 +81,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'steps-after-a-dead-step',
     everyMs: 30_000,
-    wakes: true, // each hand-in arms the decider's review
     run: async () => {
       const { handInStepsAfterADeadStep } = await import('./done/effects.js');
       const handed = await handInStepsAfterADeadStep();
@@ -100,7 +91,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
     id: 'ladder',
     everyMs: 30_000,
     // It hints workers, wakes the PM and the main agent, and raises the owner's card.
-    wakes: true,
     run: async () => {
       const { runLadder } = await import('./done/ladder.js');
       await runLadder();
@@ -109,7 +99,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'steered-run-delivery-close',
     everyMs: 30_000,
-    wakes: false,
     kicked: true,
     run: async () => {
       const { closeRunsThatDelivered } = await import('../scheduler/runner.js');
@@ -119,7 +108,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'join-ttl',
     everyMs: 10 * 60_000,
-    wakes: true, // it relays a deterministic notice on the join's own channel
     run: async () => {
       const { sweepExpiredJoins } = await import('../agent/a2a-transport.js');
       await sweepExpiredJoins();
@@ -129,7 +117,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
     // The disposal rule and both its guards live in `purgeDeadA2AThreads`; this is only its clock.
     id: 'dead-a2a-threads',
     everyMs: 3_600_000,
-    wakes: false,
     run: async () => {
       const removed = purgeDeadA2AThreads();
       if (removed > 0) logger.info('reaper: purged dead a2a_threads row(s)', { removed });
@@ -139,7 +126,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
     // Reads the calendar so a turn's context never waits on the network; the store and its rules live in `owner-now.ts`.
     id: 'owner-calendar',
     everyMs: 30 * 60_000,
-    wakes: false,
     kicked: true,
     run: async () => {
       const { refreshOwnerSnapshot } = await import('../services/owner-now.js');
@@ -150,7 +136,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
     // The owner's switched-on look; kicked so a wake it starts never holds up the tick. Its due decider lives in look/look.ts.
     id: 'look',
     everyMs: 60_000,
-    wakes: true,
     kicked: true,
     run: async () => {
       const { kickLook } = await import('../services/look/look.js');
@@ -225,7 +210,7 @@ export function sweepBootStaleness(): { suppressed: number; swept: number; heldT
   // row, so a row claimed in between is still not ours.
   const staleRows = db.prepare(
     `SELECT m.seq AS rowid, m.agent_id AS agent_id FROM messages AS m
-      WHERE m.role = 'user' AND (m.lane = 'events' OR (m.lane = 'a2a' AND m.a2a_intent IN ('QUESTION', 'ASSIGN', 'BLOCK')))
+      WHERE m.role = 'user' AND (m.lane = 'events' OR (m.lane = 'a2a' AND m.a2a_intent IN (${REPLY_NEEDED_SQL})))
         AND m.served_by_turn IS NULL AND m.swept_at IS NULL AND m.origin_intent IS NOT 'scheduler' AND NOT ${openPieceOnSql('m.a2a_thread_id')}
         AND m.created_at < (unixepoch('now', '-30 minutes') * 1000)
         AND NOT ((m.next_attempt_at IS NOT NULL AND m.next_attempt_at > (unixepoch('now') * 1000))

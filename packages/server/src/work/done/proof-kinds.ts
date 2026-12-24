@@ -149,7 +149,7 @@ function delivery(ctx: ProofContext, ref: string): Facts | string {
   const forAnother = ctx.byEngine && ctx.asker.kind === 'person' && ctx.asker.owner && !!d.recipient_id
     && d.channel !== 'dashboard' && d.channel !== 'voice';
   if (!forAnother && !deliveredToAsker(ctx.asker, d)) return ctx.asker.kind === 'person' && ctx.asker.owner && (d.channel === 'dashboard' || d.channel === 'voice')
-    ? `reached him only on the ${d.channel}, but he asked by ${ctx.asker.channel}` : 'was not addressed to the asker (it went to someone else)';
+    ? `reached the owner only on the ${d.channel}, but the owner asked by ${ctx.asker.channel}` : 'was not addressed to the asker (it went to someone else)';
   if (d.channel === 'a2a' && !handsOverWork(intentOf(d.detail) ?? intentOf(d.text))) return 'does not hand over the work (its intent is not an answer or a deliverable)';
   if (d.text === null) return 'carries no text on record, so it shows no work';
   if (claim(ctx, d.text)) return 'is only a status claim, which is never proof';

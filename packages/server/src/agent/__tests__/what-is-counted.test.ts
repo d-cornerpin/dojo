@@ -50,34 +50,34 @@ beforeEach(() => {
   ).run(AGENT, AGENT);
 });
 
-describe('the storm law counts the people due an answer now', () => {
+describe('the storm law holds wakes back while a person is due an answer', () => {
   it('nobody waiting: self-wakes may run', () => {
-    expect(selfWakeStandDown(AGENT)).toEqual({ standDown: false, humanAsksOpen: 0 });
+    expect(selfWakeStandDown(AGENT)).toBe(false);
   });
 
   it('three messages in one conversation are one person waiting', () => {
     for (const id of ['m-1', 'm-2', 'm-3']) insertMessage(ownerInbound({ id }) as never);
-    expect(selfWakeStandDown(AGENT)).toEqual({ standDown: true, humanAsksOpen: 1 });
+    expect(selfWakeStandDown(AGENT)).toBe(true);
     expect(getWaitingHumanConversations(AGENT).length).toBe(1);
   });
 
-  it('two conversations are two people waiting', () => {
+  it('two conversations waiting hold the wakes back', () => {
     insertMessage(ownerInbound({ id: 'm-1' }) as never);
     insertMessage(ownerInbound({
       id: 'm-2', conversationId: 'conv-2', channel: 'imessage', senderId: '+16065550100',
       inboundMeta: JSON.stringify({ channel: 'imessage', relation: 'owner' }),
     }) as never);
-    expect(selfWakeStandDown(AGENT).humanAsksOpen).toBe(2);
+    expect(selfWakeStandDown(AGENT)).toBe(true);
   });
 
   it('a request waiting for its own due time (a provider limit) is not counted', () => {
     insertMessage(ownerInbound({ id: 'm-1' }) as never);
     mockDb.current!.prepare("UPDATE work SET next_attempt_at = ? WHERE kind = 'ask'").run(Date.now() + 60_000);
-    expect(selfWakeStandDown(AGENT)).toEqual({ standDown: false, humanAsksOpen: 0 });
+    expect(selfWakeStandDown(AGENT)).toBe(false);
   });
 
   it('an unreadable read stands self-wakes down', () => {
     mockDb.current!.exec('DROP TABLE work');
-    expect(selfWakeStandDown(AGENT)).toEqual({ standDown: true, humanAsksOpen: -1 });
+    expect(selfWakeStandDown(AGENT)).toBe(true);
   });
 });

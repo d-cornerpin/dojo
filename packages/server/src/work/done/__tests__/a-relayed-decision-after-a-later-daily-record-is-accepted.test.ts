@@ -65,7 +65,7 @@ describe('a relayed decision after a later daily record is accepted', () => {
     ).run(WORKER, Date.now(), Date.now());
     doneDb().prepare("INSERT INTO work_events (work_id, kind, actor, payload, created_at) VALUES ('task-other', 'handed_in', ?, '{}', ?)").run(WORKER, Date.now());
     doneDb().prepare("INSERT INTO work_events (work_id, kind, actor, payload, created_at) VALUES ('task-other', 'validation_escalated', 'scheduler', '{}', ?)").run(Date.now());
-    expect((await relayAnswering(yes(), 'Yes, approve it.', 'approve', RELAY)).content).toMatch(/two of his questions are open/);
+    expect((await relayAnswering(yes(), 'Yes, approve it.', 'approve', RELAY)).content).toMatch(/two questions to the owner are open/);
     expect(stateOf()).toBe('handed_in');
   });
 });

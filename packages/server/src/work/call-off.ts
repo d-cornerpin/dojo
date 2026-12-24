@@ -2,6 +2,7 @@
 // resolved by what the row is; everything under it ends in `transition`'s cascade, in this one unit.
 import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
+import { broadcast } from '../gateway/ws.js';
 import { resolveCompletedJoin } from '../agent/a2a-transport.js';
 import { abandonedBySql, askIdForMessage, isTerminal, jobOfPieceSql, settlePieceWithoutResult, transition, type Actor, type PieceSettleResult } from './store.js';
 import { decide, endCardsOf, refused, type DecideResult } from './done/decide.js';
@@ -58,7 +59,7 @@ export function callOff(workId: string, by: CallOffBy, reason: string): DecideRe
       endRequest(w.request, { deciderAgentId: null, via: by.deciderAgentId ?? undefined }, reason);
       return d;
     }
-    return { ...d, text: `${d.text} Its request [${w.request}] goes on with its other parts; to end all of it on his words, work_close_request(id="${w.request}", disposition="dropped", note=<his exact words>).` };
+    return { ...d, text: `${d.text} Its request [${w.request}] goes on with its other parts; to end all of it on the owner's words, work_close_request(id="${w.request}", disposition="dropped", note=<the owner's exact words>).` };
   });
 }
 
@@ -103,5 +104,6 @@ export function deleteTrackerRow(id: string): number {
     clearReferencesToWork([id]);             // every reference, for the row itself
     changes = db.prepare('DELETE FROM work WHERE id = ?').run(id).changes;
   });
+  if (changes > 0) broadcast({ type: 'tracker:row_deleted', data: { id } });
   return changes;
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Project, ProjectDetail, Task, AgentDetail } from '@dojo/shared';
-import type { WsEvent, TrackerTaskUpdatedEvent, TrackerProjectUpdatedEvent } from '@dojo/shared';
+import type { WsEvent, TrackerTaskUpdatedEvent, TrackerProjectUpdatedEvent, TrackerRowDeletedEvent } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
@@ -15,6 +15,7 @@ import { CreateTaskModal } from '../components/NewTask';
 import { Button, LoadFailed, Loading, Menu, Question, Icon } from '../components/ui';
 
 const isFinished = (t: Task): boolean => (FINISHED_COLUMNS as readonly (KanbanColumnKey | null)[]).includes(columnKeyForStatus(t.status));
+const ENDED: readonly Project['status'][] = ['complete', 'cancelled', 'fallen'];
 
 export const Tracker = () => {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -144,6 +145,14 @@ export const Tracker = () => {
       });
     });
 
+    const unsubDeleted = subscribe('tracker:row_deleted', (event: WsEvent) => {
+      const { id } = (event as TrackerRowDeletedEvent).data;
+      setProjects((prev) => prev.filter((p) => p.id !== id));
+      setTasks((prev) => prev.filter((t) => t.id !== id && t.projectId !== id));
+      setSelectedProjectId((sel) => (sel === id ? 'all' : sel));
+      refreshCountsRef.current();
+    });
+
     // Track agent working status in real-time so task card animations
     // reflect whether the assigned agent is ACTUALLY working right now.
     const unsubAgentStatus = subscribe('agent:status', (event: WsEvent) => {
@@ -156,6 +165,7 @@ export const Tracker = () => {
     return () => {
       unsubTask();
       unsubProject();
+      unsubDeleted();
       unsubAgentStatus();
     };
   }, [subscribe]);
@@ -180,8 +190,8 @@ export const Tracker = () => {
 
   const openTask = tasks.find((t) => t.id === openTaskId);
 
-  // The picker lists what is being worked on; a project closed while it is chosen keeps its name.
-  const activeProjects = projects.filter(p => p.status === 'active');
+  // The picker lists every project that has not ended; one that ends while it is chosen keeps its name.
+  const liveProjects = projects.filter((p) => !ENDED.includes(p.status));
 
   if (loading) return <Loading />;
 
@@ -196,7 +206,7 @@ export const Tracker = () => {
         <span className="flex items-center gap-3">
           <Menu kind="word" label="Project" items={[
             { label: 'All projects', on: !project, onPick: () => pick('all') },
-            ...activeProjects.map((p) => ({ label: p.title, on: p.id === selectedProjectId, onPick: () => pick(p.id) })),
+            ...liveProjects.map((p) => ({ label: p.title, on: p.id === selectedProjectId, onPick: () => pick(p.id) })),
             { label: 'New project', line: true, onPick: () => setShowCreateProject(true) },
             ...(project ? [
               { label: 'Close this project', onPick: () => setCloseProjectModalOpen(true) },

@@ -97,14 +97,19 @@ export const SERVICE_ROOT_KIND = 'service';
 export const msToText = (col: string): string =>
   `CASE WHEN ${col} IS NULL THEN NULL ELSE strftime('%Y-%m-%d %H:%M:%S', ${col} / 1000, 'unixepoch') END`;
 
+/** SQL: who works the row under alias `a`: its assignee, else the agent holding it. */
+const workerSql = (a: string): string => `COALESCE(${a}.assignee_agent, ${a}.agent_id)`;
 /** SQL: who set the hold on the row under alias `a`: the actor of its newest `hold_set` entry. */
 export const holdSetBySql = (a: string): string => `(SELECT e.actor FROM work_events e WHERE e.work_id = ${a}.id AND e.kind = 'audit'
   AND json_extract(e.payload, '$.entry_kind') = 'hold_set' ORDER BY e.id DESC LIMIT 1)`;
 /** SQL: the row under alias `a` carries a hold the owner set (the dashboard's actor, or the owner's id). */
 export const heldByOwnerSql = (a: string): string => `(${a}.hold_kind IS NOT NULL AND ${holdSetBySql(a)} IN ('owner', 'user'))`;
-/** SQL: the hold in words (kind, who, why; '' if none); `holdWords` adds its end (`paused_until AS until`) in local time. */
+/** SQL: the hold in words (kind, who, why; '' if none); `holdWords` adds its end (`paused_until AS until`) in local time.
+ *  A hold with no record of who set it reads as the worker's. */
 export const holdWordsSql = (a: string): string => `CASE WHEN ${a}.hold_kind IS NULL THEN '' ELSE ${a}.hold_kind
-  || CASE WHEN ${holdSetBySql(a)} = 'engine' THEN ' by the engine' WHEN ${heldByOwnerSql(a)} THEN ' by the owner' ELSE ' by its worker' END
+  || CASE WHEN ${holdSetBySql(a)} = 'engine' THEN ' by the engine' WHEN ${heldByOwnerSql(a)} THEN ' by the owner'
+    WHEN COALESCE(${holdSetBySql(a)}, ${workerSql(a)}) = ${workerSql(a)} THEN ' by its worker'
+    ELSE ' by ' || COALESCE((SELECT g.name FROM agents g WHERE g.id = ${holdSetBySql(a)}), 'another agent') END
   || ', waiting on: ' || rtrim(COALESCE(${a}.hold_reason, ''), '.') END`;
 export const holdWords = (r: { hold: string; until: number | null }, timeWords: (until: number) => string | null = renderInstant): string =>
   (r.hold && r.until ? `${r.hold}, until ${timeWords(r.until)}` : r.hold);
@@ -182,7 +187,7 @@ export const taskRowColumns = (): string => `SELECT
   ${msToText('work.opened_at')} AS created_at,
   ${msToText('work.updated_at')} AS updated_at,
   ${msToText(taskMovedAtSql('work'))} AS last_moved_at,
-  COALESCE(work.assignee_agent, work.agent_id) AS worker_id,
+  ${workerSql('work')} AS worker_id,
   ${msToText('work.closed_at')} AS completed_at,
   work.goal AS goal,
   work.result AS result,
@@ -237,7 +242,7 @@ export const projectRowColumns = (): string => `SELECT
   COALESCE(work.level, 1) AS level,
   CASE WHEN work.state = 'open' THEN 'active' ELSE ${STATE_TO_STATUS_SQL('work.state')} END AS status,
   work.requester_id AS created_by,
-  COALESCE(work.assignee_agent, work.agent_id) AS worker_id,
+  ${workerSql('work')} AS worker_id,
   COALESCE(work.phase_count, 1) AS phase_count,
   COALESCE(work.current_phase, 1) AS current_phase,
   ${msToText('work.opened_at')} AS created_at,

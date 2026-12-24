@@ -10,7 +10,7 @@ vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 import { runLadder, LADDER_ENTRY } from '../ladder.js';
 import { setHold } from '../hold.js';
-import { freshBoard, WORKER, TASK } from './helpers/decision-world.js';
+import { freshBoard, MAIN, WORKER, TASK } from './helpers/decision-world.js';
 import { hintsTo, entries, resetLadderWorld, MIN } from './helpers/ladder-world.js';
 import { doneDb } from './helpers/done-db.js';
 
@@ -46,5 +46,11 @@ describe('a stalled task gets one hint', () => {
     expect(hintsTo(WORKER)).toHaveLength(1);
     expect(hintsTo(WORKER)[0]).toContain('blocked by its worker, waiting on:');
     expect(hintsTo(WORKER)[0]).toContain('waiting for the vendor to send the price list');
+  });
+
+  it('a hold someone else set names them, not the worker', async () => {
+    expect(setHold(TASK, 'blocked', 'the signed lease', MAIN).ok).toBe(true);
+    await runLadder(Date.now() + 6 * MIN);
+    expect(hintsTo(WORKER)[0]).toContain(`blocked by ${MAIN}, waiting on: the signed lease`);
   });
 });
