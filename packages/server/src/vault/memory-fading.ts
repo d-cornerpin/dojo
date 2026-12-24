@@ -13,8 +13,8 @@ export function runEngineMaintenance(): { pruned: number; decayed: number; unpin
   const db = getDb();
   let pruned = 0;
 
-  // Entries with confidence < 0.1 are marked obsolete, never deleted: an obsolete row is
-  // still searchable, and owner data is never lost by a clean-up.
+  // Entries with confidence < 0.1 are marked obsolete, never deleted: hidden from search and recall, kept in
+  // the database and listed under Recently hidden.
   const fadedOut = db.prepare(
     'UPDATE vault_entries SET is_obsolete = 1, updated_at = datetime(\'now\') WHERE confidence < 0.1 AND is_obsolete = 0 AND is_pinned = 0 AND is_permanent = 0'
   ).run();
@@ -49,8 +49,8 @@ export function runEngineMaintenance(): { pruned: number; decayed: number; unpin
       AND (last_retrieved_at IS NULL OR last_retrieved_at < ?)
   `).run(sixtyDaysAgo, sixtyDaysAgo);
 
-  // Age-out: not pinned, not permanent, never retrieved, older than 180 days. Marked obsolete (not
-  // deleted), so they stay searchable but stop burning vault retrieval slots.
+  // Age-out: not pinned, not permanent, never retrieved, older than 180 days. Marked obsolete, not deleted:
+  // hidden from search and recall, kept in the database and listed under Recently hidden.
   const oneEightyDaysAgo = sqlUtcStamp(new Date(Date.now() - 180 * 24 * 60 * 60 * 1000));
   const agedOutResult = db.prepare(`
     UPDATE vault_entries SET is_obsolete = 1, updated_at = datetime('now')

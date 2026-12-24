@@ -20,7 +20,7 @@ import {
 } from '../../vault/store.js';
 import { getDreamReports, getLatestDreamReport } from '../../vault/dream-reports.js';
 import { bulkDiscardUnprocessedConversations } from '../../vault/archive-store.js';
-import { runDreamingCycle, getDreamingConfig, setDreamingConfig } from '../../vault/maintenance.js';
+import { DREAM_SKIPPED, runDreamingCycle, getDreamingConfig, setDreamingConfig } from '../../vault/maintenance.js';
 import { readImportedFacts, saveImportedFacts } from '../../vault/import.js';
 import { VAULT_ENTRY_TYPES } from '../../vault/tools.js';
 import { invalidBody, routeFailure } from './route-failure.js';
@@ -149,12 +149,8 @@ vaultRouter.get('/stats', (c) => {
 
 vaultRouter.post('/dream', async (c) => {
   try {
-    const result = await runDreamingCycle();
-    if (result.dreamerId) {
-      return c.json({ ok: true, data: { dreamerId: result.dreamerId, message: 'Dreamer agent spawned' } });
-    } else {
-      return c.json({ ok: true, data: { dreamerId: null, message: 'No archives to process or dreaming disabled' } });
-    }
+    const { dreamerId, reason } = await runDreamingCycle();
+    return c.json({ ok: true, data: { dreamerId, message: reason ? DREAM_SKIPPED[reason].text : 'Dreamer agent spawned' } });
   } catch (err) {
     return routeFailure(c, logger, err, { status: 500 });
   }

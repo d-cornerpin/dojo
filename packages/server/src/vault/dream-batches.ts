@@ -8,6 +8,7 @@ import { getVaultStats } from './store.js';
 import { type VaultConversation } from './archive-store.js';
 import { fenceExternal } from '../tools/external-content.js';
 import { isFiller } from './filler.js';
+import { extractArchiveText } from './retrieval.js';
 
 const logger = createLogger('vault-dreaming');
 
@@ -31,24 +32,6 @@ const BATCH_BUDGET_CAP_RATIO = 0.35;
 // Engine-side noise stripping: archives are pre-processed in pure code, dropping platform mechanics and
 // tool_result payloads before the model sees them. The platform-noise taxonomy lives in
 // memory/platform-noise so the archiver and live compaction agree on plumbing vs. conversation.
-
-// Extracts the text from an assistant content-block array; tool_use blocks are dropped (the Dreamer needs
-// what the agent said, not which tools it called).
-function extractAssistantText(content: string): string {
-  if (!content) return '';
-  const trimmed = content.trim();
-  if (!trimmed.startsWith('[') && !trimmed.startsWith('{')) return content;
-  let parsed: unknown;
-  try { parsed = JSON.parse(trimmed); } catch { return content; }
-  if (!Array.isArray(parsed)) return content;
-  const parts: string[] = [];
-  for (const blk of parsed as Array<Record<string, unknown>>) {
-    if (blk?.type === 'text' && typeof blk.text === 'string' && blk.text.trim().length > 0) {
-      parts.push(blk.text);
-    }
-  }
-  return parts.join('\n');
-}
 
 function truncateMessageContent(content: string): string {
   if (content.length <= MAX_MESSAGE_CHARS) return content;
@@ -86,7 +69,7 @@ export function preprocessMessages(messages: ParsedArchiveMessage[]): ParsedArch
     if (role === 'tool') continue;
 
     if (role === 'assistant') {
-      content = extractAssistantText(content);
+      content = extractArchiveText(content);   // what the agent said, not which tools it called
     } else if (role === 'user') {
       // A "user" message can be a tool_result wrapper (sub-agent replies); drop it, it has no prose value.
       const trimmed = content.trim();
@@ -184,50 +167,22 @@ export function classifyTrivial(conv: VaultConversation): string | null {
 }
 
 // Splits an oversized archive into parts at item boundaries; each part carries the archive header so the
-// Dreamer knows it is a continuation. The caller maps the same archive ID to all parts.
-function splitArchive(conv: VaultConversation, formatted: string[], perBatchBudget: number): Array<{ text: string }> {
-  const parts: Array<{ text: string }> = [];
-
-  let currentMsgs: string[] = [];
-  let currentTokens = 0;
-  let partNum = 1;
-
-  for (const msgText of formatted) {
-    const msgTokens = estimateTokens(msgText);
-
-    // A single message can still exceed the budget on tiny-context models; force-add it as its own part.
-    if (msgTokens > perBatchBudget) {
-      if (currentMsgs.length > 0) {
-        const partLabel = `PART ${partNum} (continued)`;
-        parts.push({ text: wrapArchive(conv, currentMsgs.join('\n\n'), partLabel) });
-        partNum++;
-        currentMsgs = [];
-        currentTokens = 0;
-      }
-      const partLabel = `PART ${partNum} (single oversized message)`;
-      parts.push({ text: wrapArchive(conv, msgText, partLabel) });
-      partNum++;
-      continue;
+// Dreamer knows it is one of several. The caller maps the same archive ID to all parts.
+function splitArchive(conv: VaultConversation, formatted: string[], perBatchBudget: number): string[] {
+  const groups: string[][] = [];
+  let tokens = 0;
+  for (const item of formatted) {
+    const itemTokens = estimateTokens(item);
+    // A single item over the budget (tiny-context models) still gets a part of its own.
+    if (groups.length === 0 || tokens + itemTokens > perBatchBudget) {
+      groups.push([]);
+      tokens = 0;
     }
-
-    if (currentTokens + msgTokens > perBatchBudget && currentMsgs.length > 0) {
-      const partLabel = `PART ${partNum} (continued)`;
-      parts.push({ text: wrapArchive(conv, currentMsgs.join('\n\n'), partLabel) });
-      partNum++;
-      currentMsgs = [];
-      currentTokens = 0;
-    }
-
-    currentMsgs.push(msgText);
-    currentTokens += msgTokens;
+    groups[groups.length - 1].push(item);
+    tokens += itemTokens;
   }
-
-  if (currentMsgs.length > 0) {
-    const partLabel = parts.length === 0 ? undefined : `PART ${partNum} (final)`;
-    parts.push({ text: wrapArchive(conv, currentMsgs.join('\n\n'), partLabel) });
-  }
-
-  return parts;
+  return groups.map((group, i) => wrapArchive(conv, group.join('\n\n'),
+    groups.length === 1 ? undefined : `PART ${i + 1}${i === groups.length - 1 ? ' (final)' : ''}`));
 }
 
 // Per-batch token budget: the window minus overhead (at least a fifth of it), divided by (1 + growth factor),
@@ -237,8 +192,9 @@ export function batchBudgetTokens(contextWindow: number): number {
   return Math.max(2000, Math.min(Math.floor(rawBudget / (1 + PROCESSING_GROWTH_FACTOR)), Math.floor(contextWindow * BATCH_BUDGET_CAP_RATIO)));
 }
 
-/** One unit of Dreamer work. `verbatim` text is sent as written (the ROUGH TASKS batch), not wrapped as archives. */
-export type DreamBatch = { ids: string[]; text: string; verbatim?: boolean };
+/** One unit of Dreamer work. `verbatim` text is sent as written (the ROUGH TASKS batch), not wrapped as archives;
+ *  `partial` is a part of a split archive with more to come. */
+export type DreamBatch = { ids: string[]; text: string; verbatim?: boolean; partial?: boolean };
 
 export function batchArchives(unprocessed: VaultConversation[], contextWindow: number): DreamBatch[] {
   const budgetTokens = batchBudgetTokens(contextWindow);
@@ -251,7 +207,7 @@ export function batchArchives(unprocessed: VaultConversation[], contextWindow: n
     budgetTokens,
   });
 
-  const batches: Array<{ ids: string[]; text: string }> = [];
+  const batches: DreamBatch[] = [];
 
   let currentIds: string[] = [];
   let currentTexts: string[] = [];
@@ -286,9 +242,7 @@ export function batchArchives(unprocessed: VaultConversation[], contextWindow: n
         partCount: parts.length,
       });
 
-      for (const part of parts) {
-        batches.push({ ids: [conv.id], text: part.text });
-      }
+      batches.push(...parts.map((text, i) => ({ ids: [conv.id], text, partial: i < parts.length - 1 })));
       continue;
     }
 
@@ -333,7 +287,7 @@ export function buildDreamerCycleMessage(
 
   // The queue overview states the total only: a numbered preview of the first N archives misled the Dreamer
   // into thinking only those were in scope. The batch text below carries every archive.
-  const archiveSummary = allUnprocessed.length > 0
+  const archiveSummary = totalBatches === 1 && allUnprocessed.length > 0
     ? `\n\nQueue: ${allUnprocessed.length} archive(s), all included in the batch text below. Process every archive in the batch.`
     : '';
 

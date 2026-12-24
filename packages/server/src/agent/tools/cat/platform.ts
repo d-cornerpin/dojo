@@ -11,7 +11,7 @@
 // initialisation inside the toolbox graph; the lazy load defers that side effect.
 
 import { getUnprocessedConversationCount } from '../../../vault/archive-store.js';
-import { runDreamingCycle } from '../../../vault/maintenance.js';
+import { DREAM_SKIPPED, runDreamingCycle } from '../../../vault/maintenance.js';
 import { buildChannelInspectReport } from '../../../services/channel-inspect.js';
 import { getUpdateCache, refreshUpdateCache, getUpdateChannel, getCurrentVersion, applyUpdate } from '../../../gateway/routes/update.js';
 import { budgetLimitOf, setDailyLimit, getBudgets } from '../../../costs/budget.js';
@@ -32,22 +32,14 @@ export const platformHandlers: ToolHandlerMap = {
     // Dreamer agent starts; the extraction itself is async on that agent's loop.
     const unprocessedCount = getUnprocessedConversationCount();
     if (unprocessedCount === 0) {
-      return {
-        content: 'No unprocessed conversation archives, nothing for the Dreamer to do right now. The next archive will trigger a cycle on the normal schedule.',
-        isError: false,
-      };
+      return { content: DREAM_SKIPPED.no_archives.text, isError: false };
     }
     try {
-      const { dreamerId } = await runDreamingCycle();
-      if (dreamerId) {
-        return {
-          content: `Dream cycle started in the background. Dreamer agent: ${dreamerId}. Processing ${unprocessedCount} unprocessed archive(s). The Dreamer will write a dream_reports row when done, typically 30s-3m.`,
-          isError: false,
-        };
-      }
+      const { dreamerId, reason } = await runDreamingCycle();
+      if (reason) return { content: DREAM_SKIPPED[reason].text, isError: DREAM_SKIPPED[reason].error };
       return {
-        content: 'Dream cycle did NOT start, dreaming is disabled, no model is configured, or the primary agent is missing. Check ~/.dojo/config.yaml.',
-        isError: true,
+        content: `Dream cycle started in the background. Dreamer agent: ${dreamerId}. Processing ${unprocessedCount} unprocessed archive(s). The Dreamer will write a dream_reports row when done, typically 30s-3m.`,
+        isError: false,
       };
     } catch (err) {
       return { content: `Failed to start dream cycle: ${err instanceof Error ? err.message : String(err)}`, isError: true };
@@ -76,7 +68,7 @@ export const platformHandlers: ToolHandlerMap = {
     const page = typeof args.page === 'string' ? args.page : '';
     const pagePaths: Record<string, string> = {
       chat: '/', agents: '/agents', techniques: '/techniques',
-      tracker: '/tracker', memory: '/memory', costs: '/costs', health: '/health',
+      tracker: '/tracker', memory: '/memory', costs: '/costs', health: '/health', files: '/files',
     };
     const navPath = pagePaths[page];
     if (!navPath) {
@@ -160,7 +152,7 @@ export const platformHandlers: ToolHandlerMap = {
     await setDailyLimit(limit);
     const spend = getDailySpend();
     const words = limit === null ? 'Daily limit removed.' : `Daily limit set to $${limit.toFixed(2)}.`;
-    return { content: `${words} Spent today: $${spend.toFixed(2)}.`, isError: false };
+    return { content: `${words} Spent in the last 24 hours: $${spend.toFixed(2)}.`, isError: false };
   },
 
   async cost_summary({ agentId }) {
@@ -182,7 +174,7 @@ export const platformHandlers: ToolHandlerMap = {
       lines.push('');
       lines.push('Top models:');
       for (const m of topModels) {
-        lines.push(`  - ${m.modelId}: ${fmt(m.totalCost)}`);
+        lines.push(`  - ${m.modelName}: ${fmt(m.totalCost)}`);
       }
     }
     const budgets = getBudgets();

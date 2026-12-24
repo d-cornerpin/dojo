@@ -12,7 +12,7 @@ import { formatSourceNote } from './entry-source.js';
 
 const logger = createLogger('vault-retrieval');
 
-// Ordinary pins shown in every turn, newest first; every permanent entry is shown besides them.
+// Ordinary pins shown in every turn, newest first; every permanent pin is shown besides them.
 const MAX_PINNED_ENTRIES = 20;
 
 
@@ -79,7 +79,7 @@ export const UNFILED_ARCHIVE_LABEL =
 
 // Plain text of a stored archive message: content is a string or a JSON content-block array; only text
 // blocks are kept, and a purely tool_use/tool_result message collapses to '' (the caller skips it).
-function extractArchiveText(content: string): string {
+export function extractArchiveText(content: string): string {
   if (!content) return '';
   const trimmed = content.trim();
   if (!trimmed.startsWith('[') && !trimmed.startsWith('{')) return content;

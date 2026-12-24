@@ -219,13 +219,16 @@ export async function createEntry(params: {
   // and the permanent mark of the entry it replaces, and its matter.
   let corrected: VaultEntry | null = null;
   if (embeddingBuf) {
-    const duplicate = await findSemanticDuplicate(content, embeddingBuf, 0.92, params.agentId, params.namespace ?? null);
+    const duplicate = await findSemanticDuplicate(embeddingBuf, 0.92, params.agentId, params.namespace ?? null);
     if (duplicate) {
       const norm = (s: string) =>
         s.replace(/^\[\d{4}-\d{2}-\d{2}\]\s*/, '').replace(/\s+/g, ' ').trim().toLowerCase();
       if (norm(content) === norm(duplicate.content)) {
         logger.debug('Skipping duplicate vault entry', { existingId: duplicate.id, similarity: 'high' });
-        return rowToEntry(db.prepare('SELECT * FROM vault_entries WHERE id = ?').get(duplicate.id) as VaultEntryRow);
+        // What this save asks for beyond the words (a pin, a permanent mark, a new tag) lands on the entry.
+        const tags = [...new Set([...duplicate.tags, ...(params.tags ?? [])])];
+        if (!params.isPinned && !params.isPermanent && tags.length === duplicate.tags.length) return duplicate;
+        return updateEntry(duplicate.id, { tags, isPinned: params.isPinned || undefined, isPermanent: params.isPermanent || undefined }) ?? duplicate;
       }
       if (params.distinct) {
         logger.debug('Distinct fact kept beside its near-copy', { existingId: duplicate.id });
@@ -330,6 +333,7 @@ export function updateEntry(id: string, updates: {
   })();
 
   if (updates.content !== undefined) embedInBackground(id, updates.content);
+  if (updates.isPinned) recordVaultUse([id]);   // setting a pin is a use, so the nightly clean-up leaves a new one
 
   return getEntry(id);
 }
@@ -369,7 +373,11 @@ export function restoreEntry(id: string): VaultEntry | null {
   ).get(id) as { hc: string; hs: string; lid: string } | undefined;
   if (pair) {
     // updateEntry keeps the memory's newer words as its one hidden copy, so the row that carried the earlier words is deleted.
-    db.transaction(() => { updateEntry(pair.lid, { content: pair.hc, source: pair.hs }); db.prepare('DELETE FROM vault_entries WHERE id = ?').run(id); })();
+    db.transaction(() => {
+      updateEntry(pair.lid, { content: pair.hc, source: pair.hs });
+      db.prepare('UPDATE vault_entries SET superseded_by = ? WHERE superseded_by = ?').run(pair.lid, id);   // still older versions of it
+      db.prepare('DELETE FROM vault_entries WHERE id = ?').run(id);
+    })();
     id = pair.lid;
   } else if (db.prepare(
     `UPDATE vault_entries SET is_obsolete = 0, superseded_by = NULL, confidence = MAX(confidence, 0.5), updated_at = datetime('now') WHERE id = ? AND is_obsolete = 1`,
@@ -648,7 +656,6 @@ export async function semanticSearch(query: string, options?: {
 // Dedupe and supersede are scoped to the SAME agent's vault, so one agent saving a near-identical
 // statement can never mark another agent's entry obsolete.
 async function findSemanticDuplicate(
-  content: string,
   embeddingBuf: Buffer,
   threshold: number,
   agentId: string,

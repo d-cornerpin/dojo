@@ -67,7 +67,7 @@ describe('the Dreamer corrects the main agent\'s memory but not the owner\'s wor
     const update = await executeVaultUpdate('dreamer', { entry_id: id, new_content: NEW, reason: 'it moved' });
     const forget = executeVaultForget('dreamer', { entry_id: id, reason: 'wrong' });
     for (const out of [update, forget]) {
-      expect(out).toContain("owner's own words");
+      expect(out).toMatch(/^Refused: .*owner's own words/);
       expect(out).not.toContain('not found');
     }
     expect(getEntry(id)!.content).toBe(OLD);
@@ -79,7 +79,7 @@ describe('the Dreamer corrects the main agent\'s memory but not the owner\'s wor
     const update = await executeVaultUpdate('dreamer', { entry_id: id, new_content: NEW, reason: 'it moved' });
     const forget = executeVaultForget('dreamer', { entry_id: id, reason: 'wrong' });
     for (const out of [update, forget]) {
-      expect(out).toContain("owner's own words");
+      expect(out).toMatch(/^Refused: .*owner's own words/);
       expect(out).not.toContain('not found');
     }
     expect(getEntry(id)!.content).toBe(OLD);

@@ -275,8 +275,8 @@ export async function executeVaultRemember(
     });
 
     const flags: string[] = [];
-    if (pin) flags.push('pinned');
-    if (permanent) flags.push('permanent');
+    if (entry.isPinned) flags.push('pinned');
+    if (entry.isPermanent) flags.push('permanent');
     const flagStr = flags.length > 0 ? ` (${flags.join(', ')})` : '';
 
 
@@ -401,7 +401,7 @@ function changeRefusal(entry: { id: string; agentId: string; namespace: string |
   // A permanent main-agent entry is the owner's word-for-word rule: 3.5 wrote `source: 'agent'` for it, so its
   // permanence is the only mark left that these are the owner's own words.
   if (dreamer && (entry.source === 'owner' || entry.agentId === OWNER_VAULT_AGENT_ID || (isPrimaryAgent(entry.agentId) && entry.isPermanent))) {
-    return `Entry "${entry.id}" holds the owner's own words and stays as it is.`;
+    return `Refused: entry "${entry.id}" holds the owner's own words and stays as it is.`;
   }
   if (dreamer && isPrimaryAgent(entry.agentId)) return null;
   return hiddenFrom(entry, callerAgentId, 'change') ? `Error: Vault entry "${entry.id}" not found.` : null;

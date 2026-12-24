@@ -1,5 +1,5 @@
 // The owner changes the daily spending limit with a sentence: the primary's `set_daily_limit` sets or removes it
-// through the one function the Settings route uses, and answers with today's spend. Scratch home, made-up amounts.
+// through the one function the Settings route uses, and answers with the last day's spend. Scratch home, made-up amounts.
 
 import { describe, it, expect, vi } from 'vitest';
 
@@ -39,7 +39,7 @@ describe('the owner sets the daily limit by a sentence', () => {
   it('a number above 0 sets the limit and releases the stop the old limit held', async () => {
     const answer = await text(MAIN, 'set_daily_limit', { limit_usd: 20 });
     expect(limitRow()).toBe(20);
-    expect(answer.startsWith('Daily limit set to $20.00. Spent today:')).toBe(true);
+    expect(answer.startsWith('Daily limit set to $20.00. Spent in the last 24 hours:')).toBe(true);
     expect(released).toHaveBeenCalled();
   });
 

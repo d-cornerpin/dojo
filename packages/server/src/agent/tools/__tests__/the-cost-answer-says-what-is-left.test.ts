@@ -80,7 +80,7 @@ describe('the cost answer tells the main agent what budget is left', () => {
       '  - Helper: $2.5000',
       '',
       'Top models:',
-      '  - mdl: $2.5000',
+      '  - Mdl: $2.5000',
     ].join('\n'));
     expect(out).not.toMatch(/^Daily budget/m);
     expect(out).not.toMatch(/^Your budget/m);
