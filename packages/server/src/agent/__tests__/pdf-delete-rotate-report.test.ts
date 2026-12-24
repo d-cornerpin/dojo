@@ -79,6 +79,12 @@ describe('pdf_delete_pages reports the pages it actually removed', () => {
     expect(fs.existsSync(path.join(UPLOADS, 'out1.pdf'))).toBe(false);
   });
 
+  it('deleting every page is refused, and no output file is written', async () => {
+    const reply = await drive('pdf_delete_pages', { path: SRC, pages: [1, 2, 3], output_filename: 'out0' });
+    expect(reply).toContain('names every page of this 3-page PDF');
+    expect(fs.existsSync(path.join(UPLOADS, 'out0.pdf'))).toBe(false);
+  });
+
   it('a repeated index counts once', async () => {
     const reply = await drive('pdf_delete_pages', { path: SRC, pages: [1, 1], output_filename: 'out2' });
     expect(reply).toContain('Deleted page(s) 1; 2 remain');

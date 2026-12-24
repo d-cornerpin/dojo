@@ -5,7 +5,8 @@
 // call's own effect declaration named.
 import * as effectFs from './effects/fs.js';
 import path from 'node:path';
-import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont } from 'pdf-lib';
 import { createLogger } from '../logger.js';
 import type { ToolDefinition } from './tools/types.js';
 import { homeDir } from '../home.js';
@@ -14,6 +15,13 @@ import { outsideSpan } from '../tools/external-content.js';
 const logger = createLogger('pdf-tools');
 
 const UPLOADS_DIR = path.join(homeDir(), '.dojo', 'uploads');
+
+/** Ships with macOS; used when a text has a character the built-in PDF fonts cannot write. */
+const UNICODE_FONT = '/System/Library/Fonts/Supplemental/Arial Unicode.ttf';
+const UNICODE_FONT_READ = { kind: 'fs_read', from: `fixed:${UNICODE_FONT}` } as const;
+
+/** Why a tool's output filename declares no effect of its own. */
+export const BARE_NAME_IN_UPLOADS = 'a bare name, not a path: saved in the agent uploads folder';
 
 function ensureAgentUploadDir(agentId: string): string {
   const dir = path.join(UPLOADS_DIR, agentId);
@@ -65,7 +73,7 @@ interface PdfTableBlock {
   type: 'table';
   /** First row is treated as the header. */
   rows: string[][];
-  /** Per-column width fractions summing to ~1.0. Omitted = equal split. */
+  /** Relative column widths, in any unit. Omitted = equal split. */
   column_widths_pct?: number[];
   /** Header row shading hex. Default 'D5E8F0'. Empty string disables. */
   header_shading_hex?: string;
@@ -79,9 +87,9 @@ interface PdfImageBlock {
   type: 'image';
   /** Absolute path to a PNG/JPG. */
   path: string;
-  /** Width in inches. Default 3. */
+  /** Width in inches. A side left out follows the picture's proportions; 3 wide when both are. */
   width_in?: number;
-  /** Height in inches. Default 3. */
+  /** Height in inches. */
   height_in?: number;
   align?: Align;
 }
@@ -211,6 +219,44 @@ interface RenderCtx {
   options: PdfDocOptions;
 }
 
+/** The built-in faces asked for. When `text` has a character they cannot write, the Unicode font stands for
+ *  every one of them; `write` then leaves out what that font lacks too, and `lacking` collects it. */
+async function textFaces(pdfDoc: PDFDocument, faces: StandardFonts[], text: string) {
+  const fonts: PDFFont[] = await Promise.all(faces.map((face) => pdfDoc.embedFont(face)));
+  const lacking = new Set<string>();
+  const builtIn = new Set(fonts[0]!.getCharacterSet());
+  if ([...text].every((ch) => /\s/.test(ch) || builtIn.has(ch.codePointAt(0)!))) {
+    return { fonts, write: (s: string) => s, lacking };
+  }
+  pdfDoc.registerFontkit(fontkit);
+  const unicode = await pdfDoc.embedFont(effectFs.readFileSync(UNICODE_FONT), { subset: true });
+  const has = new Set(unicode.getCharacterSet());
+  const write = (s: string): string => [...s.replace(/[^\S\n]/g, ' ')].filter((ch) => {
+    if (ch === '\n' || has.has(ch.codePointAt(0)!)) return true;
+    lacking.add(ch);
+    return false;
+  }).join('');
+  return { fonts: faces.map(() => unicode), write, lacking };
+}
+
+/** " Left out, the font has no such character: ..." for a tool result; '' when nothing was left out. */
+function lackingNote(lacking: Set<string>): string {
+  if (lacking.size === 0) return '';
+  const named = [...lacking].map((ch) => `${ch} (U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')})`);
+  return ` Left out, the font has no such character: ${named.join(', ')}.`;
+}
+
+/** The keys of blocks and options whose strings end up on the page. */
+const WRITTEN_KEYS = new Set(['text', 'items', 'rows', 'header_text', 'footer_text']);
+
+/** `node` with every string that ends up on the page passed through `write`. */
+function mapWritten<T>(node: T, write: (s: string) => string): T {
+  if (typeof node === 'string') return write(node) as T;
+  if (Array.isArray(node)) return node.map((n) => mapWritten(n, write)) as T;
+  if (!node || typeof node !== 'object') return node;
+  return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, WRITTEN_KEYS.has(k) ? mapWritten(v, write) : v])) as T;
+}
+
 function newPage(ctx: RenderCtx): void {
   const page = ctx.pdfDoc.addPage([ctx.pageW, ctx.pageH]);
   ctx.pages.push(page);
@@ -287,8 +333,8 @@ function renderList(ctx: RenderCtx, items: string[], style: 'bullet' | 'numbered
   const indent = 18;
   const bulletGap = 8;
   const lineHeight = size * 1.4;
-  const contentLeft = ctx.marginPt + indent;
-  const contentWidth = ctx.pageW - 2 * ctx.marginPt - indent;
+  const contentLeft = ctx.marginPt + indent + bulletGap;
+  const contentWidth = ctx.pageW - ctx.marginPt - contentLeft;
   items.forEach((item, i) => {
     const lines = wrapText(item, ctx.font, size, contentWidth);
     lines.forEach((line, lineIdx) => {
@@ -304,7 +350,7 @@ function renderList(ctx: RenderCtx, items: string[], style: 'bullet' | 'numbered
         });
       }
       ctx.currentPage.drawText(line, {
-        x: contentLeft + bulletGap,
+        x: contentLeft,
         y: ctx.cursorY - size,
         size,
         font: ctx.font,
@@ -335,8 +381,10 @@ export function renderTable(ctx: RenderCtx, block: PdfTableBlock): void {
   const cols = Math.max(...rows.map((r) => r.length));
   if (cols === 0) return;
   const totalWidth = ctx.pageW - 2 * ctx.marginPt;
-  const widths = block.column_widths_pct && block.column_widths_pct.length === cols
-    ? block.column_widths_pct.map((p) => p * totalWidth)
+  const given = block.column_widths_pct?.length === cols ? block.column_widths_pct.map(Number) : [];
+  const sum = given.reduce((a, b) => a + b, 0);
+  const widths = sum > 0
+    ? given.map((w) => (w / sum) * totalWidth)
     : new Array(cols).fill(totalWidth / cols);
   const padH = 6;
   const padV = 4;
@@ -351,40 +399,43 @@ export function renderTable(ctx: RenderCtx, block: PdfTableBlock): void {
       const f = rowIdx === 0 && firstRowBold ? ctx.fontBold : ctx.font;
       return wrapText(row[cIdx] ?? '', f, size, (widths[cIdx] ?? widths[0]) - 2 * padH);
     });
-    const rowHeight = Math.max(
-      ...cellLines.map((ls) => ls.length * size * 1.4),
-    ) + 2 * padV;
-    ensureSpace(ctx, rowHeight);
-    let x = ctx.marginPt;
-    const yTop = ctx.cursorY;
-    for (let cIdx = 0; cIdx < cols; cIdx++) {
-      const w = widths[cIdx];
-      // Header shading for row 0.
-      if (rowIdx === 0 && headerShading) {
-        ctx.currentPage.drawRectangle({
-          x, y: yTop - rowHeight, width: w, height: rowHeight,
-          color: rgb(headerShading[0], headerShading[1], headerShading[2]),
-        });
+    // A row taller than a page is drawn in page-high slices of its lines.
+    const lineCount = Math.max(...cellLines.map((ls) => ls.length));
+    const perPage = Math.max(1, Math.floor((ctx.pageH - 2 * ctx.marginPt - 2 * padV) / (size * 1.4)));
+    for (let from = 0; from < lineCount; from += perPage) {
+      const rowHeight = Math.min(perPage, lineCount - from) * size * 1.4 + 2 * padV;
+      ensureSpace(ctx, rowHeight);
+      let x = ctx.marginPt;
+      const yTop = ctx.cursorY;
+      for (let cIdx = 0; cIdx < cols; cIdx++) {
+        const w = widths[cIdx];
+        // Header shading for row 0.
+        if (rowIdx === 0 && headerShading) {
+          ctx.currentPage.drawRectangle({
+            x, y: yTop - rowHeight, width: w, height: rowHeight,
+            color: rgb(headerShading[0], headerShading[1], headerShading[2]),
+          });
+        }
+        // Border.
+        if (borderColor) {
+          ctx.currentPage.drawRectangle({
+            x, y: yTop - rowHeight, width: w, height: rowHeight,
+            borderColor: rgb(borderColor[0], borderColor[1], borderColor[2]),
+            borderWidth: 0.5,
+          });
+        }
+        // Text.
+        const f = rowIdx === 0 && firstRowBold ? ctx.fontBold : ctx.font;
+        const lines = cellLines[cIdx]!.slice(from, from + perPage);
+        let yLine = yTop - padV - size;
+        for (const line of lines) {
+          ctx.currentPage.drawText(line, { x: x + padH, y: yLine, size, font: f, color: rgb(0, 0, 0) });
+          yLine -= size * 1.4;
+        }
+        x += w;
       }
-      // Border.
-      if (borderColor) {
-        ctx.currentPage.drawRectangle({
-          x, y: yTop - rowHeight, width: w, height: rowHeight,
-          borderColor: rgb(borderColor[0], borderColor[1], borderColor[2]),
-          borderWidth: 0.5,
-        });
-      }
-      // Text.
-      const f = rowIdx === 0 && firstRowBold ? ctx.fontBold : ctx.font;
-      const lines = cellLines[cIdx];
-      let yLine = yTop - padV - size;
-      for (const line of lines) {
-        ctx.currentPage.drawText(line, { x: x + padH, y: yLine, size, font: f, color: rgb(0, 0, 0) });
-        yLine -= size * 1.4;
-      }
-      x += w;
+      ctx.cursorY -= rowHeight;
     }
-    ctx.cursorY -= rowHeight;
   });
   ctx.cursorY -= 4;
 }
@@ -405,8 +456,16 @@ async function renderImage(ctx: RenderCtx, block: PdfImageBlock): Promise<string
     logger.warn('PDF image block: only PNG/JPG supported', { ext });
     return `image is not PNG or JPG: ${block.path}`;
   }
-  const w = (block.width_in ?? 3) * 72;
-  const h = (block.height_in ?? 3) * 72;
+  // A side left out follows the picture's proportions, and the picture is then no taller than the page holds.
+  const own = img as { width: number; height: number };
+  let w = block.width_in ? block.width_in * 72
+    : block.height_in ? (block.height_in * 72 * own.width) / own.height : 3 * 72;
+  let h = block.height_in ? block.height_in * 72 : (w * own.height) / own.width;
+  if (!block.width_in || !block.height_in) {
+    const fit = Math.min(1, (ctx.pageH - 2 * ctx.marginPt - 4) / h);
+    w *= fit;
+    h *= fit;
+  }
   ensureSpace(ctx, h + 4);
   const contentLeft = ctx.marginPt;
   const contentWidth = ctx.pageW - 2 * ctx.marginPt;
@@ -453,11 +512,14 @@ function drawHeaderFooter(ctx: RenderCtx): void {
   });
 }
 
-async function generatePdfBuffer(blocks: PdfBlock[], options: PdfDocOptions = {}): Promise<{ buffer: Buffer; skipped: string[] }> {
+async function generatePdfBuffer(asked: PdfBlock[], askedOptions: PdfDocOptions = {}): Promise<{ buffer: Buffer; skipped: string[]; lacking: Set<string> }> {
   const pdfDoc = await PDFDocument.create();
-  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const fontItalic = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
+  let text = '';
+  mapWritten([asked, askedOptions], (s) => { text += s; return s; });
+  const faces = [StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.HelveticaOblique];
+  const { fonts: [font, fontBold, fontItalic], write, lacking } = await textFaces(pdfDoc, faces, text);
+  const blocks = mapWritten(asked, write);
+  const options = mapWritten(askedOptions, write);
 
   const sizeKey = options.page_size ?? 'letter';
   const baseSize = PAGE_SIZES_PT[sizeKey] ?? PAGE_SIZES_PT.letter;
@@ -498,7 +560,7 @@ async function generatePdfBuffer(blocks: PdfBlock[], options: PdfDocOptions = {}
 
   drawHeaderFooter(ctx);
   const bytes = await pdfDoc.save();
-  return { buffer: Buffer.from(bytes), skipped };
+  return { buffer: Buffer.from(bytes), skipped, lacking };
 }
 
 // ── Per-operation helpers (merge, extract, rotate, etc.) ──
@@ -563,7 +625,8 @@ async function rotatePages(inputPath: string, rotations: Array<{ page: number; d
   for (const r of rotations) {
     const idx = r.page - 1;
     if (!Number.isInteger(r.page) || idx < 0 || idx >= total) continue;
-    src.getPage(idx).setRotation(degrees(r.degrees));
+    const page = src.getPage(idx);
+    page.setRotation(degrees((page.getRotation().angle + r.degrees) % 360));
     rotated.push(idx);
   }
   // Not one rotation applied: write no copy, so a refusal leaves no file.
@@ -577,7 +640,9 @@ async function reorderPages(inputPath: string, newOrder: number[], outputPath: s
   const src = await loadPdf(inputPath) as any;
   const total = src.getPageCount();
   const order = normalizePageList(newOrder, total);
-  if (order.length !== total) throw new Error(`Reorder list must include all ${total} pages exactly once (pages count from 1); got ${order.length}.`);
+  if (new Set(order).size !== total || order.length !== total) {
+    throw new Error(`Reorder list must include all ${total} pages exactly once (pages count from 1); got ${JSON.stringify(newOrder)}.`);
+  }
   const out = await PDFDocument.create();
   const copied = await out.copyPages(src, order);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -597,8 +662,8 @@ async function deletePages(
   const removed = [...toRemove].sort((a, b) => a - b);
   const keep: number[] = [];
   for (let i = 0; i < total; i++) if (!toRemove.has(i)) keep.push(i);
-  // Nothing matched: write no copy, so a refusal leaves no file.
-  if (removed.length === 0) return { pageCount: keep.length, removed, total };
+  // Nothing matched, or nothing would be left: write no copy, so a refusal leaves no file.
+  if (removed.length === 0 || keep.length === 0) return { pageCount: keep.length, removed, total };
   const out = await PDFDocument.create();
   const copied = await out.copyPages(src, keep);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -611,16 +676,19 @@ async function watermarkPdf(
   inputPath: string,
   outputPath: string,
   opts: { text: string; opacity?: number; size_pt?: number; color?: string; rotation_deg?: number; pages?: number[] },
-): Promise<{ stamped: number[]; total: number }> {
+): Promise<{ stamped: number[]; total: number; lacking: Set<string> }> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const src = await loadPdf(inputPath) as any;
-  const font = await src.embedFont(StandardFonts.HelveticaBold);
+  const { fonts, write, lacking } = await textFaces(src, [StandardFonts.HelveticaBold], opts.text);
+  const font = fonts[0]!;
+  const text = write(opts.text);
+  if (!text.trim()) throw new Error(`Nothing was stamped.${lackingNote(lacking)}`);
   const total = src.getPageCount();
   const targetPages = opts.pages && opts.pages.length > 0
     ? new Set(normalizePageList(opts.pages, total))
     : new Set<number>(Array.from({ length: total }, (_, i) => i));
   const stamped = [...targetPages].sort((a, b) => a - b);
-  if (stamped.length === 0) return { stamped, total };
+  if (stamped.length === 0) return { stamped, total, lacking };
   const size = opts.size_pt ?? 60;
   const color = hexToRgb01(opts.color ?? '888888');
   const opacity = Math.min(1, Math.max(0, opts.opacity ?? 0.18));
@@ -629,8 +697,8 @@ async function watermarkPdf(
     if (!targetPages.has(i)) continue;
     const page = src.getPage(i);
     const { width, height } = page.getSize();
-    const textWidth = font.widthOfTextAtSize(opts.text, size);
-    page.drawText(opts.text, {
+    const textWidth = font.widthOfTextAtSize(text, size);
+    page.drawText(text, {
       x: width / 2 - textWidth / 2,
       y: height / 2 - size / 2,
       size,
@@ -641,7 +709,7 @@ async function watermarkPdf(
     });
   }
   effectFs.writeFileSync(outputPath, await src.save());
-  return { stamped, total };
+  return { stamped, total, lacking };
 }
 
 async function fillForm(
@@ -649,34 +717,41 @@ async function fillForm(
   outputPath: string,
   values: Record<string, string | boolean | number>,
   flatten: boolean,
-): Promise<{ filledFields: number; unmatchedKeys: string[] }> {
+): Promise<{ filledFields: number; unmatchedKeys: string[]; refused: string[]; lacking: Set<string> }> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const src = await loadPdf(inputPath) as any;
   const form = src.getForm();
+  const { fonts, write, lacking } = await textFaces(src, [StandardFonts.Helvetica], Object.values(values).join(''));
   let filled = 0;
   const unmatched: string[] = [];
+  const refused: string[] = [];
   for (const [key, val] of Object.entries(values)) {
+    const field = form.getFieldMaybe(key);
+    if (!field) { unmatched.push(key); continue; }
     try {
-      const field = form.getField(key);
       const type = field.constructor.name;
       if (type === 'PDFCheckBox') {
         if (val) field.check(); else field.uncheck();
       } else if (type === 'PDFTextField') {
-        field.setText(String(val));
+        field.setText(write(String(val)));
       } else if (type === 'PDFDropdown' || type === 'PDFRadioGroup' || type === 'PDFOptionList') {
         field.select(String(val));
       } else {
         // Best-effort: try setText.
-        field.setText(String(val));
+        field.setText(write(String(val)));
       }
       filled++;
-    } catch {
-      unmatched.push(key);
+    } catch (err) {
+      refused.push(`${key} (${err instanceof Error ? err.message : String(err)})`);
     }
   }
-  if (flatten) form.flatten();
-  effectFs.writeFileSync(outputPath, await src.save());
-  return { filledFields: filled, unmatchedKeys: unmatched };
+  // Nothing filled: write no copy, so a refusal leaves no file.
+  if (filled > 0) {
+    form.updateFieldAppearances(fonts[0]);
+    if (flatten) form.flatten();
+    effectFs.writeFileSync(outputPath, await src.save());
+  }
+  return { filledFields: filled, unmatchedKeys: unmatched, refused, lacking };
 }
 
 async function getPdfInfo(filePath: string): Promise<Record<string, unknown>> {
@@ -707,6 +782,24 @@ async function getPdfInfo(filePath: string): Promise<Record<string, unknown>> {
   };
 }
 
+/** A PDF's text as an agent reads it: the words with page markers, or in plain words why there are none. */
+export async function readPdfText(filePath: string): Promise<string> {
+  const { extractPdfText } = await import('../services/pdf-extract.js');
+  try {
+    const data = effectFs.readFileSync(filePath).toString('base64');
+    const extracted = await extractPdfText(data);
+    const trimmed = extracted.text.trim();
+    const pages = `${extracted.pageCount} page${extracted.pageCount === 1 ? '' : 's'}`;
+    if (!trimmed) {
+      return `This PDF (${pages}) has no extractable text layer: it is almost certainly scanned or image-only. There is nothing to read as text; tell the user it looks image-based.`;
+    }
+    const header = `[PDF text: ${pages}, ${extracted.charCount} chars${extracted.truncated ? `, truncated to the first ${extracted.pagesExtracted} page(s)` : ''}]`;
+    return `${header}\n${outsideSpan(trimmed)}`;   // header + image-only note are platform text
+  } catch (err) {
+    return `Error reading PDF text: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
 // ── Tool definitions ──
 
 export const pdfToolDefinitions: ToolDefinition[] = [
@@ -718,9 +811,10 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     effects: [
       { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } },
       { kind: 'fs_read', from: 'args.content[].path' },
+      UNICODE_FONT_READ,
     ],
     nonEffects: {
-      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
+      filename: BARE_NAME_IN_UPLOADS,
     },
     input_schema: {
       type: 'object',
@@ -735,7 +829,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
         footer_includes_page_number: { type: 'boolean', description: 'When true, appends "Page X of Y" to the bottom-right of every page.' },
         content: {
           type: 'array',
-          description: 'Ordered content blocks. Types: heading {text, level 1-3, align}, paragraph {text, bold, italic, align, size_pt, color}, bullet_list {items}, numbered_list {items}, table {rows: string[][], column_widths_pct, header_shading_hex, border_color_hex, first_row_bold}, image {path, width_in, height_in, align}, horizontal_rule {color}, page_break.',
+          description: 'Ordered content blocks. Types: heading {text, level 1-3, align}, paragraph {text, bold, italic, align, size_pt, color}, bullet_list {items}, numbered_list {items}, table {rows: string[][], column_widths_pct (relative widths, e.g. [30, 70]), header_shading_hex, border_color_hex, first_row_bold}, image {path, width_in, height_in, align} (a side left out follows the picture\'s proportions; 3 inches wide when both are), horizontal_rule {color}, page_break.',
           items: { type: 'object', properties: { path: { type: 'string', description: 'For an image block: absolute path to the PNG/JPG to embed.' } } },
         },
       },
@@ -771,7 +865,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     description: 'Combine multiple PDFs (in the given order) into a single new PDF. Returns the absolute output path. Original files are not modified.',
     effects: [{ kind: 'fs_read', from: 'args.input_paths[]' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: BARE_NAME_IN_UPLOADS,
     },
     input_schema: {
       type: 'object',
@@ -787,7 +881,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     description: 'Pull a list of pages from an existing PDF into a new file (useful for splits, single-page extracts, or "give me just the first chapter"). Returns the absolute output path.',
     effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: BARE_NAME_IN_UPLOADS,
     },
     input_schema: {
       type: 'object',
@@ -801,10 +895,10 @@ export const pdfToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'pdf_rotate_pages',
-    description: 'Rotate specific pages of an existing PDF and save the result. Returns the output path.',
+    description: 'Turn specific pages of an existing PDF clockwise, from the way each page stands now, and save the result. Returns the output path.',
     effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: BARE_NAME_IN_UPLOADS,
     },
     input_schema: {
       type: 'object',
@@ -832,7 +926,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     description: 'Rearrange the pages of an existing PDF. Returns the output path. The `new_order` list must include every page exactly once.',
     effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: BARE_NAME_IN_UPLOADS,
     },
     input_schema: {
       type: 'object',
@@ -849,7 +943,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     description: 'Remove pages from an existing PDF and save the result. Returns the output path.',
     effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: BARE_NAME_IN_UPLOADS,
     },
     input_schema: {
       type: 'object',
@@ -864,9 +958,9 @@ export const pdfToolDefinitions: ToolDefinition[] = [
   {
     name: 'pdf_watermark',
     description: 'Stamp a text watermark diagonally across pages of an existing PDF. Returns the output path. Useful for "DRAFT", "CONFIDENTIAL", or per-recipient marks.',
-    effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
+    effects: [UNICODE_FONT_READ, { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: BARE_NAME_IN_UPLOADS,
     },
     input_schema: {
       type: 'object',
@@ -886,9 +980,9 @@ export const pdfToolDefinitions: ToolDefinition[] = [
   {
     name: 'pdf_fill_form',
     description: 'Fill AcroForm fields in an existing PDF and save the result. Use pdf_get_info first to discover field names. Returns the output path and counts of filled vs unmatched fields. Pass `flatten: true` to make the filled fields non-editable.',
-    effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
+    effects: [UNICODE_FONT_READ, { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: BARE_NAME_IN_UPLOADS,
     },
     input_schema: {
       type: 'object',
@@ -931,11 +1025,11 @@ export async function executePdfTool(
           footer_text: args.footer_text as string | undefined,
           footer_includes_page_number: args.footer_includes_page_number as boolean | undefined,
         };
-        const { buffer: buf, skipped } = await generatePdfBuffer(blocks, opts);
+        const { buffer: buf, skipped, lacking } = await generatePdfBuffer(blocks, opts);
         const out = resolveOutputPath(agentId, filename);
         effectFs.writeFileSync(out, buf);
         return (
-          `PDF created at ${out} (${buf.length} bytes, ${blocks.length - skipped.length} of ${blocks.length} block(s) drawn). ` +
+          `PDF created at ${out} (${buf.length} bytes, ${blocks.length - skipped.length} of ${blocks.length} block(s) drawn).${lackingNote(lacking)} ` +
           (skipped.length > 0 ? `Skipped: ${skipped.join('; ')}. ` : '') +
           `To give the person you are talking to a downloadable URL for this file, call share_file with path="${out}". Do NOT invent or guess a URL.`
         );
@@ -951,20 +1045,7 @@ export async function executePdfTool(
         const p = args.path as string;
         if (!p) return 'Error: path is required.';
         if (!effectFs.existsSync(p)) return `Error: file not found: ${p}`;
-        const { extractPdfText, PdfExtractError } = await import('../services/pdf-extract.js');
-        try {
-          const data = effectFs.readFileSync(p).toString('base64');
-          const extracted = await extractPdfText(data);
-          const trimmed = extracted.text.trim();
-          if (!trimmed) {
-            return `This PDF (${extracted.pageCount} page${extracted.pageCount === 1 ? '' : 's'}) has no extractable text layer: it is almost certainly scanned or image-only. There is nothing to read as text; tell the user it looks image-based.`;
-          }
-          const header = `[PDF text: ${extracted.pageCount} page${extracted.pageCount === 1 ? '' : 's'}, ${extracted.charCount} chars${extracted.truncated ? `, truncated to the first ${extracted.pagesExtracted} page(s)` : ''}]`;
-          return `${header}\n${outsideSpan(trimmed)}`;   // header + image-only note are platform text
-        } catch (err) {
-          const reason = err instanceof PdfExtractError ? err.message : (err instanceof Error ? err.message : String(err));
-          return `Error reading PDF text: ${reason}`;
-        }
+        return readPdfText(p);
       }
       case 'pdf_merge': {
         const inputs = args.input_paths as string[] | undefined;
@@ -1025,6 +1106,7 @@ export async function executePdfTool(
         if (removed.length === 0) {
           return `Error: none of the pages ${JSON.stringify(pages)} exist in this ${total}-page PDF (pages count from 1), so nothing was deleted.`;
         }
+        if (pageCount === 0) return `Error: that names every page of this ${total}-page PDF, so nothing was deleted.`;
         return `Deleted page(s) ${pageNumbers(removed)}; ${pageCount} remain → ${out}.${skippedPages(pages, total)}`;
       }
       case 'pdf_watermark': {
@@ -1034,7 +1116,7 @@ export async function executePdfTool(
         if (!p || !text || !outFile) return 'Error: path, text, and output_filename are required.';
         if (!effectFs.existsSync(p)) return `Error: file not found: ${p}`;
         const out = resolveOutputPath(agentId, outFile);
-        const { stamped, total } = await watermarkPdf(p, out, {
+        const { stamped, total, lacking } = await watermarkPdf(p, out, {
           text,
           opacity: args.opacity as number | undefined,
           size_pt: args.size_pt as number | undefined,
@@ -1046,7 +1128,7 @@ export async function executePdfTool(
         if (stamped.length === 0) {
           return `Error: none of the pages ${JSON.stringify(asked)} exist in this ${total}-page PDF (pages count from 1), so nothing was stamped.`;
         }
-        return `Watermarked page(s) ${pageNumbers(stamped)} → ${out}.${skippedPages(asked, total)}`;
+        return `Watermarked page(s) ${pageNumbers(stamped)} → ${out}.${skippedPages(asked, total)}${lackingNote(lacking)}`;
       }
       case 'pdf_fill_form': {
         const p = args.path as string;
@@ -1056,7 +1138,10 @@ export async function executePdfTool(
         if (!effectFs.existsSync(p)) return `Error: file not found: ${p}`;
         const out = resolveOutputPath(agentId, outFile);
         const result = await fillForm(p, out, values, (args.flatten as boolean) ?? false);
-        return `Filled ${result.filledFields} field(s) → ${out}. ${result.unmatchedKeys.length > 0 ? `Unmatched keys: ${result.unmatchedKeys.join(', ')}.` : ''}`.trim();
+        const problems = (result.unmatchedKeys.length > 0 ? ` Unmatched keys: ${result.unmatchedKeys.join(', ')}.` : '')
+          + (result.refused.length > 0 ? ` Refused: ${result.refused.join('; ')}.` : '');
+        if (result.filledFields === 0) return `Error: no field was filled, so no file was written.${problems}`;
+        return `Filled ${result.filledFields} field(s) → ${out}.${problems}${lackingNote(result.lacking)}`;
       }
       default:
         return `Error: unknown PDF tool: ${name}`;
