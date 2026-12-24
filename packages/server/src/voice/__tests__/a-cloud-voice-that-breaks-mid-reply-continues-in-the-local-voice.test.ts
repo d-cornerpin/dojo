@@ -310,13 +310,14 @@ describe('a cloud voice that breaks mid-reply continues in the local voice', () 
     await vi.waitFor(() => expect(said()).toContain('A proactive message.'));
   });
 
-  it('when the local voice cannot speak either, the failure shows as before', async () => {
+  it('when the local voice cannot speak either, the owner is told and the page is released', async () => {
     script = ['fail'];
     localBroken = true;
     await openCloudSession();
     emit(chunk('Lost part.', true));
     emit(idle());
-    await vi.waitFor(() => expect(sent.some((m) => m.type === 'voice:state' && m.state === 'error')).toBe(true));
+    await vi.waitFor(() => expect(types('voice:notice').at(-1)?.message).toContain('could not be spoken'));
+    expect(types('voice:tts_end').length).toBeGreaterThan(0);
   });
 });
 

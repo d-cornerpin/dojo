@@ -9,7 +9,7 @@ import { HumeClient } from 'hume';
 import { getProviderCredential } from '../config/loader.js';
 import { createLogger } from '../logger.js';
 import { recordCost } from '../costs/tracker.js';
-import { pcmFloatToWav } from './wav.js';
+import { pcm16ToFloat, pcmFloatToWav } from './wav.js';
 
 // Hume's PCM output sample rate; pcmFloatToWav needs it for correct pitch.
 export const HUME_SAMPLE_RATE = 48_000;
@@ -135,18 +135,6 @@ export async function listHumeVoices(): Promise<HumeVoiceInfo[]> {
   return out;
 }
 
-/** Decode Hume's base64 PCM (signed 16-bit little-endian mono) into Float32 in [-1, 1]. */
-function decodeHumePcm(base64: string): Float32Array {
-  const buf = Buffer.from(base64, 'base64');
-  const samples = Math.floor(buf.length / 2);
-  const f = new Float32Array(samples);
-  for (let i = 0; i < samples; i++) {
-    const s = buf.readInt16LE(i * 2);
-    f[i] = s < 0 ? s / 0x8000 : s / 0x7FFF;
-  }
-  return f;
-}
-
 export interface HumeStreamSessionOpts {
   voiceId: string;
   voiceProvider?: 'HUME_AI' | 'CUSTOM_VOICE';
@@ -170,7 +158,8 @@ export class HumeStreamSession {
   private closed = false;
   private chars = 0;
   private firstAudioTimer: ReturnType<typeof setTimeout> | null = null;
-  private audioSeen = false;
+  /** When the last sound arrived; 0 until the first. */
+  private lastAudioAt = 0;
   /** The first-audio limit passed: close() stops waiting for a socket that is not talking. */
   private silent = false;
   /** The socket 'close' event fired, so close() can resolve as soon as Hume hangs up. */
@@ -282,10 +271,10 @@ export class HumeStreamSession {
         return;
       }
       if (!isAudioMessage(m)) return;
-      this.audioSeen = true;
+      this.lastAudioAt = Date.now();
       if (this.firstAudioTimer) clearTimeout(this.firstAudioTimer);
       try {
-        const f32 = decodeHumePcm(m.audio);
+        const f32 = pcm16ToFloat(Buffer.from(m.audio, 'base64'));
         if (f32.length > 0) this.onWav?.(pcmFloatToWav(f32, HUME_SAMPLE_RATE));
         if (m.isLastChunk) {
           this.onSnippetDone?.(m.text);
@@ -320,7 +309,7 @@ export class HumeStreamSession {
     if (this.description) msg.description = this.description;
     if (this.speed != null) msg.speed = this.speed;
     this.chars += text.length;
-    if (!this.audioSeen && !this.firstAudioTimer) {
+    if (!this.lastAudioAt && !this.firstAudioTimer) {
       this.firstAudioTimer = setTimeout(() => {
         this.silent = true;
         this.onError?.(new Error(`Hume sent no audio within ${FIRST_AUDIO_LIMIT_MS / 1000} s`));
@@ -359,7 +348,7 @@ export class HumeStreamSession {
 
   /**
    * End the stream: send `close: true` so Hume generates the buffered tail audio, then wait for the server
-   * to close the socket, capped at 10 s so a stuck socket cannot hang the burst. The first-audio limit keeps
+   * to close the socket, giving up after 10 s without sound so a stuck socket cannot hang the burst. The first-audio limit keeps
    * running through the wait. Once it ends, the burst's words are billed as one cost row if audio came back.
    */
   async close(): Promise<void> {
@@ -371,25 +360,20 @@ export class HumeStreamSession {
 
     // Wait for the socket close, not `isLastChunk`: that fires once per pushed snippet, so audio may
     // still be arriving after it.
+    const closedAt = Date.now();
     await new Promise<void>((resolve) => {
-      // The cap also clears the tick, or a stuck socket would leave the 50 ms interval running forever.
       const tick = setInterval(() => {
-        if (this.sawSocketClose || this.silent) {
-          clearInterval(tick);
-          clearTimeout(hardCap);
-          resolve();
-        }
-      }, 50);
-      const hardCap = setTimeout(() => {
+        const quietMs = Date.now() - Math.max(closedAt, this.lastAudioAt);
+        if (!this.sawSocketClose && !this.silent && quietMs < 10_000) return;
         clearInterval(tick);
         resolve();
-      }, 10_000);
+      }, 50);
     });
 
     try { this.socket.close(); } catch { /* ignore */ }
     this.socket = null;
     if (this.firstAudioTimer) clearTimeout(this.firstAudioTimer);
-    if (this.chars > 0 && this.audioSeen) {
+    if (this.chars > 0 && this.lastAudioAt) {
       recordCost({
         agentId: this.agentId, modelId: 'hume-octave', providerId: HUME_PROVIDER_KEY,
         inputTokens: 0, outputTokens: 0, units: this.chars, characterRate: HUME_USD_PER_CHARACTER, requestType: 'speech',
@@ -440,7 +424,7 @@ export async function synthesizeOnce(
         try {
           const m = args[0] as SdkMessage;
           if (!isAudioMessage(m)) return;
-          pcmChunks.push(decodeHumePcm(m.audio));
+          pcmChunks.push(pcm16ToFloat(Buffer.from(m.audio, 'base64')));
           if (m.isLastChunk) {
             sawLastChunk = true;
             // The close handler normally resolves; this grace timer covers a dropped close event.

@@ -163,3 +163,12 @@ describe('§8 an echoed time stamp behind a mood marker is never spoken', () => 
     expect(createCueExtractor().consume('Done.')).toEqual({ content: 'Done.', description: null });
   });
 });
+
+describe('a delivery cue after a mood mark', () => {
+  it('is taken as the cue, whole or streamed in pieces', () => {
+    expect(parseDeliveryCue('((mood: happy))\n((deliver: warm))\nHello.')).toEqual({ description: 'warm', body: 'Hello.' });
+    const extractor = createCueExtractor();
+    const parts = ['((mood: happy)) ((del', 'iver: warm)) Hello.'].map((part) => extractor.consume(part));
+    expect(parts).toEqual([{ content: '', description: null }, { content: 'Hello.', description: 'warm' }]);
+  });
+});

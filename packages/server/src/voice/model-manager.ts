@@ -133,20 +133,58 @@ async function ensureDir(dir: string): Promise<void> {
   await fsp.mkdir(dir, { recursive: true });
 }
 
-/**
- * Attach the 'error' listener every download writer needs: an unhandled write failure is an uncaught
- * exception and index.ts exits the process on those. The first error is remembered so the download loops
- * throw the real cause; `close()` ends the stream without end()'s ERR_STREAM_DESTROYED replacing it.
- */
-function watchDownloadWriter(writer: fs.WriteStream) {
-  let firstError: Error | undefined;
-  writer.on('error', (err) => { if (!firstError) firstError = err; });
-  return {
-    firstError: () => firstError,
-    close: () => new Promise<void>((resolve, reject) => {
-      writer.end((err?: Error | null) => (!err || firstError ? resolve() : reject(err)));
-    }),
-  };
+const sizeOf = (file: string): number => {
+  try { return fs.statSync(file).size; } catch { return 0; }
+};
+
+/** Streams one file through .partial then renames, so a crash never leaves a half file under the real name. */
+async function streamToFile(url: string, dest: string, onBytes?: (received: number, length: number) => void): Promise<void> {
+  await ensureDir(path.dirname(dest));
+  const tmp = dest + '.partial';
+  // Clean any prior partial download so we don't resume into corrupt bytes.
+  try { await fsp.unlink(tmp); } catch { /* none */ }
+
+  const res = await fetch(url);
+  if (!res.ok || !res.body) {
+    throw new Error(`download of ${path.basename(dest)} failed: HTTP ${res.status} ${res.statusText}`);
+  }
+  const length = Number(res.headers.get('content-length')) || 0;
+  const reader = res.body.getReader();
+  const writer = fs.createWriteStream(tmp);
+  // An unhandled write failure is an uncaught exception and the process exits on those: remember the first one,
+  // and keep end()'s ERR_STREAM_DESTROYED from replacing it.
+  let writeError: Error | undefined;
+  writer.on('error', (err) => { writeError ??= err; });
+  let received = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      // One write in flight at a time keeps memory flat when the disk is slower than the network.
+      await new Promise<void>((resolve) => { writer.write(Buffer.from(value), () => resolve()); });
+      if (writeError) throw writeError;
+      received += value.byteLength;
+      onBytes?.(received, length);
+    }
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      writer.end((err?: Error | null) => (!err || writeError ? resolve() : reject(err)));
+    });
+  }
+  if (writeError) throw writeError;
+  await fsp.rename(tmp, dest);
+}
+
+const downloads = new Map<string, Promise<void>>();
+
+/** Fetch `url` to `dest` unless it is there. A caller of a file already on its way joins that download. */
+export function downloadFile(url: string, dest: string, onBytes?: (received: number, length: number) => void): Promise<void> {
+  const running = downloads.get(dest);
+  if (running) return running;
+  if (sizeOf(dest) > 0) return Promise.resolve();
+  const started = streamToFile(url, dest, onBytes).finally(() => downloads.delete(dest));
+  downloads.set(dest, started);
+  return started;
 }
 
 export function whisperPath(size: WhisperSize): string {
@@ -174,55 +212,16 @@ export async function ensureWhisperModel(
 
   const spec = WHISPER_MODELS[size];
   logger.info('Downloading whisper model', { size, url: spec.url, dest });
-
-  const tmp = dest + '.partial';
-  // Clean any prior partial download so we don't resume into corrupt bytes.
-  try { await fsp.unlink(tmp); } catch { /* ignore */ }
-
-  const res = await fetch(spec.url);
-  if (!res.ok || !res.body) {
-    throw new Error(`whisper download failed: ${res.status} ${res.statusText}`);
-  }
-
-  const totalHeader = res.headers.get('content-length');
-  const bytesTotal = totalHeader ? Number(totalHeader) : spec.approxBytes;
-
-  const reader = res.body.getReader();
-  const writer = fs.createWriteStream(tmp);
-  const watch = watchDownloadWriter(writer);
-
-  let bytesDownloaded = 0;
-  let lastReport = 0;
   const REPORT_EVERY = 512 * 1024; // throttle progress to once per 512KB
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      // One write in flight at a time keeps memory flat when the disk is slower than the network.
-      await new Promise<void>((resolve) => {
-        writer.write(Buffer.from(value), () => resolve());
-      });
-      const writeErr = watch.firstError();
-      if (writeErr) throw writeErr;
-      bytesDownloaded += value.byteLength;
-      if (onProgress && bytesDownloaded - lastReport >= REPORT_EVERY) {
-        lastReport = bytesDownloaded;
-        onProgress({ kind: 'whisper', modelId: size, bytesDownloaded, bytesTotal });
-      }
-    }
-  } finally {
-    await watch.close();
-  }
-
-  const streamErr = watch.firstError();
-  if (streamErr) throw streamErr;
-
-  await fsp.rename(tmp, dest);
-  if (onProgress) {
-    onProgress({ kind: 'whisper', modelId: size, bytesDownloaded, bytesTotal: bytesDownloaded });
-  }
-  logger.info('Whisper model downloaded', { size, bytes: bytesDownloaded });
+  let lastReport = 0;
+  await downloadFile(spec.url, dest, (bytesDownloaded, length) => {
+    if (bytesDownloaded - lastReport < REPORT_EVERY) return;
+    lastReport = bytesDownloaded;
+    onProgress?.({ kind: 'whisper', modelId: size, bytesDownloaded, bytesTotal: length || spec.approxBytes });
+  });
+  const bytes = sizeOf(dest);
+  onProgress?.({ kind: 'whisper', modelId: size, bytesDownloaded: bytes, bytesTotal: bytes });
+  logger.info('Whisper model downloaded', { size, bytes });
   return dest;
 }
 
@@ -275,10 +274,7 @@ export function listInstalledModels(): InstalledModelInfo[] {
   return out;
 }
 
-/**
- * Direct download of a model's files into its own folder. Idempotent: skips files already present with
- * non-zero size, and streams through .partial then renames so a crash never leaves a half file.
- */
+/** Direct download of a model's files into its own folder. Idempotent: skips files already there. */
 async function ensureModelFiles(
   kind: 'phonon' | 'moonshine',
   modelId: string,
@@ -293,8 +289,7 @@ async function ensureModelFiles(
   let alreadyHave = 0;
   for (const f of requiredFiles) {
     const dest = path.join(baseDir, f.path);
-    let onDisk = 0;
-    try { onDisk = fs.statSync(dest).size; } catch { /* missing */ }
+    const onDisk = sizeOf(dest);
     totalBytes += Math.max(onDisk, f.approxBytes);
     if (onDisk > 0) {
       alreadyHave += onDisk;
@@ -311,54 +306,19 @@ async function ensureModelFiles(
   let runningBytes = alreadyHave;
   onProgress?.({ kind, modelId, bytesDownloaded: runningBytes, bytesTotal: totalBytes });
 
+  const REPORT_EVERY = 256 * 1024;
   for (const file of filesToFetch) {
-    const tmp = file.dest + '.partial';
-    try { await fsp.unlink(tmp); } catch { /* ignore */ }
-    await ensureDir(path.dirname(file.dest));
-
     logger.info(`Downloading ${kind} file`, { file: file.path, url: file.url });
-    const res = await fetch(file.url);
-    if (!res.ok || !res.body) {
-      throw new Error(`${kind} file download failed (${file.path}): HTTP ${res.status} ${res.statusText}`);
-    }
-
-    const cl = res.headers.get('content-length');
-    if (cl) {
-      const actualBytes = Number(cl);
-      if (Number.isFinite(actualBytes) && actualBytes > 0) {
-        totalBytes = totalBytes - file.approxBytes + actualBytes;
-      }
-    }
-
-    const reader = res.body.getReader();
-    const writer = fs.createWriteStream(tmp);
-    const watch = watchDownloadWriter(writer);
     let lastReport = runningBytes;
-    const REPORT_EVERY = 256 * 1024;
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        await new Promise<void>((resolve) => {
-          writer.write(Buffer.from(value), () => resolve());
-        });
-        const writeErr = watch.firstError();
-        if (writeErr) throw writeErr;
-        runningBytes += value.byteLength;
-        if (onProgress && runningBytes - lastReport >= REPORT_EVERY) {
-          lastReport = runningBytes;
-          onProgress({ kind, modelId, bytesDownloaded: Math.min(runningBytes, totalBytes), bytesTotal: totalBytes });
-        }
-      }
-    } finally {
-      await watch.close();
-    }
-
-    const streamErr = watch.firstError();
-    if (streamErr) throw streamErr;
-
-    await fsp.rename(tmp, file.dest);
+    let sized = false;
+    await downloadFile(file.url, file.dest, (received, length) => {
+      if (!sized && length) totalBytes += length - file.approxBytes;
+      sized = true;
+      if (runningBytes + received - lastReport < REPORT_EVERY) return;
+      lastReport = runningBytes + received;
+      onProgress?.({ kind, modelId, bytesDownloaded: Math.min(lastReport, totalBytes), bytesTotal: totalBytes });
+    });
+    runningBytes += sizeOf(file.dest);
     logger.info(`${kind} file written`, { file: file.path });
   }
 

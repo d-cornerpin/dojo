@@ -17,10 +17,16 @@ const PATTERNS: Array<[RegExp, Replacer]> = [
   [/(\d+(?:\.\d+)?)\s*%/g, '$1 percent'],
 
   // Comma-grouped thousands stay as written; the comma form is tried first so \d+ cannot stop at the comma.
-  [/\$(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})\b/g, (_m, whole: string, cents: string) =>
-    cents === '00' ? `${whole} dollars` : `${whole} dollars and ${cents} cents`,
+  [/\$(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s*(thousand|million|billion|trillion)|(bn|[kmb]))?\b(?!\.\d)/gi,
+    (_m, whole: string, decimals = '', word?: string, letter?: string) => {
+      const scale = word ?? (letter && { k: 'thousand', m: 'million', b: 'billion', bn: 'billion' }[letter.toLowerCase()]);
+      if (scale) return `${whole}${decimals} ${scale} dollars`;
+      const cents = decimals.length === 3 ? decimals.slice(1) : '';
+      const amount = cents ? whole : `${whole}${decimals}`;
+      const dollars = `${amount} ${amount === '1' ? 'dollar' : 'dollars'}`;
+      return cents && cents !== '00' ? `${dollars} and ${cents} cents` : dollars;
+    },
   ],
-  [/\$(\d{1,3}(?:,\d{3})+|\d+)\b/g, '$1 dollars'],
 
   // Only the attached form ("30in") is expanded; "5 in 10" is a preposition.
   // Single-letter units (m, s, h, d, g) are expanded only in the paired compound-time forms above.
@@ -105,7 +111,8 @@ const PATTERNS: Array<[RegExp, Replacer]> = [
   [/\bThu\b\.?/g, 'Thursday'],
   [/\bFri\b\.?/g, 'Friday'],
   [/\bSat\b\.?/g, 'Saturday'],
-  [/\bSun\b\.?/g, 'Sunday'],
+  // "Sun" is a day only with a period or comma after it, or a date.
+  [/\bSun\b(?:\.|(?=,|\s+(?:\d|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b)))/g, 'Sunday'],
 
   // Jan/Mar/May/Jun/Aug are skipped: they collide with people's names.
   [/\bFeb\b\.?/g, 'February'],
@@ -142,8 +149,9 @@ const PATTERNS: Array<[RegExp, Replacer]> = [
   [/\bWSW\b/g, 'west-south-west'],
   [/\bWNW\b/g, 'west-north-west'],
   [/\bNNW\b/g, 'north-north-west'],
-  [/\bNE\b/g, 'north-east'],
-  [/\bSE\b/g, 'south-east'],
+  // "NE" and "SE" also name a state and a phone: a direction only beside "wind" or after a number or a speed.
+  [/(?<=(?:\b[Ww]inds?|\d|per hour)\s*)NE\b|\bNE(?=\s+[Ww]inds?\b)/g, 'north-east'],
+  [/(?<=(?:\b[Ww]inds?|\d|per hour)\s*)SE\b|\bSE(?=\s+[Ww]inds?\b)/g, 'south-east'],
   [/\bSW\b/g, 'south-west'],
   [/\bNW\b/g, 'north-west'],
 

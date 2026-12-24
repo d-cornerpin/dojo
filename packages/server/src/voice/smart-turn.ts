@@ -8,8 +8,7 @@
 
 import path from 'node:path';
 import fs from 'node:fs';
-import fsp from 'node:fs/promises';
-import { VOICE_ROOT } from './model-manager.js';
+import { VOICE_ROOT, downloadFile } from './model-manager.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('smart-turn');
@@ -43,53 +42,10 @@ export function isSmartTurnDownloaded(): boolean {
 /** Download the ONNX file from the HF resolve URL into the cache dir. Idempotent. */
 export async function ensureSmartTurnModel(): Promise<string> {
   if (isSmartTurnDownloaded()) return MODEL_PATH;
-  await fsp.mkdir(SMART_TURN_DIR, { recursive: true });
   const url = `https://huggingface.co/${SMART_TURN_MODEL_ID}/resolve/main/${SMART_TURN_FILE}`;
   logger.info('Downloading Smart Turn v3 model', { url, dest: MODEL_PATH });
-
-  const tmp = MODEL_PATH + '.partial';
-  try { await fsp.unlink(tmp); } catch { /* no prior partial */ }
-
-  const res = await fetch(url);
-  if (!res.ok || !res.body) {
-    throw new Error(`smart-turn download failed: ${res.status} ${res.statusText}`);
-  }
-  const reader = res.body.getReader();
-  const writer = fs.createWriteStream(tmp);
-  // An unhandled 'error' event on the writer (disk full) would crash the server, so remember the first one
-  // and throw it after the awaited writes; end() on a destroyed stream only reports a generic error.
-  let streamError: Error | null = null;
-  writer.on('error', (err: Error) => {
-    if (!streamError) streamError = err;
-  });
-  let bytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!writer.write(Buffer.from(value)) && !streamError) {
-        // Backpressure: wait for drain, or for the stream to error or close.
-        await new Promise<void>((resolve) => {
-          writer.once('drain', resolve);
-          writer.once('error', () => resolve());
-          writer.once('close', resolve);
-        });
-      }
-      if (streamError) throw streamError;
-      bytes += value.byteLength;
-    }
-  } finally {
-    await new Promise<void>((resolve, reject) => {
-      writer.end((err?: Error | null) => {
-        if (streamError) reject(streamError);
-        else if (err) reject(err);
-        else resolve();
-      });
-    });
-  }
-  if (streamError) throw streamError;
-  await fsp.rename(tmp, MODEL_PATH);
-  logger.info('Smart Turn v3 model downloaded', { bytes, approx: SMART_TURN_APPROX_BYTES });
+  await downloadFile(url, MODEL_PATH);
+  logger.info('Smart Turn v3 model downloaded', { approx: SMART_TURN_APPROX_BYTES });
   return MODEL_PATH;
 }
 

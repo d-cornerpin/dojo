@@ -2,10 +2,12 @@
 // synthesis description for that turn. It is stripped for both engines so it is never read aloud;
 // one cue per reply bubble, anchored at the start after leading whitespace.
 
-import { stripMoodMarker } from '@dojo/shared';
+import { MOOD_MARKER_SOURCE, stripMoodMarker } from '@dojo/shared';
 import { stripLeadingTimeStamp } from '../memory/message-stamp.js';
 
-const CUE_RE = /^\s*\(\(\s*deliver\s*:\s*([^)]*?)\s*\)\)\s*/i;
+// A mood mark ahead of the cue goes with it: both are asked for at the very start of a reply.
+const LEADING_MOOD_RE = new RegExp(String.raw`^\s*${MOOD_MARKER_SOURCE}`, 'i');
+const CUE_RE = new RegExp(String.raw`^\s*(?:${MOOD_MARKER_SOURCE}\s*)?\(\(\s*deliver\s*:\s*([^)]*?)\s*\)\)\s*`, 'i');
 
 export interface ParsedCue {
   description: string | null;
@@ -62,7 +64,7 @@ export function createCueExtractor(): CueExtractor {
 
 // True when `text` might be a partial cue, or a partial mood marker, still streaming in.
 export function couldBeIncompleteCue(text: string): boolean {
-  const trimmed = text.replace(/^\s+/, '');
+  const trimmed = text.replace(LEADING_MOOD_RE, '').replace(/^\s+/, '');
   if (trimmed.length === 0) return false;
   if (trimmed[0] !== '(') return false;
   if (CUE_RE.test(trimmed)) return false;

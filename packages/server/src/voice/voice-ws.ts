@@ -1,10 +1,10 @@
 /**
- * Per-connection voice session handler, one session per (user, agent) pair, served on the voice WS
+ * Per-connection voice session handler, one session per socket, served on the voice WS
  * endpoint wired in gateway/server.ts.
  *   client JSON: config, utterance_start, utterance_canonical, utterance_end, barge_in, close
  *   client binary: Float32 little-endian PCM, 16kHz mono
  *   server: transcribes on utterance_end, posts the user message, pipes the agent reply text into TTS,
- *   and emits binary WAV frames (24kHz Int16 PCM) plus voice:tts_end when the stream is done.
+ *   and emits binary WAV frames (Int16 PCM in the voice's own rate) plus voice:tts_end when the stream is done.
  */
 
 import type { WSContext } from 'hono/ws';
@@ -214,13 +214,14 @@ function sendBinary(ws: WSContext, buf: Buffer): void {
 }
 
 // Release a voice client when a reply is finished or cannot be spoken: sends the terminal tts_end +
-// listening frames (with the tunnel-insurance repeats) so the orb never hangs.
-function releaseVoiceClient(session: VoiceSession, messageId: string): void {
+// listening frames so the orb never hangs. Tunnels can buffer a trailing small frame, so tts_end is
+// repeated (the client handler is idempotent); the repeats stop if `signal` aborts.
+function releaseVoiceClient(session: VoiceSession, messageId: string, signal?: AbortSignal): void {
   sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId });
   sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'listening' });
   for (let i = 1; i <= 4; i++) {
     setTimeout(() => {
-      try { sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId }); } catch { /* ignore */ }
+      if (!signal?.aborted) sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId });
     }, i * 120);
   }
 }
@@ -240,17 +241,17 @@ function retireBurst(session: VoiceSession, abort: AbortController): void {
   }
 }
 
-// One-shot, per-session voice:notice that a transient cloud-voice failure moved this reply to the local
-// voice; the client shows it as an info toast.
+// A plain sentence the client shows as an info toast; the session goes on.
+function sendNotice(session: VoiceSession, message: string): void {
+  sendJson(session.ws, { type: 'voice:notice', agentId: session.agentId, message });
+}
+
+// Once per session: a transient cloud-voice failure moved this reply to the local voice.
 function notifyCloudVoiceFallbackOnce(session: VoiceSession): void {
   if (session.cloudFallbackNotified) return;
   session.cloudFallbackNotified = true;
   logger.info('Cloud voice fell back to local, notifying user once', { agentId: session.agentId });
-  sendJson(session.ws, {
-    type: 'voice:notice',
-    agentId: session.agentId,
-    message: 'Your cloud voice had a temporary problem, so this reply is playing in the local voice. It will try the cloud voice again next time.',
-  });
+  sendNotice(session, 'Your cloud voice had a temporary problem, so this reply is playing in the local voice. It will try the cloud voice again next time.');
 }
 
 export function verifyAndOpenVoiceSession(ws: WSContext, token: string | null, agentId: string | null): boolean {
@@ -410,6 +411,16 @@ export async function handleVoiceMessage(ws: WSContext, data: string | ArrayBuff
     }
 
     case 'utterance_end': {
+      // A duplicate end signal returns before any held words are touched.
+      const nowMs = Date.now();
+      if (nowMs - session.lastUtteranceEndAt < DOUBLE_FIRE_GUARD_MS) {
+        logger.debug('Dropping duplicate utterance_end (vad double-fire)', {
+          agentId: session.agentId, gapMs: nowMs - session.lastUtteranceEndAt,
+        });
+        session.pcmChunks = [];
+        return;
+      }
+      session.lastUtteranceEndAt = nowMs;
       const held = session.pendingTurnExtension;
       await handleUtteranceEnd(session);
       // The utterance that stretched a hold brought nothing to merge: the held words go after the usual wait.
@@ -554,7 +565,7 @@ function endsWithUnfinishedConjunction(transcript: string): boolean {
 function lastAssistantWasQuestion(agentId: string): boolean {
   try {
     const row = getDb().prepare(`
-      SELECT content, datetime(created_at/1000,'unixepoch') AS created_at
+      SELECT content
       FROM messages
       WHERE agent_id = ?
         AND role = 'assistant'
@@ -563,9 +574,10 @@ function lastAssistantWasQuestion(agentId: string): boolean {
         AND COALESCE(channel, '') IN ('', 'dashboard', 'voice')
         AND content IS NOT NULL
         AND content <> ''
+        AND created_at > ?
       ORDER BY created_at DESC, rowid DESC
       LIMIT 1
-    `).get(agentId) as { content: string; created_at: string } | undefined;
+    `).get(agentId, Date.now() - 60_000) as { content: string } | undefined;
     if (!row?.content) return false;
     let text = row.content;
     if (text.startsWith('[')) {
@@ -579,28 +591,13 @@ function lastAssistantWasQuestion(agentId: string): boolean {
         }
       } catch { /* not JSON, treat as text */ }
     }
-    if (!endsWithQuestion(text)) return false;
-    // created_at is stored as UTC datetime string without timezone marker.
-    const ageMs = Date.now() - new Date(row.created_at + (row.created_at.includes('Z') ? '' : 'Z')).getTime();
-    return ageMs >= 0 && ageMs < 60_000;
+    return endsWithQuestion(text);
   } catch {
     return false;
   }
 }
 
 async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
-  // vad-web can fire onSpeechEnd twice ~10-15 ms apart for one utterance; coalescing end signals inside a
-  // short window stops the same utterance being transcribed and merged onto itself.
-  const nowMs = Date.now();
-  if (nowMs - session.lastUtteranceEndAt < DOUBLE_FIRE_GUARD_MS) {
-    logger.debug('Dropping duplicate utterance_end (vad double-fire)', {
-      agentId: session.agentId, gapMs: nowMs - session.lastUtteranceEndAt,
-    });
-    session.pcmChunks = [];
-    return;
-  }
-  session.lastUtteranceEndAt = nowMs;
-
   const chunks = session.pcmChunks;
   session.pcmChunks = [];
   session.partialLastChunkCount = 0;
@@ -641,13 +638,6 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
       ),
     ),
   ]);
-  const emitTranscribeError = (msg: string): void => {
-    sendJson(session.ws, {
-      type: 'voice:state', agentId: session.agentId,
-      state: 'error', detail: msg.includes('timeout') ? 'transcription_timeout' : 'transcription_failed',
-    });
-  };
-
   let transcript: string;
   let durationMs: number;
   try {
@@ -657,7 +647,10 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Transcription failed', { error: msg }, session.agentId);
-    emitTranscribeError(msg);
+    sendNotice(session, msg.includes('timeout')
+      ? 'Turning your words into text took too long, so nothing was sent. Please say it again.'
+      : 'Your words could not be turned into text, so nothing was sent. Please say it again.');
+    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: session.passive ? 'passive' : 'listening' });
     return;
   }
 
@@ -757,8 +750,11 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
 async function submitTranscriptAndStartTts(session: VoiceSession, transcript: string): Promise<void> {
   // source='voice' so the dashboard shows a mic icon on this user bubble.
   const submit = await submitUserMessage(session.agentId, transcript, undefined, 'voice');
+  // The session was closed meanwhile: nobody is there to hear a reply.
+  if (!sessions.has(session.ws)) return;
   if (!submit.ok) {
-    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'error', detail: submit.error });
+    sendNotice(session, `Your message could not be sent: ${submit.error}`);
+    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: session.passive ? 'passive' : 'listening' });
     return;
   }
 
@@ -776,6 +772,35 @@ function stripEngineControlMarkers(text: string): string {
   // Runs of spaces are collapsed afterwards. The probe letter makes a mark that ends the chunk leave its
   // word-gap space, so the next chunk's first word does not glue to this one's last.
   return stripNoReplySentinel(`${text}x`).slice(0, -1).replace(/ {2,}/g, ' ');
+}
+
+// Holds back text from an unmatched `[` until its `]` arrives: control markers like `[no-reply]` stream in
+// pieces and a per-chunk strip would miss them. `rest` hands over what is still held, verbatim.
+function createBracketHold(): { take(raw: string): string; rest(): string } {
+  let held = '';
+  return {
+    take(raw) {
+      const combined = held + raw;
+      let depth = 0;
+      let holdFrom = -1;
+      for (let i = 0; i < combined.length; i++) {
+        if (combined[i] === '[') {
+          if (depth === 0) holdFrom = i;
+          depth++;
+        } else if (combined[i] === ']') {
+          if (depth > 0) depth--;
+          if (depth === 0) holdFrom = -1;
+        }
+      }
+      held = holdFrom >= 0 ? combined.slice(holdFrom) : '';
+      return combined.slice(0, combined.length - held.length);
+    },
+    rest() {
+      const tail = held;
+      held = '';
+      return tail;
+    },
+  };
 }
 
 // Open a TTS burst for the agent's chat:chunk stream. Called after a voice prompt is submitted, and by
@@ -798,7 +823,7 @@ function startTtsForAgent(
   // the saved engine again.
   const settings = loadVoiceSettings();
   if (settings.ttsEngine === 'cloud' && !opts?.forceLocal) {
-    startCloudTtsBurst(session, settings, initialContent);
+    startCloudTtsBurst(session, settings, initialContent, opts?.replayEvents);
     return;
   }
 
@@ -846,18 +871,7 @@ function startTtsForAgent(
           logger.info('Voice TTS: sending tts_end after splitter drained', {
             agentId: session.agentId, messageId, sentences: sentenceCount,
           });
-          sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId });
-          sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'listening' });
-          // Cloudflare named tunnels can buffer a trailing small text frame; 4 redundant tts_end copies
-          // over ~500ms force a flush (the client handler is idempotent).
-          for (let i = 1; i <= 4; i++) {
-            setTimeout(() => {
-              if (abort.signal.aborted) return;
-              try {
-                sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId });
-              } catch { /* ignore */ }
-            }, i * 120);
-          }
+          releaseVoiceClient(session, messageId, abort.signal);
         }
       } catch (err) {
         logger.error('TTS stream failed', { error: err instanceof Error ? err.message : String(err) }, session.agentId);
@@ -867,7 +881,8 @@ function startTtsForAgent(
           agentId: session.agentId, recipientId: 'owner', messageId,
           detail: err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200),
         }), 'voice: local TTS failed', { agentId: session.agentId, messageId });
-        sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'error', detail: 'tts_failed' });
+        sendNotice(session, 'This reply could not be spoken in full. All of it is in the chat.');
+        sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId });
       } finally {
         endBurst();
       }
@@ -886,15 +901,7 @@ function startTtsForAgent(
     logger.info('Voice TTS: empty reply, releasing client (synthesis never started)', {
       agentId: session.agentId, messageId,
     });
-    sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId });
-    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'listening' });
-    // Same tunnel insurance as the completion block.
-    for (let i = 1; i <= 4; i++) {
-      setTimeout(() => {
-        if (abort.signal.aborted) return;
-        try { sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId }); } catch { /* ignore */ }
-      }, i * 120);
-    }
+    releaseVoiceClient(session, messageId, abort.signal);
     endBurst();
   };
 
@@ -934,31 +941,9 @@ function startTtsForAgent(
   abort.signal.addEventListener('abort', cancelQuietTimer, { once: true });
   // Strip a stray ((deliver: ...)) cue so it is not read aloud (only the cloud path uses it).
   const cueExtractor = createCueExtractor();
-  // Holds back text from an unmatched `[` until its `]` arrives: control markers like `[no-reply]` stream
-  // in pieces and a per-chunk strip would miss them. Flushed verbatim at stream end.
-  let bracketPending = '';
-  const pushContent = (raw: string): void => {
-    let combined = bracketPending + raw;
-    // Hold back from the last unmatched `[` (depth-tracked for nesting) until its `]` arrives.
-    let depth = 0;
-    let holdFrom = -1;
-    for (let i = 0; i < combined.length; i++) {
-      const ch = combined[i];
-      if (ch === '[') {
-        if (depth === 0) holdFrom = i;
-        depth++;
-      } else if (ch === ']') {
-        if (depth > 0) depth--;
-        if (depth === 0) holdFrom = -1;
-      }
-    }
-    if (holdFrom >= 0) {
-      bracketPending = combined.slice(holdFrom);
-      combined = combined.slice(0, holdFrom);
-    } else {
-      bracketPending = '';
-    }
-    const stripped = stripEngineControlMarkers(combined);
+  const brackets = createBracketHold();
+  const speakText = (text: string): void => {
+    const stripped = stripEngineControlMarkers(text);
     if (stripped.length === 0) return;
     const { content } = cueExtractor.consume(stripped);
     if (content.length === 0) return;
@@ -968,20 +953,7 @@ function startTtsForAgent(
       startStreaming();
     }
   };
-  const flushBracketPending = (): void => {
-    if (!bracketPending) return;
-    const tail = bracketPending;
-    bracketPending = '';
-    const stripped = stripEngineControlMarkers(tail);
-    if (!stripped) return;
-    const { content } = cueExtractor.consume(stripped);
-    if (!content) return;
-    const sentences = sanitizer.pushSentences(content);
-    if (sentences.length > 0) {
-      splitter.push(...sentences);
-      startStreaming();
-    }
-  };
+  const pushContent = (raw: string): void => speakText(brackets.take(raw));
   // Engine-agnostic push handle. It must go through pushContent, not splitter.push: only pushContent
   // calls startStreaming, and it also runs the sanitizer and bracket buffer on the filler text.
   session.activeBurstPush = (text: string) => {
@@ -1014,7 +986,7 @@ function startTtsForAgent(
         // after streaming completes, so earlier the UPDATE would match nothing.
         markAssistantMessageVoiced(session.agentId, event.messageId);
         // Flush text held back after an unclosed `[` (complete markers were stripped in pushContent).
-        flushBracketPending();
+        speakText(brackets.rest());
         // Release an unclosed ((deliver: ...)) cue as normal speech (it was not a real cue), before the
         // sanitizer flush so it lands in this bubble's tail.
         const cueTail = cueExtractor.flush();
@@ -1094,7 +1066,9 @@ function startTtsForAgent(
  * ((deliver: ...)) cue becomes the turn's description. A failed open or a mid-reply failure re-drives the
  * unspoken rest of the reply through local (the next reply tries cloud again).
  */
-function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, initialContent?: string): void {
+function startCloudTtsBurst(
+  session: VoiceSession, settings: VoiceSettings, initialContent?: string, replayEvents: WsEvent[] = [],
+): void {
   const abort = new AbortController();
   const messageId = `tts-cloud-${Date.now()}`;
   session.activeTts = { abort, messageId, bubble: '' };
@@ -1158,7 +1132,7 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
   let toolsInFlight = 0;
   let bubbleDoneSeen = false;
   let finishing = false;
-  let bracketPending = '';
+  const brackets = createBracketHold();
   // The setup after open is synchronous; a failure inside it waits until every pushed text and buffered
   // event is accounted for, then takes the normal path below.
   const setup: { done: boolean; error: Error | null } = { done: false, error: null };
@@ -1172,7 +1146,7 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
     abort.abort();
     unsubscribe();
     // The running bubble's raw text: an incomplete cue, or a word, URL or control mark split across chunks.
-    const held = cueExtractor.held() + sanitizer.takeRaw() + bracketPending;
+    const held = cueExtractor.held() + sanitizer.takeRaw() + brackets.rest();
     if (!unspoken && !held && finishing) {
       logger.warn('Cloud TTS failed after the reply was spoken', { error: err.message }, session.agentId);
       releaseVoiceClient(session, messageId);
@@ -1196,12 +1170,13 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
 
   // Subscribe to chat:chunk synchronously: the proactive watcher unsubscribes when it triggers this
   // burst, so events during the hume.open() handshake would otherwise have no listener.
-  const pendingEvents: WsEvent[] = [];
+  const pendingEvents = [...replayEvents];
   let handler: ((event: WsEvent) => void) | null = null;
   const unsubscribe = onSpokenEvent((event: WsEvent) => {
     if (handler) handler(event);
     else pendingEvents.push(event);
   });
+  session.unsubscribeChunk = unsubscribe;
 
   void (async () => {
     try {
@@ -1224,6 +1199,13 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
       return;
     }
 
+    // Cut while connecting (voice closed, a newer prompt, the sleep phrase): nothing of it goes on.
+    if (abort.signal.aborted) {
+      unsubscribe();
+      void hume.close();
+      return;
+    }
+
     // Hume is open: drain pushes buffered during the handshake; later pushes go straight to hume.push.
     humeOpened = true;
     const hadBuffered = preOpenBuffer.length > 0;
@@ -1233,16 +1215,6 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
     preOpenBuffer.length = 0;
     // Drained pre-open content needs startStreaming so the dashboard leaves 'thinking'.
     if (hadBuffered) startStreaming();
-    if (session.activeBurstPush) {
-      // Replace the buffering wrapper with a direct passthrough now that the handshake is over.
-      session.activeBurstPush = (text: string) => {
-        try {
-          say(text);
-          startStreaming();
-        } catch { /* burst already closing */ }
-      };
-    }
-
     let bubbleCount = 0;
     let bubbleChars = 0;
     const QUIET_CLOSE_MS = 4000;
@@ -1284,29 +1256,9 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
     }, { once: true });
 
     // A ((deliver: ...)) cue overrides Hume's description for this turn; without one the baseline
-    // description (voice.cloud_voice_description) stays, even if blank. Same bracket buffer as the local
-    // pushContent.
-    const pushContent = (raw: string): void => {
-      let combined = bracketPending + raw;
-      let depth = 0;
-      let holdFrom = -1;
-      for (let i = 0; i < combined.length; i++) {
-        const ch = combined[i];
-        if (ch === '[') {
-          if (depth === 0) holdFrom = i;
-          depth++;
-        } else if (ch === ']') {
-          if (depth > 0) depth--;
-          if (depth === 0) holdFrom = -1;
-        }
-      }
-      if (holdFrom >= 0) {
-        bracketPending = combined.slice(holdFrom);
-        combined = combined.slice(0, holdFrom);
-      } else {
-        bracketPending = '';
-      }
-      const stripped = stripEngineControlMarkers(combined);
+    // description (voice.cloud_voice_description) stays, even if blank.
+    const speakText = (text: string): void => {
+      const stripped = stripEngineControlMarkers(text);
       if (stripped.length === 0) return;
       const { content, description } = cueExtractor.consume(stripped);
       if (description) hume.setDescription(description);
@@ -1319,21 +1271,7 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
         startStreaming();
       }
     };
-    const flushBracketPending = (): void => {
-      if (!bracketPending) return;
-      const tail = bracketPending;
-      bracketPending = '';
-      const stripped = stripEngineControlMarkers(tail);
-      if (!stripped) return;
-      const { content, description } = cueExtractor.consume(stripped);
-      if (description) hume.setDescription(description);
-      if (!content) return;
-      const safe = sanitizer.push(content);
-      if (safe.length > 0) {
-        say(safe);
-        startStreaming();
-      }
-    };
+    const pushContent = (raw: string): void => speakText(brackets.take(raw));
 
     const handleEvent = (event: WsEvent): void => {
       if (abort.signal.aborted || finishing) return;
@@ -1351,7 +1289,7 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
           // Stamp voice-delivered on done: the row is persisted by then.
           markAssistantMessageVoiced(session.agentId, event.messageId);
           // Flush held-back bracket text so it is not dropped at stream end.
-          flushBracketPending();
+          speakText(brackets.rest());
           // Release an unclosed cue as speech, before the sanitizer flush.
           const cueTail = cueExtractor.flush();
           if (cueTail.description) hume.setDescription(cueTail.description);
@@ -1409,7 +1347,6 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
       if (e) handleEvent(e);
     }
     handler = handleEvent;
-    session.unsubscribeChunk = unsubscribe;
     setup.done = true;
     if (setup.error) hume.onError?.(setup.error);
   })();
@@ -1441,6 +1378,7 @@ function stopSpeaking(session: VoiceSession): void {
     session.activeTts.abort.abort();
     sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId: session.activeTts.messageId, interrupted: true });
     session.activeTts = null;
+    session.activeBurstPush = null;
   }
   if (session.splitter) {
     try { session.splitter.close(); } catch { /* ignore */ }

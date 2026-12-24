@@ -32,6 +32,7 @@ function onlineResponse() {
     ok: true,
     status: 200,
     statusText: 'OK',
+    headers: { get: () => null },
     body: {
       getReader: () => {
         let yielded = false;
@@ -99,6 +100,7 @@ describe('smart-turn retries after a failed start', () => {
       ok: true,
       status: 200,
       statusText: 'OK',
+      headers: { get: () => null },
       body: {
         getReader: () => ({
           read: async () => {

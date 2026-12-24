@@ -48,3 +48,18 @@ export async function spokenTurn(runMigrations: () => void): Promise<void> {
   await openVoice('agent-1');
   (await import('../../../agent/turn-context.js')).openTurnContext('agent-1').root = { kind: 'ask', id: 'm1', sourceMessageId: 'm1' };
 }
+
+/** A cloud voice stand-in: what it was given, how often it was closed, and a connect that can be held open. */
+export const cloud = { pushed: [] as string[], closes: 0, connect: Promise.resolve() as Promise<void> };
+export const cloudEngineMock = () => ({
+  isHumeConfigured: () => true,
+  HumeStreamSession: class {
+    async open(): Promise<void> { await cloud.connect; }
+    push(text: string): void { cloud.pushed.push(text); }
+    flush(): void {}
+    setDescription(): void {}
+    async close(): Promise<void> { cloud.closes++; }
+  },
+});
+export const cloudSettingsMock = (orig: { loadVoiceSettings: () => object }) =>
+  ({ ...orig, loadVoiceSettings: () => ({ ...orig.loadVoiceSettings(), ttsEngine: 'cloud' }) });

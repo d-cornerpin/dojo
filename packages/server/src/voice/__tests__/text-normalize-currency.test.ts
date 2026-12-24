@@ -31,4 +31,10 @@ describe('normalizeForSpeech — comma-grouped dollar amounts', () => {
     expect(normalizeForSpeech('It is 72°F')).toBe('It is 72 degrees Fahrenheit');
     expect(normalizeForSpeech('3m 37s left')).toBe('3 minutes 37 seconds left');
   });
+
+  it('an amount with one decimal, a scale word or letter, or exactly one', () => {
+    expect(normalizeForSpeech('It cost $1.5 million.')).toBe('It cost 1.5 million dollars.');
+    expect(normalizeForSpeech('$2.5M, $3 million and $40k')).toBe('2.5 million dollars, 3 million dollars and 40 thousand dollars');
+    expect(normalizeForSpeech('$20.5 or $1')).toBe('20.5 dollars or 1 dollar');
+  });
 });

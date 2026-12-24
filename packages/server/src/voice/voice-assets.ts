@@ -7,6 +7,7 @@
 import { Hono } from 'hono';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createLogger } from '../logger.js';
 
@@ -15,21 +16,18 @@ const logger = createLogger('voice-assets');
 const __filename = fileURLToPath(import.meta.url);
 const repoRoot = path.resolve(path.dirname(__filename), '../../../..');
 
+// The detector runs the onnxruntime-web that vad-web resolves, so the engine files come from that copy.
+const fromVad = createRequire(path.join(repoRoot, 'node_modules/@ricky0123/vad-web/package.json'));
+
 const ASSET_MAP: Record<string, string> = {
   // VAD
   'vad/vad.worklet.bundle.min.js': 'node_modules/@ricky0123/vad-web/dist/vad.worklet.bundle.min.js',
   'vad/silero_vad_legacy.onnx':    'node_modules/@ricky0123/vad-web/dist/silero_vad_legacy.onnx',
   'vad/silero_vad_v5.onnx':        'node_modules/@ricky0123/vad-web/dist/silero_vad_v5.onnx',
 
-  // ORT: list every variant @ricky0123/vad-web may pull in
-  'ort/ort-wasm-simd-threaded.mjs':           'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs',
-  'ort/ort-wasm-simd-threaded.wasm':          'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm',
-  'ort/ort-wasm-simd-threaded.jsep.mjs':      'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs',
-  'ort/ort-wasm-simd-threaded.jsep.wasm':     'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm',
-  'ort/ort-wasm-simd-threaded.jspi.mjs':      'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jspi.mjs',
-  'ort/ort-wasm-simd-threaded.jspi.wasm':     'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jspi.wasm',
-  'ort/ort-wasm-simd-threaded.asyncify.mjs':  'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.mjs',
-  'ort/ort-wasm-simd-threaded.asyncify.wasm': 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm',
+  // ORT: the two files the detector's wasm build asks for, named as package exports
+  'ort/ort-wasm-simd-threaded.mjs':  'onnxruntime-web/ort-wasm-simd-threaded.mjs',
+  'ort/ort-wasm-simd-threaded.wasm': 'onnxruntime-web/ort-wasm-simd-threaded.wasm',
 };
 
 const MIME: Record<string, string> = {
@@ -49,7 +47,7 @@ voiceAssetsRouter.get('/:kind/:filename', async (c) => {
   if (!rel) {
     return c.json({ ok: false, error: `unknown voice asset: ${key}` }, 404);
   }
-  const full = path.join(repoRoot, rel);
+  const full = kind === 'ort' ? fromVad.resolve(rel) : path.join(repoRoot, rel);
   if (!fs.existsSync(full)) {
     logger.warn('Voice asset missing from node_modules', { full });
     return c.json({ ok: false, error: 'asset not found on disk' }, 404);

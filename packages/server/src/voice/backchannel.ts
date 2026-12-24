@@ -18,8 +18,6 @@ export function isBackchannel(transcript: string): boolean {
     .replace(/[.!?,;:]+$/g, '')
     .replace(/\s+/g, ' ');
   if (!cleaned) return false;
-  // Cap at 3 words so phrases like "got it cool" still match but "yeah do that" doesn't.
-  if (cleaned.split(' ').length > 3) return false;
   return BACKCHANNELS.has(cleaned);
 }
 

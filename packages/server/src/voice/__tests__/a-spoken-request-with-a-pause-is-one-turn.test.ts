@@ -6,6 +6,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 const heard: string[] = [];
 const doneness: number[] = [];
 const submitted: string[] = [];
+let recognitionMs = 0;
 
 vi.mock('hume', () => ({ HumeClient: class {} }));
 vi.mock('../hume-engine.js', () => ({ isHumeConfigured: () => false, HumeStreamSession: class {} }));
@@ -14,7 +15,11 @@ vi.mock('../tts-service.js', async (orig) => ({
   loadPhonon: async () => ({}),
 }));
 vi.mock('../stt-service.js', () => ({
-  transcribeBuffer: async () => ({ text: heard.shift() ?? '', durationMs: 1 }), ensureSttReady: async () => {},
+  transcribeBuffer: async () => {
+    const text = heard.shift() ?? '';
+    if (recognitionMs) await new Promise((r) => setTimeout(r, recognitionMs));
+    return { text, durationMs: 1 };
+  }, ensureSttReady: async () => {},
   DEFAULT_STT_MODEL_KEY: 'moonshine-base', parseSttModelKey: () => ({ kind: 'moonshine' }), pcmFloatToWav: () => Buffer.from('wav'),
 }));
 vi.mock('../smart-turn.js', () => ({
@@ -77,5 +82,26 @@ describe('a spoken request with a pause is one turn', () => {
     expect(submitted).toEqual([]);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(submitted).toEqual(['Add milk to the list and']);
+  });
+
+  it('an end of speech reported twice does not send the held half alone', async () => {
+    vi.useFakeTimers();
+    submitted.length = 0;
+    recognitionMs = 900;
+    verifyAndOpenVoiceSession(ws as never, jwt.sign({ userId: 'u1' }, 'secret'), 'agent-1');
+    heard.push('Book a table and', 'invite the team.');
+    doneness.push(0.1, 0.9);
+
+    await control('utterance_start'); await audio();
+    const first = control('utterance_end');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await first;                                                                       // held: mid-thought
+    await control('utterance_start'); await audio();
+    const second = control('utterance_end');
+    await control('utterance_end');                                                    // the browser says it twice
+    await vi.advanceTimersByTimeAsync(5_000);
+    await second;
+
+    expect(submitted).toEqual(['Book a table and invite the team.']);
   });
 });
