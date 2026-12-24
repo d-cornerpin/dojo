@@ -126,7 +126,7 @@ const OWNER: TurnCounterparty = { kind: 'user', displayName: 'TestUser', id: 'ow
 function freshState(): AgentTurnState {
   const s = initState({
     agentId: AGENT, contextWindow: WINDOW, isAutoRouted: false, configuredModelId: MODEL,
-    turnNumber: 99, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber: 99,
     lastUserMessageContent: 'is the dock open?', lastUserMessageId: null,
     inboundChannel: 'dashboard', inboundContext: null,
   });
@@ -251,7 +251,7 @@ describe('t140 — when the view is FULL for the dialed window, only the rows th
     seedSmallAgent(100);   // ~25K tokens of live tail against a ~13K content budget: full
     const state = advance(initState({
       agentId: SMALL_AGENT, contextWindow: SMALL_WINDOW, isAutoRouted: false, configuredModelId: SMALL_MODEL,
-      turnNumber: 60, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+      turnNumber: 60,
       lastUserMessageContent: 'tally?', lastUserMessageId: null,
       inboundChannel: 'dashboard', inboundContext: null,
     }), { phase: PRE_CALL_GATES_PHASE, loopCount: 1 });
@@ -279,7 +279,7 @@ describe('t140 — when the view is FULL for the dialed window, only the rows th
       JSON.stringify([{ type: 'tool_result', tool_use_id: 'call-dock', content: 'open' }]), rows[39].id);
     const state = advance(initState({
       agentId: SMALL_AGENT, contextWindow: SMALL_WINDOW, isAutoRouted: false, configuredModelId: SMALL_MODEL,
-      turnNumber: 60, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+      turnNumber: 60,
       lastUserMessageContent: 'tally?', lastUserMessageId: null,
       inboundChannel: 'dashboard', inboundContext: null,
     }), { phase: PRE_CALL_GATES_PHASE, loopCount: 1 });
@@ -299,7 +299,7 @@ describe('t140 — when the view is FULL for the dialed window, only the rows th
     seedSmallAgent(36, 15);
     const state = advance(initState({
       agentId: SMALL_AGENT, contextWindow: SMALL_WINDOW, isAutoRouted: false, configuredModelId: SMALL_MODEL,
-      turnNumber: 30, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+      turnNumber: 30,
       lastUserMessageContent: 'tally?', lastUserMessageId: null,
       inboundChannel: 'dashboard', inboundContext: null,
     }), { phase: PRE_CALL_GATES_PHASE, loopCount: 1 });
@@ -316,9 +316,8 @@ describe('t140 — when the view is FULL for the dialed window, only the rows th
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════
-// FIX ROUND 1 — I2: the gate measures the window of the model the loop has LOCKED; I3: the
-// summary is still written by the owner's compaction model, else the cheapest text model —
-// never by the (possibly expensive) routed model that happens to be locked.
+// I2: the gate measures the window of the model the loop has LOCKED. I3: the agent's standard-tier pick
+// writes the summary, never the routed model that happens to be locked.
 // ════════════════════════════════════════════════════════════════════════════════════════
 describe('t140 fix round 1 — an auto-routed tool loop locked to a small, expensive model', () => {
   const ROUTED_AGENT = 'agent-t140-routed-loop';
@@ -354,7 +353,7 @@ describe('t140 fix round 1 — an auto-routed tool loop locked to a small, expen
   async function gateLocked(): Promise<void> {
     const s = advance(initState({
       agentId: ROUTED_AGENT, contextWindow: 200_000, isAutoRouted: true, configuredModelId: 'auto',
-      turnNumber: 60, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+      turnNumber: 60,
       lastUserMessageContent: 'tally?', lastUserMessageId: null,
       inboundChannel: 'dashboard', inboundContext: null,
     }), { phase: PRE_CALL_GATES_PHASE, loopCount: 3, lockedModelId: LOCKED, lockedTier: 'heavy' });

@@ -1,7 +1,6 @@
 // Proves every runtime-exposed tool definition declares well formed effects and inherits
 // them through the twin spread; advertised parameters resolve; declaration keys stay off the wire.
 import { describe, it, expect } from 'vitest';
-import { join } from 'node:path';
 import { getAllToolDefinitions, toolDefinitions } from '../definitions.js';
 import { unknownArgsAgainstSchema } from '../call-checks.js';
 import { checkAdvertisedParameters, checkEffectDeclarations, walkSchemaFields, type AdvertisementContext, type ConformanceProblem } from './effect-conformance.js';
@@ -111,7 +110,6 @@ describe('effects-declaration conformance walk (PHASE-5 T1)', () => {
     const leaked = ALL.filter((d) => /"(effects|nonEffects|secret)":/.test(JSON.stringify(d.input_schema))).map((d) => d.name);
     expect(leaked, `declaration keys leaked into the provider payload for: ${leaked.join(', ')}`).toEqual([]);
   });
-
 
   const ADVERT_CTX: AdvertisementContext = {
     toolNames: new Set(ALL.map((d) => d.name)),

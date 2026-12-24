@@ -20,7 +20,7 @@ import { asTurn } from '../../turn-context.js';
 import { freshReplyDb, imessage, replyRows, testDb, AGENT, PERSON, T0 } from './helpers/reply-sender.js';
 import { imessageTurn } from './helpers/imessage-turn.js';
 
-const plan = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-test-files-')), 'plan.pdf');
+const plan = path.join(fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-test-files-')), 'plan.pdf');
 fs.writeFileSync(plan, 'a floor plan');
 
 /** The receipt a try wrote before the process died: these words, to the person, in the reply's own turn and request. */

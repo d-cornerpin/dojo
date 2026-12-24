@@ -1,9 +1,4 @@
-// v3.5 field fix 3, audit round (#4). The owner, 2026-11-04 (verbatim): "I was clear that the main agent
-// owns the Mac they live in and the dojo doesn't limit them." / "I fucking LOVE when the agent tells
-// the user "do it yourself"." (sarcastic: he is furious when it does).
-//
-// An engine refusal states its facts: it never tells the agent to hand the owner the engine's problem
-// ("tell the person ... the engine blocked it") or to end its turn.
+// An engine refusal states its facts: it never tells the agent to hand the problem to the person.
 
 import { describe, it, expect } from 'vitest';
 import { noteRepeatResult, repeatStopRefusal } from '../repeat-rule.js';

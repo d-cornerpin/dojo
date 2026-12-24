@@ -34,7 +34,6 @@ import { toolResultOf } from '../../tool-outcome.js';
 import { WORK_OP_READS, WORK_OPS } from '../../../tools/work-verbs.js';
 import { getAllToolDefinitions } from '../definitions.js';
 import { seedTrackerTask } from '../../../work/__tests__/work-fixture.js';
-import { trackerHandlers } from '../cat/tracker.js';
 
 const AGENT = 'unread-args-agent';
 const TASK = 'task-unread-0001';
@@ -97,7 +96,6 @@ describe('rank 3: the map cannot drift from the handlers or the schemas', () => 
 describe('a PM verdict that carries a reason is applied, never refused', () => {
   const PM = 'pm';   // the platform's default PM id (`config/platform.ts:getPMAgentId`)
   beforeEach(() => { db().prepare("INSERT INTO agents (id, name, status, classification) VALUES (?, 'PM', 'idle', 'sensei')").run(PM); });
-  const state = (): string => (db().prepare('SELECT state FROM work WHERE id = ?').get(TASK) as { state: string }).state;
 
   it('the close doors keep a note-like argument instead of refusing the call over it', () => {
     expect(unknownArgsAgainstSchema('work_update', { action: 'status', task_id: TASK, status: 'complete', result: 'r', reason: 'done' }).unread).toEqual([]);
@@ -106,16 +104,10 @@ describe('a PM verdict that carries a reason is applied, never refused', () => {
   });
 });
 
-// The owner's verdict doors, as the PM transcribes them: `reason` (and `feedback`) are read, never refused,
-// and each lands on the verdict's own record.
+// The owner's verdict doors, as the PM transcribes them: `reason` (and `feedback`) are read, never refused.
 describe('the owner-verdict doors read reason, never refuse it', () => {
-  const run = async (op: string, args: Record<string, unknown>): Promise<string> =>
-    String((await trackerHandlers[op]({ agentId: 'pm', name: 'work_validate', callId: 'x', args, toolCall: { id: 'x', name: 'work_validate', input: {} } } as never)).content);
-  const note = (verdict: string): string => (db().prepare('SELECT note FROM adjudications WHERE work_id = ? AND verdict = ? ORDER BY id DESC').get(TASK, verdict) as { note: string }).note;
-
   it('the map reads them, so the door never refuses the call over them', () => {
     expect(unknownArgsAgainstSchema('work_validate', { action: 'apply_user_verdict', task_id: TASK, status: 'on_deck', user_quote: 'q', reason: 'r', feedback: 'f' }).unread).toEqual([]);
     expect(unknownArgsAgainstSchema('work_validate', { action: 'apply_user_validation', task_id: TASK, validated: true, user_quote: 'q', reason: 'r' }).unread).toEqual([]);
   });
-
 });

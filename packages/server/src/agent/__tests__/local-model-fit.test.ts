@@ -4,7 +4,7 @@
 // to fit the local model they are selecting then they can."
 //
 // FIX ROUND 1 (orchestrator rulings): the need is sized at the context the model will ACTUALLY run — an
-// agent at its window, never under the 64K floor — and the room the Dojo's writer keeps for its largest
+// agent at its window, never under the 64K floor, and the room the Dojo's writer keeps for its largest
 // summary job is never handed to an agent model. Sizes are decimal GB, as Ollama lists them. A model Ollama
 // cannot size now is ALLOWED, the owner is told why, and it is judged when it first loads. The Dojo's
 // decision model is never a choice. Ollama is a scripted fetch; nothing real is asked.

@@ -48,7 +48,7 @@ import { __resetBrakesForTests } from '../../../../../memory/compaction-brakes.j
 import { __resetEstimateCacheForTests } from '../../../../../memory/assembled-estimate-cache.js';
 import * as health from '../../../../../memory/writer.js';
 const { __resetSummaryWriterHealthForTests } = health;
-import { writeUncondensedPlaceholders, hasUncondensedPlaceholders } from '../../../../../memory/out-of-view.js';
+import { writeUncondensedPlaceholders } from '../../../../../memory/out-of-view.js';
 import { advance, initState } from '../../../state.js';
 import { runPreCallGates, PRE_CALL_GATES_PHASE, type PreCallGatesContext } from '../index.js';
 import type { TurnCounterparty } from '../../../counterparty.js';
@@ -85,7 +85,7 @@ function seed(): void {
 async function gate(agentId: string, turnNumber: number, loopCount: number, fresh: boolean): Promise<void> {
   const s = advance(initState({
     agentId, contextWindow: 200_000, isAutoRouted: false, configuredModelId: OWN,
-    turnNumber, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber,
     lastUserMessageContent: 'is the dock open?', lastUserMessageId: fresh ? `msg-${agentId}-${turnNumber}` : null,
     inboundChannel: 'dashboard', inboundContext: null,
   }), { phase: PRE_CALL_GATES_PHASE, loopCount });

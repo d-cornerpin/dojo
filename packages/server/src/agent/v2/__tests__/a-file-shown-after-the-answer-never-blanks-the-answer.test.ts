@@ -18,7 +18,7 @@ import { deliverDueReplies } from '../channel-sender.js';
 import { freshReplyDb, imessage, testDb, AGENT } from './helpers/reply-sender.js';
 import { imessageTurn } from './helpers/imessage-turn.js';
 
-const chart = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-test-files-')), 'chart.png');
+const chart = path.join(fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-test-files-')), 'chart.png');
 fs.writeFileSync(chart, 'a chart');
 
 beforeEach(() => freshReplyDb(runMigrations));

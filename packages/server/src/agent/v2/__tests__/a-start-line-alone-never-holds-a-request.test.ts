@@ -11,10 +11,9 @@ vi.mock('../steps/finalize/link-backstop.js', () => ({ appendUndeliveredLinks: a
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 
 import { runMigrations } from '../../../db/migrations.js';
-import { deliverDueReplies } from '../channel-sender.js';
-import { freshReplyDb, imessage, replyRows } from './helpers/reply-sender.js';
+import { freshReplyDb, replyRows } from './helpers/reply-sender.js';
 import { claimedAsk } from './helpers/owner-stop.js';
-import { CONV, askRow, endTurn, turnRow } from './helpers/text-request.js';
+import { CONV, askRow, turnRow } from './helpers/text-request.js';
 
 import { queueReply } from '../deliveries.js';
 import { AGENT, PERSON } from './helpers/reply-sender.js';

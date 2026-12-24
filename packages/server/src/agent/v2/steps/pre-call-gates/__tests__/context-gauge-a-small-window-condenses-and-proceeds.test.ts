@@ -19,7 +19,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import path from 'node:path';
 import type { WsEvent } from '@dojo/shared';
 
 const mockDb: { current: Database.Database | null } = { current: null };
@@ -126,7 +125,7 @@ const OWNER: TurnCounterparty = { kind: 'user', displayName: 'TestUser', id: 'ow
 function freshState(): AgentTurnState {
   const s = initState({
     agentId: AGENT, contextWindow: WINDOW, isAutoRouted: false, configuredModelId: MODEL,
-    turnNumber: 7, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber: 7,
     lastUserMessageContent: 'Read every report and summarise the totals.', lastUserMessageId: null,
     inboundChannel: 'dashboard', inboundContext: null,
   });

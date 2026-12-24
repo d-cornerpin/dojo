@@ -42,7 +42,7 @@ import { runProcess } from '../../tools/process-run.js';
 import type { ToolEffect } from '../../tools/types.js';
 const AGENT = 'agent-under-test';
 
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'facade-contract-'));
+const scratch = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'facade-contract-'));
 const inScope = path.join(scratch, 'declared.txt');
 const outOfScope = path.join(scratch, 'never-declared.txt');
 fs.writeFileSync(inScope, 'the resource this call declared\n');

@@ -8,7 +8,7 @@ vi.mock('../runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: async
 
 import { runMigrations } from '../../db/migrations.js';
 import { sweepExpiredJoins } from '../a2a-transport.js';
-import { freshAgentsDb, askerDelegates, helperTurn, pieceState, requestRow, testDb, HELPER } from './helpers/agent-requests.js';
+import { freshAgentsDb, askerDelegates, helperTurn, pieceState, requestRow, testDb } from './helpers/agent-requests.js';
 
 const THREAD = 'thread-never-answered-0001';
 

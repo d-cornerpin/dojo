@@ -11,7 +11,6 @@
 //   vi.mock('../../../router/selector.js', () => ({ selectModel: () => null, logRouterDecision: () => {}, getSystemModel: () => null }));
 //   vi.mock('../../../logger.js', async () => (await import(H)).loggerMock());
 import Database from 'better-sqlite3';
-import { vi } from 'vitest';
 import type { ToolCall } from '@dojo/shared';
 import { classifyToolResult } from '../../../tool-outcome.js';
 

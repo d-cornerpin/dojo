@@ -385,7 +385,6 @@ import {
 import { runMigrations } from '../../../db/migrations.js';
 import { insertMessage } from '../../../memory/message-store.js';
 import { transition } from '../../../work/store.js';
-import path from 'node:path';
 
 let migratedImage: Buffer | null = null;
 function migratedDb(): Database.Database {

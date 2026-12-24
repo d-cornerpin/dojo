@@ -23,7 +23,7 @@ import { deliverDueReplies } from '../channel-sender.js';
 import { freshReplyDb, imessage, testDb, AGENT, PERSON } from './helpers/reply-sender.js';
 import { imessageTurn } from './helpers/imessage-turn.js';
 
-const report = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-test-files-')), 'report.pdf');
+const report = path.join(fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-test-files-')), 'report.pdf');
 fs.writeFileSync(report, 'a report');
 const NO_HELPER = 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
 const strand = () => queuePendingAttachments(AGENT, [{ fileId: 'f1', filename: 'report.pdf', mimeType: 'application/pdf', size: 8, path: report, category: 'pdf' }]);

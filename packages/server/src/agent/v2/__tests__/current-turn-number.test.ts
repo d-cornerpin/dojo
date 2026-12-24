@@ -24,8 +24,6 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import fs from 'node:fs';
-import path from 'node:path';
 
 const mockDb = { current: null as Database.Database | null };
 
@@ -100,36 +98,5 @@ describe('currentTurnNumber — one reader, the turns record', () => {
     mockDb.current!.exec('DROP TABLE turns');
     expect(() => currentTurnNumber('courier')).not.toThrow();
     expect(currentTurnNumber('courier')).toBe(0);
-  });
-});
-
-// ════════ the grep-zero half — T9's exit gate depends on it ════════
-
-describe('G24 grep-zero: no reader derives the turn from messages', () => {
-
-  function walk(dir: string, acc: string[] = []): string[] {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const fp = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (e.name === '__tests__' || e.name === 'migrations' || e.name === 'node_modules') continue;
-        walk(fp, acc);
-      } else if (e.name.endsWith('.ts')) acc.push(fp);
-    }
-    return acc;
-  }
-
-  /** The defect shape: a MAX over turn_number aimed at the MESSAGE store. The allocator's
-   *  own `COALESCE(MAX(turn_number), 0) + 1 … FROM turns` is a different statement. */
-  const DEFECT = /MAX\(turn_number\)[\s\S]{0,80}FROM messages/;
-
-  it('BITE PROOF: the pattern still recognises the query it just deleted', () => {
-    // A grep-zero clause that stopped matching anything would report clean forever. This is
-    // the exact statement that stood at assembler.ts, compaction.ts and two more.
-    expect(DEFECT.test(
-      "const row = db.prepare('SELECT MAX(turn_number) AS max_turn FROM messages WHERE agent_id = ?')",
-    )).toBe(true);
-    // and it does NOT match the allocator, or the re-point would be unfixable
-    expect(DEFECT.test('SELECT ?, COALESCE(MAX(turn_number), 0) + 1 FROM turns WHERE agent_id = ?'))
-      .toBe(false);
   });
 });

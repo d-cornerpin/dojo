@@ -1,10 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { validateToolArgs, PER_TOOL_VALIDATED_AT_BOUNDARY } from '../validate-args.js';
-import { checkRequired, type FieldSpec } from '../../tool-helpers.js';
-import { getAllToolDefinitions, isBoundaryValidated } from '../definitions.js';
+import { validateToolArgs } from '../validate-args.js';
+import { getAllToolDefinitions } from '../definitions.js';
 import type { ToolDefinition } from '../types.js';
-import { checkEffectDeclarations } from './effect-conformance.js';
-import { classifyToolResult, toolResultOf, toolWasBlocked } from '../../tool-outcome.js';
 
 const defsByName = new Map<string, ToolDefinition>(
   getAllToolDefinitions().map((d) => [d.name, d] as const),

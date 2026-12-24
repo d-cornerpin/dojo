@@ -156,14 +156,14 @@ const jobPickedUp = (): void => { db().prepare("UPDATE work SET next_attempt_at 
 /** One turn's recovery: the turn serves the owner's latest request, so its park has a task to date. */
 async function recover(err: unknown, turnNumber: number): Promise<void> {
   const ask = (db().prepare("SELECT id FROM messages WHERE agent_id = ? AND role = 'user' ORDER BY seq DESC LIMIT 1").get(AGENT) as { id: string }).id;
-  const bag = liveTurn(AGENT, { turnNumber: turnNumber, root: { kind: 'ask', id: ask, sourceMessageId: ask } });
+  liveTurn(AGENT, { turnNumber: turnNumber, root: { kind: 'ask', id: ask, sourceMessageId: ask } });
   try { await recoverWith(err, turnNumber); } finally { endTurnContext(AGENT); }
 }
 
 async function recoverWith(err: unknown, turnNumber: number): Promise<void> {
   const state = advance(initState({
     agentId: AGENT, contextWindow: WINDOW, isAutoRouted: false, configuredModelId: MODEL, turnNumber,
-    triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'keep counting',
+    lastUserMessageContent: 'keep counting',
     lastUserMessageId: null, inboundChannel: null, inboundContext: null,
   }), { loopCount: 1 });
   await recoverFromError(state, err, { isUserFacingTurn: true });
@@ -186,7 +186,7 @@ describe('D18 fix round 2: the witness shape converges through the real park and
     const refusals: string[] = [];
     let fitted = false;
     for (let round = 1; round <= 40 && !fitted; round++) {
-      const { refusal, liveTokens, tokens } = await dial(size);
+      const { refusal, liveTokens } = await dial(size);
       attempted.push(liveTokens);
       if (!refusal) { fitted = true; break; }
       refusals.push(refusal.message);

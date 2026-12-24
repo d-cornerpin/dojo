@@ -133,12 +133,7 @@ import {
 import { answerStillStands } from '../../../report/withdrawn-claim.js';
 import { renderRecallLane, type RecallLaneContext, type RecallLanePayload } from '../../../memory/recall-lane.js';
 import type { LaneRender } from '../../../memory/lanes.js';
-// ⚠ THE CONSENT DOORS ARE DELIBERATELY NOT IMPORTED. `approveOnce` / `markPosted` /
-// `markExported` / `releaseApproval` MOVE the owner's one approval, and
-// `tools/__tests__/the-report-tool-reaches-no-new-door.test.ts` census-checks that only a NAMED
-// allowlist holds an edge to them. A read-side test does not need to spend an approval to know
-// what `approved` and `posted` mean — §2 sets those states on the row — so this file stays off
-// that allowlist rather than widening it for its own convenience.
+// The consent doors are not imported: a read-side test sets `approved` and `posted` on the row itself.
 import { attachDraft, cancelReport, createReport, getReport, submitForApproval } from '../../../report/store.js';
 
 const AGENT = 'reporter';

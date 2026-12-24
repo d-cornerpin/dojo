@@ -580,7 +580,6 @@ describe('T65b — the Anthropic seam holds the same line', () => {
 // THE PREDICATE ITSELF — one sentence, four call sites, no room to drift.
 // ════════════════════════════════════════════════════════════════════════════════════
 describe('T65b — streamWasCutByWatchdog', () => {
-  const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
 
   it('is false while the stream is alive', () => {
     const w = makeStreamWatchdog(undefined, 400, 300);

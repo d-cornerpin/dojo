@@ -10,9 +10,6 @@
 // (`handleMessage`), the real v2 turn (executor, fences, teardown), the real A2A transport door.
 // Only the provider (`callModel`, scripted), the tool bodies (`executeTool`, a recording stub) and
 // the websocket are replaced. Nothing here reads an agent NAME.
-//
-// RED-FIRST at e88d1857: clauses (i), (ii-seam) and (iv) fail without the fix; (iii) and the CONTROLs
-// are green before and after (the owner's Stop is byte-unchanged: `runtime.ts` is untouched).
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

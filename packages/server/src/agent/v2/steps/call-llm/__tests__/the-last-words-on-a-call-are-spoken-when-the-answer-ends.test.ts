@@ -17,7 +17,7 @@ import realOs from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 
-// The platform resolves `~/.dojo` in exactly one place — `src/home.ts` — so that is
+// The platform resolves `~/.dojo` in exactly one place, `src/home.ts`, so that is
 // what a test redirects. Computed inside the factory, which runs before this module's
 // own bindings initialise.
 vi.mock('../../../../../home.js', async () => {
@@ -194,7 +194,6 @@ describe('the last words on a call are spoken when the answer ends', () => {
       isA2ATurn: false,
       excludedModels: [],
       revertTriggerStampOnAbort: () => {},
-      assembled: {} as unknown as ModelCallInputs['assembled'],
       routerTier: null,
       counterparty: { kind: 'user' } as unknown as ModelCallInputs['counterparty'],
     };
@@ -236,7 +235,7 @@ describe('the last words on a call are spoken when the answer ends', () => {
   it('a required reply is handed over too, when an earlier round already spoke on the call', async () => {
     seedOpenAI();
     // A required reply is never streamed, so its text is the answer itself, not the buffer.
-    const t = await run(inputs('CA-test', { forceReplyPending: true, phoneStreamFlushedAny: true }));
+    await run(inputs('CA-test', { forceReplyPending: true, phoneStreamFlushedAny: true }));
     expect(spoken).toEqual([ANSWER]); // once, not replayed by finalize on top of the earlier round's speech
   });
 

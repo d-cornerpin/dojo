@@ -20,7 +20,7 @@ import { deliverDueReplies } from '../channel-sender.js';
 import { freshReplyDb, imessage, replyRows, AGENT } from './helpers/reply-sender.js';
 import { imessageTurn } from './helpers/imessage-turn.js';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-test-files-'));
+const dir = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-test-files-'));
 const gone = path.join(dir, 'gone.pdf');
 const huge = path.join(dir, 'huge.mov');
 fs.writeFileSync(huge, '');

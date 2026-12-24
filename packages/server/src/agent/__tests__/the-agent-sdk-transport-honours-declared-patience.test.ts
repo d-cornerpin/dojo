@@ -86,7 +86,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: 
 
 import { runMigrations } from '../../db/migrations.js';
 import { clearSecretsCache } from '../../config/loader.js';
-import { callModel, clearClientCache, PRE_DIAL_REFUSAL_PHRASE, type ModelCallResult } from '../model.js';
+import { callModel, clearClientCache, type ModelCallResult } from '../model.js';
 import { callAnthropicViaSdk, AgentSdkPatienceExceededError } from '../../providers/anthropic-sdk.js';
 import {
   DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_IDLE_TIMEOUT_CODE,
@@ -351,7 +351,6 @@ describe('T81d §C — the pre-dial doomed-request gate now covers the agent-sdk
     expect(agentSdk.queryCalls).toHaveLength(1);
   });
 });
-
 
 // Drives the real dispatch under fake timers so the derived patience timer genuinely fires.
 describe('T81d §D — FIX ROUND: the trip carries DECLARED_PATIENCE_EXCEEDED_CODE through the real dispatch', () => {

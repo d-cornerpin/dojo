@@ -138,14 +138,14 @@ const jobPickedUp = (): void => { db().prepare("UPDATE work SET next_attempt_at 
 
 /** One turn's recovery; the turn serves the owner's request, so its park has a task to date. */
 async function recover(error: unknown, turnNumber: number, loopCount = 1): Promise<void> {
-  const bag = liveTurn(AGENT, { turnNumber: turnNumber, root: { kind: 'ask', id: 'm-keep-counting', sourceMessageId: 'm-keep-counting' } });
+  liveTurn(AGENT, { turnNumber: turnNumber, root: { kind: 'ask', id: 'm-keep-counting', sourceMessageId: 'm-keep-counting' } });
   try { await recoverOnce(error, turnNumber, loopCount); } finally { endTurnContext(AGENT); }
 }
 
 async function recoverOnce(error: unknown, turnNumber: number, loopCount: number): Promise<void> {
   const state = advance(initState({
     agentId: AGENT, contextWindow: WINDOW, isAutoRouted: false, configuredModelId: MODEL,
-    turnNumber, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber,
     lastUserMessageContent: 'keep counting', lastUserMessageId: null, inboundChannel: null, inboundContext: null,
   }), { loopCount });
   await recoverFromError(state, error, { isUserFacingTurn: true });

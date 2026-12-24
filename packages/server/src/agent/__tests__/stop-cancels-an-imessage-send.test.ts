@@ -26,7 +26,6 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: (e: Record<string, unknown>) 
 
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
-import { homeDir } from '../../home.js';
 import { plantImsg } from '../../services/__tests__/imsg-stand-in.js';
 import { runUnlessStopped } from '../v2/steps/execute/stop-race.js';
 import { NOTHING_RAN } from '../engine-lines.js';
@@ -60,7 +59,7 @@ beforeAll(() => {
     .run(JSON.stringify([{ address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'full' }]));
 
   // The stand-in imsg, where the bridge looks for one.
-  const bin = path.dirname(plantImsg('echo $$ >> "$E19B_PIDS"\nsleep "${E19B_SLEEP:-10}"'));
+  plantImsg('echo $$ >> "$E19B_PIDS"\nsleep "${E19B_SLEEP:-10}"');
   // A stand-in osascript first on PATH, so a fallback the Stop must NOT take would be seen.
   fs.writeFileSync(path.join(SCRATCH, 'osascript'), '#!/bin/sh\necho ran >> "$E19B_OSA"\n', { mode: 0o755 });
   process.env.PATH = `${SCRATCH}:${ORIGINAL_PATH}`;

@@ -11,7 +11,7 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRo
 
 import { runMigrations } from '../../../db/migrations.js';
 import { deliverDueReplies } from '../channel-sender.js';
-import { freshReplyDb, imessage, replyRows } from './helpers/reply-sender.js';
+import { freshReplyDb, replyRows } from './helpers/reply-sender.js';
 import { claimedAsk } from './helpers/owner-stop.js';
 import { CONV, askRow, endTurn } from './helpers/text-request.js';
 

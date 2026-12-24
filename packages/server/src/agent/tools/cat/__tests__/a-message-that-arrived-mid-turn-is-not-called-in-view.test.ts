@@ -18,7 +18,6 @@ const { turnBoundary } = await import('../../../turn-state.js');
 
 let oldRowId = '';
 let newRowId = '';
-let newSeq = 0;
 
 beforeAll(() => {
   migrations.runMigrations();
@@ -31,8 +30,6 @@ beforeAll(() => {
   })();
   oldRowId = 'm-old-boiler';
   newRowId = 'm-new-boiler';
-  const stored = db.prepare('SELECT seq FROM messages WHERE id = ?').get(newRowId) as { seq: number };
-  newSeq = stored.seq;
 });
 
 afterAll(() => {

@@ -25,15 +25,6 @@
 // A secret-shaped string nobody declared is left alone on purpose — clause 4
 // below pins that, because a value matcher is the prose-keying this overhaul
 // exists to delete.
-//
-// RED-FIRST RECORD, as measured rather than as predicted: against `auditLog`
-// before the fix this file ran 3 failed / 3 passed — clauses 1, 2 and 3 FAIL,
-// and clauses 4, 5 and 6 pass. The two negative controls passing in the red is
-// the point: they are insensitive to the fix by design, so a run where they
-// also failed would mean the harness was broken rather than the seam. Clause 6
-// passes in both states on purpose — it is a no-crash guard on the seam, not a
-// redaction assertion, and it exists so a null-target caller cannot be broken
-// by the scrub.
 // ════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

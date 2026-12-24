@@ -15,7 +15,6 @@ const migrations = await import('../../../../db/migrations.js');
 const { executeTool, toolResultOf } = await import('../../index.js');
 const { openTurnContext, endTurnContext } = await import('../../../turn-context.js');
 
-let oldRowId = '';
 let newRowId = '';
 let engineRowId = '';
 let newSeq = 0;
@@ -31,7 +30,6 @@ beforeAll(() => {
     row.run(2, 'm-new-boiler', AGENT, 'The boiler quote is nine hundred.');
     eventsRow.run(4, 'm-engine-quimby', AGENT, 'The quimby valve is scheduled.');
   })();
-  oldRowId = 'm-old-boiler';
   newRowId = 'm-new-boiler';
   engineRowId = 'm-engine-quimby';
   const stored = db.prepare('SELECT seq FROM messages WHERE id = ?').get(newRowId) as { seq: number };

@@ -67,7 +67,7 @@ function seed(modelId: string): void {
 const stateFor = (configuredModelId: string, contextWindow: number, locked: string | null = null) => {
   const s = initState({
     agentId: AGENT, contextWindow, isAutoRouted: configuredModelId === 'auto', configuredModelId, turnNumber: 5,
-    triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'go on', lastUserMessageId: 'm-1',
+    lastUserMessageContent: 'go on', lastUserMessageId: 'm-1',
     inboundChannel: 'dashboard', inboundContext: null,
   });
   return locked ? { ...s, lockedModelId: locked } : s;
@@ -78,7 +78,7 @@ const jobDue = (): number | null => (mockDb.current!.prepare("SELECT MIN(next_at
 const dueNow = (): boolean => { const d = jobDue(); return d !== null && d <= Date.now(); };
 /** The failed turn serves the owner's request, so its park has a task to date. */
 async function recover(...a: Parameters<typeof recoverFromError>): Promise<void> {
-  const bag = liveTurn(AGENT, { turnNumber: 5, root: { kind: 'ask', id: 'm-1', sourceMessageId: 'm-1' } });
+  liveTurn(AGENT, { turnNumber: 5, root: { kind: 'ask', id: 'm-1', sourceMessageId: 'm-1' } });
   try { await recoverFromError(...a); } finally { endTurnContext(AGENT); }
 }
 function armTheBrake(): void {

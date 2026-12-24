@@ -28,7 +28,6 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi } from 'vitest';
-import path from 'node:path';
 
 const projects = '/tmp/p5-r3-projects';
 

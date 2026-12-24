@@ -30,7 +30,7 @@ import { setHold } from '../../work/done/hold.js';
 import { runLadder } from '../../work/done/ladder.js';
 import { testDb, AGENT } from '../v2/__tests__/helpers/reply-sender.js';
 import {
-  agentLines, agentStaysSilent, delegatedTextRequest, failedNotices, helperAnswers, helperTask, passesRun, requestState, served, textsSent, ASK, HELPER, THREAD,
+  agentLines, delegatedTextRequest, failedNotices, helperAnswers, helperTask, passesRun, requestState, served, textsSent, ASK, HELPER, THREAD,
 } from './helpers/text-relay.js';
 
 /** The request, the person's notices and the agent's lines, once the passes an event started and the sends ran. */

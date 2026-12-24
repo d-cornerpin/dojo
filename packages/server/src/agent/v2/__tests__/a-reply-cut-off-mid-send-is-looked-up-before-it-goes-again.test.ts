@@ -24,7 +24,7 @@ import { imessageTurn } from './helpers/imessage-turn.js';
 
 const lookup = vi.mocked(textInMessagesSince);
 
-const plan = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-test-cut-off-')), 'plan.pdf');
+const plan = path.join(fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-test-cut-off-')), 'plan.pdf');
 fs.writeFileSync(plan, 'a floor plan');
 
 /** The restart mid-send: the row is pending, one try was leased and never ended, and no detail says what happened. */

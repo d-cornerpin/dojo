@@ -21,7 +21,7 @@ import { setPresence } from '../../../../services/presence.js';
 import { generateImage } from '../../../../services/image-generation.js';
 import { freshReplyDb, imessage, replyRows, AGENT } from '../../../v2/__tests__/helpers/reply-sender.js';
 
-const picture = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-test-picture-')), 'kite.png');
+const picture = path.join(fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-test-picture-')), 'kite.png');
 fs.writeFileSync(picture, 'png');
 
 beforeEach(() => {

@@ -10,7 +10,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: 
 vi.mock('../../memory/embeddings.js', () => ({ generateEmbedding: async () => new Float32Array(8), queueEmbedding: () => {} }));
 
 import { stopByOwner } from '../runtime.js';
-import { openTurnContext, endTurnContext, type TurnRoot } from '../turn-context.js';
+import { endTurnContext, type TurnRoot } from '../turn-context.js';
 import { insertEngineEventIfAbsent } from '../../memory/message-store.js';
 import { testDb, AGENT } from '../v2/__tests__/helpers/reply-sender.js';
 import { liveTurn } from '../v2/__tests__/helpers/live-turn.js';

@@ -362,7 +362,6 @@ import {
 } from '../../shared-state.js';
 import { runMigrations } from '../../../db/migrations.js';
 import { insertMessage } from '../../../memory/message-store.js';
-import path from 'node:path';
 
 let migratedImage: Buffer | null = null;
 function migratedDb(): Database.Database {
@@ -591,7 +590,7 @@ describe('t159 G (iii): a turn that ends (no park) with queued files and no repl
 describe('t159 G2: turnParkedTheJob reads only what parkJob recorded, and the stop fence', () => {
   it('false until parkJob runs on the turn; true after, by either wait; false for a stop; false on the next turn', () => {
     const serving = (): void => {
-      const bag = liveTurn('primary', { turnNumber: 1, root: { kind: 'ask', id: 'msg-user-1', sourceMessageId: 'msg-user-1' } });
+      liveTurn('primary', { turnNumber: 1, root: { kind: 'ask', id: 'msg-user-1', sourceMessageId: 'msg-user-1' } });
     };
     serving();
     expect(turnParkedTheJob('primary')).toBe(false);

@@ -14,7 +14,7 @@
 //
 // The clause is unchanged in what it ASSERTS. What changed is the mechanism underneath it.
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import type { WsEvent } from '@dojo/shared';
 import { persistEngineSteer } from '../engine-steer.js';
 import { initState, type AgentTurnState } from '../state.js';
@@ -25,7 +25,6 @@ import {
   type SteerQueue,
 } from '../steer-queue.js';
 
-
 /** t196 (A4): the queue tags a bare steer as an engine line on the way in; these fixtures are bare. */
 const sys = (text: string): string => `[System: ${text}]`;
 function freshState(): AgentTurnState {
@@ -35,9 +34,6 @@ function freshState(): AgentTurnState {
     isAutoRouted: false,
     configuredModelId: 'claude-sonnet-4-6',
     turnNumber: 3,
-    triggeredByIMessage: false,
-    triggeredByA2AReplyIntent: null,
-    imFlagSetAtRunStart: false,
     lastUserMessageContent: null,
   });
 }

@@ -1,6 +1,6 @@
 // A Dojo notice that carries no answer (here: the delegated question was never answered) is never sent to another
 // Dojo's agent: it is recorded held, stays on the dashboard, and the agent is told it was not sent.
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../../db/connection.js', async () => (await import('../v2/__tests__/helpers/reply-sender.js')).connectionMock());
 vi.mock('../../services/imessage-bridge.js', async (orig) => (await import('../v2/__tests__/helpers/reply-sender.js')).bridgeMock(await orig()));

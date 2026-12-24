@@ -18,7 +18,7 @@ vi.mock('../../../browser.js', () => ({
 }));
 
 import { webHandlers, WEB_RESULT_SOURCE_BOUND } from '../web.js';
-import type { ToolCall } from '../../../types.js';
+import type { ToolCall } from '@dojo/shared';
 
 const call = (name: string, args: Record<string, unknown>) =>
   webHandlers[name]!({

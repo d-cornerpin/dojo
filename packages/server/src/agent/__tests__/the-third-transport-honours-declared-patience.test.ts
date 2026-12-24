@@ -62,7 +62,7 @@ import {
   type ModelCallResult, type StreamWatchdog,
 } from '../model.js';
 import {
-  resolveStreamPatience, resolveTransportTimeouts, TRANSPORT_DEFAULT_TIMEOUT_MS,
+  TRANSPORT_DEFAULT_TIMEOUT_MS,
   STREAM_FIRST_CHUNK_TIMEOUT_MS,
   DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_IDLE_TIMEOUT_CODE,
   type StreamPatience,
@@ -253,7 +253,7 @@ describe('T79e §A — the mechanism: the ATTACHED dispatcher governs, not the A
 });
 
 // Proves the real call attaches the Agent its provider's patience derives.
-describe('T79e §B — the real call attaches the derived dispatcher', () => {
+describe('T79e §B: the real call attaches the derived dispatcher', () => {
   it('a declared row\'s fetch is carried by an Agent built with the derived clock', async () => {
     const before = built.agents.length;
     // Both bounds land on 930_000, a clock no other test here declares, so the cache cannot answer.

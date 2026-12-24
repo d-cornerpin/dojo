@@ -38,8 +38,7 @@ import { bumpProactiveSendStreak, getProactiveSendStreak, PROACTIVE_SEND_DEMOTE_
 import { openTrackerProject, openTrackerTask } from '../../../../../work/tracker-store.js';
 import { appendWorkEvent } from '../../../../../work/store.js';
 import { heldDeliveryLine } from '../../../../../tracker/owed-delivery.js';
-import { trackerHandlers } from '../../../../../agent/tools/cat/tracker.js';
-import { openTurnContext, endTurnContext } from '../../../../../agent/turn-context.js';
+import { endTurnContext } from '../../../../../agent/turn-context.js';
 import type { PostCallClassifyContext, PostCallScratch } from '../index.js';
 
 const HELPER = 'helper-agent';
@@ -143,7 +142,6 @@ describe('C8: a line the Dojo holds back for another reason is recorded on the t
     expect(review).toContain('Held by the Dojo: the worker\'s line at ');
     expect(review).toContain(`was not sent (a second answer to a message that arrived mid-turn; that message is answered by its own turn): "${LINE}". Nothing from it reached the person`);
   });
-
 
   it('a hold that a later delivered line replaced is not reported', () => {
     const t = heldByTheArrivalRule();

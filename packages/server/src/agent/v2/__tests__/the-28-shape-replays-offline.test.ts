@@ -62,7 +62,7 @@ const inputs = (): CounterpartyAndRecordInputs => ({
   isHumanContinuation: false, continuation: undefined, a2aCounterpartyIdentity: null,
   lastUserMessageContent: 'Can you check on the thing for me?', lastUserMessageId: null, triggerRow: contactRow, triggerWorkId: null,
   chosenConvKey: 'conv-patron', inboundChannel: 'imessage', inboundContext: null, latestUserSource: null,
-  triggeredByIMessage: true, isA2ATurn: false, isEngineTurn: false, terminalWakeA2A: null, terminalWakeDrivesTurn: false,
+  isA2ATurn: false, isEngineTurn: false, terminalWakeA2A: null, terminalWakeDrivesTurn: false,
   pendingEngineEvent: null, a2aReplyContext: null, contextWindow: 200000, isAutoRouted: false, configuredModelId: 'm-1',
   notificationTriggerRowid: null,
 } as CounterpartyAndRecordInputs);
@@ -96,10 +96,8 @@ describe('replay of #28: a contact texts, the job needs the owner told, both are
     const note = recipientNoteFor(AGENT, 'imessage_send', { recipient: OWNER_ADDRESS, message: 'Patron asked about the thing' });
     expect(note).toContain(`This is not the person this turn is talking to (${CONTACT_ADDRESS}); your written reply still goes to ${CONTACT_ADDRESS}.`);
 
-    // 5. The agent's written answer: delivery follows the address (the contact, iMessage), whatever else is newer or the owner's presence.
-    for (const presence of ['in_dojo', 'away'] as const) {
-      expect(resolveDeliveryChannel(address)).toBe('imessage');
-    }
+    // 5. The agent's written answer: delivery follows the address (the contact, iMessage), whatever else is newer.
+    expect(resolveDeliveryChannel(address)).toBe('imessage');
     expect(address.senderId).toBe(CONTACT_ADDRESS);
 
     // 6. On the next model call of the same turn, after the tool results, the newest message still names the contact.

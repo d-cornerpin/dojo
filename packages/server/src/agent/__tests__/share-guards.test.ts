@@ -234,10 +234,7 @@ describe('share_publicly refuses sensitive paths', () => {
 // `share_file` mints (both reach it through `registerSharedFile`), and it was
 // the one member of this family that never asked the guard its siblings ask.
 // The requirement — *every publish-path tool runs the same sanctioned guard its
-// siblings run* — lands here BEFORE the guard does. The completeness of the
-// family is held separately, by the census in
-// `agent/tools/__tests__/publish-path-guards.test.ts`, so a future member
-// cannot be added without one.
+// siblings run* lands here BEFORE the guard does.
 //
 // This is a NEW REFUSAL on behaviour that works today, authorised by the owner
 // directly (2026-08-03, "Close it now"), which is why it is written as a test

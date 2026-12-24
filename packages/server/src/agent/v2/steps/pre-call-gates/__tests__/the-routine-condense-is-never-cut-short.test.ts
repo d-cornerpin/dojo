@@ -68,7 +68,7 @@ import { insertMessage } from '../../../../../memory/message-store.js';
 import { backgroundDrains, pendingWakeups, stoppedAgents } from '../../../../shared-state.js';
 import { __resetBrakesForTests } from '../../../../../memory/compaction-brakes.js';
 import { __resetEstimateCacheForTests } from '../../../../../memory/assembled-estimate-cache.js';
-import { __resetSummaryWriterHealthForTests, markWaiting, clearOn, providerOf } from '../../../../../memory/writer.js';
+import { __resetSummaryWriterHealthForTests, markWaiting } from '../../../../../memory/writer.js';
 import { advance, initState, type AgentTurnState } from '../../../state.js';
 import { runPreCallGates, PRE_CALL_GATES_PHASE, type PreCallGatesContext } from '../index.js';
 import type { TurnCounterparty } from '../../../counterparty.js';
@@ -107,7 +107,7 @@ const FULL_32K_BODY = 'The north dock tally, row by row, with the damaged lids n
 function gate(window: number): Promise<unknown> {
   const s: AgentTurnState = advance(initState({
     agentId: AGENT, contextWindow: window, isAutoRouted: false, configuredModelId: MODEL,
-    turnNumber: 400, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber: 400,
     lastUserMessageContent: 'is the dock open?', lastUserMessageId: 'msg-t140-person',   // round 7: a person's message started this turn
     inboundChannel: 'dashboard', inboundContext: null,
   }), { phase: PRE_CALL_GATES_PHASE, loopCount: 1 });

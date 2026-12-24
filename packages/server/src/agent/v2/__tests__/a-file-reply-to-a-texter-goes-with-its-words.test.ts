@@ -18,7 +18,7 @@ import { deliverDueReplies } from '../channel-sender.js';
 import { freshReplyDb, imessage, replyRows, AGENT, PERSON } from './helpers/reply-sender.js';
 import { imessageTurn } from './helpers/imessage-turn.js';
 
-const plan = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-test-files-')), 'plan.pdf');
+const plan = path.join(fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-test-files-')), 'plan.pdf');
 fs.writeFileSync(plan, 'a floor plan');
 
 beforeEach(() => freshReplyDb(runMigrations));

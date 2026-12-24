@@ -18,7 +18,7 @@ vi.mock('../../services/imessage-bridge.js', async (original) => ({
 }));
 
 const box = await import('../../scheduler/__tests__/helpers/reminders-box.js');
-const { db, at, MAIN, openBox, closeBox, checkScheduledTasks, reminder, openRun, OWNER_PHONE } = box;
+const { db, at, MAIN, checkScheduledTasks, reminder, openRun, OWNER_PHONE } = box;
 const { recordError } = await import('../errors.js');
 const { tellAgentAndWake } = await import('../wake-with-notice.js');
 const { writeAgentStatus } = await import('../agent-status.js');

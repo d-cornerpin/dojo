@@ -22,7 +22,6 @@ const MIN = 60_000;
 const ownCard = (id: string): string => { task(id); testDb().prepare("UPDATE work SET origin_kind = 'model' WHERE id = ?").run(id); return id; };
 const engineCard = (id: string): string => { task(id); testDb().prepare("UPDATE work SET root_kind = 'engine_scaffold', origin_kind = 'engine_scaffold' WHERE id = ?").run(id); return id; };
 const closedOn = (id: string): string | null => (testDb().prepare('SELECT result_delivery_id AS d FROM work WHERE id = ?').get(id) as { d: string | null }).d;
-const events = (id: string, kind: string): number => (testDb().prepare('SELECT COUNT(*) AS n FROM work_events WHERE work_id = ? AND kind = ?').get(id, kind) as { n: number }).n;
 const hinted = (id: string): number => (testDb().prepare("SELECT COUNT(*) AS n FROM messages WHERE agent_id = ? AND content LIKE '[Engine hint:%' AND content LIKE ?")
   .get(AGENT, `%${id}%`) as { n: number }).n;
 

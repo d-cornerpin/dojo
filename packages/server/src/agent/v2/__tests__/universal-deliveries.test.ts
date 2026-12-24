@@ -52,7 +52,7 @@ import {
   withOutboundAsync, recordAtDoor, noteReceiptForOutbound, deliveryIdOf,
   recordDashboardDelivery, PLATFORM_SENDER,
 } from '../outbound.js';
-import { openTurnContext, endTurnContext, turnContext } from '../../turn-context.js';
+import { openTurnContext, endTurnContext } from '../../turn-context.js';
 import { askIdForMessage, claimAsk, stampClaimingTurn } from '../../../work/store.js';
 import { insertMessage } from '../../../memory/message-store.js';
 import { writeToolReceipt } from '../../../receipts/store.js';

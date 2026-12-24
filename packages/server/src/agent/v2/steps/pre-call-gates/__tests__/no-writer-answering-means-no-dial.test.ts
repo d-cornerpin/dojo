@@ -58,7 +58,7 @@ import { insertMessage } from '../../../../../memory/message-store.js';
 import { backgroundDrains, pendingWakeups, stoppedAgents } from '../../../../shared-state.js';
 import { __resetBrakesForTests } from '../../../../../memory/compaction-brakes.js';
 import { __resetEstimateCacheForTests } from '../../../../../memory/assembled-estimate-cache.js';
-import { __resetSummaryWriterHealthForTests, markWaiting, clearOn, providerOf } from '../../../../../memory/writer.js';
+import { __resetSummaryWriterHealthForTests, markWaiting } from '../../../../../memory/writer.js';
 import { writeUncondensedPlaceholders, hasUncondensedPlaceholders } from '../../../../../memory/out-of-view.js';
 import { advance, initState } from '../../../state.js';
 import { runPreCallGates, PRE_CALL_GATES_PHASE, type PreCallGatesContext } from '../index.js';
@@ -87,7 +87,7 @@ function seed(): void {
 async function gate(turnNumber: number, loopCount: number): Promise<void> {
   const s = advance(initState({
     agentId: AGENT, contextWindow: 200_000, isAutoRouted: false, configuredModelId: OWN,
-    turnNumber, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
+    turnNumber,
     // Round 7: a person's turn is one whose FIRST iteration was started by their message.
     lastUserMessageContent: 'is the dock open?', lastUserMessageId: loopCount === 1 ? `msg-${turnNumber}` : null,
     inboundChannel: 'dashboard', inboundContext: null,

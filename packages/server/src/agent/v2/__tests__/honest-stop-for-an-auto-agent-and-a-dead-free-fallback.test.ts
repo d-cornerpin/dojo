@@ -484,7 +484,6 @@ function expectAnHonestStop(cause: RegExp): void {
 }
 
 import http from 'node:http';
-import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll } from 'vitest';
 import { checkBudget } from '../../../costs/budget.js';

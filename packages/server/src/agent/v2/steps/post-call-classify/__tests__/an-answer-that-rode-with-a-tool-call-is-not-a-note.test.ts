@@ -71,7 +71,7 @@ vi.mock('../../../../../db/connection.js', () => ({ getDb: () => fakeDb }));
 
 vi.mock('../../../../../prompt/registry/assembler.js', () => ({ injectRegistryMessage: () => true }));
 
-import { initState, advance, type AgentTurnState } from '../../../state.js';
+import { initState, type AgentTurnState } from '../../../state.js';
 import { runTerminalText } from '../terminal-text.js';
 import { answersALiveAsk } from '../answer-to-a-live-ask.js';
 import type { PostCallClassifyContext, PostCallScratch } from '../index.js';

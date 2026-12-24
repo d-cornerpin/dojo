@@ -12,8 +12,6 @@ import {
   STREAM_PATIENCE_MAX_MS,
 } from '../stream-patience.js';
 
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
 describe('T64b — what HEAD bounded a stream by, pinned', () => {
   it('t64b-red-1: the two constants are the numbers the owner ran into', () => {
     expect(STREAM_FIRST_CHUNK_TIMEOUT_MS).toBe(90_000);

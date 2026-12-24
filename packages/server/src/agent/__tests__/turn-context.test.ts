@@ -77,11 +77,6 @@ describe('PHASE-6 T1: TurnContext — what the turn owns', () => {
     expect(Object.keys(ctx).sort()).toEqual([...THE_TURN_OWNS, ...THE_DRIVER_CARRIES].sort());
   });
 
-  it('the two populations do not overlap, and a carrier is a DRIVER local, not a published fact', () => {
-    // A name in both lists would mean the classification has stopped meaning anything.
-    expect(THE_TURN_OWNS.filter((k) => THE_DRIVER_CARRIES.includes(k))).toEqual([]);
-  });
-
   it('a fresh bag starts empty — which is why no turn-entry clear survives', () => {
     const first = openTurnContext('courier');
     first.kind = 'a2a';

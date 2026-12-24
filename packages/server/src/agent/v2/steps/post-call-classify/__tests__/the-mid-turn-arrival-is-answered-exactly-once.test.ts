@@ -71,7 +71,6 @@ vi.mock('../../../counterparty.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getOwedMidTurnArrivals: () => owedArrivals.current,
 }));
-import path from 'node:path';
 import { runMigrations } from '../../../../../db/migrations.js';
 import { initState, type AgentTurnState, type OwedInterruptGrant } from '../../../state.js';
 import { nextSteer } from '../../../steer-queue.js';

@@ -269,7 +269,7 @@ describe('§2 a hand-off that did NOT happen is recorded honestly', () => {
   };
 
   it('⚠ EVERY reason in the union is filed under its honest word, not just the ones the switch names', async () => {
-    for (const [reason, want] of Object.entries(HONEST_WORD)) {
+    for (const reason of Object.keys(HONEST_WORD)) {
       deliverSpy.mockResolvedValue(refused(reason));
       await sendToAgent();
     }
