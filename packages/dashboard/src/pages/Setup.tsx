@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef, type ComponentType } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type ComponentType, type MutableRefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Model, Provider } from '@dojo/shared';
 import * as api from '../lib/api';
@@ -19,16 +19,16 @@ import { ImportWizard } from '../components/ImportWizard';
 import { LaunchButton } from '../components/SetupLaunchButton';
 import { StepBody, StepDots, StepForm, type StepProps } from '../components/SetupFrame';
 import { AgentModelOption, modelLabel } from '../components/AgentModelOption';
-import { AddProviderForm } from '../components/settings/ProvidersTab';
+import { AddProviderForm, type AddTyped } from '../components/settings/ProvidersTab';
 import { IMBridgeSettings } from '../components/settings/IMBridgeSettings';
 import { Button, Check, Choice, Field, Icon, LoadFailed, Loading, Note, Question, Row, Select } from '../components/ui';
 
 // `waits`: Next is shut until the step is ready. `saves`: Next submits the step's form.
-const STEPS: Array<{ id: string; title: string; waits?: boolean; saves?: boolean; Body?: ComponentType<StepProps> }> = [
+const STEPS: Array<{ id: string; title: string; waits?: boolean; saves?: boolean; Body?: ComponentType<StepProps & { pendingRef: MutableRefObject<AddTyped | null> }> }> = [
   { id: 'welcome', title: 'Welcome' },
   { id: 'dependencies', title: 'Equip the Dojo', waits: true, Body: (p) => <SetupDeps {...p} /> },
   { id: 'permissions', title: 'macOS Permissions', Body: () => <SetupPermissions /> },
-  { id: 'provider', title: 'AI Providers', Body: ({ onReady }) => <ProviderStep onCloudProviderChange={onReady} /> },
+  { id: 'provider', title: 'AI Providers', Body: ({ onReady, pendingRef }) => <ProviderStep onCloudProviderChange={onReady} pendingRef={pendingRef} /> },
   { id: 'models', title: 'Models', waits: true, saves: true, Body: (p) => <ModelsStep {...p} /> },
   { id: 'your-profile', title: 'Your Profile', waits: true, saves: true, Body: (p) => <YourProfileStep {...p} /> },
   { id: 'primary-agent', title: 'Main Agent', waits: true, saves: true, Body: (p) => <PrimaryAgentStep {...p} /> },
@@ -66,9 +66,11 @@ const SetupWizard = () => {
   const [importing, setImporting] = useState(false);
   const [asking, setAsking] = useState(false);   // no cloud provider yet: go on all the same?
   const stageRef = useRef<HTMLDivElement>(null);
+  const pendingProvider = useRef<AddTyped | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const dojoOrb = useDojoOrb();
+  const { toasts, removeToast } = useToast();
 
   const step = STEPS[at];
   const open = (at === 0 && !importing) || at === LAST;   // the first and the last page: the orb large, no card
@@ -103,11 +105,27 @@ const SetupWizard = () => {
     if (lastPage.current === page) return;
     lastPage.current = page;
     focus('h1, .dojo3-setup__open .btn');
+    // What a page refused is not said over the next one.
+    toasts.filter((t) => t.level === 'error' && !t.sticky).forEach((t) => removeToast(t.id));
   }, [page]);
 
   const go = (to: number) => { setAsking(false); setAt(to); };
   const noCloud = step.id === 'provider' && !ready.provider;
   const waiting = !!step.waits && !ready[step.id];
+
+  // Next saves what a page holds: a provider typed and not yet added is added first, and a refusal keeps the page.
+  const next = async () => {
+    const add = step.id === 'provider' ? pendingProvider.current : null;
+    let cloud = false;
+    if (add) {
+      setBusy(step.id);
+      const added = await add();
+      setBusy(null);
+      if (!added) return;
+      cloud = added.cloud;
+    }
+    if (noCloud && !cloud) setAsking(true); else go(at + 1);
+  };
 
   return (
     <div ref={stageRef} className={`dojo3-stage dojo3-setup ${open ? 'is-open' : ''}`}>
@@ -123,7 +141,7 @@ const SetupWizard = () => {
             {at === 0 && !importing && <WelcomeStep onBegin={() => go(1)} onImport={() => setImporting(true)} />}
             {STEPS.slice(0, reached.current + 1).map(({ id, Body }, i) => Body && (
               <div key={id} hidden={i !== at}>
-                <Body formId={`setup-${id}`} shown={i === at} onReady={report[id]} onBusy={(is) => setBusy(is ? id : null)}
+                <Body pendingRef={pendingProvider} formId={`setup-${id}`} shown={i === at} onReady={report[id]} onBusy={(is) => setBusy(is ? id : null)}
                   onSaved={() => setAt((now) => (now === i ? i + 1 : now))} />
               </div>
             ))}
@@ -139,7 +157,7 @@ const SetupWizard = () => {
               <StepDots count={STEPS.length} at={at} name={step.title} />
               {!open && !asking && (
                 <Button key={step.id} kind={waiting || noCloud ? 'quiet' : 'main'} disabled={waiting} busy={busy === step.id}
-                  {...(step.saves ? { type: 'submit', form: `setup-${step.id}` } : { onClick: () => (noCloud ? setAsking(true) : go(at + 1)) })}>Next</Button>
+                  {...(step.saves ? { type: 'submit', form: `setup-${step.id}` } : { onClick: () => void next() })}>Next</Button>
               )}
             </div>
           )}
@@ -175,7 +193,9 @@ const WelcomeStep = ({ onBegin, onImport }: { onBegin: () => void; onImport: () 
 
 // ── Provider ──
 
-export const ProviderStep = ({ onCloudProviderChange }: { onCloudProviderChange?: (has: boolean) => void }) => {
+export const ProviderStep = ({ onCloudProviderChange, pendingRef }: {
+  onCloudProviderChange?: (has: boolean) => void; pendingRef?: MutableRefObject<AddTyped | null>;
+}) => {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [formKey, setFormKey] = useState(0);   // a fresh, empty form after each provider is added
 
@@ -213,6 +233,7 @@ export const ProviderStep = ({ onCloudProviderChange }: { onCloudProviderChange?
 
       <AddProviderForm
         key={formKey}
+        pendingRef={pendingRef}
         onValidated={(cloud) => { if (cloud) cloudFound(); }}
         onCreated={() => { void loadProviders(); }}
         onAdded={() => { void loadProviders(); setFormKey((k) => k + 1); }}

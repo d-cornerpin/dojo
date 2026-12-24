@@ -210,7 +210,7 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
               {value.repeatUnit === 'specific_days' && (
                 <div>
                   <span className="t-field block mb-1.5">Days</span>
-                  <Choice label="Days" value={[...parseDaysCSV(value.repeatDaysOfWeek)].map(String)} options={DAY_PILLS.map((d) => ({ v: String(d.value), l: d.label }))}
+                  <Choice line label="Days" value={[...parseDaysCSV(value.repeatDaysOfWeek)].map(String)} options={DAY_PILLS.map((d) => ({ v: String(d.value), l: d.label }))}
                     onChange={(day) => {
                       const next = parseDaysCSV(value.repeatDaysOfWeek);
                       if (!next.delete(Number(day))) next.add(Number(day));

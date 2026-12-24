@@ -130,6 +130,16 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
+  // The "done" frame can be missed (a dropped socket), so the installer's state is read too.
+  useEffect(() => {
+    if (!depRunning) return;
+    const id = setInterval(async () => {
+      const result = await request<{ installing?: boolean }>(`${apiBase}/import/status`);
+      if (result.ok && result.data.installing === false) { setDepRunning(false); setDepDone(true); }
+    }, 5000);
+    return () => clearInterval(id);
+  }, [depRunning]);
+
   // When deps finish, pull the latest checks (they also arrive via WS) and move to the guided step.
   useEffect(() => {
     if (depDone) void loadStatus().then(() => setStep('setup'));

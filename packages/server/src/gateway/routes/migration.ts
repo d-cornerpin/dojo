@@ -190,9 +190,11 @@ migrationRouter.post('/import', async (c) => {
   }
 });
 
-// GET /api/migration/import/status (current post-migration check state, and the old copy the import set aside)
+let installing = false;
+
+// GET /api/migration/import/status (post-migration check state, whether the installer runs, and the old copy set aside)
 migrationRouter.get('/import/status', (c) => {
-  return c.json({ ok: true, data: { checks: getChecks(), dismissed: isMigrationDismissed(), oldCopy: recordedOldCopy() } });
+  return c.json({ ok: true, data: { checks: getChecks(), dismissed: isMigrationDismissed(), oldCopy: recordedOldCopy(), installing } });
 });
 
 // POST /api/migration/import/old-copy/delete: the owner's "Delete the old copy". Only the recorded folder.
@@ -237,6 +239,7 @@ migrationRouter.post('/run-dependency-setup', (c) => {
     fs.writeFileSync(scriptPath, script, { mode: 0o755 });
 
     const child = spawn('bash', [scriptPath], { cwd: homeDir(), env: process.env });
+    installing = true;
     const emit = (line: string) => broadcast({ type: 'migration:depsetup', data: { line } });
     const onData = (buf: Buffer) => {
       for (const line of buf.toString().split('\n')) if (line.length > 0) emit(line);
@@ -254,10 +257,12 @@ migrationRouter.post('/run-dependency-setup', (c) => {
       } catch (err) {
         logger.warn('Post-install re-check failed', { error: err instanceof Error ? err.message : String(err) });
       }
+      installing = false;
       broadcast({ type: 'migration:depsetup', data: { done: true, ok: code === 0, exitCode: code } });
       logger.info('Dependency setup finished', { exitCode: code });
     });
     child.on('error', (err) => {
+      installing = false;
       try { fs.unlinkSync(scriptPath); } catch { /* ignore */ }
       broadcast({ type: 'migration:depsetup', data: { done: true, ok: false, error: err.message } });
       logger.error('Dependency setup failed to start', { error: err.message });

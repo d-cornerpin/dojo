@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { stageRoot } from './Dialog';
 
@@ -14,6 +14,7 @@ export const Tip = () => {
   const [on, setOn] = useState<HTMLElement | null>(null);
   const [style, setStyle] = useState<React.CSSProperties>({});
   const bubble = useRef<HTMLDivElement>(null);
+  const [, reread] = useReducer((n: number) => n + 1, 0);
   const text = on ? says(on) : '';
 
   useEffect(() => {
@@ -38,6 +39,14 @@ export const Tip = () => {
       document.removeEventListener('keydown', key);
     };
   }, []);
+
+  // The control under the tip may change its words while it shows.
+  useEffect(() => {
+    if (!on) return undefined;
+    const watch = new MutationObserver(reread);
+    watch.observe(on, { attributes: true, attributeFilter: ['data-tip'] });
+    return () => watch.disconnect();
+  }, [on]);
 
   useLayoutEffect(() => {
     if (!on || !bubble.current) return undefined;

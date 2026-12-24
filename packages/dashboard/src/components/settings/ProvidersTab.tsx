@@ -1,6 +1,6 @@
 // ── Settings → The Providers tab: the provider list, the add/edit forms and the patience fields.
 
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, type FormEvent, useRef, type MutableRefObject } from 'react';
 import type { Provider, EditProviderRequest } from '@dojo/shared';
 import * as api from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
@@ -189,7 +189,7 @@ const PatienceFields = ({
   onFirstChunk: (v: string) => void; onIdle: (v: string) => void; disabled?: boolean;
 }) => (
   <>
-    <div className="grid grid-cols-2 gap-3.5">
+    <div className="fgrid">
       <Field label="Wait for the first word" help="Seconds. Raise it if long messages fail on your own machine.">
         <input
           type="number" step="1" min={PATIENCE_MIN_SEC} max={PATIENCE_MAX_SEC}
@@ -333,7 +333,7 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
 
   return (
     <div className="border-t border-hair pt-3 mt-3 space-y-3">
-      <div className="grid grid-cols-2 gap-3.5">
+      <div className="fgrid">
         <Field label="Name">
           <input
             type="text" value={name} onChange={(e) => setName(e.target.value)}
@@ -394,7 +394,7 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
                 disabled={busy}
               />
             )}
-            <div className="grid grid-cols-2 gap-3.5">
+            <div className="fgrid">
               <Field label="Reading speed" help="Tokens per second. Leave empty unless you know it: too low and agents see less, or cannot run.">
                 <input
                   type="number" step="1"
@@ -430,7 +430,13 @@ const KeyLinks = ({ keys, signup }: { keys: string; signup: string }) => (
   </p>
 );
 
-export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: { onAdded: () => void; onCreated?: () => void; onValidated?: (cloud: boolean) => void; onCancel?: () => void }) => {
+/** Adds what is typed in the form; says whether a cloud provider now works, or null when it was not added. */
+export type AddTyped = () => Promise<{ cloud: boolean } | null>;
+
+export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pendingRef }: {
+  onAdded: () => void; onCreated?: () => void; onValidated?: (cloud: boolean) => void; onCancel?: () => void;
+  pendingRef?: MutableRefObject<AddTyped | null>;   // set while a typed key or address has not been added
+}) => {
   const [name, setName] = useState('');
   // The dropdown 'preset' is UI-only: deepseek, openrouter and manual all map to backend type
   // 'openai-compatible' with different default base URLs and seeded catalogs, at submit time.
@@ -484,9 +490,14 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
       : preset === 'ollama' || authType === 'agent-sdk' || Boolean(credential.trim())
   );
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!canSubmit) return;
+  // Only a field on screen counts: what was typed under another type stays out.
+  const url = isManual || preset === 'ollama' ? baseUrl.trim() : '';
+  const key = isManual || (preset !== 'ollama' && !(preset === 'anthropic' && authType === 'agent-sdk')) ? credential.trim() : '';
+  const typed = `${preset}|${key}|${url}`;
+  const stored = useRef('');   // what the last provider was made from
+
+  const add: AddTyped = async () => {
+    if (!canSubmit) { setError('Give the provider a name and its key or address.'); return null; }
     setStatus('saving');
     setError(null);
 
@@ -502,7 +513,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
       setError(!first.ok ? first.error : (idle as { ok: false; error: string }).error);
       setShowPatience(true);
       setStatus('idle');
-      return;
+      return null;
     }
 
     const id = name.toLowerCase().replace(/[^a-z0-9]/g, '-');
@@ -510,7 +521,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
       id,
       name,
       type: presetConfig.backendType,
-      baseUrl: baseUrl.trim() || presetConfig.defaultBaseUrl,
+      baseUrl: url || presetConfig.defaultBaseUrl,
       authType: isManual ? manualAuthType : preset === 'ollama' ? 'none' : authType,
       credential: isManual
         ? (credential.trim() || undefined)
@@ -524,8 +535,9 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
     if (!result.ok) {
       setError(result.error);
       setStatus('idle');
-      return;
+      return null;
     }
+    stored.current = typed;
 
     // The provider is stored whether or not the check below passes, so the list
     // learns about it now: a failed check must not leave it invisible.
@@ -535,19 +547,29 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
     const valResult = await api.validateProvider(id);
     if (valResult.ok && valResult.data.valid) {
       setStatus('valid');
-      onValidated?.(presetConfig.backendType !== 'ollama' && !isManual && preset !== 'google-images');   // tells a host at once whether a cloud provider now works
+      const cloud = presetConfig.backendType !== 'ollama' && !isManual && preset !== 'google-images';
+      onValidated?.(cloud);   // tells a host at once whether a cloud provider now works
       // Brief delay so the user sees the green badge before the form closes
       setTimeout(() => onAdded(), 800);
+      return { cloud };
     } else {
       setStatus('invalid');
       const detail = !valResult.ok ? valResult.error : 'Unexpected result';
       setError(`Provider added but validation failed: ${detail}`);
+      return null;
     }
+  };
+
+  if (pendingRef) pendingRef.current = (key || url) && typed !== stored.current ? add : null;
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (canSubmit) void add();
   };
 
   return (
     <form onSubmit={handleSubmit} className="card space-y-3">
-      <div className="grid grid-cols-2 gap-3.5">
+      <div className="fgrid">
         <Field label="Name">
           <input
             type="text"

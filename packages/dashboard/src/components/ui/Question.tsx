@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useEscape } from '../../lib/escape';
 import { Button } from './Button';
 
@@ -8,8 +8,11 @@ export const Question = ({ ask, yes, safe, busy, onYes, onCancel, children }: {
   ask: ReactNode; yes: string; safe?: boolean; busy?: boolean; onYes: () => void; onCancel: () => void; children?: ReactNode;
 }) => {
   useEscape(true, onCancel);
+  const box = useRef<HTMLDivElement>(null);
+  // Asked from the lowest row of a scrolled page or window, it would stand below the edge.
+  useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
   return (
-    <div className="question" onClick={(e) => e.stopPropagation()}>
+    <div ref={box} className="question" onClick={(e) => e.stopPropagation()}>
       <span>{ask}</span>
       {children}
       <div className="flex gap-1 ml-auto">

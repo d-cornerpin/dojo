@@ -479,6 +479,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
   const [loadError, setLoadError] = useAgentState<string | null>(AGENT_ID, null);
   const [attempt, setAttempt] = useState(0);
   const [hasMore, setHasMore] = useAgentState(AGENT_ID, true);
+  const [olderError, setOlderError] = useAgentState<string | null>(AGENT_ID, null);
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   // The picture the quick-chat key's `?window=<id>` brought in; handed to the composer once.
@@ -605,7 +606,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
 
   useChatCatchUp<ChatMessage>({
     reconnectCount, agentId: AGENT_ID, agentIdRef, ready: !(techSession.active && !techSession.ready),
-    statusFrameSeqRef, setMessages, setIsWorking, setBackgroundStoppable, toChat: toMessage,
+    statusFrameSeqRef, setMessages, setIsWorking, setBackgroundStoppable, setLoadError, toChat: toMessage,
   });
 
   useEffect(() => {
@@ -645,6 +646,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       const result = await api.getChatHistory(AGENT_ID, 200);
       if (!active) return;
       setLoadError(result.ok ? null : result.error);
+      setOlderError(null);
       if (result.ok) {
         // Dig up older pages until real conversation renders (the blank-chat guarantee).
         const loaded = await backfillUntilRenderable(result.data, wordyMode,
@@ -683,9 +685,9 @@ export const Chat = ({ panel = null }: ChatProps) => {
     const startedFor = `${AGENT_ID}:${wordyMode}`;
     const result = await api.getChatHistory(AGENT_ID, 50, oldestId);
     if (viewKeyRef.current !== startedFor) { setLoadingMore(false); return; }
-    if (!result.ok) {
-      // A failed request says nothing about history: leave hasMore so the next scroll retries.
-    } else if (result.data.length > 0) {
+    // A failed request says nothing about history: leave hasMore so the next scroll retries.
+    setOlderError(result.ok ? null : result.error);
+    if (result.ok && result.data.length > 0) {
       const older = result.data.map(toMessage);
       setMessages(prev => [...older, ...prev]);
       setHasMore(result.data.length >= 50);
@@ -695,7 +697,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
           container.scrollTop = container.scrollHeight - prevScrollHeight;
         }
       });
-    } else {
+    } else if (result.ok) {
       setHasMore(false);
     }
     setLoadingMore(false);
@@ -1343,6 +1345,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       {/* Messages */}
       <div ref={messagesContainerRef} className="dojo3-chat-scroll px-2 sm:px-4 md:px-6 py-3 sm:py-6 space-y-2 sm:space-y-4">
         {loadingMore && <Loading className="py-2" />}
+        {!loading && !loadingMore && olderError && <LoadFailed what="older messages" error={olderError} onRetry={() => void loadOlderMessages()} />}
         {/* Brief in-stage loader while the switched-to agent's history loads.
             The orb + composer stay put (no full-stage unmount), so the switch
             reads as a transition, not a cut. */}

@@ -33,6 +33,7 @@ interface CatchUp<T extends { id: string; createdAt: string; isStreaming?: boole
   setMessages: (update: (prev: T[]) => T[]) => void;
   setIsWorking: (v: boolean) => void;
   setBackgroundStoppable: (v: boolean) => void;
+  setLoadError: (v: string | null) => void;
   toChat: (m: Message) => T;
 }
 
@@ -61,6 +62,7 @@ export function useChatCatchUp<T extends { id: string; createdAt: string; isStre
       }
       const result = await api.getChatHistory(forAgent, 200);
       if (stale() || !result.ok) return;
+      o.setLoadError(null); // the chat is here after all
       const fetched = result.data.map(o.toChat);
       o.setMessages((prev) => {
         const out = [...prev];

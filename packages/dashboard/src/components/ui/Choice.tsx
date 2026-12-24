@@ -13,12 +13,14 @@ const walk = (e: KeyboardEvent<HTMLDivElement>): void => {
 };
 
 /** A few choices that act at once. Given a list of values, several can be on and `onChange` names the one tapped. */
-export const Choice = <T extends string>({ value, options, onChange, label }: {
+export const Choice = <T extends string>({ value, options, onChange, label, line }: {
   value: T | readonly T[]; options: Options<T>; onChange: (v: T) => void; label?: string;
+  /** The entries are short enough to stay one line, however many there are. */
+  line?: boolean;
 }) => {
   const one = !Array.isArray(value);
   return (
-    <div className="choice" role={one ? 'radiogroup' : 'group'} aria-label={label} onKeyDown={walk}>
+    <div className={line ? 'choice choice--line' : 'choice'} role={one ? 'radiogroup' : 'group'} aria-label={label} onKeyDown={walk}>
       {options.map((o) => {
         const on = one ? value === o.v : value.includes(o.v);
         return (

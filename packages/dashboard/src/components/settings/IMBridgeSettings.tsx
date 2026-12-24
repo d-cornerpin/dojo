@@ -99,7 +99,8 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
   const baseRaw = useRef<string | null>(null);
   const baseList = useRef<SafeSender[]>([]);   // the list as loaded or last saved: who the owner was
 
-  const load = useCallback(async () => {
+  // `added`: senders of a refused save, kept beside the list as it now is.
+  const load = useCallback(async (added: SafeSender[] = []) => {
       setLoading(true);
       // `permissions/check` reports which Node does the reading and whether it can; only the server knows.
       // No leading `/api`: the door prepends it, so adding it here would 404 the read.
@@ -120,7 +121,7 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
       setLoadFailed(false);
       baseRaw.current = sendersResult.data.value ?? null;
 
-      if (enabledResult.ok && enabledResult.data.value) {
+      if (!added.length && enabledResult.ok && enabledResult.data.value) {
         setEnabled(enabledResult.data.value === 'true');
       }
 
@@ -138,7 +139,9 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
         // Otherwise the list has no owner and stays that way: the star never lands on the first entry on its own.
       }
       baseList.current = loaded.map(s => ({ ...s }));
-      setSenders(loaded);
+      const owned = loaded.some(s => s.is_primary);
+      setSenders([...loaded, ...added.filter(a => !loaded.some(s => s.address === a.address))
+        .map(a => (owned && a.is_primary ? { ...a, is_primary: false, sharing_level: 'dont_overshare' as const } : a))]);
       cleanSnapshot.current = JSON.stringify({ enabled: enabledResult.data.value === 'true', senders: loaded });
       setLoading(false);
   }, []);
@@ -183,7 +186,7 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
     if (!listResult.ok) {
       setError(listResult.error || 'Failed to save settings');
       setSaving(false);
-      await load();
+      await load(normalized.filter(s => !baseList.current.some(b => b.address === s.address)));
       return false;
     }
     baseRaw.current = listText;

@@ -112,7 +112,7 @@ const ImageLightbox = ({
       {/* The wrapper is the image's size, so the buttons sit on its top-right corner. */}
       <div className="relative inline-block leading-[0] cursor-default" onClick={(e) => e.stopPropagation()}>
         <img src={src} alt={alt} className="block max-w-[90vw] max-h-[88vh] object-contain round-s" />
-        <div className="absolute top-3 right-3 flex items-center gap-2">
+        <div className="viewer__bar absolute top-3 right-3 flex items-center gap-2">
           <Button small tip="Download image (D)" onClick={handleDownload}>
             <Icon name="download" small />Download
           </Button>
