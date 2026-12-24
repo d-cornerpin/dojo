@@ -52,7 +52,12 @@ beforeAll(async () => {
   fs.symlinkSync(at('.dojo/secrets.yaml'), at(LINK[0]));
   mockDb.current = new Database(path.join(home, 'engine.db'));
   runMigrations();
-  (mockDb.current as Database.Database).prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('trainer_agent_model', 'test-model')").run();
+  const seed = mockDb.current as Database.Database;
+  seed.prepare(`INSERT INTO providers (id, name, type, base_url, auth_type, is_validated, created_at, updated_at)
+    VALUES ('local', 'Local', 'openai-compatible', 'http://127.0.0.1:1/v1', 'none', 1, datetime('now'), datetime('now'))`).run();
+  seed.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled, created_at, updated_at)
+    VALUES ('test-model', 'local', 'Test', 'test', '["text"]', 128000, 1, datetime('now'), datetime('now'))`).run();
+  seed.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('trainer_agent_model', 'test-model')").run();
   const named = [...HELD_BACK, LINK, ORDINARY].map(([rel]) => `Read \`${at(rel)}\` first.`);
   const technique = createTechnique({
     name: 'names-files', displayName: 'Names files', description: 'd', instructions: `# T\n${named.join('\n')}\n`, validateReferences: false,

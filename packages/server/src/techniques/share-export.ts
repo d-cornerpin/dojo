@@ -6,11 +6,13 @@ import archiver from 'archiver';
 import { Readable, PassThrough } from 'node:stream';
 // Readable is part of the return type so callers know they can pipe it.
 import { createLogger } from '../logger.js';
-import { getDb } from '../db/connection.js';
 import { getTechnique } from './store.js';
 import { collectTechniqueFiles, withBundledEntries, packageNotes, readFolderText, type FileEntry } from './share-disk.js';
 import { scrubFiles, type Redaction } from './scrub.js';
 import { callModel } from '../agent/model.js';
+import { roleModelId } from '../agent/model-switch.js';
+import { pickWriter } from '../memory/writer.js';
+import { isStandardModelRow } from '../services/local-standard.js';
 import { getTrainerAgentId } from '../config/platform.js';
 import {
   readDependencyManifest,
@@ -79,17 +81,11 @@ async function runTrainerReviewPass(
   entries: FileEntry[],
   initialPlaceholders: Array<{ label: string; hint: string; files: string[] }>,
 ): Promise<{ readme: string; additionalRedactions: Array<{ file: string; value: string; label: string; hint: string }> }> {
-  const db = getDb();
   const trainerId = getTrainerAgentId();
-
-  // Prefer the explicit trainer_agent_model, else the primary agent's model; with neither, skip the LLM pass
-  // and emit a deterministic README.
-  const trainerModelRow = db.prepare("SELECT value FROM config WHERE key = 'trainer_agent_model'").get() as { value: string } | undefined;
-  let modelId = trainerModelRow?.value ?? null;
-  if (!modelId) {
-    const primaryRow = db.prepare("SELECT model_id FROM agents WHERE id = (SELECT value FROM config WHERE key = 'primary_agent_id')").get() as { model_id: string | null } | undefined;
-    modelId = primaryRow?.model_id ?? null;
-  }
+  // The Trainer's own model, or on Auto its router pick: the Dojo's small writer reviews only when the Trainer chose it.
+  const trainerModel = roleModelId('trainer_agent_model');
+  const pick = trainerModel ? pickWriter(trainerId, trainerModel) : null;
+  const modelId = pick === trainerModel || !isStandardModelRow(pick) ? pick : null;
 
   if (!modelId) {
     logger.warn('No model configured for Trainer review pass: falling back to deterministic README');

@@ -7,14 +7,14 @@ import { getPrimaryAgentId } from '../config/platform.js';
 import { spawnAgent, jobBrief } from '../agent/spawner.js';
 import { redriveWithoutReply } from '../agent/agent-notice.js';
 import { homeDir } from '../home.js';
-import { dreamerModelId } from './maintenance.js';
+import { roleModelId } from '../agent/model-switch.js';
 
 const logger = createLogger('vault-dreaming');
 
 // After the setup wizard, a Dreamer processes the user's "About You" profile (USER.md): long-term facts go
 // to the vault, and the profile is trimmed to what is needed every turn.
 export async function runFirstRunProfileBootstrap(): Promise<{ dreamerId: string | null }> {
-  const modelId = dreamerModelId();
+  const modelId = roleModelId('dreaming_model_id');
   if (!modelId) {
     logger.warn('No model available for first-run profile bootstrap');
     return { dreamerId: null };

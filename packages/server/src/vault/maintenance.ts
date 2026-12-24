@@ -81,30 +81,6 @@ export function setDreamCycleOpen(open: boolean): void {
 }
 
 
-/** The model the Dreamer runs: its agent row's (a replacement may differ from the setting), else the setting, else a default. */
-export function dreamerModelId(): string | null {
-  const row = getDb().prepare('SELECT a.model_id FROM agents a JOIN models m ON m.id = a.model_id WHERE a.id = ?').get(getDreamerAgentId()) as { model_id: string } | undefined;
-  return row?.model_id ?? getDreamingConfig().modelId ?? getDefaultDreamModel();
-}
-
-function getDefaultDreamModel(): string | null {
-  const db = getDb();
-  // Must be a text-capable model: media-generation/embedding models cost 0 and would win the cost tiebreak.
-  const model = db.prepare(`
-    SELECT id FROM models WHERE is_enabled = 1
-      AND capabilities NOT LIKE '%generation%'
-      AND capabilities NOT LIKE '%embedding%'
-    ORDER BY
-      CASE WHEN api_model_id LIKE '%sonnet%' THEN 0
-           WHEN api_model_id LIKE '%gpt-4o%' THEN 1
-           ELSE 2 END,
-      COALESCE(input_cost_per_m, 1e18) ASC, id ASC
-    LIMIT 1
-  `).get() as { id: string } | undefined;
-  return model?.id ?? null;
-}
-
-
 function wakeupDreamer(cycleMessage: string): void {
   const db = getDb();
   const dreamerId = getDreamerAgentId();
@@ -176,7 +152,7 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null }> 
     });
   }
 
-  const modelId = dreamerModelId();
+  const modelId = roleModelId('dreaming_model_id');
   if (!modelId) {
     logger.warn('No model available for dreaming cycle');
     return { dreamerId: null };
@@ -446,7 +422,7 @@ async function wakeNextBatchFromDb(primaryId: string, state: PendingBatchState |
   const queueMeta = getUnprocessedConversationMeta();
   if (queueMeta.length === 0) return false;
 
-  const modelId = state?.modelId ?? dreamerModelId();
+  const modelId = state?.modelId ?? roleModelId('dreaming_model_id');
   if (!modelId) {
     logger.warn('No model available to continue dream cycle from DB');
     return false;
