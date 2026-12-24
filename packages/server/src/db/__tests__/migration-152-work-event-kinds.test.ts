@@ -28,6 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORK_EVENT_KINDS } from '../../work/event-kinds.js';
+import { createBaseSchema } from '../migrations.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(HERE, '..', 'migrations');
@@ -57,19 +58,9 @@ const LIVE_CHECK = FILES.filter((f) => {
   try { checkListIn(f); return true; } catch { return false; }
 }).slice(-1)[0];
 
-/** The runner's own base schema, lifted from `migrations.ts` so this replay cannot drift
- *  from it (the `150` test's helper, reused verbatim in shape). */
-function baseSchemaFromRunner(): string {
-  const src = fs.readFileSync(path.join(HERE, '..', 'migrations.ts'), 'utf-8');
-  const start = src.indexOf('db.exec(`');
-  const end = src.indexOf('`);', start);
-  if (start < 0 || end < 0) throw new Error('could not locate the base schema in migrations.ts');
-  return src.slice(start + 'db.exec(`'.length, end);
-}
-
 function applyChainUpTo(db: Database.Database, upTo: string): void {
   db.pragma('foreign_keys = OFF');
-  db.exec(baseSchemaFromRunner());
+  createBaseSchema(db);
   db.exec(`CREATE TABLE IF NOT EXISTS _migrations (
     name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   for (const f of FILES) {
@@ -181,7 +172,7 @@ describe('BODY B — the CONTROL: a virgin chain, nothing to carry', () => {
       .toThrow(/CHECK constraint failed/);
   });
 
-  it('RED-FIRST: before 152 the same column accepts every one of those', () => {
+  it('before 152 the same column accepts every one of those', () => {
     // The defect, on the body the fix has not reached yet. Without this the four refusals
     // above would only prove that a CHECK refuses things, not that anything changed.
     seedWork();

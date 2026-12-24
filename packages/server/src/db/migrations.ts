@@ -32,11 +32,8 @@ export function migrationAheadOfBuild(db: ReturnType<typeof getDb>, files: strin
   return last && !files.includes(last) ? last : null;
 }
 
-export function runMigrations(): void {
-  const db = getDb();
-
-  logger.info('Running database migrations');
-
+/** The tables the chain's files start from. */
+export function createBaseSchema(db: ReturnType<typeof getDb>): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS config (
       key TEXT PRIMARY KEY,
@@ -117,6 +114,14 @@ export function runMigrations(): void {
     CREATE INDEX IF NOT EXISTS idx_audit_log_created_at ON audit_log(created_at);
     CREATE INDEX IF NOT EXISTS idx_models_provider_id ON models(provider_id);
   `);
+}
+
+export function runMigrations(): void {
+  const db = getDb();
+
+  logger.info('Running database migrations');
+
+  createBaseSchema(db);
 
   runSqlMigrations(db);
 

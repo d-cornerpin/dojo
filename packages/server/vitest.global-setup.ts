@@ -1,11 +1,5 @@
-// ════════════════════════════════════════
-// Creates the one throwaway home-root for this `vitest run`, and removes it after.
-// Runs in the MAIN process, once, around the whole suite. The per-worker homes
-// underneath it are carved out by `vitest.setup.ts`.
-//
-// DOJO_TEST_HOME_KEEP=1 leaves the tree behind — the only reason not to delete it is
-// that someone wants to read it.
-// ════════════════════════════════════════
+// Makes the run's throwaway home root and removes it after (DOJO_TEST_HOME_KEEP=1 keeps it). Runs once, in the
+// main process; `vitest.setup.ts` carves each worker's home out of it.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,8 +15,7 @@ export function setup(): void {
   const dir = root();
   process.env.DOJO_TEST_HOME_ROOT = dir;
   fs.mkdirSync(dir, { recursive: true });
-  // The main process itself gets a home under the same root, so anything the runner
-  // loads (a reporter, a config-time import) cannot fall through to the real one.
+  // The main process gets a home under the root too, so nothing it loads reaches the real one.
   const own = path.join(dir, 'runner');
   fs.mkdirSync(path.join(own, '.dojo'), { recursive: true });
   process.env.DOJO_HOME = own;
@@ -34,8 +27,7 @@ export function teardown(): void {
     return;
   }
   const dir = root();
-  // Only ever remove a directory this run created, under the system temp dir or an
-  // explicitly declared root. Never a path that merely looks like one.
+  // Removes only the run's own root: the one declared or made above.
   try {
     fs.rmSync(dir, { recursive: true, force: true });
   } catch {

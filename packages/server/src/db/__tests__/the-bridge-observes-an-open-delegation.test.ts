@@ -35,6 +35,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createBaseSchema } from '../migrations.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(HERE, '..', 'migrations');
@@ -43,23 +44,10 @@ const FILES = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).s
 const SPINE = '135_work_spine.sql';
 const BRIDGE = '135b_stable_work_spine.sql';
 
-/** The runner's own first `db.exec()` — read, never copied, so the base cannot drift. */
-function baseSchemaFromRunner(): string {
-  const src = fs.readFileSync(path.join(HERE, '..', 'migrations.ts'), 'utf-8');
-  const start = src.indexOf('db.exec(`');
-  const end = src.indexOf('`);', start);
-  if (start < 0 || end < 0) throw new Error('could not locate the base schema in migrations.ts');
-  const ddl = src.slice(start + 'db.exec(`'.length, end);
-  if (!ddl.includes('CREATE TABLE IF NOT EXISTS agents')) {
-    throw new Error('base schema extraction looks wrong');
-  }
-  return ddl;
-}
-
 /** Apply the real chain, in order, up to and including `upTo`. Mirrors the product runner. */
 function applyChainUpTo(db: Database.Database, upTo: string): void {
   db.pragma('foreign_keys = OFF');
-  db.exec(baseSchemaFromRunner());
+  createBaseSchema(db);
   db.exec(`CREATE TABLE IF NOT EXISTS _migrations (
     name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   for (const f of FILES) {

@@ -60,7 +60,7 @@ vi.mock('../../db/connection.js', async () => {
   };
 });
 
-import { runMigrations } from '../migrations.js';
+import { createBaseSchema, runMigrations } from '../migrations.js';
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 });
 
@@ -72,14 +72,6 @@ afterEach(() => {
   mockDb.current?.close();
   mockDb.current = null;
 });
-
-/** The runner's own first `db.exec()` — read, never copied, so the base cannot drift. */
-function baseSchemaFromRunner(): string {
-  const src = fs.readFileSync(path.join(HERE, '..', 'migrations.ts'), 'utf-8');
-  const start = src.indexOf('db.exec(`');
-  const end = src.indexOf('`);', start);
-  return src.slice(start + 'db.exec(`'.length, end);
-}
 
 const IA_ROWS: ReadonlyArray<{ id: string; role: string; sender: string | null; origin: string | null }> = [
   { id: 'fx-ia-user-nosender', role: 'user', sender: null, origin: null },
@@ -95,7 +87,7 @@ function bodyBefore129b(): Database.Database {
   const d = new Database(':memory:');
   mockDb.current = d;
   d.pragma('foreign_keys = OFF');
-  d.exec(baseSchemaFromRunner());
+  createBaseSchema(d);
   d.exec(`CREATE TABLE IF NOT EXISTS _migrations (
     name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   for (const f of FILES) {

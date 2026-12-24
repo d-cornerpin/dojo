@@ -26,6 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { estimateStoredTokens, CHARS_PER_TOKEN } from '../../memory/budget.js';
+import { createBaseSchema } from '../migrations.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(HERE, '..', 'migrations');
@@ -34,17 +35,9 @@ const FILES = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).s
 const BEFORE = '149_cost_records_estimate.sql';
 const SUBJECT = '150_token_count_canonical.sql';
 
-function baseSchemaFromRunner(): string {
-  const src = fs.readFileSync(path.join(HERE, '..', 'migrations.ts'), 'utf-8');
-  const start = src.indexOf('db.exec(`');
-  const end = src.indexOf('`);', start);
-  if (start < 0 || end < 0) throw new Error('could not locate the base schema in migrations.ts');
-  return src.slice(start + 'db.exec(`'.length, end);
-}
-
 function applyChainUpTo(db: Database.Database, upTo: string): void {
   db.pragma('foreign_keys = OFF');
-  db.exec(baseSchemaFromRunner());
+  createBaseSchema(db);
   db.exec(`CREATE TABLE IF NOT EXISTS _migrations (
     name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   for (const f of FILES) {

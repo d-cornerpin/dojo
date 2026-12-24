@@ -1,47 +1,5 @@
-// ════════════════════════════════════════
-// THE TEST NETS THAT MUST REACH EVERY PROCESS (t140 round 2, widened round 5).
-//
-// Loaded by `vitest.setup.ts` into every test worker, and carried from there into EVERY Node
-// process the suite starts (a `node -e`, a `tsx` script, an `npm` run, and theirs in turn)
-// through NODE_OPTIONS `--require`. Round 3 recorded that the nets stopped at the worker: a
-// process a test started inherited only the scrubbed environment, and nothing stopped it
-// starting the real CLI or reaching the network. CommonJS, plain JavaScript, no dependencies:
-// it has to load before anything else in a process that may not be a vitest worker at all.
-//
-// Two nets, each refusing loudly, by name:
-//   1. THE CLI NET — no process may START the Claude CLI or the Agent SDK's CLI. It asks what
-//      PROGRAM a child_process call starts (the executable's own name, any case — a case-
-//      insensitive disk runs `Claude` as `claude`), and what a shell line starts (the program of
-//      each command on it). It does not match words: `echo claude` is an ordinary command, and a
-//      checkout under a folder like "…/Claude Code Projects/…" is not the CLI.
-//      Round 7 (re-review net residue): what a SHELL runs once it is running — `sh -c claude`, a
-//      `$(…)`, an escaped name — no parser of the line can see. So the net also resolves the name
-//      the way the shell will: a stand-in `claude` that refuses is put FIRST on every process's
-//      PATH (and on the PATH of any environment a child is handed), so whatever a shell resolves
-//      as `claude` is the stand-in (`test-net-stand-in/claude`, checked in: it exits 97, loudly).
-//   2. THE NETWORK NET — no process may open a connection to anything but this machine. Every
-//      TCP/TLS connection goes through `net.Socket.prototype.connect` (fetch/undici, http, https,
-//      tls), so that one door is netted: a loopback host or a local socket path passes; anything
-//      else is refused before a packet leaves. A test that needs a server starts its own locally.
-//   3. THE iMESSAGE NET (v3.5 E19b) — no process may start the REAL `imsg` or `osascript`. A real
-//      `imsg send` or Messages AppleScript texts a real phone, and a developer box has both
-//      installed; until now only each file's own `child_process` mock stood in the way, and a mock
-//      that missed a call would have sent for real. The program a call starts (the same reading as
-//      the CLI net: wrappers, `sh -c` lines, `shell: true`) is resolved to the file that would run,
-//      on the PATH that child will get. It may run only if it is a STAND-IN a test planted: a file
-//      in a scratch directory (the OS temp dir, the run's test-home root) or checked in under this
-//      package. Anything else — `/usr/bin/osascript`, `/opt/homebrew/bin/imsg`, a copy in a home's
-//      `.dojo/bin` — is refused loudly, by name. An absolute path to a real one written inside a
-//      shell line (`$(/usr/bin/osascript …)`) is refused too; a name a running shell resolves
-//      finds the net's own refusing stand-ins first (`test-net-stand-in/imsg`, `…/osascript`).
-//      A test stubs the transport, or puts its own stand-in first on `process.env.PATH`.
-//      WHAT IT CANNOT SEE (E19b fix round 1, said so the next author knows the edge):
-//        • a test that sets its OWN PATH without the stand-in directory and then has a shell
-//          resolve `osascript`/`imsg` by name inside `$(…)` (a parsed line is still refused);
-//        • a stand-in a test plants that ITSELF runs `/usr/bin/osascript` (or a `$VAR` path):
-//          Node children carry the net through NODE_OPTIONS, a shell script's children do not.
-//      No test does either. A planted stand-in must only record and exit.
-// ════════════════════════════════════════
+// The test nets for every process the suite starts (carried by NODE_OPTIONS `--require`, so plain CommonJS with no
+// dependencies): none may start the agent CLI or the real `imsg`/`osascript`, or connect off this machine.
 'use strict';
 
 const childProcess = require('node:child_process');
@@ -55,17 +13,13 @@ const AGENT_CLI_NET_MESSAGE = 'TEST NET: a test tried to start the real Claude C
 const NETWORK_NET_MESSAGE = 'TEST NET: a test tried to reach the network';
 const MESSAGES_NET_MESSAGE = 'TEST NET: a test tried to run the real iMessage program (imsg or osascript), which texts a real phone. Stub the transport, or put a stand-in from a scratch directory first on process.env.PATH.';
 
-/**
- * Is `host` this machine? Round 6 (final review M3): LITERAL loopback only — a 127.0.0.0/8 address,
- * ::1 or localhost (no host at all means localhost) — so a hostname that merely starts with "127."
- * is a name to resolve elsewhere, and is refused. Pure; exported so the rule itself can be pinned.
- */
+/** Literal loopback only (no host means localhost): a hostname that merely starts with "127." is elsewhere. */
 const isThisMachine = (host) => host === undefined || host === null || host === '' || host === 'localhost'
   || /^127(\.\d{1,3}){3}$/.test(host) || host === '::1' || host === '[::1]' || /^::ffff:127(\.\d{1,3}){3}$/i.test(host);
 
-/** Round 7: where the stand-in `claude` lives. */
+/** The refusing stand-ins, so a name a running shell resolves (`$(…)`, an escaped name) finds them. */
 const STAND_IN_DIR = path.join(__dirname, 'test-net-stand-in');
-/** PATH with the stand-in first (once). */
+/** PATH with the stand-ins first (once). */
 const withTheStandIn = (current) => {
   const parts = String(current ?? '').split(path.delimiter).filter((p) => p && p !== STAND_IN_DIR);
   return [STAND_IN_DIR, ...parts].join(path.delimiter);
@@ -79,8 +33,7 @@ if (!globalThis.__dojoTestNetsLoaded) {
   const CLI_PACKAGE = /claude-agent-sdk|@anthropic-ai[\\/]claude-code/i;
   const SHELLS = /^(sh|bash|zsh|dash|ksh|cmd(\.exe)?|powershell(\.exe)?|pwsh)$/i;
 
-  // Round 6 (final review M2): programs that only START another program. The net looks through
-  // them to the program they run, so `env claude`, `nohup claude` and `exec claude` are the CLI.
+  // Programs that only start another: the nets look through them, so `env claude` is the CLI.
   const WRAPPERS = /^(env|nohup|exec|command|builtin|time|nice|ionice|stdbuf|nocache|caffeinate|sudo|doas)$/;
   const words = (text) => (String(text).match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((w) => w.replace(/^["']|["']$/g, ''));
   /** The program a list of words starts: assignments, wrappers and their options skipped. */
@@ -101,8 +54,7 @@ if (!globalThis.__dojoTestNetsLoaded) {
   /** The options object of a child_process call, if it has one. */
   const optionsOf = (args) => args.find((a) => a && typeof a === 'object' && !Array.isArray(a));
 
-  /** Every program this child_process call would start: the file itself, the program behind a
-   *  wrapper (`env x`, `nohup x`), and each command of a shell line (`sh -c …`, `shell: true`). */
+  /** Every program a call would start: the file, what a wrapper runs, and each command of a shell line. */
   const programsStarted = (fn, args) => {
     if (fn === 'exec' || fn === 'execSync') return programsOn(args[0]);
     const file = args[0];
@@ -130,9 +82,11 @@ if (!globalThis.__dojoTestNetsLoaded) {
   const MESSAGES_PROGRAM = /^(imsg|osascript)$/i;
   const realPath = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
   const within = (file, dir) => file === dir || file.startsWith(dir + path.sep);
-  /** Where a test may plant a stand-in: a scratch directory, or this package's own checked-in files. */
+  // Only a stand-in a test planted (a scratch directory, or this package's files) may run as `imsg` or `osascript`.
+  // Not seen: one resolved inside `$(…)` on a PATH without the stand-ins, or run by a planted shell script.
+  /** Where a test may plant one. */
   const standInRoots = () => [os.tmpdir(), process.env.DOJO_TEST_HOME_ROOT, __dirname].filter(Boolean).map(realPath);
-  /** A planted stand-in — never the net's own (reaching that means nothing stubbed the call). */
+  /** A planted stand-in, never the net's own (reaching that means nothing stubbed the call). */
   const isPlantedStandIn = (file) => !within(file, realPath(STAND_IN_DIR))
     && !file.includes(`${path.sep}node_modules${path.sep}`)
     && standInRoots().some((root) => within(file, root));
@@ -157,7 +111,7 @@ if (!globalThis.__dojoTestNetsLoaded) {
   /** Would this child_process call start the REAL imsg or osascript? */
   const startsARealMessagesProgram = (fn, args) => {
     const options = optionsOf(args);
-    // The PATH the child will really get: a handed environment is given the stand-in first below.
+    // The PATH the child will really get: a handed environment gets the stand-ins first.
     const pathList = options && options.env && typeof options.env === 'object' ? withTheStandIn(options.env.PATH) : process.env.PATH;
     const cwd = options && typeof options.cwd === 'string' ? options.cwd : undefined;
     for (const program of programsStarted(fn, args)) {
@@ -193,7 +147,7 @@ if (!globalThis.__dojoTestNetsLoaded) {
     }
   };
 
-  // Round 7: the stand-in `claude` (checked in, nothing made or removed at run time), first on PATH.
+  // The stand-ins go first on this process's PATH.
   process.env.PATH = withTheStandIn(process.env.PATH);
 
   for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {

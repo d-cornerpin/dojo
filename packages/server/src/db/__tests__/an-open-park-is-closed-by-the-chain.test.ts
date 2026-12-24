@@ -41,7 +41,7 @@ vi.mock('../connection.js', async () => {
   };
 });
 
-import { runMigrations } from '../migrations.js';
+import { createBaseSchema, runMigrations } from '../migrations.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(HERE, '..', 'migrations');
@@ -52,20 +52,10 @@ const CLOSER = '135c_stable_close_open_parks.sql';
 const DROP_CONV_KEY = '148_drop_messages_conv_key.sql';
 const LAST = FILES[FILES.length - 1];
 
-function baseSchemaFromRunner(): string {
-  const src = fs.readFileSync(path.join(HERE, '..', 'migrations.ts'), 'utf-8');
-  const start = src.indexOf('db.exec(`');
-  const end = src.indexOf('`);', start);
-  if (start < 0 || end < 0) throw new Error('could not locate the base schema in migrations.ts');
-  const ddl = src.slice(start + 'db.exec(`'.length, end);
-  if (!ddl.includes('CREATE TABLE IF NOT EXISTS agents')) throw new Error('base schema extraction looks wrong');
-  return ddl;
-}
-
 /** Apply the real chain, in order, up to and including `upTo`, skipping `skip`. */
 function applyChainUpTo(db: Database.Database, upTo: string, skip: readonly string[] = []): void {
   db.pragma('foreign_keys = OFF');
-  db.exec(baseSchemaFromRunner());
+  createBaseSchema(db);
   db.exec(`CREATE TABLE IF NOT EXISTS _migrations (
     name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   for (const f of FILES) {

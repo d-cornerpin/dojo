@@ -25,6 +25,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createBaseSchema } from '../migrations.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(HERE, '..', 'migrations');
@@ -35,30 +36,11 @@ const SENTINEL = 1_600_000_000_001;
 
 const FILES = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
 
-/**
- * The chain starts at `002`; the base tables are the runner's own first `db.exec()` in
- * `migrations.ts` (effectively "migration 001"). It is READ FROM THAT FILE rather than copied
- * here, because a copied base schema is a fixture that drifts — the exact objection this file's
- * header makes. Extraction failure throws: it can never degrade into a silent pass.
- */
-function baseSchemaFromRunner(): string {
-  const src = fs.readFileSync(path.join(HERE, '..', 'migrations.ts'), 'utf-8');
-  const start = src.indexOf('db.exec(`');
-  const end = src.indexOf('`);', start);
-  if (start < 0 || end < 0) throw new Error('could not locate the base schema in migrations.ts');
-  const ddl = src.slice(start + 'db.exec(`'.length, end);
-  const tables = (ddl.match(/CREATE TABLE IF NOT EXISTS/g) ?? []).length;
-  if (!ddl.includes('CREATE TABLE IF NOT EXISTS agents') || tables < 6) {
-    throw new Error(`base schema extraction looks wrong: ${tables} table(s)`);
-  }
-  return ddl;
-}
-
 /** Apply the real chain, in order, up to and including `upTo`. Mirrors the product runner:
- *  one transaction per file, `foreign_keys` OFF for the whole run (`migrations.ts:154`). */
+ *  one transaction per file, `foreign_keys` OFF for the whole run. */
 function applyChainUpTo(db: Database.Database, upTo: string): void {
   db.pragma('foreign_keys = OFF');
-  db.exec(baseSchemaFromRunner());
+  createBaseSchema(db);
   db.exec(`CREATE TABLE IF NOT EXISTS _migrations (
     name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   for (const f of FILES) {
@@ -66,7 +48,7 @@ function applyChainUpTo(db: Database.Database, upTo: string): void {
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf-8');
     db.transaction(() => {
       // `019_agent_sdk_auth.sql` is a no-op marker whose real SQL is inline in the runner
-      // (`migrations.ts:167`). It rebuilds `providers`/`models`, neither of which `135` reads.
+      // (`db/migrations.ts`). It rebuilds `providers`/`models`, neither of which `135` reads.
       if (f !== '019_agent_sdk_auth.sql') db.exec(sql);
       db.prepare('INSERT INTO _migrations (name) VALUES (?)').run(f);
     })();

@@ -18,6 +18,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createBaseSchema } from '../migrations.js';
 
 const HERE = __dirname;
 const MIGRATIONS_DIR = path.join(HERE, '..', 'migrations');
@@ -34,14 +35,6 @@ const isSubject = (f: string): boolean => SUBJECTS.includes(f);
 const isLaterKindRebuild = (f: string): boolean => f > '189~'
   && /CHECK\s*\(\s*kind\s+IN\s*\(/i.test(fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf-8'));
 
-function baseSchemaFromRunner(): string {
-  const src = fs.readFileSync(path.join(HERE, '..', 'migrations.ts'), 'utf-8');
-  const start = src.indexOf('db.exec(`');
-  const end = src.indexOf('`);', start);
-  if (start < 0 || end < 0) throw new Error('could not locate the base schema in migrations.ts');
-  return src.slice(start + 'db.exec(`'.length, end);
-}
-
 function applyFile(db: Database.Database, f: string): void {
   const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf-8');
   // As the runner does: a file whose declared column this replay never built is recorded, not run.
@@ -57,7 +50,7 @@ function applyFile(db: Database.Database, f: string): void {
 function vintage(upTo: string | null): Database.Database {
   const db = new Database(':memory:');
   db.pragma('foreign_keys = OFF');
-  db.exec(baseSchemaFromRunner());
+  createBaseSchema(db);
   db.exec(`CREATE TABLE IF NOT EXISTS _migrations (
     name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   for (const f of FILES) {
