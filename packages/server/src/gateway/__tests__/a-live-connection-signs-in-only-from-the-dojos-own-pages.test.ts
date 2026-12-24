@@ -26,6 +26,10 @@ describe('a live connection signs in only from the Dojo\'s own pages', () => {
     expect(await tokenOf({ ...cookie, Host: 'localhost:3001', 'X-Forwarded-Host': 'dojo.tunnel.example', Origin: 'https://dojo.tunnel.example' })).toBe('tok');
   });
 
+  it('reads the cookie through a tunnel that keeps the public Host and forwards no host', async () => {
+    expect(await tokenOf({ ...cookie, Host: 'dojo.tunnel.example', Origin: 'https://dojo.tunnel.example' })).toBe('tok');
+  });
+
   it('reads the cookie through the dev proxy, on an HTTP call and on a socket upgrade', async () => {
     // HTTP: the proxy rewrites Host and forwards the original one.
     expect(await tokenOf({ ...cookie, Host: 'localhost:3001', 'X-Forwarded-Host': '192.168.1.20:3000', 'X-Forwarded-Port': '3000', Origin: 'http://192.168.1.20:3000' })).toBe('tok');

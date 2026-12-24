@@ -36,12 +36,6 @@ const TALK = Array.from({ length: 40 }, (_, i) => ({ id: `m-${i}`, role: i % 2 ?
 let db: Database.Database;
 let archiveId: string;
 
-function turn(startedAt: number): void {
-  db.prepare(`INSERT INTO turns (agent_id, turn_number, kind, root_kind, root_id, source_message_id,
-      started_at, ended_at, exit_reason, answered, effectful_calls)
-    VALUES (?, 1, NULL, NULL, NULL, NULL, ?, ?, 'answered', 1, 1)`).run(WORKER, sqlTime(startedAt), sqlTime(startedAt + 60_000));
-}
-
 function costRecord(usd: number, atMs: number): void {
   db.prepare(`INSERT INTO cost_records (id, agent_id, model_id, provider_id, input_tokens, output_tokens, cost_usd, created_at)
     VALUES ('c-1', ?, 'm-1', 'p-1', 10, 20, ?, ?)`).run(WORKER, usd, sqlTime(atMs));
@@ -81,7 +75,6 @@ describe('the everyday dream report opens with the since sentence', () => {
   it('opens the finished cycle report with the Since sentence when a previous report exists', async () => {
     const now = Date.now();
     previousReport(now - 2 * DAY);
-    turn(now - DAY);
     costRecord(0.5, now - DAY);
     await runFinishedCycle();
     const [first, second] = newestReportText().split('\n');
@@ -92,6 +85,7 @@ describe('the everyday dream report opens with the since sentence', () => {
   });
 
   it('opens it with the completion line when there is no previous report', async () => {
+    costRecord(0.5, Date.now() - DAY);
     await runFinishedCycle();
     expect(newestReportText().split('\n')[0]).toMatch(/^Dream cycle complete/);
   });

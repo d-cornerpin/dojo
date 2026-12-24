@@ -30,12 +30,6 @@ const sqlTime = (ms: number): string => new Date(ms).toISOString().slice(0, 19).
 
 let db: Database.Database;
 
-function turn(startedAt: number): void {
-  db.prepare(`INSERT INTO turns (agent_id, turn_number, kind, root_kind, root_id, source_message_id,
-      started_at, ended_at, exit_reason, answered, effectful_calls)
-    VALUES (?, 1, NULL, NULL, NULL, NULL, ?, ?, 'answered', 1, 1)`).run(WORKER, sqlTime(startedAt), sqlTime(startedAt + 60_000));
-}
-
 function costRecord(usd: number, atMs: number): void {
   db.prepare(`INSERT INTO cost_records (id, agent_id, model_id, provider_id, input_tokens, output_tokens, cost_usd, created_at)
     VALUES ('c-1', ?, 'm-1', 'p-1', 10, 20, ?, ?)`).run(WORKER, usd, sqlTime(atMs));
@@ -56,10 +50,9 @@ beforeEach(() => {
 });
 
 describe('a Dreams report says what happened since the last one', () => {
-  it('opens with the Since sentence when work ran and money was spent after the previous report', async () => {
+  it('opens with the Since sentence when money was spent after the previous report', async () => {
     const now = Date.now();
     previousReport(now - 2 * DAY);
-    turn(now - DAY);
     costRecord(0.5, now - DAY);
     await spawnNextDreamerBatch('primary');
     const [first, second] = newestReportText().split('\n');
@@ -75,7 +68,7 @@ describe('a Dreams report says what happened since the last one', () => {
   });
 
   it('has no sentence when there is no previous report', async () => {
-    turn(Date.now() - DAY);
+    costRecord(0.5, Date.now() - DAY);
     await spawnNextDreamerBatch('primary');
     expect(newestReportText()).toMatch(new RegExp(`^${RESUMED}`));
   });
