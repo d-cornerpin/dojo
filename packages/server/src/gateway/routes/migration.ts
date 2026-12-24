@@ -12,7 +12,7 @@ import { createExport } from '../../migration/export.js';
 import { readManifestFromZip, performImport, verifyArchive, recordedOldCopy, deleteOldCopy } from '../../migration/import.js';
 import { ImportAlreadyRunningError } from '../../migration/import-safety.js';
 import { bindImportCardMarker } from '../../migration/import-recovery.js';
-import { getChecks, dismissMigration, isMigrationDismissed, runPostMigrationChecks, getLastManifest } from '../../migration/checks.js';
+import { getChecks, dismissMigration, isMigrationDismissed, runPostMigrationChecks, getLastManifest, setLastManifest } from '../../migration/checks.js';
 import { buildCombinedInstaller } from '../../migration/dependency-script.js';
 import { stopAgentRunsForImport, resumeAgentsAfterFailedImport } from '../../migration/import-agents.js';
 import { getDb } from '../../db/connection.js';
@@ -46,16 +46,10 @@ migrationRouter.post('/export', async (c) => {
     logger.info('Export requested');
     const { filePath } = await createExport(body.password);
 
-    const fs = await import('node:fs');
     const stat = fs.statSync(filePath);
     const stream = fs.createReadStream(filePath);
     const fileName = `dojo-export-${new Date().toISOString().split('T')[0]}.zip`;
 
-    c.header('Content-Type', 'application/zip');
-    c.header('Content-Disposition', `attachment; filename="${fileName}"`);
-    c.header('Content-Length', stat.size.toString());
-
-    const { Readable } = await import('node:stream');
     const webStream = Readable.toWeb(stream) as ReadableStream;
 
     stream.on('close', () => {
@@ -231,6 +225,8 @@ migrationRouter.post('/import/recheck', async (c) => {
 // POST /api/migration/run-dependency-setup (run the bundled dependency installer and stream its
 // output over WS as migration:depsetup events; user-triggered from the post-import wizard)
 migrationRouter.post('/run-dependency-setup', (c) => {
+  // One installer at a time: a second request follows the running one.
+  if (installing) return c.json({ ok: true, data: { started: true } });
   try {
     // Combined installer: core tools (Ollama/cloudflared, guarded) plus the bundled per-technique
     // installer, written to a temp file and run; output streams via migration:depsetup.
@@ -252,8 +248,12 @@ migrationRouter.post('/run-dependency-setup', (c) => {
       // starts the background Ollama model pulls (Ollama is on PATH now) and
       // flips ollama/cloudflared/technique checks to green.
       try {
-        const manifest = getLastManifest();
-        if (manifest) await runPostMigrationChecks(manifest);
+        const last = getLastManifest();
+        if (last) {
+          const manifest = { ...last, installed: code === 0 };
+          setLastManifest(manifest);
+          await runPostMigrationChecks(manifest);
+        }
       } catch (err) {
         logger.warn('Post-install re-check failed', { error: err instanceof Error ? err.message : String(err) });
       }

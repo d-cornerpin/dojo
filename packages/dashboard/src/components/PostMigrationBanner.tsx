@@ -63,10 +63,10 @@ export const PostMigrationBanner = () => {
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const unsub = subscribe('migration:checks', (e: any) => {
-      if (e.data?.checks) setChecks(e.data.checks);
-      if (typeof e.data?.dismissed === 'boolean') setDismissed(e.data.dismissed);
+    const unsub = subscribe('migration:checks', (e) => {
+      if (e.type !== 'migration:checks') return;
+      setChecks(e.data.checks);
+      setDismissed(e.data.dismissed);
     });
     return unsub;
   }, [subscribe]);

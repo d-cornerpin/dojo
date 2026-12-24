@@ -50,19 +50,19 @@ describe('migratePaths guards', () => {
   it('an empty old home leaves files exactly as they were', () => {
     const dojo = tmp();
     fs.writeFileSync(path.join(dojo, 'secrets.yaml'), 'abc');
-    migratePaths('', `${NEW}`, dojo);
+    migratePaths('', `${NEW}`, dojo, path.join(`${NEW}`, '.cloudflared'));
     expect(fs.readFileSync(path.join(dojo, 'secrets.yaml'), 'utf-8')).toBe('abc');
   });
   it('an old home of only slashes leaves files untouched', () => {
     const dojo = tmp();
     fs.writeFileSync(path.join(dojo, 'secrets.yaml'), 'abc/def');
-    migratePaths('/', `${NEW}`, dojo);
+    migratePaths('/', `${NEW}`, dojo, path.join(`${NEW}`, '.cloudflared'));
     expect(fs.readFileSync(path.join(dojo, 'secrets.yaml'), 'utf-8')).toBe('abc/def');
   });
   it('a trailing slash on the old home still migrates, and a sibling prefix is left alone', () => {
     const dojo = tmp();
     fs.writeFileSync(path.join(dojo, 'secrets.yaml'), `a: ${OLD}/x\nb: ${SIB}/y\n`);
-    migratePaths(`${OLD}/`, `${NEW}`, dojo);
+    migratePaths(`${OLD}/`, `${NEW}`, dojo, path.join(`${NEW}`, '.cloudflared'));
     expect(fs.readFileSync(path.join(dojo, 'secrets.yaml'), 'utf-8')).toBe(`a: ${NEW}/x\nb: ${SIB}/y\n`);
   });
   it('database rows: only whole-home paths are rewritten', () => {
@@ -74,7 +74,7 @@ describe('migratePaths guards', () => {
     db.prepare('INSERT INTO techniques VALUES (?, ?)').run('t2', `${SIB}/techniques/b`);
     db.prepare('INSERT INTO config VALUES (?, ?)').run('k', `["${OLD}/x","${SIB}/y"]`);
     db.close();
-    migratePaths(`${OLD}`, `${NEW}`, dojo);
+    migratePaths(`${OLD}`, `${NEW}`, dojo, path.join(`${NEW}`, '.cloudflared'));
     const after = new Database(path.join(dojo, 'data', 'dojo.db'));
     const rows = after.prepare('SELECT id, directory_path FROM techniques ORDER BY id').all();
     expect(rows).toEqual([
@@ -109,7 +109,7 @@ describe('migratePaths keeps its hands off what it must not touch', () => {
     // Stands in for a full disk: the second config row cannot be written.
     db.exec("CREATE TRIGGER stop_k2 BEFORE UPDATE ON config WHEN NEW.key = 'k2' BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
     db.close();
-    expect(() => migratePaths(OLD, NEW, dojo)).toThrow(/disk full/);
+    expect(() => migratePaths(OLD, NEW, dojo, path.join(dojo, 'cloudflared'))).toThrow(/disk full/);
     const after = new Database(path.join(dojo, 'data', 'dojo.db'));
     expect(after.prepare('SELECT directory_path FROM techniques').all()).toEqual([{ directory_path: `${OLD}/t` }]);
     expect(after.prepare('SELECT key, value FROM config ORDER BY key').all()).toEqual([
@@ -125,7 +125,7 @@ describe('migratePaths keeps its hands off what it must not touch', () => {
     db.exec('CREATE TABLE config (key TEXT, value TEXT);');
     db.prepare('INSERT INTO config VALUES (?, ?)').run('k', `${OLD}/a`);
     db.close();
-    migratePaths(OLD, NEW, dojo);
+    migratePaths(OLD, NEW, dojo, path.join(`${NEW}`, '.cloudflared'));
     const after = new Database(path.join(dojo, 'data', 'dojo.db'));
     expect((after.prepare('SELECT value FROM config').get() as { value: string }).value).toBe(`${NEW}/a`);
     after.close();
@@ -138,13 +138,13 @@ describe('migratePaths keeps its hands off what it must not touch', () => {
     fs.mkdirSync(path.join(dojo, 'config'));
     fs.symlinkSync(target, path.join(dojo, 'config', 'link.yaml'));
     fs.symlinkSync(target, path.join(dojo, 'secrets.yaml'));
-    migratePaths(OLD, NEW, dojo);
+    migratePaths(OLD, NEW, dojo, path.join(`${NEW}`, '.cloudflared'));
     expect(fs.readFileSync(target, 'utf-8')).toBe(`p: ${OLD}/x\n`);
   });
   it('rewrites a real config file in place, keeping its permissions', () => {
     const dojo = tmp();
     fs.writeFileSync(path.join(dojo, 'secrets.yaml'), `p: ${OLD}/x\n`, { mode: 0o600 });
-    migratePaths(OLD, NEW, dojo);
+    migratePaths(OLD, NEW, dojo, path.join(`${NEW}`, '.cloudflared'));
     expect(fs.readFileSync(path.join(dojo, 'secrets.yaml'), 'utf-8')).toBe(`p: ${NEW}/x\n`);
     expect(fs.statSync(path.join(dojo, 'secrets.yaml')).mode & 0o777).toBe(0o600);
     expect(fs.readdirSync(dojo).filter((n) => n.endsWith('.tmp'))).toEqual([]);

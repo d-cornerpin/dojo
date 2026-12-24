@@ -13,11 +13,11 @@ import { migrationAheadOfBuild } from '../db/migrations.js';
 import { clearSecretsCache } from '../config/loader.js';
 import { migratePaths } from './path-migration.js';
 import { copyTree, PROGRAM_ITEMS } from './fs-copy.js';
+import { broadcastProgress } from './export.js';
 import { treeSize } from '../update/disk-preflight.js';
 import { restartAfterFailedImport, noteBackupStuck, clearImportCard } from './import-recovery.js';
 import { putBackOwnBackup, acquireImportLock } from './import-safety.js';
 import { runPostMigrationChecks, setLastManifest, type PostMigrationCheck } from './checks.js';
-import { broadcast } from '../gateway/ws.js';
 import { createLogger } from '../logger.js';
 import type { ExportManifest } from './manifest.js';
 import { homeDir, DOJO_SET_ASIDE } from '../home.js';
@@ -25,17 +25,8 @@ import { homeDir, DOJO_SET_ASIDE } from '../home.js';
 const logger = createLogger('migration-import');
 
 const DOJO_DIR = path.join(homeDir(), '.dojo');
-const GWS_DIR = path.join(homeDir(), '.config', 'gws');
-// Restores to ~/.cloudflared (mirror of the export's CLOUDFLARED_DIR); outside ~/.dojo, routed like gws.
+// Restores to ~/.cloudflared (mirror of the export's CLOUDFLARED_DIR), outside ~/.dojo.
 const CLOUDFLARED_DIR = path.join(homeDir(), '.cloudflared');
-
-function broadcastProgress(stage: string, progress: number, message: string): void {
-  broadcast({
-    type: 'migration:progress',
-    data: { stage, progress, message },
-  });
-}
-
 
 // Takes a PATH to the zip. unzipper's seek-based reader pulls only the small manifest.json, so a multi-GB
 // export is never read whole (a whole-file read caps at 2^31-1 bytes).
@@ -116,7 +107,7 @@ async function runImport(
   currentAuth?: { passwordHash: string | null; jwtSecret: string },
   /** Called when a failed import's data is back and services restarted: resumes the agents it stopped. */
   resumeAfterFailure?: () => void,
-): Promise<{ manifest: ExportManifest; checks: PostMigrationCheck[]; newToken?: string }> {
+): Promise<{ manifest: ExportManifest; checks: PostMigrationCheck[] }> {
   // The whole pipeline streams (unzipper, streaming crypto, intermediates on disk in tmpDir): a multi-GB
   // export is never held in one Buffer.
 
@@ -196,6 +187,8 @@ async function runImport(
     broadcastProgress('extract', 35, 'Extracting files...');
     fs.mkdirSync(extractRoot, { recursive: true });
     const innerDir = await unzipper.Open.file(innerZipPath);
+    // Links are made last, so no entry is ever written through one.
+    const links: Array<[target: string, dest: string]> = [];
     for (const file of innerDir.files) {
       const dest = path.join(extractRoot, file.path);
       // zip-slip guard: every entry must resolve inside extractRoot.
@@ -207,8 +200,15 @@ async function runImport(
         continue;
       }
       fs.mkdirSync(path.dirname(dest), { recursive: true });
+      const mode = file.externalFileAttributes >>> 16;
+      if ((mode & 0o170000) === 0o120000) {
+        links.push([(await file.buffer()).toString('utf-8'), dest]);
+        continue;
+      }
       await pipeline(file.stream(), fs.createWriteStream(dest));
+      if (mode & 0o777) fs.chmodSync(dest, mode & 0o777);
     }
+    for (const [target, dest] of links) fs.symlinkSync(target, dest);
     fs.rmSync(innerZipPath, { force: true });
 
     // A database a newer Dojo changed cannot be read by this build: refuse before anything is stopped.
@@ -225,7 +225,7 @@ async function runImport(
     // Close the database so its file can be replaced.
     closeDb();
 
-    broadcastProgress('backup', 50, 'Backing up current dojo...');
+    broadcastProgress('backup', 50, 'Backing up current Dojo...');
     const timestamp = Date.now();
     const backupDir = path.join(path.dirname(DOJO_DIR), `.${DOJO_SET_ASIDE}${timestamp}`);
     if (fs.existsSync(DOJO_DIR)) {
@@ -237,33 +237,14 @@ async function runImport(
     fs.mkdirSync(DOJO_DIR, { recursive: true });
 
     // Restore the entire dojo tree: the payload mirrors ~/.dojo (minus tools/ and logs/, with a consistent DB
-    // snapshot at data/dojo.db). gws/ and cloudflared/ belong outside ~/.dojo and are routed below.
-    broadcastProgress('database', 60, 'Restoring your dojo...');
+    // snapshot at data/dojo.db). cloudflared/ belongs outside ~/.dojo and waits for the commit; an older
+    // export's gws/ is left behind.
+    broadcastProgress('database', 60, 'Restoring your Dojo...');
     for (const entry of fs.readdirSync(extractRoot, { withFileTypes: true })) {
-      if (entry.name === 'gws') continue; // belongs at ~/.config/gws (below)
-      if (entry.name === 'cloudflared') continue; // belongs at ~/.cloudflared (below)
+      if (entry.name === 'gws' || entry.name === 'cloudflared') continue;
       const src = path.join(extractRoot, entry.name);
       const dest = path.join(DOJO_DIR, entry.name);
       copyTree(src, dest);
-    }
-
-    // Google Workspace auth lives at ~/.config/gws.
-    const srcGws = path.join(extractRoot, 'gws');
-    if (fs.existsSync(srcGws)) {
-      copyTree(srcGws, GWS_DIR);
-    }
-
-    // Restore the Cloudflare tunnel setup (~/.cloudflared). Zip transport drops file modes and cloudflared
-    // refuses world-readable credentials, so the .pem and .json files are set to 0600.
-    const srcCloudflared = path.join(extractRoot, 'cloudflared');
-    if (fs.existsSync(srcCloudflared)) {
-      copyTree(srcCloudflared, CLOUDFLARED_DIR);
-      for (const f of fs.readdirSync(CLOUDFLARED_DIR)) {
-        if (f.endsWith('.pem') || f.endsWith('.json')) {
-          try { fs.chmodSync(path.join(CLOUDFLARED_DIR, f), 0o600); } catch { /* non-fatal */ }
-        }
-      }
-      logger.info('Cloudflare tunnel config restored');
     }
 
     // Keep this Mac's program from the set-aside copy (the export leaves it out and ~/.dojo was recreated
@@ -285,18 +266,13 @@ async function runImport(
       fs.chmodSync(restoredSecretsPath, 0o600);
     }
 
-    // Make the bundled dependency installer executable (zip transport may drop the mode).
-    const depScriptPath = path.join(DOJO_DIR, 'setup-dependencies.sh');
-    if (fs.existsSync(depScriptPath)) {
-      try { fs.chmodSync(depScriptPath, 0o755); } catch { /* non-fatal */ }
-    }
-
     fs.mkdirSync(path.join(DOJO_DIR, 'logs'), { recursive: true });
 
     broadcastProgress('paths', 85, 'Updating paths for this machine...');
     const oldHome = manifest.exported_from.home_directory;
     const newHome = homeDir();
-    migratePaths(oldHome, newHome, DOJO_DIR);
+    const srcCloudflared = path.join(extractRoot, 'cloudflared');
+    migratePaths(oldHome, newHome, DOJO_DIR, srcCloudflared);
 
     // Clear caches so they reload from the restored files.
     clearSecretsCache();
@@ -319,6 +295,18 @@ async function runImport(
     await restartServices();   // from here the import is COMMITTED: nothing below rolls it back; the caller restarts the Dojo onto it
     (await import('../config/platform.js')).clearPlatformConfigCache();   // after the migrations, so a renamed key is not read stale
     clearImportCard();
+
+    // The tunnel setup replaces this Mac's only now that the import cannot roll back. cloudflared refuses
+    // world-readable credentials, so the .pem and .json files are set to 0600.
+    try {
+      if (fs.existsSync(srcCloudflared)) {
+        copyTree(srcCloudflared, CLOUDFLARED_DIR);
+        for (const f of fs.readdirSync(CLOUDFLARED_DIR)) {
+          if (f.endsWith('.pem') || f.endsWith('.json')) fs.chmodSync(path.join(CLOUDFLARED_DIR, f), 0o600);
+        }
+        logger.info('Cloudflare tunnel config restored');
+      }
+    } catch (cfErr) { logger.error('Could not restore the Cloudflare tunnel files after a good import', { error: String(cfErr) }); }
 
     // Post-migration checks (manifest cached first for later re-checks). The import is committed: a failure
     // here is logged, never rolled back.

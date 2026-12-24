@@ -1,21 +1,20 @@
 // Post-migration checks: verify dependencies, auth and models after an import.
 
 import fs from 'node:fs';
-import path from 'node:path';
-import { execSync } from 'node:child_process';
 import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { broadcast } from '../gateway/ws.js';
 import { createLogger } from '../logger.js';
 import type { ExportManifest } from './manifest.js';
 import { readDependencyManifest, type DependencyManifest } from '../techniques/dependencies.js';
-import { classifyManualSteps } from './step-classify.js';
+import { classifyManualSteps, commandExists } from './step-classify.js';
+import { usesOllama } from './dependency-script.js';
+import { expandTilde } from '../agent/path-resolve.js';
 import { getValidAccessTokenForAccount as getValidGoogleToken } from '../google/auth.js';
 import { getValidAccessTokenForAccount as getValidMsToken } from '../microsoft/auth.js';
 import { messagesReadable } from '../services/imessage-health.js';
 import { listOllamaModelNames } from '../services/ollama.js';
 import { fullDiskAccessInstructions, type PostMigrationCheck } from '@dojo/shared';
-import { homeDir } from '../home.js';
 
 const logger = createLogger('migration-checks');
 
@@ -26,11 +25,11 @@ export type { PostMigrationCheck } from '@dojo/shared';
 let currentChecks: PostMigrationCheck[] = [];
 let migrationDismissed = false;
 
-// What the checks read of the most recent import's manifest, kept in the database so the dependency installer
-// and the wizard's "re-check" still have it after the restart. The old Mac's names and folders are not kept.
-type CheckedManifest = Pick<ExportManifest, 'contents'>;
+// What the checks read of the most recent import: its manifest's contents and whether the last installer run
+// succeeded (absent: not run). Kept in the database so both outlive the restart; no old-Mac names or folders.
+type CheckedManifest = Pick<ExportManifest, 'contents'> & { installed?: boolean };
 export function setLastManifest(manifest: CheckedManifest): void {
-  getDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('migration_manifest', ?)").run(JSON.stringify({ contents: manifest.contents }));
+  getDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('migration_manifest', ?)").run(JSON.stringify({ contents: manifest.contents, installed: manifest.installed }));
 }
 export function getLastManifest(): CheckedManifest | null {
   const row = getDb().prepare("SELECT value FROM config WHERE key = 'migration_manifest'").get() as { value: string } | undefined;
@@ -67,36 +66,13 @@ function broadcastChecks(): void {
   broadcast({
     type: 'migration:checks',
     data: { checks: currentChecks, dismissed: migrationDismissed },
-  } as any);
+  });
 }
 
-
-function expandHome(p: string): string {
-  if (p === '~') return homeDir();
-  if (p.startsWith('~/')) return path.join(homeDir(), p.slice(2));
-  return p;
-}
-
-function formatTechniqueDeps(m: DependencyManifest): { commands: string[]; manual: string[] } {
-  const commands: string[] = [];
-  for (const p of m.system_packages) {
-    commands.push(`${p.manager} install ${p.package}${p.version ? ` (${p.version})` : ''}`);
-  }
-  for (const p of m.language_packages) {
-    commands.push(`${p.manager} install ${p.package}${p.version ? `@${p.version}` : ''}`);
-  }
-  for (const r of m.repos) {
-    commands.push(`git clone ${r.url}${r.ref ? ` (${r.ref})` : ''}`);
-  }
-  for (const a of m.models_or_assets) {
-    commands.push(`download ${a.url} -> ${a.destination}`);
-  }
-  return { commands, manual: m.manual_steps };
-}
 
 // Surface the external installs (brew/npm/pip, repos, downloads, manual steps) a technique declares in
 // dependencies.json: the files migrate but the installs do not. Only declaring techniques get a row.
-function checkTechniqueDependencies(): void {
+function checkTechniqueDependencies(installed: boolean | undefined): void {
   let techs: Array<{ name: string; directory_path: string | null }> = [];
   try {
     const db = getDb();
@@ -108,7 +84,7 @@ function checkTechniqueDependencies(): void {
   }
   for (const t of techs) {
     if (!t.directory_path) continue;
-    const dir = expandHome(t.directory_path);
+    const dir = expandTilde(t.directory_path);
     if (!fs.existsSync(dir)) continue;
     let manifest: DependencyManifest;
     try {
@@ -116,28 +92,25 @@ function checkTechniqueDependencies(): void {
     } catch {
       continue;
     }
-    const { commands, manual } = formatTechniqueDeps(manifest);
-    if (commands.length === 0 && manual.length === 0) continue;
+    const installs = manifest.system_packages.length + manifest.language_packages.length
+      + manifest.repos.length + manifest.models_or_assets.length;
+    const manual = manifest.manual_steps;
+    if (installs === 0 && manual.length === 0) continue;
     const slug = t.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
 
     // Classify manual steps: do the doable, verify the checkable, drop pure info, keep genuine human
-    // actions. Install commands are run by the combined installer, so they count as automated.
+    // actions. Declared installs are run by the combined installer and count only after a good run.
     const classified = classifyManualSteps(manual);
     const actionSteps = classified.filter((c) => c.bucket === 'action');
     const autoSteps = classified.filter((c) => c.bucket === 'automated');
 
-    // Automated summary ("What migrated automatically"): installed deps plus what the classifier handled.
-    const autoItems = [
-      ...commands.map((text) => ({ text: `Installed: ${text}`, kind: 'install' as const })),
-      ...autoSteps.map((c) => ({ text: c.detail ? `${c.detail}` : c.text, kind: 'install' as const })),
-    ];
-    if (autoItems.length) {
+    if (installs ? installed : autoSteps.length) {
       currentChecks.push({
         id: `technique-auto-${slug}`,
         label: `${t.name}: set up automatically`,
         status: 'ok',
         category: 'automated',
-        detailItems: autoItems,
+        detailItems: autoSteps.map((c) => ({ text: c.detail || c.text, kind: 'install' as const })),
       });
     }
 
@@ -182,7 +155,17 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
   }
 
   // Technique external dependencies: the files come over, the installs do not.
-  checkTechniqueDependencies();
+  checkTechniqueDependencies(manifest.installed);
+  if (manifest.installed === false) {
+    currentChecks.push({
+      id: 'install-failed',
+      label: 'Some installs failed',
+      status: 'action_needed',
+      category: 'action',
+      detail: 'The installer log names them. Run the installer again once the cause is fixed.',
+      cta: { type: 'run_installer', label: 'Re-run installer' },
+    });
+  }
 
   if (manifest.contents.vault_entries_count > 0) {
     currentChecks.push({
@@ -193,19 +176,21 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     });
   }
 
-  // Ollama installed? Auto-installed by the dependency step; if missing the user can re-run it.
-  const ollamaInstalled = checkCommandExists('ollama');
-  currentChecks.push({
-    id: 'ollama',
-    label: ollamaInstalled ? 'Ollama installed' : 'Ollama not installed yet',
-    status: ollamaInstalled ? 'ok' : 'action_needed',
-    category: 'automated',
-    cta: ollamaInstalled ? undefined : { type: 'run_installer', label: 'Re-run installer' },
-  });
+  // Ollama, only for a box whose providers use it (as the installer does).
+  const ollamaInstalled = commandExists('ollama');
+  if (usesOllama()) {
+    currentChecks.push({
+      id: 'ollama',
+      label: ollamaInstalled ? 'Ollama installed' : 'Ollama not installed yet',
+      status: ollamaInstalled ? 'ok' : 'action_needed',
+      category: 'automated',
+      cta: ollamaInstalled ? undefined : { type: 'run_installer', label: 'Re-run installer' },
+    });
+  }
 
   // Ollama models. Read over HTTP, never `ollama list`: the CLI auto-launches Ollama.app when the
   // daemon is down, so the probe could start what it only meant to ask about (see listOllamaModelNames).
-  // checkCommandExists above stays a PATH lookup: it names the binary, never runs it.
+  // commandExists above stays a PATH lookup: it names the binary, never runs it.
   if (ollamaInstalled && manifest.contents.ollama_models.length > 0) {
     const localModels = await listOllamaModelNames();
     for (const model of manifest.contents.ollama_models) {
@@ -231,11 +216,18 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     if (providerName === 'System' || providerName.toLowerCase() === '__system__') {
       continue;
     }
-    if (providerName.toLowerCase().includes('ollama')) {
-      currentChecks.push({ id: checkId, label: `${providerName} configured`, status: ollamaInstalled ? 'ok' : 'action_needed', category: 'automated' });
+    const provider = getDb().prepare('SELECT id, type, auth_type FROM providers WHERE name = ?').get(providerName) as ProviderRow | undefined;
+    if (provider?.type === 'ollama' || provider?.auth_type === 'none') {
+      const ready = provider.type !== 'ollama' || ollamaInstalled;
+      currentChecks.push({ id: checkId, label: `${providerName} configured`, status: ready ? 'ok' : 'action_needed', category: 'automated' });
       continue;
     }
-    const hasKey = await checkProviderKey(providerName);
+    if (provider?.auth_type === 'agent-sdk') {
+      // No key to re-enter, and the one check of the sign-in is a model call.
+      currentChecks.push({ id: checkId, label: `${providerName}: the Claude sign-in is made on this Mac`, status: 'ok', category: 'automated' });
+      continue;
+    }
+    const hasKey = !!provider && hasCredential(provider.id);
     currentChecks.push({
       id: checkId,
       label: hasKey ? `${providerName} API key verified` : `${providerName} API key needs re-entry`,
@@ -249,14 +241,6 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
   // one needs no action; a failing one gets a reconnect card that clears on Re-check after reauth.
   const googleAccounts = listConnectedAccounts('google_accounts');
   if (googleAccounts.length > 0) {
-    const gwsInstalled = checkCommandExists('gws');
-    currentChecks.push({
-      id: 'gws-cli',
-      label: gwsInstalled ? 'gws CLI installed' : 'gws CLI not installed yet',
-      status: gwsInstalled ? 'ok' : 'action_needed',
-      category: 'automated',
-      cta: gwsInstalled ? undefined : { type: 'run_installer', label: 'Re-run installer' },
-    });
     for (const acc of googleAccounts) {
       const valid = await accountTokenValid('google', acc.id);
       currentChecks.push({
@@ -270,7 +254,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
         cta: valid ? undefined : { type: 'reconnect_oauth', label: 'Reconnect', target: `google:${acc.id}` },
       });
     }
-  } else if (manifest.contents.google_workspace_connected || checkDbGoogleConnected()) {
+  } else if (manifest.contents.google_workspace_connected || hasConnectedAccount('google_accounts')) {
     // Legacy DB without the accounts table, one generic reconnect.
     currentChecks.push({
       id: 'google-auth',
@@ -299,7 +283,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
         cta: valid ? undefined : { type: 'reconnect_oauth', label: 'Reconnect', target: `microsoft:${acc.id}` },
       });
     }
-  } else if (manifest.contents.microsoft_connected || checkDbMicrosoftConnected()) {
+  } else if (manifest.contents.microsoft_connected || hasConnectedAccount('microsoft_accounts')) {
     currentChecks.push({
       id: 'microsoft-auth',
       label: 'Reconnect Microsoft',
@@ -328,18 +312,17 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     });
   }
 
-  const cfInstalled = checkCommandExists('cloudflared');
-  currentChecks.push({
-    id: 'cloudflared',
-    label: cfInstalled ? 'cloudflared installed' : 'cloudflared not installed yet',
-    status: cfInstalled ? 'ok' : 'action_needed',
-    category: 'automated',
-    cta: cfInstalled ? undefined : { type: 'run_installer', label: 'Re-run installer' },
-  });
-
   // Cloudflare tunnel: token (secrets.yaml), ~/.cloudflared cert and key, and tunnel_* settings migrate;
   // surface it so the user sees remote access carried over (auto-starts once cloudflared is installed).
   if (checkDbConfigFlag('tunnel_enabled')) {
+    const cfInstalled = commandExists('cloudflared');
+    currentChecks.push({
+      id: 'cloudflared',
+      label: cfInstalled ? 'cloudflared installed' : 'cloudflared not installed yet',
+      status: cfInstalled ? 'ok' : 'action_needed',
+      category: 'automated',
+      cta: cfInstalled ? undefined : { type: 'run_installer', label: 'Re-run installer' },
+    });
     let namedUrl: string | null = null;
     let isNamed = false;
     try {
@@ -350,11 +333,11 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     } catch { /* ignore */ }
     // A named tunnel runs on one machine only: the old dojo's tunnel must be off or the two fight over it.
     const conflictNote = isNamed
-      ? ' IMPORTANT: a named tunnel runs on one machine only: make sure the old dojo has its tunnel turned OFF, or neither will connect.'
+      ? ' IMPORTANT: a named tunnel runs on one machine only: make sure the old Dojo has its tunnel turned OFF, or neither will connect.'
       : '';
     currentChecks.push({
       id: 'cloudflare-tunnel',
-      label: isNamed ? 'Cloudflare named tunnel restored: disable it on the old dojo' : 'Cloudflare tunnel configuration restored',
+      label: isNamed ? 'Cloudflare named tunnel restored: disable it on the old Dojo' : 'Cloudflare tunnel configuration restored',
       status: cfInstalled ? 'ok' : 'action_needed',
       category: isNamed ? 'action' : 'automated',
       cta: cfInstalled ? undefined : { type: 'run_installer', label: 'Re-run installer' },
@@ -449,41 +432,19 @@ function checkDbConfigFlag(key: string): boolean {
   }
 }
 
-/** Google connection lives in google_accounts; the legacy gws_connected key is frozen and is only
- *  the fallback for DBs restored from an older export. */
-function checkDbGoogleConnected(): boolean {
+function hasConnectedAccount(table: 'google_accounts' | 'microsoft_accounts'): boolean {
   try {
-    const row = getDb().prepare('SELECT 1 FROM google_accounts WHERE connected = 1 LIMIT 1').get();
-    if (row) return true;
-  } catch { /* table may not exist on legacy dbs */ }
-  return checkDbConfigFlag('gws_connected');
-}
-
-/** Microsoft connection lives in microsoft_accounts. */
-function checkDbMicrosoftConnected(): boolean {
-  try {
-    const row = getDb().prepare('SELECT 1 FROM microsoft_accounts WHERE connected = 1 LIMIT 1').get();
-    if (row) return true;
-  } catch { /* table may not exist on legacy dbs */ }
-  return checkDbConfigFlag('ms_connected');
-}
-
-function checkCommandExists(cmd: string): boolean {
-  try {
-    execSync(`which ${cmd}`, { encoding: 'utf-8', timeout: 3000 });
-    return true;
+    return !!getDb().prepare(`SELECT 1 FROM ${table} WHERE connected = 1 LIMIT 1`).get();
   } catch {
     return false;
   }
 }
 
-async function checkProviderKey(providerName: string): Promise<boolean> {
+type ProviderRow = { id: string; type: string; auth_type: string };
+
+function hasCredential(providerId: string): boolean {
   try {
-    const db = getDb();
-    const row = db.prepare('SELECT id FROM providers WHERE name = ?').get(providerName) as { id: string } | undefined;
-    if (!row) return false;
-    const credential = getProviderCredential(row.id);
-    return credential !== null && credential.length > 0;
+    return !!getProviderCredential(providerId);
   } catch {
     return false;
   }

@@ -79,6 +79,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
   const [depRunning, setDepRunning] = useState(false);
   const [depLines, setDepLines] = useState<string[]>([]);
   const [depDone, setDepDone] = useState(false);
+  const [depFailed, setDepFailed] = useState(false);
   const [showLog, setShowLog] = useState(false);
 
   // setup / checks
@@ -101,19 +102,17 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
   // Live WS wiring for the lifetime of the wizard.
   useEffect(() => {
     const unsubs = [
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      subscribe('migration:progress', (e: any) => {
-        if (e.data) setRestoreProgress({ progress: e.data.progress, message: e.data.message });
+      subscribe('migration:progress', (e) => {
+        if (e.type === 'migration:progress') setRestoreProgress({ progress: e.data.progress, message: e.data.message });
       }),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      subscribe('migration:depsetup', (e: any) => {
-        const d = e.data || {};
-        if (typeof d.line === 'string') setDepLines((prev) => [...prev.slice(-400), d.line]);
-        if (d.done) { setDepRunning(false); setDepDone(true); }
+      subscribe('migration:depsetup', (e) => {
+        if (e.type !== 'migration:depsetup') return;
+        const { line, done, ok } = e.data;
+        if (typeof line === 'string') setDepLines((prev) => [...prev.slice(-400), line]);
+        if (done) { setDepRunning(false); setDepDone(true); setDepFailed(!ok); }
       }),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      subscribe('migration:checks', (e: any) => {
-        if (e.data?.checks) setChecks(e.data.checks);
+      subscribe('migration:checks', (e) => {
+        if (e.type === 'migration:checks') setChecks(e.data.checks);
       }),
     ];
     return () => unsubs.forEach((u) => u());
@@ -207,9 +206,9 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
   }, [file, password, apiBase]);
 
   const runDeps = useCallback(async () => {
-    setDepRunning(true); setDepDone(false); setDepLines([]); setError(null);
+    setDepRunning(true); setDepDone(false); setDepFailed(false); setDepLines([]); setError(null);
     const result = await request(`${apiBase}/run-dependency-setup`, { method: 'POST' });
-    if (!result.ok) { setError(result.error || 'Could not start the installer'); setDepRunning(false); setDepDone(true); }
+    if (!result.ok) { setError(result.error || 'Could not start the installer'); setDepRunning(false); setDepDone(true); setDepFailed(true); }
   }, [apiBase]);
 
   // Auto-run restore on entering the step; auto-run deps on entering that step.
@@ -385,7 +384,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
             control={<>{!manifest && <Loading inline label="Reading the file..." />}<Button kind="word" small onClick={() => { setFile(null); setManifest(null); }}>Change</Button></>} />
         )}
         <input ref={fileInputRef} type="file" accept=".zip" className="hidden"
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleFile(f); }} />
         <Field label="Export password">
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
@@ -431,8 +430,8 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
     );
   } else if (step === 'deps') {
     body = (
-      <Row name={depDone ? 'Installed.' : 'Installing…'} help="What your Dojo and its techniques need. This can take a few minutes."
-        control={<><Mark state={depDone ? 'ok' : 'busy'} /><Button kind="word" small onClick={() => setShowLog((s) => !s)}>{showLog ? 'Hide log' : 'Show log'}</Button></>}>
+      <Row name={!depDone ? 'Installing…' : depFailed ? 'Some installs failed' : 'Installed.'} help="What your Dojo and its techniques need. This can take a few minutes."
+        control={<><Mark state={!depDone ? 'busy' : depFailed ? 'bad' : 'ok'} /><Button kind="word" small onClick={() => setShowLog((s) => !s)}>{showLog ? 'Hide log' : 'Show log'}</Button></>}>
         {showLog && <pre className="max-h-56 overflow-auto t-value well p-2 whitespace-pre-wrap break-all">{depLines.join('\n') || <Loading inline label="Starting..." />}</pre>}
       </Row>
     );
@@ -471,7 +470,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
             {techniqueCards.map((c) => (
               <Row key={c.id} name={c.label} control={<Button kind="word" small onClick={() => setMarkedDone((p) => new Set(p).add(c.id))}>Mark done</Button>}>
                 {(c.detailItems ?? []).map((it, i) => (
-                  <p key={i} className="t-desc break-words">{it.kind === 'install' ? `Installed: ${it.text}` : it.text}</p>
+                  <p key={i} className="t-desc break-words">{it.text}</p>
                 ))}
               </Row>
             ))}

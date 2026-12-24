@@ -20,7 +20,7 @@
 // must reach the daemon over HTTP and must never invoke the `ollama` binary. Each
 // case fails if the CLI call is planted back.
 //
-// The distinction being held, deliberately: `checkCommandExists('ollama')` in
+// The distinction being held, deliberately: `commandExists('ollama')` in
 // checks.ts NAMES the binary as an argument to `which` and is untouched. A PATH
 // lookup cannot launch an app, and "is it installed" is a different question from
 // "is it running" — collapsing them would have changed the wizard's meaning.
@@ -138,7 +138,7 @@ describe('the post-migration wizard reads the model list over HTTP', () => {
     expect(fetchStub).toHaveBeenCalled();
     expect(spawned.commands.filter(c => /^\s*ollama\b/.test(c))).toEqual([]);
     // The PATH lookup is deliberately still here: it names the binary, never runs it.
-    expect(spawned.commands).toContain('which ollama');
+    expect(spawned.commands).toContain('command -v ollama');
   });
 
   it('with the daemon down every declared model reads as needing download, not as installed', async () => {

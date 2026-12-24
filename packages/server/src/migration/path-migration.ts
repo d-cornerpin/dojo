@@ -18,7 +18,7 @@ export function swapHome(text: string, oldHome: string, newHome: string): string
   return text.replace(new RegExp(`${escaped}(?=$|[/\\s"'\`,;:)\\]}>\\\\])`, 'g'), () => newHome);
 }
 
-export function migratePaths(rawOldHome: string, rawNewHome: string, dojoDir: string): void {
+export function migratePaths(rawOldHome: string, rawNewHome: string, dojoDir: string, cloudflaredDir: string): void {
   if (rawOldHome === rawNewHome) {
     logger.info('Same home directory, no path migration needed');
     return;
@@ -44,19 +44,13 @@ export function migratePaths(rawOldHome: string, rawNewHome: string, dojoDir: st
 
   migrateTextFile(path.join(dojoDir, 'secrets.yaml'), oldHome, newHome);
 
-  const configDir = path.join(dojoDir, 'config');
-  if (fs.existsSync(configDir)) {
-    migrateDirectory(configDir, oldHome, newHome);
+  for (const name of ['config', 'techniques', 'prompts']) {
+    const dir = path.join(dojoDir, name);
+    if (fs.existsSync(dir)) migrateDirectory(dir, oldHome, newHome);
   }
 
-  const techniquesDir = path.join(dojoDir, 'techniques');
-  if (fs.existsSync(techniquesDir)) {
-    migrateDirectory(techniquesDir, oldHome, newHome);
-  }
-
-  // Cloudflare tunnel config (~/.cloudflared): config.yml names the credentials file by absolute path under
-  // the old home, so it needs rewriting; the credentials .json holds no home paths and is left untouched.
-  const cloudflaredDir = path.join(newHome, '.cloudflared');
+  // Cloudflare tunnel config: config.yml names the credentials file by absolute path under the old home,
+  // so it needs rewriting; the credentials .json holds no home paths and is left untouched.
   if (fs.existsSync(cloudflaredDir)) {
     migrateDirectory(cloudflaredDir, oldHome, newHome);
   }
@@ -98,7 +92,7 @@ function migrateDirectory(dirPath: string, oldHome: string, newHome: string): vo
       migrateDirectory(fullPath, oldHome, newHome);
     } else {
       const ext = path.extname(entry.name).toLowerCase();
-      if (['.md', '.txt', '.yaml', '.yml', '.json', '.toml', '.sh'].includes(ext)) {
+      if (['.md', '.txt', '.yaml', '.yml', '.json', '.toml', '.sh', '.zsh', '.py', '.js', '.mjs', '.ts'].includes(ext)) {
         migrateTextFile(fullPath, oldHome, newHome);
       }
     }

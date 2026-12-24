@@ -18,7 +18,7 @@ import path from 'node:path';
 import { getDb } from '../db/connection.js';
 import { readDependencyManifest } from '../techniques/dependencies.js';
 import { createLogger } from '../logger.js';
-import { homeDir } from '../home.js';
+import { expandTilde } from '../agent/path-resolve.js';
 
 const logger = createLogger('dependency-script');
 
@@ -29,6 +29,8 @@ const SAFE_URL = /^https?:\/\/[^\s"'`$;&|<>()]+$/;
 // Relative paths inside a technique dir: no absolute paths, no traversal, no
 // shell metacharacters.
 const SAFE_RELPATH = /^[A-Za-z0-9._/-]+$/;
+// One release with no operator or wildcard; a leading 'v' is left out of the capture.
+const PLAIN_VERSION = /^v?(\d(?![^]*\.x\b)[\w.+-]*)$/i;
 
 function safeToken(v: string | undefined | null): string | null {
   if (!v) return null;
@@ -47,6 +49,11 @@ function safeRel(v: string | undefined | null): string | null {
   return SAFE_RELPATH.test(t) ? t : null;
 }
 
+// Free text inside a double-quoted shell string: nothing left that the shell would expand or that ends it.
+function shellText(s: string): string {
+  return s.replace(/"/g, "'").replace(/[$`\\]/g, '');
+}
+
 function sysInstallCmd(manager: string, pkg: string): string | null {
   switch (manager) {
     case 'brew': return `brew install ${pkg}`;
@@ -56,14 +63,17 @@ function sysInstallCmd(manager: string, pkg: string): string | null {
     default: return null;
   }
 }
-function langInstallCmd(manager: string, pkg: string, local: boolean): string | null {
+function langInstallCmd(manager: string, pkg: string, local: boolean, version: string | null): string | null {
+  // A scoped npm name starts with '@'; a later one already names a version.
+  const at = version && !pkg.includes('@', 1) ? `@${version}` : '';
   switch (manager) {
-    case 'npm': return local ? `npm install ${pkg}` : `npm install -g ${pkg}`;
+    case 'npm': return `npm install ${local ? '' : '-g '}${pkg}${at}`;
     case 'pip':
-    case 'pip3': return local ? `pip3 install --target . ${pkg}` : `pip3 install ${pkg}`;
-    case 'gem': return `gem install ${pkg}`;
-    case 'cargo': return `cargo install ${pkg}`;
-    case 'go': return `go install ${pkg}`;
+    case 'pip3': return `pip3 install ${local ? '--target . ' : ''}${version && !/[=~@]/.test(pkg) ? `${pkg}==${version}` : pkg}`;
+    case 'gem': return `gem install ${pkg}${version ? ` -v ${version}` : ''}`;
+    // Cargo takes a version of one or two numbers only with an operator.
+    case 'cargo': return `cargo install ${pkg}${/^\d+(\.\d+)?$/.test(version ?? '') ? at.replace('@', '@~') : at}`;
+    case 'go': return `go install ${pkg}${pkg.includes('@') ? '' : `@${/^\d+(\.|$)/.test(version ?? '') ? 'v' : ''}${version ?? 'latest'}`}`;
     default: return null;
   }
 }
@@ -95,9 +105,7 @@ export function generateDependencySetupScript(exportedAtIso: string): DepScriptR
     if (!t.directory_path) continue;
     // The technique dir resolves under $HOME on the NEW machine.
     const techBase = `"$HOME/.dojo/techniques/${path.basename(t.directory_path)}"`;
-    const dir = t.directory_path.startsWith('~/')
-      ? path.join(homeDir(), t.directory_path.slice(2))
-      : t.directory_path;
+    const dir = expandTilde(t.directory_path);
     let manifest;
     try {
       manifest = readDependencyManifest(dir);
@@ -119,10 +127,17 @@ export function generateDependencySetupScript(exportedAtIso: string): DepScriptR
       const pkg = safeToken(p.package);
       if (!pkg) { lines.push(`# SKIPPED unsafe package name: ${JSON.stringify(p.package)}`); continue; }
       const installIn = safeRel(p.install_in);
-      const cmd = langInstallCmd(p.manager, pkg, !!installIn);
+      // npm reads ranges and tags itself; the other tools get a plain version or the newest.
+      const declared = String(p.version ?? '').trim().replace(/^==?\s*/, '');
+      // A package that is an address or a folder names its own source; only a Go package is always written as a path.
+      const ownSource = p.manager !== 'go' && /:|^[^@]*\//.test(pkg);
+      const wanted = ownSource || /^latest$/i.test(declared) ? '' : declared;
+      const version = p.manager === 'npm' ? safeToken(wanted) : PLAIN_VERSION.exec(wanted)?.[1] ?? null;
+      if (wanted && !version) lines.push(`# version not usable in a command, taking the newest: ${JSON.stringify(p.version)}`);
+      const cmd = langInstallCmd(p.manager, pkg, !!installIn, version);
       if (!cmd) { lines.push(`# MANUAL: install ${p.manager} package "${pkg}" (manager not auto-handled)`); continue; }
       if (installIn) {
-        lines.push(`( cd ${techBase}/${installIn} 2>/dev/null && run ${cmd} ) || echo "  ! dir missing: ${installIn}"`);
+        lines.push(`( cd ${techBase}/${installIn} 2>/dev/null || { echo "  ! dir missing: ${installIn}"; exit 1; }; run ${cmd}; exit $FAILED ) || FAILED=1`);
       } else {
         lines.push(`run ${cmd}`);
       }
@@ -147,12 +162,12 @@ export function generateDependencySetupScript(exportedAtIso: string): DepScriptR
       stepCount++;
     }
     for (const step of manifest.manual_steps) {
-      lines.push(`echo "  MANUAL: ${step.replace(/"/g, "'").replace(/[$`\\]/g, '')}"`);
+      lines.push(`echo "  MANUAL: ${shellText(step)}"`);
     }
 
     if (lines.length === 0) continue;
     techniqueCount++;
-    blocks.push(`note ${JSON.stringify(t.name)}\n${lines.join('\n')}`);
+    blocks.push(`note "${shellText(t.name)}"\n${lines.join('\n')}`);
   }
 
   if (blocks.length === 0) {
@@ -173,7 +188,7 @@ export function generateDependencySetupScript(exportedAtIso: string): DepScriptR
     'note() { printf "\\n=== %s ===\\n" "$1"; }',
     'run()  { echo "+ $*"; eval "$@" || { echo "  ! FAILED: $*"; FAILED=1; }; }',
     '',
-    'echo "Installing technique dependencies for your migrated dojo..."',
+    'echo "Installing technique dependencies for your migrated Dojo..."',
     '',
   ].join('\n');
 
@@ -193,6 +208,10 @@ export function generateDependencySetupScript(exportedAtIso: string): DepScriptR
   return { script, techniqueCount, stepCount };
 }
 
+export function usesOllama(): boolean {
+  return !!getDb().prepare("SELECT 1 FROM providers WHERE type = 'ollama' LIMIT 1").get();
+}
+
 // ── Combined installer (run at import time on the NEW machine) ──
 //
 // Wraps the bundled per-technique installer with a guarded preamble that brings
@@ -206,14 +225,9 @@ export function buildCombinedInstaller(): string {
   let needOllama = false;
   let needCloudflared = false;
   try {
-    const db = getDb();
-    // Ollama: any provider of type 'ollama' (or named ollama) in the restored db.
-    const ollamaRow = db
-      .prepare("SELECT 1 FROM providers WHERE type = 'ollama' OR lower(name) LIKE '%ollama%' LIMIT 1")
-      .get();
-    needOllama = !!ollamaRow;
+    needOllama = usesOllama();
     // cloudflared: a tunnel was enabled on the source machine.
-    const tunnelRow = db
+    const tunnelRow = getDb()
       .prepare("SELECT value FROM config WHERE key = 'tunnel_enabled'")
       .get() as { value: string } | undefined;
     needCloudflared = tunnelRow?.value === 'true';
@@ -241,7 +255,7 @@ export function buildCombinedInstaller(): string {
     'note() { printf "\\n=== %s ===\\n" "$1"; }',
     'run()  { echo "+ $*"; eval "$@" || { echo "  ! FAILED: $*"; FAILED=1; }; }',
     '',
-    'echo "Setting up your migrated dojo..."',
+    'echo "Setting up your migrated Dojo..."',
     '',
   ].join('\n');
 

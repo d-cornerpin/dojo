@@ -19,15 +19,14 @@ import { freeBytesAt, readableBytes, treeSize } from '../update/disk-preflight.j
 const logger = createLogger('migration-export');
 
 const DOJO_DIR = path.join(homeDir(), '.dojo');
-const GWS_DIR = path.join(homeDir(), '.config', 'gws');
 // Cloudflare tunnel setup lives outside ~/.dojo: the account cert, the named-tunnel credentials file
 // (the tunnel key) and config.yml. A cert/credentials setup needs this directory to run on the new
 // machine. Travels as cloudflared/.
 const CLOUDFLARED_DIR = path.join(homeDir(), '.cloudflared');
 
-// Logs, kept file versions, set-aside builds (update backups, failed, partial and staged trees) and the rollback
-// lock travel nowhere.
-const SET_ASIDE = /^(logs$|kept$|platform\.|watchdog\.|rollback\.lock)/;
+// Logs, kept file versions, backup.sh's copies, set-aside builds (update backups, failed, partial and staged
+// trees) and the rollback lock travel nowhere.
+const SET_ASIDE = /^(logs$|kept$|backups$|platform\.|watchdog\.|rollback\.lock)/;
 // voice/ is mostly re-downloadable model weights; only the custom subdir migrates.
 const VOICE_KEEP_SUBDIR = 'custom';
 // Skipped in data/: the DB is snapshotted via the backup API (a raw copy of an open WAL database is
@@ -36,7 +35,7 @@ const VOICE_KEEP_SUBDIR = 'custom';
 const DATA_FILE_SKIP = new Set(['dojo.db', 'dojo.db-shm', 'dojo.db-wal', 'dojo.sqlite', TOOLBOX_LEDGER_FILE, 'backups']);
 const JUNK = new Set(['.DS_Store']);
 
-function broadcastProgress(stage: string, progress: number, message: string): void {
+export function broadcastProgress(stage: string, progress: number, message: string): void {
   broadcast({
     type: 'migration:progress',
     data: { stage, progress, message },
@@ -95,6 +94,7 @@ export async function createExport(password: string): Promise<{ filePath: string
     throw new Error(`Not enough free disk space to export: it needs about ${readableBytes(need)} and this disk has ${readableBytes(free)} free. Nothing was exported.`);
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-export-'));
+  const outputPath = exportOutputPath(new Date().toISOString().split('T')[0]);
 
   try {
     // Database snapshot using the better-sqlite3 backup API.
@@ -111,16 +111,11 @@ export async function createExport(password: string): Promise<{ filePath: string
 
     // Copy ~/.dojo by deny-list so new user folders migrate automatically. Skipped: tools/ (regenerated),
     // logs/, the live DB files in data/ (snapshotted above), the program and its set-aside copies.
-    broadcastProgress('files', 40, 'Packaging your dojo...');
+    broadcastProgress('files', 40, 'Packaging your Dojo...');
     copyDojoTree(DOJO_DIR, tmpDir);
     logger.info('Dojo tree copied (deny-list)');
 
-    // Google Workspace auth lives outside ~/.dojo (legacy ~/.config/gws).
-    if (fs.existsSync(GWS_DIR)) {
-      copyDirRecursive(GWS_DIR, path.join(tmpDir, 'gws'));
-    }
-
-    // Cloudflare tunnel setup (~/.cloudflared) is also outside ~/.dojo and needs explicit copying.
+    // Cloudflare tunnel setup (~/.cloudflared) is outside ~/.dojo and needs explicit copying.
     if (fs.existsSync(CLOUDFLARED_DIR)) {
       copyDirRecursive(CLOUDFLARED_DIR, path.join(tmpDir, 'cloudflared'));
       logger.info('Cloudflare tunnel config bundled');
@@ -161,8 +156,6 @@ export async function createExport(password: string): Promise<{ filePath: string
     manifest.checksum = `sha256:${checksum}`;
 
     // Final zip: unencrypted manifest plus the encrypted payload streamed from disk.
-    const date = new Date().toISOString().split('T')[0];
-    const outputPath = exportOutputPath(date);
     await createFinalZip(outputPath, manifest, payloadEncPath);
 
     broadcastProgress('complete', 100, 'Export complete!');
@@ -173,6 +166,7 @@ export async function createExport(password: string): Promise<{ filePath: string
     return { filePath: outputPath, manifest };
   } catch (err) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(outputPath, { force: true });
     throw err;
   }
 }

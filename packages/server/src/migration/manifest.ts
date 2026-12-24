@@ -66,7 +66,7 @@ function getPlatformVersion(): string {
 export async function generateManifest(dbSizeBytes: number, prompts: string[], techniques: string[], uploadsSize: number): Promise<ExportManifest> {
   const db = getDb();
 
-  const agents = db.prepare('SELECT name, classification, model_id FROM agents WHERE agent_type != ?').all('archived') as Array<{ name: string; classification: string; model_id: string | null }>;
+  const agents = db.prepare("SELECT name, classification, model_id FROM agents WHERE status != 'terminated'").all() as Array<{ name: string; classification: string; model_id: string | null }>;
 
   const vaultRow = db.prepare('SELECT COUNT(*) as cnt FROM vault_entries').get() as { cnt: number } | undefined;
   const vaultCount = vaultRow?.cnt ?? 0;
@@ -74,8 +74,7 @@ export async function generateManifest(dbSizeBytes: number, prompts: string[], t
   const providerRows = db.prepare('SELECT name FROM providers').all() as Array<{ name: string }>;
   const providers = providerRows.map(p => p.name);
 
-  // Google: the connection lives in google_accounts (agent kind preferred); the legacy gws_* config keys
-  // are frozen and only the fallback for older DBs.
+  // Google: the connection lives in google_accounts (agent kind preferred).
   let googleConnected = false;
   let googleEmail: string | null = null;
   try {
@@ -87,30 +86,12 @@ export async function generateManifest(dbSizeBytes: number, prompts: string[], t
       googleEmail = acctRow.email ?? null;
     }
   } catch { /* table may not exist on legacy dbs */ }
-  if (!googleConnected) {
-    try {
-      const gwRow = db.prepare("SELECT value FROM config WHERE key = 'gws_connected'").get() as { value: string } | undefined;
-      googleConnected = gwRow?.value === 'true';
-      if (googleConnected) {
-        const emailRow = db.prepare("SELECT value FROM config WHERE key = 'gws_account_email'").get() as { value: string } | undefined;
-        googleEmail = emailRow?.value ?? null;
-      }
-    } catch { /* table may not exist */ }
-  }
-
-  // Microsoft: table first, the frozen legacy ms_connected key as fallback for older DBs.
+  // Microsoft: the connection lives in microsoft_accounts.
   let msConnected = false;
   try {
     const acctRow = db.prepare('SELECT 1 FROM microsoft_accounts WHERE connected = 1 LIMIT 1').get();
     if (acctRow) msConnected = true;
   } catch { /* table may not exist on legacy dbs */ }
-  if (!msConnected) {
-    try {
-      const msRow = db.prepare("SELECT value FROM config WHERE key = 'ms_connected'").get() as { value: string } | undefined;
-      msConnected = msRow?.value === 'true';
-    } catch { /* table may not exist */ }
-  }
-
   // Named Cloudflare tunnel: enabled AND mode 'named'.
   let cloudflareNamedTunnel = false;
   try {

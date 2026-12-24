@@ -7,6 +7,8 @@ declare module 'unzipper' {
     path: string;
     type: 'File' | 'Directory';
     uncompressedSize: number;
+    /** The high 16 bits are the Unix mode: kind and permissions. */
+    externalFileAttributes: number;
     stream(): Readable;
     buffer(): Promise<Buffer>;
   }

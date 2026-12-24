@@ -15,7 +15,8 @@ const PATH_COLUMNS = [
   ['dojo_reports', 'bundle_path'], ['dojo_reports', 'export_path'],
 ] as const;
 const TEXT_COLUMNS = [
-  ['config', 'value'], ['agents', 'config'], ['agents', 'permissions'], ['messages', 'attachments'], ['turn_artifacts', 'payload_json'],
+  ['config', 'value'], ['agents', 'config'], ['agents', 'permissions'], ['agents', 'charter'], ['messages', 'attachments'],
+  ['turn_artifacts', 'payload_json'], ['work', 'description'], ['work', 'goal'], ['work', 'watch_json'], ['work', 'measure_json'],
 ] as const;
 
 export function migrateDatabase(oldHome: string, newHome: string, dojoDir: string): void {

@@ -3,10 +3,9 @@
 // you" items. An unsure step becomes a low-key note, so a real action is never lost silently.
 
 import fs from 'node:fs';
-import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createLogger } from '../logger.js';
-import { homeDir } from '../home.js';
+import { expandTilde } from '../agent/path-resolve.js';
 
 const logger = createLogger('migration-classify');
 
@@ -18,15 +17,7 @@ export interface ClassifiedStep {
   detail?: string;
 }
 
-const HOME = homeDir();
-
-function expandHome(p: string): string {
-  if (p === '~') return HOME;
-  if (p.startsWith('~/')) return path.join(HOME, p.slice(2));
-  return p;
-}
-
-function commandExists(cmd: string): boolean {
+export function commandExists(cmd: string): boolean {
   try { execSync(`command -v ${cmd}`, { stdio: 'ignore' }); return true; } catch { return false; }
 }
 
@@ -49,7 +40,7 @@ const CLI_RE = /(?:must be (?:available|installed))|available in path|in path\b/
 
 // Genuine human prerequisites, keyed off ACTION verbs plus a few reliably-human nouns, not bare service
 // names ("Home Assistant" also appears in passive vault lines that actually migrated).
-const HUMAN_ACTION_RE = /must be installed|must be enabled|must be accessible|must be configured|register (?:an?|the)\b|account required|\bsign ?in\b|flash via|\bfirmware\b|powered on|developer app|api key from https?:|from https?:\/\/(?:console|developer|platform|dashboard)|adobe|after effects|aerender|arduino|azure|\bpiper\b|nabu casa/i;
+const HUMAN_ACTION_RE = /must be enabled|must be accessible|must be configured|register (?:an?|the)\b|account required|\bsign ?in\b|flash via|\bfirmware\b|powered on|developer app|api key from https?:|from https?:\/\/(?:console|developer|platform|dashboard)|adobe|after effects|aerender|arduino|azure|\bpiper\b|nabu casa/i;
 
 function classifyOne(stepRaw: string): ClassifiedStep {
   const step = stepRaw.trim();
@@ -57,26 +48,6 @@ function classifyOne(stepRaw: string): ClassifiedStep {
   // Human prerequisites first, so an "install Adobe" note is never bucketed as info.
   if (HUMAN_ACTION_RE.test(step)) {
     return { text: step, bucket: 'action' };
-  }
-
-  // Pure information before the path/CLI checks, so a note that mentions a path stays a note.
-  if (INFORMATIONAL_RE.test(step)) {
-    return { text: step, bucket: 'note' };
-  }
-
-  if (DIR_CREATE_RE.test(step)) {
-    const paths = extractPaths(step);
-    const made: string[] = [];
-    for (const p of paths) {
-      try { fs.mkdirSync(expandHome(p), { recursive: true }); made.push(p); }
-      catch (err) { logger.warn('mkdir failed during remediation', { p, err: String(err) }); }
-    }
-    if (made.length) return { text: step, bucket: 'automated', detail: `Created ${made.join(', ')}` };
-    // No path found or made: fall through to a note rather than claim done.
-  }
-
-  if (VAULT_RE.test(step)) {
-    return { text: step, bucket: 'automated', detail: 'Stored in your vault, migrated with your data' };
   }
 
   if (CLI_RE.test(step)) {
@@ -89,11 +60,33 @@ function classifyOne(stepRaw: string): ClassifiedStep {
       // Genuinely missing: surface it as an action with the truth.
       return { text: step, bucket: 'action', detail: `Missing: ${missing.join(', ')}` };
     }
+    // A program the check does not know: the owner has to see to it.
+    if (/must be installed/i.test(step)) return { text: step, bucket: 'action' };
+  }
+
+  // Pure information before the path checks, so a note that mentions a path stays a note.
+  if (INFORMATIONAL_RE.test(step)) {
+    return { text: step, bucket: 'note' };
+  }
+
+  if (DIR_CREATE_RE.test(step)) {
+    const paths = extractPaths(step);
+    const made: string[] = [];
+    for (const p of paths) {
+      try { fs.mkdirSync(expandTilde(p), { recursive: true }); made.push(p); }
+      catch (err) { logger.warn('mkdir failed during remediation', { p, err: String(err) }); }
+    }
+    if (made.length) return { text: step, bucket: 'automated', detail: `Created ${made.join(', ')}` };
+    // No path found or made: fall through to a note rather than claim done.
+  }
+
+  if (VAULT_RE.test(step)) {
+    return { text: step, bucket: 'automated', detail: 'Stored in your vault, migrated with your data' };
   }
 
   const paths = extractPaths(step);
   if (paths.length) {
-    const checks = paths.map(p => ({ p, exists: fs.existsSync(expandHome(p)) }));
+    const checks = paths.map(p => ({ p, exists: fs.existsSync(expandTilde(p)) }));
     const missing = checks.filter(c => !c.exists);
     if (missing.length === 0) {
       return { text: step, bucket: 'automated', detail: 'Present on this machine' };
