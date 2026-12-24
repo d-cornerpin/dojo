@@ -33,13 +33,13 @@ interface GoogleStatus {
 }
 
 const services = [
-  { key: 'gmail', label: 'Gmail', desc: 'Search, read, and send emails' },
-  { key: 'calendar', label: 'Calendar', desc: 'View and create events' },
-  { key: 'drive', label: 'Drive', desc: 'List, read, and upload files' },
-  { key: 'docs', label: 'Docs', desc: 'Read and create documents' },
-  { key: 'sheets', label: 'Sheets', desc: 'Read and write spreadsheets' },
-  { key: 'slides', label: 'Slides', desc: 'Create presentations' },
-  { key: 'forms', label: 'Forms', desc: 'Create surveys, edit questions, read responses' },
+  { key: 'gmail', label: 'Gmail' },
+  { key: 'calendar', label: 'Calendar' },
+  { key: 'drive', label: 'Drive' },
+  { key: 'docs', label: 'Docs' },
+  { key: 'sheets', label: 'Sheets' },
+  { key: 'slides', label: 'Slides' },
+  { key: 'forms', label: 'Forms' },
 ];
 
 const TITLES: Record<Slot, string> = { agent: "Agent's Google Accounts", user: "User's Google Accounts" };
@@ -235,7 +235,7 @@ export const GoogleWorkspaceSettings = () => {
         // disconnected/broken account must stay visible with a Reconnect
         // affordance, never silently vanish into the empty "sign in" state.
         const hasRows = accounts.length > 0;
-        const atCap = connectedCount >= status.maxPerKind;
+        const atCap = accounts.length >= status.maxPerKind;
         const adding = connecting?.key === `add:${kind}`;
         const missing = [...new Set((status.slots[kind].missingScopes ?? []).map(scopeLabel).filter((l) => l !== null))];
         const refused = error && kind === errorKind;

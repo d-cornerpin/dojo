@@ -31,13 +31,13 @@ interface MsStatus {
 }
 
 const serviceList = [
-  { key: 'outlook', label: 'Outlook Email', desc: 'Read and send emails' },
-  { key: 'calendar', label: 'Calendar', desc: 'View and create events' },
-  { key: 'onedrive', label: 'OneDrive', desc: 'List, read, and upload files' },
-  { key: 'teams', label: 'Teams', desc: 'Send messages', entraOnly: true },
-  { key: 'contacts', label: 'Contacts', desc: 'Read and manage contacts' },
-  { key: 'onenote', label: 'OneNote', desc: 'Read and write notebook pages' },
-  { key: 'tasks', label: 'To Do', desc: 'Read and manage tasks' },
+  { key: 'outlook', label: 'Outlook Email' },
+  { key: 'calendar', label: 'Calendar' },
+  { key: 'onedrive', label: 'OneDrive' },
+  { key: 'teams', label: 'Teams', entraOnly: true },
+  { key: 'contacts', label: 'Contacts' },
+  { key: 'onenote', label: 'OneNote' },
+  { key: 'tasks', label: 'To Do' },
 ];
 
 const TITLES: Record<Slot, string> = { agent: "Agent's Microsoft Accounts", user: "User's Microsoft Accounts" };
@@ -238,7 +238,7 @@ export const MicrosoftWorkspaceSettings = () => {
         // disconnected/broken account must stay visible with a Reconnect
         // affordance, never silently vanish into the empty "sign in" state.
         const hasRows = accounts.length > 0;
-        const atCap = connectedCount >= status.maxPerKind;
+        const atCap = accounts.length >= status.maxPerKind;
         const adding = connecting?.key === `add:${kind}`;
         const refused = error && kind === errorKind;
         const officeFailed = kind === 'agent' && hasRows && status.officeTools.status === 'failed';

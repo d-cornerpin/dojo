@@ -1,7 +1,6 @@
 // Google account registry: up to five accounts per KIND ('agent' = the agent's own identities, 'user' =
-// the human's), stored in google_accounts. KIND is the permission boundary: write tools are primary-only
-// and user-kind send/watch is opt-in per account. Pure storage (no OAuth, refresh or tool wiring);
-// auth.ts layers those on top. seedGoogleAccountsFromConfig() is the idempotent one-time bridge from the
+// the human's), stored in google_accounts. User-kind send and watch are opt-in per account.
+// Pure storage (no OAuth, refresh or tool wiring); auth.ts layers those on top. seedGoogleAccountsFromConfig() is the idempotent one-time bridge from the
 // legacy gws_* / gws_user_* config keys, reproducing their defaults (agent watch/send ON, user OFF).
 
 import crypto from 'node:crypto';
@@ -265,8 +264,8 @@ export function updateGoogleAccount(id: string, patch: Partial<Omit<GoogleAccoun
   values.push(id);
   getDb().prepare(`UPDATE google_accounts SET ${sets.join(', ')} WHERE id = ?`).run(...values);
   bumpToolConfigGeneration(); // connected flag / enabledServices edits change the surface
-  // A restored sign-in (probe or Settings) ends the owner's "connection expired" card.
-  if (patch.connected === true) signInRestored('google_accounts', id);
+  // A restored sign-in, or a disconnect (which nulls the token), ends the "connection expired" card.
+  if (patch.connected === true || patch.refreshToken === null) signInRestored('google_accounts', id);
   reconcileWatcherCards(); // an unwatched account's watcher card ends
 }
 

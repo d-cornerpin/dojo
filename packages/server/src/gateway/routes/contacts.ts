@@ -1,5 +1,5 @@
 // ════════════════════════════════════════
-// Contacts Routes (v2.9.16)
+// Contacts Routes
 // Powers the "Contacts" tab on the Memory/Vault page. Same agent-facing
 // store the contact_* tools write to.
 // ════════════════════════════════════════

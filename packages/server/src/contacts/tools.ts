@@ -1,5 +1,5 @@
 // ════════════════════════════════════════
-// Agent-facing contacts tools (v2.9.16)
+// Agent-facing contacts tools
 // Thin wrappers over store.ts that return human-readable strings the
 // model can use directly in its reasoning + reply text.
 // ════════════════════════════════════════
@@ -69,7 +69,7 @@ export function executeContactSearch(args: Record<string, unknown>): string {
     ? `Showing ${results.length} of ${total} contact(s)${matching}`
     : `${results.length} contact(s)${matching}`;
   const tail = more ? `\n\nMore matched than are shown. Raise limit or narrow the query to see the rest.` : '';
-  return `${head}:\n\n${results.map(formatLine).join('\n')}${tail}\n\nUse contact_get(id) for the full record.`;
+  return `${head}:\n\n${results.map(formatLine).join('\n')}${tail}\n\nUse contact_get(contact_id="...") for the full record.`;
 }
 
 export function executeContactList(args: Record<string, unknown>): string {
@@ -111,8 +111,9 @@ export function executeContactRemember(agentId: string, args: Record<string, unk
   };
   const explicitId = typeof args.contact_id === 'string' ? args.contact_id : undefined;
   const hasAddress = [input.emails, input.phones, input.imessageHandles].some((l) => (l?.length ?? 0) > 0);
-  const match = findMatchingContact({
-    id: explicitId,
+  const named = explicitId ? getContactByIdOrPrefix(explicitId) : null;
+  if (explicitId && !named) return `Error: no contact with id "${explicitId}".`;
+  const match = named ?? findMatchingContact({
     emails: input.emails,
     phones: input.phones,
     imessageHandles: input.imessageHandles,

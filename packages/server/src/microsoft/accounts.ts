@@ -269,8 +269,8 @@ export function updateMicrosoftAccount(id: string, patch: Partial<Omit<Microsoft
   values.push(id);
   getDb().prepare(`UPDATE microsoft_accounts SET ${sets.join(', ')} WHERE id = ?`).run(...values);
   bumpToolConfigGeneration(); // connected flag / enabledServices edits change the surface
-  // A restored sign-in (probe or Settings) ends the "connection expired" card.
-  if (patch.connected === true) signInRestored('microsoft_accounts', id);
+  // A restored sign-in, or a disconnect (which nulls the token), ends the "connection expired" card.
+  if (patch.connected === true || patch.refreshToken === null) signInRestored('microsoft_accounts', id);
   reconcileWatcherCards(); // an unwatched account's watcher card ends
 }
 

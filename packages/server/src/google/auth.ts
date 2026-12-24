@@ -134,10 +134,6 @@ export function getGoogleWorkspaceConfig(slot: AccountSlot = 'agent'): GoogleWor
   };
 }
 
-export function isGoogleEnabled(slot: AccountSlot = 'agent'): boolean {
-  return slotAccount(slot)?.enabled ?? false;
-}
-
 export function isGoogleConnected(slot: AccountSlot = 'agent'): boolean {
   return slotAccount(slot)?.connected ?? false;
 }
@@ -489,6 +485,7 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params.toString(),
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (!resp.ok) {
@@ -502,6 +499,7 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
     try {
       const userResp = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
         headers: { Authorization: `Bearer ${data.access_token}` },
+        signal: AbortSignal.timeout(15_000),
       });
       if (userResp.ok) {
         const user = await userResp.json() as { email?: string };
@@ -516,10 +514,10 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
       if (!acc) return { success: false, error: 'That account no longer exists. Refresh Settings and try again.' };
       accountId = acc.id;
     } else {
-      // Same email already an account of the kind: reconnect it; otherwise create a row (subject to the cap).
-      const existing = email
-        ? listGoogleAccounts(slot).find(a => (a.email ?? '').toLowerCase() === email.toLowerCase())
-        : null;
+      // The row with this email, or the blank one a disconnect left; otherwise a new row (subject to the cap).
+      const rows = listGoogleAccounts(slot);
+      const existing = (email ? rows.find(a => (a.email ?? '').toLowerCase() === email.toLowerCase()) : undefined)
+        ?? rows.find(a => !a.connected && !a.email);
       if (existing) {
         accountId = existing.id;
       } else {

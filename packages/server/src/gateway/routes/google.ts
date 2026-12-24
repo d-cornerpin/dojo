@@ -34,6 +34,7 @@ import {
 } from '../../google/accounts.js';
 import { queryGoogleActivity, getTodayActivityCounts, getLastActivityTimestamp } from '../../google/activity-log.js';
 import { routeFailure } from './route-failure.js';
+import { escapeHtml } from '../../services/escape-html.js';
 
 const logger = createLogger('google-routes');
 
@@ -42,17 +43,8 @@ const logger = createLogger('google-routes');
 // Anything interpolated into it is attacker-reachable, and the production dashboard shares this origin,
 // so an injected <script> would run with its session and token. The three values that reach the
 // response (the `error` query param, and the token exchange's `email` and `error`) all go through
-// escapeHtml; they are text nodes only, so escaping the five HTML metacharacters is the whole job.
+// services/escape-html.ts; they are text nodes only, so escaping the five HTML metacharacters is the whole job.
 // Regression: __tests__/google-oauth-callback.test.ts
-export function escapeHtml(value: unknown): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 export const googleRouter = new Hono<AppEnv>();
 
 /** Parse and validate the `slot` query param. Defaults to 'agent'. */

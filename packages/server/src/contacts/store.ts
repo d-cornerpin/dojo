@@ -1,5 +1,5 @@
 // ════════════════════════════════════════
-// DOJO contacts store (v2.9.16)
+// DOJO contacts store
 // A place for agents (and the owner via the dashboard) to keep records
 // of people the DOJO interacts with. Separate from Microsoft / Google
 // contacts directories and from iMessage safe-senders.
@@ -194,24 +194,19 @@ export function describeContacts(): { total: number; topTags: Array<{ tag: strin
 
 /**
  * Find an existing contact that matches the provided identifiers.
- * Order of precedence: explicit id > email match > phone match >
+ * Order of precedence: email match > phone match >
  * imessage handle match > exact display name match. Used by the
  * remember verb so the agent can append observations to the right
  * record instead of creating duplicates. `allowNameMatch: false` turns the
  * name fallback off (a shared name alone does not make two people one).
  */
 export function findMatchingContact(input: {
-  id?: string;
   emails?: readonly string[];
   phones?: readonly string[];
   imessageHandles?: readonly string[];
   displayName?: string;
 }, opts: { allowNameMatch?: boolean } = {}): ContactRecord | null {
   const db = getDb();
-  if (input.id) {
-    const byId = getContactById(input.id);
-    if (byId) return byId;
-  }
   const tryAddrMatch = (column: 'emails' | 'phones' | 'imessage_handles', values: readonly string[] | undefined): ContactRecord | null => {
     if (!values || values.length === 0) return null;
     for (const v of values) {

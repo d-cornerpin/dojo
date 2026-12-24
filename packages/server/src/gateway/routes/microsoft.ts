@@ -80,7 +80,7 @@ microsoftRouter.get('/status', (c) => {
       clientId: getClientId(),
       // Per-slot detail (legacy: position-1 of each kind)
       slots,
-      // Path B: full per-account list (up to 5 per kind) + the cap.
+      // Full per-account list (up to 5 per kind) + the cap.
       accounts: listMicrosoftAccountViews(),
       maxPerKind: MAX_MS_ACCOUNTS_PER_KIND,
       lastActivity,

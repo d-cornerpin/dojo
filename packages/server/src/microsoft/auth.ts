@@ -439,6 +439,7 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params.toString(),
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (!resp.ok) {
@@ -462,9 +463,9 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
       if (!acc) return { success: false, error: 'That account no longer exists. Refresh Settings and try again.' };
       accountId = acc.id;
     } else {
-      const existing = email
-        ? listMicrosoftAccounts(slot).find(a => (a.email ?? '').toLowerCase() === email.toLowerCase())
-        : null;
+      const rows = listMicrosoftAccounts(slot);
+      const existing = (email ? rows.find(a => (a.email ?? '').toLowerCase() === email.toLowerCase()) : undefined)
+        ?? rows.find(a => !a.connected && !a.email);
       if (existing) {
         accountId = existing.id;
       } else {

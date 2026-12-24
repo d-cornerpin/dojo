@@ -7,17 +7,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as XLSX from 'xlsx';
 import mammoth from 'mammoth';
+import { escapeHtml } from './escape-html.js';
 
 const RENDERABLE = new Set(['.docx', '.xlsx', '.xls', '.xlsm', '.xlsb', '.csv']);
 
 export function isOfficeRenderable(ext: string): boolean {
   return RENDERABLE.has(ext.toLowerCase());
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"]/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] ?? c
-  ));
 }
 
 // Neutral document styling for the canvas's light background.

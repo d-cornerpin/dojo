@@ -16,6 +16,7 @@ import {
   executeContactGet,
   executeContactUpdate,
   executeContactForget,
+  executeContactRemember,
 } from '../tools.js';
 
 const CREATE_CONTACTS =
@@ -63,6 +64,15 @@ describe('contact short-id lookup', () => {
   it('refuses an ambiguous prefix and changes nothing', () => {
     const before = rowCount();
     expect(executeContactForget({ contact_id: '0000' })).toBe('Error: no contact with id "0000".');
+    expect(rowCount()).toBe(before);
+  });
+
+  it('remembers on the contact the short id names, not on a namesake', () => {
+    mockDb.current!.prepare("UPDATE contacts SET display_name = 'Person 4' WHERE id LIKE '00000005%'").run();
+    const before = rowCount();
+    expect(executeContactRemember('agent-1', { contact_id: '00000005', display_name: 'Person 4', notes: 'likes tea' })).toMatch(/^Contact updated \(id=00000005\)/);
+    expect(executeContactRemember('agent-1', { contact_id: '00000004', notes: 'likes coffee' })).toMatch(/^Contact updated \(id=00000004\)/);
+    expect(executeContactRemember('agent-1', { contact_id: 'zzzz', display_name: 'Person 4' })).toBe('Error: no contact with id "zzzz".');
     expect(rowCount()).toBe(before);
   });
 
