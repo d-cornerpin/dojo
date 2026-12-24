@@ -21,15 +21,15 @@ const OLDER_LINE = 'That thread is older than the newest 200 messages shown here
 beforeEach(() => { getMsgs.mockReset(); });
 
 describe('The Threads page opens at a linked thread', () => {
-  it('rings the tile of the linked thread, and only that one', async () => {
+  it('lifts the tile of the linked thread, and only that one', async () => {
     getMsgs.mockResolvedValueOnce({ ok: true, data: [msg('m1', 'th-1', 'first thread'), msg('m2', 'th-2', 'second thread')] });
     const { container } = render(
       <MemoryRouter initialEntries={['/interagent?thread=th-2']}><InterAgentLane /></MemoryRouter>,
     );
     expect(await screen.findByText('second thread')).toBeTruthy();
-    const ringed = Array.from(container.querySelectorAll('.card')).filter((t) => t.classList.contains('ring-good-line'));
-    expect(ringed).toHaveLength(1);
-    expect(ringed[0].textContent).toContain('second thread');
+    const lifted = Array.from(container.querySelectorAll('.card')).filter((t) => t.classList.contains('card--open'));
+    expect(lifted).toHaveLength(1);
+    expect(lifted[0].textContent).toContain('second thread');
   });
 
   it('says so when the linked thread is not among the loaded ones', async () => {
@@ -38,17 +38,17 @@ describe('The Threads page opens at a linked thread', () => {
       <MemoryRouter initialEntries={['/interagent?thread=gone']}><InterAgentLane /></MemoryRouter>,
     );
     expect(await screen.findByText(OLDER_LINE)).toBeTruthy();
-    expect(Array.from(container.querySelectorAll('.card')).some((t) => t.classList.contains('ring-good-line'))).toBe(false);
+    expect(Array.from(container.querySelectorAll('.card')).some((t) => t.classList.contains('card--open'))).toBe(false);
   });
 
-  it('rings nothing and shows no line without a link', async () => {
+  it('lifts nothing and shows no line without a link', async () => {
     getMsgs.mockResolvedValueOnce({ ok: true, data: [msg('m1', 'th-1', 'first thread'), msg('m2', 'th-2', 'second thread')] });
     const { container } = render(
       <MemoryRouter initialEntries={['/interagent']}><InterAgentLane /></MemoryRouter>,
     );
     expect(await screen.findByText('second thread')).toBeTruthy();
     expect(screen.queryByText(OLDER_LINE)).toBeNull();
-    expect(Array.from(container.querySelectorAll('.card')).some((t) => t.classList.contains('ring-good-line'))).toBe(false);
+    expect(Array.from(container.querySelectorAll('.card')).some((t) => t.classList.contains('card--open'))).toBe(false);
   });
 
   it('shows no line while the list is still loading', () => {

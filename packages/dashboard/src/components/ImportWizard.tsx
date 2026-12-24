@@ -6,7 +6,7 @@ import { waitForRestart } from '../lib/wait-for-restart';
 import { useUnmountSignal } from '../lib/use-unmount-signal';
 import type { ExportManifest } from './PostMigrationBanner';
 import { StepDots } from './SetupFrame';
-import { Button, Check, Dialog, Dots, Field, Icon, Note, Question, Row } from './ui';
+import { Button, Check, Dialog, Field, Icon, Note, Question, Row, Loading } from './ui';
 
 type WizardStep = 'upload' | 'scan' | 'restore' | 'deps' | 'setup';
 const STEP_ORDER: WizardStep[] = ['upload', 'scan', 'restore', 'deps', 'setup'];
@@ -45,7 +45,7 @@ const fmtBytes = (n: number | null | undefined): string => {
 
 const MARKS = { ok: ['check', 'text-good', 'Done'], bad: ['x', 'text-error', 'Not right'], todo: ['alert', 'text-warn', 'Needs you'] } as const;
 const Mark = ({ state }: { state: keyof typeof MARKS | 'busy' }) => {
-  if (state === 'busy') return <span role="img" aria-label="Working" className="text-accent"><Dots /></span>;
+  if (state === 'busy') return <Loading inline label="Working" />;
   const [icon, color, word] = MARKS[state];
   return <span role="img" aria-label={word} className={color}><Icon name={icon} /></span>;
 };
@@ -186,7 +186,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
   const runRestore = useCallback(async () => {
     if (!file) return;
     setRestoring(true); setError(null);
-    setRestoreProgress({ progress: 2, message: 'Starting…' });
+    setRestoreProgress({ progress: 2, message: '' });
     const before = await getVersion();
     const result = await request<{ checks?: PostMigrationCheck[] }>(`${apiBase}/import`, {
       method: 'POST',
@@ -381,8 +381,8 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
             Drop the dojo-export.zip from your other Mac here, or click to choose it
           </button>
         ) : (
-          <Row name={file.name} help={`${fmtBytes(file.size)}${manifest ? ` · from ${manifest.exported_from.hostname}` : ' · reading…'}`}
-            control={<Button kind="word" small onClick={() => { setFile(null); setManifest(null); }}>Change</Button>} />
+          <Row name={file.name} help={`${fmtBytes(file.size)}${manifest ? ` · from ${manifest.exported_from.hostname}` : ''}`}
+            control={<>{!manifest && <Loading inline label="Reading the file..." />}<Button kind="word" small onClick={() => { setFile(null); setManifest(null); }}>Change</Button></>} />
         )}
         <input ref={fileInputRef} type="file" accept=".zip" className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
@@ -426,14 +426,14 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
       <>
         <p className="t-body">Restoring your agents, files and keys.</p>
         <div className="bar"><i style={{ width: `${Math.max(2, restoreProgress.progress)}%` }} /></div>
-        {!error && <p className="t-desc break-words">{restoreProgress.message || (restoring ? 'Working…' : '')}</p>}
+        {!error && (restoreProgress.message ? <p className="t-desc break-words">{restoreProgress.message}</p> : restoring && <Loading inline label="Working..." />)}
       </>
     );
   } else if (step === 'deps') {
     body = (
       <Row name={depDone ? 'Installed.' : 'Installing…'} help="What your Dojo and its techniques need. This can take a few minutes."
         control={<><Mark state={depDone ? 'ok' : 'busy'} /><Button kind="word" small onClick={() => setShowLog((s) => !s)}>{showLog ? 'Hide log' : 'Show log'}</Button></>}>
-        {showLog && <pre className="max-h-56 overflow-auto t-value well p-2 whitespace-pre-wrap break-all">{depLines.join('\n') || 'Starting…'}</pre>}
+        {showLog && <pre className="max-h-56 overflow-auto t-value well p-2 whitespace-pre-wrap break-all">{depLines.join('\n') || <Loading inline label="Starting..." />}</pre>}
       </Row>
     );
   } else { // setup

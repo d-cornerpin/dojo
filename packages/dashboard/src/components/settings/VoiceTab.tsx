@@ -10,7 +10,7 @@ import { useToast } from '../../hooks/useToast';
 import { voiceSaveRefusal } from './voice-save-error';
 import { VAD_OPTIONS, STT_LABELS, formatBytes, movesSlider } from './voice-options';
 import { DownloadBar, useClip, VoicePicker } from '../VoicePicker';
-import { Button, Choice, Field, Icon, LoadFailed, Loading, Note, Question, Row, Select, SwitchRow } from '../ui';
+import { Button, Choice, Field, Icon, LoadFailed, Loading, Note, Question, Row, Select, SwitchRow, Saved } from '../ui';
 
 export const VoiceTab = () => {
   const ws = useWebSocket();
@@ -98,9 +98,7 @@ export const VoiceTab = () => {
       }
       setHumeKeySet(true);
       setHumeKeyInput('');
-      setHumeKeyMsg({ kind: 'ok', text: 'Loading voices…' });
       await refreshHumeVoices();
-      setHumeKeyMsg(null);
     } finally {
       setHumeKeyBusy(false);
     }
@@ -307,7 +305,7 @@ export const VoiceTab = () => {
     return <LoadFailed what="your voice settings, so nothing can be changed right now" onRetry={() => { setLoading(true); setLoadTry((n) => n + 1); }} />;
   }
 
-  const savedMark = (...keys: string[]) => savedKey && keys.includes(savedKey) && <span className="t-desc">Saved</span>;
+  const savedMark = (...keys: string[]) => savedKey && keys.includes(savedKey) && <Saved />;
 
   const toggle = (key: string, settingKey: string, set: (v: boolean) => void) => (next: boolean) => {
     set(next);
@@ -470,6 +468,7 @@ export const VoiceTab = () => {
         {asking === 'hume' && (
           <Question ask="Clear the Hume key? Cloud voices stop until you add one." yes="Clear key" onYes={() => void handleClearHumeKey()} onCancel={() => setAsking(null)} />
         )}
+        {humeKeyBusy && humeKeySet && <Loading label="Loading voices..." />}
         {humeKeyMsg && <Note kind={humeKeyMsg.kind === 'ok' ? 'good' : 'error'}>{humeKeyMsg.text}</Note>}
       </div>
 

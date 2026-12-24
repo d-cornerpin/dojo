@@ -38,8 +38,8 @@ export function ContextGauge({ agentId }: { agentId: string }) {
       onClick={() => setRevealed((v) => !v)}
     >
       <span className="flex items-center gap-1.5">
-        <span className="relative h-1 w-16 bg-tint round overflow-hidden">
-          <span className="block h-full bg-good-ink transition-all" style={{ width: `${percent}%` }} />
+        <span className="bar relative block w-16">
+          <i className="is-green" style={{ width: `${percent}%` }} />
           <span className="absolute top-0 h-full w-px bg-ink-4" style={{ left: `${SUMMARISE_AT}%` }} />
         </span>
         <span className="t-desc text-ink-3">{percent}%</span>

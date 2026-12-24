@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import RFB from '@novnc/novnc/core/rfb.js';
 import { useRightDock } from './RightDockProvider';
 import { getSavedVncPassword, saveVncPassword, forgetVncPassword } from '../lib/api';
-import { Button, Check, Icon, Note } from './ui';
+import { Button, Check, Icon, Note, Loading } from './ui';
 
 // Live view of the agent's Mac screen in the right dock. Connects to the JWT-
 // gated VNC bridge (/api/screen/vnc) and renders with noVNC. View-only by
@@ -293,7 +293,7 @@ export function ScreenShareViewer() {
     <div className="flex flex-col h-full">
       <div className="flex flex-wrap items-center gap-2 px-2.5 py-1.5">
         {status === 'connected' && <span className="badge badge--good">Connected</span>}
-        {status === 'connecting' && <span className="t-desc">Connecting...</span>}
+        {status === 'connecting' && <Loading inline label="Connecting..." />}
         {status === 'disconnected' && <span className="t-desc">Disconnected</span>}
         {noteError && <span className="t-desc text-error-ink">{noteError}</span>}
 

@@ -40,7 +40,7 @@ describe('the setup iMessage step', () => {
     await enableAndAddOwner();
     await waitFor(() => expect(nextButton().disabled).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: /Save and test/ }));
-    await screen.findByRole('status');
+    await screen.findByText(/iMessage is set up/);
     expect(goneOn).not.toHaveBeenCalled();   // the result of the test can be read
     fireEvent.click(screen.getByRole('checkbox', { checked: true }));
     await pressNext();
@@ -51,7 +51,7 @@ describe('the setup iMessage step', () => {
     render(<IMessageStep />);
     await enableAndAddOwner();
     fireEvent.click(screen.getByRole('button', { name: /Save and test/ }));
-    expect((await screen.findByRole('status')).textContent).toContain('iMessage is set up.');
+    expect((await screen.findByText(/iMessage is set up/)).closest('[role="status"]')).toBeTruthy();
   });
   it('a welcome text that fails shows as a failure and never as configured', async () => {
     welcome.result = { ok: false, error: 'no permission' };

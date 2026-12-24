@@ -295,7 +295,7 @@ export const MicrosoftWorkspaceSettings = () => {
                       name="Office documents"
                       help="Creates Word, Excel and PowerPoint files."
                       control={status.officeTools.status === 'installed' ? <span className="badge badge--good">Ready</span>
-                        : status.officeTools.status === 'installing' ? <span className="badge badge--on">Installing...</span>
+                        : status.officeTools.status === 'installing' ? <Loading inline label="Installing..." />
                         : <Button small onClick={handleInstallOffice}>{status.officeTools.status === 'failed' ? 'Retry' : 'Install'}</Button>}
                     >
                       {status.officeTools.status === 'failed' && status.officeTools.error && <Note kind="error">{status.officeTools.error}</Note>}

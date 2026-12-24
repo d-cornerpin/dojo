@@ -479,10 +479,11 @@ export const ModelsTab = () => {
           <p>Your main agent can&apos;t respond to messages without a model.</p>
           <Select onChange={(e) => handleSetPrimaryModel(e.target.value)} disabled={settingModel} defaultValue="" aria-label="Model for your main agent">
             <option value="" disabled>
-              {settingModel ? 'Setting...' : 'Set model'}
+              Set model
             </option>
             {enabledModels.filter(isListedAgentModel).map((m) => <AgentModelOption key={m.id} model={m} label={m.name} />)}
           </Select>
+          {settingModel && <Loading inline label="Setting the model..." />}
         </Note>
       )}
 

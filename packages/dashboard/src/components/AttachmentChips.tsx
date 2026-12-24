@@ -106,11 +106,11 @@ const ImageLightbox = ({
   // until the page was refreshed).
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center cursor-pointer bg-[color-mix(in_srgb,var(--screen)_88%,transparent)]"
+      className="viewer fixed inset-0 z-[100] flex items-center justify-center cursor-pointer"
       onClick={onClose}
     >
       {/* The wrapper is the image's size, so the buttons sit on its top-right corner. */}
-      <div className="relative inline-block leading-[0] cursor-default" onClick={(e) => e.stopPropagation()}>
+      <div className="relative inline-block cursor-default" onClick={(e) => e.stopPropagation()}>
         <img src={src} alt={alt} className="block max-w-[90vw] max-h-[88vh] object-contain round-s" />
         <div className="viewer__bar absolute top-3 right-3 flex items-center gap-2">
           <Button small tip="Download image (D)" onClick={handleDownload}>

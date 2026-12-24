@@ -3,7 +3,7 @@ import { AddForm } from './AddForm';
 import * as api from '../lib/api';
 import { useGuardedLoad } from '../lib/load-guard';
 import { ownerChanged, removeOwnerQuestion } from '../lib/owner-star';
-import { Button, Field, Icon, Loading, Note, Question, Row, Select } from './ui';
+import { Button, Field, Icon, Loading, Note, Question, Row, Select, Saved } from './ui';
 
 // Per-channel safe-sender list (Gmail, Outlook, Teams). An empty list means nobody there gets an automatic reply.
 
@@ -194,7 +194,7 @@ export const ChannelSafeSenders = ({
     <div className="border-t border-hair pt-3 flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         {heading}
-        {(saving || saved) && <span className="t-desc">{saving ? 'Saving...' : 'Saved'}</span>}
+        {saving ? <Loading inline label="Saving..." /> : saved && <Saved />}
       </div>
       <p className="t-desc">
         {senders.length === 0 ? `List is empty, so your agent won't auto-reply to anyone on ${channelLabel}.` : description}

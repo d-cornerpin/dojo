@@ -414,12 +414,14 @@
 .dialog__head { position: sticky; top: -24px; z-index: 2; display: flex; align-items: flex-start; gap: 12px; margin: -24px -24px 8px; padding: 16px 16px 4px 24px; background: var(--solid); }
 .dialog__head > .t-page { flex: 1; min-width: 0; padding-top: 8px; }
 .dialog__head > .btn { margin-left: auto; background: var(--raised); }
-/* over a picture of any colour: solid, with a shadow */
+/* a picture opened over the page, and what stands on it: over any colour, solid with a shadow */
+.viewer { background: color-mix(in srgb, var(--screen) 88%, transparent); }
 .viewer__bar > .btn { color: var(--ink); background: var(--solid); box-shadow: var(--sh-lift); }
 .question { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hair); font: var(--t-body); cursor: default; scroll-margin-bottom: 40px; }
 .question > span { flex: auto; }
 
 .empty { display: grid; place-items: center; min-height: 64px; padding: 12px 16px; border: 1px dashed var(--ctl); border-radius: var(--r-l); font: var(--t-desc); color: var(--ink-3); text-align: center; }
+.empty:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* What is folded away opens with the same small arrow everywhere. */
 summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }

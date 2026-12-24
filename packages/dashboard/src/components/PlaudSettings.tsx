@@ -175,7 +175,7 @@ export const PlaudSettings = () => {
               <Button small onClick={handleCancel}>Cancel</Button>
             </>
           ) : (
-            <p className="t-desc">Starting Plaud login...</p>
+            <Loading label="Starting Plaud login..." />
           )}
         </div>
       )}

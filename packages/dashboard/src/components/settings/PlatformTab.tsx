@@ -9,14 +9,14 @@ import { StandardModels, type StandardModelsState } from './StandardModels';
 import { LooksSettings } from './LooksSettings';
 import { ThemeSettings } from './ThemeSettings';
 import { UpkeepCard } from './UpkeepCard';
-import { NumberRow, Saved, useFold, useSave } from './SettingRow';
+import { NumberRow, useFold, useSave } from './SettingRow';
 import {
   getOrbQualityCached,
   refreshOrbQualityFromServer,
   setOrbQuality,
   type OrbQualityPref,
 } from '../orb/orbQuality';
-import { Button, Choice, Dots, LoadFailed, Note, Row, Select, Icon } from '../ui';
+import { Button, Choice, LoadFailed, Loading, Note, Row, Select, Icon, Saved } from '../ui';
 
 const Group = ({ name, children }: { name: string; children: ReactNode }) => (
   <section>
@@ -99,7 +99,7 @@ export const LocalModelsRow = () => {
 export const SearchRow = () => {
   const load = useGuardedLoad<{ provider?: string | null; hasKey: boolean }>('search-config', () => api.getSearchConfig());
   const name = SETTINGS_CARDS.webSearch.title;
-  if (load.status === 'loading') return <Row name={name} control={<Dots />} />;
+  if (load.status === 'loading') return <Row name={name} control={<Loading inline />} />;
   if (load.status === 'failed') return <Row name={name}><LoadFailed what="the search settings" error={load.error} onRetry={load.reload} /></Row>;
   return <SearchEditor name={name} initial={load.data!} />;
 };

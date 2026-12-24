@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ApiResponse } from '@dojo/shared';
 import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
-import { Dots, Icon, LoadFailed, Note, Row } from '../ui';
+import { LoadFailed, Loading, Note, Row, Saved } from '../ui';
 
 /** For a `Row`: folded until its name is pressed, or until something in it needs the person; a new `count` opens it again. */
 export const useFold = (needs = false, count = 0) => {
@@ -36,8 +36,6 @@ export const useSave = () => {
   return { saved, error, refusals, save, settle };
 };
 
-export const Saved = () => <span role="status" className="text-good"><Icon name="check" small /><span className="sr-only">Saved</span></span>;
-
 /** One whole number from 1 to `max`, saved when the person leaves the field or presses Enter. Nothing is offered, and so nothing saved, until the stored value was read. */
 export const NumberRow = ({ name, setting, fallback, max, means, needs = false, children }: {
   name: string; setting: string; fallback: number; max: number; means: string; needs?: boolean; children?: ReactNode;
@@ -63,7 +61,7 @@ export const NumberRow = ({ name, setting, fallback, max, means, needs = false, 
   return (
     <Row name={name} risk={needs} {...fold} control={<>
       {saved && <Saved />}
-      {load.status === 'loading' && <Dots />}
+      {load.status === 'loading' && <Loading inline />}
       {load.status === 'ready' && (
         <input type="number" min={1} max={max} value={value} aria-label={name} aria-invalid={!fits(value)} data-tip={`1 to ${max}`}
           onChange={(e) => setTyped(e.target.value)} onBlur={() => { void finish(); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />

@@ -4,7 +4,7 @@ import { SETTINGS_CARDS } from '@dojo/shared';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useTunnel } from './useTunnel';
 import { useFold } from './SettingRow';
-import { Button, Choice, Dots, Field, LoadFailed, Note, Row, Switch } from '../ui';
+import { Button, Choice, Field, LoadFailed, Note, Row, Switch, Loading } from '../ui';
 
 const Out = ({ href, children }: { href: string; children: string }) => (
   <a href={href} target="_blank" rel="noopener noreferrer" className="link">{children}</a>
@@ -29,11 +29,10 @@ export const RemoteAccessSettings = () => {
 
   return (
     <Row name={SETTINGS_CARDS.remoteAccess.title} {...fold} control={<>
-      {loading && <Dots />}
+      {(loading || starting) && <Loading inline label={starting ? 'Starting' : undefined} />}
       {/* only claimed when the status actually ARRIVED */}
       {status && !status.cloudflaredInstalled && <Button small busy={installing} onClick={handleInstall}>Install cloudflared</Button>}
       {status?.cloudflaredInstalled && <>
-        {starting && <span className="t-desc">Starting</span>}
         {on && <span className="dot dot--warn" role="img" aria-label="Reachable from the internet" data-tip="Reachable from the internet" />}
         <Switch label={SETTINGS_CARDS.remoteAccess.title} on={on} disabled={acting} onChange={turn} />
       </>}

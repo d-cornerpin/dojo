@@ -10,7 +10,7 @@ import { isListedAgentModel } from '../../lib/role-models';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useToast } from '../../hooks/useToast';
 import { AgentModelOption } from '../AgentModelOption';
-import { Button, Field, Loading, Note, Question, Select } from '../ui';
+import { Button, Field, Loading, Note, Question, Select, Saved } from '../ui';
 
 type DreamingConfig = Awaited<ReturnType<typeof api.getDreamingConfig>> extends infer R ? (R extends { ok: true; data: infer D } ? D : never) : never;
 
@@ -106,7 +106,7 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
         <div className="flex items-center gap-2 flex-wrap">
           <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
           <Button small busy={running} onClick={() => setAsking(true)}>Run now</Button>
-          {saved && <span className="t-desc">Saved</span>}
+          {saved && <Saved />}
           {asking && <Question ask="Start Dreaming now? It reads every chat it has not processed yet." yes="Start" safe onYes={handleRunNow} onCancel={() => setAsking(false)} />}
         </div>
         {runStatus.kind === 'ok' && <Note kind="good" >{runStatus.message}</Note>}
@@ -120,7 +120,7 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
               {formatDate(lastDream.createdAt)}
               {lastDream.durationMs && ` (${(lastDream.durationMs / 1000).toFixed(1)}s)`}
             </p>
-            <pre className="t-body text-ink-2 whitespace-pre-wrap break-words bg-tint round-s p-2">
+            <pre className="well t-body text-ink-2 whitespace-pre-wrap break-words p-2">
               {lastDream.reportText ?? 'No report text'}
             </pre>
           </div>

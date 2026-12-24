@@ -10,7 +10,7 @@ import { engineRoleId, loadEngineRoleIds } from '../../lib/engine-role-ids';
 import { formatDate } from '../../lib/dates';
 import { AgentModelOption } from '../AgentModelOption';
 import { isListedAgentModel } from '../../lib/role-models';
-import { Button, Choice, Field, Loading, Note, Select } from '../ui';
+import { Button, Choice, Field, Loading, Note, Select, Saved } from '../ui';
 
 
 // Platform-wide fallback vision pick: which vision-capable model takes over when the calling
@@ -177,7 +177,7 @@ export const CapabilityModelCard = ({
           </div>
 
           {selectedId !== (storedPick ?? '') && <Button small busy={saving} onClick={handleSave}>Save</Button>}
-          {saved && <span className="t-desc">Saved</span>}
+          {saved && <Saved />}
         </>
       )}
     </div>
@@ -378,7 +378,7 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
         <Button small busy={saving} onClick={handleSave}>Save</Button>
         <Button small busy={running} onClick={handleRunNow}>Run now</Button>
         <Button kind="word" small busy={sendingReport} onClick={handleSendReport}>Email report</Button>
-        {saved && <span className="t-desc">Saved</span>}
+        {saved && <Saved />}
       </div>
       <p className="t-desc">Email report sends you what the Healer found and fixed, then starts a new log.</p>
 

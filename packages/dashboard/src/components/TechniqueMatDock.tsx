@@ -143,7 +143,7 @@ export function TechniqueMatDock() {
             ))}
 
             <label
-              className="empty mt-2 cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-focus"
+              className="empty mt-2 cursor-pointer"
               onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('is-over'); }}
               onDragLeave={(e) => { e.currentTarget.classList.remove('is-over'); }}
               onDrop={(e) => {

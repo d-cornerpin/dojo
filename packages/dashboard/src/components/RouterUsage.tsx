@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { METHOD_WORDS } from './RouterTest';
-import { Tabs } from './ui';
+import { Tabs, Loading } from './ui';
 
 // Tier-usage chart for the Router settings tab. Data comes from GET /api/router/stats, which aggregates router_log (one row
 // per auto-router decision) by tier.
@@ -71,7 +71,7 @@ export const RouterUsage = () => {
       <div className="mb-3"><Tabs value={period} options={PERIODS.map((p) => ({ v: p, l: p === 'all' ? 'All' : p.toUpperCase() }))} onChange={setPeriod} /></div>
 
       {loading ? (
-        <p className="t-desc mt-1.5">Loading...</p>
+        <Loading />
       ) : !autoRouterEnabled && total === 0 ? (
         <p className="t-desc mt-1.5">No agent uses Auto yet. Set an agent's model to Auto to start.</p>
       ) : total === 0 ? (

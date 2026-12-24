@@ -2,7 +2,7 @@
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   // Text, corners and shadows come from the named styles in index.css (.t-*, .round-*, .card, .btn), so no other one can be written.
-  corePlugins: { fontSize: false, fontFamily: false, letterSpacing: false, lineHeight: false, borderRadius: false, boxShadow: false },
+  corePlugins: { fontSize: false, fontFamily: false, letterSpacing: false, lineHeight: false, borderRadius: false, boxShadow: false, ringWidth: false },
   theme: {
     fontWeight: { medium: '500' },
     extend: {

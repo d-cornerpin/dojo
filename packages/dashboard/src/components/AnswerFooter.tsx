@@ -28,7 +28,7 @@ export function AnswerFooter({ msg, isNewest, working, wordyMode, calls, threadI
       {line && <div className="text-ink-4 t-desc mt-1 ml-1">{line}</div>}
       {threadIds.length > 0 && (
         <div className="t-desc mt-1 ml-1">
-          <button type="button" className="link font-normal text-ink-4" onClick={() => navigate('/interagent?thread=' + threadIds[0])}>
+          <button type="button" className="link text-ink-4" onClick={() => navigate('/interagent?thread=' + threadIds[0])}>
             Helpers' own words
           </button>
         </div>

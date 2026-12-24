@@ -729,8 +729,8 @@ export const IMessageStep = (step: StepProps) => {
           saveRef={saveCard}
           onSaved={(enabled, primary) => { void afterSave(enabled, primary); }}
           onDirtyChange={(dirty, on) => setCard({ dirty, on })}
-          saveDisabled={sending}
-          saveLabel={(on) => (!on ? null : sending ? 'Sending...' : 'Save and test')}
+          sending={sending}
+          saveLabel={(on) => (on ? 'Save and test' : null)}
         />
       </fieldset>
       {welcome && (welcome.ok

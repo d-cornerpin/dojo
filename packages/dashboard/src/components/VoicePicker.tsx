@@ -60,7 +60,7 @@ export const VoicePicker = ({ voices, value, fallback, onChange, speed, clip, re
 };
 
 export const DownloadBar = ({ downloaded, total }: { downloaded: number; total: number }) => (
-  <div className="h-1.5 bg-tint round overflow-hidden">
-    <div className="h-full bg-accent transition-all" style={{ width: `${total > 0 ? Math.min(100, (downloaded / total) * 100) : 0}%` }} />
+  <div className="bar">
+    <i style={{ width: `${total > 0 ? Math.min(100, (downloaded / total) * 100) : 0}%` }} />
   </div>
 );

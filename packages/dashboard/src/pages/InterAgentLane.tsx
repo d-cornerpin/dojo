@@ -171,7 +171,7 @@ export function InterAgentLane() {
     return Array.from(byKey.values()).sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1));
   }, [messages]);
 
-  // Deep link from chat (?thread=…): ring that thread's card; if it is older than
+  // Deep link from chat (?thread=…): lift that thread's card; if it is older than
   // the newest messages loaded, say so above the list.
   const linkedMissing = linkedThread !== null && !groups.some((g) => g.key === linkedThread);
 
@@ -192,7 +192,7 @@ export function InterAgentLane() {
           {groups.map((group, i) => (
             <div
               key={group.key}
-              className={`card anim${linkedThread === group.key ? ' ring-1 ring-good-line' : ''}`}
+              className={`card anim${linkedThread === group.key ? ' card--open' : ''}`}
               ref={linkedThread === group.key ? (el) => {
                 if (el && scrolledThreadRef.current !== linkedThread) {
                   scrolledThreadRef.current = linkedThread;

@@ -412,7 +412,7 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
       </div>
 
       <div className="flex items-center gap-3">
-        <Button kind="main" small busy={status === 'saving'} onClick={handleSave} disabled={busy}>{status === 'validating' ? 'Checking the connection…' : 'Save'}</Button>
+        <Button kind="main" small busy={status === 'saving' || status === 'validating'} onClick={handleSave} disabled={busy}>Save</Button>
         <Button small onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
@@ -684,9 +684,9 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
                 <div className="t-desc mt-1.5 space-y-1">
                   <p>Get a token with the Claude Code tool:</p>
                   <p>1. Install it:</p>
-                  <code className="block break-all bg-tint px-2 py-1 round-s t-desc">curl -fsSL https://claude.ai/install.sh | bash</code>
+                  <code className="well block break-all px-2 py-1 t-desc">curl -fsSL https://claude.ai/install.sh | bash</code>
                   <p>2. Make the token:</p>
-                  <code className="block bg-tint px-2 py-1 round-s t-desc">claude setup-token</code>
+                  <code className="well block px-2 py-1 t-desc">claude setup-token</code>
                   <p>
                     3. Paste it above. Needs a Claude{' '}
                     <a href="https://claude.ai/upgrade" target="_blank" rel="noopener noreferrer" className="link">Pro/Max plan <Icon name="external" small /></a>.
@@ -717,7 +717,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
       {status === 'valid' && <Note kind="good">Connected</Note>}
 
       <div className="flex items-center gap-2">
-        <Button kind="main" small busy={status === 'saving'} disabled={status === 'saving' || status === 'validating' || status === 'valid' || !canSubmit} type="submit">{status === 'validating' ? 'Checking...' : 'Add'}</Button>
+        <Button kind="main" small busy={status === 'saving' || status === 'validating'} disabled={status === 'valid' || !canSubmit} type="submit">Add</Button>
         {onCancel && (
           <Button small onClick={onCancel} disabled={status === 'saving' || status === 'validating'}>
             Cancel

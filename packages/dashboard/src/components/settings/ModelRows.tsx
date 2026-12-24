@@ -6,7 +6,7 @@ import type { Provider, Model, GenerationParamSpec, VoiceOption } from '@dojo/sh
 import * as api from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
 import { UnsetWindowNote, contextInputId } from './UnsetWindowNote';
-import { Button, Check, Choice, Field, Icon, Note, Question, Row, Select, Switch, SwitchRow } from '../ui';
+import { Button, Check, Choice, Field, Icon, Note, Question, Row, Select, Switch, SwitchRow, Saved } from '../ui';
 
 
 export const ProviderModelGroup = ({
@@ -120,8 +120,9 @@ const OllamaHostRamRow = ({ provider, onChange }: { provider: Provider; onChange
   return (
     <Row
       name="Memory (GB)"
-      help={!saved && !error && provider.hostRamGb === null ? 'Set it to get a suggested context size.' : saved ? 'Saved' : undefined}
-      control={(
+      help={!saved && !error && provider.hostRamGb === null ? 'Set it to get a suggested context size.' : undefined}
+      control={<>
+        {saved && <Saved />}
         <input
           type="number" step="1" min="1" max="2048" placeholder="GB" aria-label="Memory of that machine in GB"
           value={ramInput}
@@ -130,7 +131,7 @@ const OllamaHostRamRow = ({ provider, onChange }: { provider: Provider; onChange
           disabled={saving}
           className="disabled:opacity-60"
         />
-      )}
+      </>}
     >
       {error && <Note kind="error">{error}</Note>}
     </Row>
@@ -487,7 +488,7 @@ export const ModelRow = ({
         {hasChanges && (
           <Button small busy={saving} onClick={handleSave}>Save</Button>
         )}
-        {saved && <span className="t-desc">Saved</span>}
+        {saved && <Saved />}
       </div>
 
       {isOllama && (
@@ -519,7 +520,7 @@ export const ModelRow = ({
                 reset
               </button>
             )}
-            {ctxSaved && <span className="t-desc">Saved</span>}
+            {ctxSaved && <Saved />}
           </div>
           {ctxError && <Note kind="error">{ctxError}</Note>}
           <p className="t-desc mt-1.5">
@@ -627,7 +628,7 @@ const ModelLimitsEditor = ({ model, onSaved, showContext }: { model: Model; onSa
             className="disabled:opacity-60"
           />
         </Field>}
-        {saved && <span className="t-desc">Saved</span>}
+        {saved && <Saved />}
       </div>
       {error && <Note kind="error">{error}</Note>}
       <p className="t-desc mt-1.5">In tokens. Blank is automatic.</p>
@@ -812,7 +813,7 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
           <div className="flex items-center gap-2 flex-wrap pt-1">
             <Button small busy={saving} onClick={handleSave}>Save</Button>
             <Button kind="word" small onClick={() => setAskReset(true)} disabled={saving}>Reset to defaults</Button>
-            {saved && <span className="t-desc">Saved</span>}
+            {saved && <Saved />}
           </div>
           {askReset && <Question ask="Reset to the defaults? Your edits will be cleared." yes="Reset" onYes={handleReset} onCancel={() => setAskReset(false)} />}
         </div>
@@ -923,7 +924,7 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
           <div className="flex items-center gap-2 flex-wrap pt-1">
             <Button small busy={saving} onClick={handleSave}>Save</Button>
             <Button kind="word" small onClick={() => setAskReset(true)} disabled={saving}>Reset to defaults</Button>
-            {saved && <span className="t-desc">Saved</span>}
+            {saved && <Saved />}
           </div>
           {askReset && <Question ask="Reset to the default voices? Your edits will be cleared." yes="Reset" onYes={handleReset} onCancel={() => setAskReset(false)} />}
         </div>

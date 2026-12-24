@@ -115,7 +115,7 @@ export const UpdateTab = () => {
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="t-body">Current version</span>
-          <span className="t-body break-words">{updateInfo?.currentVersion ?? '...'}</span>
+          <span className="t-body break-words">{updateInfo?.currentVersion}</span>
         </div>
 
         {updateInfo?.latestVersion && !updateInfo.updateAvailable && updateInfo.latestVersion !== updateInfo.currentVersion && (

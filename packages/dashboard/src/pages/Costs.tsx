@@ -6,7 +6,7 @@ import { formatDate } from '../lib/dates';
 import { useGuardedLoad } from '../lib/load-guard';
 import { formatUsd } from '../lib/money';
 import { PanelHead } from '../components/PanelHead';
-import { Button, LoadFailed, Loading, Note, Row, Select, Tabs, Icon } from '../components/ui';
+import { Button, LoadFailed, Loading, Note, Row, Select, Tabs, Icon, Saved } from '../components/ui';
 
 type Period = '24h' | '7d' | '30d' | 'all';
 
@@ -136,7 +136,7 @@ const BalanceRow = ({ name, balancePath, thresholdPath, addHref, addTitle, detai
             aria-label="Warning threshold"
           />
           <Button small busy={savingThreshold} onClick={handleSaveThreshold} disabled={savingThreshold || !threshold}>Save</Button>
-          {savedThreshold && <span className="t-desc text-good-ink">Saved</span>}
+          {savedThreshold && <Saved />}
           {thresholdError && <span className="t-desc text-error-ink">{thresholdError}</span>}
         </div>
       )}
@@ -301,7 +301,7 @@ const BudgetConfigTile = ({
               aria-label="Daily budget"
             />
             <Button small busy={savingGlobal} onClick={handleSaveGlobal}>Save</Button>
-            {savedGlobal && <span className="t-desc text-good-ink">Saved</span>}
+            {savedGlobal && <Saved />}
           </span>
         }
       >
@@ -374,7 +374,7 @@ const AgentBudgetRow = ({
             <option value="monthly">Monthly</option>
           </Select>
           <Button small busy={saving} onClick={handleSave}>Set</Button>
-          {saved && <span className="t-desc text-good-ink">Saved</span>}
+          {saved && <Saved />}
         </span>
       }
     >

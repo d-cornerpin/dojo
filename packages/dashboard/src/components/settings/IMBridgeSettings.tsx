@@ -7,7 +7,7 @@ import { ownerChanged, removeOwnerQuestion } from '../../lib/owner-star';
 import { isEnterNotComposing } from '../../lib/enter-key';
 import { SharingLevelSelect, SHARING_LEVEL_HINTS, SHARING_LEVEL_LABELS, type SharingLevel } from '../ChannelSafeSenders';
 import { AddForm } from '../AddForm';
-import { Button, Check, Field, Icon, Note, Question, Row } from '../ui';
+import { Button, Check, Field, Icon, Note, Question, Row, Saved } from '../ui';
 
 // Shape matches packages/server/src/services/imessage-bridge.ts SafeSender.
 // Duplicated rather than imported to keep the dashboard build standalone.
@@ -70,12 +70,12 @@ const parseSenders = (raw: string | undefined): SafeSender[] => {
   }
 };
 
-export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = () => 'Save', saveDisabled = false }: {
+export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = () => 'Save', sending = false }: {
   onSaved?: (enabled: boolean, primaryAddress: string) => void;
   onDirtyChange?: (dirty: boolean, enabled: boolean) => void;
   saveRef?: MutableRefObject<() => Promise<boolean>>;   // lets the setup wizard's Next save
   saveLabel?: (enabled: boolean) => string | null;   // null: no button
-  saveDisabled?: boolean;
+  sending?: boolean;
 } = {}) => {
   const hooks = useRef({ onSaved, onDirtyChange });
   hooks.current = { onSaved, onDirtyChange };
@@ -401,8 +401,8 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
 
       <div className="flex items-center gap-2">
         {/* The page's main button only while there is something to save. */}
-        {label && <Button kind={dirty ? 'main' : 'quiet'} busy={saving} onClick={handleSave} disabled={saving || saveDisabled}>{label}</Button>}
-        {saved && <span className="t-desc">Saved</span>}
+        {label && <Button kind={dirty ? 'main' : 'quiet'} busy={saving || sending} onClick={handleSave}>{label}</Button>}
+        {saved && <Saved />}
       </div>
     </div>
   );

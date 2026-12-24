@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
-import { Button, Loading, Note } from '../ui';
+import { Button, Loading, Note, Saved } from '../ui';
 
 type OwnerMailboxRow = { address: string; provider: 'google' | 'microsoft'; accountId: string };
 const PROVIDER_LABEL: Record<OwnerMailboxRow['provider'], string> = { google: 'Google', microsoft: 'Microsoft' };
@@ -96,7 +96,7 @@ export const ProfileTab = () => {
             />
             <div className="flex items-center gap-2">
               <Button small busy={savingName} onClick={handleSaveName} disabled={savingName || !userName.trim()}>Save</Button>
-              {savedName && <span className="badge badge--good">Saved</span>}
+              {savedName && <Saved />}
             </div>
             {nameError && <Note kind="error">{nameError}</Note>}
           </>
@@ -133,7 +133,7 @@ export const ProfileTab = () => {
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {savedProfile && <span className="badge badge--good">Saved</span>}
+            {savedProfile && <Saved />}
             {profileLoad.status === 'ready' && (
               <Button kind="main" small busy={savingProfile} onClick={handleSaveProfile}>Save</Button>
             )}

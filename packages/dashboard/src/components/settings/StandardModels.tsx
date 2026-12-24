@@ -6,7 +6,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { request } from '../../lib/api';
-import { Button, Note } from '../ui';
+import { Button, Note, Loading } from '../ui';
 
 export interface StandardModelsState {
   decision: 'installed' | 'missing' | 'pulling';
@@ -51,7 +51,7 @@ export const StandardModels = ({ repair, onState }: { repair?: boolean; onState?
   };
 
   if (error) return <Note kind="error">{error}</Note>;
-  if (!state) return <div className="t-desc mt-1.5">Checking the Dojo's own models...</div>;
+  if (!state) return <Loading label="Checking the Dojo's own models..." />;
 
   const word = (s: StandardModelsState['decision']): string => (s === 'pulling' ? 'installing' : s);
   const needsRepair = state.ollama === 'running' && !isPulling(state) && (state.decision === 'missing' || state.writer === 'missing');

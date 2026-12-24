@@ -21,7 +21,7 @@ import { CHANNEL_LABEL, accessDigest, knowsSummary, reachSummary, talkSummary, t
 import {
   buildLegacyAccess, legacyDirty, legacyReachSummary, manageSummary, readLegacyAccess, type LegacyAccess,
 } from '../lib/manifest-edits';
-import { Button, Check, Choice, LoadFailed, Note, Row, Select, SwitchRow } from './ui';
+import { Button, Check, Choice, LoadFailed, Note, Row, Select, SwitchRow, Loading } from './ui';
 
 // The one place the owner sets what an agent may do: a collapsed digest, then five folded questions.
 // It computes nothing: every control is a field one save sends to the validated resolver.
@@ -124,9 +124,8 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
   const card = {
     name: 'Access',
     title: true,
-    help: !loaded
-      ? 'Loading this agent’s access…'
-      : collapsed
+    control: !loaded && <Loading inline />,
+    help: !loaded ? undefined : collapsed
         ? `${accessDigest(stored, { runsPrograms: storedLegacy.execOn })}${dirty ? ' · unsaved changes' : ''}`
         : `${agent.name} may use only what is turned on here. Changes apply when you press Save.`,
     open: !collapsed,
@@ -146,7 +145,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
     load.status === 'failed'
       ? [<LoadFailed key="failed" what={`your connected ${PROVIDER_LABEL[provider]} accounts, so their access can't be changed right now`} onRetry={load.reload} />]
       : load.status === 'loading'
-        ? [<div className="t-desc mt-1.5" key="loading">Loading your {PROVIDER_LABEL[provider]} accounts…</div>]
+        ? [<Loading key="loading" label={`Loading your ${PROVIDER_LABEL[provider]} accounts...`} />]
         : rows.length > 0
       ? rows.map((r) => {
         const level = accountLevel(draft, provider, r);

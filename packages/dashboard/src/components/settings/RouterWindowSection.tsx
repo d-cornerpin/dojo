@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../../lib/api';
-import { Note } from '../ui';
+import { Note, Saved } from '../ui';
 
 export interface RouterWindowData {
   tokens: number;
@@ -62,7 +62,7 @@ export const RouterWindowSection = ({ routerWindow }: { routerWindow: RouterWind
               onKeyUp={() => void save()}
               className="flex-1"
             />
-            {saved && <span className="t-desc">Saved</span>}
+            {saved && <Saved />}
           </div>
           {error && <Note kind="error">{error}</Note>}
           <p className="t-body text-ink break-words">{k(value)}: the smallest model on the router is {routerWindow.floorModelName} ({k(routerWindow.floorTokens)})</p>

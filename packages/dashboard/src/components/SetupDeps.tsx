@@ -4,7 +4,7 @@ import { request } from '../lib/api';
 import { automationInstructions, AUTOMATION_VERIFY } from '../lib/automation-permission';
 import { StandardModels } from './settings/StandardModels';
 import { StepBody } from './SetupFrame';
-import { Button, Dots, Icon, Note, Question, Row } from './ui';
+import { Button, Dots, Icon, Note, Question, Row, Loading } from './ui';
 
 // Dependencies & Local Models: OOBE step.
 
@@ -320,7 +320,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
         <DepItem
           label="Ollama"
           status={deps.ollama}
-          detail={deps.ollamaRunning ? 'Running' : deps.ollama === 'installed' ? 'Installed, starting...' : 'Runs models on this Mac'}
+          detail={deps.ollamaRunning ? 'Running' : deps.ollama === 'installed' ? 'Installed, not running yet' : 'Runs models on this Mac'}
           error={depErrors.ollama}
           onRetry={() => installDep('ollama')}
         />
@@ -397,7 +397,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
                 </div>
                 <div className="bar"><i style={{ width: `${pct ?? 0}%` }} /></div>
                 <p className="t-desc">
-                  {pct === null ? 'Starting...' : [`${pct}%`, `${gb(pullProgress!.completed)} of ${gb(pullProgress!.total)}`, speed].filter(Boolean).join(' · ')}
+                  {pct === null ? <Loading inline label="Starting..." /> : [`${pct}%`, `${gb(pullProgress!.completed)} of ${gb(pullProgress!.total)}`, speed].filter(Boolean).join(' · ')}
                 </p>
                 <p className="t-desc">Stay on this page, or the download stops.</p>
               </div>
