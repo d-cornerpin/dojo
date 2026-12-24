@@ -22,6 +22,8 @@ import type { PreflightContext } from './index.js';
 const logger = createLogger('v2-loop');
 
 export interface TurnTriggerOutputs {
+  /** SQLite datetime text, taken before the turn's first write, so what the turn writes is never older than it. */
+  readonly turnStartedAt: string;
   readonly db: Database;
   readonly agent: Record<string, unknown>;
   readonly configuredModelId: string;
@@ -51,6 +53,7 @@ export function runTurnTrigger(
   const { agentId, setAgentStatus, startStatusHeartbeat } = ctx;
   const db = getDb();
   turnCtx.pickupSeq = newestMessageSeq();
+  const turnStartedAt = new Date().toISOString().replace('T', ' ').replace(/\.\d+Z$/, '');
 
   const agent = db.prepare('SELECT * FROM agents WHERE id = ?').get(agentId) as
     | Record<string, unknown>
@@ -144,7 +147,7 @@ export function runTurnTrigger(
   turnCtx.conversationId = chosenConversationId;
 
   return preflightProceed({
-    db, agent, configuredModelId, isAutoRouted, contextModelId, contextWindow,
+    turnStartedAt, db, agent, configuredModelId, isAutoRouted, contextModelId, contextWindow,
     waitingConvs, openHumanWorkAtTurnStart, item, jobRow, isHumanContinuation,
     chosenConvKey, chosenConversationId, triggerRow, lastUserMessageContent,
     lastUserMessageId, triggerWorkId, triggerConversationId,

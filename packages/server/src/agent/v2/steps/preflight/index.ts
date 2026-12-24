@@ -122,7 +122,7 @@ export async function runPreflight(
     db, agent, configuredModelId, isAutoRouted, contextModelId, contextWindow,
     waitingConvs, openHumanWorkAtTurnStart, item, jobRow, isHumanContinuation,
     chosenConvKey, chosenConversationId, triggerRow, lastUserMessageContent,
-    lastUserMessageId, triggerWorkId, triggerConversationId,
+    lastUserMessageId, triggerWorkId, triggerConversationId, turnStartedAt,
   } = trigger.outputs;
 
   const {
@@ -145,7 +145,7 @@ export async function runPreflight(
   } = classified.outputs;
 
   // The state is born here, and from this statement on it lives on the turn's bag.
-  const { counterparty, turnNumber, turnStartedAt } = await runCounterpartyAndRecord(turnCtx, ctx, sc, {
+  const { counterparty, turnNumber } = await runCounterpartyAndRecord(turnCtx, ctx, sc, {
     isHumanContinuation, jobRow, a2aCounterpartyIdentity, lastUserMessageContent,
     lastUserMessageId, triggerRow, triggerWorkId, chosenConvKey, inboundChannel,
     inboundContext, latestUserSource, isA2ATurn, isEngineTurn,

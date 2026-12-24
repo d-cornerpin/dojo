@@ -680,14 +680,19 @@ describe('t137 (b): a parked turn never moves its task to "paused, waiting on th
     expect(jobParked()).toBe(true);   // the park dated the job's task
     dueNow();
 
-    // The continuation: it reads nothing more, asks the owner a real question, touches the task
-    // (fixture: the task's clock moved inside this turn), and stops. No park this time.
-    mockDb.current!.prepare('UPDATE work SET updated_at = ? WHERE id = ?').run(Date.now() + 60 * 60_000, 'w-long-job');
+    // The continuation: it reads nothing more, asks the owner a real question and stops. No park this time.
+    // A second begins right after its pickup write, which must still count as written in this turn.
+    const nextSecond = Math.ceil(Date.now() / 1000) * 1000 + 1000;
+    vi.useFakeTimers({ toFake: ['Date'], now: nextSecond - 10 });
+    mockDb.current!.function('second_begins', () => { vi.setSystemTime(nextSecond + 10); return null; });
+    mockDb.current!.exec(`CREATE TEMP TRIGGER after_pickup AFTER UPDATE ON work WHEN OLD.next_attempt_at IS NOT NULL
+      AND NEW.next_attempt_at IS NULL BEGIN SELECT second_begins(); END`);
     callModelSpy.mockResolvedValue({
       content: 'I have read everything I can reach. Should I include the archived folder too, or stop here?',
       toolCalls: [], inputTokens: 100, outputTokens: 5, stopReason: 'end_turn',
     });
     await runV2Turn('primary');
+    vi.useRealTimers();
 
     const second = turnRows()[1];
     expect(second).toEqual(expect.objectContaining({ turn_number: 2, answered: 1, effectful_calls: 0 }));

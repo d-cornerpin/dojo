@@ -52,7 +52,6 @@ export interface CounterpartyAndRecordInputs {
 export interface CounterpartyAndRecordOutputs {
   readonly counterparty: TurnCounterparty;
   readonly turnNumber: number;
-  readonly turnStartedAt: string;
 }
 
 export async function runCounterpartyAndRecord(
@@ -167,7 +166,6 @@ export async function runCounterpartyAndRecord(
     rehydrateSessionToolsFromHistory(agentId);
   } catch { /* best effort; never break a turn over a cache warm-up */ }
 
-  const turnStartedAt = new Date().toISOString().replace('T', ' ').replace(/\.\d+Z$/, '');
   turnBoundary.set(agentId, turnCtx.pickupSeq ?? 0);   // context assembly excludes user rows written after pick-up
 
   turnCtx.state = initState({
@@ -183,5 +181,5 @@ export async function runCounterpartyAndRecord(
     inboundContext: turnCtx.address?.inboundContext ?? inboundContext,
   });
 
-  return { counterparty, turnNumber, turnStartedAt };
+  return { counterparty, turnNumber };
 }
