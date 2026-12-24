@@ -17,7 +17,7 @@ import { runMigrations } from '../../../db/migrations.js';
 import { chatRouter, submitUserMessage } from '../chat.js';
 import { askIdForMessage, claimAsk } from '../../../work/store.js';
 import { insertMessageIfAbsent } from '../../../memory/message-store.js';
-import { pendingWakeups } from '../../../agent/shared-state.js';
+import { pendingWakeups, queuedRunWaiters } from '../../../agent/shared-state.js';
 import { getWaitingHumanConversations } from '../../../agent/v2/counterparty.js';
 
 const takeBack = (agentId: string, messageId: string) =>
@@ -52,6 +52,15 @@ describe('a waiting message can be taken back', () => {
     expect((await served(res.messageId!))?.calledOff).toBe(true);
     expect(getWaitingHumanConversations('main').some((c) => c.latest.id === res.messageId)).toBe(false);
     expect(pendingWakeups.has('main')).toBe(false);
+  });
+
+  it('whoever waits for the turn that will not run hears so', async () => {
+    const res = await submitUserMessage('main', 'hello');
+    const heard: string[] = [];
+    pendingWakeups.add('main');
+    queuedRunWaiters.set('main', [(o) => heard.push(o)]);
+    await takeBack('main', res.messageId!);
+    expect(heard).toEqual(['not-run']);
   });
 
   it('a second press answers taken back again', async () => {

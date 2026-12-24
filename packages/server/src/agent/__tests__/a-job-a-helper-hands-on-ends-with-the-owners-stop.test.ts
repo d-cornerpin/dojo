@@ -38,7 +38,7 @@ async function handedOnTwice(): Promise<string> {
   turnEnds(AGENT);
   agentTurnOnItsRequest(DOORMAN);
   const out = await respond(DOORMAN, [assign(BOT, 'Price the food on this picnic menu.')]);
-  expect(out).toMatchObject({ directive: 'exit', reason: 'a2a-reply-sent' });
+  expect(out, 'a send to a third agent leaves her turn its next step').toMatchObject({ directive: 'proceed' });
   const [piece] = piecesUnder(jobOf(DOORMAN).id);
   expect(piece, 'the hand-on is a piece of her job').toMatchObject({ state: 'open', assignee_agent: BOT });
   turnEnds(DOORMAN);
@@ -81,7 +81,7 @@ describe("a job a helper hands on ends with the owner's Stop", () => {
   it('three levels: the second agent hands on to a third, and the Stop reaches the third', async () => {
     await handedOnTwice();
     agentTurnOnItsRequest(BOT);
-    expect(await respond(BOT, [assign(THIRD, 'Check the shop prices for the menu.')])).toMatchObject({ reason: 'a2a-reply-sent' });
+    expect(await respond(BOT, [assign(THIRD, 'Check the shop prices for the menu.')])).toMatchObject({ directive: 'proceed' });
     turnEnds(BOT);
     agentTurnOnItsRequest(THIRD);
     expect(piecesUnder(jobOf(BOT).id)).toHaveLength(1);

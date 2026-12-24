@@ -11,7 +11,7 @@ import { takeBack } from '../../work/call-off.js';
 import { askIdForMessage } from '../../work/store.js';
 import { standing } from '../../agent/v2/work-lineage.js';
 import { nextOwed } from '../../agent/v2/owed.js';
-import { pendingWakeups } from '../../agent/shared-state.js';
+import { dropQueuedWake } from '../../agent/shared-state.js';
 import { resetSession } from '../../agent/reset-session.js';
 import { broadcast } from '../ws.js';
 import { buildContentWithAttachments, type UploadedFile } from '../upload-store.js';
@@ -158,7 +158,7 @@ chatRouter.post('/:agentId/messages/:messageId/take-back', (c) => {
   const messageId = c.req.param('messageId');
   const result = takeBack(agentId, messageId);
   if (result === 'taken-back') {
-    if (nextOwed(agentId).length === 0) pendingWakeups.delete(agentId);
+    if (nextOwed(agentId).length === 0) dropQueuedWake(agentId);
     return c.json({ ok: true, data: { messageId } });
   }
   if (result === 'started') {

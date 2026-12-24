@@ -122,9 +122,6 @@ export interface TurnContext {
   // Timer closures read it at fire time, so it lives on the bag; no driver let beside it.
   state: AgentTurnState | null;
 
-  /** Promises marked kept before anything was delivered: each closes on this turn's delivery to its conversation. */
-  keptOnDelivery: Array<{ workId: string; conversationId: string | null; note: string | null }>;
-
   // Calls refused or questioned once this turn (the gates' warn-once); the identical repeat proceeds.
   refusedOnceSigs: Set<string>;
 
@@ -182,7 +179,6 @@ export function openTurnContext(agentId: string): TurnContext {
     forceReplyPending: false,
     pushHeld: null,
     state: null,
-    keptOnDelivery: [],
     refusedOnceSigs: new Set<string>(),
     toolsLoadedThisTurn: new Set<string>(),
   };

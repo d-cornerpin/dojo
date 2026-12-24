@@ -7,7 +7,7 @@ import { createLogger } from '../../logger.js';
 import { asTurn, turnStamp, type TurnRoot } from '../turn-context.js';
 import { channelOfConversation, resolveOrCreateConversation } from '../../memory/conversations.js';
 import { noSuchWorkDetail } from '../../work/store.js';
-import { asksAnsweredBy, settleAsksForDelivery } from '../../work/ask-settlement.js';
+import { asksAnsweredBy, closeKeptPromises, settleAsksForDelivery } from '../../work/ask-settlement.js';
 import { afterCommit, withUnit } from '../../db/unit.js';
 import { isMidTry, pillLabel, writeRoutingPill, type ReplyAddress } from './channel-sender.js';
 import { stripMoodMarker, withRoutingState } from '@dojo/shared';
@@ -207,14 +207,15 @@ export function wordsSentTo(agentId: string, turnNumber: number, conversationId:
 }
 
 /** The start line becomes the answer when the model's whole reply is those same words: its row is written as an
- *  answering one, so the request it carried closes instead of being served again. */
+ *  answering one, so the request it carried closes instead of being served again, and a promise it kept closes too. */
 export function promoteStartLineToAnswer(agentId: string, turnNumber: number, conversationId: string | null): void {
   if (conversationId === null) return;
-  getDb().prepare(
+  const rows = getDb().prepare(
     `UPDATE deliveries SET tool = 'auto-route', updated_at = datetime('now')
       WHERE agent_id = @agentId AND turn_number = @turnNumber AND conversation_id = @conversationId
-        AND tool = 'engine-ack' AND outcome IN ('pending', 'delivered')`,
-  ).run({ agentId, turnNumber, conversationId });
+        AND tool = 'engine-ack' AND outcome IN ('pending', 'delivered') RETURNING id`,
+  ).all({ agentId, turnNumber, conversationId }) as Array<{ id: string }>;
+  for (const { id } of rows) closeKeptPromises(id);
 }
 
 /** The reply with its opening run of words the person already has dropped; the rest is trimmed but keeps the reply's

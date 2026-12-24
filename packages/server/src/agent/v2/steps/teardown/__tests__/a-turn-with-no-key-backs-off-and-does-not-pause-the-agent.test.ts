@@ -24,7 +24,7 @@ describe('a turn with no key backs off and does not pause the agent', () => {
     const cut = classifyThrownCut(new AgentError('No credential found for provider: p', '', { code: 'NO_API_KEY', retryable: false }), AGENT);
     expect(cut).toBe('provider_error');
     const state = latchEngineCut(initState({ agentId: AGENT, turnNumber: 1, inboundChannel: 'dashboard' } as never), cut!);
-    await finalizeTurnRecord(state, { agentId: AGENT, turnCtx: { agentId: AGENT, keptOnDelivery: [] } as never, turnNumber: 1, db: testDb(), chosenConvKey: null, chosenConversationId: null,
+    await finalizeTurnRecord(state, { agentId: AGENT, turnCtx: { agentId: AGENT } as never, turnNumber: 1, db: testDb(), chosenConvKey: null, chosenConversationId: null,
       counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard' }, reArmIfStrandedNoAnswer: vi.fn(), stopStatusHeartbeat: vi.fn() } as unknown as TeardownContext);
     expect(testDb().prepare('SELECT exit_reason AS r FROM turns WHERE agent_id = ?').get(AGENT)).toEqual({ r: 'provider_error' });
     expect(testDb().prepare('SELECT state FROM work WHERE id = ?').get(ask)).toEqual({ state: 'open' });

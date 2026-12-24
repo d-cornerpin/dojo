@@ -16,6 +16,7 @@ import { continueTheJob } from './job-continues.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 import { heldExpr } from '../../../../work/done/hold.js';
 import { workingExpr } from '../../../../work/terminal-states.js';
+import { helperWorksOnSql } from '../../../../work/store.js';
 import { occurrenceOwesDeliverable } from '../../../../work/deliverable-declaration.js';
 
 const logger = createLogger('v2-loop');
@@ -78,6 +79,7 @@ export async function runGoingIdle(
       WHERE ${taskScope('w')} AND w.agent_id = ?
         AND ${workingExpr('w')}
         AND w.is_paused = 0 AND NOT ${heldExpr('w')}
+        AND NOT ${helperWorksOnSql('w')}   -- handed on: its answer wakes the agent
         AND w.task_kind IS NOT 'reminder'   -- a reminder's run is its message, not work to carry on
       ORDER BY w.updated_at DESC
       LIMIT 5

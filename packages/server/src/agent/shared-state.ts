@@ -14,6 +14,24 @@ export const isStaleWorkingRow = (agentId: string, status: string): boolean => s
 
 export const pendingWakeups = new Set<string>();
 
+// What handleMessage did (ran/queued/none): a queued call returns before its turn, so judges must know.
+export type RunOutcome = 'ran' | 'queued' | 'not-run';
+
+// Waiters resolve at the end of the run that STARTS next after asking; 'not-run' if terminated first.
+export const queuedRunWaiters = new Map<string, Array<(o: RunOutcome) => void>>();
+
+// Queued turn dead (terminated/stopped): waiters get 'not-run' now, so no promise stays pending.
+export function declineQueuedWaiters(agentId: string): void {
+  for (const w of queuedRunWaiters.get(agentId) ?? []) w('not-run');
+  queuedRunWaiters.delete(agentId);
+}
+
+/** Throw a queued wake away and tell those who wait for its turn. */
+export function dropQueuedWake(agentId: string): void {
+  pendingWakeups.delete(agentId);
+  declineQueuedWaiters(agentId);
+}
+
 // THE FLAG'S LIFETIME IS THE RUN'S LIFETIME: checkpoints read it; the run-exit finally clears it, and a run's start clears one with no fence.
 export const stoppedAgents = new Set<string>();
 

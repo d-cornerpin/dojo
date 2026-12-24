@@ -27,6 +27,7 @@ import { terminalDeliveryForTurn } from '../../v2/answered-edge.js';
 import { serveLater } from '../../v2/serve-later.js';
 import { announceReassignment } from '../../agent-notice.js';
 import { openCommitment, resolveCommitment, dismissCommitment, findObligationByTypedId } from '../../../work/store.js';
+import { markKeptOnDelivery } from '../../../work/ask-settlement.js';
 import { callOff } from '../../../work/call-off.js';
 import { moveAssignee } from '../../../work/row-authority.js';
 import { inheritedAskDoor } from '../../../work/inherited-backlog.js';
@@ -552,17 +553,16 @@ const tableOfHandlers: ToolHandlerMap = {
     }
     // A promise is kept by DELIVERING it: the delivery is resolved from this turn's own
     // receipts, not the model's, so no argument can make an undelivered promise look kept.
-    const crCtx = turnContext(agentId);
-    const crTurn = crCtx?.turnNumber ?? null;
+    const crTurn = turnContext(agentId)?.turnNumber ?? null;
     const crDelivery = terminalDeliveryForTurn(agentId, crTurn, crRow.conversationId);
     const rr = resolveCommitment(crRow.id, {
       agentId, resultDeliveryId: crDelivery, note: crNote,
     });
     if (rr.kind === 'applied') {
       content = `[OK] Closed: ${crRow.title ?? crRow.id}.`;
-    } else if (rr.kind === 'refused' && rr.reason === 'done-requires-delivery' && crCtx && crTurn !== null) {
-      // This turn's reply goes out after this call: teardown closes the promise on its delivery.
-      crCtx.keptOnDelivery.push({ workId: crRow.id, conversationId: crRow.conversationId, note: crNote });
+    } else if (rr.kind === 'refused' && rr.reason === 'done-requires-delivery' && crTurn !== null) {
+      // This turn's reply goes out after this call: its delivery closes the promise.
+      markKeptOnDelivery(crRow.id, agentId, crTurn, crNote);
       content = `[OK] "${crRow.title ?? crRow.id}" closes when this turn's message to them is delivered. If nothing is delivered to them on this turn, it stays owed.`;
     } else if (rr.kind === 'refused' && rr.reason === 'done-requires-delivery') {
       content = `Not closed: nothing was delivered for "${crRow.title ?? crRow.id}" on this turn, so it is still owed. Send it first, then call this again, or use disposition "dropped" if it is no longer owed.`;

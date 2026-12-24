@@ -119,8 +119,17 @@ export function seenOf(raw: unknown): Seen {
   } catch { return { at: 0 }; }
 }
 
-/** Read a watch row: fire with what it saw, or re-arm at a time (null: wait for a cue). */
-export async function checkWatch(row: Record<string, unknown>): Promise<{ fire: string; seen: Seen } | { rearmAt: number | null; seen: Seen }> {
+type Checked = { fire: string; seen: Seen } | { rearmAt: number | null; seen: Seen };
+
+/** Check a watch row: fire with what it saw, or re-arm at a time (null: wait for a cue). A run asked for while the
+ *  read went on starts one too, as one asked for before it does. */
+export async function checkWatch(row: Record<string, unknown>): Promise<Checked> {
+  const r = await readWatch(row);
+  const asked = seenOf(scheduleRow(String(row.id))?.watch_seen).pending;
+  return asked && 'rearmAt' in r ? { fire: asked, seen: r.seen } : r;
+}
+
+async function readWatch(row: Record<string, unknown>): Promise<Checked> {
   const parsed = parseWatch(JSON.parse(String(row.watch_json)));
   if (!parsed.ok) throw new Error(parsed.error);
   const seen = seenOf(row.watch_seen);
@@ -164,8 +173,10 @@ async function readCalendar(holder: string, w: Extract<Watch, { kind: 'calendar'
 export async function firstRead(taskId: string): Promise<string> {
   const failed = (error: string): string => `Watching: the first check failed (${error}); it is checked again on the schedule.`;
   try {
-    const { seen } = await checkWatch(scheduleRow(taskId) ?? {});
-    noteUnsettled(patchWork(taskId, { watch_seen: JSON.stringify(seen) }), 'watch: first read', { taskId });
+    const r = await checkWatch(scheduleRow(taskId) ?? {});
+    const { seen } = r;
+    // A first read finds nothing to act on, so a fire is a run asked for meanwhile: it stays asked for.
+    noteUnsettled(patchWork(taskId, { watch_seen: JSON.stringify('fire' in r ? { ...seen, pending: r.fire } : seen) }), 'watch: first read', { taskId });
     if (seen.error) return failed(seen.error);
     return `Watching: first read ${(seen.text ?? '').split('\n').filter((l) => l.trim()).length} lines; you are woken only when it changes.`;
   } catch (err) {

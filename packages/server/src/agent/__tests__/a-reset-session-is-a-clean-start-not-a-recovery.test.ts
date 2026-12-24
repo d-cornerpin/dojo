@@ -10,6 +10,7 @@ vi.mock('../../vault/archive.js', () => ({ archiveAgentConversation: () => null 
 
 import { runMigrations } from '../../db/migrations.js';
 import { resetSession } from '../reset-session.js';
+import { pendingWakeups, queuedRunWaiters } from '../shared-state.js';
 import { nextOwed, dueOf } from '../v2/owed.js';
 import { freshAgentsDb, testDb, ASKER, HELPER } from './helpers/agent-requests.js';
 import { ownerAsks, stretch, rowOf, tasksOf } from './helpers/long-job.js';
@@ -26,6 +27,14 @@ describe('a reset session is a clean start, not a recovery', () => {
     expect(rowOf(task).due).toBeNull();
     expect(nextOwed(HELPER)).toEqual([]);
     expect(dueOf(HELPER).now).toBe(false);
+  });
+
+  it('whoever waits for its queued turn hears at once that no turn runs', async () => {
+    const heard: string[] = [];
+    pendingWakeups.add(HELPER);
+    queuedRunWaiters.set(HELPER, [(o) => heard.push(o)]);
+    await resetSession(HELPER, { callerAgentId: null, ownerRequested: true });
+    expect([pendingWakeups.has(HELPER), heard]).toEqual([false, ['not-run']]);
   });
 
   it('a promise with a time keeps its time', async () => {

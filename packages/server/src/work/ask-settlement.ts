@@ -27,7 +27,7 @@ import { recordFloorGhost } from '../agent/v2/floor-ghost.js';
 import { ownerWords, ROW_COLS } from '../tracker/owner-words.js';
 import {
   abandonedBySql, appendWorkEvent, jobOfPieceSql, askIdForMessage, claimingTurnOf, failJoinClosed, firstServedAt, isTerminal, joinState,
-  SETTLED_BY_SILENCE, transition,
+  resolveCommitment, SETTLED_BY_SILENCE, transition,
   type WorkState,
 } from './store.js';
 
@@ -1001,12 +1001,32 @@ export function settleAsksForDelivery(p: DeliveryCloseInput): number {
   if (p.outcome !== 'delivered' && p.outcome !== 'failed') return 0;
   if (p.turnNumber == null || p.conversationId == null) return 0;
   if (NON_ANSWERING_DELIVERY_TOOLS.has(p.tool)) return 0;
+  closeKeptPromises(p.deliveryId);
   let closed = 0;
   for (const id of asksAnsweredBy(p.agentId, p.turnNumber, p.conversationId)) {
     const s = settleAsk(id, { agentId: p.agentId, turnNumber: p.turnNumber, at: 'delivery' });
     if (s.verdict === 'closed') closed++;
   }
   return closed;
+}
+
+/** The agent marked its promise kept before turn `turn`'s message left; that message's delivery closes it. */
+export function markKeptOnDelivery(workId: string, agentId: string, turn: number, note: string | null): void {
+  appendWorkEvent(workId, 'audit', agentId, { marker: 'kept_on_delivery', turn, note });
+}
+
+/** A delivered answer closes the promises marked kept in its turn, those owed to its conversation or to none named. */
+export function closeKeptPromises(deliveryId: string): void {
+  const kept = getDb().prepare(
+    `SELECT w.id AS id, w.agent_id AS agentId, json_extract(e.payload, '$.note') AS note
+       FROM deliveries d
+       JOIN work w ON w.agent_id = d.agent_id AND w.kind = 'commitment' AND w.closed_at IS NULL
+        AND (w.conversation_id IS NULL OR w.conversation_id = d.conversation_id)
+       JOIN work_events e ON e.work_id = w.id AND e.kind = 'audit'
+        AND json_extract(e.payload, '$.marker') = 'kept_on_delivery' AND json_extract(e.payload, '$.turn') = d.turn_number
+      WHERE d.id = ? AND d.outcome = 'delivered' AND ${NOT_A_TOOL_CHIP} AND ${NOT_A_START_ACK} AND ${CHANNEL_MATCHES}`,
+  ).all(deliveryId) as Array<{ id: string; agentId: string; note: string | null }>;
+  for (const k of kept) resolveCommitment(k.id, { agentId: k.agentId, resultDeliveryId: deliveryId, note: k.note });
 }
 
 /** A relay went: its request settles on it. */

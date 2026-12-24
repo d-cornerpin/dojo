@@ -25,7 +25,7 @@ async function handedOnAfterAQuestion(): Promise<string> {
   await respond(AGENT, [['send_to_agent', { agent: 'Doorman', intent: 'QUESTION', payload: 'Which lake near us has a picnic area?' }]], { reply: 'Asking Doorman.' });
   turnEnds(AGENT);
   agentTurnOnItsRequest(DOORMAN);
-  expect(await respond(DOORMAN, [assign(BOT, 'Check which lakes near us have picnic areas.')])).toMatchObject({ directive: 'exit' });
+  expect(await respond(DOORMAN, [assign(BOT, 'Check which lakes near us have picnic areas.')])).toMatchObject({ directive: 'proceed' });
   turnEnds(DOORMAN);
   wake.mockClear();
   return (testDb().prepare("SELECT id FROM work WHERE root_kind = 'a2a_thread' AND assignee_agent = ?").get(DOORMAN) as { id: string }).id;

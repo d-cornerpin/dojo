@@ -28,7 +28,6 @@ const THE_TURN_OWNS = [
   'pickupSeq',   // the sequence high-water at pickup, read by the delegate-reply link
   'jobParked',   // the task `parkJob` parked the job on, read by `turnParkedTheJob` and finalize
   'servedJob',   // the task a job's turn starts from; the job's readers and finalize read it
-  'keptOnDelivery',   // promises marked kept, closed by this turn's delivery
 ];
 
 // Driver locals that cross a step boundary; a field joins this list only when its extraction lands.

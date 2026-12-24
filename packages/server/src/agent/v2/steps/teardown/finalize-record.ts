@@ -7,7 +7,7 @@ import { getDb } from '../../../../db/connection.js';
 import { markServedByRowid, releaseEngineEventByRowid, setAnswerMessageId, sweepByRowid } from '../../../../memory/message-store.js';
 import { taskScope } from '../../../../work/tracker-view.js';
 import { heldExpr } from '../../../../work/done/hold.js';
-import { joinState, resolveCommitment } from '../../../../work/store.js';
+import { joinState } from '../../../../work/store.js';
 import { settleAsksAtTurnFinalize, type TurnEnd } from '../../../../work/ask-settlement.js';
 import { assembledContextAsks, recordEngineEventDeliveryFailure } from '../../counterparty.js';
 import { serveLater } from '../../serve-later.js';
@@ -73,11 +73,6 @@ export async function finalizeTurnRecord(
       // Persisted: the claim may be reverted only with no answer and zero non-idempotent calls.
       state.nonIdempotentCallsThisTurn,
     );
-    // A promise marked kept before its message left closes on this turn's delivery to its conversation.
-    for (const kept of turnCtx.keptOnDelivery) {
-      const delivery = terminalDeliveryForTurn(agentId, turnNumber, kept.conversationId);
-      if (delivery) resolveCommitment(kept.workId, { agentId, resultDeliveryId: delivery, note: kept.note });
-    }
     // A reminder wake declined with [no-reply], nothing said after it, closes here; one said closes on its delivery.
     const run = turnCtx.root?.kind === 'occurrence' && exitReason === 'no_reply_intended' && !turnCtx.forceReplyPending ? occurrenceOwesDeliverable(turnCtx.root.id) : null;
     if (run?.taskKind === 'reminder' && run.taskId && db.prepare('SELECT 1 FROM messages WHERE agent_id = ? AND turn_number = ? AND content = ?').get(agentId, turnNumber, NO_REPLY_CLOSED_MARKER))

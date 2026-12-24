@@ -9,7 +9,7 @@ import { archiveAgentConversation } from '../vault/archive.js';
 import { onAgentRecovered, evaluateSessionResetGuard } from '../healer/injury-recovery.js';
 import { ownerConditionsOnRecovery } from '../healer/owner-notices.js';
 import { writeAgentStatus } from './agent-status.js';
-import { activeRuns, pendingWakeups } from './shared-state.js';
+import { activeRuns, dropQueuedWake } from './shared-state.js';
 import { buildSessionResetMessage } from './session-reset.js';
 import { forgetSessionScratch } from './session-forget.js';
 import { rehomeUnclaimedEngineEvents } from './v2/counterparty.js';
@@ -61,7 +61,7 @@ export async function resetSession(targetId: string, opts: ResetSessionOptions):
   db.prepare("UPDATE agents SET session_started_at = ?, updated_at = ?, config = json_remove(COALESCE(config, '{}'), '$.scratchpad') WHERE id = ?")
     .run(boundary, boundary, targetId);
   rehomeUnclaimedEngineEvents(targetId, boundary);
-  if (!live) pendingWakeups.delete(targetId);
+  if (!live) dropQueuedWake(targetId);
   for (const { id } of db.prepare("SELECT id FROM work WHERE agent_id = ? AND kind NOT IN ('ask', 'commitment') AND next_attempt_at IS NOT NULL").all(targetId) as Array<{ id: string }>) serveLater({ kind: 'task', id }, null, 'a reset session has no job to continue');
 
   // created_at is stamped at insert, at or after `boundary`, so both rows land inside the new session.

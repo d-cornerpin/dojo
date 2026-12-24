@@ -50,7 +50,7 @@ function ctxFor(toolCalls: ToolCall[], toolPhaseEnded = false): ExecuteContext {
     db: fakeDb,
     agent: { id: AGENT, name: null } as unknown as ExecuteContext['agent'],
     // An A2A turn: the PM asked the primary something.
-    counterparty: { kind: 'agent', name: 'pm' } as unknown as ExecuteContext['counterparty'],
+    counterparty: { kind: 'agent', name: 'pm', senderId: 'pm' } as unknown as ExecuteContext['counterparty'],
     chosenConvKey: 'ck-a2a',
     hasUnansweredUser: false,
     triggerRow: null,
@@ -78,7 +78,7 @@ const stateWith = (over: Partial<AgentTurnState> = {}): AgentTurnState =>
   advance(initState(AGENT, 'test-model'), { phase: EXECUTE_PHASE, loopCount: 2, ...over });
 
 const send = (id = 'tc-send'): ToolCall =>
-  ({ id, name: 'send_to_agent', arguments: { to_agent: 'pm', intent: 'INFO', message: 'steps 2-4 are done' } } as ToolCall);
+  ({ id, name: 'send_to_agent', arguments: { agent: 'pm', intent: 'INFO', message: 'steps 2-4 are done' } } as ToolCall);
 
 const sendsExecuted = (): number =>
   executeToolSpy.mock.calls.filter((c) => (c[1] as ToolCall).name === 'send_to_agent').length;

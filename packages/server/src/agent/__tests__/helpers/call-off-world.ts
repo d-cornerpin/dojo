@@ -69,7 +69,7 @@ export const stopped = (agent: string): boolean => isStopFenced(agent);
 export async function handedOn(from = HELPER, to = 'agent-third', thread = 'thread-3'): Promise<string> {
   testDb().prepare("INSERT OR IGNORE INTO agents (id, name, status, classification) VALUES (?, ?, 'idle', 'standard')").run(to, to);
   const out = await respond(from, [['send_to_agent', { agent: to, intent: 'ASSIGN', thread_id: thread, payload: 'Check the hall too.' }]]);
-  expect(out).toMatchObject({ reason: 'a2a-reply-sent' });
+  expect(out).toMatchObject({ directive: 'proceed' });
   helperBusy(to, thread);
   return (testDb().prepare("SELECT id FROM work WHERE kind = 'task' AND agent_id = ? AND a2a_thread_id = ?").get(to, thread) as { id: string }).id;
 }

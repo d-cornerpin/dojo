@@ -7,6 +7,7 @@ import { NOTHING_RAN } from '../../../engine-lines.js';
 import { broadcast } from '../../../../gateway/ws.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
 import { NO_RESULTS, classifyToolResult } from '../../../tool-outcome.js';
+import { resolveAgentRef } from '../../../tool-helpers.js';
 import { executeTool, toolResultOf } from '../../../tools/index.js';
 import { LIFT_TOOL, callToRun, fingerprint, identicalCallSignature, identicalResultPointer, isSignatureTerminal, noteRepeatResult, repeatStopRefusal } from '../../repeat-rule.js';
 import { markToolsLoaded } from '../../../../tools/tool-session-set.js';
@@ -22,6 +23,12 @@ import { runUnlessStopped } from './stop-race.js';
 import type { ExecuteContext, ExecuteScratch, PendingToolResult } from './index.js';
 
 const logger = createLogger('v2-loop');
+
+/** The agent a name or id means; one that means no agent stands for itself. */
+const agentIdOf = (ref: unknown): unknown => {
+  const found = resolveAgentRef(typeof ref === 'string' ? ref : null);
+  return found.ok ? found.id : ref;
+};
 
 /** One call; the scratch carries what every call in the response shares (state, signatures, flags). */
 export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: ExecuteScratch): Promise<PendingToolResult> {
@@ -46,10 +53,10 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
   if (ended) return done(ended);
 
 
-  // On an A2A turn the send is the only reply (its text is suppressed), so it is exempt from the repeat
-  // rule; the turn ends after an executed send (`index.ts`), so the exemption cannot loop.
-  const isA2AReplyTool =
-    counterparty.kind === 'agent' && (tc.name === 'send_to_agent' || tc.name === 'broadcast_to_group');
+  // On an A2A turn the send to the agent it answers is the only reply (its text is suppressed), so it is exempt from
+  // the repeat rule; the turn ends after it ran (`index.ts`), so the exemption cannot loop.
+  const answersCounterparty = counterparty.kind === 'agent' && tc.name === 'send_to_agent'
+    && agentIdOf(tc.arguments?.agent) === agentIdOf(turnCtx.servedRequest?.fromId ?? counterparty.senderId);
   const callSig = identicalCallSignature(tc.name, tc.arguments);
 
   // Once-per-response guard, pre-execution half.
@@ -96,7 +103,7 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
   const refusal = turnCtx.toolPhaseEndedByRepeats
     ? '[Engine: the tool phase for this turn ended after an identical call was refused repeatedly. No further tools will run this turn. Answer in text with what you have.]'
     : wordsStepRefusal(turnCtx, tc.name)
-      ?? (isA2AReplyTool ? null : repeatStopRefusal(agentId, turnCtx, tc.name, tc.arguments));
+      ?? (answersCounterparty ? null : repeatStopRefusal(agentId, turnCtx, tc.name, tc.arguments));
   try {
     if (refusal) {
       // Only the repeat rule's terminal arm is marked TIMEOUT; the per-signature arm is unmarked on purpose.
@@ -120,8 +127,11 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       const raced = await runUnlessStopped(agentId, tc, () => executeTool(agentId, tc));
       if (raced.stopped) return done(raced.result); // the owner's Stop cut it (`stop-race.ts`)
       toolResult = toolResultOf(raced.outcome);
-      // Count sends that succeeded: only those end an A2A turn and mark the turn as sent (`index.ts`).
-      if ((tc.name === 'send_to_agent' || tc.name === 'broadcast_to_group') && toolResult.isError !== true) sc.a2aSendsExecuted += 1;
+      // Only sends that succeeded mark the turn as sent, or end it (`index.ts`).
+      if ((tc.name === 'send_to_agent' || tc.name === 'broadcast_to_group') && toolResult.isError !== true) {
+        sc.sentToAgent = true;
+        if (answersCounterparty) sc.answeredCounterparty = true;
+      }
     }
     // Once-guard, post-result half: a successful non-idempotent call registers its signature.
     if ((FIRE_AND_FORGET_GEN_TOOLS.has(tc.name) || SEND_TO_PEOPLE_SET.has(tc.name)) && toolResult.isError !== true) {
@@ -130,7 +140,7 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
     }
     // Repeat rule, post-result half: count an executed call's result, content blocks included; at a stop the notice
     // offers the lift tool, which joins the session's tools then. An exact repeat with no notice comes back as a pointer.
-    if (!refusal && !isA2AReplyTool) {
+    if (!refusal && !answersCounterparty) {
       const blocks = (tc as unknown as Record<string, unknown>).__contentBlocks;
       const work = !toolResult.isError && tc.name !== LIFT_TOOL && !isTrackerFamilyCall(tc.name, tc.arguments);
       // The whole, not the view: a view names this call's own id, fresh every time, and would never match.

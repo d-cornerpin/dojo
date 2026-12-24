@@ -85,9 +85,10 @@ export interface ExecuteScratch {
   readonly onceGuardExecuted: Map<string, string>;
   calledCompleteTask: boolean;
   calledFireAndForgetGen: boolean;
-  /** send_to_agent / broadcast_to_group calls that reached the executor this response (refusals never count).
-   *  A counter, not a `state` flag: the parallel `runOne` callbacks clobber each other's `state` writes. */
-  a2aSendsExecuted: number;
+  /** Did a send_to_agent / broadcast_to_group call run this response, and did one go to the agent this turn answers
+   *  (refusals never count)? Here, not on `state`: the parallel `runOne` callbacks clobber each other's writes there. */
+  sentToAgent: boolean;
+  answeredCounterparty: boolean;
 }
 
 /** The step's outcome; the proceed arm carries the tool results the driver hands to `postExecution`. */
@@ -97,7 +98,7 @@ export type ExecuteOutcome =
   | { readonly directive: 'exit'; readonly state: AgentTurnState; readonly reason: string };
 
 export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Promise<ExecuteOutcome> {
-  const { agentId, result, counterparty } = ctx;
+  const { agentId, result } = ctx;
 
   const batches = partitionTools(result.toolCalls);
   const turnToolResults: PendingToolResult[] = [];
@@ -110,7 +111,7 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
 
   const sc: ExecuteScratch = {
     state, onceGuardExecuted, calledCompleteTask, calledFireAndForgetGen,
-    a2aSendsExecuted: 0,
+    sentToAgent: false, answeredCounterparty: false,
   };
   const runOne = (tc: ToolCall): Promise<PendingToolResult> => runOneToolCall(tc, ctx, sc);
 
@@ -149,7 +150,7 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
     }))),
     repeatRefusedThisTurn:
       state.repeatRefusedThisTurn || anyRepeatRefused(agentId, ctx.turnCtx),
-    sentToAgentThisTurn: state.sentToAgentThisTurn || sc.a2aSendsExecuted > 0,
+    sentToAgentThisTurn: state.sentToAgentThisTurn || sc.sentToAgent,
   });
   if (stoppedMidBatch) state = latchEngineCut(state, 'stop');
 
@@ -174,9 +175,9 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
   }
   const generatorExit = endAfterGenerator(state, ctx, calledFireAndForgetGen);
   if (generatorExit) return generatorExit as ExecuteOutcome;
-  // On an A2A turn an executed send is the response, so the turn ends (its text is suppressed, so nothing
-  // else would end it). A refused send is not counted, so it does not end the turn.
-  if (counterparty.kind === 'agent' && sc.a2aSendsExecuted > 0) {
+  // On an A2A turn an executed send to the agent it answers is the response, so the turn ends. After a send to any
+  // other agent it goes on: the agent may still have to answer, or to name that send's thread as its hand-off.
+  if (sc.answeredCounterparty) {
     logger.info('v2: A2A reply sent, exiting loop (send_to_agent is the response)', { agentId }, agentId);
     return requestExit(state, 'a2a-reply-sent') as ExecuteOutcome;
   }
