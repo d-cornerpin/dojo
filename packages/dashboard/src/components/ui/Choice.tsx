@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import type { ButtonHTMLAttributes, KeyboardEvent } from 'react';
 
 type Options<T extends string> = ReadonlyArray<{ v: T; l: string; tip?: string; off?: boolean }>;
 
@@ -43,4 +43,9 @@ export const Tabs = <T extends string>({ value, options, onChange, label }: {
       </button>
     ))}
   </div>
+);
+
+/** An entry of a list that stays on the page, with any content; what is picked shows beside or below. `on`: this one. */
+export const Pick = ({ on, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { on?: boolean }) => (
+  <button type="button" {...rest} className={`pick ${className}`} aria-current={on || undefined} />
 );
