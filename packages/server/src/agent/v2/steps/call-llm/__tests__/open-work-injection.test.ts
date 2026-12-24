@@ -71,7 +71,6 @@ function inputsFor(messages: Msg[]): PreCallInjectionInputs {
     counterparty: { kind: 'user', id: 'owner', name: 'Owner', senderId: 'owner' } as unknown as PreCallInjectionInputs['counterparty'],
     steerAwaitingConfirm: null,
     turnCtx: { agentId: 'courier', conversationId: 'conv-1', root: { conversationId: 'conv-1' } } as unknown as PreCallInjectionInputs['turnCtx'],
-    db: null as unknown as PreCallInjectionInputs['db'],
   };
 }
 

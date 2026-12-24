@@ -21,32 +21,32 @@ import { BUDGET_STOP_CODE, NO_MODEL_FITS_CODE } from '../../honest-stop-lock.js'
 import type { PromptTurnContext } from '../../../../prompt/assembler.js';
 
 const LEAD = 'This agent\'s turn was not run';
+type Cause = Exclude<RoutedSkip, 'excluded'>;   // no model is excluded when the owner is told
 // The words of each cause, for this agent; too_small names this agent's own floor.
-const CAUSE: Record<RoutedSkip, (agentId: string) => string> = {
+const CAUSE: Record<Cause, (agentId: string) => string> = {
   budget: () => 'today\'s spending limit is reached for the models it could use. It runs again when the limit resets, or after you raise it in Settings',
   rate_limit: () => 'the models it could use are rate-limited by their provider right now. The message waits and is answered when the limit clears',
   provider_down: () => 'the provider of the models it could use is not answering (check it in Settings → Providers)',
-  excluded: () => 'the models it could use failed earlier in this turn. Send the message again in a few minutes',
   capability: () => 'the only models it could use cannot use tools',
   too_small: (agentId) => `the only models left have a memory window under ${Math.round(floorFor(agentId) / 1000)}K, too small for an agent. Add a bigger model to the router`,
 };
 
 /** Why no routed pick holds the agent: a transient cause is told and returned, an honest stop thrown. */
 export async function tellOwnerNoPickHolds(args: {
-  agentId: string; turnNumber: number; tier: string | null | undefined; excluded: string[]; turnContext: PromptTurnContext;
+  agentId: string; turnNumber: number; tier: string | null | undefined; turnContext: PromptTurnContext;
   /** The last pick's refusal: its numbers are the card's. None when nothing was picked: every skip is a cause. */
   refusal?: SystemPromptTooLargeError;
   /** Re-arms the ask (no settlement rung spent) before an honest stop is thrown. */
   revertTrigger: () => void;
 }): Promise<string> {
-  const { agentId, turnNumber, tier, excluded, turnContext, refusal, revertTrigger } = args;
+  const { agentId, turnNumber, tier, turnContext, refusal, revertTrigger } = args;
   const toolPayloadTokens = await measureAgentToolPayloadTokens(agentId);
   if (refusal && !(await anOwnModelHolds(agentId, toolPayloadTokens, turnContext))) reportStarvedWindow(agentId, refusal.systemPromptTokens, refusal.policy);
-  const causes = new Set<RoutedSkip>();
+  const causes = new Set<Cause>();
   const resets: number[] = [];
-  for (const { modelId, skip } of routedSkipReasons(tier, agentId, excluded, ['tools'])) {
+  for (const { modelId, skip } of routedSkipReasons(tier, agentId, [], ['tools'])) {
     if (skip === 'rate_limit') resets.push(getRateLimitInfo(modelId)?.resetAt ?? 0);
-    if (skip && !causes.has(skip) && (!refusal || await modelHoldsAgent(agentId, modelId, toolPayloadTokens, turnContext))) causes.add(skip);
+    if (skip && skip !== 'excluded' && !causes.has(skip) && (!refusal || await modelHoldsAgent(agentId, modelId, toolPayloadTokens, turnContext))) causes.add(skip);
   }
   // The limit is the real stop even beside a transient cause (a rate limit clears by itself; the limit does not).
   const stop: HonestStopKind | null = causes.has('budget') ? 'budget_stop' : [...causes].every((c) => c === 'too_small') ? 'no_model_fits' : null;

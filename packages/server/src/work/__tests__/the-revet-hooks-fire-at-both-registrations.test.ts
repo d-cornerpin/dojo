@@ -129,7 +129,6 @@ function ctxFor(): ModelCallInputs {
     isA2ATurn: false,
     excludedModels: [],
     revertTriggerStampOnAbort: () => undefined,
-    assembled: { reserveTokens: 0 } as unknown as ModelCallInputs['assembled'],
     routerTier: 'standard',
     counterparty: { kind: 'user', id: 'owner', displayName: 'Owner' } as unknown as ModelCallInputs['counterparty'],
     volatileFrom: 1,

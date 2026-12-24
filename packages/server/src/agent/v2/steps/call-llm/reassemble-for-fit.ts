@@ -50,7 +50,7 @@ export async function reassembleForFitIfNeeded(input: ReassembleForFitInput): Pr
     const configured = ownModel(input.agentId);
     await gates.condenseForTheDialedModel({
       agentId: input.agentId, dialedModelId: input.modelId, contextWindow: agentTurnWindow(input.agentId, input.modelId),
-      writerModelId: configured ?? input.modelId, systemPromptTokens: estimateTokens(refit?.systemPrompt ?? input.systemPrompt),
+      writerModelId: configured ?? input.modelId,
     });
   }
   return refit;

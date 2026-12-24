@@ -1,7 +1,6 @@
 // One source of truth for error words aimed at a human or at the agent, both from one ErrorKind.
 // formatErrorForHuman: plain English for iMessage, dashboard, toast, Vitals proposals;
 // formatTierBNoteForAgent: a `[System: ...]` note persisted into history so the agent reads it next turn.
-// Spec: docs/error-handling-spec.md.
 
 import { fileHandoverWords, type TurnAddress } from './turn-address.js';
 
@@ -16,9 +15,7 @@ export type ErrorKind =
   | 'tool_args_schema_mismatch'
   | 'tool_format_rejected'
   | 'output_truncated'
-  | 'empty_response_repeat'
   | 'refusal'
-  | 'rate_limit_persistent'
   | 'malformed_request'
   | 'unsupported_modality'
   | 'unsupported_input'
@@ -37,51 +34,33 @@ export type ErrorKind =
 export interface ErrorContext {
   agentName?: string;
   providerName?: string;
-  modelName?: string;
-  filename?: string;
-  toolName?: string;
-  field?: string;
-  expectedType?: string;
-  actualValue?: string;
-  imageCount?: number;
-  imageTotal?: number;
-  attemptedAlternatives?: number;
   /** The turn's address, when known: file-handover words follow its channel. */
   address?: TurnAddress | undefined;
 }
-
-export const TOOLS_UNSUPPORTED_NOTE = "The model's server does not accept tool definitions; the Dojo has noted it. Try the same step again: your tools will reach you in a form this model takes, or another model will take the step.";
 
 /** Tier B, agent-facing: the `[System: ...]` note content; the caller wraps it in the shell.
  *  The agent reads this on its next turn and answers the user or adapts its tool approach. */
 export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {}): string {
   switch (kind) {
     case 'image_too_large_post_sips':
-      return ctx.filename
-        ? `An attached image (${ctx.filename}) was too large for the model even after compression and was dropped. Tell the person you are talking to the image exceeded the model's size limit.`
-        : `One attached image was too large for the model even after compression and was dropped. Tell the person you are talking to the image exceeded the model's size limit.`;
+      return `The model refused your last request: an image in it is over the model's size limit even after compression. Tell the person you are talking to, and ask for a smaller copy.`;
 
     case 'image_too_many':
-      return `Only the first ${ctx.imageCount ?? 'N'} of ${ctx.imageTotal ?? 'M'} images were sent: the model has a per-request limit. Mention this to the person you are talking to.`;
+      return `The model refused your last request because it held too many images. Tell the person you are talking to, and take the images in smaller groups.`;
 
     case 'vision_mismatch':
       return `This model can't see images. Describe what you can from the filename and surrounding context, or suggest the owner switch to a vision-capable model in Settings.`;
 
     case 'tools_unsupported':
-      return TOOLS_UNSUPPORTED_NOTE;
+      return "The model's server does not accept tool definitions; the Dojo has noted it. Try the same step again: your tools will reach you in a form this model takes, or another model will take the step.";
 
     case 'tool_name_unknown':
-      return ctx.toolName
-        ? `Your last tool call referenced "${ctx.toolName}" which isn't a registered tool. Pick a name from your tool index (load_tool_docs shows a tool's full instructions), then adjust and continue.`
-        : `Your last tool call referenced a tool that doesn't exist. Pick a name from your tool index (load_tool_docs shows a tool's full instructions), then adjust and continue.`;
+      return `Your last tool call referenced a tool that doesn't exist. Pick a name from your tool index (load_tool_docs shows a tool's full instructions), then adjust and continue.`;
 
     case 'tool_args_invalid_json':
       return `Your last tool call had invalid JSON arguments. Re-issue with valid JSON.`;
 
     case 'tool_args_schema_mismatch':
-      if (ctx.toolName && ctx.field) {
-        return `Tool "${ctx.toolName}" needs "${ctx.field}"${ctx.expectedType ? ` as ${ctx.expectedType}` : ''}; your last call sent it wrong. Re-call with the right shape.`;
-      }
       return `Your last tool call didn't match the tool's schema. Re-call with the correct argument types and required fields.`;
 
     case 'tool_format_rejected':
@@ -90,16 +69,8 @@ export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {})
     case 'output_truncated':
       return `Your last response was rejected because it exceeded the output token limit. Be more concise: produce a shorter response, or break the task into smaller pieces. If a tool result is too large to summarize in one turn, update the person you are talking to with what you've done so far and continue next turn.`;
 
-    case 'empty_response_repeat':
-      return `Two empty responses in a row. Apologize to the person you are talking to and end your turn.`;
-
     case 'refusal':
       return `The model refused your last request. Rephrase or tell the person you are talking to you can't help with this.`;
-
-    case 'rate_limit_persistent':
-      return ctx.providerName
-        ? `${ctx.providerName} is rate-limited right now and retries haven't cleared. Tell the person you are talking to you'll try again in a few minutes, or end this thread cleanly.`
-        : `The provider is rate-limited right now and retries haven't cleared. Tell the person you are talking to you'll try again in a few minutes, or end this thread cleanly.`;
 
     case 'malformed_request':
       return `The provider rejected your last request as malformed. Try a different approach: simpler input, different tool, or skip the step that triggered this.`;
@@ -142,9 +113,7 @@ export function formatErrorForHuman(kind: ErrorKind, ctx: ErrorContext = {}): st
         : `${agent}'s API key stopped working. Open Settings → Providers and check the key for whichever service ${agent} is using.`;
 
     case 'access_denied':
-      return ctx.modelName
-        ? `Your account doesn't have access to ${ctx.modelName}${ctx.attemptedAlternatives ? ` (and ${ctx.attemptedAlternatives} alternatives also failed)` : ''}. Pick a different model in Settings.`
-        : `Your account doesn't have access to that model. Pick a different model in Settings.`;
+      return `Your account doesn't have access to that model. Pick a different model in Settings.`;
 
     case 'quota_exhausted':
       return provider

@@ -65,7 +65,7 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
       || selector.selectModel(decision.tier, agentId, undefined, ['tools']);
     if (!selected) {
       const { tellOwnerNoPickHolds } = await import('./no-pick-holds.js');
-      const said = await tellOwnerNoPickHolds({ agentId, turnNumber: input.turnNumber, tier: routerTier, excluded: [], turnContext, revertTrigger: input.revertTriggerStampOnAbort });
+      const said = await tellOwnerNoPickHolds({ agentId, turnNumber: input.turnNumber, tier: routerTier, turnContext, revertTrigger: input.revertTriggerStampOnAbort });
       return { state: heldForReset(agentId, state), said };
     }
     modelId = selected.modelId;
@@ -88,13 +88,13 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
       const next = selector.selectModel(routerTier, agentId, excludedModels, ['tools']);
       if (!next) {
         const { tellOwnerNoPickHolds } = await import('./no-pick-holds.js');
-        const said = await tellOwnerNoPickHolds({ agentId, turnNumber: input.turnNumber, tier: routerTier, excluded: [], turnContext, refusal, revertTrigger: input.revertTriggerStampOnAbort });
+        const said = await tellOwnerNoPickHolds({ agentId, turnNumber: input.turnNumber, tier: routerTier, turnContext, refusal, revertTrigger: input.revertTriggerStampOnAbort });
         return { state: heldForReset(agentId, state), said };
       }
       logger.warn('v2 auto-router: the pick cannot hold this agent\'s instructions and tools; passed over', { passedOver: modelId, next: next.modelId, tier: routerTier }, agentId);
       modelId = next.modelId;
     }
   }
-  state = advance(state, { modelId, routerTier });
+  state = advance(state, { modelId });
   return { state, selection: { modelId, routerTier, excludedModels } };
 }

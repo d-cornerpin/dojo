@@ -46,7 +46,6 @@ function inputsFor(messages: Msg[], counterparty: Record<string, unknown>): PreC
     counterparty: counterparty as unknown as PreCallInjectionInputs['counterparty'],
     steerAwaitingConfirm: null,
     turnCtx: { agentId: AGENT, conversationId: null, root: null } as unknown as PreCallInjectionInputs['turnCtx'],
-    db: mockDb.current as unknown as PreCallInjectionInputs['db'],
   };
 }
 const freshState = (): AgentTurnState => advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });

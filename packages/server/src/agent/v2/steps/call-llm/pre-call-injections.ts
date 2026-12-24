@@ -1,4 +1,4 @@
-// What goes into the call: the capability gate, the volatile injections on the tail past the cached
+// What goes into the call: the volatile injections on the tail past the cached
 // prefix, and the context receipt. The tail is ordered most-stable-first because a provider's prefix cache
 // breaks at the first differing token; `memory/__tests__/the-tail-holds-still.test.ts` judges the order.
 
@@ -31,10 +31,8 @@ import { dialedPolicy, estimateAssembledArrayTokens } from './reassemble-for-fit
 import type { TurnCounterparty } from '../../counterparty.js';
 import type { SteerEntry } from '../../steer-queue.js';
 import type { TurnContext } from '../../../turn-context.js';
-import type { Database } from 'better-sqlite3';
 import { getDb } from '../../../../db/connection.js';
 import { createLogger } from '../../../../logger.js';
-import { enforceModelCapabilities } from './vision-gate.js';
 
 const logger = createLogger('v2-loop');
 
@@ -50,7 +48,6 @@ export interface PreCallInjectionInputs {
   readonly counterparty: TurnCounterparty;
   readonly steerAwaitingConfirm: SteerEntry | null;
   readonly turnCtx: TurnContext;
-  readonly db: Database;
 }
 
 // The model of the agent's last finished reply, from the ledger, when it is not this call's model.
@@ -78,8 +75,6 @@ export async function injectAndRecord(
 ): Promise<{ state: AgentTurnState; messages: ModelMessage[]; volatileFrom: number }> {
   const { agentId, turnNumber, modelId, messages, systemPrompt, ctx, mctx, volatileFrom, counterparty, steerAwaitingConfirm, turnCtx } = input;
   let state = stateIn;
-  // Captions or strips images the model cannot see.
-  await enforceModelCapabilities(agentId, modelId, messages);
 
   mctx.modelChange = state.loopCount === 1 ? modelChangeSinceLastReply(agentId, modelId) : null;
   injectRegistryMessage('msg.model-change', messages, mctx);
@@ -95,7 +90,7 @@ export async function injectAndRecord(
   mctx.eventsLane = ctx.eventsLane ?? null;
   injectRegistryMessage('msg.events', messages, mctx);
 
-  // What the owner said about being told rides the render context with the turn; nothing renders it yet.
+  // What the owner said about being told rides the render context with the turn.
   mctx.ownerWishes = ctx.ownerWishes ?? [];
   // Routing and presence (reply destination, channels, counterparty): volatile, so past the cached prefix.
   injectRegistryMessage('msg.turn-context', messages, mctx);
@@ -105,10 +100,10 @@ export async function injectAndRecord(
   try {
     const outBlock = turnCtx.keptTo == null ? renderRecentOutboundBlock(getRecentOutbound(agentId, 24, 5)) : null;
     if (outBlock) {
-      pushEngineMessage(messages, outBlock, 'engine.recent-outbound'); // registry-exempt: the receipts block reads per-iteration ledger state; migrate with the volatile-injection registry refactor
+      pushEngineMessage(messages, outBlock, 'engine.recent-outbound'); // registry-exempt: the receipts block reads per-iteration ledger state
     }
   } catch (err) {
-    logger.debug('RC-12 recent-outbound injection failed (non-fatal)', {
+    logger.debug('recent-outbound injection failed (non-fatal)', {
       agentId, error: err instanceof Error ? err.message : String(err),
     }, agentId);
   }
@@ -133,7 +128,7 @@ export async function injectAndRecord(
       });
       injectRegistryMessage('msg.deliveries', messages, mctx);
     } catch (err) {
-      logger.debug('RC-12/RC-1 volatile outbound injection failed (non-fatal)', {
+      logger.debug('volatile outbound injection failed (non-fatal)', {
         agentId, error: err instanceof Error ? err.message : String(err),
       }, agentId);
     }
@@ -142,7 +137,7 @@ export async function injectAndRecord(
     // person is owed something and the model cannot see it.
     try {
       const openWorkBlock = buildOpenWorkInjection(agentId, pendConvId);
-      if (openWorkBlock) pushEngineMessage(messages, openWorkBlock, 'engine.open-work'); // registry-exempt: the open-work block reads conv-scoped rows mid-iteration; migrate with the volatile-injection registry refactor
+      if (openWorkBlock) pushEngineMessage(messages, openWorkBlock, 'engine.open-work'); // registry-exempt: the open-work block reads conv-scoped rows mid-iteration
     } catch (err) {
       logger.warn('OPEN WORK injection FAILED: work this agent owes is NOT in front of the model this call', {
         agentId, turnNumber, error: err instanceof Error ? err.message : String(err),
@@ -154,14 +149,14 @@ export async function injectAndRecord(
   // Open commitments, a pure function of the work board: byte-identical on a turn that changed no work row,
   // so it sits ahead of everything per-ask. Every counterparty: what is owed does not depend on the turn.
   if (ctx.openCommitmentsLane) {
-    pushEngineMessage(messages, ctx.openCommitmentsLane, 'engine.open-commitments'); // registry-exempt: the STATE half of lane.relevant-memory, computed by the assembler and ordered by the loop; migrate with the volatile-injection registry refactor
+    pushEngineMessage(messages, ctx.openCommitmentsLane, 'engine.open-commitments'); // registry-exempt: the STATE half of lane.relevant-memory, computed by the assembler and ordered by the loop
   }
 
   // Report state: what became of the agent's report cards, as current state beside the snapshot above.
   // Empty is absent; its own try, so a lane that cannot build does not cost the turn its other lanes.
   try {
     const reportStateBlock = buildReportStateInjection(agentId);
-    if (reportStateBlock) pushEngineMessage(messages, reportStateBlock, 'engine.report-state'); // registry-exempt: per-turn report-row state read mid-iteration, like engine.open-work; migrate with the volatile-injection registry refactor
+    if (reportStateBlock) pushEngineMessage(messages, reportStateBlock, 'engine.report-state'); // registry-exempt: per-turn report-row state read mid-iteration, like engine.open-work
   } catch (err) {
     logger.warn('REPORT STATE injection FAILED: a withdrawn report card is NOT contradicted in front of the model this call', {
       agentId, turnNumber, error: err instanceof Error ? err.message : String(err),
@@ -182,13 +177,13 @@ export async function injectAndRecord(
     // Other threads: tells the model this thread is one of several. It moves only when another thread does,
     // so it leads the answered block; laid out in the room the assembler reserved (`other-threads-room.ts`).
     const otherThreads = buildOtherThreadsInjection(agentId, turnCtx.conversationId, otherThreadsRoomTokens((await dialedPolicy(agentId, modelId)).policy.assemblyBudgetTokens, systemPrompt));
-    if (otherThreads) pushEngineMessage(messages, otherThreads, 'engine.other-threads'); // registry-exempt: per-turn cross-conversation state read mid-iteration, like engine.open-work; migrate with the volatile-injection registry refactor
+    if (otherThreads) pushEngineMessage(messages, otherThreads, 'engine.other-threads'); // registry-exempt: per-turn cross-conversation state read mid-iteration, like engine.open-work
     try {
       const answeredBlock = renderRecentlyAnsweredBlock(
         recentlyAnsweredAsks(agentId, turnCtx.conversationId, RECENTLY_ANSWERED_LIMIT),
       );
       if (answeredBlock) {
-        pushEngineMessage(messages, answeredBlock, 'engine.recently-answered'); // registry-exempt: reads per-iteration conv-scoped answer stamps; migrate with the volatile-injection registry refactor
+        pushEngineMessage(messages, answeredBlock, 'engine.recently-answered'); // registry-exempt: reads per-iteration conv-scoped answer stamps
       }
     } catch { /* best effort */ }
   }

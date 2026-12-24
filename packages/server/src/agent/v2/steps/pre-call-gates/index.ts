@@ -34,7 +34,6 @@ export interface PreCallGatesContext {
   /** Who this turn is for: the context gate's measure reads it. */
   readonly counterparty: TurnCounterparty;
   readonly broadcast: (event: WsEvent) => void;
-  /** A closure over driver state; passed as a value, it keeps its live bindings. */
 }
 
 /** The order is the contract: a stopped turn must not park or measure a context. */

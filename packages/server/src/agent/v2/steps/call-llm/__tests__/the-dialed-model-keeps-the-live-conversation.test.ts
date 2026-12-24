@@ -350,7 +350,7 @@ async function dialStep(firstPick: string): Promise<Awaited<ReturnType<typeof ca
     agentId: AGENT, turnCtx: {} as ModelCallInputs['turnCtx'], turnNumber: 251, messageId: 'msg-t140-fallback',
     messages: assembled.messages as ModelCallInputs['messages'], systemPrompt: assembled.systemPrompt,
     isAutoRouted: true, isA2ATurn: false, excludedModels: [],
-    revertTriggerStampOnAbort: () => undefined, assembled, routerTier: 'heavy',
+    revertTriggerStampOnAbort: () => undefined, routerTier: 'heavy',
     counterparty: { kind: 'user' } as ModelCallInputs['counterparty'],
     volatileFrom: assembled.messages.length,
     assemblyTurnContext: undefined as unknown as PromptTurnContext,

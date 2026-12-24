@@ -49,7 +49,7 @@ async function requestFor(channel: 'imessage' | 'dashboard'): Promise<string> {
   }), { loopCount: 1 }), {
     agentId: MAIN, turnNumber: 3, modelId: 'test', messages, systemPrompt: '', ctx: {} as never, mctx: {} as never, volatileFrom: 1,
     counterparty: { kind: 'user', relation: 'owner', name: 'Owner', channel, senderId, threadId: null, senderIsAgent: false },
-    steerAwaitingConfirm: null, turnCtx: { agentId: MAIN, root: { conversationId } } as never, db: getDb(),
+    steerAwaitingConfirm: null, turnCtx: { agentId: MAIN, root: { conversationId } } as never,
   });
   return messages.map((m) => m.content).join('\n');
 }

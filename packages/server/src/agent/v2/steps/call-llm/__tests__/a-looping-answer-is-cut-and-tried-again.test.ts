@@ -149,7 +149,6 @@ const inputs = (opts: { isAutoRouted?: boolean; onCall?: boolean; forceReply?: b
     isA2ATurn: false,
     excludedModels: opts.excludedModels ?? [],
     revertTriggerStampOnAbort: () => undefined,
-    assembled: {} as ModelCallInputs['assembled'],
     routerTier: opts.routerTier ?? null,
     counterparty: { kind: 'user' } as ModelCallInputs['counterparty'],
     volatileFrom: 1,

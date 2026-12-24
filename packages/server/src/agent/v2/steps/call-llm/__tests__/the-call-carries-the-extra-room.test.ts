@@ -49,7 +49,7 @@ function ctxFor(): CallLLMContext {
   return {
     agentId: AGENT,
     turnCtx: { agentId: AGENT, conversationId: 'conv-1' } as CallLLMContext['turnCtx'],
-    turnNumber: 1, db: null as unknown as CallLLMContext['db'],
+    turnNumber: 1,
     counterparty: { kind: 'user', id: 'owner', displayName: 'Owner' } as unknown as CallLLMContext['counterparty'],
     isA2ATurn: false, isAutoRouted: false, selection: { modelId: 'test-model', routerTier: null, excludedModels: [] },   // chosen in `assemble`
     messages: [{ role: 'user', content: 'go' }] as unknown as CallLLMContext['messages'],

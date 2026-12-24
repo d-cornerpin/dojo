@@ -1,6 +1,6 @@
-// The vision gate's memory (migration 160): the gate walks the whole history every model call, so each image's
-// decision is stored against its own bytes and an image is attempted once, ever. First sighting has no row and
-// the toast fires once; later sightings read the store silently.
+// The vision gate's memory: the gate walks the whole history every model call, so each image's decision is
+// stored against its own bytes and later sightings read it silently. A failed one is tried again only when a
+// person sends the image again.
 
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/connection.js';
@@ -36,7 +36,7 @@ export function lookupVisionCaption(fingerprint: string): VisionCaptionRecord | 
   }
 }
 
-/** `INSERT OR IGNORE`: the first verdict on an image is durable, so racing turns cannot flip it. */
+/** A description is durable, so racing turns cannot flip it; a failure gives way to the next verdict. */
 export function recordVisionCaption(
   fingerprint: string,
   outcome: 'captioned' | 'failed',
@@ -45,8 +45,10 @@ export function recordVisionCaption(
 ): void {
   try {
     getDb().prepare(
-      `INSERT OR IGNORE INTO vision_captions (fingerprint, caption, model_id, outcome, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO vision_captions (fingerprint, caption, model_id, outcome, created_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(fingerprint) DO UPDATE SET caption = excluded.caption, model_id = excluded.model_id,
+         outcome = excluded.outcome, created_at = excluded.created_at WHERE outcome = 'failed'`,
     ).run(fingerprint, caption, modelId, outcome, Date.now());
   } catch { /* best effort, see lookupVisionCaption */ }
 }

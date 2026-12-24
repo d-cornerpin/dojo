@@ -1,7 +1,7 @@
-// error-handling-spec Phase 2 — language regression tests.
+// Language regression tests.
 //
 // Asserts that ALL user-facing surfaces are JSON-free, jargon-free, and
-// end with a concrete next action. The Phase 1 templates already test
+// end with a concrete next action. `error-format.test.ts` tests
 // `formatErrorForHuman` and `formatTierBNoteForAgent` directly; this
 // suite covers the OTHER surfaces — call-site strings in errors.ts,
 // injury-recovery.ts, and the chat:error toast wording — so a regression
@@ -35,9 +35,7 @@ const ALL_TIER_B_KINDS: ErrorKind[] = [
   'tool_args_schema_mismatch',
   'tool_format_rejected',
   'output_truncated',
-  'empty_response_repeat',
   'refusal',
-  'rate_limit_persistent',
   'malformed_request',
   'unsupported_modality',
   'unsupported_input',
@@ -64,8 +62,6 @@ describe('Tier D user-facing strings (formatErrorForHuman)', () => {
       const out = formatErrorForHuman(kind, {
         providerName: 'Anthropic',
         agentName: 'Nephew',
-        modelName: 'claude-sonnet-4-6',
-        attemptedAlternatives: 2,
       });
       for (const pattern of FORBIDDEN_PATTERNS) {
         expect(out, `${kind} leaked: ${pattern}`).not.toMatch(pattern);
@@ -87,15 +83,7 @@ describe('Tier D user-facing strings (formatErrorForHuman)', () => {
 describe('Tier B agent-facing strings (formatTierBNoteForAgent)', () => {
   for (const kind of ALL_TIER_B_KINDS) {
     it(`${kind}: zero forbidden patterns`, () => {
-      const out = formatTierBNoteForAgent(kind, {
-        filename: 'IMG.jpg',
-        toolName: 'tracker_create_task',
-        field: 'title',
-        expectedType: 'string',
-        imageCount: 50,
-        imageTotal: 73,
-        providerName: 'Anthropic',
-      });
+      const out = formatTierBNoteForAgent(kind);
       for (const pattern of FORBIDDEN_PATTERNS) {
         expect(out, `${kind} leaked: ${pattern}`).not.toMatch(pattern);
       }

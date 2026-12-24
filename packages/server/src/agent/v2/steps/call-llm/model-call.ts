@@ -20,9 +20,9 @@ import { revetOpenAskTitles } from '../../../../work/ask-title.js';
 import { AgentError } from '../../../errors.js';
 import type { TurnContext } from '../../../turn-context.js';
 import type { TurnCounterparty } from '../../counterparty.js';
-import type { AssembledContext } from '../../../../memory/assembler.js';
 import type { PromptTurnContext } from '../../../../prompt/assembler.js';
 import { reassembleForFitIfNeeded, estimateAssembledArrayTokens } from './reassemble-for-fit.js';
+import { enforceModelCapabilities } from './vision-gate.js';
 import { forgetTurnArray } from './append-only-turn.js';
 import { SystemPromptTooLargeError } from '../../../../memory/budget.js';
 import { isRowLabelOnly, stripLeadingTimeStamp } from '../../../../memory/message-stamp.js';
@@ -44,7 +44,6 @@ export interface ModelCallInputs {
   readonly isA2ATurn: boolean;
   readonly excludedModels: string[];
   readonly revertTriggerStampOnAbort: () => void;
-  readonly assembled: AssembledContext;
   readonly routerTier: string | null;
   readonly counterparty: TurnCounterparty;
   readonly volatileFrom: number | undefined;
@@ -74,8 +73,9 @@ export async function callWithRetryAndFallback(
   // A fallback pick may need the array re-fitted; later attempts read these locals, never `input`'s.
   let messages = input.messages;
   let systemPrompt = input.systemPrompt;
-  let ctx = input.assembled;
   let volatileFrom = input.volatileFrom;
+  // What this attempt sends: `messages`, or a copy without the pictures a fallback model cannot see.
+  let dialled = { messages, volatileFrom };
   // Auto-routed: up to three models. Fixed: one attempt, plus one same-model retry after a stream abort.
   const maxAttempts = isAutoRouted ? 3 : 2;
   let result: Awaited<ReturnType<typeof callModel>> | undefined;
@@ -93,6 +93,13 @@ export async function callWithRetryAndFallback(
   const retractTheText = (): void => {
     broadcast({ type: 'chat:chunk', agentId, messageId, content: '', done: true });
     broadcast({ type: 'chat:retract', agentId, messageId });
+  };
+
+  /** A copy of `array` for `pick`: pictures it cannot see are described or named, and the tail's start follows. */
+  const seenBy = async (pick: string, array: ModelMessage[], tailFrom: number | undefined): Promise<typeof dialled> => {
+    const copy = [...array];
+    const nudgeAt = await enforceModelCapabilities(agentId, pick, copy);
+    return { messages: copy, volatileFrom: nudgeAt !== undefined && tailFrom !== undefined && nudgeAt < tailFrom ? tailFrom + 1 : tailFrom };
   };
 
   // One answer keeps the generation its FIRST handed part saw, across every attempt: words the model
@@ -147,14 +154,16 @@ export async function callWithRetryAndFallback(
       result = await callModel({
         agentId,
         modelId,
-        messages: attempt === 0 && input.firstSend ? input.firstSend : messages,
-        stableUntil: attempt === 0 && input.firstSend ? input.firstSendStableUntil : volatileFrom,
+        messages: attempt === 0 && input.firstSend ? input.firstSend : dialled.messages,
+        stableUntil: attempt === 0 && input.firstSend ? input.firstSendStableUntil : dialled.volatileFrom,
         systemPrompt,
         // The budget redirect inside `callModel` dials a free model this array was not sized for; re-fit it.
         refitFor: async (pick) => {
           const r = await reassembleForFitIfNeeded({ agentId, modelId: pick, messages, systemPrompt, volatileFrom, assemblyTurnContext });
-          if (r) forgetTurnArray(turnCtx);
-          return r ? { messages: r.messages, systemPrompt: r.systemPrompt, stableUntil: r.volatileFrom } : null;
+          const fitted = await seenBy(pick, r?.messages ?? messages, r?.volatileFrom ?? volatileFrom);
+          if (!r && fitted.messages.every((m, i) => m === dialled.messages[i])) return null;
+          forgetTurnArray(turnCtx);
+          return { messages: fitted.messages, systemPrompt: r?.systemPrompt ?? systemPrompt, stableUntil: fitted.volatileFrom };
         },
         outputRoomAsk: state.outputTokensEscalated,
         purpose: 'agent_turn',
@@ -251,14 +260,14 @@ export async function callWithRetryAndFallback(
       }
       if (attempt >= maxAttempts - 1) {
         revertTriggerStampOnAbort(); // model call failed with no answer, re-arm the ask
-        throw freeFallbackDown(err, agentId, routerTier ?? state.lockedTier ?? 'standard', [...excludedModels, modelId]);
+        throw freeFallbackDown(err, agentId, routerTier ?? 'standard', [...excludedModels, modelId]);
       }
 
       excludedModels.push(modelId);
       // Clear model lock so fallback can pick a different model.
       state = advance(state, { lockedModelId: null, lockedTier: null });
       const { selectModel } = await import('../../../../router/selector.js');
-      const fallbackTier = routerTier ?? state.lockedTier ?? 'standard';
+      const fallbackTier = routerTier ?? 'standard';
       // Every pick of this retry is judged on fit against the array in hand (unless `fit` is false), and never
       // takes a model priced above the one that failed.
       const pick = (fit = true): ReturnType<typeof selectModel> => selectModel(fallbackTier, agentId, excludedModels, ['tools'],
@@ -287,7 +296,6 @@ export async function callWithRetryAndFallback(
           if (reassembly) {
             messages = reassembly.messages;
             systemPrompt = reassembly.systemPrompt;
-            ctx = reassembly.assembled;
             volatileFrom = reassembly.volatileFrom;
           }
           // Select again with the new estimate: the smaller array may now fit a higher-priority candidate.
@@ -307,7 +315,6 @@ export async function callWithRetryAndFallback(
           if (refit) {
             messages = refit.messages;
             systemPrompt = refit.systemPrompt;
-            ctx = refit.assembled;
             volatileFrom = refit.volatileFrom;
           }
           break;
@@ -344,10 +351,9 @@ export async function callWithRetryAndFallback(
       // Phone: drop the failed stream's unsent tail and the streamed latch before the fallback. A rare
       // duplicate (partial plus full one-shot) beats a caller without the answer; queued audio stays.
       if (turnCtx.phoneStreamCallSid) { turnCtx.phoneStreamBuffer.takeRaw(); turnCtx.phoneStreamFlushedAny = false; turnCtx.phoneStreamSaid.length = 0; }
+      dialled = await seenBy(fallback.modelId, messages, volatileFrom);
       modelId = fallback.modelId;
       state = advance(state, { modelId });
-    } finally {
-      // Nothing to release: `callModel`'s own `finally` releases its stop registration by identity.
     }
   }
 

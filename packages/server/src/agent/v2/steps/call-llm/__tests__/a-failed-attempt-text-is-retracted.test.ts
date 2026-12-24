@@ -87,7 +87,6 @@ const inputs = (): ModelCallInputs => ({
   isA2ATurn: false,
   excludedModels: [],
   revertTriggerStampOnAbort: () => undefined,
-  assembled: {} as ModelCallInputs['assembled'],
   routerTier: null,
   counterparty: { kind: 'user' } as ModelCallInputs['counterparty'],
   volatileFrom: 1,

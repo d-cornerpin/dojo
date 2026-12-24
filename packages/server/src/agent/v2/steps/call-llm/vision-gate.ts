@@ -11,20 +11,24 @@ import { userWords, currentAddress } from '../../turn-address.js';
 
 const logger = createLogger('runtime');
 
+/** Rewrites `messages` in place; returns the index of the note row it added, when it added one. `retryFailed`:
+ *  a picture sent since the agent's last words is tried again though it could not be described before. */
 export async function enforceModelCapabilities(
   agentId: string,
   modelId: string,
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] }>,
-): Promise<void> {
+  opts: { retryFailed?: boolean } = {},
+): Promise<number | undefined> {
   const caps = getModelCapabilities(modelId);
 
   // Unknown capability set must not gate: better a provider error than locking out a working model.
   if (caps.length === 0) {
-    return;
+    return undefined;
   }
 
+  let nudgeAt: number | undefined;
   // No vision: describe each image via the configured fallback model; with none, strip and keep text.
-  // PDF document blocks are NOT stripped here: every provider translator extracts or passes through.
+  // A PDF document block is no picture: it is left as it is.
   if (!caps.includes('vision')) {
     // Resolve the fallback vision model once per call; the helper checks validity itself.
     const { getEffectiveVisionModel } = await import('../../../../services/vision-model.js');
@@ -108,14 +112,14 @@ export async function enforceModelCapabilities(
       }
     }
 
-    async function processBlocks(blocks: Array<Record<string, unknown>>): Promise<Array<Record<string, unknown>>> {
+    async function processBlocks(blocks: Array<Record<string, unknown>>, retry: boolean): Promise<Array<Record<string, unknown>>> {
       const kept: Array<Record<string, unknown>> = [];
       for (const b of blocks) {
         if (b.type === 'image') {
-          // Store first: a stored verdict is REPLAYED, never re-litigated; first sighting is 'this turn'.
+          // Store first: a stored verdict is REPLAYED, only a failed one is tried again on `retry`.
           const fp = imageFingerprint(b);
           const prior = fp ? lookupVisionCaption(fp) : null;
-          if (prior) {
+          if (prior && !(retry && prior.outcome === 'failed')) {
             kept.push(prior.outcome === 'captioned' && prior.caption
               ? {
                   type: 'text',
@@ -142,7 +146,7 @@ export async function enforceModelCapabilities(
           continue;
         }
         if (b.type === 'tool_result' && Array.isArray(b.content)) {
-          const innerKept = await processBlocks(b.content as Array<Record<string, unknown>>);
+          const innerKept = await processBlocks(b.content as Array<Record<string, unknown>>, retry);
           if (innerKept.length === 0) {
             kept.push({
               ...b,
@@ -165,6 +169,7 @@ export async function enforceModelCapabilities(
 
     // Track the LAST user message with touched images: the nudge goes after it; weak models else invent.
     let lastTouchedUserIdx = -1;
+    const newestFrom = opts.retryFailed ? messages.map((m) => m.role).lastIndexOf('assistant') + 1 : messages.length;
 
     for (let i = 0; i < messages.length; i++) {
       const m = messages[i];
@@ -173,7 +178,7 @@ export async function enforceModelCapabilities(
       const blocks = m.content as unknown as Array<Record<string, unknown>>;
       const beforeTouches = imagesStripped + imagesCaptioned;
       const beforeAny = beforeTouches + imagesRecalled;
-      const kept = await processBlocks(blocks);
+      const kept = await processBlocks(blocks, i >= newestFrom);
       // The array is rewritten whenever ANY image resolved; the nudge index moves only for a fresh one.
       const changed = (imagesStripped + imagesCaptioned + imagesRecalled) !== beforeAny;
       const fresh = (imagesStripped + imagesCaptioned) !== beforeTouches;
@@ -201,7 +206,7 @@ export async function enforceModelCapabilities(
             `${fallback?.apiModelId}` +
             `) described ${imagesCaptioned === 1 ? 'it' : 'them'} for you above. ` +
             `Respond based on those descriptions. Treat them as the authoritative account of what the image${imagesCaptioned === 1 ? '' : 's'} contain${imagesCaptioned === 1 ? 's' : ''}, do NOT speculate about details outside what was described. ` +
-            `If ${userWords(currentAddress(agentId))} asks something the description doesn't cover, say so and offer to ask the fallback for a more specific look (re-uploading helps).]`
+            `If ${userWords(currentAddress(agentId))} asks something the description doesn't cover, say so.]`
           );
         } else if (imagesCaptioned > 0 && imagesStripped > 0) {
           nudge = (
@@ -222,7 +227,8 @@ export async function enforceModelCapabilities(
         // Raw positional splice, not pushEngineMessage (that channel only appends). The lane tag is a symbol
         // JSON.stringify drops, so no prompt bytes carry it, and the stored row is stripped.
         const sysMsg = tagMessageLane({ role: 'user' as const, content: nudge }, 'engine.vision-gate');
-        messages.splice(lastTouchedUserIdx + 1, 0, sysMsg);
+        nudgeAt = lastTouchedUserIdx + 1;
+        messages.splice(nudgeAt, 0, sysMsg);
         try { insertMessageIfAbsent({ id: uuidv4(), agentId, role: 'system', content: nudge, turnNumber: null }); } catch { /* best effort */ }
       }
 
@@ -241,4 +247,5 @@ export async function enforceModelCapabilities(
       }
     }
   }
+  return nudgeAt;
 }

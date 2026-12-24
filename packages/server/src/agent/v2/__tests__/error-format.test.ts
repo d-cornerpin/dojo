@@ -1,5 +1,4 @@
-// error-handling-spec Phase 1 — language tests for the single source of
-// truth for user-facing and agent-facing error strings.
+// The words of the one source of user-facing and agent-facing error strings.
 
 import { describe, it, expect } from 'vitest';
 import {
@@ -20,16 +19,6 @@ describe('formatErrorForHuman (Tier D — user-facing)', () => {
     expect(out).toContain('Anthropic');
     expect(out).toContain('Settings');
     expect(out).not.toMatch(/[{}]/); // no JSON
-  });
-
-  it('access_denied with attempted alternatives', () => {
-    const out = formatErrorForHuman('access_denied', {
-      modelName: 'claude-opus-4',
-      attemptedAlternatives: 2,
-    });
-    expect(out).toContain('claude-opus-4');
-    expect(out).toContain('2 alternatives');
-    expect(out).toContain('Settings');
   });
 
   it('quota_exhausted names provider and ends with a next action', () => {
@@ -71,44 +60,17 @@ describe('formatErrorForHuman (Tier D — user-facing)', () => {
 });
 
 describe('formatTierBNoteForAgent (agent-facing system note bodies)', () => {
-  it('image_too_large_post_sips with filename surfaces the file name', () => {
-    const note = formatTierBNoteForAgent('image_too_large_post_sips', {
-      filename: 'IMG_4521.jpg',
+  for (const kind of ['image_too_large_post_sips', 'image_too_many'] as const) {
+    it(`${kind} says the request was refused, and claims nothing was sent or dropped`, () => {
+      const note = formatTierBNoteForAgent(kind);
+      expect(note).toContain('refused');
+      expect(note).toContain('Tell the person you are talking to');
+      expect(note).not.toMatch(/were sent|dropped|\b[NM]\b/);
     });
-    expect(note).toContain('IMG_4521.jpg');
-    expect(note).toContain('Tell the person you are talking to');
-  });
+  }
 
-  it('image_too_large_post_sips without filename is still actionable', () => {
-    const note = formatTierBNoteForAgent('image_too_large_post_sips');
-    expect(note).toContain('Tell the person you are talking to');
-    expect(note).not.toContain('undefined');
-  });
-
-  it('image_too_many includes counts when provided', () => {
-    const note = formatTierBNoteForAgent('image_too_many', {
-      imageCount: 50,
-      imageTotal: 73,
-    });
-    expect(note).toContain('50');
-    expect(note).toContain('73');
-  });
-
-  it('tool_name_unknown surfaces the bad tool name and points to load_tool_docs', () => {
-    const note = formatTierBNoteForAgent('tool_name_unknown', { toolName: 'memry_save' });
-    expect(note).toContain('memry_save');
-    expect(note).toContain('load_tool_docs');
-  });
-
-  it('tool_args_schema_mismatch with field+type surfaces the schema detail', () => {
-    const note = formatTierBNoteForAgent('tool_args_schema_mismatch', {
-      toolName: 'tracker_create_task',
-      field: 'title',
-      expectedType: 'string',
-    });
-    expect(note).toContain('tracker_create_task');
-    expect(note).toContain('title');
-    expect(note).toContain('string');
+  it('tool_name_unknown points to load_tool_docs', () => {
+    expect(formatTierBNoteForAgent('tool_name_unknown')).toContain('load_tool_docs');
   });
 
   it('vision_mismatch suggests the user switch models', () => {
@@ -123,18 +85,12 @@ describe('formatTierBNoteForAgent (agent-facing system note bodies)', () => {
     expect(note).toMatch(/Rephrase|tell the user/i);
   });
 
-  it('rate_limit_persistent with provider name', () => {
-    const note = formatTierBNoteForAgent('rate_limit_persistent', { providerName: 'Anthropic' });
-    expect(note).toContain('Anthropic');
-    expect(note).toMatch(/few minutes|try again/i);
-  });
-
   it('every Tier B template ends with an actionable directive', () => {
     const kinds = [
       'image_too_large_post_sips', 'image_too_many', 'vision_mismatch',
       'tool_name_unknown', 'tool_args_invalid_json', 'tool_args_schema_mismatch',
-      'tool_format_rejected', 'output_truncated', 'empty_response_repeat',
-      'refusal', 'rate_limit_persistent', 'malformed_request',
+      'tool_format_rejected', 'output_truncated',
+      'refusal', 'malformed_request',
       'unsupported_modality', 'unsupported_input', 'provider_garbage',
     ] as const;
     for (const kind of kinds) {

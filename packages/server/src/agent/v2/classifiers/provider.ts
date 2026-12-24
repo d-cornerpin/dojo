@@ -3,7 +3,6 @@
 // instead of injuring it and waiting for a human. Returns null when the
 // error is not recoverable: those go through other recovery-cascade paths.
 
-import type { ErrorContext } from '../error-format.js';
 import { MODEL_TEXT_LOOP_ERROR } from '../text-loop.js';
 import { AssemblyValidationError } from '../../../memory/assembly-validation.js';
 import {
@@ -30,7 +29,6 @@ export type RecoverableProviderErrorKind =
 
 export interface RecoverableProviderError {
   kind: RecoverableProviderErrorKind;
-  context?: ErrorContext;
 }
 
 /**
@@ -63,14 +61,13 @@ export function classifyRecoverableProviderError(
 
   // Specific 4xx branches, most specific first.
 
-  // Image too large even after sips downscale: the engine drops it with a placeholder.
+  // An image over the model's size limit even after the downscale.
   if (
     (lower.includes('image exceeds') || lower.includes('image.source.base64')) &&
     (lower.includes('mb maximum') || lower.includes('bytes maximum') || lower.includes('size'))
   ) {
     return {
       kind: 'image_too_large_post_sips',
-      context: { /* filename plumbed in by recovery.ts if available */ },
     };
   }
 

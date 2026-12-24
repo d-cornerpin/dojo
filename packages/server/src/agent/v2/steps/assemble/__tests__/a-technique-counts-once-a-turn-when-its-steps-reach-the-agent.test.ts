@@ -72,7 +72,6 @@ function callInputs(messages: TestMessage[], mctx: AssemblyContext, systemEntryI
     counterparty: { kind: 'engine', name: 'engine' } as unknown as PreCallInjectionInputs['counterparty'],
     steerAwaitingConfirm: null,
     turnCtx: { agentId: AGENT, conversationId: null, root: null } as unknown as PreCallInjectionInputs['turnCtx'],
-    db: mockDb.current as unknown as PreCallInjectionInputs['db'],
   };
 }
 

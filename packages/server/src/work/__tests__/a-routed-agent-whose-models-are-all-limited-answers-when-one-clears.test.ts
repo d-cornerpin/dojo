@@ -32,7 +32,7 @@ describe('a routed agent whose models are all limited answers when one clears', 
     limitedUntil('m-late', T0 + 20 * 60_000);
     limitedUntil('m-soon', T0 + 7 * 60_000);
     const bag = openTurnContext(AGENT);
-    await tellOwnerNoPickHolds({ agentId: AGENT, turnNumber: 1, tier: 'standard', excluded: [], turnContext: {} as never, revertTrigger: () => {} });
+    await tellOwnerNoPickHolds({ agentId: AGENT, turnNumber: 1, tier: 'standard', turnContext: {} as never, revertTrigger: () => {} });
     expect(bag.retryAt).toBe(T0 + 7 * 60_000);
     turnEnds(1, 'provider_error', { retryAt: bag.retryAt });
     endTurnContext(AGENT);

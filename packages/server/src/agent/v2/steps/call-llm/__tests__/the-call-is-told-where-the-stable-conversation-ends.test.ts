@@ -94,7 +94,6 @@ const inputs = (): ModelCallInputs => ({
   isA2ATurn: false,
   excludedModels: [],
   revertTriggerStampOnAbort: () => undefined,
-  assembled: {} as ModelCallInputs['assembled'],
   routerTier: null,
   counterparty: { kind: 'user' } as ModelCallInputs['counterparty'],
   volatileFrom: 4,
@@ -143,7 +142,6 @@ const injectionInputs = (): PreCallInjectionInputs => ({
   steerAwaitingConfirm: null,
   turnCtx: { agentId: AGENT, conversationId: null, root: null } as unknown as PreCallInjectionInputs['turnCtx'],
   // The injections read the database through `getDb`, never through this handle.
-  db: null as unknown as PreCallInjectionInputs['db'],
 });
 const firstCallState = (): AgentTurnState => advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
 

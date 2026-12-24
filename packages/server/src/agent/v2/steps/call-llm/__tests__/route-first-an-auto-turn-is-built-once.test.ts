@@ -137,7 +137,7 @@ async function oneIteration(configured: string): Promise<void> {
   if (assembled.directive !== 'proceed') throw new Error(`assemble exited: ${assembled.reason}`);
   state = advance(assembled.state, { phase: CALL_LLM_PHASE });
   const ctx: CallLLMContext = {
-    agentId: AGENT, turnCtx: tc, turnNumber: 31, db: db(), counterparty: OWNER as unknown as CallLLMContext['counterparty'],
+    agentId: AGENT, turnCtx: tc, turnNumber: 31, counterparty: OWNER as unknown as CallLLMContext['counterparty'],
     isA2ATurn: false, isAutoRouted, selection: assembled.selection,
     messages: assembled.messages, systemPrompt: assembled.systemPrompt, assembled: assembled.assembled,
     modelContext: assembled.modelContext, volatileFrom: assembled.volatileFrom, steerAwaitingConfirm: assembled.steerAwaitingConfirm,

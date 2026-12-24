@@ -98,7 +98,6 @@ function ctxFor(overrides: Partial<CallLLMContext> = {}): CallLLMContext {
     agentId: AGENT,
     turnCtx: { agentId: AGENT, conversationId: 'conv-1' } as CallLLMContext['turnCtx'],
     turnNumber: 6169,
-    db: null as unknown as CallLLMContext['db'],
     counterparty: { kind: 'user', id: 'owner', displayName: 'Owner' } as unknown as CallLLMContext['counterparty'],
     isA2ATurn: false,
     isAutoRouted: false,

@@ -129,7 +129,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
         // the turn: returning skips finalize and only the `finally` runs. Six inputs come from `assemble` this round.
         turnCtx.state = advance(turnCtx.state!, { phase: 'callLLM' });
         const callLLMContext: CallLLMContext = {
-          agentId, turnCtx, turnNumber, db,
+          agentId, turnCtx, turnNumber,
           counterparty, isA2ATurn, isAutoRouted, selection,
           messages, systemPrompt, assembled: ctx, modelContext: mctx, volatileFrom,
           steerAwaitingConfirm, assemblyTurnContext,

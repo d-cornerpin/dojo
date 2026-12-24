@@ -82,7 +82,6 @@ function ctxFor(overrides: Partial<CallLLMContext> = {}): CallLLMContext {
     agentId: 'courier',
     turnCtx: { agentId: 'courier', conversationId: 'conv-1' } as CallLLMContext['turnCtx'],
     turnNumber: 7,
-    db: null as unknown as CallLLMContext['db'],
     counterparty: { kind: 'user', id: 'owner', displayName: 'Owner' } as unknown as CallLLMContext['counterparty'],
     isA2ATurn: false,
     isAutoRouted: false,
@@ -124,7 +123,6 @@ describe('PHASE-6 CUT 5: the `callLLM` step\'s contract', () => {
     expect(out.directive).toBe('proceed');
     if (out.directive !== 'proceed') throw new Error('unreachable');
     // The state came back advanced — the driver assigns it before honouring anything.
-    expect(out.state.currentMessageId).toBe(out.messageId);
     expect(out.messageId).toMatch(/[0-9a-f-]{36}/);
     expect(out.result).toBe(OK_RESULT);
   });

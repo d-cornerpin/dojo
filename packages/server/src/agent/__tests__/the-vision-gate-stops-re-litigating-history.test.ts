@@ -18,7 +18,8 @@
 // THE FIX IS A MEMORY, and the memory is what makes "historical" answerable at all: the gate
 // is handed provider-shape blocks and no message id, so first sighting (no stored row) IS the
 // arrival turn — toast and nudge fire exactly as they always did — and every later sighting
-// reads the store, costs nothing, and says nothing to the user.
+// reads the store, costs nothing, and says nothing to the user. A picture sent again is judged in
+// `a-picture-sent-again-is-looked-at-again.test.ts`.
 // ════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

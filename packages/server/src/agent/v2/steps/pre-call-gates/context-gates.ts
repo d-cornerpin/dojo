@@ -67,8 +67,6 @@ export async function runContextGates(
  *  (wanted / room), or null when it could not be measured. Never throws. */
 export async function condenseForTheDialedModel(args: {
   agentId: string; dialedModelId: string; contextWindow: number; writerModelId: string;
-  /** Unused: the gauge measures the system prompt itself. Kept for the call step's caller. */
-  systemPromptTokens?: number;
   counterparty?: TurnCounterparty; measureOnly?: boolean;
 }): Promise<number | null> {
   const { agentId, dialedModelId, contextWindow, writerModelId } = args;

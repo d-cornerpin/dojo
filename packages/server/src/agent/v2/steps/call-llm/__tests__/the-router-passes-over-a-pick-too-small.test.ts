@@ -122,7 +122,7 @@ async function callStep(): Promise<Awaited<ReturnType<typeof runCallLLM>>> {
   const ctx: CallLLMContext = {
     agentId: AGENT,
     turnCtx: { agentId: AGENT, conversationId: null } as unknown as CallLLMContext['turnCtx'],
-    turnNumber: 21, db: db(),
+    turnNumber: 21,
     counterparty: { kind: 'user', name: 'the owner', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null } as unknown as CallLLMContext['counterparty'],
     isA2ATurn: false, isAutoRouted: true, selection: routed.selection,
     messages: assembled.messages as CallLLMContext['messages'], systemPrompt: assembled.systemPrompt, assembled,

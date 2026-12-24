@@ -22,6 +22,7 @@ import type { PromptTurnContext } from '../../../../prompt/assembler.js';
 import type { TurnContext } from '../../../turn-context.js';
 import type { TurnCounterparty } from '../../counterparty.js';
 import type { ModelSelection } from './model-selection.js';
+import { enforceModelCapabilities } from './vision-gate.js';
 import { injectAndRecord } from './pre-call-injections.js';
 import { callWithRetryAndFallback } from './model-call.js';
 import { reassembleForFitIfNeeded } from './reassemble-for-fit.js';
@@ -37,7 +38,6 @@ export interface CallLLMContext {
   readonly agentId: string;
   readonly turnCtx: TurnContext;
   readonly turnNumber: number;
-  readonly db: import('better-sqlite3').Database;
   readonly counterparty: TurnCounterparty;
   readonly isA2ATurn: boolean;
   readonly isAutoRouted: boolean;
@@ -75,7 +75,6 @@ export async function runCallLLM(stateIn: AgentTurnState, ctxIn: CallLLMContext)
   let volatileFrom = ctxIn.volatileFrom;
 
   const messageId = uuidv4();
-  state = advance(state, { currentMessageId: messageId });
 
   const { routerTier, excludedModels, modelId: pick } = ctxIn.selection;
   // The array built for this pick plus this iteration's tail must fit the pick's window, output cap and
@@ -90,16 +89,22 @@ export async function runCallLLM(stateIn: AgentTurnState, ctxIn: CallLLMContext)
     volatileFrom = reassembly.volatileFrom;
   }
 
+  // Captions or strips images the pick cannot see; a picture the waiting person just sent gets a new try.
+  const nudgeAt = await enforceModelCapabilities(agentId, pick, messages, {
+    retryFailed: state.loopCount === 1 && counterparty.kind === 'user' && turnCtx.root?.kind === 'ask',
+  });
+  if (nudgeAt !== undefined && volatileFrom !== undefined && nudgeAt < volatileFrom) volatileFrom += 1;
+
   const injected = await injectAndRecord(state, {
     agentId, turnNumber, modelId: pick, messages, systemPrompt,
-    ctx, mctx, volatileFrom, counterparty, steerAwaitingConfirm, turnCtx, db: ctxIn.db,
+    ctx, mctx, volatileFrom, counterparty, steerAwaitingConfirm, turnCtx,
   });
   state = injected.state;
 
   const called = await callWithRetryAndFallback(state, pick, {
     agentId, turnCtx, turnNumber, messageId, messages, systemPrompt,
     isAutoRouted, isA2ATurn, excludedModels,
-    revertTriggerStampOnAbort, assembled: ctx, routerTier, counterparty,
+    revertTriggerStampOnAbort, routerTier, counterparty,
     volatileFrom, assemblyTurnContext, firstSend: injected.messages, firstSendStableUntil: injected.volatileFrom,
   });
   if (called.abandoned) return called.abandoned as CallLLMOutcome;

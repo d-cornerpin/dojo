@@ -34,7 +34,6 @@ import {
   formatErrorForHuman,
   formatTierBNoteForAgent,
   messageKeptWords,
-  type ErrorKind,
 } from './error-format.js';
 
 const logger = createLogger('v2-recovery');
@@ -234,7 +233,7 @@ async function tryDeclaredPatienceCompactOnceRecovery(
 
   try {
     await forcedPassThenPark(state, 'recovery-doomed-prefill-compaction', () => doomedPrefillCompactionSpent.set(agentId, turnNumber));
-    logger.warn('v2: forced compaction after a declared-patience exhaustion (T81b/T82b)', { agentId, turnNumber }, agentId);
+    logger.warn('v2: forced compaction after a declared-patience exhaustion', { agentId, turnNumber }, agentId);
     return { recovered: true, didCompact: true };
   } catch (recovErr) {
     logger.warn('v2: declared-patience compact-once recovery attempt failed', {
@@ -263,11 +262,7 @@ async function tryOutputTruncationRecovery(
     errorPreview: fullErrText.slice(0, 200),
   }, agentId);
 
-  const note =
-    `[System: Your last response was rejected because it exceeded the output token limit. ` +
-    `Be more concise: produce a shorter response, or break the task into smaller pieces. ` +
-    `If a tool result is too large to summarize in one turn, call complete_task or update the person you are talking to with what you've done so far and continue next turn.]`;
-  noteForRetry(agentId, note);
+  noteForRetry(agentId, `[System: ${formatTierBNoteForAgent('output_truncated')}]`);
   queueSelfWake(agentId, 'recovery-output-cap-note');
   return true;
 }
@@ -343,8 +338,7 @@ async function tryProviderRecovery(
   }
 
   // The agent note comes from the spec table via formatTierBNoteForAgent, one source of wording.
-  const recoveryKindAsErrorKind = recovery.kind as ErrorKind;
-  const tierBBody = formatTierBNoteForAgent(recoveryKindAsErrorKind, { ...(recovery.context ?? {}), address: currentAddress(agentId) });
+  const tierBBody = formatTierBNoteForAgent(recovery.kind, { address: currentAddress(agentId) });
   const systemNote = `[System: ${tierBBody}]`;
   noteForRetry(agentId, systemNote);
 
@@ -375,6 +369,7 @@ async function tryPlatformErrorRecovery(
   }
   if (!platform) return false;
 
+  // The provider is the one of the model this turn dialled, not of the agent's own setting.
   let agentName = agentId;
   let providerName: string | undefined;
   try {
@@ -382,11 +377,11 @@ async function tryPlatformErrorRecovery(
       .prepare(`
         SELECT a.name AS agent_name, p.name AS provider_name
         FROM agents a
-        LEFT JOIN models m ON m.id = a.model_id
+        LEFT JOIN models m ON m.id = COALESCE(?, a.model_id)
         LEFT JOIN providers p ON p.id = m.provider_id
         WHERE a.id = ?
       `)
-      .get(agentId) as { agent_name: string; provider_name: string | null } | undefined;
+      .get(turnContext(agentId)?.dialledModelId ?? null, agentId) as { agent_name: string; provider_name: string | null } | undefined;
     if (row?.agent_name) agentName = row.agent_name;
     if (row?.provider_name) providerName = row.provider_name;
   } catch { /* */ }
@@ -397,7 +392,7 @@ async function tryPlatformErrorRecovery(
 
   // Save an owner-facing chat-history note as a system row (which the model never sees), naming
   // the platform fault; on a turn that served a person, it says his message waits for the fix.
-  const humanText = formatErrorForHuman(platform.kind as ErrorKind, { agentName, providerName });
+  const humanText = formatErrorForHuman(platform.kind, { agentName, providerName });
   // Only a turn that served a person names his message; it waits for his fix.
   const shownText = !turnFacing.isUserFacingTurn ? humanText : `${humanText} ${messageKeptWords('after-fix')}`;
   const systemNote = `[System (platform error): ${shownText}]`;
