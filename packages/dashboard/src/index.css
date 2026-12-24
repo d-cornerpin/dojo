@@ -1944,7 +1944,6 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dojo3-stage .dojo3-panel .anim { animation: dojo3-msgIn .45s cubic-bezier(.22,.9,.26,1) backwards; animation-delay: var(--ci, 0ms); }
 
 /* stats */
-.dojo3-stage .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .dojo3-stage .stat__value { font: var(--t-page); color: var(--ink); }
 .dojo3-stage .stat__sub { margin-top: 6px; font: var(--t-value); color: var(--ink-3); }
 
@@ -1969,7 +1968,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 
 /* ledger, vitals and files: one column of cards, their lines as rows */
 :is(.ledger, .vitals) { display: flex; flex-direction: column; gap: 16px; }
-.dojo3-stage :is(.ledger, .vitals) > :is(.phead, .stats) { margin: 0; padding-bottom: 0; }
+.dojo3-stage :is(.ledger, .vitals) > .phead { margin: 0; padding-bottom: 0; }
 :is(.ledger, .vitals, .files) .card.card--rows { padding-block: 4px; }
 :is(.ledger, .vitals, .files) .row__line { flex-wrap: wrap; }
 :is(.ledger, .vitals, .files) .row__name { flex-basis: 120px; overflow-wrap: anywhere; }

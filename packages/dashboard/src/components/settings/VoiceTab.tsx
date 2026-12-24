@@ -10,7 +10,7 @@ import { useToast } from '../../hooks/useToast';
 import { voiceSaveRefusal } from './voice-save-error';
 import { VAD_OPTIONS, STT_LABELS, formatBytes, movesSlider } from './voice-options';
 import { DownloadBar, useClip, VoicePicker } from '../VoicePicker';
-import { Button, Cards, Choice, Field, Icon, LoadFailed, Loading, Note, Question, Row, Select, SwitchRow, Saved } from '../ui';
+import { Button, Cards, Choice, Field, FoldCard, Icon, LoadFailed, Loading, Note, Question, Row, Select, SwitchRow, Saved } from '../ui';
 
 export const VoiceTab = () => {
   const ws = useWebSocket();
@@ -41,7 +41,7 @@ export const VoiceTab = () => {
   // The delete or clear that is being asked about: a model's `kind/id`, or 'hume'.
   const [asking, setAsking] = useState<string | null>(null);
   const [installing, setInstalling] = useState<string | null>(null);
-  const [installError, setInstallError] = useState<string | null>(null);
+  const [installError, setInstallError] = useState<{ kind: api.VoiceKind; text: string } | null>(null);
   // Active downloads keyed `${kind}/${id}`: an entry exists only while that download is in flight.
   const [downloads, setDownloads] = useState<Record<string, { downloaded: number; total: number }>>({});
   const closeSignal = useUnmountSignal();
@@ -179,7 +179,7 @@ export const VoiceTab = () => {
         if (!sttSetting.ok || !sttSetting.data.value) {
           const fallback = (modelsRes.data as { defaultSttModel?: string }).defaultSttModel
             ?? modelsRes.data.defaultWhisper;
-          setSttModel(fallback);
+          if (fallback) setSttModel(fallback);
         }
       }
       if (vSetting.ok && vSetting.data.value) setVoice(vSetting.data.value);
@@ -257,7 +257,7 @@ export const VoiceTab = () => {
       const { kind, modelId, error: reason } = event.data;
       noteVoiceInstallFailure(kind, modelId, reason);
       const key = `${kind}/${modelId}`;
-      setInstallError(`${kind} download failed: ${reason}`);
+      setInstallError({ kind, text: `${kind} download failed: ${reason}` });
       setInstalling((cur) => (cur === key ? null : cur));
       setDownloads((prev) => {
         const next = { ...prev };
@@ -285,7 +285,7 @@ export const VoiceTab = () => {
     setInstallError(null);
     setInstalling(`${kind}/${id}`);
     const res = await api.installVoiceModel(kind, id, closeSignal());
-    if (!res.ok) setInstallError(res.error);
+    if (!res.ok) setInstallError({ kind, text: res.error });
     await refreshModels();
     // A refused request sends no websocket event, so the placeholder bar would never be cleared.
     if (!res.ok) setDownloads((prev) => { const next = { ...prev }; delete next[`${kind}/${id}`]; return next; });
@@ -296,7 +296,7 @@ export const VoiceTab = () => {
     setAsking(null);
     setInstallError(null);
     const res = await api.deleteVoiceModel(kind, id);
-    if (!res.ok) setInstallError(res.error);
+    if (!res.ok) setInstallError({ kind, text: res.error });
     await refreshModels();
   };
 
@@ -415,6 +415,19 @@ export const VoiceTab = () => {
   const localKey = `phonon/${local?.id}`;
   const patience = VAD_OPTIONS.find((o) => o.id === vad);
 
+  const installNote = installError && <Note kind="error">{installError.text}</Note>;
+  const sttError = installError && installError.kind !== 'phonon';
+  const whisperMissing = models?.whisperBinaryAvailable === false;
+  const whisperNote = whisperMissing && (
+    <Note kind="warn">
+      Whisper models are greyed out until you run <code className="t-value break-all">brew install whisper-cpp</code> in Terminal.
+    </Note>
+  );
+  // The speech model in use waits for him: it cannot run, or it is not on this Mac yet.
+  const whisperStops = whisperMissing && sttModel !== 'moonshine-base';
+  const inUse = sttModel === 'moonshine-base' ? models?.moonshine : models?.whisper.find((m) => m.id === sttModel);
+  const sttWaits = inUse?.installed === false || Object.keys(downloads).some((key) => !key.startsWith('phonon/'));
+
   return (
     <div className="space-y-4">
       {/* Cloud is selectable without a key (picking it shows the key form); it is only saved once a key is on file. */}
@@ -472,8 +485,9 @@ export const VoiceTab = () => {
         {humeKeyMsg && <Note kind={humeKeyMsg.kind === 'ok' ? 'good' : 'error'}>{humeKeyMsg.text}</Note>}
       </div>
 
-      <div className="card space-y-3">
-        <h3 className="t-title">Voice {savedMark('cloud_voice')}</h3>
+      <FoldCard name="Voice" control={savedMark('cloud_voice')}
+        needs={humeKeySet && (!cloudVoice || !!humeVoicesError || !!clip.error)}
+        closed={<p className="t-desc">{cloudVoice ? humeVoices.find((v) => v.id === cloudVoice)?.name : 'No voice picked'}</p>}>
         {!humeKeySet ? (
           <p className="t-desc">Add a Hume key to see the voices.</p>
         ) : humeVoicesLoading ? (
@@ -514,11 +528,11 @@ export const VoiceTab = () => {
           />
         </Field>
         {speedField('cloud_speed', 'voice.cloud_speed', cloudSpeed, setCloudSpeed, 0.8)}
-      </div>
+      </FoldCard>
       </>)}
 
-      <div className="card">
-        <h3 className="t-title">Conversation {savedMark('vad', 'barge', 'sfx', 'wake')}</h3>
+      <FoldCard name="Conversation" control={savedMark('vad', 'barge', 'sfx', 'wake')}
+        closed={<p className="t-desc">{patience?.label}, wake word {wakeWordEnabled ? 'on' : 'off'}</p>}>
         <div>
           <Row name="Patience" help={patience?.hint}>
             <Choice label="Turn-taking patience" value={vad} options={VAD_OPTIONS.map((o) => ({ v: o.id, l: o.label, tip: o.hint }))}
@@ -535,21 +549,18 @@ export const VoiceTab = () => {
             {textField('Sleep phrase (puts it back to sleep)', 'voice.sleep_phrase', sleepPhrase, setSleepPhrase, 'stop listening')}
           </SwitchRow>
         </div>
-      </div>
+      </FoldCard>
 
-      <div className="card">
-        <h3 className="t-title">Speech-to-text model {savedMark('stt')}</h3>
-        {models && models.whisperBinaryAvailable === false && (
-          <Note kind="warn">
-            Whisper models are greyed out until you run <code className="t-value break-all">brew install whisper-cpp</code> in Terminal.
-          </Note>
-        )}
+      <FoldCard name="Speech-to-text model" control={savedMark('stt')}
+        needs={sttError || whisperStops ? <>{sttError && installNote}{whisperStops && whisperNote}</> : sttWaits}
+        closed={<p className="t-desc">{(STT_LABELS[sttModel] ?? sttModel).split(' · ')[0]}</p>}>
+        {!whisperStops && whisperNote}
         <div>
           {models?.moonshine && sttRow('moonshine', { ...models.moonshine, id: 'moonshine-base' }, false)}
           {models?.whisper.map((m) => sttRow('whisper', m, models.whisperBinaryAvailable === false))}
         </div>
         {models && models.freeDiskMb >= 0 && <p className="t-desc">{(models.freeDiskMb / 1024).toFixed(1)} GB free.</p>}
-      </div>
+      </FoldCard>
 
       {local && (
         <div className="card">
@@ -575,7 +586,7 @@ export const VoiceTab = () => {
         </div>
       )}
       </Cards>
-      {installError && <Note kind="error">{installError}</Note>}
+      {!sttError && installNote}
     </div>
   );
 };

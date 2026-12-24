@@ -35,7 +35,10 @@ import * as api from '../lib/api';
 import * as toastMod from '../hooks/useToast';
 import { VoiceTab } from '../components/settings/VoiceTab';
 
-const sfxSwitch = () => screen.findByRole('switch', { name: /play voice mode sound effects/i });
+const sfxSwitch = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Conversation' }));
+  return screen.getByRole('switch', { name: /play voice mode sound effects/i });
+};
 const isOn = (el: HTMLElement): boolean => {
   const state = el.getAttribute('aria-checked');
   expect(['true', 'false']).toContain(state);

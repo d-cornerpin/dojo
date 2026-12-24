@@ -7,7 +7,7 @@ import { DiskSpaceNotice } from '../DiskSpaceNotice';
 import { CanvasMarkdown } from '../CanvasMarkdown';
 import { formatDateShort } from '../../lib/dates';
 import { useRestartWait } from '../../lib/use-restart-wait';
-import { Button, Cards, Choice, Loading, Note, Question, Row } from '../ui';
+import { Button, Cards, Choice, FoldCard, LoadFailed, Loading, Note, Question, Row } from '../ui';
 
 
 
@@ -97,10 +97,23 @@ export const UpdateTab = () => {
     else { setApplyWaits(false); if (!r.data.started) setError('Nothing was waiting to install any more.'); }
   };
 
+  const noRoom = updateInfo?.disk?.ok === false;
+  const state = updating ? (applyWaits ? 'waiting to install' : 'installing')
+    : updateInfo?.updateAvailable ? `update available: ${updateInfo.latestVersion}${noRoom ? ', not enough disk space' : ''}`
+      : updateInfo && !updateInfo.error ? 'up to date' : null;
+
   return (
     <Cards>
-      <div className="card space-y-4">
-        <div className="t-title">Updates</div>
+      <FoldCard name="Updates"
+        control={updateInfo?.updateAvailable && (
+          <Button kind="main" small busy={updating} tip={noRoom ? 'Not enough free disk space, see the warning in this card' : undefined}
+            onClick={() => setAsking(true)} disabled={updating || noRoom}>Install update</Button>
+        )}
+        needs={error || asking ? <>
+          {error && <Note kind="error">{error}</Note>}
+          {asking && <Question ask="Download the latest version and restart the Dojo once no agent is mid-task?" yes="Install" safe onYes={handleUpdate} onCancel={() => setAsking(false)} />}
+        </> : updating}
+        closed={<p className="t-desc">{[updateInfo?.currentVersion, state].filter(Boolean).join(', ')}</p>}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="t-body">Update channel</span>
           <Choice label="Update channel" value={channel} onChange={switchChannel} options={[{ v: 'stable', l: 'Stable', off: switchingChannel }, { v: 'preflight', l: 'Preflight', off: switchingChannel }]} />
@@ -152,12 +165,6 @@ export const UpdateTab = () => {
           </div>
         )}
 
-        {error && (
-          <Note kind="error">
-            {error}
-          </Note>
-        )}
-
         {updateResult && (
           <Note>
             {updateResult}
@@ -171,12 +178,6 @@ export const UpdateTab = () => {
         <div className="flex items-center gap-2 flex-wrap">
           <Button small busy={checking} onClick={checkUpdates} disabled={checking || updating}>Check for updates</Button>
 
-          {updateInfo?.updateAvailable && (
-            <Button kind="main" small busy={updating} tip={updateInfo?.disk?.ok === false
-                ? 'Not enough free disk space, see the warning above'
-                : undefined} onClick={() => setAsking(true)} disabled={updating || updateInfo?.disk?.ok === false}>Install update</Button>
-          )}
-
           {applyWaits && (
             <Button small onClick={handleUpdateNow}>
               Update now
@@ -184,15 +185,13 @@ export const UpdateTab = () => {
           )}
         </div>
 
-        {asking && <Question ask="Download the latest version and restart the Dojo once no agent is mid-task?" yes="Install" safe onYes={handleUpdate} onCancel={() => setAsking(false)} />}
-
         {updating && (
           <div className="t-desc mt-1.5">
             Downloading and installing. The Dojo restarts and this page reloads by itself.
             {restart.status && <div data-testid="restart-status">{restart.status}</div>}
           </div>
         )}
-      </div>
+      </FoldCard>
       <RollbackSection currentVersion={updateInfo?.currentVersion ?? null} />
     </Cards>
   );
@@ -206,13 +205,14 @@ const RollbackSection = ({ currentVersion }: { currentVersion: string | null }) 
   const [error, setError] = useState<string | null>(null);
   const restart = useRestartWait();
   const [asking, setAsking] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
 
   const loadReleases = async () => {
     setLoading(true);
+    setListError(null);
     const r = await api.listReleases();
-    if (r.ok) {
-      setReleases(r.data.releases);
-    }
+    if (r.ok) setReleases(r.data.releases);
+    else setListError(r.error);
     setLoading(false);
   };
 
@@ -236,20 +236,24 @@ const RollbackSection = ({ currentVersion }: { currentVersion: string | null }) 
     }
   };
 
+  const earlier = releases.filter(r => !r.isCurrent).length;
+
   return (
-    <div className="card space-y-3">
-      <div className="t-title">Earlier versions</div>
+    <FoldCard name="Earlier versions"
+      needs={result || error || listError ? <>
+        {listError && <LoadFailed what="the earlier versions" error={listError} onRetry={() => void loadReleases()} />}
+        {result && (
+          <Note>
+            {result}
+            {restart.status && rollingBack && <div data-testid="restart-status">{restart.status}</div>}
+          </Note>
+        )}
+        {error && <Note kind="error">{error}</Note>}
+      </> : !!rollingBack || !!asking}
+      closed={earlier > 0 && <p className="t-desc">{earlier} earlier version{earlier === 1 ? '' : 's'}</p>}>
       <div className="t-desc">Roll back to one if this version has problems.</div>
 
       {loading && <Loading />}
-
-      {result && (
-        <Note>
-          {result}
-          {restart.status && rollingBack && <div data-testid="restart-status">{restart.status}</div>}
-        </Note>
-      )}
-      {error && <Note kind="error">{error}</Note>}
 
       <div className="max-h-[500px] overflow-y-auto">
         {releases.map(r => (
@@ -265,6 +269,6 @@ const RollbackSection = ({ currentVersion }: { currentVersion: string | null }) 
           </div>
         ))}
       </div>
-    </div>
+    </FoldCard>
   );
 };

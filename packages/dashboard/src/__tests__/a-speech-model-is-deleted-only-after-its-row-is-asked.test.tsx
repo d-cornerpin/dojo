@@ -36,7 +36,8 @@ beforeEach(() => { resetFrames(); });
 describe('deleting a speech model', () => {
   it('waits for the answer to the question in its row', async () => {
     render(<VoiceTab />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Speech-to-text model' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(screen.getByText(/Delete this model\?/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(api.deleteVoiceModel).not.toHaveBeenCalled();

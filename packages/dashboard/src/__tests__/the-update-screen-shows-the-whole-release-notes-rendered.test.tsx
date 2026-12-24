@@ -1,7 +1,7 @@
 // The update screen shows the release notes whole, rendered as formatted text, and fetches
 // no link previews for the links inside them.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
@@ -30,6 +30,7 @@ describe('the update screen shows the whole release notes, rendered', () => {
     expect(NOTES.length).toBeGreaterThan(2000);
     render(<UpdateTab />);
     await waitFor(() => expect(screen.getByText('The very last line of the notes.')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Updates' }));
     expect(screen.getByRole('heading', { name: 'What is new' })).toBeTruthy();
     expect(screen.getAllByRole('listitem')).toHaveLength(40);
     expect(screen.getByText('faster').tagName).toBe('STRONG');

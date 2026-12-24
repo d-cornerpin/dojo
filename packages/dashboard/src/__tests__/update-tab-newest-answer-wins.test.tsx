@@ -33,6 +33,7 @@ describe('Settings > Update', () => {
 
     render(<UpdateTab />);
     await waitFor(() => expect(mocked().getUpdateChannel).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Updates' }));
     fireEvent.click(screen.getByText('Preflight'));
     await waitFor(() => expect(isPrimary('Preflight')).toBe(true));
 
@@ -40,7 +41,7 @@ describe('Settings > Update', () => {
     expect(isPrimary('Preflight')).toBe(true);
     expect(isPrimary('Stable')).toBe(false);
     expect(screen.queryByText(/1\.5\.0/)).toBeNull();
-    expect(screen.getByText(/2\.0\.0-pre/)).toBeTruthy();
+    expect(screen.getAllByText(/2\.0\.0-pre/).length).toBeGreaterThan(0);
     // The check button is not left stuck.
     expect(screen.getByText('Check for updates')).toBeTruthy();
   });

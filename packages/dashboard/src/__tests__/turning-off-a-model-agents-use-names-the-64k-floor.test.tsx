@@ -34,13 +34,8 @@ afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 const openAndFindSwitch = async () => {
   render(<ModelsTab />);
-  const group = await screen.findByText('Prov');
-  if (!document.querySelector('button[role="switch"]')) fireEvent.click(group);
-  return (await waitFor(() => {
-    const el = document.querySelector('button[role="switch"]');
-    if (!el) throw new Error('no switch');
-    return el;
-  })) as HTMLElement;
+  fireEvent.click(await screen.findByRole('button', { name: 'Prov' }));
+  return screen.getByRole('switch', { name: 'Use m1' });
 };
 
 describe('turning off a model agents use', () => {

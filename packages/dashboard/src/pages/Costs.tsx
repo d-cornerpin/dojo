@@ -480,7 +480,7 @@ export const Costs = () => {
 
       {loadError && <LoadFailed what="the costs" error={loadError} onRetry={() => void loadData()} />}
 
-      <div className="stats">
+      <Cards small>
         <div className="card anim">
           <div className="t-label mb-2">Total Spend</div>
           <div className="stat__value">{loadError ? '--' : formatUsd(totalSpend)}</div>
@@ -496,7 +496,7 @@ export const Costs = () => {
             <div className="stat__sub">{`at ${localWork.priceModelName}'s rate`}</div>
           </div>
         )}
-      </div>
+      </Cards>
 
       {budgets && (
         <BudgetConfigTile

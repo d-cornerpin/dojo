@@ -6,7 +6,7 @@ import type { Provider, Model, GenerationParamSpec, VoiceOption } from '@dojo/sh
 import * as api from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
 import { UnsetWindowNote, contextInputId } from './UnsetWindowNote';
-import { Button, Check, Choice, Field, Icon, Note, Question, Row, Select, Switch, SwitchRow, Saved } from '../ui';
+import { Button, Check, Choice, Field, FoldCard, Icon, Note, Question, Row, Select, Switch, SwitchRow, Saved } from '../ui';
 
 
 export const ProviderModelGroup = ({
@@ -27,31 +27,26 @@ export const ProviderModelGroup = ({
   /** A question standing under one of the model rows. */
   question?: { id: string; node: ReactNode };
 }) => {
-  // Collapsed by default: long catalogs (OpenRouter etc.) make the page unwieldy
-  // when every group expands on load, so the user clicks to drill in.
-  const [open, setOpen] = useState(false);
   const enabledCount = models.filter(m => m.isEnabled).length;
 
   return (
-    <div className="card">
-      <Row name={provider.name} help={`${enabledCount}/${models.length} on`} open={open} onToggle={() => setOpen(!open)}>
-        {provider.type === 'ollama' && <OllamaHostRamRow provider={provider} onChange={onPricingChange} />}
-        <div className="divide-y divide-hair">
-          {models.map(model => (
-            <ModelRow
-              key={model.id}
-              model={model}
-              providerType={provider.type}
-              isPrimaryModel={model.id === primaryModelId}
-              onToggle={() => onToggle(model)}
-              onPricingChange={onPricingChange}
-              question={question?.id === model.id ? question.node : undefined}
-            />
-          ))}
-        </div>
-        {browseSection}
-      </Row>
-    </div>
+    <FoldCard name={provider.name} closed={<p className="t-desc">{enabledCount}/{models.length} on</p>}>
+      {provider.type === 'ollama' && <OllamaHostRamRow provider={provider} onChange={onPricingChange} />}
+      <div className="divide-y divide-hair">
+        {models.map(model => (
+          <ModelRow
+            key={model.id}
+            model={model}
+            providerType={provider.type}
+            isPrimaryModel={model.id === primaryModelId}
+            onToggle={() => onToggle(model)}
+            onPricingChange={onPricingChange}
+            question={question?.id === model.id ? question.node : undefined}
+          />
+        ))}
+      </div>
+      {browseSection}
+    </FoldCard>
   );
 };
 
