@@ -50,7 +50,7 @@ function askOnce(agentId: string, key: string): boolean {
 }
 
 /** The owner's first message after a tell, worded as no more than that: it need not be his answer to it. */
-const nextWords = (words: string): string => `His next message, which may be about this or about something else: "${words}".`;
+const nextWords = (words: string): string => `The owner's next message, which may be about this or about something else: "${words}".`;
 
 /** Two raise topics this alike are the same thing. */
 export const SAME_TOPIC = 0.85;
@@ -349,7 +349,7 @@ export function raisedLines(agentId: string, sinceMs: number, limit: number): st
       ? `${renderInstant(r.atMs)} by ${r.channel}: ${r.topic}. Why: ${r.why}.`
       : `${renderInstant(r.atMs)} by ${r.channel}: sent with ${r.tool}, no raise recorded.`;
     const sent = r.sent ? '' : ' Recorded, not sent.';
-    const his = r.reply === null ? ' No word from him since.' : ` ${nextWords(r.reply)}`;
+    const his = r.reply === null ? ' No word from the owner since.' : ` ${nextWords(r.reply)}`;
     return `${head}${sent}${his}`;
   });
 }

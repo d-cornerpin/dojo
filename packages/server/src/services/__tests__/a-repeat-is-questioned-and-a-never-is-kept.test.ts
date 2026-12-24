@@ -212,7 +212,7 @@ describe('a repeat is questioned', () => {
     ownerWrite('keep the 20th');
     openTurn(3);
     const asked = await tell({ topic: PERMIT_FEE, why: 'the clerk asked once more', about: [ref] });
-    expect(asked).toContain('His next message, which may be about this or about something else: "keep the 20th".');
+    expect(asked).toContain('The owner\'s next message, which may be about this or about something else: "keep the 20th".');
     expect(asked).not.toContain('No word from');
   });
 

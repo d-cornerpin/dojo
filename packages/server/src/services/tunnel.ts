@@ -20,10 +20,10 @@ let tunnelUrl: string | null = null;
 let tunnelStatus: 'inactive' | 'starting' | 'active' | 'error' = 'inactive';
 let tunnelError: string | null = null;
 let tunnelStartedAt: number | null = null;
-let restartAttempted = false;
-// A named tunnel that exits non-zero is started again after each of these waits, counted from each start asked for.
-const NAMED_RETRY_MS = [2_000, 10_000, 30_000, 60_000, 120_000];
-let namedRetries = 0;
+// A tunnel that went down without a stop is started again after each of these waits, then every last one. The count
+// begins again at each start asked for and each time the tunnel comes up.
+const RETRY_MS = [2_000, 10_000, 30_000, 60_000, 120_000];
+let retries = 0;
 // Bumped by every stop and start; a delayed restart compares against it, so it never starts a tunnel the person
 // has since stopped, switched or started again.
 let intentionalStopGeneration = 0;
@@ -54,8 +54,35 @@ function clearStartWatch(): void {
   startWatch = null;
 }
 
+/** The one restart rule, for both modes: show why the tunnel is down and start it after the wait, unless it was
+ *  stopped or started again meanwhile. */
+function startAgainLater(why: string, start: () => unknown, waitMs = RETRY_MS[Math.min(retries++, RETRY_MS.length - 1)]): void {
+  tunnelStatus = 'error';
+  tunnelError = `${why}; trying again in ${Math.ceil(waitMs / 1000)} seconds`;
+  logger.warn('Tunnel is down, trying again', { error: why, delayMs: waitMs });
+  const gen = intentionalStopGeneration;
+  setTimeout(() => {
+    if (intentionalStopGeneration !== gen || tunnelProcess) return;
+    tunnelStatus = 'starting';
+    tunnelError = null;
+    start();
+  }, waitMs);
+}
+
+/** A child that exits by itself (a stop drops the handle first, so its exit is stale). A quick-tunnel throttle
+ *  waits out the cross-boot backoff, so no earlier request is stacked onto the throttled pool. */
+function onTunnelExit(code: number | null, tail: string, start: () => unknown, throttled = false): void {
+  clearStartWatch();
+  tunnelUrl = null;
+  tunnelProcess = null;
+  tunnelStartedAt = null;
+  if (throttled) recordQuickTunnelThrottle();
+  logger.warn('Tunnel exited', { code, output: tail });
+  startAgainLater(formatTunnelExitError(code, tail), start, (throttled && quickTunnelBackoffRemainingMs()) || undefined);
+}
+
 /** Arm the start deadline for the booting path; `label` names that path in the error message. */
-function armTunnelStartDeadline(label: string): void {
+function armTunnelStartDeadline(label: string, start: () => unknown): void {
   clearStartWatch();
   const watch: NonNullable<typeof startWatch> = { lastOutputAt: Date.now(), startedAt: Date.now(), timer: null };
   startWatch = watch;
@@ -68,13 +95,13 @@ function armTunnelStartDeadline(label: string): void {
       watch.timer.unref?.();
       return;
     }
-    tunnelStatus = 'error';
-    tunnelError = aliveFor >= TUNNEL_START_CEILING_MS
+    const why = aliveFor >= TUNNEL_START_CEILING_MS
       ? `${label} did not produce a URL within ${Math.round(TUNNEL_START_CEILING_MS / 1000)} seconds`
       : `${label} went silent for ${Math.round(quietFor / 1000)} seconds before producing a URL`;
-    logger.warn('Tunnel start deadline reached', { tunnelError, quietForMs: quietFor, aliveForMs: aliveFor });
+    logger.warn('Tunnel start deadline reached', { error: why, quietForMs: quietFor, aliveForMs: aliveFor });
     clearStartWatch();
     stopTunnel();
+    startAgainLater(why, start);
   };
   watch.timer = setTimeout(tick, TUNNEL_START_QUIET_MS);
   watch.timer.unref?.();
@@ -136,7 +163,7 @@ function createOutputBuffer() {
   };
 }
 
-function formatTunnelExitError(code: number, tail: string): string {
+function formatTunnelExitError(code: number | null, tail: string): string {
   const base = `cloudflared exited with code ${code}`;
   if (!tail) return base;
   // Recognize specific failure shapes first and surface a one-liner; otherwise fall back to the raw tail.
@@ -372,8 +399,7 @@ export function startTunnel(mode?: TunnelMode, port?: number): { ok: boolean; er
   tunnelStatus = 'starting';
   tunnelError = null;
   tunnelUrl = null;
-  restartAttempted = false;
-  namedRetries = 0;
+  retries = 0;
 
   if (tunnelMode === 'quick') {
     return startQuickTunnel(dashboardPort);
@@ -403,11 +429,12 @@ function startQuickTunnel(port: number): { ok: boolean; error?: string } {
       noteTunnelOutput();
       const text = data.toString();
       outputBuffer.append(text);
-      const urlMatch = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+      const urlMatch = text.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/);   // the api host is in failure lines
       if (urlMatch && !tunnelUrl) {
         tunnelUrl = urlMatch[0];
         tunnelStatus = 'active';
         tunnelStartedAt = Date.now();
+        retries = 0;
         // A healthy URL means Cloudflare is no longer throttling; reset the cross-boot backoff counter.
         clearQuickTunnelBackoff();
         logger.info('Quick tunnel active', { url: tunnelUrl });
@@ -441,46 +468,13 @@ function startQuickTunnel(port: number): { ok: boolean; error?: string } {
         logger.warn('Ignoring exit from stale tunnel process', { pid: proc.pid, code });
         return;
       }
-      clearStartWatch();
-      const wasActive = tunnelStatus === 'active';
       const tail = outputBuffer.tail();
-      tunnelStatus = 'inactive';
-      tunnelUrl = null;
-      tunnelProcess = null;
-      tunnelStartedAt = null;
       // Drop the reclaim record so a future boot does not chase a dead (or recycled) pid.
       removeTunnelPidfile();
-
-      if (code !== 0 && code !== null && isQuickTunnelThrottle(tail)) {
-        // A recognized throttle (429 / 1015) is owned by the cross-boot backoff: no auto-restart, which
-        // would stack another request onto the throttled pool. Logged at WARN, not a fault to act on now.
-        recordQuickTunnelThrottle();
-        tunnelStatus = 'error';
-        tunnelError = recognizeKnownTunnelFailure(tail) ?? formatTunnelExitError(code, tail);
-        logger.warn('Quick tunnel throttled by Cloudflare', { code, error: tunnelError });
-      } else if (wasActive && !restartAttempted && code !== 0) {
-        // Non-throttle crash after a healthy start: attempt one restart.
-        restartAttempted = true;
-        logger.warn('Tunnel crashed, attempting restart', { exitCode: code, output: tail });
-        const gen = intentionalStopGeneration;
-        setTimeout(() => {
-          if (intentionalStopGeneration !== gen || tunnelProcess) return;
-          startQuickTunnel(port);
-        }, 2000);
-      } else if (code !== 0 && code !== null) {
-        // Recognized failures get a one-line explanation at WARN; unrecognized ones keep ERROR and the tail.
-        const friendly = recognizeKnownTunnelFailure(tail);
-        tunnelStatus = 'error';
-        tunnelError = friendly ?? formatTunnelExitError(code, tail);
-        if (friendly) {
-          logger.warn('Tunnel exited (recognized failure)', { code, error: friendly });
-        } else {
-          logger.error('Tunnel exited', { code, output: tail });
-        }
-      }
+      onTunnelExit(code, tail, () => startQuickTunnel(port), isQuickTunnelThrottle(tail));
     });
 
-    armTunnelStartDeadline('Tunnel');
+    armTunnelStartDeadline('Tunnel', () => startQuickTunnel(port));
 
     return { ok: true };
   } catch (err) {
@@ -519,6 +513,7 @@ function startNamedTunnel(): { ok: boolean; error?: string } {
         if (tunnelStatus !== 'active') {
           tunnelStatus = 'active';
           tunnelStartedAt = Date.now();
+          retries = 0;
           tunnelUrl = null; // URL is configured on Cloudflare's side
           logger.info('Named tunnel active');
         }
@@ -544,32 +539,10 @@ function startNamedTunnel(): { ok: boolean; error?: string } {
         logger.warn('Ignoring exit from stale tunnel process', { pid: proc.pid, code });
         return;
       }
-      const tail = outputBuffer.tail();
-      tunnelStatus = 'inactive';
-      tunnelUrl = null;
-      tunnelProcess = null;
-      tunnelStartedAt = null;
-
-      if (code !== 0 && code !== null && namedRetries < NAMED_RETRY_MS.length) {
-        // A failed start (often no name server yet at boot) or a crash is tried again, further apart each time.
-        const delay = NAMED_RETRY_MS[namedRetries++];
-        tunnelStatus = 'error';
-        tunnelError = `${formatTunnelExitError(code, tail)}; trying again in ${delay / 1000} seconds`;
-        logger.warn('Named tunnel exited, trying again', { exitCode: code, delayMs: delay, output: tail });
-        const gen = intentionalStopGeneration;
-        setTimeout(() => {
-          if (intentionalStopGeneration !== gen || tunnelProcess) return;
-          tunnelStatus = 'starting';
-          startNamedTunnel();
-        }, delay);
-      } else if (code !== 0 && code !== null) {
-        tunnelStatus = 'error';
-        tunnelError = formatTunnelExitError(code, tail);
-        logger.error('Named tunnel exited', { code, output: tail });
-      }
+      onTunnelExit(code, outputBuffer.tail(), startNamedTunnel);
     });
 
-    armTunnelStartDeadline('Named tunnel');
+    armTunnelStartDeadline('Named tunnel', startNamedTunnel);
 
     return { ok: true };
   } catch (err) {
@@ -642,16 +615,12 @@ export function autoStartTunnel(port?: number): void {
   // Reclaim a cloudflared orphaned by a hard-killed previous boot; the in-process guard cannot see it.
   reclaimStaleTunnel();
 
-  // After a Cloudflare throttle on the quick pool, auto-start skips an exponential window. Only auto-start
+  // After a Cloudflare throttle on the quick pool, auto-start waits out an exponential window. Only auto-start
   // backs off; a manual start bypasses it. Named tunnels do not use the throttled pool.
-  if (config.mode === 'quick') {
-    const remainingMs = quickTunnelBackoffRemainingMs();
-    if (remainingMs > 0) {
-      logger.warn('Skipping quick-tunnel auto-start: backing off after Cloudflare throttle', {
-        remainingSeconds: Math.ceil(remainingMs / 1000),
-      });
-      return;
-    }
+  const waitMs = config.mode === 'quick' ? quickTunnelBackoffRemainingMs() : 0;
+  if (waitMs > 0) {
+    startAgainLater('Cloudflare throttled quick tunnels recently', () => startTunnel(config.mode, port), waitMs);
+    return;
   }
 
   logger.info('Auto-starting tunnel on boot', { mode: config.mode });

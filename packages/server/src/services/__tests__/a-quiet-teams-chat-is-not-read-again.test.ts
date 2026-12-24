@@ -33,6 +33,18 @@ describe('a quiet Teams chat', () => {
     stopTeamsWatcher();
   });
 
+  it('is not read by a second poll while one still runs', async () => {
+    const serve = w.msGraphRead.getMockImplementation()!;
+    let answer = () => {};
+    const slow = new Promise<{ ok: false; error: string }>((resolve) => { answer = () => resolve({ ok: false, error: 'slow' }); });
+    w.msGraphRead.mockImplementation(async (url: string) => (url.startsWith('me/chats') ? slow : serve(url)));
+    startTeamsWatcher();
+    await vi.advanceTimersByTimeAsync(46_000);
+    expect(w.msGraphRead.mock.calls.filter(([url]) => String(url).startsWith('me/chats')).length).toBe(1);
+    answer();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
   it('is not read again after the agent answered in it, his own newest message being the chat preview', async () => {
     chat.messages = [{ id: 'tm-own', email: 'colleague@example.com', text: 'My own reply', at: soon(), mine: true }];
     startTeamsWatcher();

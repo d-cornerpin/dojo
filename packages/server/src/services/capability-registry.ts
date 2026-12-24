@@ -1,6 +1,6 @@
 // Capability registry: the single source of truth for what an agent can reach right now (channels and integration
 // connection status). The per-turn prompt block and the channel_inspect tool both read these facts and only own
-// their rendering, so their descriptions cannot drift. The tool surface stays in agent/tools.ts.
+// their rendering, so their descriptions cannot drift. The tool surface stays in agent/tools/surface.ts.
 
 import { isAnyGoogleAccountConnected } from '../google/auth.js';
 import { listGoogleAccounts } from '../google/accounts.js';
@@ -22,6 +22,7 @@ import { getDb } from '../db/connection.js';
 
 export interface MailboxCapability {
   provider: 'gmail' | 'outlook';
+  id: string;
   slot: 'agent' | 'user';
   /** Account address; null when the slot is connected but unlabeled. */
   address: string | null;
@@ -63,7 +64,7 @@ export function getChannelCapabilities(): ChannelCapabilities {
     for (const slot of ['agent', 'user'] as const) {
       try {
         for (const a of list(slot).filter((x) => x.connected)) {
-          mailboxes.push({ provider, slot, address: a.email, monitorInbound: a.watchEmail, sendOutbound: a.sendEmail });
+          mailboxes.push({ provider, id: a.id, slot, address: a.email, monitorInbound: a.watchEmail, sendOutbound: a.sendEmail });
         }
       } catch { /* accounts unreadable */ }
     }
@@ -156,8 +157,8 @@ export function listChannelStatuses(): ChannelStatus[] {
   const inboundMailbox = c.mailboxes.some((m) => m.monitorInbound);
   return [
     { name: 'email', displayName: 'Email', configured: c.mailboxes.length > 0, inboundLive: inboundMailbox },
-    { name: 'imessage', displayName: 'iMessage', configured: c.imessage.configured, inboundLive: c.imessage.configured },
-    { name: 'sms', displayName: 'SMS', configured: c.twilio.configured && c.twilio.smsEnabled, inboundLive: c.twilio.enabled && c.twilio.smsEnabled },
+    { name: 'imessage', displayName: 'iMessage', configured: c.imessage.configured, inboundLive: c.imessage.live },
+    { name: 'sms', displayName: 'SMS', configured: c.twilio.configured && c.twilio.smsEnabled, inboundLive: c.twilio.enabled && c.twilio.smsEnabled && outsideBase() !== null },
     { name: 'teams', displayName: 'Teams', configured: c.teams.available, inboundLive: c.teams.available },
   ];
 }

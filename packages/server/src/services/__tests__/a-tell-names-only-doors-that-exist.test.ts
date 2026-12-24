@@ -390,7 +390,7 @@ describe('what the agent brought him and why is read in one place', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain(' by imessage: Shoot moved up to 12 March. Why: costly.');
     expect(lines[0]).toContain('Recorded, not sent.');
-    expect(lines[0]).toContain('No word from him since.');
+    expect(lines[0]).toContain('No word from the owner since.');
   });
 
   it('the ledger row of that turn lifts the not-sent words', async () => {
@@ -410,7 +410,7 @@ describe('what the agent brought him and why is read in one place', () => {
     await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' });
     ledgerRow('d1', 5);
     ownerWrite('keep the 20th');
-    expect(raisedLines(MAIN, Date.now() - DAY, 5)[0]).toContain('His next message, which may be about this or about something else: "keep the 20th".');
+    expect(raisedLines(MAIN, Date.now() - DAY, 5)[0]).toContain('The owner\'s next message, which may be about this or about something else: "keep the 20th".');
   });
 
   it('a delivered send no tell accounts for is a second line, and the tell does not count it twice', async () => {

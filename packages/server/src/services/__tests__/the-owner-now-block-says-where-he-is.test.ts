@@ -11,7 +11,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {} }));
 
 const live = vi.hoisted(() => ({
   bridge: false, readable: true as boolean | null, tunnel: { status: 'inactive', url: null as string | null },
-  twilio: { configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, defaultFromNumber: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] as Array<{ number: string; label: string | null; isDefault: boolean; smsEnabled: boolean; voiceEnabled: boolean }> },
+  twilio: { configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] as Array<{ number: string; label: string | null; isDefault: boolean; smsEnabled: boolean; voiceEnabled: boolean }> },
 }));
 vi.mock('../imessage-bridge.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isIMBridgeRunning: () => live.bridge }));
 vi.mock('../imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => live.readable }));
@@ -63,7 +63,7 @@ beforeEach(() => {
   live.bridge = false;
   live.readable = true;
   live.tunnel = { status: 'inactive', url: null };
-  live.twilio = { configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, defaultFromNumber: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] };
+  live.twilio = { configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] };
   cal.items = [];
   cal.sources = [];
   cal.failures = [];
@@ -227,6 +227,21 @@ describe('ownerNow', () => {
     const whole = ownerNow([]);
     expect(calendarLine(whole)).toContain('Calendar now: Quarterly review until');
     expect(whole).not.toContain('could not be read');
+  });
+
+  it('an all-day entry is named by its day, never a clock time, and one covering today is on the line', () => {
+    theBox();
+    const allDay = (title: string, from: string, to: string) => ({ key: title, title, startISO: `${from}T00:00:00.000Z`, endISO: `${to}T00:00:00.000Z`, allDay: true });
+    storeCalendar({ items: [allDay('Holiday', '2026-12-10', '2026-12-11'), allDay('Offsite', '2026-12-25', '2026-12-26')] });
+    expect(calendarLine(ownerNow([]))).toBe('Calendar now: all day: Holiday; next: all day: Offsite on 2026-12-25 (read 5 min ago).');
+    imessageList(COORDINATOR);
+    const ctx = openTurnContext('primary');
+    ctx.address = CONTACT as never;
+    try {
+      expect(calendarLine(ownerNow([]))).toBe('Calendar now: an all-day entry; next: an all-day entry on 2026-12-25 (read 5 min ago).');
+    } finally {
+      endTurnContext('primary');
+    }
   });
 
   it('nothing said about being told leaves that section out', () => {

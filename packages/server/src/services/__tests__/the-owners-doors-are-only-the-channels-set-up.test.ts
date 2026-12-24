@@ -13,7 +13,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {} }));
 
 const live = vi.hoisted(() => ({
   bridge: false, readable: true as boolean | null, tunnel: { status: 'inactive', url: null as string | null },
-  twilio: { configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, defaultFromNumber: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] as Array<{ number: string; label: string | null; isDefault: boolean; smsEnabled: boolean; voiceEnabled: boolean }> },
+  twilio: { configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] as Array<{ number: string; label: string | null; isDefault: boolean; smsEnabled: boolean; voiceEnabled: boolean }> },
 }));
 vi.mock('../imessage-bridge.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isIMBridgeRunning: () => live.bridge }));
 vi.mock('../imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => live.readable }));
@@ -35,7 +35,7 @@ const resetLive = (): void => {
   live.bridge = false;
   live.readable = true;
   live.tunnel = { status: 'inactive', url: null };
-  live.twilio = { configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, defaultFromNumber: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] };
+  live.twilio = { configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] };
 };
 
 beforeEach(() => {
@@ -67,7 +67,7 @@ const ownerOnIMessage = (): void => {
 };
 
 const phoneServiceOn = (): void => {
-  live.twilio = { configured: true, enabled: true, smsEnabled: true, voiceEnabled: true, accountSid: null, defaultFromNumber: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [{ number: '+15550003333', label: null, isDefault: true, smsEnabled: true, voiceEnabled: true }] };
+  live.twilio = { configured: true, enabled: true, smsEnabled: true, voiceEnabled: true, accountSid: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [{ number: '+15550003333', label: null, isDefault: true, smsEnabled: true, voiceEnabled: true }] };
   live.tunnel = { status: 'active', url: 'https://tunnel.example.com' };
 };
 
@@ -314,7 +314,7 @@ describe("the doors' history of sends he did not ask for", () => {
     send('d1', 1, now - 3 * HOUR);
     send('d2', 1, now - 1 * HOUR);
     send('d3', 1, now - 30 * MIN, 'failed');
-    expect(history('imessage')).toMatch(/^last send to him failed at /);
+    expect(history('imessage')).toMatch(/^last send to the owner failed at /);
   });
 
   it('two delivered sends with no failed one leave the door history empty', () => {

@@ -27,7 +27,7 @@ describe('a second account shows in the channel list', () => {
     insertGoogleAccount({ kind: 'agent', email: 'second@example.com', connected: true, watchEmail: true, sendEmail: false });
     const { mailboxes } = getChannelCapabilities();
     expect(mailboxes).toEqual([
-      { provider: 'gmail', slot: 'agent', address: 'second@example.com', monitorInbound: true, sendOutbound: false },
+      { provider: 'gmail', id: expect.any(String), slot: 'agent', address: 'second@example.com', monitorInbound: true, sendOutbound: false },
     ]);
     expect(listChannelStatuses().find((c) => c.name === 'email')).toMatchObject({ configured: true, inboundLive: true });
     expect(listIntegrationStatuses().find((s) => s.name === 'google')).toEqual({ name: 'google', configured: true, connected: true });

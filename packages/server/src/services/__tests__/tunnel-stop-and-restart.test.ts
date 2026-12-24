@@ -6,7 +6,7 @@
 // decide who to kill — never fired for the child it stopped, and if the owner restarted inside the
 // 5s window the stale timer SIGKILLed the NEW tunnel. Separately, the `exit`/`error` handlers never
 // asked whether the exiting child was still the current one: a late `exit` from a stopped-and-
-// replaced child overwrote the new tunnel's status/pidfile/handle, and the delayed one-restart
+// replaced child overwrote the new tunnel's status/pidfile/handle, and the delayed restart
 // fired even though the tunnel had been stopped during the 2s window.
 //
 // Every child here is an `EventEmitter` stand-in; no real cloudflared is ever spawned.
@@ -149,12 +149,12 @@ describe('stopTunnel escalation and stale-exit handling', () => {
     expect(fresh.kill).not.toHaveBeenCalled();
   });
 
-  it("the delayed one-restart does not fire when the tunnel is stopped inside the 2s window", () => {
+  it("a waiting restart does not fire when the tunnel is stopped inside its wait", () => {
     tunnel.startTunnel('quick', 3000);
     const first = child(0);
     first.stderr.emit('data', Buffer.from(`${URL}\n`));
     expect(tunnel.getTunnelStatus().status).toBe('active');
-    // The tunnel crashes; the exit handler arms a single delayed restart…
+    // The tunnel crashes; the exit handler arms a delayed restart…
     first.emit('exit', 1);
     // …but the owner stops it inside the window.
     tunnel.stopTunnel();
@@ -162,7 +162,7 @@ describe('stopTunnel escalation and stale-exit handling', () => {
     expect(H.children.length).toBe(1);
   });
 
-  it('the delayed one-restart still fires when the tunnel was not stopped (control)', () => {
+  it('a waiting restart still fires when the tunnel was not stopped (control)', () => {
     tunnel.startTunnel('quick', 3000);
     const first = child(0);
     first.stderr.emit('data', Buffer.from(`${URL}\n`));
@@ -173,8 +173,8 @@ describe('stopTunnel escalation and stale-exit handling', () => {
   });
 });
 
-describe('a named tunnel that exits before it comes up', () => {
-  it('is started again by itself, a bounded number of times, further apart each time', () => {
+describe('a named tunnel that exits', () => {
+  it('is started again by itself, further apart each time, then every two minutes', () => {
     expect(tunnel.startTunnel('named', 3000).ok).toBe(true);
     child(0).emit('exit', 1);
     expect(tunnel.getTunnelStatus().error).toContain('trying again in 2 seconds');
@@ -186,18 +186,28 @@ describe('a named tunnel that exits before it comes up', () => {
     }
     expect(H.children.length).toBe(6);
     child(5).emit('exit', 1);
-    vi.advanceTimersByTime(10 * 60_000);
-    expect(H.children.length).toBe(6);
-    expect(tunnel.getTunnelStatus().status).toBe('error');
+    expect(tunnel.getTunnelStatus()).toMatchObject({ status: 'error', error: expect.stringContaining('trying again in 120 seconds') });
+    vi.advanceTimersByTime(120_000);
+    expect(H.children.length).toBe(7);
+  });
+
+  it('begins the waits again once it has been up', () => {
+    tunnel.startTunnel('named', 3000);
+    child(0).emit('exit', 1);
+    vi.advanceTimersByTime(2000);
+    child(1).emit('exit', 1);
+    vi.advanceTimersByTime(10_000);
+    child(2).stderr.emit('data', Buffer.from('Registered tunnel connection\n'));
+    child(2).emit('exit', 0);
+    expect(tunnel.getTunnelStatus().error).toContain('trying again in 2 seconds');
   });
 
   it('is not started again after the person starts a quick tunnel', () => {
     tunnel.startTunnel('named', 3000);
     child(0).emit('exit', 1);
     expect(tunnel.startTunnel('quick', 3000).ok).toBe(true);
-    child(1).emit('exit', 1);   // the quick one dies before the named retry's wait is over
     vi.advanceTimersByTime(2000);
-    expect(H.children.length).toBe(2);
+    expect(H.children.length, 'the waiting named retry did not run').toBe(2);
   });
 
   it('a new token starts it at once in place of the waiting retry; a new public URL leaves the retry to run', () => {
@@ -222,6 +232,47 @@ describe('a named tunnel that exits before it comes up', () => {
     tunnel.stopTunnel();
     vi.advanceTimersByTime(2000);
     expect(H.children.length).toBe(1);
+  });
+});
+
+describe('a tunnel that is down for any other reason than a stop', () => {
+  const throttleFile = (): string => path.join(H.home, '.dojo', 'tunnel-backoff.json');
+  afterEach(() => { fs.rmSync(throttleFile(), { force: true }); });
+
+  it('says why when its start takes too long, and is started again', () => {
+    tunnel.startTunnel('quick', 3000);
+    vi.advanceTimersByTime(30_000);
+    expect(child(0).kill).toHaveBeenCalledWith('SIGTERM');
+    expect(tunnel.getTunnelStatus()).toMatchObject({ status: 'error', error: expect.stringContaining('went silent') });
+    vi.advanceTimersByTime(2000);
+    expect(H.children.length).toBe(2);
+  });
+
+  it('a throttled quick tunnel is started again after the throttle window', () => {
+    tunnel.startTunnel('quick', 3000);
+    child(0).stderr.emit('data', Buffer.from('429 Too Many Requests\n'));
+    child(0).emit('exit', 1);
+    vi.advanceTimersByTime(119_000);
+    expect(H.children.length).toBe(1);
+    vi.advanceTimersByTime(1000);
+    expect(H.children.length).toBe(2);
+  });
+
+  it('a boot inside the throttle window starts it when the window ends', () => {
+    fs.writeFileSync(throttleFile(), JSON.stringify({ lastFailAt: Date.now(), consecutiveFails: 1 }));
+    setConfigValue('tunnel_enabled', 'true'); setConfigValue('tunnel_mode', 'quick');
+    tunnel.autoStartTunnel(3000);
+    expect(H.children.length).toBe(0);
+    vi.advanceTimersByTime(120_000);
+    expect(H.children.length).toBe(1);
+  });
+});
+
+describe('a quick tunnel that cannot reach the service', () => {
+  it('does not take the address in the error line for its own', () => {
+    tunnel.startTunnel('quick', 3000);
+    child(0).stderr.emit('data', Buffer.from('failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp\n'));
+    expect(tunnel.getTunnelStatus()).toMatchObject({ status: 'starting', url: null });
   });
 });
 

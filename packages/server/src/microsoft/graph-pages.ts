@@ -13,6 +13,8 @@ export async function readAllPages<T = unknown>(
   accountId: string,
   /** Stop once this many items are read (and give back exactly that many). Absent: read to the end. */
   limit?: number,
+  /** Stop after the page that makes this true of everything read so far. */
+  enough?: (value: T[]) => boolean,
 ): Promise<{ ok: true; value: T[] } | { ok: false; error: string }> {
   const value: T[] = [];
   const seen = new Set<string>();
@@ -24,7 +26,7 @@ export async function readAllPages<T = unknown>(
     const data = page.data as { value?: T[]; '@odata.nextLink'?: string } | null;
     value.push(...(data?.value ?? []));
     next = data?.['@odata.nextLink'];
-    if (limit !== undefined && value.length >= limit) break;
+    if ((limit !== undefined && value.length >= limit) || enough?.(value)) break;
   }
   return { ok: true, value: limit !== undefined ? value.slice(0, limit) : value };
 }

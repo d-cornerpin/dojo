@@ -57,3 +57,23 @@ describe('formatForPlainTextChannel — the rest of the formatter is untouched',
     expect(formatForPlainTextChannel(formatForPlainTextChannel(sentence))).toBe(sentence);
   });
 });
+
+describe('formatForPlainTextChannel: addresses and code are left as written', () => {
+  it('marks inside a web address are not emphasis', () => {
+    for (const url of ['https://example.com/a/_next_/x.js', 'https://example.com/?q=_a_', 'https://example.com/*x*']) {
+      expect(formatForPlainTextChannel(`See ${url} now`)).toBe(`See ${url} now`);
+    }
+  });
+
+  it('emphasis around an address still collapses', () => {
+    expect(formatForPlainTextChannel('**https://example.com/a** and _see https://example.com/b_.')).toBe('https://example.com/a and see https://example.com/b.');
+  });
+
+  it('inline and fenced code keep their marks', () => {
+    expect(formatForPlainTextChannel('run `__init__.py` then\n```py\n**kwargs, __name__\n```')).toBe('run __init__.py then\n**kwargs, __name__');
+  });
+
+  it('a fenced block between two single backticks keeps its code', () => {
+    expect(formatForPlainTextChannel('Use the ` key:\n```\nls -la\n```\nthen ` again')).toBe('Use the ` key:\nls -la\nthen ` again');
+  });
+});

@@ -2,7 +2,7 @@
 //   - Fetch the chat list with each chat's newest message time, read only chats newer than their saved cursor
 //     (all cursors live in one config row) and filter by timestamp client-side (Graph delta queries are NOT
 //     supported for chatMessage).
-//   - Each chat's member list is fetched once on first sight, with no $select: userId lives on the derived
+//   - A chat's member list is fetched when a sender is not in it yet, with no $select: userId lives on the derived
 //     aadUserConversationMember type, not the base conversationMember type.
 
 import { v4 as uuidv4 } from 'uuid';
@@ -19,6 +19,7 @@ import { broadcast } from '../gateway/ws.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { getAgentRuntime } from '../agent/runtime.js';
 import { msGraphRead } from '../microsoft/client.js';
+import { readAllPages } from '../microsoft/graph-pages.js';
 import { teamsInboundContent } from '../tools/inbound-fences.js';
 import { isMicrosoftEnabled, isMicrosoftConnected, getEnabledMsServices } from '../microsoft/auth.js';
 import { getPrimaryMicrosoftAccount } from '../microsoft/accounts.js';
@@ -100,7 +101,7 @@ function recordNotification(n: RecentNotification): void {
 }
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
-let firstPollTimer: ReturnType<typeof setTimeout> | null = null;
+let polling = false;   // one poll at a time: a slow one is not joined by the next tick
 let ownUserId: string | null = null;
 
 // One saved time per chat (its newest message handled) and the start of the last good poll, the baseline for a chat
@@ -117,11 +118,8 @@ function loadCursors(): TeamsCursors | null {
   } catch { return null; }
 }
 
-// userId → email populated from chat member list on first sight of each chat
+// userId → email, filled from chat member lists
 const userEmails = new Map<string, string>();
-
-// chatId → true once we have fetched members (avoid re-fetching every poll)
-const membersFetched = new Set<string>();
 
 const POLL_INTERVAL_MS = 15_000;
 const TEAMS_BODY_MAX = 4_000;   // a longer message is cut here and says so
@@ -140,27 +138,45 @@ async function getOwnUserId(accountId: string): Promise<string | null> {
 // ── Fetch chat members to build userId → email map ──
 // No $select: userId and email are on the derived aadUserConversationMember type, so base-field $select rejects them.
 
-async function fetchChatMembers(chatId: string, accountId: string): Promise<void> {
-  if (membersFetched.has(chatId)) return;
-
+/** False when the member list could not be read. */
+async function fetchChatMembers(chatId: string, accountId: string): Promise<boolean> {
   const result = await msGraphRead(
     `chats/${encodeURIComponent(chatId)}/members`,
     'system', 'Teams Watcher', 'teams_watcher_members', { chatId }, accountId,
   );
-  if (!result.ok) return;
-
-  const data = result.data as {
-    value?: Array<{ userId?: string; displayName?: string; email?: string }>;
-  };
-  if (!data?.value) return;
+  const data = result.ok ? result.data as { value?: Array<{ userId?: string; email?: string }> } : null;
+  if (!data?.value) return false;
 
   for (const member of data.value) {
     if (member.userId && member.email) {
       userEmails.set(member.userId, member.email);
     }
   }
+  return true;
+}
 
-  membersFetched.add(chatId);
+type ChatMessage = {
+  id: string;
+  createdDateTime: string;
+  from?: { user?: { id?: string; displayName?: string; tenantId?: string } };
+  body?: { content: string; contentType: string };
+  messageType?: string;
+  attachments?: Array<{ name?: string | null }>;
+};
+
+/** Everything in a chat since `lastSeenAt`, oldest first, with its senders' addresses looked up. */
+async function readChatSince(chatId: string, lastSeenAt: string, accountId: string): Promise<{ ok: true; messages: ChatMessage[] } | { ok: false; error: string }> {
+  // Pages come newest first and are read until one reaches what was already handled.
+  const read = await readAllPages<ChatMessage>(
+    `chats/${encodeURIComponent(chatId)}/messages?$top=50&$orderby=createdDateTime desc`,
+    'system', 'Teams Watcher', 'teams_watcher_messages', { chatId }, accountId, undefined,
+    (got) => got.some((m) => m.createdDateTime <= lastSeenAt),
+  );
+  if (!read.ok) return read;
+  const messages = read.value.filter((m) => m.createdDateTime > lastSeenAt).reverse();
+  const unknown = messages.some((m) => m.from?.user?.id && !userEmails.has(m.from.user.id));
+  if (unknown && !(await fetchChatMembers(chatId, accountId))) return { ok: false, error: 'Could not read the chat member list' };
+  return { ok: true, messages };
 }
 
 // ── Main poll ──
@@ -229,16 +245,6 @@ async function pollForNewMessages(): Promise<void> {
     let totalNewCount = 0;
     let wakeCount = 0;
 
-    // Fetch members + messages for all chats in parallel
-    type ChatMessage = {
-      id: string;
-      createdDateTime: string;
-      from?: { user?: { id?: string; displayName?: string; tenantId?: string } };
-      body?: { content: string; contentType: string };
-      messageType?: string;
-      attachments?: Array<{ name?: string | null }>;
-    };
-
     // Only chats whose newest message is newer than what was handled are read; a chat with no preview is read.
     const moved = chatsData.value.filter((chat) => {
       const newest = chat.lastMessagePreview?.createdDateTime;
@@ -247,31 +253,26 @@ async function pollForNewMessages(): Promise<void> {
 
     const chatResults = await Promise.all(
       moved.map(async (chat) => {
-        await fetchChatMembers(chat.id, accountId);
-        const msgsResult = await msGraphRead(
-          `chats/${encodeURIComponent(chat.id)}/messages?$top=10&$orderby=createdDateTime desc`,
-          'system', 'Teams Watcher', 'teams_watcher_messages', { chatId: chat.id }, accountId,
-        );
-        return { chat, msgsResult };
+        // A chat seen for the first time keeps the current baseline, so a failed read is tried again from it.
+        const lastSeenAt = cursors.chats[chat.id] ?? cursors.since;
+        return { chat, lastSeenAt, read: await readChatSince(chat.id, lastSeenAt, accountId) };
       }),
     );
+    let readError = '';
+    let unread = 0;
 
-    for (const { chat, msgsResult } of chatResults) {
-      // A chat seen for the first time keeps the current baseline, so a failed read is tried again from it.
-      const lastSeenAt = cursors.chats[chat.id] ?? cursors.since;
+    for (const { chat, lastSeenAt, read } of chatResults) {
       cursors.chats[chat.id] = lastSeenAt;
-      if (!msgsResult.ok) {
-        logger.debug('Teams watcher: messages fetch error', { chatId: chat.id, error: msgsResult.error });
+      if (!read.ok) {
+        logger.warn('Teams watcher: chat could not be read', { chatId: chat.id, error: read.error });
+        readError = read.error;
+        unread++;
         continue;
       }
 
-      const msgsData = msgsResult.data as { value?: ChatMessage[] };
-      if (!msgsData?.value) continue;
-
       let newestMessageAt = lastSeenAt;
 
-      for (const msg of msgsData.value) {
-        if (msg.createdDateTime <= lastSeenAt) continue;          // already seen
+      for (const msg of read.messages) {
         if (msg.from?.user?.id === myId) continue;                // own message
         if (msg.messageType && msg.messageType !== 'message') continue; // system events
         if (notifiedIds.has(msg.id)) continue;                    // deduplicate
@@ -295,7 +296,7 @@ async function pollForNewMessages(): Promise<void> {
         const files = (msg.attachments ?? []).map((a) => a.name).filter((n): n is string => !!n);
         if (files.length > 0) body += `\n[Attached files: ${files.join(', ')}]`;
 
-        // He and the people on the Teams approved list wake the agent; anyone else waits for its next turn.
+        // The owner and the people on the Teams approved list wake the agent; anyone else waits for its next turn.
         const wakes = senderWakes('teams', null, senderEmail ?? '');
         const content = teamsInboundContent({ senderEmail, senderName, chatTopic: chat.topic ?? null, chatType: chat.chatType, time: msg.createdDateTime, body, chatId: chat.id, replyInGroup: wakes && chat.chatType !== 'oneOnOne' });
 
@@ -403,7 +404,9 @@ async function pollForNewMessages(): Promise<void> {
     cursors.since = pollStartIso;
     setConfigValue(CURSORS_KEY, JSON.stringify(cursors));
 
-    recordPollSuccess();
+    // One unreadable chat is only logged; when none could be read, no Teams message is arriving.
+    if (unread > 0 && unread === moved.length) recordPollFailure(readError);
+    else recordPollSuccess();
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Teams poll cycle failed', { error: msg });
@@ -433,29 +436,22 @@ export function startTeamsWatcher(): void {
   cursors = loadCursors() ?? { since: new Date().toISOString(), chats: {} };
   logger.info('Starting Teams watcher', { pollInterval: POLL_INTERVAL_MS, since: cursors.since });
 
+  // The first poll is the first tick, staggered behind the Outlook watcher's 10s delay.
   pollTimer = setInterval(() => {
+    if (polling) return;
+    polling = true;
     pollForNewMessages().catch(err => {
       logger.error('Teams poll interval failed', {
         error: err instanceof Error ? err.message : String(err),
       });
-    });
+    }).finally(() => { polling = false; });
   }, POLL_INTERVAL_MS);
-
-  // Initial poll after 15s, staggered behind the Outlook watcher's 10s delay
-  firstPollTimer = setTimeout(() => {
-    pollForNewMessages().catch(() => {});
-  }, 15_000);
 }
 
 export function stopTeamsWatcher(): void {
   if (pollTimer) {
     clearInterval(pollTimer);
     pollTimer = null;
-    if (firstPollTimer) {
-      clearTimeout(firstPollTimer);
-      firstPollTimer = null;
-    }
-    membersFetched.clear();
     ownUserId = null;
     userEmails.clear();
     logger.info('Teams watcher stopped');

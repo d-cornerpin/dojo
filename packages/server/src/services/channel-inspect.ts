@@ -1,18 +1,13 @@
 import { getOwnerName } from '../config/platform.js';
-import { getMsAccountType } from '../microsoft/auth.js';
-import { isIMBridgeRunning } from '../services/imessage-bridge.js';
 import { getTwilioConfig } from '../twilio/auth.js';
 import { getChannelCapabilities } from './capability-registry.js';
 import { getTwilioSmsSafeSenders, getTwilioVoiceSafeCallers } from '../services/channel-safe-senders.js';
 import { getMailSafeSenders, getTeamsSafeSenders } from '../services/channel-safe-senders.js';
-import { getPrimaryGoogleAccount } from '../google/accounts.js';
-import { getPrimaryMicrosoftAccount } from '../microsoft/accounts.js';
 
 /**
  * Build the deep channel-landscape report for the `channel_inspect`
  * tool. Richer than the per-turn prompt summary: includes safe-sender
- * counts, bridge running state, account types, missing-capability
- * notes.
+ * counts, what works right now, missing-capability notes.
  *
  * Pure function, runs synchronously, reads from existing config
  * getters. No I/O beyond the SQLite-backed config table the getters
@@ -26,71 +21,36 @@ export function buildChannelInspectReport(): string {
 
   // Connection facts come from the capability registry (single source shared
   // with the per-turn prompt summary); this report only owns its deeper
-  // rendering (safe-sender counts, bridge liveness, account type, policies).
+  // rendering (safe-sender counts, policies).
   const caps = getChannelCapabilities();
 
-  // ── Gmail ──
-  const gmailLines: string[] = [];
-  for (const mb of caps.mailboxes.filter((m) => m.provider === 'gmail')) {
-    const email = mb.address ?? '(unknown address)';
-    const label = mb.slot === 'agent' ? 'agent slot' : `${owner}'s personal slot`;
-    const mbCaps: string[] = [];
-    if (mb.monitorInbound) mbCaps.push('monitor inbound');
-    if (mb.sendOutbound) mbCaps.push('send outbound');
-    let safeSenderCount = 0;
-    try {
-      safeSenderCount = getMailSafeSenders('gmail', getPrimaryGoogleAccount(mb.slot)?.id ?? mb.slot).length;
-    } catch { /* config may not include this slot */ }
-    gmailLines.push(
-      `  - ${email} (${label}) - ${mbCaps.join(' + ') || 'no email capabilities active'} - ${safeSenderCount} safe sender(s) configured`,
-    );
+  // ── Gmail, then Outlook / Microsoft 365 ──
+  for (const [provider, title] of [['gmail', 'Gmail'], ['outlook', 'Outlook / Microsoft 365']] as const) {
+    const mine = caps.mailboxes.filter((m) => m.provider === provider);
+    if (mine.length === 0) lines.push(`${title}: not connected.`);
+    else lines.push(`${title}:`);
+    for (const mb of mine) {
+      const email = mb.address ?? '(unknown address)';
+      const label = mb.slot === 'agent' ? 'agent slot' : `${owner}'s personal slot`;
+      const mbCaps: string[] = [];
+      if (mb.monitorInbound) mbCaps.push('monitor inbound');
+      if (mb.sendOutbound) mbCaps.push('send outbound');
+      let safeSenderCount = 0;
+      try {
+        safeSenderCount = getMailSafeSenders(provider, mb.id).length;
+      } catch { /* list unreadable */ }
+      lines.push(
+        `  - ${email} (${label}) - ${mbCaps.join(' + ') || 'no email capabilities active'} - ${safeSenderCount} safe sender(s) configured`,
+      );
+    }
+    lines.push('');
   }
-  if (gmailLines.length > 0) {
-    lines.push('Gmail:');
-    lines.push(...gmailLines);
-  } else {
-    lines.push('Gmail: not connected.');
-  }
-  lines.push('');
-
-  // ── Outlook / Microsoft 365 ──
-  const outlookLines: string[] = [];
-  for (const mb of caps.mailboxes.filter((m) => m.provider === 'outlook')) {
-    const email = mb.address ?? '(unknown address)';
-    const label = mb.slot === 'agent' ? 'agent slot' : `${owner}'s personal slot`;
-    const mbCaps: string[] = [];
-    if (mb.monitorInbound) mbCaps.push('monitor inbound');
-    if (mb.sendOutbound) mbCaps.push('send outbound');
-    let safeSenderCount = 0;
-    try {
-      safeSenderCount = getMailSafeSenders('outlook', getPrimaryMicrosoftAccount(mb.slot)?.id ?? mb.slot).length;
-    } catch { /* config may not include this slot */ }
-    outlookLines.push(
-      `  - ${email} (${label}) - ${mbCaps.join(' + ') || 'no email capabilities active'} - ${safeSenderCount} safe sender(s) configured`,
-    );
-  }
-  if (outlookLines.length > 0) {
-    lines.push('Outlook / Microsoft 365:');
-    lines.push(...outlookLines);
-    try {
-      const accountType = getMsAccountType();
-      if (accountType === 'msa') {
-        lines.push('  - Account type: personal (MSA). Teams is NOT available on this account.');
-      } else {
-        lines.push('  - Account type: work/school (Entra ID). Teams available.');
-      }
-    } catch { /* account type unknown */ }
-  } else {
-    lines.push('Outlook / Microsoft 365: not connected.');
-  }
-  lines.push('');
 
   // ── iMessage ──
   try {
     if (caps.imessage.configured) {
-      const bridgeRunning = isIMBridgeRunning();
       lines.push('iMessage:');
-      lines.push(`  - Bridge configured: yes. Running right now: ${bridgeRunning ? 'yes' : 'no'}.`);
+      lines.push(`  - Bridge configured: yes. Working right now: ${caps.imessage.live ? 'yes' : 'no'}.`);
       lines.push('  - Replies to inbound iMessages auto-route via the engine. `imessage_send` reserved for proactive sends, cross-recipient sends, or attachments.');
     } else {
       lines.push('iMessage: not configured.');
@@ -134,7 +94,10 @@ export function buildChannelInspectReport(): string {
       } else {
         lines.push('  - SMS disabled.');
       }
-      if (cfg.voiceEnabled) {
+      if (cfg.voiceEnabled && !caps.twilio.voiceLive) {
+        const why = cfg.numbers.length === 0 ? 'no phone number is set up' : 'the outside address is down';
+        lines.push(`  - Voice switched on, but not reachable now: ${why}.`);
+      } else if (cfg.voiceEnabled) {
         const policy = cfg.voiceUnknownCallerAction === 'agent'
           ? 'unknown callers connect to agent'
           : cfg.voiceUnknownCallerAction === 'voicemail'

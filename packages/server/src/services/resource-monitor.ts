@@ -42,7 +42,7 @@ function getMacMemoryMb(): { total: number; used: number; free: number } {
       return match ? parseInt(match[1], 10) : 0;
     };
 
-    // "App Memory" = wired + active (this matches Activity Monitor's "Memory Used" closely)
+    // used = wired + active + compressed (close to Activity Monitor's "Memory Used")
     const wired = parsePage('Pages wired down');
     const active = parsePage('Pages active');
     const compressed = parsePage('Pages occupied by compressor');

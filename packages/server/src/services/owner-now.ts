@@ -18,7 +18,7 @@ import { formatSourceNote } from '../vault/entry-source.js';
 import { generateEmbedding } from '../memory/embeddings.js';
 import { embeddingModelKey } from '../memory/embedding-model.js';
 
-/** The one answer to "may the main agent act on its own"; written only by the switch on the Channels tab. */
+/** The one answer to "may the main agent act on its own"; written only by the switch on the Dojo tab. */
 export function initiativeOn(): boolean {
   try {
     const row = getDb().prepare(`SELECT value FROM config WHERE key = 'initiative'`).get() as { value: string } | undefined;
@@ -179,7 +179,7 @@ function fillDoorHistories(doors: Door[]): void {
   const histories = new Map<string, string>();    // set once per channel, from its newest row; the reader gives them newest first
   for (const r of unpromptedSendsToOwner(Date.now() - HISTORY_WINDOW_MS)) {
     if (!wanted.has(r.channel) || histories.has(r.channel)) continue;
-    histories.set(r.channel, r.outcome === 'failed' ? `last send to him failed at ${renderInstant(r.atMs)}` : '');
+    histories.set(r.channel, r.outcome === 'failed' ? `last send to the owner failed at ${renderInstant(r.atMs)}` : '');
   }
   for (const d of doors) d.history = histories.get(LEDGER_CHANNEL[d.door]) ?? '';
 }
@@ -257,12 +257,22 @@ function calendarLine(now: number, lim: boolean): string {
   const snap = storedSnapshot(now);
   if (snap === null) return 'Calendar: not read.';
   if (!snap.connected) return 'Calendar: not connected.';
-  const items = (Array.isArray(snap.items) ? snap.items : [])
-    .map((it) => ({ title: it.title, allDay: it.allDay, start: Date.parse(it.startISO), end: Date.parse(it.endISO ?? '') }));
-  const on = items.find((it) => !it.allDay && it.start <= now && now < it.end);
+  // An all-day entry names a date, not an instant: it runs from that day's local midnight and is shown with no clock time.
+  const midnight = (iso: string | undefined): number => Date.parse(`${(iso ?? '').slice(0, 10)}T00:00:00`);
+  const items = (Array.isArray(snap.items) ? snap.items : []).map((it) => {
+    const at = it.allDay ? midnight : (iso: string | undefined): number => Date.parse(iso ?? '');
+    return { title: it.title, allDay: it.allDay, date: it.startISO.slice(0, 10), start: at(it.startISO), end: at(it.endISO) };
+  });
+  const current = items.filter((it) => it.start <= now && now < it.end);
+  const on = current.find((it) => !it.allDay);
+  const day = current.find((it) => it.allDay);
   const next = items.filter((it) => it.start > now).sort((a, b) => a.start - b.start)[0];
-  const a = on === undefined ? 'free' : `${lim ? 'busy' : on.title} until ${renderInstant(on.end)}`;
+  const a = [
+    on && `${lim ? 'busy' : on.title} until ${renderInstant(on.end)}`,
+    day && (lim ? 'an all-day entry' : `all day: ${day.title}`),
+  ].filter(Boolean).join(', ') || 'free';
   const b = next === undefined ? 'nothing in the next 7 days'
+    : next.allDay ? `${lim ? 'an all-day entry' : `all day: ${next.title}`} on ${next.date}`
     : lim ? `busy from ${renderInstant(next.start)}` : `${next.title} at ${renderInstant(next.start)}`;
   return `Calendar now: ${a}; next: ${b} (read ${Math.floor((now - snap.readAt) / 60_000)} min ago`
     + `${snap.failed ? '; one calendar could not be read' : ''}).`;
