@@ -1,6 +1,6 @@
 // THE ADVERTISED SURFACE: which tools an agent is TOLD about (getFilteredTools); the strip is advice:
 // the floor model can emit a denied name from free text, so the executor re-checks. Both read ONE
-// parser (agent/access/tools-policy.ts), two would drift; no cat/ module may import agent/tools.ts back.
+// parser (agent/access/tools-policy.ts), two would drift; no cat/ module may import agent/tools/index.ts.
 
 import type { ToolDefinition } from './types.js';
 import { getDb } from '../../db/connection.js';
@@ -34,9 +34,6 @@ import { getEffectiveAudioGenModel } from '../../services/audio-gen-model.js';
 import { getModelVoiceCatalog, defaultVoiceCatalogFor, formatVoiceCatalog } from '../../services/voice-catalog.js';
 import { RESULT_READ_TOOL } from '../../memory/tool-result-view.js';
 
-
-/** Owner-facing controls; the strip is advice, so executeToolInner re-checks THIS SAME constant, and
- * strip and gate cannot drift. reset_session is stripped separately below, not through this set. */
 
 // Filtered-tools memo: callModel asks once per tool-loop iteration, and each rebuild runs ~185
 // synchronous account scans that cannot change mid-turn. Two cheap keys validate the entry: the global
@@ -103,8 +100,6 @@ export function getFilteredTools(agentId: string): ToolDefinition[] {
   return tools;
 }
 
-// Both sites read policy via the agent's grants (`toolGrantsFor`); an unmigrated box reads the column.
-
 // The advertised strip is only advice: the model can emit a denied name and reach executeToolInner,
 // which re-checks this set. Mirrors the filtered-tools memo; the fingerprint holds tools_policy.
 interface DenySetCacheEntry {
@@ -142,29 +137,24 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   // Base toolkit: static `toolDefinitions` plus the PDF tools: no external auth, safe for every agent.
   let filtered = [...toolDefinitions, ...pdfToolDefinitions];
 
-  if (toolsPolicy.deny.length > 0) {
-    filtered = filtered.filter(t => !toolsPolicy.deny.includes(t.name));
-  }
-
   if (toolsPolicy.allow.length > 0) {
     filtered = filtered.filter(t => toolsPolicy.allow.includes(t.name));
   }
 
   // 2b. Squad coordination stays auto-available to any agent with a group_id, even under a curated
-  // allow list, so the squad criterion cannot regress; an explicit deny still wins (step 1).
+  // allow list, so the squad criterion cannot regress; an explicit deny still wins (the last filter).
   if (agentRow?.group_id) {
     const present = new Set(filtered.map(t => t.name));
-    const explicitDeny = new Set(toolsPolicy.deny);
     for (const name of ['squad_share', 'squad_recall']) {
-      if (present.has(name) || explicitDeny.has(name)) continue;
+      if (present.has(name)) continue;
       const def = toolDefinitions.find(t => t.name === name);
       if (def) filtered.push(def);
     }
   }
-  // Past the allow list: the pointer reader (it names the agent's OWN results) and what every agent holds (`alwaysHeld`). Deny still wins.
+  // Past the allow list: the pointer reader (it names the agent's OWN results) and what every agent holds (`alwaysHeld`).
   for (const name of [RESULT_READ_TOOL, ...alwaysHeld(agentId)]) {
     const def = toolDefinitions.find((t) => t.name === name);
-    if (def && !filtered.includes(def) && !toolsPolicy.deny.includes(name)) filtered.push(def);
+    if (def && !filtered.includes(def)) filtered.push(def);
   }
 
   const hasFileRead = manifest.file_read === '*' || (Array.isArray(manifest.file_read) && manifest.file_read.length > 0);
@@ -224,7 +214,7 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
       if (t.name !== 'exec') return t;
       return {
         ...t,
-        description: `Execute a shell command. You can ONLY run these commands: ${allowedCmds}. Any other command will be blocked. If you need a command that's not in this list, ${blockedHint}.`,
+        description: `${t.description}\n\nYou can ONLY run these commands: ${allowedCmds}. Any other command will be blocked. If you need a command that's not in this list, ${blockedHint}.`,
       };
     });
   }
@@ -235,7 +225,7 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
       if (t.name !== 'file_read') return t;
       return {
         ...t,
-        description: `Read a file. You can only read from: ${allowedPaths}. Other paths will be blocked.`,
+        description: `${t.description}\n\nYou can only read from: ${allowedPaths}. Other paths will be blocked.`,
       };
     });
   }
@@ -246,7 +236,7 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
       if (t.name !== 'file_write') return t;
       return {
         ...t,
-        description: `Write a file. You can only write to: ${allowedPaths}. Other paths will be blocked.`,
+        description: `${t.description}\n\nYou can only write to: ${allowedPaths}. Other paths will be blocked.`,
       };
     });
   }
@@ -361,7 +351,9 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
 
   // The credentials vault (third-party API keys, encrypted at rest) is gated by the agent's
   // credential grant: nothing granted, no vault advertised; a subset keeps the tools, refused per service.
-  if (holdsCredentialGrant(agentId)) filtered.push(...credentialsToolDefinitions);
+  if (holdsCredentialGrant(agentId)) {
+    filtered.push(...credentialsToolDefinitions.filter(t => toolsPolicy.allow.length === 0 || toolsPolicy.allow.includes(t.name)));
+  }
 
   // [Routes to <email>, <slot> <provider>] prefixes name the exact account; no-slot tools skip it.
   // Emails are read HERE, not at module load, so a reconnect shows up on the next turn, no restart.
@@ -381,7 +373,10 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
     ...microsoftWriteToolDefinitions.map(t => t.name),
   ]);
 
-  // Deliberately the LAST filter: it reads the surface every strip and append above produced and
+  // The deny list reads the whole surface, built-in and appended alike.
+  filtered = filtered.filter(t => !toolsPolicy.deny.includes(t.name));
+
+  // Deliberately after every append: it reads the surface every strip and append above produced and
   // keeps only categories the agent's grants name; a tool in no category is never refused (read.ts).
   filtered = filtered.filter(t => t.name === DOJO_INSPECT || toolCategoryGranted(agentId, t.name));   // dojo_inspect: its grant is its own (strip above)
 

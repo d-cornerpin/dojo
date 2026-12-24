@@ -1,5 +1,5 @@
 // VAULT: the seven tools `tools/categories.ts` files under "Vault (Long-Term
-// Memory)", plus `lesson_record`. The bodies are the switch bodies, unchanged.
+// Memory)", plus `lesson_record`.
 // The vault and platform modules are STATIC imports here: none of them imports
 // anything from the toolbox, so none of these lines can form an import cycle.
 
@@ -14,14 +14,13 @@ import { formatSourceNote } from '../../../vault/entry-source.js';
 import { auditLog, toolsLogger as logger } from '../util.js';
 import type { ToolHandlerMap } from '../handler.js';
 
+/** A memory write the vault turned down; most of these sentences do not start with "Error". */
+const REFUSED_WRITE = /^(Error|Too long|Reads like narrative prose|Refused|Near-duplicate)/;
+
 export const vaultHandlers: ToolHandlerMap = {
   async vault_remember({ agentId, args }) {
     const content = await executeVaultRemember(agentId, args);
-    // Bounces ("Too long…", "Reads like narrative prose…", "Refused:…",
-    // "Near-duplicate:…") do not start with "Error", so startsWith('Error')
-    // would read a rejected save as SUCCESS to every downstream mechanism.
-    // Grade every bounce shape as a real tool error.
-    return { content, isError: /^(Error|Too long|Reads like narrative prose|Refused|Near-duplicate)/.test(content) };
+    return { content, isError: REFUSED_WRITE.test(content) };
   },
 
   async vault_search({ agentId, args }) {
@@ -69,12 +68,12 @@ export const vaultHandlers: ToolHandlerMap = {
 
   async vault_forget({ agentId, args }) {
     const content = executeVaultForget(agentId, args);
-    return { content, isError: content.startsWith('Error') };
+    return { content, isError: REFUSED_WRITE.test(content) };
   },
 
   async vault_update({ agentId, args }) {
     const content = await executeVaultUpdate(agentId, args);
-    return { content, isError: content.startsWith('Error') };
+    return { content, isError: REFUSED_WRITE.test(content) };
   },
 
   async vault_discard_archives({ agentId, args }) {

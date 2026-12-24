@@ -13,7 +13,6 @@ vi.mock('../../../config/platform.js', async () => {
     isTrainerAgent: () => false,
   };
 });
-import path from 'node:path';
 
 import { gatesForCall, PRIMARY_ONLY_TOOLS, type ToolGate } from '../gates.js';
 
@@ -36,7 +35,7 @@ function covers(row: string, gates: ToolGate[]): ToolGate {
   return gate as ToolGate;
 }
 
-describe('the seventeen rows, one clause each', () => {
+describe('the rows, one clause each', () => {
   it('row 1: file_read / file_list: manifest file-read scope on args.path', () => {
     for (const name of ['file_read', 'file_list']) {
       const g = covers('1', rowsFor(name, { path: '/tmp/x' }));
@@ -132,15 +131,6 @@ describe('the seventeen rows, one clause each', () => {
   it('row 11: kill_agent: only the creator dismisses', () => {
     const g = covers('11', rowsFor('kill_agent', { agent_id: 'a1' }));
     expect(g.kind).toBe('creator_only');
-    expect(g.kind === 'creator_only' && g.entity).toBe('agent');
-  });
-
-  it('row 12: delete_group: the same contract for squads', () => {
-    const g = covers('12', rowsFor('delete_group', { group_id: 'g1' }));
-    expect(g.kind).toBe('creator_only');
-    expect(g.kind === 'creator_only' && g.entity).toBe('group');
-    // also in PRIMARY_ONLY_TOOLS, so it carries rows 9 and 12, in this order
-    expect(effectRows('delete_group', { group_id: 'g1' })).toEqual(['9', '12']);
   });
 
   it('row 13: dreamer_run_now / cost_summary: owner-facing', () => {
@@ -209,7 +199,7 @@ describe('the seventeen rows, one clause each', () => {
   // covered is only complete once every clause has run, and vitest shuffles
   afterAll(() => {
     expect([...covered].sort()).toEqual(
-      ['1', '10', '11', '12', '13', '14a', '14b', '15', '16', '17', '2', '3', '3s', '4', '5', '6', '7', '8', '9'],
+      ['1', '10', '11', '13', '14a', '14b', '15', '16', '17', '2', '3', '3s', '4', '5', '6', '7', '8', '9'],
     );
   });
 });

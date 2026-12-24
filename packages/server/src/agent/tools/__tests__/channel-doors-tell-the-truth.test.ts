@@ -206,17 +206,15 @@ describe('the sub-agent permission wall', () => {
   it('names the channel that IS live, so the escalation is about the right door', () => {
     enableTwilioSms([{ name: 'Householder', address: '+17075550100' }]);
     const g = row7()!;
-    expect(g.message).toContain('only the primary agent can call imessage_send.');
+    expect(g.message).toContain('this agent has no grant for this channel, so imessage_send sent nothing.');
     expect(g.message).toContain(`SMS is enabled on this server (approved: Householder (+17075550100))`);
     // and it does NOT offer the sub-agent a tool it also may not call
-    expect(g.message).toContain('sms_send is primary-only too');
-    expect(g.message).toContain('Escalate to the primary agent');
+    expect(g.message).toContain('under its own grant, so name SMS when you ask');
   });
 
   it('CONTROL — nothing live: the message is byte-identical to the one at HEAD', () => {
     expect(row7()!.message).toBe(
-      'Permission denied: only the primary agent can call imessage_send. '
-      + 'Escalate to the primary agent instead.');
+      'Permission denied: this agent has no grant for this channel, so imessage_send sent nothing. The owner or the main agent can give it.');
   });
 
   it('CONTROL — no OTHER row gained a channel clause', () => {

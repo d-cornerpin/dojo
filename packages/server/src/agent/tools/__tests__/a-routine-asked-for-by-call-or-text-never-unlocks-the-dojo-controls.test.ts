@@ -36,7 +36,7 @@ function said(text: string, channel: string): string {
   return ownerSays(text, { channel, inbound_meta: JSON.stringify({ channel, accountKind: 'agent', authorized: true, relation: 'owner', sender: '+15550100' }) });
 }
 
-const resolveRef = (_entity: 'agent' | 'group', ref: string): { id: string; createdBy: string | null; label: string } | null => {
+const resolveRef = (ref: string): { id: string; createdBy: string | null; label: string } | null => {
   const r = doneDb().prepare('SELECT id, created_by, name FROM agents WHERE id = ?').get(ref) as
     | { id: string; created_by: string | null; name: string } | undefined;
   return r ? { id: r.id, createdBy: r.created_by, label: r.name } : null;

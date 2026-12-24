@@ -86,7 +86,7 @@ async function promiseMadeIn(
 
 /** What the tool door's gates answer for this call: the first refusal's words, or null when every gate lets it through. */
 async function refusalOf(name: string, args: Record<string, unknown> = {}): Promise<string | null> {
-  const resolveRef = (_entity: 'agent' | 'group', ref: string): { id: string; createdBy: string | null; label: string } | null => {
+  const resolveRef = (ref: string): { id: string; createdBy: string | null; label: string } | null => {
     const r = getDb().prepare('SELECT id, created_by, name FROM agents WHERE id = ?').get(ref) as
       | { id: string; created_by: string | null; name: string } | undefined;
     return r ? { id: r.id, createdBy: r.created_by, label: r.name } : null;

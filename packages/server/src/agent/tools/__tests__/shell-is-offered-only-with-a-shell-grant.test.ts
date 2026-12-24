@@ -63,6 +63,7 @@ describe('the advertised surface follows the shell grant', () => {
   it('a restricted exec text names no 30-second timeout', () => {
     const execTool = imp_surface.getFilteredTools(EXEC_NO_SHELL).find((t) => t.name === 'exec');
     expect(execTool?.description).toContain('You can ONLY run these commands: ls');
+    expect(execTool?.description).toContain('Run ONE program directly');
     expect(execTool?.description).not.toContain('30-second');
   });
 

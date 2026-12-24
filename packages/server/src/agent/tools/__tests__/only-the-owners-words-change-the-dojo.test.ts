@@ -35,7 +35,7 @@ function turn(agent: string, kind: TurnKind, taskId: string | null = null): void
   if (taskId) ctx.servedWork = resolveServedWork(taskId, null);
 }
 
-const resolveRef = (_entity: 'agent' | 'group', ref: string): { id: string; createdBy: string | null; label: string } | null => {
+const resolveRef = (ref: string): { id: string; createdBy: string | null; label: string } | null => {
   const r = doneDb().prepare('SELECT id, created_by, name FROM agents WHERE id = ?').get(ref) as
     | { id: string; created_by: string | null; name: string } | undefined;
   return r ? { id: r.id, createdBy: r.created_by, label: r.name } : null;
@@ -151,7 +151,7 @@ describe("only the owner's words change the Dojo", () => {
     const r = await call(MAIN, 'set_channel', SWITCH);
     expect(r.isError).toBe(true);
     expect(r.content.startsWith(`${NOTHING_RAN} ${REFUSED}`)).toBe(true);
-    expect(r.content).toContain('this turn runs work someone else asked for, not him');
+    expect(r.content).toContain('this turn runs work someone else asked for, not the owner');
     expect(settings()).toBe(before);
   });
 

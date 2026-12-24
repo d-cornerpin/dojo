@@ -44,12 +44,12 @@ const healerMayRepair = (target: AgentRef): boolean => !!target && !ownerMade(ta
 const keptForGood = (id: string): boolean => !!getDb().prepare("SELECT 1 FROM agents WHERE id = ? AND (CASE WHEN json_valid(config) THEN json_extract(config, '$.persist') END) = 1").get(id);
 const isHealerModelSwitch = ({ agentId, name, args, resolveRef }: GateContext): boolean => isHealerAgent(agentId)
   && name === 'update_agent' && args.model_id !== undefined && ['name', 'system_prompt', 'permissions', 'tools', 'grants'].every((k) => args[k] === undefined)
-  && healerMayRepair(resolveRef('agent', String(args.agent_id ?? '')));
+  && healerMayRepair(resolveRef(String(args.agent_id ?? '')));
 /** The Dojo itself: the main agent and the service agents it runs on. */
 const isTheDojo = (id: string): boolean => isPrimaryAgent(id) || isSystemServiceAgent(id);
 /** Does this call change the Dojo itself? `tunnel` status only looks; changing a plain helper is the main agent's own work. */
 const controlsTheDojo = ({ name, args, resolveRef }: GateContext): boolean => name === 'tunnel' ? args.action !== 'status'
-  : name !== 'update_agent' || isTheDojo(resolveRef('agent', String(args.agent_id ?? ''))?.id ?? '');
+  : name !== 'update_agent' || isTheDojo(resolveRef(String(args.agent_id ?? ''))?.id ?? '');
 /** A phone call or an SMS never unlocks the Dojo controls, even when it shows the owner's number (a shown number can be forged). */
 const askedByCallOrText = (channel: string | null): boolean => channel === 'phone' || channel === 'sms';
 
@@ -70,9 +70,9 @@ export interface GateContext {
   readonly agentId: string;
   readonly name: string;
   readonly args: Record<string, unknown>;
-  /** `kill_agent` / `delete_group` ref resolution, injected so this module does
-   *  not have to import `agent/tools.ts` and close a cycle. */
-  readonly resolveRef: (entity: 'agent' | 'group', ref: string) => AgentRef;
+  /** Agent ref resolution, injected so this module does not have to import the
+   *  tool door and close a cycle. */
+  readonly resolveRef: (ref: string) => AgentRef;
 }
 
 const allowed: Verdict = { allowed: true, rule: 'gate-not-applicable' };
@@ -189,22 +189,22 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
     // Only the owner's own words change the Dojo itself: the turn's address decides, and on an engine turn who asked for the work it serves.
     case 'owner_turn': {
       const addr = currentAddress(agentId);
-      // A call or a text is not the owner's own words for the Dojo itself, even when it shows his number.
+      // A call or a text is not the owner's own words for the Dojo itself, even when it shows the owner's number.
       const byCallOrText = addr?.kind === 'person' && addr.isOwner && askedByCallOrText(addr.inboundChannel);
       if (!controlsTheDojo(ctx) || !addr || (addr.kind === 'person' && addr.isOwner && !byCallOrText)) return skip(gate);
       const served = addr.kind === 'engine' ? turnContext(agentId)?.servedWork?.taskId : null;
       const asker = served ? askerOf(served) : null;
-      // Work he asked for by call or text does not unlock the Dojo later: a delay must not unlock what the call or text could not.
+      // Work the owner asked for by call or text does not unlock the Dojo later: a delay must not unlock what the call or text could not.
       const askerByCallOrText = asker?.kind === 'person' && asker.owner && askedByCallOrText(asker.channel);
       if (addr.kind === 'engine' && (!asker || (asker.kind === 'person' && asker.owner && !askerByCallOrText))) return skip(gate);
       const whom = addr.kind === 'engine' ? (askerByCallOrText
-        ? 'serves work he asked for by a phone call or a text, which never changes the Dojo itself even from his number: he changes it from the dashboard'
-        : 'runs work someone else asked for, not him')
-        : byCallOrText ? 'was a phone call or a text, which never changes the Dojo itself even from his number: he changes it from the dashboard'
-        : `answers ${describeAddressee(addr)}, not him`;
+        ? 'serves work the owner asked for by a phone call or a text, which never changes the Dojo itself even from their number: they change it from the dashboard'
+        : 'runs work someone else asked for, not the owner')
+        : byCallOrText ? 'was a phone call or a text, which never changes the Dojo itself even from the owner\'s number: they change it from the dashboard'
+        : `answers ${describeAddressee(addr)}, not the owner`;
       return {
         gate, verdict: deny('owner-turn', `${name} changes the Dojo itself and this turn does not answer the owner`,
-          `${NOTHING_RAN} Only the owner's own words change the Dojo itself (updates, channels, models, voices, his In/Out, the tunnel, the spending limit), and this turn ${whom}. Nothing was changed. If the owner wants it, he asks you himself; you may tell him it was asked for.`),
+          `${NOTHING_RAN} Only the owner's own words change the Dojo itself (updates, channels, models, voices, their In/Out, the tunnel, the spending limit), and this turn ${whom}. Nothing was changed. If the owner wants it, they ask you themselves; you may tell them it was asked for.`),
         resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name,
       };
     }
@@ -216,7 +216,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         ? skip(gate)
         : {
             gate,
-            verdict: deny(`channel:${gate.channel}`, `${name} is restricted to the primary agent only`, gate.message),
+            verdict: deny(`channel:${gate.channel}`, `no grant for ${gate.channel}`, gate.message),
             resource: gate.channel,
             errorCode: 'PERMISSION_DENIED',
             auditAs: name,
@@ -297,18 +297,16 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
           };
 
     case 'creator_only': {
-      const target = ctx.resolveRef(gate.entity, gate.ref);
+      const target = ctx.resolveRef(gate.ref);
       const byUser = ownerMade(target);
       // An unresolved ref falls through to the handler's own friendlier not-found error; the main agent may end any.
-      if (!target || target.createdBy === agentId || isPrimaryAgent(agentId) || (gate.entity === 'agent' && isHealerAgent(agentId) && healerMayRepair(target) && !keptForGood(target.id))) return skip(gate);
-      const noun = gate.entity === 'agent' ? 'sub-agents you created' : 'squads you created';
-      const verb = gate.entity === 'agent' ? 'kill' : 'delete';
+      if (!target || target.createdBy === agentId || isPrimaryAgent(agentId) || (isHealerAgent(agentId) && healerMayRepair(target) && !keptForGood(target.id))) return skip(gate);
       return {
         gate,
         verdict: deny(
-          `creator-only:${gate.entity}`,
+          'creator-only:agent',
           `not the creator (created_by=${target.createdBy})`,
-          `You can only ${gate.entity === 'agent' ? 'dismiss' : 'delete'} ${noun}. "${target.label}" was created by ${byUser ? 'the user' : 'a different agent'}, so it is not yours to ${verb}. ${byUser ? 'The user dismisses it from the dashboard.' : 'Ask its creator, or the user can dismiss it from the dashboard.'}`,
+          `You can only dismiss sub-agents you created. "${target.label}" was created by ${byUser ? 'the user' : 'a different agent'}, so it is not yours to kill. ${byUser ? 'The user dismisses it from the dashboard.' : 'Ask its creator, or the user can dismiss it from the dashboard.'}`,
         ),
         resource: target.id,
         errorCode: null,

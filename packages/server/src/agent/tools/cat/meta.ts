@@ -1,5 +1,5 @@
 // META: `load_tool_docs`, and the repeat rule's lift; the label is `tools/categories.ts`'s, not ours.
-// Category modules must NOT import `agent/tools.ts` (the rule IS the split), so the
+// Category modules must NOT import `agent/tools/index.ts` (the rule IS the split), so the
 // list comes from the `surface.js` leaf. The `tool-docs.js` lazy load is pinned-sanctioned.
 
 import type { ToolHandlerMap } from '../handler.js';

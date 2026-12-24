@@ -1,9 +1,9 @@
 // The 17 property schemas `work_open` and `work_update` share, declared once; emitted bytes must not change.
 // Only `work_open` constrains `priority`: an enum on `work_update` would refuse values it accepts now.
 
-/** The values `work_open` constrains `priority` to. */
 import { MEASURE_TOOLS } from '../work/measure.js';   // the measure's tool list is the registry's own (no second copy)
 
+/** The values `work_open` constrains `priority` to. */
 export const WORK_PRIORITY_ENUM = ['high', 'normal', 'low'] as const;
 
 /** The repeat units both verbs accept. Declared once; identical bytes in both. */
@@ -59,7 +59,7 @@ export function workProp(name: keyof typeof WORK_SHARED_PROPERTIES | string, des
 
 export const WORK_FIELD_TEXT: Record<string, { canonical: string; onUpdate: string }> = {
   assigned_to_group: {
-    canonical: 'Assign to a group instead of a specific agent. The PM picks an available agent at run time.',
+    canonical: 'Assign to a group instead of a specific agent. The Dojo gives it to one of its members when you open it: an idle one first.',
     onUpdate: 'action="reassign": group ID to assign to (see work_open).',
   },
   scheduled_start: {

@@ -27,6 +27,8 @@ import { officeCreateToolDefinitions, officeWordEditToolDefinitions, officeExcel
 import { unifiedToolDefinitions } from '../../tools/unified-read.js';
 import { dojoInspectDefinition } from '../../inspect/definition.js';   // the eight inspect views, one schema
 import { V2_MAX_TOOL_RESULT_TOKENS } from '../../memory/tool-result-view.js';
+import { SYSTEM_GROUP_NAME } from '../groups.js';
+import { A2A_INTENTS } from '@dojo/shared';
 
 
 /**
@@ -163,7 +165,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         cwd: {
           type: 'string',
-          description: 'Absolute directory to run in (optional; defaults to the agent workspace).',
+          description: 'Absolute directory to run in. Without it the command runs in the Dojo\'s own program folder, which an update replaces: pass the folder, or use absolute paths.',
         },
         timeout: {
           type: 'number',
@@ -188,7 +190,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         cwd: {
           type: 'string',
-          description: 'Absolute directory to run in (optional; defaults to the agent workspace).',
+          description: 'Absolute directory to run in. Without it the command runs in the Dojo\'s own program folder, which an update replaces: pass the folder, or use absolute paths.',
         },
         timeout: {
           type: 'number',
@@ -231,7 +233,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'file_read',
-    description: `Read the contents of a file at the given absolute path. For text files, returns line-numbered content. Use optional offset (line number, 0-indexed) and limit (line count, default 5000) to read a long file page by page. One call returns at most ~${Math.round(V2_MAX_TOOL_RESULT_TOKENS / 1000)}K tokens (about ${Math.round(V2_MAX_TOOL_RESULT_TOKENS * 4 / 2000)} pages of text); a longer file comes back as a page that ends with a "continue at offset N" line, so keep reading from that offset until the end-of-file line shows. For images (PNG, JPEG, GIF, WEBP) and PDFs, returns content for vision (paging not applicable). Example: file_read({ path: "/Users/me/foo.html" }).`,
+    description: `Read the contents of a file at the given absolute path. For text files, returns line-numbered content. Use optional offset (line number, 0-indexed) and limit (line count, default 5000) to read a long file page by page. One call returns at most ~${Math.round(V2_MAX_TOOL_RESULT_TOKENS / 1000)}K tokens (about ${Math.round(V2_MAX_TOOL_RESULT_TOKENS * 4 / 2000)} pages of text); a longer file comes back as a page that ends with a "continue at offset N" line, so keep reading from that offset until the end-of-file line shows. For images (PNG, JPEG, GIF, WEBP) returns content for vision; for a PDF returns its text (paging not applicable to either). Example: file_read({ path: "/Users/me/foo.html" }).`,
     effects: [{ kind: 'fs_read', from: 'args.path' }],
     input_schema: {
       type: 'object',
@@ -259,7 +261,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'file_write',
-    description: 'Write content to a file at the given absolute path. Creates parent directories if they do not exist. Overwrites existing files. For long content, write the first part here and add each next part with file_append. Returns a download URL that works from anywhere (including remote access). Share the download URL with the user so they can access the file from any device. Example: file_write({ path: "/Users/me/output.txt", content: "Hello world" }).',
+    description: 'Write content to a file at the given absolute path. Creates parent directories if they do not exist. Overwrites existing files. For long content, write the first part here and add each next part with file_append. Returns the path and the size; for a link to the file use share_file. Example: file_write({ path: "/Users/me/output.txt", content: "Hello world" }).',
     effects: [{ kind: 'fs_write', from: 'args.path' }],
     input_schema: {
       type: 'object',
@@ -281,7 +283,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'file_append',
-    description: 'Append content to the end of a file at the given absolute path. Creates the file (and parent directories) if they do not exist. Use this for incremental writes, accumulating output across multiple turns, building a long doc one section at a time, logging progress to a scratchpad, instead of `file_write` (which overwrites everything) or the read-modify-rewrite cycle. The latter fills your context with the file\'s existing contents every time you want to add to it; `file_append` does not. Returns bytes appended, total file size, and a download URL.\n\nExample: file_append({ path: "/Users/me/notes.md", content: "\\n## Section 5\\nNew content here." }).\n\nBy default a leading newline is added if the existing file doesn\'t already end in one (so appended sections don\'t smush into the prior line). Set ensure_newline=false to append the exact bytes verbatim.',
+    description: 'Append content to the end of a file at the given absolute path. Creates the file (and parent directories) if they do not exist. Use this for incremental writes, accumulating output across multiple turns, building a long doc one section at a time, logging progress to a scratchpad, instead of `file_write` (which overwrites everything) or the read-modify-rewrite cycle. The latter fills your context with the file\'s existing contents every time you want to add to it; `file_append` does not. Returns bytes appended and total file size.\n\nExample: file_append({ path: "/Users/me/notes.md", content: "\\n## Section 5\\nNew content here." }).\n\nBy default a leading newline is added if the existing file doesn\'t already end in one (so appended sections don\'t smush into the prior line). Set ensure_newline=false to append the exact bytes verbatim.',
     // The last-byte peek before appending goes through the write handle, so the call only writes.
     effects: [{ kind: 'fs_write', from: 'args.path' }],
     input_schema: {
@@ -341,7 +343,7 @@ export const toolDefinitions: ToolDefinition[] = [
       patches: {
         requiredNotEnforced:
           'the handler rejects a missing/empty patches list with a SHAPE message the generic one would lose ' +
-          '("patches must be a non-empty array of { search, replace } objects."): see the file_patch case in executeToolInner',
+          '("patches must be a non-empty array of { search, replace } objects."): see the file_patch handler in cat/fs.ts',
       },
     },
     maxResultTokens: 2000,
@@ -407,7 +409,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'recall_recent_thread',
-    description: '**Call this when you genuinely feel disoriented and the active context is not enough.** Common triggers: you just saw a `── Memory Compacted ──` divider and you\'re mid-task with no clear sense of what was just done; you switched models and lost reasoning state; you\'re about to start something and want to confirm what the user actually asked for; you suspect you might double-process work that was already done.\n\n**v2.7.10 note (IMPORTANT):** the engine no longer auto-runs this for you after compaction. Earlier versions secretly executed recall + injected the result as a system message on your next significant tool call; that caused context spirals (each compaction → auto-recall → bigger fresh tail → faster next compaction → bigger re-injection → ...). Now compaction is silent except for the divider, and YOU decide whether to call this. If you are confidently executing a scheduled task or a clear next step, DON\'T call it, your tracker tasks, equipped techniques, and active directives already carry the state you need. Calling unnecessarily wastes tokens and re-introduces stale content.\n\nReturns a clean transcript of the recent conversation read directly from your messages table (same data shown on the dashboard chat), regardless of what the assembler put in your active context. By default the last 8 user→assistant exchanges with tool *call* lines (file_read path=…, exec command=…). To recover **actual content** the agent saw earlier (file contents, web fetch bodies, search results), set `include_tool_results: true`, that switches on "wordy mode" which includes tool RESULTS up to a per-result char cap (default 1500). User/assistant message text is also capped per message (default 1500 chars, raise via `truncate_message_chars` up to 8000), anything truncated ends with a history_get pointer so you can fetch the full body. For longer lookback, paginate with `before_id` (the response footer tells you which id to pass). Cheap, read-only, safe to call anytime.',
+    description: '**Call this when you genuinely feel disoriented and the active context is not enough.** Common triggers: you just saw a `── Memory Compacted ──` divider and you\'re mid-task with no clear sense of what was just done; you switched models and lost reasoning state; you\'re about to start something and want to confirm what the user actually asked for; you suspect you might double-process work that was already done.\n\nThe engine recalls nothing for you after a compaction: it is silent except for the divider, and YOU decide whether to call this. If you are confidently executing a scheduled task or a clear next step, DON\'T call it, your tracker tasks, equipped techniques, and active directives already carry the state you need. Calling unnecessarily wastes tokens and re-introduces stale content.\n\nReturns a clean transcript of the recent conversation read directly from your messages table (same data shown on the dashboard chat), regardless of what the assembler put in your active context. By default the last 8 user→assistant exchanges with tool *call* lines (file_read path=…, exec command=…). To recover **actual content** the agent saw earlier (file contents, web fetch bodies, search results), set `include_tool_results: true`, that switches on "wordy mode" which includes tool RESULTS up to a per-result char cap (default 1500). User/assistant message text is also capped per message (default 1500 chars, raise via `truncate_message_chars` up to 8000), anything truncated ends with a history_get pointer so you can fetch the full body. For longer lookback, paginate with `before_id` (the response footer tells you which id to pass). Cheap, read-only, safe to call anytime.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -545,7 +547,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Web Tools ──
   {
     name: 'web_search',
-    description: 'Search the web using Brave Search. Returns up to 10 results with titles, URLs, and snippets. Requires a Brave Search API key to be configured.',
+    description: 'Search the web using Brave Search. Returns titles, URLs and snippets. Requires a Brave Search API key to be configured.',
     effects: [{ kind: 'net', from: 'fixed:api.search.brave.com' }],
     input_schema: {
       type: 'object',
@@ -618,7 +620,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         url: {
           type: 'string',
-          description: 'A URL to load in the canvas (for example a file_write download URL). Provide ONE of path / html / url.',
+          description: 'A URL to load in the canvas (for example a share_file link). Provide ONE of path / html / url.',
         },
         title: {
           type: 'string',
@@ -790,7 +792,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         auto_start: {
           type: 'boolean',
-          description: 'If false, the agent is created but does NOT start working, it stays idle until something else wakes it (a task assignment, send_to_agent, etc.). Use this when you need to set up state across several apprentices before any of them runs (e.g. building a squad, customising prompts). Default: true.',
+          description: 'If false, the agent is created but does NOT start working, it stays idle until something else wakes it (a task assignment, send_to_agent, etc.). Use this when you need to set up state across several apprentices before any of them runs (e.g. building a squad, customizing prompts). Default: true.',
         },
       },
       required: ['name', 'system_prompt'],
@@ -807,7 +809,7 @@ export const toolDefinitions: ToolDefinition[] = [
           type: 'string',
           description: 'The ID of the agent to terminate',
         },
-        user_quote: { type: 'string', description: 'When the owner asked for this: his exact words, from the message you are answering. Checked against that message; the work the agent was given then ends as his.' },
+        user_quote: { type: 'string', description: 'When the owner asked for this: their exact words, from the message you are answering. Checked against that message; the work the agent was given then ends as the owner\'s.' },
       },
       required: ['agent_id'],
     },
@@ -849,7 +851,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         intent: {
           type: 'string',
-          enum: ['QUESTION', 'ASSIGN', 'ANSWER', 'DELIVERABLE', 'FYI', 'STATUS', 'COMPLETE', 'FAIL', 'BLOCK'],
+          enum: [...A2A_INTENTS],
           description: 'REQUIRED. Choose by asking: should this message wake the receiver? Wake → QUESTION (you need an answer), ASSIGN (you are handing off work), BLOCK (you are stuck), ANSWER (replying to a prior question with the content they need to continue), DELIVERABLE (here is the thing they asked for), COMPLETE (your assigned work is done), or FAIL (your assigned work failed). No wake → only FYI (informational) and STATUS (progress update). When in doubt and the receiver is waiting on you for something, use a wake intent.',
         },
         payload: {
@@ -902,7 +904,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         intent: {
           type: 'string',
-          enum: ['QUESTION', 'ASSIGN', 'ANSWER', 'DELIVERABLE', 'FYI', 'STATUS', 'COMPLETE', 'FAIL', 'BLOCK'],
+          enum: [...A2A_INTENTS],
           description: 'REQUIRED. Same semantics as send_to_agent. Wake intents (QUESTION/ASSIGN/BLOCK/ANSWER/DELIVERABLE/COMPLETE/FAIL) wake EVERY member of the group, use sparingly. Most broadcasts should be FYI or STATUS.',
         },
         message: {
@@ -957,7 +959,7 @@ export const toolDefinitions: ToolDefinition[] = [
     description: 'Open a new piece of work. `kind` picks what: "project" (multi-step work with tasks), "task" (a single piece of work, optionally scheduled or recurring), "reminder" (something to tell the user at a time), "commitment" (a promise you just made).\n\n**Open a project or task BEFORE starting any work that has a deliverable, requires multiple steps, or takes more than ~3 tool calls.** The work board is your durable plan, it survives compaction, session resets, and agent restarts; your context does not. Source files you read get summarized; work rows do not. For anything beyond a one-shot Q&A, this is your safety net against losing the plan halfway through.\n\nDon\'t try to predict whether you\'ll finish in one push, you usually can\'t, and the failure mode is silent context loss followed by writing the deliverable from your own summarized memory (i.e. confabulating). The cost of opening an entry you didn\'t end up needing is zero. The cost of NOT opening one for work that turns out to be multi-step is 30+ minutes of stalled work, PM pokes, and lost context.\n\nA project opens with its plan: write the approach and the steps (what, how at scale, how you know it is done) in `plan`; the engine makes the tasks from the steps. Think before you start: count first, work in pages, use a tool\'s batch form when it has one (the scale facts are in this tool\'s result).\n\nASSIGNMENT MATTERS (read once, internalize): nested tasks default `assigned_to=YOU` (the calling agent) when not specified. If apprentices will do the work, either spawn them FIRST and pass their agent_id in each task\'s `assigned_to`, or spawn them with `task_id` pointing at tasks already created here. If neither happens, the apprentices\' work is not recorded on the tasks.\n\n**kind="task"** can run immediately, at a scheduled time, or on a repeating schedule. To schedule: set scheduled_start to the time on the Mac\'s clock, with no zone (e.g., "2026-03-20T15:35"). To repeat: also set repeat_interval and repeat_unit (e.g., repeat_interval=2, repeat_unit="hours" for every 2 hours). Use repeat_end_type="after_count" with repeat_end_value="3" to stop after 3 runs. Use get_current_time to find the current local time, then add minutes/hours for the start time. Tasks without scheduled_start run immediately when assigned.\n\n**kind="reminder"** sets a reminder for the user. When the scheduled time arrives, you (the agent) will be woken with the reminder text and should deliver it to the user as a single short chat message in your normal voice, no preamble like "Reminder:" or "Here\'s your reminder", just say the thing. **If the user gave no time, call this WITHOUT `when`.** A repeat shorter than a day starts by itself; else you are told to ask. Get their answer, then call `get_current_time` to resolve relative phrases ("in 5 minutes", "tomorrow at 8am"), and re-call with `when` set to that time on the Mac\'s clock, with no zone. Do not invent a time. Use kind="reminder" whenever the user asks to be reminded of something, NOT kind="task": reminders get a lighter scheduler prompt that produces a natural one-line message instead of the generic "[Scheduled Task, Run #1]" boilerplate.\n\n**kind="commitment"** records a promise you just made, at the moment you make it. When you tell someone "I\'ll do X", "I\'ll send that after Y", or "I\'ll get back to you on this", call this straight away with what you promised in `description`, in your own words. It becomes a tracked item you still owe, shown back to you in the "OPEN WORK" block until it is delivered or dropped. This is bookkeeping, do NOT write a user-facing message about it, and do NOT use it for work you have already finished this turn. Use kind="task" instead when the promise is a piece of project work that belongs on the board.',
     effects: [],
     nonEffects: {
-      'tasks[].measure.args.path': 'v3.5 field fix 3 (audit #5): the file-set measure\'s folder. Inert at this door: the measure is never read here; the measure door (agent/tools/cat/measure-door.ts refusalFor) authorizes it with file_list\'s own gates for the agent before every count, which is where the read is decided',
+      'tasks[].measure.args.path': 'The file-set measure\'s folder. Inert at this door: the measure is never read here; the measure door (agent/tools/cat/measure-door.ts refusalFor) authorizes it with file_list\'s own gates for the agent before every count, which is where the read is decided',
     },
     // `task_id` is `spawn_agent`'s parameter, named in this sentence about a
     // spawned apprentice; the owning tool is not near enough for the walk's rule.
@@ -1038,19 +1040,19 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'work_update',
-    description: 'Update, read, or hand in existing work. `action` picks what: "status" (change a task\'s status while it is open), "hand_in" (hand finished or can\'t-be-done work in, with proof), "edit" (change structural fields on a task or project), "reassign" (move a task to another agent; needs a `cause`), "list" (see active work), "get" (full detail on one item).\n\n**action="status", when each status applies:**\n\n  1. **You will take the next action on this work** → leave status="in_progress" and call the next tool now.\n  2. **You are waiting on the USER to do something they already know about** (you just asked them, e.g., "please reboot the ESP", "send me the file", "approve X") → status="paused" with notes explaining what you\'re waiting for. A paused task waits on a person: you are reminded about it, the project manager sees it, and the owner is shown what it waits on; a task the owner paused stays paused until the owner resumes it. The user resumes the task by replying or by manually flipping the status. This is the right call for ALL "I asked the user and now I\'m waiting" situations.\n  3. **You are blocked by something the user does NOT know about yet** (missing API key, external service down, you need a decision the user hasn\'t been asked about) → status="blocked" with notes saying what you need and what you already tried. **This escalates, and the escalation no longer depends on anyone remembering to pass it along:** the PM reviews the block, the primary agent is notified and woken, and if nobody has surfaced it to the user within a few minutes the platform tells the user itself, what is blocked, since when, and what was tried. One recorded failure on the work is enough to put it on that path, and how long the platform waits first is set by the pace of the assignee\'s own model rather than a fixed clock. Use this for "someone needs to know something is wrong."\n  4. **You finished the task, or it cannot be done** → action="hand_in". Not a status change: see below.\n\n**Difference between paused and blocked:** paused = "user has the ball, I\'m on standby." blocked = "this needs attention." When in doubt with a user-facing question already asked, pick paused.\n\n**A task left in_progress at the end of a turn stays yours.** A measured one continues on your next turn while turns make progress, and your board shows its count; an unmeasured one gets a check-in; a scheduled run left in progress is recorded as not done, and its schedule goes on. Close it only when it is done; a measured task\'s close is checked against its measure.\n\n**action="hand_in"** hands your work in when it is finished (outcome="finished") or cannot be done (outcome="cant_be_done"). Pass `proof`: the records that show it, each {kind, ref}. Kinds: "file" (ref = the path you wrote), "delivery" (ref = the delivery id of your message to whoever asked), "command" (ref = a command you ran, exactly as you ran it: the shell script, or the exec argv joined by spaces), "receipt" (ref = an outside action\'s receipt id), "measure" (a measured task), and for can\'t be done also "failure" (ref = the failed call\'s audit or receipt id) and "remainder" (ref = what is left, plus `reason`). For a file, delivery, receipt or measure, ref may be left empty: the newest one on record for this task is used. The engine checks every item; a hand-in with no real proof, or a "done" message alone, is refused. A measured task is finished only when its measure reads 0. Pass `note`: one line on what was done. The task then waits for a decision by someone other than you (the PM, else the main agent, else the owner); it is done only when approved, and if it is sent back you continue it. Pass project_id instead of task_id to hand in a whole project; its open tasks are not closed by that.\n\n**Status changes and hand-ins are silent, ALWAYS, not just for scheduler-triggered tasks.** After a hand-in or a status change, do NOT write a trailing user-facing message about it ("Task closed", "All done", "Marked complete", "All set", "Smoke test passed", "All three cleared", "You\'re set", "Step closed", "Moving to next step"). The tool result is the only acknowledgment needed; the board shows the change directly. The user already saw your work above; a closeout line is noise. This applies to every kind of work, assigned by the user, auto-created from a chat message, scheduler-triggered, wakeup-triggered, manually created.\n\n**action="edit"** changes any structural field on a task, title, description, dependencies, step ordering, schedule (including the day-of-week list for "specific_days" recurrence), priority, notes. Pass any subset. Pass `measure` to set or replace a task\'s measure; a new measure is a new scope, counted from now. Editing any schedule field automatically recomputes next_run_at so the scheduler picks up the change. Pass `project_id` instead of `task_id` to rename a project or change its description, use that when a project\'s name reads poorly on the kanban or when scope shifts and the title no longer describes the work. Use action="status" for status changes, action="hand_in" to hand work in, action="reassign" for assignee changes, and work_schedule for pause/resume, those have side-effects edit intentionally skips.\n\n**action="list"** lists active projects and tasks with their status, assignee, and priority. Default returns compact rows (no descriptions); pass verbose=true for descriptions on every result. **action="get"** returns the full details of ONE task or project, including description/instructions, notes, dependencies, step number, assigned agent, and timestamps, use it to read the instructions for any task. Accepts a full UUID or an 8+ char prefix from a list, as `id`, `task_id`, or `project_id` (all accepted).',
+    description: 'Update, read, or hand in existing work. `action` picks what: "status" (change a task\'s status while it is open), "hand_in" (hand finished or can\'t-be-done work in, with proof), "edit" (change structural fields on a task or project), "reassign" (move a task to another agent; needs a `cause`), "list" (see active work), "get" (full detail on one item), "activity" (what changed over a window).\n\n**action="status", when each status applies:**\n\n  1. **You will take the next action on this work** → leave status="in_progress" and call the next tool now.\n  2. **You are waiting on the USER to do something they already know about** (you just asked them, e.g., "please reboot the ESP", "send me the file", "approve X") → status="paused" with notes explaining what you\'re waiting for. A paused task waits on a person: you are reminded about it, the project manager sees it, and the owner is shown what it waits on; a task the owner paused stays paused until the owner resumes it. The user resumes the task by replying or by manually flipping the status. This is the right call for ALL "I asked the user and now I\'m waiting" situations.\n  3. **You are blocked by something the user does NOT know about yet** (missing API key, external service down, you need a decision the user hasn\'t been asked about) → status="blocked" with notes saying what you need and what you already tried. **This escalates by itself:** the PM reviews the block, the primary agent is notified and woken, and if nobody has surfaced it to the user within a few minutes the platform tells the user itself, what is blocked, since when, and what was tried. One recorded failure on the work is enough to put it on that path, and how long the platform waits first is set by the pace of the assignee\'s own model rather than a fixed clock. Use this for "someone needs to know something is wrong."\n  4. **You finished the task, or it cannot be done** → action="hand_in". Not a status change: see below.\n\n**Difference between paused and blocked:** paused = "user has the ball, I\'m on standby." blocked = "this needs attention." When in doubt with a user-facing question already asked, pick paused.\n\n**A task left in_progress at the end of a turn stays yours.** A measured one continues on your next turn while turns make progress, and your board shows its count; an unmeasured one gets a check-in; a scheduled run left in progress is recorded as not done, and its schedule goes on. Close it only when it is done; a measured task\'s close is checked against its measure.\n\n**action="hand_in"** hands your work in when it is finished (outcome="finished") or cannot be done (outcome="cant_be_done"). Pass `proof`: the records that show it, each {kind, ref}. Kinds: "file" (ref = the path you wrote), "delivery" (ref = the delivery id of your message to whoever asked), "command" (ref = a command you ran, exactly as you ran it: the shell script, or the exec argv joined by spaces), "receipt" (ref = an outside action\'s receipt id), "measure" (a measured task), and for can\'t be done also "failure" (ref = the failed call\'s audit or receipt id) and "remainder" (ref = what is left, plus `reason`). For a file, delivery, receipt or measure, ref may be left empty: the newest one on record for this task is used. The engine checks every item; a hand-in with no real proof, or a "done" message alone, is refused. A measured task is finished only when its measure reads 0. Pass `note`: one line on what was done. The task then waits for a decision by someone other than you (the PM, else the main agent, else the owner); it is done only when approved, and if it is sent back you continue it. Pass project_id instead of task_id to hand in a whole project; its open tasks close with it when the hand-in is approved.\n\n**Status changes and hand-ins are silent, ALWAYS, not just for scheduler-triggered tasks.** After a hand-in or a status change, do NOT write a trailing user-facing message about it ("Task closed", "All done", "Marked complete", "All set", "Smoke test passed", "All three cleared", "You\'re set", "Step closed", "Moving to next step"). The tool result is the only acknowledgment needed; the board shows the change directly. The user already saw your work above; a closeout line is noise. This applies to every kind of work, assigned by the user, auto-created from a chat message, scheduler-triggered, wakeup-triggered, manually created.\n\n**action="edit"** changes any structural field on a task, title, description, dependencies, step ordering, schedule (including the day-of-week list for "specific_days" recurrence), priority, notes. Pass any subset. Pass `measure` to set or replace a task\'s measure; a new measure is a new scope, counted from now. Editing any schedule field automatically recomputes next_run_at so the scheduler picks up the change. Pass `project_id` instead of `task_id` to rename a project or change its description, use that when a project\'s name reads poorly on the kanban or when scope shifts and the title no longer describes the work. Use action="status" for status changes, action="hand_in" to hand work in, action="reassign" for assignee changes, and work_schedule for pause/resume, those have side-effects edit intentionally skips.\n\n**action="list"** lists active projects and tasks with their status, assignee, and priority. Default returns compact rows (no descriptions); pass verbose=true for descriptions on every result. **action="get"** returns the full details of ONE task or project, including description/instructions, notes, dependencies, step number, assigned agent, and timestamps, use it to read the instructions for any task. Accepts a full UUID or an 8+ char prefix from a list, as `id`, `task_id`, or `project_id` (all accepted).',
     effects: [],
     nonEffects: {
       'proof[].ref': 'a proof item\'s reference: the hand-in door resolves it against the engine\'s own rows (work/done/proof-kinds.ts); a file is read only through agent/permissions.ts with the worker\'s permissions',
-      'measure.args.path': 'v3.5 field fix 3 (audit #5): the file-set measure\'s folder. Inert at this door: the measure is never read here; the measure door (agent/tools/cat/measure-door.ts refusalFor) authorizes it with file_list\'s own gates for the agent before every count, which is where the read is decided',
+      'measure.args.path': 'The file-set measure\'s folder. Inert at this door: the measure is never read here; the measure door (agent/tools/cat/measure-door.ts refusalFor) authorizes it with file_list\'s own gates for the agent before every count, which is where the read is decided',
     },
     input_schema: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
-          enum: ['status', 'hand_in', 'edit', 'reassign', 'list', 'get'],
-          description: 'Which update to perform. Omit and the engine infers it from the fields you passed (`proof` or `outcome` → hand_in, `status` → status, `assigned_to` → reassign, editable fields → edit, a bare id → get, nothing → list).',
+          enum: ['status', 'hand_in', 'edit', 'reassign', 'list', 'get', 'activity'],
+          description: 'Which update to perform. Omit and the engine infers it from the fields you passed (`proof` or `outcome` → hand_in, `status` → status, `assigned_to` → reassign, editable fields → edit, `hours` → activity, a bare id → get, nothing → list).',
         },
         // Existence contract: `task_id` must come from a `work_open` or a
         // `work_update(action="list")` answer; a placeholder after an empty list happened.
@@ -1123,7 +1125,6 @@ export const toolDefinitions: ToolDefinition[] = [
         // The activity window, on the wire: extends the activity door's reach
         // backward from now. `hours`, not `since`: a number needs no parsing and no
         // timezone resolution, and the model already holds the current instant.
-        // The action enum is untouched, so the golden delta is this property alone.
         hours: { type: 'number', description: 'action="activity": how many hours back the window covers, e.g. 36 for "since yesterday morning", 168 for the past week. Omit for today so far (since local midnight). The result always states the window it actually measured, so check that line rather than assuming.' },
         offset: { type: 'number', description: 'action="get" on a task: the first note to show (0-based) when its notes run past one result; a page\'s closing line gives the offset to continue at.' },
       },
@@ -1165,7 +1166,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'work_validate',
-    description: 'Decide work somebody else handed in. You decide only work you are asked to decide (the PM first; the main agent when the PM has not decided after two asks, or for the PM\'s own work); never your own. `action` picks what:\n\n**action="open_proof"** opens one proof item of the hand-in (`item`, counted from 0): the file, the message, the receipt. Open every item before approving; the engine records each open.\n\n**action="decide"** decides the hand-in. verdict="approve" with `reason`, one line saying how the proof meets the goal: a finished hand-in becomes Done, a can\'t-be-done one becomes Closed. verdict="send_back" with `reason` naming what is missing: the worker continues. A worker\'s own message is its account, not the work. The owner\'s own decision, relayed by you: pass his exact words in `user_quote`, from the message you are answering, written after he was asked; an approval must be his whole message. The main agent may also cancel a task on his words.\n\n**action="retask"** sends an open task back to its worker with concrete corrective instructions (`directive`, at least 30 characters: what they did wrong and what to do instead). A task that is handed in is decided, never retasked.',
+    description: 'Decide work somebody else handed in. You decide only work you are asked to decide (the PM first; the main agent when the PM has not decided after two asks, or for the PM\'s own work); never your own. `action` picks what:\n\n**action="open_proof"** opens one proof item of the hand-in (`item`, counted from 0): the file, the message, the receipt. Open every item before approving; the engine records each open.\n\n**action="decide"** decides the hand-in. verdict="approve" with `reason`, one line saying how the proof meets the goal: a finished hand-in becomes Done, a can\'t-be-done one becomes Closed. verdict="send_back" with `reason` naming what is missing: the worker continues. A worker\'s own message is its account, not the work. The owner\'s own decision, relayed by you: pass their exact words in `user_quote`, from the message you are answering, written after they were asked; an approval must be their whole message. The main agent may also cancel a task on their words.\n\n**action="retask"** sends an open task back to its worker with concrete corrective instructions (`directive`, at least 30 characters: what they did wrong and what to do instead). A task that is handed in is decided, never retasked.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -1179,7 +1180,7 @@ export const toolDefinitions: ToolDefinition[] = [
         item: { type: 'number', description: 'action="open_proof": which proof item to open, counted from 0.' },
         verdict: { type: 'string', enum: ['approve', 'send_back', 'cancel'], description: 'action="decide": approve or send_back; cancel only for the main agent with the owner\'s words.' },
         reason: { type: 'string', description: 'action="decide": one line. For approve, how the proof meets the goal; for send_back, what is missing.' },
-        user_quote: { type: 'string', description: 'action="decide": the owner\'s exact words, when the decision is his. action="retask": his words asking the main agent to lift a hold he set.' },
+        user_quote: { type: 'string', description: 'action="decide": the owner\'s exact words, when the decision is theirs. action="retask": their words asking the main agent to lift a hold they set.' },
         target_status: { type: 'string', enum: ['in_progress', 'on_deck'], description: 'action="retask": where to send the task. Default in_progress.' },
         directive: { type: 'string', description: 'action="retask": at least 30 characters. What the agent did wrong and what to do instead.' },
       },
@@ -1327,7 +1328,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Tunnel (Remote Access) ──
   {
     name: 'tunnel',
-    description: 'Manage the Cloudflare tunnel for remote access. Pass `action`:\n  - "status": get the current tunnel status + public URL (use when the user asks for the dojo URL or whether remote access is running). The `url` field is what to share; `mode` tells you quick (trycloudflare.com) vs named (custom domain).\n  - "start": start the tunnel. Optional `mode`: "quick" for a random URL, "named" for the configured persistent tunnel; defaults to the saved config.\n  - "stop": stop the tunnel.\n  - "restart": restart it (useful when stuck or the user wants a fresh URL).\nStart, stop and restart run only in a turn that answers the owner, or one the engine started (such as his routine) unless it serves work someone else asked for (the engine checks).',
+    description: 'Manage the Cloudflare tunnel for remote access. Pass `action`:\n  - "status": get the current tunnel status + public URL (use when the user asks for the dojo URL or whether remote access is running). The `url` field is what to share; `mode` tells you quick (trycloudflare.com) vs named (custom domain).\n  - "start": start the tunnel. Optional `mode`: "quick" for a random URL, "named" for the configured persistent tunnel; defaults to the saved config.\n  - "stop": stop the tunnel.\n  - "restart": restart it (useful when stuck or the user wants a fresh URL).\nStart, stop and restart run only in a turn that answers the owner, or one the engine started (such as the owner\'s routine) unless it serves work someone else asked for (the engine checks); a phone call or text, and work asked for by one, never runs them.',
     effects: [{ kind: 'proc', from: 'derived:cloudflared (spawn; brew install on first use)' }],
     // `url` is a field of this tool's RESULT ("the `url` field is what to
     // share"), the opposite direction from an input parameter.
@@ -1345,7 +1346,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'set_user_presence',
-    description: 'Set the owner\'s In/Out switch: "in the dojo" (at the computer, using the dashboard) or "away". He uses it to tell the Dojo where he is. Runs only in a turn that answers him, or one the engine started unless it serves work someone else asked for (the engine checks).',
+    description: 'Set the owner\'s In/Out switch: "in the dojo" (at the computer, using the dashboard) or "away". The owner uses it to tell the Dojo where they are. Runs only in a turn that answers them, or one the engine started unless it serves work someone else asked for (the engine checks); a phone call or text, and work asked for by one, never runs it.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -1362,14 +1363,14 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Session Management ──
   {
     name: 'reset_session',
-    description: 'Wipe a sub-agent\'s (or your own) conversation context and start fresh. This is THE tool for clearing an agent\'s memory when it\'s stuck in a loop, confused, or when the user explicitly asks for a clean slate. Archives the existing conversation to the vault first so nothing is lost.\n\n**T82c: compaction comes first for a declared-patience exhaustion (the model could not be served fast enough for a request).** For that injury class this refuses until compact-and-redial has already failed on 2 distinct turns for the target agent: wake it again with send_to_agent(intent="QUESTION") first and let the engine\'s own forced-compaction-then-redial run before reaching for this. This guard applies no matter whose agent_id you pass, including your own: resetting yourself is not exempt. It becomes available early if you pass `reason="corruption"` (you have diagnosed corrupted context) or `owner_requested=true` (the owner explicitly asked): both are audit-logged. Every other injury class is unaffected.',
+    description: 'Wipe a sub-agent\'s (or your own) conversation context and start fresh. This is THE tool for clearing an agent\'s memory when it\'s stuck in a loop, confused, or when the user explicitly asks for a clean slate. Archives the existing conversation to the vault first so nothing is lost.\n\n**Compaction comes first for a declared-patience exhaustion (the model could not be served fast enough for a request).** For that injury class this refuses until compact-and-redial has already failed on 2 distinct turns for the target agent: wake it again with send_to_agent(intent="QUESTION") first and let the engine\'s own forced-compaction-then-redial run before reaching for this. This guard applies no matter whose agent_id you pass, including your own: resetting yourself is not exempt. It becomes available early if you pass `reason="corruption"` (you have diagnosed corrupted context) or `owner_requested=true` (the owner explicitly asked): both are audit-logged. Every other injury class is unaffected.',
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
         agent_id: { type: 'string', description: 'REQUIRED. The agent ID or name of the agent to reset. Pass a sub-agent\'s ID/name to reset them, or pass your own ID to reset yourself.' },
-        reason: { type: 'string', description: 'T82c: pass "corruption" when you have diagnosed corrupted context on the target: bypasses the compaction-first guard for a declared-patience injury. Audit-logged. Omit for every other reset.' },
-        owner_requested: { type: 'boolean', description: 'T82c: set true ONLY when relaying an explicit owner instruction to reset this agent right now: bypasses the compaction-first guard for a declared-patience injury. Audit-logged. Do not set this speculatively.' },
+        reason: { type: 'string', description: 'Pass "corruption" when you have diagnosed corrupted context on the target: bypasses the compaction-first guard for a declared-patience injury. Audit-logged. Omit for every other reset.' },
+        owner_requested: { type: 'boolean', description: 'Set true ONLY when relaying an explicit owner instruction to reset this agent right now: bypasses the compaction-first guard for a declared-patience injury. Audit-logged. Do not set this speculatively.' },
       },
       required: ['agent_id'],
     },
@@ -1395,6 +1396,7 @@ export const toolDefinitions: ToolDefinition[] = [
             integrations: { type: 'object', description: 'Connected services: {"plaud": bool, "credentials": [...] or "*", "google"/"microsoft": {"agent": "none"|"read"|"full", "user": same}}.' },
             channels: { type: 'object', description: 'Reaching humans: {"master": bool, "imessage"/"sms"/"voice"/"email"/"teams": "none"|"owner"|"all"}. Only the primary agent may set master.' },
             techniques: { type: 'array', items: { type: 'string' }, description: 'Technique IDs this agent may run, or "*" for all published ones.' },
+            household: { type: 'boolean', description: 'true lets this agent read the household memories (the main agent\'s and the Dreamer\'s); it can never change them. ONLY the primary agent may set it.' },
           },
         },
       },
@@ -1467,7 +1469,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Agent & Group Visibility Tools ──
   {
     name: 'list_agents',
-    description: 'List every active sub-agent, name, ID, status, classification, group. Default returns compact rows. For full detail (activity timestamps, dormant flags, last error snippets) on every result, pass verbose=true; for full detail on ONE agent, use get_agent_profile(agent_id).',
+    description: 'List every active sub-agent, name, ID, status, classification, group. Default returns compact rows. For full detail (activity timestamps, dormant flags, last error snippets) on every result, pass verbose=true; the main agent can also open ONE agent with get_agent_profile(agent_id).',
     effects: [],
     input_schema: {
       type: 'object',
@@ -1494,7 +1496,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'delete_group',
-    description: 'Delete an agent group (squad) entirely. This is THE tool for removing a group, do NOT try to update the database directly. By default, member agents are moved to ungrouped (not terminated). Pass terminate_members=true to also end its members as part of the cleanup; ronin and sensei members are left running, and kill_agent ends each of them.\n\nOWNERSHIP: the System group cannot be deleted, and asking for it changes nothing. The main agent may delete any other group. Any other agent can only delete squads it created; squads created by the user (from the dashboard) are dismissed only by the user.',
+    description: 'Delete an agent group (squad) entirely. This is THE tool for removing a group, do NOT try to update the database directly. By default, member agents are moved to ungrouped (not terminated). Pass terminate_members=true to also end its members as part of the cleanup; ronin and sensei members are left running, and kill_agent ends each of them.\n\nOWNERSHIP: the ' + SYSTEM_GROUP_NAME + ' group cannot be deleted, and asking for it changes nothing. The main agent may delete any other group.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -1589,7 +1591,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Channel Safe-Sender Management ──
   {
     name: 'add_safe_sender',
-    description: 'Add a person to one of the channel safe-sender allowlists so the agent can auto-reply when they message back. The engine runs this only when the owner asked for it in the message you are answering (e.g., "email <a contact> about Q4", "text <a contact> a heads-up", "start a Teams chat with <a contact>"): pass his exact words from that message as `user_quote`. If those words are not his, or this run is not answering a message from him (a scheduled or background run), the engine refuses and nothing is added. Do not call it because someone happened to email or text you.\n\nThe allowlist controls AUTO-REPLY: once a person is on the channel\'s list, when they reply back (e.g., a Re: email or a Teams DM back), the engine routes the agent\'s response automatically. People NOT on the list can still send the agent messages; the agent just decides whether to surface them to the user instead of auto-replying.\n\nChannels:\n- `imessage`, iMessage contacts (no slot)\n- `gmail`, email senders, PER-SLOT (`agent` or `user`); the slot you add to must have "The agent may send as me" enabled on that account, or the call is refused\n- `outlook`, same as gmail, per-slot\n- `teams`, Teams DM senders (Entra accounts only, no slot)\n\nThe `slot` parameter is REQUIRED for `gmail` and `outlook` (decides which mailbox\'s list to add to) and IGNORED for `imessage` and `teams`. If the user doesn\'t specify the slot, infer from context: the agent\'s own account is the `agent` slot; the user\'s personal account is the `user` slot. If unsure, ask the user before calling.\n\nSharing levels:\n- `open_book`, share freely as with the owner; only the owner\'s own words change the Dojo itself (use for household members the user trusts fully)\n- `dont_overshare`, default for new contacts; share what is asked, do not volunteer extra details\n- `cautious`, answer only what is asked, briefly, high-level only\n- `project_only`, discuss only the specific project named in description (description is required for this level)\n\nIf the user asks you to start a conversation with someone but does not specify a sharing level, default to `dont_overshare`.\n\nIdempotent: if the address is already on the target list, the call succeeds without modifying anything.',
+    description: 'Add a person to one of the channel safe-sender allowlists so the agent can auto-reply when they message back. The engine runs this only when the owner asked for it in the message you are answering (e.g., "email <a contact> about Q4", "text <a contact> a heads-up", "start a Teams chat with <a contact>"): pass their exact words from that message as `user_quote`. If those words are not the owner\'s, or this run is not answering a message from them (a scheduled or background run), the engine refuses and nothing is added. Do not call it because someone happened to email or text you.\n\nThe allowlist controls AUTO-REPLY: once a person is on the channel\'s list, when they reply back (e.g., a Re: email or a Teams DM back), the engine routes the agent\'s response automatically. People NOT on the list can still send the agent messages; the agent just decides whether to surface them to the user instead of auto-replying.\n\nChannels:\n- `imessage`, iMessage contacts (no slot)\n- `gmail`, email senders, PER-SLOT (`agent` or `user`); the slot you add to must have sending enabled on that account ("The agent may send as me" for the user\'s, "The agent may send from this account" for the agent\'s own), or the call is refused\n- `outlook`, same as gmail, per-slot\n- `teams`, Teams DM senders (Entra accounts only, no slot)\n\nThe `slot` parameter is REQUIRED for `gmail` and `outlook` (decides which mailbox\'s list to add to) and IGNORED for `imessage` and `teams`. If the user doesn\'t specify the slot, infer from context: the agent\'s own account is the `agent` slot; the user\'s personal account is the `user` slot. If unsure, ask the user before calling.\n\nSharing levels:\n- `open_book`, share freely as with the owner; only the owner\'s own words change the Dojo itself (use for household members the user trusts fully)\n- `dont_overshare`, default for new contacts; share what is asked, do not volunteer extra details\n- `cautious`, answer only what is asked, briefly, high-level only\n- `project_only`, discuss only the specific project named in description (description is required for this level)\n\nIf the user asks you to start a conversation with someone but does not specify a sharing level, default to `dont_overshare`.\n\nIdempotent: if the address is already on the target list, the call succeeds without modifying anything.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -1606,11 +1608,15 @@ export const toolDefinitions: ToolDefinition[] = [
         slot: {
           type: 'string',
           enum: ['agent', 'user'],
-          description: 'REQUIRED for gmail/outlook: which mailbox slot\'s safe-sender list to add to. `agent` = the agent\'s own account (the bot\'s mailbox). `user` = the user\'s personal account. The slot must have "The agent may send as me" enabled in Settings → Channels (the card for that account), or this call is refused. Ignored for imessage and teams.',
+          description: 'REQUIRED for gmail/outlook: which mailbox slot\'s safe-sender list to add to. `agent` = the agent\'s own account (the bot\'s mailbox). `user` = the user\'s personal account. The slot must have sending enabled in Settings → Channels, on that account\'s card ("The agent may send as me" for the user\'s, "The agent may send from this account" for the agent\'s own), or this call is refused. Ignored for imessage and teams.',
+        },
+        account: {
+          type: 'string',
+          description: 'For gmail/outlook: the address of the mailbox whose list to add to, when the slot has more than one. Defaults to the slot\'s first.',
         },
         user_quote: {
           type: 'string',
-          description: 'REQUIRED. The owner\'s exact words asking you to add this person, copied from the message you are answering. The engine checks they are his and records them in the audit log.',
+          description: 'REQUIRED. The owner\'s exact words asking you to add this person, copied from the message you are answering. The engine checks they are the owner\'s and records them in the audit log.',
         },
         name: {
           type: 'string',
@@ -1646,7 +1652,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'imessage_send',
-    description: 'Send an iMessage from YOUR OWN iMessage account (the DOJO bridge). **As of v2.7.23, replies to inbound iMessages auto-route via the engine, you do NOT need to call this tool to reply. Just write your reply text; engine delivers it.**\n\n**DEFAULT-CHANNEL RULE, When the person you are talking to is on the dashboard, the default is "reply in dashboard." The [Turn context] block says who you are talking to and where your written reply goes.** Do NOT additionally text them on iMessage to "also share on their phone" or "make sure they see it." Their reply belongs in the dashboard they are looking at.\n\n**Exceptions where you SHOULD call imessage_send even though the user is in dashboard:**\n\n- **The user explicitly named iMessage in this turn\'s request.** e.g. "text me the meeting list," "iMessage me when that finishes," "send the summary to my phone." The user choosing the channel overrides the default-channel rule.\n- **A task you are working on explicitly specifies iMessage as the delivery channel.** Tasks frequently encode delivery preferences in their goal or notes ("when this completes, iMessage the owner with the result," "deliver via iMessage, not chat"). The task directive is the authoritative source for that work item; the default-channel rule is for the absence of a task directive, not in addition to it.\n- **The recipient is someone OTHER than the person this turn is talking to.** Texting the user\'s spouse, a colleague, a third-party contact on the safe-sender list, the default-channel rule is only about the person you are talking to.\n\n- **You judge that a text is warranted.** For example it is urgent, or the user may step away before reading the dashboard. The default-channel rule is a suggestion, not a block: the engine does not refuse a text to the owner, and the choice of channel is yours. One exception: while you are delivering a reminder, a text to anyone but the owner or whoever asked for it is refused once; repeat the same send if it is meant.\n\n**Beyond those exceptions, this tool is for:**\n\n- **PROACTIVE outreach** = the turn was NOT triggered by a user message at all. Examples: a scheduled task fires and you decide to text the user, a watchdog event needs surfacing while the user is offline, a long-running job you started yesterday completes and you let the user know.\n- **RICH actions** = sending with attachments (image, PDF, etc.). A file needs the Dojo\'s iMessage helper (imsg); without it the text still goes and the file does not. Use only when an attachment is genuinely needed; sending a link as a "rich action" does not qualify.\n\nVOICE: write like an actual text message. No markdown, no headers, no bullet lists. Short and conversational.\n\nRecipient rule: ALWAYS pass `recipient`. A call with no recipient does not run; its result tells you who this turn is talking to and asks who the message is for. The value MUST exactly match a safe-sender address. If you only know the person by name (e.g. user said "text <contact-name>"), call `imessage_list_contacts` first to look up the address. Passing an unknown address is refused. For attachments, pass any local path (e.g. ~/.dojo/uploads/<agent-id>/photo.jpg).',
+    description: 'Send an iMessage from YOUR OWN iMessage account (the DOJO bridge). **Replies to inbound iMessages auto-route via the engine, you do NOT need to call this tool to reply. Just write your reply text; engine delivers it.**\n\n**DEFAULT-CHANNEL RULE, When the person you are talking to is on the dashboard, the default is "reply in dashboard." The [Turn context] block says who you are talking to and where your written reply goes.** Do NOT additionally text them on iMessage to "also share on their phone" or "make sure they see it." Their reply belongs in the dashboard they are looking at.\n\n**Exceptions where you SHOULD call imessage_send even though the user is in dashboard:**\n\n- **The user explicitly named iMessage in this turn\'s request.** e.g. "text me the meeting list," "iMessage me when that finishes," "send the summary to my phone." The user choosing the channel overrides the default-channel rule.\n- **A task you are working on explicitly specifies iMessage as the delivery channel.** Tasks frequently encode delivery preferences in their goal or notes ("when this completes, iMessage the owner with the result," "deliver via iMessage, not chat"). The task directive is the authoritative source for that work item; the default-channel rule is for the absence of a task directive, not in addition to it.\n- **The recipient is someone OTHER than the person this turn is talking to.** Texting the user\'s spouse, a colleague, a third-party contact on the safe-sender list, the default-channel rule is only about the person you are talking to.\n\n- **You judge that a text is warranted.** For example it is urgent, or the user may step away before reading the dashboard. The default-channel rule is a suggestion, not a block: the engine does not refuse a text to the owner, and the choice of channel is yours. One exception: while you are delivering a reminder, a text to anyone but the owner or whoever asked for it is refused once; repeat the same send if it is meant.\n\n**Beyond those exceptions, this tool is for:**\n\n- **PROACTIVE outreach** = the turn was NOT triggered by a user message at all. Examples: a scheduled task fires and you decide to text the user, a watchdog event needs surfacing while the user is offline, a long-running job you started yesterday completes and you let the user know.\n- **RICH actions** = sending with attachments (image, PDF, etc.). A file needs the Dojo\'s iMessage helper (imsg); without it the text still goes and the file does not. Use only when an attachment is genuinely needed; sending a link as a "rich action" does not qualify.\n\nVOICE: write like an actual text message. No markdown, no headers, no bullet lists. Short and conversational.\n\nRecipient rule: ALWAYS pass `recipient`. A call with no recipient does not run; its result tells you who this turn is talking to and asks who the message is for. The value MUST exactly match a safe-sender address. If you only know the person by name (e.g. user said "text <contact-name>"), call `imessage_list_contacts` first to look up the address. Passing an unknown address is refused. For attachments, pass any local path (e.g. ~/.dojo/uploads/<agent-id>/photo.jpg).',
     effects: [
       { kind: 'send', from: 'args.recipient' },
       { kind: 'fs_read', from: 'args.attachments[]', leaves: true },
@@ -2058,7 +2064,7 @@ export const toolDefinitions: ToolDefinition[] = [
   {
     name: 'web_browse',
     description:
-      'Open a headless browser to interact with web pages. Can navigate, take screenshots, click elements, fill forms, and extract content. Use for pages that require JavaScript rendering or interaction. The browser session persists across calls, navigate first, then interact. `hand_over` opens your current page as a visible window on the Mac so the owner can finish a sign-in, a code or a puzzle; carry on after he says he is done.\n\nFor the `extract` action, ALWAYS pass a `goal` describing what you\'re looking for, the tool returns a focused extract (~1-2K tokens) instead of the raw page (often 30K+).',
+      'Open a headless browser to interact with web pages. Can navigate, take screenshots, click elements, fill forms, and extract content. Use for pages that require JavaScript rendering or interaction. The browser session persists across calls, navigate first, then interact. `hand_over` opens your current page as a visible window on the Mac so the owner can finish a sign-in, a code or a puzzle; carry on after they say they are done.\n\nFor the `extract` action, ALWAYS pass a `goal` describing what you\'re looking for, the tool returns a focused extract (~1-2K tokens) instead of the raw page (often 30K+).',
     effects: [{ kind: 'net', from: 'args.url' }],
     input_schema: {
       type: 'object',
@@ -2142,7 +2148,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'use_technique',
-    description: 'Activate and load a technique. Prefer technique_read for browsing/searching, use_technique now returns an outline (sections + supporting files + sizes), and you call technique_read action="section" to read specific parts. Big techniques no longer truncate.\n\nWhen you load a technique, apply its actual steps rather than skipping back to cached memory.',
+    description: 'Activate and load a technique. Prefer technique_read for browsing/searching, use_technique returns an outline (sections + supporting files + sizes), and you call technique_read action="section" to read specific parts.\n\nWhen you load a technique, apply its actual steps rather than skipping back to cached memory.',
     effects: [{ kind: 'fs_read', from: 'derived:the technique directory named by args.name' }],
     input_schema: {
       type: 'object',
@@ -2176,7 +2182,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'list_techniques',
-    description: 'List available techniques. Default returns compact rows (name + id + tags + state). For descriptions and usage counts on every result, pass verbose=true; for the full instructions of ONE technique, use use_technique(name).',
+    description: 'List available techniques. Default returns compact rows (name + id + tags + state). For descriptions and usage counts on every result, pass verbose=true; for the instructions of ONE technique, use technique_read(name).',
     effects: [{ kind: 'fs_read', from: 'derived:the techniques directory' }],
     input_schema: {
       type: 'object',
@@ -2251,7 +2257,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'submit_technique_for_review',
-    description: 'Mark a draft technique as ready for Sensei review.',
+    description: 'Mark a draft technique as in review. Nobody is notified: tell the owner or the main agent.',
     effects: [{ kind: 'fs_write', from: 'derived:the technique directory named by args.name' }],
     input_schema: {
       type: 'object',
@@ -2333,10 +2339,10 @@ export const toolDefinitions: ToolDefinition[] = [
 
   {
     name: 'vault_remember',
-    description: 'Save an important piece of knowledge to the dojo\'s long-term memory vault. Saved immediately. Only you recall it, unless you are the main agent or the Dreamer: then both of them, the project manager, the Healer, the Trainer and any helper granted household memory recall it.\n\n**NEVER store credentials, API keys, tokens, passwords, secrets, or any other authentication material in the vault.** Those go in `credential_add`, they live in a separate encrypted store that never decays, never appears in vault_search or Dreamer summaries, and is read on-demand at API-call time via `credential_get`. The engine will refuse vault entries that look like credentials.\n\nWHEN THE OWNER EXPLICITLY ASKS YOU TO REMEMBER SOMETHING, phrases like "remember that…", "I want you to remember…", "always do X", "never do Y", "from now on, …", "make sure you always…", call this tool with `verbatim: true` and `pin: true`. Pass his instruction word-for-word in `content`. Do NOT paraphrase or compress; his exact wording is the point.\n\nFor everything else, save only what this conversation shows: words a person said or a tool result you can point to. Never save a trait or preference guessed from tone or topic, a one-off request as a standing preference, or a verdict that something does not work (it hardens into a refusal long after the cause is fixed). Write a tight summary; the Dojo strips filler. Write a preference you noted as a fact about the person ("Prefers short replies"), never as an order ("Always reply briefly"); only words the owner said as a standing instruction, saved with verbatim: true, keep his wording.\n\nExample (owner-explicit): vault_remember({ content: "From now on, write commit messages in the past tense.", type: "preference", verbatim: true, pin: true }).\nExample (observed): vault_remember({ content: "Tunnel: Cloudflare named.", type: "fact" }).\n\nWhen a fact came from a URL, a file, or a document, pass its location in source_ref (and source_page / source_section when you know them) so you can cite it and re-open the original later. Example (with source): vault_remember({ content: "Cardiologist cleared patient for surgery.", type: "fact", source_ref: "doctor-report-2026.pdf", source_page: 3 }).',
+    description: 'Save an important piece of knowledge to the dojo\'s long-term memory vault. Saved immediately. Only you recall it, unless you are the main agent or the Dreamer: then both of them, the project manager, the Healer, the Trainer and any helper granted household memory recall it.\n\n**NEVER store credentials, API keys, tokens, passwords, secrets, or any other authentication material in the vault.** Those go in `credential_add`, they live in a separate encrypted store that never decays, never appears in vault_search or Dreamer summaries, and is read on-demand at API-call time via `credential_get`. The engine will refuse vault entries that look like credentials.\n\nWHEN THE OWNER EXPLICITLY ASKS YOU TO REMEMBER SOMETHING, phrases like "remember that…", "I want you to remember…", "always do X", "never do Y", "from now on, …", "make sure you always…", call this tool with `verbatim: true` and `pin: true`. Pass their instruction word-for-word in `content`. Do NOT paraphrase or compress; their exact wording is the point.\n\nFor everything else, save only what this conversation shows: words a person said or a tool result you can point to. Never save a trait or preference guessed from tone or topic, a one-off request as a standing preference, or a verdict that something does not work (it hardens into a refusal long after the cause is fixed). Write a tight summary; the Dojo strips filler. Write a preference you noted as a fact about the person ("Prefers short replies"), never as an order ("Always reply briefly"); only words the owner said as a standing instruction, saved with verbatim: true, keep their wording.\n\nExample (owner-explicit): vault_remember({ content: "From now on, write commit messages in the past tense.", type: "preference", verbatim: true, pin: true }).\nExample (observed): vault_remember({ content: "Tunnel: Cloudflare named.", type: "fact" }).\n\nWhen a fact came from a URL, a file, or a document, pass its location in source_ref (and source_page / source_section when you know them) so you can cite it and re-open the original later. Example (with source): vault_remember({ content: "Cardiologist cleared patient for surgery.", type: "fact", source_ref: "doctor-report-2026.pdf", source_page: 3 }).',
     effects: [],
     nonEffects: {
-      'source_ref': 'RULING (T1): a polymorphic locator (a URL or a file/document reference), STORED as provenance on the vault entry, never dereferenced by the platform. Declares no effect today; a future reader that fetches it declares the effect here',
+      'source_ref': 'A polymorphic locator (a URL or a file/document reference), STORED as provenance on the vault entry, never dereferenced by the platform. Declares no effect today; a future reader that fetches it declares the effect here',
     },
     input_schema: {
       type: 'object',
@@ -2381,7 +2387,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'vault_get',
-    description: 'Get the full content of a specific vault entry by ID. Pairs with vault_search, search returns short snippets; expand returns the full entry when you need details.',
+    description: 'Get the full content of one vault entry by ID, when the short snippet from vault_search is not enough.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -2633,7 +2639,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'cost_summary',
-    description: 'Get a quick spend report: today\'s total cost across all agents and the top 3 spenders by agent and by model. Use this when the user asks "what has the DOJO cost today" or similar. It also says how much of the daily budget is left and what the current request has cost so far. Primary agent only.',
+    description: 'Get a quick spend report: the last 24 hours\' total cost across all agents and the top 3 spenders by agent and by model. Use this when the user asks "what has the DOJO cost today" or similar. It also says how much of the daily budget is left and what the current request has cost so far. Primary agent only.',
     effects: [],
     input_schema: { type: 'object', properties: {}, required: [] },
     concurrency: 'safe',
@@ -2672,14 +2678,14 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'dashboard_navigate',
-    description: 'Navigate the user\'s dashboard to a top-level page. Use when the user asks you to take them somewhere ("show me the Ledger", "open the tracker", "pull up my agents"). Only moves the UI for a user who has the dashboard open; changes nothing on its own. For the Settings page use open_settings instead. Pages: chat (main conversation), agents (agent roster), techniques (saved workflows), tracker (tasks + projects), memory (the Vault: memories), costs (the Ledger: spend), health (Vitals: system health).',
+    description: 'Navigate the user\'s dashboard to a top-level page. Use when the user asks you to take them somewhere ("show me the Ledger", "open the tracker", "pull up my agents"). Only moves the UI for a user who has the dashboard open; changes nothing on its own. For the Settings page use open_settings instead. Pages: chat (main conversation), agents (agent roster), techniques (saved workflows), tracker (tasks + projects), memory (the Vault: memories), costs (the Ledger: spend), health (Vitals: system health), files (the Files page).',
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
         page: {
           type: 'string',
-          enum: ['chat', 'agents', 'techniques', 'tracker', 'memory', 'costs', 'health'],
+          enum: ['chat', 'agents', 'techniques', 'tracker', 'memory', 'costs', 'health', 'files'],
           description: 'Which page to open.',
         },
       },
@@ -2720,10 +2726,10 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'apply_update',
-    description: 'Download and install the latest DOJO platform update FROM THE USER\'S SELECTED CHANNEL (Stable or Preflight, see check_for_update), then restart the server once no agent is mid-turn (your own turn included, so finish your reply). If the user is on Preflight this installs a pre-release/test build. Runs only in a turn that answers the owner, or one the engine started unless it serves work someone else asked for (the engine checks). The DOJO will be briefly unavailable while it restarts (a few seconds under normal supervision), so let the user know it\'s restarting. Only works on production installs, not a dev server. If already up to date it just says so. Prefer calling check_for_update first so you can confirm what\'s changing.',
+    description: 'Download and install the latest DOJO platform update FROM THE USER\'S SELECTED CHANNEL (Stable or Preflight, see check_for_update), then restart the server once no agent is mid-turn (your own turn included, so finish your reply). If the user is on Preflight this installs a pre-release/test build. Runs only in a turn that answers the owner, or one the engine started unless it serves work someone else asked for (the engine checks); a phone call or text, and work asked for by one, never runs it. The DOJO will be briefly unavailable while it restarts (a few seconds under normal supervision), so let the user know it\'s restarting. Only works on production installs, not a dev server. If already up to date it just says so. Prefer calling check_for_update first so you can confirm what\'s changing.',
     effects: [
       { kind: 'net', from: 'fixed:the release archive of the selected channel' },
-      { kind: 'proc', from: 'derived:unzip, rsync and npm install over the running install' },
+      { kind: 'proc', from: 'derived:unzip, cp and npm install, then a swap of the install folder' },
       { kind: 'fs_write', from: 'derived:the running install directory' },
     ],
     input_schema: { type: 'object', properties: {}, required: [] },

@@ -29,7 +29,7 @@ function handlersFor(defs: readonly ToolDefinition[], provider: WorkspaceProvide
     const account = 'error' in resolved ? { id: null, enabledServices: null } : resolved.account;
     const refusal = accountRefusal(agentId, def, provider, { ...account, kind });
     if (refusal) {
-      auditLog(agentId, name, null, 'denied', refusal);
+      auditLog(agentId, 'tool_call', name, 'denied', refusal);
       return { content: refusal, isError: true, errorCode: 'PERMISSION_DENIED' };
     }
     const agentRow = getDb().prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;

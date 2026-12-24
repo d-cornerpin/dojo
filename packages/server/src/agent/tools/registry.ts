@@ -22,8 +22,7 @@ export interface ToolRegistryEntry {
   category: string | null;
   effects: readonly ToolEffect[];
   secretFields: readonly string[];
-  /** The relocated body, or `null` while the switch owns it or for a work verb keyed per operation;
-   * handlers.ts is the dispatch-key authority; handler-table.test.ts keeps table and switch disjoint. */
+  /** The handler, or `null` for a work verb keyed per operation; handlers.ts is the dispatch-key authority. */
   handler: ToolHandler | null;
 }
 

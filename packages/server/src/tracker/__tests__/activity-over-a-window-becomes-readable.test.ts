@@ -404,14 +404,12 @@ describe('T65 CONTROLS — a call without the window is what it always was', () 
     expect(String((res as { content: string }).content)).toBe(trackerActivity(AGENT, {}));
   });
 
-  it('the window declares ONE property and the action enum is untouched — the golden delta is exactly that', async () => {
+  it('the window is a declared property, and the action enum offers the read that takes it', async () => {
     const def = toolDefinitionsByName().get('work_update');
     const props = (def!.input_schema as { properties: Record<string, unknown> }).properties;
     expect(Object.keys(props)).toContain('hours');
-    // The re-bless is ONE property. `activity` stays out of the enum, exactly as T60 left it:
-    // the pointer sentence in the list door's own result is where the action is advertised.
     const action = props.action as { enum: string[] };
-    expect(action.enum).toEqual(['status', 'hand_in', 'edit', 'reassign', 'list', 'get']);
+    expect(action.enum).toContain('activity');
   });
 
   it('no OTHER action reads the window — it is the activity door\'s property alone', async () => {

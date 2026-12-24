@@ -1,10 +1,5 @@
 // TECHNIQUES: the eleven tools `tools/categories.ts` files under "Techniques".
-// The bodies are the old switch bodies, unchanged, keeping the per-case row
-// names (`agentRow2`, `tfRow`, ...) that only existed because the cases
-// shared one function scope.
-// The `techniques/tools.js` lazy loads are kept deliberately: that module
-// imports nothing from the toolbox and they belong with their handlers. The
-// other lazy loads became static imports after measuring no cycle existed.
+// The `techniques/tools.js` loads are lazy: that module imports nothing from the toolbox.
 
 import { getDb } from '../../../db/connection.js';
 import { deleteTechnique, getTechnique, resolveTechniqueRef } from '../../../techniques/store.js';

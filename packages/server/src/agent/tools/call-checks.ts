@@ -1,6 +1,6 @@
 // The answers a tool call can get BEFORE it runs, in the door's order: deny set, project-manager wall, unknown
 // arguments, malformed JSON, a look's send to others, the declared gates. It only answers: no audit row, no log line, no capability.
-import { resolveAgentRef, resolveGroupRef } from '../tool-helpers.js';
+import { resolveAgentRef } from '../tool-helpers.js';
 import { gatesForCall } from './gates.js';
 import { redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
 import { toolDefinitionsByName } from './definitions.js';
@@ -81,10 +81,10 @@ export async function firstRefusal(agentId: string, name: string, args: Record<s
     const outcome = await evaluateGate(gate, {
       agentId, name, args,
       // Resolvers the handlers use too, injected so the gate module never imports the door.
-      resolveRef: (entity, ref) => {
-        const resolved = entity === 'agent' ? resolveAgentRef(ref, 'kill_agent') : resolveGroupRef(ref, 'delete_group');
+      resolveRef: (ref) => {
+        const resolved = resolveAgentRef(ref, 'kill_agent');
         if (!resolved.ok) return null;
-        const row = getDb().prepare(`SELECT created_by, name FROM ${entity === 'agent' ? 'agents' : 'agent_groups'} WHERE id = ?`)
+        const row = getDb().prepare('SELECT created_by, name FROM agents WHERE id = ?')
           .get(resolved.id) as { created_by: string | null; name: string | null } | undefined;
         return row ? { id: resolved.id, createdBy: row.created_by, label: row.name ?? resolved.id } : null;
       },

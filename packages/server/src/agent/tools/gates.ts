@@ -12,9 +12,8 @@ import { toolCategoryLabels } from '../access/read.js';
 import { EFFECT_FROM_ARGS, argValues, type ToolEffect } from './types.js';
 import type { AccessChannel } from '@dojo/shared';
 
-/** OWNER-FACING CONTROLS: the SAME set `getFilteredTools` strips the surface
- *  with (`agent/tools.ts` imports it back); never let the two become two
- *  lists. `reset_session` is absent on purpose: the Healer needs it. */
+/** OWNER-FACING CONTROLS: the SAME set `getFilteredTools` (surface.ts) strips the surface
+ *  with; never let the two become two lists. `reset_session` is absent on purpose: the Healer needs it. */
 export const PRIMARY_ONLY_TOOLS = new Set<string>([
   'apply_update', 'check_for_update',
   'set_capability_model', 'set_channel', 'set_daily_limit', 'set_voice', 'set_user_presence',
@@ -49,7 +48,7 @@ export type ToolGate =
   | { readonly kind: 'primary_or_healer'; readonly row: string }
   | { readonly kind: 'inspect_grant'; readonly row: string }
   | { readonly kind: 'pm_only_operation'; readonly operation: string; readonly row: string }
-  | { readonly kind: 'creator_only'; readonly entity: 'agent' | 'group'; readonly ref: string; readonly row: string }
+  | { readonly kind: 'creator_only'; readonly ref: string; readonly row: string }
   | { readonly kind: 'system_control'; readonly category: string; readonly row: string };
 
 const SYSTEM_CONTROL_CATEGORY: Readonly<Record<string, string>> = {
@@ -94,12 +93,11 @@ export function gatesForCall(name: string, args: Record<string, unknown>): ToolG
       kind: 'channel',
       channel: 'imessage',
       row: '7',
-      message: `Permission denied: only the primary agent can call ${name}.`
+      message: `Permission denied: this agent has no grant for this channel, so ${name} sent nothing. The owner or the main agent can give it.`
         + (sms.live
           ? ` iMessage may not be the live channel here: SMS is enabled on this server`
-            + ` (approved: ${describeSmsRecipients(sms)}) and sms_send is primary-only too.`
-            + ' Escalate to the primary agent and name SMS as the channel.'
-          : ' Escalate to the primary agent instead.'),
+            + ` (approved: ${describeSmsRecipients(sms)}) under its own grant, so name SMS when you ask.`
+          : ''),
     });
   }
   // Keyed on the OPERATION: three actions on one verb, so name-keying locks nothing.
@@ -117,8 +115,7 @@ export function gatesForCall(name: string, args: Record<string, unknown>): ToolG
   if (DOJO_CONTROL_TOOLS.has(name)) gates.push({ kind: 'owner_turn', row: '9o' });
   if (name === 'reset_session') gates.push({ kind: 'primary_or_healer', row: '10' });
   if (name === 'dojo_inspect') gates.push({ kind: 'inspect_grant', row: '10i' });
-  if (name === 'kill_agent') gates.push({ kind: 'creator_only', entity: 'agent', ref: String(args.agent_id ?? ''), row: '11' });
-  if (name === 'delete_group') gates.push({ kind: 'creator_only', entity: 'group', ref: String(args.group_id ?? ''), row: '12' });
+  if (name === 'kill_agent') gates.push({ kind: 'creator_only', ref: String(args.agent_id ?? ''), row: '11' });
   if (OWNER_FACING_TOOLS.has(name)) {
     gates.push({
       kind: 'primary_only',

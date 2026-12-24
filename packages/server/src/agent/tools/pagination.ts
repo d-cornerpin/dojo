@@ -1,5 +1,5 @@
 // RESULT PAGINATION, a leaf: this module imports nothing of the server, so the `*_read` tools
-// can import it statically without closing an import loop back through `agent/tools.ts`.
+// can import it statically without closing an import loop back through `agent/tools/index.ts`.
 
 import { outsideSpan } from '@dojo/shared';
 

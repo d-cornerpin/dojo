@@ -13,6 +13,7 @@ describe('the Dojo-control descriptions match the owner-turn gate', () => {
   for (const name of ['tunnel', 'set_user_presence', 'apply_update']) {
     it(`${name} says an engine turn counts only unless it serves someone else's work`, () => {
       expect(desc(name)).toContain('unless it serves work someone else asked for');
+      expect(desc(name)).toContain('a phone call or text, and work asked for by one, never runs');
     });
   }
 });
