@@ -1337,6 +1337,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       jumpToLatest={jumpToLatest}
       agentName={activeAgentName || agentName}
       isWorking={showWorkingUi}
+      agentWorking={isWorking}
       wordyMode={wordyMode}
       onToggleWordyMode={toggleWordyMode}
       onNewSession={startNewSession}

@@ -1225,10 +1225,11 @@ export function trackerGetStatus(agentId: string, args: Record<string, unknown>)
         '',
         `Task Summary:`,
         `  On Deck: ${project.taskCounts.pending}`,
-        `  In Progress: ${project.taskCounts.inProgress}`,
+        `  In Progress: ${project.tasks.filter((x) => x.status === 'in_progress' && !x.hold).length}`,
         `  Handed in: ${project.taskCounts.handedIn}`,
         `  Sent back: ${project.taskCounts.sentBack}`,
         `  Complete: ${project.taskCounts.complete}`,
+        `  Paused: ${project.tasks.filter((x) => x.hold === 'paused').length}`,
         `  Blocked: ${project.taskCounts.blocked}`,
         `  Fallen: ${project.taskCounts.failed}`,
       ];
@@ -1239,7 +1240,7 @@ export function trackerGetStatus(agentId: string, args: Record<string, unknown>)
         for (const task of project.tasks) {
           const assignee = task.assignedTo ? ` [${task.assignedTo}]` : '';
           const step = task.stepNumber !== null ? `#${task.stepNumber} ` : '';
-          parts.push(`  ${step}[${task.status}] ${task.title}${assignee} (${task.priority})`);
+          parts.push(`  ${step}[${task.hold ?? task.status}] ${task.title}${assignee} (${task.priority})`);
         }
       }
 

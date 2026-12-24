@@ -24,6 +24,8 @@ interface Dojo3StageProps {
   jumpToLatest?: ReactNode;
   agentName: string;
   isWorking: boolean;
+  /** The agent is running a turn, shown in the chat or not. */
+  agentWorking: boolean;
   wordyMode: boolean;
   onToggleWordyMode: () => void;
   onNewSession: () => void | Promise<void>;
@@ -52,6 +54,7 @@ export function Dojo3Stage({
   jumpToLatest,
   agentName,
   isWorking,
+  agentWorking,
   wordyMode,
   onToggleWordyMode,
   onNewSession,
@@ -150,7 +153,8 @@ export function Dojo3Stage({
 
   /* Drive the orb's task glyph (image/audio/song/video/compaction/dreamer/
      healer) from real engine work, and react to errors. */
-  useOrbActivity(activeAgent.agentId);
+  // In a technique session the turn is the trainer's, so no project of the selected agent's is being worked.
+  useOrbActivity(activeAgent.agentId, agentWorking && !techSession.active);
   const [fanOpen, setFanOpen] = useState(false);
   const [resetArmed, setResetArmed] = useState(false);
   /* Presence (in the dojo / out) now lives in the composer's bottom-left, but

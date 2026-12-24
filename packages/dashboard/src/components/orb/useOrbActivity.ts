@@ -26,8 +26,10 @@ function shownFor(item: EngineItem, viewedAgentId: string | undefined): boolean 
   return item.kind !== 'compaction' || !item.agentId || item.agentId === viewedAgentId;
 }
 
-export function useOrbActivity(viewedAgentId?: string): void {
+export function useOrbActivity(viewedAgentId?: string, agentWorking?: boolean): void {
   const dojoOrb = useDojoOrb();
+  const workingRef = useRef(agentWorking);
+  workingRef.current = agentWorking;
   const viewedRef = useRef(viewedAgentId);
   viewedRef.current = viewedAgentId;
   const { subscribe, reconnectCount } = useWebSocket();
@@ -39,7 +41,7 @@ export function useOrbActivity(viewedAgentId?: string): void {
   const sync = useCallback(() => {
     const job = jobsRef.current[0];
     const eng = engineRef.current.find((it) => shownFor(it, viewedRef.current));
-    const proj = projectRef.current;
+    const proj = workingRef.current ? projectRef.current : null;
     // GenJobDto carries no percentage, so jobs run as an indeterminate sweep;
     // dreamer/healer ignore the progress line by design (ambient demeanor).
     const next = job ? { name: jobToTask(job.kind), progress: -1 }
@@ -55,27 +57,28 @@ export function useOrbActivity(viewedAgentId?: string): void {
     currentRef.current = next;
   }, [dojoOrb]);
 
-  // The viewed agent's newest active project with a step in progress, filled to its done share.
+  // The newest of the viewed agent's active projects with a step it is working on, filled to its done share.
   const latestProject = useRef(0);
   const loadProject = useCallback(async () => {
     const mine = ++latestProject.current;
     const list = await getProjects('active');
     if (mine !== latestProject.current || !list.ok) return;
-    const p = list.data.filter((it) => it.workerId === viewedRef.current)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    const agent = viewedRef.current;
     let next: { progress: number } | null = null;
-    if (p) {
+    for (const p of list.data.filter((it) => it.workerId === agent).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
       const d = await getProject(p.id);
       if (mine !== latestProject.current || !d.ok) return;
+      if (!d.data.tasks.some((t) => t.assignedTo === agent && t.status === 'in_progress' && !t.hold && !t.isPaused)) continue;
       const { done, total } = doneOfTotal(d.data.taskCounts);
-      if (d.data.taskCounts.inProgress > 0 && total > 0) next = { progress: done / total };
+      next = { progress: done / total };
+      break;
     }
     projectRef.current = next;
     sync();
   }, [sync]);
 
-  // Another agent on screen: its own memory work and project, not the last one's.
-  useEffect(() => { sync(); void loadProject(); }, [viewedAgentId, sync, loadProject]);
+  // Another agent on screen, or this one starting or stopping: the project is read again.
+  useEffect(() => { sync(); void loadProject(); }, [viewedAgentId, agentWorking, sync, loadProject]);
 
   // A new orb engine (or a remount) has no task running: forget what the old one was told.
   useEffect(() => () => { currentRef.current = null; }, [dojoOrb]);

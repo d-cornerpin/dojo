@@ -1,4 +1,4 @@
-// While the viewed agent works a project, the orb's task sign shows it with a line filled to its done share.
+// While the viewed agent works a project's step, the orb's task sign shows it with a line filled to its done share.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 
@@ -27,11 +27,12 @@ const agents = api.getAgents as unknown as ReturnType<typeof vi.fn>;
 const getSetting = api.getSetting as unknown as ReturnType<typeof vi.fn>;
 const projects = api.getProjects as unknown as ReturnType<typeof vi.fn>;
 const project = api.getProject as unknown as ReturnType<typeof vi.fn>;
-const Probe = () => { useOrbActivity('a1'); return null; };
+const Probe = ({ working = true }) => { useOrbActivity('a1', working); return null; };
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
 const P1 = { id: 'p1', status: 'active', workerId: 'a1', createdBy: 'a1', updatedAt: '2026-12-01 10:00:00' };
-const counts = (over: Record<string, number> = {}) => ({
+const counts = (over: Record<string, number> = {}, steps: object[] = [{ status: 'in_progress', assignedTo: 'a1' }]) => ({
+  tasks: steps,
   taskCounts: { pending: 2, inProgress: 1, handedIn: 0, sentBack: 0, complete: 2, blocked: 0, failed: 0, cancelled: 0, ...over },
 });
 const projectCalls = () => state.orb.startTask.mock.calls.filter((c) => c[0] === 'project');
@@ -94,10 +95,49 @@ describe('the orb shows a project\'s steps filling', () => {
   });
 
   it('shows nothing while no step is in progress', async () => {
-    project.mockResolvedValue({ ok: true, data: counts({ inProgress: 0 }) });
+    project.mockResolvedValue({ ok: true, data: counts({ inProgress: 0 }, [{ status: 'on_deck' }]) });
     render(<Probe />);
     await settle();
     expect(projectCalls()).toHaveLength(0);
+  });
+
+  it('shows nothing when every open step is held, though the agent works', async () => {
+    const held = { status: 'in_progress', assignedTo: 'a1', hold: 'paused' };
+    project.mockResolvedValue({ ok: true, data: counts({ pending: 0, inProgress: 3, complete: 1 }, [{ status: 'complete' }, held, { ...held, hold: 'blocked' }, { status: 'in_progress', assignedTo: 'a1', isPaused: true }]) });
+    render(<Probe />);
+    await settle();
+    expect(projectCalls()).toHaveLength(0);
+  });
+
+  it('shows the older project being worked when a newer one is wholly held', async () => {
+    projects.mockResolvedValue({ ok: true, data: [{ ...P1, id: 'old' }, { ...P1, id: 'new', updatedAt: '2026-12-02 10:00:00' }] });
+    project.mockImplementation(async (id: string) => ({ ok: true, data: id === 'new'
+      ? counts({ complete: 0 }, [{ status: 'in_progress', assignedTo: 'a1', hold: 'paused' }]) : counts() }));
+    render(<Probe />);
+    await settle();
+    expect(state.orb.startTask).toHaveBeenLastCalledWith('project', { progress: 0.4 });
+  });
+
+  it('shows nothing for a step another agent holds', async () => {
+    project.mockResolvedValue({ ok: true, data: counts({}, [{ status: 'in_progress', assignedTo: 'helper' }]) });
+    render(<Probe />);
+    await settle();
+    expect(projectCalls()).toHaveLength(0);
+  });
+
+  it('shows the sign only while the agent is at work, and again when it goes on', async () => {
+    const view = render(<Probe working={false} />);
+    await settle();
+    expect(projectCalls()).toHaveLength(0);
+    view.rerender(<Probe />);
+    await settle();
+    expect(state.orb.startTask).toHaveBeenLastCalledWith('project', { progress: 0.4 });
+    view.rerender(<Probe working={false} />);
+    await settle();
+    expect(state.orb.endTask).toHaveBeenCalledTimes(1);
+    view.rerender(<Probe />);
+    await settle();
+    expect(projectCalls()).toHaveLength(2);
   });
 
   it('ends the sign when the project closes', async () => {
