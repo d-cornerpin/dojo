@@ -9,7 +9,7 @@ import { workingExpr } from './terminal-states.js';
 export type EngineCheckpointReason = 'turn-budget' | 'job-continues';
 
 const REASON_TEXT: Record<EngineCheckpointReason, string> = {
-  'turn-budget': 'a window of 75 steps or 15 minutes passed without the job moving; the engine parked this turn for a fresh continuation',
+  'turn-budget': 'a person is waiting, or a window of 75 steps or 15 minutes ended; the engine parked this turn for a fresh continuation',
   'job-continues': 'the turn ended mid-job while making progress; the engine parked it for a fresh continuation',
 };
 

@@ -1,8 +1,11 @@
 import { createLogger } from '../logger.js';
+import { getDb } from '../db/connection.js';
 import { isStopFenced } from '../agent/shared-state.js';
 import { turnContext } from '../agent/turn-context.js';
 import { serveLater } from '../agent/v2/serve-later.js';
 import { linkedTaskOf } from './ask-settlement.js';
+import { originOfTasks } from './job-origin.js';
+import { askIdForMessage } from './store.js';
 import { requestsTakenUpBy, tasksServedBy } from './task-turns.js';
 import { ENGINE_SCAFFOLD_ROOT_KIND, PARKED_JOB_TITLE } from './tracker-view.js';
 import { openTrackerTask } from './tracker-store.js';
@@ -19,16 +22,27 @@ export function openEngineScaffoldTask(agentId: string, title: string, turn: num
   });
 }
 
-/** ONE task carries the turn's work: the one the turn was started from, else the one linked to its request, else the
- *  first the turn served. */
-export const jobOfTurn = (agentId: string, request: string | null): string | null =>
-  turnContext(agentId)?.servedJob ?? linkedTaskOf(agentId, request) ?? tasksServedBy(agentId)[0] ?? null;
+/** The person's own unanswered message on a turn that also carries their parked job: it is no part of that job. Null
+ *  once it is answered, and on every other turn. */
+export function requestBesideJob(agentId: string): string | null {
+  const bag = turnContext(agentId);
+  if (!bag?.servedJob || bag.root?.kind !== 'ask' || originOfTasks(agentId, [bag.servedJob])?.messageId === bag.root.id) return null;
+  const ask = getDb().prepare('SELECT state FROM work WHERE id = ?').get(askIdForMessage(bag.root.id)) as { state: string } | undefined;
+  return ask?.state === 'claimed' ? bag.root.id : null;
+}
 
-/** The request this turn serves: the one person's request it took up (none when it took up two), else another
- *  agent's request. */
+/** ONE task carries the turn's work: the one of its request beside a carried job (none: the park opens it), else the one
+ *  the turn was started from, else the one linked to its request, else the first the turn served. */
+export const jobOfTurn = (agentId: string, request: string | null): string | null =>
+  requestBesideJob(agentId) ? linkedTaskOf(agentId, request) : turnContext(agentId)?.servedJob ?? linkedTaskOf(agentId, request) ?? tasksServedBy(agentId)[0] ?? null;
+
+/** The request this turn serves: the one beside a carried job, else the one person's request it took up (none when it
+ *  took up two), else another agent's request. */
 export function requestOfTurn(agentId: string): string | null {
   const bag = turnContext(agentId);
   if (bag?.turnNumber === undefined) return null;
+  const beside = requestBesideJob(agentId);
+  if (beside) return beside;
   const asks = requestsTakenUpBy(agentId, bag.turnNumber);
   if (asks.length > 1) return null;
   return asks.length === 1 ? asks[0]!.slice('ask:'.length) : bag.servedRequest?.messageId ?? null;

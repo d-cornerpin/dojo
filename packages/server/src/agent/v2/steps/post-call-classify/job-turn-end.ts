@@ -13,6 +13,8 @@ import { heldExpr } from '../../../../work/done/hold.js';
 import { workingExpr } from '../../../../work/terminal-states.js';
 import { getWaitingHumanConversations, personArrivedSince } from '../../counterparty.js';
 import { turnContext } from '../../../turn-context.js';
+import { linkedTaskOf } from '../../../../work/ask-settlement.js';
+import { requestBesideJob, requestOfTurn } from '../../../../work/job-continuation.js';
 
 export interface JobAtPassEnd {
   taskId: string;
@@ -72,7 +74,7 @@ export function stretchMoved(state: AgentTurnState, agentId: string): boolean {
 
 /** May the turn take pass `loopCount + ahead`? Open inside the window (75 passes, 15 minutes); at its end it
  *  renews if the job moved and no person waits behind this turn, else the turn checkpoints, as it always
- *  does after 200 tool calls or 500 passes. A job's own turn, or one serving no person, ends its stretch at
+ *  does after 200 tool calls or 500 passes. A turn that carries a job, or serves no person, ends its stretch at
  *  the next step when a person waits behind it. */
 export function turnWindow(state: AgentTurnState, agentId: string, ahead = 0): 'open' | 'renew' | 'checkpoint' {
   const w = state.checkpointWindow ?? { atLoop: 0, atMs: state.turnStartMs, mark: 0 };
@@ -82,11 +84,12 @@ export function turnWindow(state: AgentTurnState, agentId: string, ahead = 0): '
   return jobProgressMark(state, agentId, getDb()) > w.mark && !personWaitsBehind(agentId, true) ? 'renew' : 'checkpoint';
 }
 
-/** A person wrote since this turn's pickup, behind a job's own turn or a turn serving no person (`anyTurn`: behind
- *  any turn), or the owner waits behind another person's turn; its stretch ends at the next step. */
+/** A person wrote since this turn's pickup, behind a job (a turn that carries one, save while the person's own
+ *  message beside it is unanswered, or the turn whose request has a task worked now, which goes on by itself) or a turn serving no person (`anyTurn`: behind any turn), or the owner waits behind
+ *  another person's turn; its stretch ends at the next step. */
 export function personWaitsBehind(agentId: string, anyTurn = false): boolean {
   const turn = turnContext(agentId);
-  if (anyTurn || !turn?.convKey || turn.servedJob) return personArrivedSince(agentId, turn?.pickupSeq ?? 0, turn?.convKey ?? null);
+  if (anyTurn || !turn?.convKey || (turn.servedJob && !requestBesideJob(agentId)) || linkedTaskOf(agentId, requestOfTurn(agentId), { workedNow: true })) return personArrivedSince(agentId, turn?.pickupSeq ?? 0, turn?.convKey ?? null);
   const waiting = getWaitingHumanConversations(agentId);
   return !waiting.some((c) => c.owner && c.key === turn.convKey) && waiting.some((c) => c.owner);
 }

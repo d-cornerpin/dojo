@@ -442,7 +442,7 @@ export function findUnservedTerminalWake(agentId: string): { rowid: number } | n
   return row ? { rowid: row.rowid } : null;
 }
 
-/** The next deliverable engine event. `pure` writes nothing: instead of expiring and retiring first, it skips an
+/** The next deliverable engine event: the question whether the owner must know first, then the oldest. `pure` writes nothing: instead of expiring and retiring first, it skips an
  *  event whose referent is spent (the clock's read). */
 export function getPendingEngineEvent(agentId: string, opts: { pure?: true } = {}): { rowid: number; id: string; taskId: string | null; runId: string | null; content: string; originIntent: string | null; rootKind: string | null; rootId: string | null } | null {
   const db = getDb();
@@ -462,7 +462,7 @@ export function getPendingEngineEvent(agentId: string, opts: { pure?: true } = {
   const rows = db.prepare(
     `SELECT seq AS rowid, id, task_id, run_id, content, origin_intent, root_kind, root_id FROM messages
        WHERE agent_id = @agentId AND ${DELIVERABLE_ENGINE_EVENT_WHERE} ${engineGates}
-     ORDER BY created_at ASC, rowid ASC LIMIT ${opts.pure ? 50 : 1}`,
+     ORDER BY origin_intent IS 'owner_should_know' DESC, created_at ASC, rowid ASC LIMIT ${opts.pure ? 50 : 1}`,
   ).all({ agentId, sessionStart }) as Array<EventReferent & { rowid: number; id: string; content: string }>;
   const row = opts.pure ? rows.find((r) => spentReferent(r) === null) : rows[0];
   // The 6-hour horizon bounds the lifecycle: historical unstamped rows must not return as pending.

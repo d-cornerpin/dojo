@@ -5,6 +5,7 @@
 import type { WorkEventKind } from './event-kinds.js';
 import type { WorkState } from './store.js';
 import { taskMovedAtSql } from './task-freshness.js';
+import { workingExpr } from './terminal-states.js';
 import { renderInstant } from '../memory/message-stamp.js';
 import { getDb } from '../db/connection.js';
 
@@ -69,6 +70,10 @@ export const projectScope = (a = 'w'): string =>
 /** Not a schedule waiting for its time and not set to start later: work that can be worked now. Emits one `?` (now, epoch ms). */
 export const notWaitingForItsTimeSql = (a = 'w'): string =>
   `(${a}.scheduled_start IS NULL OR ${a}.scheduled_start <= ?) AND COALESCE(${a}.schedule_status, '') != 'waiting'`;
+
+/** Working now: started, neither paused, held nor waiting for its time. Emits one `?` (now, epoch ms). */
+export const workedNowSql = (a = 'w'): string =>
+  `${workingExpr(a)} AND ${a}.is_paused = 0 AND ${a}.hold_kind IS NULL AND ${notWaitingForItsTimeSql(a)}`;
 
 /**
  * What "overdue" means, declared once; emits exactly one `?` (the now-instant in epoch ms). No threshold

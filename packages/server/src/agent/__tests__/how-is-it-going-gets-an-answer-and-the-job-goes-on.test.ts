@@ -1,5 +1,5 @@
-// The owner asks how his long job is going while it runs: his question's turn carries the job (one turn chain, so a
-// second question ends its stretch at the next step), the question is answered and closed on its own delivery, and
+// The owner asks how his long job is going while it runs: his question's turn carries the job (a second question waits
+// until the first is answered, then ends the stretch at the next step), the question is answered and closed on its own delivery, and
 // the job goes on in its own turn from its row. A job the question's turn hands in keeps no due time, so its send-back
 // starts no extra job turn.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -17,7 +17,8 @@ import { countTrackerWorkThisIteration } from '../v2/steps/execute/tracker-count
 import type { ExecuteContext } from '../v2/steps/execute/index.js';
 import { engineHandIn } from '../../work/done/hand-in.js';
 import { freshAgentsDb, testDb, HELPER } from './helpers/agent-requests.js';
-import { ownerAsks, stretch, rowOf, tasksOf } from './helpers/long-job.js';
+import { transition } from '../../work/store.js';
+import { delivered, ownerAsks, stretch, rowOf, tasksOf } from './helpers/long-job.js';
 
 beforeEach(() => { freshAgentsDb(runMigrations); });
 
@@ -39,17 +40,22 @@ describe('how is it going gets an answer and the job goes on', () => {
     expect(await stretch('parks')).toMatchObject({ root: 'm-1', servedJob: task, parkedOn: task });
   });
 
-  it('a second question one step into the carrying turn ends its stretch at the next step', async () => {
+  it('a second question does not cut the turn while the first is unanswered, and ends its stretch once it is answered', async () => {
     await ownerAsks('m-1');
     await stretch('parks');
-    await ownerAsks('m-2', 'how is it going?');
-    let window: string | undefined;
-    await stretch('parks', async () => {
+    const first = await ownerAsks('m-2', 'how is it going?');
+    const windows: string[] = [];
+    await stretch('answers', async () => {
       expect(turnWindow(oneStepIn(), HELPER)).toBe('open');
       await ownerAsks('m-3', 'how far along are you?');
-      window = turnWindow(oneStepIn(), HELPER);
+      windows.push(turnWindow(oneStepIn(), HELPER));
+      delivered(2, 'conv-owner');
+      const { id } = testDb().prepare('SELECT id FROM deliveries').get() as { id: string };
+      expect(transition(first, { to: 'done', by: 'agent', actorId: HELPER, expectedState: 'claimed', resultDeliveryId: id, reason: 'answered' }).kind).toBe('applied');
+      windows.push(turnWindow(oneStepIn(), HELPER));
     });
-    expect(window).toBe('checkpoint');
+    expect(windows).toEqual(['open', 'checkpoint']);
+    expect((await stretch('answers'))?.root).toBe('m-3');
   });
 
   it('the question\'s turn hands the job in and its answer closes it: no due is left and no job turn starts', async () => {

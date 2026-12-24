@@ -103,8 +103,10 @@ export interface OwedItem {
   job?: { origin: JobOrigin | null; ask: ReturnType<typeof askRoot> };
 }
 
-/** An event rooted in a person's request ranks with it: 3 for the owner's, 4 for a contact's; any other event is 6. */
+/** An event rooted in a person's request ranks with it: 3 for the owner's, 4 for a contact's; the question whether the
+ *  owner must know of a contact's message is 3, ahead of a parked job by age; any other event is 6. */
 function rankOfEvent(agentId: string, ev: PendingEngineEvent): 3 | 4 | 6 {
+  if (ev.originIntent === 'owner_should_know') return 3;
   if (ev.rootKind !== 'ask' || !ev.rootId) return 6;
   return askRoot(agentId, ev.rootId)?.owner ? 3 : 4;
 }

@@ -14,7 +14,7 @@ import { countAbortable, isStopFenced, activeRuns } from '../agent/shared-state.
 import { isPrimaryAgent, isPMAgent, isHealerAgent, isDreamerAgent } from '../config/platform.js';
 import { sendAlert } from '../services/imessage-bridge.js';
 import { noteNoticeOnce, endNotice, readNotice } from '../agent/agent-owner-cards.js';
-import { notWaitingForItsTimeSql, taskScope, holdSetBySql } from '../work/tracker-view.js';
+import { workedNowSql, taskScope, holdSetBySql } from '../work/tracker-view.js';
 import { taskMovedAtSql, cardedSinceStallSql } from '../work/task-freshness.js';
 import { agentRequests, dueOf, type OwedWork } from '../agent/v2/owed.js';
 import { liveWork, parkedJobs } from '../agent/live-work.js';
@@ -24,7 +24,6 @@ const logger = createLogger('liveness');
 
 export { DEFAULT_SILENT_WINDOW_MINUTES, silentWindowMs } from './silent-window.js';
 import { silentWindowMs } from './silent-window.js';
-import { heldExpr } from '../work/done/hold.js';
 import { workingExpr } from '../work/terminal-states.js';
 
 const MIN_MS = 60_000;
@@ -142,8 +141,7 @@ interface OpenWork { id: string; title: string; updated: number; opened: number 
 function openWorkOf(agentId: string, now: number): OpenWork[] {
   return getDb().prepare(`SELECT w.id, COALESCE(w.title, w.id) AS title, w.updated_at AS updated,
         MAX(w.opened_at, COALESCE(w.last_run_at, 0), ${taskMovedAtSql('w')}) AS opened
-      FROM work w WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w')} AND w.is_paused = 0 AND NOT ${heldExpr('w')}
-        AND ${notWaitingForItsTimeSql('w')}`)
+      FROM work w WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workedNowSql('w')}`)
     .all(agentId, now) as OpenWork[];
 }
 

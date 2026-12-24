@@ -13,7 +13,7 @@ import { TERMINAL_JOB_STATUS_SQL } from '../services/media-job-status.js';
 import { turnContext } from '../agent/turn-context.js';
 import { onTaskEnded } from './task-ended.js';
 import { requestsTakenUpBy, servedBy } from './task-turns.js';
-import { handedInExpr, heldByOwnerSql, sqlTime } from './tracker-view.js';
+import { handedInExpr, heldByOwnerSql, sqlTime, workedNowSql } from './tracker-view.js';
 import { delegatedRelayEvidence, turnEndedInModelSilence } from './delegated-relay-evidence.js';
 import { recordServingTurnByRowid } from '../memory/message-store.js';
 // Imported from the leaf: `NOT_A_START_ACK` reads it at module scope, and `message-store` reaches this
@@ -855,13 +855,14 @@ export const LINKED_OPEN_TASK = (a: string): string =>
   `t.kind = 'task' AND t.agent_id = ${a}.agent_id AND t.source_message_id = ${a}.root_id`
   + ` AND t.state NOT IN ('done', 'failed', 'abandoned') AND ${handedInExpr('t')} = 0`;
 
-/** The open task linked to `agentId`'s request `messageId`, or null; with `ownerHeldEnds` a task the owner holds
- *  counts as ended. */
-export function linkedTaskOf(agentId: string, messageId: string | null, opts: { ownerHeldEnds?: true } = {}): string | null {
+/** The open task linked to `agentId`'s request `messageId`, one worked now first, or null; with `ownerHeldEnds` a task
+ *  the owner holds counts as ended, with `workedNow` only a task worked now counts. */
+export function linkedTaskOf(agentId: string, messageId: string | null, opts: { ownerHeldEnds?: true; workedNow?: true } = {}): string | null {
   if (!messageId) return null;
-  const notHeld = opts.ownerHeldEnds ? ` AND NOT ${heldByOwnerSql('t')}` : '';
-  return (getDb().prepare(`SELECT t.id AS id FROM (SELECT ? AS agent_id, ? AS root_id) a JOIN work t ON ${LINKED_OPEN_TASK('a')}${notHeld} LIMIT 1`)
-    .get(agentId, messageId) as { id: string } | undefined)?.id ?? null;
+  const only = (opts.ownerHeldEnds ? ` AND NOT ${heldByOwnerSql('t')}` : '') + (opts.workedNow ? ' AND worked_now' : '');
+  return (getDb().prepare(`SELECT t.id AS id, (${workedNowSql('t')}) AS worked_now FROM (SELECT ? AS agent_id, ? AS root_id) a
+    JOIN work t WHERE ${LINKED_OPEN_TASK('a')}${only} ORDER BY worked_now DESC LIMIT 1`)
+    .get(Date.now(), agentId, messageId) as { id: string } | undefined)?.id ?? null;
 }
 
 /** Did the turn running now (other than `ignoreTurn`) take this request up? */
