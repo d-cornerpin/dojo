@@ -18,28 +18,22 @@ import type { Message } from '@dojo/shared';
 export const UNCONDENSED_KIND = 'uncondensed';
 export const UNCONDENSED_PLACEHOLDER_HEAD = '[Not yet condensed]';
 
-/** The only words a note uses to say where its messages came from. Own-property lookups only. */
+/** The only words a note uses to say where its messages came from. */
 const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   dashboard: 'the dashboard conversation', voice: 'a voice conversation', phone: 'a phone call',
   imessage: 'an iMessage conversation', sms: 'a text-message conversation', email: 'an email conversation',
-  telegram: 'a Telegram conversation', slack: 'a Slack conversation', a2a: 'an agent thread',
+  teams: 'a Teams conversation', a2a: 'an agent thread', engine: 'engine notices',
 };
-const LANE_WORDS: Readonly<Record<string, string>> = {
-  owner: "the owner's conversation", a2a: 'an agent thread', events: 'engine notices',
-};
-const wordFor = (table: Readonly<Record<string, string>>, key: string | null | undefined): string | undefined =>
-  key && Object.hasOwn(table, key) ? table[key] : undefined;
 
 function whereFrom(rows: readonly Message[]): string {
   const words = new Set<string>();
   for (const m of rows) {
-    const channel = channelOfConversation((m as { conversationId?: string | null }).conversationId);
-    words.add(wordFor(CHANNEL_WORDS, channel) ?? wordFor(LANE_WORDS, (m as { lane?: string | null }).lane) ?? "this agent's own work");
+    const channel = channelOfConversation((m as { conversationId?: string | null }).conversationId)
+      ?? (m.origin?.kind === 'self' ? null : m.origin?.channel);
+    words.add(channel ? CHANNEL_WORDS[channel] ?? 'a conversation' : "this agent's own work");
   }
   const list = [...words];
-  if (list.length === 1) return list[0];
-  if (list.length === 2) return `${list[0]} and ${list[1]}`;
-  return `${list.length} conversations`;
+  return list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
 }
 
 /** A tool name is listed only when it is a plain identifier, so no argument text or prose can pass as one. */

@@ -116,7 +116,7 @@ describe('the summarizer contract implements its own sentence', () => {
 // ══════════════════════════════════════════════════════════════════════════════
 describe('a cited work id is resolved against the spine before the summary is stored', () => {
   beforeEach(() => {
-    seedCommitment(DEAD, 'abandoned', 'email the roof quote to Cousin (promise-bmsbcibqqem)');
+    seedCommitment(DEAD, 'abandoned', 'email the roof quote to Cousin');
     seedCommitment(LIVE, 'open', 'send Lawyer the offsite budget');
   });
 

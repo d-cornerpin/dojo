@@ -7,6 +7,7 @@ import { turnConversationScope } from '../../turn-context.js';
 import { recallRecentThread } from '../../../memory/recall.js';
 import { memoryGrep, memoryDescribe, memoryExpand } from '../../../memory/retrieval.js';
 import { idsInView } from '../../../memory/store.js';
+import { readModelTime } from '../../../services/model-time.js';
 import type { ToolHandlerMap } from '../handler.js';
 
 export const recallHandlers: ToolHandlerMap = {
@@ -23,7 +24,8 @@ export const recallHandlers: ToolHandlerMap = {
       Math.max(200, Math.floor(numberArg(args.truncate_message_chars) ?? 1500)),
     );
     const beforeId = typeof args.before_id === 'string' ? args.before_id : undefined;
-    const since = typeof args.since === 'string' ? args.since : undefined;
+    const since = args.since ? readModelTime(String(args.since)) : undefined;
+    if (since && !since.ok) return { content: `Error: ${since.why}. Give an ISO 8601 date or time.`, isError: true };
     // Default to the current conversation; scope:"all" goes cross-conversation.
     const recallScope = args.scope === 'all' ? 'all' : 'conversation';
     // Scope to the conversation THIS turn serves; `.has()` is the three-state
@@ -36,7 +38,7 @@ export const recallHandlers: ToolHandlerMap = {
       truncateToolResultChars,
       truncateMessageChars,
       beforeId,
-      since,
+      since: since?.ms,
       scope: recallScope,
       turnConversationId,
     });

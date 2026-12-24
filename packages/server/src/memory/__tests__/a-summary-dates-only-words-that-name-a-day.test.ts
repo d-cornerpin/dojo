@@ -46,6 +46,14 @@ describe('a summary dates only words that name a day', () => {
     expect(inputOf('the Black Friday sale')).not.toContain('Friday (');
   });
 
+  it('a repeating day, a range of weekdays and a possessive get no date', () => {
+    for (const words of ['I have the gym every Monday', 'call every other Friday', 'trash goes out each Tuesday', 'swim every Monday, Wednesday and Friday',
+      'I work Monday to Friday', 'open Tuesday through Saturday', "put today's date on it", "Friday's report"]) {
+      expect(inputOf(words), words).toContain(words);
+    }
+    expect(inputOf('I am free Monday and Friday')).toContain('Monday (2026-12-07 or 2026-12-14) and Friday (');
+  });
+
   it('a day said ahead still gets its date', () => {
     expect(inputOf('I will send it in 3 days')).toContain('in 3 days (2026-12-16)');
     expect(inputOf("we'll meet on Friday")).toContain('on Friday (2026-12-11 or 2026-12-18)');

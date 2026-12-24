@@ -64,6 +64,11 @@ describe('the owner’s own words survive a summary', () => {
     expect(out).not.toContain('said:#');
   });
 
+  it('a number of the owner’s own, written like a cite, stays', () => {
+    const text = 'The contact paid invoice:#1042 on 2026-12-01.';
+    expect(pasteOwnerWords(text, '[USER] paid invoice:#1042', AGENT, true)).toBe(text);
+  });
+
   it('a cite of the agent’s own assistant row is removed and the line stays', () => {
     insertMessage({ id: 'agent-1', agentId: AGENT, role: 'assistant', content: 'Acknowledged.', lane: 'owner', channel: 'dashboard' });
     const seq = seqOf('agent-1');

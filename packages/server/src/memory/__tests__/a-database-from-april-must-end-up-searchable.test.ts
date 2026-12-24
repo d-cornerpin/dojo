@@ -54,7 +54,7 @@ vi.mock('../reader-pool.js', () => ({
 import { runMigrations } from '../../db/migrations.js';
 import {
   probeFtsHealth, ftsRepairPlan, runFtsRepair, checkFtsHealthAndRepair, scheduleFtsHealthCheck,
-  resetFtsHealthForTest, FTS_RECREATE_SQL, FTS_REBUILD_SQL, FTS_HEALTH_DELAY_MS,
+  resetFtsHealthForTest, FTS_RECREATE_SQL, FTS_HEALTH_DELAY_MS,
   FTS_REPAIR_DEADLINE_MS, FTS_POPULATE_CHUNK_ROWS, FTS_STOP_GRACE_MS, stopFtsRepair,
   type FtsProbeRun, type FtsState,
 } from '../fts-health.js';
@@ -157,7 +157,7 @@ describe('⚠ DETECTION — five states, and each one is a different sentence', 
     expect(health.state).toBe('corrupt');
     expect(health.indexedRows).toBe(ROWS);
     expect(health.tableRows).toBe(ROWS);
-    expect(ftsRepairPlan(health.state)).toBe('rebuild');
+    expect(ftsRepairPlan(health.state)).toBe('recreate');
   });
 
   it('UNKNOWN: a probe that cannot read repairs NOTHING — the failure direction matters', async () => {
@@ -197,6 +197,19 @@ describe('⚠ THE REPAIR — a database from April ends up searchable, on anothe
     expect((await probeFtsHealth(runnerFor(p))).state).toBe('unpopulated');
     const result = await runFtsRepair('rebuild', { dbPath: p, deadlineMs: 60_000 });
     expect(result.ok, result.error ?? 'repair failed').toBe(true);
+    expect((await probeFtsHealth(runnerFor(p))).state).toBe('healthy');
+  }, 60_000);
+
+  it('RECREATE: an index whose shadow table is gone is planned, repaired and healthy again', async () => {
+    const p = makeDb('repair-shadow', { index: 'good' });
+    const db = new Database(p);
+    db.unsafeMode(true);
+    db.pragma('writable_schema = ON');
+    db.exec("DELETE FROM sqlite_master WHERE name = 'messages_fts_docsize'");
+    db.close();
+    const { health, result } = await checkFtsHealthAndRepair({ run: runnerFor(p), repair: (plan) => runFtsRepair(plan, { dbPath: p, deadlineMs: 60_000 }) });
+    expect(health.state).toBe('corrupt');
+    expect(result?.ok, result?.error ?? 'repair failed').toBe(true);
     expect((await probeFtsHealth(runnerFor(p))).state).toBe('healthy');
   }, 60_000);
 
@@ -353,12 +366,6 @@ describe('⚠ THE INDEX DECLARATION HAS ONE OWNER — the migration, enforced ra
       .toBeTruthy();
     expect(squash(FTS_RECREATE_SQL).replace('seqasrowid', 'rowid'),
       'the module no longer populates the index the way the migration does').toContain(populate!);
-  });
-
-  it('the rebuild command is fts5\'s own, not a hand-rolled reindex', () => {
-    expect(FTS_REBUILD_SQL).toContain("messages_fts(messages_fts) VALUES('rebuild')");
-    // A rebuild must never drop anything — only `recreate` may, and only on a MISSING table.
-    expect(FTS_REBUILD_SQL).not.toContain('DROP');
   });
 });
 

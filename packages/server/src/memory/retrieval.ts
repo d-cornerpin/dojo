@@ -146,8 +146,7 @@ export async function memoryGrep(
     if (note) notes.push(note);
     // The word search also reads inside the wholes kept beside the view; an exact phrase does not.
     if (mode === 'full_text') {
-      const iso = (ms?: number): string | undefined => (ms === undefined ? undefined : new Date(ms).toISOString());
-      const keptLines = searchKeptResults(agentId, pattern, limit, iso(since), iso(before));
+      const keptLines = searchKeptResults(agentId, pattern, limit, since, before);
       if (keptLines.length > 0) results.push(`=== INSIDE LONG TOOL RESULTS (${keptLines.length}) ===`, ...keptLines);
     }
   }

@@ -1,7 +1,7 @@
 // A summary is not a second ledger: this reads the work id the summariser cites (`memory/summarize.ts`), at WRITE,
 // once, into the stored text (summaries ride the cacheable prefix, so render reads the row as stored). It ANNOTATES,
 // never rewrites: the finding is bracketed on the same line. It never guesses: an id line needs a literal join token
-// (`cmt:<hex>` or `promise-<runid>`); an id-less line needs obligation prose, a counterparty AND a deliverable on the
+// (`cmt:<hex>`); an id-less line needs obligation prose, a counterparty AND a deliverable on the
 // agent's own spine rows, and no open row. `work/obligation-memory.ts` is the ONE resolver.
 
 import {
@@ -60,7 +60,7 @@ export function annotateSummaryObligations(text: string, agentId?: string): stri
   if (!text) return text;
   // The id-less leg is agent-scoped (a spine belongs to one agent); without an agent only id-cited lines resolve.
   const vocab = agentId ? commitmentVocabularyFor(agentId) : [];
-  if (vocab.length === 0 && !text.includes('cmt:') && !text.includes('promise-')) return text;
+  if (vocab.length === 0 && !text.includes('cmt:')) return text;
   let changed = false;
   const out = text.split('\n').map((line) => {
     const already = splitTrailingFinding(line);

@@ -15,6 +15,10 @@ const PHRASES = String.raw`(?:${keysLongestFirst(DAY_SHIFTS)}|in (?:\d+|${keysLo
   + String.raw`|(?:(?:last|next|this|on) )?(?:${WEEKDAYS.join('|')}))`;
 // A forward-looking word earlier in the same sentence: only then is "in <n> days" a day and not a length of time.
 const LOOKS_FORWARD_RE = /(?:\bwill|['’]ll|\bgoing to)\b[^.!?\n]*$/i;
+// A weekday after "every" or "each", alone or later in its list ("every Monday and Thursday").
+const REPEATS_RE = new RegExp(String.raw`\b(?:every|each) (?:(?:other|and|or|${WEEKDAYS.join('|')}),? )*$`, 'i');
+const RANGE_END_RE = new RegExp(String.raw`\b(?:${WEEKDAYS.join('|')}) (?:to|through) $`, 'i');
+const RANGE_START_RE = new RegExp(String.raw`^ (?:to|through) (?:${WEEKDAYS.join('|')})\b`, 'i');
 // The tail leaves a phrase that already carries a date (a bracket opening with a digit) alone.
 const RELATIVE_DATE_RE = new RegExp(String.raw`\b${PHRASES}\b(?!\s*\(\d)`, 'gi');
 // The bracket the engine writes beside a phrase: group 1 the day(s) inside; `ENGINED_DATE_RE` reuses it so the two cannot drift apart.
@@ -73,13 +77,17 @@ function shiftsFor(phrase: string, day: Date): number[] {
   return [-((7 - ahead) % 7), ahead];
 }
 
-/** Whether the phrase at `at` in `text` names a day: "in <n> days" only after a forward-looking word in its
- *  sentence; a weekday is part of a name when a capitalised word follows it, or precedes it bare. */
+/** Whether the phrase at `at` in `text` names a day. A possessive ("today's") does not; "in <n> days" does only after
+ *  a forward-looking word in its sentence; a weekday does not when it repeats ("every Monday"), when it bounds a range
+ *  ("Monday to Friday"), or in a name (a capitalised word follows it, or precedes it bare). */
 function namesADay(phrase: string, at: number, text: string): boolean {
   const before = text.slice(0, at);
+  const after = text.slice(at + phrase.length);
+  if (/^['’]s\b/.test(after)) return false;
   if (/^in /i.test(phrase)) return LOOKS_FORWARD_RE.test(before);
   if (phrase.toLowerCase() in DAY_SHIFTS) return true;
-  return !/^ (?!I\b)[A-Z]/.test(text.slice(at + phrase.length)) && !(!phrase.includes(' ') && /\b[A-Z]\w* $/.test(before));
+  if (REPEATS_RE.test(before) || /^ (?!I\b)[A-Z]/.test(after)) return false;
+  return phrase.includes(' ') || !(RANGE_END_RE.test(before) || RANGE_START_RE.test(after) || /\b[A-Z]\w* $/.test(before));
 }
 
 /** D moved by `n` days and printed `YYYY-MM-DD` from local getters, so a daylight-saving day keeps its own date. */

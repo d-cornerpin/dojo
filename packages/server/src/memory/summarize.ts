@@ -70,7 +70,7 @@ ABSOLUTE RULES (NEVER VIOLATE THESE):
 - Preserve ALL specific details: numbers, dates, prices, URLs, file paths, version numbers
 - Preserve ALL stated preferences: "favorite tea is jasmine green" not "discussed drink preferences"
 - Preserve ALL business/project details: "runs Acme Corp (advertising/video production)" not "discussed their businesses"
-- When the owner states a preference, makes a decision or gives an instruction, say it in your own words and end that line with the said:#N cite from his message's tag, exactly as written there. Do not quote him yourself: the engine adds his exact words beside each cite.
+- When the owner states a preference, makes a decision or gives an instruction, say it in your own words and end that line with the said:#N cite from their message's tag, exactly as written there. Do not quote them yourself: the engine adds their exact words beside each cite.
 - Preserve ALL technical specifics: error messages, config values, commands run, API responses
 - A tool result shown only in part says so and names the id its whole is kept under: record what the shown part found and keep that id beside it, so the agent can read the rest again
 - When the user says "X is Y", write "X is Y": do not generalize to "discussed X"

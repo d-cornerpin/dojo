@@ -1,5 +1,5 @@
 // A compaction that ends over budget with nothing to show is told to two audiences. Whoever repairs the
-// platform gets one ERROR line per pass naming the refusing stage and its numbers. The owner gets a card ONLY
+// platform gets one ERROR line per outage naming the refusing stage and its numbers. The owner gets a card ONLY
 // when the reason is theirs to fix (the summary writer model is down or unusable), once per outage; when the
 // provider breaker is open it already cards that outage, so this file stays quiet. Platform defects (a pass
 // that won nothing over budget) are logged, never carded.

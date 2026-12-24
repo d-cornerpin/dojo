@@ -70,9 +70,11 @@ describe("a contact's turn is shown only the open work of its own conversation",
     const ctx = openTurnContext(AGENT);
     ctx.address = { kind: 'person', isOwner: false, senderId: sender, inboundChannel: 'imessage', name: 'x' } as never;
     ctx.conversationId = 'conv-po';
+    for (let i = 0; i < 4; i++) seedObligation(`cmt:more-${i}`, 'conv-other', `errand ${i}`);
     const block = buildOpenWorkInjection(AGENT, 'conv-po')!;
     expect(block).toContain('send the shoot schedule');
     expect(block).not.toContain('certified letter');
+    expect(block, 'what is withheld is not counted either').not.toContain('not shown');
   });
 
   it("the owner's turn is shown the other conversations' rows too", () => {

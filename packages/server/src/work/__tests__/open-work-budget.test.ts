@@ -228,6 +228,12 @@ describe('the OPEN WORK budget never silently drops the obligation the turn just
     expect((block.match(/\[other conversation\]/g) ?? []).length).toBeLessThanOrEqual(3);
   });
 
+  it('the items of other conversations cut by that cap are counted in the closing line', () => {
+    mockDb.current!.prepare(`DELETE FROM work`).run();
+    for (let i = 0; i < 5; i++) seedRow(`ask:few-${i}`, 'ask', 'conv-other', shift(1785952000000 + i * 1000), `item ${i}`);
+    expect(buildOpenWorkInjection(AGENT, CUR)!).toMatch(/… and 2 more open items not shown$/);
+  });
+
   it('NEGATIVE CONTROL: the current conversation is still rendered before the others', () => {
     mockDb.current!.prepare(`DELETE FROM work`).run();
     seedRow('cmt:mine', 'commitment', CUR, shift(1785953690000), 'this conversation item');

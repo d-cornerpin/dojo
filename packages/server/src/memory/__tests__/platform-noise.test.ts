@@ -74,6 +74,11 @@ describe('T82d: the declared-patience Heads-up lines are chat-visible but never 
     )).toBe(false);
   });
 
+  it('an identity file is noise only when the text begins with its heading', () => {
+    expect(isPlatformNoise('# Identity\n\nYou are the assistant of this home.')).toBe(true);
+    expect(isPlatformNoise('Here is our brand book.\n\n# Identity\n\nThe logo is green.')).toBe(false);
+  });
+
   it('CONTROL: an unrelated platform-noise entry (a plain [System: ...] note) is untouched by this addition', () => {
     // Sanity that the two new entries are additive, not a replacement of the existing
     // `/^\s*\[System: /i` coverage every OTHER note in recovery.ts still relies on.

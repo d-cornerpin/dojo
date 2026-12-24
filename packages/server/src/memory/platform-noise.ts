@@ -30,7 +30,7 @@ export const PLATFORM_NOISE_PATTERNS: RegExp[] = [
   /^\s*Process the archives below/i,
   /^\s*Full archive list \(\d+ total\)/i,
   /^\s*This is batch \d+ of \d+/i,
-  /^\s*# Identity\s*$/m,
+  /^\s*# Identity[ \t]*(?:\n|$)/,
   /^\s*You are the (Dreamer|Trainer|Healer|PM)\b/i,
 
   // Transient status lines from `agent/v2/recovery.ts`, never a bare `Heads up:` (other owner alerts are memory).

@@ -338,7 +338,7 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
   // transaction, so a failure can never undo a decided state change (`retireObligationMemory` swallows its
   // own).
   if (row.kind === 'commitment' && terminal && !isTerminal(from)) {
-    retireObligationMemory({ workId, agentId: row.agent_id, title: row.title, state: input.to });
+    retireObligationMemory({ workId, agentId: row.agent_id, state: input.to });
   }
 
   // A task ended or handed in may settle its owner's request; one ended undone also judges the request on its thread.

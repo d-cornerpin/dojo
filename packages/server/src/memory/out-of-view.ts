@@ -69,7 +69,7 @@ function placeholderFor(agentId: string, rows: readonly Message[]): string {
 interface CatchUp { at: number; askedThrough?: number; carded?: boolean }
 const CATCH_UP = 'memory_catch_up.';
 const progressKeyOf = (agentId: string): string => `memory-catch-up:${agentId}`;
-const PROGRESS_LABEL = 'Summarising older memory';
+const PROGRESS_LABEL = 'Summarizing older memory';
 
 function readCatchUp(agentId: string): CatchUp | null {
   const row = getDb().prepare('SELECT value FROM config WHERE key = ?').get(CATCH_UP + agentId) as { value: string } | undefined;
@@ -80,7 +80,7 @@ function writeCatchUp(agentId: string, value: CatchUp | null): void {
   else setConfigValue(CATCH_UP + agentId, JSON.stringify(value));
 }
 const newestAsk = (agentId: string): number =>
-  (getDb().prepare("SELECT MAX(seq) AS r FROM messages WHERE agent_id = ? AND role = 'user'").get(agentId) as { r: number | null }).r ?? 0;
+  (getDb().prepare("SELECT MAX(seq) AS r FROM messages WHERE agent_id = ? AND role = 'user' AND lane = 'owner'").get(agentId) as { r: number | null }).r ?? 0;
 
 export function catchUpStands(agentId: string): boolean {
   try { return readCatchUp(agentId) !== null && hasUncondensedPlaceholders(agentId); } catch { return false; }

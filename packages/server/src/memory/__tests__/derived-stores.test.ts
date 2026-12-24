@@ -45,7 +45,7 @@ vi.mock('../embeddings.js', () => ({
 
 import { insertMessage } from '../message-store.js';
 import { runMigrations } from '../../db/migrations.js';
-import { checkFtsHealthAndRepair, FTS_RECREATE_SQL, FTS_REBUILD_SQL } from '../fts-health.js';
+import { checkFtsHealthAndRepair, FTS_RECREATE_SQL } from '../fts-health.js';
 import { createLeafSummary, getSummarySourceMessages } from '../dag.js';
 import { memoryGrep } from '../retrieval.js';
 import { vectorSearch } from '../vector-search.js';
@@ -129,7 +129,7 @@ async function repairViaHealthCheck(): Promise<Awaited<ReturnType<typeof checkFt
     repair: async (plan) => {
       const started = Date.now();
       try {
-        db().exec(plan === 'recreate' ? FTS_RECREATE_SQL : FTS_REBUILD_SQL);
+        db().exec(plan === 'recreate' ? FTS_RECREATE_SQL : "INSERT INTO messages_fts(messages_fts) VALUES('rebuild');");
       } catch (err) {
         return {
           ok: false, ms: Date.now() - started, indexedRows: null, tableRows: null,

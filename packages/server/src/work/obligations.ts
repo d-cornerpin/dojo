@@ -28,7 +28,8 @@ function party(o: Obligation): string {
   return who ? `${who} (${o.channel})` : o.channel;
 }
 
-function split(agentId: string, currentConversationId: string | null): { current: Obligation[]; other: Obligation[] } {
+/** The open rows of this conversation, the first few of the others, and how many of the others were cut. */
+function split(agentId: string, currentConversationId: string | null): { current: Obligation[]; other: Obligation[]; cut: number } {
   const rows = openObligations(agentId);
   const current: Obligation[] = [];
   const other: Obligation[] = [];
@@ -36,7 +37,7 @@ function split(agentId: string, currentConversationId: string | null): { current
     if (currentConversationId && r.conversationId === currentConversationId) current.push(r);
     else other.push(r);
   }
-  return { current, other: other.slice(0, CROSS_CONV_OVERFLOW_MAX) };
+  return { current, other: other.slice(0, CROSS_CONV_OVERFLOW_MAX), cut: Math.max(0, other.length - CROSS_CONV_OVERFLOW_MAX) };
 }
 
 /** The helpers a delegated ask still waits on, from its open pieces; empty when it waits on none. */
@@ -54,7 +55,7 @@ const HEADER = 'OPEN WORK (still owed; close each one when it is delivered):';
 export function buildOpenWorkInjection(agentId: string, currentConversationId: string | null): string | null {
   // A turn kept to one conversation is shown that conversation's open work alone.
   const keptTo = keptConversation(agentId);
-  const { current, other: elsewhere } = split(agentId, keptTo || currentConversationId);
+  const { current, other: elsewhere, cut } = split(agentId, keptTo || currentConversationId);
   const other = keptTo === null ? elsewhere : [];
   if (current.length === 0 && other.length === 0) return null;
 
@@ -76,7 +77,8 @@ export function buildOpenWorkInjection(agentId: string, currentConversationId: s
   const lengthOf = (entries: Array<{ o: Obligation; crossConv: boolean }>): number =>
     entries.reduce((sum, e, i) => sum + 1 + `${i + 1}. `.length + body(e.o, e.crossConv).length, HEADER.length);
 
-  let dropped = 0;
+  // Rows withheld from a turn kept to one conversation are not counted.
+  let dropped = keptTo === null ? cut : 0;
   for (const e of dropOrder) {
     if (lengthOf(shown.filter((x) => kept.has(x))) <= INJECTION_MAX_CHARS) break;
     // The newest current row is the one the running turn just made, so it is never given away.

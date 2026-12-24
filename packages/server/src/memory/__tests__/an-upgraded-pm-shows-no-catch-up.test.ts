@@ -1,4 +1,4 @@
-// An upgraded project manager shows no "Summarising older memory" indicator: its open catch-up record and old
+// An upgraded project manager shows no "Summarizing older memory" indicator: its open catch-up record and old
 // placeholders come from before it kept no summaries, and nothing will ever fold them, so the record is closed
 // at boot and no turn start shows the frame.
 import { it, expect, beforeEach, afterEach, vi } from 'vitest';

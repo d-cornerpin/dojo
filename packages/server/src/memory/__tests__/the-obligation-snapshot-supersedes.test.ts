@@ -162,9 +162,9 @@ const textOf = (r: LaneRender<RecallLanePayload> | null): string =>
 
 /** The three live vault entries the round-3 incident measured, verbatim. */
 const COUSIN_VAULT = [
-  { id: 'v-roof', type: 'note', content: '[2026-08-01] Commitment: email the roof quote to Cousin (promise-bmsbcibqqem) once he sends his address. Waiting on Cousin\'s address before proceeding.' },
-  { id: 'v-fence', type: 'note', content: '[2026-08-05] Commitment: email the fence estimate to Cousin (promise-bmsggcuttdo) once he sends his address. Waiting on Cousin\'s address before proceeding.' },
-  { id: 'v-boiler', type: 'note', content: '[2026-08-06] Commitment: email the boiler invoice to Cousin (promise-bmsh708xse7) once he sends his address. Waiting on Cousin\'s address before proceeding.' },
+  { id: 'v-roof', type: 'note', content: '[2026-08-01] Commitment: email the roof quote to Cousin (cmt:5a0d68d9039e) once he sends his address. Waiting on Cousin\'s address before proceeding.' },
+  { id: 'v-fence', type: 'note', content: '[2026-08-05] Commitment: email the fence estimate to Cousin (cmt:9c1e5b7a2d40) once he sends his address. Waiting on Cousin\'s address before proceeding.' },
+  { id: 'v-boiler', type: 'note', content: '[2026-08-06] Commitment: email the boiler invoice to Cousin (cmt:3f8b6d0c1a52) once he sends his address. Waiting on Cousin\'s address before proceeding.' },
 ];
 
 beforeEach(() => {
@@ -223,7 +223,7 @@ describe('§2 the snapshot supersedes', () => {
     for (let i = 0; i < 6; i++) {
       seedCommitment({
         id: `cmt:${String(i).repeat(12)}`,
-        title: `Email the roof quote to Cousin (promise-bmsbcibqqem) once he sends his address.`,
+        title: `Email the roof quote to Cousin once he sends his address.`,
         state: 'abandoned', daysAgo: 9,
       });
     }
@@ -281,7 +281,7 @@ describe('§3 the per-hit obligation serving is withdrawn while the snapshot ser
   it('a LIVE obligation vault line is not served BESIDE the snapshot — the snapshot is the serving', () => {
     seedCommitment({
       id: 'cmt:444444444444', state: 'open', daysAgo: 2,
-      title: 'Email the roof quote to Cousin (promise-bmsbcibqqem) once he sends his address.',
+      title: 'Email the roof quote to Cousin once he sends his address.',
     });
     const text = textOf(renderRecallLane(ctxWith({ vaultHits: [COUSIN_VAULT[0]] })));
     expect(text).toContain('[cmt:444444444444]');
@@ -292,7 +292,7 @@ describe('§3 the per-hit obligation serving is withdrawn while the snapshot ser
   it('an UNRESOLVABLE obligation line is superseded too — the snapshot answers it better than the marker did', () => {
     seedCommitment({ id: 'cmt:555555555555', title: 'Something else entirely', state: 'open' });
     const text = textOf(renderRecallLane(ctxWith({
-      vaultHits: [{ id: 'v-x', type: 'note', content: 'Commitment: I will send the deck to Lawyer tomorrow. (promise-deck000lawyer)' }],
+      vaultHits: [{ id: 'v-x', type: 'note', content: 'Commitment: I will send the deck to Lawyer tomorrow. (cmt:0dec0000face)' }],
     })));
     expect(text).not.toContain(UNRESOLVED_OBLIGATION_MARK);
     expect(text).not.toContain('I will send the deck to Lawyer tomorrow.');
@@ -311,7 +311,7 @@ describe('§3 the per-hit obligation serving is withdrawn while the snapshot ser
     // No commitment rows at all for this agent, so no snapshot: T17's per-hit rendering is
     // still the whole of the obligation serving and must behave exactly as it did.
     const text = textOf(renderRecallLane(ctxWith({
-      vaultHits: [{ id: 'v-y', type: 'note', content: 'Commitment: I will send the deck to Lawyer tomorrow. (promise-deck000lawyer)' }],
+      vaultHits: [{ id: 'v-y', type: 'note', content: 'Commitment: I will send the deck to Lawyer tomorrow. (cmt:0dec0000face)' }],
     })));
     expect(text).toContain(UNRESOLVED_OBLIGATION_MARK);
     expect(text).toContain('I will send the deck to Lawyer tomorrow.');
@@ -631,7 +631,7 @@ describe('§6 the board counts are complete, and they agree with the spine at re
       // of T17's hands for agents that now publish. For an agent that still does not publish,
       // every branch must behave exactly as it did before this task and before HL5.
       const text = textOf(renderRecallLane(ctxWith({
-        vaultHits: [{ id: 'v-t17', type: 'note', content: 'Commitment: I will send the deck to Lawyer tomorrow. (promise-deck000lawyer)' }],
+        vaultHits: [{ id: 'v-t17', type: 'note', content: 'Commitment: I will send the deck to Lawyer tomorrow. (cmt:0dec0000face)' }],
       })));
       expect(text).toContain(UNRESOLVED_OBLIGATION_MARK);
       expect(text).toContain('I will send the deck to Lawyer tomorrow.');

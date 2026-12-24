@@ -17,8 +17,8 @@ export const OWNER_WORDS_MARK = '(word for word: "';
 
 /** A quote an earlier summary already carried; group 1 is the words. */
 const QUOTE = new RegExp(ownerQuoteSpan(`(${QUOTED_WORDS})`), 'g');
-/** The model's cite: any word before the colon (`said:#12`, or a weak model's `cmt:#12`); the digits capture. */
-const CITE = /\b[a-z]+:#(\d+)/g;
+/** The model's cite: `said:#12`, or a weak model's `cmt:#12`; the digits capture. */
+const CITE = /\b(?:said|cmt):#(\d+)/g;
 
 /** Rewrite every match: `plan` returns the replacement, or null to remove the span and the one space in front of it. */
 function rewriteSpans(text: string, re: RegExp, plan: (m: RegExpExecArray) => string | null): string {

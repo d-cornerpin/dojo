@@ -74,7 +74,7 @@ export function parsePlanJson(raw: string | null | undefined): Plan | null {
 
 export const PLAN_REFUSAL_PREFIX = 'Refused: a project opens with its plan';
 
-/** The refusal for a project opened without a usable plan: the three required parts and a one-step example. */
+/** The refusal for a project opened without a usable plan: the three required parts and a short example. */
 export function planRefusal(error: string): string {
   return `${PLAN_REFUSAL_PREFIX} (${error}). Pass plan={approach, steps:[{title, how, done}]}. ` +
     'Example: plan={approach:"Count what matches, then work in pages: one search of 500, then label calls of up to 1,000 ids each.", ' +

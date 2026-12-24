@@ -33,9 +33,6 @@ export const FTS_POPULATE_CHUNK_SQL =
 
 export const FTS_DELETE_ALL_SQL = `INSERT INTO messages_fts(messages_fts) VALUES('delete-all');`;
 
-/** What a rebuild means. The worker never runs it: one native call cannot stop, so SIGTERM would hang. */
-export const FTS_REBUILD_SQL = `INSERT INTO messages_fts(messages_fts) VALUES('rebuild');`;
-
 /** A shutdown budget, not a throughput knob: exit can happen only between chunks, so keep a chunk short. */
 export const FTS_POPULATE_CHUNK_ROWS = 5_000;
 
@@ -126,10 +123,11 @@ export async function probeFtsHealth(run: FtsProbeRun): Promise<FtsHealth> {
 
 export type FtsRepairPlan = 'none' | 'rebuild' | 'recreate';
 
-/** `unknown` repairs nothing: an unreadable probe must never DROP TABLE. */
+/** `corrupt` is recreated because 'delete-all' fails when a shadow table is gone. `unknown` repairs nothing:
+ *  an unreadable probe must never DROP TABLE. */
 export function ftsRepairPlan(state: FtsState): FtsRepairPlan {
-  if (state === 'missing') return 'recreate';
-  if (state === 'unpopulated' || state === 'stale' || state === 'corrupt') return 'rebuild';
+  if (state === 'missing' || state === 'corrupt') return 'recreate';
+  if (state === 'unpopulated' || state === 'stale') return 'rebuild';
   return 'none';
 }
 

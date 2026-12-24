@@ -1,6 +1,6 @@
 // NO PARALLEL MEMORY OF OBLIGATIONS: the spine (`work`, kind='commitment') is the only truth about what is
 // OWED; the vault is a memory of what was SAID. A vault line joins the spine only by a literal token the
-// model wrote (`promise-<runid>`, `cmt:<12 hex>`), never fuzzily; a line with no resolvable token is
+// model wrote (`cmt:<12 hex>`), never fuzzily; a line with no resolvable token is
 // unverifiable, not dead. Terminal is `closed_at IS NOT NULL` (the schema's CHECK), so no state names are
 // copied here. A tag set is closed only when EVERY row it resolves to is. The id-less matcher
 // (`idlessObligationVerdict`) reads summary lines only (`memory/summary-obligations.ts`), never vault lines:
@@ -16,9 +16,8 @@ import { judgment } from '../agent/decision-hooks.js';
 
 const logger = createLogger('obligation-memory');
 
-/** The two literal join tokens; only a commitment record writes them, so either alone is obligation shape. */
+/** The literal join token; only a commitment record writes it, so it alone is obligation shape. */
 const CMT_TAG = /\bcmt:[0-9a-f]{6,}\b/gi;
-const PROMISE_TAG = /\bpromise-[a-z0-9]{6,}\b/gi;
 
 /** Does this note record a promise or to-do still owed? Only the decision model's yes says so; unsure, no model or a failed call answers no. */
 const OBLIGATION: Question = { type: 'noul', instructions: 'Does `note` record a promise or to-do that the writer still owes (to be kept or dropped later), rather than a fact, preference or standing rule?',
@@ -27,39 +26,17 @@ export const isObligationNote = async (agentId: string, note: string): Promise<b
   (await judgment('memory_shape/obligation', { agentId, state: { note }, questions: { asked: OBLIGATION } }))?.asked === true;
 
 export function obligationTags(content: string): string[] {
-  const out: string[] = [];
-  for (const re of [CMT_TAG, PROMISE_TAG]) {
-    re.lastIndex = 0;
-    for (const m of (content ?? '').matchAll(re)) {
-      const t = m[0].toLowerCase();
-      if (!out.includes(t)) out.push(t);
-    }
-  }
-  return out;
+  return [...new Set((content ?? '').toLowerCase().match(CMT_TAG) ?? [])];
 }
 
 
 interface CommitmentRow { id: string; state: string; closed: number }
 
 function rowsForTags(tags: string[]): CommitmentRow[] {
-  if (tags.length === 0) return [];
-  const db = getDb();
-  const ids = tags.filter((t) => t.startsWith('cmt:'));
-  const promises = tags.filter((t) => t.startsWith('promise-'));
-  const clauses: string[] = [];
-  const params: string[] = [];
-  if (ids.length > 0) {
-    clauses.push(`id IN (${ids.map(() => '?').join(',')})`);
-    params.push(...ids);
-  }
-  for (const p of promises) {
-    clauses.push('lower(title) LIKE ?');
-    params.push(`%${p}%`);
-  }
-  return db.prepare(
+  return getDb().prepare(
     `SELECT id, state, (closed_at IS NOT NULL) AS closed FROM work
-      WHERE kind = 'commitment' AND (${clauses.join(' OR ')})`,
-  ).all(...params) as CommitmentRow[];
+      WHERE kind = 'commitment' AND id IN (${tags.map(() => '?').join(',')})`,
+  ).all(...tags) as CommitmentRow[];
 }
 
 export type ObligationVerdict =
@@ -85,32 +62,18 @@ export function obligationVerdict(content: string): ObligationVerdict {
 /** A commitment just went terminal: retire the agent's vault memory of it (a flag; the agent's words are
  *  never rewritten). Called after the ONE writer of `work.state` commits. Token-less lines are handled
  *  at READ time by the validity marker. */
-export function retireObligationMemory(p: {
-  workId: string; agentId: string; title: string | null; state: string;
-}): number {
+export function retireObligationMemory(p: { workId: string; agentId: string; state: string }): number {
   try {
-    const db = getDb();
-    const selfTag = p.workId.toLowerCase();
-    const tags = [selfTag, ...obligationTags(p.title ?? '')].filter((t, i, a) => a.indexOf(t) === i);
-    // A shared `promise-` token may name siblings still owed: if the token set is not wholly closed,
-    // nothing retires.
-    const safeTags = tags.filter((t) => {
-      if (t.startsWith('cmt:')) return true;
-      const rows = rowsForTags([t]);
-      return rows.length > 0 && rows.every((r) => r.closed);
-    });
-    if (safeTags.length === 0) return 0;
-    const where = safeTags.map(() => 'instr(lower(content), ?) > 0').join(' OR ');
-    const hits = db.prepare(
+    const hits = getDb().prepare(
       `SELECT id FROM vault_entries
-        WHERE agent_id = ? AND is_obsolete = 0 AND (${where})`,
-    ).all(p.agentId, ...safeTags) as Array<{ id: string }>;
+        WHERE agent_id = ? AND is_obsolete = 0 AND instr(lower(content), ?) > 0`,
+    ).all(p.agentId, p.workId.toLowerCase()) as Array<{ id: string }>;
     for (const h of hits) {
       markObsolete(h.id, `the commitment it records is ${p.state} on the work spine (${p.workId})`);
     }
     if (hits.length > 0) {
       logger.info('vault memory of a closed commitment retired', {
-        workId: p.workId, state: p.state, entries: hits.length, tags: safeTags,
+        workId: p.workId, state: p.state, entries: hits.length,
       }, p.agentId);
     }
     return hits.length;
@@ -147,7 +110,7 @@ function fold(word: string): string {
 
 interface NamedCommitmentRow { id: string; state: string; closed: number; title: string }
 
-/** A run/fixture id in the prose (`promise-bms6yg5klro`: a prefix, then a long segment with a digit).
+/** A reference number in the prose (`invoice-20260801`: a prefix, then a long segment with a digit).
  *  When a line and a title both name an id and the ids differ they are different records, whatever
  *  phrasing they share. */
 const RUN_ID_TOKEN = /\b[a-z]{4,}-(?=[a-z0-9]*\d)[a-z0-9]{8,}(?:-[a-z0-9]+)?\b/gi;
@@ -178,8 +141,7 @@ export interface RowVocabulary {
 }
 
 function vocabularyOf(row: NamedCommitmentRow): RowVocabulary {
-  const title = (row.title ?? '').replace(PROMISE_TAG, ' ').replace(CMT_TAG, ' ');
-  CMT_TAG.lastIndex = 0; PROMISE_TAG.lastIndex = 0;
+  const title = (row.title ?? '').replace(CMT_TAG, ' ');
   const words = title.match(/\b[A-Za-z][A-Za-z'’-]{1,}\b/g) ?? [];
   const counterparties: string[] = [];
   const deliverables: string[] = [];
@@ -335,7 +297,6 @@ const TRACKER_ROWS = `((${taskScope('w')}) OR (${projectScope('w')}))`;
 /** The whole board in four numbers, one statement and one predicate. Commitments are absent: that set is
  *  rendered completely by the snapshot, and two answers to one question is the parallel memory this
  *  module prevents. */
-
 export function openBoardCounts(agentId: string): BoardCounts {
   const row = getDb().prepare(
     `SELECT

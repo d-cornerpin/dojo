@@ -62,9 +62,9 @@ function seedCommitment(
 }
 
 /** The commitment title the incident's agent actually carried, 87 times over. */
-const COUSIN_ROOF = "Email the roof quote to Cousin (promise-bmshgzth1yw) once he sends his address. "
+const COUSIN_ROOF = "Email the roof quote to Cousin once he sends his address. "
   + "Waiting on Cousin's address before proceeding.";
-const COUSIN_FENCE = "Email the fence estimate to Cousin (promise-bmshmu5ygd5) once he sends his address. "
+const COUSIN_FENCE = "Email the fence estimate to Cousin once he sends his address. "
   + "Waiting on Cousin's address before proceeding.";
 
 /** The ten stored lines, verbatim from the live body on 2026-08-11. */
@@ -139,7 +139,7 @@ describe('an id-less obligation line is resolved against the spine it never cite
   });
 
   it('CONTROL — one still-open row anywhere in the match set leaves the line as written', () => {
-    seedCommitment('open', COUSIN_ROOF.replace('promise-bmshgzth1yw', 'promise-bmsxxxxxxxx'));
+    seedCommitment('open', COUSIN_ROOF);
     const line = STORED_BOB_LINES[4];
     expect(annotateSummaryObligations(line, AGENT)).toBe(line);
   });

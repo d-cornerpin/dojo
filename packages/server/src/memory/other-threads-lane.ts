@@ -82,7 +82,7 @@ export const OTHER_THREADS_HEAD = '═══ YOUR OTHER LIVE THREADS: LIVE PLATF
 export const OTHER_THREADS_TAIL = '═══ END OTHER THREADS ═══';
 
 export const OTHER_THREADS_HEADLINE =
-  'The history above holds all of your conversations, each row labelled with the one it belongs to; this turn '
+  'The history above holds all of your conversations, each row labeled with the one it belongs to; this turn '
   + 'answers only its own. These other threads are live on this platform right now and older messages of theirs '
   + 'may have left the view, so "I have no way to see that" is FALSE and must never be said';
 

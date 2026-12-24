@@ -1,12 +1,7 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// recall_recent_thread's `since` must READ the zone an agent passes, not drop it.
-//
-// `memory/recall.ts` `normalizeTimestampForSqlite` took an ISO-8601 instant WITH an
-// explicit offset and DELETED the offset, leaving the clock time, which `unixepoch(?)`
-// then read as UTC — so "09:00:00-07:00" (16:00 UTC) became "09:00" UTC, a 7h shift.
-// The fix reads the zone as an instant and normalizes the UTC clock time. The DB cases
-// pin the boundary on both sides of the shift; the pure block pins the shape.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// A `since` or `before` the agent gives recall_recent_thread and history_search is read by the one reader of a
+// model's time: with a zone it is that instant, without one it is the Mac's clock, and an unreadable one is refused.
+process.env.TZ = 'America/Los_Angeles';
+
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -19,7 +14,7 @@ vi.mock('../../db/connection.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';
-import { recallRecentThread, normalizeTimestampForSqlite } from '../recall.js';
+import { recallHandlers } from '../../agent/tools/cat/recall.js';
 
 const A = 'agent-since';
 let image: Buffer | null = null;
@@ -36,52 +31,57 @@ beforeEach(() => {
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
-function recall(since: string): string {
-  return recallRecentThread(A, { turnCount: 20, includeToolCalls: false, scope: 'all', since });
-}
+const call = (tool: 'recall_recent_thread' | 'history_search', args: Record<string, unknown>) =>
+  recallHandlers[tool]({ agentId: A, name: tool, args, callId: 'c1', toolCall: { id: 'c1', name: tool, arguments: args } });
+const recall = async (since: string): Promise<string> => (await call('recall_recent_thread', { scope: 'all', since })).content;
 
 describe('recall `since` reads the zone, not a dropped offset', () => {
-  it('a -07:00 since is 16:00 UTC: the 17:00 row is kept, the 12:00 row dropped', () => {
-    const out = recall('2026-10-01T09:00:00-07:00');
+  it('a -07:00 since is 16:00 UTC: the 17:00 row is kept, the 12:00 row dropped', async () => {
+    const out = await recall('2026-10-01T09:00:00-07:00');
     expect(out).toContain('bravo-second');
     expect(out).not.toContain('alpha-first');
   });
 
-  it('a +02:00 since of 19:00 is 17:00 UTC: the >= boundary keeps the 17:00 row', () => {
-    const out = recall('2026-10-01T19:00:00+02:00');
+  it('a +02:00 since of 19:00 is 17:00 UTC: the >= boundary keeps the 17:00 row', async () => {
+    const out = await recall('2026-10-01T19:00:00+02:00');
     expect(out).toContain('bravo-second');
   });
 
-  it('a +02:00 since of 09:00 is 07:00 UTC: keeps both rows (control)', () => {
-    const out = recall('2026-10-01T09:00:00+02:00');
+  it('a +02:00 since of 09:00 is 07:00 UTC: keeps both rows (control)', async () => {
+    const out = await recall('2026-10-01T09:00:00+02:00');
     expect(out).toContain('alpha-first');
     expect(out).toContain('bravo-second');
   });
 
-  it('a Z since of 12:00 UTC: keeps both rows (control)', () => {
-    const out = recall('2026-10-01T12:00:00Z');
+  it('a Z since of 12:00 UTC: keeps both rows (control)', async () => {
+    const out = await recall('2026-10-01T12:00:00Z');
     expect(out).toContain('alpha-first');
     expect(out).toContain('bravo-second');
   });
 });
 
-describe('normalizeTimestampForSqlite reads the zone as an instant', () => {
-  it('a negative offset shifts the clock to UTC', () => {
-    expect(normalizeTimestampForSqlite('2026-10-01T09:00:00-07:00')).toBe('2026-10-01 16:00:00');
+describe('a time without a zone is the Mac\'s clock', () => {
+  // The rows stand at 05:00 and 10:00 in Los Angeles.
+  it('recall since 09:00 drops the 05:00 row and keeps the 10:00 row', async () => {
+    const out = await recall('2026-10-01T09:00:00');
+    expect(out).toContain('bravo-second');
+    expect(out).not.toContain('alpha-first');
   });
-  it('a colonless +hhmm offset is read', () => {
-    expect(normalizeTimestampForSqlite('2026-10-01T09:00:00+0200')).toBe('2026-10-01 07:00:00');
+
+  it('history_search since and before 09:00 split the same two rows', async () => {
+    // The searched word itself is printed between highlight marks, so the hit is known by the word after it.
+    const hits = async (pattern: string, range: Record<string, string>): Promise<string> => (await call('history_search', { pattern, ...range })).content;
+    expect(await hits('alpha', { since: '2026-10-01T09:00:00' })).not.toContain('-first');
+    expect(await hits('bravo', { since: '2026-10-01T09:00:00' })).toContain('-second');
+    expect(await hits('alpha', { before: '2026-10-01T09:00:00' })).toContain('-first');
+    expect(await hits('bravo', { before: '2026-10-01T09:00:00' })).not.toContain('-second');
   });
-  it('fractional seconds are dropped with a Z', () => {
-    expect(normalizeTimestampForSqlite('2026-10-01T09:00:00.123Z')).toBe('2026-10-01 09:00:00');
-  });
-  it('a bare date is unchanged', () => {
-    expect(normalizeTimestampForSqlite('2026-10-01')).toBe('2026-10-01');
-  });
-  it('a space-separated no-zone time is unchanged', () => {
-    expect(normalizeTimestampForSqlite('2026-10-01 09:00:00')).toBe('2026-10-01 09:00:00');
-  });
-  it('a T-separated no-zone time keeps its space and no seconds', () => {
-    expect(normalizeTimestampForSqlite('2026-10-01T09:00')).toBe('2026-10-01 09:00');
+
+  it('an unreadable time is refused with its reason by both tools', async () => {
+    const recalled = await call('recall_recent_thread', { since: 'yesterday' });
+    expect(recalled.isError).toBe(true);
+    for (const out of [recalled, await call('history_search', { pattern: 'alpha', before: 'yesterday' })]) {
+      expect(out.content).toContain('"yesterday" cannot be read as a date');
+    }
   });
 });

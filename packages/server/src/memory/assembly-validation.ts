@@ -43,7 +43,7 @@ export interface ValidateOptions {
   /** Lane id per message, aligned to `messages` (null for a message no lane owns). Only `repairAssembly` uses it;
    *  absent means the repair has no priority map and must refuse. */
   laneIds?: ReadonlyArray<string | null>;
-  /** For the log line and the error text. NEVER consulted to decide anything (C9). */
+  /** For the log line and the error text. NEVER consulted to decide anything. */
   agentId?: string;
 }
 
@@ -279,7 +279,7 @@ export function repairAssembly(
         `${before.violations.map((v) => `${v.code}: ${v.detail}`).join(' | ')}. ` +
         `Shape is repaired upstream (sanitizeOrphanToolBlocks, applyIntegrityPass); a ` +
         `violation surviving to the provider boundary is an unknown defect, and the ` +
-        `provider answers it with a 400 anyway. Failing loud here names it (C11).`,
+        `provider answers it with a 400 anyway.`,
       before.violations,
       [],
     );
@@ -290,8 +290,7 @@ export function repairAssembly(
     throw new AssemblyValidationError(
       `assembly is over budget${who} and cannot be repaired: no per-message lane map was ` +
         `supplied, so there is no way to drop the lowest-PRIORITY lane. Refusing to fall ` +
-        `back to oldest-first, which is the provider front-trimmer behaviour requirement ` +
-        `C10 exists to delete. ` +
+        `back to dropping the oldest messages first. ` +
         `(${before.tokenTotal} tokens against ${before.budgetTokens})`,
       before.violations,
       [],
@@ -370,8 +369,7 @@ export function repairAssembly(
   throw new AssemblyValidationError(
     `assembly is STILL over budget${who} after dropping every droppable lane ` +
       `(${droppedLaneIds.join(', ') || 'none'}): ${after.tokenTotal} tokens against ` +
-      `${after.budgetTokens}. Failing loud rather than sending an assembly known to be ` +
-      `wrong: the warn-and-send path is what requirement C11 deletes.`,
+      `${after.budgetTokens}. Refusing rather than sending an assembly known to be wrong.`,
     after.violations,
     droppedLaneIds,
   );
