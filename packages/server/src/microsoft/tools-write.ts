@@ -1,6 +1,5 @@
 // ════════════════════════════════════════
 // Microsoft 365 WRITE Tools
-// Available to: primary agent ONLY
 // ════════════════════════════════════════
 
 import type { ToolDefinition } from '../agent/tools/types.js';
@@ -24,6 +23,8 @@ import { SIMPLE_UPLOAD_MAX_BYTES, downloadDriveFile, uploadDriveFile } from './o
 import { moveToFolder } from './outlook-conversation.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 import { sendsAs } from '../agent/tools/sends-as.js';
+import { odataQuoted } from './odata.js';
+import { escapeHtml } from '../services/escape-html.js';
 
 // ── Tool Definitions ──
 
@@ -46,7 +47,7 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'outlook_reply',
-    description: 'Reply to an existing Outlook email thread. **As of v2.7.24, in-thread replies to "Re:" messages from known correspondents auto-route via the engine, you do NOT need to call this tool for those.** Just write your reply text; the engine sends it on the same thread. Call this tool when: replying to a DIFFERENT thread than the inbound, replying to a notification that the engine did NOT auto-route (e.g., a new email rather than a "Re:"), or when you need attachments / reply_all behavior. Supports attachments, same rules as outlook_send (files go inline while their total stays within 3MB; any file over 3MB, or past that total, is sent as a OneDrive link).',
+    description: 'Reply to an existing Outlook email thread. **In-thread replies to "Re:" messages from known correspondents auto-route via the engine, you do NOT need to call this tool for those.** Just write your reply text; the engine sends it on the same thread. Call this tool when: replying to a DIFFERENT thread than the inbound, replying to a notification that the engine did NOT auto-route (e.g., a new email rather than a "Re:"), or when you need attachments / reply_all behavior. Supports attachments, same rules as outlook_send (files go inline while their total stays within 3MB; any file over 3MB, or past that total, is sent as a OneDrive link).',
     effects: [
       { kind: 'send', from: 'derived:the sender of args.message_id' },
       { kind: 'fs_read', from: 'args.attachments[]', leaves: true },
@@ -203,7 +204,7 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'teams_send_message',
-    description: 'Send a message to a Teams chat. **As of v2.7.24, replies to inbound Teams DMs auto-route via the engine, you do NOT need to call this tool to reply.** Just write your reply text; the engine sends it back to the inbound chat.\n\n**DEFAULT-CHANNEL RULE, When the person you are talking to is on the dashboard, their reply belongs in the dashboard.** Do not call this tool to "also share this on Teams" unless they asked for Teams or you judge it is warranted. The [Turn context] block says who you are talking to and where your written reply goes.\n\nCall this tool only when:\n\n- **Starting a new chat** with someone (use teams_create_chat first if you don\'t have a chat_id)\n- **Replying to a DIFFERENT chat** than the inbound that triggered this turn\n- **Sending in a group chat** where you\'ve decided to participate proactively\n- **PROACTIVE outreach** where the turn was NOT triggered by a user message at all (scheduled task, watchdog event, etc.), "proactive" does NOT mean "I am choosing to additionally send via another channel"\n\nRequires a Microsoft work/school account (Entra ID). Not available on personal Microsoft accounts.',
+    description: 'Send a message to a Teams chat. **Replies to inbound Teams DMs auto-route via the engine, you do NOT need to call this tool to reply.** Just write your reply text; the engine sends it back to the inbound chat.\n\n**DEFAULT-CHANNEL RULE, When the person you are talking to is on the dashboard, their reply belongs in the dashboard.** Do not call this tool to "also share this on Teams" unless they asked for Teams or you judge it is warranted. The [Turn context] block says who you are talking to and where your written reply goes.\n\nCall this tool only when:\n\n- **Starting a new chat** with someone (use teams_create_chat first if you don\'t have a chat_id)\n- **Replying to a DIFFERENT chat** than the inbound that triggered this turn\n- **Sending in a group chat** where you\'ve decided to participate proactively\n- **PROACTIVE outreach** where the turn was NOT triggered by a user message at all (scheduled task, watchdog event, etc.), "proactive" does NOT mean "I am choosing to additionally send via another channel"\n\nRequires a Microsoft work/school account (Entra ID). Not available on personal Microsoft accounts.',
     effects: [{ kind: 'send', from: 'derived:the members of args.chat_id' }],
     input_schema: {
       type: 'object',
@@ -222,9 +223,9 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
       type: 'object',
       properties: {
         file_id: { type: 'string', description: 'File or folder ID to share' },
-        email: { type: 'string', description: 'Email address to share with (omit for anonymous link)' },
+        email: { type: 'string', description: 'Email address to share with: that person is added and emailed an invitation. Omit for an anonymous link.' },
         role: { type: 'string', enum: ['read', 'write'], description: "Permission level (default: 'read')" },
-        type: { type: 'string', enum: ['link', 'invite'], description: "Share method: 'link' for sharing link, 'invite' for direct email invite (default: 'link')" },
+        type: { type: 'string', enum: ['link', 'invite'], description: "Share method (default: 'link'). With an email, both invite that person. Without one, 'link' makes an anonymous link and 'invite' is an error." },
         drive_id: { type: 'string', description: 'Drive the item lives on. Defaults to your personal OneDrive.' },
       },
       required: ['file_id'],
@@ -438,7 +439,7 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
       },
       required: ['message_id', 'categories'],
     },
-    fields: { categories: { allowEmpty: true } },   // the description says [] clears; the boundary refused it
+    fields: { categories: { allowEmpty: true } },   // [] clears all categories
   },
   // ── OneDrive version history ──
   {
@@ -665,13 +666,8 @@ for (const canonical of USER_SLOT_SEND_TOOLS) {
 }
 
 // ── user_* variants for all remaining write tools ──
-// Every non-send Microsoft write tool (calendar/onedrive/outlook ops/teams/
-// contacts/onenote/tasks/online_meeting) gets a generic user_ variant. Every
-// write executor case threads the resolved `slot` into msGraphWrite
-// (compiler-verified by temporarily making `slot` required), so a user_
-// variant always acts on the user's account. Gated per-slot via
-// isMsToolEnabledByService. Snapshot first; skip names already given a variant
-// (the send tools).
+// Every non-send tool gets a generic user_ variant: the executor passes the resolved account into each Graph call,
+// and isMsToolEnabledByService gates it per account. Names that already have a variant (the sends) are skipped.
 const microsoftWriteBaseTools = [...microsoftWriteToolDefinitions];
 for (const baseDef of microsoftWriteBaseTools) {
   const canonical = baseDef.name;
@@ -685,6 +681,11 @@ for (const baseDef of microsoftWriteBaseTools) {
 }
 
 // ── Helpers ──
+
+/** The invitation Graph emails to an event's guests is a send: recorded with whom, and whether the event id came back. */
+function recordInvitation(agentId: string, tool: string, eventId: string | undefined, guests: string[]): void {
+  writeToolReceipt({ agentId, tool, tier: 1, verified: !!eventId, basis: eventId ? 'provider-id' : 'http-status', providerId: eventId, recipient: guests.join(', '), detail: { invited: true } });
+}
 
 function parseRecipients(str: string): Array<{ emailAddress: { address: string } }> {
   return str.split(',').map(s => s.trim()).filter(Boolean).map(address => ({
@@ -855,11 +856,11 @@ async function prepareOutlookAttachments(
 
 // ── Tool Execution ──
 
-// Path B (multi-account): every Microsoft write tool can target a specific
-// connected account of its kind via an `account` param (the account's email).
-// Each is marked as a write here, so the account door asks for the full level.
+// Every tool here can target a connected account of its kind via an `account` param (the account's email).
+// All but the downloads, which change nothing in the account, are writes and need the full level.
+const DOWNLOAD_TOOLS = new Set(['outlook_download_attachment', 'teams_download_attachment', 'onedrive_download']);
 for (const def of microsoftWriteToolDefinitions) {
-  def.writes = true;
+  if (!DOWNLOAD_TOOLS.has(def.name.replace(/^user_/, ''))) def.writes = true;
   const schema = def.input_schema as { properties?: Record<string, unknown> };
   if (schema.properties && !schema.properties.account) {
     schema.properties.account = {
@@ -869,14 +870,8 @@ for (const def of microsoftWriteToolDefinitions) {
   }
 }
 
-// C26 tier 2: read-only Sent-Items re-fetch to verify an Outlook send.
-// Graph's sendMail returns 202 with no body, so no message id exists at send
-// time. This does a PLAIN GET (it NEVER re-POSTs / re-sends under any branch)
-// against Sent Items and matches the freshly-sent message by recipient (+ an
-// optional exact subject) within a 120s window. Two attempts, immediately then
-// +3s, because Graph indexes the Sent folder asynchronously. Returns the Graph
-// message id on a confident match, else null (D-4: accepted but unverified, the
-// turn does NOT fail).
+// Graph's sendMail answers 202 with no body, so a send is verified by reading Sent Items (never re-sending): the
+// message matching the recipient and subject within 120s, tried twice because Graph indexes late. Null = unverified.
 async function refetchOutlookSentId(params: {
   agentId: string; agentName: string; slot: string;
   recipientAddresses: string[];
@@ -901,7 +896,7 @@ async function refetchOutlookSentId(params: {
       const addrs = (m.toRecipients ?? []).map(r => (r.emailAddress?.address ?? '').toLowerCase());
       const recipientMatch = wantRecipients.length === 0 || wantRecipients.some(w => addrs.includes(w));
       if (!recipientMatch) continue;
-      recordPlatformSend(m.internetMessageId); return m.id;   // P44: reply and forward cannot carry a header, so the sent copy's Message-ID is the record
+      recordPlatformSend(m.internetMessageId); return m.id;   // reply and forward cannot carry a header, so the sent copy's Message-ID is the record
     }
   }
   return null;
@@ -929,11 +924,12 @@ export async function executeMicrosoftWriteTool(
   if ('error' in resolved) return `Error: ${resolved.error}`;
   const slot = resolved.account.id;
 
-  // The account's one send switch ("The agent may send as me") covers everything a call sends from it.
+  // The account's one send switch covers everything a call sends from it.
   const sends = sendsAs(canonicalName, args);
   if (sends && !resolved.account.sendEmail) {
     const who = resolved.account.email ?? (kind === 'user' ? "the user's Microsoft account" : "the agent's Microsoft account");
-    return `Error: "The agent may send as me" is off for ${who}, and this ${sends} would be sent from it. Turn it on in Settings → Channels (the Microsoft cards), then try again.`;
+    const label = kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account';
+    return `Error: "${label}" is off for ${who}, and this ${sends} would be sent from it. Turn it on in Settings → Channels (the Microsoft cards), then try again.`;
   }
 
   switch (canonicalName) {
@@ -947,7 +943,7 @@ export async function executeMicrosoftWriteTool(
       const message: Record<string, unknown> = {
         subject: args.subject,
         body: { contentType: 'Text', content: bodyText },
-        toRecipients, internetMessageHeaders: graphSendHeaders(),   // P44: recorded before it goes out
+        toRecipients, internetMessageHeaders: graphSendHeaders(),   // recorded before it goes out
       };
       if (args.cc) message.ccRecipients = parseRecipients(args.cc as string);
       if (prepared.inline.length > 0) message.attachments = prepared.inline;
@@ -965,13 +961,11 @@ export async function executeMicrosoftWriteTool(
       }, slot);
       if (!result.ok) return `Error sending email: ${result.error}`;
 
-      // C26 tier 2: sendMail is 202 no-body. Verify by a read-only Sent-Items
-      // re-fetch (never re-sends). Hit = verified; miss = accepted-but-unverified
-      // (Graph indexes Sent asynchronously; the turn does NOT fail, D-4).
+      // Found in Sent Items = verified; not found = accepted but unverified, and the turn does not fail.
       {
         const recips = parseRecipients(args.to as string).map(r => r.emailAddress.address);
         const foundId = await refetchOutlookSentId({ agentId, agentName, slot, recipientAddresses: recips, subjectExact: args.subject as string });
-        // RC-12: sent_text = subject + first 300 chars of body (bounded further in the store).
+        // Subject plus the first 300 characters of the body (the store bounds it further).
         const outlookSentText = `${String(args.subject ?? '')}: ${String(args.body ?? '').slice(0, 300)}`;
         if (foundId) {
           writeToolReceipt({ agentId, tool: 'outlook_send', tier: 2, verified: true, basis: 'refetch', providerId: foundId, recipient: args.to as string, sentText: outlookSentText, detail: { status: 'sent' } });
@@ -1004,12 +998,8 @@ export async function executeMicrosoftWriteTool(
       }, slot);
       if (!result.ok) return `Error replying to email: ${result.error}`;
 
-      // C26 tier 2: reply/replyAll is 202 no-body. The recipient (original
-      // sender) and the resulting "RE:" subject are not known at the tool
-      // without an extra original-message GET, so we cannot re-fetch-verify
-      // cheaply. Write an accepted-but-unverified receipt (D-4): the turn does
-      // NOT fail and the gate passes on accepted=true, but it is honestly not
-      // marked verified. See the DONE record for the stated limitation.
+      // The sent subject is not known without another read of the original, so a reply is recorded as accepted
+      // and unverified.
       writeToolReceipt({ agentId, tool: 'outlook_reply', tier: 2, verified: false, basis: 'http-status', recipient: draftRecipientsForReceipt(result.recipients) ?? (args.message_id as string), detail: { status: 202, accepted: true, note: 'reply target subject not re-fetched' } });
 
       const attachSummary = (prepared.inlineCount + prepared.overflowCount) === 0 ? '' :
@@ -1100,10 +1090,7 @@ export async function executeMicrosoftWriteTool(
       }, slot);
       if (!result.ok) return `Error forwarding email: ${result.error}`;
 
-      // C26 tier 2: forward is 202 no-body. The recipient (args.to) IS known, so
-      // re-fetch Sent Items by recipient + window (the "FW:" subject is not known
-      // without an original-message GET, so subject is not matched). Hit =
-      // verified; miss = accepted-but-unverified (D-4, turn does not fail).
+      // Matched in Sent Items by recipient only: the "FW:" subject is not known without reading the original.
       {
         const recips = parseRecipients(args.to as string).map(r => r.emailAddress.address);
         const foundId = await refetchOutlookSentId({ agentId, agentName, slot, recipientAddresses: recips });
@@ -1124,12 +1111,10 @@ export async function executeMicrosoftWriteTool(
       // Only a caller-named zone needs the check; the host zone is always valid.
       if (typeof args.timezone === 'string' && args.timezone.trim()) {
         try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); }
-        catch { return `Error: "${tz}" is not a time zone name I recognise; use an IANA name such as America/Los_Angeles.`; }
+        catch { return `Error: "${tz}" is not a time zone name I recognize; use an IANA name such as America/Los_Angeles.`; }
       }
       const calendarId = args.calendar_id as string | undefined;
-      // Accept title under any of the three aliases. Pre-fix only `title`
-      // was honored, so a model that knew Graph used `subject` and passed
-      // that got the param silently dropped and created a no-title event.
+      // The title is taken under any of its three names.
       const resolvedTitle = (args.title ?? args.subject ?? args.summary) as string | undefined;
       if (!resolvedTitle || typeof resolvedTitle !== 'string' || !resolvedTitle.trim()) {
         return 'Error: event title is required. Pass it as `title` (preferred), or as `subject` / `summary` (aliases).';
@@ -1155,8 +1140,7 @@ export async function executeMicrosoftWriteTool(
       if (!result.ok) return `Error creating event: ${result.error}`;
 
       const data = result.data as { id?: string; webLink?: string };
-      // The invitation Graph emails is a send: recorded with who was invited and whether the event id came back.
-      if (sendsAs('calendar_create_ms', args) !== null) writeToolReceipt({ agentId, tool: 'calendar_create_ms', tier: 1, verified: !!data?.id, basis: data?.id ? 'provider-id' : 'http-status', providerId: data?.id, recipient: (args.attendees as string[]).join(', '), detail: { invited: true } });
+      if (sendsAs('calendar_create_ms', args) !== null) recordInvitation(agentId, 'calendar_create_ms', data?.id, args.attendees as string[]);
       return `Calendar event "${resolvedTitle}" created${data?.id ? ` (ID: ${data.id})` : ''}${data?.webLink ? `\nLink: ${data.webLink}` : ''}`;
     }
 
@@ -1166,7 +1150,7 @@ export async function executeMicrosoftWriteTool(
       // Only a caller-named zone needs the check; the host zone is always valid.
       if (typeof args.timezone === 'string' && args.timezone.trim()) {
         try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); }
-        catch { return `Error: "${tz}" is not a time zone name I recognise; use an IANA name such as America/Los_Angeles.`; }
+        catch { return `Error: "${tz}" is not a time zone name I recognize; use an IANA name such as America/Los_Angeles.`; }
       }
       const calendarId = args.calendar_id as string | undefined;
       const resolvedTitle = (args.title ?? args.subject ?? args.summary) as string | undefined;
@@ -1175,13 +1159,17 @@ export async function executeMicrosoftWriteTool(
       if (args.start) patch.start = { dateTime: args.start, timeZone: tz };
       if (args.end) patch.end = { dateTime: args.end, timeZone: tz };
       if (args.description) patch.body = { contentType: 'Text', content: args.description };
-      if (Object.keys(patch).length === 0) return CALENDAR_NOTHING_TO_CHANGE;   // B11
+      if (Object.keys(patch).length === 0) return CALENDAR_NOTHING_TO_CHANGE;
 
       const endpoint = calendarId ? `${calendarPrefix(calendarId)}events/${eventId}` : `me/events/${eventId}`;
       const result = await msGraphWrite('PATCH', endpoint, patch, agentId, agentName, 'calendar_update_ms', {
         eventId: args.event_id, calendarId,
       }, slot);
       if (!result.ok) return `Error updating event: ${result.error}`;
+      // Graph emails the update to the event's guests, whom the answer lists.
+      const updated = result.data as { id?: string; attendees?: Array<{ emailAddress?: { address?: string } }> } | null;
+      const guests = (updated?.attendees ?? []).flatMap((a) => a.emailAddress?.address ?? []);
+      if (guests.length > 0) recordInvitation(agentId, 'calendar_update_ms', updated?.id, guests);
       return `Calendar event ${args.event_id} updated`;
     }
 
@@ -1291,7 +1279,7 @@ export async function executeMicrosoftWriteTool(
         },
         ...memberEmails.map(email => ({
           '@odata.type': '#microsoft.graph.aadUserConversationMember',
-          'user@odata.bind': `https://graph.microsoft.com/v1.0/users('${email}')`,
+          'user@odata.bind': `https://graph.microsoft.com/v1.0/users('${odataQuoted(email)}')`,
           roles: ['owner'],
         })),
       ];
@@ -1320,8 +1308,7 @@ export async function executeMicrosoftWriteTool(
       }, agentId, agentName, 'teams_send_message', { chatId: args.chat_id }, slot);
 
       if (!result.ok) return `Error sending Teams message: ${result.error}`;
-      // C26: Graph returns the created chatMessage resource with its id; capture
-      // it (was discarded). No id on a 2xx = unverifiable, fail the turn.
+      // Graph returns the created message with its id; a 2xx without one is unverifiable and reported as an error.
       const tmData = result.data as { id?: string } | null;
       if (!tmData?.id) {
         writeToolReceipt({ agentId, tool: 'teams_send_message', tier: 1, verified: false, basis: 'http-status', recipient: args.chat_id as string, detail: { anomaly: 'teams message 2xx but no message id' } });
@@ -1339,8 +1326,8 @@ export async function executeMicrosoftWriteTool(
       const driveId = args.drive_id as string | undefined;
       const prefix = drivePrefix(driveId);
 
-      if (shareType === 'invite' && email) {
-        // Direct invite
+      if (email) {
+        // A named person is added by an invitation for either type: a 'users' link alone adds nobody.
         const result = await msGraphWrite('POST', `${prefix}items/${fileId}/invite`, {
           recipients: [{ email }],
           roles: [role === 'write' ? 'write' : 'read'],
@@ -1350,20 +1337,17 @@ export async function executeMicrosoftWriteTool(
 
         if (!result.ok) return `Error sharing file: ${result.error}`;
         return `File shared with ${email} (${role} access). They'll receive an email invitation.`;
-      } else {
-        // Create sharing link
-        const linkType = role === 'write' ? 'edit' : 'view';
-        const scope = email ? 'users' : 'anonymous';
-
-        const result = await msGraphWrite('POST', `${prefix}items/${fileId}/createLink`, {
-          type: linkType,
-          scope,
-        }, agentId, agentName, 'onedrive_share', { fileId: args.file_id, role, scope, driveId }, slot);
-
-        if (!result.ok) return `Error creating sharing link: ${result.error}`;
-        const data = result.data as { link?: { webUrl?: string } };
-        return `Sharing link created: ${data?.link?.webUrl ?? '(no URL returned)'}`;
       }
+      if (shareType === 'invite') return 'Error: type invite needs an email.';
+
+      const result = await msGraphWrite('POST', `${prefix}items/${fileId}/createLink`, {
+        type: role === 'write' ? 'edit' : 'view',
+        scope: 'anonymous',
+      }, agentId, agentName, 'onedrive_share', { fileId: args.file_id, role, scope: 'anonymous', driveId }, slot);
+
+      if (!result.ok) return `Error creating sharing link: ${result.error}`;
+      const data = result.data as { link?: { webUrl?: string } };
+      return `Sharing link created: ${data?.link?.webUrl ?? '(no URL returned)'}`;
     }
 
     case 'outlook_mark_read': {
@@ -1458,7 +1442,6 @@ export async function executeMicrosoftWriteTool(
       // 1. Fetch the message to find the attachment metadata. Teams
       //    attachments live as an array on the message body, not at a
       //    dedicated /attachments collection.
-      const { msGraphRead } = await import('./client.js');
       const msgResult = await msGraphRead(
         `chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}?$select=id,attachments`,
         agentId, agentName, 'teams_download_attachment',
@@ -1582,12 +1565,12 @@ export async function executeMicrosoftWriteTool(
       // delegate access works and handing the agent the owner's email
       // to use as calendar_id on subsequent calls.
       const msg = await msGraphRead(
-        `me/messages/${messageId}?$select=from,subject,itemClass`,
+        `me/messages/${messageId}?$select=from,subject`,
         agentId, agentName, 'calendar_accept_share_ms:read', { messageId: rawMessageId },
       slot);
       if (!msg.ok) return `Error reading share-invitation message: ${msg.error}`;
 
-      const m = msg.data as { from?: { emailAddress?: { address?: string; name?: string } }; subject?: string; itemClass?: string };
+      const m = msg.data as { from?: { emailAddress?: { address?: string; name?: string } }; subject?: string };
       const ownerEmail = m.from?.emailAddress?.address;
       const ownerName = m.from?.emailAddress?.name;
       if (!ownerEmail) {
@@ -1714,7 +1697,7 @@ export async function executeMicrosoftWriteTool(
       }, agentId, agentName, 'teams_send_channel_message', { teamId: args.team_id, channelId: args.channel_id }, slot);
 
       if (!result.ok) return `Error sending channel message: ${result.error}`;
-      // C26: capture the returned message resource id (was discarded).
+      // The returned message id is the proof that it was posted.
       const tcmData = result.data as { id?: string } | null;
       if (!tcmData?.id) {
         writeToolReceipt({ agentId, tool: 'teams_send_channel_message', tier: 1, verified: false, basis: 'http-status', recipient: args.channel_id as string, detail: { anomaly: 'teams channel message 2xx but no message id', teamId: args.team_id } });
@@ -1738,12 +1721,11 @@ export async function executeMicrosoftWriteTool(
         endDateTime: end,
       }, agentId, agentName, 'online_meeting_create', { subject, start, end }, slot);
       if (!result.ok) return `Error creating online meeting: ${result.error}`;
-      const m = result.data as { id?: string; joinUrl?: string; joinWebUrl?: string };
+      const m = result.data as { id?: string; joinWebUrl?: string };
       const lines = [
         `Online meeting "${subject}" created.`,
         m.id ? `ID: ${m.id}` : null,
-        m.joinUrl ? `Join URL: ${m.joinUrl}` : null,
-        m.joinWebUrl && m.joinWebUrl !== m.joinUrl ? `Web URL: ${m.joinWebUrl}` : null,
+        m.joinWebUrl ? `Join URL: ${m.joinWebUrl}` : null,
         '',
         'To attach this meeting to a calendar event, include the join URL in the description when calling calendar_create_ms.',
       ].filter(Boolean);
@@ -1886,7 +1868,15 @@ export async function executeMicrosoftWriteTool(
 
     case 'contacts_update': {
       const contactId = encodeURIComponent(args.contact_id as string);
-      const body = buildContactBody(args);
+      // One name part alone would become the whole display name, so the other is read from the contact first.
+      let named = args;
+      if ((args.name ?? args.display_name) === undefined && (args.first_name === undefined) !== (args.last_name === undefined)) {
+        const current = await msGraphRead(`me/contacts/${contactId}?$select=givenName,surname`, agentId, agentName, 'contacts_update', { contactId: args.contact_id }, slot);
+        if (!current.ok) return `Error reading contact: ${current.error}`;
+        const now = current.data as { givenName?: string | null; surname?: string | null };
+        named = { first_name: now.givenName ?? undefined, last_name: now.surname ?? undefined, ...args };
+      }
+      const body = buildContactBody(named);
       if ('error' in body) return body.error;
       if (Object.keys(body.payload).length === 0) {
         return 'Error: no updates provided. Pass at least one of name/first_name/last_name/email/phone/company/job_title/notes.';
@@ -1915,7 +1905,6 @@ export async function executeMicrosoftWriteTool(
       // application/xhtml+xml). The title becomes the H1 at the top of the
       // page. If the caller passes plain text, wrap it in a paragraph so
       // the page renders sensibly.
-      const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       const escapedTitle = escapeHtml(title);
       const bodyHtml = isHtml ? body : `<p>${escapeHtml(body).replace(/\n/g, '<br>')}</p>`;
       const html = `<!DOCTYPE html><html><head><title>${escapedTitle}</title></head><body>${bodyHtml}</body></html>`;
@@ -1948,7 +1937,6 @@ export async function executeMicrosoftWriteTool(
       // OneNote append uses the /content endpoint with a PATCH and a
       // JSON command array. `target: 'body'` + `action: 'append'` appends
       // the content at the end of the page body.
-      const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       const contentHtml = isHtml ? body : `<p>${escapeHtml(body).replace(/\n/g, '<br>')}</p>`;
       const commands = [{ target: 'body', action: 'append', content: contentHtml }];
 

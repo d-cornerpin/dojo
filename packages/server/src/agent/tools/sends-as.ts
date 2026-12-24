@@ -15,7 +15,7 @@ export function sendsAs(canonicalName: string, args: Record<string, unknown>): s
   if (canonicalName === 'calendar_respond_invite' || canonicalName === 'calendar_respond_invite_ms') return 'meeting reply';
   if (canonicalName === 'calendar_create' && invitesGuests(args)) return 'invitation to the guests';
   if (canonicalName === 'calendar_create_ms' && hasAttendees(args)) return 'invitation to the guests';
-  if (canonicalName === 'onedrive_share' && args.type === 'invite' && typeof args.email === 'string' && args.email) return 'file invitation';
+  if (canonicalName === 'onedrive_share' && typeof args.email === 'string' && args.email) return 'file invitation';
   if (canonicalName === 'teams_send_message' || canonicalName === 'teams_send_channel_message') return 'Teams post';
   return null;
 }
