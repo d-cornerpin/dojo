@@ -1,6 +1,6 @@
 /** On or off, at once. A yes or no that is saved with a form is a Check. */
-export const Switch = ({ label, on, onChange, disabled }: {
-  label: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean;
+export const Switch = ({ label, on, onChange, disabled, tip }: {
+  label: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean; tip?: string;
 }) => (
   <button
     type="button"
@@ -8,6 +8,7 @@ export const Switch = ({ label, on, onChange, disabled }: {
     aria-checked={on}
     aria-label={label}
     disabled={disabled}
+    data-tip={tip}
     className="switch"
     onClick={(e) => { e.stopPropagation(); onChange(!on); }}
   />

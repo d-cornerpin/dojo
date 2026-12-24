@@ -149,7 +149,9 @@ export const TechniqueCard = ({
     >
       <div className="flex items-start gap-2">
         <button type="button" className="t-title flex-1 min-w-0 text-left break-words">{technique.name}</button>
-        <Button kind="icon" small busy={sharing} tip="Share (downloads a .dojo.zip file)" aria-label="Share technique" onClick={handleShare}><Icon name="share" /></Button>
+        {onChange && technique.state === 'published' && (
+          <Switch label="Enabled" tip={technique.enabled ? 'Enabled' : 'Not enabled'} on={technique.enabled} onChange={(on) => onChange(technique.id, { enabled: on })} />
+        )}
       </div>
 
       <div className="t-desc break-words">{technique.description ?? 'No description'}</div>
@@ -163,22 +165,18 @@ export const TechniqueCard = ({
         {overflow > 0 && <span className="badge">+{overflow}</span>}
       </div>
 
-      <div className="t-desc">{technique.authorAgentName ?? 'Unknown'} &middot; {uses} &middot; {age} &middot; v{technique.version}</div>
-
-      {onChange && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-auto pt-3 border-t border-hair t-desc">
-          {technique.state === 'published' && (
-            <span className="flex items-center gap-2">
-              Enabled
-              <Switch label="Enabled" on={technique.enabled} onChange={(on) => onChange(technique.id, { enabled: on })} />
-            </span>
-          )}
-          <span className="flex items-center gap-2">
-            Pinned
-            <Switch label="Pinned" on={technique.pinned} onChange={(on) => onChange(technique.id, { pinned: on })} />
-          </span>
-        </div>
-      )}
+      <div className="flex items-center gap-2">
+        <div className="t-desc flex-1 min-w-0">{technique.authorAgentName ?? 'Unknown'} &middot; {uses} &middot; {age} &middot; v{technique.version}</div>
+        {onChange && (
+          <Button
+            kind="icon" small aria-label="Pinned" aria-pressed={technique.pinned} tip={technique.pinned ? 'Unpin' : 'Pin'}
+            onClick={(e) => { e.stopPropagation(); onChange(technique.id, { pinned: !technique.pinned }); }}
+          >
+            <Icon name="pin" solid={technique.pinned} className={technique.pinned ? 'text-accent' : ''} />
+          </Button>
+        )}
+        <Button kind="icon" small busy={sharing} tip="Share (downloads a .dojo.zip file)" aria-label="Share technique" onClick={handleShare}><Icon name="share" /></Button>
+      </div>
     </article>
   );
 };

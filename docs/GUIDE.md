@@ -37,7 +37,7 @@ What the Dojo remembers, in tabs: Entries (the memories, which you can read and 
 Reusable know-how you teach an agent.
 - Start a new technique and a trainer talks you through it.
 - Open a technique to read, edit or publish it. Unpublish and Delete are behind the three dots.
-- Pin a technique with the "Pinned" switch on its card.
+- Pin a technique with the pin button at the foot of its card. The switch at the top of a published card turns it on or off.
 
 ## Tracker
 

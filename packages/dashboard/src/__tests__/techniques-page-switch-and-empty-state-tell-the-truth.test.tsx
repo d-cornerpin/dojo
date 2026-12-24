@@ -57,14 +57,25 @@ describe('Techniques page tells the truth', () => {
     expect(request).toHaveBeenCalledWith('/techniques/t1', expect.objectContaining({ method: 'PUT', body: '{"enabled":false}' }));
   });
 
-  it('the Pinned switch sends the pin and shows on', async () => {
+  it('the pin button sends the pin and shows pressed, with the tip naming the next act', async () => {
     serve();
     view();
-    const sw = (await screen.findAllByRole('switch', { name: 'Pinned' }))[0];
-    expect(sw.getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(sw);
-    await waitFor(() => expect(screen.getAllByRole('switch', { name: 'Pinned' })[0].getAttribute('aria-checked')).toBe('true'));
+    const pin = (await screen.findAllByRole('button', { name: 'Pinned' }))[0];
+    expect(pin.getAttribute('aria-pressed')).toBe('false');
+    expect(pin.getAttribute('data-tip')).toBe('Pin');
+    fireEvent.click(pin);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Pinned' })[0].getAttribute('aria-pressed')).toBe('true'));
+    expect(screen.getAllByRole('button', { name: 'Pinned' })[0].getAttribute('data-tip')).toBe('Unpin');
     expect(request).toHaveBeenCalledWith('/techniques/t1', expect.objectContaining({ method: 'PUT', body: '{"pinned":true}' }));
+  });
+
+  it('a draft has no Enabled switch and says Draft, but can still be pinned and shared', async () => {
+    request.mockResolvedValue({ ok: true, data: [{ ...tech('t1', ['x']), state: 'draft' }] });
+    view();
+    expect(await screen.findByText('Draft', { selector: '.badge' })).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pinned' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Share technique' })).toBeTruthy();
   });
 
   it('with one tag chosen the other tags are still offered', async () => {
