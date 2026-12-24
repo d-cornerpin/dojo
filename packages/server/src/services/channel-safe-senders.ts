@@ -150,9 +150,10 @@ export function anchoredWords(row: { content: string; channel: string | null; in
   return who ? `${who.name}${who.description ? `, ${who.description}` : ''}\n${words}` : words;
 }
 
-/** The loop's sameness test: the sender's own words, where digits (a "Meeting 12" / "Meeting 13" pair) never tell two apart. */
+/** The loop's sameness test: the sender's own words. Digits never tell two worded texts apart ("Meeting 12" and
+ *  "Meeting 13"); a text with no letters, such as a number or a time, is compared as written. */
 const loopWords = (text: string | null): string | null =>
-  text === null ? null : text.toLowerCase().replace(/\d/g, '').replace(/\s+/g, ' ').trim();
+  text === null ? null : (/\p{L}/u.test(text) ? text.replace(/\d/g, '') : text).toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** Whether this sender is looping (the same words four times with no owner word in between, since his last
  *  dismissal): their message is held for the agent's next turn, the owner gets one card, and the returned line

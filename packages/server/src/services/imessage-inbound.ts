@@ -19,7 +19,8 @@ import { isContentFreeCourtesy } from '../agent/v2/classifiers/inbound-courtesy.
 import { inboundIMessageText, strangerTextNotice } from '../tools/inbound-fences.js';
 import { findSafeSenderByAddress, recipientKind } from './safe-senders.js';
 import { loopHold } from './channel-safe-senders.js';
-import { formatBytes, type ImessageAttachmentResult } from './imessage-attachments.js';
+import { formatBytes } from '../agent/image-prep.js';
+import type { ImessageAttachmentResult } from './imessage-attachments.js';
 import { sendIMessageText, toldOutcome, getSafeSenders } from './imessage-bridge.js';
 
 const logger = createLogger('imessage');
@@ -273,7 +274,7 @@ export async function processInboundIMessage(
           error: markerErr instanceof Error ? markerErr.message : String(markerErr),
         });
       }
-      logger.info('RC-8: damped content-free courtesy from agent sender (no turn taken)', {
+      logger.info('damped content-free courtesy from agent sender (no turn taken)', {
         from: recipientKind(sender), name: senderRecord.name,
       });
     } else if (wakeAgent && senderRecord && !held) {

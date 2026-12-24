@@ -1,4 +1,4 @@
-// Watchers' "already notified" list (`*_notified_<account>` in `config`), saved after EACH message acted on:
+// The mail watchers' "already notified" list (`<service>_notified_ids[_<account>]` in `config`), saved after EACH message acted on:
 // a poll that throws part-way must not make the next poll re-read the same messages.
 import { setConfigValue } from '../config/config-value.js';
 

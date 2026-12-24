@@ -86,7 +86,7 @@ export function judgeGmailOwnerEmail(a: { kind: 'agent' | 'user'; placement: Own
     provider: 'gmail', kind: a.kind, placement: a.placement, from: a.from, deliveryRef: `gmail:${a.accountId}:${a.messageId}`,
     headers: async () => a.headers,
     newBody: async () => { const p = await payload(); return p ? extractOwnGmailText(p) : null; },
-    isMeeting: async () => { const p = await payload(); return p === null || hasCalendarPart(p) || a.headers.some((h) => h.name.toLowerCase() === 'content-type' && /calendar/i.test(h.value)); },
+    isMeeting: async () => { const p = await payload(); return p === null || hasCalendarPart(p); },
   });
 }
 
@@ -106,11 +106,11 @@ export function judgeOutlookOwnerEmail(a: { kind: 'agent' | 'user'; placement: O
 }
 
 /** Runs a confirmed owner email's command or approval through the text handler; returns the agent's note. */
-export async function ownerEmailCommandNote(ownerMail: OwnerEmailOutcome): Promise<string> {
+export async function ownerEmailCommandNote(ownerMail: OwnerEmailOutcome, sentAtMs?: number): Promise<string> {
   if (ownerMail.state !== 'confirmed' || 'reread' in ownerMail || !isOwnerCommandText(ownerMail.words)) return '';
   try {
     const { handleConfirmedOwnerEmailWords } = await import('./imessage-commands.js');
-    const result = await handleConfirmedOwnerEmailWords(ownerMail.words);
-    return result ? `\n\n[Dojo: the owner's words in this email were a command or an approval, and the Dojo carried it out as it does for a text. Its result: "${result}" Tell the owner in your own words.]` : '';
+    const result = await handleConfirmedOwnerEmailWords(ownerMail.words, sentAtMs);
+    return result ? `\n\n[Dojo: the owner's words in this email were a command or an approval, and the Dojo handled it as it does for a text. Its result: "${result}" Tell the owner in your own words.]` : '';
   } catch { return ''; }
 }

@@ -268,9 +268,6 @@ async function pollMessages(): Promise<void> {
           continue;
         }
 
-        // Set when the attachment-readiness race is lost below, so never-downloaded files are surfaced to the model.
-        let attachmentDownloadGaveUp = false;
-
         // Attachment-readiness gate: if chat.db claims attachments that are not on disk yet, break out of this poll WITHOUT
         // advancing lastSeenRowId so the next poll retries, bounded by MAX_ATTACHMENT_RETRIES.
         if (approved && msg.cache_has_attachments === 1) {
@@ -294,7 +291,6 @@ async function pollMessages(): Promise<void> {
               reason: readiness.reason,
             });
             deferredAttachmentRetries.delete(msg.ROWID);
-            attachmentDownloadGaveUp = true;
           }
         }
 
@@ -307,18 +303,8 @@ async function pollMessages(): Promise<void> {
         const attachmentResult = approved ? fetchImessageAttachments(chatDb, msg.ROWID, primaryId)
           : { uploadedFiles: [], inlinedTextBlocks: [], mentionedAttachments: describeUnreadyAttachments(chatDb, msg.ROWID, 'not opened: the sender is not on the approved list') };
 
-        // Retries exhausted: tell the MODEL an attachment was sent but never finished downloading, so it asks for a
-        // resend instead of confabulating. Run AFTER the fetch so a late file is delivered and not double-listed.
-        if (attachmentDownloadGaveUp) {
-          const neverArrived = describeUnreadyAttachments(chatDb, msg.ROWID);
-          if (neverArrived.length > 0) {
-            attachmentResult.mentionedAttachments.push(...neverArrived);
-            logger.info('iMessage give-up: surfaced never-downloaded attachments to the model', {
-              rowid: msg.ROWID,
-              count: neverArrived.length,
-            });
-          }
-        }
+        // A file that is not on this Mac is still told, so the model asks for a resend instead of guessing.
+        if (approved) attachmentResult.mentionedAttachments.push(...describeUnreadyAttachments(chatDb, msg.ROWID));
 
         const totalAttachmentCount =
           attachmentResult.uploadedFiles.length +
@@ -335,7 +321,7 @@ async function pollMessages(): Promise<void> {
         }
 
         logger.info('iMessage received', {
-          from: recipientKind(sender),
+          from: approved ? recipientKind(sender) : 'a sender not on the list',
           textLength: cleanedText.length,
           uploaded: attachmentResult.uploadedFiles.length,
           inlined: attachmentResult.inlinedTextBlocks.length,
@@ -482,7 +468,7 @@ export function startIMBridge(recipientId: string): void {
     }
   }
 
-  logger.info('Starting iMessage bridge', { approvedSenders, lastSeenRowId });
+  logger.info('Starting iMessage bridge', { count: approvedSenders.length, lastSeenRowId });
 
   pollTimer = setInterval(() => {
     pollMessages().catch(err => {
@@ -679,7 +665,7 @@ async function sendIMessageInner(recipient: string, rawText: string, opts: SendO
     const verdict = await verdictAfterSend(() => messagesVerdictSince(rawText, sinceMs));
     if (verdict.result !== 'sent') return verdict;
     logger.info('iMessage sent', { to: recipientKind(recipient), textLength: text.length, via });
-    // No `imessage:sent` broadcast: the dashboard sees delivery via the [SENT VIA IMESSAGE to <owner>] marker.
+    // No `imessage:sent` broadcast.
     return { result: 'sent' };
   } catch (err) {
     const stopped = byTheStop(err);

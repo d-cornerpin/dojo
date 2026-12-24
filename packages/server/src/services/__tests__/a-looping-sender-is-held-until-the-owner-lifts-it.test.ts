@@ -75,6 +75,11 @@ describe('a looping sender', () => {
     await store(FRIEND, 'Meeting 12', 'GUID-digit-3');
     expect(loopHold(FRIEND, 'Friend', asFriend('Meeting 14'))).toContain('4 times');
   });
+  it('holds no one for answering with different numbers or times', async () => {
+    for (const [i, text] of ['3', '15', '2', '10:30', '4:15', '9:00'].entries()) await store(FRIEND, text, `GUID-number-${i}`);
+    expect(loopHold(FRIEND, 'Friend', asFriend('2026'))).toBeNull();
+    expect(loopHold(FRIEND, 'Friend', asFriend('11:45'))).toBeNull();
+  });
 });
 
 let woke = 0;

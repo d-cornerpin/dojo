@@ -11,7 +11,7 @@ import { timedOut, wasCutByTheStop, wasNeverStarted } from './imessage-run.js';
 const logger = createLogger('imessage');
 export const CHAT_DB_PATH = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
 export const IMSG_CONTROL_KEY = 'dep:imsg-permission'; // the owner card about imsg's leave to control Messages
-const IMSG_STUCK = 'The iMessage helper (imsg) timed out on three sends in a row. macOS is most likely waiting for your leave for it to control Messages: at the Mac, look for a request on the screen, or open System Settings, Privacy & Security, Automation, and allow it to control Messages. Nothing is switched off: the next send tries again, and this notice ends by itself when a send goes out.';
+const IMSG_STUCK = 'The iMessage helper (imsg) could not send. macOS has most likely not given it leave to control Messages: at the Mac, look for a request on the screen, or open System Settings, Privacy & Security, Automation, and allow it. Nothing is switched off: the next send tries again, and this notice ends by itself when a send goes out.';
 const tellImsgStuck = (): void => { tellOwner(IMSG_CONTROL_KEY, IMSG_STUCK); };
 export function imsgRebuilt(): void { ownerConditionCleared(IMSG_CONTROL_KEY); }
 

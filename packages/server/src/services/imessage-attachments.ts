@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger } from '../logger.js';
 import Database from 'better-sqlite3';
-import { isHeic } from '../agent/image-prep.js';
-import { homeDir } from '../home.js';
+import { formatBytes, isHeic } from '../agent/image-prep.js';
+import { expandTilde } from '../agent/path-resolve.js';
 import { type UploadedFile, agentUploadDir, copyUpload, getFileCategory, missingMimeType, IMAGE_TYPES, PDF_TYPES } from '../gateway/upload-store.js';
 
 const logger = createLogger('imessage');
@@ -22,12 +22,6 @@ interface IMessageAttachmentRow {
 // Text files under `INLINE_TEXT_MAX_BYTES` are inlined.
 const INLINE_TEXT_MAX_BYTES = 64 * 1024; // 64 KB per text file
 
-export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 interface MentionedAttachment {
   name: string;
   mimeType: string;
@@ -39,12 +33,6 @@ export interface ImessageAttachmentResult {
   uploadedFiles: UploadedFile[];   // image/PDF copied to disk, runtime injects as content blocks
   inlinedTextBlocks: string[];     // small text files read + framed for the message body
   mentionedAttachments: MentionedAttachment[]; // everything else, metadata only
-}
-
-function expandHomedir(p: string): string {
-  if (p.startsWith('~/')) return path.join(homeDir(), p.slice(2));
-  if (p === '~') return homeDir();
-  return p;
 }
 
 export function stripAttachmentPlaceholder(text: string | null): string {
@@ -66,8 +54,8 @@ export function isMessageAttachmentReady(
   if (rows.length === 0) return { ready: true };
 
   for (const row of rows) {
-    if (!row.filename) continue; // attachment row exists but no path, skip it silently
-    const srcPath = expandHomedir(row.filename);
+    if (!row.filename) continue; // no path yet: nothing on disk to wait for
+    const srcPath = expandTilde(row.filename);
     if (!fs.existsSync(srcPath)) {
       return {
         ready: false,
@@ -103,7 +91,7 @@ export function fetchImessageAttachments(
 
   for (const row of rows) {
     if (!row.filename) continue;
-    const srcPath = expandHomedir(row.filename);
+    const srcPath = expandTilde(row.filename);
 
     if (!fs.existsSync(srcPath)) {
       logger.warn('iMessage attachment file missing on disk, skipping', {
@@ -199,8 +187,8 @@ export function fetchImessageAttachments(
   return result;
 }
 
-// When retries are exhausted the MODEL still gets an honest note that something was sent but never arrived. Run
-// AFTER fetchImessageAttachments so files that did arrive are not duplicated. A stranger's files are named, never opened.
+// The MODEL gets an honest note for every file that was sent but is not on this Mac. Run AFTER
+// fetchImessageAttachments so files that did arrive are not listed twice. A stranger's files are named, never opened.
 export function describeUnreadyAttachments(
   chatDb: Database.Database,
   messageRowid: number,
@@ -222,7 +210,7 @@ export function describeUnreadyAttachments(
 
   const out: MentionedAttachment[] = [];
   for (const row of rows) {
-    const srcPath = row.filename ? expandHomedir(row.filename) : null;
+    const srcPath = row.filename ? expandTilde(row.filename) : null;
     if (!strangerReason && srcPath && fs.existsSync(srcPath)) continue;
     out.push({
       name: row.transfer_name || (srcPath ? path.basename(srcPath) : `attachment ${row.ROWID}`),

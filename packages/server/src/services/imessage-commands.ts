@@ -1,12 +1,13 @@
 // Built-in iMessage command handlers.
 
-import os from 'node:os';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { terminateAgent } from '../agent/spawner.js';
 import { getPrimaryAgentId, getPrimaryAgentName } from '../config/platform.js';
 import { dojoVoice } from '../agent/dojo-voice.js';
 import { busyWith } from '../agent/agent-status.js';
+import { getDailySpend } from '../costs/spend.js';
+import { getResourceInfo } from './resource-monitor.js';
 
 const logger = createLogger('imessage-commands');
 
@@ -43,10 +44,10 @@ async function routeIMCommand(text: string, senderAddress: string, sentAtMs?: nu
 
 /**
  * A CONFIRMED owner email is the owner speaking (`mail-owner-intake.ts` was the gate), so this runs the SAME
- * command and approval handler a text reaches. Null when the words are not a command.
+ * command and approval handler a text reaches, with the same age limit. Null when the words are not a command.
  */
-export async function handleConfirmedOwnerEmailWords(words: string): Promise<string | null> {
-  return runCommand(firstLineOf(words), true, undefined);
+export async function handleConfirmedOwnerEmailWords(words: string, sentAtMs?: number): Promise<string | null> {
+  return runCommand(firstLineOf(words), true, undefined, sentAtMs);
 }
 
 async function runCommand(trimmed: string, isOwner: boolean, senderRecord: unknown, sentAtMs?: number | null): Promise<string | null> {
@@ -138,13 +139,7 @@ function getStatusReport(): string {
       'SELECT status FROM agents WHERE id = ?'
     ).get(getPrimaryAgentId()) as { status: string } | undefined)?.status ?? 'unknown';
 
-    const totalMem = os.totalmem();
-    const freeMem = os.freemem();
-
-    const todayCost = (db.prepare(`
-      SELECT COALESCE(SUM(cost_usd), 0) as total FROM cost_records
-      WHERE created_at >= datetime('now', '-1 day')
-    `).get() as { total: number }).total;
+    const { memory } = getResourceInfo();
 
     const uptime = process.uptime();
     const hours = Math.floor(uptime / 3600);
@@ -154,8 +149,8 @@ function getStatusReport(): string {
       'Status report',
       `${getPrimaryAgentName()}: ${primaryStatus}`,
       `Agents: ${agentCount} active (${busy.length ? `busy: ${busy.join(', ')}` : 'none busy'})`,
-      `Memory: ${Math.round(freeMem / 1024 / 1024)}MB free / ${Math.round(totalMem / 1024 / 1024)}MB total`,
-      `Today's cost: $${todayCost.toFixed(4)}`,
+      `Memory: ${memory.free}MB free / ${memory.total}MB total`,
+      `Cost in the last 24 hours: $${getDailySpend().toFixed(4)}`,
       `Uptime: ${hours}h ${mins}m`,
     ].join('\n');
   } catch (err) {

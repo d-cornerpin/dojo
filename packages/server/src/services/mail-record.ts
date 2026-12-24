@@ -32,7 +32,7 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
     directToAgent: isDirectToAgent, toolHint: `${view.kind === 'agent' ? '' : 'user_'}${p.name}_read`, addressing: mail.addressing,
     ownerEmail: ownerMail.state === 'none' ? undefined : ownerMail,
   };
-  const note = await ownerEmailCommandNote(ownerMail);
+  const note = await ownerEmailCommandNote(ownerMail, mail.receivedAt);
   let content = mailNoticeContent(notice) + note;
   // A mail a machine sent, and a mail that would have woken the agent from one sender repeating the same words with
   // no word from the owner in between, get no automatic answer: the row is stored not-direct and carries its own
