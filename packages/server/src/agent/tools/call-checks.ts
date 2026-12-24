@@ -1,5 +1,5 @@
 // The answers a tool call can get BEFORE it runs, in the door's order: deny set, project-manager wall, unknown
-// arguments, malformed JSON, the declared gates. It only answers: no audit row, no log line, no capability.
+// arguments, malformed JSON, a look's send to others, the declared gates. It only answers: no audit row, no log line, no capability.
 import { resolveAgentRef, resolveGroupRef } from '../tool-helpers.js';
 import { gatesForCall } from './gates.js';
 import { redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
@@ -8,6 +8,7 @@ import { getAgentDenySet } from './surface.js';
 import { allUnknownArgsRefusal, unreadArgsRefusal } from './unknown-args-refusal.js';
 import { unreadWorkArgs, type WorkOp } from '../../tools/work-verbs.js';
 import { agentCanSelfCompleteById, permissionDeniedMessage } from './util.js';
+import { refuseSendOnALook } from '../v2/send-recipient.js';
 import { evaluateGate } from './gate-eval.js';
 import { isPMAgent } from '../../config/platform.js';
 import { pmMayCall } from '../../tracker/pm-agent.js';
@@ -73,6 +74,8 @@ export async function firstRefusal(agentId: string, name: string, args: Record<s
     const rawSnippet = String(redactDeclaredSecretArgs(name, args)?.__malformed_args).slice(0, 300);
     return refused(`Error: Your tool call arguments for "${name}" were malformed JSON and could not be parsed.\n\nThe raw text was:\n${rawSnippet}\n\nPlease retry this tool call with valid JSON arguments. Call load_tool_docs(tools=["${name}"]) to see the expected parameter schema.`, 'PARSE_ERROR');
   }
+  const offLook = refuseSendOnALook(agentId, name, args);
+  if (offLook) return refused(offLook, 'PERMISSION_DENIED', { as: name, resource: null, reason: 'a look writes only to the owner' });
   // THE GATE LOOP: the gates `agent/tools/gates.ts` declares for this call, in order; the first refusal is the answer.
   for (const gate of gatesForCall(name, args)) {
     const outcome = await evaluateGate(gate, {

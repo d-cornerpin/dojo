@@ -20,6 +20,7 @@ import { getDb } from '../../../../db/connection.js';
 import { SENT_TEXT_MAX_CHARS } from '../../../../receipts/store.js';
 import { recipientIdsMatch } from '../../../recipient-identity.js';
 import { outboundChannelForTool, outboundRecipientForTool, outboundWordsForTool } from '../../outbound.js';
+import { addressesIn } from '../../send-recipient.js';
 import { requestsTakenUpBy, servedBy, takenUp } from '../../../../work/task-turns.js';
 import { standing } from '../../work-lineage.js';
 import { renderInstant } from '../../../../memory/message-stamp.js';
@@ -147,8 +148,7 @@ const placeholderLeft: SendHold = (tc, ctx) => {
 const strangerMail: SendHold = (tc, ctx) => {
   const a = (tc.arguments ?? {}) as Record<string, unknown>;
   if (!/^(user_)?(gmail|outlook)_(send|forward)$/.test(tc.name) || isPrimaryAgent(ctx.agentId) || !mayReachOthersOn(ctx.agentId, 'email')) return null;
-  const outside = [...new Set([a.to, a.cc, a.bcc].flatMap((v) => Array.isArray(v) ? v : [v]).filter((v): v is string => typeof v === 'string')
-    .flatMap((v) => v.split(/[,;]/)).map((p) => cleanEmailAddress(/<([^>]+)>/.exec(p)?.[1] ?? p)).filter((x): x is string => x !== null)
+  const outside = [...new Set(addressesIn([a.to, a.cc, a.bcc]).map(cleanEmailAddress).filter((x): x is string => x !== null)
     .filter((x) => !isHouseholdAddress(x)))].sort();
   if (outside.length === 0) return null;
   return { key: `review|${outside.join(',')}`, why: `This mail goes to ${outside.join(', ')}, who ${outside.length === 1 ? 'is' : 'are'} on none of the Dojo's approved lists, `

@@ -5,6 +5,7 @@
 
 import { getDb } from '../../db/connection.js';
 import { setConfigValue } from '../../config/config-value.js';
+import { turnContext, turnStamp } from '../../agent/turn-context.js';
 
 export interface Cursors {
   msgSeq: number; vaultAt: string; vaultId: string;
@@ -35,6 +36,13 @@ const blankCursors = (): Cursors => ({
 const blank = (): LookState => ({
   armed: false, cursors: blankCursors(), lastLookAt: 0, lastFreshEyesAt: 0, inFlight: null,
 });
+
+/** The one answer to "is this done on a look": a look's page started the live turn, and no other turn is declared for it
+ *  (a queued reply tried again declares its own). */
+export function onALook(agentId: string): boolean {
+  const live = turnContext(agentId), trigger = live?.triggerMessageId;
+  return !!trigger && turnStamp(agentId).turnNumber === (live?.turnNumber ?? null) && !!getDb().prepare(`SELECT 1 FROM messages WHERE id = ? AND origin_intent = 'look'`).get(trigger);
+}
 
 export function readLookState(): LookState {
   try {

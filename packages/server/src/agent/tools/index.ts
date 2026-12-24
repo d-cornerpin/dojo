@@ -1,7 +1,7 @@
 // THE EXECUTOR. `executeTool` is the single door every tool call goes through: the
 // loop's batches, its auto-delivery sends, the parked a2a resumes. THE ORDER IS THE CONTRACT:
 //   0. Repair argument types against the tool's own schema (`repairArgTypes`): a number or a yes/no sent as text.
-//   1-5. `firstRefusal`: the deny set, the PM overseer wall, unknown arguments, malformed JSON, the declared gates.
+//   1-5. `firstRefusal`: the deny set, the PM overseer wall, unknown arguments, malformed JSON, a look's send to others, the declared gates.
 //   6. Open the call's capability.
 //   7. The schema boundary (`validateToolArgs`): AFTER the refusals (a refused call answers "permission
 //      denied"), BEFORE dispatch (no handler sees a shape it could crash on).

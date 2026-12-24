@@ -1,8 +1,9 @@
-// Two rules for every channel send tool (iMessage, SMS, email, Teams, phone):
+// Three rules for the tools that reach a person (iMessage, SMS, email, Teams, phone; rule 3 also invitations and shares):
 // 1. A send with no recipient never runs and never falls back to the addressee; the refusal
 //    names who the turn talks to and the people the tool can reach.
 // 2. A sent note names who received it and whether that is this turn's addressee.
-// Both read the turn's address (turn-address.ts); A2A is not here, send_to_agent names its peer.
+// 3. On a look, a turn nobody started, a send that can reach anyone but the owner never runs.
+// The first two read the turn's address (turn-address.ts); A2A is not here, send_to_agent names its peer.
 
 import type { ChannelKind, ToolResult } from '@dojo/shared';
 import { outboundChannelForTool, outboundRecipientForTool } from './outbound.js';
@@ -13,6 +14,11 @@ import { isOwnerOn } from '../../services/owner-on.js';
 import { getSafeSenders } from '../../services/imessage-bridge.js';
 import { getSmsReachability, describeSmsRecipients } from '../../services/capability-registry.js';
 import { NOTHING_RAN } from '../engine-lines.js';
+import { getOwnerName } from '../../config/platform.js';
+import { onALook } from '../../services/look/state.js';
+import { sendReachedOwner } from '../../services/owner-now.js';
+import { sendRecipientsOf } from '../../work/ledger-store.js';
+import { effectsFor } from '../tools/registry.js';
 
 /** The send tools whose recipient is a plain argument, with the argument names that carry it. */
 const RECIPIENT_ARGS: Readonly<Record<string, readonly string[]>> = {
@@ -68,6 +74,29 @@ function reachablePeople(base: string): string {
     }
   } catch { /* no list is better than a failed refusal */ }
   return '';
+}
+
+/** Every address in these recipient arguments: lists and comma lists taken apart, the name before an <address> dropped. */
+export const addressesIn = (values: unknown[]): string[] =>
+  values.flat().filter((v): v is string => typeof v === 'string').flatMap((v) => v.split(/[,;]/))
+    .map((p) => (/<([^>]+)>/.exec(p)?.[1] ?? p).trim()).filter((p) => p !== '');
+
+/** Google and Microsoft may tell an event's guests by themselves, and the call does not say whether the event has any. */
+const MAY_TELL_GUESTS = /^(user_)?calendar_(respond_invite|update|delete)(_ms)?$/;
+
+// Rule 3: the answer to a look's call that can reach anyone but the owner, or null when the call may run.
+export function refuseSendOnALook(agentId: string, name: string, args: Record<string, unknown>): string | null {
+  if (!onALook(agentId)) return null;
+  const channel = outboundChannelForTool(name), effects = effectsFor(name) ?? [], declared = sendRecipientsOf(args, effects);
+  // A reply goes to whoever wrote, whom the call does not name; a Teams chat is named by its id.
+  const unnamed = MAY_TELL_GUESTS.test(name) || (channel !== 'teams' && effects.some((e) => e.kind === 'send' && e.from.startsWith('derived:')));
+  if (channel === null && declared === undefined && !unnamed) return null;
+  const toOwner = sendReachedOwner();
+  const others = addressesIn([channel && outboundRecipientForTool(name, args), declared, args.cc, args.bcc]).filter((a) => !toOwner(channel ?? 'email', a));
+  if (!unnamed && others.length === 0) return null;
+  const owner = getOwnerName();
+  return `${NOTHING_RAN} This turn is a look, on which you write only to ${owner}, and this call can reach ${[...new Set(others)].join(', ') || 'someone else'}. `
+    + `Tell ${owner} what you would send, to whom and why, and send it when ${owner} says so.`;
 }
 
 function sameAsAddressee(addr: TurnAddress, channel: string, recipient: string): boolean {

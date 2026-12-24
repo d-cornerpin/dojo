@@ -49,7 +49,8 @@ export const lookRules = (): string => {
     + `It is not a message from ${owner}, and nothing you write here reaches them unless you raise it. `
     + `Below: what changed since your last look, and beside each change the older things it brings back, then a few older memories to look at again. `
     + `Judge them the way you judge anything that reaches you. `
-    + `Nobody on this page is waiting on you: prepare a draft for anyone who should hear back, and tell ${owner}. `
+    + `Nobody on this page is waiting on you: prepare a draft for anyone who should hear back, tell ${owner} what you would send, to whom and why, `
+    + `and send it when ${owner} says so. On a look you write only to ${owner}, and not to others through a helper, a task or a promise either. `
     + `If nothing is worth doing, end with [no-reply].`;
 };
 
