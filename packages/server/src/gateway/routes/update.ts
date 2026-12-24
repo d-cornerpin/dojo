@@ -295,8 +295,8 @@ export function versionIsOrderable(v: string): boolean {
 }
 
 /**
- * The rollback gate. SHAPE: the tag goes into a GitHub API URL and the artifact is rsynced with `--delete`
- * over the running install, so only a version tag may pass. ORDER: this door only goes BACK; forward
+ * The rollback gate. SHAPE: the tag goes into a GitHub API URL and the artifact replaces
+ * the running install, so only a version tag may pass. ORDER: this door only goes BACK; forward
  * movement is `applyUpdate` (channel, boot-attempt and auto-rollback machinery), so a newer tag is refused.
  * The watchdog's automatic rollback shells rollback.sh against a local backup and never comes through here.
  */
@@ -742,12 +742,12 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
     }
 
     const latestVersion = release.tag_name.replace(/^v/, '');
-    // An unreadable installed version cannot support "Already up to date": here proceeding is the safe
-    // answer, since the channel's latest repairs a broken install.
+    // An unreadable installed version cannot support "Already up to date", so the download goes on; the
+    // install step refuses a program folder whose version cannot be read.
     if (!versionIsOrderable(currentVersion)) {
       logger.warn('installing over a box whose own version could not be read', {
         currentVersion, latestVersion, channel: ch,
-        why: 'the ordering question has no answer here, and a forward install is the repair',
+        why: 'the ordering question has no answer here; the install step refuses a program folder with no readable version',
       });
     } else if (compareVersions(latestVersion, currentVersion) <= 0) {
       endUpdate();
@@ -793,7 +793,7 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
     endUpdate();
     const msg = childFailureText(err);
     logger.error('Update failed', { error: msg });
-    // A mid-update failure for space says so in plain words: curl, unzip, cp and rsync each report a full
+    // A mid-update failure for space says so in plain words: curl, unzip and cp each report a full
     // disk differently and none of those shapes is a sentence the owner can act on.
     if (isOutOfSpaceError(err)) {
       return { ok: false, message: outOfSpaceFailureMessage(msg), status: 507 };
@@ -847,7 +847,7 @@ updateRouter.get('/releases', async (c) => {
   const currentVersion = getCurrentVersion();
 
   try {
-    const response = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=15`, {
+    const response = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=100`, {
       headers: { 'Accept': 'application/vnd.github.v3+json' },
       signal: AbortSignal.timeout(10000),
     });
@@ -868,7 +868,7 @@ updateRouter.get('/releases', async (c) => {
     // Only this release and earlier ones of the box's own channel: a stable box is never offered a pre-release.
     const preflight = getUpdateChannel() === 'preflight';
     const data = releases.filter(r => isValidVersionTag(r.tag_name) && (preflight || !r.prerelease)
-      && compareVersions(r.tag_name, currentVersion) <= 0).map(r => {
+      && compareVersions(r.tag_name, currentVersion) <= 0).slice(0, 15).map(r => {
       const version = r.tag_name.replace(/^v/, '');
       const zipAsset = r.assets.find(a => a.name === 'dojo-platform.zip');
       return {

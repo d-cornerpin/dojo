@@ -68,6 +68,22 @@ describe('share_publicly — HTML asset inlining', () => {
     expect(fs.existsSync(path.join(OUT_DIR, result.slug, 'css', 'style.css'))).toBe(true);
   });
 
+  it('gives two pictures with one file name their own file each', () => {
+    for (const dir of ['a', 'b']) {
+      fs.mkdirSync(path.join(workDir, dir));
+      fs.writeFileSync(path.join(workDir, dir, dir === 'a' ? 'logo.png' : 'Logo.png'), `bytes-${dir}`);
+    }
+    const htmlPath = path.join(workDir, 'page.html');
+    fs.writeFileSync(htmlPath,
+      `<img src="${path.join(workDir, 'a', 'logo.png')}"><img src="${path.join(workDir, 'b', 'Logo.png')}">`);
+
+    const result = createPublicShare({ sourcePath: htmlPath });
+    const shared = path.join(OUT_DIR, result.slug);
+    expect(fs.readFileSync(path.join(shared, 'page.html'), 'utf-8')).toBe('<img src="logo.png"><img src="Logo-2.png">');
+    expect(fs.readFileSync(path.join(shared, 'logo.png'), 'utf-8')).toBe('bytes-a');
+    expect(fs.readFileSync(path.join(shared, 'Logo-2.png'), 'utf-8')).toBe('bytes-b');
+  });
+
   it('flattens absolute filesystem paths to a sanitized basename', () => {
     const photoPath = path.join(workDir, 'photo.png');
     fs.writeFileSync(photoPath, 'png-bytes');

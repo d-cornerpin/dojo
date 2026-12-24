@@ -108,7 +108,7 @@ systemRouter.get('/og-preview', async (c) => {
     let absoluteImage = image;
     if (image && !image.startsWith('http')) {
       try {
-        absoluteImage = new URL(image, url).href;
+        absoluteImage = new URL(image, current).href;
       } catch { /* keep as-is */ }
     }
 

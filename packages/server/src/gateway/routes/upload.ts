@@ -344,9 +344,13 @@ export function safeDownloadHeaders(
   };
 }
 
-/** Strip CR/LF/quotes so a filename can never inject a second response header. */
-export function sanitizeFilenameForHeader(filename: string): string {
-  return filename.replace(/[\r\n"\\]/g, '_');
+/** The name part of Content-Disposition: a printable ASCII fallback (no second header can be injected) and
+ *  the real name percent-encoded, since a header value cannot carry it as it is. */
+export function filenameForHeader(filename: string): string {
+  const ascii = filename.replace(/[^\x20-\x7e]|["\\]/gu, '_');
+  const utf8 = encodeURIComponent(Buffer.from(filename).toString())
+    .replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `filename="${ascii}"; filename*=UTF-8''${utf8}`;
 }
 
 // GET /download/:fileId: serve any shared file by ID (works through tunnel)
@@ -364,8 +368,7 @@ uploadRouter.get('/download/:fileId', async (c) => {
   } | undefined;
 
   if (!row) {
-    const count = (db.prepare('SELECT COUNT(*) as c FROM shared_files').get() as { c: number }).c;
-    return c.json({ ok: false, error: `File ID not found in registry (${count} files registered). The link may have expired or the server was restarted before the migration ran.` }, 404);
+    return c.json({ ok: false, error: 'This file is not available. Ask for it to be shared again.' }, 404);
   }
 
   if (!fs.existsSync(row.file_path)) {
@@ -398,7 +401,7 @@ uploadRouter.get('/download/:fileId', async (c) => {
   return new Response(content, {
     headers: {
       'Content-Type': contentType,
-      'Content-Disposition': `${disposition}; filename="${sanitizeFilenameForHeader(row.filename)}"`,
+      'Content-Disposition': `${disposition}; ${filenameForHeader(row.filename)}`,
       // Without this, a browser is free to sniff HTML out of a body we
       // deliberately labelled octet-stream and undo the whole guard.
       'X-Content-Type-Options': 'nosniff',

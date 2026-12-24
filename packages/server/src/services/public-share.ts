@@ -1,5 +1,5 @@
 // Public file sharing: agents publish a file (or a small directory tree) to a public URL. Shares live under
-// ~/.dojo/out/<slug>/, the slug being a timestamp plus a short random tag so URLs are unguessable in
+// ~/.dojo/out/<slug>/, the slug being a timestamp plus a long random tag so URLs are unguessable in
 // practice; the gateway serves /share/<slug>/<file> without auth. The returned URL prefers the active
 // Cloudflare tunnel, else falls back to localhost (same machine only).
 
@@ -11,6 +11,7 @@ import { outsideBase } from './tunnel.js';
 import { homeDir } from '../home.js';
 import { canvasMayRead } from './canvas-html.js';
 import { resolveRealPathHardened } from '../agent/path-resolve.js';
+import { insideFolder } from '../techniques/technique-folder.js';
 
 const logger = createLogger('public-share');
 
@@ -61,6 +62,7 @@ function copyDirRecursive(src: string, dest: string, shareDir = dest): void {
 //   - http(s)://, data:, mailto:, tel:, sms:, #, //, javascript: are external and left untouched.
 //   - Relative refs keep their subdirectory structure under shareDir; the HTML keeps its href.
 //   - Absolute filesystem refs are flattened to a sanitized basename in shareDir and the HTML rewritten.
+//   - No two sources share a file in the share: a later one with a taken name gets a number.
 //   - Path traversal and refs resolving outside shareDir are skipped with a warning.
 //   - An asset on the sensitive-files block list is REFUSED: a page may not put a secret at an
 //     unauthenticated URL (`__tests__/public-share-assets-sensitive.test.ts` holds this).
@@ -85,14 +87,17 @@ function isExternalRef(ref: string): boolean {
   return /^(?:https?:|data:|mailto:|tel:|sms:|#|\/\/|javascript:)/i.test(ref);
 }
 
-/** Strip a `file://` (or `file://localhost`) scheme prefix to get the URL-decoded filesystem path, or null. */
+/** Strip a `file://` (or `file://localhost`) scheme prefix to get the filesystem path, or null. */
 function stripFileScheme(ref: string): string | null {
-  const m = ref.match(/^file:\/\/(?:localhost)?(\/.*)$/i);
-  if (!m) return null;
+  return ref.match(/^file:\/\/(?:localhost)?(\/.*)$/i)?.[1] ?? null;
+}
+
+/** The file name an HTML address spells: percent-decoded, or as written when malformed. */
+function decodeRef(ref: string): string {
   try {
-    return decodeURIComponent(m[1]);
+    return decodeURIComponent(ref);
   } catch {
-    return m[1]; // malformed encoding: best effort
+    return ref;
   }
 }
 
@@ -104,8 +109,9 @@ function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string): Asset
   let skippedCount = 0;
   let notFoundCount = 0;
   let totalBytes = 0;
-  // Cache: source path to dest relative path, so a source referenced twice is copied once and rewritten consistently.
-  const copied = new Map<string, string>();
+  // Source path to dest relative path: a source referenced twice is copied once, and a taken name is not reused.
+  // The page itself holds its own name.
+  const copied = new Map<string, string>([[htmlPath, sanitizeFilename(path.basename(htmlPath))]]);
   const reportedMissing = new Set<string>();
 
   const tryCopyAsset = (ref: string): string | null => {
@@ -121,17 +127,17 @@ function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string): Asset
 
     // file:// URLs are filesystem refs in URL form: treat the stripped path as absolute.
     const fileSchemePath = stripFileScheme(refPathOnly);
-    const treatAsAbsolute = fileSchemePath !== null || path.isAbsolute(refPathOnly);
-    const absoluteRefPath = fileSchemePath ?? refPathOnly;
+    const named = decodeRef(fileSchemePath ?? refPathOnly);
+    const treatAsAbsolute = fileSchemePath !== null || path.isAbsolute(named);
 
     let absSource: string;
     let destRel: string;
     if (treatAsAbsolute) {
-      absSource = absoluteRefPath;
-      destRel = path.basename(absoluteRefPath).replace(/[^a-zA-Z0-9._-]/g, '_');
+      absSource = named;
+      destRel = path.basename(named).replace(/[^a-zA-Z0-9._-]/g, '_');
     } else {
-      absSource = path.resolve(htmlDir, refPathOnly);
-      destRel = refPathOnly.replace(/^\.\//, '');
+      absSource = path.resolve(htmlDir, named);
+      destRel = path.normalize(named);
       // Block traversal that escapes the HTML's directory at the source side.
       const relFromHtmlDir = path.relative(htmlDir, absSource);
       if (relFromHtmlDir.startsWith('..') || path.isAbsolute(relFromHtmlDir)) {
@@ -150,9 +156,12 @@ function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string): Asset
       return null;
     }
 
-    if (copied.has(absSource)) {
-      return copied.get(absSource)! + refSuffix;
-    }
+    // A relative address stays as the page wrote it, unless the copy sits under another name.
+    const linkTo = (dest: string): string | null =>
+      !treatAsAbsolute && dest === path.normalize(named) ? null : dest.split('/').map(encodeURIComponent).join('/') + refSuffix;
+
+    const already = copied.get(absSource);
+    if (already !== undefined) return linkTo(already);
     if (copiedCount >= MAX_INLINED_ASSETS) {
       warnings.push(`Skipped: hit max ${MAX_INLINED_ASSETS} inlined assets`);
       skippedCount++;
@@ -186,6 +195,12 @@ function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string): Asset
       return null;
     }
 
+    // Compared without case, as the Mac's disk compares names.
+    const taken = new Set([...copied.values()].map((v) => v.toLowerCase()));
+    const ext = path.extname(destRel);
+    const stem = destRel.slice(0, destRel.length - ext.length);
+    for (let n = 2; taken.has(destRel.toLowerCase()); n++) destRel = `${stem}-${n}${ext}`;
+
     const destAbs = path.join(shareDir, destRel);
     const resolved = path.resolve(destAbs);
     if (!resolved.startsWith(path.resolve(shareDir) + path.sep)) {
@@ -200,7 +215,7 @@ function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string): Asset
       copied.set(absSource, destRel);
       copiedCount++;
       totalBytes += stat.size;
-      return destRel + refSuffix;
+      return linkTo(destRel);
     } catch (err) {
       warnings.push(`Failed to copy ${ref}: ${err instanceof Error ? err.message : String(err)}`);
       skippedCount++;
@@ -300,7 +315,9 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
     const abandonShare = (err: unknown): never => { fs.rmSync(shareDir, { recursive: true, force: true }); throw err; };
     try { copyDirRecursive(src, shareDir); } catch (err) { abandonShare(err); }
     if (input.entryFilename) {
-      entry = sanitizeFilename(input.entryFilename);
+      // The folder copy keeps names, so the entry is taken as given, relative to the folder.
+      const asked = input.entryFilename;
+      entry = path.normalize(path.isAbsolute(asked) ? path.relative(src, asked) : asked);
     } else if (fs.existsSync(path.join(shareDir, 'index.html'))) {
       entry = 'index.html';
     } else {
@@ -310,7 +327,7 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
     // A share whose every file was held back, or whose named entry was not copied, has no true URL to give.
     const empty = !fs.readdirSync(shareDir, { recursive: true, withFileTypes: true }).some((e) => e.isFile());
     const problem = empty ? `nothing in ${src} could be shared: every file in it is held back`
-      : entry && !fs.existsSync(path.join(shareDir, entry)) ? `${entry} was not shared from ${src}` : '';
+      : entry && !fs.existsSync(insideFolder(shareDir, entry) ?? '') ? `${entry} was not shared from ${src}` : '';
     if (problem) abandonShare(new Error(problem));
   } else {
     throw new Error(`Unsupported source type (not a file or directory): ${src}`);
@@ -320,9 +337,7 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
   const base = outside ?? `http://localhost:${PORT}`;
   const baseSource: 'tunnel' | 'localhost' = outside ? 'tunnel' : 'localhost';
 
-  const url = entry
-    ? `${base}/share/${slug}/${entry}`
-    : `${base}/share/${slug}/`;
+  const url = `${base}/share/${slug}/${entry.split('/').map(encodeURIComponent).join('/')}`;
   const publicPath = path.join(shareDir, entry);
 
   logger.info('Public share created', {

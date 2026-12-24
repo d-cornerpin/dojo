@@ -1,7 +1,7 @@
 // Artifact integrity: downloaded bytes must match a published sha256 manifest; a missing
 // manifest is recorded unverified, and rollback is restricted to earlier, well-shaped tags.
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import {
   ARTIFACT_MANIFEST_ASSET,
   sha256OfFile,
   verifyArtifactAgainstManifest,
+  fetchArtifactManifest,
 } from '../artifact-integrity.js';
 import { authorizeRollbackTarget } from '../../gateway/routes/update.js';
 
@@ -26,6 +27,27 @@ beforeAll(() => {
   digest = crypto.createHash('sha256').update(BODY).digest('hex');
 });
 afterAll(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+
+describe('a manifest the server cannot hand over', () => {
+  const answering = (...statuses: number[]) => {
+    const fetched = vi.fn(async () => new Response('body', { status: statuses.shift() ?? 200 }));
+    vi.stubGlobal('fetch', fetched);
+    return fetched;
+  };
+  afterAll(() => { vi.unstubAllGlobals(); });
+
+  it('is asked for again after a server error', async () => {
+    const fetched = answering(503);
+    expect(await fetchArtifactManifest('https://example.com/m')).toBe('body');
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not asked for again when it is not there', async () => {
+    const fetched = answering(404);
+    expect(await fetchArtifactManifest('https://example.com/m')).toBe('');
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('the bytes are checked before anything is swapped', () => {
   it('accepts an artifact whose digest matches the published manifest', async () => {

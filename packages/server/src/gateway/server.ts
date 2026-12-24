@@ -71,12 +71,10 @@ export function createServer() {
 
   // Public file shares, served unauthenticated so anyone with the slug
   // URL can view (this is the whole point of share_publicly). The slug
-  // includes a 28-bit random tag, so URLs are unguessable in practice.
+  // includes a random tag of 122 bits, so URLs are unguessable in practice.
   // We hand-roll the static handler here instead of using serveStatic so
   // we can validate the slug shape and prevent path traversal.
   app.get('/share/:slug/*', async (c) => {
-    const fs = (await import('node:fs')).default;
-    const path = (await import('node:path')).default;
     const { OUT_DIR } = await import('../services/public-share.js');
     const slug = c.req.param('slug');
     if (!/^[a-zA-Z0-9._-]+$/.test(slug)) {
@@ -86,7 +84,12 @@ export function createServer() {
     const url = new URL(c.req.url);
     const pathname = url.pathname;
     const relMatch = pathname.match(/^\/share\/[^/]+\/(.*)$/);
-    const rel = relMatch ? relMatch[1] : '';
+    let rel: string;
+    try {
+      rel = decodeURIComponent(relMatch ? relMatch[1] : '');
+    } catch {
+      return c.json({ ok: false, error: 'invalid path' }, 400);
+    }
     // The file must stay inside the shares root after links are resolved, the share's own folder included.
     const resolved = insideFolder(OUT_DIR, `${slug}/${rel || 'index.html'}`);
     if (!resolved) return c.json({ ok: false, error: 'invalid path' }, 400);

@@ -16,7 +16,7 @@
 // Content-Disposition entirely.
 
 import { describe, it, expect } from 'vitest';
-import { safeDownloadHeaders, sanitizeFilenameForHeader } from '../routes/upload.js';
+import { safeDownloadHeaders, filenameForHeader } from '../routes/upload.js';
 
 /** Every way an attacker-supplied file can ask to be treated as a document. */
 const SCRIPTABLE = [
@@ -95,8 +95,17 @@ describe('PHASE-0 T12b — public download disposition + content-type', () => {
   });
 
   it('strips CR/LF and quotes from the filename so no second header can be injected', () => {
-    expect(sanitizeFilenameForHeader('a.txt\r\nX-Evil: 1')).toBe('a.txt__X-Evil: 1');
-    expect(sanitizeFilenameForHeader('a".html')).toBe('a_.html');
-    expect(sanitizeFilenameForHeader('normal-name.pdf')).toBe('normal-name.pdf');
+    expect(filenameForHeader('a.txt\r\nX-Evil: 1')).toContain('filename="a.txt__X-Evil: 1";');
+    expect(filenameForHeader('a.txt\r\nX-Evil: 1')).not.toMatch(/[\r\n]/);
+    expect(filenameForHeader('a".html')).toContain('filename="a_.html";');
+    expect(filenameForHeader('normal-name.pdf')).toBe(`filename="normal-name.pdf"; filename*=UTF-8''normal-name.pdf`);
+  });
+
+  it('builds a header a response accepts for a name outside Latin-1, and keeps the real name', () => {
+    const name = 'The team\u2019s plan (1)\u202fPM.pdf';
+    const value = `attachment; ${filenameForHeader(name)}`;
+    expect(new Response('', { headers: { 'Content-Disposition': value } }).status).toBe(200);
+    expect(value).toContain('filename="The team_s plan (1)_PM.pdf"');
+    expect(decodeURIComponent(value.split("filename*=UTF-8''")[1])).toBe(name);
   });
 });

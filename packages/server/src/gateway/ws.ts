@@ -20,7 +20,6 @@ interface ConnectedClient {
   ws: WSContext;
   userId: string;
   connectedAt: number;
-  lastPong: number;
   missedPings: number;
 }
 
@@ -59,7 +58,6 @@ function startHeartbeat(): void {
 function handlePong(clientId: number): void {
   const client = clients.get(clientId);
   if (client) {
-    client.lastPong = Date.now();
     client.missedPings = 0;
   }
 }
@@ -201,7 +199,6 @@ export function verifyAndTrackClient(ws: WSContext, token: string | null): boole
       ws,
       userId: payload.userId,
       connectedAt: Date.now(),
-      lastPong: Date.now(),
       missedPings: 0,
     };
     clients.set(clientId, client);

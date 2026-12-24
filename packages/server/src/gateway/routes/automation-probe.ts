@@ -48,19 +48,11 @@ export const spawnRealMessagesProbe: AutomationProbeSpawn = () => {
 /** errAEEventNotPermitted (-1743): matched on number AND sentence, since either alone could misclassify. */
 const DENIED_SIGNS = [/-1743\b/, /not authori[sz]ed to send Apple events/i];
 
-/** Messages absent or not running: stays `unknown` so the row keeps its manual instruction. */
-const ABSENT_SIGNS = [
-  /-1728\b/, /-10814\b/, /-600\b/,
-  /can[’']?t get application/i,
-  /application isn[’']?t running/i,
-  /ENOENT/,
-];
-
 export function classifyAutomationProbe(result: { code: number | null; stderr: string }): AutomationStatus {
   if (result.code === 0) return 'granted';
   const text = result.stderr ?? '';
   if (DENIED_SIGNS.some((re) => re.test(text))) return 'denied';
-  if (ABSENT_SIGNS.some((re) => re.test(text))) return 'unknown';
+  // Anything else (Messages absent or not running included) keeps the row's manual instruction.
   return 'unknown';
 }
 

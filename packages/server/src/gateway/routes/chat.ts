@@ -279,6 +279,8 @@ function rowToMessage(row: Record<string, unknown>): Message {
     // (one column moves; `content` is untouched). Not a filter: the client decides what to draw.
     displayKind: (row.display_kind as Message['displayKind']) ?? null,
     attachments: row.attachments ? JSON.parse(row.attachments as string) : undefined,
+    // The stored routing record: the page reads the sender's name and the mailbox from it, as on a live frame.
+    inboundMeta: (row.inbound_meta as string | null) ?? null,
     source: row.lane === 'a2a' ? 'a2a' : row.channel === 'voice' ? 'voice' : null,
     // `conversations.id`: resolved at ingest on inbound rows, stamped on the agent's own assistant/tool rows at
     // turn end, null for a background or engine turn. The dashboard uses it to hide background-run tool chips.

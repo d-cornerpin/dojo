@@ -43,25 +43,26 @@ const MANIFEST_RETRY_BACKOFF_MS = 2_000;
 /** The published manifest: `null` if none was published, `''` if one was but could not be read (refused). */
 export async function fetchArtifactManifest(url: string | null | undefined): Promise<string | null> {
   if (!url) return null;
-  // A transient failure is retried so a network blip never refuses a good release; `''` (refuse) is
-  // returned only when every attempt fails or the status is not OK.
+  // A network failure or a server error is retried so a blip never refuses a good release; `''` (refuse)
+  // is returned when every attempt fails, or at once for a status below 500.
   let lastWhy = '';
   for (let attempt = 1; attempt <= MANIFEST_FETCH_ATTEMPTS; attempt += 1) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(MANIFEST_FETCH_TIMEOUT_MS) });
-      // A non-OK status is final (the manifest is not there), so it returns without retrying.
-      if (!res.ok) {
+      if (res.ok) return await res.text();
+      // Below 500 the answer is final: the manifest is not there.
+      if (res.status < 500) {
         logger.warn('release manifest fetch returned a non-OK status: the release will be refused', {
           url, status: res.status, attempt,
         });
         return '';
       }
-      return await res.text();
+      lastWhy = `HTTP ${res.status}`;
     } catch (err) {
       lastWhy = err instanceof Error ? err.message : String(err);
-      if (attempt < MANIFEST_FETCH_ATTEMPTS) {
-        await new Promise((r) => { const t = setTimeout(r, MANIFEST_RETRY_BACKOFF_MS * attempt); t.unref?.(); });
-      }
+    }
+    if (attempt < MANIFEST_FETCH_ATTEMPTS) {
+      await new Promise((r) => { const t = setTimeout(r, MANIFEST_RETRY_BACKOFF_MS * attempt); t.unref?.(); });
     }
   }
   logger.error('release manifest UNREACHABLE after retries: refusing the release on absence of proof, NOT on a byte mismatch', {
