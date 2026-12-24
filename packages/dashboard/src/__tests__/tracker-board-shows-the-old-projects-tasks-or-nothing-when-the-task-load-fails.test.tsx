@@ -1,10 +1,10 @@
 // A failed task load must say so and must not leave another project's cards on the board.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import type { Task } from '@dojo/shared';
-import { emitFrame, resetFrames } from './helpers/frames';
+import { resetFrames } from './helpers/frames';
 
 // The permissive factory the smoke floor uses — every exported FUNCTION answers
 // `{ ok: true, data: [] }`, every exported constant stays real — so the page

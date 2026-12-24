@@ -4,7 +4,7 @@
 // leaves by itself, and the turn's working state still ends.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act, waitFor } from '@testing-library/react';
+import { render, act, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import { emitFrame, resetFrames } from './helpers/frames';

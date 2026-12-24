@@ -6,8 +6,6 @@
 // reconnect's GET says it no longer stands — not only cards that came from an earlier GET.
 // ════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST at 9eecf35e: clauses marked `it.fails` are the witness, failing before
-// the fix; the fix commit flips them.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 

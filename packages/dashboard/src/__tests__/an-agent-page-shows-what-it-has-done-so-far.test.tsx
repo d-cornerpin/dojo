@@ -1,6 +1,6 @@
 // The agent page shows what it has done so far: lifetime totals from real history, in a quiet card.
 // Nothing pops up when a count grows; it is only there when the owner looks. With no counts, no card.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import type { ReactElement } from 'react';

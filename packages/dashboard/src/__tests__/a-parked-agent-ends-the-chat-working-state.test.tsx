@@ -60,7 +60,6 @@ async function arrive(status: string, inFlight: { turn: number; background: numb
   await waitFor(() => expect(api.getAgent).toHaveBeenCalled());
 }
 
-const stopBeside = () => screen.queryByRole('button', { name: 'Stop background job' });
 const stopInsteadOfSend = () => screen.queryByRole('button', { name: 'Stop' });
 const send = () => screen.queryByRole('button', { name: 'Send message' });
 

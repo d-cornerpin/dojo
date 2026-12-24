@@ -4,7 +4,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
-import { resetFrames } from './helpers/frames';
 
 // The permissive factory the smoke floor uses: every exported FUNCTION of the
 // api answers { ok: true, data: [] } so the page mounts on its own terms.

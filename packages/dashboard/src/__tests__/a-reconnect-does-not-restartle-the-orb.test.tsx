@@ -1,6 +1,6 @@
 // A reconnect re-reads the standing owner cards; a card already on screen with the same key and words keeps its id and does not startle the orb.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 
 const { server, ws } = vi.hoisted(() => ({
   server: { cards: [] as Array<{ words: string; severity: string; cardKey?: string }>, dismissed: [] as string[], gets: 0 },

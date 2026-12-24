@@ -1,7 +1,7 @@
 // The setup primary-agent step shows the server's refusal of the chosen model on the dashboard's
 // toast, never as a red line inside the step. The server is a scripted `request`.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { screen, waitFor, fireEvent } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 const SENTENCE = 'big-local:9b needs about 6.4 GB of memory. Choose a smaller local model or a cloud model.';

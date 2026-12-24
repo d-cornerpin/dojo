@@ -16,13 +16,8 @@
 //   · an agent's own chat error is that agent's chat's business, not a card here;
 //   · the budget's old second copy (a `cost:alert` toast that faded in 10-15 s at
 //     50% and 75%) is gone: the owner card is the one budget notification.
-//
-// The speaker id is read from the server's own source, so the two sides cannot
-// drift apart silently.
 // ════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST at f33af0e8 (+ the GlobalAlerts export only): clauses marked
-// `it.fails` are the witness, failing before the fix; the fix commit flips them.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { emitFrame, resetFrames } from './helpers/frames';

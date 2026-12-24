@@ -59,12 +59,11 @@ const emit = (type: string, payload: Record<string, unknown>) => act(() => {
   for (const h of ws.handlers.get(type) ?? []) h({ type, ...payload });
 });
 
-/** A chat page posting an agent's own error, and an agent error card to sweep. */
+/** A chat page posting an agent's own error card. */
 const ChatLike = () => {
   const toast = useToast();
   return (
     <>
-      <button type="button" onClick={() => toast.error(PAUSED)}>chat posts the paused error</button>
       <button type="button" onClick={() => toast.error('An agent error card.')}>post plain error</button>
     </>
   );

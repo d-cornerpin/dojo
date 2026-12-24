@@ -1,6 +1,6 @@
 // THE SETUP WIZARD'S DREAMER STEP SHOWS THE SERVER'S REFUSAL OF THE DREAMER'S MODEL AS A TOAST, NOT A RED LINE.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 const SENTENCE = 'big-local:9b needs about 11.3 GB of memory to run with its 32K-token window. Choose a smaller local model or a cloud model.';

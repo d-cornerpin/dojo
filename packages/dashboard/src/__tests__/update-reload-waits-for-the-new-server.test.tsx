@@ -3,7 +3,7 @@
 // not the restarted one; a failed update says so; nothing waits silently and nothing gives up on a
 // timer. Each wait is tied to real signals: the version and the server's update-episode state.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 vi.mock('../lib/api', async () => {

@@ -1,7 +1,7 @@
 // Settings > Models: the question shown when turning off a model agents use names
 // the 64K floor the server moves them to.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 const toasts = vi.hoisted(() => ({ calls: [] as Array<{ level: string; message: string }> }));

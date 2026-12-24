@@ -1,7 +1,7 @@
 // The task detail names who and what in plain words, shows the board's own state words, has no "Phase:" line, and calls old notes "Earlier notes".
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import type { Task, AgentDetail } from '@dojo/shared';
 
 vi.mock('../lib/api', async () => {
@@ -15,7 +15,6 @@ vi.mock('../hooks/useWebSocket', async () => {
   return { useWebSocket: fakeUseWebSocket };
 });
 import { ToastProvider } from '../hooks/useToast';
-import { Dojo3Notifications } from '../components/Dojo3Notifications';
 import { TaskDetailPanel } from '../components/TaskDetails';
 
 const task = {

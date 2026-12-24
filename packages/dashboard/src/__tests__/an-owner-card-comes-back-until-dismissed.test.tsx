@@ -15,8 +15,6 @@
 // door (`lib/api`'s `request`), which plays the server's two routes.
 // ════════════════════════════════════════════════════════════════════════════
 
-// RED-FIRST at 71247b35: clauses marked `it.fails` are the witness, failing before
-// the fix; the fix commit flips them.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 

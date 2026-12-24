@@ -1,6 +1,6 @@
 // The router test box must name what decided, and show the keyword table only when the keyword backup decided.
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { RouterTest } from '../components/RouterTest';
 
 const run = async (onTest: (p: string) => Promise<unknown>) => {

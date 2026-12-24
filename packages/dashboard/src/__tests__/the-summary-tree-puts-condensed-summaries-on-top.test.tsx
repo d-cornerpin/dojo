@@ -1,7 +1,7 @@
 // The memory summary tree: a condensed summary is the parent of the older
 // summaries it was condensed from (links: summaryId = condensed, parentIds = sources).
 import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, fireEvent } from '@testing-library/react';
 import type { Summary } from '@dojo/shared';
 import { DagTree } from '../components/DagTree';
 

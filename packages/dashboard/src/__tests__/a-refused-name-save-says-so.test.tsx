@@ -2,7 +2,7 @@
 //    and the About You text names the toggle the owner actually sees.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 // The permissive factory the smoke floor uses, every exported FUNCTION answers
 // `{ ok: true, data: [] }`, every exported constant stays real.
@@ -15,15 +15,6 @@ import * as api from '../lib/api';
 import { ProfileTab } from '../components/settings/ProfileTab';
 
 const mocked = () => vi.mocked(api);
-
-const TWO_MAILBOXES = [
-  { address: 'me@gmail.test', provider: 'google', accountId: 'g1' },
-  { address: 'me@work.test', provider: 'microsoft', accountId: 'm1' },
-];
-
-/** What `getIdentity('USER.md')` answers for this case. */
-const identityAnswers = (data: unknown) =>
-  mocked().getIdentity.mockResolvedValue({ ok: true, data } as never);
 
 beforeEach(() => {
   mocked().getSetting.mockResolvedValue({ ok: true, data: { value: 'Nephew' } } as never);

@@ -2,7 +2,7 @@
 // The page's buttons already said "Form Squad" and "21 ended"; the form labels still said "Group",
 // the history toggle said "terminated agents", and the form copy said the description is "injected".
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import type { AgentDetail } from '@dojo/shared';

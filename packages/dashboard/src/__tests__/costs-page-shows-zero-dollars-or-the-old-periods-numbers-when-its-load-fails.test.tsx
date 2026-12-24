@@ -22,9 +22,6 @@ vi.mock('../hooks/useWebSocket', async () => {
 import * as api from '../lib/api';
 import { Costs } from '../pages/Costs';
 
-import * as api from '../lib/api';
-import { Costs } from '../pages/Costs';
-
 const mocked = () => vi.mocked(api);
 
 const okSummary = (totalSpend: number) => ({

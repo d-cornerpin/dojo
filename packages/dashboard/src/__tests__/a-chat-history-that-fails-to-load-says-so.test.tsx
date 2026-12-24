@@ -31,8 +31,6 @@ import { RightDockProvider } from '../components/RightDockProvider';
 import { TechniqueSessionProvider } from '../components/TechniqueSessionProvider';
 import { OrbProvider } from '../components/orb/OrbProvider';
 
-const AGENT = 'primary';
-
 beforeEach(() => { resetFrames(); vi.clearAllMocks(); });
 afterEach(() => { vi.resetAllMocks(); });
 

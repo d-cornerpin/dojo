@@ -1,7 +1,7 @@
 // 8112 — the Setup primary-agent step provisions the agent FIRST; settings are written only after
 // the server accepted it, with the id the server answered with (the primary is never found by name).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { screen, waitFor, fireEvent } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 const state = vi.hoisted(() => ({

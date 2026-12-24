@@ -7,7 +7,7 @@
 // like a clean one. A fresh manual search must still clear the line.
 // The server is a scripted `request`.
 // ════════════════════════════════════════════════════════════════════════════
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('../lib/api', async () => {

@@ -1,7 +1,7 @@
 // The switch card shows the switch from the one answer that also carries the cost line.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 
 const api = vi.hoisted(() => ({ getSetting: vi.fn(), setSetting: vi.fn(), getRaised: vi.fn() }));
 vi.mock('../../../lib/api', async (orig) => ({ ...(await orig<Record<string, unknown>>()), ...api }));

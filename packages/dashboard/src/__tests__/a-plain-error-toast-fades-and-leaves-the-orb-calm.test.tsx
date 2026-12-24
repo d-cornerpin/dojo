@@ -1,7 +1,7 @@
 // Mounted on the existing surface: the real toast queue, the real frame handler, the real card stack.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
-import { emitFrame, resetFrames } from './helpers/frames';
+import { resetFrames } from './helpers/frames';
 
 const orb = vi.hoisted(() => ({
   setAlert: vi.fn(), setNoteGlyph: vi.fn(), setEmotion: vi.fn(), pulse: vi.fn(), startTask: vi.fn(), endTask: vi.fn(),
