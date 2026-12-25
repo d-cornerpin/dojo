@@ -151,6 +151,7 @@ async function recordVideoCost(row: VideoJobRow, durationSeconds: number | null)
       latencyMs: 0,
       requestType: 'video_generation',
       units: charge.units,
+      outOfTurn: true,
     });
     costUsd = charge.costUsd;
   } catch (err) {

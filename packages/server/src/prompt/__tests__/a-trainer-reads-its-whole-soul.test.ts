@@ -19,8 +19,7 @@
 // THE RULES THIS FILE IS, and they are W24's, applied one agent over:
 // 1. The Trainer's runtime identity IS the shipped template, substituted, no placeholder left.
 // 2. The card shows exactly what the runtime reads (T40's one-store property).
-// 3. A stored soul still carrying `{{…}}` is an engine-written default and is re-seeded; an
-//    OWNER-EDITED soul is never overwritten.
+// 3. A stored soul still carrying `{{…}}` has the names filled in as it is read; no read replaces it.
 // 4. The in-code stub is the last resort only, and it says so out loud when it engages.
 // 5. THE DEAD READER IS GONE, not left beside the live one.
 
@@ -128,34 +127,27 @@ describe('the Trainer runs on its whole soul', () => {
     expect(readAgentPromptSurface(TRAINER)).toBe(getSoulContent(TRAINER));
   });
 
-  it('an owner edit through the card still reaches the model, and is never re-seeded away', () => {
+  it('an owner edit through the card still reaches the model, and is never written over', () => {
     const owned = `# Identity\n\nYou are Mentor and you write techniques. That is all.`;
     writeAgentPromptSurface(TRAINER, owned);
 
     expect(getSoulContent(TRAINER)).toBe(owned);
-    // Read twice: a re-seed that fired on any read would clobber the owner's words.
+    // Read twice: a write on any read would clobber the owner's words.
     expect(getSoulContent(TRAINER)).toBe(owned);
     expect(readAgentPromptSurface(TRAINER)).toBe(owned);
   });
 
-  it('THE WORN-IN BOX: the exact 3,023-byte stored stub is re-seeded, placeholder and all', () => {
-    // The first three lines of the file that is actually on the owner's disk.
+  it('a stored stub carrying `{{…}}` is read with the name filled in, and the file is not replaced', () => {
     const stub = '# Identity\n\nYou are {{trainer_agent_name}}, the technique trainer for the DOJO Agent Platform.\n';
     fs.writeFileSync(path.join(PROMPTS, 'TRAINER-SOUL.md'), stub, 'utf-8');
 
-    const soul = getSoulContent(TRAINER);
-
-    expect(soul).toContain('# You Own Techniques (With the Main Agent)');
-    expect(soul).not.toContain('{{');
-    expect(fs.readFileSync(path.join(PROMPTS, 'TRAINER-SOUL.md'), 'utf-8')).toBe(soul);
-    expect(readAgentPromptSurface(TRAINER)).toBe(soul);
+    expect(getSoulContent(TRAINER)).not.toContain('{{');
+    expect(readAgentPromptSurface(TRAINER)).toBe(stub);
   });
 
-  it('the soul file is declared with the re-seed clause — the half that reaches a worn-in box', () => {
+  it('the declared fallback is the SHIPPED template, substituted', () => {
     const soul = soulFileForAgent(TRAINER);
     expect(soul?.file).toBe('TRAINER-SOUL.md');
-    expect(soul?.reseedUnsubstituted).toBe(true);
-    // The declared fallback is the SHIPPED template, substituted — not the in-code stub.
     expect(soul!.fallback).toContain('# You Own Techniques (With the Main Agent)');
     expect(soul!.fallback).not.toContain('{{');
   });

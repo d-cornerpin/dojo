@@ -33,6 +33,8 @@ export interface RecordCostParams {
    * here: a writer must not reconstruct a fact the caller withheld.
    */
   callPurpose?: string;
+  /** Work settled outside whatever turn the agent is in now (a video job): no turn or request is stamped. */
+  outOfTurn?: boolean;
   // Per-unit count for every non-token unit (megapixel, second, character, minute, or a flat 'item'); the model
   // row's pricing_unit says which. If unset the recorder falls through to token math; for 'item' a missing
   // count is 1.
@@ -62,8 +64,9 @@ export interface RecordCostParams {
    * costs/ledger-calibration.ts divides that by the billed tokens; recording a flat 4 beside an estimate
    * that did not use it would make every reading measure our own error. Omitted beside an
    * estimate it falls back to the constant; with no estimate the stored divisor is NULL.
+   * Null means the row measures nothing (the estimate holds pictures, which are not characters): stored NULL.
    */
-  estimatorCharsPerToken?: number;
+  estimatorCharsPerToken?: number | null;
   /**
    * True when `inputTokens` is the char-derived fallback rather than a provider-billed count (the no-usage
    * path in agent/model.ts). NOT stored: costs/ledger-calibration.ts reads it to refuse such a row, which
@@ -210,11 +213,13 @@ export function recordCost(params: RecordCostParams): void {
 
     // ONE resolution of the divisor for this row, spent twice below (the stored column and the calibration
     // sample), so the two can never disagree.
-    const divisorUsed = estimatedInputTokens === undefined
+    // A row whose input is our own estimate stores no divisor, so no rescan reads it as a measurement.
+    const divisorUsed = estimatedInputTokens === undefined || inputTokensEstimated || estimatorCharsPerToken === null
       ? null
       : (typeof estimatorCharsPerToken === 'number' && Number.isFinite(estimatorCharsPerToken)
           && estimatorCharsPerToken > 0 ? estimatorCharsPerToken : CHARS_PER_TOKEN);
 
+    const turn = params.outOfTurn ? undefined : turnContext(agentId);
     const db = getDb();
     db.prepare(`
       INSERT INTO cost_records (id, agent_id, model_id, provider_id, input_tokens, output_tokens,
@@ -236,11 +241,11 @@ export function recordCost(params: RecordCostParams): void {
       cacheReadTokens ?? null,
       cacheCreationTokens ?? null,
       // Joins this spend to the router decision (router_log.request_id); NULL for out-of-turn calls by design.
-      turnContext(agentId)?.modelRequestId ?? null,
+      turn?.modelRequestId ?? null,
       estimatedInputTokens ?? null,
       divisorUsed,
       callPurpose ?? null,
-      turnContext(agentId)?.turnNumber ?? null,
+      turn?.turnNumber ?? null,
     );
 
     // A free call changes no total: the spend cache and the budget alerts are left alone.

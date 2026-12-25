@@ -101,6 +101,12 @@ describe('dec 33: Dojo-supplied souls are replaced on update, the main soul is n
     expect(getSoulContent(PM)).toBe(readSoulFile(soulFileForAgent(PM)!).replace(/\{\{agent_name\}\}/g, 'ProjectManager'));
   });
 
+  it('a text that differed is kept beside the file', () => {
+    fs.writeFileSync(path.join(PROMPTS, 'PM-SOUL.md'), EDIT, 'utf-8');
+    refreshShippedSoulsOnce('3.4.0');
+    expect(fs.readFileSync(path.join(PROMPTS, 'PM-SOUL.md.before-3.4.0'), 'utf-8')).toBe(EDIT);
+  });
+
   it('a box that never recorded a version (an old build) is refreshed too', () => {
     fs.writeFileSync(path.join(PROMPTS, 'PM-SOUL.md'), EDIT, 'utf-8');
     refreshShippedSoulsOnce('3.4.0');

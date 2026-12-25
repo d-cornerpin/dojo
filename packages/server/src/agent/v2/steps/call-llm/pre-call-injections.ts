@@ -28,6 +28,7 @@ import { recordPiecesShown } from '../../../../work/ask-settlement.js';
 import { writeContextReceipt } from '../../receipt.js';
 import { appendOnlyTurn } from './append-only-turn.js';
 import { dialedPolicy, estimateAssembledArrayTokens } from './reassemble-for-fit.js';
+import { renderTailRestatement } from '../../turn-address.js';
 import type { TurnCounterparty } from '../../counterparty.js';
 import type { SteerEntry } from '../../steer-queue.js';
 import type { TurnContext } from '../../../turn-context.js';
@@ -196,7 +197,7 @@ export async function injectAndRecord(
 
   // A later call of the turn appends to what the previous call sent (`append-only-turn.ts`).
   const sent = await appendOnlyTurn({
-    turn: turnCtx, loopCount: state.loopCount, modelId, fresh: messages, volatileFrom: volatileFrom ?? messages.length, blocksFrom,
+    turn: turnCtx, loopCount: state.loopCount, modelId, replyLine: renderTailRestatement(turnCtx.address), fresh: messages, volatileFrom: volatileFrom ?? messages.length, blocksFrom,
     fits: async (arr) => estimateAssembledArrayTokens(systemPrompt, arr) <= (await dialedPolicy(agentId, modelId)).policy.assemblyBudgetTokens,
   });
 

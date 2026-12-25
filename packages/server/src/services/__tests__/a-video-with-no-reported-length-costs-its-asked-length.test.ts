@@ -109,6 +109,18 @@ describe('a finished video is priced from the provider length, else the asked le
   });
 });
 
+describe('a video that finishes during a later turn', () => {
+  it('is not charged to that turn', async () => {
+    const { openTurnContext, endTurnContext } = await import('../../agent/turn-context.js');
+    Object.assign(openTurnContext(AGENT), { turnNumber: 7, modelRequestId: 'req-later' });
+    STATUS = { status: 'completed' };
+    queueJob();
+    await driveToSuccess();
+    endTurnContext(AGENT);
+    expect(mockDb.current!.prepare('SELECT turn_number, request_id FROM cost_records').all()).toEqual([{ turn_number: null, request_id: null }]);
+  });
+});
+
 describe('a video priced per clip', () => {
   it('is booked once, whatever its length', async () => {
     mockDb.current!.exec("UPDATE models SET pricing_unit = 'item', cost_per_unit = 2");

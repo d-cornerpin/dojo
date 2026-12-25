@@ -1,6 +1,5 @@
-// A file-backed agent whose soul file cannot be read or repaired runs on that file's shipped default, never on a
-// stored system row such as an owner notice. Here: the Healer's stored soul is an unsubstituted stub that cannot be
-// re-seeded because the file is read-only.
+// A file-backed agent whose soul file cannot be read runs on that file's shipped default, never on a stored
+// system row such as an owner notice.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,8 +18,8 @@ beforeAll(() => {
   getDb().prepare("INSERT INTO agents (id, name, status, classification) VALUES (?, 'Healer', 'idle', 'sensei')").run(getHealerAgentId());
   insertMessage({ agentId: getHealerAgentId(), role: 'system', content: NOTICE } as Parameters<typeof insertMessage>[0]);
   fs.mkdirSync(path.dirname(soulPath()), { recursive: true });
-  fs.writeFileSync(soulPath(), 'You are the Healer for {{owner_name}}, a stub.');
-  fs.chmodSync(soulPath(), 0o444);
+  fs.writeFileSync(soulPath(), 'You are the Healer, a stub.');
+  fs.chmodSync(soulPath(), 0o000);
 });
 afterAll(() => { fs.chmodSync(soulPath(), 0o644); fs.rmSync(soulPath(), { force: true }); });
 

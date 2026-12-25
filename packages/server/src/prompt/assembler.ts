@@ -53,7 +53,7 @@ export function readPlatformTemplate(file: string): string | null {
   return null;
 }
 
-/** Fills the platform-wide placeholders of a shipped soul; `PLATFORM_SOUL_PLACEHOLDERS` lists the same names. */
+/** Fills the platform-wide placeholders of a soul; `PLATFORM_SOUL_PLACEHOLDERS` lists the same names. */
 function substitutePlatformNames(md: string): string {
   return md
     .replace(/\{\{pm_agent_name\}\}/g, () => getPMAgentName())
@@ -62,7 +62,7 @@ function substitutePlatformNames(md: string): string {
     .replace(/\{\{owner_name\}\}/g, () => getOwnerName());
 }
 
-/** Placeholders filled by `substitutePlatformNames`; the re-seed detector and conformance test share it. */
+/** Placeholders filled by `substitutePlatformNames`; the conformance tests share it. */
 export const PLATFORM_SOUL_PLACEHOLDERS = [
   'pm_agent_name', 'trainer_agent_name', 'primary_agent_name', 'owner_name',
 ] as const;
@@ -95,10 +95,6 @@ export function substituteAgentName(md: string, agentId: string): string {
   if (!md.includes(`{{${AGENT_SOUL_PLACEHOLDER}}}`)) return md;
   return md.split(`{{${AGENT_SOUL_PLACEHOLDER}}}`).join(agentDisplayName(agentId));
 }
-
-/** A stored soul still carrying a platform placeholder was seeded by the engine, never authored.
- *  `{{agent_name}}` is excluded on purpose: stored souls keep it for assembly time. */
-export const UNSUBSTITUTED = new RegExp(`\\{\\{(?:${PLATFORM_SOUL_PLACEHOLDERS.join('|')})\\}\\}`);
 
 /** A shipped service soul, substituted; '' when the install has no templates, which is logged loudly
  *  (an empty fallback makes the stored file the only source, else the synthesized identity). */
@@ -167,17 +163,15 @@ export interface AgentSoulFile {
   readonly file: string;
   /** The default written on first read; empty for a per-agent file, which must already exist. */
   readonly fallback: string;
-  /** When the stored file still carries `{{…}}`, re-seed it from `fallback` (engine-written, not authored). */
-  readonly reseedUnsubstituted?: boolean;
 }
 
 // Every Dojo service agent's identity is a file; the role branches win over the per-agent file name.
 export function soulFileForAgent(agentId: string): AgentSoulFile | null {
   if (isPrimaryAgent(agentId)) return { file: 'SOUL.md', fallback: DEFAULT_SOUL_MD };
-  if (isPMAgent(agentId)) return { file: 'PM-SOUL.md', fallback: shippedSoulDefault('PM-SOUL.md'), reseedUnsubstituted: true };
-  if (isTrainerAgent(agentId)) return { file: 'TRAINER-SOUL.md', fallback: shippedSoulDefault('TRAINER-SOUL.md'), reseedUnsubstituted: true };
-  if (isHealerAgent(agentId)) return { file: 'HEALER-SOUL.md', fallback: shippedSoulDefault('HEALER-SOUL.md'), reseedUnsubstituted: true };
-  if (isDreamerAgent(agentId)) return { file: 'DREAMER-SOUL.md', fallback: shippedSoulDefault('DREAMER-SOUL.md'), reseedUnsubstituted: true };
+  if (isPMAgent(agentId)) return { file: 'PM-SOUL.md', fallback: shippedSoulDefault('PM-SOUL.md') };
+  if (isTrainerAgent(agentId)) return { file: 'TRAINER-SOUL.md', fallback: shippedSoulDefault('TRAINER-SOUL.md') };
+  if (isHealerAgent(agentId)) return { file: 'HEALER-SOUL.md', fallback: shippedSoulDefault('HEALER-SOUL.md') };
+  if (isDreamerAgent(agentId)) return { file: 'DREAMER-SOUL.md', fallback: shippedSoulDefault('DREAMER-SOUL.md') };
   const perAgent = `${agentId.toUpperCase()}-SOUL.md`;
   if (fs.existsSync(path.join(PROMPTS_DIR, perAgent))) return { file: perAgent, fallback: '' };
   return null;
@@ -192,17 +186,7 @@ export function assertSoulReadable(soul: AgentSoulFile): void {
 /** Read a soul file's stored bytes: what an editor edits, before any truth pass. */
 export function readSoulFile(soul: AgentSoulFile): string {
   if (!soul.fallback) return fs.readFileSync(path.join(PROMPTS_DIR, soul.file), 'utf-8');
-  const stored = readPromptFile(soul.file, soul.fallback);
-  // `readPromptFile` seeds only when the file is absent, so a stored soul still carrying `{{…}}` is an
-  // engine-seeded stub and is re-seeded. An authored soul has no placeholders and is never touched.
-  if (soul.reseedUnsubstituted && UNSUBSTITUTED.test(stored)) {
-    logger.warn('stored soul still carried unsubstituted template placeholders: re-seeding it from the shipped template', {
-      file: soul.file, storedChars: stored.length, seedChars: soul.fallback.length,
-    });
-    writeSoulFile(soul, soul.fallback);
-    return soul.fallback;
-  }
-  return stored;
+  return readPromptFile(soul.file, soul.fallback);
 }
 
 /** Write a soul file's stored bytes. The one write door for every identity that lives in a file. */
@@ -219,9 +203,9 @@ export function readStoredCharter(agentId: string): string {
   return (row?.charter ?? '').trim();
 }
 
-/** The identity the model reads, with `{{agent_name}}` filled over every branch (file, fallback, charter). */
+/** The identity the model reads, with the placeholders filled over every branch (file, fallback, charter). */
 export function getSoulContent(agentId: string): string {
-  return substituteAgentName(resolveSoulContent(agentId), agentId);
+  return substituteAgentName(substitutePlatformNames(resolveSoulContent(agentId)), agentId);
 }
 
 function resolveSoulContent(agentId: string): string {

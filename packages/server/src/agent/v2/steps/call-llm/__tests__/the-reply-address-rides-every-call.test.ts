@@ -48,6 +48,17 @@ describe('the reply address is restated at the tail of every call', () => {
     expect(String(msgs[msgs.length - 1].content)).toContain('[Reply goes to Patron Example by iMessage.]');
   });
 
+  it('a tool round inside the same minute still ends on the address', async () => {
+    const turn = {};
+    const replyLine = '[Reply goes to Patron Example by iMessage.]';
+    const lane = tagMessageLane({ role: 'user' as const, content: clock(contact, 'imessage') }, 'msg.current-time');
+    const H1 = [{ role: 'user' as const, content: 'ask' }, { role: 'assistant' as const, content: 'tool call 1' }];
+    const H2 = [...H1, { role: 'user' as const, content: 'tool result 1' }];
+    await appendOnlyTurn({ turn, loopCount: 1, replyLine, fresh: [...H1, lane], volatileFrom: H1.length, blocksFrom: H1.length, modelId: 'm', fits });
+    const { messages } = await appendOnlyTurn({ turn, loopCount: 2, replyLine, fresh: [...H2, lane], volatileFrom: H1.length, blocksFrom: H2.length, modelId: 'm', fits });
+    expect(messages.slice(-2).map((m) => m.content)).toEqual(['tool result 1', replyLine]);
+  });
+
   it('the restatement is one short line', () => {
     const line = '[Reply goes to Patron Example by iMessage.]';
     expect(line.length).toBeLessThan(80);

@@ -488,13 +488,13 @@ describe('a slow local box', () => {
     configRouter.request(p, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
   it('a DECLARED speed too slow for the instructions parks, names that speed, and his speed edit releases it', async () => {
-    slowLocalBox(100);
+    slowLocalBox(60);
     await runV2Turn(AGENT);
     expect(status()).toBe('paused');
     const texts = sendAlertSpy.mock.calls.map((c) => c[0] as string);
     expect(texts).toHaveLength(1);
-    expect(texts[0]).toMatch(/declared .*\(100 tokens per second\)/);
-    expect(ownerSaw().some((t) => /100 tokens per second/.test(t))).toBe(true);
+    expect(texts[0]).toMatch(/declared .*\(60 tokens per second\)/);
+    expect(ownerSaw().some((t) => /60 tokens per second/.test(t))).toBe(true);
     expect(recordErrorMock).not.toHaveBeenCalled();
     expect(checkAndCompactSpy).not.toHaveBeenCalled();
     expect((await patch('/providers/local/prefill-throughput', { prefillTokensPerSec: 2000 })).status).toBe(200);

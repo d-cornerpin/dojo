@@ -158,7 +158,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
             {isThisPrimary
               ? "Your main agent's soul. Saving rewrites SOUL.md."
               : isSensei
-                ? "This agent's soul. Saving rewrites the file it reads."
+                ? "This agent's soul. Saving rewrites the file it reads. An update puts the Dojo's own text back."
                 : 'How this agent behaves.'}
           </div>
           {promptLoad.status === 'loading' ? <Loading /> : promptLoad.status === 'ready' && (

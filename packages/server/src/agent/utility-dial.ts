@@ -83,6 +83,23 @@ export function imageTokenAllowance(base64Lengths: readonly number[]): number {
   }, 0);
 }
 
+/** A request's characters with the picture data taken out, and the tokens its pictures cost instead. */
+export function textAndPictures(value: unknown): { chars: number; pictureTokens: number } {
+  if (typeof value === 'string') return { chars: value.length, pictureTokens: 0 };
+  const pictures: number[] = [];
+  const text = JSON.stringify(value ?? '', function (this: { role?: unknown }, key, v: unknown) {
+    if (key === 'images' && this.role === 'user' && Array.isArray(v)) { pictures.push(...v.map((s) => String(s).length)); return []; }
+    if (key === 'url' && typeof v === 'string' && v.startsWith('data:image/')) { pictures.push(v.length); return ''; }
+    const source = v as { type?: unknown; media_type?: unknown; data?: unknown } | null;
+    if (source?.type === 'base64' && String(source.media_type).startsWith('image/') && typeof source.data === 'string') {
+      pictures.push(source.data.length);
+      return { ...source, data: '' };
+    }
+    return v;
+  });
+  return { chars: text.length, pictureTokens: imageTokenAllowance(pictures) };
+}
+
 export interface UtilityNumCtxInput {
   readonly inputChars: number;
   readonly imageBase64Lengths?: readonly number[];

@@ -7,7 +7,8 @@ import { soulFileForAgent, readSoulFile, writeSoulFile } from './assembler.js';
 const logger = createLogger('shipped-souls');
 
 /**
- * Replaces the PM, Trainer, Healer and Dreamer souls on disk with the shipped template, once per version.
+ * Replaces the PM, Trainer, Healer and Dreamer souls on disk with the shipped template, once per version,
+ * keeping a text that differed beside it as `<file>.before-<version>`.
  * The primary's SOUL.md is never listed; an unreadable version replaces nothing.
  */
 export function refreshShippedSoulsOnce(version: string): string[] {
@@ -21,7 +22,9 @@ export function refreshShippedSoulsOnce(version: string): string[] {
     const soul = soulFileForAgent(id);
     if (!soul || soul.file === 'SOUL.md' || !soul.fallback) continue;
     // `readSoulFile` seeds an absent file with the shipped version, which is already what is wanted.
-    if (readSoulFile(soul) === soul.fallback) continue;
+    const stored = readSoulFile(soul);
+    if (stored === soul.fallback) continue;
+    writeSoulFile({ file: `${soul.file}.before-${version}`, fallback: '' }, stored);
     writeSoulFile(soul, soul.fallback);
     replaced.push(soul.file);
   }

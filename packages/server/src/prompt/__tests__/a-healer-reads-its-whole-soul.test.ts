@@ -17,8 +17,7 @@
 // ── THE RULES THIS FILE IS — W24's and W25's, applied one agent over ──
 // 1. The Healer's runtime identity IS the shipped template.
 // 2. The card shows exactly what the runtime reads (T40's one-store property).
-// 3. A stored soul still carrying `{{…}}` is an engine-written default and is re-seeded; an
-//    OWNER-EDITED soul is never overwritten.
+// 3. A stored soul still carrying `{{…}}` has the names filled in as it is read; no read replaces it.
 // 4. The in-code stub is the last resort only, and it says so out loud when it engages.
 // 5. THE DEAD READER IS GONE, not left beside the live one.
 // 6. T57's guard is NOT removed: it is the backstop for every agent still on the charter path,
@@ -141,39 +140,32 @@ describe('the Healer runs on its whole soul', () => {
     expect(readAgentPromptSurface(HEALER)).toBe(getSoulContent(HEALER));
   });
 
-  it('an owner edit through the card still reaches the model, and is never re-seeded away', () => {
+  it('an owner edit through the card still reaches the model, and is never written over', () => {
     const owned = '# Identity\n\nYou are the Healer and you fix one thing at a time. That is all.';
     writeAgentPromptSurface(HEALER, owned);
 
     expect(getSoulContent(HEALER)).toBe(owned);
-    // Read twice: a re-seed that fired on any read would clobber the owner's words.
+    // Read twice: a write on any read would clobber the owner's words.
     expect(getSoulContent(HEALER)).toBe(owned);
     expect(readAgentPromptSurface(HEALER)).toBe(owned);
   });
 
-  it('the soul file is declared with the re-seed clause, and it is NOT the primary', () => {
+  it('the soul file is its own, and it is NOT the primary', () => {
     const soul = soulFileForAgent(HEALER);
 
     expect(soul?.file).toBe('HEALER-SOUL.md');
-    expect(soul?.reseedUnsubstituted).toBe(true);
     expect(soul!.fallback).toBe(SHIPPED);
   });
 
-  it('THE WORN-IN BOX: a stored soul still carrying `{{…}}` is re-seeded from the shipped template', () => {
-    // HEALER-SOUL.md carries no placeholder today, so this clause can only fire on a file seeded
-    // from some OTHER version of the doctrine. Declared and asserted anyway: the flag is about
-    // what a stored file may contain, not about what today's template happens to contain.
-    fs.writeFileSync(
-      path.join(PROMPTS, 'HEALER-SOUL.md'),
-      '# Identity\n\nYou are the healer. Escalate to {{primary_agent_name}}.\n',
-      'utf-8',
-    );
+  it('a stored soul carrying `{{…}}` is read with the names filled in, and the file is not replaced', () => {
+    const stored = '# Identity\n\nYou are the healer. Escalate to {{primary_agent_name}}.\n';
+    fs.writeFileSync(path.join(PROMPTS, 'HEALER-SOUL.md'), stored, 'utf-8');
 
     const soul = getSoulContent(HEALER);
 
-    expect(soul).toBe(SHIPPED);
+    expect(soul).toContain('You are the healer. Escalate to ');
     expect(soul).not.toContain('{{');
-    expect(fs.readFileSync(path.join(PROMPTS, 'HEALER-SOUL.md'), 'utf-8')).toBe(soul);
+    expect(fs.readFileSync(path.join(PROMPTS, 'HEALER-SOUL.md'), 'utf-8')).toBe(stored);
   });
 
   it('a missing template is said loudly and no in-code copy stands in', () => {
@@ -227,10 +219,9 @@ describe('CONTROLS — the souls that were already right do not move', () => {
     }
   });
 
-  it('the PRIMARY is untouched: SOUL.md, no re-seed clause', () => {
+  it('the PRIMARY keeps its own file: SOUL.md', () => {
     const soul = soulFileForAgent(PRIMARY);
     expect(soul?.file).toBe('SOUL.md');
-    expect(soul?.reseedUnsubstituted).toBeUndefined();
   });
 
   it('an ordinary sub-agent still has NO soul file, so T57s charter path is still the one it uses', () => {

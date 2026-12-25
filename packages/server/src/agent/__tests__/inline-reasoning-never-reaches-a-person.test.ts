@@ -82,6 +82,30 @@ describe('one reply never changes how the next is split', () => {
   });
 });
 
+describe('a model that closes a tag it never opened', () => {
+  const reply = 'Private working first.' + '<' + '/think>' + 'Result';
+
+  it('once seen, streams none of its working at any split, on either connection', async () => {
+    for (const form of ['compatible', 'ollama'] as const) {
+      await callWith(form, reply);
+      for (let i = 0; i <= reply.length; i++) {
+        const { result, streamed } = await callWith(form, reply, [reply.slice(0, i), reply.slice(i)]);
+        expect(result.content).toBe('Result');
+        expect(streamed).toBe('Result');
+      }
+      const quoting = reply + ' Write ' + OPEN + 'x' + CLOSE + ' here.';
+      for (let i = 0; i <= quoting.length; i++) {
+        const { result, streamed } = await callWith(form, quoting, [quoting.slice(0, i), quoting.slice(i)]);
+        expect(result.content).toBe(quoting.slice(reply.indexOf('Result')));
+        expect(streamed).toBe(result.content);
+      }
+      const plain = await callWith(form, 'No working this time.');
+      expect(plain.result.content).toBe('No working this time.');
+      expect(plain.streamed).toBe('No working this time.');
+    }
+  });
+});
+
 describe('the OpenAI-style connection', () => {
   it('stores an answer that quotes a whole tag pair, whole', async () => {
     const reply = 'Here is the sample:\n' + OPEN + 'plan' + CLOSE + '\nPaste it into the file.';

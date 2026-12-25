@@ -91,15 +91,10 @@ describe('resolveDoomCeiling — R-FIXTURE: the incident\'s own numbers (test va
   });
 });
 
-describe('resolveDoomCeiling — the margin is floored at zero, not allowed to go negative', () => {
-  it('a declared patience no longer than the margin itself produces a zero ceiling, not a negative one', () => {
-    expect(resolveDoomCeiling(TRANSPORT_MARGIN_MS, 180)).toBe(0);
-    expect(resolveDoomCeiling(TRANSPORT_MARGIN_MS - 1, 180)).toBe(0);
-  });
-
-  it('a zero ceiling refuses every positive estimate — the honest answer for a bound this tight', () => {
-    const ceiling = resolveDoomCeiling(TRANSPORT_MARGIN_MS, 180);
-    expect(1 > (ceiling as number)).toBe(true);
+describe('resolveDoomCeiling — a short wait keeps most of itself', () => {
+  it('a wait no longer than the transport margin still leaves three quarters of it for the prompt', () => {
+    expect(resolveDoomCeiling(TRANSPORT_MARGIN_MS, 180)).toBe(4_050);
+    expect(resolveDoomCeiling(20_000, 180)).toBe(2_700);
   });
 });
 

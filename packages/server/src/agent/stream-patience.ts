@@ -101,7 +101,7 @@ function isCoherentThroughput(stored: unknown): stored is number {
 /** Largest input the owner's declared prefill speed can load in the patience; `null` when he declared none (gate off). */
 export function resolveDoomCeiling(declaredPatienceMs: number, prefillTokensPerSec: number | null | undefined): number | null {
   if (!isCoherentThroughput(prefillTokensPerSec)) return null;
-  const usableMs = Math.max(0, declaredPatienceMs - TRANSPORT_MARGIN_MS);
+  const usableMs = Math.max(0, declaredPatienceMs - Math.min(TRANSPORT_MARGIN_MS, declaredPatienceMs / 4));
   return Math.floor((usableMs / 1000) * prefillTokensPerSec);
 }
 

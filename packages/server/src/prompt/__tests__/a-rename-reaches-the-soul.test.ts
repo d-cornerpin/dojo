@@ -28,8 +28,7 @@
 //   2. the config door's role-name path is the case that MUST work;
 //   3. WORD BOUNDARY: an agent called "Max" never rewrites "Maximum", "Maxims" or "climax";
 //   4. souls that do not name the agent are not touched at all — not one byte, not the mtime;
-//   5. a `{{…}}`-carrying soul is NOT rename-patched: it is left to the existing re-seed rule,
-//      which is a different repair for a different defect;
+//   5. a `{{…}}`-carrying soul keeps its placeholders, which are filled when it is read;
 //   6. an audit note records old→new and the per-soul count;
 //   7. and there is exactly ONE rename write path in the tree, so a fourth door cannot grow back.
 
@@ -96,7 +95,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: 
 
 import { runMigrations } from '../../db/migrations.js';
 import { renameAgent } from '../agent-rename.js';
-import { readSoulFile, soulFileForAgent } from '../assembler.js';
+import { getSoulContent, soulFileForAgent } from '../assembler.js';
 import { homeDir } from '../../home.js';
 import { configRouter } from '../../gateway/routes/config.js';
 import { agentsRouter } from '../../gateway/routes/agents.js';
@@ -292,20 +291,13 @@ describe('the re-fill is exact', () => {
     expect(kept.some((p) => p.endsWith('MAXBOT-SOUL.md'))).toBe(true);
   });
 
-  it('CONTROL: a `{{…}}`-carrying soul is LEFT to the existing re-seed rule, not rename-patched', () => {
-    // The W24/W25 shape: an engine-seeded stub that never passed a substituting writer.
-    fs.writeFileSync(soulPath('PM-SOUL.md'), `# {{pm_agent_name}}\n\nYou are {{pm_agent_name}}, and Herald is stale.\n`);
+  it('a `{{…}}`-carrying soul has its written-out old name renamed, and its placeholders are filled when read', () => {
+    fs.writeFileSync(soulPath('PM-SOUL.md'), `# {{pm_agent_name}}\n\nYou are {{pm_agent_name}}, once Herald.\n`);
 
-    const out = renameAgent(PM, 'Concierge');
+    renameAgent(PM, 'Concierge');
 
-    expect(out.skippedUnsubstituted).toContain('PM-SOUL.md');
-    expect(out.souls.map((s) => s.file)).not.toContain('PM-SOUL.md');
-    expect(readSoul('PM-SOUL.md')).toContain('{{pm_agent_name}}');   // untouched by the rename
-
-    // …and the EXISTING rule still repairs it on the next read, now with the NEW name.
-    const seeded = readSoulFile(soulFileForAgent(PM)!);
-    expect(seeded).not.toContain('{{');
-    expect(seeded).toContain('Concierge');
+    expect(readSoul('PM-SOUL.md')).toBe(`# {{pm_agent_name}}\n\nYou are {{pm_agent_name}}, once Concierge.\n`);
+    expect(getSoulContent(PM)).toContain('You are Concierge, once Concierge.');
   });
 
   it('a no-op rename writes nothing at all', () => {

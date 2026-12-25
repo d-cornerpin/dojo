@@ -40,8 +40,8 @@ import { isStopFenced, registerAbortable, releaseAbortable, type AbortScope } fr
 // The turn's bag: the door records which model the turn's own call really dialled.
 import { turnContext } from './turn-context.js';
 import { redirectToAFreeModel } from './budget-redirect.js';
-import { utilityBoundaryOutputTokens } from './utility-boundary.js';
-import { utilityDial, utilityNumCtx, utilityOutputCap, utilityNumCtxExceedsConfigured, imageTokenAllowance, NUM_CTX_BLOCK, NUM_CTX_MARGIN_TOKENS } from './utility-dial.js';
+import { utilityBoundaryOutputTokens, utilitySentOutputTokens } from './utility-boundary.js';
+import { utilityDial, utilityNumCtx, utilityOutputCap, utilityNumCtxExceedsConfigured, imageTokenAllowance, textAndPictures, NUM_CTX_BLOCK, NUM_CTX_MARGIN_TOKENS } from './utility-dial.js';
 
 /** Smallest bindable stored "Max output"; below it ignored with a warn. 256: the smallest real answer. */
 export const MIN_BINDABLE_MAX_OUTPUT_TOKENS = 256;
@@ -868,13 +868,11 @@ async function callOllamaModel(
   // THE SHARED ESTIMATOR, like the other gates: prose and dense JSON carry different measured
   // per-provider divisors; `{prose: null, dense: null}` reduces both bounds to /CHARS_PER_TOKEN.
   const nativeDivisors = measuredDivisorsFor(modelInfo.providerId);
+  const nativeSize = textAndPictures(nativeMessages);
   const nativeEstimate = estimateRequestTokens(
-    {
-      proseChars: JSON.stringify(nativeMessages).length,
-      schemaChars: JSON.stringify(nativeTools ?? []).length,
-    },
+    { proseChars: nativeSize.chars, schemaChars: JSON.stringify(nativeTools ?? []).length },
     nativeDivisors,
-  ).tokens;
+  ).tokens + nativeSize.pictureTokens;
   refuseIfDoomed(agentId, nativeEstimate, patience, modelInfo);
 
   // Model lock: waits if a different model is in use on the SAME provider; remote hosts pool their own.
@@ -933,7 +931,7 @@ async function callOllamaModel(
     let outputTokens = 0;
 
     // Reasoning written inline between think tags goes where the server's own reasoning goes.
-    const splitter = thinkTagSplitter();
+    const splitter = thinkTagSplitter(modelId);
     const hold = writtenCallHold(onChunk, filtered.map(t => t.name));
     const route = ({ text, thinking }: Split) => {
       fullThinking += thinking;
@@ -1526,24 +1524,29 @@ async function callOpenAIModel(
   // Output reserve: at most 25% of context or what's left after input; the math is `resolveOutputBudget`.
   // The estimate SPENDS this provider's measured divisors, not the asserted 4.
   // It can only GROW: an unmeasured provider gets today's number, and everything downstream reads it.
-  const openaiProseChars = openaiMessages.reduce((sum, m) => {
-    const content = typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '');
-    return sum + content.length;
-  }, 0);
+  let openaiProseChars = 0;
+  let pictureTokens = 0;
+  for (const m of openaiMessages) {
+    const size = textAndPictures(m.content ?? '');
+    const { tool_calls, reasoning_content } = m as { tool_calls?: unknown; reasoning_content?: string };
+    openaiProseChars += size.chars + (tool_calls ? JSON.stringify(tool_calls).length : 0) + (reasoning_content?.length ?? 0);
+    pictureTokens += size.pictureTokens;
+  }
   const openaiSchemaChars = JSON.stringify(openaiTools ?? []).length;
   const openaiEstimate = estimateRequestTokens(
     { proseChars: openaiProseChars, schemaChars: openaiSchemaChars },
     measuredDivisorsFor(modelInfo.providerId),
   );
-  const finalInputEstimate = openaiEstimate.tokens;
+  const finalInputEstimate = openaiEstimate.tokens + pictureTokens;
 
   // Pre-dial gate on this exact request's estimate, before any socket; a no-op until a throughput exists.
   refuseIfDoomed(agentId, finalInputEstimate, patience, modelInfo);
 
   // The engine's extra-room ask is honoured up to the contract's ceiling; the result reports what was sent.
-  // A memory-summarize dial and a required reply force thinking off where the contract allows
+  // A short engine job, a summary and a required reply force thinking off where the contract allows
   // (a named tool choice is refused while thinking is on); else the model's own value.
-  const thinkingOff = utilityDial(purpose)?.purpose === 'memory_summarize' || params.forceReply === true;
+  const job = utilityDial(purpose);
+  const thinkingOff = !!job?.latencyBudgetMs || job?.purpose === 'memory_summarize' || params.forceReply === true;
   const thinkingSent = thinkingOff && contract.thinkingToggle !== 'none' ? false : modelInfo.thinkingEnabled;
   const budgetInfo = { ...modelInfo, thinkingEnabled: thinkingSent, outputEscalationCeiling: contract.outputEscalationCeiling };
   const effectiveMaxTokens = resolveOutputBudget(budgetInfo, finalInputEstimate, params.outputRoomAsk ?? 0);
@@ -1555,7 +1558,6 @@ async function callOpenAIModel(
     stream: true,
     // A final usage chunk makes real prompt-cache hits visible (DeepSeek/OpenAI); harmless if ignored.
     stream_options: { include_usage: true },
-    ...{ [contract.outputLimitField]: effectiveMaxTokens },
     ...(openaiTools && openaiTools.length > 0 ? { tools: openaiTools } : {}),
   };
   if (params.forceReply && !toolsByText) {
@@ -1568,6 +1570,10 @@ async function callOpenAIModel(
   applyProviderRequestParams(requestParams, contract, {
     supportsThinking, thinkingEnabled: thinkingSent, thinkingLevel: modelInfo.thinkingLevel, cacheKey: agentId,
   });
+  const switches = requestParams as unknown as { thinking?: { type: string }; reasoning?: { enabled: boolean } };
+  const reasoningOff = switches.thinking?.type === 'disabled' || switches.reasoning?.enabled === false;
+  let sentMaxTokens = utilitySentOutputTokens(effectiveMaxTokens, modelInfo, reasoningOff, params);
+  Object.assign(requestParams, { [contract.outputLimitField]: sentMaxTokens });
 
   logger.info('Calling OpenAI model', {
     model: modelInfo.apiModelId,
@@ -1576,7 +1582,7 @@ async function callOpenAIModel(
     messageCount: openaiMessages.length,
     toolCount: openaiTools?.length ?? 0,
     maxOutputTokens: modelInfo.maxOutputTokens,
-    sentMaxTokens: effectiveMaxTokens,
+    sentMaxTokens,
     thinkingEnabled: thinkingSent,
     thinkingLevel: (requestParams as unknown as { reasoning_effort?: string }).reasoning_effort ?? null,
     reasoningToggleApplied: contract.thinkingToggle === 'openrouter-reasoning' && supportsThinking,
@@ -1622,6 +1628,8 @@ async function callOpenAIModel(
       const body = requestParams as { reasoning?: { enabled: boolean } };
       if (body.reasoning?.enabled !== false || !(err instanceof OpenAI.APIError) || err.status !== 400) throw err;
       delete body.reasoning;
+      sentMaxTokens = effectiveMaxTokens;   // it will reason after all: the dial's cap comes off
+      Object.assign(requestParams, { [contract.outputLimitField]: sentMaxTokens });
       return send();
     });
     accepted = true;   // the provider took the call: from here a cut call is a call it bills
@@ -1635,7 +1643,7 @@ async function callOpenAIModel(
     let providerFinishReason: string | null = null;
 
     // Reasoning written inline between think tags goes where the server's own reasoning goes.
-    const splitter = thinkTagSplitter();
+    const splitter = thinkTagSplitter(modelId);
     const hold = writtenCallHold(onChunk, filtered.map(t => t.name));
     const route = ({ text, thinking }: Split) => {
       if (thinking) { fullReasoning += thinking; params.onReasoningChunk?.(thinking); }
@@ -1779,7 +1787,7 @@ async function callOpenAIModel(
       }, agentId);
     } else {
       inputTokens = finalInputEstimate;
-      outputTokens = Math.ceil((fullText.length + JSON.stringify(toolCalls).length) / 4);
+      outputTokens = Math.ceil(outChars / 4);
       uncachedInputTokens = inputTokens;
       cacheReadTokens = undefined;
       // The ONE estimated-input branch: the ledger calibration must never measure the estimator against itself.
@@ -1801,7 +1809,7 @@ async function callOpenAIModel(
       // The post-trim estimate, i.e. the one describing the request that actually went out.
       estimatedInputTokens: finalInputEstimate,
       // The divisor THIS estimate used; `chars = estimate x divisor` recovers the count, per-request.
-      estimatorCharsPerToken: openaiEstimate.effectiveCharsPerToken,
+      estimatorCharsPerToken: pictureTokens > 0 ? null : openaiEstimate.effectiveCharsPerToken,
       // True only on the no-usage fallback above; the ledger calibration refuses such a row.
       inputTokensEstimated,
     });
@@ -1860,7 +1868,7 @@ async function callOpenAIModel(
       outputTokens,
       stopReason,
       reasoningContent: fullReasoning.length > 0 ? fullReasoning : undefined,
-      outputRoom: { sent: effectiveMaxTokens, ceiling: outputRoomCeiling },
+      outputRoom: { sent: sentMaxTokens, ceiling: outputRoomCeiling },
     };
   } catch (err) {
     // Priced first: the provider bills a call it accepted, whatever happens to this function next.
@@ -1925,17 +1933,14 @@ async function callAnthropicSdkModel(
 
   // All four transports pay the same `estimateRequestTokens` gate; an unmeasured provider is a no-op.
   const sdkDivisors = measuredDivisorsFor(modelInfo.providerId);
+  const sdkSize = textAndPictures(messages);
   const sdkInputEstimate = estimateRequestTokens(
-    {
-      proseChars: systemPrompt.length + JSON.stringify(messages).length,
-      schemaChars: JSON.stringify(toolDefs).length,
-    },
+    { proseChars: systemPrompt.length + sdkSize.chars, schemaChars: JSON.stringify(toolDefs).length },
     sdkDivisors,
-  ).tokens;
+  ).tokens + sdkSize.pictureTokens;
   refuseIfDoomed(agentId, sdkInputEstimate, patience, modelInfo);
 
   const startTime = Date.now();
-  const streamedChunks: string[] = [];
   const hold = writtenCallHold(onChunk, toolDefs.map(t => t.name));
 
   try {
@@ -1945,10 +1950,7 @@ async function callAnthropicSdkModel(
       systemPrompt,
       messages: messages as Array<{ role: string; content: string | object[] }>,
       tools: toolDefs,
-      onChunk: (chunk) => {
-        streamedChunks.push(chunk);
-        hold.push(chunk);
-      },
+      onChunk: (chunk) => hold.push(chunk),
       // Both bounds travel separately, as gaps: send-to-first-byte, and between body bytes.
       timeoutMs: sdkFirstChunkTimeoutMs,
       idleTimeoutMs: sdkIdleTimeoutMs,
@@ -2241,22 +2243,17 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   // `resolveOutputBudget`.
   const toolSchemaChars = toolsJson.length;
 
-  const messageChars = (msgs: Anthropic.MessageParam[]) =>
-    msgs.reduce((sum, m) => {
-      const content = typeof m.content === 'string' ? m.content : JSON.stringify(m.content);
-      return sum + content.length;
-    }, 0);
-
   // No front-trimmer here: NEVER EXCEED THE PROVIDER'S WINDOW is enforced upstream, in priority
   // order at the assembly boundary, throwing when nothing droppable is left.
+  const anthropicSize = textAndPictures(anthropicMessages);
   const anthropicEstimate = estimateRequestTokens(
     {
-      proseChars: systemPrompt.length + messageChars(anthropicMessages),
+      proseChars: systemPrompt.length + anthropicSize.chars,
       schemaChars: toolSchemaChars,
     },
     measuredDivisorsFor(modelInfo.providerId),
   );
-  const inputEstimate = anthropicEstimate.tokens;
+  const inputEstimate = anthropicEstimate.tokens + anthropicSize.pictureTokens;
 
   // Pre-dial gate, second transport: building the client is not a dial, so this still runs
   // strictly before anything reaches a socket; byte-preserving no-op without a declared prefill rate.
@@ -2274,7 +2271,8 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
     ? THINKING_OUTPUT_FLOOR_TOKENS
     : OUTPUT_FLOOR_TOKENS;
   const anthropicAvailable = Math.max(anthropicFloor, modelInfo.contextWindow - inputEstimate - 500);
-  const anthropicMaxTokens = Math.min(modelInfo.maxOutputTokens, anthropicAvailable);
+  // No thinking switch is sent here, and newer models reason unasked.
+  const anthropicMaxTokens = utilitySentOutputTokens(Math.min(modelInfo.maxOutputTokens, anthropicAvailable), modelInfo, false, params);
 
   // The conversation's two marks, put after the orphan repair above: it strips blocks and drops whole
   // messages, so indexes read before it can point at the wrong place.
@@ -2413,7 +2411,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       // estimator's divisor checkable (`memory/budget.ts`); nothing here decides a trim.
       estimatedInputTokens: inputEstimate,
       // As on the OpenAI path: the divisor this estimate was really produced by.
-      estimatorCharsPerToken: anthropicEstimate.effectiveCharsPerToken,
+      estimatorCharsPerToken: anthropicSize.pictureTokens > 0 ? null : anthropicEstimate.effectiveCharsPerToken,
     });
     accepted = false;   // this call is priced; a throw from here on must not bill it twice
 

@@ -25,8 +25,7 @@
 // ── THE RULE THIS FILE IS ──
 // 1. The PM's runtime identity IS the shipped template, substituted, with no placeholder left.
 // 2. The card still shows exactly what the runtime reads (T40's one-store property).
-// 3. A stored soul that still carries `{{…}}` is an engine-written default, not an authored
-//    identity: it is re-seeded. An OWNER-EDITED soul is never overwritten.
+// 3. A stored soul still carrying `{{…}}` has the names filled in as it is read; no read replaces it.
 // 4. The in-code stub is the last resort only, and it says so out loud when it engages.
 // 5. The doctrine may not name a tool the PM cannot call. That is what rotted here unseen:
 //    the template still spoke the retired `tracker_*` vocabulary the verb collapse replaced.
@@ -140,28 +139,21 @@ describe('the PM runs on its whole soul', () => {
     expect(readAgentPromptSurface(PM)).toBe(getSoulContent(PM));
   });
 
-  it('an owner edit through the card still reaches the model, and is never re-seeded away', () => {
+  it('an owner edit through the card still reaches the model, and is never written over', () => {
     writeAgentPromptSurface(PM, `# Identity\n\nYou are Herald and you validate closes. That is all.`);
 
     expect(getSoulContent(PM)).toBe(`# Identity\n\nYou are Herald and you validate closes. That is all.`);
-    // Read twice: a re-seed that fired on any read would clobber the owner's words.
+    // Read twice: a write on any read would clobber the owner's words.
     expect(getSoulContent(PM)).toBe(`# Identity\n\nYou are Herald and you validate closes. That is all.`);
     expect(readAgentPromptSurface(PM)).toBe(getSoulContent(PM));
   });
 
-  it('THE WORN-IN BOX: a stored soul still carrying `{{…}}` is an engine default and is re-seeded', () => {
-    // Exactly what sits on the owner's box: the June stub, written by `readPromptFile` and
-    // never substituted by anything.
-    const stub = '# {{pm_agent_name}} — Project Manager\n\nYou are {{pm_agent_name}}, the project manager.\n';
+  it('a stored stub carrying `{{…}}` is read with the name filled in, and the file is not replaced', () => {
+    const stub = '# {{pm_agent_name}}\n\nYou are {{pm_agent_name}}, the project manager.\n';
     fs.writeFileSync(path.join(PROMPTS, 'PM-SOUL.md'), stub, 'utf-8');
 
-    const soul = getSoulContent(PM);
-
-    expect(soul).toContain('# Deciding hand-ins');
-    expect(soul).not.toContain('{{');
-    // Re-seeded on disk, so the card and the model agree from here on.
-    expect(fs.readFileSync(path.join(PROMPTS, 'PM-SOUL.md'), 'utf-8')).toBe(soul);
-    expect(readAgentPromptSurface(PM)).toBe(soul);
+    expect(getSoulContent(PM)).not.toContain('{{');
+    expect(readAgentPromptSurface(PM)).toBe(stub);
   });
 
   it('a missing template is said loudly and no in-code copy stands in', async () => {

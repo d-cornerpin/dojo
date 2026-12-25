@@ -37,6 +37,8 @@ export interface AppendInput {
   readonly modelId: string;
   readonly fresh: ModelMessage[];
   readonly volatileFrom: number;
+  /** The line naming who a routed reply goes to; '' for a reply that stays in the dashboard. */
+  readonly replyLine?: string | null;
   /** Where the state blocks begin in `fresh`; the one-shot steers sit between the two. */
   readonly blocksFrom: number;
   /** Whether an array fits the room of the model about to be dialed. Asked only when appending. */
@@ -106,6 +108,11 @@ export async function appendOnlyTurn(input: AppendInput): Promise<AppendOutput> 
   if (out[out.length - 1]?.role === 'assistant' && blocks.length > 0) {
     const last = blocks[blocks.length - 1];
     out.push(typeof last.m.content === 'string' ? labelled(UPDATE_LABEL, textOf(last.m), last.id, last.m.role) : last.m);
+  }
+  // The clock carries the reply address; when it was not sent again, the line alone follows what is new.
+  const clock = blocks[blocks.length - 1];
+  if (input.replyLine && out.length > prev.sent.length && clock && !out.slice(prev.sent.length).some((m) => textOf(m).includes(input.replyLine!))) {
+    out.push(clock.id ? tagMessageLane({ role: 'user', content: input.replyLine }, clock.id) : { role: 'user', content: input.replyLine });
   }
 
   if (!(await input.fits(out))) return goFresh();
