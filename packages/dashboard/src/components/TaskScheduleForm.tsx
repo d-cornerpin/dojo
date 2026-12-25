@@ -1,6 +1,44 @@
-import { useState } from 'react';
-import { parseUtc } from '../lib/dates';
+import { useEffect, useState } from 'react';
+import * as api from '../lib/api';
+import { formatShortDateTime, parseUtc } from '../lib/dates';
 import { Choice, Field, Select, Switch } from './ui';
+
+/** The form's choices as the task routes take them: what is saved and what is previewed. */
+export function scheduleBody(s: ScheduleConfig) {
+  return {
+    scheduled_start: s.scheduledStart,
+    repeat_interval: s.repeatInterval,
+    repeat_unit: s.repeatUnit,
+    repeat_end_type: s.repeatEndType,
+    repeat_end_value: s.repeatEndValue,
+    repeat_days_of_week: s.repeatDaysOfWeek,
+    anchor_time: s.anchorTime ?? s.scheduledStart,
+  };
+}
+
+/** The next three dates of a repeat that is not saved yet, or why it cannot run. */
+function NextRuns({ value, taskId }: { value: ScheduleConfig; taskId?: string }) {
+  const [said, setSaid] = useState<Awaited<ReturnType<typeof api.previewSchedule>> | null>(null);
+  const asked = value.scheduledStart && value.repeatUnit ? JSON.stringify({ ...scheduleBody(value), taskId }) : null;
+  useEffect(() => {
+    let late = false;
+    setSaid(null);
+    if (asked) api.previewSchedule(JSON.parse(asked)).then((res) => { if (!late) setSaid(res); });
+    return () => { late = true; };
+  }, [asked]);
+
+  if (!said) return null;
+  if (!said.ok) return <p className="t-desc">{said.error}</p>;
+  const { runs } = said.data;
+  return runs && (
+    <div>
+      <span className="t-field block mb-1.5">Next runs</span>
+      {runs.length === 0
+        ? <p className="t-desc">No run left.</p>
+        : runs.map((at) => <p key={at} className="t-desc text-ink-2">{formatShortDateTime(at, 'short')}</p>)}
+    </div>
+  );
+}
 
 /** Convert a Date to "YYYY-MM-DDTHH:MM" in the browser's local timezone (for datetime-local inputs) */
 function toLocalIso(d: Date): string {
@@ -50,6 +88,10 @@ export function parseDaysCSV(s: string | null): Set<number> {
 interface TaskScheduleFormProps {
   value: ScheduleConfig;
   onChange: (config: ScheduleConfig) => void;
+  /** The stored task being edited, so its past runs count. */
+  taskId?: string;
+  /** False when the schedule shown is the saved one, or the refusal of its Save already stands. */
+  preview?: boolean;
 }
 
 export const DEFAULT_SCHEDULE: ScheduleConfig = {
@@ -89,7 +131,7 @@ function applyTimeOfDayToAnchor(currentAnchorIso: string | null, fallbackIso: st
   return base.toISOString();
 }
 
-export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => {
+export const TaskScheduleForm = ({ value, onChange, taskId, preview = true }: TaskScheduleFormProps) => {
   const [enabled, setEnabled] = useState(!!value.scheduledStart);
   // A recurring schedule is identified by repeatUnit: the unit drives the
   // engine, and interval is ignored for specific_days.
@@ -215,9 +257,6 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
                       if (!next.delete(Number(day))) next.add(Number(day));
                       update({ repeatDaysOfWeek: [...next].sort((a, b) => a - b).join(',') });
                     }} />
-                  {!value.repeatDaysOfWeek && (
-                    <p className="t-desc mt-1.5">Pick at least one day.</p>
-                  )}
                 </div>
               )}
 
@@ -237,6 +276,7 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
                   )}
                 </div>
               </div>
+              {preview && <NextRuns value={value} taskId={taskId} />}
             </div>
           )}
         </div>

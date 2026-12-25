@@ -7,7 +7,7 @@ import { useToast } from '../hooks/useToast';
 import { TaskDecision } from './TaskOpened';
 import { entryWords, statusWords, whoWords } from '../lib/task-status';
 import { TaskRunHistory } from './TaskRunHistory';
-import { TaskScheduleForm, type ScheduleConfig } from './TaskScheduleForm';
+import { TaskScheduleForm, scheduleBody, type ScheduleConfig } from './TaskScheduleForm';
 import { Button, Dialog, Loading, Note } from './ui';
 
 /** All details of a task: what its opened card does not say. */
@@ -216,19 +216,7 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
 
   const handleSave = async () => {
     setSaving(true);
-    const body: Record<string, unknown> = {};
-
-    if (schedule.scheduledStart) {
-      body.scheduled_start = schedule.scheduledStart;
-      body.repeat_interval = schedule.repeatInterval;
-      body.repeat_unit = schedule.repeatUnit;
-      body.repeat_end_type = schedule.repeatEndType;
-      body.repeat_end_value = schedule.repeatEndValue;
-      body.repeat_days_of_week = schedule.repeatDaysOfWeek;
-      body.anchor_time = schedule.anchorTime ?? schedule.scheduledStart;
-    } else {
-      body.scheduled_start = null;
-    }
+    const body = schedule.scheduledStart ? scheduleBody(schedule) : { scheduled_start: null };
 
     setSaveError(null);
     const res = await api.updateTask(task.id, body as Parameters<typeof api.updateTask>[1]);
@@ -246,7 +234,7 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
   return (
     <div>
       <h3 className="t-label mb-1.5">Schedule</h3>
-        <TaskScheduleForm value={schedule} onChange={handleChange} />
+        <TaskScheduleForm value={schedule} onChange={handleChange} taskId={task.id} preview={dirty && !saveError} />
 
         {task.scheduleStatus && task.scheduleStatus !== 'unscheduled' && (
           <div className="mt-3 pt-3 border-t border-hair space-y-1 t-desc">

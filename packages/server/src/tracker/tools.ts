@@ -861,7 +861,7 @@ function nextRunOf(row: { watch_json?: unknown; watch_seen?: unknown }, task: Sc
  *  a run in flight. A `running` or `paused` status is kept (a run's own close or a resume moves it on); else it becomes
  *  `waiting`, unpaused. */
 export function nextRunAfterEdit(taskId: string, edited: Partial<ScheduledTask> = {}):
-  { at: string | null; lives: boolean; scheduledStart: string | null; repeats: boolean; alongside: { schedule_status?: 'waiting'; is_paused?: 0 } } | null {
+  { at: string | null; lives: boolean; task: ScheduledTask; watched: boolean; scheduledStart: string | null; repeats: boolean; alongside: { schedule_status?: 'waiting'; is_paused?: 0 } } | null {
   const row = getDb().prepare(`
     SELECT id, ${msToText('scheduled_start')} AS scheduled_start, repeat_interval, repeat_unit, repeat_end_type, repeat_end_value,
            repeat_days_of_week, anchor_local AS anchor_time, tz, is_paused, ${msToText('last_run_at')} AS last_run_at,
@@ -871,7 +871,7 @@ export function nextRunAfterEdit(taskId: string, edited: Partial<ScheduledTask> 
   if (!row) return null;
   const task: ScheduledTask = { ...row, ...Object.fromEntries(Object.entries(edited).filter(([, v]) => v !== undefined)) };
   const keeps = row.schedule_status === 'running' || row.schedule_status === 'paused';
-  return { ...nextRunOf(row, { ...task, is_paused: 0 }), scheduledStart: task.scheduled_start, repeats: !!task.repeat_unit, alongside: keeps ? {} : { schedule_status: 'waiting', is_paused: 0 } };
+  return { ...nextRunOf(row, { ...task, is_paused: 0 }), task: { ...task, is_paused: 0 }, watched: !!row.watch_json, scheduledStart: task.scheduled_start, repeats: !!task.repeat_unit, alongside: keeps ? {} : { schedule_status: 'waiting', is_paused: 0 } };
 }
 
 /** Why an edit may not be saved, asked by both doors before they write: it leaves a repeat that is neither running nor

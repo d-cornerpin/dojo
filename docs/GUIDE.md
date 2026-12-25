@@ -181,7 +181,7 @@ Settings → Models to allow models. Then open the agent from Agents and pick it
 Agents → "+ Recruit". Name it, say what it is for, pick its model, then set what it may do in its Access panel. Or ask your main agent to make one for you.
 
 ### Set up a routine
-Tracker → "New task", then set its schedule (once, or repeating). A starter routine can fill in the schedule for you. You can also ask your agent to set one up.
+Tracker → "New task", then set its schedule (once, or repeating). A repeating schedule shows its next three run dates before you save. A starter routine can fill in the schedule for you. You can also ask your agent to set one up.
 
 ### Follow up only when nobody answered
 Ask your agent, for example "remind me on Friday if the plumber has not answered my mail about the quote". On the day it looks in that mail conversation. When an answer is there, it ends by itself and you hear nothing.

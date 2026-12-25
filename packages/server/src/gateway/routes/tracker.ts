@@ -12,7 +12,7 @@ import { setHold, clearHold } from '../../work/done/hold.js';
 import { workerOf } from '../../work/done/record.js';
 import { workingExpr } from '../../work/terminal-states.js';
 import { postAgentNotice, redriveWithoutReply, announceReassignment } from '../../agent/agent-notice.js';
-import { calculateNextRun, scheduledTaskFromRow } from '../../scheduler/engine.js';
+import { calculateNextRun, scheduledTaskFromRow, upcomingRuns } from '../../scheduler/engine.js';
 import { scheduleError, nextRunAfterEdit, noRunLeft, runScheduleNow } from '../../tracker/tools.js';
 import { deleteOccurrencesOf } from '../../work/occurrences.js';
 import { withUnit } from '../../db/unit.js';
@@ -213,6 +213,44 @@ trackerRouter.get('/tasks/:id/log', async (c) => {
   }
 });
 
+/** The schedule a new task gets from the form's fields. anchor_time is the start when the caller gives none
+ *  (pick a start, check "repeat"); repeat_days_of_week is a CSV string, which specific_days requires. */
+function newSchedule(body: Record<string, unknown>, id: string) {
+  return scheduledTaskFromRow({
+    ...body, id, repeat_end_type: body.repeat_end_type ?? 'never', repeat_days_of_week: body.repeat_days_of_week ?? null,
+    anchor_time: body.anchor_time ?? body.scheduled_start, schedule_status: 'waiting', run_count: 0, is_paused: 0, last_run_at: null, next_run_at: null, tz: null,
+  });
+}
+
+/** A schedule edit replaces every schedule field from the body (null is the remove-schedule branch).
+ *  anchor_time: the caller's, else the stored one (so changing repeat_interval does not reset it), else the start. */
+function editedSchedule(body: Record<string, any>, storedAnchor: string | null) {
+  return {
+    scheduled_start: body.scheduled_start as string, repeat_interval: body.repeat_interval ?? null, repeat_unit: body.repeat_unit ?? null,
+    repeat_end_type: body.repeat_end_type ?? 'never', repeat_end_value: body.repeat_end_value ?? null,
+    repeat_days_of_week: (body.repeat_days_of_week ?? null) as string | null,
+    anchor_time: (body.anchor_time ?? storedAnchor ?? body.scheduled_start) as string,
+  };
+}
+
+// POST /tasks/schedule-preview: the next three runs a Save of this schedule would give (`taskId` for a
+// stored task); nothing is written. `runs` is null for a watch, which has no dates of its own.
+trackerRouter.post('/tasks/schedule-preview', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  if (!body?.scheduled_start) return c.json({ ok: false, error: 'scheduled_start is required' }, 400);
+  const existing = typeof body.taskId === 'string' ? getTask(body.taskId) : null;
+  if (body.taskId && !existing) return c.json({ ok: false, error: 'Task not found' }, 404);
+  const zone = existing ? getDb().prepare('SELECT tz FROM work WHERE id = ?').get(existing.id) as { tz: string | null } : undefined;
+  const why = scheduleError(body, zone);
+  if (why) return c.json({ ok: false, error: why }, 400);
+  if (!existing) return c.json({ ok: true, data: { runs: upcomingRuns(newSchedule(body, ''), 3) } });
+  const edited = editedSchedule(body, existing.anchorTime);
+  const noRun = noRunLeft(existing.id, edited);
+  if (noRun) return c.json({ ok: false, error: noRun }, 409);
+  const next = nextRunAfterEdit(existing.id, edited)!;
+  return c.json({ ok: true, data: { runs: next.watched ? null : upcomingRuns(next.task, 3) } });
+});
+
 // POST /tasks: create standalone task
 trackerRouter.post('/tasks', async (c) => {
   const body = await c.req.json().catch(() => null);
@@ -246,15 +284,8 @@ trackerRouter.post('/tasks', async (c) => {
     const announced = getTask(taskId);
 
     if (body.scheduled_start) {
-      // specific_days requires the day-of-week allowlist; the dashboard sends repeat_days_of_week as a CSV
-      // string.
-      const repeatDaysOfWeek = (body.repeat_days_of_week ?? null) as string | null;
-      // anchor_time defaults to scheduled_start when the caller gives none (pick a start, check "repeat").
-      const anchorTime = (body.anchor_time ?? body.scheduled_start) as string;
-      const nextRun = calculateNextRun(scheduledTaskFromRow({
-        ...body, id: taskId, repeat_end_type: body.repeat_end_type ?? 'never', repeat_days_of_week: repeatDaysOfWeek,
-        anchor_time: anchorTime, schedule_status: 'waiting', run_count: 0, is_paused: 0, last_run_at: null, next_run_at: null, tz: null,
-      }));
+      const schedule = newSchedule(body, taskId);
+      const nextRun = calculateNextRun(schedule);
 
       noteUnsettled(setNextRun(taskId, {
         at: tsToMs(nextRun),
@@ -265,8 +296,8 @@ trackerRouter.post('/tasks', async (c) => {
           repeat_unit: body.repeat_unit ?? null,
           repeat_end_type: body.repeat_end_type ?? 'never',
           repeat_end_value: body.repeat_end_value ?? null,
-          repeat_days_of_week: repeatDaysOfWeek,
-          anchor_local: anchorTime,
+          repeat_days_of_week: schedule.repeat_days_of_week,
+          anchor_local: schedule.anchor_time,
           schedule_status: 'waiting',
         },
       }), 'dashboard: schedule recorded on task create', { taskId });
@@ -343,19 +374,13 @@ trackerRouter.put('/tasks/:id', async (c) => {
   }
 
   // A bad schedule in the same Save refuses the whole Save: the priority, status and assignee writes below
-  // must not land when the schedule cannot run. A schedule edit replaces every schedule field from the
-  // body, so the body is the whole schedule after the write (null is the remove-schedule branch).
-  // anchor_time: the caller's, else the stored one (so changing repeat_interval does not reset it), else the start.
-  const anchorTime = (body.anchor_time ?? existing.anchorTime ?? body.scheduled_start) as string;
-  const edited = {
-    scheduled_start: body.scheduled_start as string, repeat_interval: body.repeat_interval ?? null, repeat_unit: body.repeat_unit ?? null,
-    repeat_end_type: body.repeat_end_type ?? 'never', repeat_end_value: body.repeat_end_value ?? null,
-    repeat_days_of_week: (body.repeat_days_of_week ?? null) as string | null,
-  };
+  // must not land when the schedule cannot run.
+  const edited = editedSchedule(body, existing.anchorTime);
+  const { anchor_time: anchorTime, ...fields } = edited;
   if (body.scheduled_start != null) {
     const scheduleErr = scheduleError(body, getDb().prepare('SELECT tz FROM work WHERE id = ?').get(id) as { tz: string | null });
     if (scheduleErr) return c.json({ ok: false, error: scheduleErr }, 400);
-    const noRun = noRunLeft(id, { ...edited, anchor_time: anchorTime });
+    const noRun = noRunLeft(id, edited);
     if (noRun) return c.json({ ok: false, error: noRun }, 409);
   }
 
@@ -411,14 +436,14 @@ trackerRouter.put('/tasks/:id', async (c) => {
           },
         }), 'dashboard: schedule cleared on task edit', { taskId: id });
       } else {
-        const next = nextRunAfterEdit(id, { ...edited, anchor_time: anchorTime });
+        const next = nextRunAfterEdit(id, edited);
 
         // a schedule on a FINISHED task = run it again: reopen + arm land in one unit (or nothing does)
         // A one-time task set again runs at its start; a repeat that is running or paused with no run left gets no time.
         const armErr = armScheduleOnOwnerSave(id, () => setNextRun(id, {
           at: tsToMs(next?.lives ? next.at : edited.repeat_unit ? null : body.scheduled_start),
           reason: 'the owner edited the schedule on the dashboard; the fire time was recomputed',
-          alongside: { ...edited, scheduled_start: tsToMs(body.scheduled_start), anchor_local: anchorTime, ...next?.alongside },
+          alongside: { ...fields, scheduled_start: tsToMs(body.scheduled_start), anchor_local: anchorTime, ...next?.alongside },
         }));
         if (armErr) return c.json({ ok: false, error: armErr, data: { taskId: id } }, 409);
       }

@@ -302,6 +302,19 @@ export function calculateNextRun(task: ScheduledTask, timeZone?: string, nowMs =
   return pastEnd(candidateIso) ? null : candidateIso;
 }
 
+/** The next `count` runs as the runner reaches them: each one is counted and marked as the last before the next is asked. */
+export function upcomingRuns(task: ScheduledTask, count: number, nowMs = Date.now()): string[] {
+  const runs: string[] = [];
+  let at = calculateNextRun(task, undefined, nowMs);
+  while (at && runs.length < count) {
+    const slot = new Date(normalizeDbTimestamp(at));
+    runs.push(slot.toISOString());
+    const fired = new Date(Math.max(slot.getTime(), nowMs));
+    at = calculateNextRun({ ...task, run_count: task.run_count + runs.length, last_run_at: fired.toISOString() }, undefined, fired.getTime());
+  }
+  return runs;
+}
+
 /** An end value as an instant: a date alone is the end of that day in `tz`; NaN when it cannot be read. */
 export function endInstantMs(value: string, tz: string): number {
   const rawEnd = value.trim();

@@ -1324,6 +1324,10 @@ export const updateTask = async (id: string, updates: UpdateTaskRequest): Promis
   });
 };
 
+/** The next runs a Save of this schedule would give; `runs` is null for a watch. */
+export const previewSchedule = async (schedule: Record<string, unknown>): Promise<ApiResponse<{ runs: string[] | null }>> =>
+  request<{ runs: string[] | null }>('/tracker/tasks/schedule-preview', { method: 'POST', body: JSON.stringify(schedule) });
+
 export const runTaskNow = async (id: string): Promise<ApiResponse<TaskDetailResponse>> => request<TaskDetailResponse>(`/tracker/tasks/${id}/run-now`, { method: 'POST' });
 
 // ── Agents (expanded) ──

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Project, AgentDetail } from '@dojo/shared';
 import * as api from '../lib/api';
-import { TaskScheduleForm, DEFAULT_SCHEDULE, type ScheduleConfig } from './TaskScheduleForm';
+import { TaskScheduleForm, DEFAULT_SCHEDULE, scheduleBody, type ScheduleConfig } from './TaskScheduleForm';
 import { STARTER_ROUTINES, starterSchedule } from './StarterRoutines';
 import { Button, Dialog, Field, Note, Select } from './ui';
 
@@ -42,14 +42,7 @@ export const CreateTaskModal = ({
 
     // Add schedule data if enabled. Half a repeat rule is sent as it is, for the server to refuse.
     if (schedule.scheduledStart) taskData.scheduled_start = schedule.scheduledStart;
-    if (schedule.repeatUnit) {
-      taskData.repeat_interval = schedule.repeatInterval;
-      taskData.repeat_unit = schedule.repeatUnit;
-      taskData.repeat_end_type = schedule.repeatEndType;
-      taskData.repeat_end_value = schedule.repeatEndValue;
-      taskData.repeat_days_of_week = schedule.repeatDaysOfWeek;
-      taskData.anchor_time = schedule.anchorTime ?? schedule.scheduledStart;
-    }
+    if (schedule.repeatUnit) Object.assign(taskData, scheduleBody(schedule));
 
     const result = await api.createTask(taskData as unknown as Parameters<typeof api.createTask>[0]);
     if (result.ok) {

@@ -22,11 +22,11 @@ export function formatDateShort(dateStr: string | null | undefined): string {
   return d.toLocaleDateString();
 }
 
-/** "Aug 10, 7:00 PM". */
-export function formatShortDateTime(dateStr: string | null | undefined): string {
+/** "Aug 10, 7:00 PM", with `weekday` "Mon, Aug 10, 7:00 PM". */
+export function formatShortDateTime(dateStr: string | null | undefined, weekday?: 'short'): string {
   const d = parseUtc(dateStr);
   if (!d || isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' +
+  return d.toLocaleDateString('en-US', { weekday, month: 'short', day: 'numeric' }) + ', ' +
     d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
