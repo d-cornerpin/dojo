@@ -44,9 +44,11 @@ export const isVersionRefusal = (error: string): boolean => /newer version of ol
 export const plainPullError = (error: string, why?: string | null): string =>
   (isVersionRefusal(error) ? `This model needs a newer Ollama than this Mac runs. ${why ?? 'The Dojo could not update it by itself.'}` : error);
 
-/** The upkeep's one record (`ollama-upkeep.ts`), a JSON config row of what it could not finish. */
+/** The upkeep's one record (`ollama-upkeep.ts`), a JSON config row of what it could not finish or does only once. */
 export interface UpkeepRecord {
   held?: string; starting?: 'app' | 'service' | 'serve'; limitOwed?: boolean; settled?: { pid: number; path: string; limit?: number }; triedAt?: number;
+  /** The downloaded app was moved to the Trash once. */
+  appRetired?: boolean;
 }
 const RECORD = 'ollama_upkeep';
 export function upkeepRecord(): UpkeepRecord {

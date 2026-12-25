@@ -29,6 +29,6 @@ describe('a field removed while the values are hidden', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
     fireEvent.click(allByTip(/^Remove field/)[1]!);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.updateCredentialApi).toHaveBeenCalledWith('c1', { credentials: { api_key: 'k', account: null }, description: '' }));
+    await waitFor(() => expect(api.updateCredentialApi).toHaveBeenCalledWith('c1', { credentials: { account: null }, description: undefined }));
   });
 });

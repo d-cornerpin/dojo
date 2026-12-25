@@ -9,10 +9,12 @@ vi.mock('../../db/connection.js', () => ({
   getDb: () => { if (!mockDb.current) throw new Error('test DB not initialized'); return mockDb.current; },
   getDbPath: () => ':memory:',
 }));
-vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
+const frames = vi.hoisted(() => ({ list: [] as Array<{ error?: string }> }));
+vi.mock('../../gateway/ws.js', () => ({ broadcast: (f: { error?: string }) => { frames.list.push(f); }, stampPersistedRow: (e: unknown) => e }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { upkeep, upkeepSettled } from '../ollama-upkeep.js';
+import { OLLAMA_APP_RETIRED_WORDS } from '../../healer/local-model-notice-words.js';
 import { makeRealDeps } from '../ollama-host.js';
 import { ollama, startFakeOllama, stopFakeOllama, fakeMac, appServe, serviceServe, LATEST, type Mac, useOllamaHost } from './fake-mac.js';
 
@@ -48,6 +50,27 @@ describe('the Dojo trashes a downloaded Ollama app only when its own Ollama answ
     const mac = await boot(fakeMac({ running: appServe(LATEST), app: LATEST, appCask: null }));
     expect(trashed(mac)).toBe(0);
     expect(mac.disk.app).toBe(LATEST);
+  });
+
+  it('the owner is told once, and an app he puts back is left alone', async () => {
+    frames.list.length = 0;
+    const mac = await boot(fakeMac({ running: serviceServe(LATEST), formula: LATEST, app: '0.30.1', appCask: null }));
+    mac.disk.app = '0.30.1';
+    await boot(mac);
+    expect(mac.disk.app).toBe('0.30.1');
+    expect(trashed(mac)).toBe(1);
+    expect(frames.list.filter((f) => f.error === OLLAMA_APP_RETIRED_WORDS)).toHaveLength(1);
+  });
+
+  it("a list of Homebrew's apps that cannot be read trashes nothing", async () => {
+    const real = makeRealDeps(async (cmd, args) => {
+      if (args[1] === '--cask') throw new Error('brew is busy');
+      return { stdout: '' };
+    }, () => true, () => { throw new Error('nothing is spawned'); });
+    const mac = fakeMac({ running: serviceServe(LATEST), formula: LATEST, app: LATEST, appCask: null });
+    mac.brewCaskToken = real.brewCaskToken;
+    await boot(mac);
+    expect(trashed(mac)).toBe(0);
   });
 
   it('the real host only asks Finder to move the app bundle, never deletes, and never names the models folder', async () => {

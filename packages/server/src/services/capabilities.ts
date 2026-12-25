@@ -2,7 +2,7 @@
 // embedding, ...) so the dashboard shows accurate badges. Probes are best-effort: a failure returns `[]` and logs,
 // and never overwrites an existing capability set.
 // ollama: POST /api/show. openai-compatible: OpenRouter's GET /api/v1/models, otherwise no probe.
-// anthropic and openai: curated maps by model-id family. agent-sdk: the curated Anthropic map.
+// anthropic and openai: curated maps by model-id family.
 
 import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
@@ -311,9 +311,6 @@ export async function probeModelCapabilities(input: ProbeInput): Promise<Capabil
         return anthropicCapabilities(apiModelId);
       case 'openai':
         return openaiCapabilities(apiModelId);
-      case 'agent-sdk':
-        // Agent SDK talks to the same Claude models as the Anthropic provider.
-        return anthropicCapabilities(apiModelId);
       case 'openai-compatible': {
         // Google's picture connection serves pictures only, so its rows never become chat models.
         if (speaksGeminiApi({ type: providerType, behavesLike: input.providerBehavesLike })) {
@@ -338,19 +335,28 @@ export async function probeModelCapabilities(input: ProbeInput): Promise<Capabil
   }
 }
 
+/** A set with nothing left in it is stored as text only: an empty one would read as "unknown". */
+export const capabilitiesLeft = <T extends string>(caps: T[]): Array<T | 'text'> => (caps.length > 0 ? caps : ['text']);
+
 // Read the stored capability set. `[]` (missing row, empty or unparseable array) means "unknown, don't gate",
 // so a failed probe never locks users out of a working model.
 export function getModelCapabilities(modelId: string): Capability[] {
   const db = getDb();
-  const row = db.prepare('SELECT capabilities FROM models WHERE id = ?').get(modelId) as
-    | { capabilities: string }
+  const row = db.prepare('SELECT m.capabilities, p.auth_type FROM models m LEFT JOIN providers p ON p.id = m.provider_id WHERE m.id = ?').get(modelId) as
+    | { capabilities: string; auth_type: string | null }
     | undefined;
   // No row at all → model not in DB, don't gate (unknown model)
   if (!row) return [];
-  // Row exists but capabilities column is empty/null → not yet probed, don't gate
-  if (!row.capabilities) return [];
+  return usableCapabilities(row.capabilities, row.auth_type);
+}
+
+/** The stored set as it can be used through its provider's sign-in, for a row already read. A Claude subscription
+ *  connection carries text only, so its models never have `vision` whatever is stored. */
+export function usableCapabilities(stored: string | null, authType: string | null): Capability[] {
+  // Capabilities column is empty/null → not yet probed, don't gate
+  if (!stored) return [];
   try {
-    const parsed = JSON.parse(row.capabilities);
+    const parsed = JSON.parse(stored);
     if (!Array.isArray(parsed)) return [];
     const caps: Capability[] = [];
     for (const c of parsed) {
@@ -358,7 +364,7 @@ export function getModelCapabilities(modelId: string): Capability[] {
       const norm = c.toLowerCase();
       if (isCapability(norm) && !caps.includes(norm)) caps.push(norm);
     }
-    return caps;
+    return authType === 'agent-sdk' && caps.includes('vision') ? capabilitiesLeft(caps.filter((c) => c !== 'vision')) : caps;
   } catch {
     // JSON is corrupt: the row exists and was probed but the data is bad.
     // Default to text-only (safe) rather than [] (enable everything).
@@ -384,7 +390,7 @@ export function removeCapability(modelId: string, cap: Capability): boolean {
     return true;
   }
   if (!current.includes(cap)) return false;
-  const next = current.filter(c => c !== cap);
+  const next = capabilitiesLeft(current.filter(c => c !== cap));
   const db = getDb();
   db.prepare("UPDATE models SET capabilities = ?, updated_at = datetime('now') WHERE id = ?").run(
     JSON.stringify(next), modelId,

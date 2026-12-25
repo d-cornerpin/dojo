@@ -4,6 +4,7 @@ import { contextWindowFromRow } from '../../agent/model.js';
 import { contractForModel } from '../../agent/model-contract.js';
 import { HELPER_MIN_WINDOW, notForAgentsReasonOf, refuseNonChatModelOf } from '../../agent/main-model-floor.js';
 import { modelPriceUnknown } from '../../costs/tracker.js';
+import { getModelCapabilities, usableCapabilities } from '../../services/capabilities.js';
 
 export function rowToProvider(row: Record<string, unknown>): Provider {
   return {
@@ -126,7 +127,9 @@ export function rowToModel(row: Record<string, unknown>): Model {
     providerId: row.provider_id as string,
     name: row.name as string,
     apiModelId: row.api_model_id as string,
-    capabilities: JSON.parse(row.capabilities as string),
+    capabilities: 'joined_provider_id' in row
+      ? usableCapabilities(row.capabilities as string | null, row.joined_provider_auth_type as string | null)
+      : getModelCapabilities(row.id as string),
     contextWindow: row.context_window as number | null,
     // A window that is not set is not a silent gap. The row names the figure the engine budgets with.
     assumedContextWindow: typeof row.context_window === 'number' && row.context_window > 0 ? null : engineWindowFor(row),

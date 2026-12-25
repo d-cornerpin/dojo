@@ -11,7 +11,8 @@ const PLATFORM_DIR = path.join(homeDir(), '.dojo');
 const SECRETS_PATH = path.join(PLATFORM_DIR, 'secrets.yaml');
 
 let cachedSecrets: SecretsData | null = null;
-// The file's mtime at the last read or write; a newer mtime means an out-of-band edit and drops the cache.
+// The file's mtime at the last read or write; another mtime, newer or older, means the file was changed or replaced
+// from outside and drops the cache.
 let cachedSecretsMtimeMs: number | null = null;
 
 function ensurePlatformDir(): void {
@@ -24,8 +25,7 @@ function ensurePlatformDir(): void {
  *  names as one of this file's two protections. */
 const SECRETS_MODE = 0o600;
 
-// Re-asserts owner-only mode: writeFileSync's mode applies only when it creates the file, so a rewrite
-// keeps whatever mode the file carried. Best-effort (a volume without chmod must not stop boot) and
+// Re-asserts owner-only mode on a file changed from outside. Best-effort (a volume without chmod must not stop boot) and
 // tighten-only (a stricter mode is left alone).
 function enforceSecretsMode(): void {
   try {
@@ -45,7 +45,7 @@ function invalidateIfStale(): void {
   if (!cachedSecrets || cachedSecretsMtimeMs === null) return;
   try {
     const stat = fs.statSync(SECRETS_PATH);
-    if (stat.mtimeMs > cachedSecretsMtimeMs) {
+    if (stat.mtimeMs !== cachedSecretsMtimeMs) {
       logger.info('secrets.yaml changed on disk: invalidating in-memory cache', {
         prevMtimeMs: cachedSecretsMtimeMs,
         newMtimeMs: stat.mtimeMs,
@@ -75,9 +75,8 @@ export function loadSecrets(): SecretsData {
       providers: {},
     };
     saveSecrets(defaultSecrets);
-    cachedSecrets = defaultSecrets;
     logger.info('Created new secrets.yaml with generated JWT secret');
-    return cachedSecrets;
+    return defaultSecrets;
   }
 
   try {
@@ -102,12 +101,20 @@ export function loadSecrets(): SecretsData {
   }
 }
 
+/** Written whole beside the file and renamed over it, so a crash or a full disk leaves the old file. A failed save
+ *  throws and drops the cache: `data` is often the cached object itself, already changed. */
 export function saveSecrets(data: SecretsData): void {
   ensurePlatformDir();
-  const content = yaml.stringify(data);
-  fs.writeFileSync(SECRETS_PATH, content, { mode: SECRETS_MODE });
-  // The mode argument above only bites when this call CREATED the file.
-  enforceSecretsMode();
+  const tmp = `${SECRETS_PATH}.tmp`;
+  try {
+    fs.rmSync(tmp, { force: true });   // the mode below applies only to a file this call creates
+    fs.writeFileSync(tmp, yaml.stringify(data), { mode: SECRETS_MODE, flush: true });
+    fs.renameSync(tmp, SECRETS_PATH);
+  } catch (err) {
+    clearSecretsCache();
+    try { fs.rmSync(tmp, { force: true }); } catch { /* the next save removes it */ }
+    throw err;
+  }
   cachedSecrets = data;
   // Record the post-write mtime so our own write does not read as an out-of-band edit.
   try { cachedSecretsMtimeMs = fs.statSync(SECRETS_PATH).mtimeMs; } catch { /* */ }
@@ -130,6 +137,14 @@ export function setProviderCredential(providerId: string, credential: string, au
     : { oauth_token: credential };
   saveSecrets(secrets);
   logger.info('Provider credential stored', { providerId });
+}
+
+export function removeProviderCredential(providerId: string): void {
+  const secrets = loadSecrets();
+  if (!secrets.providers?.[providerId]) return;
+  delete secrets.providers[providerId];
+  saveSecrets(secrets);
+  logger.info('Provider credential removed', { providerId });
 }
 
 export function getJwtSecret(): string {

@@ -1171,9 +1171,9 @@ function getOpenAIClient(
   const cached = openaiClientCache.get(cacheKey);
   if (cached) return cached;
 
-  const credential = getProviderCredential(providerId);
-  // A provider that declares no auth is not a provider that is missing its key.
+  // A provider that declares no auth is not a provider that is missing its key, and gets none it may have had.
   const declaresNoAuth = authType === 'none';
+  const credential = declaresNoAuth ? null : getProviderCredential(providerId);
   if (!credential && !declaresNoAuth) {
     throw new AgentError(`No credential found for OpenAI provider: ${providerId}`, '', {
       code: 'NO_API_KEY',

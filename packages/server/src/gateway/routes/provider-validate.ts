@@ -37,7 +37,7 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
   }
 
   const provider = rowToProvider(row);
-  const credential = getProviderCredential(id);
+  const credential = provider.authType === 'none' ? null : getProviderCredential(id);
   logger.info('Provider validation: credential lookup', {
     providerId: id,
     providerType: provider.type,

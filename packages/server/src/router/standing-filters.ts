@@ -24,15 +24,9 @@ export function requestPrice(modelId: string, inTok = 2000, outTok = 1000): numb
 
 export type RoutedSkip = 'provider_down' | 'capability' | 'rate_limit' | 'budget' | 'excluded' | 'too_small';
 
-/** Why the standing filters turn a candidate away; `null` when they do not. */
+/** Why the standing filters turn a candidate away; `null` when they do not. `provider_down` comes last, so it means
+ *  the model would do if its provider were not stopped. */
 export function standingSkip(model: TierModelRow, required: string[], agentId?: string): RoutedSkip | null {
-  // A provider whose breaker is open (out of money) is not a candidate: it would only cost a round trip to a 402.
-  if (!mayDialProvider(model.provider_id)) {
-    logger.debug('Model skipped: its provider is circuit-broken (permanent failure)', {
-      modelId: model.model_id, providerId: model.provider_id,
-    }, agentId);
-    return 'provider_down';
-  }
   if (required.includes('tools') && !passesMainModelFloor(model.model_id, agentId)) return 'too_small';   // an agent turn, judged at the agent's own floor
 
   if (required.length > 0) {
@@ -49,6 +43,13 @@ export function standingSkip(model: TierModelRow, required: string[], agentId?: 
   if (isRateLimited(model.model_id)) {
     logger.debug('Model rate-limited, skipping', { modelId: model.model_id }, agentId);
     return 'rate_limit';
+  }
+  // An open breaker (out of money, a refused key, a model the account may not use): it would only cost a refusal.
+  if (!mayDialProvider(model.provider_id, model.model_id)) {
+    logger.debug('Model skipped: it or its provider is circuit-broken (permanent failure)', {
+      modelId: model.model_id, providerId: model.provider_id,
+    }, agentId);
+    return 'provider_down';
   }
   return null;
 }

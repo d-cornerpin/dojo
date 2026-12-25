@@ -60,12 +60,15 @@ function redactLeaves(value: unknown): unknown {
   return REDACTED_CREDENTIAL;
 }
 
+/** A login's `site` is a public address; every other field, a user name too, is kept out of what the engine writes. */
+const isPublicField = (field: string): boolean => field === 'site';
+
 /** Every string leaf of a declared secret field, for the value-scrub set. */
 function collectLeafStrings(value: unknown, into: string[]): void {
   if (typeof value === 'string') { into.push(value); return; }
   if (Array.isArray(value)) { for (const v of value) collectLeafStrings(v, into); return; }
   if (value && typeof value === 'object') {
-    for (const v of Object.values(value as Record<string, unknown>)) collectLeafStrings(v, into);
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) if (!isPublicField(k)) collectLeafStrings(v, into);
   }
 }
 
@@ -181,6 +184,7 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
   const ref = REFERENCE[toolName];
   const given = new Map<string, string>();
   const values: string[] = [];
+  let filled = false;
   let missing: MissingName | null = null;
   const fill = (k: string, v: unknown): unknown => {
     if (typeof v === 'string') {
@@ -201,8 +205,8 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
           }
         }
         const put = k === 'url' && v !== name ? inAddress(v.slice(0, at), text) : text;
-        values.push(text);
-        if (put !== text) values.push(put);
+        filled = true;
+        if (!isPublicField(field)) values.push(...new Set([text, put]));
         if (ref) given.set(name, text);
         return put;
       });
@@ -211,7 +215,7 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
     return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([inner, x]) => [inner, fill(k, x)])) : v;
   };
   const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(k, v) : v]));
-  if (missing || values.length === 0) return { args, run: args, env: undefined, missing, values: [] };
+  if (missing || !filled) return { args, run: args, env: undefined, missing, values: [] };
   // One number per name, counted from 1 in the order the names first appear; the same name twice takes one number.
   const order = [...given.keys()];
   const env = Object.fromEntries([...given].map(([, text], i) => [`DOJO_CRED_${i + 1}`, text]));

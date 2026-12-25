@@ -32,7 +32,7 @@ vi.mock('../../agent/model.js', () => ({
     if (writers.unreachable.has(p.modelId)) throw new Error('OpenAI call failed: fetch failed');
     return { content: `Summary by ${p.modelId}: the crew counted the depot and filed the manifests.`, toolCalls: [], usage: {} };
   },
-  getContextWindow: () => 32_000, getModelOutputCap: () => 4096, getProviderCeilingTokens: () => null,
+  clearClientCache: () => undefined, getContextWindow: () => 32_000, getModelOutputCap: () => 4096, getProviderCeilingTokens: () => null,
   effectiveContextWindow: (d: number) => d, resolveNumCtx: () => ({ effective: null }),
 }));
 vi.mock('../../agent/runtime.js', () => ({

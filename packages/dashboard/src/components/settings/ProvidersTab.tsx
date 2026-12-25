@@ -590,7 +590,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
           />
         </Field>
         <Field label="Type">
-          <Select value={preset} onChange={(e) => setPreset(e.target.value)}>
+          <Select value={preset} onChange={(e) => { setPreset(e.target.value); setCredential(''); /* a key is for the service it was typed for */ }}>
             <option value="anthropic">Anthropic</option>
             <option value="openai">OpenAI</option>
             <option value="openrouter">OpenRouter</option>

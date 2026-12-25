@@ -60,14 +60,9 @@ export function getConfiguredFallbackVisionModelId(): string | null {
   }
 }
 
-/** Set (or clear, with null) the configured fallback vision model. */
+/** Set the configured fallback vision model; null stores the empty value, which means "none" by choice. */
 export function setConfiguredFallbackVisionModelId(modelId: string | null): void {
-  const db = getDb();
-  if (modelId === null || modelId.trim().length === 0) {
-    db.prepare(`DELETE FROM config WHERE key = ?`).run(FALLBACK_VISION_MODEL_CONFIG_KEY);
-    return;
-  }
-  setConfigValue(FALLBACK_VISION_MODEL_CONFIG_KEY, modelId);
+  setConfigValue(FALLBACK_VISION_MODEL_CONFIG_KEY, modelId?.trim() ?? '');
 }
 
 /** The vision model for a calling agent, or null when neither its own model nor a valid fallback can see. */
@@ -163,12 +158,12 @@ export function listEnabledVisionModels(): VisionCandidate[] {
 }
 
 /**
- * Boot helper: with no fallback configured and exactly one enabled vision-capable model, set it as the
- * fallback; with several, leave it empty so the Settings UI prompts the user.
+ * Boot helper: with no fallback ever chosen (a stored "none" is a choice) and exactly one enabled vision-capable
+ * model, set it as the fallback; with several, leave it empty so the Settings UI prompts the user.
  */
 export function autoConfigureFallbackVisionModelIfObvious(): void {
   try {
-    if (getConfiguredFallbackVisionModelId()) return;
+    if (getDb().prepare('SELECT 1 FROM config WHERE key = ?').get(FALLBACK_VISION_MODEL_CONFIG_KEY)) return;
     const candidates = listEnabledVisionModels();
     if (candidates.length !== 1) return;
     const only = candidates[0];

@@ -22,6 +22,7 @@ beforeEach(() => {
       is_enabled INTEGER NOT NULL DEFAULT 1, capabilities TEXT
     );
     CREATE TABLE config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE providers (id TEXT PRIMARY KEY, auth_type TEXT);
   `);
   // One agent whose stored model is text-only, and no configured fallback vision model.
   db.prepare(

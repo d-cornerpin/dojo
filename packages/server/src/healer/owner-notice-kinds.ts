@@ -59,6 +59,7 @@ const KINDS: Record<string, Kind> = {
   dep: action(() => true),
   'import-failed-not-running': action(() => importCardStands(), { critical: true, dismissed: () => importCardDismissed() }),
   ollama: { cls: () => (heldOllamaVersion() !== null ? 'action' : 'informational'), stands: () => heldOllamaVersion() !== null },
+  ollamaapp: { cls: () => 'informational', stands: () => true },
   smallmodel: { cls: (key) => (key === 'smallmodel:stuck' ? 'action' : 'informational'), stands: () => true },
   projectend: { cls: () => 'informational', stands: () => true },
   missedruns: { cls: () => 'informational', stands: () => true },

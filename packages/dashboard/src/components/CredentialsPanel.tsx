@@ -172,13 +172,13 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
   const toast = useToast();
   const [serviceName, setServiceName] = useState(initial?.service_name ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
+  // The fields as the form opened: only what differs from them is sent, so a key changed elsewhere meanwhile stays.
+  const [openedWith] = useState<Record<string, string>>(() => Object.fromEntries(
+    Object.entries(initial?.credentials ?? {}).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])));
   const [fields, setFields] = useState<Array<{ key: string; value: string }>>(() => {
-    const init = initial?.credentials ?? {};
-    const entries = Object.entries(init).map(([k, v]) => ({ key: k, value: typeof v === 'string' ? v : JSON.stringify(v) }));
+    const entries = Object.entries(openedWith).map(([key, value]) => ({ key, value }));
     return entries.length > 0 ? entries : [{ key: 'api_key', value: '' }];
   });
-  // The field names the form opened with: hiding the values meanwhile must not change what counts as removed.
-  const [openedWith] = useState(() => Object.keys(initial?.credentials ?? {}));
   const [saving, setSaving] = useState(false);
 
   const updateField = (i: number, key: 'key' | 'value', val: string) => {
@@ -200,17 +200,19 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
       setSaving(false);
       return;
     }
+    const newDescription = description.trim();
     // Clear protocol: the server MERGES a credentials patch, so a field the owner removed
     // here has to say so out loud. `null` is that sentinel and JSON carries it;
     // `undefined` would be dropped by `JSON.stringify`, turning a deliberate clear into a no-op.
     if (mode === 'edit') {
-      for (const k of openedWith) {
+      for (const [k, v] of Object.entries(openedWith)) {
         if (!(k in credentials)) credentials[k] = null;
+        else if (credentials[k] === v) delete credentials[k];
       }
     }
     const result = mode === 'create'
-      ? await api.createCredential({ service_name: serviceName.trim(), credentials, description: description.trim() || null })
-      : await api.updateCredentialApi(credentialId!, { credentials, description: description.trim() });
+      ? await api.createCredential({ service_name: serviceName.trim(), credentials, description: newDescription || null })
+      : await api.updateCredentialApi(credentialId!, { credentials, description: newDescription === initial?.description ? undefined : newDescription });
     setSaving(false);
     if (!result.ok) {
       toast.error(`Save failed: ${result.error}`);

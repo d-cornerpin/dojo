@@ -59,7 +59,7 @@ export function forgetModelReferences(modelId: string): void {
 modelsRouter.get('/models', (c) => {
   const db = getDb();
   // Each model row brings its provider in the same read, so the list costs one query whatever its length.
-  const rows = db.prepare(`SELECT models.*, p.id AS joined_provider_id, p.base_url AS joined_provider_base_url, p.behaves_like AS joined_provider_behaves_like
+  const rows = db.prepare(`SELECT models.*, p.id AS joined_provider_id, p.base_url AS joined_provider_base_url, p.behaves_like AS joined_provider_behaves_like, p.auth_type AS joined_provider_auth_type
     FROM models LEFT JOIN providers p ON p.id = models.provider_id WHERE models.id != 'auto' ORDER BY models.name`).all() as Array<Record<string, unknown>>;
   const models: Model[] = rows.map(rowToModel);
 

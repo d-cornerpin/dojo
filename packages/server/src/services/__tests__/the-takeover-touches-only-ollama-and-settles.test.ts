@@ -25,6 +25,7 @@ import { standardState, upkeep, upkeepSettled, upkeepWhenIncomplete } from '../o
 
 import { upkeepRecord } from '../ollama-version.js';
 import { OLLAMA_TOO_OLD_WORDS, OLLAMA_DOWN_WORDS, HEALER_BROKEN_WORDS } from '../../healer/owner-notices.js';
+import { OLLAMA_APP_RETIRED_WORDS } from '../../healer/local-model-notice-words.js';
 import { standingOwnerNotices } from '../../healer/owner-notice-kinds.js';
 import { setupDepsRouter } from '../../gateway/routes/setup-deps.js';
 import { getDecisionProvider } from '../../agent/decision-provider.js';
@@ -141,7 +142,7 @@ describe('M1 / M2 / M3: the download, a slow start, and the cask\'s limits', () 
     expect((await repair()).decision).toBe('installed');
     expect(mac.brews.some((a) => a.includes('--cask'))).toBe(false);
     expect(mac.running?.by).toBe('brew-service');
-    expect(cards()).toEqual([]);
+    expect(cards()).toEqual([OLLAMA_APP_RETIRED_WORDS]);
   });
 
   it('M3: the cask does not install, or its new app never answers (a first-launch prompt nobody sees): the formula and the service instead', async () => {

@@ -55,9 +55,9 @@ export function providerOf(modelId: string): string {
   try { return (getDb().prepare('SELECT provider_id FROM models WHERE id = ?').get(modelId) as { provider_id?: string } | undefined)?.provider_id ?? `model:${modelId}`; } catch { return `model:${modelId}`; }
 }
 
-/** The open billing breaker on this writer's provider, read without logging. */
+/** The open billing breaker on this writer or its provider, read without logging. */
 export function writerBreaker(modelId: string | null | undefined): OpenBreaker | null {
-  return modelId ? providerBreaker(providerOf(modelId)) : null;
+  return modelId ? providerBreaker(providerOf(modelId), modelId) : null;
 }
 
 /** The key of a span of rows: their ids and contents, so a span that changed is a different span. */

@@ -36,7 +36,7 @@ export function recordProviderSuccess(providerId: string, call?: { modelId?: str
   providerErrorCounts.set(providerId, 0);
   // A call that actually worked is the only evidence that beats a recorded permanent failure, so it
   // closes the breaker too.
-  noteProviderSuccess(providerId);
+  noteProviderSuccess(providerId, call?.modelId);
   if (call?.purpose !== 'memory_summarize') clearOn({ kind: 'writer-answered', providerKey: providerId, modelId: call?.modelId });   // a summary call's own outcome speaks for itself
 }
 

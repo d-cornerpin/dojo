@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { getDb } from '../../db/connection.js';
-import { setProviderCredential, clearSecretsCache } from '../../config/loader.js';
+import { setProviderCredential, removeProviderCredential } from '../../config/loader.js';
 import { clearClientCache } from '../../agent/model.js';
 import { clearOn } from '../../memory/writer.js';
 import { CreateProviderSchema } from '../../config/schema.js';
@@ -38,19 +38,20 @@ providersRouter.post('/providers', async (c) => {
   const { id, name, type, baseUrl, authType, credential, behavesLike, firstChunkTimeoutMs, streamIdleTimeoutMs, prefillTokensPerSec } = parsed.data;
   const db = getDb();
 
-  // Store credential securely (skip for Ollama which has no auth). A newly saved key is tried afresh.
-  if (credential) {
+  // Store credential securely; a sign-in that uses no key keeps none, so the next server never gets the last one's.
+  if (authType === 'none' || authType === 'agent-sdk') {
+    removeProviderCredential(id);
+  } else if (credential) {
     logger.info('Storing provider credential', {
       providerId: id,
       authType,
       credentialLength: credential.length, // never log secret bytes
     });
-    setProviderCredential(id, credential, authType as 'api_key' | 'oauth');
-    clearClientCache(id);
-    noteProviderSuccess(id);
-  } else {
-    logger.info('No credential to store (local provider)', { providerId: id });
+    setProviderCredential(id, credential, authType);
   }
+  // The saved connection is tried afresh.
+  clearClientCache(id);
+  noteProviderSuccess(id);
 
   const existing = db.prepare('SELECT id FROM providers WHERE id = ?').get(id);
   if (existing) {
@@ -155,6 +156,9 @@ providersRouter.delete('/providers/:id', async (c) => {
       forgetModelReferences(mid);
     }
 
+    // First, so a key that cannot be removed stops the delete instead of staying behind unseen.
+    removeProviderCredential(id);
+
     // Temporarily disable FK constraints, delete everything, re-enable, always restore the
     // pragma, even when a delete throws, so the shared connection is never left unguarded.
     try {
@@ -165,7 +169,6 @@ providersRouter.delete('/providers/:id', async (c) => {
       db.exec('PRAGMA foreign_keys = ON');
     }
     clearClientCache(id);
-    clearSecretsCache();
     logger.info('Provider deleted', { providerId: id, modelsRemoved: modelIds.length });
 
     return c.json({ ok: true, data: { message: 'Provider deleted' } });

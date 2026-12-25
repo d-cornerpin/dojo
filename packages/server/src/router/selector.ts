@@ -73,11 +73,6 @@ function fitsProviderCeiling(
   return inputEstimate <= providerAwareBudgetTokens(Number.POSITIVE_INFINITY, ceiling);
 }
 
-/** The standing filters alone; `routedFirstPicks` uses only these so it agrees with `selectModel`. */
-function passesStandingFilters(model: TierModelRow, required: string[], agentId?: string): boolean {
-  return standingSkip(model, required, agentId) === null;
-}
-
 export type { RoutedSkip };
 
 /** Every model `selectModel` could walk to from `tier`, with the filter turning it away now (null: offered). */
@@ -149,6 +144,10 @@ export function selectModel(
   // answers with a model over the cap, over budget or too small, and takes a held one only when nothing else does.
   const held = heldAfterFailure(agentId);
   let heldPick: SelectedModel | null = null;
+  // A model stopped for refusing calls is the last resort, once a turn: after a top-up it answers and is open again.
+  // Not while a working one is only rate-limited or over the spending limit: the request then waits for that one.
+  let stoppedPick: SelectedModel | null = null;
+  let waitsForAnother = false;
 
   for (const candidateTier of fallbackChain) {
     const models = getTierModels(candidateTier);
@@ -156,7 +155,9 @@ export function selectModel(
     for (const model of models) {
       if (excluded.has(model.model_id)) continue;
 
-      if (!passesStandingFilters(model, required, agentId)) continue;
+      const skip = standingSkip(model, required, agentId);
+      if (skip === 'rate_limit') waitsForAnother = true;
+      if (skip && (skip !== 'provider_down' || failedModelId)) continue;
       if (failedModelId && requestPrice(model.model_id) > priceCap) continue;
 
       const estimatedCost = estimateRequestCost(model);
@@ -166,6 +167,7 @@ export function selectModel(
           modelId: model.model_id,
           reason: budgetCheck.reason,
         }, agentId);
+        if (!skip) waitsForAnother = true;
         continue;
       }
 
@@ -184,6 +186,7 @@ export function selectModel(
         apiModelId: model.api_model_id,
         fallbackUsed,
       };
+      if (skip) { stoppedPick ??= pick; continue; }
       if (held.has(model.model_id)) { heldPick ??= pick; continue; }
       return pick;
     }
@@ -193,7 +196,8 @@ export function selectModel(
     }
   }
 
-  if (heldPick) return heldPick;
+  const lastResort = heldPick ?? (waitsForAnother ? null : stoppedPick);
+  if (lastResort) return lastResort;
 
   logger.warn('No available model found', { tier, agentId, excludedCount: excluded.size }, agentId);
   return null;

@@ -92,6 +92,10 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
 
 // ── Executor ──
 
+/** The login as given, or undefined when no field but a site has a value: saving that would erase the stored fields. */
+const loginGiven = (v: unknown): Record<string, unknown> | undefined =>
+  (v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).some(([k, x]) => k !== 'site' && String(x ?? '').trim() !== '') ? v as Record<string, unknown> : undefined);
+
 export async function executeCredentialTool(
   name: string,
   args: Record<string, unknown>,
@@ -140,11 +144,11 @@ export async function executeCredentialTool(
 
     case 'credential_add': {
       const serviceName = args.service_name as string;
-      const credentials = args.credentials as Record<string, unknown> | undefined;
+      const credentials = loginGiven(args.credentials);
       const description = (args.description as string | undefined) ?? null;
       if (!serviceName || typeof serviceName !== 'string') return 'Error: service_name is required.';
-      if (!credentials || typeof credentials !== 'object' || Array.isArray(credentials)) {
-        return 'Error: credentials must be an object (e.g. {"api_key": "..."} or {"api_key": "...", "secret": "..."}). Pass a string value as {"value": "..."} if the service needs just one opaque token.';
+      if (!credentials) {
+        return 'Error: credentials must be an object with the login\'s fields (e.g. {"api_key": "..."} or {"api_key": "...", "secret": "..."}). Pass a string value as {"value": "..."} if the service needs just one opaque token.';
       }
       // The flag is true only when the model passed it; the store owns the rule.
       const result = addCredential(serviceName, credentials, description, agentId, { overwrite: args.overwrite === true });
@@ -156,10 +160,10 @@ export async function executeCredentialTool(
     case 'credential_update': {
       const serviceName = args.service_name as string;
       const description = (args.description as string | undefined);
-      const site = typeof args.site === 'string' ? args.site.trim() : '';
       if (!serviceName || typeof serviceName !== 'string') return 'Error: service_name is required.';
-      const given = args.credentials as Record<string, unknown> | undefined;
-      let payload: Record<string, unknown> | undefined = given && typeof given === 'object' && !Array.isArray(given) ? given : undefined;
+      let payload = loginGiven(args.credentials);
+      const siteGiven = args.site || (payload ? undefined : (args.credentials as { site?: unknown } | null | undefined)?.site);
+      const site = typeof siteGiven === 'string' ? siteGiven.trim() : '';
       // A site on its own repairs a login saved before the site rule: the stored payload is read here and
       // only its site changes, so the value never passes through the agent and the store owns the refusal.
       let overwrite = args.overwrite === true;

@@ -30,7 +30,7 @@ export function settleFailedCall(
     return;
   }
   recordFailedCall(o);
-  noteProviderFailure(o.providerId, message, o.agentId, o.facts);   // permanent refusals open the breaker; passing ones are ignored
+  noteProviderFailure(o.providerId, message, o.agentId, o.facts, o.modelId);   // permanent refusals open the breaker; passing ones are ignored
   logger[o.bestEffort ? 'warn' : 'error'](`${what} failed: ${message}`, { ...detail, bestEffort: o.bestEffort ?? false }, o.agentId);
 }
 

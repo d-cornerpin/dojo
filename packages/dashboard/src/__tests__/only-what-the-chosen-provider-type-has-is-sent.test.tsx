@@ -31,6 +31,15 @@ describe('changing the provider type', () => {
     expect(await add()).toMatchObject({ authType: 'api_key', credential: 'sk-test' });
   });
 
+  it('leaves the key typed for the other service behind', async () => {
+    fill(/API key/, 'sk-first-service');
+    select('Type', 'manual');
+    fill(/Base URL/, 'http://localhost:8000/v1');
+    const sent = await add();
+    expect(sent.authType).toBe('none');
+    expect(sent.credential).toBeUndefined();
+  });
+
   it('leaves the waiting times of the manual form behind', async () => {
     select('Type', 'manual');
     fireEvent.click(screen.getByRole('button', { name: /Waiting times/ }));

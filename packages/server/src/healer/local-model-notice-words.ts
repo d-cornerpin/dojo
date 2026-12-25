@@ -1,5 +1,5 @@
 // Owner-card words for local models: Ollama upkeep is the Dojo's job, so no card asks the owner to download,
-// quit, restart or press Repair, and what the Dojo did by itself is a log line, never a card.
+// quit, restart or press Repair, and what the Dojo did by itself is a log line; only an app it moved to the Trash is told.
 
 import { settingsPath } from '@dojo/shared';
 
@@ -17,5 +17,7 @@ export const OLLAMA_TOO_OLD_WORDS = "Dojo: a local model needs a newer Ollama, a
 const OLLAMA_APP_LEFT = "Dojo: the Dojo now runs Homebrew's Ollama, and the older Ollama app from ollama.com is no longer needed, but the Dojo could not ";
 export const ollamaAppLeftWords = (step: 'stop' | 'link' | 'trash'): string => `${OLLAMA_APP_LEFT}${step === 'link' ? "point the ollama command at Homebrew's" : step === 'trash' ? 'move it to the Trash'
   : 'quit it'}. You can quit Ollama and drag it from Applications to the Trash; your downloaded models are kept either way.`;
+export const OLLAMA_APP_RETIRED_WORDS = "Dojo: it moved the Ollama app from ollama.com to the Trash, because it now runs Homebrew's Ollama. "
+  + 'Your downloaded models are kept. If you want the app, put it back from the Trash and the Dojo leaves it alone.';
 export const OLLAMA_DOWN_WORDS = "Dojo: Ollama stopped while the Dojo was updating it and has not come back yet, so the local models are not answering. "
   + `The Dojo tries again at its next start. ${settingsPath('ollama')} shows why.`;

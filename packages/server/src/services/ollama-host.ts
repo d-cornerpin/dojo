@@ -34,8 +34,9 @@ export interface OllamaHost {
   brewServicePid(): Promise<number | null>;
   hasBrew(): Promise<boolean>;
   /** The cask token Homebrew installed the Ollama app under (`ollama-app`, or `ollama` before the rename),
-   *  read locally with `brew list --cask`; null when Homebrew does not own the app (not its to replace). */
-  brewCaskToken(): Promise<string | null>;
+   *  read locally with `brew list --cask`; null when Homebrew does not own the app (not its to replace),
+   *  undefined when the list could not be read. */
+  brewCaskToken(): Promise<string | null | undefined>;
   /** Does the `ollama` program on the Dojo's PATH run (`ollama --version`)? A serve is never stopped before this says yes. */
   cliRuns(): Promise<boolean>;
   brew(args: string[]): Promise<void>;
@@ -111,7 +112,7 @@ export function makeRealDeps(
       try {
         const casks = (await run(brew, ['list', '--cask'])).stdout.split(/\s+/);
         return ['ollama-app', 'ollama'].find((t) => casks.includes(t)) ?? null;
-      } catch { return null; }
+      } catch { return undefined; }
     },
     cliRuns: async () => { try { await run('ollama', ['--version']); return true; } catch { return false; } },
     brew: async (args) => {

@@ -40,7 +40,7 @@ import {
   listHumeVoices,
   synthesizeOnce as humeSynthesizeOnce,
 } from './hume-engine.js';
-import { setProviderCredential, loadSecrets, saveSecrets } from '../config/loader.js';
+import { setProviderCredential, removeProviderCredential } from '../config/loader.js';
 
 const logger = createLogger('voice-routes');
 
@@ -241,11 +241,7 @@ voiceRouter.post('/hume/key', async (c) => {
 /** Clear the stored Hume key. Doesn't touch other provider entries. */
 voiceRouter.delete('/hume/key', (c) => {
   try {
-    const secrets = loadSecrets();
-    if (secrets.providers?.hume) {
-      delete secrets.providers.hume;
-      saveSecrets(secrets);
-    }
+    removeProviderCredential('hume');
     invalidateHumeClient();
     return c.json({ ok: true, data: { keySet: false } });
   } catch (err) {

@@ -8,6 +8,8 @@ import { getOllamaLock, getOllamaMaxConcurrent } from './ollama-lock.js';
 import { createLogger } from '../logger.js';
 import { childFailureText } from '../update/child-failure.js';
 import { type OllamaHost, TICK_MS, WAIT_MS } from './ollama-host.js';
+import { OLLAMA_APP_RETIRED_WORDS } from '../healer/local-model-notice-words.js';
+import { tellOwner } from '../healer/owner-notices.js';
 import { noteUpkeep, readOllamaVersion, upkeepRecord } from './ollama-version.js';
 
 const logger = createLogger('ollama-restart');
@@ -192,15 +194,18 @@ export async function endStuckStart(host: OllamaHost, baseUrl: string, residentC
 }
 
 /** Homebrew's own Ollama answers on the port while an app Homebrew does not own is installed: the app is quit, the
- *  command re-linked to Homebrew's and the app moved to the Trash. Never `~/.ollama`. The step that failed, else null. */
+ *  command re-linked to Homebrew's and the app moved to the Trash, once: the owner is told, and an app he puts back is
+ *  left alone. Never `~/.ollama`. The step that failed, else null. */
 export async function retireDownloadedApp(host: OllamaHost, baseUrl: string): Promise<'stop' | 'link' | 'trash' | null> {
-  if ((await host.brewCaskToken()) !== null || !await host.appInstalled()) return null;
+  if (upkeepRecord().appRetired || (await host.brewCaskToken()) !== null || !await host.appInstalled()) return null;
   const here = await classifyOllama(host, portOf(baseUrl));
   if (!here || !BREW_FORMULA_PATH.test(here.path) || !await host.answers(baseUrl)) return null;
   const steps = [['stop', () => stopApp(host)], ['link', () => host.brew(['link', '--overwrite', 'ollama'])], ['trash', () => host.trashApp()]] as const;
   for (const [step, work] of steps) {
     try { await work(); } catch (e) { logger.warn('The downloaded Ollama app could not be retired', { step, error: childFailureText(e) }); return step; }
   }
+  noteUpkeep({ appRetired: true });
+  tellOwner('ollamaapp', OLLAMA_APP_RETIRED_WORDS);
   return null;
 }
 
@@ -217,7 +222,7 @@ const formulaStep = async (host: OllamaHost): Promise<void> => during('install',
 /** Update the app. The download happens before the app is quit. The cask needs Sonoma; below it, or when the cask does not
  *  install or its new app does not answer, the app is quit and the formula and Homebrew's service take its place. */
 export async function upkeepApp(host: OllamaHost, local: { id: string; baseUrl: string }, pid: number, residentCount: number): Promise<Start> {
-  const token = await host.brewCaskToken();
+  const token = (await host.brewCaskToken()) ?? null;
   let viaCask = token !== null || ((await host.macosMajor()) ?? 14) >= 14;
   if (viaCask) viaCask = await host.brew(['fetch', '--cask', token ?? APP_CASK]).then(() => true, (e: unknown) => { logger.warn('The Ollama cask could not be fetched; the formula is the path', { error: childFailureText(e) }); return false; });
   if (!viaCask) await formulaStep(host);

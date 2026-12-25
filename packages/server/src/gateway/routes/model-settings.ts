@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { floorFor, refuseSmallMainModel, windowOf } from '../../agent/main-model-floor.js';
-import { isCapability } from '../../services/capabilities.js';
+import { capabilitiesLeft, isCapability } from '../../services/capabilities.js';
 import { STANDARD_ROW_STAYS, isStandardModelRow } from '../../services/local-standard.js';
 import { rowToModel, thinkingLevelsForRow } from './model-rows.js';
 import { agentsOnModel } from './models.js';
@@ -28,9 +28,9 @@ modelSettingsRouter.put('/models/:id/capabilities', async (c) => {
   if (!raw) {
     return c.json({ ok: false, error: 'Request body must include `capabilities` as an array of strings' }, 400);
   }
-  const filtered = Array.from(new Set(
+  const filtered = capabilitiesLeft(Array.from(new Set<string>(
     raw.filter((v: unknown): v is string => typeof v === 'string' && isCapability(v)),
-  )).sort();
+  )).sort());
 
   db.prepare(`
     UPDATE models SET capabilities = ?, updated_at = datetime('now') WHERE id = ?

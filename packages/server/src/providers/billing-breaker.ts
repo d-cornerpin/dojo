@@ -1,9 +1,10 @@
 // Circuit breaker for PERMANENT provider failures (402 no balance, 401 rejected key, 403 refused), which
-// retrying cannot fix. After PERMANENT_FAILURES_TO_BREAK of them the provider is OPEN: the router and summary
-// writer skip it and the owner gets one card. It never decays; it closes on a successful call, a saved
-// key or a successful check of the provider.
+// retrying cannot fix. After PERMANENT_FAILURES_TO_BREAK of them the breaker is OPEN: the summary writer skips the
+// provider, the router takes it only when nothing else is left, and the owner gets one card. A refused access counts
+// for its model alone. It never decays; it closes on a successful call, a saved key or a successful check of the provider.
 
 import { createLogger } from '../logger.js';
+import { getDb } from '../db/connection.js';
 import { broadcast } from '../gateway/ws.js';
 import {
   classifyProviderErrorText, statusIsAnchored, type ProviderErrorFacts,
@@ -25,6 +26,8 @@ export interface OpenBreaker {
   detail: string;
 }
 
+/** What the two maps are keyed by: the provider, or one model of it. */
+const keyOf = (providerId: string, modelId?: string): string => (modelId ? `${providerId}\n${modelId}` : providerId);
 const permanentFailureCounts = new Map<string, number>();
 const openBreakers = new Map<string, OpenBreaker>();
 
@@ -62,36 +65,44 @@ export function permanentFailureReason(
   return permanent ? reason : null;
 }
 
-function cardText(providerId: string, reason: PermanentReason): string {
+function modelNamed(modelId: string | undefined): string {
+  let name: string | undefined;
+  try { name = (getDb().prepare('SELECT name FROM models WHERE id = ?').get(modelId) as { name: string } | undefined)?.name; } catch { /* the id is told */ }
+  return modelId ? `the model "${name ?? modelId}"` : 'a model';
+}
+
+function cardText(providerId: string, reason: PermanentReason, modelId?: string): string {
   switch (reason) {
     case 'no_balance':
       return `Provider "${providerId}" is out of balance: it refused every call (HTTP 402). `
         + 'Top up that account and press Sync Models and Pricing on it in Settings → Providers, or switch this agent to another provider. '
-        + 'Nothing will be retried against it until you do; your agents keep working on any other provider.';
+        + 'Until you do, the router uses it only when an agent has no other provider.';
     case 'credential_rejected':
       return `Provider "${providerId}" rejected its credential (HTTP 401). `
         + 'The key is missing, expired or revoked: paste a fresh one in Settings → Providers. '
-        + 'Nothing will be retried against it until you do.';
+        + 'Until you do, the router uses it only when an agent has no other provider.';
     case 'access_refused':
-      return `Provider "${providerId}" refused access to this model (HTTP 403). `
-        + 'Enable that model on the account and press Sync Models and Pricing in Settings → Providers, or switch this agent to another provider. '
-        + 'Nothing will be retried against it until you do.';
+      return `Provider "${providerId}" refused access to ${modelNamed(modelId)} (HTTP 403). `
+        + 'Enable that model on the account and press Sync Models and Pricing in Settings → Providers, or pick another model. '
+        + 'Until you do, the router uses that model only when nothing else is left.';
   }
 }
 
 /** Records one PERMANENT failure; returns the breaker when this call opened it. Once open, never re-carded. */
 export function recordPermanentFailure(
-  providerId: string, reason: PermanentReason, detail: string, agentId?: string,
+  providerId: string, reason: PermanentReason, detail: string, agentId?: string, failedModelId?: string,
 ): OpenBreaker | null {
-  const already = openBreakers.get(providerId);
+  const modelId = reason === 'access_refused' ? failedModelId : undefined;
+  const key = keyOf(providerId, modelId);
+  const already = openBreakers.get(key);
   if (already) {
     already.failures += 1;
     return null;
   }
-  const n = (permanentFailureCounts.get(providerId) ?? 0) + 1;
-  permanentFailureCounts.set(providerId, n);
+  const n = (permanentFailureCounts.get(key) ?? 0) + 1;
+  permanentFailureCounts.set(key, n);
   logger.warn('Permanent provider failure recorded', {
-    providerId, reason, failures: n, threshold: PERMANENT_FAILURES_TO_BREAK,
+    providerId, modelId, reason, failures: n, threshold: PERMANENT_FAILURES_TO_BREAK,
   }, agentId);
   if (n < PERMANENT_FAILURES_TO_BREAK) return null;
 
@@ -99,16 +110,16 @@ export function recordPermanentFailure(
     providerId, reason, failures: n, since: new Date().toISOString(),
     detail: (detail ?? '').slice(0, 300),
   };
-  openBreakers.set(providerId, open);
-  logger.error('Provider breaker OPEN: permanent failures, no further dials until the owner acts', {
-    providerId, reason, failures: n,
+  openBreakers.set(key, open);
+  logger.error('Provider breaker OPEN: permanent failures, passed over until a call works or the owner acts', {
+    providerId, modelId, reason, failures: n,
   }, agentId);
   try {
     // The same chat:error frame the context gate uses; QUOTA_EXHAUSTED means the user must act.
     broadcast({
       type: 'chat:error',
       agentId: agentId ?? '',
-      error: cardText(providerId, reason),
+      error: cardText(providerId, reason, modelId),
       code: 'QUOTA_EXHAUSTED',
       severity: 'error',
       cardClass: 'action',   // the owner tops up or changes the key
@@ -119,26 +130,31 @@ export function recordPermanentFailure(
 }
 
 export function noteProviderFailure(
-  providerId: string, errText: string, agentId?: string, facts?: ProviderErrorFacts,
+  providerId: string, errText: string, agentId?: string, facts?: ProviderErrorFacts, modelId?: string,
 ): OpenBreaker | null {
   const reason = permanentFailureReason(errText, facts);
   if (!reason) return null;   // transient: the recovery cascade owns it, unchanged
-  return recordPermanentFailure(providerId, reason, errText, agentId);
+  return recordPermanentFailure(providerId, reason, errText, agentId, modelId);
 }
 
-export function noteProviderSuccess(providerId: string): void {
-  permanentFailureCounts.delete(providerId);
-  if (openBreakers.delete(providerId)) {
-    logger.info('Provider breaker closed', { providerId });
+/** A call that worked clears the provider and the model that answered; a saved key or a good check (no model named)
+ *  clears every model of the provider too. */
+export function noteProviderSuccess(providerId: string, modelId?: string): void {
+  const cleared = (key: string): boolean =>
+    key === providerId || (modelId ? key === keyOf(providerId, modelId) : key.startsWith(`${providerId}\n`));
+  for (const key of [...permanentFailureCounts.keys()].filter(cleared)) {
+    permanentFailureCounts.delete(key);
+    if (openBreakers.delete(key)) logger.info('Provider breaker closed', { providerId, modelId });
   }
 }
 
-export function providerBreaker(providerId: string): OpenBreaker | null {
-  return openBreakers.get(providerId) ?? null;
+/** The open breaker of the provider, or of this one model of it. */
+export function providerBreaker(providerId: string, modelId?: string): OpenBreaker | null {
+  return openBreakers.get(providerId) ?? openBreakers.get(keyOf(providerId, modelId)) ?? null;
 }
 
-export function mayDialProvider(providerId: string): boolean {
-  return !openBreakers.has(providerId);
+export function mayDialProvider(providerId: string, modelId?: string): boolean {
+  return providerBreaker(providerId, modelId) === null;
 }
 
 export function __resetBreakersForTests(): void {

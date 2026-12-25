@@ -73,6 +73,7 @@ import { windowPercentShown } from '../../v2/steps/pre-call-gates/context-gates.
 import { CONTEXT_THRESHOLD } from '../../../memory/budget.js';
 import { workingExpr } from '../../../work/terminal-states.js';
 import { costsNothing } from '../../../costs/spend.js';
+import { usableCapabilities } from '../../../services/capabilities.js';
 import { modelPriceUnknown, priceUnknownSql } from '../../../costs/tracker.js';
 import { LOCAL_PROVIDER_TYPES } from '../../stream-patience.js';
 
@@ -1355,7 +1356,7 @@ export const agentsHandlers: ToolHandlerMap = {
     const modelRows = modelDb.prepare(`
       SELECT m.id, m.name, m.api_model_id, p.name as provider_name, p.type as provider_type,
              m.input_cost_per_m, m.output_cost_per_m, m.context_window,
-             m.max_output_tokens, m.thinking_enabled, m.capabilities,
+             m.max_output_tokens, m.thinking_enabled, m.capabilities, p.auth_type,
              m.pricing_unit, m.cost_per_unit, m.cost_per_megapixel
       FROM models m
       JOIN providers p ON p.id = m.provider_id
@@ -1369,11 +1370,7 @@ export const agentsHandlers: ToolHandlerMap = {
         : `$${m.input_cost_per_m}/M in, $${m.output_cost_per_m}/M out`;
       const ctx = m.context_window ? `${Math.round((m.context_window as number) / 1000)}k ctx` : '';
       const maxOut = m.max_output_tokens ? `${Math.round((m.max_output_tokens as number) / 1000)}k max out` : '';
-      let caps: string[] = [];
-      if (m.capabilities) {
-        try { caps = JSON.parse(m.capabilities as string); } catch { /* ignore */ }
-      }
-      const capStr = caps.length > 0 ? caps.join(', ') : 'text';
+      const capStr = usableCapabilities(m.capabilities as string | null, m.auth_type as string | null).join(', ') || 'text';
       const thinking = m.thinking_enabled ? 'thinking' : '';
       const features = [capStr, thinking, ctx, maxOut].filter(Boolean).join(', ');
       return `- ${m.name} (ID: ${m.id}), ${m.provider_name} (${m.provider_type}), ${costStr} | ${features}`;
