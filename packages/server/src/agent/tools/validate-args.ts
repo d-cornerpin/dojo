@@ -69,8 +69,21 @@ export function yesOrNo(value: unknown): boolean | undefined {
 
 type ArgSchema = { type?: unknown; properties?: Record<string, ArgSchema>; items?: ArgSchema };
 
-/** What the model meant, before any check reads the arguments: a declared number or yes/no sent as text becomes that
- *  number or yes/no, and `dryRun` takes the declared name `dry_run`, in declared lists and objects too. A declared
+/** Declared lists whose tool reads a text itself (a command line, "mon,wed"): one is never made a list of one. */
+const TEXT_READ_BY_ITS_TOOL = new Set(['argv', 'repeat_days_of_week']);
+
+/** A list of texts sent as one text: the list it spells, else that one value. "*" (every one) stays text for any field. */
+function listOfTexts(text: string, field: string): string[] | string {
+  if (text.trim() === '*') return '*';
+  try {
+    const spelled: unknown = JSON.parse(text);
+    if (Array.isArray(spelled) && spelled.every((v) => typeof v === 'string')) return spelled;
+  } catch { /* not a spelled list */ }
+  return TEXT_READ_BY_ITS_TOOL.has(field) ? text : [text];
+}
+
+/** What the model meant, before any check reads the arguments: a declared number, yes/no or list of texts sent as text
+ *  becomes that, and `dryRun` takes the declared name `dry_run`, in declared lists and objects too. A declared
  *  yes/no that is neither is named in `unread`; everything else is left as it came. */
 export function repairArgTypes(def: ToolDefinition | undefined, args: Record<string, unknown>, unread: string[] = []): Record<string, unknown> {
   return repaired(def?.input_schema as ArgSchema | undefined, args, '', unread) as Record<string, unknown>;
@@ -84,6 +97,9 @@ function repaired(schema: ArgSchema | undefined, value: unknown, at: string, unr
     return meant ?? value;
   }
   if (schema?.type === 'number' && typeof value === 'string' && Number.isFinite(Number(value))) return Number(value);
+  if (schema?.type === 'array' && schema.items?.type === 'string' && typeof value === 'string') {
+    return listOfTexts(value, at.slice(at.lastIndexOf('.') + 1));
+  }
   if (Array.isArray(value)) return schema?.items ? value.map((v, i) => repaired(schema.items, v, `${at}[${i}]`, unread)) : value;
   const props = schema?.properties;
   if (!props || typeof value !== 'object') return value;

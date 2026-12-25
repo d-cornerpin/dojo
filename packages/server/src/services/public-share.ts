@@ -66,6 +66,22 @@ function copyDirRecursive(src: string, dest: string, shareDir = dest): void {
   }
 }
 
+/** The page a folder's link opens: its own index.html, else its only file, else a written list of its files. */
+function startPage(shareDir: string): string {
+  if (fs.existsSync(path.join(shareDir, 'index.html'))) return 'index.html';
+  const files = fs.readdirSync(shareDir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => path.relative(shareDir, path.join(e.parentPath, e.name)))
+    .filter((f) => !f.split('/').some((part) => part.startsWith('.')))
+    .sort();
+  if (files.length <= 1) return files[0] ?? 'index.html';
+  const text = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const items = files.map((f) => `<li><a href="${f.split('/').map(encodeURIComponent).join('/')}">${text(f)}</a></li>`);
+  fs.writeFileSync(path.join(shareDir, 'index.html'),
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><ul>${items.join('')}</ul>`);
+  return 'index.html';
+}
+
 // ── HTML asset inlining ──
 //
 // Sharing a single .html file copies each linked local asset (<img src>, <link href>, <script src>, url() in
@@ -282,7 +298,7 @@ export interface PublicShareResult {
 export interface CreatePublicShareInput {
   /** Absolute path to the file or directory to share. */
   sourcePath: string;
-  /** Optional. When sharing a directory, the entry filename to point the URL at. Default: index.html if present, otherwise the directory listing. */
+  /** Optional. When sharing a directory, the entry filename to point the URL at. Default: index.html if present, else the only file, else a list of the files. */
   entryFilename?: string;
 }
 
@@ -334,16 +350,13 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
       // The folder copy keeps names, so the entry is taken as given, relative to the folder.
       const asked = input.entryFilename;
       entry = path.normalize(path.isAbsolute(asked) ? path.relative(src, asked) : asked);
-    } else if (fs.existsSync(path.join(shareDir, 'index.html'))) {
-      entry = 'index.html';
     } else {
-      // No obvious entry: point at the directory; user / agent can append a path.
-      entry = '';
+      entry = startPage(shareDir);
     }
     // A share whose every file was held back, or whose named entry was not copied, has no true URL to give.
     const empty = !fs.readdirSync(shareDir, { recursive: true, withFileTypes: true }).some((e) => e.isFile());
     const problem = empty ? `nothing in ${src} could be shared: every file in it is held back`
-      : entry && !fs.existsSync(insideFolder(shareDir, entry) ?? '') ? `${entry} was not shared from ${src}` : '';
+      : !fs.existsSync(insideFolder(shareDir, entry) ?? '') ? `${entry} was not shared from ${src}` : '';
     if (problem) abandonShare(new Error(problem));
   } else {
     throw new Error(`Unsupported source type (not a file or directory): ${src}`);

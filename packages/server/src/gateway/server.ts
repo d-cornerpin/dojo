@@ -13,7 +13,7 @@ import { setupRouter } from './routes/setup.js';
 import { chatRouter } from './routes/chat.js';
 import { interAgentRouter } from './routes/interagent.js';
 import { filesRouter } from './routes/files.js';
-import { uploadRouter } from './routes/upload.js';
+import { uploadRouter, fileResponse } from './routes/upload.js';
 import { agentsRouter } from './routes/agents.js';
 import { accessRouter } from './routes/access.js';
 import { systemRouter } from './routes/system.js';
@@ -118,17 +118,14 @@ export function createServer() {
       '.webm': 'video/webm',
       '.mp3':  'audio/mpeg',
       '.wav':  'audio/wav',
+      '.m4a':  'audio/mp4',
     };
-    const buf = fs.readFileSync(resolved);
-    return new Response(buf, {
-      status: 200,
-      headers: {
-        'Content-Type': mime[ext] ?? 'application/octet-stream',
-        'Cache-Control': 'public, max-age=300',
-        // Shares are public, and a sandboxed page fetches its own fonts, modules and data from origin "null".
-        'Access-Control-Allow-Origin': '*',
-        ...(['.html', '.htm', '.svg'].includes(ext) ? { 'Content-Security-Policy': DISPLAY_CSP } : {}),
-      },
+    return fileResponse(c.req.raw, resolved, {
+      'Content-Type': mime[ext] ?? 'application/octet-stream',
+      'Cache-Control': 'public, max-age=300',
+      // Shares are public, and a sandboxed page fetches its own fonts, modules and data from origin "null".
+      'Access-Control-Allow-Origin': '*',
+      ...(['.html', '.htm', '.svg'].includes(ext) ? { 'Content-Security-Policy': DISPLAY_CSP } : {}),
     });
   });
 

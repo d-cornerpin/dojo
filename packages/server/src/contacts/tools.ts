@@ -20,12 +20,8 @@ import {
 } from './store.js';
 
 function asStringArray(v: unknown): string[] | undefined {
-  if (v === undefined || v === null) return undefined;
-  if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string');
-  if (typeof v === 'string') {
-    return v.split(',').map(s => s.trim()).filter(Boolean);
-  }
-  return undefined;
+  if (!Array.isArray(v) && typeof v !== 'string') return undefined;
+  return [v].flat().filter((x): x is string => typeof x === 'string').flatMap(s => s.split(',')).map(s => s.trim()).filter(Boolean);
 }
 
 function formatLine(r: ContactRecord): string {

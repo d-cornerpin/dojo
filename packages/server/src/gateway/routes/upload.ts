@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { UPLOAD_FILE_CAP_BYTES, UPLOAD_MESSAGE_CAP_BYTES } from '@dojo/shared';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { createLogger } from '../../logger.js';
 import { SCREEN_PERMISSION_WORDS, takeScreenPicture } from '../../agent/screen-picture.js';
 import { inlineHtmlAssets, canvasMayRead, DISPLAY_CSP } from '../../services/canvas-html.js';
@@ -13,6 +14,29 @@ import { UPLOAD_DIR, agentUploadDir, storeUnder, saveUpload, storedUpload, type 
 import { isHeic } from '../../agent/image-prep.js';
 
 const logger = createLogger('upload');
+
+/** The one way a door hands out a file from disk: streamed, never read whole, and answering the single byte range
+ *  a player asks for (Safari plays no film or sound without it). */
+export async function fileResponse(request: Request, filePath: string, headers: Record<string, string>): Promise<Response> {
+  const file = await fs.promises.open(filePath, 'r');
+  const { size } = await file.stat();
+  // Anything that is not one plain range is answered with the whole file.
+  const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') ?? '') ?? [];
+  const asked = Boolean(from || to) && !(from && to && Number(to) < Number(from));
+  const start = !asked ? 0 : from ? Number(from) : Math.max(size - Number(to), 0);
+  const end = asked && from && to ? Math.min(Number(to), size - 1) : size - 1;
+  const outside = asked && start >= size;
+  const out: Record<string, string> = { ...headers, 'Accept-Ranges': 'bytes', 'Content-Length': String(outside ? 0 : end - start + 1) };
+  if (asked) out['Content-Range'] = outside ? `bytes */${size}` : `bytes ${start}-${end}/${size}`;
+
+  let body: ReadableStream | null = null;
+  if (request.method !== 'HEAD' && !outside && size > 0) {
+    body = Readable.toWeb(file.createReadStream({ start, end })) as unknown as ReadableStream;
+  } else {
+    await file.close();
+  }
+  return new Response(body, { status: outside ? 416 : asked ? 206 : 200, headers: out });
+}
 
 /** A photo still in HEIC is one whose conversion failed; the dashboard answers it as an image so the
  *  runtime can say it was not processed. Every other stored upload comes back as it is. */
@@ -291,19 +315,18 @@ uploadRouter.get('/file/:agentId/:filename', async (c) => {
     return c.json({ ok: false, error: 'File not found' }, 404);
   }
 
-  const content = await fs.promises.readFile(filePath);
   const ext = path.extname(filename).toLowerCase();
   const mimeMap: Record<string, string> = {
     '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
     '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf',
     '.txt': 'text/plain', '.json': 'application/json',
+    '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
+    '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4',
   };
 
-  return new Response(content, {
-    headers: {
-      'Content-Type': mimeMap[ext] ?? 'application/octet-stream',
-      'Cache-Control': 'private, max-age=86400',
-    },
+  return fileResponse(c.req.raw, filePath, {
+    'Content-Type': mimeMap[ext] ?? 'application/octet-stream',
+    'Cache-Control': 'private, max-age=86400',
   });
 });
 
@@ -400,29 +423,24 @@ uploadRouter.get('/download/:fileId', async (c) => {
   const ext = path.extname(row.filename).toLowerCase();
   const isHtml = ext === '.html' || ext === '.htm' || row.mime_type === 'text/html';
 
-  let content: Buffer;
+  const { contentType, disposition } = safeDownloadHeaders(row.mime_type, ext, inline);
+  const headers = {
+    'Content-Type': contentType,
+    'Content-Disposition': `${disposition}; ${filenameForHeader(row.filename)}`,
+    // Without this, a browser is free to sniff HTML out of a body we
+    // deliberately labelled octet-stream and undo the whole guard.
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': inline && isHtml ? 'no-store' : 'public, max-age=86400',
+    ...(isHtml || ext === '.svg' ? { 'Content-Security-Policy': DISPLAY_CSP } : {}),
+  };
   if (inline && isHtml) {
     // Inline the HTML's local sibling assets (relative <img>/<link>/url() refs) as data URIs: the canvas
     // cannot resolve filesystem-relative paths. The canvas FETCHES this body into a sandboxed srcDoc iframe
     // (CanvasView.tsx) and never navigates to it, so the disposition can stay `attachment`. The plain
     // download URL serves the file as is.
-    content = Buffer.from(inlineHtmlAssets(row.file_path), 'utf-8');
-  } else {
-    content = await fs.promises.readFile(row.file_path);
+    return new Response(inlineHtmlAssets(row.file_path), { headers });
   }
-
-  const { contentType, disposition } = safeDownloadHeaders(row.mime_type, ext, inline);
-  return new Response(content, {
-    headers: {
-      'Content-Type': contentType,
-      'Content-Disposition': `${disposition}; ${filenameForHeader(row.filename)}`,
-      // Without this, a browser is free to sniff HTML out of a body we
-      // deliberately labelled octet-stream and undo the whole guard.
-      'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': inline && isHtml ? 'no-store' : 'public, max-age=86400',
-      ...(isHtml || ext === '.svg' ? { 'Content-Security-Policy': DISPLAY_CSP } : {}),
-    },
-  });
+  return fileResponse(c.req.raw, row.file_path, headers);
 });
 
 // GET /render/:fileId: render a Word/Excel file to HTML for the canvas iframe.
