@@ -39,32 +39,18 @@ vi.mock('../../../spawner.js', () => ({
   applySpawnTimeoutDecision: vi.fn(async () => ({ ok: true, message: 'ok' })),
 }));
 
-import { createWorkTable } from '../../../../work/__tests__/work-fixture.js';
+import { runMigrations } from '../../../../db/migrations.js';
 import { executeTool, toolResultOf } from '../../index.js';
 
 beforeEach(() => {
   spawned.length = 0;
   const db = new Database(':memory:');
-  createWorkTable(db);
-  db.exec(`
-    CREATE TABLE agents (
-      id TEXT PRIMARY KEY, name TEXT, model_id TEXT, permissions TEXT DEFAULT '{}',
-      spawn_depth INTEGER DEFAULT 0, created_by TEXT, tools_policy TEXT NOT NULL DEFAULT '{}',
-      group_id TEXT, classification TEXT, task_id TEXT, status TEXT DEFAULT 'idle',
-      config TEXT NOT NULL DEFAULT '{}', max_runtime INTEGER, timeout_at TEXT,
-      timeout_decision_pending INTEGER DEFAULT 0, parent_agent TEXT,
-      created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now'))
-    );
-    CREATE TABLE agent_groups (
-      id TEXT PRIMARY KEY, name TEXT, created_by TEXT,
-      created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now'))
-    );
-  `);
+  mockDb.current = db;
+  runMigrations();
   db.prepare("INSERT INTO agents (id, name, created_by, classification) VALUES ('primary', 'p', 'system', 'sensei')").run();
   db.prepare("INSERT INTO agents (id, name, created_by, classification, permissions) VALUES ('peer', 'q', 'primary', 'sensei', ?)")
     .run(JSON.stringify({ file_read: '*', file_write: '*', exec_allow: ['*'], exec_deny: [], network_domains: '*', max_processes: 5, can_spawn_agents: true, can_assign_permissions: false, system_control: [] }));
   db.prepare("INSERT INTO agent_groups (id, name, created_by) VALUES ('g-theirs', 'their squad', 'someone-else')").run();
-  mockDb.current = db;
 });
 
 const spawnAs = async (caller: string) => toolResultOf(await executeTool(caller, {

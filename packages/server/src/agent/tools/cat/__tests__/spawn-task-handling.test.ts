@@ -46,41 +46,21 @@ vi.mock('../../../spawner.js', () => ({
   applySpawnTimeoutDecision: vi.fn(async () => ({ ok: true, message: 'ok' })),
 }));
 
-import { createWorkTable, seedTrackerTask } from '../../../../work/__tests__/work-fixture.js';
+import { seedTrackerTask } from '../../../../work/__tests__/work-fixture.js';
+import { runMigrations } from '../../../../db/migrations.js';
 import { executeTool, toolResultOf } from '../../index.js';
 
 beforeEach(() => {
   spawned.length = 0;
   const db = new Database(':memory:');
-  createWorkTable(db);
-  db.exec(`
-    CREATE TABLE agents (
-      id TEXT PRIMARY KEY, name TEXT, model_id TEXT, permissions TEXT DEFAULT '{}',
-      spawn_depth INTEGER DEFAULT 0, created_by TEXT, tools_policy TEXT NOT NULL DEFAULT '{}',
-      group_id TEXT, classification TEXT, task_id TEXT, status TEXT DEFAULT 'idle',
-      config TEXT NOT NULL DEFAULT '{}', max_runtime INTEGER, timeout_at TEXT,
-      timeout_decision_pending INTEGER DEFAULT 0, parent_agent TEXT,
-      created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now'))
-    );
-    CREATE TABLE agent_groups (
-      id TEXT PRIMARY KEY, name TEXT, created_by TEXT,
-      created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now'))
-    );
-    CREATE TABLE IF NOT EXISTS audit_log (
-      id TEXT PRIMARY KEY, agent_id TEXT, action_type TEXT, target TEXT, result TEXT, detail TEXT,
-      created_at TEXT DEFAULT (datetime('now'))
-    );
-    CREATE TABLE messages (
-      seq INTEGER PRIMARY KEY, id TEXT, agent_id TEXT, role TEXT, content TEXT, created_at TEXT
-    );
-  `);
+  mockDb.current = db;
+  runMigrations();
   db.prepare("INSERT INTO agents (id, name, created_by, classification) VALUES ('primary', 'p', 'system', 'sensei')").run();
   db.prepare("INSERT INTO agents (id, name, created_by, classification, status) VALUES ('worker', 'w', 'primary', 'apprentice', 'working')").run();
   db.prepare("INSERT INTO agent_groups (id, name, created_by) VALUES ('g-mine', 'squad', 'primary')").run();
   db.prepare("UPDATE agents SET group_id = 'g-mine'").run();
   seedTrackerTask(db, { id: 'task-mine-0001', title: 'Draft the summary', agentId: 'primary' });
   seedTrackerTask(db, { id: 'task-theirs-001', title: 'Pull the numbers', agentId: 'worker', createdBy: 'primary' });
-  mockDb.current = db;
 });
 
 const spawn = async (args: Record<string, unknown>) => toolResultOf(await executeTool('primary', {

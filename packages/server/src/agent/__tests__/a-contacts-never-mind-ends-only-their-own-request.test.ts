@@ -1,6 +1,7 @@
 // A contact's "never mind" (round three, S08 step 9) is a plain end of the contact's own request, never the owner's
 // cancel: the request, its piece, its helper's job and the agent's own card for it end as the agent's.
 import { describe, it, expect, vi } from 'vitest';
+import '../../work/done/__tests__/helpers/owner-means-it.js';
 
 vi.mock('../../db/connection.js', async () => (await import('../v2/__tests__/helpers/reply-sender.js')).connectionMock());
 vi.mock('../../services/imessage-bridge.js', async (orig) => (await import('../v2/__tests__/helpers/reply-sender.js')).bridgeMock(await orig()));

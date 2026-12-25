@@ -22,7 +22,8 @@ const TIERS: readonly ChannelTier[] = ['none', 'owner', 'all'];
 
 const levelSchema = z.enum(['none', 'read', 'full']);
 const tierSchema = z.enum(['none', 'owner', 'all']);
-const nameList = z.union([z.literal('*'), z.array(z.string())]);
+// A list that names '*' means every one, as the bare '*' does.
+const nameList = z.union([z.literal('*'), z.array(z.string())]).transform((v) => (v.includes('*') ? '*' as const : v));
 
 const providerSchema = z.object({
   agent: levelSchema.optional(),

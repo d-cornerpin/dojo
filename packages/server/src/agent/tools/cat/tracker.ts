@@ -542,7 +542,7 @@ const tableOfHandlers: ToolHandlerMap = {
         isError = true;
         return { content, isError };
       }
-      const notAsked = his ? await quoteRefusal(agentId, crNote, 'calls_off', crRow.title ?? '') : null;
+      const notAsked = await quoteRefusal(agentId, crNote, 'calls_off', crRow.title ?? '');
       if (notAsked) return { content: `Not dropped: ${notAsked}`, isError: true };
       const withdrawn = callOff(crRow.id, his ? { deciderAgentId: null, via: agentId } : { deciderAgentId: agentId }, `cancelled by the user: ${crNote}`);
       content = withdrawn.kind === 'decided' ? `[OK] Dropped: ${crRow.title ?? crRow.id} (recorded as cancelled by the user, not answered).` : `Error: could not drop ${crRow.id} (${withdrawn.text}).`;

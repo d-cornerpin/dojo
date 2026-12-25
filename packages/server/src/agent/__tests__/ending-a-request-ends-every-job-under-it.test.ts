@@ -4,6 +4,7 @@
 // nothing. A helper's hand-off opens its piece under its task, so the second helper stops too. Failed for want of an
 // answer, its pieces end, nobody is touched, and a late answer still goes back to the agent.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import '../../work/done/__tests__/helpers/owner-means-it.js';
 import { fenceExternal } from '@dojo/shared';
 
 vi.mock('../../db/connection.js', async () => (await import('../v2/__tests__/helpers/reply-sender.js')).connectionMock());

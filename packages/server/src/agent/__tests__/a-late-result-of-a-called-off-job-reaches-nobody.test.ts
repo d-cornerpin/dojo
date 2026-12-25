@@ -1,6 +1,7 @@
 // A helper's late result for a job that was called off (the owner's Stop, a contact's drop) is refused at the door by
 // its piece's own record and reaches nobody; one the Dojo gave up for want of an answer is passed on once, late.
 import { describe, it, expect, vi } from 'vitest';
+import '../../work/done/__tests__/helpers/owner-means-it.js';
 
 vi.mock('../../db/connection.js', async () => (await import('../v2/__tests__/helpers/reply-sender.js')).connectionMock());
 vi.mock('../../services/imessage-bridge.js', async (orig) => (await import('../v2/__tests__/helpers/reply-sender.js')).bridgeMock(await orig()));
