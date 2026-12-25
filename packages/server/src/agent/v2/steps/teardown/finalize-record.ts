@@ -12,7 +12,7 @@ import { settleAsksAtTurnFinalize, type TurnEnd } from '../../../../work/ask-set
 import { assembledContextAsks, recordEngineEventDeliveryFailure } from '../../counterparty.js';
 import { serveLater } from '../../serve-later.js';
 import { handBackCauseOf, turnExitReason } from '../../../../work/exit-attribution.js';
-import { inboundAsksNothing } from '../../classifiers/inbound-routing.js';
+import { askedAndNotAnswered, inboundAsksNothing } from '../../classifiers/inbound-routing.js';
 import { silenceIsAnAnswer } from '../../forced-reply.js';
 import {
   pauseDriveWorkWaitingOnOwner, stillClaimedWork, terminalDeliveryForTurn,
@@ -104,7 +104,10 @@ export async function finalizeTurnRecord(
         ? assembledContextAsks(agentId, chosenConvKey, turnCtx.pickupSeq ?? 0)
         : [];
       const askedNothing = triggerWorkId && await inboundAsksNothing(turnCtx) ? triggerWorkId : null;
-      settleAsksAtTurnFinalize({ agentId, turnNumber, assembled, askedNothing, ...turnEnd });
+      // Not asked after a send by tool: what answered may be in it, and the turn's own words would not show it.
+      const bySend = Object.values(state.explicitSendThisTurn).some(Boolean);
+      const leftOut = await askedAndNotAnswered(agentId, turnNumber, triggerWorkId, bySend ? [] : assembled);
+      settleAsksAtTurnFinalize({ agentId, turnNumber, assembled: assembled.filter((a) => !leftOut.has(a.workId)), askedNothing, ...turnEnd });
     } catch (err) {
       logger.warn('v2: the turn-finalize ask adjudication FAILED: an owner ask may be left mid-flight', {
         agentId, turnNumber, error: err instanceof Error ? err.message : String(err),

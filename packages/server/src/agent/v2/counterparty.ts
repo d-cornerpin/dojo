@@ -88,14 +88,13 @@ function sessionStartOf(agentId: string): string {
 export function getWaitingHumanConversations(agentId: string, opts: { includeNotDue?: boolean } = {}): WaitingConversation[] {
   const db = getDb();
   const sessionStart = sessionStartOf(agentId);
-  // Narrow INTO the WHERE before the LIMIT: steers/notices/A2A are all role='user', so post-LIMIT
-  // filtering lets them eat the window and an older human ask is forgotten.
+  // No row limit: the open asks of this session are the bound, and the owner is ranked first only if the row is read.
   const rows = db.prepare(
     `SELECT ${WAITING_COLS}, COALESCE(w.next_attempt_at, 0) AS due_at,
             EXISTS (SELECT 1 FROM work_events ce WHERE ce.work_id = w.id AND ce.kind = 'claim_turn') AS served
        FROM ${WAITING_HUMAN_CANDIDATE_FROM}
       WHERE ${WAITING_HUMAN_CANDIDATE_WHERE}
-      ORDER BY w.opened_at ASC, m.seq ASC LIMIT 50`,
+      ORDER BY w.opened_at ASC, m.seq ASC`,
   ).all({ agentId, sessionStart }) as Array<WaitingConversation['latest'] & { due_at: number; served: number }>;
   const now = Date.now();
   // UNANSWERED iff the row's OWN ask is open: a mid-turn arrival must not ride an unrelated reply.

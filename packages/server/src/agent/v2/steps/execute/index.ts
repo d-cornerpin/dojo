@@ -14,6 +14,7 @@ import type { TurnCounterparty } from '../../counterparty.js';
 import { anyRepeatRefused } from '../../repeat-rule.js';
 import { latchEngineCut } from '../../engine-exit.js';
 import { createLogger } from '../../../../logger.js';
+import { foldCounts, noCounts, type ExecuteCounts } from './counts.js';
 import { runOneToolCall } from './run-one.js';
 import { effectsFor } from '../../../tools/index.js';   // already loaded by run-one above: no new edge
 import { CANCELLED_BY_STOP } from './stop-race.js';
@@ -90,6 +91,8 @@ export interface ExecuteScratch {
    *  (refusals never count)? Here, not on `state`: the parallel `runOne` callbacks clobber each other's writes there. */
   sentToAgent: boolean;
   answeredCounterparty: boolean;
+  /** What the calls since the last fold counted: beside `state`, for the same clobbering. */
+  counted: ExecuteCounts;
 }
 
 /** The step's outcome; the proceed arm carries the tool results the driver hands to `postExecution`. */
@@ -112,7 +115,7 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
 
   const sc: ExecuteScratch = {
     state, onceGuardExecuted, calledCompleteTask, calledFireAndForgetGen,
-    sentToAgent: false, answeredCounterparty: false,
+    sentToAgent: false, answeredCounterparty: false, counted: noCounts(),
   };
   const runOne = (tc: ToolCall): Promise<PendingToolResult> => runOneToolCall(tc, ctx, sc);
 
@@ -122,10 +125,12 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
     if (isStopFenced(agentId)) break;
     if (batch.category === 'safe') {
       turnToolResults.push(...await Promise.all(batch.calls.map(runOne)));
+      foldCounts(sc);
     } else {
       for (const tc of batch.calls) {
         if (isStopFenced(agentId)) break;
         turnToolResults.push(await runOne(tc));
+        foldCounts(sc);
       }
     }
   }

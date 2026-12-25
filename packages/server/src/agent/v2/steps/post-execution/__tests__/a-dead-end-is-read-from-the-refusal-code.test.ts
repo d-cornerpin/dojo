@@ -40,6 +40,11 @@ describe('a dead end is read from the refusal code', () => {
   });
 
   it('an empty search result counts', () => {
-    expect(passes(one({ content: 'No results found for "x".', isError: false }))).toBe(1);
+    expect(passes(one({ name: 'history_search', content: 'No results found for "x".', isError: false }))).toBe(1);
+  });
+
+  it('a result that only quotes the words is not an empty search', () => {
+    expect(passes(one({ name: 'file_read', content: 'No results found, the log says, at step 4.', isError: false }))).toBe(0);
+    expect(passes(one({ name: 'history_search', content: '[id=ab12] (user) the page said "No results found"', isError: false }))).toBe(0);
   });
 });

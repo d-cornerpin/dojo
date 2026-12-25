@@ -9,6 +9,7 @@ import path from 'node:path';
 import { statSync } from 'node:fs';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
+import { withUnit } from '../db/unit.js';
 import { createLogger } from '../logger.js';
 import { turnContext, turnStamp } from './turn-context.js';
 import { askIdForMessage } from '../work/store.js';
@@ -51,16 +52,9 @@ export function queuePendingAttachments(
   attachments: PendingAttachment[],
   caption?: string,
 ): void {
-  if (attachments.length === 0) return;
-  try {
-    const cap = caption && caption.trim().length > 0 ? caption.trim() : null;
-    // The caption belongs to the queue CALL: carry it on the batch's first row.
-    attachments.forEach((att, i) => insertArtifact(agentId, 'attachment', att, i === 0 ? cap : null));
-  } catch (err) {
-    logger.warn('queuePendingAttachments failed (files will not surface this turn)', {
-      agentId, count: attachments.length, error: err instanceof Error ? err.message : String(err),
-    }, agentId);
-  }
+  const cap = caption && caption.trim().length > 0 ? caption.trim() : null;
+  // All or none, and a failure is thrown: the caller must not say the files are queued. The caption is the batch's first row's.
+  withUnit(() => attachments.forEach((att, i) => insertArtifact(agentId, 'attachment', att, i === 0 ? cap : null)));
 }
 
 const UNDELIVERED = "agent_id = @agentId AND delivered_at IS NULL AND kind != 'link'";

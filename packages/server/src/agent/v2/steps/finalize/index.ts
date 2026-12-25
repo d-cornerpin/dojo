@@ -2,6 +2,7 @@
 // Order matters: deferred recovery and stranded files both shape the reply, and the router sends
 // what they leave. Driver closures arrive as values (importing would cycle).
 
+import { doomedPrefillKey } from '../../recovery.js';
 import type { WsEvent } from '@dojo/shared';
 import type { getDb } from '../../../../db/connection.js';
 import { isStopFenced, recoveryRunStreak, doomedPrefillCompactionSpent } from '../../../shared-state.js';
@@ -51,7 +52,7 @@ export async function runFinalize(state: AgentTurnState, ctx: FinalizeContext): 
 
   // A clean end resolves prior recovery; a later doomed request gets its own compaction attempt.
   recoveryRunStreak.delete(agentId);
-  doomedPrefillCompactionSpent.delete(agentId);
+  doomedPrefillCompactionSpent.delete(doomedPrefillKey(agentId));
 
   // No status write here: teardown's `settleStatus` owns it, so a late stop is never clobbered.
   const currentAgent = db.prepare('SELECT status FROM agents WHERE id = ?').get(agentId) as

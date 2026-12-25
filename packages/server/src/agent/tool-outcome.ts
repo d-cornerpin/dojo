@@ -47,6 +47,9 @@ export function toolWasBlocked(o: ToolOutcome): boolean {
 
 /** What an empty search result says. Its writers and its readers share this one constant. */
 export const NO_RESULTS = 'No results found';
+/** A search that found nothing: the words open the result of a tool that writes them, never a text that quotes them. */
+export const isEmptySearch = (tool: string, content: string): boolean =>
+  (tool === 'history_search' || tool === 'web_search') && content.startsWith(NO_RESULTS);
 
 // no_change has no producer (its writers are prose in tracker/tools.ts); no structured reason reads crashed.
 export function classifyToolResult(result: ToolResult): ToolOutcome {

@@ -183,9 +183,9 @@ export const recoveryRunStreak = new Map<
 
 export const MAX_INLOOP_RECOVERIES_SAME_INPUTS = 2;
 
-// One forced compaction per patience exhaustion; the value is the turn that spent it. Spent only when the
-// current turn is that + 1 (turn numbers are gapless per agent), so a stale entry never denies a later turn.
-export const doomedPrefillCompactionSpent = new Map<string, number>();
+// One forced compaction per patience exhaustion: the requests (`doomedPrefillKey`) whose retry is still to come.
+// That request's next failed attempt, or its success, takes the mark away; another request is never denied by it.
+export const doomedPrefillCompactionSpent = new Set<string>();
 
 // Set only by recordInjury; the queued-wakeup restart declines only if it names the latest turn, then consumes
 // it; preflight clears it at each new turn.

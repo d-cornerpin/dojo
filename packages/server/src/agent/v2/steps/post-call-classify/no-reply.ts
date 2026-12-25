@@ -1,6 +1,7 @@
 // The `[no-reply]` sentinel: a bare one ends the turn silently with a closed
 // marker. A captured answer is promoted instead.
 
+import { withUnit } from '../../../../db/unit.js';
 import { v4 as uuidv4 } from 'uuid';
 import { NO_REPLY_CLOSED_MARKER, isBareNoReplySentinel } from '@dojo/shared';
 import { broadcast } from '../../../../gateway/ws.js';
@@ -62,17 +63,21 @@ export async function runNoReply(
     let surfacedNoReplyAttachments = false;
     try {
       const { drainPendingAttachments } = await import('../../../pending-attachments.js');
-      const noReplyAttachments = drainPendingAttachments(agentId);
-      if (noReplyAttachments.length > 0) {
+      // One unit: the files count as delivered only once the message that carries them is written.
+      const { noReplyAttachments, noReplyCaption, surfacedRow } = withUnit(() => {
+        const noReplyAttachments = drainPendingAttachments(agentId);
         // A short factual line tells the user what opened; the canvas chip rides on it.
         const canvasDoc = noReplyAttachments.find((a) => a.openInCanvas);
         const noReplyCaption = canvasDoc
           ? `Dojo: opened ${canvasDoc.filename ? `"${canvasDoc.filename.replace(/\.[a-z0-9]+$/i, '')}"` : 'a document'} in the canvas.`
           : '';   // no engine words in the agent's voice
-        const surfacedRow = insertMessageIfAbsent({
+        const surfacedRow = noReplyAttachments.length > 0 ? insertMessageIfAbsent({
           id: messageId, agentId, role: 'assistant', content: noReplyCaption,
           attachments: JSON.stringify(noReplyAttachments), turnNumber,
-        });
+        }) : null;
+        return { noReplyAttachments, noReplyCaption, surfacedRow };
+      });
+      if (noReplyAttachments.length > 0) {
         if (surfacedRow && noReplyCaption) (await import('../../../dojo-voice.js')).tellAgentFilesPostedByDojo(agentId, noReplyAttachments, noReplyCaption, 'because you opened it and ended with no reply');   // the agent is told what the Dojo posted
         noteTerminalAnswer(messageId, 'canvas chip surfaced as the reply');
         broadcast({ type: 'chat:chunk', agentId, messageId, content: '', done: true });

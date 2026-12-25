@@ -1,6 +1,7 @@
 // Persists the model's output: the assistant row (text plus tool_use blocks), attachments, fillers
 // and broadcasts. The filler latch lives on `turnCtx`, not a module local, so it fires once per turn.
 
+import { withUnit } from '../../../../db/unit.js';
 import type Anthropic from '@anthropic-ai/sdk';
 import { stripMoodMarker } from '@dojo/shared';
 import { broadcast } from '../../../../gateway/ws.js';
@@ -58,9 +59,12 @@ export async function runPersistAssistant(
   // queue persists and the end-of-turn flush catches leftovers. A tool-inserted row would break alternation.
   const { drainPendingAttachments } = await import('../../../pending-attachments.js');
   const hasTerminalTextThisIter = !!(persistedContent && persistedContent.trim().length > 0);
-  const queuedAttachments = hasTerminalTextThisIter ? drainPendingAttachments(agentId) : [];
-  const queuedAttachmentsJson =
-    queuedAttachments.length > 0 ? JSON.stringify(queuedAttachments) : null;
+  let queuedAttachments: ReturnType<typeof drainPendingAttachments> = [];
+  // One unit: the files count as delivered only once the message that carries them is written.
+  const store = (write: (attachments: string | null) => void): void => withUnit(() => {
+    queuedAttachments = hasTerminalTextThisIter ? drainPendingAttachments(agentId) : [];
+    write(queuedAttachments.length > 0 ? JSON.stringify(queuedAttachments) : null);
+  });
 
   if (result.toolCalls.length > 0 && !hasXmlFallbackTools) {
     // Words the agent wrote beside the tool call are its own opener, so the latch stands both fillers below off
@@ -130,27 +134,29 @@ export async function runPersistAssistant(
     const reasoningForStore = result.reasoningContent
       ? redactHandedCredentials(agentId, result.reasoningContent) : null;
     const assistantContentJson = JSON.stringify(assistantContentForStore);
-    if (interAgentTurn) {
-      // Own inter-agent output goes to the inter-agent lane, never the `messages` chat table; the merged
-      // tail loaders union it back into model context unchanged. The row id stays stable.
-      insertMessageIfAbsent({
-        id: messageId,
-        agentId,
-        role: 'assistant',
-        lane: 'a2a',
-        content: assistantContentJson,
-        attachments: queuedAttachmentsJson,
-        turnNumber,
-        a2aThreadId,
-      });
-    } else {
-      insertMessageIfAbsent({
-        id: messageId, agentId, role: 'assistant', content: assistantContentJson,
-        attachments: queuedAttachmentsJson,
-        modelId: writtenBy, cost: null, turnNumber,
-        reasoningContent: reasoningForStore,
-      });
-    }
+    store((attachments) => {
+      if (interAgentTurn) {
+        // Own inter-agent output goes to the inter-agent lane, never the `messages` chat table; the merged
+        // tail loaders union it back into model context unchanged. The row id stays stable.
+        insertMessageIfAbsent({
+          id: messageId,
+          agentId,
+          role: 'assistant',
+          lane: 'a2a',
+          content: assistantContentJson,
+          attachments,
+          turnNumber,
+          a2aThreadId,
+        });
+      } else {
+        insertMessageIfAbsent({
+          id: messageId, agentId, role: 'assistant', content: assistantContentJson,
+          attachments,
+          modelId: writtenBy, cost: null, turnNumber,
+          reasoningContent: reasoningForStore,
+        });
+      }
+    });
     // The event family follows the same `interAgentTurn` flag that just picked the writer.
     broadcast(ownOutputBroadcast({
       interAgentTurn,
@@ -168,29 +174,31 @@ export async function runPersistAssistant(
       conversationId: chosenConversationId,
     }));
   } else if (persistedContent) {
-    if (interAgentTurn) {
-      // Own inter-agent output never touches `messages`; the classifier normally nulls this text,
-      // and relocating it here keeps the invariant total.
-      insertMessageIfAbsent({
-        id: messageId,
-        agentId,
-        role: 'assistant',
-        lane: 'a2a',
-        content: persistedContent,
-        attachments: queuedAttachmentsJson,
-        turnNumber,
-        a2aThreadId,
-      });
-    } else {
-      insertMessageIfAbsent({
-        id: messageId, agentId, role: 'assistant', content: persistedContent,
-        attachments: queuedAttachmentsJson,
-        modelId: writtenBy, cost: null, turnNumber,
-        // The reply stands as written; only the private reasoning is redacted.
-        reasoningContent: result.reasoningContent
-          ? redactHandedCredentials(agentId, result.reasoningContent) : null,
-      });
-    }
+    store((attachments) => {
+      if (interAgentTurn) {
+        // Own inter-agent output never touches `messages`; the classifier normally nulls this text,
+        // and relocating it here keeps the invariant total.
+        insertMessageIfAbsent({
+          id: messageId,
+          agentId,
+          role: 'assistant',
+          lane: 'a2a',
+          content: persistedContent,
+          attachments,
+          turnNumber,
+          a2aThreadId,
+        });
+      } else {
+        insertMessageIfAbsent({
+          id: messageId, agentId, role: 'assistant', content: persistedContent,
+          attachments,
+          modelId: writtenBy, cost: null, turnNumber,
+          // The reply stands as written; only the private reasoning is redacted.
+          reasoningContent: result.reasoningContent
+            ? redactHandedCredentials(agentId, result.reasoningContent) : null,
+        });
+      }
+    });
     if (persistedContent.trim().length > 0) {
       state = advance(state, { lastAssistantTextForIM: stripMoodMarker(persistedContent) });
       noteTerminalAnswer(messageId, 'a genuine terminal reply');

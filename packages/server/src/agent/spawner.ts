@@ -209,7 +209,7 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
           scope: 'both',
           limit: 5,
         });
-        if (!grepResult.includes(NO_RESULTS)) {
+        if (!grepResult.startsWith(NO_RESULTS)) {
           contextParts.push(`--- Context for "${hint}" ---\n${grepResult}`);
         }
       } catch (err) {

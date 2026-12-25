@@ -8,6 +8,7 @@ import { getDb } from '../../../../db/connection.js';
 import { taskScope, workingTaskOrder } from '../../../../work/tracker-view.js';
 import { recordCallsTouched, succeededIn, type RoundResult } from '../../../../work/ledger-store.js';
 import type { ToolEffect } from '../../../tools/types.js';
+import { resolveTaskId } from '../../../../tracker/schema.js';
 import { jobTaskOf } from '../post-call-classify/job-turn-end.js';
 import { heldExpr } from '../../../../work/done/hold.js';
 import { workingExpr } from '../../../../work/terminal-states.js';
@@ -58,11 +59,18 @@ export function countTrackerWorkThisIteration(
     });
   }
   // This iteration's work calls, on the agent's current claimed task: what they touched.
-  if (chargeableCallsInThisIter.length > 0) {
+  // Work done before a hand-in in the same answer belongs to the task that hand-in names.
+  let rest = chargeableCallsInThisIter;
+  for (const handIn of wentThrough.filter((tc) => toolOpKey(tc.name, tc.arguments) === 'work_update:hand_in')) {
+    const named = resolveTaskId(String(handIn.arguments?.task_id ?? ''), agentId);
+    if (!named.ok) continue;
+    const before = rest.filter((tc) => result.toolCalls.indexOf(tc) < result.toolCalls.indexOf(handIn));
+    recordCallsTouched(named.id, before, roundResults, effectsOf, agentId);
+    rest = rest.filter((tc) => !before.includes(tc));
+  }
+  if (rest.length > 0) {
     const claimedTaskId = taskToCharge(agentId);
-    if (claimedTaskId) {
-      recordCallsTouched(claimedTaskId, chargeableCallsInThisIter, roundResults, effectsOf, agentId); // what this round's successes touched
-    }
+    if (claimedTaskId) recordCallsTouched(claimedTaskId, rest, roundResults, effectsOf, agentId); // what this round's successes touched
   }
   return state;
 }

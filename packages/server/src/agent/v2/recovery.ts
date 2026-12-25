@@ -26,6 +26,7 @@ import {
   doomedPrefillCompactionSpent,
   declaredPatienceHonestFailTurn,
 } from '../shared-state.js';
+import { rootKeyOf } from '../../router/rate-limits.js';
 import { setAgentStatus, writeAgentLastError } from '../agent-status.js';
 import { tryHonestStopRecovery } from './honest-stop.js';
 import type { AgentTurnState } from './state.js';
@@ -95,9 +96,11 @@ export async function recoverFromError(
 
   // 0.5. Declared-patience exhaustion, structural on `error.code` alone, BEFORE step 1; both
   //      shapes share one capped compact-and-retry; declared outside so the fall-through is defined.
+  // This request's next attempt has failed, however it failed: its one compaction is used up and the mark goes.
+  const retried = doomedPrefillCompactionSpent.delete(doomedPrefillKey(agentId));
   let declaredPatienceDidCompact = false;
   if (error instanceof AgentError && error.code === DECLARED_PATIENCE_EXCEEDED_CODE) {
-    const compactAttempt = await tryDeclaredPatienceCompactOnceRecovery(state);
+    const compactAttempt = await tryDeclaredPatienceCompactOnceRecovery(state, retried);
     declaredPatienceDidCompact = compactAttempt.didCompact;
     if (compactAttempt.recovered) {
       // Fires once per doomed chain, so this status line is deduped for free; the answer follows.
@@ -210,29 +213,28 @@ async function tryContextOverflowRecovery(
 
 // Its own step, not folded into the overflow recovery above: that fires on provider PROSE, this on the
 // STRUCTURAL `error.code`; sharing a function would let either edit widen what the other one fires on.
-// Capped at ONE attempt per doomed chain, unlike overflow: a repeat after one forced compaction asks the
-// same question twice, while a chain that resurfaces after another turn ran earns its own try.
+// Capped at ONE attempt per doomed request, unlike overflow: a repeat after one forced compaction asks the
+// same question twice, while another request earns its own try.
 /** Two facts: `recovered` = compacted and queued a retry (caller returns early); `didCompact` = a
- *  compaction completed for this doomed chain, now or the turn before. `recovered` implies it. */
+ *  compaction completed for this request, now or on its earlier try. `recovered` implies it. */
 interface DeclaredPatienceCompactAttempt {
   recovered: boolean;
   didCompact: boolean;
 }
 
+/** The request this agent is serving, beside the agent: the attempt is that request's, not the next person's. */
+export const doomedPrefillKey = (agentId: string): string => `${agentId}:${rootKeyOf(agentId) ?? ''}`;
+
 async function tryDeclaredPatienceCompactOnceRecovery(
   state: AgentTurnState,
+  retried: boolean,
 ): Promise<DeclaredPatienceCompactAttempt> {
   const agentId = state.agentId;
   const turnNumber = state.turnNumber;
-  const spentAtTurn = doomedPrefillCompactionSpent.get(agentId);
-  if (spentAtTurn === turnNumber - 1) {
-    // The attempt ran last turn, its retry still failed: clear the marker so a later chain gets its own try.
-    doomedPrefillCompactionSpent.delete(agentId);
-    return { recovered: false, didCompact: true };
-  }
+  if (retried) return { recovered: false, didCompact: true };
 
   try {
-    await forcedPassThenPark(state, 'recovery-doomed-prefill-compaction', () => doomedPrefillCompactionSpent.set(agentId, turnNumber));
+    await forcedPassThenPark(state, 'recovery-doomed-prefill-compaction', () => doomedPrefillCompactionSpent.add(doomedPrefillKey(agentId)));
     logger.warn('v2: forced compaction after a declared-patience exhaustion', { agentId, turnNumber }, agentId);
     return { recovered: true, didCompact: true };
   } catch (recovErr) {

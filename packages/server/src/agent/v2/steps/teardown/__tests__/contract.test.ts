@@ -94,6 +94,7 @@ import {
 import { AgentError } from '../../../../errors.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../../../../stream-patience.js';
 import { doomedPrefillCompactionSpent } from '../../../../shared-state.js';
+import { doomedPrefillKey } from '../../../recovery.js';
 import * as compaction from '../../../../../memory/compaction.js';
 
 const AGENT = 'primary';
@@ -262,7 +263,7 @@ describe('T82d — the teardown boolean genuinely reaches recoverFromError, not 
     // exercising the real (unmocked here) compaction/model-context-window machinery the OTHER
     // arm would need. That machinery is already driven for real, safely, in the fully-mocked
     // `integration.test.ts` harness; this file's job is the WIRING, not a second copy of it.
-    doomedPrefillCompactionSpent.set(AGENT, TURN - 1);
+    doomedPrefillCompactionSpent.add(doomedPrefillKey(AGENT));
 
     const err = new AgentError(
       'model first-chunk timeout: no data from provider for too long (elapsed 600000ms)',
@@ -291,7 +292,7 @@ describe('T82d — the teardown boolean genuinely reaches recoverFromError, not 
   });
 
   it('an A2A turn (isA2ATurn: true, counterparty.kind: \'agent\') gets ZERO channel lines on the identical error', async () => {
-    doomedPrefillCompactionSpent.set(AGENT, TURN - 1);
+    doomedPrefillCompactionSpent.add(doomedPrefillKey(AGENT));
 
     const err = new AgentError(
       'model first-chunk timeout: no data from provider for too long (elapsed 600000ms)',
@@ -312,7 +313,7 @@ describe('T82d — the teardown boolean genuinely reaches recoverFromError, not 
   });
 
   it('CONTROL: the SAME error, on the file\'s default user-facing ctx(), DOES post a Heads-up line — proving the two clauses above are gated on the flag, not silently always-off', async () => {
-    doomedPrefillCompactionSpent.set(AGENT, TURN - 1);
+    doomedPrefillCompactionSpent.add(doomedPrefillKey(AGENT));
 
     const err = new AgentError(
       'model first-chunk timeout: no data from provider for too long (elapsed 600000ms)',

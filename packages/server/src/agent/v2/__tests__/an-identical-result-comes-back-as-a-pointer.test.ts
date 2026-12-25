@@ -176,7 +176,8 @@ describe('an identical result comes back as a pointer', () => {
     const EMPTY = `No results found for "garden club". Suggestions: ${'try a broader word; '.repeat(20)}`;
     expect(EMPTY.length).toBeGreaterThan(300);
     toolSpy.mockImplementation(() => ({ content: EMPTY, isError: false }));
-    const seen = await turn([read, read]);
+    const search = { name: 'history_search', arguments: { pattern: 'garden club' } };
+    const seen = await turn([search, search]);
     expect(seen[1]).toContain('No results found');
     expect(seen[1]).not.toContain(POINTER);
   });

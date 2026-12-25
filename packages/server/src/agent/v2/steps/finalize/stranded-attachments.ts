@@ -4,6 +4,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { Message } from '@dojo/shared';
 import { createLogger } from '../../../../logger.js';
+import { withUnit } from '../../../../db/unit.js';
 import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { turnParkedTheJob } from '../../engine-exit.js';
@@ -23,18 +24,20 @@ export async function surfaceStrandedAttachments(
   // Surface still-queued attachments as a final assistant message so they reach the user.
   try {
     const { drainPendingAttachmentsWithCaptions } = await import('../../../pending-attachments.js');
-    const stranded = drainPendingAttachmentsWithCaptions(agentId);
-    // delivered_at on the artifact row is the once-only guarantee; a regenerated file is a new artifact.
-    if (stranded.attachments.length > 0 && counterparty.kind !== 'agent') {
+    const synthId = uuidv4();
+    // One unit: the files count as delivered only once the message that carries them is written.
+    const { stranded, captionText } = withUnit(() => {
+      const stranded = drainPendingAttachmentsWithCaptions(agentId);
       // Caption: only the model's own words; with none the file goes out bare and the agent is told.
-      const captionText = stranded.captions.length > 0
-        ? stranded.captions.join('\n\n')
-        : '';
-      const synthId = uuidv4();
-      insertMessageIfAbsent({
+      const captionText = stranded.captions.join('\n\n');
+      if (stranded.attachments.length > 0 && counterparty.kind !== 'agent') insertMessageIfAbsent({
         id: synthId, agentId, role: 'assistant', content: captionText,
         attachments: JSON.stringify(stranded.attachments), turnNumber,
       });
+      return { stranded, captionText };
+    });
+    // delivered_at on the artifact row is the once-only guarantee; a regenerated file is a new artifact.
+    if (stranded.attachments.length > 0 && counterparty.kind !== 'agent') {
       broadcast({
         type: 'chat:message',
         agentId,

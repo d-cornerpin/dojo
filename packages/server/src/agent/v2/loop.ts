@@ -25,6 +25,8 @@ import { ensureArtifactDir } from '../artifact-dir.js';
 import { handBackAsk } from '../../work/ask-settlement.js';
 import { forcedReplyDue } from './forced-reply.js';
 import { askIdForMessage } from '../../work/store.js';
+import { isTerminated } from '../ended-mid-run.js';
+import { forgetRepeats } from './repeat-rule.js';
 
 const logger = createLogger('v2-loop');
 
@@ -57,6 +59,8 @@ export async function runV2Turn(agentId: string): Promise<void> {
   } finally {
     if (turnCtx.turnNumber !== undefined) markTurnDied(agentId, turnCtx.turnNumber);
     endTurnContext(agentId);
+    // The turn's own last call can follow the agent's end and count again, so its window goes here.
+    if (isTerminated(agentId)) forgetRepeats(agentId);
   }
 }
 

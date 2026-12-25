@@ -41,6 +41,7 @@ export function writeAgentStatus(
   // An agent back at idle may be owed what waited while it was paused or in error: the one clock looks.
   if (status === 'idle') void import('./v2/owed.js').then((m) => m.armOwedClock());
   if (status === 'terminated') void import('./a2a-transport.js').then((m) => m.judgeKeptRequests(agentId));   // its kept requests are judged now
+  if (status === 'terminated') void import('./session-forget.js').then((m) => m.forgetSessionScratch(agentId));
 }
 
 // THE ONE ANSWER to "is anything running now": the names of the agents with a live run, each once and sorted

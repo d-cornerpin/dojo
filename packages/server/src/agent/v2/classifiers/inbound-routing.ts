@@ -3,6 +3,7 @@
 
 import type { Question } from '../../decide.js';
 import { judgment, type Ask } from '../../decision-hooks.js';
+import { ownWords } from '../counterparty.js';
 import { getDb } from '../../../db/connection.js';
 import { NON_ANSWERING_DISPLAY_KINDS } from '../../../work/ask-settlement.js';
 import type { TurnRoot } from '../../turn-context.js';
@@ -83,6 +84,25 @@ export function inboundIsWork(turnCtx: { root?: TurnRoot | null }, agentId: stri
 
 /** The turn's message only declined or acknowledged the agent's last one, so it asks for nothing; unjudged reads no. */
 export const inboundAsksNothing = async (turnCtx: object): Promise<boolean> => (await judged.get(turnCtx))?.declined ?? false;
+
+const ANSWERS: Question = { type: 'noul', instructions: 'Does `reply` answer or deal with `request`? Saying it will be done, or why not, counts. A `request` that asks for nothing by itself (a greeting, thanks, a remark, only a part of another message) is a yes. If in doubt, answer yes.',
+  criteria: { true: 'Yes: the reply answers it, does it, declines it or speaks to it, alone or together with other things, or `request` asks for nothing by itself.', false: 'No: `request` asks for something and the reply leaves it out.' } };
+/** The open requests a reply leaves out, asked of every one but the one the turn serves (a job turn serves none of
+ *  them). Only a clear no leaves a request open; no verdict, or no words to ask about, closes it. */
+export async function askedAndNotAnswered<T extends { workId: string; rowid: number }>(agentId: string, turnNumber: number, served: string | null, asks: T[]): Promise<Set<string>> {
+  const extra = asks.filter((a) => a.workId !== served);
+  if (extra.length === 0) return new Set();
+  const db = getDb();
+  const reply = (db.prepare(`SELECT content FROM messages WHERE agent_id = ? AND turn_number = ? AND role = 'assistant' AND display_kind = 'agent-text' ORDER BY rowid`)
+    .all(agentId, turnNumber) as Array<{ content: string }>).map((r) => r.content).join('\n\n');
+  const left = new Set<string>();
+  for (const a of reply ? extra : []) {
+    const request = (db.prepare('SELECT content FROM messages WHERE rowid = ?').get(a.rowid) as { content: string }).content;
+    const words = ownWords(request).trim();
+    if (words && (await judgment('ask_coverage', { agentId, state: { request: words, reply }, questions: { answered: ANSWERS } }))?.answered === false) left.add(a.workId);
+  }
+  return left;
+}
 
 export const deliverableJudged = async (agentId: string, payload: string, rule: boolean): Promise<boolean> =>
   (await judgment('inbound_routing/deliverable', { agentId, state: { message: payload }, questions: { asked: DELIVERABLE } }))?.asked ?? rule;

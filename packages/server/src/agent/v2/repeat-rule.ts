@@ -42,6 +42,8 @@ interface Window {
   fresh: number;
 }
 const windows = new Map<string, Window>();
+/** An agent that ended, or began a new session, has no earlier calls to count: its window and results are let go. */
+export function forgetRepeats(agentId: string): void { windows.delete(agentId); }
 
 // Stable JSON with keys sorted at every depth; a JSON.stringify replacer array would erase nested keys.
 export function stableStringify(value: unknown): string {

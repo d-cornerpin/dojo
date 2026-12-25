@@ -109,7 +109,8 @@ export function clearRateLimits(): void {
 
 const CUT_CODES = new Set([STREAM_IDLE_TIMEOUT_CODE, STREAM_NO_FINISH_CODE]);
 const failedOn = new Map<string, { rootKey: string; models: Set<string> }>();
-const rootKeyOf = (agentId: string): string | null => { const r = turnContext(agentId)?.root; return r ? `${r.kind}:${r.id}` : null; };
+/** The request this agent is serving now, as one key; null outside one. */
+export const rootKeyOf = (agentId: string): string | null => { const r = turnContext(agentId)?.root; return r ? `${r.kind}:${r.id}` : null; };
 
 /** Has the router pass a failed model over: a rate limit or overload waits out the provider's reset; a server error or
  *  cut stream holds it for the rest of the request. One call's retry loop also skips the model it just tried. */

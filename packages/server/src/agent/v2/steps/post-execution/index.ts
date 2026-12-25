@@ -14,7 +14,7 @@ import { steerFired } from '../../steer-queue.js';
 import { persistEngineSteer } from '../../engine-steer.js';
 import { continueLoop, proceed, requestExit, type StepOutcome } from '../step-outcome.js';
 import { userWords, currentAddress } from '../../turn-address.js';
-import { NO_RESULTS, classifyToolResult, toolWasBlocked } from '../../../tool-outcome.js';
+import { classifyToolResult, isEmptySearch, toolWasBlocked } from '../../../tool-outcome.js';
 
 const logger = createLogger('v2-loop');
 
@@ -39,9 +39,9 @@ export interface PostExecutionContext {
 export function runPostExecution(state: AgentTurnState, ctx: PostExecutionContext): StepOutcome {
   const { agentId, turnNumber, turnToolResults, broadcast } = ctx;
 
-  // Every call came back empty (NO_RESULTS) or refused (by its error code): two such passes in a row steer once, then two more end the turn.
+  // Every call came back empty (an empty search) or refused (by its error code): two such passes in a row steer once, then two more end the turn.
   const deadEnd = turnToolResults.length > 0
-    && turnToolResults.every((tr) => tr.isError ? toolWasBlocked(classifyToolResult(tr)) : tr.content.includes(NO_RESULTS));
+    && turnToolResults.every((tr) => tr.isError ? toolWasBlocked(classifyToolResult(tr)) : isEmptySearch(tr.name, tr.content));
   if (deadEnd) {
     const nextDeadEnds = state.deadEndPasses + 1;
     if (nextDeadEnds >= 2) {

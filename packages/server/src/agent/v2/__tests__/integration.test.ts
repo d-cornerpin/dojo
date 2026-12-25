@@ -1179,6 +1179,21 @@ describe('runV2Turn integration', () => {
       expect(onAgentInjuredSpy).not.toHaveBeenCalled();
     });
 
+    it("a doomed request's one attempt is its own: the next person's request earns a compaction", async () => {
+      callModelSpy.mockRejectedValue(preDialRefusal());
+      await runV2Turn('primary'); // the first request: compacts, and waits for its retry
+      insertMessage({
+        id: 'msg-user-2', agentId: 'primary', role: 'user', content: 'and a second thing', turnNumber: 2,
+        channel: 'dashboard', senderId: 'owner', conversationId: 'conv-primary',
+        inboundMeta: JSON.stringify({ channel: 'dashboard', relation: 'owner' }),
+      });
+      checkAndCompactSpy.mockClear();
+      onAgentInjuredSpy.mockClear();
+      await runV2Turn('primary'); // another request fails the same way, on its first try
+      expect(checkAndCompactSpy).toHaveBeenCalledTimes(1);
+      expect(onAgentInjuredSpy).not.toHaveBeenCalled();
+    });
+
     // T82b (ANSWER-ANYWAY) DELETED THIS CONTROL'S OLD ASSERTION. Pre-T82b, the identical code
     // from a genuine watchdog timeout (no `preDialRefusal`) skipped this recovery entirely and
     // went straight to the honest fail — "a real dial was attempted and died mid-flight, so

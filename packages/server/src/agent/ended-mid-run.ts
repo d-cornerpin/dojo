@@ -17,7 +17,7 @@ export function runIsLive(agentId: string): boolean {
 
 const logger = createLogger('ended-mid-run');
 
-function isTerminated(agentId: string): boolean {
+export function isTerminated(agentId: string): boolean {
   return statusOf(agentId) === 'terminated';
 }
 

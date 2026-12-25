@@ -6,7 +6,7 @@ import { refusalForTerminated } from '../../../ended-mid-run.js';
 import { NOTHING_RAN } from '../../../engine-lines.js';
 import { broadcast } from '../../../../gateway/ws.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
-import { NO_RESULTS, classifyToolResult } from '../../../tool-outcome.js';
+import { classifyToolResult, isEmptySearch } from '../../../tool-outcome.js';
 import { resolveAgentRef } from '../../../tool-helpers.js';
 import { executeTool, toolResultOf } from '../../../tools/index.js';
 import { LIFT_TOOL, callToRun, fingerprint, identicalCallSignature, identicalResultPointer, isSignatureTerminal, noteRepeatResult, repeatStopRefusal } from '../../repeat-rule.js';
@@ -153,7 +153,7 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       // An empty answer stays whole: the dead-end check reads its words.
       // A text-written call's result is stored for a later read only when it was too long to show whole.
       const readable = !ctx.hasXmlFallbackTools || (toolResult as PendingToolResult).keptWhole !== undefined;
-      const pointer = !repeatNotice && work && !blocks && readable && !shown.includes(NO_RESULTS)
+      const pointer = !repeatNotice && work && !blocks && readable && !isEmptySearch(tc.name, shown)
         ? identicalResultPointer(agentId, turnCtx, tc.name, tc.arguments, tc.id, shown) : null;
       if (pointer) toolResult = { ...toolResult, content: pointer.pointer, keptWhole: undefined, sameAs: pointer.id };
     }
@@ -189,7 +189,7 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
   }
 
   // Everything the engine records once a result exists.
-  const recorded = await recordToolResultEffects(state, tc, toolResult, ctx);
+  const recorded = await recordToolResultEffects(state, tc, toolResult, ctx, sc.counted);
   state = recorded.state;
   sc.state = state;
   toolResult = recorded.toolResult;

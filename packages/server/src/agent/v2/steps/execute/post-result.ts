@@ -22,6 +22,7 @@ import { turnContext } from '../../../turn-context.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { bumpEffectfulCalls } from '../../turn-record.js';
 import { createLogger } from '../../../../logger.js';
+import { noCounts, type ExecuteCounts } from './counts.js';
 import type { ExecuteContext, PendingToolResult } from './index.js';
 import { homeDir } from '../../../../home.js';
 
@@ -49,6 +50,7 @@ export async function recordToolResultEffects(
   tc: ToolCall,
   toolResult: PendingToolResult,
   ctx: ExecuteContext,
+  counted: ExecuteCounts = noCounts(),
 ): Promise<{ state: AgentTurnState; toolResult: PendingToolResult }> {
   const { agentId, turnNumber, counterparty, persistRoutingMarker } = ctx;
 
@@ -73,10 +75,8 @@ export async function recordToolResultEffects(
   // Success-only, same discipline as the once-guard: a failed call performed no
   // side effect and must not block the abort re-arm.
   const wasEffectful = toolResult.isError !== true && changesSomething(tc.name, tc.arguments);
-  state = advance(state, {
-    toolCallsExecutedThisTurn: state.toolCallsExecutedThisTurn + 1,
-    nonIdempotentCallsThisTurn: state.nonIdempotentCallsThisTurn + (wasEffectful ? 1 : 0),
-  });
+  counted.executed += 1;
+  if (wasEffectful) counted.changed += 1;
   // The same increment durably, with the effect: boot reconciliation after a kill can only read the row.
   if (wasEffectful) bumpEffectfulCalls(agentId, turnNumber);
 
@@ -93,7 +93,7 @@ export async function recordToolResultEffects(
       ? toolResult.content
       : JSON.stringify(toolResult.content ?? '');
     if (estimateTokens(rawText) >= LOADING_RESULT_MIN_TOKENS) {
-      state = advance(state, { heavyLoadsThisTurn: state.heavyLoadsThisTurn + 1 });
+      counted.loads += 1;
     }
   }
 

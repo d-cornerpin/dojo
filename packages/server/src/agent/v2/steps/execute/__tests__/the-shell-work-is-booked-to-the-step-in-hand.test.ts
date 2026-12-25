@@ -93,6 +93,13 @@ describe('C5: the commands a turn runs are booked to the task it is working', ()
     expect(ledger('step-1')).toEqual([]);
   });
 
+  it('one answer with a hand-in: what ran before it is the handed-in step\'s, what ran after is the sibling\'s', () => {
+    mockDb.current!.prepare("UPDATE work SET state = 'handed_in' WHERE id = ?").run('step-1');   // as the hand-in left it
+    run([EXECS[0], { id: 'h1', name: 'work_update', arguments: { action: 'hand_in', task_id: 'step-1' } }, EXECS[1]]);
+    expect(ledger('step-1')).toEqual(['cmd:ls -1 /fixtures']);
+    expect(ledger('step-2')).toEqual(['cmd:find /fixtures -iname *bank*']);
+  });
+
   it('NEGATIVE CONTROL: a step that ran nothing gets nothing, and a failed command is never booked anywhere', () => {
     const failed: Call[] = [{ id: 'x9', name: 'exec', arguments: { argv: ['cat', '/nope'] } }];
     countTrackerWorkThisIteration(stateWith(failed), ctxFor(failed), [{ toolCallId: 'x9', name: 'exec', content: 'Error: no such file', isError: true }] as never, effectsFor);
