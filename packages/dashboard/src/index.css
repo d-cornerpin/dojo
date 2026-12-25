@@ -447,6 +447,8 @@ details[open] > summary::after { transform: rotate(45deg); }
 @media (max-width: 768px) {
   :is(button, a, select):not(.switch, .link, .row__name > button) { min-height: 36px; }
   .btn--round { min-width: 36px; }
+  /* An iPhone zooms the page into any field under 16 px. */
+  input, select, textarea { font-size: 16px !important; }
   /* Many entries stand in even columns. */
   .choice:not(.choice--line):has(> button:nth-child(5)) { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
   .choice:not(.choice--line):has(> button:nth-child(5)) > button { padding: 0 4px; }
@@ -1364,14 +1366,14 @@ details[open] > summary::after { transform: rotate(45deg); }
   scrollbar-gutter: stable both-edges;
   /* The chat's padding and mask (scoped to win over the
      element's Tailwind py/px utilities). top = clears the orb, sides 8px with
-     the scrollbar's gutter, bottom 150px so the newest message rests above the composer. */
-  padding: calc(var(--dojo3-orb-top) + var(--dojo3-orb-size) + 84px) 3px 150px;
+     the scrollbar's gutter, bottom so the newest message rests above the composer, however tall it is. */
+  padding: calc(var(--dojo3-orb-top) + var(--dojo3-orb-size) + 84px) 3px calc(var(--composer-h, 99px) + 51px);
   -webkit-mask-image: linear-gradient(to bottom,
     transparent 0, rgba(0,0,0,.5) 9%, #000 20%, #000 88%, rgba(0,0,0,.45) 97%, transparent 100%);
   mask-image: linear-gradient(to bottom,
     transparent 0, rgba(0,0,0,.5) 9%, #000 20%, #000 88%, rgba(0,0,0,.45) 97%, transparent 100%);
 }
-.dojo3-chat-scroll::-webkit-scrollbar-track { margin: 20vh 0 150px; } /* clear of the fades and the message box */
+.dojo3-chat-scroll::-webkit-scrollbar-track { margin: 20vh 0 calc(var(--composer-h, 99px) + 51px); } /* clear of the fades and the message box */
 .dojo3-stage.panel-open .dojo3-chat {
   opacity: 0.42;
   filter: blur(7px) saturate(0.88);
@@ -1491,10 +1493,9 @@ details[open] > summary::after { transform: rotate(45deg); }
 
 /* Jump-to-latest button (Claude-style stick-to-bottom). Appears centered just
    above the composer when the user has scrolled up off the bottom; clicking it
-   (or scrolling back down) re-pins the view to the newest messages. Rendered as
-   a child of .dojo3-chat (position:absolute; inset:0), so bottom is measured from
-   the stage bottom: clears the composer (bottom:22px, ~70px tall). */
-.dojo3-jump-latest { position: absolute; bottom: 106px; left: 50%; translate: -50% 0; z-index: 6; backdrop-filter: blur(12px); }
+   (or scrolling back down) re-pins the view to the newest messages. It stands at
+   stage level and rides on the composer's top edge, however tall that is. */
+.dojo3-jump-latest { position: absolute; bottom: calc(var(--composer-h, 99px) + 7px); left: 50%; translate: -50% 0; z-index: 6; backdrop-filter: blur(12px); }
 
 /* ============================================================
    DOJO3 COMPOSER: bespoke glass pill flanked by two orbit
@@ -1588,13 +1589,17 @@ details[open] > summary::after { transform: rotate(45deg); }
   opacity: 0;
   transform: translateY(4px) scale(0.99);
   pointer-events: none;
-  transition: opacity .28s ease, transform .28s ease;
+  /* Out of the Tab order too: it goes after the fade, and is back at once. */
+  visibility: hidden;
+  transition: opacity .28s ease, transform .28s ease, visibility 0s .28s;
 }
 .dojo3-stage .composer[data-mode="text"] .composer__layer--text,
 .dojo3-stage .composer[data-mode="file"] .composer__layer--file {
   opacity: 1;
   transform: none;
   pointer-events: auto;
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 /* Attached-file thumbnails shown inline in the text composer (tiny preview /
@@ -1824,8 +1829,9 @@ details[open] > summary::after { transform: rotate(45deg); }
      .dojo3-chat padding on top of it) is the ONLY bottom reservation, sized so
      the newest message rests just above the composer instead of floating high. */
   .dojo3-stage .dojo3-chat-scroll {
-    padding-bottom: 110px;
+    padding-bottom: calc(var(--composer-h, 91px) + 19px);
   }
+  .dojo3-jump-latest { bottom: calc(var(--composer-h, 91px) + 15px); }
   /* The composer card spans nearly the full width on a phone. */
   .dojo3-stage .composer {
     bottom: 16px;

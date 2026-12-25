@@ -1,6 +1,6 @@
 import { useFollowGrowth } from '../hooks/useFollowGrowth';
 import { Icon, Button, Dots, Loading, LoadFailed, type IconName } from '../components/ui';
-import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
 import type { ChatChunkEvent, ChatReasoningChunkEvent, ChatMessageEvent, ChatErrorEvent, ChatWorkingNoteEvent, WsEvent } from '@dojo/shared';
 import { classifyMessageForDisplay, classifyTool, parseInboundChannel, stripInboundChannelMarker, parseOutboundRouting, channelOfSendTool, parseDivider, parseMoodMarker, parseWorkingNote, isOwnerAlertSystemNote, stripSourceEnvelope, stripAttachmentTags, OWNER_ALERT_PROJECT_ATTENTION_PREFIX, WORKING_NOTE_PREFIX, INTERNAL_WORKING_NOTE_PREFIX, NO_REPLY_CLOSED_MARKER } from '@dojo/shared';
 import type { DisplayKind, MessageOrigin } from '@dojo/shared';
@@ -490,8 +490,6 @@ export const Chat = ({ panel = null }: ChatProps) => {
   // jump-to-latest button. The ref mirrors it so once-set-up WS handlers read the live value.
   const [pinnedToBottom, setPinnedToBottom] = useAgentState(AGENT_ID, true);
   const pinnedToBottomRef = useRef(true);
-  // True while a "jump to latest" is in flight: the scroll handler must not un-pin on its intermediate steps.
-  const jumpingRef = useRef(false);
   // Where our own last scroll landed: an event reporting exactly that is an echo, not the owner scrolling up.
   const programmaticTopRef = useRef<number | null>(null);
   const NEAR_BOTTOM_PX = 80; // within this of the bottom counts as "at the bottom"
@@ -554,7 +552,6 @@ export const Chat = ({ panel = null }: ChatProps) => {
     lastMessageIdRef.current = null;
     lastMessageSigRef.current = null;
     pinnedToBottomRef.current = true;
-    jumpingRef.current = false;
     programmaticTopRef.current = null;
   }, [AGENT_ID, dojoOrb]);
 
@@ -569,20 +566,26 @@ export const Chat = ({ panel = null }: ChatProps) => {
     programmaticTopRef.current = container.scrollTop; // read back: the browser clamps it
   }, []);
 
-  // Jump-to-bottom re-asserts across frames: one write lands on a stale height while layout settles.
+  const followIfPinned = useCallback(() => {
+    if (pinnedToBottomRef.current) scrollToBottom();
+  }, [scrollToBottom]);
+
+  // One write: growth after it is followed while pinned, so a reader who scrolls up is never pulled back.
   const jumpToBottom = useCallback(() => {
-    const container = messagesContainerRef.current;
-    if (!container) return;
-    jumpingRef.current = true;
     pinnedToBottomRef.current = true;
     setPinnedToBottom(true);
-    const go = () => scrollToBottom();
-    go();
-    requestAnimationFrame(go);
-    requestAnimationFrame(() => requestAnimationFrame(go));
-    setTimeout(go, 90);
-    setTimeout(() => { go(); jumpingRef.current = false; }, 320);
+    scrollToBottom();
   }, [scrollToBottom]);
+
+  // Older messages go in above, so the distance to the bottom is what holds the line being read.
+  const keepFromBottomRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const container = messagesContainerRef.current;
+    if (container && keepFromBottomRef.current !== null) {
+      container.scrollTop = container.scrollHeight - keepFromBottomRef.current;
+    }
+    keepFromBottomRef.current = null;
+  }, [messages]);
 
   useEffect(() => {
     const last = messages.length > 0 ? messages[messages.length - 1] : null;
@@ -687,23 +690,17 @@ export const Chat = ({ panel = null }: ChatProps) => {
     if (!oldestId) return;
 
     setLoadingMore(true);
-    const container = messagesContainerRef.current;
-    const prevScrollHeight = container?.scrollHeight ?? 0;
-
     const result = await api.getChatHistory(AGENT_ID, 50, oldestId);
     if (fillingRef.current || topIdRef.current !== oldestId) { setLoadingMore(false); return; }
     // A failed request says nothing about history: leave hasMore so the next scroll retries.
     setOlderError(result.ok ? null : result.error);
     if (result.ok && result.data.length > 0) {
       const older = result.data.map(toMessage);
+      // Read now, not at the request: the reader may have scrolled while it loaded.
+      const container = messagesContainerRef.current;
+      keepFromBottomRef.current = container ? container.scrollHeight - container.scrollTop : null;
       setMessages(prev => [...older, ...prev]);
       setHasMore(result.data.length >= 50);
-
-      requestAnimationFrame(() => {
-        if (container) {
-          container.scrollTop = container.scrollHeight - prevScrollHeight;
-        }
-      });
     } else if (result.ok) {
       setHasMore(false);
     }
@@ -721,7 +718,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       const ownEcho = programmaticTopRef.current !== null
         && Math.abs(container.scrollTop - programmaticTopRef.current) <= 1;
       programmaticTopRef.current = null; // one scroll, one event: whatever this was, it is spent
-      if (!jumpingRef.current && !ownEcho && nearBottom !== pinnedToBottomRef.current) {
+      if (!ownEcho && nearBottom !== pinnedToBottomRef.current) {
         pinnedToBottomRef.current = nearBottom;
         setPinnedToBottom(nearBottom);
       }
@@ -1238,6 +1235,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       agentId={AGENT_ID}
       onSend={handleSend}
       incomingFiles={windowPictureFiles}
+      onResize={followIfPinned}
       refused={refused}
       onRestored={onRestored}
       isWorking={showWorkingUi}

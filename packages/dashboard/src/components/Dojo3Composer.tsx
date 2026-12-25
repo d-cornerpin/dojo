@@ -49,6 +49,8 @@ interface Dojo3ComposerProps {
   onRestored?: (back: RefusedDraft[]) => void;
   /** Files another part of the page hands in (the quick-chat window picture). Each array is added once. */
   incomingFiles?: File[];
+  /** The box changed height; the page has already made room for it. */
+  onResize?: () => void;
 }
 
 const WAVE_BARS = 18;
@@ -63,6 +65,7 @@ export function Dojo3Composer({
   refused = [],
   onRestored = () => {},
   incomingFiles,
+  onResize,
 }: Dojo3ComposerProps) {
   // Unsent work stays with the agent it was written for.
   const [input, setInput] = useAgentState(agentId, '', true);
@@ -333,6 +336,13 @@ export function Dojo3Composer({
   /* Re-measure whenever the text changes (typing, paste, clear-on-send). */
   useLayoutEffect(() => { autoGrowInput(); }, [input, autoGrowInput]);
 
+  // The browser drops the caret from the hidden text layer; the box gets it back when it returns.
+  const hadCaretRef = useRef(false);
+  useLayoutEffect(() => {
+    if (mode === 'file') hadCaretRef.current = document.activeElement === inputRef.current;
+    else if (hadCaretRef.current && document.activeElement === document.body) inputRef.current?.focus();
+  }, [mode]);
+
   /* Focus changes the box width on mobile (it widens), which reflows the wrap;
      re-measure after the width transition settles. */
   useEffect(() => {
@@ -347,6 +357,19 @@ export function Dojo3Composer({
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [autoGrowInput]);
+
+  /* What stands above the box takes its room from its real height, so a tall draft covers nothing. */
+  useEffect(() => {
+    const box = composerRef.current;
+    const stage = box?.parentElement;
+    if (!box || !stage) return;
+    const observer = new ResizeObserver(() => {
+      stage.style.setProperty('--composer-h', `${box.offsetHeight}px`);
+      onResize?.();
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [onResize]);
 
   /* Cleanup preview URLs + animation frames on unmount. */
   useEffect(() => {
