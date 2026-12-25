@@ -47,13 +47,16 @@ import { userWords, currentAddress } from '../../v2/turn-address.js';
 import { outsideSpan } from '../../../tools/external-content.js';
 import { ownModel } from '../../../memory/writer.js';
 
-/** The one spending-limit check for a media job (a free model is never over a limit): the refusal the tool returns, or null to go ahead. */
-function limitRefusal(agentId: string, what: string, modelId: string): string | null {
-  const over = exceededBudget(agentId, WALL_ESTIMATE_USD, modelId);
+/** The one spending-limit check for a media job (a free model is never over a limit): the refusal the tool returns, or null to go ahead.
+ *  The job is judged at the model's price for its length or text where that is known, else at one flat call. */
+function limitRefusal(agentId: string, what: string, modelId: string, seconds?: number, text?: string): string | null {
+  const price = clipCharge(modelId, seconds, text).costUsd;
+  const over = exceededBudget(agentId, price ?? WALL_ESTIMATE_USD, modelId);
   if (!over) return null;
   const which = over.scope === 'global' ? 'The daily spending limit' : `This agent's ${over.period} spending limit`;
-  return `${which} is reached ($${over.spend.toFixed(2)} spent of $${over.limitUsd.toFixed(2)}), so no ${what} was started. ` +
-    `Tell ${userWords(currentAddress(agentId))} the limit is reached; they can raise or remove it on the Ledger page. Do not retry.`;
+  const why = over.spend < over.limitUsd && price !== null ? `would be passed by this ${what}, about $${price.toFixed(2)}` : 'is reached';
+  return `${which} ${why} ($${over.spend.toFixed(2)} spent of $${over.limitUsd.toFixed(2)}), so no ${what} was started. ` +
+    `Tell ${userWords(currentAddress(agentId))} this; they can raise or remove the limit on the Ledger page. Do not retry.`;
 }
 
 const handlers = {
@@ -270,7 +273,7 @@ const handlers = {
       return { content, isError };
     }
 
-    const overLimit = limitRefusal(agentId, isMusic ? 'music' : 'audio', modelChoice.modelId);
+    const overLimit = limitRefusal(agentId, isMusic ? 'music' : 'audio', modelChoice.modelId, undefined, promptText);
     if (overLimit) return { content: overLimit, isError: true };
 
     // A voice outside the model's catalog is kicked back: the provider's voice enum
@@ -338,9 +341,6 @@ const handlers = {
       return { content, isError };
     }
 
-    const overLimit = limitRefusal(agentId, 'video', modelChoice.modelId);
-    if (overLimit) return { content: overLimit, isError: true };
-
     // Canonical params are engine-enforced at the boundary: a missing or
     // out-of-range value kicks the call back so the agent re-picks.
     const paramSpec =
@@ -357,6 +357,9 @@ const handlers = {
       isError = true;
       return { content, isError };
     }
+
+    const overLimit = limitRefusal(agentId, 'video', modelChoice.modelId, Number(validation.normalized.duration));
+    if (overLimit) return { content: overLimit, isError: true };
 
     // Resolve an optional reference image to an absolute path.
     let refImagePath: string | undefined;

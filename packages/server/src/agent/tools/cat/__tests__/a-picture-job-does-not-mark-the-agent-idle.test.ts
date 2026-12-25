@@ -19,6 +19,7 @@ vi.mock('../../util.js', async (orig) => ({ ...(await orig()), auditLog: vi.fn()
 vi.mock('../../../../gateway/ws.js', () => ({ broadcast: frames }));
 vi.mock('../../../agent-status.js', () => ({ writeAgentStatus: statusWrites }));
 vi.mock('../../../../costs/spend.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), exceededBudget: () => null }));
+vi.mock('../../../../costs/tracker.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), clipCharge: () => ({ units: undefined, costUsd: null }) }));
 vi.mock('../../../../work/ask-settlement.js', () => ({ settleAskOnAsyncResult: vi.fn(), settleAskOnJobEnded: vi.fn() }));
 vi.mock('../../../../services/generation-jobs.js', () => ({
   createGenerationJob: () => 'job-1',

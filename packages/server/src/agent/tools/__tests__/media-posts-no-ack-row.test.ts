@@ -72,7 +72,7 @@ vi.mock('../../../services/imessage-bridge.js', () => ({
   sendIMessageWithAttachment: () => false,
   getDefaultSender: () => null,
 }));
-vi.mock('../../../costs/tracker.js', () => ({ recordCost: () => { /* no-op */ } }));
+vi.mock('../../../costs/tracker.js', () => ({ recordCost: () => { /* no-op */ }, clipCharge: () => ({ units: undefined, costUsd: null }) }));
 vi.mock('../../../costs/spend.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), exceededBudget: () => null }));
 vi.mock('../../agent-notice.js', () => ({ postAgentNotice: () => { /* no-op */ } }));
 

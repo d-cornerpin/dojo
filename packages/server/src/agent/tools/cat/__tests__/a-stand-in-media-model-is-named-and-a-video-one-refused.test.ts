@@ -4,6 +4,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
+import { runMigrations } from '../../../../db/migrations.js';
 
 const mockDb: { current: Database.Database | null } = { current: null };
 const hoisted = vi.hoisted(() => ({ recipient: null as string | null, presence: 'present' }));
@@ -52,11 +53,12 @@ import { mediaHandlers } from '../media.js';
 
 beforeEach(() => {
   mockDb.current = new Database(':memory:');
-  mockDb.current.exec(`CREATE TABLE agents (id TEXT PRIMARY KEY, status TEXT, model_id TEXT);
-    INSERT INTO agents VALUES ('a1', 'idle', NULL);
-    CREATE TABLE models (id TEXT PRIMARY KEY, name TEXT, input_cost_per_m REAL, output_cost_per_m REAL, cost_per_unit REAL, pricing_unit TEXT, api_model_id TEXT, provider_id TEXT, capabilities TEXT);
-    INSERT INTO models VALUES ('m-stand', 'Backup Painter', NULL, NULL, 0.04, 'megapixel', 'x', 'fake-provider', NULL);
-    CREATE TABLE providers (id TEXT PRIMARY KEY, type TEXT, behaves_like TEXT, base_url TEXT);`);
+  runMigrations();
+  mockDb.current.exec(`
+    INSERT INTO agents (id, name, model_id, status) VALUES ('a1', 'Helper', NULL, 'idle');
+    INSERT INTO providers (id, name, type, auth_type) VALUES ('fake-provider', 'Cloud', 'openai-compatible', 'none');
+    INSERT INTO models (id, provider_id, name, api_model_id, cost_per_unit, pricing_unit) VALUES ('m-stand', 'fake-provider', 'Backup Painter', 'x', 0.04, 'megapixel');
+  `);
   hoisted.recipient = null;
   hoisted.presence = 'present';
 });

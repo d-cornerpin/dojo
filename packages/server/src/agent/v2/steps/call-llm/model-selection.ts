@@ -47,6 +47,7 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
   let modelId = configuredModelId;
   let routerTier: string | null = null;
   const excludedModels: string[] = [];
+  let logDecision: (() => void) | undefined;   // the Router tab's row, written once the pick that holds is known
 
   if (isAutoRouted && state.lockedModelId && state.loopCount > 1) {
     modelId = state.lockedModelId;
@@ -73,8 +74,9 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
     logger.info(`v2 auto-router: tier=${decision.tier} (${decision.method}) → ${modelId}`, {
       tier: decision.tier, method: decision.method, confidence: Number(decision.confidence.toFixed(3)), modelId, fallbackUsed: selected.fallbackUsed,
     }, agentId);
-    // One decision per task for the Router tab; the locked branch above reuses it and is not logged.
-    selector.logRouterDecision(agentId, decision.scores, decision.rawScore, decision.tier, modelId, selected.fallbackUsed,
+    // One decision per task; the locked branch above reuses it and is not logged.
+    logDecision = () => selector.logRouterDecision(agentId, decision.scores, decision.rawScore, decision.tier, modelId,
+      selected.fallbackUsed || modelId !== selected.modelId,
       decision.latencyMs, decision.method, decision.confidence, decision.headVersion, decision.queryPreview);
   }
 
@@ -96,6 +98,7 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
       modelId = next.modelId;
     }
   }
+  logDecision?.();
   state = advance(state, { modelId });
   return { state, selection: { modelId, routerTier, excludedModels } };
 }

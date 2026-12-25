@@ -125,6 +125,26 @@ describe('a paid media job is refused at the spending limit', () => {
     expect(paid.content).toContain('so no picture was started.');
   });
 
+  it('a video priced past what is left of the limit is refused, and a short one that fits starts', async () => {
+    mockDb.current!.exec(`
+      DELETE FROM cost_records;
+      INSERT INTO cost_records (id, agent_id, model_id, provider_id, input_tokens, output_tokens, cost_usd, created_at)
+        VALUES ('cr-2', 'a1', 'm', 'p', 0, 0, 24.5, datetime('now'));
+      INSERT INTO providers (id, name, type, base_url, auth_type) VALUES ('fake-provider', 'Cloud', 'openai-compatible', 'https://api.example.com/v1', 'none');
+      INSERT INTO models (id, provider_id, name, api_model_id, capabilities, is_enabled, pricing_unit, cost_per_unit)
+        VALUES ('fake-video', 'fake-provider', 'Video', 'x', '["video_generation"]', 1, 'second', 0.1);
+    `);
+    invalidateDailySpendCache();
+    submitVideo.mockResolvedValue({ ok: false, error: 'provider said no' });
+    const video = (duration_seconds: number) =>
+      call('video_create', { description: 'a cat walking', duration_seconds, aspect_ratio: '16:9', resolution: '720p' });
+    const long = await video(8);
+    expect(long.content).toContain('The daily spending limit would be passed by this video, about $0.80 ($24.50 spent of $25.00), so no video was started.');
+    expect(submitVideo).not.toHaveBeenCalled();
+    await video(4);
+    expect(submitVideo).toHaveBeenCalledTimes(1);
+  });
+
   it('under the limit the picture starts', async () => {
     mockDb.current!.exec('DELETE FROM cost_records');
     invalidateDailySpendCache();

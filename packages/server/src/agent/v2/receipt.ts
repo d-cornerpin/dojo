@@ -61,7 +61,7 @@ const MODE_CACHE_MS = 30_000;
 
 let cachedMode: ReceiptMode = 'off';
 let cachedModeAt = 0;
-let writesSinceSweep = 0;
+const writesSinceSweep = new Map<string, number>();   // per agent folder
 
 // The mode is process-global, cached for 30s and can flip under the turn, so every
 // TRANSITION is announced once and a failed write warns: this instrument must never die silently.
@@ -351,12 +351,10 @@ export function writeContextReceipt(input: ReceiptInput): void {
       .then(() => fs.promises.writeFile(`${file}.tmp`, JSON.stringify(record, null, 2), 'utf-8'))
       .then(() => fs.promises.rename(`${file}.tmp`, file))
       .then(() => {
-        writesSinceSweep += 1;
-        if (writesSinceSweep >= 20) {
-          writesSinceSweep = 0;
-          return sweepOldReceipts(dir);
-        }
-        return undefined;
+        // A folder is swept on its first write after a start, then every 20th of its own.
+        const count = (writesSinceSweep.get(dir) ?? 19) + 1;
+        writesSinceSweep.set(dir, count % 20);
+        return count === 20 ? sweepOldReceipts(dir) : undefined;
       })
       // WARN, not debug: an ENABLED instrument writing nothing is exactly the silence this
       // must end, and the turn stays untouched: receipts are still fire-and-forget.

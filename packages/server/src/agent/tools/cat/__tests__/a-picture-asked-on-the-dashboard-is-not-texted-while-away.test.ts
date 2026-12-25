@@ -10,7 +10,7 @@ vi.mock('../../../../services/imessage-bridge.js', async (orig) => (await import
 vi.mock('../../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
 vi.mock('../../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../../agent-notice.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), postAgentNotice: notice }));
-vi.mock('../../../../costs/tracker.js', () => ({ recordCost: vi.fn() }));
+vi.mock('../../../../costs/tracker.js', () => ({ recordCost: vi.fn(), clipCharge: () => ({ units: undefined, costUsd: null }) }));
 vi.mock('../../../../costs/spend.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), exceededBudget: () => null }));
 vi.mock('../../../../services/image-gen-model.js', () => ({ getEffectiveImageGenModel: () => ({ modelId: 'm', providerId: 'p' }) }));
 vi.mock('../../../../services/image-generation.js', () => ({ generateImage: vi.fn() }));

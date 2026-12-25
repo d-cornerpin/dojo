@@ -40,7 +40,7 @@ vi.mock('../../agent/pending-attachments.js', async () => {
   const actual = await vi.importActual<typeof import('../../agent/pending-attachments.js')>('../../agent/pending-attachments.js');
   return { ...actual, drainPendingAttachments: () => [], drainPendingAttachmentsWithCaptions: async () => [] };
 });
-vi.mock('../../costs/tracker.js', () => ({ recordCost: vi.fn() }));
+vi.mock('../../costs/tracker.js', () => ({ recordCost: vi.fn(), clipCharge: () => ({ units: undefined, costUsd: null }) }));
 vi.mock('../embeddings.js', () => ({
   queueEmbedding: vi.fn(), generateEmbedding: async () => new Float32Array([1, 0, 0, 0]),
   storeEmbedding: async () => { /* not exercised */ }, refreshEmbedding: () => { /* not exercised */ },
