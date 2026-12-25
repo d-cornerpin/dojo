@@ -5,7 +5,6 @@
 
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
-import { createLogger } from '../logger.js';
 import { estimateTokens } from '../memory/budget.js';
 import { timeline } from '../inspect/timeline.js';
 import { markLessonCycleStart } from './lessons-store.js';
@@ -13,8 +12,6 @@ import { frictionCensus, type FrictionTask } from './friction-census.js';
 import { ownerWords, ROW_COLS } from '../tracker/owner-words.js';
 
 export interface RoughTasksBatch { ids: string[]; text: string; verbatim: true }
-
-const logger = createLogger('rough-tasks-batch');
 
 const HEADER = [
   'ROUGH TASKS (engine). These are tracker tasks that went badly or that the owner wrote about again while they were open, since the last cycle. For each one, read its timeline and answer in this form, or write NO_ENTRY if there is nothing to learn:',
@@ -62,18 +59,9 @@ function ownersLaterWords(task: FrictionTask): string[] {
   });
 }
 
-/** `budgetTokens`: what the Dreamer's batches may hold (dream-batches.ts's one batch budget). */
+/** `budgetTokens`: what the Dreamer's batches may hold (dream-batches.ts's one batch budget). Null means no
+ *  task went badly; a census that cannot be read throws, so it is never taken for that. */
 export function buildRoughTasksBatch(sinceMs: number, budgetTokens: number): RoughTasksBatch | null {
-  try {
-    return buildBatch(sinceMs, budgetTokens);
-  } catch (err) {
-    // Lessons are a courtesy of the nightly cycle: a fault here must never stop the archives being filed.
-    logger.warn('rough-tasks batch could not be built', { error: err instanceof Error ? err.message : String(err) });
-    return null;
-  }
-}
-
-function buildBatch(sinceMs: number, budgetTokens: number): RoughTasksBatch | null {
   // The tasks that only have the owner's later words go last: a task the engine saw go badly comes first.
   const rough = frictionCensus(sinceMs).sort((a, b) => Number(onlyLaterWords(a)) - Number(onlyLaterWords(b)));
   if (rough.length === 0) return null;

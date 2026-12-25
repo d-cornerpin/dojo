@@ -46,7 +46,7 @@ beforeEach(() => { endTurnContext(AGENT); });
 
 /** The one search line printed for a hit id, or null when no line names it. */
 function lineFor(content: string, id: string): string | undefined {
-  return content.split('\n').find((line) => line.startsWith(`[id=${id.slice(0, 8)} `));
+  return content.split('\n').find((line) => line.startsWith(`[id=${id} `));
 }
 
 describe('a search hit that is already in view', () => {

@@ -215,8 +215,17 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null; re
   const contextWindow = modelRow?.context_window ?? 32000; // conservative default
 
   const batches = batchArchives(asTheyStand(unprocessed), contextWindow);
-  const rough = buildRoughTasksBatch(lessonsCensusSince(), batchBudgetTokens(contextWindow));   // after the archives
-  if (rough) batches.push(rough);
+  // After the archives. The lessons are owed until the Dreamer completes their batch, so the window holds till then.
+  let lessonsOwed = true;
+  try {
+    // A held window reaches a week back at most, so a batch that keeps failing does not grow for ever.
+    const since = Math.max(lessonsCensusSince(), Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const rough = buildRoughTasksBatch(since, batchBudgetTokens(contextWindow));
+    if (rough) batches.push(rough);
+    lessonsOwed = rough !== null;
+  } catch (err) {
+    logger.warn('rough-tasks batch could not be built', { error: err instanceof Error ? err.message : String(err) });
+  }
 
   logger.info(`Waking Dreamer to process ${unprocessed.length} archives in ${batches.length} batch(es)`, {
     modelId,
@@ -254,6 +263,7 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null; re
     modelId,
     stats,
     cycleStartedAtMs: Date.now(),
+    lessonsOwed,
     archivesProcessedThisCycle: 0,
     autoSkippedThisCycle: autoSkipped,
     totalArchivesAtStart: allUnprocessed.length,
@@ -318,6 +328,8 @@ interface PendingBatchState {
   stats: ReturnType<typeof getVaultStats>;
   // Rebuilt after a restart: the ROUGH TASKS batch was lost with the old state.
   resumed?: boolean;
+  // Tasks went badly and the Dreamer has not completed their batch: the lessons window stays where it is.
+  lessonsOwed?: boolean;
   // Context-overflow recoveries applied to the current batch; reset on advance, capped at MAX_RECOVERY_DEPTH.
   recoveryDepth?: number;
 
@@ -406,7 +418,7 @@ async function finalizeDreamCycle(primaryId: string, state: PendingBatchState | 
   // notice at complete_task (`agent/spawner.ts`).
 
   // A resumed cycle never read the rough tasks, so the next night looks back over the same window.
-  if (state && !state.resumed) advanceLessonsCensus(state.cycleStartedAtMs);
+  if (state && !state.resumed && !state.lessonsOwed) advanceLessonsCensus(state.cycleStartedAtMs);
   pendingBatches.delete(primaryId);
   // The drain is finished: close the cycle-in-flight marker. Reached from both the in-memory-state and the
   // resumed-after-restart (state === null) paths.
@@ -644,6 +656,8 @@ export function markDreamerArchivesProcessed(
       // No batch attribution on the record (a restart may have cleared config): still continue the cycle
       // from the DB.
       if (primaryId) {
+        const cycle = pendingBatches.get(primaryId);
+        if (status === 'complete' && cycle?.batches[cycle.currentIndex]?.verbatim) cycle.lessonsOwed = false;
         spawnNextDreamerBatch(primaryId).catch(err => {
           logger.error('Failed to advance Dreamer to next batch', {
             error: err instanceof Error ? err.message : String(err),

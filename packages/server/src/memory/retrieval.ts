@@ -3,7 +3,7 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import {
   agentMessagesFloor, boundedRecencyScan, boundedRecencyScanSync, ftsAgentCandidateFloor,
-  logBoundedFallback, FTS_CANDIDATE_ROWS,
+  logBoundedFallback, FTS_CANDIDATE_ROWS, LIKE_CHUNK_ROWS,
 } from './search-bounds.js';
 import { ftsSafeQuery } from './fts-query.js';
 import { searchKeptResults } from './kept-results.js';
@@ -131,7 +131,9 @@ export async function memoryGrep(
         // content that is right there but cut.
         const expandHint = row.cut ? ` [snippet only, call history_get(id="${row.id}") for full ${row.content.length}-char message]` : '';
         const body = shownInView(row, params.inView) ? IN_VIEW : `${clauseFor(elsewhere, row.id)}${row.snippet}${expandHint}`;
-        return `[id=${row.id.slice(0, 8)} ${when(row.created_at)}] (${row.role}) ${body}`;
+        // Only a random id is told apart by its first characters; an id the engine built is printed whole.
+        const id = /^[0-9a-f]{8}-/.test(row.id) ? row.id.slice(0, 8) : row.id;
+        return `[id=${id} ${when(row.created_at)}] (${row.role}) ${body}`;
       }));
     }
     if (note) notes.push(note);
@@ -258,7 +260,9 @@ async function findMessages(
       }));
 
       // A bounded miss is not a miss: the one helper all three FTS arms use says so.
-      const note = noteBoundedFtsMiss({
+      // A window that reaches past `since` left nothing unsearched.
+      const covered = since !== undefined && candidateFloor > 0 && reachedBack(db, agentId, candidateFloor) < since;
+      const note = covered ? null : noteBoundedFtsMiss({
         subsystem: 'history_search:fts', unit: 'messages', agentId,
         candidateFloor, matched: rows.length, limit,
         sinceGiven: since !== undefined, beforeGiven: before !== undefined,
@@ -274,7 +278,7 @@ async function findMessages(
     }
   }
   // Regex mode: use LIKE as SQLite doesn't have native REGEXP without extension
-  return { rows: await likeMessages(db, agentId, pattern, since, before, limit), note: null };
+  return likeMessages(db, agentId, pattern, since, before, limit);
 }
 
 async function likeMessages(
@@ -284,7 +288,7 @@ async function likeMessages(
   since: number | undefined,
   before: number | undefined,
   limit: number,
-): Promise<MessageHit[]> {
+): Promise<Found<MessageHit>> {
   const conditions = ['agent_id = ?', 'content LIKE ?'];
   const params: unknown[] = [agentId, `%${pattern}%`];
 
@@ -306,7 +310,9 @@ async function likeMessages(
   // by other agents (an empty chunk) is not read as "nothing older" and does not end the search.
   // MIN and MAX are two statements: SQLite's min/max optimisation does not apply to one `SELECT MIN(x), MAX(x)`, which
   // walks every matching index entry (tens of ms), and EXPLAIN QUERY PLAN cannot show the difference.
-  const maxSeq = newestMessageSeq(agentId) ?? 0;
+  // A `before` starts the walk there, so the budget is not spent on rows too new to match.
+  const maxSeq = (before === undefined ? newestMessageSeq(agentId)
+    : db.prepare('SELECT MAX(seq) FROM messages WHERE agent_id = ? AND created_at < ?').pluck().get(agentId, before) as number | null) ?? 0;
   const oldestSeq = (db.prepare('SELECT MIN(seq) AS r FROM messages WHERE agent_id = ?')
     .get(agentId) as { r: number | null } | undefined)?.r ?? 1;
   // Exclusive, so the agent's own oldest row is still inside the walk.
@@ -356,12 +362,33 @@ async function likeMessages(
   }
   const rows = scan.rows.filter((r) => !isPureToolCallMessage(r.content)).slice(0, limit);
 
-  return rows.map((row) => ({
-    ...row,
-    snippet: row.content.length > 200 ? row.content.slice(0, 200) + '...' : row.content,
-    cut: row.content.length > 200,
-  }));
+  let note: string | null = null;
+  if (scan.report.truncated) {
+    const reached = reachedBack(db, agentId, maxSeq - scan.report.chunks * LIKE_CHUNK_ROWS);
+    // Rows older than `since` cannot match, so a walk that got past it missed nothing.
+    if (since === undefined || reached >= since) {
+      // The exact time: a stamp cut to the minute would skip the rest of that minute, or walk it again for ever.
+      const next = new Date(reached + 1).toISOString();
+      note = `${stoppedEarly(scan.report.rowsScanned, 'messages')} Search again with before="${next}" to look further back.]`;
+    }
+  }
+  return {
+    rows: rows.map((row) => ({
+      ...row,
+      snippet: row.content.length > 200 ? row.content.slice(0, 200) + '...' : row.content,
+      cut: row.content.length > 200,
+    })),
+    note,
+  };
 }
+
+/** How far back a bounded search looked: when (ms) the agent's oldest row above `floorSeq` was written. */
+const reachedBack = (db: ReturnType<typeof getDb>, agentId: string, floorSeq: number): number =>
+  db.prepare('SELECT created_at FROM messages WHERE agent_id = ? AND seq > ? ORDER BY seq LIMIT 1').pluck().get(agentId, floorSeq) as number;
+
+/** A scan that spent its budget did not look everywhere: the result says so, open for a way onward. */
+const stoppedEarly = (scanned: number, unit: 'messages' | 'summaries'): string =>
+  `[searched the newest ${scanned.toLocaleString('en-US')} ${unit} only, older history was not scanned, so this is not a complete answer.`;
 
 async function findSummaries(
   db: ReturnType<typeof getDb>,
@@ -410,7 +437,7 @@ async function findSummaries(
       });
     }
   }
-  return { rows: await likeSummaries(db, agentId, pattern, limit), note: null };
+  return likeSummaries(db, agentId, pattern, limit);
 }
 
 async function likeSummaries(
@@ -418,7 +445,7 @@ async function likeSummaries(
   agentId: string,
   pattern: string,
   limit: number,
-): Promise<SummaryHit[]> {
+): Promise<Found<SummaryHit>> {
   // Same unbounded shape as the messages LIKE path: a leading-wildcard LIKE cannot use an index, so an absent term
   // would read every summary body. It walks `rowid DESC` (the order summaries were written) because the bounded scan
   // needs a monotonic chunk key and earliest_at is not one (two summaries can share it).
@@ -470,10 +497,13 @@ async function likeSummaries(
   if (scan.report.truncated || scan.report.chunks > 1) {
     logBoundedFallback('summary_search:like', 'leading-wildcard LIKE cannot use an index', scan.report, agentId);
   }
-  return scan.rows.slice(0, limit).map((row) => ({
-    ...row,
-    snippet: row.content.length > 200 ? row.content.slice(0, 200) + '...' : row.content,
-  }));
+  return {
+    rows: scan.rows.slice(0, limit).map((row) => ({
+      ...row,
+      snippet: row.content.length > 200 ? row.content.slice(0, 200) + '...' : row.content,
+    })),
+    note: scan.report.truncated ? `${stoppedEarly(scan.report.rowsScanned, 'summaries')}]` : null,
+  };
 }
 
 // ── history_get: lookup summary or large file by ID ──

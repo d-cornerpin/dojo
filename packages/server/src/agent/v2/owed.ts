@@ -1,5 +1,6 @@
 // Who is owed what by an agent, and when the engine next wakes it. One timer for every agent and every due reply.
 
+import { v4 as uuidv4 } from 'uuid';
 import { A2A_THREAD_SHORT_LENGTH, FINAL_REPLY_SQL, FINAL_REPLY_INTENTS, REPLY_NEEDED_SQL } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
@@ -201,7 +202,7 @@ function writePromisesDue(agentId: string, initiative: boolean): void {
     try {
       insertEngineEventIfAbsent({
         agentId,
-        id: `promise-${p.id}-${now}`,
+        id: uuidv4(),
         content: `[SOURCE: PROMISE DUE] ${row.title} (made ${renderInstant(row.opened_at)}, due ${renderInstant(p.due)})`,
         originIntent: 'promise_due',
         work: { taskId: p.id, runId: null, rootKind: ask ? 'ask' : null, rootId: ask },

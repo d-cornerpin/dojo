@@ -29,6 +29,9 @@ beforeAll(() => {
   row.run(1, OLDER, AGENT, 'Order printer paper.');
   row.run(2, DINNER, AGENT, 'The anniversary dinner is on Friday.');
   row.run(3, THEIRS, OTHER, 'A note only the other agent holds.');
+  // Engine notices stored with built ids: their first eight characters are the same.
+  row.run(4, 'promise-cmt:aaa-1000', AGENT, 'PROMISE DUE: ring the plumber.');
+  row.run(5, 'promise-cmt:bbb-2000', AGENT, 'PROMISE DUE: ring the glazier.');
 });
 
 afterAll(() => {
@@ -46,6 +49,14 @@ describe('an id a search prints', () => {
     const printed = /\[id=(\S+) /.exec(found)![1];
     expect(printed).toBe('cddf7270');
     expect(await run('history_get', { id: printed })).toContain('The anniversary dinner is on Friday.');
+  });
+
+  it('tells two reminders with built ids apart', async () => {
+    const found = await run('history_search', { pattern: 'glazier', scope: 'messages' });
+    const printed = /\[id=(\S+) /.exec(found)![1];
+    const read = await run('history_get', { id: printed });
+    expect(read).toContain('ring the glazier');
+    expect(read).not.toContain('ring the plumber');
   });
 
   it('pages recall_recent_thread from that message back', async () => {

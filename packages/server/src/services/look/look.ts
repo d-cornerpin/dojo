@@ -1,6 +1,7 @@
 // What a page's changes find of the agent's own memory: the changes' words are embedded and searched in one
 // pass, then the hits become lines. A hit already listed is not listed twice; at most 20 lines ever come back.
 
+import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/connection.js';
 import { generateEmbedding } from '../../memory/embeddings.js';
 import { retrieveByMeaning } from '../../memory/recall-lane.js';
@@ -266,7 +267,7 @@ export async function writeLook(now: number): Promise<boolean> {
     ...(freshEyes ? { lastFreshEyesAt: now } : {}),
     inFlight: { cursors, labels, rereads: picks.map((p) => p.id), ...(freshEyes ? { freshEyes: true } : {}) },
   });
-  insertEngineEventIfAbsent({ agentId: primary, id: `look-${now}`, content: page, originIntent: 'look', work: null });
+  insertEngineEventIfAbsent({ agentId: primary, id: uuidv4(), content: page, originIntent: 'look', work: null });
   armOwedClock();
   return true;
 }

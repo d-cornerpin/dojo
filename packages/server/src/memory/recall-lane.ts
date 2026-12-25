@@ -697,6 +697,15 @@ export async function retrieveByMeaning(
   return results;
 }
 
+/** The hits as the vault holds them now: the cached search may be older than a correction or a deletion. */
+function asStored(hits: RecallVaultHit[]): RecallVaultHit[] {
+  const row = getDb().prepare('SELECT type, content, citation, source FROM vault_entries WHERE id = ? AND is_obsolete = 0');
+  return hits.flatMap((hit) => {
+    const now = row.get(hit.id) as Pick<RecallVaultHit, 'type' | 'content' | 'citation' | 'source'> | undefined;
+    return now ? [{ ...hit, ...now }] : [];
+  });
+}
+
 export async function buildRecallLaneMessage(
   agentId: string,
   includeVault: boolean,
@@ -749,8 +758,12 @@ export async function buildRecallLaneMessage(
           vault: laneLimit(RECALL_LANE_ID, 'retrieval', 'vaultLimit'),
         },
       }))[0];
-    if (!fresh) recallCache.set(cacheKey, { at: Date.now(), queryText, answer });
-    const { msgHits, summaryHits, vaultHits, bridgeLines } = answer;
+    if (!fresh) {
+      for (const [key, held] of recallCache) if (Date.now() - held.at >= RELEVANT_MEMORY_CACHE_MS) recallCache.delete(key);
+      recallCache.set(cacheKey, { at: Date.now(), queryText, answer });
+    }
+    const { msgHits, summaryHits, bridgeLines } = answer;
+    const vaultHits = asStored(answer.vaultHits);
 
     const render = renderRecallLane({
       agentId, includeVault, excludeIds, msgHits, summaryHits, vaultHits, alreadyAnsweredAskIds, bridgeLines, conversationId,
