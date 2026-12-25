@@ -180,14 +180,6 @@ export const promises = {
     keepBeforeChange(check('fs_write', target));
     return fs.promises.writeFile(target, data, encoding);
   },
-  async appendFile(
-    target: fs.PathLike,
-    data: string | Uint8Array,
-    encoding?: BufferEncoding,
-  ): Promise<void> {
-    keepBeforeChange(check('fs_write', target));
-    return fs.promises.appendFile(target, data, encoding);
-  },
   async mkdir(target: fs.PathLike, options?: fs.MakeDirectoryOptions): Promise<void> {
     check('fs_mkdir', target);
     await fs.promises.mkdir(target, options);

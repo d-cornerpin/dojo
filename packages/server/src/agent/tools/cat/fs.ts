@@ -472,10 +472,13 @@ async function executeFileAppend(agentId: string, args: Record<string, unknown>)
     }
 
     const payload = leading + content;
-    await effectFs.promises.appendFile(filePath, payload, 'utf-8');
+    // Nothing waits from this check to the append. A file that moved since this agent saw it stays unseen.
+    let unseen = false;
+    try { unseen = changedSinceSeen(agentId, filePath, effectFs.statSync(filePath).mtimeMs) !== null; } catch { /* a new file */ }
+    effectFs.writeFileSync(filePath, payload, { encoding: 'utf-8', flag: 'a' });
+    if (!unseen) noteSeen(agentId, filePath);
     const stat = await effectFs.promises.stat(filePath);
     auditLog(agentId, 'file_write', filePath, 'success', `${payload.length} bytes appended (total ${stat.size})`);
-    noteSeen(agentId, filePath);
 
     queueLinkArtifact(agentId, filePath, { size: stat.size });
     // The canvas refreshes or auto-opens after this write too, exactly as after `file_write`:

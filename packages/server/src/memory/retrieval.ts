@@ -145,7 +145,7 @@ export async function memoryGrep(
   }
 
   if (scope === 'summaries' || scope === 'both') {
-    const { rows, note } = await findSummaries(db, agentId, pattern, mode, limit);
+    const { rows, note } = await findSummaries(db, agentId, pattern, mode, since, before, limit);
     if (rows.length > 0) {
       results.push(`=== COMPRESSED SUMMARIES (${rows.length} results, condensed history, details may be lost) ===`);
       results.push(...rows.map((row) =>
@@ -172,7 +172,7 @@ export async function searchMemoryRows(
   const row = (type: SearchResult['type'], id: string, snippet: string, at: string, tokenCount: number): SearchResult =>
     ({ id, type, snippet: snippet.replace(/>>>|<<</g, ''), timestamp: normalizeCreatedAtUtc(at) ?? at, tokenCount });
   const messages = scope === 'summaries' ? [] : (await findMessages(db, agentId, query, 'full_text', undefined, undefined, limit)).rows;
-  const summaries = scope === 'messages' ? [] : (await findSummaries(db, agentId, query, 'full_text', limit)).rows;
+  const summaries = scope === 'messages' ? [] : (await findSummaries(db, agentId, query, 'full_text', undefined, undefined, limit)).rows;
   return [
     ...messages.map((m) => row('message', m.id, m.snippet, m.created_at, m.token_count)),
     ...summaries.map((s) => row('summary', s.id, s.snippet, s.latest_at, s.token_count)),
@@ -367,9 +367,7 @@ async function likeMessages(
     const reached = reachedBack(db, agentId, maxSeq - scan.report.chunks * LIKE_CHUNK_ROWS);
     // Rows older than `since` cannot match, so a walk that got past it missed nothing.
     if (since === undefined || reached >= since) {
-      // The exact time: a stamp cut to the minute would skip the rest of that minute, or walk it again for ever.
-      const next = new Date(reached + 1).toISOString();
-      note = `${stoppedEarly(scan.report.rowsScanned, 'messages')} Search again with before="${next}" to look further back.]`;
+      note = stoppedEarly(scan.report.rowsScanned, 'messages', reached);
     }
   }
   return {
@@ -386,15 +384,26 @@ async function likeMessages(
 const reachedBack = (db: ReturnType<typeof getDb>, agentId: string, floorSeq: number): number =>
   db.prepare('SELECT created_at FROM messages WHERE agent_id = ? AND seq > ? ORDER BY seq LIMIT 1').pluck().get(agentId, floorSeq) as number;
 
-/** A scan that spent its budget did not look everywhere: the result says so, open for a way onward. */
-const stoppedEarly = (scanned: number, unit: 'messages' | 'summaries'): string =>
-  `[searched the newest ${scanned.toLocaleString('en-US')} ${unit} only, older history was not scanned, so this is not a complete answer.`;
+/** A scan that spent its budget did not look everywhere: the result says so, and where to go on from. */
+const stoppedEarly = (scanned: number, unit: 'messages' | 'summaries', reached?: number): string =>
+  `[searched the newest ${scanned.toLocaleString('en-US')} ${unit} only, older history was not scanned, so this is not a complete answer.`
+  // The exact time: a stamp cut to the minute would skip the rest of that minute, or walk it again for ever.
+  + (reached === undefined ? ']' : ` Search again with before="${new Date(reached + 1).toISOString()}" to look further back.]`);
+
+/** `since` and `before` on a summary, judged by the time it covers. */
+const summarySpan = (since: number | undefined, before: number | undefined): { sql: string; params: string[] } => ({
+  sql: (since === undefined ? '' : ' AND julianday(latest_at) >= julianday(?)')
+    + (before === undefined ? '' : ' AND julianday(earliest_at) < julianday(?)'),
+  params: [since, before].flatMap((ms) => (ms === undefined ? [] : [new Date(ms).toISOString()])),
+});
 
 async function findSummaries(
   db: ReturnType<typeof getDb>,
   agentId: string,
   pattern: string,
   mode: 'full_text' | 'regex',
+  since: number | undefined,
+  before: number | undefined,
   limit: number,
 ): Promise<Found<SummaryHit>> {
   if (mode === 'full_text') {
@@ -405,6 +414,7 @@ async function findSummaries(
       const window = summariesFtsWindow(db, agentId);
       const candidateFloor = window.candidateFloor;
       const floorClause = candidateFloor > 0 ? 'AND summaries_fts.rowid > ?' : '';
+      const span = summarySpan(since, before);
       const sql = `
         SELECT s.id, s.depth, s.kind, s.content, s.earliest_at, s.latest_at, s.token_count,
                snippet(summaries_fts, 0, '>>>', '<<<', '...', 64) as snippet
@@ -412,13 +422,11 @@ async function findSummaries(
         INNER JOIN summaries s ON summaries_fts.rowid = s.rowid
         WHERE summaries_fts MATCH ?
           AND s.agent_id = ?
-          ${floorClause}
+          ${floorClause}${span.sql}
         ORDER BY rank
         LIMIT ?
       `;
-      const sqlParams: unknown[] = candidateFloor > 0
-        ? [ftsSafeQuery(pattern), agentId, candidateFloor, limit]
-        : [ftsSafeQuery(pattern), agentId, limit];
+      const sqlParams: unknown[] = [ftsSafeQuery(pattern), agentId, ...(candidateFloor > 0 ? [candidateFloor] : []), ...span.params, limit];
       // Pool up: the ranked read runs on a worker connection; pool down: the same query on-thread (as the messages path).
       const rows = (readerPoolAvailable()
         ? await readerQuery<SummaryHit>('summary_search:fts', sql, sqlParams)
@@ -427,6 +435,7 @@ async function findSummaries(
       const note = noteBoundedFtsMiss({
         subsystem: 'summary_search:fts', unit: 'summaries', agentId,
         candidateFloor, matched: rows.length, limit, reseated: window.reseated,
+        sinceGiven: since !== undefined, beforeGiven: before !== undefined,
       });
       return { rows, note };
     } catch (err) {
@@ -437,30 +446,36 @@ async function findSummaries(
       });
     }
   }
-  return likeSummaries(db, agentId, pattern, limit);
+  return likeSummaries(db, agentId, pattern, since, before, limit);
 }
 
 async function likeSummaries(
   db: ReturnType<typeof getDb>,
   agentId: string,
   pattern: string,
+  since: number | undefined,
+  before: number | undefined,
   limit: number,
 ): Promise<Found<SummaryHit>> {
   // Same unbounded shape as the messages LIKE path: a leading-wildcard LIKE cannot use an index, so an absent term
   // would read every summary body. It walks `rowid DESC` (the order summaries were written) because the bounded scan
   // needs a monotonic chunk key and earliest_at is not one (two summaries can share it).
   // `rowid AS rid` is aliased because summaries.id is a TEXT key and the reader guard refuses a bare rowid projection.
-  const likeParams: unknown[] = [agentId, `%${pattern}%`];
+  const span = summarySpan(since, before);
+  const likeParams: unknown[] = [agentId, `%${pattern}%`, ...span.params];
   const fetchLimit = limit * 3;
   // The global span (see floorRowid on boundedRecencyScan); the agent filter stays in the chunk SQL.
-  // Two single-aggregate statements, for the reason stated at likeMessages.
-  const maxRid = (db.prepare('SELECT MAX(rowid) AS r FROM summaries')
+  // Two single-aggregate statements, for the reason stated at likeMessages. A `before` starts the walk at the newest
+  // leaf that begins before it: leaves are written in time order, condensed rows long after what they cover.
+  const startRid = before === undefined ? null : db.prepare('SELECT MAX(rowid) FROM summaries WHERE agent_id = ? AND depth = 0 AND julianday(earliest_at) < julianday(?)')
+    .pluck().get(agentId, new Date(before).toISOString()) as number | null;
+  const maxRid = startRid ?? (db.prepare('SELECT MAX(rowid) AS r FROM summaries')
     .get() as { r: number | null } | undefined)?.r ?? 0;
   const minRid = Math.max(0, ((db.prepare('SELECT MIN(rowid) AS r FROM summaries')
     .get() as { r: number | null } | undefined)?.r ?? 1) - 1);
   const chunkSql = `
     SELECT id, depth, kind, content, earliest_at, latest_at, token_count, rowid AS rid FROM summaries
-    WHERE agent_id = ? AND content LIKE ? AND rowid <= ? AND rowid > ?
+    WHERE agent_id = ? AND content LIKE ?${span.sql} AND rowid <= ? AND rowid > ?
     ORDER BY rowid DESC
     LIMIT ?
   `;
@@ -497,12 +512,18 @@ async function likeSummaries(
   if (scan.report.truncated || scan.report.chunks > 1) {
     logBoundedFallback('summary_search:like', 'leading-wildcard LIKE cannot use an index', scan.report, agentId);
   }
+  let note: string | null = null;
+  if (scan.report.truncated) {
+    const reached = db.prepare('SELECT unixepoch(earliest_at) * 1000 FROM summaries WHERE agent_id = ? AND depth = 0 AND rowid > ? ORDER BY rowid LIMIT 1')
+      .pluck().get(agentId, maxRid - scan.report.chunks * LIKE_CHUNK_ROWS) as number | undefined;
+    if (since === undefined || reached === undefined || reached >= since) note = stoppedEarly(scan.report.rowsScanned, 'summaries', reached);
+  }
   return {
     rows: scan.rows.slice(0, limit).map((row) => ({
       ...row,
       snippet: row.content.length > 200 ? row.content.slice(0, 200) + '...' : row.content,
     })),
-    note: scan.report.truncated ? `${stoppedEarly(scan.report.rowsScanned, 'summaries')}]` : null,
+    note,
   };
 }
 
