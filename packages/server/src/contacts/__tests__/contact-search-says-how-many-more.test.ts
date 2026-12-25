@@ -55,4 +55,10 @@ describe('contact tools say how many more there are', () => {
     expect(executeContactSearch({ query: 'Test Person', limit: 10 })).not.toContain('Showing');
     expect(executeContactList({ limit: 10 })).toContain('5 contact(s) (sorted by updated)');
   });
+  it('a page past the end gives the total, never says there are none', () => {
+    const listed = executeContactList({ offset: 25 });
+    const found = executeContactSearch({ query: 'Test Person', offset: 30 });
+    expect(listed).toBe('No more contacts: offset=25 is past the end of 25 contact(s).');
+    expect(found).toBe('No more contacts: offset=30 is past the end of 25 contact(s) matching "Test Person".');
+  });
 });

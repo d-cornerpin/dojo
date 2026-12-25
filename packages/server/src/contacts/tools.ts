@@ -55,14 +55,19 @@ function formatFull(r: ContactRecord): string {
   return lines.join('\n');
 }
 
+function pastTheEnd(total: number, offset: number, matching = ''): string {
+  return `No more contacts: offset=${offset} is past the end of ${total} contact(s)${matching}.`;
+}
+
 export function executeContactSearch(args: Record<string, unknown>): string {
   const query = typeof args.query === 'string' ? args.query : '';
   const limit = typeof args.limit === 'number' ? args.limit : 20;
-  const offset = typeof args.offset === 'number' ? args.offset : 0;
+  const offset = typeof args.offset === 'number' ? Math.max(0, args.offset) : 0;
   const results = searchContacts(query, limit, offset);
-  if (results.length === 0) return query ? `No contacts found matching "${query}".` : 'No contacts in the DOJO store.';
   const total = countContacts(query);
+  if (total === 0) return query ? `No contacts found matching "${query}".` : 'No contacts in the DOJO store.';
   const matching = query ? ` matching "${query}"` : '';
+  if (results.length === 0) return pastTheEnd(total, offset, matching);
   const more = total > offset + results.length;
   // The tool schema has no `offset` (kept out of the cached tool block), so point at `limit` instead.
   const head = more || offset > 0
@@ -77,10 +82,11 @@ export function executeContactList(args: Record<string, unknown>): string {
   const sortBy: 'name' | 'company' | 'updated' =
     sortByRaw === 'name' ? 'name' : sortByRaw === 'company' ? 'company' : 'updated';
   const limit = typeof args.limit === 'number' ? args.limit : 50;
-  const offset = typeof args.offset === 'number' ? args.offset : 0;
+  const offset = typeof args.offset === 'number' ? Math.max(0, args.offset) : 0;
   const results = listContacts({ limit, offset, sortBy });
-  if (results.length === 0) return 'No contacts in the DOJO store.';
   const total = countContacts();
+  if (total === 0) return 'No contacts in the DOJO store.';
+  if (results.length === 0) return pastTheEnd(total, offset);
   const more = total > offset + results.length;
   const head = more || offset > 0
     ? `Showing ${results.length} of ${total} contact(s) (sorted by ${sortBy})`
