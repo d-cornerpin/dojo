@@ -25,7 +25,7 @@ const readText = (file: File) => new Promise<string | null>((resolve) => {
  * so trainer edits (via tools) and the user's manual edits stay in sync.
  */
 export function TechniqueMatDock() {
-  const { canvas, handleCanvasChange, saveTechnique, saving, error, setError } = useTechniqueSession();
+  const { canvas, handleCanvasChange, saveTechnique, saving, unread, error, setError } = useTechniqueSession();
   const { close } = useRightDock();
   const navigate = useNavigate();
   const [tagInput, setTagInput] = useState('');
@@ -185,8 +185,8 @@ export function TechniqueMatDock() {
 
       {/* Actions */}
       <div className="shrink-0 p-4 border-t border-hair flex gap-2">
-        <Button kind={published ? 'main' : undefined} busy={saving} onClick={() => saveTechnique(false)} disabled={saving || !canvas.displayName.trim()} className="flex-1">{published ? 'Save' : 'Save draft'}</Button>
-        {!published && <Button kind="main" busy={saving} onClick={() => saveTechnique(true)} disabled={saving || !canPublish} className="flex-1">Publish</Button>}
+        <Button kind={published ? 'main' : undefined} busy={saving} onClick={() => saveTechnique(false)} disabled={saving || unread || !canvas.displayName.trim()} className="flex-1">{published ? 'Save' : 'Save draft'}</Button>
+        {!published && <Button kind="main" busy={saving} onClick={() => saveTechnique(true)} disabled={saving || unread || !canPublish} className="flex-1">Publish</Button>}
       </div>
     </div>
   );

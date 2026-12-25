@@ -235,8 +235,6 @@ export async function createEntry(params: {
       } else {
       // Different substance at >= 0.92 is a correction of the same fact: the newer statement wins, and the
       // superseded entry stays recoverable via superseded_by.
-      db.prepare('UPDATE vault_entries SET is_obsolete = 1, superseded_by = ?, updated_at = datetime(\'now\') WHERE id = ?')
-        .run(id, duplicate.id);
       corrected = duplicate;
       logger.info('Superseding older vault entry', { oldId: duplicate.id, newId: id });
       }
@@ -249,27 +247,32 @@ export async function createEntry(params: {
     tags.push(...(corrected?.tags ?? []).filter((t) => /^matter:/i.test(t)));
   }
 
-  db.prepare(`
+  const insert = db.prepare(`
     INSERT INTO vault_entries (id, agent_id, agent_name, type, content, context, confidence, is_permanent, tags, is_pinned, source_conversation_id, source, citation, embedding, embedding_model, namespace, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
-  `).run(
-    id,
-    params.agentId,
-    params.agentName ?? null,
-    params.type,
-    content,
-    params.context ?? null,
-    params.confidence ?? 1.0,
-    params.isPermanent || corrected?.isPermanent ? 1 : 0,
-    JSON.stringify(tags),
-    params.isPinned || corrected?.isPinned ? 1 : 0,
-    params.sourceConversationId ?? null,
-    params.source ?? 'agent',
-    params.citation ?? null,
-    embeddingBuf,
-    embeddingBuf ? embeddingModel : null,
-    params.namespace ?? null,
-  );
+  `);
+  // The old entry goes only together with the arrival of the new one.
+  db.transaction(() => {
+    if (corrected) db.prepare('UPDATE vault_entries SET is_obsolete = 1, superseded_by = ?, updated_at = datetime(\'now\') WHERE id = ?').run(id, corrected.id);
+    insert.run(
+      id,
+      params.agentId,
+      params.agentName ?? null,
+      params.type,
+      content,
+      params.context ?? null,
+      params.confidence ?? 1.0,
+      params.isPermanent || corrected?.isPermanent ? 1 : 0,
+      JSON.stringify(tags),
+      params.isPinned || corrected?.isPinned ? 1 : 0,
+      params.sourceConversationId ?? null,
+      params.source ?? 'agent',
+      params.citation ?? null,
+      embeddingBuf,
+      embeddingBuf ? embeddingModel : null,
+      params.namespace ?? null,
+    );
+  })();
 
   logger.info('Vault entry created', { id, type: params.type, source: params.source ?? 'agent' });
   return rowToEntry(db.prepare('SELECT * FROM vault_entries WHERE id = ?').get(id) as VaultEntryRow);
@@ -342,7 +345,7 @@ export function updateEntry(id: string, updates: {
 function embedInBackground(id: string, content: string): void {
   const model = embeddingModelKey();
   generateEmbedding(content).then(emb => {
-    getDb().prepare('UPDATE vault_entries SET embedding = ?, embedding_model = ? WHERE id = ?').run(Buffer.from(emb.buffer), model, id);
+    getDb().prepare('UPDATE vault_entries SET embedding = ?, embedding_model = ? WHERE id = ? AND content = ?').run(Buffer.from(emb.buffer), model, id, content);
   }).catch(() => { /* best effort */ });
 }
 
@@ -687,11 +690,10 @@ async function findSemanticDuplicate(
     scopeAgentIds: [agentId],
   });
 
-  // The smallest rowid among the hits (the OLDEST entry over the threshold) is the one the caller
-  // SUPERSEDES, whichever direction the bounded walk arrives in.
+  // The closest hit is the one the caller SUPERSEDES, so an exact re-save finds itself; a tie goes to the oldest.
   const hit = scan.scored
     .filter((c) => c.similarity >= threshold)
-    .sort((a, b) => a.rid - b.rid)[0];
+    .sort(byBestSimilarity)[0];
   if (!hit) return null;
 
   const rows = await fetchVaultRowsByIds<VaultEntryRow>({ label: 'vault_dedup', ids: [hit.id] });

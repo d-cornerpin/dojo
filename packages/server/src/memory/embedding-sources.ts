@@ -52,13 +52,15 @@ export interface EmbeddingRow {
   sourceId: string;
   agentId: string | null;
   preview: string;
+  /** The whole text the vector was made of: a summary must still hold it when the vector lands. */
+  text: string;
   vector: Buffer;
   dimensions: number;
   model?: string | null;
 }
 
-/** Write an embedding ONLY WHILE ITS SOURCE IS STILL THERE (false when it has gone). One statement, not a check
- *  then an insert: a source deleted during the model call would otherwise leave an orphan no trigger can reach. */
+/** Write an embedding ONLY WHILE ITS SOURCE IS STILL THERE, a summary with the same words (false otherwise). One
+ *  statement, not a check then an insert: a source deleted during the model call would otherwise leave an orphan. */
 export function insertEmbeddingIfSourceAlive(
   db: EmbeddingWriteDb,
   row: EmbeddingRow,
@@ -70,13 +72,14 @@ export function insertEmbeddingIfSourceAlive(
     onUnknownKind?.(row.sourceType);
     return false;
   }
+  const isSummary = row.sourceType === 'summary';
   const result = db.prepare(`
     INSERT INTO embeddings (id, source_type, source_id, agent_id, content_preview, embedding, dimensions, embedding_model, created_at)
     SELECT ?, ?, ?, ?, ?, ?, ?, ?, datetime('now')
-     WHERE EXISTS (SELECT 1 FROM ${table} src WHERE src.id = ?${embeddable(row.sourceType)})
+     WHERE EXISTS (SELECT 1 FROM ${table} src WHERE src.id = ?${embeddable(row.sourceType)}${isSummary ? ' AND src.content = ?' : ''})
   `).run(
     row.id, row.sourceType, row.sourceId, row.agentId, row.preview,
-    row.vector, row.dimensions, row.model ?? null, row.sourceId,
+    row.vector, row.dimensions, row.model ?? null, row.sourceId, ...(isSummary ? [row.text] : []),
   );
   return result.changes > 0;
 }

@@ -1,6 +1,5 @@
-// The disk reads and writes the technique package export and import do. Only share-export.ts and
-// share-import.ts import it, both reached only from the dashboard's technique route; no tool dispatch
-// reaches it. Paths inside a technique folder go through insideFolder.
+// The disk reads and writes the technique package export and import do, and the making of a new technique folder.
+// Paths inside a technique folder go through insideFolder.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -70,36 +69,14 @@ export function collectTechniqueFiles(dirPath: string): { entries: FileEntry[]; 
   return { entries, skippedLinks };
 }
 
-/**
- * The walked files with the patched dependencies.json (replacing the on-disk one, which is
- * untouched) and the auto-bundled files added, text ones read so the scrubber sees them.
- */
-export function withBundledEntries(
-  walked: FileEntry[],
-  dirPath: string,
-  workingManifest: DependencyManifest,
-  extraBundledFiles: Array<{ relPath: string; absSourcePath: string }>,
-): FileEntry[] {
-  const replaced = new Set<string>(['dependencies.json', ...extraBundledFiles.map(f => f.relPath)]);
-  const entries = walked.filter(e => !replaced.has(e.relPath));
-  entries.push({
+/** The walked files with the dependencies.json that travels in place of the one on disk, which is untouched. */
+export function withManifest(walked: FileEntry[], dirPath: string, manifest: DependencyManifest): FileEntry[] {
+  return [...walked.filter(e => e.relPath !== 'dependencies.json'), {
     relPath: 'dependencies.json',
     absSourcePath: path.join(dirPath, 'dependencies.json'),
     isBinary: false,
-    content: JSON.stringify(workingManifest, null, 2) + '\n',
-  });
-  for (const f of extraBundledFiles) {
-    if (isBinaryFile(f.relPath)) {
-      entries.push({ relPath: f.relPath, absSourcePath: f.absSourcePath, isBinary: true });
-      continue;
-    }
-    try {
-      entries.push({ relPath: f.relPath, absSourcePath: f.absSourcePath, isBinary: false, content: fs.readFileSync(f.absSourcePath, 'utf-8') });
-    } catch (err) {
-      logger.warn('Failed to read bundled file for export', { relPath: f.relPath, err: err instanceof Error ? err.message : String(err) });
-    }
-  }
-  return entries;
+    content: JSON.stringify(manifest, null, 2) + '\n',
+  }];
 }
 
 /** README sections for what the scrubber could not cover (binary files) and what was left out (links, a manifest.json). */
@@ -182,7 +159,7 @@ export function ensureFolder(dirPath: string): void {
 
 /** Make a NEW folder; refuses when it already exists. */
 export function makeNewFolder(dirPath: string): void {
-  if (fs.existsSync(dirPath)) throw new Error(`Target directory ${dirPath} already exists.`);
+  if (fs.existsSync(dirPath)) throw new Error(`The folder ${dirPath} already exists. Move or remove it, or use another name.`);
   fs.mkdirSync(dirPath, { recursive: true });
 }
 

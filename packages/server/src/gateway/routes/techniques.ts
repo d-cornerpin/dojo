@@ -215,13 +215,12 @@ techniquesRouter.post('/import', async (c) => {
   }
 });
 
-// POST /:id/export: build a shareable .dojo.zip and stream it back. Missing references are auto-resolved
-// (bundled if locatable, else declared as manual_steps) and encoded in the X-Dojo-Export-Resolutions
-// response header for the dashboard to show as a non-blocking toast.
+// POST /:id/export: build a shareable .dojo.zip and stream it back. What the package leaves out (files the text names
+// that are not in the folder, and links, which are never followed) travels in two headers the dashboard shows as toasts.
 techniquesRouter.post('/:id/export', async (c) => {
   const id = c.req.param('id');
   try {
-    const { stream, filename, autoResolutions, skippedLinks } = await exportTechnique(id);
+    const { stream, filename, missingFiles, skippedLinks } = await exportTechnique(id);
     const { Readable } = await import('node:stream');
     const webStream = Readable.toWeb(stream) as ReadableStream;
 
@@ -229,25 +228,11 @@ techniquesRouter.post('/:id/export', async (c) => {
       'Content-Type': 'application/zip',
       'Content-Disposition': `attachment; filename="${filename}"`,
     };
-    if (autoResolutions.length > 0) {
-      // Compact form for the dashboard toast; base64 of the JSON keeps the header value ASCII-safe.
-      const payload = autoResolutions.map((r) => ({
-        ref: r.reference.raw,
-        source: r.reference.source,
-        action: r.action,
-        detail: r.detail,
-      }));
-      headers['X-Dojo-Export-Resolutions'] = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64');
-      // Expose to browser fetch (matters only cross-origin).
-      headers['Access-Control-Expose-Headers'] = 'X-Dojo-Export-Resolutions, Content-Disposition';
-    }
-    if (skippedLinks.length > 0) {
-      // Links inside the folder are never followed into the package; the dashboard names them in its
-      // existing toast. Base64 of JSON keeps the header ASCII-safe.
-      headers['X-Dojo-Export-Skipped-Links'] = Buffer.from(JSON.stringify(skippedLinks), 'utf-8').toString('base64');
-      const exposed = headers['Access-Control-Expose-Headers'];
-      headers['Access-Control-Expose-Headers'] = `${exposed ? `${exposed}, ` : ''}X-Dojo-Export-Skipped-Links, Content-Disposition`;
-    }
+    const leftOut = Object.entries({ 'X-Dojo-Export-Missing-Files': missingFiles, 'X-Dojo-Export-Skipped-Links': skippedLinks })
+      .filter(([, paths]) => paths.length > 0);
+    // Base64 of JSON keeps a header ASCII-safe; the browser sees one cross-origin only when it is exposed.
+    for (const [name, paths] of leftOut) headers[name] = Buffer.from(JSON.stringify(paths), 'utf-8').toString('base64');
+    if (leftOut.length > 0) headers['Access-Control-Expose-Headers'] = [...leftOut.map(([name]) => name), 'Content-Disposition'].join(', ');
     return new Response(webStream, { headers });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

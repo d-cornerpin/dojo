@@ -76,7 +76,7 @@ describe('t140 — a not-yet-condensed note is never taken for knowledge', () =>
   it('EMBEDDING WRITE: a note is not an embeddable source — the guarded insert writes nothing for it', () => {
     const id = aNote();
     const wrote = insertEmbeddingIfSourceAlive(db(), {
-      id: 'emb-note', sourceType: 'summary', sourceId: id, agentId: AGENT, preview: 'x', vector: vector(), dimensions: 4,
+      id: 'emb-note', sourceType: 'summary', sourceId: id, agentId: AGENT, preview: 'x', text: 'x', vector: vector(), dimensions: 4,
     });
     expect(wrote, 'a note was embedded as if it were a summary of what was said').toBe(false);
   });

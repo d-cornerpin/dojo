@@ -1,7 +1,7 @@
 // A leaf summary is the only record of the messages it was made from once some of them are deleted (a session
 // reset or a prune). The nightly rebuild must not overwrite it with a summary of the few survivors: it skips a
 // leaf whose surviving messages are fewer than its stored descendant count, and a queued note joined over such
-// a leaf. Driven through runSummaryRebuildBatch.
+// a leaf. What the owner does to a leaf while its new text is being written stays. Driven through runSummaryRebuildBatch.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -32,7 +32,7 @@ vi.mock('../../agent/model.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';
-import { createLeafSummary, getSummary } from '../dag.js';
+import { createLeafSummary, getSummary, purgeSummary, updateSummaryContent, PURGED_SUMMARY_TEXT } from '../dag.js';
 import { runSummaryRebuildBatch } from '../summary-rebuild.js';
 import { __resetSummaryWriterHealthForTests } from '../writer.js';
 
@@ -77,6 +77,17 @@ describe('the nightly rebuild keeps a leaf summary whose messages are partly gon
     expect(getSummary(summaryId)!.content).not.toBe(CONTAMINATED);
     expect(writers.calls).toHaveLength(1);
     expect(stats.rebuilt).toBe(1);
+  });
+
+  it.each([
+    ['removed', () => purgeSummary(summaryId), PURGED_SUMMARY_TEXT],
+    ['corrected', () => updateSummaryContent(summaryId, 'The crate goes to bay four.', 7), 'The crate goes to bay four.'],
+  ])('a leaf the owner %s while the model was writing keeps what the owner did', async (_what, act, kept) => {
+    writers.onCall = act;
+    const stats = await runSummaryRebuildBatch();
+    expect(writers.calls).toHaveLength(1);
+    expect(getSummary(summaryId)!.content).toBe(kept);
+    expect(stats).toMatchObject({ rebuilt: 0, skipped: 1 });
   });
 
   it('a queued older mixed note with two of six source messages deleted: kept and taken out of the queue', async () => {

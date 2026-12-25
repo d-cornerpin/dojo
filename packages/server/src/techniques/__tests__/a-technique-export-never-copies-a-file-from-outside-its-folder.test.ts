@@ -1,6 +1,5 @@
-// A technique export copies a file its text names into the package only when that file may leave the Mac. The
-// database, a backup, a copy the Dojo set aside, the keys file (by name or through a link), a .env and anything in
-// ~/.ssh become a manual step instead, are not in the package and are never given to the model that reviews it.
+// A technique export carries only the technique's own folder. A file its text names elsewhere on the Mac, private or
+// not, becomes a setup step, is named to the owner, is not in the package and is never given to the reviewing model.
 // Driven through exportTechnique, what the dashboard's Export button calls, with fake files in a scratch home.
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -25,31 +24,23 @@ const { exportTechnique } = await import('../share-export.js');
 const { callModel } = await import('../../agent/model.js');
 
 const at = (rel: string): string => path.join(home, rel);
-/** Each file a technique may name and must not carry, with the text that would show it got out. */
+/** Files the technique names and must not carry, with the text that would show it got out. */
 const HELD_BACK: Array<[string, string]> = [
   ['.dojo/data/dojo.db', 'MARK-DATABASE'],
-  ['.dojo/data/backups/dojo-pre-a.db', 'MARK-DATA-BACKUP'],
-  ['.dojo/backups/x.db', 'MARK-BACKUP'],
-  ['.dojo-backup-20261201/data/dojo.db', 'MARK-SET-ASIDE'],
   ['.dojo/secrets.yaml', 'MARK-KEYS'],
-  ['.ssh/id_ed25519.pub', 'MARK-PUBLIC-KEY'],
-  ['Projects/.env', 'MARK-ENV'],
+  ['Documents/client.pdf', 'MARK-CLIENT'],
+  ['Projects/notes.txt', 'MARK-ORDINARY'],
 ];
-/** A link to the keys file under a harmless name: its text is the keys file's text. */
-const LINK: [string, string] = ['notes.yaml', 'MARK-KEYS'];
-const ORDINARY: [string, string] = ['Projects/notes.txt', 'MARK-ORDINARY'];
 
-let resolved: Array<{ reference: { raw: string }; action: string }> = [];
+let left: string[] = [];
 let inPackage = '';
 let givenToModel = '';
-const actionFor = (rel: string) => resolved.find((r) => r.reference.raw === at(rel))?.action;
 
 beforeAll(async () => {
-  for (const [rel, mark] of [...HELD_BACK, ORDINARY]) {
+  for (const [rel, mark] of HELD_BACK) {
     fs.mkdirSync(path.dirname(at(rel)), { recursive: true });
     fs.writeFileSync(at(rel), mark);
   }
-  fs.symlinkSync(at('.dojo/secrets.yaml'), at(LINK[0]));
   mockDb.current = new Database(path.join(home, 'engine.db'));
   runMigrations();
   const seed = mockDb.current as Database.Database;
@@ -58,7 +49,7 @@ beforeAll(async () => {
   seed.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled, created_at, updated_at)
     VALUES ('test-model', 'local', 'Test', 'test', '["text"]', 128000, 1, datetime('now'), datetime('now'))`).run();
   seed.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('trainer_agent_model', 'test-model')").run();
-  const named = [...HELD_BACK, LINK, ORDINARY].map(([rel]) => `Read \`${at(rel)}\` first.`);
+  const named = HELD_BACK.map(([rel]) => `Read \`${at(rel)}\` first.`);
   const technique = createTechnique({
     name: 'names-files', displayName: 'Names files', description: 'd', instructions: `# T\n${named.join('\n')}\n`, validateReferences: false,
   } as never);
@@ -67,7 +58,7 @@ beforeAll(async () => {
   for await (const c of out.stream) chunks.push(Buffer.from(c));
   const zip = await unzipper.Open.buffer(Buffer.concat(chunks));
   inPackage = (await Promise.all(zip.files.map(async (f) => `${f.path}\n${(await f.buffer()).toString('utf-8')}`))).join('\n');
-  resolved = out.autoResolutions;
+  left = out.missingFiles;
   givenToModel = JSON.stringify(vi.mocked(callModel).mock.calls);
 });
 afterAll(() => {
@@ -76,16 +67,11 @@ afterAll(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-describe('a technique export never bundles a sensitive file', () => {
-  it.each([...HELD_BACK, LINK])('%s becomes a manual step, is not in the package and is not given to the model', (rel, mark) => {
-    expect(actionFor(rel)).toBe('declared_as_manual_step');
+describe('a technique export never copies a file from outside its folder', () => {
+  it.each(HELD_BACK)('%s becomes a setup step, is named, is not in the package and is not given to the model', (rel, mark) => {
+    expect(left).toContain(at(rel));
+    expect(inPackage).toContain(`Provide \\"~/${rel}\\"`);
     expect(inPackage).not.toContain(mark);
     expect(givenToModel).not.toContain(mark);
-  });
-
-  it('an ordinary file is bundled and the model reviews it', () => {
-    expect(actionFor(ORDINARY[0])).toBe('bundled');
-    expect(inPackage).toContain(ORDINARY[1]);
-    expect(givenToModel).toContain(ORDINARY[1]);
   });
 });

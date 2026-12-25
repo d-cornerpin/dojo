@@ -159,7 +159,7 @@ export async function storeEmbedding(
       for (let i = 0; i < windows.length; i++) {
         const embedding = vectors[i];
         if (!insertEmbeddingIfSourceAlive(db, {
-          id: uuidv4(), sourceType, sourceId, agentId, preview: windows[i].slice(0, 200),
+          id: uuidv4(), sourceType, sourceId, agentId, preview: windows[i].slice(0, 200), text: content,
           vector: Buffer.from(embedding.buffer), dimensions: embedding.length, model,
         }, (kind) => logger.warn(UNDECLARED_EMBEDDING_KIND_WARNING, { sourceType: kind, sourceId }, agentId ?? undefined))) {
           written = false;
@@ -168,7 +168,7 @@ export async function storeEmbedding(
       return written;
     })();
     if (!allWritten) {
-      logger.debug('Embedding discarded: its source was deleted while it was being computed',
+      logger.debug('Embedding discarded: its source was deleted or changed while it was being computed',
         { sourceType, sourceId }, agentId ?? undefined);
       return;
     }

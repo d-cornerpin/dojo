@@ -60,6 +60,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { storeEmbedding } from '../embeddings.js';
 import { EMBEDDING_SOURCE_TABLES, type EmbeddingSourceType } from '../embedding-sources.js';
 import { vectorSearch } from '../vector-search.js';
+import { purgeSummary, updateSummaryContent } from '../dag.js';
 import {
   deleteAllForAgent,
 } from '../message-store.js';
@@ -114,11 +115,12 @@ function seedMessage(id: string, role = 'user', lane = 'owner'): string {
   return id;
 }
 
+const summaryText = (id: string): string => `a summary long enough to be embedded: ${id}`;
 function seedSummary(id: string): string {
   db().prepare(`
     INSERT INTO summaries (id, agent_id, depth, kind, content, token_count, earliest_at, latest_at)
     VALUES (?, ?, 0, 'rollup', ?, 20, datetime('now'), datetime('now'))
-  `).run(id, AGENT, `a summary long enough to be embedded: ${id}`);
+  `).run(id, AGENT, summaryText(id));
   return id;
 }
 
@@ -169,6 +171,21 @@ describe('§1 the write-after-delete race — RUN, not simulated', () => {
       embCount('message', id),
       'an embedding whose source died mid-flight must not be written at all',
     ).toBe(0);
+  });
+
+  it.each([
+    ['removed', (id: string) => purgeSummary(id)],
+    ['edited', (id: string) => updateSummaryContent(id, 'the owner put quite other words in this summary', 9)],
+  ])('a summary %s WHILE its embedding is being computed keeps no preview of the old words', async (_what, change) => {
+    const id = seedSummary('s-race');
+    releaseEmbed = () => {};
+    const gate = releaseEmbed;
+    const inFlight = storeEmbedding('summary', id, AGENT, summaryText(id));
+    await vi.waitFor(() => { if (releaseEmbed === gate) throw new Error('not gated yet'); });
+    change(id);
+    (releaseEmbed as unknown as () => void)();
+    await inFlight;
+    expect(embCount('summary', id)).toBe(0);
   });
 
   it('CONTROL: the same call with the source still alive DOES write', async () => {
@@ -247,7 +264,7 @@ describe('§4 an orphan that no trigger could have seen still cannot SERVE', () 
   it('the other kinds are unaffected in BOTH directions', async () => {
     const s = seedSummary('s-live');
     const t = seedTechnique('t-live');
-    await storeEmbedding('summary', s, AGENT, 'a summary long enough to be embedded here');
+    await storeEmbedding('summary', s, AGENT, summaryText(s));
     await storeEmbedding('technique', t, null, 'a technique description long enough to embed');
     plantEmbedding('summary', 's-gone');
 
@@ -265,7 +282,7 @@ describe('§4 an orphan that no trigger could have seen still cannot SERVE', () 
     const s = seedSummary('s-x');
     const t = seedTechnique('t-x');
     await storeEmbedding('message', m, AGENT, 'content long enough to embed for real');
-    await storeEmbedding('summary', s, AGENT, 'a summary long enough to be embedded here');
+    await storeEmbedding('summary', s, AGENT, summaryText(s));
     await storeEmbedding('technique', t, null, 'a technique description long enough to embed');
 
     deleteAllForAgent(AGENT);
@@ -297,7 +314,7 @@ describe('§6 the sweep clears the existing backlog — and is not a blanket del
     const liveMsg = seedMessage('m-keep');
     const liveSum = seedSummary('s-keep');
     await storeEmbedding('message', liveMsg, AGENT, 'content long enough to embed for real');
-    await storeEmbedding('summary', liveSum, AGENT, 'a summary long enough to be embedded here');
+    await storeEmbedding('summary', liveSum, AGENT, summaryText(liveSum));
 
     // Orphans of each declared kind, planted as a DROP TABLE would leave them.
     plantEmbedding('message', 'm-dead');

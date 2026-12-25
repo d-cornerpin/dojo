@@ -18,8 +18,8 @@ export async function reembedNullVaultEntries(limit = 200): Promise<number> {
     try {
       const model = embeddingModelKey();   // read before the call: the label of the model that makes this vector
       const emb = await generateEmbedding(row.content);
-      db.prepare('UPDATE vault_entries SET embedding = ?, embedding_model = ? WHERE id = ?').run(Buffer.from(emb.buffer), model, row.id);
-      fixed++;
+      fixed += db.prepare('UPDATE vault_entries SET embedding = ?, embedding_model = ? WHERE id = ? AND content = ?')
+        .run(Buffer.from(emb.buffer), model, row.id, row.content).changes;
     } catch { /* best effort, retry next pass */ }
   }
   if (fixed > 0) logger.info('Re-embedded vault entries', { fixed });

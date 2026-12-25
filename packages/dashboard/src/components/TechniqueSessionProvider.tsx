@@ -58,7 +58,7 @@ Guide me through:
 
 Let's start, what kind of technique would you like to create?`;
 
-function getEditContext(name: string, description: string, instructions: string): string {
+function getEditContext(name: string, id: string, description: string, instructions: string): string {
   const lineCount = instructions ? instructions.split('\n').length : 0;
   const charCount = instructions?.length ?? 0;
   return `I want to edit an existing technique in the dojo called "${name}".
@@ -66,11 +66,11 @@ function getEditContext(name: string, description: string, instructions: string)
 Description (currently): ${description || '(none)'}
 
 Current TECHNIQUE.md is loaded on disk (${charCount.toLocaleString()} chars, ${lineCount} lines). Read it the moment you need it:
-  • technique_read(name="${name}", action="outline"), section list + line ranges, never truncates
-  • technique_read(name="${name}", action="section", section_name="…"), read one section
-  • technique_read(name="${name}", action="search", query="…"), grep across TECHNIQUE.md and supporting files
+  • technique_read(name="${id}", action="outline"), section list + line ranges, never truncates
+  • technique_read(name="${id}", action="section", section_name="…"), read one section
+  • technique_read(name="${id}", action="search", query="…"), grep across TECHNIQUE.md and supporting files
 
-I can see the technique mat on my screen with the current content. When we're done, use update_technique to save the changes. What I'd like changed is below.`;
+I can see the technique mat on my screen with the current content. When we're done, use update_technique(name="${id}") to save the changes. What I'd like changed is below.`;
 }
 
 function getSetupContext(name: string, slug: string, directoryPath: string | null): string {
@@ -113,6 +113,8 @@ export function stripBuilderContext(content: string): string {
 const NO_FIELDS: MatFields = { displayName: '', description: '', tags: [], instructions: '' };
 const EMPTY_CANVAS: CanvasState = { ...NO_FIELDS, name: '', written: NO_FIELDS, files: [] };
 
+const LOAD_FAILED = 'This technique could not be loaded';
+
 const FIELD_LABELS = { displayName: 'name', description: 'description', tags: 'tags', instructions: 'instructions' };
 const FIELDS = Object.keys(FIELD_LABELS) as Array<keyof MatFields>;
 
@@ -150,6 +152,8 @@ export interface TechniqueSessionApi {
   trainerName: string;
   canvas: CanvasState;
   saving: boolean;
+  /** The stored technique has not been read yet: Save would write over it unseen. */
+  unread: boolean;
   error: string | null;
   setError: (e: string | null) => void;
   handleCanvasChange: (updates: Partial<CanvasState>) => void;
@@ -161,7 +165,7 @@ export interface TechniqueSessionApi {
 
 const FALLBACK: TechniqueSessionApi = {
   active: false, ready: false, trainerAgentId: 'trainer', trainerName: '',
-  canvas: EMPTY_CANVAS, saving: false, error: null,
+  canvas: EMPTY_CANVAS, saving: false, unread: false, error: null,
   setError: () => {}, handleCanvasChange: () => {}, saveTechnique: async () => {},
   prepareOutgoing: (typed) => ({ outgoing: typed, commit: () => {}, rollback: () => {} }),
   start: () => {}, end: () => {},
@@ -222,12 +226,14 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
   const loadTechniqueFromDisk = useCallback(async (id: string, token: number) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const data = await api.request<any>(`/techniques/${id}`);
-    if (data.ok) {
+    if (!startGuard.isCurrent(token) || createdTechniqueIdRef.current !== id) return;   // the Mat shows another one by now
+    if (!data.ok) setError(`${LOAD_FAILED} (${data.error}). Close the Mat and open it again.`);
+    else {
+      setError((e) => (e?.startsWith(LOAD_FAILED) ? null : e));
       // Names only: a stored file's body is never held here, so Save cannot rewrite it.
       const files: MatFile[] = (data.data.files ?? [])
         .filter((f: { isDirectory: boolean }) => !f.isDirectory)
         .map((f: { path: string }) => ({ path: f.path }));
-      if (!startGuard.isCurrent(token) || createdTechniqueIdRef.current !== id) return;   // the Mat shows another one by now
       showWritten({
         displayName: data.data.name,
         description: data.data.description ?? '',
@@ -355,11 +361,12 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
 
     if (isFirstMessage) {
       const c = canvasRef.current;
+      const id = sess.editId ?? c.name;   // the folder name on the Mat can be typed over
       const isSetupMode = isEditMode && c.state === 'needs_setup';
       const contextMessage = isSetupMode
-        ? getSetupContext(c.displayName, c.name, techniqueDirectoryPathRef.current)
+        ? getSetupContext(c.displayName, id, techniqueDirectoryPathRef.current)
         : isEditMode
-          ? getEditContext(c.displayName, c.description, c.instructions)
+          ? getEditContext(c.displayName, id, c.description, c.instructions)
           : sess.from
             ? `${BUILDER_CONTEXT}\n\nStart from this finished task:\n${sess.from}\nWrite the steps that made it work; ask me only for what the record does not show.`
             : BUILDER_CONTEXT;
@@ -397,16 +404,10 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
           });
           if (!ir.ok) throw new Error(`Failed to save instructions: ${ir.error}`);
         }
-        const metaRes = await api.request(`/techniques/${existingId}`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            displayName: c.displayName.trim(),
-            description: c.description.trim(),
-            tags: c.tags,
-          }),
-        });
-        if (!metaRes.ok) {
-          throw new Error(metaRes.error || 'Failed to update technique metadata');
+        const changed = (['displayName', 'description', 'tags'] as const).filter((f) => differs(c, c.written, f));
+        if (changed.length > 0) {
+          const metaRes = await api.request(`/techniques/${existingId}`, { method: 'PUT', body: JSON.stringify(c, [...changed]) });
+          if (!metaRes.ok) throw new Error(metaRes.error || 'Failed to update technique metadata');
         }
         if (publish) {
           const pr = await api.request(`/techniques/${existingId}/publish`, { method: 'POST' });
@@ -443,6 +444,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     trainerName,
     canvas,
     saving,
+    unread: session?.mode === 'edit' && canvas.state === undefined,
     error,
     setError,
     handleCanvasChange,

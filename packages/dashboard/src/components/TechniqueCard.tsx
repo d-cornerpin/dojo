@@ -33,23 +33,23 @@ export const stateBadge: Record<string, { cls: string; label: string }> = {
   needs_setup: { cls: 'badge--warn', label: 'Needs setup' },
 };
 
-interface ExportResolution {
-  ref: string;
-  source: string;
-  action: 'bundled' | 'declared_as_manual_step';
-  detail: string;
-}
+const listed = (paths: string[]) => paths.slice(0, 5).join(', ') + (paths.length > 5 ? ` and ${paths.length - 5} more` : '');
 
 /** The toast line for links the export left out of the package. */
 export function skippedLinksMessage(paths: string[]): string {
-  const shown = paths.slice(0, 5).join(', ');
-  const more = paths.length > 5 ? ` and ${paths.length - 5} more` : '';
-  return `Exported. ${paths.length} link${paths.length === 1 ? ' was' : 's were'} left out (links are never followed): ${shown}${more}.`;
+  return `Exported. ${paths.length} link${paths.length === 1 ? ' was' : 's were'} left out (links are never followed): ${listed(paths)}.`;
 }
 
-async function exportTechniqueToBrowser(id: string): Promise<{ resolutions: ExportResolution[]; skippedLinks: string[] }> {
-  // `requestRaw`, not `request`: this call's answer is a zip plus two RESPONSE
-  // HEADERS (`X-Dojo-Export-Resolutions`, `Content-Disposition`) that no JSON envelope carries.
+/** The paths an export header names; an absent or malformed header names none, and the zip is still delivered. */
+function pathsIn(header: string | null): string[] {
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(header ?? ''), ch => ch.charCodeAt(0))));
+    return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === 'string') : [];
+  } catch { return []; }
+}
+
+async function exportTechniqueToBrowser(id: string): Promise<{ missingFiles: string[]; skippedLinks: string[] }> {
+  // `requestRaw`, not `request`: the answer is a zip, and response headers name what was left out of it.
   const sent = await requestRaw(`/techniques/${id}/export`, { method: 'POST' });
   if (!sent.ok) throw new Error(sent.error);
   const res = sent.response;
@@ -63,34 +63,13 @@ async function exportTechniqueToBrowser(id: string): Promise<{ resolutions: Expo
     throw new Error(message);
   }
 
-  // Pick up the auto-resolver's log before consuming the body. Server
-  // base64-encodes the JSON to keep the header value ASCII-safe (some
-  // detail strings contain non-Latin characters like the file-path
-  // arrows used in stub messages).
-  let resolutions: ExportResolution[] = [];
-  const resolutionsHeader = res.headers.get('X-Dojo-Export-Resolutions');
-  if (resolutionsHeader) {
-    try {
-      const json = atob(resolutionsHeader);
-      const parsed = JSON.parse(json);
-      if (Array.isArray(parsed)) resolutions = parsed as ExportResolution[];
-    } catch { /* malformed header: ignore, still deliver the zip */ }
-  }
-
-  // Links inside the technique folder are never followed into the package; the server names them.
-  let skippedLinks: string[] = [];
-  const skippedHeader = res.headers.get('X-Dojo-Export-Skipped-Links');
-  if (skippedHeader) {
-    try {
-      const parsed = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(skippedHeader), ch => ch.charCodeAt(0))));
-      if (Array.isArray(parsed)) skippedLinks = parsed.filter((p): p is string => typeof p === 'string');
-    } catch { /* malformed header: still deliver the zip */ }
-  }
-
   const blob = await res.blob();
   saveBlobAs(blob, downloadFilename(res, `${id}.dojo.zip`));
 
-  return { resolutions, skippedLinks };
+  return {
+    missingFiles: pathsIn(res.headers.get('X-Dojo-Export-Missing-Files')),
+    skippedLinks: pathsIn(res.headers.get('X-Dojo-Export-Skipped-Links')),
+  };
 }
 
 export const TechniqueCard = ({
@@ -110,26 +89,11 @@ export const TechniqueCard = ({
     if (sharing) return;
     setSharing(true);
     try {
-      const { resolutions, skippedLinks } = await exportTechniqueToBrowser(technique.id);
+      const { missingFiles, skippedLinks } = await exportTechniqueToBrowser(technique.id);
       if (skippedLinks.length > 0) toast.warning(skippedLinksMessage(skippedLinks));
-      // Auto-resolver ran when TECHNIQUE.md referenced files we
-      // couldn't drop straight into the zip. Summarize: how many got
-      // bundled (we found the file and shipped it) vs how many got
-      // added as manual_steps (couldn't fetch; receiver's user
-      // supplies). Non-blocking toast; the zip already downloaded.
-      if (resolutions.length > 0) {
-        const bundled = resolutions.filter(r => r.action === 'bundled').length;
-        const manual = resolutions.filter(r => r.action === 'declared_as_manual_step').length;
-        const parts: string[] = [];
-        if (bundled > 0) parts.push(`${bundled} file${bundled === 1 ? '' : 's'} included`);
-        if (manual > 0) parts.push(`${manual} manual setup step${manual === 1 ? '' : 's'}`);
-        const summary = `Exported with ${parts.join(' and ')}.`;
-        if (manual > 0) toast.warning(summary);
-        else toast.info(summary);
-      }
+      if (missingFiles.length > 0) toast.warning(`Exported without files that are not in the technique's folder: ${listed(missingFiles)}. To include them, put them there and share again.`);
     } catch (err) {
       // Hard failures (technique not found, IO error, etc.) get an error toast.
-      // Validator refusals never throw: they are auto-resolved server-side.
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
       setSharing(false);

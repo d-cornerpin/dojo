@@ -199,13 +199,15 @@ export function getDescendantMessages(summaryId: string): Message[] {
 
 // ── Update Functions ──
 
-export function updateSummaryContent(id: string, content: string, tokenCount: number): void {
-  const db = getDb();
-  db.prepare(`
-    UPDATE summaries SET content = ?, token_count = ?, kind = CASE WHEN kind IN ('uncondensed', 'kept_whole') THEN 'leaf' ELSE kind END WHERE id = ?
-  `).run(content, tokenCount, id);
+/** Writes a summary's text; with `was`, only while the row still holds that text. False when nothing was written. */
+export function updateSummaryContent(id: string, content: string, tokenCount: number, was?: string): boolean {
+  const written = getDb().prepare(`
+    UPDATE summaries SET content = ?, token_count = ?, kind = CASE WHEN kind IN ('uncondensed', 'kept_whole') THEN 'leaf' ELSE kind END
+     WHERE id = ? AND content = COALESCE(?, content)
+  `).run(content, tokenCount, id, was ?? null).changes > 0;
 
-  logger.info('Updated summary content', { summaryId: id, tokenCount });
+  if (written) logger.info('Updated summary content', { summaryId: id, tokenCount });
+  return written;
 }
 
 export function deleteSummary(id: string): void {

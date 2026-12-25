@@ -7,20 +7,14 @@ import { Readable, PassThrough } from 'node:stream';
 // Readable is part of the return type so callers know they can pipe it.
 import { createLogger } from '../logger.js';
 import { getTechnique } from './store.js';
-import { collectTechniqueFiles, withBundledEntries, packageNotes, readFolderText, type FileEntry } from './share-disk.js';
+import { collectTechniqueFiles, withManifest, packageNotes, readFolderText, type FileEntry } from './share-disk.js';
 import { scrubFiles, type Redaction } from './scrub.js';
 import { callModel } from '../agent/model.js';
 import { roleModelId } from '../agent/model-switch.js';
 import { pickWriter } from '../memory/writer.js';
 import { isStandardModelRow } from '../services/local-standard.js';
 import { getTrainerAgentId } from '../config/platform.js';
-import {
-  readDependencyManifest,
-  validateTechniqueFileReferences,
-  autoResolveViolations,
-  type AutoResolution,
-  type DependencyManifest,
-} from './dependencies.js';
+import { readDependencyManifest, validateTechniqueFileReferences, withMissingFilesAsSteps } from './dependencies.js';
 
 const logger = createLogger('technique-share-export');
 
@@ -223,36 +217,17 @@ function buildFallbackReadme(
  */
 export async function exportTechnique(
   techniqueId: string,
-): Promise<{ stream: Readable; filename: string; autoResolutions: AutoResolution[]; skippedLinks: string[] }> {
+): Promise<{ stream: Readable; filename: string; missingFiles: string[]; skippedLinks: string[] }> {
   const technique = getTechnique(techniqueId);
   if (!technique) {
     throw new Error(`Technique "${techniqueId}" not found`);
   }
 
-  // Auto-resolve file references: concrete source paths that exist on disk and are not sensitive are COPIED
-  // into the zip and named in a manual step; paths that do not exist (runtime artifacts) or cannot be
-  // located become manual_steps. Whatever remains is returned beside the stream for the dashboard to show.
-  // Export always produces a zip.
-  let workingManifest: DependencyManifest = readDependencyManifest(technique.directoryPath);
-  let autoResolutions: AutoResolution[] = [];
-  const extraBundledFiles: Array<{ relPath: string; absSourcePath: string }> = [];
-
-  const md = readFolderText(technique.directoryPath, 'TECHNIQUE.md');
-  if (md !== null) {
-    const validation = validateTechniqueFileReferences(technique.directoryPath, md, workingManifest);
-    if (!validation.ok) {
-      const resolved = autoResolveViolations(technique.directoryPath, validation.violations, workingManifest);
-      workingManifest = resolved.patchedManifest;
-      autoResolutions = resolved.resolutions;
-      extraBundledFiles.push(...resolved.filesToBundle);
-      logger.info('Export auto-resolved file references', {
-        techniqueId,
-        violationCount: validation.violations.length,
-        bundledCount: resolved.filesToBundle.length,
-        manualStepCount: resolved.resolutions.filter(r => r.action === 'declared_as_manual_step').length,
-      });
-    }
-  }
+  // Only the technique's own folder travels: a file TECHNIQUE.md names outside it is a setup step, never copied.
+  const manifestOnDisk = readDependencyManifest(technique.directoryPath);
+  const md = readFolderText(technique.directoryPath, 'TECHNIQUE.md') ?? '';
+  const { violations } = validateTechniqueFileReferences(technique.directoryPath, md, manifestOnDisk);
+  const missingFiles = [...new Set(violations.map((v) => v.reference.raw))];
 
   const collected = collectTechniqueFiles(technique.directoryPath);
   const skippedLinks = collected.skippedLinks;
@@ -260,9 +235,8 @@ export async function exportTechnique(
     logger.warn('Export skipped links inside the technique folder', { techniqueId, skippedLinks });
   }
 
-  // Every file and the description go through the scrubber below, so the patched
-  // dependency manifest and the auto-bundled files join the walked files BEFORE it runs.
-  const entries = withBundledEntries(collected.entries, technique.directoryPath, workingManifest, extraBundledFiles);
+  // Every file and the description go through the scrubber below, so the manifest joins the walked files BEFORE it.
+  const entries = withManifest(collected.entries, technique.directoryPath, withMissingFilesAsSteps(manifestOnDisk, missingFiles));
   if (entries.length === 0) {
     throw new Error(`Technique "${techniqueId}" has no files to export`);
   }
@@ -343,5 +317,5 @@ export async function exportTechnique(
   archive.finalize();
 
   const safeName = technique.id.replace(/[^a-z0-9-]/g, '-');
-  return { stream: passthrough, filename: `${safeName}.dojo.zip`, autoResolutions, skippedLinks };
+  return { stream: passthrough, filename: `${safeName}.dojo.zip`, missingFiles, skippedLinks };
 }

@@ -8,8 +8,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { homeDir } from '../home.js';
-import { shareDeny } from '../agent/brokers/fs.js';
-import { resolvePathArg } from '../agent/brokers/resolve.js';
 
 export const DEPENDENCY_MANIFEST_FILENAME = 'dependencies.json';
 export const DEPENDENCY_MANIFEST_VERSION = 1;
@@ -239,138 +237,12 @@ function normalize(p: string): string {
   return p.replace(/^\.\//, '').replace(/\\/g, '/');
 }
 
-// Auto-resolution: try to resolve each violation instead of refusing the export. (1) A real file on the
-// author's disk (absolute, ~/ or `..`-escape) is copied into the export bundle and named in a manual_step.
-// (2) A path that exists nowhere (a runtime file such as /tmp/campaign.yaml) becomes a manual_step. (3) A
-// relative path missing from the technique dir becomes a manual_step noting the author must re-export.
-// A file the share check refuses (keys, secrets, .env, the database and its copies) or any file in ~/.ssh is never
-// bundled, wherever the reference really points: it gets a manual step instead, before anything reads it.
-
-/** Max size of any single auto-bundled file (avoid bloating the zip). */
-const AUTO_BUNDLE_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
-
-const AUTO_BUNDLE_SUBDIR = 'bundled-assets';
-
-export interface AutoResolution {
-  reference: FileReference;
-  action: 'bundled' | 'declared_as_manual_step';
-  detail: string;
-}
-
-export interface AutoResolveResult {
-  resolutions: AutoResolution[];
-  patchedManifest: DependencyManifest;
-  /** Files to copy into the export zip, in addition to the technique's own files. */
-  filesToBundle: Array<{ relPath: string; absSourcePath: string }>;
-}
-
-// No file from ~/.ssh goes into a package, public keys too: an importer who installs one gives the exporter its login.
-const fromSshFolder = (p: string): boolean => p.startsWith(path.join(homeDir(), '.ssh') + path.sep);
-
-// Resolve a raw reference to an absolute source path on disk, or null when it does not point at a locatable
-// path (a URL-like string, or a relative path under the technique dir that is already known to be missing).
-function resolveSourcePath(raw: string, dirPath: string): string | null {
-  if (raw.startsWith('~/')) return path.join(homeDir(), raw.slice(2));
-  if (raw === '~') return homeDir();
-  if (path.isAbsolute(raw)) return raw;
-  if (raw.split(/[\\/]/).includes('..')) return path.resolve(dirPath, raw);
-  return null;
-}
-
-export function autoResolveViolations(
-  dirPath: string,
-  violations: ValidationViolation[],
-  manifest: DependencyManifest,
-): AutoResolveResult {
-  const patchedManifest: DependencyManifest = {
-    version: manifest.version,
-    system_packages: [...(manifest.system_packages ?? [])],
-    language_packages: [...(manifest.language_packages ?? [])],
-    repos: [...(manifest.repos ?? [])],
-    models_or_assets: [...(manifest.models_or_assets ?? [])],
-    manual_steps: [...(manifest.manual_steps ?? [])],
-  };
-  const resolutions: AutoResolution[] = [];
-  const filesToBundle: Array<{ relPath: string; absSourcePath: string }> = [];
-
-  // Source path to destination, so a file mentioned twice is copied once.
-  const bundled = new Map<string, string>();
-  const declaredManualSteps = new Set<string>();
-
-  const addManualStep = (step: string): void => {
-    if (declaredManualSteps.has(step)) return;
-    declaredManualSteps.add(step);
-    patchedManifest.manual_steps.push(step);
-  };
-
-  for (const v of violations) {
-    const raw = v.reference.raw;
-    const sourcePath = resolveSourcePath(raw, dirPath);
-
-    if (sourcePath) {
-      const at = resolvePathArg(sourcePath);
-      if (!at.ok || shareDeny(at.value, 'technique export') || fromSshFolder(at.value.lexical) || fromSshFolder(at.value.real)) {
-        const step = `Provide value for "${raw}" at import time: original was on the sensitive-files blocklist and was deliberately NOT bundled with this technique.`;
-        addManualStep(step);
-        resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
-        continue;
-      }
-
-      try {
-        const stat = fs.statSync(sourcePath);
-        if (stat.isFile() && stat.size > 0 && stat.size <= AUTO_BUNDLE_MAX_BYTES) {
-          let destRel = bundled.get(sourcePath);
-          if (!destRel) {
-            const parsed = path.parse(sourcePath);
-            destRel = `${AUTO_BUNDLE_SUBDIR}/${parsed.base}`;
-            // Disambiguate when two source paths share a basename.
-            for (let n = 2; [...bundled.values()].includes(destRel); n++) {
-              destRel = `${AUTO_BUNDLE_SUBDIR}/${parsed.name}-${n}${parsed.ext}`;
-            }
-            bundled.set(sourcePath, destRel);
-            filesToBundle.push({ relPath: destRel, absSourcePath: sourcePath });
-          }
-          addManualStep(`TECHNIQUE.md names "${raw}"; the file is in this package at ${destRel}, point the reference there.`);
-          resolutions.push({
-            reference: v.reference,
-            action: 'bundled',
-            detail: `Bundled ${sourcePath} (${stat.size} bytes) → ${destRel}`,
-          });
-          continue;
-        }
-        if (stat.isFile() && stat.size > AUTO_BUNDLE_MAX_BYTES) {
-          const step = `Provide file at "${raw}" (${(stat.size / 1024 / 1024).toFixed(1)}MB, exceeds the ${AUTO_BUNDLE_MAX_BYTES / 1024 / 1024}MB auto-bundle cap): receiving user must supply manually at runtime.`;
-          addManualStep(step);
-          resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
-          continue;
-        }
-        // Directory or zero-byte file: describe rather than bundle.
-        const step = `Provide path at "${raw}": author had ${stat.isDirectory() ? 'a directory' : 'an empty file'} here at export time; receiving user supplies real contents.`;
-        addManualStep(step);
-        resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
-        continue;
-      } catch {
-        // ENOENT or permission issue: fall through to the "doesn't exist" path.
-      }
-
-      // A concrete-looking path that does not exist (a runtime path the user creates at use time).
-      const step = `User must supply file at "${raw}" at runtime: the technique's instructions reference this path, but no file was present on the author's machine at export. (Common for /tmp paths and other runtime artifacts.)`;
-      addManualStep(step);
-      resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
-      continue;
-    }
-
-    // No locatable source: usually a relative path the author meant to ship but did not; flag it so the
-    // author re-exports with the file included.
-    const step = `MISSING file "${raw}": the technique's TECHNIQUE.md references this path, but no such file exists in the technique directory and no source could be located on the author's machine. The original author should add the file and re-export.`;
-    addManualStep(step);
-    resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
-  }
-
+/** The manifest that travels: each file TECHNIQUE.md names and the folder lacks becomes a setup step for the importer. */
+export function withMissingFilesAsSteps(manifest: DependencyManifest, missing: string[]): DependencyManifest {
+  const steps = [...manifest.manual_steps, ...missing.map((raw) =>
+    `Provide "${raw}": TECHNIQUE.md names this path, and the package holds only the files of the technique's own folder.`)];
   // The package goes to someone else: no step carries the author's home folder.
-  patchedManifest.manual_steps = patchedManifest.manual_steps.map((s) => (typeof s === 'string' ? s.split(homeDir()).join('~') : s));
-
-  return { resolutions, patchedManifest, filesToBundle };
+  return { ...manifest, manual_steps: steps.map((s) => (typeof s === 'string' ? s.split(homeDir()).join('~') : s)) };
 }
 
 // Format a validation result into one human-readable refusal message for the calling agent.
@@ -387,6 +259,6 @@ export function formatValidationRefusal(result: ValidationResult): string {
     }
   }
   lines.push('');
-  lines.push('Resolve each by EITHER (a) copying the file into the technique\'s support directory and updating TECHNIQUE.md to reference it relatively (e.g. "./script.py"), OR (b) adding it to dependencies.json under repos / models_or_assets / manual_steps so the importing trainer knows how to fetch or build it.');
+  lines.push('Resolve each by EITHER (a) putting the file in the technique\'s support directory (a new technique: pass it in `files`) and updating TECHNIQUE.md to reference it relatively (e.g. "./script.py"), OR (b) adding it to dependencies.json under repos / models_or_assets / manual_steps so the importing trainer knows how to fetch or build it.');
   return lines.join('\n');
 }

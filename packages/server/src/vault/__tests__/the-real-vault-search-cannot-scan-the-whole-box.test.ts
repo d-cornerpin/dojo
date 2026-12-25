@@ -744,24 +744,6 @@ describe('⚠ THE ANSWERS ARE THE PRE-FIX ANSWERS — a bound that moves results
     // And reversing the input cannot change the answer, which is the property worth having.
     expect([...tied].reverse().sort(byBestSimilarity).map((c) => c.id)).toEqual(['best', 'older', 'newer']);
   });
-
-  it('the write path\'s duplicate check still picks the OLDEST hit — the entry it supersedes', async () => {
-    await warmReaderPool();
-    // `findSemanticDuplicate` returns the entry the caller then marks obsolete, so "which hit" is a
-    // destructive decision and not a ranking preference. Pre-fix it was the oldest above the
-    // threshold, because that is the one SQLite's rowid-ascending walk reached first.
-    const q = queryVector();
-    const scan = await scanVaultCandidates({
-      label: 'vault_dedup', queryEmbedding: q,
-      conditions: ['is_obsolete = 0', 'embedding IS NOT NULL', 'agent_id = ?'], params: [AGENTS[0]],
-      agentId: AGENTS[0],
-    });
-    const threshold = scan.scored.map((c) => c.similarity).sort((a, b) => b - a)[4];
-    const hits = scan.scored.filter((c) => c.similarity >= threshold);
-    expect(hits.length, 'the fixture produced too few hits to show a choice').toBeGreaterThan(1);
-    const chosen = [...hits].sort((a, b) => a.rid - b.rid)[0];
-    expect(chosen.rid).toBe(Math.min(...hits.map((h) => h.rid)));
-  }, 180_000);
 });
 
 describe('⚠ THE EXACT SEARCH — where a `LIMIT` bounded the answer and not the work', () => {

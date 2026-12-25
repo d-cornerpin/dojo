@@ -17,6 +17,7 @@ import {
   restoreEntry,
   deleteEntry,
   getVaultStats,
+  sqlUtcStamp,
 } from '../../vault/store.js';
 import { getDreamReports, getLatestDreamReport } from '../../vault/dream-reports.js';
 import { bulkDiscardUnprocessedConversations } from '../../vault/archive-store.js';
@@ -125,7 +126,7 @@ vaultRouter.post('/conversations/discard', async (c) => {
   }
   if (typeof body.olderThanDays === 'number' && body.olderThanDays > 0) {
     const cutoff = new Date(Date.now() - body.olderThanDays * 24 * 60 * 60 * 1000);
-    filter.olderThanIso = cutoff.toISOString();
+    filter.olderThanIso = sqlUtcStamp(cutoff);   // the form created_at is stored in
   }
   if (body.all === true) {
     filter.all = true;

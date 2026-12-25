@@ -26,6 +26,7 @@ import { homeDir } from '../home.js';
 
 export { getTechnique, resolveTechniqueRef, techniqueDirectory, isUnpublishedImport } from './technique-dir.js';
 import { supportingFileTargets } from './technique-folder.js';
+import { makeNewFolder, removeFolder } from './share-disk.js';
 export type { TechniqueMetadata } from './technique-dir.js';
 
 const logger = createLogger('technique-store');
@@ -104,8 +105,24 @@ export function createTechnique(params: CreateTechniqueParams): TechniqueMetadat
 
   const fileTargets = supportingFileTargets(dirPath, params.files);
   if (typeof fileTargets === 'string') throw new Error(fileTargets);
-  fs.mkdirSync(dirPath, { recursive: true });
+  // Refuses a folder that already exists, so a failed save can only ever remove a folder it made itself.
+  makeNewFolder(dirPath);
+  try {
+    fillNewTechnique(id, dirPath, fileTargets, params);
+  } catch (err) {
+    removeFolder(dirPath);
+    throw err;
+  }
 
+  const created = getTechnique(id)!;
+  logger.info('Technique created', { id, name: created.name, state: created.state });
+  embedTechniqueIntent(id);
+  broadcast({ type: 'technique:created', data: { id, name: created.name, state: created.state } });
+  return created;
+}
+
+/** Writes a new technique's files and rows into the folder made for it; throws when a named file is missing. */
+function fillNewTechnique(id: string, dirPath: string, fileTargets: Map<string, string>, params: CreateTechniqueParams): void {
   // Write TECHNIQUE.md
   fs.writeFileSync(path.join(dirPath, 'TECHNIQUE.md'), params.instructions, 'utf-8');
 
@@ -121,17 +138,11 @@ export function createTechnique(params: CreateTechniqueParams): TechniqueMetadat
   const manifest = params.dependencies ?? emptyDependencyManifest();
   writeDependencyManifest(dirPath, manifest);
 
-  // Refuse the create when TECHNIQUE.md references files missing from the support dir and the manifest, and roll
-  // back the partial directory so a failed create leaves no trace. Skipped when validateReferences=false
-  // (dashboard create-from-UI path; the export-time check still catches it).
+  // Refuse the create when TECHNIQUE.md references files missing from the support dir and the manifest. Skipped
+  // when validateReferences=false (dashboard create-from-UI path; the export-time check still catches it).
   if (params.validateReferences !== false) {
     const validation = validateTechniqueFileReferences(dirPath, params.instructions, manifest);
-    if (!validation.ok) {
-      try {
-        fs.rmSync(dirPath, { recursive: true, force: true });
-      } catch { /* best effort */ }
-      throw new TechniqueValidationError(formatValidationRefusal(validation));
-    }
+    if (!validation.ok) throw new TechniqueValidationError(formatValidationRefusal(validation));
   }
 
   // Write metadata.json
@@ -157,41 +168,34 @@ export function createTechnique(params: CreateTechniqueParams): TechniqueMetadat
 
   // (supporting files were written above, before validation)
 
-  // Insert into DB
+  // The two rows are one unit.
   const state = params.publish ? 'published' : 'draft';
-  db.prepare(`
-    INSERT INTO techniques (id, name, description, state, author_agent_id, author_agent_name, tags,
-                            directory_path, enabled, version, usage_count, build_project_id, build_squad_id,
-                            created_at, updated_at, published_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?, datetime('now'), datetime('now'), ?)
-  `).run(
-    id, params.displayName, params.description, state,
-    params.authorAgentId ?? null, params.authorAgentName ?? null,
-    JSON.stringify(params.tags ?? []), dirPath,
-    params.buildProjectId ?? null, params.buildSquadId ?? null,
-    params.publish ? new Date().toISOString() : null,
-  );
-
-  // Create version 1 snapshot (DB + disk).
   const filesSnapshot = getFilesSnapshot(dirPath);
   const createdAt = new Date().toISOString();
-  db.prepare(`
-    INSERT INTO technique_versions (id, technique_id, version_number, technique_md, changed_by, change_summary, files_snapshot, created_at)
-    VALUES (?, ?, 1, ?, ?, 'Initial version', ?, datetime('now'))
-  `).run(uuidv4(), id, params.instructions, params.authorAgentId ?? 'system', JSON.stringify(filesSnapshot));
+  const db = getDb();
+  withUnit(() => {
+    db.prepare(`
+      INSERT INTO techniques (id, name, description, state, author_agent_id, author_agent_name, tags,
+                              directory_path, enabled, version, usage_count, build_project_id, build_squad_id,
+                              created_at, updated_at, published_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?, datetime('now'), datetime('now'), ?)
+    `).run(
+      id, params.displayName, params.description, state,
+      params.authorAgentId ?? null, params.authorAgentName ?? null,
+      JSON.stringify(params.tags ?? []), dirPath,
+      params.buildProjectId ?? null, params.buildSquadId ?? null,
+      params.publish ? new Date().toISOString() : null,
+    );
+    db.prepare(`
+      INSERT INTO technique_versions (id, technique_id, version_number, technique_md, changed_by, change_summary, files_snapshot, created_at)
+      VALUES (?, ?, 1, ?, ?, 'Initial version', ?, datetime('now'))
+    `).run(uuidv4(), id, params.instructions, params.authorAgentId ?? 'system', JSON.stringify(filesSnapshot));
+  });
   writeDiskVersionSnapshot(dirPath, 1, params.instructions, {
     changedBy: params.authorAgentId ?? 'system',
     changeSummary: 'Initial version',
     createdAt,
   });
-
-  logger.info('Technique created', { id, name: params.displayName, state });
-
-  embedTechniqueIntent(id);
-
-  broadcast({ type: 'technique:created', data: { id, name: params.displayName, state } });
-
-  return getTechnique(id)!;
 }
 
 export function getTechniqueDetail(id: string): TechniqueDetail | null {

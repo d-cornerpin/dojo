@@ -190,7 +190,7 @@ type RebuildOutcome =
   | 'rebuilt'       // regenerated through the current path + filter
   | 'placeholder'   // descendants were all noise/tool traffic; minimal placeholder written
   | 'deferred'      // condensed summary whose children are not clean yet; next night
-  | 'skipped';      // cannot rebuild safely (e.g. source messages deleted, summary is the sole copy)
+  | 'skipped';      // cannot rebuild safely (source messages deleted, or the owner changed the summary meanwhile)
 
 async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise<RebuildOutcome> {
   let input: string;
@@ -210,8 +210,7 @@ async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise
     input = buildLeafInput(msgs);
     if (input.trim().length === 0 || proseChars(input) < MIN_PROSE_CHARS) {
       // Everything in the span is plumbing: the live path's placeholder for all-noise chunks (the raw rows remain).
-      writeRebuiltContent(flag, NO_CONVERSATION_PLACEHOLDER);
-      return 'placeholder';
+      return writeRebuiltContent(flag, NO_CONVERSATION_PLACEHOLDER);
     }
     depth = 0;
     targetTokens = summaryTargetTokens(input, modelCharsPerToken(modelId));   // proportional to the input, like the live path
@@ -229,8 +228,7 @@ async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise
     }
     const allPlaceholders = children.every(c => c.content === NO_CONVERSATION_PLACEHOLDER);
     if (allPlaceholders) {
-      writeRebuiltContent(flag, NO_CONVERSATION_PLACEHOLDER);
-      return 'placeholder';
+      return writeRebuiltContent(flag, NO_CONVERSATION_PLACEHOLDER);
     }
     input = condensedSummaryInput(children);
     depth = flag.depth;
@@ -277,15 +275,16 @@ async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise
   }
   const finalText = scrubbed.text.length > 0 ? scrubbed.text : NO_CONVERSATION_PLACEHOLDER;
 
-  writeRebuiltContent(flag, finalText);
-  return finalText === NO_CONVERSATION_PLACEHOLDER ? 'placeholder' : 'rebuilt';
+  return writeRebuiltContent(flag, finalText);
 }
 
-/** Persist the regenerated content. The AFTER UPDATE OF content triggers (migration 083) keep summaries_fts in
- *  sync; `refreshEmbedding` re-embeds best-effort (the scheduled backfill covers a summary left without a row). */
-function writeRebuiltContent(flag: FlaggedSummary, text: string): void {
-  updateSummaryContent(flag.id, text, estimateTokens(text));
+/** Persist the regenerated content, unless the owner edited or removed the summary since the scan read it. The
+ *  AFTER UPDATE OF content triggers (migration 083) keep summaries_fts in sync; `refreshEmbedding` re-embeds
+ *  best-effort (the scheduled backfill covers a summary left without a row). */
+function writeRebuiltContent(flag: FlaggedSummary, text: string): RebuildOutcome {
+  if (!updateSummaryContent(flag.id, text, estimateTokens(text), flag.content)) return 'skipped';
   refreshEmbedding('summary', flag.id, flag.agentId, text);
+  return text === NO_CONVERSATION_PLACEHOLDER ? 'placeholder' : 'rebuilt';
 }
 
 

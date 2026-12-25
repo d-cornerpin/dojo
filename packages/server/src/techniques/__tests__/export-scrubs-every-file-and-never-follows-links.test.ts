@@ -1,5 +1,5 @@
-// Everything that enters an exported package goes through the scrubber (the dependency manifest and
-// auto-bundled files included), and a link inside the technique folder is never followed out.
+// Everything that enters an exported package goes through the scrubber (the dependency manifest
+// included), and a link inside the technique folder is never followed out.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -47,21 +47,18 @@ async function zipOf(stream: Readable): Promise<Array<{ name: string; text: stri
 const textOf = (z: Array<{ name: string; text: string }>) => z.map(e => `${e.name}\n${e.text}`).join('\n----\n');
 
 describe('technique export', () => {
-  it('scrubs dependencies.json and every auto-bundled file, like the main files', async () => {
-    const ext = path.join(tmp, 'ext');
-    fs.mkdirSync(ext);
-    const helper = path.join(ext, 'helper.txt');
-    fs.writeFileSync(helper, `setup\n${SECRET_B}\n`);
+  it('scrubs dependencies.json and every supporting file, like the main files', async () => {
     const t = createTechnique({
       name: 'scrub-all', displayName: 'Scrub all', description: 'd',
-      instructions: `# T\nRead \`${helper}\` first.\n${SECRET_A}\n`,
+      instructions: `# T\nRead \`./helper.txt\` first.\n${SECRET_A}\n`,
+      files: [{ path: 'helper.txt', content: `setup\n${SECRET_B}\n` }],
       dependencies: { manual_steps: [{ description: `use ${SECRET_C}` }] } as never,
       validateReferences: false,
     } as never);
     const out = await exportTechnique(t.id);
     const z = await zipOf(out.stream);
     const all = textOf(z);
-    expect(z.some(e => e.name.endsWith('helper.txt'))).toBe(true);
+    expect(z.some(e => e.name === 'helper.txt')).toBe(true);
     expect(all).not.toContain('q'.repeat(18));
     expect(all).not.toContain('r'.repeat(18));
     expect(all).not.toContain('s'.repeat(18));

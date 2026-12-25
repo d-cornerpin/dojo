@@ -56,7 +56,7 @@ describe('the Technique Mat', () => {
   it('saving an untouched technique rewrites no file and no instructions', async () => {
     await openMat();
     await act(async () => { await latest.saveTechnique(false); });
-    expect(writes()).toEqual(['/techniques/t1']);
+    expect(writes()).toEqual([]);
   });
 
   it('a dropped text file and typed instructions are written; a file that is not text is refused', async () => {
@@ -66,7 +66,7 @@ describe('the Technique Mat', () => {
     await screen.findByText('R&D notes.md');
     fireEvent.change(screen.getByPlaceholderText(/## Purpose/), { target: { value: 'typed here' } });
     await act(async () => { await latest.saveTechnique(false); });
-    expect(writes()).toEqual(['/techniques/t1/files/R%26D%20notes.md', '/techniques/t1/instructions', '/techniques/t1']);
+    expect(writes()).toEqual(['/techniques/t1/files/R%26D%20notes.md', '/techniques/t1/instructions']);
   });
 
   it('only a file added on the Mat can be removed', async () => {
@@ -83,7 +83,7 @@ describe('the Technique Mat', () => {
     await act(async () => { emitFrame('technique:updated', { data: { id: 't1' } }); });
     await waitFor(() => expect(latest.canvas.instructions).toBe('Use example.com'));
     await act(async () => { await latest.saveTechnique(false); });
-    expect(writes()).toEqual(['/techniques/t1']);
+    expect(writes()).toEqual([]);
   });
 
   it('a file not yet saved stays through a reload and is written, and a refused second save shows what is stored', async () => {
@@ -98,7 +98,7 @@ describe('the Technique Mat', () => {
     act(save);
     expect(latest.canvas.instructions).toBe(instructions);
     await act(async () => { await latest.saveTechnique(false); });
-    expect(writes()).toEqual(['/techniques/t1/files/mine.md', '/techniques/t1']);
+    expect(writes()).toEqual(['/techniques/t1/files/mine.md']);
   });
 
   it('what was typed stays through a change of something else, and the text the change wrote is taken and said', async () => {
@@ -111,7 +111,36 @@ describe('the Technique Mat', () => {
     expect(latest.canvas.instructions).toBe('typed steps');
     expect(screen.getByText('A newer version replaced what you typed in: description')).toBeTruthy();
     await act(async () => { await latest.saveTechnique(false); });
-    expect(writes()).toEqual(['/techniques/t1/instructions', '/techniques/t1']);
+    expect(writes()).toEqual(['/techniques/t1/instructions']);
+  });
+
+  it('a changed description is sent alone, without the name and the tags', async () => {
+    await openMat();
+    fireEvent.change(screen.getByPlaceholderText(/What does this technique do/), { target: { value: 'typed words' } });
+    await act(async () => { await latest.saveTechnique(false); });
+    expect(request.mock.calls.filter((c) => c[1]?.method === 'PUT').map((c) => JSON.parse(c[1].body))).toEqual([{ description: 'typed words' }]);
+  });
+
+  it('a technique that could not be read says so and cannot be saved over, until a later read succeeds', async () => {
+    const answer = request.getMockImplementation()!;
+    request.mockResolvedValue({ ok: false, error: 'offline' });
+    await openMat();
+    expect(screen.getByText(/could not be loaded \(offline\)/)).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('e.g. Git Branch Cleanup'), { target: { value: 'Typed name' } });
+    const save = () => screen.getByRole('button', { name: 'Save draft' }) as HTMLButtonElement;
+    expect(save().disabled).toBe(true);
+    request.mockImplementation(answer);
+    await act(async () => { emitFrame('technique:updated', { data: { id: 't1' } }); });
+    await waitFor(() => expect(save().disabled).toBe(false));
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+  });
+
+  it('the Trainer is given the stored id, whatever is typed as the folder name', async () => {
+    await openMat();
+    fireEvent.change(screen.getByPlaceholderText('e.g. git-branch-cleanup'), { target: { value: 'other' } });
+    const { outgoing } = latest.prepareOutgoing('Shorten it.');
+    expect(outgoing).toContain('called "Tech"');
+    expect(outgoing.match(/\(name="[^"]*"/g)).toEqual(Array(4).fill('(name="t1"'));
   });
 
   it('a refused save_technique leaves no id: Save creates and writes over nothing', async () => {
@@ -135,7 +164,7 @@ describe('the Technique Mat', () => {
     await act(async () => { emitFrame('technique:created', { data: { id: 't2' } }); });
     await waitFor(() => expect(latest.canvas.name).toBe('t2'));
     await act(async () => { await latest.saveTechnique(false); });
-    expect(writes()).toEqual(['/techniques/t2/files/mine.md', '/techniques/t2']);
+    expect(writes()).toEqual(['/techniques/t2/files/mine.md']);
   });
 
   it('an update of another technique does not reach the Mat', async () => {

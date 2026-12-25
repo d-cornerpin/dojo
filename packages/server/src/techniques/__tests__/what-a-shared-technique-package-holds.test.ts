@@ -52,11 +52,10 @@ describe('what a shared technique package holds', () => {
     expect(names).not.toContain('metadata.json');
   });
 
-  it('names a bundled file in a manual step and carries no home folder path', () => {
-    const deps = JSON.parse(text['dependencies.json']) as { models_or_assets: unknown[]; manual_steps: string[] };
-    expect(deps.models_or_assets).toEqual([]);
-    expect(deps.manual_steps).toContain('TECHNIQUE.md names "~/Projects/outside.txt"; the file is in this package at bundled-assets/outside.txt, point the reference there.');
-    expect(text['bundled-assets/outside.txt']).toBe('OUTSIDE-TEXT');
+  it('names a file outside the folder in a setup step, does not carry it, and shows no home folder path', () => {
+    const deps = JSON.parse(text['dependencies.json']) as { manual_steps: string[] };
+    expect(deps.manual_steps.map((step) => step.split(':')[0])).toEqual(['Provide "~/Projects/outside.txt"', 'Provide "~/nowhere.yaml"']);
+    expect(Object.values(text).join('\n')).not.toContain('OUTSIDE-TEXT');
     expect(text['dependencies.json']).not.toContain(home);
   });
 
