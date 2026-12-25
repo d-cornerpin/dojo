@@ -120,6 +120,13 @@ describe('pkg postinstall reports a failed install', () => {
     expect(callsWaiting(log, 'osascript', 1)).toHaveLength(1);
   });
 
+  it('a Terminal that cannot be opened: postinstall fails, so the Installer does not report success', () => {
+    const { extra } = scratchSetup(0);
+    const bin = extra.PATH.split(':')[0];
+    fs.writeFileSync(path.join(bin, 'sudo'), '#!/bin/bash\nexit 1\n');
+    expect(underExtra(extra, () => runScript(SCRIPT)).status).toBe(1);
+  });
+
   it('postinstall itself exits 0, pass or fail, and its open call names the launcher path', () => {
     for (const installStatus of [0, 1]) {
       const { extra, launcher, log } = scratchSetup(installStatus);

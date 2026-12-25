@@ -102,6 +102,16 @@ describe('restore-db.sh --latest', () => {
     expect(markerOf(home)).toBe('current');
   });
 
+  it('passes by a newer copy made by hand (backup.sh), which may hold the very problem', () => {
+    const home = boxRightAfterARestore();
+    const manual = path.join(home, '.dojo', 'backups', '20300101-000000', 'dojo.db');
+    fixtureDb(manual, 'manual');
+    const later = Math.floor(Date.now() / 1000);
+    fs.utimesSync(manual, later, later);
+    expect(runRestore(home, '--latest', '--yes').status).toBe(0);
+    expect(markerOf(home)).toBe('pre');
+  });
+
   it('with no arguments still lists the safety copies — they are how you undo on purpose', () => {
     const home = boxRightAfterARestore();
     const { status, out } = runRestore(home);

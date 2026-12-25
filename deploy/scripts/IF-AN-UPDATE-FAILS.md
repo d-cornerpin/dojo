@@ -120,7 +120,11 @@ replacing the file underneath a running Dojo would damage it.
 bash ~/.dojo/scripts/restore-db.sh --latest
 ```
 
-It will show you what it is about to use, ask you to type `yes`, and then:
+`--latest` takes the newest copy Dojo made by itself before an update (`dojo-pre-...`), never
+one made with `backup.sh`. To use any other copy, give its path from B1 instead:
+`restore-db.sh --from <path>`.
+
+It will show you what it is about to use (check the date), ask you to type `yes`, and then:
 
 - copy your **current** data aside first, so this is undoable,
 - check the backup is sound **before** replacing anything,
@@ -156,12 +160,11 @@ If you go back to the older **3.3.3** app, the logs under `~/.dojo/logs/` may sh
 
 ## What you get back, and what you don't
 
-Restoring puts your database back to the copy's exact contents. **Anything that happened
-after that copy was made is gone from Dojo's memory**, messages, tasks and notes from
-the hours since the update.
+Restoring replaces Dojo's whole database with the copy. **Everything that changed in it
+after the copy was made is undone**: messages, tasks and memories, agents you added or
+changed, settings saved in it, and accounts connected since then (connect those again).
 
-Nothing else costs you anything. Your Google and Microsoft accounts stay connected. Your
-agents, messages, files and settings are untouched.
+Your files on the Mac are not touched, and neither are your keys in `~/.dojo/secrets.yaml`.
 
 ---
 
@@ -175,7 +178,7 @@ to, but an older version could. Your options:
    data, it puts the old app back as usual.
 2. **Check the other place backups live.** If you have ever run
    `~/.dojo/scripts/backup.sh`, there are copies under `~/.dojo/backups/`, and
-   `restore-db.sh` lists those too.
+   `restore-db.sh` lists those too (restore one with `--from <path>`).
 3. If neither helps, stop and ask for help before changing anything else. Your data is
    still there; nothing in this document deletes it.
 

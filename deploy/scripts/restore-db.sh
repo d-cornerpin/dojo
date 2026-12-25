@@ -21,7 +21,7 @@
 #   5. It prints exactly what it did, with paths.
 #
 #   ~/.dojo/scripts/restore-db.sh              # show what can be restored
-#   ~/.dojo/scripts/restore-db.sh --latest     # restore the newest restore point
+#   ~/.dojo/scripts/restore-db.sh --latest     # restore the newest automatic pre-update copy
 #   ~/.dojo/scripts/restore-db.sh --from FILE  # restore a specific one
 # ════════════════════════════════════════
 set -uo pipefail
@@ -148,7 +148,8 @@ list_points() {
     echo "  To put your data back:"
     echo "      1. Stop Dojo:   ~/.dojo/scripts/stop.sh"
     echo "      2. Restore:     ~/.dojo/scripts/restore-db.sh --latest"
-    echo "         (or --from <one of the paths above>)"
+    echo "         (--latest takes only the automatic pre-update copies, dojo-pre-*;"
+    echo "          for any other copy: --from <one of the paths above>)"
     echo "      3. Start Dojo:  ~/.dojo/scripts/start.sh"
     echo ""
 }
@@ -215,9 +216,10 @@ trap release_lock EXIT
 
 # ── 2. Choose the candidate ──
 if [ "$FROM" = "__latest__" ]; then
-    FROM="$(collect | grep -v '/dojo-replaced-[^/]*$' | head -1)"
-    [ -n "$FROM" ] || { echo "REFUSING: there are no pre-update restore points on this machine."; echo "Run this script with no arguments to see where they would be."; echo "Copies this script set aside (dojo-replaced-*) are listed by running it with no arguments; restore one on purpose with --from <file>."; exit 1; }
-    echo "Newest restore point: $FROM"
+    # Only the updater's own snapshots: a hand-made or set-aside copy may hold the very problem being undone.
+    FROM="$(collect | grep '/dojo-pre-[^/]*$' | head -1)"
+    [ -n "$FROM" ] || { echo "REFUSING: there are no pre-update restore points on this machine."; echo "Run this script with no arguments to see every copy there is, including ones made by hand (backup.sh)"; echo "and ones this script set aside (dojo-replaced-*); restore one of those on purpose with --from <file>."; exit 1; }
+    echo "Newest pre-update restore point: $FROM"
 fi
 [ -n "$FROM" ] || { echo "ERROR: no backup given. Run with no arguments to see the list."; exit 2; }
 [ -f "$FROM" ] || { echo "REFUSING: no such file: $FROM"; exit 1; }

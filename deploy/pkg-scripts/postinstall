@@ -40,7 +40,8 @@ exit 0
 LAUNCHER
 chmod +x "$LAUNCHER"
 
-# Open Terminal with the launcher (as the real user, single window)
-sudo -u "$REAL_USER" open -a Terminal "$LAUNCHER"
+# Open Terminal with the launcher (as the real user, single window). If it cannot be opened, setup
+# never starts, so the Installer must report a failure.
+sudo -u "$REAL_USER" open -a Terminal "$LAUNCHER" || exit 1
 
 exit 0
