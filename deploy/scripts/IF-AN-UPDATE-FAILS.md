@@ -123,6 +123,8 @@ bash ~/.dojo/scripts/restore-db.sh --latest
 `--latest` takes the newest copy Dojo made by itself before an update (`dojo-pre-...`), never
 one made with `backup.sh`. To use any other copy, give its path from B1 instead:
 `restore-db.sh --from <path>`.
+If Dojo tried the update more than once, or another update came after it, the newest copy may
+already hold the damage: take the one dated just before the bad update and give it with `--from`.
 
 It will show you what it is about to use (check the date), ask you to type `yes`, and then:
 

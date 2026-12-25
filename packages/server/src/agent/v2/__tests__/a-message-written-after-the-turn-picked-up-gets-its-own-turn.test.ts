@@ -60,7 +60,7 @@ const ask = (content: string): { state: string; served: number | null } => mockD
 function oneCall(reply: string, during?: () => Promise<unknown>, tool = false): void {
   callModelSpy.mockImplementationOnce(async () => {
     await during?.();
-    const toolCalls = tool ? [{ id: 'tc-1', name: 'file_read', arguments: { path: '/tips.txt' } }] : [];
+    const toolCalls = tool ? [{ id: 'tc-1', name: 'file_read', arguments: { path: import.meta.filename } }] : [];
     return { content: reply, toolCalls, inputTokens: 1, outputTokens: 1, stopReason: tool ? 'tool_use' : 'end_turn' };
   });
 }

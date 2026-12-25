@@ -53,6 +53,7 @@ place_db() {
 FROM=""
 ASSUME_YES=0
 MODE="list"
+AGAIN="${*:+$(printf ' %q' "$@")}"   # the options as typed; the loop below shifts them away
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -175,7 +176,7 @@ if [ -n "$LIVE" ]; then
     echo "Stop Dojo first, then run this again:"
     echo ""
     echo "    ~/.dojo/scripts/stop.sh"
-    echo "    ~/.dojo/scripts/restore-db.sh $*"
+    echo "    ~/.dojo/scripts/restore-db.sh$AGAIN"
     echo ""
     exit 1
 fi

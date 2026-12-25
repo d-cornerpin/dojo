@@ -8,6 +8,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { syncBuiltinESMExports } = require('node:module');
+const { promisify } = require('node:util');
 
 const AGENT_CLI_NET_MESSAGE = 'TEST NET: a test tried to start the real Claude CLI / Agent SDK. Script the in-tree transport (providers/anthropic-sdk.js) instead.';
 const NETWORK_NET_MESSAGE = 'TEST NET: a test tried to reach the network';
@@ -152,12 +153,18 @@ if (!globalThis.__dojoTestNetsLoaded) {
 
   for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
     const real = childProcess[name];
-    childProcess[name] = function netted(...args) {
+    const guard = (args) => {
       const line = () => args.flatMap((a) => (Array.isArray(a) ? a : [a])).filter((a) => typeof a === 'string').join(' ').slice(0, 120);
       if (startsTheCli(name, args)) throw new Error(`${AGENT_CLI_NET_MESSAGE} (child_process.${name}: ${line()})`);
       if (startsARealMessagesProgram(name, args)) throw new Error(`${MESSAGES_NET_MESSAGE} (child_process.${name}: ${line()})`);
       carryTheNets(args);
-      return real.apply(this, args);
+    };
+    childProcess[name] = function netted(...args) { guard(args); return real.apply(this, args); };
+    // `exec` and `execFile` carry their own promised form, which answers {stdout, stderr}: keep it, netted.
+    const promised = real[promisify.custom];
+    if (promised) childProcess[name][promisify.custom] = function (...args) {
+      try { guard(args); } catch (err) { return Promise.reject(err); }
+      return promised.apply(this, args);
     };
   }
   syncBuiltinESMExports();   // the SDK's own `import { spawn }` sees the netted function too
