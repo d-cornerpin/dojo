@@ -13,7 +13,7 @@ const googleRead = vi.fn(async (...a: unknown[]) => {
   const u = String(a[0]);
   if (u.includes('/drive/v3/files/')) return { ok: true as const, data: { id: 'f1', name: 'Doc', mimeType: driveMime } };
   if (u.includes('docs.googleapis.com')) return { ok: true as const, data: { title: 'Doc', body: { content: [{ paragraph: { elements: [{ textRun: { content: 'hello doc' } }] } }] } } };
-  if (u.includes('sheets.googleapis.com')) return { ok: true as const, data: { range: 'Sheet1', values: [['a', 'b']] } };
+  if (u.includes('sheets.googleapis.com')) return { ok: true as const, data: { sheets: [{ properties: { title: 'Sheet1' } }], range: 'Sheet1', values: [['a', 'b']] } };
 
   throw new Error(`unexpected url: ${u}`);
 });

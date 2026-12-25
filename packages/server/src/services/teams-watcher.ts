@@ -210,23 +210,16 @@ async function pollForNewMessages(): Promise<void> {
     }
     const pollStartIso = new Date().toISOString();
 
-    // Step 1: Get the chats, newest activity first, each with the time of its newest message
-    const chatsResult = await msGraphRead(
+    // Step 1: Get the chats, newest activity first, each with the time of its newest message, page by page until one
+    // is older than what was handled.
+    const chats = await readAllPages<{ id: string; topic: string | null; chatType: string; lastMessagePreview?: { createdDateTime?: string } | null }>(
       'me/chats?$top=50&$expand=lastMessagePreview&$orderby=lastMessagePreview/createdDateTime desc',
-      'system', 'Teams Watcher', 'teams_watcher_list_chats', {}, accountId,
+      'system', 'Teams Watcher', 'teams_watcher_list_chats', {}, accountId, undefined,
+      (got) => got.some((c) => !!c.lastMessagePreview?.createdDateTime && c.lastMessagePreview.createdDateTime <= cursors.since),
     );
-    if (!chatsResult.ok) {
-      logger.warn('Teams watcher: chat list error', { error: chatsResult.error });
-      recordPollFailure(chatsResult.error ?? 'Chat list error');
-      return;
-    }
-
-    const chatsData = chatsResult.data as {
-      value?: Array<{ id: string; topic: string | null; chatType: string; lastMessagePreview?: { createdDateTime?: string } | null }>;
-    };
-    if (!chatsData?.value) {
-      // No chats is not an error; still record success so the status panel does not go stale.
-      recordPollSuccess();
+    if (!chats.ok) {
+      logger.warn('Teams watcher: chat list error', { error: chats.error });
+      recordPollFailure(chats.error);
       return;
     }
 
@@ -246,7 +239,7 @@ async function pollForNewMessages(): Promise<void> {
     let wakeCount = 0;
 
     // Only chats whose newest message is newer than what was handled are read; a chat with no preview is read.
-    const moved = chatsData.value.filter((chat) => {
+    const moved = chats.value.filter((chat) => {
       const newest = chat.lastMessagePreview?.createdDateTime;
       return !newest || newest > (cursors.chats[chat.id] ?? cursors.since);
     });

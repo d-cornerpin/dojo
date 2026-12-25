@@ -23,7 +23,7 @@ beforeEach(async () => {
   vi.mocked(graphFetch).mockReset();
   vi.mocked(graphFetch).mockImplementation((async (_agent: unknown, url: string, init?: RequestInit) => {
     const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body, text: async () => '' });
-    if (url.includes('?$select=name,parentReference')) return json({ name: 'Notes.docx', parentReference: { id: 'folder-1' } });
+    if (url.includes('?$select=name,eTag')) return json({ name: 'Notes.docx', eTag: 'v1' });
     if (url.endsWith('/content') && init?.method !== 'PUT') return { ok: true, status: 200, arrayBuffer: async () => docx };
     return json({ id: 'f1', name: 'Notes.docx', webUrl: 'https://onedrive.example.com/f1' });
   }) as never);

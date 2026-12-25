@@ -36,8 +36,7 @@ describe('a large file mailed from Outlook', () => {
     vi.mocked(graphFetch).mockImplementation((async (_a: unknown, url: string, init?: RequestInit) => {
       if (url.includes('invoice.pdf')) asked.push(`${url} ${typeof init?.body === 'string' ? init.body : ''}`);
       const data = url.includes('createLink') ? { link: { webUrl: 'https://example.com/link' } }
-        : url.includes('$filter') ? { value: [] }
-          : { id: 'i1', name: 'invoice 1.pdf', uploadUrl: 'https://upload.example/s1' };
+        : { id: 'i1', name: 'invoice 1.pdf', uploadUrl: 'https://upload.example/s1' };
       return new Response(JSON.stringify(data), { status: 201 });
     }) as never);
 

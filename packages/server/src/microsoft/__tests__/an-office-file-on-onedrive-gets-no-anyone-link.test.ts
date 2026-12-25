@@ -23,7 +23,7 @@ beforeEach(async () => {
   vi.mocked(graphFetch).mockReset();
   vi.mocked(graphFetch).mockImplementation((async (_agent: unknown, url: string, init?: RequestInit) => {
     const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body, text: async () => '' });
-    if (url.includes('?$select=name,parentReference')) return json({ name: 'Notes.docx', parentReference: { id: 'folder-1' } });
+    if (url.includes('?$select=name,eTag')) return json({ name: 'Notes.docx', eTag: 'v1' });
     if (url.endsWith('/content') && init?.method !== 'PUT') return { ok: true, status: 200, arrayBuffer: async () => docx };
     if (url.includes('createLink')) return json({ link: { webUrl: 'https://1drv.example.com/anyone' } });
     return json({ id: 'file-1', name: 'Notes.docx', webUrl: 'https://onedrive.example.com/file-1' });
@@ -35,7 +35,7 @@ describe('an office file on OneDrive', () => {
     const out = await executeOfficeTool('office_replace_in_word_document', { file_id: 'file-1', find: 'Helo', replace: 'Hello' }, 'agent-main', 'Main');
     expect(out).toContain('Replaced 1 occurrence(s)');
     const urls = vi.mocked(graphFetch).mock.calls.map((c) => String(c[1]));
-    expect(urls.some((u) => u.endsWith(':/content'))).toBe(true);
+    expect(vi.mocked(graphFetch).mock.calls.some((c) => (c[2] as RequestInit | undefined)?.method === 'PUT' && String(c[1]).endsWith('/content'))).toBe(true);
     expect(urls.some((u) => u.includes('createLink'))).toBe(false);
   });
 });

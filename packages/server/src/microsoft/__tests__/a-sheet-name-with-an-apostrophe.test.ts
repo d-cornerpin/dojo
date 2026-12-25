@@ -25,7 +25,7 @@ function mockGraph(firstSheet: string) {
   vi.mocked(graphFetch).mockImplementation((async (_agent: unknown, url: string) => {
     if (url.endsWith('/workbook/worksheets')) return reply({ value: [{ name: firstSheet }] });
     if (url.includes('/usedRange?')) return reply({ rowIndex: 0, rowCount: 2 });
-    if (url.includes('?$select=name,parentReference')) return reply({ name: 'book.xlsx' });
+    if (url.includes('?$select=name,eTag')) return reply({ name: 'book.xlsx' });
     return reply({ values: [] });
   }) as never);
 }

@@ -5,7 +5,7 @@ import type { ToolDefinition } from '../agent/tools/types.js';
 import { applyTextPagination } from '../agent/tools/pagination.js';
 import { outsideSpan } from '../tools/external-content.js';
 import { googleRead } from './client.js';
-import { firstTabRange } from './sheets-first-tab.js';
+import { firstTabRange, NO_FIRST_TAB } from './sheets-first-tab.js';
 import { extractGmailBodyText } from './gmail-body.js';
 import { attachmentIdLine, attachmentParts, gmailHeader, type GmailMessagePart } from './gmail-attachments.js';
 import { driveSearchQuery, withoutQuotedValues } from './drive-query.js';
@@ -232,7 +232,7 @@ export const googleReadToolDefinitions: ToolDefinition[] = [
       type: 'object',
       properties: {
         spreadsheet_id: { type: 'string', description: 'Spreadsheet ID' },
-        range: { type: 'string', description: "Cell range to read (e.g., 'Sheet1!A1:D10', default: 'Sheet1'). Native pagination: narrow this first before falling back to offset/limit." },
+        range: { type: 'string', description: "Cell range to read (e.g., 'Sheet1!A1:D10', default: the first tab). Native pagination: narrow this first before falling back to offset/limit." },
         offset: { type: 'number', description: 'Character offset within the rendered rows (default 0). Useful for big rendered outputs.' },
         limit: { type: 'number', description: 'Characters to return (default 16000 ≈ 4K tokens).' },
       },
@@ -784,6 +784,7 @@ export async function executeGoogleReadTool(
     case 'sheets_read': {
       const spreadsheetId = args.spreadsheet_id as string;
       const range = (args.range as string) ?? await firstTabRange(spreadsheetId, agentId, agentName, slot);
+      if (range === null) return NO_FIRST_TAB;
       const url = `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}`;
       const result = await googleRead(url, agentId, agentName, 'sheets_read', { spreadsheetId, range }, slot);
       if (!result.ok) return `Error reading spreadsheet: ${result.error}`;

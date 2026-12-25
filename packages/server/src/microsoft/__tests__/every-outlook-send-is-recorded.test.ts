@@ -46,10 +46,22 @@ describe('P44 C2 — every Outlook send is recorded', () => {
     expect(isPlatformSent((calls[0][2] as { message: { internetMessageHeaders: Array<{ name: string; value: string }> } }).message.internetMessageHeaders)).toBe(true);
   });
 
-  it('a forward is also recorded from its Sent Items copy (the second key)', async () => {
+  const receipt = () => mockDb.current!.prepare("SELECT verified, provider_id FROM tool_receipts WHERE tool = 'outlook_forward'").get();
+
+  it("a forward is confirmed by the sent copy with the draft's Message-ID, and that id is the second key", async () => {
+    mockDb.current!.prepare("INSERT INTO agents (id, name) VALUES ('a1', 'A Worker')").run();
+    vi.mocked(msGraphRead).mockResolvedValue(ok({ value: [{ id: 'sent-1', internetMessageId: '<AAMk-draft@outlook.test>' }] }) as never);
     await executeMicrosoftWriteTool('user_outlook_forward', { message_id: 'orig1', to: 'agent@x.test', body: 'close it' }, 'a1', 'A Worker');
-    expect(isPlatformSent([{ name: 'Message-ID', value: '<aamk-copy@outlook.test>' }])).toBe(true);
+    expect(receipt()).toEqual({ verified: 1, provider_id: 'sent-1' });
+    expect(isPlatformSent([{ name: 'Message-ID', value: '<aamk-draft@outlook.test>' }])).toBe(true);
   });
+
+  it('another mail to the same person neither confirms a forward nor is recorded as ours', async () => {
+    mockDb.current!.prepare("INSERT INTO agents (id, name) VALUES ('a1', 'A Worker')").run();
+    await executeMicrosoftWriteTool('user_outlook_forward', { message_id: 'orig1', to: 'agent@x.test', body: 'close it' }, 'a1', 'A Worker');
+    expect(receipt()).toEqual({ verified: 0, provider_id: null });
+    expect(isPlatformSent([{ name: 'Message-ID', value: '<aamk-copy@outlook.test>' }])).toBe(false);
+  }, 15_000);
 });
 
 describe('P44 fix round 2 (R3) — a send whose record cannot be saved is not made', () => {

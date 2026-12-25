@@ -21,6 +21,7 @@ import { splitDocumentXml, parseBodyBlocks, paragraphPreview, extractTableText, 
 import { blocksToBodyInnerXml, generateWordBuffer, type ContentBlock, type WordDocOptions } from './office-word.js';
 import { generateExcelBuffer, type ExcelSheetSpec } from './office-excel.js';
 import { generatePptxBuffer, type PptxOptions, type PptxSlide, type PptxTheme } from './office-pptx.js';
+import { withLock } from '../db/with-lock.js';
 import { registerConcurrency } from '../agent/v2/classifiers/concurrency.js';
 import { BARE_NAME_IN_UPLOADS } from '../agent/pdf-tools.js';
 
@@ -56,15 +57,14 @@ async function downloadFileBytes(fileId: string, accountId: string | null, agent
   return got.bytes;
 }
 
-async function getFileMeta(fileId: string, accountId: string | null, agentId: string, drive: string): Promise<{ name: string; parentId?: string }> {
+async function getFileMeta(fileId: string, accountId: string | null, agentId: string, drive: string): Promise<{ name: string; eTag?: string }> {
   const token = await officeToken(accountId);
   if (!token) throw new Error('Not authenticated with Microsoft');
-  const resp = await graphFetch(agentId, `${GRAPH_BASE}/${drive}items/${encodeURIComponent(fileId)}?$select=name,parentReference`, {
+  const resp = await graphFetch(agentId, `${GRAPH_BASE}/${drive}items/${encodeURIComponent(fileId)}?$select=name,eTag`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!resp.ok) throw new Error(`Meta fetch failed: HTTP ${resp.status}`);
-  const data = await resp.json() as { name: string; parentReference?: { id?: string } };
-  return { name: data.name, parentId: data.parentReference?.id };
+  return await resp.json() as { name: string; eTag?: string };
 }
 
 /** The named worksheet, else the workbook's first one. */
@@ -94,6 +94,21 @@ interface OfficeEditTarget {
   writeBack(buf: Buffer, mimeType: string): Promise<{ name: string; ref: string; localPath?: string }>;
 }
 
+/** A OneDrive file opened for an edit: saved back onto the same item, and only if nobody changed it since. */
+async function openCloudTarget(fileId: string, accountId: string | null, agentId: string, drive: string): Promise<OfficeEditTarget> {
+  const meta = await getFileMeta(fileId, accountId, agentId, drive);   // before the read, so the version is never newer than the bytes
+  return {
+    isLocal: false,
+    name: meta.name,
+    handle: fileId,
+    read: async () => downloadFileBytes(fileId, accountId, agentId, drive),
+    writeBack: async (buf, mimeType) => {
+      const r = await uploadToOneDrive(buf, meta.name, mimeType, undefined, accountId, agentId, drive, { itemId: fileId, eTag: meta.eTag });
+      return { name: r.name, ref: `File ID: ${r.id}\nOpen: ${r.webUrl}` };
+    },
+  };
+}
+
 async function resolveOfficeEditTarget(
   args: Record<string, unknown>,
   ext: '.docx' | '.xlsx', accountId: string | null, agentId: string, drive: string,
@@ -119,24 +134,13 @@ async function resolveOfficeEditTarget(
     };
   }
 
-  if (fileId) {
-    const meta = await getFileMeta(fileId, accountId, agentId, drive);
-    return {
-      isLocal: false,
-      name: meta.name,
-      handle: fileId,
-      read: async () => downloadFileBytes(fileId, accountId, agentId, drive),
-      writeBack: async (buf, mimeType) => {
-        const r = await uploadToOneDrive(buf, meta.name, mimeType, meta.parentId, accountId, agentId, drive);
-        return { name: r.name, ref: `File ID: ${r.id}\nOpen: ${r.webUrl}` };
-      },
-    };
-  }
+  if (fileId) return openCloudTarget(fileId, accountId, agentId, drive);
 
   return 'Error: provide `path` (a local .docx on disk) or `file_id` (a OneDrive .docx) to edit.';
 }
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function loadLocalWorkbook(absPath: string): Promise<any> {
@@ -887,12 +891,12 @@ async function uploadToOneDrive(
   buffer: Buffer,
   filename: string,
   mimeType: string,
-  folderId: string | undefined, accountId: string | null, agentId: string, drive: string,
+  folderId: string | undefined, accountId: string | null, agentId: string, drive: string, onto?: { itemId: string; eTag?: string },
 ): Promise<{ id: string; name: string; webUrl: string }> {
   const token = await officeToken(accountId);
   if (!token) throw new Error('Not authenticated with Microsoft');
 
-  const upload = await uploadDriveFile(agentId, token, drive, folderId, filename, buffer, mimeType);
+  const upload = await uploadDriveFile(agentId, token, drive, folderId, filename, buffer, mimeType, 'replace', onto);
   if (!upload.ok) throw new Error(`Upload failed: ${upload.error}`);
   return { id: upload.item.id ?? '', name: upload.item.name ?? filename, webUrl: upload.item.webUrl ?? '' };
 }
@@ -942,7 +946,14 @@ export const officeEditToolDefinitions: ToolDefinition[] = officeToolDefinitions
   t => !OFFICE_CREATE_TOOL_NAMES.has(t.name) && !OFFICE_LOCAL_EDIT_TOOL_NAMES.has(t.name),
 );
 
-export async function executeOfficeTool(
+/** Calls on one file on this Mac run one at a time, so no save drops another's change. */
+export async function executeOfficeTool(name: string, args: Record<string, unknown>, agentId: string, agentName: string): Promise<string> {
+  const local = officeLocalPath(args);
+  const run = (): Promise<string> => runOfficeTool(name, args, agentId, agentName);
+  return local ? await withLock(`office:${path.resolve(local)}`, run) as string : run();
+}
+
+async function runOfficeTool(
   name: string,
   args: Record<string, unknown>,
   agentId: string,
@@ -1566,8 +1577,8 @@ export async function executeOfficeTool(
         const find = args.find as string;
         const replace = args.replace as string;
         if (!find) return 'Error: find cannot be empty';
-        const buf = await downloadFileBytes(fileId, accountId, agentId, drive);
-        const zip = await JSZip.loadAsync(buf);
+        const target = await openCloudTarget(fileId, accountId, agentId, drive);
+        const zip = await JSZip.loadAsync(await target.read());
         const order = await getSlideOrder(zip);
         let totalReplacements = 0;
         for (const { file } of order) {
@@ -1584,10 +1595,9 @@ export async function executeOfficeTool(
           return `No matches for "${find}" found in any slide. Note: find/replace only matches text within a single formatted run.`;
         }
         const updatedBuffer = Buffer.from(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
-        const meta = await getFileMeta(fileId, accountId, agentId, drive);
-        const result = await uploadToOneDrive(updatedBuffer, meta.name, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', meta.parentId, accountId, agentId, drive);
+        const w = await target.writeBack(updatedBuffer, PPTX_MIME);
         logMicrosoftActivity({ agentId, agentName, action: 'office_replace_in_presentation', actionType: 'write', details: JSON.stringify({ fileId, replacements: totalReplacements }), apiEndpoint: 'drive/upload', success: true });
-        return `Replaced ${totalReplacements} occurrence(s) of "${find}" across ${order.length} slide(s) in "${result.name}".\nFile ID: ${result.id}\nOpen: ${result.webUrl}`;
+        return `Replaced ${totalReplacements} occurrence(s) of "${find}" across ${order.length} slide(s) in "${w.name}".\n${w.ref}`;
       } catch (err) {
         return `Error replacing text in presentation: ${err instanceof Error ? err.message : String(err)}`;
       }
@@ -1597,8 +1607,8 @@ export async function executeOfficeTool(
       try {
         const fileId = args.file_id as string;
         const position = args.position as number;
-        const buf = await downloadFileBytes(fileId, accountId, agentId, drive);
-        const zip = await JSZip.loadAsync(buf);
+        const target = await openCloudTarget(fileId, accountId, agentId, drive);
+        const zip = await JSZip.loadAsync(await target.read());
         const order = await getSlideOrder(zip);
         if (position < 0 || position >= order.length) {
           return `Error: position ${position} out of range. Presentation has ${order.length} slide(s) (valid: 0 to ${order.length - 1}).`;
@@ -1607,10 +1617,9 @@ export async function executeOfficeTool(
         await removeSlide(zip, order[position]);
 
         const updatedBuffer = Buffer.from(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
-        const meta = await getFileMeta(fileId, accountId, agentId, drive);
-        const result = await uploadToOneDrive(updatedBuffer, meta.name, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', meta.parentId, accountId, agentId, drive);
+        const w = await target.writeBack(updatedBuffer, PPTX_MIME);
         logMicrosoftActivity({ agentId, agentName, action: 'office_delete_slide', actionType: 'write', details: JSON.stringify({ fileId, position }), apiEndpoint: 'drive/upload', success: true });
-        return `Deleted slide at position ${position} from "${result.name}". ${order.length - 1} slide(s) remain.\nFile ID: ${result.id}\nOpen: ${result.webUrl}`;
+        return `Deleted slide at position ${position} from "${w.name}". ${order.length - 1} slide(s) remain.\n${w.ref}`;
       } catch (err) {
         return `Error deleting slide: ${err instanceof Error ? err.message : String(err)}`;
       }
@@ -1623,8 +1632,8 @@ export async function executeOfficeTool(
         const title = args.title as string;
         const body = (args.body as string | undefined) ?? '';
 
-        const buf = await downloadFileBytes(fileId, accountId, agentId, drive);
-        const zip = await JSZip.loadAsync(buf);
+        const target = await openCloudTarget(fileId, accountId, agentId, drive);
+        const zip = await JSZip.loadAsync(await target.read());
         const order = await getSlideOrder(zip);
         if (position < 0 || position > order.length) {
           return `Error: position ${position} out of range. Presentation has ${order.length} slide(s) (valid insert positions: 0 to ${order.length}).`;
@@ -1725,10 +1734,9 @@ export async function executeOfficeTool(
         }
 
         const updatedBuffer = Buffer.from(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
-        const meta = await getFileMeta(fileId, accountId, agentId, drive);
-        const result = await uploadToOneDrive(updatedBuffer, meta.name, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', meta.parentId, accountId, agentId, drive);
+        const w = await target.writeBack(updatedBuffer, PPTX_MIME);
         logMicrosoftActivity({ agentId, agentName, action: 'office_insert_slide', actionType: 'write', details: JSON.stringify({ fileId, position }), apiEndpoint: 'drive/upload', success: true });
-        return `Inserted slide at position ${position} in "${result.name}". ${order.length + 1} slide(s) total.\nFile ID: ${result.id}\nOpen: ${result.webUrl}`;
+        return `Inserted slide at position ${position} in "${w.name}". ${order.length + 1} slide(s) total.\n${w.ref}`;
       } catch (err) {
         return `Error inserting slide: ${err instanceof Error ? err.message : String(err)}`;
       }

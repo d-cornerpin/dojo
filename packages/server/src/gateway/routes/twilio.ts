@@ -29,6 +29,9 @@ import { isOwnerIMessageRecipient } from '../../services/safe-senders.js';
 
 const logger = createLogger('twilio-routes');
 
+// Twilio retries a server error only when the address asks for it; the fragment is not sent or signed.
+const RETRY_ON_ERROR = '#rp=ct,5xx&rc=3';
+
 export const twilioRouter = new Hono<AppEnv>();
 
 // ── Webhook URL helper (used by the dashboard) ──────────────────────
@@ -168,6 +171,7 @@ twilioRouter.post('/webhook/sms', async (c) => {
     logger.error('Inbound SMS ingestion failed', {
       messageSid, to, error: err instanceof Error ? err.message : String(err),
     });
+    return c.text('<Response/>', 500, { 'Content-Type': 'application/xml' });   // not stored: Twilio keeps it as failed
   }
   // Empty TwiML: Twilio expects 200 with valid TwiML; any agent reply goes out via the outbound sendSms
   // path.
@@ -213,8 +217,8 @@ twilioRouter.post('/webhook/voice', async (c) => {
     return c.text(twimlConnectStream(streamUrl), 200, { 'Content-Type': 'application/xml' });
   }
   if (cfg.voiceUnknownCallerAction === 'voicemail') {
-    const statusCallback = `${webhook.base}/api/twilio/webhook/voicemail-recording`;
-    const transcribeCallback = `${webhook.base}/api/twilio/webhook/voicemail-transcription`;
+    const statusCallback = `${webhook.base}/api/twilio/webhook/voicemail-recording${RETRY_ON_ERROR}`;
+    const transcribeCallback = `${webhook.base}/api/twilio/webhook/voicemail-transcription${RETRY_ON_ERROR}`;
     return c.text(
       twimlVoicemail(cfg.voiceVoicemailGreeting, statusCallback, transcribeCallback),
       200,
@@ -256,6 +260,7 @@ twilioRouter.post('/webhook/voicemail-recording', async (c) => {
     logger.warn('Voicemail recording handling failed', {
       error: err instanceof Error ? err.message : String(err),
     });
+    return c.text('<Response/>', 500, { 'Content-Type': 'application/xml' });
   }
   return c.text('<Response/>', 200, { 'Content-Type': 'application/xml' });
 });
@@ -283,6 +288,7 @@ twilioRouter.post('/webhook/voicemail-transcription', async (c) => {
     logger.warn('Voicemail transcription handling failed', {
       error: err instanceof Error ? err.message : String(err),
     });
+    return c.text('<Response/>', 500, { 'Content-Type': 'application/xml' });
   }
   return c.text('<Response/>', 200, { 'Content-Type': 'application/xml' });
 });
@@ -325,7 +331,7 @@ function configAnswer() {
     ...getTwilioConfig(),
     webhooks: webhook.ok
       ? {
-          sms: `${webhook.base}/api/twilio/webhook/sms`,
+          sms: `${webhook.base}/api/twilio/webhook/sms${RETRY_ON_ERROR}`,
           voice: `${webhook.base}/api/twilio/webhook/voice`,
           voiceStatus: `${webhook.base}/api/twilio/webhook/voice-status`,
         }

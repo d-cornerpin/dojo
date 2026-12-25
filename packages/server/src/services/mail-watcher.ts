@@ -191,7 +191,7 @@ export class MailWatcher<Ref extends { id: string }> {
   }
 
   /** The oldest mails since `since` not yet handled, at most MAX_MAILS_PER_POLL, oldest first; `more` when some wait. */
-  private async listSince(view: MailAccountView, since: Date, handled: ReadonlySet<string>): Promise<{ ok: true; refs: Ref[]; more: boolean } | { ok: false; error: string }> {
+  private async listSince(view: MailAccountView, since: Date, handled: ReadonlySet<string>, cap = MAX_MAILS_PER_POLL): Promise<{ ok: true; refs: Ref[]; more: boolean } | { ok: false; error: string }> {
     const refs: Ref[] = [];
     let next: string | null = null;
     do {
@@ -199,9 +199,32 @@ export class MailWatcher<Ref extends { id: string }> {
       if (!page.ok) return page;
       refs.push(...page.refs.filter((r) => !handled.has(r.id)));
       next = page.next;
-    } while (next && (this.p.newestFirst || refs.length < MAX_MAILS_PER_POLL));
+    } while (next && (this.p.newestFirst || refs.length < cap));
     if (this.p.newestFirst) refs.reverse();
-    return { ok: true, refs: refs.slice(0, MAX_MAILS_PER_POLL), more: next !== null || refs.length > MAX_MAILS_PER_POLL };
+    return { ok: true, refs: refs.slice(0, cap), more: next !== null || refs.length > cap };
+  }
+
+  private handledIds(nKey: string): Set<string> {
+    try { return new Set(JSON.parse(this.readConfig(nKey) ?? '[]') as string[]); } catch { return new Set(); }
+  }
+
+  /** "From now on": the mail already in the look-back window counts as handled, then the cursor is set. A failed
+   *  listing sets no cursor, so the next poll tries again. */
+  private async baseline(view: MailAccountView, s: AccountWatchState): Promise<void> {
+    const startIso = new Date().toISOString();
+    const nKey = this.configKey('notified_ids', view.id);
+    const handled = this.handledIds(nKey);
+    const listed = await this.listSince(view, new Date(Date.parse(startIso) - LOOKBACK_MARGIN_MS), handled, Infinity);
+    if (!listed.ok) {
+      this.logger.warn('Mail watcher: baseline not set', { accountId: view.id, error: listed.error });
+      this.recordFailure(view.id, s, listed.error);
+      return;
+    }
+    for (const ref of listed.refs) handled.add(ref.id);
+    persistNotifiedIds(nKey, handled);
+    this.saveLastCheckedAt(view.id, startIso);
+    this.recordSuccess(view.id, s);
+    this.logger.info('Mail watcher: baseline set', { accountId: view.id });
   }
 
   private async pollAccount(view: MailAccountView): Promise<void> {
@@ -215,16 +238,10 @@ export class MailWatcher<Ref extends { id: string }> {
       return;
     }
     try {
-      // First poll of a newly monitored account: the baseline is "now" and the existing inbox is never replayed.
-      if (!s.lastCheckedAt) {
-        this.saveLastCheckedAt(accountId, pollStartIso);
-        this.recordSuccess(accountId, s);
-        this.logger.info('Mail watcher: baseline set for a newly monitored account', { accountId });
-        return;
-      }
+      // A newly monitored account starts from now: the existing inbox is never replayed.
+      if (!s.lastCheckedAt) return await this.baseline(view, s);
       const nKey = this.configKey('notified_ids', accountId);
-      let handled: Set<string>;
-      try { handled = new Set(JSON.parse(this.readConfig(nKey) ?? '[]') as string[]); } catch { handled = new Set(); }
+      const handled = this.handledIds(nKey);
       const listed = await this.listSince(view, new Date(Math.max(0, new Date(s.lastCheckedAt).getTime() - LOOKBACK_MARGIN_MS)), handled);
       if (!listed.ok) {
         this.logger.warn('Mail poll failed', { accountId, error: listed.error });
@@ -334,8 +351,13 @@ export class MailWatcher<Ref extends { id: string }> {
     this.firstPollTimer = null;
   }
 
-  /** Reset an account's cursor to now, so only mail arriving from here on is announced (watch-email turned on). */
+  /** Watch-email was turned on: drop the cursor and take the baseline at once, so only mail arriving from here on is announced. */
   markBaselineNow(accountId: string): void {
-    this.saveLastCheckedAt(accountId, new Date().toISOString());
+    this.saveLastCheckedAt(accountId, '');
+    const view = this.p.views().find((v) => v.id === accountId);
+    if (!view || this.skipReason(view)) return;   // the first poll that can read the account takes it
+    void this.baseline(view, this.stateFor(accountId)).catch((err) => {
+      this.logger.error('Mail watcher: baseline threw', { accountId, error: err instanceof Error ? err.message : String(err) });
+    });
   }
 }

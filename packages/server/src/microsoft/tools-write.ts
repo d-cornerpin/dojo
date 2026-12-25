@@ -732,30 +732,25 @@ async function getOrCreateOneDriveFolder(
   parentId: string | 'root',
   token: string, agentId?: string,
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  // Use $filter to find an existing folder with this name. Children endpoint
-  // returns up to 200 items per page; for our well-defined attachments tree
-  // a single page is always enough.
-  const parentEndpoint = parentId === 'root'
-    ? 'me/drive/root/children'
-    : `me/drive/items/${encodeURIComponent(parentId)}/children`;
-  const filter = `?$filter=${encodeURIComponent(`name eq '${name.replace(/'/g, "''")}'`)}&$select=id,name,folder`;
+  const parent = parentId === 'root' ? 'me/drive/root' : `me/drive/items/${encodeURIComponent(parentId)}`;
   try {
-    const lookup = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${parentEndpoint}${filter}`, {
+    // Looked up by path: a 404 is the only answer that means there is no such folder.
+    const lookup = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${parent}:/${encodeURIComponent(name)}?$select=id,folder`, {
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(15_000),
     });
     if (lookup.ok) {
-      const data = await lookup.json() as { value?: Array<{ id?: string; name?: string; folder?: object }> };
-      const existing = (data.value ?? []).find(item => item.folder && item.name === name && item.id);
-      if (existing?.id) return { ok: true, id: existing.id };
+      const found = await lookup.json() as { id?: string; folder?: object };
+      if (found.folder && found.id) return { ok: true, id: found.id };
+    } else if (lookup.status !== 404) {
+      return { ok: false, error: `could not check whether the folder already exists (HTTP ${lookup.status}), so none was made` };
     }
   } catch (err) {
-    // Fall through to create attempt, lookup is best-effort.
-    void err;
+    return { ok: false, error: `could not check whether the folder already exists (${err instanceof Error ? err.message : String(err)}), so none was made` };
   }
 
   try {
-    const createResp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${parentEndpoint}`, {
+    const createResp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${parent}/children`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -874,33 +869,31 @@ for (const def of microsoftWriteToolDefinitions) {
   }
 }
 
-// Graph's sendMail answers 202 with no body, so a send is verified by reading Sent Items (never re-sending): the
-// message matching the recipient and subject within 120s, tried twice because Graph indexes late. Null = unverified.
-async function refetchOutlookSentId(params: {
-  agentId: string; agentName: string; slot: string;
-  recipientAddresses: string[];
-  subjectExact?: string;
-}): Promise<string | null> {
-  const { agentId, agentName, slot, recipientAddresses, subjectExact } = params;
-  const wantRecipients = recipientAddresses.map(a => a.toLowerCase()).filter(Boolean);
-  const windowStartMs = Date.now() - 120_000;
+// Graph's send calls answer 202 with no body, so a send is verified by reading Sent Items (never re-sending), tried
+// twice because Graph indexes late. A draft that was sent is known by its Message-ID; a `sendMail` by its subject and
+// all its recipients, sent since the call began. Null = unverified.
+type SentMatch = { messageId: string } | { subject: string; recipients: string[]; since: number };
+const CLOCK_SLACK_MS = 30_000;
+
+async function refetchOutlookSentId(agentId: string, agentName: string, slot: string, match: SentMatch): Promise<string | null> {
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) await new Promise(r => setTimeout(r, 3000));
     const res = await msGraphRead(
       `me/mailFolders/sentitems/messages?$top=20&$orderby=sentDateTime desc&$select=id,subject,toRecipients,sentDateTime,internetMessageId`,
-      agentId, agentName, 'outlook_send_verify', { recipients: recipientAddresses.length }, slot,
+      agentId, agentName, 'outlook_send_verify', {}, slot,
     );
     if (!res.ok) continue;
     const value = (res.data as { value?: Array<{ id?: string; subject?: string; sentDateTime?: string; internetMessageId?: string; toRecipients?: Array<{ emailAddress?: { address?: string } }> }> } | null)?.value ?? [];
-    for (const m of value) {
-      if (!m.id) continue;
-      const sentMs = m.sentDateTime ? new Date(m.sentDateTime).getTime() : NaN;
-      if (!Number.isFinite(sentMs) || sentMs < windowStartMs) continue;
-      if (subjectExact && (m.subject ?? '').trim() !== subjectExact.trim()) continue;
+    const found = value.find((m) => {
+      if ('messageId' in match) return m.internetMessageId === match.messageId;
       const addrs = (m.toRecipients ?? []).map(r => (r.emailAddress?.address ?? '').toLowerCase());
-      const recipientMatch = wantRecipients.length === 0 || wantRecipients.some(w => addrs.includes(w));
-      if (!recipientMatch) continue;
-      recordPlatformSend(m.internetMessageId); return m.id;   // reply and forward cannot carry a header, so the sent copy's Message-ID is the record
+      return new Date(m.sentDateTime ?? '').getTime() >= match.since - CLOCK_SLACK_MS
+        && (m.subject ?? '').trim() === match.subject.trim()
+        && match.recipients.every(w => addrs.includes(w.toLowerCase()));
+    });
+    if (found?.id) {
+      recordPlatformSend(found.internetMessageId);   // the sent copy's Message-ID is a second record of the send
+      return found.id;
     }
   }
   return null;
@@ -972,6 +965,7 @@ export async function executeMicrosoftWriteTool(
         message.from = { emailAddress: { name: displayName, address: '' } };
       }
 
+      const sentFrom = Date.now();
       const result = await msGraphWrite('POST', 'me/sendMail', { message }, agentId, agentName, 'outlook_send', {
         to: args.to, subject: args.subject, slot, inlineAttachments: prepared.inlineCount, onedriveAttachments: prepared.overflowCount,
       }, slot);
@@ -980,7 +974,7 @@ export async function executeMicrosoftWriteTool(
       // Found in Sent Items = verified; not found = accepted but unverified, and the turn does not fail.
       {
         const recips = parseRecipients(args.to as string).map(r => r.emailAddress.address);
-        const foundId = await refetchOutlookSentId({ agentId, agentName, slot, recipientAddresses: recips, subjectExact: args.subject as string });
+        const foundId = await refetchOutlookSentId(agentId, agentName, slot, { subject: String(args.subject ?? ''), recipients: recips, since: sentFrom });
         // Subject plus the first 300 characters of the body (the store bounds it further).
         const outlookSentText = `${String(args.subject ?? '')}: ${String(args.body ?? '').slice(0, 300)}`;
         if (foundId) {
@@ -1039,6 +1033,9 @@ export async function executeMicrosoftWriteTool(
     // no second threading rule here to drift from the first.
     case 'outlook_draft': {
       const replyToId = args.reply_to_message_id as string | undefined;
+      if (!replyToId && (!args.to || !args.subject)) {
+        return 'Error: a new draft needs both `to` and `subject`. To draft a REPLY on an existing conversation, pass `reply_to_message_id` instead and Outlook fills both from that message.';
+      }
       const prepared = await prepareOutlookAttachments(args.attachments as string[] | undefined, slot, agentId);
       if (!prepared.ok) return prepared.error;
       const bodyText = (args.body as string) + prepared.bodySuffix;
@@ -1055,9 +1052,6 @@ export async function executeMicrosoftWriteTool(
           : { comment: bodyText };
         describe = `a reply${replyAll ? ' to all' : ''} on the conversation of message ${replyToId}`;
       } else {
-        if (!args.to || !args.subject) {
-          return 'Error: a new draft needs both `to` and `subject`. To draft a REPLY on an existing conversation, pass `reply_to_message_id` instead and Outlook fills both from that message.';
-        }
         const message: Record<string, unknown> = {
           subject: args.subject,
           body: { contentType: 'Text', content: bodyText },
@@ -1106,10 +1100,9 @@ export async function executeMicrosoftWriteTool(
       }, slot);
       if (!result.ok) return `Error forwarding email: ${result.error}`;
 
-      // Matched in Sent Items by recipient only: the "FW:" subject is not known without reading the original.
+      // The sent copy keeps the draft's Message-ID; with none, the forward stays accepted and unverified.
       {
-        const recips = parseRecipients(args.to as string).map(r => r.emailAddress.address);
-        const foundId = await refetchOutlookSentId({ agentId, agentName, slot, recipientAddresses: recips });
+        const foundId = result.messageId ? await refetchOutlookSentId(agentId, agentName, slot, { messageId: result.messageId }) : null;
         if (foundId) {
           writeToolReceipt({ agentId, tool: 'outlook_forward', tier: 2, verified: true, basis: 'refetch', providerId: foundId, recipient: args.to as string, detail: { status: 'sent' } });
         } else {

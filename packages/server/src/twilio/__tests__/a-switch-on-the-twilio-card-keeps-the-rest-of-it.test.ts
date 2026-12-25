@@ -29,7 +29,7 @@ describe('a switch on the Twilio card', () => {
 
   it('is answered with the webhook addresses', async () => {
     expect(await send('PATCH', '/settings', { enabled: true })).toMatchObject({
-      enabled: true, webhookError: null, webhooks: { sms: 'https://box.example.test/api/twilio/webhook/sms' },
+      enabled: true, webhookError: null, webhooks: { sms: 'https://box.example.test/api/twilio/webhook/sms#rp=ct,5xx&rc=3' },
     });
   });
 });

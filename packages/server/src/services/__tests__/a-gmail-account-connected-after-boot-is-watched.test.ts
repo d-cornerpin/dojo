@@ -23,6 +23,7 @@ describe('a mailbox connected after boot is watched', () => {
     try {
       watcher.start();
       await vi.advanceTimersByTimeAsync(10_001);
+      w.inboxHolds(p, []);
       await w.addMailbox(p, 'agent', 'agent.box@example.com', 'acct-late', null);
       await vi.advanceTimersByTimeAsync(300_000);
       w.inboxHolds(p, [{ id: 'late-1', from: 'Patron <patron@example.com>', subject: 'Hello', snippet: 'hi', to: 'agent.box@example.com' }]);

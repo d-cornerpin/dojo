@@ -56,10 +56,20 @@ describe('the default range is the first tab', () => {
     expect(urls().some((u) => u.includes(`values/${encodeURIComponent("'Cousin''s Budget'")}`))).toBe(true);
   });
 
-  it('falls back to Sheet1 when the lookup fails', async () => {
+  it('neither reads nor appends when the lookup fails, and asks for a range', async () => {
     metadata({ ok: false, data: null, error: 'boom', apiEndpoint: 'x' });
-    await executeGoogleReadTool('sheets_read', { spreadsheet_id: 's1' }, 'a1', 'A Worker');
-    expect(urls().some((u) => u.endsWith('/values/Sheet1'))).toBe(true);
+    const read = await executeGoogleReadTool('sheets_read', { spreadsheet_id: 's1' }, 'a1', 'A Worker');
+    const added = await executeGoogleWriteTool('sheets_append', { spreadsheet_id: 's1', values: 'a' }, 'a1', 'A Worker');
+    expect([read, added].every((out) => /^Error: .*pass `range`/.test(out))).toBe(true);
+    expect(urls().some((u) => u.includes('/values/'))).toBe(false);
+    expect(googleWrite).not.toHaveBeenCalled();
+  });
+
+  it('an append says which cells it filled', async () => {
+    metadata(ok({ sheets: [{ properties: { title: 'Sales' } }] }));
+    vi.mocked(googleWrite).mockResolvedValue(ok({ updates: { updatedRange: 'Sales!A7:B7' } }) as never);
+    const out = await executeGoogleWriteTool('sheets_append', { spreadsheet_id: 's1', values: 'a,b' }, 'a1', 'A Worker');
+    expect(out).toBe('Row appended to spreadsheet s1 at Sales!A7:B7');
   });
 
   it('sheets_append uses the first tab too', async () => {

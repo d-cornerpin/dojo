@@ -27,7 +27,7 @@ function graphWithUsedRange(usedOk: boolean, full: Record<string, unknown> = TAB
       const select = decodeURIComponent(url.split('$select=')[1] ?? '').split(',');
       return reply(Object.fromEntries(Object.entries(full).filter(([k]) => select.includes(k))));
     }
-    if (url.includes('?$select=name,parentReference')) return reply({ name: 'book.xlsx' });
+    if (url.includes('?$select=name,eTag')) return reply({ name: 'book.xlsx' });
     return reply({});
   }) as never);
 }

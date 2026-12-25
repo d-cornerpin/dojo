@@ -21,16 +21,21 @@ function readSlice(fd: number, offset: number, size: number): Buffer {
 /** Send the file to `<itemPath>:/content` in one PUT, or through an upload session in 320 KiB-multiple
  *  pieces when it does not fit in one. A Buffer source carries the bytes; a string source is a local
  *  path, held open so every piece is of one file; a file that changes meanwhile ends the upload. `onConflict`:
- *  what happens to a file of that name already there. `prefix` is what drivePrefix returns. `agentId` may be
+ *  what happens to a file of that name already there. `onto` replaces that item's content instead, only while it is
+ *  still at the `eTag` it was read at. `prefix` is what drivePrefix returns. `agentId` may be
  *  undefined (plumbing, no stop), as in graphFetch. */
 export async function uploadDriveFile(
   agentId: string | undefined, token: string, prefix: string, folderId: string | undefined,
   fileName: string, source: Buffer | string, contentType = 'application/octet-stream',
   onConflict: 'replace' | 'rename' = 'replace',
+  onto?: { itemId: string; eTag?: string },
 ): Promise<DriveUploadResult> {
-  const itemPath = folderId
-    ? `${prefix}items/${encodeURIComponent(folderId)}:/${encodeURIComponent(fileName)}`
-    : `${prefix}root:/${encodeURIComponent(fileName)}`;
+  // What `content` or `createUploadSession` is appended to: an item by its id, or a name in a folder.
+  const target = onto
+    ? `${prefix}items/${encodeURIComponent(onto.itemId)}/`
+    : `${prefix}${folderId ? `items/${encodeURIComponent(folderId)}` : 'root'}:/${encodeURIComponent(fileName)}:/`;
+  const ifMatch: Record<string, string> = onto?.eTag ? { 'If-Match': onto.eTag } : {};
+  const changed: DriveUploadResult = { ok: false, error: `Error: "${fileName}" was changed by someone else since it was read, so nothing was saved. Make the change again.` };
   let fd: number | undefined;
   try {
     if (!Buffer.isBuffer(source)) fd = fs.openSync(source, 'r');
@@ -40,21 +45,23 @@ export async function uploadDriveFile(
       const body = Buffer.isBuffer(source) ? source : fs.readFileSync(fd!);
       // The one-PUT deadline grows with the body: 60s base plus 30s per MB, at most 5 minutes.
       const deadline = Math.min(60_000 + Math.ceil(fileSize / (1024 * 1024)) * 30_000, 5 * 60_000);
-      const resp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/content${onConflict === 'rename' ? '?@microsoft.graph.conflictBehavior=rename' : ''}`, {
+      const resp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${target}content${onConflict === 'rename' ? '?@microsoft.graph.conflictBehavior=rename' : ''}`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': contentType },
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': contentType, ...ifMatch },
         body,
         signal: AbortSignal.timeout(deadline),
       });
+      if (resp.status === 412) return changed;
       if (!resp.ok) return { ok: false, error: `Error uploading to OneDrive: ${(await resp.text()).slice(0, 200)}` };
       return { ok: true, item: await resp.json() as DriveUploadItem };
     }
-    const sessionResp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/createUploadSession`, {
+    const sessionResp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${target}createUploadSession`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...ifMatch },
       body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': onConflict, name: fileName } }),
       signal: AbortSignal.timeout(30_000),
     });
+    if (sessionResp.status === 412) return changed;
     if (!sessionResp.ok) return { ok: false, error: `Error creating upload session: ${(await sessionResp.text()).slice(0, 200)}` };
     const session = await sessionResp.json() as { uploadUrl?: string };
     if (!session.uploadUrl) return { ok: false, error: 'Error: no upload URL returned from OneDrive' };
@@ -79,6 +86,7 @@ export async function uploadDriveFile(
         body: chunk,
         signal: AbortSignal.timeout(120_000),
       });
+      if (chunkResp.status === 412) return changed;
       if (!chunkResp.ok && chunkResp.status !== 202) {
         return { ok: false, error: `Error uploading chunk at offset ${offset}: ${(await chunkResp.text()).slice(0, 200)}` };
       }
