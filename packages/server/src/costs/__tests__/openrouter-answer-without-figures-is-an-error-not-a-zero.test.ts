@@ -65,3 +65,10 @@ describe('an OpenRouter 200 with no credit figures', () => {
     if (r.ok) expect(r.data.balance).toBe(2.5);
   });
 });
+
+describe('an OpenRouter 200 with half the figures', () => {
+  it('total credits without total usage is no balance', async () => {
+    answerWith({ data: { total_credits: 100 } });
+    expect((await readOpenRouterCredits('fake')).ok).toBe(false);
+  });
+});

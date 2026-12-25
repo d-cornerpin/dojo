@@ -390,16 +390,10 @@ modelSettingsRouter.put('/models/:id/pricing', async (c) => {
   if (pricingUnit !== undefined) {
     db.prepare("UPDATE models SET pricing_unit = ?, updated_at = datetime('now') WHERE id = ?").run(pricingUnit, id);
   }
-  if (costPerUnit !== undefined) {
-    db.prepare("UPDATE models SET cost_per_unit = ?, updated_at = datetime('now') WHERE id = ?").run(costPerUnit, id);
-  }
-  if (costPerMegapixel !== undefined) {
-    db.prepare("UPDATE models SET cost_per_megapixel = ?, updated_at = datetime('now') WHERE id = ?").run(costPerMegapixel, id);
-    // Mirror the legacy field into cost_per_unit too so megapixel rows
-    // stay in sync regardless of which field a client wrote.
-    if (costPerUnit === undefined) {
-      db.prepare("UPDATE models SET cost_per_unit = ? WHERE id = ?").run(costPerMegapixel, id);
-    }
+  // Both columns together, a cleared price too: readers fall back to the old one when the new one is empty.
+  const unitPrice = costPerUnit !== undefined ? costPerUnit : costPerMegapixel;
+  if (unitPrice !== undefined) {
+    db.prepare("UPDATE models SET cost_per_unit = ?, cost_per_megapixel = ?, updated_at = datetime('now') WHERE id = ?").run(unitPrice, unitPrice, id);
   }
 
   const row = db.prepare('SELECT * FROM models WHERE id = ?').get(id) as Record<string, unknown>;

@@ -195,6 +195,7 @@ export async function startPlaudLogin(): Promise<{ started: boolean; alreadyRunn
   // The URL may print on either stream, so scan both.
   const urlPattern = /(https?:\/\/[^\s)]+)/;
   const handleChunk = (source: 'stdout' | 'stderr') => (buf: Buffer) => {
+    if (loginProcess !== child) return;   // a cancelled login's late output would show its dead link
     const text = buf.toString('utf8');
     logger.debug('Plaud login subprocess output', { source, text: text.slice(0, 500) });
     if (!pendingLoginUrl) {
@@ -224,7 +225,10 @@ export async function startPlaudLogin(): Promise<{ started: boolean; alreadyRunn
       writeConfigValue(CONFIG_KEY_CONNECTED, 'true');
       writeConfigValue(CONFIG_KEY_CONNECTED_AT, new Date().toISOString());
       const info = await refreshPlaudAccountInfo();
-      broadcast({ type: 'plaud:connected', email: info.email });
+      if (loginProcess !== null) return;   // a newer login owns the card now
+      // The `me` call records an expired login itself; only a login that survived it is announced.
+      if (isPlaudConnected()) broadcast({ type: 'plaud:connected', email: info.email });
+      else broadcast({ type: 'plaud:login_failed', error: 'Plaud says this login has already expired. Connect again.' });
     } else {
       broadcast({
         type: 'plaud:login_failed',

@@ -53,7 +53,8 @@ vi.mock('node:child_process', () => {
 });
 
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
-vi.mock('../../db/connection.js', () => ({ getDb: () => { throw new Error('no db'); } }));
+const dbNow = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock('../../db/connection.js', () => ({ getDb: () => { if (!dbNow.current) throw new Error('no db'); return dbNow.current; } }));
 vi.mock('../../agent/tool-config-generation.js', () => ({ bumpToolConfigGeneration: vi.fn() }));
 vi.mock('../client.js', () => ({
   PLAUD_NPM_PACKAGE: '@plaud-ai/cli@0.3.15',
@@ -61,7 +62,8 @@ vi.mock('../client.js', () => ({
   runPlaudJson: vi.fn(async () => ({ ok: false })),
 }));
 
-const { startPlaudLogin, cancelPlaudLogin } = await import('../auth.js');
+const { startPlaudLogin, cancelPlaudLogin, notePlaudReauthRequired } = await import('../auth.js');
+const { runPlaudJson } = await import('../client.js');
 const { broadcast } = await import('../../gateway/ws.js');
 const spawnMock = vi.mocked(spawn);
 
@@ -149,5 +151,31 @@ describe('the spawn error handler', () => {
     childAt(0).emit('error', new Error('ENOENT'));
 
     expect(broadcast).not.toHaveBeenCalled();
+  });
+});
+
+describe('what a login announces', () => {
+  it('a login the account check finds expired is not announced as connected', async () => {
+    const config = new Map<string, string>();
+    const db = { prepare: (sql: string) => ({
+      get: (key: string) => (config.has(key) ? { value: config.get(key) } : undefined),
+      run: (...args: string[]) => { if (sql.startsWith('DELETE')) config.delete(args[0]!); else config.set(args[0]!, args[1]!); },
+    }) };
+    dbNow.current = db;
+    vi.mocked(runPlaudJson).mockImplementationOnce(async () => { notePlaudReauthRequired(null); return { ok: false } as never; });
+    await startPlaudLogin();
+    childAt(0).emit('exit', 0, null);
+    await vi.waitFor(() => expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: 'plaud:login_failed' })));
+    expect(broadcast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'plaud:connected' }));
+    dbNow.current = null;
+  });
+
+  it('a cancelled login whose output arrives late shows no link', async () => {
+    await startPlaudLogin();          // child A
+    cancelPlaudLogin();
+    await startPlaudLogin();          // child B
+    childAt(0).stdout.emit('data', Buffer.from('open https://example.com/dead to sign in'));
+    childAt(1).stdout.emit('data', Buffer.from('open https://example.com/live to sign in'));
+    expect(vi.mocked(broadcast).mock.calls).toEqual([[{ type: 'plaud:auth_url', url: 'https://example.com/live' }]]);
   });
 });

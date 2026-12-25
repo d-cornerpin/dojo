@@ -148,6 +148,15 @@ describe('S07/F3 — deleting a provider clears its tier rows and model referenc
     expect(mockDb.current!.pragma('foreign_keys', { simple: true })).toBe(1);
   });
 
+  it('a delete that fails part way leaves the provider, its models, their tier rows and settings as they were', async () => {
+    mockDb.current!.exec("CREATE TRIGGER no_del BEFORE DELETE ON providers BEGIN SELECT RAISE(ABORT, 'no'); END;");
+    expect((await del('/providers/p1')).status).toBe(500);
+    expect(tierModelIds().sort()).toEqual(['m1', 'm2', 'm3']);
+    expect(mockDb.current!.prepare("SELECT COUNT(*) AS n FROM models WHERE provider_id = 'p1'").get()).toEqual({ n: 2 });
+    expect(mockDb.current!.prepare("SELECT value FROM config WHERE key = 'dreaming_model_id'").get()).toEqual({ value: 'm1' });
+    expect(mockDb.current!.prepare("SELECT model_id FROM agents WHERE id = 'a1'").get()).toEqual({ model_id: 'm1' });
+  });
+
   it('CONTROL: the single-model delete still removes its tier row', async () => {
     const res = await del('/models/m3');
     expect(res.status).toBe(200);

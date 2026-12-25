@@ -33,7 +33,7 @@ export interface IssueMatch { number: number; url: string; title: string }
 
 /** The search query uses the BARE digest, not a quoted `dojo-sig:` phrase. */
 export function issueSearchUrl(repo: string, signature: string): string {
-  const q = `repo:${repo} is:issue "${signature}"`;
+  const q = `repo:${repo} is:issue is:open "${signature}"`;
   return `${GITHUB_API}/search/issues?q=${encodeURIComponent(q)}&sort=created&order=asc&per_page=5`;
 }
 
@@ -56,7 +56,8 @@ export async function findIssueBySignature(repo: string, signature: string): Pro
     throw new Error(`${base} ${githubsWords(refusal)}`);
   }
   const body = await res.json() as { items?: unknown };
-  const items: SearchItem[] = Array.isArray(body.items) ? body.items as SearchItem[] : [];
+  if (!Array.isArray(body.items)) throw new Error('GitHub could not check for an existing report: its answer held no list.');
+  const items = body.items as SearchItem[];
   for (const item of items) {
     if (item.state !== 'open') continue;
     if (typeof item.body !== 'string' || !item.body.includes(signature)) continue;
@@ -83,7 +84,7 @@ function unreachable(what: string, err: unknown): { ok: false; error: string } {
   const error = `Could not reach GitHub to ${what}: ${detail}`;
   logger.warn(`github issue call failed: ${what}`, { error: detail });
   noteGithubFailure(error);
-  return { ok: false, error };
+  return { ok: false, error: `${error}. It may have arrived: check the issues on GitHub before posting again.` };
 }
 
 function authHeaders(token: string): Record<string, string> {

@@ -36,12 +36,15 @@ const NOT_CONFIGURED = 'GitHub is not configured on this box yet.';
 
 interface Flow { deviceCode: string; state: DeviceFlowState; cancelled: boolean }
 let current: Flow | null = null;
+/** Advanced by every Connect and Cancel, so a code still on its way from GitHub knows it was superseded. */
+let generation = 0;
 
 export function deviceFlowInProgress(): DeviceFlowState | null {
   return current ? current.state : null;
 }
 
 export function cancelDeviceFlow(): void {
+  generation += 1;
   if (!current) return;
   current.cancelled = true;
   current = null;
@@ -159,11 +162,17 @@ export async function startDeviceFlow(): Promise<DeviceFlowStart> {
   const clientId = githubClientId();
   if (!clientId) return { ok: false, error: NOT_CONFIGURED };
   cancelDeviceFlow();
+  const mine = generation;
   let body: Record<string, unknown>;
   try {
     body = await postForm(GITHUB_DEVICE_CODE_URL, { client_id: clientId, scope: GITHUB_OAUTH_SCOPE });
   } catch (err) {
     return { ok: false, error: `Could not reach GitHub (${err instanceof Error ? err.message : String(err)}).` };
+  }
+  // Pressed again or cancelled meanwhile: this answer is dropped, and the newer code, if it is here, is shown.
+  if (mine !== generation) {
+    const newer = deviceFlowInProgress();
+    return newer ? { ok: true, state: newer } : { ok: false, error: 'That sign-in was cancelled or started again.' };
   }
   const deviceCode = typeof body.device_code === 'string' ? body.device_code : null;
   const userCode = typeof body.user_code === 'string' ? body.user_code : null;

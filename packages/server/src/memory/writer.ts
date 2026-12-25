@@ -40,7 +40,7 @@ export const summaryCallStarts = new AsyncLocalStorage<() => void>();
 
 export type Signal =
   | { kind: 'person-spoke'; agentId: string }
-  | { kind: 'writer-answered'; providerKey: string; modelId?: string; summaryFor?: string }
+  | { kind: 'writer-answered'; providerKey: string; modelId?: string; summaryFor?: string; markedBefore?: number }
   | { kind: 'own-model-changed'; agentId?: string }
   | { kind: 'boot' }
   | { kind: 'memory-readable' }
@@ -87,9 +87,9 @@ export function waiting(agentId: string, writer: string, spanKey = ''): WaitReas
 export function clearOn(signal: Signal): void {
   try {
     const db = getDb();
-    const rows = (reasons: readonly WaitReason[]): Array<{ scope: string; agent: string; writer: string; span: string; key: string; needs: number }> =>
-      (db.prepare(`SELECT scope, key, value FROM healer_state WHERE scope IN (${reasons.map(() => '?').join(',')})`).all(...reasons.map((r) => SCOPE + r)) as Array<{ scope: string; key: string; value: string | null }>)
-        .map(({ scope, key, value }) => { const [agent, writer, ...span] = key.split('|'); return { scope, key, agent, writer, span: span.join('|'), needs: Number(value ?? 0) }; });
+    const rows = (reasons: readonly WaitReason[]): Array<{ scope: string; agent: string; writer: string; span: string; key: string; needs: number; at: number }> =>
+      (db.prepare(`SELECT scope, key, value, at_ms FROM healer_state WHERE scope IN (${reasons.map(() => '?').join(',')})`).all(...reasons.map((r) => SCOPE + r)) as Array<{ scope: string; key: string; value: string | null; at_ms: number }>)
+        .map(({ scope, key, value, at_ms }) => { const [agent, writer, ...span] = key.split('|'); return { scope, key, agent, writer, span: span.join('|'), needs: Number(value ?? 0), at: at_ms }; });
     const del = db.prepare('DELETE FROM healer_state WHERE scope = ? AND key = ?');
     const drop = (r: { scope: string; key: string }): void => { del.run(r.scope, r.key); };
     switch (signal.kind) {
@@ -103,7 +103,8 @@ export function clearOn(signal: Signal): void {
         // other answer frees it only while an agent of its order waits with no writer that can run.
         const waitsOn = (writer: string): boolean => [...wakes.keys()].some((id) => noWriterNow(id) && candidateOf(id, writer));
         const back = rows(['not-answering']).filter((r) => providerOf(r.writer) === signal.providerKey
-          && (!signal.modelId || r.writer === signal.modelId) && (signal.summaryFor !== undefined || waitsOn(r.writer)));
+          && (!signal.modelId || r.writer === signal.modelId) && r.at <= (signal.markedBefore ?? r.at)
+          && (signal.summaryFor !== undefined || waitsOn(r.writer)));
         back.forEach(drop);
         rows(['no-room']).filter((r) => r.agent === signal.summaryFor).forEach(drop);
         if (back.length > 0) logger.info('A summary writer answered again; it is asked again', { providerKey: signal.providerKey });

@@ -80,29 +80,33 @@ function findExisting(serviceName: string): ExistingRow | undefined {
 }
 
 /**
- * Record an authorised overwrite or delete; never carries a value. audit_log.agent_id is NOT NULL,
+ * Make an authorised overwrite or delete and record it in one unit; the record never carries a value. audit_log.agent_id is NOT NULL,
  * so callers with no agent get only the warn line.
  */
-function auditDestroy(
+function destroyStored(
   serviceName: string, row: ExistingRow, actingAgentId: string | null, verb: string, act: 'overwrote' | 'deleted',
+  change: () => void,
 ): void {
   const detail =
     `${verb} ${act} the credential stored under "${serviceName}" ` +
     `(created ${row.created_at}${row.created_by_agent_id ? ` by ${row.created_by_agent_id}` : ''}). ` +
     `The previous value is unrecoverable.`;
+  getDb().transaction(() => {
+    change();
+    if (!actingAgentId) return;
+    try {
+      getDb().prepare(
+        `INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, created_at)
+         VALUES (?, ?, 'tool_call', ?, 'success', ?, datetime('now'))`,
+      ).run(uuidv4(), actingAgentId, `credential_${act === 'deleted' ? 'delete' : 'overwrite'}:${serviceName}`, detail);
+    } catch (err) {
+      logger.error('Failed to audit-log a credential destruction', {
+        serviceName, act, error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  })();
   logger.warn(act === 'deleted' ? 'Credential deleted' : 'Credential overwritten',
     { serviceName, actingAgentId, verb, createdAt: row.created_at });
-  if (!actingAgentId) return;
-  try {
-    getDb().prepare(
-      `INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, created_at)
-       VALUES (?, ?, 'tool_call', ?, 'success', ?, datetime('now'))`,
-    ).run(uuidv4(), actingAgentId, `credential_${act === 'deleted' ? 'delete' : 'overwrite'}:${serviceName}`, detail);
-  } catch (err) {
-    logger.error('Failed to audit-log a credential destruction', {
-      serviceName, act, error: err instanceof Error ? err.message : String(err),
-    });
-  }
 }
 
 // The DB half of write-doors.ts's no-op decision: when the payload already matches the row, return a result
@@ -286,8 +290,8 @@ export function addCredential(
     if (noop) return noop;
     // In place, never delete-and-reinsert: created_at and created_by_agent_id let the next refusal
     // name what it protects.
-    auditDestroy(trimmedName, existing, createdByAgentId, 'credential_add', 'overwrote');
-    writeValue(existing.id, credentials, description ?? undefined);
+    destroyStored(trimmedName, existing, createdByAgentId, 'credential_add', 'overwrote',
+      () => writeValue(existing.id, credentials, description ?? undefined));
     return { ok: true, record: readRecord(existing.id) };
   }
 
@@ -323,8 +327,9 @@ export function updateCredential(
   const noop = noopWrite(serviceName, row, credentials, description, 'credential_update');
   if (noop) return noop;
 
-  if (!opts.siteOnly) auditDestroy(serviceName, row, updatedByAgentId, 'credential_update', 'overwrote');
-  writeValue(row.id, credentials, description);
+  const write = (): void => writeValue(row.id, credentials, description);
+  if (opts.siteOnly) write();
+  else destroyStored(serviceName, row, updatedByAgentId, 'credential_update', 'overwrote', write);
   logger.info('Credential updated', { serviceName, updatedByAgentId });
 
   return { ok: true, record: readRecord(row.id) };
@@ -349,9 +354,8 @@ export function deleteCredentialByService(
 
   if (!opts?.confirm) return { ok: false, error: deleteRefusal(serviceName, row) };
 
-  auditDestroy(serviceName, row, deletingAgentId, 'credential_delete', 'deleted');
-  getDb().prepare('DELETE FROM agent_credentials WHERE id = ?').run(row.id);
-  logger.info('Credential deleted', { serviceName, deletingAgentId });
+  destroyStored(serviceName, row, deletingAgentId, 'credential_delete', 'deleted',
+    () => getDb().prepare('DELETE FROM agent_credentials WHERE id = ?').run(row.id));
   return { ok: true };
 }
 

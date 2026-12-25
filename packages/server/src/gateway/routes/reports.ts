@@ -160,10 +160,14 @@ reportsRouter.post('/:id/approve', async (c) => {
       { status: 502, level: 'warn', message: outcome.error });
   }
 
-  const exported = exportReport(id);
-  if (!exported) {
-    return routeFailure(c, logger, new Error(`report ${id} had no brief to export`),
-      { status: 500, message: 'The report could not be written to a file. Nothing was sent.' });
+  let exported: ReturnType<typeof exportReport>;
+  try {
+    exported = exportReport(id);
+    if (!exported) throw new Error(`report ${id} had no brief to export`);
+  } catch (err) {
+    releaseApproval(id);
+    return routeFailure(c, logger, err, { status: 500,
+      message: 'The report could not be written to a file. Nothing was sent. Press Post to try again.' });
   }
   // `markExported` consumes the approval like `markPosted`: one approval is one delivery either way.
   const delivered = markExported(id, exported.filePath);

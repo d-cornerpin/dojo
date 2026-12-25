@@ -146,25 +146,22 @@ providersRouter.delete('/providers/:id', async (c) => {
     }
     await reassignAffectedAgents(modelIds, await cheapestAgentModel(modelIds));
 
-    // A terminated agent that still names one of these models is cleared so it points at nothing that is gone.
-    for (const mid of modelIds) {
-      db.prepare("UPDATE agents SET model_id = NULL WHERE model_id = ?").run(mid);
-    }
-
-    // Remove tier rows and clear the model config keys (same forget list as the model delete)
-    for (const mid of modelIds) {
-      forgetModelReferences(mid);
-    }
-
     // First, so a key that cannot be removed stops the delete instead of staying behind unseen.
     removeProviderCredential(id);
 
-    // Temporarily disable FK constraints, delete everything, re-enable, always restore the
-    // pragma, even when a delete throws, so the shared connection is never left unguarded.
+    // One unit: the references and both rows go, or none. The FK pragma is ignored inside a transaction, so it
+    // is switched outside and always restored.
     try {
       db.exec('PRAGMA foreign_keys = OFF');
-      db.prepare('DELETE FROM models WHERE provider_id = ?').run(id);
-      db.prepare('DELETE FROM providers WHERE id = ?').run(id);
+      db.transaction(() => {
+        for (const mid of modelIds) {
+          // A terminated agent that still names a model is cleared so it points at nothing that is gone.
+          db.prepare("UPDATE agents SET model_id = NULL WHERE model_id = ?").run(mid);
+          forgetModelReferences(mid);   // tier rows and model config keys, as the model delete does
+        }
+        db.prepare('DELETE FROM models WHERE provider_id = ?').run(id);
+        db.prepare('DELETE FROM providers WHERE id = ?').run(id);
+      })();
     } finally {
       db.exec('PRAGMA foreign_keys = ON');
     }

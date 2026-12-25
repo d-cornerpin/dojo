@@ -174,6 +174,8 @@ servicesRouter.post('/imessage/welcome', async (c) => {
   }
 });
 
+const WRITER_RETEST_MS = 5 * 60_000;
+
 // GET /providers/health (provider health check)
 servicesRouter.get('/providers/health', async (c) => {
   const db = getDb();
@@ -190,7 +192,9 @@ servicesRouter.get('/providers/health', async (c) => {
     } else {
       // A keyless server and the Claude subscription work with no stored key.
       const usable = !!getProviderCredential(provider.id) || provider.auth_type === 'none' || provider.auth_type === 'agent-sdk';
-      if (usable) clearOn({ kind: 'writer-answered', providerKey: provider.id });   // this check's poll is the re-test of a waiting writer nobody calls
+      // This check's poll is the only re-test of a waiting writer nobody calls. Nothing has answered here, so it
+      // takes only a wait that has stood a while; each failed try marks it afresh.
+      if (usable) clearOn({ kind: 'writer-answered', providerKey: provider.id, markedBefore: Date.now() - WRITER_RETEST_MS });
       const errorCount = providerErrorCounts.get(provider.id) ?? 0;
       const degraded = errorCount >= PROVIDER_DEGRADED_THRESHOLD;
       results.push({

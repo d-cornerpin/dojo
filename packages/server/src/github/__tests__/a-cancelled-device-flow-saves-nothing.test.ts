@@ -99,3 +99,38 @@ describe('a sign-in the owner cancelled', () => {
     expect(h.frames.some((f) => f.type === 'github:connected')).toBe(false);
   });
 });
+
+describe('a code that is still on its way from GitHub', () => {
+  /** The device-code request is held; the returned function lets the n-th one answer. */
+  function holdCodes(): Array<() => void> {
+    const release: Array<() => void> = [];
+    globalThis.fetch = vi.fn(async () => {
+      const n = release.length + 1;
+      await new Promise<void>((resolve) => { release.push(resolve); });
+      return json({ device_code: `dc-${n}`, user_code: `CODE-${n}`, expires_in: 900, interval: 5 });
+    }) as unknown as typeof fetch;
+    return release;
+  }
+  const shownCodes = (): unknown[] => h.frames.filter((f) => f.type === 'github:device_code').map((f) => f.userCode);
+
+  it('is dropped when Cancel was pressed meanwhile', async () => {
+    const release = holdCodes();
+    const starting = startDeviceFlow();
+    cancelDeviceFlow();
+    release[0]!();
+    expect((await starting).ok).toBe(false);
+    expect(shownCodes()).toEqual([]);
+  });
+
+  it('never replaces the code of a later Connect', async () => {
+    const release = holdCodes();
+    const first = startDeviceFlow();
+    const second = startDeviceFlow();
+    release[1]!();
+    await second;
+    release[0]!();
+    const late = await first;
+    expect(late.ok && late.state.userCode).toBe('CODE-2');
+    expect(shownCodes()).toEqual(['CODE-2']);
+  });
+});

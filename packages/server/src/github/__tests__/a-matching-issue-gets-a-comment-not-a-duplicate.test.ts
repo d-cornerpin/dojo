@@ -236,7 +236,7 @@ describe('a search that fails stops the post — it never falls through', () => 
     expect(searches()).toHaveLength(1);
     const url = new URL(searches()[0].url);
     expect(url.origin + url.pathname).toBe('https://api.github.com/search/issues');
-    expect(url.searchParams.get('q')).toBe(`repo:${DOJO_REPORT_REPO_DEFAULT} is:issue "${SIGNATURE}"`);
+    expect(url.searchParams.get('q')).toBe(`repo:${DOJO_REPORT_REPO_DEFAULT} is:issue is:open "${SIGNATURE}"`);
     expect(url.searchParams.get('order')).toBe('asc');
     expect(searches()[0].method).toBe('GET');
     expect(searches()[0].auth, 'the duplicate check is an UNAUTHENTICATED read (spec)').toBeNull();
@@ -501,5 +501,21 @@ describe('a development box cannot file an issue on the real tracker', () => {
     expect(outcome.kind).toBe('created');
     expect(writes()).toHaveLength(1);
     expect(writes()[0].url).toContain('d-cornerpin/dojo-scratch');
+  });
+});
+
+describe('an answer that did not arrive, or says nothing, is not a result', () => {
+  it('a search answer holding no list files nothing', async () => {
+    searchAnswer = () => jsonRes(200, { message: 'odd' });
+    const outcome = await postApprovedReport(approved());
+    expect(outcome.kind).toBe('failed');
+    expect(writes()).toEqual([]);
+  });
+
+  it('a write with no reply says it may have arrived', async () => {
+    writeAnswer = () => { throw new Error('socket hang up'); };
+    const outcome = await postApprovedReport(approved(), { addToExisting: 42 });
+    expect(outcome.kind).toBe('failed');
+    if (outcome.kind === 'failed') expect(outcome.error).toContain('It may have arrived');
   });
 });
