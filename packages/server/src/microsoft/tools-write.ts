@@ -23,7 +23,8 @@ import type { AccountSlot } from './auth.js';
 import { SIMPLE_UPLOAD_MAX_BYTES, downloadDriveFile, uploadDriveFile } from './onedrive-chunk.js';
 import { moveToFolder } from './outlook-conversation.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
-import { sendsAs } from '../agent/tools/sends-as.js';
+import { ownCalendarNote, sendsAs } from '../agent/tools/sends-as.js';
+import { eventTimesNote } from '../services/format-time.js';
 import { odataQuoted } from './odata.js';
 import { escapeHtml } from '../services/escape-html.js';
 
@@ -1153,7 +1154,8 @@ export async function executeMicrosoftWriteTool(
 
       const data = result.data as { id?: string; webLink?: string };
       if (sendsAs('calendar_create_ms', args) !== null) recordInvitation(agentId, 'calendar_create_ms', data?.id, args.attendees as string[]);
-      return `Calendar event "${resolvedTitle}" created${data?.id ? ` (ID: ${data.id})` : ''}${data?.webLink ? `\nLink: ${data.webLink}` : ''}`;
+      const note = kind === 'agent' && !calendarId ? ownCalendarNote('microsoft', resolved.account.email, args.attendees) : '';
+      return `Calendar event "${resolvedTitle}" created${data?.id ? ` (ID: ${data.id})` : ''}${data?.webLink ? `\nLink: ${data.webLink}` : ''}${note}`;
     }
 
     case 'calendar_update_ms': {
@@ -1180,9 +1182,9 @@ export async function executeMicrosoftWriteTool(
         eventId: args.event_id, calendarId,
       }, slot);
       if (!result.ok) return `Error updating event: ${result.error}`;
-      const updated = result.data as { id?: string } | null;
+      const updated = result.data as { id?: string; isAllDay?: boolean; start?: { dateTime?: string; timeZone?: string }; end?: { dateTime?: string; timeZone?: string } } | null;
       if (guests.length > 0) recordInvitation(agentId, 'calendar_update_ms', updated?.id, guests);
-      return `Calendar event ${args.event_id} updated`;
+      return `Calendar event ${args.event_id} updated${eventTimesNote(updated?.start, updated?.end, updated?.isAllDay === true)}`;
     }
 
     case 'calendar_delete_ms': {

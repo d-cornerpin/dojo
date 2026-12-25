@@ -12,8 +12,10 @@ vi.mock('../client.js', () => ({
   drivePrefix: () => 'me/drive/',
   graphFetch: vi.fn(),
 }));
+vi.mock('../../google/accounts.js', () => ({ listGoogleAccounts: vi.fn(() => []) }));
 vi.mock('../accounts.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
+  listMicrosoftAccounts: vi.fn(() => []),
   resolveMicrosoftAccountForTool: vi.fn(() => ({
     account: { id: 'agent', kind: 'agent', email: 'agent@example.com', connected: true, sendEmail: true },
   })),

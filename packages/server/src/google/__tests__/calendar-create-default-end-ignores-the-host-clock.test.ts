@@ -20,6 +20,7 @@ vi.mock('../client.js', () => ({
   googleWrite: vi.fn(async () => ({ ok: true, data: { id: 'ev1', htmlLink: 'https://example.test/ev1' }, error: null, apiEndpoint: 'x' })),
 }));
 vi.mock('../accounts.js', () => ({
+  listGoogleAccounts: vi.fn(() => []),
   resolveGoogleAccountForTool: vi.fn(() => ({
     account: {
       id: 'agent', kind: 'agent', position: 1, email: 'agent@example.com',
@@ -29,6 +30,7 @@ vi.mock('../accounts.js', () => ({
     },
   })),
 }));
+vi.mock('../../microsoft/accounts.js', () => ({ listMicrosoftAccounts: vi.fn(() => []) }));
 vi.mock('../../receipts/store.js', () => ({ writeToolReceipt: vi.fn() }));
 
 import { googleWrite } from '../client.js';

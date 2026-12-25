@@ -111,6 +111,15 @@ export function formatTimeRangeForAgent(
   return `${datePart}, ${startTime} – ${endTime} ${abbrev} (${startDate.toISOString()} / ${endDate.toISOString()})`;
 }
 
+type EventTime = { dateTime?: string; date?: string; timeZone?: string };
+
+/** The start and end a calendar returned for a changed event, as its answer says them; empty when it returned none. */
+export function eventTimesNote(start?: EventTime, end?: EventTime, allDay = !start?.dateTime): string {
+  const at = (t?: EventTime) => parseFlexibleTime(t?.dateTime ?? t?.date ?? '', t?.timeZone ?? 'UTC');
+  const [from, to] = [at(start), at(end)];
+  return from && to ? `. It now runs ${formatTimeRangeForAgent(from, to, { allDay })}` : '';
+}
+
 /** Parse a flexible time input (ISO, epoch s/ms, RFC 2822, human); `fromTz` reads an offset-less ISO in that zone. */
 export function parseFlexibleTime(input: string | number, fromTz?: string): Date | null {
   if (typeof input === 'number') {

@@ -13,6 +13,7 @@ vi.mock('../client.js', () => ({
   googleWrite: vi.fn(async () => ({ ok: true, data: { id: 'ev1', htmlLink: 'https://example.test/ev1' }, error: null, apiEndpoint: 'x' })),
 }));
 vi.mock('../accounts.js', () => ({
+  listGoogleAccounts: vi.fn(() => []),
   resolveGoogleAccountForTool: vi.fn(() => ({
     account: {
       id: 'acct-1', kind: 'user', position: 1, email: 'owner@example.com',

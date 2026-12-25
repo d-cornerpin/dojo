@@ -24,7 +24,8 @@ import {
 import type { AccountSlot } from './auth.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 import { GMAIL_BASE } from './gmail-search.js';
-import { invitesGuests, sendsAs } from '../agent/tools/sends-as.js';
+import { eventTimesNote } from '../services/format-time.js';
+import { invitesGuests, ownCalendarNote, sendsAs } from '../agent/tools/sends-as.js';
 
 const CALENDAR_BASE = 'https://www.googleapis.com/calendar/v3';
 const DRIVE_BASE = 'https://www.googleapis.com/drive/v3';
@@ -1141,7 +1142,7 @@ export async function shareCreatedFileWithOwner(
   return ` (Could not auto-share with the owner's account: ${share.error ?? 'unknown error'}. Send them the link above.)`;
 }
 
-type GoogleAttendee = { email?: string; self?: boolean };
+type GoogleAttendee = { email?: string; self?: boolean; responseStatus?: string; comment?: string };
 const NOT_EMAILED = '. Its guests were not emailed: sending is off for this account.';
 /** Whom Google emails about an event: the people on the list but the mailbox itself. */
 const guestsTold = (list?: GoogleAttendee[]): string => (list ?? []).flatMap((a) => (a.self ? [] : a.email ?? [])).join(', ');
@@ -1451,7 +1452,10 @@ export async function executeGoogleWriteTool(
       }
       const guests = invitesGuests(args) ? (args.attendees as string[]).join(', ') : null;   // who the invitation was emailed to
       writeToolReceipt({ agentId, tool: 'calendar_create', tier: 1, verified: true, basis: 'provider-id', providerId: data.id, recipient: guests, detail: { calendarId, htmlLink: data.htmlLink ?? null, ...(guests ? { invited: true } : {}) } });
-      return `Calendar event "${resolvedTitle}" created (ID: ${data.id})${data?.htmlLink ? `\nLink: ${data.htmlLink}` : ''}`;
+      // The account's own address names its main calendar too.
+      const main = calendarId === 'primary' || calendarId.toLowerCase() === resolved.account.email?.toLowerCase();
+      const note = kind === 'agent' && main ? ownCalendarNote('google', resolved.account.email, args.attendees) : '';
+      return `Calendar event "${resolvedTitle}" created (ID: ${data.id})${data?.htmlLink ? `\nLink: ${data.htmlLink}` : ''}${note}`;
     }
 
     case 'calendar_update': {
@@ -1477,7 +1481,7 @@ export async function executeGoogleWriteTool(
       if (!result.ok) return `Error updating event: ${result.error}`;
 
       // Google returns the patched event with its id; confirm it echoes back.
-      const updData = result.data as { id?: string; htmlLink?: string; organizer?: { self?: boolean }; guestsCanModify?: boolean; attendees?: GoogleAttendee[] } | null;
+      const updData = result.data as { id?: string; htmlLink?: string; start?: Record<string, string>; end?: Record<string, string>; organizer?: { self?: boolean }; guestsCanModify?: boolean; attendees?: GoogleAttendee[] } | null;
       if (!updData?.id) {
         writeToolReceipt({ agentId, tool: 'calendar_update', tier: 1, verified: false, basis: 'http-status', detail: { anomaly: 'calendar update 2xx but no event id', eventId, calendarId } });
         return `Error: the Calendar API accepted the update but returned no event id, so the change to event ${eventId} could not be verified. It may still have applied: check the event on the calendar FIRST, and re-apply only if it did not.`;
@@ -1486,7 +1490,7 @@ export async function executeGoogleWriteTool(
       const guests = updData.organizer?.self || updData.guestsCanModify ? guestsTold(updData.attendees) : '';
       const told = guestMail === 'all' ? guests : '';   // whom the update was emailed to
       writeToolReceipt({ agentId, tool: 'calendar_update', tier: 1, verified: true, basis: 'provider-id', providerId: updData.id, recipient: told || null, detail: { eventId, calendarId, htmlLink: updData.htmlLink ?? null, ...(told ? { invited: true } : {}) } });
-      return `Calendar event ${eventId} updated${guests && !told ? NOT_EMAILED : ''}`;
+      return `Calendar event ${eventId} updated${eventTimesNote(updData.start, updData.end)}${guests && !told ? NOT_EMAILED : ''}`;
     }
 
     case 'calendar_delete': {
@@ -1517,9 +1521,15 @@ export async function executeGoogleWriteTool(
       const readResult = await googleRead(readUrl, agentId, agentName, 'calendar_respond_invite:read', { eventId, calendarId }, slot);
       if (!readResult.ok) return `Error fetching event: ${readResult.error}`;
 
-      const event = readResult.data as { organizer?: GoogleAttendee; attendees?: Array<{ email?: string; responseStatus?: string; comment?: string }> };
+      const event = readResult.data as { organizer?: GoogleAttendee; attendees?: GoogleAttendee[] };
       const attendees = event.attendees ?? [];
-      const idx = attendees.findIndex(a => (a.email ?? '').toLowerCase() === attendeeEmail);
+      // Google marks this calendar's own row; the typed address picks one only when no row has the mark.
+      const own = attendees.findIndex(a => a.self);
+      const named = attendees.findIndex(a => (a.email ?? '').toLowerCase() === attendeeEmail);
+      if (own >= 0 && named >= 0 && named !== own) {
+        return `Error: ${args.attendee_email} is another guest of this event, and only this account's own answer can be given. Its row is ${attendees[own].email}: pass that as attendee_email.`;
+      }
+      const idx = own >= 0 ? own : named;
       if (idx < 0) {
         return `Error: ${args.attendee_email} is not on this event's attendee list. Confirm the email or check whether the invite is for a different account.`;
       }
@@ -1530,11 +1540,11 @@ export async function executeGoogleWriteTool(
       };
 
       const url = `${CALENDAR_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=all`;
-      const result = await googleWrite('PATCH', url, { attendees }, agentId, agentName, 'calendar_respond_invite', { eventId, response, attendeeEmail, calendarId }, undefined, slot);
+      const result = await googleWrite('PATCH', url, { attendees }, agentId, agentName, 'calendar_respond_invite', { eventId, response, attendeeEmail: attendees[idx].email, calendarId }, undefined, slot);
       if (!result.ok) return `Error responding to invite: ${result.error}`;
       const told = guestsTold(event.organizer ? [event.organizer] : []);   // the answer is emailed to the organizer
       if (told) writeToolReceipt({ agentId, tool: 'calendar_respond_invite', tier: 1, verified: false, basis: 'http-status', recipient: told, detail: { eventId, calendarId, invited: true } });
-      return `Responded "${response}" to event ${eventId} as ${args.attendee_email}.`;
+      return `Responded "${response}" to event ${eventId} as ${attendees[idx].email}.`;
     }
 
     case 'calendar_subscribe': {
