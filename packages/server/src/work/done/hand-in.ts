@@ -22,6 +22,7 @@ import { projectCloseRefusal } from '../row-authority.js';
 import { isHousekeeping, settleHousekeeping } from './housekeeping.js';
 import { WORKING_STATES, workingExpr } from '../terminal-states.js';
 import { serveLater } from '../../agent/v2/serve-later.js';
+import { isPrimaryAgent } from '../../config/platform.js';
 
 export type HandInBy = { kind: 'worker'; agentId: string } | { kind: 'engine'; onBehalfOf: string; because: string };
 /** `wordsFollow`: the caller sends the worker's last words itself, after the hand-in is applied. */
@@ -70,6 +71,12 @@ const refused = (row: DoorRow | undefined, whys: string[]): HandInResult => ({
   text: [`Refused: the hand-in${row ? ` of ${label(row)}` : ''} was not accepted, and nothing moved.`, ...whys.map((w) => `- ${w}`)].join('\n'),
 });
 
+/** A run's hand-in ends nothing of the schedule; say so, with the call that does. */
+const goesOnWords = (row: DoorRow): string => ' Only this run was handed in; the schedule goes on. '
+  + (isPrimaryAgent(row.worker)
+    ? `To end it for good, only when the owner asked: work_validate(action="decide", task_id="${row.id}", verdict="cancel", reason="...", user_quote="their exact words").`
+    : `If the owner asked for no more: work_schedule(action="pause", task_id="${row.id}") stops it, and only the main agent ends it.`);
+
 /** THE HAND-IN DOOR (header). */
 export function handIn(input: HandInInput): HandInResult {
   if (isHousekeeping(input.workId)) return settleHousekeeping(input);
@@ -112,10 +119,11 @@ export function handIn(input: HandInInput): HandInResult {
   onHandedIn(row.id, eventId, input.wordsFollow);
   const n = proof.items.length;
   const withTasks = row.kind === 'project' && row.open_tasks > 0 ? ` Its ${row.open_tasks} open task${row.open_tasks === 1 ? ' closes' : 's close'} with it.` : '';
+  const goesOn = scope === 'run' && input.by.kind === 'worker' ? goesOnWords(row) : '';
   return {
     kind: 'handed_in', eventId,
     text: `Handed in: ${label(row)} as ${outcomeWords(input.outcome)}, with ${n} proof item${n === 1 ? '' : 's'}. `
-      + `It is not done yet: it waits for a decision by someone other than its worker.${withTasks}`,
+      + `It is not done yet: it waits for a decision by someone other than its worker.${withTasks}${goesOn}`,
   };
 }
 

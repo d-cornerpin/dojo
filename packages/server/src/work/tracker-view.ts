@@ -267,3 +267,7 @@ export const stampColumns = (a: string): string => `
   ${newestActivity(a, "CAST(json_extract(e.payload, '$.turn') AS INTEGER)", ANSWERED)} AS last_answered_turn,
   ${msToText(newestActivity(a, 'e.created_at', ANSWERED))} AS last_answered_at,
   ${newestActivity(a, "json_extract(e.payload, '$.delivery_summary')", DELIVERED)} AS last_delivery_summary`;
+
+/** The earlier steps among `deps` that are not done: the task naming them waits for them. */
+export const unmetSteps = (deps: readonly string[]): string[] => deps.filter((id) =>
+  (getDb().prepare('SELECT state FROM work WHERE id = ?').get(id) as { state: string } | undefined)?.state !== 'done');

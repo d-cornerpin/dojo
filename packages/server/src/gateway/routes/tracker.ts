@@ -4,7 +4,8 @@ import { getDb } from '../../db/connection.js';
 import { taskScope, projectScope, tsToMs, type TrackerStatus } from '../../work/tracker-view.js';
 // The schedule's fire time has one writing module.
 import { setNextRun } from '../../work/next-run.js';
-import { armScheduleOnOwnerSave } from '../../tracker/finished-task-schedule.js';
+import { armScheduleOnOwnerSave, finishedStateOf } from '../../tracker/finished-task-schedule.js';
+import { setTrackerStatus } from '../../work/tracker-store.js';
 import { workSettled, isStateConflict, noteUnsettled } from '../../work/store.js';
 import { decide, type Verdict } from '../../work/done/decide.js';
 import { callOff, deleteTrackerRow, OWNER } from '../../work/call-off.js';
@@ -13,7 +14,7 @@ import { workerOf } from '../../work/done/record.js';
 import { workingExpr } from '../../work/terminal-states.js';
 import { postAgentNotice, redriveWithoutReply, announceReassignment } from '../../agent/agent-notice.js';
 import { calculateNextRun, scheduledTaskFromRow, upcomingRuns } from '../../scheduler/engine.js';
-import { scheduleError, nextRunAfterEdit, noRunLeft, runScheduleNow } from '../../tracker/tools.js';
+import { scheduleError, nextRunAfterEdit, noRunLeft, runScheduleNow, resumeSchedule } from '../../tracker/tools.js';
 import { deleteOccurrencesOf } from '../../work/occurrences.js';
 import { withUnit } from '../../db/unit.js';
 import { recordReassignment } from '../../tracker/assignee-patience.js';
@@ -301,6 +302,8 @@ trackerRouter.post('/tasks', async (c) => {
           schedule_status: 'waiting',
         },
       }), 'dashboard: schedule recorded on task create', { taskId });
+      // It waits for its time, not under In progress.
+      noteUnsettled(setTrackerStatus(taskId, 'on_deck', { by: 'owner', actorId: 'user', reason: 'the owner scheduled it for later' }), 'dashboard: scheduled for later', { taskId });
 
       // This door has no `kind` field, so the deliverable declaration is DERIVED from the task's definition
       // rather than asked for: otherwise every schedule the owner creates himself would stay undeclared.
@@ -356,6 +359,18 @@ trackerRouter.post('/tasks/:id/run-now', (c) => {
   if (!resolved.ok) return c.json({ ok: false, error: formatResolveError('task', rawId, resolved) }, 404);
   const why = runScheduleNow(resolved.id);
   if (why) return c.json({ ok: false, error: why }, 409);
+  return c.json({ ok: true, data: getTask(resolved.id) });
+});
+
+// POST /tasks/:id/resume: a paused routine goes on from its next time.
+trackerRouter.post('/tasks/:id/resume', (c) => {
+  const rawId = c.req.param('id');
+  const resolved = resolveTaskId(rawId);
+  if (!resolved.ok) return c.json({ ok: false, error: formatResolveError('task', rawId, resolved) }, 404);
+  if (finishedStateOf(resolved.id) || getTask(resolved.id)?.scheduleStatus !== 'paused') {
+    return c.json({ ok: false, error: 'There is no paused schedule to resume.' }, 409);
+  }
+  resumeSchedule(resolved.id, 'the owner resumed the schedule on the dashboard');
   return c.json({ ok: true, data: getTask(resolved.id) });
 });
 

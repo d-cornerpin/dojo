@@ -7,11 +7,11 @@ import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { retireEngineEventsForTask, resultForEndedRequest } from '../../agent/v2/counterparty.js';
 import { claimTrackerNoticeForTask } from '../../memory/message-store.js';
-import { taskScope, STATE_TO_STATUS_SQL, heldByOwnerSql, stateToStatus } from '../tracker-view.js';
+import { taskScope, STATE_TO_STATUS_SQL, heldByOwnerSql, stateToStatus, unmetSteps } from '../tracker-view.js';
 import { setTrackerStatus } from '../tracker-store.js';
 import { getPMAgentId, getPrimaryAgentId, isDreamerAgent } from '../../config/platform.js';
 import { workerOfRecord, rehome } from '../row-authority.js';
-import { isTerminal, noteUnsettled, ownerHoldStands, storedProgressSql, type WorkState } from '../store.js';
+import { isTerminal, noteUnsettled, workSettled, ownerHoldStands, storedProgressSql, type WorkState } from '../store.js';
 import { latestHandIn, workerOf, OWNER_ID, ENGINE_ID, ownerEvidencedClose, type HandInRecord } from './record.js';
 import { tellOwner } from '../../healer/owner-notices.js';
 import { decide } from './decide.js';
@@ -159,8 +159,7 @@ export function checkDependencies(completedTaskId: string): void {
   // Find tasks that depend on the completed task
   const dependentTasks = db.prepare(`
     SELECT w.id AS id, w.title AS title, ${STATE_TO_STATUS_SQL('w.state')} AS status,
-           w.agent_id AS assigned_to, w.depends_on AS depends_on,
-           w.scheduled_start AS scheduled_start, w.next_run_at AS next_run_at
+           w.depends_on AS depends_on, w.scheduled_start AS scheduled_start, w.next_run_at AS next_run_at
     FROM work w
     WHERE ${taskScope('w')} AND w.state = 'open'
       AND w.depends_on LIKE ?
@@ -168,7 +167,6 @@ export function checkDependencies(completedTaskId: string): void {
     id: string;
     title: string;
     status: string;
-    assigned_to: string | null;
     depends_on: string;
     scheduled_start: number | null;
     next_run_at: number | null;
@@ -185,17 +183,9 @@ export function checkDependencies(completedTaskId: string): void {
     // Check if this task actually depends on the completed task
     if (!dependsOn.includes(completedTaskId)) continue;
 
-    // Check if ALL dependencies are now complete
-    const allDepsComplete = dependsOn.every(depId => {
-      const depTask = db.prepare(`SELECT ${STATE_TO_STATUS_SQL('state')} AS status FROM work WHERE id = ?`).get(depId) as { status: string } | undefined;
-      return depTask?.status === 'complete';
-    });
-
-    if (allDepsComplete && !ownerHoldStands(row.id, false)) {
+    if (unmetSteps(dependsOn).length === 0 && !ownerHoldStands(row.id, false)) {
       // A dependency validating makes the task ELIGIBLE; it does not start it ahead of its own schedule.
-      // A task with a start still in the future waits on deck and the scheduler fires it then (it was only
-      // skipping it for the unmet dependency). Tasks without a future schedule
-      // land in 'in_progress' so they stay visible; 'on_deck' is reserved for scheduled-for-later.
+      // A task with a start still in the future waits on deck and the scheduler fires it then.
       const nowMs = Date.now();
       const startsLater = (row.scheduled_start ?? 0) > nowMs || (row.next_run_at ?? 0) > nowMs;
       if (startsLater) {
@@ -206,17 +196,8 @@ export function checkDependencies(completedTaskId: string): void {
           }), 'pm: dependencies cleared, task waits for its scheduled start', { taskId: row.id });
         }
       } else {
-        noteUnsettled(setTrackerStatus(row.id, 'in_progress', {
-          by: 'pm', actorId: getPMAgentId(),
-          reason: `every dependency of this task is complete (last: ${completedTaskId.slice(0, 8)})`,
-        }), 'pm: dependencies cleared, task unblocked', { taskId: row.id });
-        // Its holder (else the main agent) is woken to work it.
-        const task = db.prepare('SELECT priority, description FROM work WHERE id = ?').get(row.id) as { priority: string | null; description: string | null };
-        const content = `Task "${row.title}" (${row.id}) is now unblocked. All dependencies are complete.\n\n`
-          + `Priority: ${task.priority ?? 'normal'}\n` + (task.description ? `Description: ${task.description}\n` : '')
-          + `Previously blocked on: ${dependsOn.join(', ')}`;
-        void import('../../agent/agent-notice.js').then(({ redriveWithoutReply }) => redriveWithoutReply(
-          { toAgentId: row.assigned_to ?? getPrimaryAgentId(), fromAgentId: getPMAgentId(), content, taskId: row.id }));
+        startWaitingTask(row.id, `every dependency of this task is complete (last: ${completedTaskId.slice(0, 8)})`,
+          `All dependencies are complete.`, dependsOn);
       }
 
       logger.info('Task unblocked by dependency completion', {
@@ -226,6 +207,21 @@ export function checkDependencies(completedTaskId: string): void {
       });
     }
   }
+}
+
+/** A task that waited for a step starts: in progress, and its holder (else the main agent) is woken to work it. */
+export function startWaitingTask(taskId: string, reason: string, words: string, waitedOn: readonly string[]): boolean {
+  const moved = setTrackerStatus(taskId, 'in_progress', { by: 'pm', actorId: getPMAgentId(), reason });
+  noteUnsettled(moved, 'pm: dependencies cleared, task unblocked', { taskId });
+  if (!workSettled(moved)) return false;
+  const task = getDb().prepare('SELECT title, agent_id, priority, description FROM work WHERE id = ?').get(taskId) as
+    { title: string | null; agent_id: string | null; priority: string | null; description: string | null };
+  const content = `Task "${task.title}" (${taskId}) is now unblocked. ${words}\n\n`
+    + `Priority: ${task.priority ?? 'normal'}\n` + (task.description ? `Description: ${task.description}\n` : '')
+    + `Previously blocked on: ${waitedOn.join(', ')}`;
+  void import('../../agent/agent-notice.js').then(({ redriveWithoutReply }) => redriveWithoutReply(
+    { toAgentId: task.agent_id ?? getPrimaryAgentId(), fromAgentId: getPMAgentId(), content, taskId }));
+  return true;
 }
 
 /** Steps whose hand-in the door refused: not tried again until restart. */

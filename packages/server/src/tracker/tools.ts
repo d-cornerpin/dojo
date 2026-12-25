@@ -2,7 +2,7 @@
 // never a bare role='system' row, which the model-context builder strips. Bare system rows here may carry
 // only dashboard/owner-only notes, never an imperative the model is expected to act on.
 import { getDb } from '../db/connection.js';
-import { taskScope, projectScope, msToText, sqlTime, tsToMs, STATE_TO_STATUS_SQL, scheduleRowColumns, scheduleRow, type TrackerStatus, stampColumns } from '../work/tracker-view.js';
+import { taskScope, projectScope, msToText, sqlTime, tsToMs, STATE_TO_STATUS_SQL, scheduleRowColumns, scheduleRow, type TrackerStatus, stampColumns, unmetSteps } from '../work/tracker-view.js';
 import { workSettled, noteUnsettled, ownerHoldStands, OWNER_HOLD_REFUSAL } from '../work/store.js';
 import { patchWork, setTrackerStatus } from '../work/tracker-store.js';
 import { setNextRun } from '../work/next-run.js';
@@ -12,6 +12,7 @@ import { activityScope, PEER_WORK_NOTE } from '../work/peer-origin.js';
 import { commitmentPositionLine } from '../work/obligation-memory.js';
 import { findTaskOriginChain, renderTaskOriginChain } from './origin-chain.js';
 import { engineProofLine } from '../work/done/proof.js';
+import { startWaitingTask } from '../work/done/effects.js';
 import { renderTaskStamps, renderStepFacts, type TaskStampFields } from './task-stamps.js';
 import { createLogger } from '../logger.js';
 import { createProject, getProject, createTask, getTask, listTasks, listProjects, updateTask, updateProject, resolveTaskId, resolveDependencies, resolveProjectId, formatResolveError, setTaskStatusResult, broadcastTaskSettled } from './schema.js';
@@ -184,6 +185,8 @@ export function groupMember(groupId: string): { ok: true; id: string } | { ok: f
 }
 
 
+const WAITS_FOR_A_STEP = 'waits for an earlier step; its holder is woken when that is approved';
+
 // ── trackerCreateProject ──
 
 export function trackerCreateProject(agentId: string, args: Record<string, unknown>, opts: { taskMeasures?: Array<MeasureReading | undefined>; scaleFacts?: string } = {}): string {
@@ -244,6 +247,9 @@ export function trackerCreateProject(agentId: string, args: Record<string, unkno
       const id = result.taskIds[i];
       const t = getTask(id);
       if (!t) continue;
+      if (unmetSteps(t.dependsOn).length > 0) {
+        noteUnsettled(setTrackerStatus(id, 'on_deck', { by: 'agent', actorId: agentId, reason: WAITS_FOR_A_STEP }), 'work_open: waits for an earlier step', { taskId: id });
+      }
       const provided = typeof tasksInput?.[i]?.goal === 'string' ? (tasksInput[i].goal as string).trim() : '';
       const goal = provided || (t.description ? t.description.trim() : '') || (t.title ? t.title.trim() : '');
       if (!goal) continue;
@@ -276,12 +282,8 @@ export function trackerCreateProject(agentId: string, args: Record<string, unkno
     // Notify assignees of nested tasks (skips the creator's own), as trackerCreateTask does.
     for (const taskId of result.taskIds) {
       const t = getTask(taskId);
-      if (!t || !t.assignedTo) continue;
-      // Skip tasks with a future scheduled_start, scheduler handles those
-      if (t.scheduledStart) {
-        const scheduledMs = new Date(t.scheduledStart.includes('Z') ? t.scheduledStart : t.scheduledStart + 'Z').getTime();
-        if (scheduledMs > Date.now()) continue;
-      }
+      // A step that waits is woken when the one before it is approved.
+      if (!t || !t.assignedTo || t.status === 'on_deck') continue;
       injectTaskAssignmentNotification({
         assignedAgentId: t.assignedTo,
         creatorAgentId: agentId,
@@ -359,6 +361,14 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     // The zone the person named is kept with the row, so its repeats keep that clock too.
     const resolvedScheduleZone = zoneArg(args) ?? null;
     for (const k of ['scheduled_start', 'anchor_time'] as const) if (isSet(args[k])) args[k] = modelTimeIso(String(args[k]), resolvedScheduleZone);
+    // A repeat whose first time has passed starts at its next real time; the anchor keeps the time asked for.
+    if (!watch && args.repeat_interval && args.repeat_unit && Date.parse(String(args.scheduled_start)) < Date.now() - 5 * 60_000) {
+      if (!isSet(args.anchor_time)) args.anchor_time = args.scheduled_start;
+      args.scheduled_start = calculateNextRun(scheduledTaskFromRow({
+        ...args, id: '', repeat_interval: Number(args.repeat_interval), run_count: 0, is_paused: 0,
+        last_run_at: args.scheduled_start, tz: resolvedScheduleZone, schedule_status: 'waiting',
+      })) ?? args.scheduled_start;
+    }
     if (watch?.kind === 'no_reply' && !isSet(args.scheduled_start)) return 'Error: A no_reply watch needs the day to look: `when` for a reminder, scheduled_start for a task. Nothing was saved.';
     if (watch && !isSet(args.scheduled_start)) args.scheduled_start = new Date().toISOString();
     if (args.assigned_to_group) {
@@ -466,10 +476,9 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     // row moved.
     const announced = getTask(taskId);
 
-    // 'on_deck' is reserved for tasks with a future scheduled_start (the scheduler moves them to
-    // in_progress at fire time); everything else lands in_progress so the assignee and PM keep seeing it as
-    // work to do. The schema default is in_progress, overridden to on_deck only when a future schedule
-    // justifies it.
+    // 'on_deck' is for work that is not to start yet: a future scheduled_start (the scheduler moves it to
+    // in_progress at fire time) or an earlier step not done. Everything else lands in_progress so the
+    // assignee and PM keep seeing it as work to do.
     const scheduledStart = args.scheduled_start as string | undefined;
     // True only when scheduled_start is in the future (a past one means fire ASAP and lands in_progress) or
     // repeat_interval is set (recurring tasks always go through the scheduler).
@@ -477,9 +486,12 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
       scheduledStart && new Date(scheduledStart).getTime() > Date.now()
     );
     const hasFutureSchedule = scheduledStartIsFuture || !!args.repeat_interval || !!watch;
-    if (hasFutureSchedule) {
+    const waitsForStep = unmetSteps(deps.ids).length > 0;
+    const notYet = hasFutureSchedule || waitsForStep;
+    if (notYet) {
       try {
-        noteUnsettled(setTrackerStatus(taskId, 'on_deck', { by: 'agent', actorId: agentId, reason: 'scheduled for later; the scheduler owns the move to in_progress at fire time' }), 'work_open: scheduled for later', { taskId });
+        const reason = hasFutureSchedule ? 'scheduled for later; the scheduler owns the move to in_progress at fire time' : WAITS_FOR_A_STEP;
+        noteUnsettled(setTrackerStatus(taskId, 'on_deck', { by: 'agent', actorId: agentId, reason }), 'work_open: not to start yet', { taskId });
       } catch { /* ignore */ }
     }
 
@@ -545,6 +557,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     if (projectId) parts.push(`Project: ${projectId}`);
     if (assignedTo) parts.push(`Assigned to: ${assignedTo}${args.assigned_to_group ? ` (picked from group ${String(args.assigned_to_group)})` : ''}`);
     if (priority) parts.push(`Priority: ${priority}`);
+    if (waitsForStep) parts.push('It waits for the task it depends on and starts when that one is approved.');
     if (scheduledStart) {
       // Echo the wall-clock (with tz and canonical UTC) and the computed next run, so a timezone mistake is
       // caught before it fires.
@@ -558,8 +571,8 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     if (reads) parts.push(await firstRead(taskId));
 
     // Notify assigned agent about the new task (unless they created it themselves,
-    // or it's a scheduled task, the scheduler handles those).
-    if (assignedTo && !hasFutureSchedule) {
+    // or it is not to start yet: the scheduler or the approval of the earlier step wakes it then.
+    if (assignedTo && !notYet) {
       injectTaskAssignmentNotification({
         assignedAgentId: assignedTo,
         creatorAgentId: agentId,
@@ -887,6 +900,12 @@ export function noRunLeft(taskId: string, edited: Partial<ScheduledTask>): strin
 // schedule pause/resume on trackerPauseSchedule / trackerResumeSchedule (they write a reason and notify the
 // PM). A new tasks-table field belongs here unless setting it has a side effect beyond the row update.
 
+/** On deck for no other reason than a step: no schedule, watch or next run, and not held. */
+const waitsOnlyForSteps = (taskId: string): boolean => !!getDb().prepare(
+  `SELECT 1 FROM work WHERE id = ? AND state = 'open' AND hold_kind IS NULL
+      AND scheduled_start IS NULL AND next_run_at IS NULL AND watch_json IS NULL`,
+).get(taskId);
+
 export function trackerEditTask(agentId: string, args: Record<string, unknown>): string {
   try {
     const rawTaskId = args.taskId as string;
@@ -977,6 +996,9 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
         );
       }
     }
+
+    // Read before the save: only an edit of the steps can end a wait for a step.
+    const waitedOn = dependsOn === undefined ? [] : unmetSteps(getTask(taskId)?.dependsOn ?? []);
 
     const updates: Parameters<typeof updateTask>[1] = {};
     if (title !== undefined) {
@@ -1094,6 +1116,9 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
       }
     }
 
+    const started = waitedOn.length > 0 && waitsOnlyForSteps(taskId) && unmetSteps(deps.ids).length === 0
+      && startWaitingTask(taskId, 'the steps it waited for were taken off it', 'It no longer waits on an unfinished step.', waitedOn);
+
     const changed: string[] = [];
     for (const k of Object.keys(updates)) changed.push(k);
     // The goal was written above with its own observation, so `updates` never names it; name it on the
@@ -1110,10 +1135,13 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
     // before the next fire.
     if (scheduleChanged) {
       const fresh = getTask(taskId);
-      for (const line of scheduleEchoLines(fresh?.scheduledStart ?? null, fresh?.nextRunAt ?? null)) {
+      const paused = fresh?.scheduleStatus === 'paused';
+      for (const line of scheduleEchoLines(fresh?.scheduledStart ?? null, paused ? null : fresh?.nextRunAt ?? null)) {
         editParts.push(line);
       }
+      if (paused) editParts.push('The schedule is paused: nothing runs until it is resumed (work_schedule action="resume").');
     }
+    if (started) editParts.push('It no longer waits for a step: it is in progress and its holder is woken to start it.');
     linkLaterInstruction(agentId, taskId);
     return editParts.join('\n');
   } catch (err) {
@@ -1859,6 +1887,7 @@ export function runScheduleNow(taskId: string): string | null {
   if (task.is_paused === 1) return 'The schedule is paused; resume it first.';
   if (task.schedule_status === 'running') return 'A run is going on now.';
   if (task.schedule_status === 'completed') return 'This schedule has finished.';
+  if (ownerHoldStands(taskId, false)) return 'This is on hold; nothing runs until the hold is lifted.';
   const asked = task.watch_json ? { alongside: { watch_seen: JSON.stringify({ ...seenOf(task.watch_seen), pending: 'You were asked to run this now.' }) } } : {};
   setNextRun(taskId, { at: Date.now(), ...asked, reason: 'run now: one extra run; the next scheduled time is kept by the anchor' });
   void import('../scheduler/clock.js').then((m) => m.runSchedulerTick());

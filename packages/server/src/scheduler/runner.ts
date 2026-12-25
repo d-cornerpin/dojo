@@ -7,7 +7,7 @@ import { retireEngineEventsForRun, retireEngineEventsForTask } from '../agent/v2
 import { getDb } from '../db/connection.js';
 import { HARD_STUCK_THRESHOLD_MINUTES } from '../agent/stuck-thresholds.js';
 import {
-  taskScope, dueScope, heldByOwnerSql, msToText, tsToMs, scheduleRowColumns, scheduleRow,
+  taskScope, dueScope, heldByOwnerSql, msToText, tsToMs, scheduleRowColumns, scheduleRow, unmetSteps,
 } from '../work/tracker-view.js';
 import { patchWork, setTrackerStatus, bumpWorkAttempts } from '../work/tracker-store.js';
 import { engineHandIn } from '../work/done/hand-in.js';
@@ -169,9 +169,8 @@ export async function checkScheduledTasks(): Promise<void> {
       try {
         const deps = JSON.parse(dependsOnRaw) as string[];
         if (deps.length > 0) {
-          const rows = deps.map((depId) => db.prepare('SELECT state, title FROM work WHERE id = ?').get(depId) as { state: string; title: string | null } | undefined);
           // A dead earlier step is handed in by the reaper's `steps-after-a-dead-step`; until then this waits like any unmet step.
-          const incomplete = deps.filter((_, i) => rows[i]?.state !== 'done');
+          const incomplete = unmetSteps(deps);
           if (incomplete.length > 0) {
             logger.info('Scheduler: task has unmet dependencies, skipping', { taskId, incomplete });
             noteUnsettled(setNextRun(taskId, {

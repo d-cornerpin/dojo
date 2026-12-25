@@ -121,7 +121,12 @@ beforeEach(() => {
   applySchema(db);
   mockDb.current = db;
   process.env.TZ = 'America/Los_Angeles';
+  // The starts named below are still to come.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-08-01T00:00:00Z'));
 });
+
+afterEach(() => { vi.useRealTimers(); });
 
 afterAll(() => {
   if (ORIGINAL_TZ === undefined) delete process.env.TZ;
@@ -201,8 +206,6 @@ describe("work_open: the reply's next run is the instant the caller asked for", 
 });
 
 describe('the reply says how far away the next run is, to the nearest minute', () => {
-  afterEach(() => { vi.useRealTimers(); });
-
   it.each([
     ['2026-08-07T03:00', '3 hours'],
     ['2026-08-07T00:02', '2 minutes'],

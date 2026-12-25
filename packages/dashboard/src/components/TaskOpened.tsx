@@ -136,6 +136,9 @@ export const TaskOpened = ({ task, agents, onDetails, onChanged }: {
           {task.repeatInterval && !task.isPaused && task.scheduleStatus === 'waiting' && (
             <Button kind="word" small disabled={busy} onClick={() => act(api.runTaskNow(task.id), 'It could not be started.')}>Run now</Button>
           )}
+          {task.scheduleStatus === 'paused' && (
+            <Button kind="word" small disabled={busy} onClick={() => act(api.resumeTask(task.id), 'It could not be resumed.')}>Resume</Button>
+          )}
           <Button kind="danger" small onClick={() => setAsking(true)}>Delete</Button>
         </div>
       )}
