@@ -35,6 +35,7 @@ afterEach(async () => {
 describe('an emoji alone is never spoken', () => {
   it('on a call', async () => {
     const call = new CallSession({ callSid: 'CA1', streamSid: 'MZ1', direction: 'outbound', fromNumber: '+12025550119', toNumber: '+12025550121', send: () => {} });
+    call.start();
     const buffer = new StreamingSpeechBuffer();
     for (const part of [...buffer.pushSentencesRaw(`${SENTENCE} 🎉`), buffer.takeRaw()]) await call.queueAgentSay(part);
     call.end('completed');

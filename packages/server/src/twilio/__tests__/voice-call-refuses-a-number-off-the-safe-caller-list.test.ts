@@ -19,7 +19,7 @@ vi.mock('../../agent/abortable-call.js', () => ({
   openAgentCall: () => ({ signal: new AbortController().signal, release: () => {} }),
 }));
 vi.mock('../call-session.js', () => ({
-  CallSession: class { queueAgentSay = vi.fn(async () => {}); },
+  CallSession: class { connected = new Promise(() => {}); queueAgentSay = vi.fn(async () => {}); },
   registerCallSession: vi.fn(),
   getCallSession: vi.fn(),
   listActiveCallSessions: vi.fn(() => []),

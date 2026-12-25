@@ -26,3 +26,12 @@ export function classifyTokenRefreshFailure(status: number, body: string): 'term
   if (code && TERMINAL_OAUTH_REFRESH_ERRORS.has(code)) return 'terminal';
   return 'transient';
 }
+
+/** Why a Reconnect must save nothing: the mailbox that signed in is not the card's, so it would take over the card's
+ *  switches and approved senders. Null when it is the same one, or the card holds no mailbox. */
+export function otherMailboxRefusal(onCard: string | null, signedIn: string): string | null {
+  if (!onCard || onCard.toLowerCase() === signedIn.toLowerCase()) return null;
+  return signedIn
+    ? `You signed in as ${signedIn}, but this card is for ${onCard}, so nothing was changed. To connect ${signedIn}, use Add account.`
+    : `The Dojo could not read which account signed in, so ${onCard} was not changed. Try Reconnect again.`;
+}

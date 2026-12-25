@@ -9,6 +9,8 @@ import { createLogger } from '../../logger.js';
 import {
   getTwilioConfig,
   getTwilioCreds,
+  isVoiceEnabled,
+  tellOfUnknownNumber,
   setTwilioCredentials,
   clearTwilioCredentials,
   updateTwilioSettings,
@@ -184,19 +186,19 @@ twilioRouter.post('/webhook/voice', async (c) => {
 
   const { twimlConnectStream, twimlVoicemail, twimlReject } = await import('../../twilio/twiml.js');
   const { announceCall } = await import('../../twilio/call-session.js');
-  const { isVoiceEnabled, getTwilioConfig } = await import('../../twilio/auth.js');
 
-  if (!isVoiceEnabled()) {
+  const from = formParams.From ?? '';
+  const to = formParams.To ?? '';
+  // Outbound calls placed by the agent also POST here for their initial TwiML (Direction says so); those
+  // always connect to the Media Streams handler, since the agent authorized the call by placing it.
+  const placedByAgent = (formParams.Direction ?? 'inbound').startsWith('outbound');
+  const callSid = formParams.CallSid ?? '';
+
+  if (!isVoiceEnabled(placedByAgent ? undefined : to)) {
+    if (isVoiceEnabled()) tellOfUnknownNumber(to);
     return c.text(twimlReject('busy'), 200, { 'Content-Type': 'application/xml' });
   }
   const cfg = getTwilioConfig();
-  const from = formParams.From ?? '';
-  const to = formParams.To ?? '';
-  const direction = formParams.Direction ?? 'inbound';
-  const callSid = formParams.CallSid ?? '';
-
-  // Outbound calls placed by the agent also POST here for their initial TwiML (Direction says so); those
-  // always connect to the Media Streams handler, since the agent authorized the call by placing it.
   const webhook = getWebhookBase();
   if (!webhook.ok) {
     return c.text(twimlReject('busy'), 200, { 'Content-Type': 'application/xml' });
@@ -206,7 +208,7 @@ twilioRouter.post('/webhook/voice', async (c) => {
   const streamUrl = `${wsBase}/api/twilio/voice-stream`;
 
   // Inbound calls branch on the unknown-caller policy. A streamed call is announced so its socket is let in.
-  if (direction.startsWith('outbound') || senderWakes('phone', null, from) || cfg.voiceUnknownCallerAction === 'agent') {
+  if (placedByAgent || senderWakes('phone', null, from) || cfg.voiceUnknownCallerAction === 'agent') {
     announceCall(callSid, from, to);
     return c.text(twimlConnectStream(streamUrl), 200, { 'Content-Type': 'application/xml' });
   }

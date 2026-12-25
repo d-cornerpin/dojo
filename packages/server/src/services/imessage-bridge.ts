@@ -44,7 +44,8 @@ export {
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let approvedSenders: SafeSender[] = [];
-let lastSeenRowId = 0;
+/** The last row handled; null until Messages was first read, and that first read only finds where to begin. */
+let lastSeenRowId: number | null = null;
 const POLL_INTERVAL_MS = 5000;
 
 // Offline replay: after days offline the cursor is stale. Stale safe-sender rows are INGESTED as notes (real send
@@ -87,15 +88,14 @@ export function stripSystemTags(text: string): string {
     .trim();
 }
 
-function loadLastSeenRowId(): number {
-  try {
-    const db = getDb();
-    const row = db.prepare(`SELECT value FROM config WHERE key = 'imessage_last_rowid'`).get() as { value: string } | undefined;
-    return row ? parseInt(row.value, 10) : 0;
-  } catch {
-    return 0;
-  }
+function loadLastSeenRowId(): number | null {
+  const row = getDb().prepare(`SELECT value FROM config WHERE key = 'imessage_last_rowid'`).get() as { value: string } | undefined;
+  const saved = parseInt(row?.value ?? '', 10);
+  return Number.isNaN(saved) ? null : saved;
 }
+
+const highestRowIdOf = (chatDb: Database.Database): number =>
+  (chatDb.prepare('SELECT MAX(ROWID) AS maxId FROM message').get() as { maxId: number | null }).maxId ?? 0;
 
 function saveLastSeenRowId(rowId: number): void {
   try {
@@ -161,6 +161,12 @@ async function pollMessages(): Promise<void> {
     // Per sender: the conversation and every text owed a busy line; sent after the pass, before the wake that may start a new turn.
     const busyLines = new Map<string, { conversationId: string | null; texts: string[] }>();
     try {
+      if (lastSeenRowId === null) {
+        lastSeenRowId = highestRowIdOf(chatDb);
+        saveLastSeenRowId(lastSeenRowId);
+        logger.info('Messages read for the first time: only texts after this are taken', { lastSeenRowId });
+        return;
+      }
       // Every text after the cursor is read, whoever sent it; a sender not approved at THIS moment is recorded as a
       // notice, never delivered, so a removed sender's texts never wake the agent later. No text filter: image-only rows hold U+FFFC.
 
@@ -191,7 +197,7 @@ async function pollMessages(): Promise<void> {
 
       // A rebuilt or restored database can end below the saved cursor; land on its last row so the next poll reads above it.
       if (messages.length === 0) {
-        const highestRowId = (chatDb.prepare('SELECT MAX(ROWID) as maxId FROM message').get() as { maxId: number | null } | undefined)?.maxId ?? 0;
+        const highestRowId = highestRowIdOf(chatDb);
         if (lastSeenRowId > highestRowId) {
           logger.warn('iMessage saved cursor past the database end, set back to it', { savedCursor: lastSeenRowId, highestRowId });
           lastSeenRowId = highestRowId;
@@ -268,9 +274,10 @@ async function pollMessages(): Promise<void> {
           continue;
         }
 
-        // Attachment-readiness gate: if chat.db claims attachments that are not on disk yet, break out of this poll WITHOUT
+        // Attachment-readiness gate: if chat.db claims attachments that are not there yet, break out of this poll WITHOUT
         // advancing lastSeenRowId so the next poll retries, bounded by MAX_ATTACHMENT_RETRIES.
-        if (approved && msg.cache_has_attachments === 1) {
+        const flagged = msg.cache_has_attachments === 1;
+        if (approved && flagged) {
           const readiness = isMessageAttachmentReady(chatDb, msg.ROWID);
           if (!readiness.ready) {
             const retries = (deferredAttachmentRetries.get(msg.ROWID) ?? 0) + 1;
@@ -301,10 +308,10 @@ async function pollMessages(): Promise<void> {
 
         // Each attachment is delivered as bytes (image, PDF, audio, video), inlined text, or mention-only metadata.
         const attachmentResult = approved ? fetchImessageAttachments(chatDb, msg.ROWID, primaryId)
-          : { uploadedFiles: [], inlinedTextBlocks: [], mentionedAttachments: describeUnreadyAttachments(chatDb, msg.ROWID, 'not opened: the sender is not on the approved list') };
+          : { uploadedFiles: [], inlinedTextBlocks: [], mentionedAttachments: describeUnreadyAttachments(chatDb, msg.ROWID, flagged, 'not opened: the sender is not on the approved list') };
 
         // A file that is not on this Mac is still told, so the model asks for a resend instead of guessing.
-        if (approved) attachmentResult.mentionedAttachments.push(...describeUnreadyAttachments(chatDb, msg.ROWID));
+        if (approved) attachmentResult.mentionedAttachments.push(...describeUnreadyAttachments(chatDb, msg.ROWID, flagged));
 
         const totalAttachmentCount =
           attachmentResult.uploadedFiles.length +
@@ -444,29 +451,6 @@ export function startIMBridge(recipientId: string): void {
 
   lastSeenRowId = loadLastSeenRowId();
   loadRecentGuids();
-
-  // If no stored lastSeenRowId (first run or reset), seed from the current max ROWID
-  // so we only process messages received AFTER the bridge starts, not the entire history
-  if (lastSeenRowId === 0) {
-    try {
-      const chatDb = new Database(CHAT_DB_PATH, { readonly: true, fileMustExist: true });
-      try {
-        const maxRow = chatDb.prepare('SELECT MAX(ROWID) as maxId FROM message').get() as { maxId: number | null } | undefined;
-        if (maxRow?.maxId) {
-          lastSeenRowId = maxRow.maxId;
-          saveLastSeenRowId(lastSeenRowId);
-          logger.info('Seeded lastSeenRowId from Messages DB (first run)', { lastSeenRowId });
-        }
-      } finally {
-        chatDb.close();
-      }
-    } catch (err) {
-      // If we can't read chat.db, leave at 0, pollMessages will handle the error gracefully
-      logger.warn('Could not seed lastSeenRowId from Messages DB', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
 
   logger.info('Starting iMessage bridge', { count: approvedSenders.length, lastSeenRowId });
 
@@ -892,7 +876,7 @@ export function getIMBridgeStatus(): {
   connected: boolean;
   approvedSenders: string[];
   safeSenders: SafeSender[];
-  lastSeenRowId: number;
+  lastSeenRowId: number | null;
 } {
   const running = pollTimer !== null;
   const records = getSafeSenders();

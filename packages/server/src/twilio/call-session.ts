@@ -84,6 +84,9 @@ export class CallSession {
   private readonly logRowId: string;
   private started = false;
   private ended = false;
+  private settleConnected!: (endedBecause: string | null) => void;
+  /** Settles once: null when the call is connected, or why it ended before anyone was on the line. */
+  readonly connected = new Promise<string | null>((settle) => { this.settleConnected = settle; });
   private startedAt = Date.now();
   private maxDurationTimer: ReturnType<typeof setTimeout> | null = null;
   // Per-call utterance counter: gives each utterance its own external message id (CA123:1, CA123:2, ...),
@@ -202,6 +205,7 @@ export class CallSession {
   /** Twilio `start` event - real audio about to flow. */
   start(): void {
     this.started = true;
+    this.settleConnected(null);
     // Pump any TTS queued before the WS `start` event bound `send` (the outbound opening_message is
     // queued immediately).
     this.kickTtsPump();
@@ -519,7 +523,7 @@ export class CallSession {
   /**
    * Speak text to the caller, cleaned for speech: sentences are synthesized in order, stitched into 20 ms
    * μ-law frames and paced out over the Media Streams WebSocket. Resolves once the audio is queued to the
-   * caller, or dropped; only queued words are recorded as said. True only when the words were queued.
+   * caller, or dropped; only words queued on a connected call are recorded as said, and only for them is it true.
    * Parts of one streamed answer pass the generation of their first, so a barge-in hushes words still being written.
    */
   async queueAgentSay(text: string, generation = this.speechGeneration): Promise<boolean> {
@@ -546,7 +550,7 @@ export class CallSession {
       this.pendingSpeechTexts.push({ text: trimmed, generation, heard });
       void this.drainSpeechTexts();
     });
-    if (!queued) return false;
+    if (!queued || (await this.connected) !== null) return false;
     this.transcript.push({ at: new Date().toISOString(), speaker: 'agent', text: trimmed });
     // Speech-out record: inside an outbound scope the sentences of one reply fold into one row (one thing
     // the caller heard); outside a scope (the call's own opener) each stands as its own row.
@@ -640,6 +644,7 @@ export class CallSession {
   end(reason: string): void {
     if (this.ended) return;
     this.ended = true;
+    this.settleConnected(reason);
     // Re-arm the one owed clock, dynamically to avoid a cycle; a failure here only means the promise waits for the next arm.
     void import('../agent/v2/owed.js').then((m) => m.armOwedClock()).catch(() => {});
     if (this.maxDurationTimer) {
@@ -651,7 +656,7 @@ export class CallSession {
       this.ttsTimer = null;
     }
     this.dropQueuedSpeech();
-    this.dropUnplayed(reason === 'max_duration_reached' ? 'the call reached its time limit'
+    this.dropUnplayed(!this.started ? 'the call was not answered' : reason === 'max_duration_reached' ? 'the call reached its time limit'
       : ['twilio_stop', 'ws_closed', 'completed', 'failed', 'no-answer', 'busy', 'canceled'].includes(reason) ? 'the caller hung up' : 'the call was ended after the goodbye');
     const durationSeconds = Math.round((Date.now() - this.startedAt) / 1000);
     const transcriptText = this.transcript.length === 0

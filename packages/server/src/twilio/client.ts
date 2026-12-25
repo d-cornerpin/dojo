@@ -180,7 +180,7 @@ export async function placeCall(
   twimlUrl: string,
   statusCallbackUrl?: string,
   signal?: AbortSignal,
-): Promise<{ ok: true; data: TwilioCallResponse } | { ok: false; error: string }> {
+): Promise<{ ok: true; data: TwilioCallResponse; deliveryId: string | null } | { ok: false; error: string }> {
   if (!to.trim() || !from.trim() || !twimlUrl.trim()) {
     return { ok: false, error: 'to, from, and twimlUrl are all required.' };
   }
@@ -194,9 +194,9 @@ export async function placeCall(
     params.StatusCallbackMethod = 'POST';
   }
   const res = await twilioPost<TwilioCallResponse>('/Calls.json', params, signal);
-  // Placing a call reaches a person, so the door records it.
-  recordedId(recordAtDoor({
-    outcome: res.ok ? 'delivered' : 'failed',
+  // A placed call has reached nobody yet: its row waits for the answer.
+  const deliveryId = recordedId(recordAtDoor({
+    outcome: res.ok ? 'pending' : 'failed',
     channel: 'phone',
     tool: 'phone-door',
     recipientId: to,
@@ -207,7 +207,7 @@ export async function placeCall(
     return { ok: false, error: res.error };
   }
   logger.info('Twilio call placed', { sid: res.data.sid, to: recipientKind(to), from });
-  return { ok: true, data: res.data };
+  return { ok: true, data: res.data, deliveryId };
 }
 
 /** Hang up an in-progress call. */

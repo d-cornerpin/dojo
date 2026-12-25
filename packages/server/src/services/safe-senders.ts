@@ -5,7 +5,7 @@
 // (`isOwnerIMessageRecipient`) is EVERY flagged record, and the legacy key only when no records are saved.
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
-import { recipientIdsMatch } from '../agent/recipient-identity.js';
+import { normRecipientId, recipientIdsMatch } from '../agent/recipient-identity.js';
 
 const logger = createLogger('imessage');
 
@@ -159,17 +159,11 @@ export function readLegacyDefaultSender(): string | null {
   }
 }
 
-/** Tolerant address comparison: normalized forms equal, or one contains the other (country-code prefixes). */
+/** The one address comparison: the same address, or two phone numbers of which one is the ending of the other (a
+ *  missing country code). An ending under 7 digits is a short service number, never a person's. */
 export function addressesMatch(a: string, b: string): boolean {
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9@.]/g, '');
-  const na = norm(a);
-  const nb = norm(b);
-  if (!na || !nb) return false;
-  if (na === nb) return true;
-  // Substring fallback only for "phone-ish" addresses (no @ on either side).
-  // Email matching is exact to avoid a@example.com matching a.b@example.com.
-  if (na.includes('@') || nb.includes('@')) return false;
-  return na.includes(nb) || nb.includes(na);
+  const [short, long] = [normRecipientId(a), normRecipientId(b)].sort((x, y) => x.length - y.length);
+  return short !== '' && (short === long || (/^\d{7,}$/.test(short) && /^\d+$/.test(long) && long.endsWith(short)));
 }
 
 export function findSafeSenderByAddress(records: readonly SafeSender[], query: string): SafeSender | null {

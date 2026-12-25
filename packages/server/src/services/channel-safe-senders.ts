@@ -5,7 +5,7 @@
 
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
-import { addressesMatch, parseSafeSenders, type SafeSender, findSafeSenderByAddress, getSafeSenders } from './imessage-bridge.js';
+import { addressesMatch, parseSafeSenders, SHARING_LEVELS, type SafeSender, getSafeSenders } from './imessage-bridge.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
 import { turnContext } from '../agent/turn-context.js';
 import { originOfTasks } from '../work/job-origin.js';
@@ -87,12 +87,14 @@ export function senderWakes(channel: WakeChannel, account: { id: string; kind: '
 export type Sharing = Pick<SafeSender, 'name' | 'description' | 'sharing_level'>;
 
 // The one answer to "who is this sender on that channel's list": their record, or null (not listed, or the owner).
+// Listed on several mailboxes, the narrowest level holds: `SHARING_LEVELS` runs from the widest to the narrowest.
 export function sharingFor(channel: string, address: string): Sharing | null {
   try {
     if (!address || isOwnerAddress(address) || isOwnerIMessageRecipient(address)) return null;
     const list = channelList(channel);
     if (!list) return null;
-    const record = findSafeSenderByAddress(list, address);
+    const width = (s: SafeSender): number => SHARING_LEVELS.indexOf(s.sharing_level);
+    const [record] = list.filter((s) => addressesMatch(s.address, address)).sort((a, b) => width(b) - width(a));
     if (!record || record.is_primary) return null;
     return { name: record.name, description: record.description, sharing_level: record.sharing_level };
   } catch {

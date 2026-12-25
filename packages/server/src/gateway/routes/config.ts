@@ -231,8 +231,11 @@ configRouter.put('/settings/:key', async (c) => {
   // reach the agent. Hot-reload the in-memory list on config save.
   if (key === 'imessage_approved_senders') {
     try {
-      const { reloadApprovedSenders } = await import('../../services/imessage-bridge.js');
+      const { reloadApprovedSenders, isIMBridgeRunning } = await import('../../services/imessage-bridge.js');
       reloadApprovedSenders();
+      // Switched on but not running: it was waiting for an owner, whom this list may name.
+      const on = db.prepare("SELECT 1 FROM config WHERE key = 'imessage_enabled' AND value = 'true'").get();
+      if (on && !isIMBridgeRunning()) await (await import('../../services/agent-controls.js')).setChannelEnabled('imessage', true);
     } catch (err) {
       logger.error('Failed to reload iMessage approved senders', {
         error: err instanceof Error ? err.message : String(err),

@@ -51,7 +51,7 @@ const teamsBox = (): void => {
     content: '[SOURCE: TEAMS MESSAGE FROM Owner] hi',
     channel: 'teams',
     senderId: 'owner@example.com',
-    inboundMeta: JSON.stringify({ channel: 'teams', sender: 'owner@example.com', chatId: 'chat-1', relation: 'owner' }),
+    inboundMeta: JSON.stringify({ channel: 'teams', sender: 'owner@example.com', chatId: 'chat-1', chatType: 'dm', relation: 'owner' }),
   });
 };
 

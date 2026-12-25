@@ -32,8 +32,8 @@ export interface DeliveryInput {
   threadRoot?: string | null;
   messageId?: string | null;
   receiptId?: string | null;
-  /** `owner_closed` is NOT a send and never claims to be one; `pending` is a queued reply the sender has
-   *  not finished (`resolvePendingDelivery` below). */
+  /** `owner_closed` is NOT a send and never claims to be one; `pending` is a queued reply the sender has not
+   *  finished, or a placed call nobody has answered yet (`resolvePendingDelivery` below). */
   outcome: 'delivered' | 'suppressed' | 'failed' | 'held' | 'owner_closed' | 'pending';
   detail?: string | null;
   /** Explicit conversation identity: pass it (the turn's own conversation) and nothing resolves;
@@ -256,9 +256,11 @@ export interface DoorVerdict {
   provider?: string | null;
   threadRoot?: string | null;
   receiptId?: string | null;
+  /** The words that went, for a row written before they had (a placed call). */
+  payload?: { text: string } | null;
 }
 
-// The sender's verdict on a queued reply; null when no pending row of that id stands.
+// The verdict on a queued reply or a placed call; null when no pending row of that id stands.
 export function resolvePendingDelivery(id: string, seen: DoorVerdict): LedgerOutcome | null {
   try {
     const db = getDb();
@@ -283,10 +285,11 @@ export function resolvePendingDelivery(id: string, seen: DoorVerdict): LedgerOut
         `UPDATE deliveries
             SET outcome = ?, detail = ?, message_id = COALESCE(message_id, ?), recipient_id = ?,
                 recipient_display = ?, receipt_id = COALESCE(receipt_id, ?), conversation_id = ?,
+                payload_json = COALESCE(payload_json, ?),
                 updated_at = datetime('now')
           WHERE id = ?`,
       ).run(seen.outcome, seen.detail ?? null, seen.messageId ?? null, recipientId, recipientDisplay,
-        seen.receiptId ?? null, conversationId, id);
+        seen.receiptId ?? null, conversationId, seen.payload ? JSON.stringify(seen.payload) : null, id);
       settleAsksForDelivery({
         agentId: row.agent_id, turnNumber: row.turn_number, deliveryId: id, conversationId,
         tool: row.tool, outcome: seen.outcome, joinId: row.join_id,

@@ -39,7 +39,7 @@ export function stripAttachmentPlaceholder(text: string | null): string {
   return (text ?? '').replace(/\uFFFC/g, '').trim();
 }
 
-// Read-only probe for the poll loop: ready when the message has no attached files or every file exists on disk.
+// Read-only probe for a message flagged as having files: ready when each is linked to it, named and on disk.
 export function isMessageAttachmentReady(
   chatDb: Database.Database,
   messageRowid: number,
@@ -51,10 +51,10 @@ export function isMessageAttachmentReady(
     WHERE maj.message_id = ?
   `).all(messageRowid) as Array<{ ROWID: number; filename: string | null }>;
 
-  if (rows.length === 0) return { ready: true };
+  if (rows.length === 0) return { ready: false, reason: 'no attachment is linked to the message yet' };
 
   for (const row of rows) {
-    if (!row.filename) continue; // no path yet: nothing on disk to wait for
+    if (!row.filename) return { ready: false, reason: `attachment ${row.ROWID} has no file name yet` };
     const srcPath = expandTilde(row.filename);
     if (!fs.existsSync(srcPath)) {
       return {
@@ -189,9 +189,11 @@ export function fetchImessageAttachments(
 
 // The MODEL gets an honest note for every file that was sent but is not on this Mac. Run AFTER
 // fetchImessageAttachments so files that did arrive are not listed twice. A stranger's files are named, never opened.
+// `flagged`: the message says it has files, so one with none linked to it still says something was sent.
 export function describeUnreadyAttachments(
   chatDb: Database.Database,
   messageRowid: number,
+  flagged: boolean,
   strangerReason?: string,
 ): MentionedAttachment[] {
   const rows = chatDb.prepare(`
@@ -208,6 +210,9 @@ export function describeUnreadyAttachments(
     total_bytes: number | null;
   }>;
 
+  const reason = strangerReason ?? 'sent but never finished downloading to this Mac (iCloud sync); tell the sender it did not arrive and ask them to resend';
+  if (rows.length === 0 && flagged) return [{ name: 'a file', mimeType: 'application/octet-stream', size: 0, reason }];
+
   const out: MentionedAttachment[] = [];
   for (const row of rows) {
     const srcPath = row.filename ? expandTilde(row.filename) : null;
@@ -216,7 +221,7 @@ export function describeUnreadyAttachments(
       name: row.transfer_name || (srcPath ? path.basename(srcPath) : `attachment ${row.ROWID}`),
       mimeType: (row.mime_type ?? 'application/octet-stream').toLowerCase(),
       size: row.total_bytes ?? 0,
-      reason: strangerReason ?? 'sent but never finished downloading to this Mac (iCloud sync); tell the sender it did not arrive and ask them to resend',
+      reason,
     });
   }
   return out;

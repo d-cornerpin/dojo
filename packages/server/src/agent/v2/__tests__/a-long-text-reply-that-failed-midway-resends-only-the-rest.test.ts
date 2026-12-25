@@ -11,7 +11,7 @@ vi.mock('../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, e
 vi.mock('../steps/finalize/link-backstop.js', () => ({ appendUndeliveredLinks: async (s: unknown) => s }));
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../../twilio/client.js', () => ({ sendSms: (...a: unknown[]) => sms.send(...a) }));
-vi.mock('../../../twilio/auth.js', () => ({ getDefaultFromNumber: () => '+12025550116' }));
+vi.mock('../../../twilio/auth.js', () => ({ getDefaultFromNumber: () => '+12025550116', isSmsEnabled: () => true }));
 
 import { runMigrations } from '../../../db/migrations.js';
 import { routeTerminalReply } from '../steps/finalize/route-reply.js';

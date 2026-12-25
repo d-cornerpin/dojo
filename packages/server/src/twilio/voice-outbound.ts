@@ -17,6 +17,10 @@ import { outsideBase } from '../services/tunnel.js';
 import { getTwilioVoiceSafeCallers } from '../services/channel-safe-senders.js';
 import { resolveRecipient } from './approved-number.js';
 import { recipientKind } from '../services/safe-senders.js';
+import { resolvePendingDelivery } from '../agent/v2/deliveries.js';
+import { outsideOutbound } from '../agent/v2/outbound.js';
+import { isFailureWokenTurn, tellAgentAndWake } from '../agent/wake-with-notice.js';
+import { redactHandedCredentials } from '../credentials/secret-values.js';
 
 const logger = createLogger('twilio-voice-outbound');
 
@@ -105,12 +109,34 @@ export async function executeVoiceCall(input: VoiceCallInput): Promise<VoiceCall
 
   // Queue the opening message only when provided: by default the agent stays silent on outbound until
   // the callee says hello (phone-mode rules, voice_call tool description).
-  if (input.opening_message?.trim()) {
-    void session.queueAgentSay(input.opening_message.trim()).catch(() => { /* swallow */ });
-  }
+  // They are said inside the call's own send, so the call's one row holds them.
+  const opening = input.opening_message?.trim();
+  const spoken = opening ? session.queueAgentSay(opening).catch(() => false) : Promise.resolve(false);
+  // Blanked now, while this tool call still holds the short values filled into it.
+  const words = opening && input.agentId ? redactHandedCredentials(input.agentId, opening, true) : opening;
+  void outsideOutbound(() => recordAnswer(session, res.deliveryId, spoken.then((said) => (said ? words : undefined)), approved.name, input.agentId));
 
   logger.info('Outbound voice call placed', { callSid: res.data.sid, to: recipientKind(to), from });
   return { ok: true, callSid: res.data.sid, message: `Voice call placed to ${to} (sid=${res.data.sid}). Connecting…` };
+}
+
+/** The placed call's row follows the line: delivered once someone answered, with the opening words if they were spoken;
+ *  failed when nobody did, and then the agent that placed it is told. */
+async function recordAnswer(session: CallSession, deliveryId: string | null, spoken: Promise<string | undefined>, name: string, agentId: string | undefined): Promise<void> {
+  const inFailureTurn = agentId !== undefined && isFailureWokenTurn(agentId);
+  const endedBecause = await session.connected;
+  const text = await spoken;
+  if (deliveryId) {
+    resolvePendingDelivery(deliveryId, endedBecause === null
+      ? { outcome: 'delivered', detail: 'call answered', payload: text ? { text } : null }
+      : { outcome: 'failed', detail: `call not answered (${endedBecause})` });
+  }
+  if (endedBecause === null || !agentId) return;
+  await tellAgentAndWake({
+    agentId, from: 'Phone call', inFailureTurn,
+    brief: `your call to ${name} was not answered (${endedBecause}), so nothing you meant to say was heard. Do not say they were told. `
+      + 'If it still matters, try later or reach them another way, and tell whoever asked for the call.',
+  });
 }
 
 export function executeVoiceCallEnd(input: { call_id?: string; reason?: string }): { ok: boolean; message: string } {

@@ -234,7 +234,7 @@ function teamsBox(): void {
   insertMessage({
     agentId: AGENT, role: 'user', channel: 'teams', senderId: 'owner@example.com',
     content: '[SOURCE: TEAMS MESSAGE FROM Owner] hi',
-    inboundMeta: JSON.stringify({ channel: 'teams', sender: 'owner@example.com', chatId: 'chat-1', relation: 'owner' }),
+    inboundMeta: JSON.stringify({ channel: 'teams', sender: 'owner@example.com', chatId: 'chat-1', chatType: 'dm', relation: 'owner' }),
   });
 }
 

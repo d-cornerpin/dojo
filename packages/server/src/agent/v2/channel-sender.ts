@@ -294,7 +294,7 @@ async function tellOfFilesNotSent(agentId: string, to: string, missed: string[])
 }
 
 /** The check before any send: the agent holds the channel, iMessage is switched on, the person is approved, an SMS
- *  has a number. Final if not. */
+ *  has a number whose texts are on. Final if not. */
 async function refusalOf(agentId: string, a: ReplyAddress, to: string | null): Promise<{ kind: RefusalKind; detail: string } | null> {
   const { engineMayRouteTo, engineRouteRefusalReason } = await import('../access/engine-route.js');
   const agent = getDb().prepare('SELECT status FROM agents WHERE id = ?').get(agentId) as { status: string } | undefined;
@@ -306,8 +306,11 @@ async function refusalOf(agentId: string, a: ReplyAddress, to: string | null): P
   const { mayAnswer } = await import('./channel-auth.js');
   const approved = to !== null && mayAnswer(a.channel, to, 'agent', a.channel === 'email' ? { emailService: a.service ?? undefined, fromOwner: a.fromOwner } : undefined);
   if (!approved) return { kind: 'not-approved', detail: `${to ?? 'the recipient'} is no longer on the approved list` };
-  const noNumber = a.channel === 'sms' && !(a.from ?? (await import('../../twilio/auth.js')).getDefaultFromNumber());
-  return noNumber ? { kind: 'no-from-number', detail: 'no number to send the SMS from' } : null;
+  if (a.channel !== 'sms') return null;
+  const { getDefaultFromNumber, isSmsEnabled } = await import('../../twilio/auth.js');
+  const from = a.from ?? getDefaultFromNumber();
+  if (!from) return { kind: 'no-from-number', detail: 'no number to send the SMS from' };
+  return isSmsEnabled(from) ? null : { kind: 'sms-off', detail: `texts are switched off for ${from}` };
 }
 
 async function sendBy(agentId: string, text: string, a: ReplyAddress, to: string, smsFromPart: number): Promise<{ ok: boolean; final?: boolean; detail?: string | null; nextPart?: number }> {

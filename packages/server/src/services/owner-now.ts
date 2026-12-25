@@ -184,11 +184,12 @@ function fillDoorHistories(doors: Door[]): void {
   for (const d of doors) d.history = histories.get(LEDGER_CHANNEL[d.door]) ?? '';
 }
 
-/** The chat to write him on: the newest of his stored rows to the main agent on Teams that names a chat. */
+/** The chat to write him on: his newest direct chat with the main agent on Teams, never a group or a meeting. */
 function ownerTeamsChat(address: string): string | null {
   try {
     const rows = getDb().prepare(
-      `SELECT sender_id, inbound_meta FROM messages WHERE agent_id = ? AND channel = 'teams' ORDER BY seq DESC LIMIT 50`,
+      `SELECT sender_id, inbound_meta FROM messages WHERE agent_id = ? AND channel = 'teams'
+          AND inbound_meta LIKE '%"chatType":"dm"%' ORDER BY seq DESC LIMIT 50`,
     ).all(getPrimaryAgentId()) as Array<{ sender_id: string | null; inbound_meta: string | null }>;
     for (const row of rows) {
       if (!row.sender_id || !addressesMatch(row.sender_id, address)) continue;

@@ -1,5 +1,5 @@
-// Reconnecting an account row stores the Graph user id this sign-in read: when /me fails, the earlier person's id
-// is cleared rather than kept, so it can never stand for the owner on Teams.
+// Reconnecting an account row stores the Graph user id this sign-in read, and the id alone is enough to know the
+// person again when their address has changed.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -51,16 +51,14 @@ afterEach(() => {
 });
 
 describe('a reconnect stores the person this sign-in read', () => {
-  it('forgets the earlier id when /me cannot be read', async () => {
-    stubMe({ ok: false, status: 500 });
-    const result = await reconnect();
-    expect(result.success).toBe(true);
-    expect(account.graphUserId).toBeNull();
-  });
-
   it('stores the new id when /me answers', async () => {
-    stubMe({ ok: true, json: async () => ({ id: 'new-person' }) });
+    stubMe({ ok: true, json: async () => ({ id: 'new-person', mail: account.email }) });
     await reconnect();
     expect(account.graphUserId).toBe('new-person');
+  });
+
+  it('knows the same person by the id when their address changed', async () => {
+    stubMe({ ok: true, json: async () => ({ id: 'old-person', mail: 'renamed@example.invalid' }) });
+    expect((await reconnect()).success).toBe(true);
   });
 });

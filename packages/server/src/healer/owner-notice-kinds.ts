@@ -11,6 +11,7 @@ import { importCardDismissed, importCardStands } from '../migration/import-recov
 import { DISMISSED, TOLD, dismissOwnerNotice, ownerConditionCleared, wordsOf, type OwnerCardClass } from './owner-notices.js';
 import { routineStillFailing } from '../scheduler/routine-notices.js';
 import { workingExpr } from '../work/terminal-states.js';
+import { getNumber } from '../twilio/auth.js';
 
 interface Kind {
   cls: (key: string) => OwnerCardClass;
@@ -71,6 +72,7 @@ const KINDS: Record<string, Kind> = {
   healerask: action(() => !!one("SELECT 1 FROM healer_proposals WHERE status = 'pending'")),
   tip: { cls: () => 'informational', stands: () => true },
   loop: { cls: () => 'action', stands: () => true },
+  twilionumber: action((number) => getNumber(number) === null),
   techniquesetup: action((id) => !!one("SELECT 1 FROM techniques WHERE id = ? AND state IN ('needs_setup', 'draft')", id)),
 };
 

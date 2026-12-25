@@ -16,7 +16,7 @@ import { isOwnerIMessageRecipient } from '../services/safe-senders.js';
 import { fenceExternal } from '../tools/external-content.js';
 import { strangerTextNotice } from '../tools/inbound-fences.js';
 import { resolveRecipientDisplay } from '../contacts/resolve-recipient.js';
-import { isSmsEnabled, getTwilioCreds } from './auth.js';
+import { isSmsEnabled, getTwilioCreds, tellOfUnknownNumber } from './auth.js';
 
 const logger = createLogger('twilio-sms-inbound');
 
@@ -203,11 +203,12 @@ export function buildContent(payload: InboundSmsPayload, knownSender: boolean, o
 /**
  * Persist the inbound SMS as a user-role message on the primary agent; idempotent on MessageSid. A text from the
  * owner or an approved sender wakes the runtime; any other is stored and seen at the agent's next turn. Returns
- * whether it was ingested. Dropped (false) when SMS is disabled in Settings; the route still answers 200.
+ * whether it was ingested. Dropped (false) when SMS is disabled in Settings, for all numbers or for this one; the route still answers 200.
  */
 export async function ingestInboundSms(payload: InboundSmsPayload): Promise<boolean> {
-  if (!isSmsEnabled()) {
+  if (!isSmsEnabled(payload.toNumber)) {
     logger.warn('Inbound SMS dropped: SMS disabled in Settings', { to: payload.toNumber });
+    if (isSmsEnabled()) tellOfUnknownNumber(payload.toNumber);
     return false;
   }
   const primaryId = getPrimaryAgentId();

@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import { createLogger } from '../logger.js';
 import { widestIntegrationLevel } from '../agent/access/read.js';
-import { classifyTokenRefreshFailure } from '../services/oauth-refresh-classify.js';
+import { classifyTokenRefreshFailure, otherMailboxRefusal } from '../services/oauth-refresh-classify.js';
 import {
   countMicrosoftAccounts,
   deleteMicrosoftAccount,
@@ -461,6 +461,8 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
     if (target.accountId) {
       const acc = getMicrosoftAccount(target.accountId);
       if (!acc) return { success: false, error: 'That account no longer exists. Refresh Settings and try again.' };
+      const refusal = !(me?.id && me.id === acc.graphUserId) && otherMailboxRefusal(acc.email, email);
+      if (refusal) return { success: false, error: refusal };
       accountId = acc.id;
     } else {
       const rows = listMicrosoftAccounts(slot);
@@ -528,16 +530,10 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
 
 export function disconnectMicrosoft(slot: AccountSlot = 'agent'): void {
   const acc = slotAccount(slot);
-  if (acc) {
-    updateMicrosoftAccount(acc.id, {
-      enabled: false, connected: false, email: null, accountType: null,
-      accessToken: null, refreshToken: null, tokenExpiresAt: null,
-      lastVerifiedAt: null, enabledServices: null,
-    });
-  }
-  logger.info('Microsoft 365 disconnected', { slot });
+  if (acc) disconnectMicrosoftAccount(acc.id);
 }
 
+/** As the Google twin: the position-1 row is reset in place, watch and send back to a new account's switches. */
 export function disconnectMicrosoftAccount(accountId: string): void {
   const acc = getMicrosoftAccount(accountId);
   if (!acc) return;
@@ -546,6 +542,7 @@ export function disconnectMicrosoftAccount(accountId: string): void {
       enabled: false, connected: false, email: null, accountType: null,
       accessToken: null, refreshToken: null, tokenExpiresAt: null,
       lastVerifiedAt: null, enabledServices: null,
+      watchEmail: acc.kind === 'agent', sendEmail: acc.kind === 'agent',
     });
   } else {
     deleteMicrosoftAccount(acc.id);

@@ -14,7 +14,7 @@ vi.mock('../../../../../db/connection.js', async () => (await import('../../../_
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => {} }));
 vi.mock('../../../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
 vi.mock('../../../../../twilio/client.js', () => ({ sendSms: (...a: unknown[]) => sms.send(...a) }));
-vi.mock('../../../../../twilio/auth.js', () => ({ getDefaultFromNumber: () => '+12025550116' }));
+vi.mock('../../../../../twilio/auth.js', () => ({ getDefaultFromNumber: () => '+12025550116', isSmsEnabled: () => true }));
 
 import { runMigrations } from '../../../../../db/migrations.js';
 import { START_ACK_ORIGIN_INTENT } from '../../../../../memory/message-store.js';

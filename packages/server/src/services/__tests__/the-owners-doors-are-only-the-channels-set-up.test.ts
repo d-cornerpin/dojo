@@ -82,7 +82,7 @@ const mailBox = (sendEmail: boolean): void => {
 const teamsBox = (ownerPrimary: boolean): void => {
   insertMicrosoftAccount({ kind: 'agent', email: 'work@example.com', accountType: 'entra', connected: true });
   setConfig('teams_approved_senders', JSON.stringify([{ address: 'owner@example.com', name: 'Owner', is_primary: ownerPrimary, sharing_level: 'open_book' }]));
-  insertMessage({ agentId: 'primary', role: 'user', content: '[SOURCE: TEAMS MESSAGE FROM Owner] hi', channel: 'teams', senderId: 'owner@example.com', inboundMeta: JSON.stringify({ channel: 'teams', sender: 'owner@example.com', chatId: 'chat-1', relation: 'owner' }) });
+  insertMessage({ agentId: 'primary', role: 'user', content: '[SOURCE: TEAMS MESSAGE FROM Owner] hi', channel: 'teams', senderId: 'owner@example.com', inboundMeta: JSON.stringify({ channel: 'teams', sender: 'owner@example.com', chatId: 'chat-1', chatType: 'dm', relation: 'owner' }) });
 };
 
 // Every part of the box except the switch.

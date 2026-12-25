@@ -16,7 +16,7 @@ import {
   type GoogleAccount,
 } from './accounts.js';
 import { createLogger } from '../logger.js';
-import { classifyTokenRefreshFailure } from '../services/oauth-refresh-classify.js';
+import { classifyTokenRefreshFailure, otherMailboxRefusal } from '../services/oauth-refresh-classify.js';
 
 const logger = createLogger('google-auth');
 
@@ -512,6 +512,8 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
     if (target.accountId) {
       const acc = getGoogleAccount(target.accountId);
       if (!acc) return { success: false, error: 'That account no longer exists. Refresh Settings and try again.' };
+      const refusal = otherMailboxRefusal(acc.email, email);
+      if (refusal) return { success: false, error: refusal };
       accountId = acc.id;
     } else {
       // The row with this email, or the blank one a disconnect left; otherwise a new row (subject to the cap).
@@ -566,26 +568,13 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
 
 export function disconnectGoogle(slot: AccountSlot = 'agent'): void {
   const acc = slotAccount(slot);
-  if (acc) {
-    // Clear connection, tokens and per-account prefs but preserve the watch/send toggles.
-    updateGoogleAccount(acc.id, {
-      enabled: false,
-      connected: false,
-      email: null,
-      accessToken: null,
-      refreshToken: null,
-      tokenExpiresAt: null,
-      lastVerifiedAt: null,
-      enabledServices: null,
-      grantedScopes: null,
-    });
-  }
-  logger.info('Google Workspace disconnected', { slot });
+  if (acc) disconnectGoogleAccount(acc.id);
 }
 
 /**
  * Disconnect a SPECIFIC account by id. A non-primary account (position > 1) is removed so its slot frees
- * up; the position-1 row is reset in place (keeping watch/send) so the legacy slot mapping survives.
+ * up; the position-1 row is reset in place so the legacy slot mapping survives. The next account to fill it
+ * starts with a new account's watch and send switches, never the ones given to this mailbox.
  */
 export function disconnectGoogleAccount(accountId: string): void {
   const acc = getGoogleAccount(accountId);
@@ -595,6 +584,7 @@ export function disconnectGoogleAccount(accountId: string): void {
       enabled: false, connected: false, email: null,
       accessToken: null, refreshToken: null, tokenExpiresAt: null,
       lastVerifiedAt: null, enabledServices: null, grantedScopes: null,
+      watchEmail: acc.kind === 'agent', sendEmail: acc.kind === 'agent',
     });
   } else {
     deleteGoogleAccount(acc.id);

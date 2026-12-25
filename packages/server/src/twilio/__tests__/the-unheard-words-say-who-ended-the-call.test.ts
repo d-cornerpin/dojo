@@ -57,7 +57,7 @@ vi.mock('../../agent/access/read.js', () => ({ mayUseChannel: vi.fn() }));
 import { CallSession, registerCallSession, endCallSession } from '../call-session.js';
 
 type Line = { at: string; speaker: 'caller' | 'agent'; text: string };
-type Inside = { transcript: Line[]; ttsQueue: { text: string }[] };
+type Inside = { started: boolean; transcript: Line[]; ttsQueue: { text: string }[] };
 const build = (): CallSession => new CallSession({
   callSid: 'CA889', streamSid: 'MZ9', direction: 'inbound',
   fromNumber: '+12025550119', toNumber: '+12025550121', send: () => {},
@@ -66,6 +66,7 @@ const inside = (s: CallSession): Inside => s as unknown as Inside;
 const withQueuedSpeech = (): CallSession => {
   const s = build();
   registerCallSession(s);
+  inside(s).started = true;
   inside(s).ttsQueue.push({ text: 'Goodbye now.' });
   return s;
 };
@@ -91,6 +92,13 @@ describe('the unheard words of an ended call', () => {
     const s = withQueuedSpeech();
     endCallSession('CA889', 'ws_closed');
     expect(unheardLine(s)).toContain('not heard, the caller hung up');
+  });
+
+  it('say the call was not answered when nobody picked up', () => {
+    const s = withQueuedSpeech();
+    inside(s).started = false;
+    endCallSession('CA889', 'no-answer');
+    expect(unheardLine(s)).toContain('not heard, the call was not answered');
   });
 
   it('say the caller hung up when the status callback ended it', () => {

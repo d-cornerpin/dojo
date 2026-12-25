@@ -4,6 +4,8 @@
 import { getDb } from '../db/connection.js';
 import { sealSecret, openSecret } from '../credentials/at-rest.js';
 import { createLogger } from '../logger.js';
+import { addressesMatch } from '../services/safe-senders.js';
+import { tellOwner } from '../healer/owner-notices.js';
 
 const logger = createLogger('twilio');
 
@@ -93,14 +95,22 @@ export function isTwilioConfigured(): boolean {
   return Boolean(row?.account_sid && row?.auth_token_ciphertext);
 }
 
-export function isSmsEnabled(): boolean {
+/** Are texts on: for the whole channel, and with `number` also for that number of ours. One not in Settings is off. */
+export function isSmsEnabled(number?: string): boolean {
   const c = getTwilioConfig();
-  return c.configured && c.enabled && c.smsEnabled;
+  return c.configured && c.enabled && c.smsEnabled && (number === undefined || getNumber(number)?.smsEnabled === true);
 }
 
-export function isVoiceEnabled(): boolean {
+/** The same question for calls. */
+export function isVoiceEnabled(number?: string): boolean {
   const c = getTwilioConfig();
-  return c.configured && c.enabled && c.voiceEnabled;
+  return c.configured && c.enabled && c.voiceEnabled && (number === undefined || getNumber(number)?.voiceEnabled === true);
+}
+
+/** A text or call to a number of ours was not taken: when that is because nobody added the number, the owner hears it once. */
+export function tellOfUnknownNumber(number: string): void {
+  if (getNumber(number)) return;
+  tellOwner(`twilionumber:${number}`, `A text or call to ${number} was not taken, because that number is not in Settings > Channels > Twilio. Add it there if your agent should answer it.`);
 }
 
 /**
@@ -152,11 +162,10 @@ export function getDefaultFromNumber(): string | null {
   return listTwilioNumbers()[0]?.number ?? null;
 }
 
+/** One of our numbers, however it is written. */
 export function getNumber(number: string): TwilioNumber | null {
-  const row = getDb()
-    .prepare('SELECT * FROM twilio_numbers WHERE number = ?')
-    .get(number) as NumberRow | undefined;
-  return row ? rowToNumber(row) : null;
+  const numbers = listTwilioNumbers();
+  return numbers.find((n) => n.number === number) ?? numbers.find((n) => addressesMatch(n.number, number)) ?? null;
 }
 
 // ── Writes ──
@@ -260,7 +269,7 @@ export function upsertTwilioNumber(number: string, patch: { label?: string | nul
   if (patch.smsEnabled !== undefined) { sets.push('sms_enabled = ?'); params.push(patch.smsEnabled ? 1 : 0); }
   if (patch.voiceEnabled !== undefined) { sets.push('voice_enabled = ?'); params.push(patch.voiceEnabled ? 1 : 0); }
   if (sets.length === 0) return;
-  params.push(number);
+  params.push(existing.number);
   db.prepare(`UPDATE twilio_numbers SET ${sets.join(', ')} WHERE number = ?`).run(...params);
 }
 

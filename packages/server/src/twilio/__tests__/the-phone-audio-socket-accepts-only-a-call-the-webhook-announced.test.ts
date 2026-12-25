@@ -65,7 +65,7 @@ vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => runtime }));
 vi.mock('../../tools/inbound-fences.js', () => ({ callUtteranceText: vi.fn(), voicemailNoticeContent: vi.fn() }));
 vi.mock('../../agent/v2/inbound-channel.js', () => ({ recordInboundMeta: vi.fn() }));
 vi.mock('../../work/ask-title.js', () => ({ insertInboundMessageIfAbsent: vi.fn() }));
-vi.mock('../../agent/v2/outbound.js', () => ({ recordAtDoor: vi.fn(), recordedId: vi.fn(), recordHeld: vi.fn() }));
+vi.mock('../../agent/v2/outbound.js', () => ({ recordAtDoor: vi.fn(), recordedId: vi.fn(), recordHeld: vi.fn(), outsideOutbound: (fn: () => unknown) => fn() }));
 vi.mock('../../agent/access/read.js', () => ({ mayUseChannel: vi.fn() }));
 vi.mock('../../agent/abortable-call.js', () => ({ openAgentCall: vi.fn() }));
 

@@ -60,15 +60,17 @@ contactsRouter.get('/', (c) => {
 function parseBodyToInput(body: Record<string, unknown>): ContactInput {
   const asArr = (v: unknown): string[] | undefined =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : undefined;
+  // Null clears the field; a field left out stays as it is.
+  const asText = (v: unknown): string | null | undefined => (typeof v === 'string' || v === null ? v : undefined);
   return {
     displayName: typeof body.display_name === 'string' ? body.display_name : undefined,
-    preferredName: typeof body.preferred_name === 'string' ? body.preferred_name : undefined,
+    preferredName: asText(body.preferred_name),
     emails: asArr(body.emails),
     phones: asArr(body.phones),
     imessageHandles: asArr(body.imessage_handles),
-    company: typeof body.company === 'string' ? body.company : undefined,
-    role: typeof body.role === 'string' ? body.role : undefined,
-    notes: typeof body.notes === 'string' ? body.notes : undefined,
+    company: asText(body.company),
+    role: asText(body.role),
+    notes: asText(body.notes),
     tags: asArr(body.tags),
   };
 }

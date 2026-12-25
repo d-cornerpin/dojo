@@ -76,7 +76,7 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
 } = {}) => {
   const hooks = useRef({ onSaved, onDirtyChange });
   hooks.current = { onSaved, onDirtyChange };
-  const cleanSnapshot = useRef('');   // the switch and list as loaded or last saved: any difference is an unsaved edit
+  const cleanSnapshot = useRef(JSON.stringify({ enabled: false, senders: [] }));   // the switch and list as loaded or last saved: any difference is an unsaved edit
   const [enabled, setEnabled] = useState(false);
   const [permissions, setPermissions] = useState<Record<string, string> | null>(null);   // null until the server answers
   const [senders, setSenders] = useState<SafeSender[]>([]);
@@ -96,8 +96,8 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
   const baseRaw = useRef<string | null>(null);
   const baseList = useRef<SafeSender[]>([]);   // the list as loaded or last saved: who the owner was
 
-  // `added`: senders of a refused save, kept beside the list as it now is.
-  const load = useCallback(async (added: SafeSender[] = []) => {
+  // `added` and `keepSwitch`: the senders and the unsaved switch of a refused save, kept beside what is stored now.
+  const load = useCallback(async (added: SafeSender[] = [], keepSwitch = false) => {
       setLoading(true);
       // `permissions/check` reports which Node does the reading and whether it can; only the server knows.
       // No leading `/api`: the door prepends it, so adding it here would 404 the read.
@@ -118,7 +118,7 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
       setLoadFailed(false);
       baseRaw.current = sendersResult.data.value ?? null;
 
-      if (!added.length && enabledResult.ok && enabledResult.data.value) {
+      if (!keepSwitch && enabledResult.data.value) {
         setEnabled(enabledResult.data.value === 'true');
       }
 
@@ -176,6 +176,8 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
       return false;
     }
     const primary = normalized.find(s => s.is_primary);
+    // Only a switch moved here is saved: it may have been turned off elsewhere while this page stood open.
+    const switchMoved = enabled !== (JSON.parse(cleanSnapshot.current) as { enabled: boolean }).enabled;
 
     // The list goes first, built on the text that was loaded. If the server says it moved, nothing else is written.
     const listText = JSON.stringify(normalized);
@@ -183,13 +185,13 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
     if (!listResult.ok) {
       setError(listResult.error || 'Failed to save settings');
       setSaving(false);
-      await load(normalized.filter(s => !baseList.current.some(b => b.address === s.address)));
+      await load(normalized.filter(s => !baseList.current.some(b => b.address === s.address)), switchMoved);
       return false;
     }
     baseRaw.current = listText;
     baseList.current = normalized.map(s => ({ ...s }));
     const results = await Promise.all([
-      api.setSetting('imessage_enabled', enabled ? 'true' : 'false'),
+      ...(switchMoved ? [api.setSetting('imessage_enabled', enabled ? 'true' : 'false')] : []),
       // Legacy fields stay in sync until every reader goes through the bridge
       // helpers, so older code paths and tools that read them directly keep working.
       api.setSetting('imessage_recipient', primary?.address ?? ''),

@@ -1,6 +1,6 @@
-// Messages can write an attachment's row before it names the file. A picture sent that way is still told to the
-// agent as not arrived, so it can ask for it again. chat.db is a tiny fake under the test home.
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+// Messages can store a text before it links or names the file that came with it. The text waits a minute for the file;
+// after that the agent is told that something was sent and did not arrive. chat.db is a tiny fake under the test home.
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -35,24 +35,51 @@ beforeAll(() => {
               VALUES ('primary', 'Primary', 'm', 'idle', '{}', 'sensei')`).run();
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)")
     .run(JSON.stringify([{ address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'open_book' }]));
-  db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_last_rowid', '100')").run();
-  const chat = fakeMessagesDb(chatPath, [OWNER]);
-  chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (101, ?, 0, ?, 1, 0, 0, ?)')
-    .run('\uFFFC', (Date.now() - 978307200000) * 1e6, 'guid-unnamed-101');
-  chat.prepare('INSERT INTO chat_message_join VALUES (1, 101)').run();
-  chat.prepare('INSERT INTO attachment VALUES (1, NULL, ?, ?, ?)').run('image/jpeg', 'porch.jpg', 2048);
-  chat.prepare('INSERT INTO message_attachment_join VALUES (101, 1)').run();
-  chat.close();
 });
-afterAll(() => { stopIMBridge(); fs.rmSync(chatPath, { force: true }); });
+let chat: ReturnType<typeof fakeMessagesDb>;
+beforeEach(() => {
+  getDb().prepare('DELETE FROM messages').run();
+  getDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_last_rowid', '100')").run();
+  chat = fakeMessagesDb(chatPath, [OWNER]);
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+});
+afterEach(() => { stopIMBridge(); vi.useRealTimers(); chat.close(); fs.rmSync(chatPath, { force: true }); });
 
-describe('a picture with no file name yet', () => {
-  it('reaches the agent as a file that never arrived', async () => {
+const picture = (guid: string): void => {
+  chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (101, ?, 0, ?, 1, 0, 0, ?)')
+    .run('\uFFFC', (Date.now() - 978307200000) * 1e6, guid);
+  chat.prepare('INSERT INTO chat_message_join VALUES (1, 101)').run();
+};
+const link = (filename: string | null): void => {
+  chat.prepare('INSERT INTO attachment VALUES (1, ?, ?, ?, ?)').run(filename, 'image/jpeg', 'porch.jpg', 2048);
+  chat.prepare('INSERT INTO message_attachment_join VALUES (101, 1)').run();
+};
+const polls = (n: number): Promise<unknown> => vi.advanceTimersByTimeAsync(5000 * n);
+
+describe('a picture whose file is not there yet', () => {
+  it('is delivered when the file is linked a moment later', async () => {
+    picture('guid-late');
     startIMBridge(OWNER);
-    const end = Date.now() + 8000;
-    while (stored().length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 25));
+    await polls(1);
+    expect(stored()).toHaveLength(0);
+    const file = path.join(path.dirname(chatPath), 'porch.txt');
+    fs.writeFileSync(file, 'the porch');
+    chat.prepare('INSERT INTO attachment VALUES (1, ?, ?, ?, ?)').run(file, 'text/plain', 'porch.txt', 9);
+    chat.prepare('INSERT INTO message_attachment_join VALUES (101, 1)').run();
+    await polls(1);
     expect(stored()).toHaveLength(1);
-    expect(stored()[0].content).toContain('porch.jpg');
+    expect(stored()[0].content).toContain('the porch');
+  });
+
+  it.each([['never named', 'porch.jpg', (): void => link(null)], ['never linked', 'a file', (): void => {}]])('%s: told after a minute as not arrived', async (name, words, arrive) => {
+    picture(`guid-${name}`);
+    arrive();
+    startIMBridge(OWNER);
+    await polls(3);
+    expect(stored()).toHaveLength(0);
+    await polls(12);
+    expect(stored()).toHaveLength(1);
+    expect(stored()[0].content).toContain(words);
     expect(stored()[0].content).toContain('never finished downloading');
-  }, 15000);
+  });
 });
