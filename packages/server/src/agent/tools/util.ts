@@ -73,6 +73,18 @@ export const opensOnlyOnThisMac = (url: string): boolean => /^https?:\/\/localho
 export const channelLine = (url: string, file: string): string =>
   opensOnlyOnThisMac(url) ? `Download: ${path.basename(file)} opens only on the Mac running the Dojo until its tunnel is on.` : `Download: ${url}`;
 
+// A download or share link only this Mac can open, with the full stop after it: the sentence brings its own.
+const LOCAL_LINK = /https?:\/\/localhost(?::\d+)?\/(?:api\/upload\/download|share)\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`.,;:!?*_]\.?/gi;
+
+/** Words about to leave the dashboard, each such link in them replaced by `channelLine`'s sentence. */
+export function withoutLocalLinks(text: string): string {
+  return text.replace(LOCAL_LINK, (found) => {
+    const url = found.replace(/\.$/, '');
+    const name = getDb().prepare('SELECT filename FROM shared_files WHERE id = ?').pluck().get(sharedFileIdOf(url) ?? '') as string | undefined;
+    return channelLine(url, name ?? 'the file');
+  });
+}
+
 /** For a turn whose reply leaves by a channel that carries no files (only iMessage does): what to tell the agent; else null. */
 export function filesNotCarried(agentId: string): string | null {
   const addr = currentAddress(agentId);

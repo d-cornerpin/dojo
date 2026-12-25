@@ -13,10 +13,6 @@ vi.mock('../../../services/imessage-bridge.js', async (orig) => {
   return { ...real, getIMBridgeStatus: () => ({ ...real.getIMBridgeStatus(), running: true, enabled: true, connected: true }) };
 });
 vi.mock('../../../google/auth.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getValidAccessTokenForAccount: async () => 'token' }));
-vi.mock('../../../google/accounts.js', async (orig) => {
-  const account = { id: 'agent', kind: 'agent', position: 1, email: 'agent@example.com', enabled: true, connected: true, sendEmail: true, enabledServices: null };
-  return { ...(await orig<Record<string, unknown>>()), resolveGoogleAccountForTool: () => ({ account }), getGoogleAccount: () => account, listGoogleAccounts: () => [account] };
-});
 
 // The iMessage tool first: it must bind to the faked bridge status before the bridge's own imports reach it.
 import '../../tools/cat/comms.js';
@@ -79,6 +75,7 @@ const send = (name: string, args: Record<string, unknown>) => executeTool(AGENT,
 beforeEach(() => {
   freshReplyDb(runMigrations);
   setApproved([PERSON]);
+  testDb().prepare("INSERT INTO google_accounts (id, kind, position, email, enabled, connected, send_email) VALUES ('agent', 'agent', 1, 'agent@example.com', 1, 1, 1)").run();
   delete process.env.IMSG_EXIT;
 });
 

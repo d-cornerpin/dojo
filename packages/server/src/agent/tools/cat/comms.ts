@@ -18,13 +18,14 @@ import { setConfigValue } from '../../../config/config-value.js';
 import { mayUseChannel, mayReachOthersOn } from '../../access/read.js';
 import { writeToolReceipt } from '../../../receipts/store.js';
 import { turnContext } from '../../turn-context.js';
-import { refuseSendWithNoRecipient, routedReplyWords, reachablePeople } from '../../v2/send-recipient.js';
+import { refuseSendWithNoRecipient, routedReplyWords, reachablePeople, refuseOutsideGrant } from '../../v2/send-recipient.js';
 import { sharePathGuard } from '../../path-guards.js';
 import { guessMimeType } from '../../../services/email-attachments.js';
-import { auditLog, filesNotCarried, linkReach, permissionDeniedMessage, registerLinkForPerson } from '../util.js';
+import { auditLog, filesNotCarried, linkReach, permissionDeniedMessage, registerLinkForPerson, withoutLocalLinks } from '../util.js';
 import { appendTeamsSafeSender, appendMailSafeSender } from '../../../services/channel-safe-senders.js';
 import { createPublicShare } from '../../../services/public-share.js';
 import { executeSmsSend } from '../../../twilio/sms-outbound.js';
+import { followUpload } from '../../v2/channel-sender.js';
 import { listGoogleAccounts } from '../../../google/accounts.js';
 import { listMicrosoftAccounts } from '../../../microsoft/accounts.js';
 import { parseSafeSenders, reloadApprovedSenders, getSafeSenders, getIMBridgeStatus, findSafeSenderByAddress, sendIMessageWithAttachments, MAX_IMESSAGE_FILE_BYTES } from '../../../services/imessage-bridge.js';
@@ -392,7 +393,7 @@ export const commsHandlers: ToolHandlerMap = {
     let content = '';
     let isError = false;
     let recipient = args.recipient as string | undefined;
-    const message = args.message as string;
+    const message = typeof args.message === 'string' ? withoutLocalLinks(args.message) : '';
     const attachmentPaths = Array.isArray(args.attachments)
       ? (args.attachments as unknown[]).filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
       : [];
@@ -434,21 +435,11 @@ export const commsHandlers: ToolHandlerMap = {
 
     const recipientRecord = findSafeSenderByAddress(safeRecords, recipient);
 
-    // The me-vs-others tier (mayReachOthersOn) sits here, not at a declared gate,
-    // because the question needs the RESOLVED recipient: the executor's gate loop
-    // runs before dispatch with only `args`, where the recipient may be absent or
-    // an un-canonicalized alias. The owner is `is_primary` on the safe-sender list,
-    // the same flag the bridge's owner-bound redirect reads; an unresolvable record
-    // counts as NOT the owner, so the unknown case stays narrow.
-    if (!mayReachOthersOn(agentId, 'imessage') && recipientRecord?.is_primary !== true) {
-      const ownerRecord = safeRecords.find((s) => s.is_primary);
-      content =
-        `Permission denied: this agent may only iMessage ${ownerRecord?.name ?? 'the owner'}, `
-        + `and "${recipientRecord?.name ?? recipient}" is someone else. The message was NOT sent. `
-        + 'Ask the primary agent to widen this agent\'s iMessage grant to "anyone approved" if this needs to happen.';
-      isError = true;
+    // The owner-only tier is asked here, not at a declared gate: it needs the RESOLVED recipient.
+    const outside = refuseOutsideGrant(agentId, 'imessage', recipientRecord ?? { address: recipient, name: recipient });
+    if (outside) {
       auditLog(agentId, 'imessage_send', recipient, 'denied', 'channel tier is owner-only; recipient is not the owner');
-      return { content, isError, errorCode: 'PERMISSION_DENIED' as ToolErrorCode };
+      return { content: outside, isError: true, errorCode: 'PERMISSION_DENIED' as ToolErrorCode };
     }
 
     // The transport check MUST come after the permission checks: a dead bridge would
@@ -479,7 +470,7 @@ export const commsHandlers: ToolHandlerMap = {
     // imessage_send. The default-channel hint is a HARD RULE in the tool description.
 
     // The words that would go, cleaned as every iMessage text is; with none and no file there is nothing to send.
-    const words = sanitizeForIMessage(message ?? '');
+    const words = sanitizeForIMessage(message);
     if (!words.trim() && attachmentPaths.length === 0) {
       auditLog(agentId, 'imessage_send', recipient, 'error', 'empty message and no attachment');
       return { content: 'iMessage NOT sent - the message is empty and names no attachment. Write the words to send, or pass a file.', isError: true };
@@ -527,8 +518,10 @@ export const commsHandlers: ToolHandlerMap = {
     }
 
     // The agent's own send, bound to its Stop.
-    const result = await sendIMessageWithAttachments(recipient, words.trim() ? message! : '', attachmentPaths, { agentId });
+    const sendsFrom = Date.now();
+    const result = await sendIMessageWithAttachments(recipient, words.trim() ? message : '', attachmentPaths, { agentId });
     const held = result.heldFiles ?? [];
+    for (const file of held) followUpload(agentId, recipient, file, sendsFrom);
     const failed = result.failedFiles.filter((f) => !held.includes(f));
     const gone = [...result.sentFiles, ...held];
     const failedWhy = result.fileWhy ? ` - ${result.fileWhy}` : '';
@@ -657,9 +650,10 @@ export const commsHandlers: ToolHandlerMap = {
       auditLog(agentId, 'sms_send', null, 'denied', 'no grant for sms');
       return { content, isError };
     }
+    const body = typeof args.body === 'string' ? withoutLocalLinks(args.body) : '';
     const result = await executeSmsSend({
       to: args.to as string,
-      body: args.body as string,
+      body,
       from: args.from as string | undefined,
     }, agentId);
     content = result.message;
@@ -668,11 +662,11 @@ export const commsHandlers: ToolHandlerMap = {
       // The receipt writer emits the single provenance audit row (SID as provider id),
       // so don't double-write an audit row here. A 2xx with no SID cannot be confirmed.
       if (!result.sid) {
-        writeToolReceipt({ agentId, tool: 'sms_send', tier: 1, verified: false, basis: 'http-status', recipient: args.to as string, sentText: args.body as string, detail: { anomaly: 'sms send ok but no Twilio SID' } });
+        writeToolReceipt({ agentId, tool: 'sms_send', tier: 1, verified: false, basis: 'http-status', recipient: args.to as string, sentText: body, detail: { anomaly: 'sms send ok but no Twilio SID' } });
         content = `Error: the SMS to ${args.to} was accepted but Twilio returned no message SID, so it could not be verified. It may still have been delivered: verify whether it went out (check the thread/recipient) BEFORE any re-send; do not blindly retry.`;
         isError = true;
       } else {
-        writeToolReceipt({ agentId, tool: 'sms_send', tier: 1, verified: true, basis: 'provider-id', providerId: result.sid, recipient: args.to as string, sentText: args.body as string, detail: { status: 'sent' } });
+        writeToolReceipt({ agentId, tool: 'sms_send', tier: 1, verified: true, basis: 'provider-id', providerId: result.sid, recipient: args.to as string, sentText: body, detail: { status: 'sent' } });
       }
     } else {
       auditLog(agentId, 'sms_send', args.to as string, 'error', result.message.slice(0, 200));

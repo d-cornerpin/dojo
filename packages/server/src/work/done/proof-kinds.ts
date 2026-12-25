@@ -131,7 +131,7 @@ function delivery(ctx: ProofContext, ref: string): Facts | string {
   const d = getDb().prepare(
     `SELECT d.agent_id, d.tool, d.channel, d.recipient_id, d.recipient_display, d.conversation_id, d.outcome, d.created_at, d.detail,
             d.turn_number, d.message_id, m.display_kind, m.origin_intent,
-            COALESCE(m.content, r.sent_text, CASE WHEN json_valid(d.payload_json) THEN json_extract(d.payload_json, '$.text') END) AS text
+            COALESCE(m.content, r.sent_text, CASE WHEN json_valid(d.payload_json) THEN COALESCE(json_extract(d.payload_json, '$.text'), json_extract(d.payload_json, '$.answered')) END) AS text
        FROM deliveries d LEFT JOIN messages m ON m.id = d.message_id LEFT JOIN tool_receipts r ON r.id = d.receipt_id
       WHERE d.id = ?`,
   ).get(ref) as { agent_id: string; tool: string; channel: string; recipient_id: string | null; detail: string | null;

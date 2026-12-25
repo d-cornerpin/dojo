@@ -57,6 +57,21 @@ describe('a call the agent places', () => {
     expect(notices()).toEqual([]);
   });
 
+  it('with no opening words records that it was answered, never as words said', async () => {
+    await executeVoiceCall({ agentId: 'primary', to: PERSON, purpose: 'the morning news' });
+    getCallSession('CA-out')!.start();
+    await vi.waitFor(() => expect(w.world.db!.prepare("SELECT outcome, json_extract(payload_json, '$.text') AS words, json_extract(payload_json, '$.answered') AS answered FROM deliveries WHERE channel = 'phone'").all())
+      .toEqual([{ outcome: 'delivered', words: null, answered: 'The call was answered and held live. Purpose: the morning news' }]));
+  });
+
+  it('records an answered call\'s purpose with every saved login blanked', async () => {
+    noteHandedCredentialValues('primary', ['gate-code-777111']);
+    await executeVoiceCall({ agentId: 'primary', to: PERSON, purpose: 'give Pat the gate code gate-code-777111' });
+    getCallSession('CA-out')!.start();
+    await vi.waitFor(() => expect(w.world.db!.prepare("SELECT json_extract(payload_json, '$.answered') AS answered FROM deliveries WHERE channel = 'phone' AND outcome = 'delivered'").all())
+      .toEqual([{ answered: `The call was answered and held live. Purpose: give Pat the gate code ${REDACTED_CREDENTIAL}` }]));
+  });
+
   it('records the opening words with every saved login blanked, a short one too', async () => {
     noteHandedCredentialValues('primary', ['gate-code-777111']);
     const release = noteFilledValues('primary', ['4821']);

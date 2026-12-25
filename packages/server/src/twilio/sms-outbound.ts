@@ -11,7 +11,7 @@ import { getTwilioSmsSafeSenders } from '../services/channel-safe-senders.js';
 import { resolveRecipient } from './approved-number.js';
 import { recipientKind } from '../services/safe-senders.js';
 import { openAgentCall } from '../agent/abortable-call.js';
-import { reachablePeople } from '../agent/v2/send-recipient.js';
+import { reachablePeople, refuseOutsideGrant } from '../agent/v2/send-recipient.js';
 
 const logger = createLogger('twilio-sms-outbound');
 
@@ -54,6 +54,9 @@ export async function executeSmsSend(input: SmsSendInput, agentId: string): Prom
       ),
     };
   }
+
+  const refused = refuseOutsideGrant(agentId, 'sms', approved);
+  if (refused) return { ok: false, message: refused };
 
   // Text the SAVED number, never the text the agent typed.
   to = approved.address;

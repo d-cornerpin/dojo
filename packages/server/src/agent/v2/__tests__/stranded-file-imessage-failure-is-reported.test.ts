@@ -11,7 +11,10 @@ const sendAlert = vi.hoisted(() => vi.fn(async () => {}));
 const messages = vi.hoisted(() => ({ state: 'pending' as 'pending' | 'sent' | 'failed' | 'unknown' }));
 vi.mock('../../../services/imessage-sent-check.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), fileVerdictSince: () => ({ ...messages, error: 25 }) }));
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/reply-sender.js')).connectionMock());
-vi.mock('../../../services/imessage-bridge.js', async (orig) => ({ ...(await import('./helpers/reply-sender.js')).bridgeMock(await orig()), sendAlert }));
+const ownSend = vi.hoisted(() => vi.fn());
+vi.mock('../../../services/imessage-bridge.js', async (orig) => ({
+  ...(await import('./helpers/reply-sender.js')).bridgeMock(await orig()), sendAlert, sendIMessageWithAttachments: ownSend, getIMBridgeStatus: () => ({ running: true }),
+}));
 vi.mock('../../../services/presence.js', () => ({ getPresence: () => 'in_dojo', isImessageConfigured: () => true }));
 vi.mock('../../../config/platform.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isPrimaryAgent: () => true }));
 vi.mock('../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
@@ -19,6 +22,8 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRo
 vi.mock('../../wake-with-notice.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), tellAgentAndWake: woken }));
 vi.mock('../../agent-notice.js', () => ({ postAgentNotice: plainNotice }));
 
+import '../../tools/cat/comms.js';
+import { executeTool } from '../../tools/index.js';
 import { runMigrations } from '../../../db/migrations.js';
 import { queuePendingAttachments } from '../../pending-attachments.js';
 import { deliverDueReplies } from '../channel-sender.js';
@@ -179,5 +184,17 @@ describe('a stranded file with no caption from the agent', () => {
     expect(told).toHaveLength(1);
     expect(told[0]).toContain(`report.pdf (${NO_HELPER})`);
     expect(woken).not.toHaveBeenCalled();
+  });
+});
+
+describe('a file the agent sent itself', () => {
+  it('that Messages was still uploading and then gives up on is told to the agent', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    ownSend.mockResolvedValue({ ok: false, sentFiles: [], failedFiles: [report], heldFiles: [report], textSent: false, textTimedOut: false, fileWhy: null, textWhy: null });
+    await executeTool(AGENT, { id: 'call-send', name: 'imessage_send', arguments: { recipient: PERSON, message: '', attachments: [report] } });
+    messages.state = 'failed';
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(woken).toHaveBeenCalledTimes(1);
+    expect(woken.mock.calls[0][0].brief).toContain('report.pdf (Messages did not send it, error 25)');
   });
 });

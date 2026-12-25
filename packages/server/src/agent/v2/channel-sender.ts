@@ -203,21 +203,13 @@ async function tryOnce(row: QueuedRow, now: number): Promise<boolean> {
 
 interface Payload { text: string; address: ReplyAddress; files?: string[]; filesSent?: string[]; smsFromPart?: number }
 
-// A download or share link only this Mac can open, with the full stop after it: the sentence brings its own.
-const LOCAL_LINK = /https?:\/\/localhost(?::\d+)?\/(?:api\/upload\/download|share)\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`.,;:!?*_]\.?/gi;
-
-/** The row's payload with its words as they leave: such a link gives way to `channelLine`'s sentence. The row keeps
- *  the model's own words, so what was already sent is compared in those. */
+/** The row's payload with its words as they leave (`withoutLocalLinks`). The row keeps the model's own words, so what
+ *  was already sent is compared in those. */
 async function parsedPayload(row: QueuedRow): Promise<Payload | null> {
   try {
     const payload = JSON.parse(row.payload_json) as Payload;
-    const { channelLine, sharedFileIdOf } = await import('../tools/util.js');
-    const nameOf = getDb().prepare('SELECT filename FROM shared_files WHERE id = ?').pluck();
-    const text = payload.text.replace(LOCAL_LINK, (found) => {
-      const url = found.replace(/\.$/, '');
-      return channelLine(url, (nameOf.get(sharedFileIdOf(url) ?? '') as string | undefined) ?? 'the file');
-    });
-    return { ...payload, text };
+    const { withoutLocalLinks } = await import('../tools/util.js');
+    return { ...payload, text: withoutLocalLinks(payload.text) };
   } catch { return null; }
 }
 
@@ -328,7 +320,7 @@ export async function sendWordsThenFiles(
 
 /** A file Messages is still uploading is never sent again: its row there is asked while it says pending, and only
  *  a failure is told. */
-function followUpload(agentId: string, to: string, file: string, sinceMs: number): void {
+export function followUpload(agentId: string, to: string, file: string, sinceMs: number): void {
   setTimeout(() => {
     const verdict = fileVerdictSince(to, file, sinceMs);
     if (verdict.state === 'pending') return followUpload(agentId, to, file, sinceMs);
@@ -338,12 +330,12 @@ function followUpload(agentId: string, to: string, file: string, sinceMs: number
   }, UPLOAD_LOOK_MS).unref();
 }
 
-/** Files of a reply that have not reached the person: the agent is woken to tell the person in its own words. */
+/** Files sent that have not reached the person: the agent is woken to tell the person in its own words. */
 async function tellOfFilesNotSent(agentId: string, to: string, missed: string[]): Promise<void> {
   const { tellAgentAndWake, requesterReachSentence } = await import('../wake-with-notice.js');
   await tellAgentAndWake({
     agentId, from: 'File delivery',
-    brief: `these file(s) of your reply have not reached ${to} over iMessage: ${missed.join(', ')}. They are in the dashboard too. `
+    brief: `these file(s) you sent have not reached ${to} over iMessage: ${missed.join(', ')}. They are in the dashboard too. `
       + `Tell them so in your own words; do not tell them the files were sent. ${await requesterReachSentence(to)}`,
   });
 }

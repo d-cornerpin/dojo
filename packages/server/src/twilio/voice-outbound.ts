@@ -17,7 +17,8 @@ import { outsideBase } from '../services/tunnel.js';
 import { getTwilioVoiceSafeCallers } from '../services/channel-safe-senders.js';
 import { resolveRecipient } from './approved-number.js';
 import { recipientKind } from '../services/safe-senders.js';
-import { resolvePendingDelivery } from '../agent/v2/deliveries.js';
+import { reachablePeople, refuseOutsideGrant } from '../agent/v2/send-recipient.js';
+import { resolvePendingDelivery, type DoorVerdict } from '../agent/v2/deliveries.js';
 import { outsideOutbound } from '../agent/v2/outbound.js';
 import { isFailureWokenTurn, tellAgentAndWake } from '../agent/wake-with-notice.js';
 import { redactHandedCredentials } from '../credentials/secret-values.js';
@@ -50,16 +51,18 @@ export async function executeVoiceCall(input: VoiceCallInput): Promise<VoiceCall
   const callers = getTwilioVoiceSafeCallers();
   const approved = resolveRecipient(callers, to);
   if (!approved) {
-    const valid = callers.length === 0 ? '(none configured yet)' : callers.map(s => `${s.name} <${s.address}>`).join(', ');
+    const valid = callers.length === 0 ? '(none configured yet)' : reachablePeople(input.agentId, 'voice_call');
     return {
       ok: false,
       message: (
         `Voice NOT placed - recipient "${to}" is not on the Twilio Voice safe-caller allowlist. ` +
-        `Valid recipients: ${valid}. ` +
+        (valid ? `Valid recipients: ${valid}. ` : '') +
         `If you need to call someone new, the owner has to add them in Settings → Channels → Twilio first.`
       ),
     };
   }
+  const refused = input.agentId === undefined ? null : refuseOutsideGrant(input.agentId, 'voice', approved);
+  if (refused) return { ok: false, message: refused };
   to = approved.address;
 
   const base = outsideBase();
@@ -111,24 +114,28 @@ export async function executeVoiceCall(input: VoiceCallInput): Promise<VoiceCall
   // the callee says hello (phone-mode rules, voice_call tool description).
   // They are said inside the call's own send, so the call's one row holds them.
   const opening = input.opening_message?.trim();
-  // Blanked now, while this tool call still holds the short values filled into it.
-  const words = opening && input.agentId ? redactHandedCredentials(input.agentId, opening, true) : opening;
+  // The row's text is blanked now, while this tool call still holds the short values filled into it.
+  const blanked = (text: string) => (input.agentId ? redactHandedCredentials(input.agentId, text, true) : text);
+  const words = opening && blanked(opening);
   const spoken = opening ? session.queueAgentSay(opening, undefined, words).catch(() => false) : Promise.resolve(false);
-  void outsideOutbound(() => recordAnswer(session, res.deliveryId, spoken.then((said) => (said ? words : undefined)), approved.name, input.agentId));
+  // With no opening to say, an answered call's row holds that fact instead, under its own key: never read as words sent.
+  const answered = opening ? null : { answered: `The call was answered and held live.${session.purpose ? ` Purpose: ${blanked(session.purpose)}` : ''}` };
+  const said = spoken.then((ok) => (ok && words ? { text: words } : answered));
+  void outsideOutbound(() => recordAnswer(session, res.deliveryId, said, approved.name, input.agentId));
 
   logger.info('Outbound voice call placed', { callSid: res.data.sid, to: recipientKind(to), from });
   return { ok: true, callSid: res.data.sid, message: `Voice call placed to ${to} (sid=${res.data.sid}). Connecting…` };
 }
 
-/** The placed call's row follows the line: delivered once someone answered, with the opening words if they were spoken;
- *  failed when nobody did, and then the agent that placed it is told. */
-async function recordAnswer(session: CallSession, deliveryId: string | null, spoken: Promise<string | undefined>, name: string, agentId: string | undefined): Promise<void> {
+/** The placed call's row follows the line: delivered once someone answered, with `said` (the opening words if they were
+ *  spoken, or that the call was answered when none were given); failed when nobody did, and then the agent that placed it is told. */
+async function recordAnswer(session: CallSession, deliveryId: string | null, said: Promise<DoorVerdict['payload']>, name: string, agentId: string | undefined): Promise<void> {
   const inFailureTurn = agentId !== undefined && isFailureWokenTurn(agentId);
   const endedBecause = await session.connected;
-  const text = await spoken;
+  const payload = await said;
   if (deliveryId) {
     resolvePendingDelivery(deliveryId, endedBecause === null
-      ? { outcome: 'delivered', detail: 'call answered', payload: text ? { text } : null }
+      ? { outcome: 'delivered', detail: 'call answered', payload }
       : { outcome: 'failed', detail: `call not answered (${endedBecause})` });
   }
   if (endedBecause === null || !agentId) return;

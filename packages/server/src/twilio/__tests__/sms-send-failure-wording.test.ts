@@ -33,6 +33,9 @@ vi.mock('../../services/channel-safe-senders.js', () => ({
 // The slot the Stop lives in: a signal that is, or is not, already aborted.
 vi.mock('../../agent/abortable-call.js', () => ({ openAgentCall: openAgentCallMock }));
 
+// The agent may text everyone approved: who a narrower grant reaches is tested on its own.
+vi.mock('../../agent/access/read.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), mayReachOthersOn: () => true }));
+
 const { executeSmsSend } = await import('../sms-outbound.js');
 
 // Open a slot whose signal is (or is not) already aborted, like the owner

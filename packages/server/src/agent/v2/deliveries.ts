@@ -279,8 +279,8 @@ export interface DoorVerdict {
   provider?: string | null;
   threadRoot?: string | null;
   receiptId?: string | null;
-  /** The words that went, for a row written before they had (a placed call). */
-  payload?: { text: string } | null;
+  /** The words that went, for a row written before they had (a placed call); `answered`: an answered call with none. */
+  payload?: { text: string } | { answered: string } | null;
 }
 
 // The verdict on a queued reply or a placed call; null when no pending row of that id stands.

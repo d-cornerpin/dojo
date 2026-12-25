@@ -20,7 +20,7 @@ import { sendReachedOwner } from '../../services/owner-now.js';
 import { sendRecipientsOf } from '../../work/ledger-store.js';
 import { effectsFor } from '../tools/registry.js';
 import { mayUseChannel, mayReachOthersOn } from '../access/read.js';
-import { getTwilioSmsSafeSenders } from '../../services/channel-safe-senders.js';
+import { getTwilioSmsSafeSenders, getTwilioVoiceSafeCallers } from '../../services/channel-safe-senders.js';
 import { turnContext } from '../turn-context.js';
 import { getDb } from '../../db/connection.js';
 
@@ -66,20 +66,37 @@ export function refuseSendWithNoRecipient(
   return { toolCallId, name: toolName, content, isError: true };
 }
 
-/** The people this agent may reach with this send tool, as `Name <address>`: its channel grant decides, and an
- *  owner-only grant names the owner alone. '' with no grant, or for a tool with no list. */
-export function reachablePeople(agentId: string, base: string): string {
-  const channel = base === 'imessage_send' ? 'imessage' : base === 'sms_send' ? 'sms' : null;
-  if (channel === null) return '';
+type GrantedChannel = 'imessage' | 'sms' | 'voice';
+const CHANNEL_OF: Readonly<Record<string, GrantedChannel>> = { imessage_send: 'imessage', sms_send: 'sms', voice_call: 'voice' };
+
+interface Approved { address: string; name: string; is_primary?: boolean }
+
+/** Whether this agent's grant on the channel reaches this approved entry: everyone, or with an owner-only grant the
+ *  owner alone. A call is 'phone' in the ledger; 'voice' there is the owner's own screen. */
+const mayReach = (agentId: string, channel: GrantedChannel, to: Approved): boolean =>
+  mayReachOthersOn(agentId, channel) || to.is_primary === true || sendReachedOwner()(channel === 'voice' ? 'phone' : channel, to.address);
+
+/** The refusal of a send or call to a resolved, approved entry that the grant does not reach, else null. */
+export function refuseOutsideGrant(agentId: string, channel: GrantedChannel, to: Approved): string | null {
+  if (mayReach(agentId, channel, to)) return null;
+  const [verb, label, notDone] = channel === 'voice' ? ['phone', 'voice', 'The call was NOT placed']
+    : channel === 'sms' ? ['text', 'SMS', 'The message was NOT sent'] : ['iMessage', 'iMessage', 'The message was NOT sent'];
+  return `Permission denied: this agent may only ${verb} ${getOwnerName()}, and "${to.name}" is someone else. ${notDone}. `
+    + `Ask the primary agent to widen this agent's ${label} grant to "anyone approved" if this needs to happen.`
+    + (channel === 'imessage' ? '' : ` The owner's number is known by the owner mark on the iMessage list.`);
+}
+
+/** The people this agent may reach with this send tool, as `Name <address>`, as its channel grant decides. With no
+ *  agent, everyone approved. '' with no grant, or for a tool with no list. */
+export function reachablePeople(agentId: string | undefined, base: string): string {
+  const channel = CHANNEL_OF[base];
+  if (channel === undefined) return '';
   try {
-    if (!mayUseChannel(agentId, channel) || (channel === 'sms' && !getSmsReachability().live)) return '';
-    const others = mayReachOthersOn(agentId, channel);
-    if (channel === 'imessage') {
-      return getSafeSenders().filter((x) => others || x.is_primary)
-        .map((x) => `${x.name} <${x.address}>${x.is_primary ? ' [the owner]' : ''}`).join(', ');
-    }
-    return getTwilioSmsSafeSenders().filter((x) => others || isOwnerOn('sms', x.address))
-      .map((x) => `${x.name} <${x.address}>`).join(', ');
+    if (agentId !== undefined && !mayUseChannel(agentId, channel)) return '';
+    if (channel === 'sms' && !getSmsReachability().live) return '';
+    const list = channel === 'imessage' ? getSafeSenders() : channel === 'sms' ? getTwilioSmsSafeSenders() : getTwilioVoiceSafeCallers();
+    return list.filter((x) => agentId === undefined || mayReach(agentId, channel, x))
+      .map((x) => `${x.name} <${x.address}>${channel === 'imessage' && x.is_primary ? ' [the owner]' : ''}`).join(', ');
   } catch { return ''; /* no list is better than a failed refusal */ }
 }
 

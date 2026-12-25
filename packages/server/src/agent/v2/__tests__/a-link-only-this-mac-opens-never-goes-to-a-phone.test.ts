@@ -5,7 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/reply-sender.js')).connectionMock());
-vi.mock('../../../services/imessage-bridge.js', async (orig) => (await import('./helpers/reply-sender.js')).bridgeMock(await orig()));
+const ownSend = vi.hoisted(() => vi.fn(async (_to: string, _text: string) => ({ ok: true, sentFiles: [], failedFiles: [], heldFiles: [], textSent: true, textTimedOut: false, fileWhy: null, textWhy: null })));
+vi.mock('../../../services/imessage-bridge.js', async (orig) => ({
+  ...(await import('./helpers/reply-sender.js')).bridgeMock(await orig()), sendIMessageWithAttachments: ownSend, getIMBridgeStatus: () => ({ running: true }),
+}));
 vi.mock('../../../services/presence.js', () => ({ getPresence: () => 'in_dojo', isImessageConfigured: () => true }));
 vi.mock('../../../config/platform.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isPrimaryAgent: () => true }));
 vi.mock('../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
@@ -15,7 +18,7 @@ vi.mock('../../../services/tunnel.js', async (orig) => ({ ...(await orig<Record<
 import '../../tools/cat/comms.js';
 import { freshLinkTurn, useTool, textReply } from './helpers/linked-reply.js';
 import { imessageTurn } from './helpers/imessage-turn.js';
-import { imessage } from './helpers/reply-sender.js';
+import { imessage, PERSON } from './helpers/reply-sender.js';
 import { deliverDueReplies } from '../channel-sender.js';
 
 const file = path.join(fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'local-link-')), 'budget.txt');
@@ -44,6 +47,12 @@ describe('a link only this Mac can open never goes to a phone', () => {
     const sent = await textReply('Still here: http://localhost:3001/api/upload/download/0a1b2c3d-0000-4000-8000-000000000000');
     expect(sent).not.toContain('localhost');
     expect(sent).toContain('opens only on the Mac');
+  });
+
+  it('the agent\'s own text goes without the address too', async () => {
+    const url = /http:\/\/localhost\S+/.exec(await useTool('share_file', { path: file }))![0];
+    await useTool('imessage_send', { recipient: PERSON, message: `Here is the budget: ${url}` });
+    expect(ownSend.mock.calls[0][1]).toBe('Here is the budget: Download: budget.txt opens only on the Mac running the Dojo until its tunnel is on.');
   });
 
   it('another program of the Mac keeps its address', async () => {

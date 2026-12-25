@@ -61,6 +61,12 @@ describe('a call proves a run only once it is answered', () => {
     expect([proves('delivery', delivery), proves('receipt', receipt)]).toEqual([true, true]);
   });
 
+  it('an answered call with no opening words closes the run too', async () => {
+    const { delivery, receipt } = await calledAndHandedIn();
+    resolvePendingDelivery(delivery, { outcome: 'delivered', detail: 'call answered', payload: { answered: 'The call was answered and held live.' } });
+    expect([proves('delivery', delivery), proves('receipt', receipt)]).toEqual([true, true]);
+  });
+
   it('a call nobody answers proves nothing and leaves the run to be recorded as reaching nobody', async () => {
     const { delivery, receipt } = await calledAndHandedIn();
     resolvePendingDelivery(delivery, { outcome: 'failed', detail: 'call not answered (no-answer)' });

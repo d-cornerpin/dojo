@@ -25,6 +25,9 @@ vi.mock('../../services/safe-senders.js', () => ({
   ownerIMessageRecords: () => [{ name: 'Me', address: '+13035550123' }],
 }));
 
+// The agent may text everyone approved: who a narrower grant reaches is tested on its own.
+vi.mock('../../agent/access/read.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), mayReachOthersOn: () => true }));
+
 const { executeSmsSend } = await import('../sms-outbound.js');
 
 describe('sms_send recipient', () => {
