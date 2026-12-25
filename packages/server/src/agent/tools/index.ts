@@ -98,6 +98,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
   // The structural reason the call failed, put on the result only when it is an error.
   let errorCode: ToolErrorCode | undefined;
   let missedFile: true | undefined;
+  let goneFiles: string[] | undefined;
 
   // Every answer a call can get before it runs comes from `firstRefusal`; this door writes the audit row and the log line.
   const { refusal, unknownArgsWarning } = await firstRefusal(agentId, name, args);
@@ -158,6 +159,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
         isError = outcome.isError;
         if (outcome.errorCode) errorCode = outcome.errorCode;
         missedFile = outcome.missedFile;
+        goneFiles = outcome.goneFiles;
       }
     } else {
       // The SAME classified truth as the load_tool_docs path: `unknown`, or `exists_not_allowed`.
@@ -194,6 +196,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
     isError,
     ...(isError && errorCode ? { errorCode } : {}),
     ...(missedFile ? { missedFile } : {}),
+    ...(goneFiles ? { goneFiles } : {}),
     ...(keptWhole !== undefined ? { keptWhole } : {}),
   };
 }

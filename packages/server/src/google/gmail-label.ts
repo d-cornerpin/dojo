@@ -2,8 +2,8 @@
 // resolved by gmail-archive.ts. `message_ids` go through batchModify in chunks of 1,000 (its maximum);
 // `thread_ids` go one threads.modify each (no thread batch). A failed chunk does not stop the others, and
 // the Error names the ids NOT changed. A batch archive (INBOX removed, no this_message_only) takes each
-// message's whole conversation (one threads.modify per distinct thread); a message whose conversation
-// cannot be found is named as NOT changed, never archived on its own.
+// message's whole conversation (one threads.modify per distinct thread) and puts any other label change on
+// the messages named; a message whose conversation cannot be found is named as NOT changed.
 
 import { googleRead, googleWrite } from './client.js';
 import { resolveGmailLabelTarget } from './gmail-archive.js';
@@ -56,7 +56,10 @@ export async function executeGmailLabel(
 
   const messageIds = idList(args.message_ids);
   const threadIds = idList(args.thread_ids);
-  if (messageIds.length > 0 || threadIds.length > 0) {
+  // An archive of one message that changes other labels too is two writes with two scopes: the batch path splits them.
+  const mixedArchive = isArchive(removeLabels) && (addLabels.length > 0 || removeLabels.length > 1)
+    && args.this_message_only !== true && !args.thread_id && typeof args.message_id === 'string' && args.message_id !== '';
+  if (messageIds.length > 0 || threadIds.length > 0 || mixedArchive) {
     return executeBatch(args, gmailBase, addLabels, removeLabels, messageIds, threadIds, agentId, agentName, slot);
   }
 
@@ -71,6 +74,7 @@ export async function executeGmailLabel(
 }
 
 const idList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : []);
+const isArchive = (removes: string[]): boolean => removes.some((l) => String(l).toUpperCase() === 'INBOX');
 const unique = (xs: string[]): string[] => [...new Set(xs)];
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
@@ -91,7 +95,7 @@ async function executeBatch(
   slot: string,
 ): Promise<string> {
   let messages = unique([...messageIds, ...idList([args.message_id])]);
-  let threads = unique([...threadIds, ...idList([args.thread_id])]);
+  const threads = unique([...threadIds, ...idList([args.thread_id])]);
   const labelBody = { addLabelIds: addLabels, removeLabelIds: removeLabels };
   const doneMessages: string[] = [];
   const doneThreads: string[] = [];
@@ -99,28 +103,32 @@ async function executeBatch(
   const failedThreads: string[] = [];
   const errors: string[] = [];
 
-  // An archive widens each named message to its whole conversation.
-  const archives = removeLabels.some((l) => String(l).toUpperCase() === 'INBOX');
-  const widened = archives && args.this_message_only !== true && messages.length > 0;
+  // An archive widens each named message to its whole conversation; only the INBOX removal goes that far.
+  const widened = isArchive(removeLabels) && args.this_message_only !== true && messages.length > 0;
+  const ownRemoves = widened ? removeLabels.filter((l) => l.toUpperCase() !== 'INBOX') : removeLabels;
+  const splits = widened && (addLabels.length > 0 || ownRemoves.length > 0);
+  const archivedOnly: string[] = [];
   if (widened) {
+    const found: string[] = [];
     for (const id of messages) {
-      const found = await googleRead(`${gmailBase}/messages/${encodeURIComponent(id)}?format=minimal`, agentId, agentName, 'gmail_label:thread_lookup', { messageId: id }, slot);
-      const tid = (found.data as { threadId?: string } | null)?.threadId;
-      if (found.ok && tid) threads.push(tid);
-      else { failedMessages.push(id); errors.push(`could not find the conversation for message ${id} (${found.error ?? 'no thread id returned'})`); }
+      const got = await googleRead(`${gmailBase}/messages/${encodeURIComponent(id)}?format=minimal`, agentId, agentName, 'gmail_label:thread_lookup', { messageId: id }, slot);
+      const tid = (got.data as { threadId?: string } | null)?.threadId;
+      if (got.ok && tid) { found.push(id); archivedOnly.push(tid); }
+      else { failedMessages.push(id); errors.push(`could not find the conversation for message ${id} (${got.error ?? 'no thread id returned'})`); }
     }
-    threads = unique(threads);
-    messages = [];
+    messages = splits ? found : [];
   }
 
   for (let i = 0; i < messages.length; i += BATCH_MODIFY_IDS) {
     const chunk = messages.slice(i, i + BATCH_MODIFY_IDS);
-    const r = await googleWrite('POST', `${gmailBase}/messages/batchModify`, { ids: chunk, ...labelBody }, agentId, agentName, 'gmail_label', { messageIds: chunk, addLabels, removeLabels }, undefined, slot);
+    const r = await googleWrite('POST', `${gmailBase}/messages/batchModify`, { ids: chunk, addLabelIds: addLabels, removeLabelIds: ownRemoves }, agentId, agentName, 'gmail_label', { messageIds: chunk, addLabels, removeLabels: ownRemoves }, undefined, slot);
     if (r.ok) doneMessages.push(...chunk);
     else { failedMessages.push(...chunk); errors.push(r.error ?? 'unknown error'); }
   }
-  for (const threadId of threads) {
-    const r = await googleWrite('POST', `${gmailBase}/threads/${encodeURIComponent(threadId)}/modify`, labelBody, agentId, agentName, 'gmail_label', { threadId, addLabels, removeLabels }, undefined, slot);
+  // A conversation named by the caller takes every change; one reached through a message only leaves the inbox.
+  for (const threadId of unique([...threads, ...archivedOnly])) {
+    const body = splits && !threads.includes(threadId) ? { addLabelIds: [], removeLabelIds: ['INBOX'] } : labelBody;
+    const r = await googleWrite('POST', `${gmailBase}/threads/${encodeURIComponent(threadId)}/modify`, body, agentId, agentName, 'gmail_label', { threadId, addLabels: body.addLabelIds, removeLabels: body.removeLabelIds }, undefined, slot);
     if (r.ok) doneThreads.push(threadId);
     else { failedThreads.push(threadId); errors.push(r.error ?? 'unknown error'); }
   }
@@ -128,20 +136,24 @@ async function executeBatch(
   const done: string[] = [];
   if (doneMessages.length) done.push(`${plural(doneMessages.length, 'message', 'messages')} (ids ${doneMessages.join(', ')})`);
   if (doneThreads.length) done.push(`${plural(doneThreads.length, 'conversation', 'conversations')} (thread ids ${doneThreads.join(', ')})`);
-  const archivesMessages = doneMessages.length > 0 && removeLabels.some((l) => String(l).toUpperCase() === 'INBOX');
+  const archivesMessages = doneMessages.length > 0 && isArchive(ownRemoves);
   if (errors.length === 0) {
     return `Labels updated on ${done.join(' and ')}.` +
       (widened ? ' Archived as the WHOLE conversation of each message named; to archive only the messages themselves, pass this_message_only=true.' : '')
+      + (splits ? ' The other label changes went to the messages named only.' : '')
       + (archivesMessages ? ' Each message was changed on its own; other messages in the same conversations keep their labels (use thread_ids to change whole conversations).' : '');
   }
 
   const notDone: string[] = [];
   if (failedMessages.length) notDone.push(`${plural(failedMessages.length, 'message', 'messages')} (ids ${failedMessages.join(', ')})`);
   if (failedThreads.length) notDone.push(`${plural(failedThreads.length, 'conversation', 'conversations')} (thread ids ${failedThreads.join(', ')})`);
+  // The same labels sent again for a conversation reached through a message would change all of it.
+  const inboxOnly = splits ? failedThreads.filter((t) => !threads.includes(t)) : [];
   return (
     labelFailureText(unique(errors).join('; ')) +
     (done.length ? `\n${APPLIED_PHRASE}${done.join(' and ')}.` : '') +
-    `${NOT_CHANGED_PHRASE}${notDone.join(' and ')}; retry those.`
+    `${NOT_CHANGED_PHRASE}${notDone.join(' and ')}; retry those.` +
+    (inboxOnly.length ? ` On thread ids ${inboxOnly.join(', ')} only the INBOX removal is missing: retry them with remove_labels ["INBOX"] alone, not with the other labels.` : '')
   );
 }
 

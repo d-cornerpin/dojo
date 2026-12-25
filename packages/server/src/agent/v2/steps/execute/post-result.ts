@@ -95,20 +95,22 @@ export async function recordToolResultEffects(
     }
   }
 
+  // Whether an iMessage send was addressed to this turn's person; an omitted recipient defaults to the inbound sender.
+  const imRecip = tc.arguments?.to ?? tc.arguments?.recipient ?? tc.arguments?.handle;
+  const cpRecip = counterparty.kind === 'user' && counterparty.channel === 'imessage' ? counterparty.senderId : null;
+  const imToPerson = cpRecip == null || imRecip == null || String(imRecip).trim() === '' || recipientIdsMatch(imRecip, cpRecip);
+  // Files that went, or that Messages holds, are settled even when the send failed in part, so a later drain does not
+  // hand the person the same file again.
+  if (tc.name === 'imessage_send' && toolResult.goneFiles && imToPerson && !sendsToAnotherPerson(agentId, tc.name, tc.arguments)) {
+    settleSentFiles(agentId, turnNumber, toolResult.goneFiles);
+  }
+
   // Track explicit channel sends; the closeout check reads whether one reached this turn's person.
   if (!toolResult.isError) {
     // Also whether it hit this turn's counterparty: a relay to a third party must not swallow the reply.
     if (tc.name === 'imessage_send') {
-      const cpRecip = counterparty.kind === 'user' && counterparty.channel === 'imessage' ? counterparty.senderId : null;
-      // An omitted recipient defaults to the inbound sender, so it counts as counterparty-bound. A send that missed a
-      // file has not fully answered them, so the closing reply still goes to them.
-      const imArgRecip = tc.arguments?.to ?? tc.arguments?.recipient ?? tc.arguments?.handle;
-      const toCp = !toolResult.missedFile && (cpRecip == null || imArgRecip == null || String(imArgRecip).trim() === '' || recipientIdsMatch(imArgRecip, cpRecip));
-      const sentFiles = Array.isArray(tc.arguments?.attachments)
-        ? (tc.arguments.attachments as unknown[]).filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
-        : [];
-      // Files that left with this send are settled so a later drain does not hand the person the same file again.
-      if (toCp && !sendsToAnotherPerson(agentId, tc.name, tc.arguments) && sentFiles.length > 0) settleSentFiles(agentId, turnNumber, sentFiles);
+      // A send that missed a file has not fully answered them, so the closing reply still goes to them.
+      const toCp = !toolResult.missedFile && imToPerson;
       state = advance(state, {
         explicitSendThisTurn: { ...state.explicitSendThisTurn, imessage: true },
         repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, imessage: state.repliedToCounterpartyThisTurn.imessage || toCp },

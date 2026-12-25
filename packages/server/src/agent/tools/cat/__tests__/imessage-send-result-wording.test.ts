@@ -129,6 +129,17 @@ describe('imessage_send attachment summary', () => {
     expect(none.content).not.toContain('Automation');
   });
 
+  it('says a file Messages is still uploading is not delivered yet and is not to be sent again', async () => {
+    bridgeSend.fn.mockResolvedValue({ ok: false, sentFiles: [], failedFiles: [fileA], heldFiles: [fileA], textSent: false });
+    const alone = await send();
+    expect(alone.content).toContain('NOT confirmed');
+    expect(alone.content).toContain('do not send again');
+    bridgeSend.fn.mockResolvedValue({ ok: false, sentFiles: [], failedFiles: [fileA], heldFiles: [fileA], textSent: true });
+    const withWords = await send();
+    expect(withWords.content).toContain('as text only so far (still uploading');
+    expect(withWords.content).not.toContain('did not arrive');
+  });
+
   it('says the words went alone when NONE of the attachments did', async () => {
     bridgeSend.fn.mockResolvedValue({ ok: false, sentFiles: [], failedFiles: [fileA, fileB], textSent: true });
     const out = await send();

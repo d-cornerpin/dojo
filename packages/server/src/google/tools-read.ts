@@ -7,7 +7,7 @@ import { outsideSpan } from '../tools/external-content.js';
 import { googleRead } from './client.js';
 import { firstTabRange } from './sheets-first-tab.js';
 import { extractGmailBodyText } from './gmail-body.js';
-import { downloadableAttachments, gmailHeader, type GmailMessagePart } from './gmail-attachments.js';
+import { attachmentIdLine, attachmentParts, gmailHeader, type GmailMessagePart } from './gmail-attachments.js';
 import { driveSearchQuery, withoutQuotedValues } from './drive-query.js';
 import { isTextMime } from '../tools/text-mime.js';
 import { formatTimeForAgent, parseFlexibleTime } from '../services/format-time.js';
@@ -477,7 +477,7 @@ export async function executeGoogleReadTool(
       const body = extractGmailBodyText(data?.payload);
 
       // Surface attachment IDs so the agent can pass them to gmail_read_attachment.
-      const attachments = downloadableAttachments(data?.payload);
+      const attachments = attachmentParts(data?.payload);
 
       // Headers are always included in full; pagination only affects the body.
       const pagedBody = applyTextPagination(
@@ -494,7 +494,7 @@ export async function executeGoogleReadTool(
         const lines = attachments.map(a => {
           const name = a.filename || '(unnamed)';
           const size = a.body?.size ? ` ${Math.round(a.body.size / 1024)}KB` : '';
-          return `- ${name} (${a.mimeType}${size})\n  attachment_id: ${a.body?.attachmentId}`;
+          return `- ${name} (${a.mimeType}${size})\n  ${attachmentIdLine(a)}`;
         });
         output += `\n\nAttachments (${attachments.length}):\n${lines.map((item) => outsideSpan(item)).join('\n')}\n\nUse ${v}gmail_read_attachment(message_id, attachment_id${accountArg}) to download.`;   // a filename is the sender's
       }
@@ -507,11 +507,11 @@ export async function executeGoogleReadTool(
       const result = await googleRead(url, agentId, agentName, 'gmail_list_attachments', { messageId }, slot);
       if (!result.ok) return `Error fetching message: ${result.error}`;
       const data = result.data as { payload?: GmailMessagePart };
-      const items = downloadableAttachments(data?.payload)
+      const items = attachmentParts(data?.payload)
         .map(a => {
           const name = a.filename || '(unnamed)';
           const size = a.body?.size ? `${Math.round(a.body.size / 1024)}KB` : 'unknown size';
-          return `- ${name} (${a.mimeType}, ${size})\n  attachment_id: ${a.body?.attachmentId}`;
+          return `- ${name} (${a.mimeType}, ${size})\n  ${attachmentIdLine(a)}`;
         });
       if (items.length === 0) return 'No attachments on this email.';
       return `Attachments (${items.length}):\n\n${items.map((item) => outsideSpan(item)).join('\n\n')}\n\nUse ${v}gmail_read_attachment(message_id, attachment_id${accountArg}) to download to local disk.`;

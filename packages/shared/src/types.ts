@@ -241,6 +241,7 @@ export interface ToolResult {
   isError: boolean;
   errorCode?: ToolErrorCode;
   missedFile?: true;
+  goneFiles?: string[];
   // Rich blocks (file_read images, PDFs) that replace `content` in the model's tool_result; `content` keeps the text.
   contentBlocks?: Array<{ type: string; [key: string]: unknown }>;
 }

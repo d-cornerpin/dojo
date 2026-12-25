@@ -14,7 +14,7 @@ import { repliesMidSend } from '../shared-state.js';
 import { announceLiveWork } from '../live-work.js';
 import { untilUserStop } from '../stop-waiters.js';
 import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
-import { getDefaultSender } from '../../services/imessage-bridge.js';
+import { getDefaultSender, STILL_UPLOADING } from '../../services/imessage-bridge.js';
 import { insertMessageIfAbsent } from '../../memory/message-store.js';
 import type { FoldedVerdict } from './outbound.js';
 import type { RefusalKind } from '../dojo-voice.js';
@@ -40,8 +40,9 @@ const START_LINE_FRESH_MS = 60_000;
 const IMESSAGE_TIMED_OUT = 'the iMessage helper timed out; the text may already have gone';
 
 /** A verdict with the kind of refusal the sender found before any send, which the owner and the agent are told, and
- *  `why`: what the agent is told when the kind does not say it. */
-type Verdict = FoldedVerdict & { refusal?: RefusalKind; why?: string };
+ *  `why`: what the agent is told when the kind does not say it. `held`: Messages is still uploading every missed
+ *  file, so a reply that did not land is not told as lost. */
+type Verdict = FoldedVerdict & { refusal?: RefusalKind; why?: string; held?: boolean };
 
 interface QueuedRow {
   id: string; agent_id: string; tool: string; turn_number: number | null; root_kind: string | null; root_id: string | null;
@@ -236,11 +237,12 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null, word
     const { words } = sent;
     if (words && (!words.delivered || files.length === 0)) return words;
     const missed = sent.missed.map((m) => `${path.basename(m.file)} (${m.why})`);
-    const detail = missed.length > 0 ? `not sent: ${missed.join(', ')}` : null;
-    // The agent hears of a missed file once: here when something went or the reply is not an answer (it gets no
-    // undelivered notice), else by the undelivered notice, which names the files and why.
-    if (detail && (sent.delivered || row.tool === 'download-links')) await tellOfFilesNotSent(row.agent_id, to, missed);
-    return { delivered: sent.delivered, final: true, detail: [words?.detail, detail].filter(Boolean).join('; ') || null, receiptId: words?.receiptId ?? wordsWent, why: sent.delivered ? undefined : `its file(s) were ${detail}` };
+    const detail = missed.length > 0 ? `not delivered: ${missed.join(', ')}` : null;
+    const held = sent.missed.length > 0 && sent.missed.every((m) => m.why === STILL_UPLOADING);
+    // The agent hears of a missed file once: here when something went, every missed file is still uploading, or the
+    // reply is not an answer (it gets no undelivered notice), else by the undelivered notice, which names the files.
+    if (detail && (sent.delivered || held || row.tool === 'download-links')) await tellOfFilesNotSent(row.agent_id, to, missed);
+    return { delivered: sent.delivered, held, final: true, detail: [words?.detail, detail].filter(Boolean).join('; ') || null, receiptId: words?.receiptId ?? wordsWent, why: sent.delivered ? undefined : `its file(s) were ${detail}` };
   });
 }
 
@@ -281,12 +283,12 @@ export async function sendWordsThenFiles(
   }
 }
 
-/** The words went but some files did not: the agent is woken to tell the person in its own words. */
+/** Files of a reply that have not reached the person: the agent is woken to tell the person in its own words. */
 async function tellOfFilesNotSent(agentId: string, to: string, missed: string[]): Promise<void> {
   const { tellAgentAndWake, requesterReachSentence } = await import('../wake-with-notice.js');
   await tellAgentAndWake({
     agentId, from: 'File delivery',
-    brief: `your reply went, but these file(s) did not reach ${to} over iMessage: ${missed.join(', ')}. They are in the dashboard only. `
+    brief: `these file(s) of your reply have not reached ${to} over iMessage: ${missed.join(', ')}. They are in the dashboard too. `
       + `Tell them so in your own words; do not tell them the files were sent. ${await requesterReachSentence(to)}`,
   });
 }
@@ -372,7 +374,7 @@ async function recordVerdict(row: QueuedRow, address: ReplyAddress | null, to: s
   const why = v.why ?? plainWhy(v.refusal, address?.channel);
   writeRoutingPill(row.agent_id, row.turn_number, withRoutingState(label, 'not delivered', why));
   // Telling the owner and the agent never undoes or blocks the verdict.
-  try { tellOfUndeliveredReply(row.id, label, why); } catch (err) {
+  if (!v.held) try { tellOfUndeliveredReply(row.id, label, why); } catch (err) {
     logger.warn('an undelivered reply was not told', { deliveryId: row.id, error: err instanceof Error ? err.message : String(err) }, row.agent_id);
   }
   return false;

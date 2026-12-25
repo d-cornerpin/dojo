@@ -1340,15 +1340,9 @@ function backgroundRequest(
   return null;
 }
 
-async function addSlideInternal(
-  presentationId: string,
-  layout: string,
-  insertionIndex: number,
-  agentId: string,
-  agentName: string,
-  toolName: string,
-  accountId: string,
-): Promise<{ ok: boolean; slideId?: string; index?: number; error?: string }> {
+/** The requests that make a new slide in the deck's style. A layout sends them in ONE batch with its
+ *  content, so a slide whose content Slides refuses is never left behind blank. */
+function newSlide(presentationId: string, layout: string, insertionIndex: number): { slideId: string; requests: Req[] } {
   const slideId = genId('slide');
   const req: Req = {
     createSlide: {
@@ -1359,20 +1353,32 @@ async function addSlideInternal(
   if (insertionIndex >= 0) {
     (req.createSlide as Record<string, unknown>).insertionIndex = insertionIndex;
   }
-
   const bg = backgroundRequest(slideId, getStoredStyle(presentationId).slide_background_color);
-  const r = await batchUpdate(presentationId, bg ? [req, bg] : [req], agentId, agentName, toolName, { layout, insertionIndex }, accountId);
-  if (!r.ok) return { ok: false, error: r.error };
+  return { slideId, requests: bg ? [req, bg] : [req] };
+}
 
-  // Look up the slide's final index
-  const pres = await getPresentation(presentationId, agentId, agentName, toolName, accountId);
-  let index = insertionIndex;
-  if (pres.ok && pres.data && typeof pres.data === 'object') {
-    const slides = (pres.data as { slides?: Array<{ objectId?: string }> }).slides ?? [];
-    const found = slides.findIndex(s => s.objectId === slideId);
-    if (found >= 0) index = found;
+const DASH_STYLES = ['SOLID', 'DOT', 'DASH', 'DASH_DOT', 'LONG_DASH'];
+
+/** Why a slides_build_slide element cannot be built, worded to follow `elements[i]`; null when it can. */
+function elementFault(el: Record<string, unknown>): string | null {
+  const badColor = [el.fill_hex || undefined, el.outline_hex || undefined, el.color_hex || undefined].find(c => typeof c === 'string' && !hexToRgb(c));
+  if (badColor) return ` has an invalid hex color: ${String(badColor)}`;
+  switch (el.kind) {
+    case 'rect': return null;
+    case 'shape': return el.shape_type ? null : ' (shape) is missing shape_type';
+    case 'text_box':
+    case 'bullet_list':
+      if (el.role != null && !VALID_ROLES.includes(el.role as TextRole)) return ` has invalid role '${String(el.role)}'`;
+      return el.kind === 'bullet_list' && (!Array.isArray(el.items) || el.items.length === 0) ? ' (bullet_list) requires non-empty items array' : null;
+    case 'image_url': return el.image_url ? null : ' (image_url) is missing image URL';
+    case 'image_drive': return el.drive_file_id ? null : ' (image_drive) is missing drive_file_id';
+    case 'image_local':
+      if (!el.file_path) return ' (image_local) is missing file_path';
+      return effectFs.existsSync(el.file_path as string) ? null : ` (image_local): file not found at ${String(el.file_path)}`;
+    case 'line':
+      return DASH_STYLES.includes(String(el.dash_style ?? 'SOLID').toUpperCase()) ? null : ` (line): dash_style must be one of ${DASH_STYLES.join(', ')}`;
+    default: return ` has unknown kind '${String(el.kind)}'`;
   }
-  return { ok: true, slideId, index };
 }
 
 // Main execution dispatcher
@@ -1471,9 +1477,14 @@ export async function executeGoogleSlidesTool(
         const presentationId = args.presentation_id as string;
         const layout = ((args.layout as string) ?? 'BLANK').toUpperCase();
         const insertionIndex = typeof args.insertion_index === 'number' ? args.insertion_index : -1;
-        const r = await addSlideInternal(presentationId, layout, insertionIndex, agentId, agentName, 'slides_add_slide', slot);
+        const { slideId, requests } = newSlide(presentationId, layout, insertionIndex);
+        const r = await batchUpdate(presentationId, requests, agentId, agentName, 'slides_add_slide', { layout, insertionIndex }, slot);
         if (!r.ok) return `Error adding slide: ${r.error}`;
-        return ok({ slide_id: r.slideId, index: r.index });
+        // Look up the slide's final index
+        const pres = await getPresentation(presentationId, agentId, agentName, 'slides_add_slide', slot);
+        const slides = pres.ok ? (pres.data as { slides?: Array<{ objectId?: string }> } | null)?.slides ?? [] : [];
+        const found = slides.findIndex(sl => sl.objectId === slideId);
+        return ok({ slide_id: slideId, index: found >= 0 ? found : insertionIndex });
       }
 
       case 'slides_duplicate_slide': {
@@ -1896,8 +1907,7 @@ export async function executeGoogleSlidesTool(
         const color = (args.color as string | undefined) ?? style.accent_color;
         const weightPt = (args.weight_pt as number | undefined) ?? 2;
         const dashStyle = ((args.dash_style as string | undefined) ?? 'SOLID').toUpperCase();
-        const valid = ['SOLID', 'DOT', 'DASH', 'DASH_DOT', 'LONG_DASH'];
-        if (!valid.includes(dashStyle)) return err(`dash_style must be one of ${valid.join(', ')}`);
+        if (!DASH_STYLES.includes(dashStyle)) return err(`dash_style must be one of ${DASH_STYLES.join(', ')}`);
 
         const { lineId, requests } = lineRequests(slideId, [sx, sy], [ex, ey], color, weightPt, dashStyle);
         const r = await batchUpdate(presentationId, requests, agentId, agentName, 'slides_add_line', { slideId }, slot);
@@ -2003,18 +2013,7 @@ export async function executeGoogleSlidesTool(
         const backgroundImageUrl = args.background_image_url as string | undefined;
 
         const style = getStoredStyle(presentationId);
-        const slideR = await addSlideInternal(presentationId, 'BLANK', -1, agentId, agentName, 'slides_layout_title', slot);
-        if (!slideR.ok || !slideR.slideId) return `Error creating title slide: ${slideR.error}`;
-        const slideId = slideR.slideId;
-
-        let note: string | undefined;
-        if (backgroundImageUrl) {
-          const bg = backgroundRequest(slideId, undefined, backgroundImageUrl);
-          if (bg) {
-            const painted = await batchUpdate(presentationId, [bg], agentId, agentName, 'slides_layout_title', { bg: true }, slot);
-            if (!painted.ok) note = `The background image was not applied: ${painted.error}`;
-          }
-        }
+        const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
 
         const titleH = 80;
         const subH = 40;
@@ -2028,7 +2027,7 @@ export async function executeGoogleSlidesTool(
           slideId, title, titleX, titleY, titleW, titleH, titleStyle, style.line_spacing,
         );
 
-        const allReqs: Req[] = [...titleReqs];
+        const allReqs: Req[] = [...slideReqs, ...titleReqs];
         let subtitleId: string | undefined;
         if (subtitle) {
           const subStyle = roleTextStyle(style, 'subtitle');
@@ -2040,7 +2039,17 @@ export async function executeGoogleSlidesTool(
         }
 
         const r = await batchUpdate(presentationId, allReqs, agentId, agentName, 'slides_layout_title', { slideId }, slot);
-        if (!r.ok) return `Error adding title content: ${r.error}`;
+        if (!r.ok) return `Error creating title slide: ${r.error}`;
+
+        let note: string | undefined;
+        if (backgroundImageUrl) {
+          const bg = backgroundRequest(slideId, undefined, backgroundImageUrl);
+          if (bg) {
+            const painted = await batchUpdate(presentationId, [bg], agentId, agentName, 'slides_layout_title', { bg: true }, slot);
+            if (!painted.ok) note = `The background image was not applied: ${painted.error}`;
+          }
+        }
+
         return ok({ slide_id: slideId, title_id: titleId, subtitle_id: subtitleId ?? null, note });
       }
 
@@ -2050,9 +2059,7 @@ export async function executeGoogleSlidesTool(
         const subheading = (args.subheading as string | undefined) ?? '';
 
         const style = getStoredStyle(presentationId);
-        const slideR = await addSlideInternal(presentationId, 'BLANK', -1, agentId, agentName, 'slides_layout_section', slot);
-        if (!slideR.ok || !slideR.slideId) return `Error creating section slide: ${slideR.error}`;
-        const slideId = slideR.slideId;
+        const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
 
         // Accent background with contrasting text
         const bg = backgroundRequest(slideId, style.accent_color);
@@ -2070,7 +2077,7 @@ export async function executeGoogleSlidesTool(
           slideId, heading, x, y, w, headingH, headingStyle, style.line_spacing,
         );
 
-        const allReqs: Req[] = [];
+        const allReqs: Req[] = [...slideReqs];
         if (bg) allReqs.push(bg);
         allReqs.push(...hReqs);
 
@@ -2104,9 +2111,7 @@ export async function executeGoogleSlidesTool(
         const style = getStoredStyle(presentationId);
         const { ml, mt, cw, ch } = contentArea(style);
 
-        const slideR = await addSlideInternal(presentationId, 'BLANK', -1, agentId, agentName, 'slides_layout_content', slot);
-        if (!slideR.ok || !slideR.slideId) return `Error creating content slide: ${slideR.error}`;
-        const slideId = slideR.slideId;
+        const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
 
         const titleH = 60;
         const headingStyle = roleTextStyle(style, 'heading');
@@ -2117,7 +2122,7 @@ export async function executeGoogleSlidesTool(
         const bodyTop = mt + titleH + 16;
         const bodyAreaH = ch - (titleH + 16);
 
-        const allReqs: Req[] = [...titleReqs];
+        const allReqs: Req[] = [...slideReqs, ...titleReqs];
         const bodyStyle = roleTextStyle(style, 'body');
         let bodyId: string | undefined;
         let imageId: string | undefined;
@@ -2215,9 +2220,7 @@ export async function executeGoogleSlidesTool(
             driveUrls.push(url);
           }
 
-          const slideR = await addSlideInternal(presentationId, 'BLANK', -1, agentId, agentName, 'slides_layout_two_column', slot);
-          if (!slideR.ok || !slideR.slideId) return `Error creating two-column slide: ${slideR.error}`;
-          const slideId = slideR.slideId;
+          const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
 
           const titleH = 60;
           const headingStyle = roleTextStyle(style, 'heading');
@@ -2230,7 +2233,7 @@ export async function executeGoogleSlidesTool(
           const colTop = mt + titleH + 16;
           const colH = ch - (titleH + 16);
 
-          const allReqs: Req[] = [...titleReqs];
+          const allReqs: Req[] = [...slideReqs, ...titleReqs];
           const bodyStyle = roleTextStyle(style, 'body');
 
           const placeColumn = (content: typeof left, driveUrl: string | undefined, x: number): Record<string, string> => {
@@ -2305,9 +2308,7 @@ export async function executeGoogleSlidesTool(
         }
 
         return await runWithCleanups(drivePrep ? [drivePrep.cleanup] : [], async () => {
-          const slideR = await addSlideInternal(presentationId, 'BLANK', -1, agentId, agentName, 'slides_layout_image', slot);
-          if (!slideR.ok || !slideR.slideId) return `Error creating image slide: ${slideR.error}`;
-          const slideId = slideR.slideId;
+          const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
 
           const titleH = 50;
           const headingStyle = roleTextStyle(style, 'heading');
@@ -2320,7 +2321,7 @@ export async function executeGoogleSlidesTool(
           const imgH = ch - (titleH + 12 + (caption ? captionH + 8 : 0));
 
           const imageId = genId('img');
-          const allReqs: Req[] = [...titleReqs, {
+          const allReqs: Req[] = [...slideReqs, ...titleReqs, {
             createImage: {
               objectId: imageId,
               url: finalUrl,
@@ -2359,9 +2360,7 @@ export async function executeGoogleSlidesTool(
         const style = getStoredStyle(presentationId);
         const { ml, mt, cw, ch } = contentArea(style);
 
-        const slideR = await addSlideInternal(presentationId, 'BLANK', -1, agentId, agentName, 'slides_layout_comparison', slot);
-        if (!slideR.ok || !slideR.slideId) return `Error creating comparison slide: ${slideR.error}`;
-        const slideId = slideR.slideId;
+        const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
 
         const titleH = 50;
         const headingStyle = roleTextStyle(style, 'heading');
@@ -2377,7 +2376,7 @@ export async function executeGoogleSlidesTool(
         const subHeadingH = 34;
         const imgH = 120;
 
-        const allReqs: Req[] = [...titleReqs];
+        const allReqs: Req[] = [...slideReqs, ...titleReqs];
         const itemIds: Array<Record<string, string>> = [];
         const bodyStyle = roleTextStyle(style, 'body');
 
@@ -2485,20 +2484,10 @@ export async function executeGoogleSlidesTool(
           if (bgReq) allReqs.push(bgReq);
         }
 
-        // Every image element is checked before anything is uploaded or shared.
+        // Every element is checked before anything is uploaded or shared.
         for (let i = 0; i < elements.length; i++) {
-          const el = elements[i];
-          if (el.kind === 'image_drive' && !el.drive_file_id) {
-            return err(`elements[${i}] (image_drive) is missing drive_file_id`);
-          }
-          if (el.kind !== 'image_local') continue;
-          const filePath = el.file_path as string | undefined;
-          if (!filePath) {
-            return err(`elements[${i}] (image_local) is missing file_path`);
-          }
-          if (!effectFs.existsSync(filePath)) {
-            return err(`elements[${i}] (image_local): file not found at ${filePath}`);
-          }
+          const fault = elementFault(elements[i]);
+          if (fault) return err(`elements[${i}]${fault}`);
         }
 
         // ── Upload local files to Drive in parallel ──
@@ -2588,10 +2577,7 @@ export async function executeGoogleSlidesTool(
             const kind = el.kind as string;
 
             if (kind === 'rect' || kind === 'shape') {
-              const shapeType = kind === 'rect' ? 'RECTANGLE' : (el.shape_type as string | undefined);
-              if (!shapeType) {
-                return err(`elements[${i}] (shape) is missing shape_type`);
-              }
+              const shapeType = kind === 'rect' ? 'RECTANGLE' : (el.shape_type as string);
               const x = el.x_pt as number, y = el.y_pt as number;
               const w = el.width_pt as number, h = el.height_pt as number;
               const fillColor = (el.fill_hex as string | undefined) ?? (kind === 'rect' ? undefined : style.accent_color);
@@ -2656,13 +2642,10 @@ export async function executeGoogleSlidesTool(
               const x = el.x_pt as number, y = el.y_pt as number;
               const w = el.width_pt as number, h = el.height_pt as number;
               const role = ((el.role as string | undefined) ?? 'body') as TextRole;
-              if (!VALID_ROLES.includes(role)) {
-                return err(`elements[${i}] has invalid role '${role}'`);
-              }
 
               // Build per-element style overrides from the element's loose props
               const overrides: Partial<DeckStyle> = {};
-              if (typeof el.color_hex === 'string') (overrides as Record<string, unknown>)[`${role}_color`] = el.color_hex;
+              if (typeof el.color_hex === 'string' && el.color_hex) (overrides as Record<string, unknown>)[`${role}_color`] = el.color_hex;
               if (typeof el.size === 'number') (overrides as Record<string, unknown>)[`${role}_size`] = el.size;
               if (typeof el.font === 'string') (overrides as Record<string, unknown>)[`${role}_font`] = el.font;
               if (typeof el.bold === 'boolean') (overrides as Record<string, unknown>)[`${role}_bold`] = el.bold;
@@ -2673,11 +2656,7 @@ export async function executeGoogleSlidesTool(
               if (kind === 'text_box') {
                 text = (el.text as string | undefined) ?? '';
               } else {
-                const items = el.items;
-                if (!Array.isArray(items) || items.length === 0) {
-                  return err(`elements[${i}] (bullet_list) requires non-empty items array`);
-                }
-                text = items.map(it => String(it)).join('\n');
+                text = (el.items as unknown[]).map(it => String(it)).join('\n');
               }
 
               const { textBoxId, requests } = buildTextBoxRequests(
@@ -2716,12 +2695,7 @@ export async function executeGoogleSlidesTool(
               // image_local was already converted to image_drive in phase 1.
               const x = el.x_pt as number, y = el.y_pt as number;
               const w = el.width_pt as number, h = el.height_pt as number;
-              const url = kind === 'image_url'
-                ? (el.image_url as string | undefined)
-                : drivePreps.get(i)?.url;
-              if (!url) {
-                return err(`elements[${i}] (${kind}) is missing image URL`);
-              }
+              const url = kind === 'image_url' ? (el.image_url as string) : drivePreps.get(i)!.url!;
               const imageId = genId('img');
               allReqs.push({
                 createImage: {
@@ -2738,18 +2712,12 @@ export async function executeGoogleSlidesTool(
             } else if (kind === 'line') {
               const sx = el.x1_pt as number, sy = el.y1_pt as number;
               const ex = el.x2_pt as number, ey = el.y2_pt as number;
-              const color = (el.color_hex as string | undefined) ?? style.accent_color;
+              const color = (el.color_hex as string | undefined) || style.accent_color;
               const weightPt = (el.weight_pt as number | undefined) ?? 2;
               const dashStyle = ((el.dash_style as string | undefined) ?? 'SOLID').toUpperCase();
-              const validDash = ['SOLID', 'DOT', 'DASH', 'DASH_DOT', 'LONG_DASH'];
-              if (!validDash.includes(dashStyle)) {
-                return err(`elements[${i}] (line): dash_style must be one of ${validDash.join(', ')}`);
-              }
               const { lineId, requests } = lineRequests(slideId, [sx, sy], [ex, ey], color, weightPt, dashStyle);
               allReqs.push(...requests);
               elementIds.push(lineId);
-            } else {
-              return err(`elements[${i}] has unknown kind '${kind}'`);
             }
           }
 

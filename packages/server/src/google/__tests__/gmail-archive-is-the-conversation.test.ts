@@ -62,6 +62,22 @@ describe('t190 C2 — gmail_label archive is conversation-wide by default', () =
     expect(writtenUrl()).toMatch(/\/threads\/thr9\/modify$/);
   });
 
+  it('archive with a star: only the inbox removal reaches the conversation, the rest stays on the message', async () => {
+    await run('gmail_label', { message_id: 'm1', add_labels: ['STARRED'], remove_labels: ['INBOX', 'UNREAD'] });
+    const writes = vi.mocked(googleWrite).mock.calls.map((c) => [String(c[1]).split('/users/me/')[1], c[2]]);
+    expect(writes).toEqual([
+      ['messages/batchModify', { ids: ['m1'], addLabelIds: ['STARRED'], removeLabelIds: ['UNREAD'] }],
+      ['threads/thr9/modify', { addLabelIds: [], removeLabelIds: ['INBOX'] }],
+    ]);
+  });
+
+  it('a conversation that fails to archive is retried with the inbox removal alone', async () => {
+    vi.mocked(googleWrite).mockImplementation((async (_m: string, url: string) => url.includes('/threads/')
+      ? { ok: false, data: null, error: 'backend error', apiEndpoint: 'x' } : ok({})) as never);
+    const out = await run('gmail_label', { message_id: 'm1', add_labels: ['STARRED'], remove_labels: ['INBOX'] });
+    expect(out).toContain('thread ids thr9 only the INBOX removal is missing');
+  });
+
   it('this_message_only keeps the one-message behaviour', async () => {
     await run('gmail_label', { message_id: 'm1', remove_labels: ['INBOX'], this_message_only: true });
     expect(writtenUrl()).toMatch(/\/messages\/m1\/modify$/);

@@ -1,6 +1,6 @@
 // The two yes-or-no questions look in this person's chat, in a row sent from this Mac at or after the given time,
-// and answer false on any error; the two verdicts look in any chat, take the newest row that carries the words or
-// the file, and answer `unknown` when nothing readable answers it.
+// and answer false on any error; the two verdicts take the newest row that carries the words or the file, from this
+// person's chat first and any chat when theirs holds none, and answer `unknown` when nothing readable answers it.
 import Database from 'better-sqlite3';
 import path from 'node:path';
 import { CHAT_DB_PATH } from './imessage-health.js';
@@ -73,21 +73,22 @@ export function fileInMessagesSince(recipient: string, filePath: string, sinceMs
   return sentSince(recipient, sinceMs, (row) => went(row) && fileNameMatch(filePath)(row)).length > 0;
 }
 
-// The verdict step both verdict questions share: the newest row that matches the send has the last word.
-const verdictOfNewest = (matches: (row: SentRow) => boolean, sinceMs: number): MessagesVerdict => {
-  const row = sentSince(undefined, sinceMs, matches)[0];
+// The verdict step both verdict questions share: the newest row that matches the send has the last word. Another
+// chat answers only when this person's holds no such row (Messages may name a chat by another form of the address).
+const verdictOfNewest = (recipient: string, matches: (row: SentRow) => boolean, sinceMs: number): MessagesVerdict => {
+  const row = sentSince(recipient, sinceMs, matches)[0] ?? sentSince(undefined, sinceMs, matches)[0];
   if (!row) return { state: 'unknown' };
   const error = row.error ?? 0;
   if (error !== 0) return { state: 'failed', error };
   return row.isSent === 1 ? { state: 'sent' } : { state: 'pending' };
 };
 
-/** What Messages did with these words anywhere on this Mac since T: the newest row of them has the last word. */
-export function messagesVerdictSince(rawText: string, sinceMs: number): MessagesVerdict {
-  return verdictOfNewest(wordsMatch(rawText), sinceMs);
+/** What Messages did with these words since T: the newest row of them has the last word. */
+export function messagesVerdictSince(recipient: string, rawText: string, sinceMs: number): MessagesVerdict {
+  return verdictOfNewest(recipient, wordsMatch(rawText), sinceMs);
 }
 
-/** What Messages did with this file anywhere on this Mac since T: the newest row carrying its name has the last word. */
-export function fileVerdictSince(filePath: string, sinceMs: number): MessagesVerdict {
-  return verdictOfNewest(fileNameMatch(filePath), sinceMs);
+/** What Messages did with this file since T: the newest row carrying its name has the last word. */
+export function fileVerdictSince(recipient: string, filePath: string, sinceMs: number): MessagesVerdict {
+  return verdictOfNewest(recipient, fileNameMatch(filePath), sinceMs);
 }

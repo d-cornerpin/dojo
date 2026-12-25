@@ -20,6 +20,7 @@ vi.mock('../../agent-notice.js', () => ({ postAgentNotice: plainNotice }));
 import { runMigrations } from '../../../db/migrations.js';
 import { queuePendingAttachments } from '../../pending-attachments.js';
 import { deliverDueReplies } from '../channel-sender.js';
+import { STILL_UPLOADING } from '../../../services/imessage-bridge.js';
 import { freshReplyDb, imessage, testDb, AGENT, PERSON } from './helpers/reply-sender.js';
 import { imessageTurn } from './helpers/imessage-turn.js';
 
@@ -97,6 +98,20 @@ describe('a stranded file with no caption from the agent', () => {
     expect(plainNotice).toHaveBeenCalledTimes(1);
     expect(plainNotice.mock.calls[0][0].brief).toContain('report.pdf');
     expect(plainNotice.mock.calls[0][0].brief).toMatch(/no caption/i);
+  });
+
+  it('is not told as lost while Messages is still uploading it: no card, one word to the agent', async () => {
+    imessage.sendFile.mockResolvedValue(STILL_UPLOADING);
+    const turn = imessageTurn();
+    strand();
+    await turn.finalize();
+    await deliverDueReplies(Date.now());
+    expect(testDb().prepare('SELECT outcome FROM deliveries WHERE payload_json IS NOT NULL').all()).toEqual([{ outcome: 'failed' }]);
+    expect(plainNotice.mock.calls.filter((c) => (c[0] as { brief: string }).brief.includes('did NOT reach'))).toHaveLength(0);
+    expect(testDb().prepare("SELECT COUNT(*) AS n FROM healer_state WHERE key LIKE 'undelivered:%'").get()).toEqual({ n: 0 });
+    expect(woken).toHaveBeenCalledTimes(1);
+    expect(woken.mock.calls[0][0].brief).toContain('still uploading');
+    expect(woken.mock.calls[0][0].brief).not.toContain('your reply went');
   });
 
   it('is tried once when it cannot go: the reply ends failed and the agent is told why, once', async () => {

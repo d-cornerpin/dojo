@@ -42,5 +42,13 @@ describe('attachments are found at every depth and of every type', () => {
       expect(out).toContain('attachment_id: A2');
       expect(out).toContain('Attachments (2)');
     });
+
+    it(`${tool} lists a file held inside the message, saying it has no id`, async () => {
+      googleRead.mockImplementation(async () => ({ ok: true, data: { id: 'm1', payload: { parts: [{ mimeType: 'text/csv', filename: 'inside.csv', body: { data: b64('a,b'), size: 3 } }] } } }));
+      const out = await executeGoogleReadTool(tool, { message_id: 'm1' }, 'agent-1', 'A Worker');
+      expect(out).toContain('inside.csv');
+      expect(out).toContain('no attachment_id');
+      expect(out).not.toContain('No attachments');
+    });
   }
 });

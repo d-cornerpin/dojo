@@ -22,10 +22,14 @@ export function collectAttachmentParts(part: GmailMessagePart, out: GmailMessage
   }
 }
 
-/** Attachments a model can download: every filed part with an attachmentId. */
-export function downloadableAttachments(payload: GmailMessagePart | undefined): GmailMessagePart[] {
-  if (!payload) return [];
+/** Every filed part of a message, the ones a forward would carry. */
+export function attachmentParts(payload: GmailMessagePart | undefined): GmailMessagePart[] {
   const all: GmailMessagePart[] = [];
-  collectAttachmentParts(payload, all);
-  return all.filter((p) => p.body?.attachmentId);
+  if (payload) collectAttachmentParts(payload, all);
+  return all;
 }
+
+/** The line under a listed attachment: its id, or that bytes held inside the message have none. */
+export const attachmentIdLine = (part: GmailMessagePart): string => part.body?.attachmentId
+  ? `attachment_id: ${part.body.attachmentId}`
+  : 'no attachment_id: it sits inside the message and cannot be downloaded (a forward includes it)';

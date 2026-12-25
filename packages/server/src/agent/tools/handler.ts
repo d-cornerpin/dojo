@@ -19,6 +19,8 @@ export interface ToolHandlerOutcome {
   errorCode?: ToolErrorCode;
   /** A send whose words went but a file did not: it has not fully answered the person. */
   missedFile?: true;
+  /** The files of a send that went, or that the channel holds: none of them is to go again. */
+  goneFiles?: string[];
 }
 
 export type ToolHandler = (ctx: ToolHandlerContext) => Promise<ToolHandlerOutcome>;

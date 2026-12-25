@@ -528,6 +528,18 @@ export const commsHandlers: ToolHandlerMap = {
 
     // The agent's own send, bound to its Stop.
     const result = await sendIMessageWithAttachments(recipient, words, attachmentPaths, { agentId });
+    const held = result.heldFiles ?? [];
+    const failed = result.failedFiles.filter((f) => !held.includes(f));
+    const gone = [...result.sentFiles, ...held];
+    const failedWhy = result.fileWhy ? ` - ${result.fileWhy}` : '';
+    const heldNote = held.length > 0 ? ` (still uploading in Messages, not delivered yet: ${held.join(', ')}; do not send again)` : '';
+    if (held.length > 0 && !result.textSent && result.sentFiles.length === 0) {
+      content = `iMessage NOT confirmed - nothing is delivered yet${heldNote}. Check Messages later before sending anything again.`
+        + (failed.length > 0 ? ` Not sent at all: ${failed.join(', ')}${failedWhy}.` : '');
+      auditLog(agentId, 'imessage_send', recipient, 'error', 'files still uploading');
+      showSentFiles(agentId, callId, gone);
+      return { content, isError: true, goneFiles: gone };
+    }
     if (!result.ok && result.sentFiles.length === 0 && !result.textSent) {
       const route = routedReplyWords(agentId);
       // A send whose helper stopped answering is not a send that certainly failed: saying nothing went out would
@@ -551,8 +563,10 @@ export const commsHandlers: ToolHandlerMap = {
       ? `${recipientRecord.name} (${recipientRecord.address})`
       : recipient;
     // "0/N attachment(s)" reads as a successful send, so say plainly when files did not go.
-    const failedNote = result.failedFiles.length > 0 ? ` (failed: ${result.failedFiles.join(', ')}${result.fileWhy ? ` - ${result.fileWhy}` : ''})` : '';
+    const failedNote = (failed.length > 0 ? ` (failed: ${failed.join(', ')}${failedWhy})` : '') + heldNote;
     const attachSummary = attachmentPaths.length === 0 ? ''
+      : result.sentFiles.length === 0 && failed.length === 0
+        ? ` as text only so far${heldNote}`
       : result.sentFiles.length === 0
         ? ` as text only - NONE of the ${attachmentPaths.length} attachment(s) went out${failedNote}. Tell the recipient the files did not arrive, or send a link instead`
         : ` with ${result.sentFiles.length}/${attachmentPaths.length} attachment(s)${failedNote}`;
@@ -572,9 +586,9 @@ export const commsHandlers: ToolHandlerMap = {
     // iMessage is unverifiable (no provider id exists): write a tier-3 exit-code receipt
     // so nothing pretends delivery was confirmed. skipAudit: the rich audit row above is it.
     writeToolReceipt({ agentId, tool: 'imessage_send', tier: 3, verified: false, basis: 'exit-code', recipient, sentText: message, detail: { textSent: result.textSent, attachmentsSent: result.sentFiles.length }, skipAudit: true });
-    if (result.sentFiles.length > 0) showSentFiles(agentId, callId, result.sentFiles);
+    if (gone.length > 0) showSentFiles(agentId, callId, gone);
     content = `iMessage sent to ${recipientLabel}${attachSummary}.`;
-    return { content, isError, ...(result.failedFiles.length > 0 ? { missedFile: true as const } : {}) };
+    return { content, isError, goneFiles: gone, ...(result.failedFiles.length > 0 ? { missedFile: true as const } : {}) };
   },
 
   async "share_publicly"({ agentId, args }) {

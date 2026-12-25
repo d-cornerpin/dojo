@@ -662,7 +662,7 @@ async function sendIMessageInner(recipient: string, rawText: string, opts: SendO
     }
 
     // The program leaves 0 when the words REACHED Messages, not when they went; the row Messages wrote says what it did.
-    const verdict = await verdictAfterSend(() => messagesVerdictSince(rawText, sinceMs));
+    const verdict = await verdictAfterSend(() => messagesVerdictSince(recipient, rawText, sinceMs));
     if (verdict.result !== 'sent') return verdict;
     logger.info('iMessage sent', { to: recipientKind(recipient), textLength: text.length, via });
     return { result: 'sent' };
@@ -687,15 +687,17 @@ export function iMessageFileRefusal(filePath: string): string | null {
   return size === undefined ? 'not found' : size > MAX_IMESSAGE_FILE_BYTES ? 'over 100 MB' : null;
 }
 
-/** One file send, and why it did not go when imsg could not send it; a file never comes back `timed-out`. */
-interface FileSend { result: Exclude<SendResult, 'timed-out'>; why?: string }
+/** One file send, and why it did not go when imsg could not send it; `timed-out` is a file Messages still holds. */
+interface FileSend { result: SendResult; why?: string }
+/** The why of a file Messages holds but has not sent: it may yet go, so it is neither delivered nor sent again. */
+export const STILL_UPLOADING = 'handed to Messages and still uploading, not delivered yet (do not send it again)';
 /** Why no file can go: the start-up check's own words when it could not install imsg, else that it repairs it. */
 const noHelper = (): string => toldWords('dep:imsg') || 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
 
-/** Sends one file by imsg; null when it went, else why it did not. */
+/** Sends one file by imsg; null when it went, else why it did not (or has not yet). */
 export async function sendIMessageWithAttachment(recipient: string, filePath: string, opts: SendOpts = {}): Promise<string | null> {
   const { result, why } = await oneAtATime(() => attachmentDoor(recipient, filePath, opts));
-  return result === 'sent' ? null : why ?? (result === 'failed' ? 'Messages could not send it' : STOP_DETAIL[result]);
+  return result === 'sent' ? null : why ?? (result === 'cut' || result === 'not-started' ? STOP_DETAIL[result] : 'Messages could not send it');
 }
 
 function attachmentDoor(recipient: string, filePath: string, opts: SendOpts): Promise<FileSend> {
@@ -713,6 +715,7 @@ function attachmentDoor(recipient: string, filePath: string, opts: SendOpts): Pr
         recipientId: recipient,
         detail: result === 'sent' ? file
           : result === 'failed' ? `${file} not sent${sent.why ? `: ${sent.why}` : ''}`
+          : result === 'timed-out' ? `${file} ${STILL_UPLOADING}`
           : `${file} ${STOP_DETAIL[result]}`,
       }), 'imessage: attachment door crossing', { to: recipientKind(recipient), ok: result === 'sent' });
       return sent;
@@ -741,10 +744,11 @@ async function sendIMessageWithAttachmentInner(recipient: string, filePath: stri
       () => runMessagesProgram(imsg, ['send', '--to', recipient, '--file', filePath, '--service', 'imessage'], { timeout: 30000, agentId: opts.agentId }),
       (sinceMs) => fileInMessagesSince(recipient, filePath, sinceMs),
     );
-    // The row Messages wrote for this file says what it did. A row still pending after the short wait stands as
-    // sent: a large file may still be uploading, and a second hand-over would send it twice.
-    const verdict = await verdictAfterSend(() => fileVerdictSince(filePath, sinceMs));
+    // The row Messages wrote for this file says what it did. A row still pending after the short wait is a large
+    // file that may still be uploading: not delivered, and not handed over a second time, which would send it twice.
+    const verdict = await verdictAfterSend(() => fileVerdictSince(recipient, filePath, sinceMs));
     if (verdict.result === 'failed') return { result: 'failed', why: verdict.why };
+    if (verdict.result === 'timed-out') return { result: 'timed-out', why: STILL_UPLOADING };
     logger.info('iMessage attachment sent', { to: recipientKind(recipient), filePath, via: 'imsg' });
     return { result: 'sent' };
   } catch (err) {
@@ -756,9 +760,10 @@ async function sendIMessageWithAttachmentInner(recipient: string, filePath: stri
   }
 }
 
-/** What a text with files came to; `fileWhy` is why a file did not go, `textWhy` why the words did not,
- *  `textTimedOut` that the text's helper stopped answering, so the text may already have gone and was not sent a second way. */
-export interface AttachmentsSent { ok: boolean; sentFiles: string[]; failedFiles: string[]; textSent: boolean; textTimedOut: boolean; fileWhy: string | null; textWhy: string | null }
+/** What a text with files came to; `fileWhy` is why a file that is not held did not go, `textWhy` why the words did not,
+ *  `textTimedOut` that the text's helper stopped answering, so the text may already have gone and was not sent a second way;
+ *  `heldFiles` those of `failedFiles` that Messages is still uploading. */
+export interface AttachmentsSent { ok: boolean; sentFiles: string[]; failedFiles: string[]; heldFiles: string[]; textSent: boolean; textTimedOut: boolean; fileWhy: string | null; textWhy: string | null }
 
 /** The agent's own send of a text with files: one door, so one row with the one verdict of `sendWordsThenFiles`. */
 export function sendIMessageWithAttachments(
@@ -786,11 +791,12 @@ export function sendIMessageWithAttachments(
       const failedFiles = sent.words?.delivered === false ? [...filePaths] : sent.missed.map((m) => m.file);
       recordedId(recordAtDoor({
         outcome: sent.delivered ? 'delivered' : 'failed', channel: 'imessage', tool: 'imessage-attachment-door', recipientId: recipient,
-        detail: [sent.words?.detail, ...sent.missed.map((m) => `attachment ${path.basename(m.file)} not sent: ${m.why}`)].filter(Boolean).join('; ') || null,
+        detail: [sent.words?.detail, ...sent.missed.map((m) => `attachment ${path.basename(m.file)} ${m.why === STILL_UPLOADING ? '' : 'not sent: '}${m.why}`)].filter(Boolean).join('; ') || null,
       }), 'imessage: send with files', { to: recipientKind(recipient), ok: sent.delivered });
       return {
         ok: sent.delivered && failedFiles.length === 0, sentFiles: filePaths.filter((f) => !failedFiles.includes(f)), failedFiles,
-        textSent: sent.words?.delivered === true, textTimedOut, fileWhy: sent.missed.at(-1)?.why ?? null, textWhy,
+        heldFiles: sent.missed.filter((m) => m.why === STILL_UPLOADING).map((m) => m.file),
+        textSent: sent.words?.delivered === true, textTimedOut, fileWhy: sent.missed.filter((m) => m.why !== STILL_UPLOADING).at(-1)?.why ?? null, textWhy,
       };
     },
   ));
