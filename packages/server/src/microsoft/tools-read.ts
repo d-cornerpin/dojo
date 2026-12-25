@@ -1363,16 +1363,21 @@ export async function executeMicrosoftReadTool(
         const results = data?.value ?? [];
         const { formatTimeForAgent } = await import('../services/format-time.js');
         const lines: string[] = [`Free/busy for ${start} to ${end} (${interval}min granularity):`];
-        for (const r of results) {
-          if (r.error) {
-            lines.push(`\n${r.scheduleId}: ERROR - ${r.error.message} (${r.error.responseCode})`);
+        for (const email of attendees) {
+          const r = results.find(e => e.scheduleId?.toLowerCase() === String(email).toLowerCase());
+          if (r?.error) {
+            lines.push(`\n${email}: ERROR - ${r.error.message} (${r.error.responseCode})`);
             continue;
           }
-          const items = r.scheduleItems ?? [];
+          const items = r?.scheduleItems;
+          if (!items) {
+            lines.push(`\n${email}: availability UNKNOWN, Outlook returned nothing for this calendar.`);
+            continue;
+          }
           if (items.length === 0) {
-            lines.push(`\n${r.scheduleId}: FREE the entire window.`);
+            lines.push(`\n${email}: FREE the entire window.`);
           } else {
-            lines.push(`\n${r.scheduleId}: ${items.length} item(s):`);
+            lines.push(`\n${email}: ${items.length} item(s):`);
             items.forEach(it => {
               const subj = it.subject ? ` "${it.subject}"` : '';
               lines.push(`  [${it.status}] ${formatTimeForAgent(it.start.dateTime)} → ${formatTimeForAgent(it.end.dateTime)}${subj}`);

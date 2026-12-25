@@ -14,6 +14,7 @@ import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { getAgentRuntime } from '../agent/runtime.js';
+import { redactHandedCredentials } from '../credentials/secret-values.js';
 import {
   decodeTwilioFrame,
   chunkForTwilio,
@@ -126,7 +127,7 @@ export class CallSession {
   // Serial sentence-text queue: streaming TTS feeds one sentence at a time; one drain worker synthesizes
   // in FIFO order and pushes PCM to ttsQueue in submission order, so audio never plays out of order.
   // Each sentence's `heard` settles true once its audio is queued to the caller, false when it is dropped.
-  private pendingSpeechTexts: Array<{ text: string; generation: number; heard: (queued: boolean) => void }> = [];
+  private pendingSpeechTexts: Array<{ text: string; written: string; generation: number; heard: (queued: boolean) => void }> = [];
   private speechSynthRunning = false;
   // Bumped on barge-in: sentences still queued or being synthesized under an older generation are dropped.
   private speechGeneration = 0;
@@ -134,7 +135,8 @@ export class CallSession {
   private voiceState: { cloudDown: boolean; agentId: string };
 
   // Running transcript stitched at the end into twilio_call_log.transcript.
-  private transcript: Array<{ at: string; speaker: 'caller' | 'agent'; text: string }> = [];
+  // `text` has saved logins blanked; `spoken`, kept in memory only, is what an echo would repeat.
+  private transcript: Array<{ at: string; speaker: 'caller' | 'agent'; text: string; spoken?: string }> = [];
 
   // The call's purpose, set at construct time from the outbound voice_call args.
   purpose: string | null = null;
@@ -378,7 +380,7 @@ export class CallSession {
   // Words a speakerphone echo could repeat: agent lines queued since the caller last spoke; "(not heard" lines were never played.
   private agentLinesSinceCallerSpoke(): string[] {
     const since = this.transcript.map((e) => e.speaker).lastIndexOf('caller') + 1;
-    return this.transcript.slice(since).filter((e) => !e.text.startsWith('(not heard')).map((e) => e.text);
+    return this.transcript.slice(since).filter((e) => !e.text.startsWith('(not heard')).map((e) => e.spoken ?? e.text);
   }
 
   private async handleUtterance(pcm16k: Float32Array, spokeOver = false): Promise<void> {
@@ -525,8 +527,9 @@ export class CallSession {
    * μ-law frames and paced out over the Media Streams WebSocket. Resolves once the audio is queued to the
    * caller, or dropped; only words queued on a connected call are recorded as said, and only for them is it true.
    * Parts of one streamed answer pass the generation of their first, so a barge-in hushes words still being written.
+   * `words` are the ones to write down when the caller of this method has already blanked them.
    */
-  async queueAgentSay(text: string, generation = this.speechGeneration): Promise<boolean> {
+  async queueAgentSay(text: string, generation = this.speechGeneration, words = text): Promise<boolean> {
     if (this.ended) return false;
     const trimmed = sanitizeForSpeech(text).trim();
     if (!trimmed) return false;
@@ -543,15 +546,16 @@ export class CallSession {
       });
       return false;
     }
-    logger.debug('Agent says', { callSid: this.callSid, text: trimmed.slice(0, 200) });
+    const written = sanitizeForSpeech(this.agentId ? redactHandedCredentials(this.agentId, words) : words).trim();
+    logger.debug('Agent says', { callSid: this.callSid, text: written.slice(0, 200) });
     // Enqueue with the generation these words belong to and kick the single-flight drain worker, which
     // synthesizes in FIFO order and skips sentences from before a barge-in.
     const queued = await new Promise<boolean>((heard) => {
-      this.pendingSpeechTexts.push({ text: trimmed, generation, heard });
+      this.pendingSpeechTexts.push({ text: trimmed, written, generation, heard });
       void this.drainSpeechTexts();
     });
     if (!queued || (await this.connected) !== null) return false;
-    this.transcript.push({ at: new Date().toISOString(), speaker: 'agent', text: trimmed });
+    this.transcript.push({ at: new Date().toISOString(), speaker: 'agent', text: written, spoken: trimmed });
     // Speech-out record: inside an outbound scope the sentences of one reply fold into one row (one thing
     // the caller heard); outside a scope (the call's own opener) each stands as its own row.
     recordedId(recordAtDoor({
@@ -591,7 +595,7 @@ export class CallSession {
             // The caller spoke or hung up during synthesis, so the audio is dropped.
             logger.info('TTS dropped post-synth (stale generation)', { callSid: this.callSid });
           } else {
-            this.ttsQueue.push({ ...pcm, text: item.text });
+            this.ttsQueue.push({ ...pcm, text: item.written });
             queued = true;
             if (this.started) this.kickTtsPump();
           }

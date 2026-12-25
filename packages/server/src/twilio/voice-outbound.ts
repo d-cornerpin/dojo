@@ -111,9 +111,9 @@ export async function executeVoiceCall(input: VoiceCallInput): Promise<VoiceCall
   // the callee says hello (phone-mode rules, voice_call tool description).
   // They are said inside the call's own send, so the call's one row holds them.
   const opening = input.opening_message?.trim();
-  const spoken = opening ? session.queueAgentSay(opening).catch(() => false) : Promise.resolve(false);
   // Blanked now, while this tool call still holds the short values filled into it.
   const words = opening && input.agentId ? redactHandedCredentials(input.agentId, opening, true) : opening;
+  const spoken = opening ? session.queueAgentSay(opening, undefined, words).catch(() => false) : Promise.resolve(false);
   void outsideOutbound(() => recordAnswer(session, res.deliveryId, spoken.then((said) => (said ? words : undefined)), approved.name, input.agentId));
 
   logger.info('Outbound voice call placed', { callSid: res.data.sid, to: recipientKind(to), from });

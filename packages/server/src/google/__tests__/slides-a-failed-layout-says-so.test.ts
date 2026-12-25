@@ -51,13 +51,13 @@ describe('a rejected slide leaves nothing behind', () => {
 
   it('build_slide reads an empty color_hex as not given', async () => {
     googleRead.mockResolvedValue({ ok: true, data: { slides: [] } });
-    const out = await run('slides_build_slide', { elements: [{ kind: 'line', x1_pt: 0, y1_pt: 0, x2_pt: 9, y2_pt: 9, color_hex: '' }, { kind: 'text_box', text: 'x', color_hex: '' }] });
+    const out = await run('slides_build_slide', { elements: [{ kind: 'line', x1_pt: 0, y1_pt: 0, x2_pt: 9, y2_pt: 9, color_hex: '' }, { kind: 'text_box', text: 'x', color_hex: '', x_pt: 0, y_pt: 0, width_pt: 9, height_pt: 9 }] });
     expect(out).not.toMatch(/invalid hex/i);
     expect(sent().some(r => 'createLine' in r)).toBe(true);
   });
 
   it('build_slide refuses a bad later element before it uploads a local file', async () => {
-    const out = await run('slides_build_slide', { elements: [{ kind: 'image_local', file_path: import.meta.filename }, { kind: 'text_box', role: 'huge', text: 'x' }] });
+    const out = await run('slides_build_slide', { elements: [{ kind: 'image_local', file_path: import.meta.filename, x_pt: 0, y_pt: 0, width_pt: 9, height_pt: 9 }, { kind: 'text_box', role: 'huge', text: 'x' }] });
     expect(out).toContain("elements[1] has invalid role 'huge'");
     expect(googleWrite).not.toHaveBeenCalled();
   });

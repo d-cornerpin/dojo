@@ -20,17 +20,19 @@ export function applyPlaceholderToTechnique(directoryPath: string, label: string
   const target = manifest.placeholders.find(p => p.label === label);
   if (!target) return 0;
 
-  const needle = `{{NEEDS_FROM_USER:${label}}}`;
+  // Replaced on bytes (latin1 holds any), so a file that is not UTF-8 keeps its other letters.
+  const asBytes = (text: string) => Buffer.from(text).toString('latin1');
+  const needle = asBytes(`{{NEEDS_FROM_USER:${label}}}`);
   let total = 0;
   for (const relFile of target.files) {
     const abs = path.resolve(directoryPath, relFile);
     if (!effectFs.existsSync(abs)) continue;
     try {
-      const content = effectFs.readFileSync(abs, 'utf-8');
+      const content = effectFs.readFileSync(abs, 'latin1');
       if (!content.includes(needle)) continue;
       const parts = content.split(needle);
-      const next = parts.join(value);
-      effectFs.writeFileSync(abs, next, 'utf-8');
+      const next = parts.join(asBytes(value));
+      effectFs.writeFileSync(abs, next, 'latin1');
       total += parts.length - 1;
     } catch (err) {
       logger.warn('Failed to apply placeholder to file', { abs, label, err: err instanceof Error ? err.message : String(err) });

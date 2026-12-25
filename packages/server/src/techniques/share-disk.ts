@@ -19,6 +19,7 @@ export interface FileEntry {
   content?: string;        // text content (text files only)
   absSourcePath: string;   // absolute path on disk (for binary streaming)
   isBinary: boolean;
+  encoding?: 'latin1';     // how `content` goes back to bytes when it is not UTF-8
 }
 
 // Every file wanted in the zip. Skips the folder's own metadata.json (the DB is the source of truth) and versions/
@@ -55,10 +56,11 @@ export function collectTechniqueFiles(dirPath: string): { entries: FileEntry[]; 
       }
 
       try {
-        // Text is what survives being read and written back as UTF-8; anything else travels byte for byte.
+        // Text holds no zero byte. Old text that is not UTF-8 is read as latin1, which gives every byte back.
         const bytes = isBinaryFile(relPath) ? null : fs.readFileSync(absPath);
-        entries.push(bytes && isUtf8(bytes)
-          ? { relPath, absSourcePath: absPath, isBinary: false, content: bytes.toString('utf-8') }
+        const encoding = bytes && !isUtf8(bytes) ? 'latin1' as const : undefined;
+        entries.push(bytes && !(encoding && bytes.includes(0))
+          ? { relPath, absSourcePath: absPath, isBinary: false, content: bytes.toString(encoding ?? 'utf-8'), encoding }
           : { relPath, absSourcePath: absPath, isBinary: true });
       } catch (err) {
         logger.warn('Failed to read technique file for export', { absPath, err: err instanceof Error ? err.message : String(err) });

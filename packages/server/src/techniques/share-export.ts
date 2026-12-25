@@ -310,7 +310,7 @@ export async function exportTechnique(
     if (entry.isBinary) {
       archive.file(entry.absSourcePath, { name: entry.relPath });
     } else if (entry.content !== undefined) {
-      archive.append(entry.content, { name: entry.relPath });
+      archive.append(Buffer.from(entry.content, entry.encoding ?? 'utf-8'), { name: entry.relPath });
     }
   }
 

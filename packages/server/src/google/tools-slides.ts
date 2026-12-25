@@ -1194,6 +1194,7 @@ interface BatchResult {
   ok: boolean;
   data: unknown;
   error?: string;
+  status?: number;
 }
 
 async function batchUpdate(
@@ -1217,7 +1218,7 @@ async function batchUpdate(
     undefined,
     accountId,
   );
-  return { ok: result.ok, data: result.data, error: result.error };
+  return { ok: result.ok, data: result.data, error: result.error, status: result.status };
 }
 
 async function getPresentation(
@@ -1380,6 +1381,15 @@ function elementFault(el: Record<string, unknown>): string | null {
   }
 }
 
+const isAmount = (v: unknown) => Number.isFinite(typeof v === 'string' && v.trim() ? Number(v) : v);
+
+/** Which of the numbers that place an element are not numbers, worded like elementFault; null when all are. */
+function placeFault(el: Record<string, unknown>): string | null {
+  const keys = el.kind === 'line' ? ['x1_pt', 'y1_pt', 'x2_pt', 'y2_pt'] : geomRequired;
+  const missing = keys.filter(k => !isAmount(el[k]));
+  return missing.length > 0 ? ` (${String(el.kind)}) needs a number for ${missing.join(', ')}` : null;
+}
+
 /** One thing on a slide, as slides_build_slide describes it; elementFault says which fields each kind needs. */
 type SlideElement = Record<string, unknown>;
 
@@ -1505,21 +1515,34 @@ async function buildSlide(
 ): Promise<string> {
   // Everything is checked before anything is uploaded or shared.
   for (const [i, el] of elements.entries()) {
-    const fault = elementFault(el);
+    const fault = elementFault(el) ?? placeFault(el);
     if (fault) return err(`elements[${i}]${fault}`);
   }
 
   const placed = [...elements];
   const uploads = await Promise.all(elements.map((el, i) => el.kind === 'image_local' ? uploadLocalImage(call, el, i) : { el }));
+  // The Drive copies this call made go again, unless a slide may hold them.
+  let unused = true;
+  const copies = uploads.flatMap((u, i) => 'el' in u && elements[i].kind === 'image_local' ? [u.el.drive_file_id as string] : []);
+  const discard = async (): Promise<null> => {
+    if (unused) await Promise.all(copies.map(id => googleWrite(
+      'DELETE', `${DRIVE_BASE}/files/${encodeURIComponent(id)}?supportsAllDrives=true`, undefined,
+      call.agentId, call.agentName, `${call.tool}_discard_upload`, { driveFileId: id }, undefined, call.accountId,
+    )));
+    return null;
+  };
   for (const [i, upload] of uploads.entries()) {
-    if ('error' in upload) return err(`elements[${i}] (image_local) upload failed: ${upload.error}`);
+    if ('error' in upload) {
+      await discard();
+      return err(`elements[${i}] (image_local) upload failed: ${upload.error}`);
+    }
     placed[i] = upload.el;
   }
 
   const preps = await Promise.all(placed.map(el => el.kind === 'image_drive'
     ? prepareDriveImageUrl(el.drive_file_id as string, call.agentId, call.agentName, call.tool, call.accountId)
     : undefined));
-  return await runWithCleanups(preps.flatMap(p => p ? [p.cleanup] : []), async () => {
+  return await runWithCleanups([...preps.flatMap(p => p ? [p.cleanup] : []), discard], async () => {
     const failed = preps.findIndex(p => p && !p.url);
     if (failed >= 0) return err(`elements[${failed}] (image_drive): ${preps[failed]?.error ?? 'failed to prepare image URL'}`);
 
@@ -1530,6 +1553,8 @@ async function buildSlide(
       call.presentationId, requests, call.agentId, call.agentName, call.tool,
       { slideId: slide.slideId, elementCount: elements.length, requestCount: requests.length }, call.accountId,
     );
+    // Only a refusal proves there is no slide; a lost answer or a server failure does not.
+    unused = !r.ok && r.status !== undefined && r.status < 500;
     if (!r.ok) return `Error building slide: ${r.error}`;
     return ok(await answer(el => el && drawn[elements.indexOf(el)]?.id, requests.length));
   });
