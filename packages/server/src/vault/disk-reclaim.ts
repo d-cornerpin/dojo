@@ -1,5 +1,5 @@
-// Nightly disk reclaim, run in the vault maintenance window before the Dreamer wakes: if the freelist exceeds
-// ~10% of pages, VACUUM, only when no agent turn is active; otherwise it retries the next night.
+// Nightly disk reclaim, run in the vault maintenance window before the Dreamer wakes: VACUUM only for a large win
+// (free pages over 10% of the file AND 500 MB) and when no agent turn is active; otherwise look again next night.
 // VACUUM rewrites the whole file and cannot be safely interrupted, so it is never aborted. It is crash-safe:
 // if the process dies mid-VACUUM, SQLite rolls back and the shrink is retried the next night.
 
@@ -10,8 +10,9 @@ import { busyWith } from '../agent/agent-status.js';
 
 const logger = createLogger('vault-disk-reclaim');
 
-/** Run VACUUM only when freed pages exceed this share of the file. */
+// VACUUM stops the whole server while it runs, and SQLite reuses free pages anyway.
 const VACUUM_FREELIST_RATIO = 0.10;
+const VACUUM_MIN_FREE_BYTES = 500 * 1024 * 1024;
 
 /** Nightly entry point: VACUUMs when worthwhile and safe. Synchronous. */
 export function reclaimVaultArchiveSpace(): void {
@@ -25,7 +26,7 @@ export function reclaimVaultArchiveSpace(): void {
     const freelist = db.pragma('freelist_count', { simple: true }) as number;
     const freelistRatio = pageCount > 0 ? freelist / pageCount : 0;
 
-    if (freelistRatio <= VACUUM_FREELIST_RATIO) {
+    if (freelistRatio <= VACUUM_FREELIST_RATIO || freelist * pageSize < VACUUM_MIN_FREE_BYTES) {
       logger.info('Vault disk reclaim: VACUUM not needed', { freelist, pageCount, ratio: freelistRatio });
       return;
     }
