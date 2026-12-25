@@ -115,7 +115,7 @@ export async function executeGmailSearch(
     return `- ${it.dateDisplay} | ${it.from}: ${it.subject}\n  ID: ${it.id} | ${shortSnippet}`;
   });
 
-  if (details.length === 0) return `Found ${fetched.total} email(s)${inAcct} but could not fetch details.${note}` + others;
+  if (details.length === 0) return `Found ${fetched.total} email(s)${inAcct} but could not fetch details.${paging}${note}` + others;
   // Only the emails are outside text; the paging line, notes, counts and re-call hints are the platform's.
   const header = `Found ${fetched.total} email(s)${inAcct}:\n\n${details.map((item) => outsideSpan(item)).join(verbose ? '\n---\n' : '\n')}${paging}${note}`;
   if (verbose) return header + others;

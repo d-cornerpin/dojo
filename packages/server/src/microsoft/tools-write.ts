@@ -929,11 +929,22 @@ export async function executeMicrosoftWriteTool(
 
   // The account's one send switch covers everything a call sends from it.
   const sends = sendsAs(canonicalName, args);
-  if (sends && !resolved.account.sendEmail) {
-    const who = resolved.account.email ?? (kind === 'user' ? "the user's Microsoft account" : "the agent's Microsoft account");
-    const label = kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account';
-    return `Error: "${label}" is off for ${who}, and this ${sends} would be sent from it. Turn it on in Settings → Channels (the Microsoft cards), then try again.`;
-  }
+  const who = resolved.account.email ?? (kind === 'user' ? "the user's Microsoft account" : "the agent's Microsoft account");
+  const label = kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account';
+  const switchedOff = (what: string): string =>
+    `Error: "${label}" is off for ${who}, and this ${what} would be sent from it. Turn it on in Settings → Channels (the Microsoft cards), then try again.`;
+  if (sends && !resolved.account.sendEmail) return switchedOff(sends);
+
+  /** Whom Graph emails when this event is changed or cancelled (the organizer's guests; there is no switch in the
+   *  request to stop it, so they are read first), or the refusal when sending is off. */
+  const guestsGraphEmails = async (endpoint: string, action: string, eventId: unknown, what: string): Promise<string[] | string> => {
+    const read = await msGraphRead(`${endpoint}?$select=isOrganizer,attendees`, agentId, agentName, `${action}:read`, { eventId }, slot);
+    const event = read.data as { isOrganizer?: boolean; attendees?: GraphAttendee[] } | null;
+    const guests = event?.isOrganizer ? guestAddresses(event.attendees) : [];
+    if (resolved.account.sendEmail) return guests;
+    if (!read.ok) return `Error: the event could not be read to see whether it has guests (${read.error}), and "${label}" is off for ${who}, so nothing was changed.`;
+    return guests.length > 0 ? switchedOff(what) : guests;
+  };
 
   switch (canonicalName) {
     case 'outlook_send': {
@@ -1165,13 +1176,13 @@ export async function executeMicrosoftWriteTool(
       if (Object.keys(patch).length === 0) return CALENDAR_NOTHING_TO_CHANGE;
 
       const endpoint = calendarId ? `${calendarPrefix(calendarId)}events/${eventId}` : `me/events/${eventId}`;
+      const guests = await guestsGraphEmails(endpoint, 'calendar_update_ms', args.event_id, 'meeting update to the guests');
+      if (typeof guests === 'string') return guests;
       const result = await msGraphWrite('PATCH', endpoint, patch, agentId, agentName, 'calendar_update_ms', {
         eventId: args.event_id, calendarId,
       }, slot);
       if (!result.ok) return `Error updating event: ${result.error}`;
-      // Graph emails the update to the event's guests, whom the answer lists.
-      const updated = result.data as { id?: string; attendees?: GraphAttendee[] } | null;
-      const guests = guestAddresses(updated?.attendees);
+      const updated = result.data as { id?: string } | null;
       if (guests.length > 0) recordInvitation(agentId, 'calendar_update_ms', updated?.id, guests);
       return `Calendar event ${args.event_id} updated`;
     }
@@ -1180,13 +1191,12 @@ export async function executeMicrosoftWriteTool(
       const eventId = encodeURIComponent(args.event_id as string);
       const calendarId = args.calendar_id as string | undefined;
       const endpoint = calendarId ? `${calendarPrefix(calendarId)}events/${eventId}` : `me/events/${eventId}`;
-      // Graph emails a cancellation to the guests when the organizer deletes; its answer is empty, so they are read first.
-      const event = (await msGraphRead(`${endpoint}?$select=isOrganizer,attendees`, agentId, agentName, 'calendar_delete_ms:read', { eventId: args.event_id }, slot)).data as { isOrganizer?: boolean; attendees?: GraphAttendee[] } | null;
+      const guests = await guestsGraphEmails(endpoint, 'calendar_delete_ms', args.event_id, 'cancellation to the guests');
+      if (typeof guests === 'string') return guests;
       const result = await msGraphWrite('DELETE', endpoint, undefined, agentId, agentName, 'calendar_delete_ms', {
         eventId: args.event_id, calendarId,
       }, slot);
       if (!result.ok) return `Error deleting event: ${result.error}`;
-      const guests = event?.isOrganizer ? guestAddresses(event.attendees) : [];
       if (guests.length > 0) recordInvitation(agentId, 'calendar_delete_ms', undefined, guests);
       return `Calendar event ${args.event_id} deleted`;
     }

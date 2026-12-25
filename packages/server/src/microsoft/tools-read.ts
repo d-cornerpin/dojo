@@ -1049,7 +1049,9 @@ export async function executeMicrosoftReadTool(
         const sender = m.from?.user?.displayName ?? 'Unknown';
         let body = m.body?.content ?? '';
         if (m.body?.contentType === 'html') body = stripHtmlTags(body);
-        return `[${fmtTime6(m.createdDateTime)}] ${sender}: ${teamsBodyShown(body)}`;
+        // A quoted reply is listed by Graph as an attachment; it is no file.
+        const attached = m.attachments?.some((a) => a.contentType !== 'messageReference') ? ', has attachments' : '';
+        return `[${fmtTime6(m.createdDateTime)}] ${sender} (message_id: ${m.id}${attached}): ${teamsBodyShown(body)}`;
       });
 
       return `Teams messages:\n\n${messages.map((item) => outsideSpan(item)).join('\n\n')}`;

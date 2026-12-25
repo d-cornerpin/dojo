@@ -16,7 +16,7 @@ import { odataQuoted } from './odata.js';
 import { drivePrefix } from './client.js';
 import { downloadDriveFile, uploadDriveFile } from './onedrive-chunk.js';
 import { outsideSpan } from '../tools/external-content.js';
-import { splitDocumentXml, parseBodyBlocks, paragraphPreview, extractTableText, extractSlideText, rewriteDocumentXml, xmlEscape, replaceTextInDocumentXml, replaceTextInSlideXml, getSlideOrder, slideTitleFromXml } from './office-xml-edit.js';
+import { splitDocumentXml, parseBodyBlocks, paragraphPreview, extractTableText, extractSlideText, rewriteDocumentXml, xmlEscape, replaceTextInDocumentXml, replaceTextInSlideXml, getSlideOrder, removeSlide, slideTitleFromXml } from './office-xml-edit.js';
 import { blocksToBodyInnerXml, generateWordBuffer, type ContentBlock, type WordDocOptions } from './office-word.js';
 import { generateExcelBuffer, type ExcelSheetSpec } from './office-excel.js';
 import { generatePptxBuffer, type PptxOptions, type PptxSlide, type PptxTheme } from './office-pptx.js';
@@ -1595,40 +1595,7 @@ export async function executeOfficeTool(
           return `Error: position ${position} out of range. Presentation has ${order.length} slide(s) (valid: 0 to ${order.length - 1}).`;
         }
         if (order.length === 1) return 'Error: cannot delete the only slide in a presentation.';
-        const targetRel = order[position];
-
-        // 1. Remove the <p:sldId r:id="targetRel.rId"/> entry from presentation.xml
-        const presFile = zip.file('ppt/presentation.xml');
-        if (!presFile) return 'Error: missing ppt/presentation.xml';
-        let presXml = await presFile.async('string');
-        const sldIdRe = new RegExp(`<p:sldId[^>]*\\sr:id="${targetRel.rId}"[^>]*/?>`, 'g');
-        presXml = presXml.replace(sldIdRe, '');
-        zip.file('ppt/presentation.xml', presXml);
-
-        // 2. Remove the Relationship entry from presentation.xml.rels
-        const relsFile = zip.file('ppt/_rels/presentation.xml.rels');
-        if (relsFile) {
-          let relsXml = await relsFile.async('string');
-          const relRe = new RegExp(`<Relationship[^>]*Id="${targetRel.rId}"[^>]*/>`, 'g');
-          relsXml = relsXml.replace(relRe, '');
-          zip.file('ppt/_rels/presentation.xml.rels', relsXml);
-        }
-
-        // 3. Remove the slide XML file itself + its rels (leave dangling layout
-        //    references; PowerPoint cleans those up on round-trip).
-        zip.remove(targetRel.file);
-        const slideRelsPath = targetRel.file.replace(/^ppt\/slides\//, 'ppt/slides/_rels/') + '.rels';
-        zip.remove(slideRelsPath);
-
-        // 4. Remove the slide entry from [Content_Types].xml
-        const ctFile = zip.file('[Content_Types].xml');
-        if (ctFile) {
-          let ctXml = await ctFile.async('string');
-          const slidePart = '/' + targetRel.file;
-          const overrideRe = new RegExp(`<Override[^>]*PartName="${slidePart.replace(/\//g, '\\/')}"[^>]*/>`, 'g');
-          ctXml = ctXml.replace(overrideRe, '');
-          zip.file('[Content_Types].xml', ctXml);
-        }
+        await removeSlide(zip, order[position]);
 
         const updatedBuffer = Buffer.from(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
         const meta = await getFileMeta(fileId, accountId, agentId, drive);

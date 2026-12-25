@@ -303,6 +303,62 @@ export async function getSlideOrder(zip: JSZip): Promise<Array<{ rId: string; fi
   return order;
 }
 
+/** A part name in the one form relationship targets, zip names and slide files are compared in: percent
+ *  escapes decoded (one that cannot be is left as written), and case ignored. */
+const partKey = (name: string): string => name.replace(/(%[0-9a-f]{2})+/gi, (escaped) => {
+  try { return decodeURIComponent(escaped); } catch { return escaped; }
+}).toLowerCase();
+
+/**
+ * Takes a slide out of the deck with everything only it reached (its notes, its pictures): parts are kept only when
+ * a chain of relationships from the package root still leads to them, and links to the slide are removed. The
+ * thumbnail and the slide titles in the document properties could still show it, so they go too.
+ */
+export async function removeSlide(zip: JSZip, slide: { rId: string; file: string }): Promise<void> {
+  const names = new Map(Object.values(zip.files).filter((f) => !f.dir).map((f) => [partKey(f.name), f.name]));
+  const gone = partKey(slide.file);
+  const kept = new Set([partKey('[Content_Types].xml')]);
+  const queue = [''];   // the package root
+  for (let part = queue.pop(); part !== undefined; part = queue.pop()) {
+    const relsName = names.get(partKey(part.replace(/([^/]*)$/, '_rels/$1.rels')));
+    if (relsName === undefined) continue;
+    let rels = await zip.file(relsName)!.async('string');
+    kept.add(partKey(relsName));
+    for (const relationship of rels.match(/<(?:\w+:)?Relationship\s[^>]*>/g) ?? []) {
+      const attr = (name: string): string | undefined => new RegExp(`\\s${name}=(["'])(.*?)\\1`).exec(relationship)?.[2];
+      const target = attr('Target');
+      if (!target || attr('TargetMode') === 'External') continue;
+      const to = partKey(new URL(target.replace(/&amp;/g, '&'), `http://deck/${part}`).pathname.slice(1));
+      if (to === gone || attr('Type')?.endsWith('/thumbnail')) {
+        rels = rels.replace(relationship, '');
+        zip.file(relsName, rels);
+        const xml = await zip.file(part)?.async('string');
+        // The slide list entry, a custom show's entry or a hyperlink that pointed at the slide.
+        const link = new RegExp(`<(p:sldId|p:sld|a:hlinkClick|a:hlinkHover|a:hlinkMouseOver)\\b[^>]*\\sr:id="${attr('Id')}"[^>]*?(/>|>[\\s\\S]*?</\\1>)`, 'g');
+        if (xml !== undefined) {
+          // A section names the slide by its number in the slide list.
+          const number = new RegExp(`<p:sldId\\b[^>]*\\sid="(\\d+)"[^>]*\\sr:id="${attr('Id')}"`).exec(xml)?.[1];
+          zip.file(part, xml.replace(link, '').replace(new RegExp(`<p14:sldId id="${number}"\\s*/>`, 'g'), ''));
+        }
+      } else if (!kept.has(to)) {
+        const name = names.get(to);
+        kept.add(to);
+        if (name !== undefined) queue.push(name);
+      }
+    }
+  }
+  if (!kept.has('ppt/presentation.xml')) throw new Error('Malformed pptx: the package does not lead to its presentation');
+  const dropped = [...names].filter(([key]) => !kept.has(key)).map(([, name]) => name);
+  let types = (await zip.file('[Content_Types].xml')?.async('string')) ?? '';
+  for (const name of dropped) {
+    zip.remove(name);
+    types = types.replace(/<Override\b[^>]*>/g, (o) => (o.includes(`PartName="/${name}"`) ? '' : o));
+  }
+  if (types) zip.file('[Content_Types].xml', types);
+  const app = await zip.file('docProps/app.xml')?.async('string');
+  if (app) zip.file('docProps/app.xml', app.replace(/<(HeadingPairs|TitlesOfParts)>[\s\S]*?<\/\1>/g, ''));
+}
+
 export function slideTitleFromXml(slideXml: string): string {
   return slideShapes(slideXml).title;
 }

@@ -17,7 +17,7 @@ vi.mock('../accounts.js', async (orig) => ({
 }));
 vi.mock('../../receipts/store.js', () => ({ writeToolReceipt: vi.fn() }));
 
-import { msGraphWrite } from '../client.js';
+import { msGraphRead, msGraphWrite } from '../client.js';
 import { writeToolReceipt } from '../../receipts/store.js';
 import { executeMicrosoftWriteTool } from '../tools-write.js';
 
@@ -26,7 +26,8 @@ beforeEach(() => vi.mocked(writeToolReceipt).mockClear());
 
 describe('calendar_update_ms', () => {
   it('with guests on the event writes the invitation receipt', async () => {
-    vi.mocked(msGraphWrite).mockResolvedValueOnce({ ok: true, data: { id: 'ev1', attendees: [{ emailAddress: { address: 'friend@example.com' } }] } } as never);
+    vi.mocked(msGraphRead).mockResolvedValueOnce({ ok: true, data: { isOrganizer: true, attendees: [{ emailAddress: { address: 'friend@example.com' } }] } } as never);
+    vi.mocked(msGraphWrite).mockResolvedValueOnce({ ok: true, data: { id: 'ev1' } } as never);
     await update();
     expect(writeToolReceipt).toHaveBeenCalledWith(expect.objectContaining({
       tool: 'calendar_update_ms', recipient: 'friend@example.com', providerId: 'ev1', detail: { invited: true },
@@ -34,7 +35,13 @@ describe('calendar_update_ms', () => {
   });
 
   it('with no guests writes none', async () => {
-    vi.mocked(msGraphWrite).mockResolvedValueOnce({ ok: true, data: { id: 'ev1', attendees: [] } } as never);
+    vi.mocked(msGraphRead).mockResolvedValueOnce({ ok: true, data: { isOrganizer: true, attendees: [] } } as never);
+    await update();
+    expect(writeToolReceipt).not.toHaveBeenCalled();
+  });
+
+  it("on another's meeting mails nobody and writes none", async () => {
+    vi.mocked(msGraphRead).mockResolvedValueOnce({ ok: true, data: { isOrganizer: false, attendees: [{ emailAddress: { address: 'friend@example.com' } }] } } as never);
     await update();
     expect(writeToolReceipt).not.toHaveBeenCalled();
   });

@@ -11,7 +11,8 @@ import * as effectFs from '../agent/effects/fs.js';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { ToolDefinition } from '../agent/tools/types.js';
-import { googleRead, googleWrite } from './client.js';
+import { googleRead, googleWrite, googleSilentFetch } from './client.js';
+import { logGoogleActivity } from './activity-log.js';
 import { hexToRgb, shareCreatedFileWithOwner } from './tools-write.js';
 import { resolveGoogleAccountForTool } from './accounts.js';
 import { homeDir } from '../home.js';
@@ -381,17 +382,18 @@ const TEXT_STYLE_FIELDS = 'fontFamily,fontSize,foregroundColor,bold';
 //
 // Solution: before embedding, check if the file already has a public/link
 // permission. If not, temporarily grant `anyone-with-link` reader access,
-// let Slides fetch and cache the image, then revoke the permission in a
-// finally block. Presentations store a durable copy of the image, so
+// let Slides fetch and cache the image, then revoke the permission, however
+// the call ends. Presentations store a durable copy of the image, so
 // revocation after embedding is safe (the deck keeps working).
 //
 // Returns a prep object with the image URL to pass to createImage and a
-// cleanup function the caller MUST invoke in finally.
+// cleanup function the caller MUST run through runWithCleanups.
 
 interface DriveImagePrep {
   ok: boolean;
   url?: string;
-  cleanup: () => Promise<void>;
+  /** Removes the temporary link; answers with a warning for the tool result when it could not. */
+  cleanup: () => Promise<string | null>;
   error?: string;
 }
 
@@ -402,7 +404,7 @@ async function prepareDriveImageUrl(
   action: string,
   accountId: string,
 ): Promise<DriveImagePrep> {
-  const noop = async () => { /* nothing to clean up */ };
+  const noop = async () => null;
 
   // Inspect existing permissions to see if the file is already
   // accessible via link (in which case we don't need to touch anything).
@@ -437,56 +439,69 @@ async function prepareDriveImageUrl(
     { role: 'reader', type: 'anyone', allowFileDiscovery: false },
     agentId, agentName, `${action}_grant_temp_link`, { driveFileId }, undefined, accountId,
   );
+  const removal = (permissionId: string) => () =>
+    removeTempLink(driveFileId, permissionId, agentId, agentName, action, accountId);
 
-  if (!grant.ok) {
-    return {
-      ok: false,
-      cleanup: noop,
-      error: `Cannot grant temporary share link for Drive file ${driveFileId}: ${grant.error}. The agent's Google account must have "can share" permission on the file.`,
-    };
-  }
-
-  const permissionId = (grant.data as { id?: string }).id;
-  if (!permissionId) {
-    return {
-      ok: false,
-      cleanup: noop,
-      error: `Drive grant returned no permission ID for file ${driveFileId}.`,
-    };
-  }
-
-  // Brief propagation wait: permission changes are usually instant but
-  // Slides' URL fetcher can race against the grant otherwise.
+  // Brief propagation wait: Slides' URL fetcher can race against the grant otherwise,
+  // and so can the removal of a grant that was cut off while Google was applying it.
   await new Promise(resolve => setTimeout(resolve, 600));
 
-  const cleanup = async () => {
-    try {
-      await googleWrite(
-        'DELETE',
-        `${DRIVE_BASE}/files/${encodeURIComponent(driveFileId)}/permissions/${encodeURIComponent(permissionId)}?supportsAllDrives=true`,
-        undefined,
-        agentId, agentName, `${action}_revoke_temp_link`, { driveFileId, permissionId }, undefined, accountId,
-      );
-    } catch {
-      // Best effort: if revocation fails the file is still only
-      // link-visible (not discoverable), so leaked access is bounded.
-    }
-  };
+  const permissionId = grant.ok ? (grant.data as { id?: string }).id : undefined;
+  if (!permissionId) {
+    // The answer can be lost after Google applied the grant; a link permission always has this id.
+    const warning = await removal('anyoneWithLink')();
+    const refused = grant.status !== undefined && grant.status < 500;
+    const error = grant.ok
+      ? `Drive grant returned no permission ID for file ${driveFileId}.`
+      : `Cannot grant temporary share link for Drive file ${driveFileId}: ${grant.error}. The agent's Google account must have "can share" permission on the file.`;
+    return { ok: false, cleanup: noop, error: warning && !refused ? `${error}\n\n${warning}` : error };
+  }
 
-  return { ok: true, url, cleanup };
+  return { ok: true, url, cleanup: removal(permissionId) };
 }
 
-async function runWithCleanups<T>(
-  cleanups: Array<() => Promise<void>>,
-  fn: () => Promise<T>,
-): Promise<T> {
+/** Removes a temporary link, trying twice; answers with a warning for the tool result when it could not. */
+async function removeTempLink(
+  driveFileId: string,
+  permissionId: string,
+  agentId: string,
+  agentName: string,
+  action: string,
+  accountId: string,
+): Promise<string | null> {
+  const revokeUrl = `${DRIVE_BASE}/files/${encodeURIComponent(driveFileId)}/permissions/${encodeURIComponent(permissionId)}?supportsAllDrives=true`;
+  // No agent id: a Stop must not leave the file open to anyone who has the link.
+  const revoke = () => googleSilentFetch('DELETE', revokeUrl, undefined, undefined, accountId)
+    .catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+  let removed = await revoke();
+  if (!removed.ok) removed = await revoke();
+  // "Not found": the link is already gone (a second picture of the same file removed it).
+  const gone = removed.ok || /not found/i.test(removed.error ?? '');
+  logGoogleActivity({
+    agentId, agentName, action: `${action}_revoke_temp_link`, actionType: 'write',
+    details: JSON.stringify({ driveFileId, permissionId, account: accountId }),
+    gwsCommand: revokeUrl, success: gone, error: gone ? undefined : removed.error,
+  });
+  return gone ? null : `WARNING: Drive file ${driveFileId} could not be unshared (${removed.error}), so anyone who has its link can still open it. Tell the owner now, with this file id, so they can turn link sharing off.`;
+}
+
+/** Runs the step and then every cleanup, however it ends; a cleanup's warning is added to the answer. */
+async function runWithCleanups(
+  cleanups: Array<DriveImagePrep['cleanup']>,
+  fn: () => Promise<string>,
+): Promise<string> {
+  const warnings: string[] = [];
+  let out: string;
   try {
-    return await fn();
-  } finally {
-    for (const cleanup of cleanups) {
-      await cleanup();
-    }
+    out = await fn();
+  } catch (e) {
+    out = err(e instanceof Error ? e.message : String(e));
   }
+  for (const cleanup of cleanups) {
+    const warning = await cleanup();
+    if (warning) warnings.push(warning);
+  }
+  return [out, ...warnings].join('\n\n');
 }
 
 // ─────────────────────────────────────────
@@ -1634,7 +1649,7 @@ export async function executeGoogleSlidesTool(
         const prep = await prepareDriveImageUrl(driveFileId, agentId, agentName, 'slides_add_image_from_drive', slot);
         if (!prep.ok || !prep.url) return err(prep.error ?? 'Failed to prepare Drive image URL');
 
-        try {
+        return await runWithCleanups([prep.cleanup], async () => {
           const imageId = genId('img');
           const r = await batchUpdate(presentationId, [{
             createImage: {
@@ -1649,9 +1664,7 @@ export async function executeGoogleSlidesTool(
           }], agentId, agentName, 'slides_add_image_from_drive', { slideId, driveFileId }, slot);
           if (!r.ok) return `Error adding Drive image: ${r.error}`;
           return ok({ image_id: imageId });
-        } finally {
-          await prep.cleanup();
-        }
+        });
       }
 
       case 'slides_add_image_from_local_path': {
@@ -1722,7 +1735,7 @@ export async function executeGoogleSlidesTool(
           return err(prep.error ?? 'Failed to prepare Drive image URL');
         }
 
-        try {
+        return await runWithCleanups([prep.cleanup], async () => {
           const imageId = genId('img');
           const r = await batchUpdate(presentationId, [{
             createImage: {
@@ -1742,9 +1755,7 @@ export async function executeGoogleSlidesTool(
             drive_file_name: uploadData.name ?? driveName,
             note: 'Image uploaded to Drive once and embedded. To reuse the same image on another slide without re-uploading, call slides_add_image_from_drive with this drive_file_id.',
           });
-        } finally {
-          await prep.cleanup();
-        }
+        });
       }
 
       case 'slides_replace_shape_with_image': {
@@ -2189,8 +2200,8 @@ export async function executeGoogleSlidesTool(
         const style = getStoredStyle(presentationId);
         const { ml, mt, cw, ch } = contentArea(style);
 
-        // Drive pictures are prepared before the slide is made; cleanups run in finally.
-        const cleanups: Array<() => Promise<void>> = [];
+        // Drive pictures are prepared before the slide is made; cleanups run however it ends.
+        const cleanups: Array<DriveImagePrep['cleanup']> = [];
         return await runWithCleanups(cleanups, async () => {
           const driveUrls: Array<string | undefined> = [];
           for (const [side, column] of [['left', left], ['right', right]] as const) {
@@ -2293,7 +2304,7 @@ export async function executeGoogleSlidesTool(
           finalUrl = drivePrep.url;
         }
 
-        try {
+        return await runWithCleanups(drivePrep ? [drivePrep.cleanup] : [], async () => {
           const slideR = await addSlideInternal(presentationId, 'BLANK', -1, agentId, agentName, 'slides_layout_image', slot);
           if (!slideR.ok || !slideR.slideId) return `Error creating image slide: ${slideR.error}`;
           const slideId = slideR.slideId;
@@ -2334,9 +2345,7 @@ export async function executeGoogleSlidesTool(
           const r = await batchUpdate(presentationId, allReqs, agentId, agentName, 'slides_layout_image', { slideId }, slot);
           if (!r.ok) return `Error building image slide: ${r.error}`;
           return ok({ slide_id: slideId, title_id: titleId, image_id: imageId, caption_id: captionId ?? null });
-        } finally {
-          if (drivePrep) await drivePrep.cleanup();
-        }
+        });
       }
 
       case 'slides_layout_comparison': {
@@ -2442,7 +2451,7 @@ export async function executeGoogleSlidesTool(
         const style = getStoredStyle(presentationId);
         const allReqs: Req[] = [];
         const elementIds: Array<string | string[] | null> = [];
-        const cleanups: Array<() => Promise<void>> = [];
+        const cleanups: Array<DriveImagePrep['cleanup']> = [];
 
         // ── Resolve slide_id (or schedule its creation in the same batch) ──
         let slideId: string;

@@ -77,7 +77,7 @@ describe('a Google invitation is recorded with its guests', () => {
 
 describe('a Google update emailed to guests is recorded', () => {
   it('names the guests the update went to, not the mailbox itself', async () => {
-    vi.mocked(googleWrite).mockResolvedValueOnce({ ok: true, data: { id: 'ev1', attendees: [{ email: 'owner@example.com', self: true }, { email: GUESTS[0] }] }, apiEndpoint: 'x' } as never);
+    vi.mocked(googleWrite).mockResolvedValueOnce({ ok: true, data: { id: 'ev1', organizer: { self: true }, attendees: [{ email: 'owner@example.com', self: true }, { email: GUESTS[0] }] }, apiEndpoint: 'x' } as never);
     await executeGoogleWriteTool('user_calendar_update', { event_id: 'ev1', title: 'Moved' }, AGENT, 'Agent One');
     const rows = receipts('calendar_update');
     expect(rows[0].recipient).toBe(GUESTS[0]);

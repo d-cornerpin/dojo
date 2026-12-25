@@ -44,6 +44,11 @@ describe('gmail_search names the messages it could not fetch', () => {
     expect(out).toContain('(ids a, b, c)');
   });
 
+  it('every detail failed: the next page can still be reached', async () => {
+    wire({ messages: [{ id: 'a', threadId: 't' }], nextPageToken: 'p2' }, ['a']);
+    expect(await search({})).toContain('page_token="p2"');
+  });
+
   it('nothing failed: no Note line', async () => {
     wire({ messages: [{ id: 'a', threadId: 't' }] });
     const out = await search({});

@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../client.js', () => ({
-  msGraphRead: vi.fn(),
+  msGraphRead: vi.fn(async () => ({ ok: true, data: {}, error: null })),
   msGraphWrite: vi.fn(async () => ({ ok: true, data: { id: 'x' }, error: null })),
   calendarPrefix: (id?: string) => (id ? `me/calendars/${id}/` : 'me/'),
   drivePrefix: () => 'me/drive/',

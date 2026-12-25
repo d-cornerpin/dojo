@@ -102,3 +102,13 @@ describe('Teams message reads — a cut body is marked', () => {
     });
   }
 });
+
+describe('teams_read_messages — each row names the message the attachment tools ask for', () => {
+  it('prints the message id, and says which message holds a file', async () => {
+    const msg = (id: string, attachments: Array<{ contentType: string }>) => ({ id, attachments, from: { user: { displayName: 'Tutor' } }, body: { content: `words of ${id}`, contentType: 'text' }, createdDateTime: '2026-01-01T00:00:00Z' });
+    vi.mocked(msGraphRead).mockResolvedValue({ ok: true, data: { value: [msg('m1', [{ contentType: 'reference' }]), msg('m2', [{ contentType: 'messageReference' }])] } } as never);
+    const out = await executeMicrosoftReadTool('teams_read_messages', { chat_id: 'c1' }, 'agent-1', 'Agent One');
+    expect(out).toContain('Tutor (message_id: m1, has attachments): words of m1');
+    expect(out).toContain('Tutor (message_id: m2): words of m2');
+  });
+});

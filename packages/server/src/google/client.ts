@@ -24,6 +24,8 @@ export interface GoogleApiResult {
   ok: boolean;
   data: unknown;
   error?: string;
+  /** The HTTP status, when Google answered with a refusal or a failure; absent when no answer came back. */
+  status?: number;
   apiEndpoint: string;
 }
 
@@ -97,7 +99,7 @@ async function googleFetch(
       } catch {
         errorMsg = `HTTP ${resp.status}`;
       }
-      return { ok: false, data: null, error: errorMsg, apiEndpoint: url };
+      return { ok: false, data: null, error: errorMsg, status: resp.status, apiEndpoint: url };
     }
 
     // Some endpoints return 204 No Content

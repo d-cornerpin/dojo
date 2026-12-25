@@ -211,7 +211,7 @@ export const googleWriteToolDefinitions: ToolDefinition[] = [
         title: { type: 'string', description: 'New event title (preferred). Aliases `summary` and `subject` also accepted.' },
         summary: { type: 'string', description: 'Alias for `title`.' },
         subject: { type: 'string', description: 'Alias for `title`.' },
-        start: { type: 'string', description: "New start datetime. Timed: ISO 8601 with a UTC offset (or offset-less plus `timezone`). All-day: a date-only string, e.g. '2026-03-25'." },
+        start: { type: 'string', description: "New start datetime. Timed: ISO 8601 with a UTC offset (or offset-less plus `timezone`). All-day: a date-only string, e.g. '2026-03-25'. Only what you pass changes, so to move an all-day or several-day event pass both `start` and `end`." },
         end: { type: 'string', description: "New end datetime, same format as `start`. All-day end date is EXCLUSIVE." },
         timezone: { type: 'string', description: "Optional IANA timezone applied to offset-less `start`/`end` values. Defaults to the host timezone." },
         description: { type: 'string', description: 'New event description' },
@@ -1030,9 +1030,8 @@ function buildCalendarTimes(
   start: string | undefined,
   end: string | undefined,
   timezoneOverride: string | undefined,
-  // Create derives a missing end (the schema makes `end` optional so a
-  // single-day all-day event can omit it); update must NOT invent one, a
-  // patch that only moves the start keeps the event's existing end.
+  // Create derives a missing end (`end` is optional there); update must not
+  // invent one, a patch that only moves the start keeps the event's end.
   deriveMissingEnd = false,
 ): { start?: Record<string, string>; end?: Record<string, string> } {
   const tz = (timezoneOverride && timezoneOverride.trim()) || HOST_TIMEZONE;
@@ -1059,7 +1058,7 @@ function buildCalendarTimes(
     } else {
       out.end = { dateTime: endTrim, ...(hasUtcOffset(endTrim) ? {} : { timeZone: tz }) };
     }
-  } else if (startIsDateOnly && startTrim) {
+  } else if (deriveMissingEnd && startIsDateOnly && startTrim) {
     // Date-only start, no end → a one-day all-day event (exclusive end).
     out.end = { date: addOneCalendarDay(startTrim) };
   } else if (deriveMissingEnd && startTrim && out.start?.dateTime) {
@@ -1142,6 +1141,7 @@ export async function shareCreatedFileWithOwner(
 }
 
 type GoogleAttendee = { email?: string; self?: boolean };
+const NOT_EMAILED = '. Its guests were not emailed: sending is off for this account.';
 /** Whom Google emails about an event: the people on the list but the mailbox itself. */
 const guestsTold = (list?: GoogleAttendee[]): string => (list ?? []).flatMap((a) => (a.self ? [] : a.email ?? [])).join(', ');
 
@@ -1177,6 +1177,9 @@ export async function executeGoogleWriteTool(
     const sendSwitch = kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account';
     return `Error: "${sendSwitch}" is off for ${who}, and this ${sends} would be sent from it. Turn it on in Settings → Channels (the Google cards), then try again.`;
   }
+
+  // Whether a change or a cancellation is mailed to an event's guests follows the send switch.
+  const guestMail = resolved.account.sendEmail ? 'all' : 'none';
 
   switch (canonicalName) {
     case 'gmail_send': {
@@ -1468,31 +1471,34 @@ export async function executeGoogleWriteTool(
       if (Object.keys(patch).length === 0) return CALENDAR_NOTHING_TO_CHANGE;
 
       const url = `${CALENDAR_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
-      const result = await googleWrite('PATCH', url, patch, agentId, agentName, 'calendar_update', { eventId, calendarId, ...patch }, undefined, slot);
+      const result = await googleWrite('PATCH', `${url}?sendUpdates=${guestMail}`, patch, agentId, agentName, 'calendar_update', { eventId, calendarId, ...patch }, undefined, slot);
       if (!result.ok) return `Error updating event: ${result.error}`;
 
       // Google returns the patched event with its id; confirm it echoes back.
-      const updData = result.data as { id?: string; htmlLink?: string; attendees?: GoogleAttendee[] } | null;
+      const updData = result.data as { id?: string; htmlLink?: string; organizer?: { self?: boolean }; guestsCanModify?: boolean; attendees?: GoogleAttendee[] } | null;
       if (!updData?.id) {
         writeToolReceipt({ agentId, tool: 'calendar_update', tier: 1, verified: false, basis: 'http-status', detail: { anomaly: 'calendar update 2xx but no event id', eventId, calendarId } });
         return `Error: the Calendar API accepted the update but returned no event id, so the change to event ${eventId} could not be verified. It may still have applied: check the event on the calendar FIRST, and re-apply only if it did not.`;
       }
-      const told = guestsTold(updData.attendees);   // whom the update was emailed to
+      // A guest's change stays on their own copy unless the guests may modify the event.
+      const guests = updData.organizer?.self || updData.guestsCanModify ? guestsTold(updData.attendees) : '';
+      const told = guestMail === 'all' ? guests : '';   // whom the update was emailed to
       writeToolReceipt({ agentId, tool: 'calendar_update', tier: 1, verified: true, basis: 'provider-id', providerId: updData.id, recipient: told || null, detail: { eventId, calendarId, htmlLink: updData.htmlLink ?? null, ...(told ? { invited: true } : {}) } });
-      return `Calendar event ${eventId} updated`;
+      return `Calendar event ${eventId} updated${guests && !told ? NOT_EMAILED : ''}`;
     }
 
     case 'calendar_delete': {
       const eventId = args.event_id as string;
       const calendarId = (args.calendar_id as string | undefined) ?? 'primary';
       const url = `${CALENDAR_BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
-      // Google emails a cancellation to the guests when the organizer deletes; its answer is empty, so they are read first.
+      // The deletion's answer is empty, so the guests are read first.
       const event = (await googleRead(url, agentId, agentName, 'calendar_delete:read', { eventId, calendarId }, slot)).data as { organizer?: { self?: boolean }; attendees?: GoogleAttendee[] } | null;
-      const result = await googleWrite('DELETE', url, undefined, agentId, agentName, 'calendar_delete', { eventId, calendarId }, undefined, slot);
+      const result = await googleWrite('DELETE', `${url}?sendUpdates=${guestMail}`, undefined, agentId, agentName, 'calendar_delete', { eventId, calendarId }, undefined, slot);
       if (!result.ok) return `Error deleting event: ${result.error}`;
-      const told = event?.organizer?.self ? guestsTold(event.attendees) : '';
+      const guests = event?.organizer?.self ? guestsTold(event.attendees) : '';
+      const told = guestMail === 'all' ? guests : '';
       if (told) writeToolReceipt({ agentId, tool: 'calendar_delete', tier: 1, verified: false, basis: 'http-status', recipient: told, detail: { eventId, calendarId, invited: true } });
-      return `Calendar event ${eventId} deleted`;
+      return `Calendar event ${eventId} deleted${guests && !told ? NOT_EMAILED : ''}`;
     }
 
     case 'calendar_respond_invite': {
