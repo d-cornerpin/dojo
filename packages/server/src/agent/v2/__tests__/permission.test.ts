@@ -40,16 +40,16 @@ describe('permissionAlternativeFinder', () => {
     expect(r.suggestions.some((s) => s.includes('file_read'))).toBe(true);
   });
 
-  it('suggests permitted commands for denied exec', () => {
+  it('adds no command list of its own to a denied exec: the refusal already states the list that was asked', () => {
     const r = permissionAlternativeFinder({
       toolName: 'exec',
-      toolArgs: { command: 'rm -rf /tmp' },
+      toolArgs: { command: 'ls -la' },
       denyReason: 'not allowed',
       manifest: subAgentManifest,
       hasSendToAgent: false,
       hasCompleteTask: false,
     });
-    expect(r.suggestions.some((s) => s.includes('ls') && s.includes('cat'))).toBe(true);
+    expect(r.suggestions.join(' ')).not.toMatch(/permitted commands|not in that list/);
   });
 
   it('suggests file_read for cat', () => {

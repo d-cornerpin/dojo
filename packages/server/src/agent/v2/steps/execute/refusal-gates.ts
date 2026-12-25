@@ -39,8 +39,23 @@ import { techniqueChangeGate } from '../../../../techniques/change-gate.js';
 
 const logger = createLogger('v2-loop');
 
+type OnceKeys = Pick<Set<string>, 'has' | 'add'>;
+
+/** Which call of each answer raised a once-key: a later call of that same answer has not read the reason yet. */
+const raisedBy = new WeakMap<ToolCall[], Map<string, string>>();
+
+/** The turn's once-keys as this call may count them: a reason raised earlier in its own answer is still unread. */
+function onceKeys(tc: ToolCall, { result, turnCtx }: ExecuteContext): OnceKeys {
+  const raised = raisedBy.get(result.toolCalls) ?? new Map<string, string>();
+  raisedBy.set(result.toolCalls, raised);
+  return {
+    has: (key) => turnCtx.refusedOnceSigs.has(key) && (raised.get(key) ?? tc.id) === tc.id,
+    add: (key) => { if (!raised.has(key)) raised.set(key, tc.id); return turnCtx.refusedOnceSigs.add(key); },
+  };
+}
+
 /** Hurdle, never a block: a main-agent call that could wreck the Mac or the Dojo is warned once; the identical repeat runs. */
-function hurdle(agentId: string, tc: ToolCall, refusedOnceSigs: Set<string>): PendingToolResult | null {
+function hurdle(agentId: string, tc: ToolCall, refusedOnceSigs: OnceKeys): PendingToolResult | null {
   const loss = isPrimaryAgent(agentId) ? wouldWreck(tc.name, (tc.arguments ?? {}) as Record<string, unknown>) : null;
   const sig = `hurdle|${identicalCallSignature(tc.name, tc.arguments)}`;
   if (!loss || refusedOnceSigs.has(sig)) return null;
@@ -54,7 +69,7 @@ function hurdle(agentId: string, tc: ToolCall, refusedOnceSigs: Set<string>): Pe
 }
 
 /** Loop protection, never a block: a scheduled run's call that opens another repeating schedule is refused once; the repeat goes. */
-function routineMakesRoutine(tc: ToolCall, turnCtx: TurnContext, refusedOnceSigs: Set<string>): PendingToolResult | null {
+function routineMakesRoutine(tc: ToolCall, turnCtx: TurnContext, refusedOnceSigs: OnceKeys): PendingToolResult | null {
   const a = (tc.arguments ?? {}) as Record<string, unknown>;
   const sig = `routine|${identicalCallSignature(tc.name, tc.arguments)}`;
   if (tc.name !== 'work_open' || turnCtx.root?.kind !== 'occurrence' || refusedOnceSigs.has(sig) || !(a.repeat_unit || a.repeat_interval || a.watch)) return null;
@@ -160,14 +175,10 @@ const strangerMail: SendHold = (tc, ctx) => {
 const SEND_HOLDS: readonly SendHold[] = [repeatSend, reminderLane, stopCut, readsFirst, placeholderLeft, strangerMail];
 
 /** One refusal naming every reason that holds this call and has not been shown this turn; the identical call then goes. */
-function holdSendOnce(tc: ToolCall, ctx: ExecuteContext): PendingToolResult | null {
-  // A twin written earlier in this same answer has not read the reason yet: the hold stays even when its key was added this answer.
-  const calls = ctx.result.toolCalls;
-  const twin = calls.slice(0, Math.max(0, calls.findIndex((c) => c.id === tc.id)))
-    .some((c) => identicalCallSignature(c.name, c.arguments) === identicalCallSignature(tc.name, tc.arguments));
-  const held = SEND_HOLDS.map((hold) => hold(tc, ctx)).filter((h): h is { why: string; key: string } => h !== null && (twin || !ctx.turnCtx.refusedOnceSigs.has(h.key)));
+function holdSendOnce(tc: ToolCall, ctx: ExecuteContext, refusedOnceSigs: OnceKeys): PendingToolResult | null {
+  const held = SEND_HOLDS.map((hold) => hold(tc, ctx)).filter((h): h is { why: string; key: string } => h !== null && !refusedOnceSigs.has(h.key));
   if (held.length === 0) return null;
-  for (const h of held) ctx.turnCtx.refusedOnceSigs.add(h.key);
+  for (const h of held) refusedOnceSigs.add(h.key);
   const verb = toolOpKey(tc.name, tc.arguments) === 'work_update:hand_in' ? ['handed in', 'be handed in']
     : /^(user_)?calendar_create(_ms)?$/.test(tc.name) ? ['created', 'be created'] : ['sent', 'go'];
   return { toolCallId: tc.id, name: tc.name, isError: true,
@@ -176,7 +187,7 @@ function holdSendOnce(tc: ToolCall, ctx: ExecuteContext): PendingToolResult | nu
 
 /** "Never mind", with no model: in a turn on the owner's new message, the main agent's first message (not a new job)
  *  to a helper still working another of their requests is held once, naming that request and both ways on. */
-function neverMindHold(agentId: string, tc: ToolCall, turnCtx: TurnContext, refusedOnceSigs: Set<string>): PendingToolResult | null {
+function neverMindHold(agentId: string, tc: ToolCall, turnCtx: TurnContext, refusedOnceSigs: OnceKeys): PendingToolResult | null {
   const a = (tc.arguments ?? {}) as Record<string, unknown>;
   if (tc.name !== 'send_to_agent' || String(a.intent).toUpperCase() === 'ASSIGN' || !isPrimaryAgent(agentId) || turnCtx.root?.kind !== 'ask'
     || !turnCtx.address?.isOwner || refusedOnceSigs.has('never-mind')) return null;
@@ -198,7 +209,7 @@ export function runRefusalGates(
   ctx: ExecuteContext,
 ): { state: AgentTurnState; refusal: PendingToolResult | null } {
   const { agentId, turnNumber, turnCtx } = ctx;
-  const refusedOnceSigs = turnCtx.refusedOnceSigs;
+  const refusedOnceSigs = onceKeys(tc, ctx);
 
   // The start-line hold, once per turn: a person who has heard nothing gets the line before this pass's work runs.
   if (turnCtx.startAckSteersInjected === 2 && turnCtx.startAckSteerInjectedAtLoop === state.loopCount
@@ -212,7 +223,7 @@ export function runRefusalGates(
   if (loop) return { state, refusal: loop };
   const techniqueRefusal = techniqueChangeGate(agentId, tc.name, (tc.arguments ?? {}) as Record<string, unknown>, refusedOnceSigs);
   if (techniqueRefusal) return { state, refusal: { toolCallId: tc.id, name: tc.name, isError: true, content: techniqueRefusal } };
-  const held = holdSendOnce(tc, ctx) ?? neverMindHold(agentId, tc, turnCtx, refusedOnceSigs);
+  const held = holdSendOnce(tc, ctx, refusedOnceSigs) ?? neverMindHold(agentId, tc, turnCtx, refusedOnceSigs);
   if (held) return { state, refusal: held };
 
   // Hoarding advisory, never a block: after many unscaffolded heavy loads with context near compaction,

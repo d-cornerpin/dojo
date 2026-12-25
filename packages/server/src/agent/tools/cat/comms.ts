@@ -603,13 +603,14 @@ export const commsHandlers: ToolHandlerMap = {
       const tunnelLine = linkReach(result.url);
       let assetLine = '';
       if (result.inlinedAssets) {
-        const { copied, skipped, notFound, warnings } = result.inlinedAssets;
+        const { copied, files, skipped, notFound, warnings } = result.inlinedAssets;
         const total = copied + skipped + notFound;
         if (total > 0) {
           const parts: string[] = [`${copied} copied`];
           if (skipped > 0) parts.push(`${skipped} skipped`);
           if (notFound > 0) parts.push(`${notFound} missing on disk`);
           assetLine = `\n\nLinked assets: ${parts.join(', ')}.`;
+          if (files.length > 0) assetLine += `\nNow public with the page:\n  - ${files.join('\n  - ')}`;
           if (notFound > 0) {
             assetLine += ` Pages with missing images will render with broken thumbnails, re-check that the source HTML's references point at files that actually exist before re-sharing.`;
           }

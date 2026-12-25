@@ -4,7 +4,7 @@
 import { untilUserStop } from '../stop-waiters.js';
 import { dojoDir } from '../../home.js';
 import { recordToolboxGroups, groupIsOurs, type GroupEntry } from './toolbox-ledger.js';
-import { identityOfPid, membersOfGroupAsync } from '../../process-identity.js';
+import { identityOfPid, membersOfGroup, membersOfGroupAsync } from '../../process-identity.js';
 
 // THE OWNER'S STOP REACHES EVERY PROCESS THE TOOLBOX STARTED: every spawned child waits on the stop while
 // it lives, and a thrown turn's teardown ends what it left running; SIGTERM to the group first (a process
@@ -140,10 +140,13 @@ export function endToolboxGroups(): void {
     // A quiet stretch can outlast the id: signal only a group still provably the one this door started.
     const identity = groupIdentity.get(g);
     if (identity === undefined || !groupIsOurs(g, identity, groupMembers.get(g))) continue;
+    // Noted before the signal: a child that ignores it outlives its leader, and the next boot knows it by these.
+    const members = membersOfGroup(g);
+    if (members.length > 0) groupMembers.set(g, members);
     try { process.kill(-g, 'SIGTERM'); } catch { /* already gone */ }
   }
+  writeLedger();   // kept: the next boot ends whatever ignored the signal
   toolboxGroups.clear();
   groupIdentity.clear();
   groupMembers.clear();
-  recordToolboxGroups(dojoDir('data'), []);
 }

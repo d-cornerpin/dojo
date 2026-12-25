@@ -15,6 +15,7 @@ import type { MailAddress, MailAddressingFacts } from '../services/mail-inbound-
 import { estimateTokens } from '../memory/budget.js';
 import { isUnpublishedImport } from '../techniques/technique-dir.js';
 import { homeDir } from '../home.js';
+import { resolveHomePath } from '../agent/path-resolve.js';
 
 /** An inbound iMessage (`services/imessage-inbound.ts`): a contact's text is addressed to the agent. */
 export function inboundIMessageText(fromTheOwner: boolean, senderLabel: string, text: string): string {
@@ -235,7 +236,7 @@ function idOf(args: Record<string, unknown>): string | null {
 const named = (what: string) => (args: Record<string, unknown>): string => { const id = idOf(args); return id ? `${what} (${id})` : what; };
 
 function receivedFile(args: Record<string, unknown>): string | null {
-  const p = typeof args.path === 'string' ? path.resolve(args.path) : null;
+  const p = typeof args.path === 'string' ? path.resolve(resolveHomePath(args.path)) : null;
   const uploads = path.join(homeDir(), '.dojo', 'uploads');
   if (!p || !p.startsWith(uploads + path.sep) || p.startsWith(path.join(uploads, 'generated') + path.sep)) return null;
   return `the received file ${path.basename(p)}`;

@@ -75,6 +75,7 @@ const MAX_PER_ASSET_BYTES = 25 * 1024 * 1024;
 interface AssetInlineResult {
   rewritten: string;
   copiedCount: number;
+  files: string[];
   skippedCount: number;
   notFoundCount: number;
   warnings: string[];
@@ -102,7 +103,9 @@ function decodeRef(ref: string): string {
 }
 
 function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string): AssetInlineResult {
-  const html = fs.readFileSync(htmlPath, 'utf-8');
+  // A comment is nothing a browser loads: it goes before the scan, so it neither publishes a file nor its path.
+  const html = fs.readFileSync(htmlPath, 'utf-8')
+    .replace(/(<(script|style)\b[\s\S]*?<\/\2\s*>)|<!--(?:-?>|[\s\S]*?(?:--!?>|$))/gi, (_m, code?: string) => code ?? '');
   const htmlDir = path.dirname(htmlPath);
   const warnings: string[] = [];
   let copiedCount = 0;
@@ -247,7 +250,7 @@ function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string): Asset
     return newRef === null ? match : `url(${newRef})`;
   });
 
-  return { rewritten, copiedCount, skippedCount, notFoundCount, warnings };
+  return { rewritten, copiedCount, files: [...copied.keys()].slice(1), skippedCount, notFoundCount, warnings };
 }
 
 export interface PublicShareResult {
@@ -258,6 +261,7 @@ export interface PublicShareResult {
   /** For a single HTML file: counts of linked local assets detected, copied, missing on disk or skipped for safety. */
   inlinedAssets?: {
     copied: number;
+    files: string[];
     skipped: number;
     notFound: number;
     warnings: string[];
@@ -303,6 +307,7 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
       fs.writeFileSync(path.join(shareDir, entry), result.rewritten, 'utf-8');
       inlinedAssets = {
         copied: result.copiedCount,
+        files: result.files,
         skipped: result.skippedCount,
         notFound: result.notFoundCount,
         warnings: result.warnings,

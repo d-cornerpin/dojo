@@ -56,12 +56,6 @@ export function permissionAlternativeFinder(
       // `toolArgs.command` is `undefined` at both rebuilt doors, and a refusal
       // naming `unknown` is one the agent cannot act on.
       const cmd = execCallText(toolName, toolArgs)?.trim().split(/\s+/)[0] ?? 'unknown';
-      if (manifest.exec_allow.length > 0 && !manifest.exec_allow.includes('*')) {
-        suggestions.push(
-          `Your permitted commands are: ${manifest.exec_allow.join(', ')}. ` +
-          `\`${cmd}\` is not in that list.`,
-        );
-      }
       if (cmd === 'rm' || cmd === 'mv' || cmd === 'cp') {
         suggestions.push('File management is restricted, use file_read / file_write through the API instead.');
       }

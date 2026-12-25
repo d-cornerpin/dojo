@@ -28,7 +28,7 @@ describe("a granted helper's root line is not guessed inside code text", () => {
       `sudo python3 -c "print('rm -rf /')"`,
       `sudo perl -e 'print "rm -rf /"'`,
       `sudo node -e 'console.log("rm -rf /")'`,
-      `sudo awk 'BEGIN { system("rm -rf /") }'`,
+      `sudo awk 'BEGIN { print "rm -rf /" }'`,
     ]) {
       const out = await run(HELPER, 'shell', { script });
       expect(blocked(out), script).toBe(false);

@@ -10,7 +10,7 @@ import { authorizeTechniqueMutation } from './tools.js';
 
 const CHECKED = new Set(['update_technique', 'delete_technique', 'publish_technique']);
 
-export function techniqueChangeGate(agentId: string, tool: string, args: Record<string, unknown>, refusedOnceSigs: Set<string>): string | null {
+export function techniqueChangeGate(agentId: string, tool: string, args: Record<string, unknown>, refusedOnceSigs: Pick<Set<string>, 'has' | 'add'>): string | null {
   const name = tool.replace(/^user_/, '');
   if (!CHECKED.has(name)) return null;
   // A caller barred from changing techniques at all must read the executor's own refusal, not this gate's advice.
