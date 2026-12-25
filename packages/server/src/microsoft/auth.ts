@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { createLogger } from '../logger.js';
 import { widestIntegrationLevel } from '../agent/access/read.js';
 import { classifyTokenRefreshFailure, otherMailboxRefusal } from '../services/oauth-refresh-classify.js';
+import { setMailListAside, takeMailListBack } from '../services/channel-safe-senders.js';
 import {
   countMicrosoftAccounts,
   deleteMicrosoftAccount,
@@ -240,10 +241,10 @@ export function listMicrosoftAccountViews(): MicrosoftAccountView[] {
 
 const refreshPromises: Map<string, Promise<string | null> | null> = new Map();
 
-export async function getValidAccessTokenForAccount(accountId: string): Promise<string | null> {
+export async function getValidAccessTokenForAccount(accountId: string, forceRefresh = false): Promise<string | null> {
   const acc = getMicrosoftAccount(accountId);
   if (!acc) return null;
-  if (acc.accessToken && Date.now() < (acc.tokenExpiresAt ?? 0) - 5 * 60 * 1000) return acc.accessToken;
+  if (!forceRefresh && acc.accessToken && Date.now() < (acc.tokenExpiresAt ?? 0) - 5 * 60 * 1000) return acc.accessToken;
   const existing = refreshPromises.get(accountId);
   if (existing) return existing;
   const promise = refreshAccessTokenForAccount(accountId).finally(() => { refreshPromises.set(accountId, null); });
@@ -505,6 +506,7 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
       ...(tid ? { tenantId: tid } : {}),
     });
     if (accountType === 'msa') setEnabledMsServicesForAccount(accountId, { teams: false });
+    if (email) takeMailListBack('outlook', accountId, email);
 
     // Same-email soft warning across kinds.
     if (email) {
@@ -542,6 +544,7 @@ export function disconnectMicrosoft(slot: AccountSlot = 'agent'): void {
 export function disconnectMicrosoftAccount(accountId: string): void {
   const acc = getMicrosoftAccount(accountId);
   if (!acc) return;
+  if (acc.email) setMailListAside('outlook', acc.id, acc.email);
   if (acc.position === 1) {
     updateMicrosoftAccount(acc.id, {
       enabled: false, connected: false, email: null, accountType: null,

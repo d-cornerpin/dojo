@@ -75,13 +75,15 @@ export function isDependencyManifest(value: unknown): boolean {
   return Object.keys(lists).every((k) => Array.isArray((value as Record<string, unknown>)[k] ?? []));
 }
 
-// Reads the manifest; a missing file gives an empty one, so techniques without a manifest keep loading.
-export function readDependencyManifest(dirPath: string): DependencyManifest {
+// Reads the manifest; a missing file gives an empty one, so techniques without a manifest keep loading. A broken one
+// reads as far as it can; `refuseBroken` throws instead, for a caller that would report "needs nothing".
+export function readDependencyManifest(dirPath: string, refuseBroken = false): DependencyManifest {
   const filePath = path.join(dirPath, DEPENDENCY_MANIFEST_FILENAME);
   if (!fs.existsSync(filePath)) return emptyDependencyManifest();
   try {
     const raw = fs.readFileSync(filePath, 'utf-8');
     const parsed = JSON.parse(raw) as Partial<DependencyManifest>;
+    if (refuseBroken && !isDependencyManifest(parsed)) throw new Error(`${DEPENDENCY_MANIFEST_FILENAME} is not an object of lists`);
     return {
       version: parsed.version ?? DEPENDENCY_MANIFEST_VERSION,
       system_packages: Array.isArray(parsed.system_packages) ? parsed.system_packages : [],
@@ -90,7 +92,8 @@ export function readDependencyManifest(dirPath: string): DependencyManifest {
       models_or_assets: Array.isArray(parsed.models_or_assets) ? parsed.models_or_assets : [],
       manual_steps: Array.isArray(parsed.manual_steps) ? parsed.manual_steps : [],
     };
-  } catch {
+  } catch (err) {
+    if (refuseBroken) throw err;
     // Corrupt manifest: fall back to empty so the technique still loads.
     return emptyDependencyManifest();
   }

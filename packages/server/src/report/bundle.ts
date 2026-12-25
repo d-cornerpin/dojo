@@ -1,4 +1,4 @@
-// The raw evidence bundle never leaves this box and is referenced by report ID. It lives on disk, not in
+// The raw evidence bundle is never posted or attached (the agent's own model does read it); it is named by report ID. It lives on disk, not in
 // SQLite, so it is absent from every backup, migration export and `VACUUM INTO` copy.
 // Path safety has two halves, segment regexes (no `..` or separator) and `ensureDir`'s containment check;
 // widening either alone opens nothing. The directory is resolved per call, never at module load.

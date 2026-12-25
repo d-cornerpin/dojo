@@ -13,7 +13,8 @@ import { homeDir } from '../home.js';
 
 import { graphFetch, GRAPH_BASE } from './graph-fetch.js';
 import { odataQuoted } from './odata.js';
-import { drivePrefix, noAnswerBehind } from './client.js';
+import { drivePrefix } from './client.js';
+import { noAnswerBehind } from '../agent/provider-error.js';
 import { firstFreePath } from '../services/safe-attachment-name.js';
 import { downloadDriveFile, uploadDriveFile } from './onedrive-chunk.js';
 import { outsideSpan } from '../tools/external-content.js';

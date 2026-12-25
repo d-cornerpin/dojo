@@ -221,16 +221,30 @@ function appendToKey(key: string, sender: SafeSender): AppendChannelSenderResult
   return { ok: true, added: true, totalSenders: next.length };
 }
 
+function moveList(from: string, to: string): void {
+  const list = readByKey(from);
+  if (list.length === 0) return;
+  for (const sender of list) appendToKey(to, sender);
+  getDb().prepare('DELETE FROM config WHERE key = ?').run(from);
+}
+
+/** A mailbox's list belongs to its address: a disconnect puts it aside under the address, and a sign-in takes the
+ *  list of its own address, so another mailbox on the same card starts with none. */
+export function setMailListAside(service: MailService, accountId: string, address: string): void {
+  moveList(mailKey(service, accountId), mailKey(service, address.toLowerCase()));
+}
+export function takeMailListBack(service: MailService, accountId: string, address: string): void {
+  moveList(mailKey(service, address.toLowerCase()), mailKey(service, accountId));
+}
+
 /** A list saved under a slot name ('agent', 'user') belongs to that kind's first mailbox when no account has that
  *  id (a mailbox connected from the dashboard has a random one): it is merged there once, at start. */
 export function moveSlotListsToMailboxes(): void {
   for (const service of ['gmail', 'outlook'] as const) {
     for (const kind of ['agent', 'user'] as const) {
       const accounts = service === 'gmail' ? listGoogleAccounts(kind) : listMicrosoftAccounts(kind);
-      const old = readByKey(mailKey(service, kind));
-      if (old.length === 0 || accounts.length === 0 || accounts.some((a) => a.id === kind)) continue;
-      for (const sender of old) appendToKey(mailKey(service, accounts[0].id), sender);
-      getDb().prepare('DELETE FROM config WHERE key = ?').run(mailKey(service, kind));
+      if (accounts.length === 0 || accounts.some((a) => a.id === kind)) continue;
+      moveList(mailKey(service, kind), mailKey(service, accounts[0].id));
     }
   }
 }

@@ -262,6 +262,7 @@ async function main(): Promise<void> {
   try {
     const { runStartupRecoverySweep } = await import('./agent/runtime.js');
     runStartupRecoverySweep();
+    (await import('./report/store.js')).releaseStrandedApprovals();
   } catch (err) {
     logger.warn('Startup recovery sweep failed (non-fatal)', { error: err instanceof Error ? err.message : String(err) });
   }

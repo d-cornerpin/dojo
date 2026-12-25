@@ -11,6 +11,8 @@ import { usesOllama } from './dependency-script.js';
 import { expandTilde } from '../agent/path-resolve.js';
 import { getValidAccessTokenForAccount as getValidGoogleToken } from '../google/auth.js';
 import { getValidAccessTokenForAccount as getValidMsToken } from '../microsoft/auth.js';
+import { getGoogleAccount } from '../google/accounts.js';
+import { getMicrosoftAccount } from '../microsoft/accounts.js';
 import { messagesReadable } from '../services/imessage-health.js';
 import { listOllamaModelNames } from '../services/ollama.js';
 import { fullDiskAccessInstructions, type ExportManifest, type PostMigrationCheck } from '@dojo/shared';
@@ -71,7 +73,7 @@ function broadcastChecks(): void {
 
 // Surface the external installs (brew/npm/pip, repos, downloads, manual steps) a technique declares in
 // dependencies.json: the files migrate but the installs do not. Only declaring techniques get a row.
-function checkTechniqueDependencies(installed: boolean | undefined): void {
+function checkTechniqueDependencies(installed: boolean | undefined, checks: PostMigrationCheck[]): void {
   let techs: Array<{ name: string; directory_path: string | null }> = [];
   try {
     const db = getDb();
@@ -88,7 +90,7 @@ function checkTechniqueDependencies(installed: boolean | undefined): void {
     const slug = t.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
     // Something odd in one technique's file costs that technique's card only.
     try {
-      const manifest = readDependencyManifest(dir);
+      const manifest = readDependencyManifest(dir, true);
       const installs = manifest.system_packages.length + manifest.language_packages.length
         + manifest.repos.length + manifest.models_or_assets.length;
       const manual = manifest.manual_steps;
@@ -101,7 +103,7 @@ function checkTechniqueDependencies(installed: boolean | undefined): void {
       const autoSteps = classified.filter((c) => c.bucket === 'automated');
 
       if (installs ? installed : autoSteps.length) {
-        currentChecks.push({
+        checks.push({
           id: `technique-auto-${slug}`,
           label: `${t.name}: set up automatically`,
           status: 'ok',
@@ -112,7 +114,7 @@ function checkTechniqueDependencies(installed: boolean | undefined): void {
 
       // A technique whose steps were all automated shows no card.
       if (ownerSteps.length) {
-        currentChecks.push({
+        checks.push({
           id: `technique-deps-${slug}`,
           label: t.name,
           status: 'action_needed',
@@ -125,7 +127,7 @@ function checkTechniqueDependencies(installed: boolean | undefined): void {
         });
       }
     } catch {
-      currentChecks.push({
+      checks.push({
         id: `technique-deps-${slug}`,
         label: t.name,
         status: 'action_needed',
@@ -139,11 +141,11 @@ function checkTechniqueDependencies(installed: boolean | undefined): void {
 
 export async function runPostMigrationChecks(manifest: CheckedManifest): Promise<PostMigrationCheck[]> {
   migrationDismissed = false;
-  currentChecks = [];
+  const checks: PostMigrationCheck[] = [];
 
-  currentChecks.push({ id: 'database', label: 'Database restored', status: 'ok', category: 'automated' });
+  checks.push({ id: 'database', label: 'Database restored', status: 'ok', category: 'automated' });
 
-  currentChecks.push({
+  checks.push({
     id: 'agents',
     label: `Agents restored (${manifest.contents.agents_count})`,
     status: 'ok',
@@ -151,7 +153,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
   });
 
   if (manifest.contents.techniques_count > 0) {
-    currentChecks.push({
+    checks.push({
       id: 'techniques',
       label: `Techniques restored (${manifest.contents.techniques_count})`,
       status: 'ok',
@@ -160,9 +162,9 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
   }
 
   // Technique external dependencies: the files come over, the installs do not.
-  checkTechniqueDependencies(manifest.installed);
+  checkTechniqueDependencies(manifest.installed, checks);
   if (manifest.installed === false) {
-    currentChecks.push({
+    checks.push({
       id: 'install-failed',
       label: 'Some installs failed',
       status: 'action_needed',
@@ -173,7 +175,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
   }
 
   if (manifest.contents.vault_entries_count > 0) {
-    currentChecks.push({
+    checks.push({
       id: 'vault',
       label: `Vault restored (${manifest.contents.vault_entries_count} entries)`,
       status: 'ok',
@@ -184,7 +186,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
   // Ollama, only for a box whose providers use it (as the installer does).
   const ollamaInstalled = commandExists('ollama');
   if (usesOllama()) {
-    currentChecks.push({
+    checks.push({
       id: 'ollama',
       label: ollamaInstalled ? 'Ollama installed' : 'Ollama not installed yet',
       status: ollamaInstalled ? 'ok' : 'action_needed',
@@ -201,7 +203,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     for (const model of manifest.contents.ollama_models) {
       const isLocal = localModels.includes(model);
       const checkId = `ollama-model-${model}`;
-      currentChecks.push({
+      checks.push({
         id: checkId,
         label: model,
         status: isLocal ? 'ok' : 'action_needed',
@@ -224,16 +226,16 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     const provider = getDb().prepare('SELECT id, type, auth_type FROM providers WHERE name = ?').get(providerName) as ProviderRow | undefined;
     if (provider?.type === 'ollama' || provider?.auth_type === 'none') {
       const ready = provider.type !== 'ollama' || ollamaInstalled;
-      currentChecks.push({ id: checkId, label: `${providerName} configured`, status: ready ? 'ok' : 'action_needed', category: 'automated' });
+      checks.push({ id: checkId, label: `${providerName} configured`, status: ready ? 'ok' : 'action_needed', category: 'automated' });
       continue;
     }
     if (provider?.auth_type === 'agent-sdk') {
       // No key to re-enter, and the one check of the sign-in is a model call.
-      currentChecks.push({ id: checkId, label: `${providerName}: the Claude sign-in does not move with your data. Sign in to Claude on this Mac if you have not yet.`, status: 'action_needed', category: 'action' });
+      checks.push({ id: checkId, label: `${providerName}: the Claude sign-in does not move with your data. Sign in to Claude on this Mac if you have not yet.`, status: 'action_needed', category: 'action' });
       continue;
     }
     const hasKey = !!provider && hasCredential(provider.id);
-    currentChecks.push({
+    checks.push({
       id: checkId,
       label: hasKey ? `${providerName} API key moved with your data` : `${providerName} API key needs re-entry`,
       status: hasKey ? 'ok' : 'action_needed',
@@ -246,22 +248,10 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
   // one needs no action; a failing one gets a reconnect card that clears on Re-check after reauth.
   const googleAccounts = listConnectedAccounts('google_accounts');
   if (googleAccounts.length > 0) {
-    for (const acc of googleAccounts) {
-      const valid = await accountTokenValid('google', acc.id);
-      currentChecks.push({
-        id: `google-account-${acc.id}`,
-        label: valid ? `Google connected: ${acc.email ?? `${acc.kind} account`}` : `Reconnect Google: ${acc.email ?? `${acc.kind} account`}`,
-        status: valid ? 'ok' : 'action_needed',
-        category: valid ? 'automated' : 'action',
-        detail: valid
-          ? 'Signed in and working on this machine.'
-          : "This account's sign-in needs refreshing here. Reconnect signs it in (localhost redirect), then it clears on Re-check.",
-        cta: valid ? undefined : { type: 'reconnect_oauth', label: 'Reconnect', target: `google:${acc.id}` },
-      });
-    }
+    for (const acc of googleAccounts) checks.push(await accountCard('google', acc));
   } else if (manifest.contents.google_workspace_connected || hasConnectedAccount('google_accounts')) {
     // Legacy DB without the accounts table, one generic reconnect.
-    currentChecks.push({
+    checks.push({
       id: 'google-auth',
       label: 'Reconnect Google',
       status: 'action_needed',
@@ -275,21 +265,9 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
   // only one that fails to refresh gets a reconnect card.
   const microsoftAccounts = listConnectedAccounts('microsoft_accounts');
   if (microsoftAccounts.length > 0) {
-    for (const acc of microsoftAccounts) {
-      const valid = await accountTokenValid('microsoft', acc.id);
-      currentChecks.push({
-        id: `microsoft-account-${acc.id}`,
-        label: valid ? `Microsoft connected: ${acc.email ?? `${acc.kind} account`}` : `Reconnect Microsoft: ${acc.email ?? `${acc.kind} account`}`,
-        status: valid ? 'ok' : 'action_needed',
-        category: valid ? 'automated' : 'action',
-        detail: valid
-          ? 'Signed in and working on this machine.'
-          : "This account's sign-in needs refreshing here. Reconnect signs it in, then it clears on Re-check.",
-        cta: valid ? undefined : { type: 'reconnect_oauth', label: 'Reconnect', target: `microsoft:${acc.id}` },
-      });
-    }
+    for (const acc of microsoftAccounts) checks.push(await accountCard('microsoft', acc));
   } else if (manifest.contents.microsoft_connected || hasConnectedAccount('microsoft_accounts')) {
-    currentChecks.push({
+    checks.push({
       id: 'microsoft-auth',
       label: 'Reconnect Microsoft',
       status: 'action_needed',
@@ -305,7 +283,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     // Detect FDA by opening the Messages DB from this (server) process, the one that reads iMessage at
     // runtime: it opens when granted and throws EPERM under macOS TCC when not. Re-check re-runs the probe.
     const fdaGranted = messagesReadable();
-    currentChecks.push({
+    checks.push({
       id: 'imessage-fda',
       label: fdaGranted ? 'Full Disk Access granted (iMessage)' : 'Grant Full Disk Access for iMessage',
       status: fdaGranted ? 'ok' : 'action_needed',
@@ -321,7 +299,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
   // surface it so the user sees remote access carried over (auto-starts once cloudflared is installed).
   if (checkDbConfigFlag('tunnel_enabled')) {
     const cfInstalled = commandExists('cloudflared');
-    currentChecks.push({
+    checks.push({
       id: 'cloudflared',
       label: cfInstalled ? 'cloudflared installed' : 'cloudflared not installed yet',
       status: cfInstalled ? 'ok' : 'action_needed',
@@ -340,7 +318,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     const conflictNote = isNamed
       ? ' IMPORTANT: a named tunnel runs on one machine only: make sure the old Dojo has its tunnel turned OFF, or neither will connect.'
       : '';
-    currentChecks.push({
+    checks.push({
       id: 'cloudflare-tunnel',
       // Nothing here can see the old Dojo, so a named tunnel waits until the owner marks it done.
       label: isNamed ? 'Cloudflare named tunnel restored: disable it on the old Dojo' : 'Cloudflare tunnel configuration restored',
@@ -358,7 +336,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
   try {
     const tw = getDb().prepare('SELECT account_sid FROM twilio_config WHERE id = 1').get() as { account_sid: string | null } | undefined;
     if (tw?.account_sid) {
-      currentChecks.push({
+      checks.push({
         id: 'twilio',
         label: 'Twilio configuration restored',
         status: 'ok',
@@ -368,6 +346,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     }
   } catch { /* twilio table may not exist on legacy dbs */ }
 
+  currentChecks = checks;
   broadcastChecks();
 
   try {
@@ -415,17 +394,29 @@ function listConnectedAccounts(
   }
 }
 
-// Validate an account's migrated token by getting a usable access token (refreshes via the stored
-// refresh token). False on any failure, so a broken account shows a reconnect card until reauthed.
-async function accountTokenValid(provider: 'google' | 'microsoft', accountId: string): Promise<boolean> {
+// The card of one migrated account, from a real refresh of its sign-in: a stored token that has not run out proves
+// nothing. A refused refresh disconnects the account, so a try that failed and left it connected got no answer.
+async function accountCard(provider: 'google' | 'microsoft', acc: { id: string; email: string | null; kind: string }): Promise<PostMigrationCheck> {
+  const name = provider === 'google' ? 'Google' : 'Microsoft';
+  const who = acc.email ?? `${acc.kind} account`;
+  const card = { id: `${provider}-account-${acc.id}`, status: 'action_needed' as const, category: 'action' as const };
+  let refused = false;
   try {
     const token = provider === 'google'
-      ? await getValidGoogleToken(accountId)
-      : await getValidMsToken(accountId);
-    return !!token;
-  } catch {
-    return false;
+      ? await getValidGoogleToken(acc.id, true)
+      : await getValidMsToken(acc.id, true);
+    if (token) return { ...card, status: 'ok', category: 'automated', label: `${name} connected: ${who}`, detail: 'Signed in and working on this machine.' };
+    refused = !(provider === 'google' ? getGoogleAccount(acc.id) : getMicrosoftAccount(acc.id))?.connected;
+  } catch { /* not tried */ }
+  if (!refused) {
+    return { ...card, label: `${name} could not be tried: ${who}`, detail: 'No answer came back, so this sign-in is neither proven nor refused. Check the internet connection, then hit Re-check.' };
   }
+  return {
+    ...card,
+    label: `Reconnect ${name}: ${who}`,
+    detail: `This account's sign-in needs refreshing here. Reconnect signs it in${provider === 'google' ? ' (localhost redirect)' : ''}, then it clears on Re-check.`,
+    cta: { type: 'reconnect_oauth', label: 'Reconnect', target: `${provider}:${acc.id}` },
+  };
 }
 
 function checkDbConfigFlag(key: string): boolean {

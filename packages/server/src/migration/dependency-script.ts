@@ -86,7 +86,7 @@ function techniqueBlocks(): string[] {
     const dir = expandTilde(t.directory_path);
     // Something odd in one technique's file costs that technique only.
     try {
-      const manifest = readDependencyManifest(dir);
+      const manifest = readDependencyManifest(dir, true);
 
       const lines: string[] = [];
 

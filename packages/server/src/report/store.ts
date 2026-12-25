@@ -193,6 +193,16 @@ export function releaseApproval(id: string): ReportRow | null {
   );
 }
 
+/** For the start of the server, when no send is under way: a report left `approved` by a restart waits on its card
+ *  again, and the signature search at the next Post finds an issue that was filed already. */
+export function releaseStrandedApprovals(): void {
+  getDb().prepare(
+    `UPDATE dojo_reports
+        SET status = 'awaiting_approval', approved_at = NULL, updated_at = datetime('now')
+      WHERE status = 'approved'`,
+  ).run();
+}
+
 export function markExported(id: string, exportPath: string): ReportRow | null {
   return transition(
     `UPDATE dojo_reports

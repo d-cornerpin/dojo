@@ -1,5 +1,5 @@
 // Shapes what `collect.ts` returned into two outputs, and the split is the privacy model: `sources` is a
-// subset of `TelemetrySources` by type (closed-domain facts); `bundle` is raw and never leaves the box;
+// subset of `TelemetrySources` by type (closed-domain facts); `bundle` is raw and is never posted or attached;
 // `audit_log.target` and `.detail` appear in exactly one of them. Calls pair by `call_id`,
 // never by position. Every string the agent reads is scrubbed as `writeBundle` does. Nothing here posts.
 
@@ -17,7 +17,8 @@ import { COLLECTOR_CAPS, resolveWindow, type GatherWindow, type WindowRequest } 
 import type { DominantFailure } from './signature.js';
 import type { CallFacts, TelemetrySources, ToolCallFacts, TurnFacts, WorkFacts } from './telemetry-build.js';
 
-/** What `gatherEvidence` answers. `sources` is telemetry-bound; `bundle` never leaves. */
+/** What `gatherEvidence` answers. `sources` is telemetry-bound; `bundle` is never posted or attached (the agent's
+ *  model reads it). */
 export interface Evidence {
   window: GatherWindow;
   sources: Omit<TelemetrySources, 'reportId' | 'createdAt' | 'signature' | 'lane'>;

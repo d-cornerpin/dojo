@@ -1199,7 +1199,7 @@ export async function executeGoogleWriteTool(
       });
 
       const result = await googleWrite('POST', `${GMAIL_BASE}/messages/send`, { raw }, agentId, agentName, 'gmail_send', { to, subject, slot, inlineAttachments: inline.length, driveAttachments: overflow.length }, undefined, slot);
-      if (!result.ok) return `Error sending email: ${result.error}`;
+      if (!result.ok) return `Error sending email: ${result.error}${result.unknown ? ' Look in Sent before you send it again.' : ''}`;
 
       // Capture the provider id the Gmail API returned. A 2xx with no message id means we cannot confirm the
       // send; fail the turn and write an unverified receipt so the gate blocks close.
@@ -1237,7 +1237,7 @@ export async function executeGoogleWriteTool(
 
       const result = await googleWrite('POST', `${GMAIL_BASE}/messages/send`, { raw, threadId }, agentId, agentName, 'gmail_reply', { messageId, replyAll, slot, inlineAttachments: inline.length, driveAttachments: overflow.length }, undefined, slot);
       noteReplyTarget(messageId, bareAddress(splitAddressList(replyTo)[0] ?? ''), threadId);
-      if (!result.ok) return `Error replying to email: ${result.error}`;
+      if (!result.ok) return `Error replying to email: ${result.error}${result.unknown ? ' Look in Sent before you send it again.' : ''}`;
 
       // Capture the provider id; a missing id fails the turn.
       const replyData = result.data as { id?: string; threadId?: string } | null;
@@ -1355,7 +1355,7 @@ export async function executeGoogleWriteTool(
       const fwdSubject = origSubject.startsWith('Fwd:') ? origSubject : `Fwd: ${origSubject}`;
       const raw = buildRfc2822Email(to, fwdSubject, fwdBody, { attachments: inline });
       const result = await googleWrite('POST', `${GMAIL_BASE}/messages/send`, { raw }, agentId, agentName, 'gmail_forward', { messageId, to, slot, inlineAttachments: inline.length, driveAttachments: overflow.length, preservedFromOriginal: origAttachments.length }, undefined, slot);
-      if (!result.ok) return `Error forwarding email: ${result.error}`;
+      if (!result.ok) return `Error forwarding email: ${result.error}${result.unknown ? ' Look in Sent before you send it again.' : ''}`;
 
       // Capture the provider id; a missing id fails the turn.
       const fwdData = result.data as { id?: string; threadId?: string } | null;

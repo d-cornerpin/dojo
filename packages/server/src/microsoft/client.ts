@@ -7,7 +7,7 @@ import { getValidAccessTokenForAccount } from './auth.js';
 import { getMicrosoftAccount } from './accounts.js';
 import { logMicrosoftActivity } from './activity-log.js';
 import { recordAtDoor, inOutboundScope, recordedId } from '../agent/v2/outbound.js';
-import { classifyProviderError, neverConnected } from '../agent/provider-error.js';
+import { classifyProviderError, failedCall, neverConnected, noAnswerBehind } from '../agent/provider-error.js';
 
 const logger = createLogger('ms-client');
 
@@ -54,15 +54,6 @@ export interface MsGraphResult {
   /** A write went out and no answer came back: it may have been done. */
   unknown?: boolean;
   apiEndpoint: string;
-}
-
-/** A gateway's word that no answer came from behind it: a write may have been done all the same. */
-export const noAnswerBehind = (status: number): boolean => status === 502 || status === 504;
-
-/** The failed result of a call; `unanswered` when nobody said what became of it, which leaves a write unknown. */
-function failed(method: string, apiEndpoint: string, msg: string, unanswered: boolean): MsGraphResult {
-  const unknown = unanswered && method !== 'GET';
-  return { ok: false, data: null, error: unknown ? `${msg} (no answer came back, so it may have gone through: check before you do it again.)` : msg, unknown, apiEndpoint };
 }
 
 async function callGraph(
@@ -122,7 +113,7 @@ async function callGraph(
       } catch {
         errorMsg = `HTTP ${resp.status}`;
       }
-      return failed(method, url, errorMsg, noAnswerBehind(resp.status));
+      return { ok: false, data: null, ...failedCall(method !== 'GET', errorMsg, noAnswerBehind(resp.status)), apiEndpoint: url };
     }
 
     if (resp.status === 202 || resp.status === 204) {
@@ -144,7 +135,7 @@ async function callGraph(
     }
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Microsoft Graph API call failed', { method, endpoint: url, error: msg });
-    return failed(method, url, msg, unanswered);
+    return { ok: false, data: null, ...failedCall(method !== 'GET', msg, unanswered), apiEndpoint: url };
   } finally {
     slot?.release();
   }

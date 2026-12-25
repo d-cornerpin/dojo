@@ -53,6 +53,15 @@ export function neverConnected(facts: ProviderErrorFacts, text = ''): boolean {
     || /enotfound|eai_again|getaddrinfo|econnrefused|ehostunreach|enetunreach/i.test(text);
 }
 
+/** A gateway's word that no answer came from behind it: a write may have been done all the same. */
+export const noAnswerBehind = (status: number): boolean => status === 502 || status === 504;
+
+/** How a failed call to a service is told: `unanswered` (nobody said what became of it) leaves a write unknown. */
+export function failedCall(write: boolean, msg: string, unanswered: boolean): { error: string; unknown: boolean } {
+  const unknown = unanswered && write;
+  return { error: unknown ? `${msg} (no answer came back, so it may have gone through: check before you do it again.)` : msg, unknown };
+}
+
 /** Socket and connection codes that make a failure class `network` (no HTTP answer), before or after the stream started; only NEVER_CONNECTED_CODES means the call never reached the provider. */
 const TRANSPORT_CODES = new Set([
   'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE',

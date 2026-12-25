@@ -2,6 +2,7 @@
 
 import { createLogger } from '../logger.js';
 import { openAgentCall, STOPPED_BY_USER } from '../agent/abortable-call.js';
+import { classifyProviderError, failedCall, neverConnected, noAnswerBehind } from '../agent/provider-error.js';
 import { getValidAccessTokenForAccount } from './auth.js';
 import { getGoogleAccount } from './accounts.js';
 import { logGoogleActivity } from './activity-log.js';
@@ -26,6 +27,8 @@ export interface GoogleApiResult {
   error?: string;
   /** The HTTP status, when Google answered with a refusal or a failure; absent when no answer came back. */
   status?: number;
+  /** A write went out and no answer came back: it may have been done. */
+  unknown?: boolean;
   apiEndpoint: string;
 }
 
@@ -40,6 +43,8 @@ async function googleFetch(
   // (the only doors an agent's tool reaches this through) pass it. No agentId means platform plumbing
   // (token refresh, boot probe) with no agent to be stopped by.
   agentId?: string,
+  // Whether a lost answer can leave something done: false for a read, by whatever method Google takes it.
+  write = method !== 'GET',
 ): Promise<GoogleApiResult> {
   const token = await getValidAccessTokenForAccount(accountId);
 
@@ -99,7 +104,7 @@ async function googleFetch(
       } catch {
         errorMsg = `HTTP ${resp.status}`;
       }
-      return { ok: false, data: null, error: errorMsg, status: resp.status, apiEndpoint: url };
+      return { ok: false, data: null, ...failedCall(write, errorMsg, noAnswerBehind(resp.status)), status: resp.status, apiEndpoint: url };
     }
 
     // Some endpoints return 204 No Content
@@ -117,12 +122,13 @@ async function googleFetch(
   } catch (err) {
     // A stop is named as a stop before the transport calls it a failure. Read off this call's OWN
     // controller, so the composed deadline can never answer yes.
+    const unanswered = !neverConnected(classifyProviderError(err));
     if (slot?.cutByStop()) {
-      return { ok: false, data: null, error: STOPPED_BY_USER, apiEndpoint: url };
+      return { ok: false, data: null, error: STOPPED_BY_USER, unknown: unanswered && write, apiEndpoint: url };
     }
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Google API call failed', { method, url, error: msg });
-    return { ok: false, data: null, error: msg, apiEndpoint: url };
+    return { ok: false, data: null, ...failedCall(write, msg, unanswered), apiEndpoint: url };
   } finally {
     slot?.release();
   }
@@ -139,7 +145,7 @@ export function googleRead(
   // A query Google takes as a POST (free/busy) is still a read.
   body?: unknown,
 ): Promise<GoogleApiResult> {
-  return googleFetch(body === undefined ? 'GET' : 'POST', url, body, undefined, accountId, agentId).then(result => {
+  return googleFetch(body === undefined ? 'GET' : 'POST', url, body, undefined, accountId, agentId, false).then(result => {
     // A watcher's own poll ('system') is not logged: only reads made for an agent are activity.
     if (agentId !== 'system') logGoogleActivity({
       agentId, agentName, action, actionType: 'read',

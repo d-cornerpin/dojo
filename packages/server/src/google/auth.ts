@@ -17,6 +17,7 @@ import {
 } from './accounts.js';
 import { createLogger } from '../logger.js';
 import { classifyTokenRefreshFailure, otherMailboxRefusal } from '../services/oauth-refresh-classify.js';
+import { setMailListAside, takeMailListBack } from '../services/channel-safe-senders.js';
 
 const logger = createLogger('google-auth');
 
@@ -293,11 +294,11 @@ export async function discoverGrantedScopes(slot: AccountSlot = 'agent'): Promis
 const refreshPromises: Map<string, Promise<string | null> | null> = new Map();
 
 /** Valid access token for a specific account id, refreshing if needed (the slot wrapper delegates here). */
-export async function getValidAccessTokenForAccount(accountId: string): Promise<string | null> {
+export async function getValidAccessTokenForAccount(accountId: string, forceRefresh = false): Promise<string | null> {
   const acc = getGoogleAccount(accountId);
   if (!acc) return null;
   // Return current token if valid with 5-minute buffer
-  if (acc.accessToken && Date.now() < (acc.tokenExpiresAt ?? 0) - 5 * 60 * 1000) return acc.accessToken;
+  if (!forceRefresh && acc.accessToken && Date.now() < (acc.tokenExpiresAt ?? 0) - 5 * 60 * 1000) return acc.accessToken;
   // Deduplicate concurrent refresh calls per account
   const existing = refreshPromises.get(accountId);
   if (existing) return existing;
@@ -551,6 +552,7 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
       enabled: true,
       lastVerifiedAt: new Date().toISOString(),
     });
+    if (email) takeMailListBack('gmail', accountId, email);
 
     // Soft warning if the same email is connected as both an agent and a user account (not a refusal:
     // testing and recovery are legitimate); logged as a breadcrumb for support.
@@ -584,6 +586,7 @@ export function disconnectGoogle(slot: AccountSlot = 'agent'): void {
 export function disconnectGoogleAccount(accountId: string): void {
   const acc = getGoogleAccount(accountId);
   if (!acc) return;
+  if (acc.email) setMailListAside('gmail', acc.id, acc.email);
   if (acc.position === 1) {
     updateGoogleAccount(acc.id, {
       enabled: false, connected: false, email: null,

@@ -1667,6 +1667,14 @@ export async function executeMicrosoftWriteTool(
       const prefix = drivePrefix(driveId);
 
       if (!filePaths || filePaths.length === 0) return 'Error: file_paths must be a non-empty array';
+      // OneDrive does not tell capital letters apart, and a file of the same name replaces the earlier one.
+      const byName = new Map<string, string[]>();
+      for (const p of new Set(filePaths)) {
+        const name = p.slice(p.lastIndexOf('/') + 1).toLowerCase();
+        byName.set(name, [...(byName.get(name) ?? []), p]);
+      }
+      const clashes = [...byName.values()].filter((paths) => paths.length > 1);
+      if (clashes.length > 0) return `Error: nothing was uploaded: these paths share a file name, so one would replace the other: ${clashes.map((paths) => paths.join(', ')).join('; ')}. Rename one, or upload them to different folders.`;
 
       const fs = await import('node:fs');
       const token = await (await import('./auth.js')).getValidAccessTokenForAccount(slot);
