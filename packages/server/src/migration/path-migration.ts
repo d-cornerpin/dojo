@@ -10,12 +10,14 @@ const logger = createLogger('path-migration');
 /**
  * Replace `oldHome` with `newHome` only where it is a whole path prefix (followed by end of text, `/`,
  * whitespace, a quote or a JSON/YAML delimiter), so a folder that merely starts with the old home
- * (`<oldHome>x`, `<oldHome>-old`) is left alone. Both are literal: a `$` in newHome is never a pattern.
+ * (`<oldHome>x`, `<oldHome>-old`) or holds it deeper down is left alone. Both are literal: a `$` in newHome is never a pattern.
  */
 export function swapHome(text: string, oldHome: string, newHome: string): string {
   if (!oldHome) return text;
   const escaped = oldHome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return text.replace(new RegExp(`${escaped}(?=$|[/\\s"'\`,;:)\\]}>\\\\])`, 'g'), () => newHome);
+  // On the left, a name character means a longer path (`/Volumes/x/Users/...`),
+  // unless it ends an escape like `\n` or a compiler flag like `-I`.
+  return text.replace(new RegExp(`(?:(?<![\\p{L}\\p{M}\\p{N}_.~)-])|(?<=\\\\[nrt]|(?:^|[\\s"'\`=(,[]|\\\\[nrt])-[A-Za-z]))${escaped}(?=$|[/\\s"'\`,;:)\\]}>\\\\])`, 'gu'), () => newHome);
 }
 
 export function migratePaths(rawOldHome: string, rawNewHome: string, dojoDir: string, cloudflaredDir: string): void {

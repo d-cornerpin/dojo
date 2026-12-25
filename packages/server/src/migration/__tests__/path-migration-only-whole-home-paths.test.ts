@@ -41,6 +41,12 @@ describe('swapHome', () => {
   it('treats regex characters in the old home literally', () => {
     expect(swapHome(`${REGEXY}/a ${OLD}/b`, `${REGEXY}`, `${NEW}`)).toBe(`${NEW}/a ${OLD}/b`);
   });
+  it('knows a volume name with an accent or a bracket, and a path glued to a compiler flag', () => {
+    for (const volume of ['/Volumes/Caf\u00e9', '/Volumes/Old (2)', '/Volumes/Disk-b'])
+      expect(swapHome(`${volume}${OLD}/x`, OLD, NEW)).toBe(`${volume}${OLD}/x`);
+    for (const flag of ['cc -I', '-I', 'CFLAGS="-I', '["-L', '[-L', 'LDFLAGS=-L', '-Wl,-L', 'cc\\n-I'])
+      expect(swapHome(`${flag}${OLD}/lib`, OLD, NEW)).toBe(`${flag}${NEW}/lib`);
+  });
   it('replaces every occurrence', () => {
     expect(swapHome(`${OLD}/a:${OLD}/b`, `${OLD}`, '/h')).toBe('/h/a:/h/b');
   });
@@ -98,6 +104,14 @@ describe('names that continue the old home with other characters', () => {
 });
 
 describe('migratePaths keeps its hands off what it must not touch', () => {
+  it('a folder on another volume that holds the old home deeper down keeps its name', () => {
+    const dojo = tmp();
+    const volume = `/Volumes/Archive${OLD}/notes`;
+    fs.writeFileSync(path.join(dojo, 'secrets.yaml'), `a: ${volume}\nb: file://${OLD}/x\nc: "cd\\n${OLD}/y"\n`);
+    migratePaths(OLD, NEW, dojo, path.join(NEW, '.cloudflared'));
+    expect(fs.readFileSync(path.join(dojo, 'secrets.yaml'), 'utf-8'))
+      .toBe(`a: ${volume}\nb: file://${NEW}/x\nc: "cd\\n${NEW}/y"\n`);
+  });
   it('a database failure halfway leaves NOTHING rewritten and the import fails', () => {
     const dojo = tmp();
     fs.mkdirSync(path.join(dojo, 'data'));

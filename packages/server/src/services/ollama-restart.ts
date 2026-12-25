@@ -182,10 +182,17 @@ export async function endStuckStart(host: OllamaHost, baseUrl: string, residentC
   if (!was) return null;
   noteUpkeep({ starting: undefined });
   if (await host.answers(baseUrl)) return null;
+  const l = await host.listener(portOf(baseUrl));
+  // A serve or an app that is gone is not stuck: the caller starts what is installed.
+  if (!l && (was === 'serve' || (was === 'app' && (await host.appPids()).length === 0))) return null;
   logger.warn('A start the Dojo made is still not answering at the next look; it is ended and Ollama is started another way', { was });
   if (was === 'app') await stopApp(host).catch(() => undefined);
   else if (was === 'service') await host.stopBrewService().catch(() => undefined);
-  else { const l = upkeepRecord().settled; if (l) host.terminate(l.pid); }
+  else {
+    // A saved number may be another program's by now: only an Ollama that holds the port under it is ended.
+    const saved = upkeepRecord().settled;
+    if (l && l.pid === saved?.pid && isOllamaProgram(l.path)) host.terminate(l.pid);
+  }
   const formula = was !== 'serve' && await host.hasBrew()
     && (await host.brewFormulaInstalled() || await host.brew(['install', 'ollama']).then(() => true, () => false));
   const started: Start = formula ? await startLasting(host, baseUrl, residentCount, was === 'app') : 'dead';

@@ -41,6 +41,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: 
 import { runMigrations } from '../../db/migrations.js';
 import { getSoulContent } from '../assembler.js';
 import { composePrimarySoul, OOBE_STYLE_GUIDES } from '../oobe-soul.js';
+import { identityRouter } from '../../gateway/routes/identity.js';
 
 const HOME = path.join(TEST_HOME_ROOT, HOME_DIR_NAME);
 const PROMPTS = path.join(HOME, '.dojo', 'prompts');
@@ -114,5 +115,15 @@ describe('the default soul asks no approval', () => {
     expect(getSoulContent(HELPER)).toContain(
       "# Owner's standing rules (apply to every agent acting on the owner's behalf)\n\nAlways cc the shop mailbox.\n\n(Your reporting rules above",
     );
+  });
+
+  it('a rule pasted into setup under its own heading, with a section after Rules, still reaches a helper', async () => {
+    fs.writeFileSync(path.join(PROMPTS, 'SOUL.md'), '# Me\n\n## Rules\nBe brief.\n\n## Notes\nMine.\n', 'utf-8');
+    await identityRouter.request('/identity/generate', {
+      method: 'POST', body: JSON.stringify({ restyle: true, rules: '## Invoices\nFile them in the blue folder.' }),
+    });
+    seedAgent(HELPER, 'Scout');
+    expect(getSoulContent(HELPER)).toContain('Be brief.\n### Invoices\nFile them in the blue folder.\n');
+    expect(getSoulContent(PRIMARY)).toContain('\n## Notes\nMine.');
   });
 });

@@ -1,5 +1,5 @@
-// Appends the chosen style to `## Communication Style` and the owner's rules to `## Rules` (the last section,
-// which extractMarkdownSection carries to sub-agents); `{{agent_name}}` stays for assembly time.
+// Appends the chosen style to `## Communication Style` and the owner's rules to the end of the `## Rules` section,
+// which extractMarkdownSection carries to sub-agents; `{{agent_name}}` stays for assembly time.
 
 import { DEFAULT_SOUL_MD } from './templates.js';
 
@@ -34,6 +34,11 @@ export function composePrimarySoul(fields: OobeSoulFields, base: string = DEFAUL
   const held = KNOWN_GUIDES.find((g) => base.includes(`${g}\n`));
   const style = (Object.hasOwn(OOBE_STYLE_GUIDES, asked) ? OOBE_STYLE_GUIDES[asked] : held) ?? (base === DEFAULT_SOUL_MD ? OOBE_STYLE_GUIDES.balanced : '');
   const soul = KNOWN_GUIDES.reduce((s, g) => s.split(`${g}\n`).join(''), base).replace(RULES_HEADING, () => style ? `${style}\n${RULES_HEADING}` : RULES_HEADING);
-  const extraRules = (fields.rules ?? '').trim();
-  return extraRules && !soul.includes(extraRules) ? `${soul.trimEnd()}\n${extraRules}\n` : soul;
+  // Its headings go below `##`: one at that level would end the Rules section that helpers are handed.
+  const extraRules = (fields.rules ?? '').trim().replace(/^#{1,2}(?=\s)/gm, '###');
+  if (!extraRules || soul.includes(extraRules)) return soul;
+  const body = soul.indexOf(RULES_HEADING) + RULES_HEADING.length;
+  const next = soul.slice(body).search(/^#{1,2}\s/m);
+  const end = next < 0 ? soul.length : body + next;
+  return `${soul.slice(0, end).trimEnd()}\n${extraRules}\n${next < 0 ? '' : `\n${soul.slice(end)}`}`;
 }

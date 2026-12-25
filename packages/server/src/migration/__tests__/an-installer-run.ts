@@ -11,6 +11,7 @@ export const techniques: Array<{ name: string; directory_path: string }> = [];
 export function runInstaller(
   declared: Array<{ name: string; manifest: Partial<DependencyManifest> }>,
   failing = '',
+  before: () => void = () => {},
 ): { status: number | null; output: string } {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'installer-'));
   techniques.length = 0;
@@ -20,11 +21,19 @@ export function runInstaller(
     fs.writeFileSync(path.join(dir, 'dependencies.json'), JSON.stringify(manifest));
     techniques.push({ name, directory_path: dir });
   });
+  before();
   const bin = path.join(home, 'bin');
   fs.mkdirSync(bin);
   for (const tool of ['npm', 'pip3', 'gem', 'cargo', 'go']) {
     fs.writeFileSync(path.join(bin, tool), `#!/bin/sh\necho "ran ${tool} $*"\n[ "${tool}" != "${failing}" ]\n`, { mode: 0o755 });
   }
+  // A curl that has written half the file when it fails, and makes a folder only when asked to.
+  fs.writeFileSync(path.join(bin, 'curl'), `#!/bin/sh
+while [ $# -gt 0 ]; do case "$1" in --create-dirs) make=1;; -o) out="$2"; shift;; esac; shift; done
+[ -n "$make" ] && mkdir -p "$(dirname "$out")"
+echo half > "$out"
+[ curl != "${failing}" ]
+`, { mode: 0o755 });
   const script = path.join(home, 'setup.sh');
   fs.writeFileSync(script, buildCombinedInstaller());
   const run = spawnSync('bash', [script], { env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf-8' });

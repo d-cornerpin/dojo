@@ -133,7 +133,9 @@ function techniqueBlocks(): string[] {
         const dest = safeRel(a.destination);
         if (!url || !dest) { lines.push(skipped(`unsafe download address or destination ${JSON.stringify(a.url)}`)); continue; }
         const target = `${techBase}/${dest}`;
-        lines.push(`[ -f ${target} ] || run curl -fL ${url} -o ${target}`);
+        const digest = String(a.sha256 ?? '').trim().toLowerCase();
+        const sha = /^[0-9a-f]{64}$/.test(digest) ? ` ${digest}` : '';
+        lines.push(`whole ${target}${sha} || run fetch ${url} ${target}${sha}`);
       }
       for (const step of manifest.manual_steps) {
         lines.push(`echo "  MANUAL: ${shellText(step)}"`);
@@ -187,6 +189,9 @@ export function buildCombinedInstaller(): string {
     'FAILED=0',
     'note() { printf "\\n=== %s ===\\n" "$1"; }',
     'run()  { echo "+ $*"; eval "$@" || { echo "  ! FAILED: $*"; FAILED=1; }; }',
+    // A download takes the file's own name only when whole: it arrived, and matches its sha256 where one is declared.
+    'whole() { [ -f "$1" ] && { [ -z "${2:-}" ] || [ "$(shasum -a 256 < "$1" | cut -c1-64)" = "$2" ]; }; }',
+    'fetch() { curl -fL --create-dirs "$1" -o "$2.part" && whole "$2.part" "${3:-}" && mv "$2.part" "$2"; }',
     '',
     'echo "Setting up your migrated Dojo..."',
     '',

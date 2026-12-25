@@ -187,6 +187,7 @@ describe('re-review LOW-1 / LOW-3: no contending supervisor, and no start that s
     await repair();
     expect(cards()).toEqual([]);
     await repair();
+    expect(mac.terms).toHaveLength(1);
     expect(cards()).toEqual([OLLAMA_DOWN_WORDS]);
     expect(upkeepRecord().starting).toBeUndefined();
   });
