@@ -2,6 +2,7 @@
 // Google Workspace WRITE Tools, Native REST API
 // ════════════════════════════════════════
 
+import { noteReplyTarget } from '../agent/v2/outbound.js';
 import type { ToolDefinition } from '../agent/tools/types.js';
 import { googleRead, googleWrite } from './client.js';
 import { collectAttachmentParts, gmailHeader, type GmailMessagePart } from './gmail-attachments.js';
@@ -1235,6 +1236,7 @@ export async function executeGoogleWriteTool(
       });
 
       const result = await googleWrite('POST', `${GMAIL_BASE}/messages/send`, { raw, threadId }, agentId, agentName, 'gmail_reply', { messageId, replyAll, slot, inlineAttachments: inline.length, driveAttachments: overflow.length }, undefined, slot);
+      noteReplyTarget(messageId, bareAddress(splitAddressList(replyTo)[0] ?? ''), threadId);
       if (!result.ok) return `Error replying to email: ${result.error}`;
 
       // Capture the provider id; a missing id fails the turn.

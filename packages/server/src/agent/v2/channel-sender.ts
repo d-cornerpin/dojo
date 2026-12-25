@@ -195,7 +195,7 @@ async function tryOnce(row: QueuedRow, now: number): Promise<boolean> {
   }
 }
 
-interface Payload { text: string; address: ReplyAddress; files?: string[]; smsFromPart?: number }
+interface Payload { text: string; address: ReplyAddress; files?: string[]; filesSent?: string[]; smsFromPart?: number }
 
 function parsedPayload(row: QueuedRow): Payload | null {
   try { return JSON.parse(row.payload_json) as Payload; } catch { return null; }
@@ -223,26 +223,36 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null, word
     }
     const refused = await refusalOf(row.agent_id, payload.address, to);
     if (refused !== null || to === null) return { delivered: false, final: true, detail: refused?.detail ?? null, receiptId: null, refusal: refused?.kind };
-    const files = payload.files ?? [];
+    // A file on the row's record as sent goes no more.
+    const sentBefore = payload.filesSent ?? [];
+    const files = (payload.files ?? []).filter((f) => !sentBefore.includes(f));
+    const noteSent = (file: string): void => {
+      sentBefore.push(file);
+      getDb().prepare(`UPDATE deliveries SET payload_json = json_set(payload_json, '$.filesSent', json(?)) WHERE id = ?`).run(JSON.stringify(sentBefore), row.id);
+    };
     const sent = await sendWordsThenFiles({ id: row.id, agentId: row.agent_id, channel: payload.address.channel }, to, files,
-      wordsWent === null && (payload.text || files.length === 0) ? async () => {
-        const res = await sendBy(row.agent_id, payload.text, payload.address, to, payload.smsFromPart ?? 0);
+      wordsWent === null && (payload.text || !payload.files?.length) ? async () => {
+        // A try after the first may follow a lost answer: Twilio is asked for the words before they go again.
+        const since = row.attempts > 0 ? Date.parse(row.created_at.replace(' ', 'T') + 'Z') : undefined;
+        const res = await sendBy(row.agent_id, payload.text, payload.address, to, payload.smsFromPart ?? 0, since);
         // A long SMS that failed midway: the row's payload says where the next try starts, so the parts already
         // delivered go no more. One parameterised update; the next pass reads the payload fresh.
         if (!res.ok && res.nextPart !== undefined && res.nextPart > (payload.smsFromPart ?? 0)) {
           getDb().prepare(`UPDATE deliveries SET payload_json = json_set(payload_json, '$.smsFromPart', ?) WHERE id = ?`).run(res.nextPart, row.id);
         }
         return res;
-      } : null);
+      } : null, { onSent: noteSent });
     const { words } = sent;
+    // What an earlier try already delivered counts: words on record, or a file.
+    const delivered = sent.delivered || wordsWent !== null || sentBefore.length > 0;
     if (words && (!words.delivered || files.length === 0)) return words;
     const missed = sent.missed.map((m) => `${path.basename(m.file)} (${m.why})`);
     const detail = missed.length > 0 ? `not delivered: ${missed.join(', ')}` : null;
     const held = sent.missed.length > 0 && sent.missed.every((m) => m.why === STILL_UPLOADING);
     // The agent hears of a missed file once: here when something went, every missed file is still uploading, or the
     // reply is not an answer (it gets no undelivered notice), else by the undelivered notice, which names the files.
-    if (detail && (sent.delivered || held || row.tool === 'download-links')) await tellOfFilesNotSent(row.agent_id, to, missed);
-    return { delivered: sent.delivered, held, final: true, detail: [words?.detail, detail].filter(Boolean).join('; ') || null, receiptId: words?.receiptId ?? wordsWent, why: sent.delivered ? undefined : `its file(s) were ${detail}` };
+    if (detail && (delivered || held || row.tool === 'download-links')) await tellOfFilesNotSent(row.agent_id, to, missed);
+    return { delivered, held, final: true, detail: [words?.detail, detail].filter(Boolean).join('; ') || null, receiptId: words?.receiptId ?? wordsWent, why: delivered ? undefined : `its file(s) were ${detail}` };
   });
 }
 
@@ -258,7 +268,7 @@ export async function sendWordsThenFiles(
   to: string,
   files: readonly string[],
   sendWords: (() => Promise<{ ok: boolean; final?: boolean; detail?: string | null }>) | null,
-  opts: { agentId?: string } = {},
+  opts: { agentId?: string; onSent?: (file: string) => void } = {},
 ): Promise<WordsThenFiles> {
   const { withAdoptedOutbound } = await import('./outbound.js');
   const { sendIMessageWithAttachment, iMessageFileRefusal, STOP_DETAIL } = await import('../../services/imessage-bridge.js');
@@ -276,6 +286,7 @@ export async function sendWordsThenFiles(
         why ??= 'Messages could not send it';
       }
       if (why) missed.push({ file, why });
+      else opts.onSent?.(file);
     }
     return { words, missed, delivered: words !== null || missed.length < files.length };
   } finally {
@@ -304,7 +315,7 @@ async function refusalOf(agentId: string, a: ReplyAddress, to: string | null): P
     return { kind: 'imessage-off', detail: 'iMessage is switched off in Settings' };
   }
   const { mayAnswer } = await import('./channel-auth.js');
-  const approved = to !== null && mayAnswer(a.channel, to, 'agent', a.channel === 'email' ? { emailService: a.service ?? undefined, fromOwner: a.fromOwner } : undefined);
+  const approved = to !== null && mayAnswer(a.channel, to, 'agent', a.channel === 'email' ? { emailService: a.service ?? undefined, account: a.account, fromOwner: a.fromOwner } : undefined);
   if (!approved) return { kind: 'not-approved', detail: `${to ?? 'the recipient'} is no longer on the approved list` };
   if (a.channel !== 'sms') return null;
   const { getDefaultFromNumber, isSmsEnabled } = await import('../../twilio/auth.js');
@@ -313,7 +324,7 @@ async function refusalOf(agentId: string, a: ReplyAddress, to: string | null): P
   return isSmsEnabled(from) ? null : { kind: 'sms-off', detail: `texts are switched off for ${from}` };
 }
 
-async function sendBy(agentId: string, text: string, a: ReplyAddress, to: string, smsFromPart: number): Promise<{ ok: boolean; final?: boolean; detail?: string | null; nextPart?: number }> {
+async function sendBy(agentId: string, text: string, a: ReplyAddress, to: string, smsFromPart: number, smsSince?: number): Promise<{ ok: boolean; final?: boolean; detail?: string | null; nextPart?: number }> {
   const { writeToolReceipt } = await import('../../receipts/store.js');
   if (a.channel === 'imessage') {
     const { sendIMessageText, stripSystemTags } = await import('../../services/imessage-bridge.js');
@@ -330,7 +341,7 @@ async function sendBy(agentId: string, text: string, a: ReplyAddress, to: string
   if (a.channel === 'sms') {
     const { sendSms } = await import('../../twilio/client.js');
     const { getDefaultFromNumber } = await import('../../twilio/auth.js');
-    const res = await sendSms(to, text, a.from ?? getDefaultFromNumber() ?? '', undefined, smsFromPart);
+    const res = await sendSms(to, text, a.from ?? getDefaultFromNumber() ?? '', undefined, smsFromPart, smsSince);
     if (!res.ok) return { ok: false, final: !!res.status && res.status >= 400 && res.status < 500 && res.status !== 429, detail: res.error, nextPart: res.nextPart };
     const sid = res.data.sid;
     writeToolReceipt({ agentId, tool: 'sms_send', tier: 1, verified: !!sid, basis: sid ? 'provider-id' : 'http-status', providerId: sid ?? null, recipient: to, sentText: text, detail: { route: 'auto', textLength: text.length } });

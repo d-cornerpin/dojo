@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { Hono } from 'hono';
 import { getDb } from '../../db/connection.js';
 import { canvasMayRead } from '../../services/canvas-html.js';
+import { LINK_COPIES_DIR } from '../../services/public-share.js';
 import { createLogger } from '../../logger.js';
 
 const logger = createLogger('files-routes');
@@ -25,9 +26,9 @@ filesRouter.get('/:agentId', (c) => {
     // One row per path: the bare columns come from the newest row of each path.
     const rows = db.prepare(`
       SELECT id, filename, mime_type AS mimeType, size, file_path AS path, MAX(created_at) AS createdAt
-      FROM shared_files WHERE agent_id = ?
+      FROM shared_files WHERE agent_id = ? AND instr(file_path, ?) = 0
       GROUP BY file_path ORDER BY createdAt DESC LIMIT 200
-    `).all(agentId) as typeof files;
+    `).all(agentId, LINK_COPIES_DIR) as typeof files;
     files = rows.filter((row) => fs.existsSync(row.path) && canvasMayRead(row.path));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

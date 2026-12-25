@@ -28,6 +28,7 @@ async function twilioPost<T>(path: string, params: Record<string, string>, signa
   if (!creds) return { ok: false, error: 'Twilio is not configured.', status: 400 };
   const body = new URLSearchParams(params).toString();
   let res: Response;
+  let text: string;
   try {
     res = await fetch(`${TWILIO_API_BASE}/Accounts/${creds.sid}${path}`, {
       method: 'POST',
@@ -39,10 +40,10 @@ async function twilioPost<T>(path: string, params: Record<string, string>, signa
       body,
       signal, // the caller's slot under the owner's Stop (`sms-outbound.ts`, `voice-outbound.ts`)
     });
+    text = await res.text();
   } catch (err) {
     return { ok: false, error: `Twilio network error: ${err instanceof Error ? err.message : String(err)}`, status: 0 };
   }
-  const text = await res.text();
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;
     try {
@@ -59,6 +60,24 @@ async function twilioPost<T>(path: string, params: Record<string, string>, signa
 }
 
 // ── SMS ──
+
+/** The message Twilio already holds with these words to this number since `since`, undefined when it holds none, null
+ *  when the list could not be reached. */
+async function smsSentSince(to: string, from: string, body: string, since: number): Promise<TwilioSmsResponse | null | undefined> {
+  const creds = getTwilioCreds();
+  if (!creds) return undefined;
+  try {
+    const res = await fetch(`${TWILIO_API_BASE}/Accounts/${creds.sid}/Messages.json?${new URLSearchParams({ To: to, From: from, PageSize: '50' })}`,
+      { headers: { 'Authorization': authHeader(creds.sid, creds.token), 'Accept': 'application/json' } });
+    // Busy or broken is 'could not look'; a key that may only send is refused for good and still sends.
+    if (!res.ok) return res.status === 429 || res.status >= 500 ? null : undefined;
+    const { messages } = await res.json() as { messages?: TwilioSmsResponse[] };
+    // Twilio dates to the second, by its own clock: a few seconds of slack.
+    return messages?.find((m) => m.body === body && m.status !== 'failed' && m.status !== 'canceled' && Date.parse(m.date_created) >= since - 5000);
+  } catch {
+    return null;
+  }
+}
 
 export interface TwilioSmsResponse {
   sid: string;
@@ -109,6 +128,8 @@ export async function sendSms(
   signal?: AbortSignal,
   // A retry resumes at the part that failed; splitting is unchanged, so part numbers stay the same.
   fromPart = 0,
+  // Set on a later try: the part it resumes at is not posted again when Twilio holds it since this time.
+  since?: number,
 ): Promise<{ ok: true; data: TwilioSmsResponse } | { ok: false; error: string; status?: number; nextPart?: number }> {
   if (!to.trim() || !body.trim() || !from.trim()) {
     return { ok: false, error: 'to, body, and from are all required.' };
@@ -124,11 +145,10 @@ export async function sendSms(
   let failedStatus = 0;
   let failedIndex = 0;
   for (let i = fromPart; i < parts.length; i++) {
-    const res = await twilioPost<TwilioSmsResponse>('/Messages.json', {
-      To: to,
-      From: from,
-      Body: parts[i],
-    }, signal);
+    const held = i === fromPart && since !== undefined ? await smsSentSince(to, from, parts[i], since) : undefined;
+    const res = held ? { ok: true as const, data: held }
+      : held === null ? { ok: false as const, error: 'Twilio could not be reached to see whether the text already went', status: 0 }
+        : await twilioPost<TwilioSmsResponse>('/Messages.json', { To: to, From: from, Body: parts[i] }, signal);
     if (!res.ok) {
       failed = res.error;
       failedStatus = res.status;

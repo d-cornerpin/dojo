@@ -91,23 +91,28 @@ export async function runCallLLM(stateIn: AgentTurnState, ctxIn: CallLLMContext)
     volatileFrom = reassembly.volatileFrom;
   }
 
-  // Captions or strips images the pick cannot see; a picture the waiting person just sent gets a new try.
-  const nudgeAt = await enforceModelCapabilities(agentId, pick, messages, {
+  // Captions or strips images the pick cannot see, on a copy: the array keeps its pictures for a model that can see
+  // them. A picture the waiting person just sent gets a new try.
+  const seen = [...messages];
+  const nudgeAt = await enforceModelCapabilities(agentId, pick, seen, {
     retryFailed: state.loopCount === 1 && counterparty.kind === 'user' && turnCtx.root?.kind === 'ask',
   });
-  if (nudgeAt !== undefined && volatileFrom !== undefined && nudgeAt < volatileFrom) volatileFrom += 1;
+  const seenFrom = nudgeAt !== undefined && volatileFrom !== undefined && nudgeAt < volatileFrom ? volatileFrom + 1 : volatileFrom;
+  const tailFrom = seen.length;
 
   const injected = await injectAndRecord(state, {
-    agentId, turnNumber, modelId: pick, messages, systemPrompt,
-    ctx, mctx, volatileFrom, counterparty, steerAwaitingConfirm, turnCtx,
+    agentId, turnNumber, modelId: pick, messages: seen, systemPrompt,
+    ctx, mctx, volatileFrom: seenFrom, counterparty, steerAwaitingConfirm, turnCtx,
   });
   state = injected.state;
+  messages = [...messages, ...seen.slice(tailFrom)];
 
   const called = await callWithRetryAndFallback(state, pick, {
     agentId, turnCtx, turnNumber, messageId, messages, systemPrompt,
     isAutoRouted, isA2ATurn, excludedModels,
     revertTriggerStampOnAbort, routerTier, counterparty,
     volatileFrom, assemblyTurnContext, firstSend: injected.messages, firstSendStableUntil: injected.volatileFrom,
+    seen: { messages: seen, volatileFrom: seenFrom },
   });
   if (called.abandoned) return called.abandoned as CallLLMOutcome;
   state = called.state;

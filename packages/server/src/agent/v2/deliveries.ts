@@ -206,6 +206,13 @@ export function wordsSentTo(agentId: string, turnNumber: number, conversationId:
     .filter((text): text is string => typeof text === 'string').map(stripMoodMarker);
 }
 
+/** Whether this turn's `tool` put a delivered row under this conversation. */
+export function toolSentTo(agentId: string, turnNumber: number, conversationId: string, tool: string): boolean {
+  return getDb().prepare(
+    `SELECT 1 FROM deliveries WHERE agent_id = ? AND turn_number = ? AND conversation_id = ? AND tool = ? AND outcome = 'delivered' LIMIT 1`,
+  ).get(agentId, turnNumber, conversationId, tool) !== undefined;
+}
+
 /** The start line becomes the answer when the model's whole reply is those same words: its row is written as an
  *  answering one, so the request it carried closes instead of being served again, and a promise it kept closes too. */
 export function promoteStartLineToAnswer(agentId: string, turnNumber: number, conversationId: string | null): void {

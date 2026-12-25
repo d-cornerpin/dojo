@@ -2,6 +2,7 @@
 // Microsoft 365 WRITE Tools
 // ════════════════════════════════════════
 
+import { noteReplyTarget } from '../agent/v2/outbound.js';
 import type { ToolDefinition } from '../agent/tools/types.js';
 import { msGraphRead, msGraphWrite, calendarPrefix, drivePrefix, graphFetch } from './client.js';
 import { writeToolReceipt } from '../receipts/store.js';
@@ -1006,6 +1007,8 @@ export async function executeMicrosoftWriteTool(
       const result = await sendMarkedDraft(replyAll ? 'replyAll' : 'reply', messageId, requestBody, agentId, agentName, 'outlook_reply', {
         messageId: args.message_id, replyAll, slot, inlineAttachments: prepared.inlineCount, onedriveAttachments: prepared.overflowCount,
       }, slot);
+      const first = result.recipients?.to[0];
+      noteReplyTarget(args.message_id as string, first && (/<([^>]*)>/.exec(first)?.[1] ?? first), result.conversationId);
       if (!result.ok) return `Error replying to email: ${result.error}`;
 
       // The sent subject is not known without another read of the original, so a reply is recorded as accepted

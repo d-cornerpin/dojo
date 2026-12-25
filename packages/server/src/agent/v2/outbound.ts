@@ -191,7 +191,8 @@ function writeScopeRow(scope: OutboundScope, v: FoldedVerdict): void {
     provider: i.provider ?? seen.provider ?? null,
     threadRoot: i.threadRoot ?? seen.threadRoot ?? null,
     messageId: i.messageId ?? seen.messageId ?? null,
-    conversationId: i.conversationId ?? null, receiptId: v.receiptId,
+    // A mail reply names its thread and addressee only now: it is filed under theirs, which need not be the turn's.
+    conversationId: seen.threadRoot ? null : i.conversationId ?? null, receiptId: v.receiptId,
     outcome, detail: v.detail,
     // Only a delivered row holds its words: other code reads a failed row with a payload as a queued reply that failed.
     ...(outcome === 'delivered' && i.text?.trim() ? { payload: { text: redactHandedCredentials(i.agentId, i.text).trim() } } : {}),
@@ -236,6 +237,16 @@ export function recordAtDoor(observed: DoorObservation): LedgerOutcome {
   for (const k of SEEN_KEYS) scope.seen[k] ??= observed[k] ?? null;
   scope.receiptId ??= observed.receiptId ?? null;
   return { kind: 'no_change', reason: 'folded-into-open-scope', deliveryId: scope.deliveryId, detail: 'a crossing of an open send, recorded when the send ends' };
+}
+
+/** A mail reply's addressee and thread, known only once the message it answers has been read. A reply to a mail of the
+ *  send's own conversation stays there, whatever address its Reply-To names. */
+export function noteReplyTarget(messageId: string, recipientId: string | null | undefined, threadRoot: string | null | undefined): void {
+  const scope = outboundContext.getStore();
+  if (!scope || !recipientId || !threadRoot) return;
+  if (getDb().prepare('SELECT 1 FROM messages WHERE conversation_id = ? AND external_message_id = ?').get(scope.intent.conversationId ?? null, messageId)) return;
+  scope.seen.recipientId ??= recipientId;
+  scope.seen.threadRoot ??= threadRoot;
 }
 
 /** A `held` outcome has no door to observe it (no transport was reached: the settled-context hold), so it is

@@ -18,10 +18,10 @@ import { setConfigValue } from '../../../config/config-value.js';
 import { mayUseChannel, mayReachOthersOn } from '../../access/read.js';
 import { writeToolReceipt } from '../../../receipts/store.js';
 import { turnContext } from '../../turn-context.js';
-import { refuseSendWithNoRecipient, routedReplyWords } from '../../v2/send-recipient.js';
+import { refuseSendWithNoRecipient, routedReplyWords, reachablePeople } from '../../v2/send-recipient.js';
 import { sharePathGuard } from '../../path-guards.js';
 import { guessMimeType } from '../../../services/email-attachments.js';
-import { auditLog, filesNotCarried, linkReach, permissionDeniedMessage, registerSharedFile } from '../util.js';
+import { auditLog, filesNotCarried, linkReach, permissionDeniedMessage, registerLinkForPerson } from '../util.js';
 import { appendTeamsSafeSender, appendMailSafeSender } from '../../../services/channel-safe-senders.js';
 import { createPublicShare } from '../../../services/public-share.js';
 import { executeSmsSend } from '../../../twilio/sms-outbound.js';
@@ -30,7 +30,7 @@ import { listMicrosoftAccounts } from '../../../microsoft/accounts.js';
 import { parseSafeSenders, reloadApprovedSenders, getSafeSenders, getIMBridgeStatus, findSafeSenderByAddress, sendIMessageWithAttachments, MAX_IMESSAGE_FILE_BYTES } from '../../../services/imessage-bridge.js';
 import { iMessageListHasHumanOwner } from '../../../services/imessage-owner-gate.js';
 import { sanitizeForIMessage } from '../../../services/imessage-sanitize.js';
-import { getSmsReachability, describeSmsRecipients } from '../../../services/capability-registry.js';
+import { getSmsReachability } from '../../../services/capability-registry.js';
 import { checkRaise } from '../../../services/raise/raises.js';
 import { queuePendingAttachments, queueLinkArtifact, type PendingAttachment } from '../../pending-attachments.js';
 import { syncSafeSenderToContacts } from '../../../contacts/from-safe-senders.js';
@@ -117,7 +117,7 @@ export const commsHandlers: ToolHandlerMap = {
       isError = true;
       return { content, isError, ...(errorCode !== undefined ? { errorCode } : {}) };
     }
-    const downloadUrl = registerSharedFile(agentId, sharePath);
+    const downloadUrl = registerLinkForPerson(agentId, sharePath);
     if (!downloadUrl) {
       content = `Error: Failed to register file for sharing.`;
       isError = true;
@@ -188,7 +188,7 @@ export const commsHandlers: ToolHandlerMap = {
     queuePendingAttachments(agentId, attachments, caption);
 
     const fileList = attachments.map(a => {
-      const url = registerSharedFile(agentId, a.path);
+      const url = registerLinkForPerson(agentId, a.path, a.size);
       return url
         ? `${a.filename} (${a.category}) -> shareable link: ${url}`
         : `${a.filename} (${a.category})`;
@@ -366,9 +366,10 @@ export const commsHandlers: ToolHandlerMap = {
   async "imessage_list_contacts"({ agentId }) {
     let content = '';
     let isError = false;
-    const all = getSafeSenders();
+    const others = mayReachOthersOn(agentId, 'imessage');
+    const all = getSafeSenders().filter((s) => others || s.is_primary);
     if (all.length === 0) {
-      content = `No iMessage safe senders are configured on this server. Tell ${userWords(currentAddress(agentId))} that the owner can add contacts in Settings → Channels → iMessage Bridge if they want you to text someone.`;
+      content = `No iMessage safe sender you may text is configured on this server. Tell ${userWords(currentAddress(agentId))} that the owner can add contacts in Settings → Channels → iMessage Bridge if they want you to text someone.`;
       isError = false;
       return { content, isError };
     }
@@ -418,12 +419,10 @@ export const commsHandlers: ToolHandlerMap = {
     } else {
       const match = findSafeSenderByAddress(safeRecords, recipient);
       if (!match) {
-        const valid = safeRecords
-          .map(s => `${s.name} <${s.address}>`)
-          .join(', ');
+        const valid = reachablePeople(agentId, 'imessage_send');
         content =
           `iMessage NOT sent - recipient "${recipient}" is not on the safe-sender allowlist. ` +
-          `Valid recipients on this server: ${valid}. ` +
+          (valid ? `Valid recipients on this server: ${valid}. ` : '') +
           `If you meant to reply to the person who just messaged you, just write your reply: the engine delivers it. To text someone, name them in recipient. ` +
           `If you need to text someone new, the owner has to add them in Settings → Channels → iMessage Bridge first.`;
         isError = true;
@@ -460,12 +459,13 @@ export const commsHandlers: ToolHandlerMap = {
     const bridgeStatus = getIMBridgeStatus();
     if (!bridgeStatus.running) {
       const sms = getSmsReachability();
+      const texting = reachablePeople(agentId, 'sms_send');
       // On a routed turn the written reply goes to that person on their own channel.
       const route = routedReplyWords(agentId);
       content =
         'iMessage bridge is currently disabled, so this message was NOT sent. ' +
-        (sms.live
-          ? `SMS IS live on this server (approved: ${describeSmsRecipients(sms)}): send it with `
+        (sms.live && mayUseChannel(agentId, 'sms')
+          ? `SMS IS live on this server${texting ? ` (approved: ${texting})` : ''}: send it with `
             + (route ? `sms_send instead. If that fails too, ${route.where}. ` : 'sms_send instead. Only if that fails too should you tell the user and answer in '
             + 'the dashboard chat. ')
           : (route ? `${route.down} ` : 'Tell the user that iMessage is turned off on this server and respond to them in the dashboard chat instead. ')) +

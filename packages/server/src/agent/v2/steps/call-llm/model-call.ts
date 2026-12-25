@@ -56,6 +56,8 @@ export interface ModelCallInputs {
   readonly firstSend?: ModelMessage[];
   /** The stable region of `firstSend`. */
   readonly firstSendStableUntil?: number;
+  /** `messages` as the first pick sees it, for a second try on that pick. */
+  readonly seen?: { readonly messages: ModelMessage[]; readonly volatileFrom: number | undefined };
 }
 
 /** Either the turn is abandoned, or a result and the (possibly fallen-back) model id. */
@@ -79,7 +81,7 @@ export async function callWithRetryAndFallback(
   let systemPrompt = input.systemPrompt;
   let volatileFrom = input.volatileFrom;
   // What this attempt sends: `messages`, or a copy without the pictures a fallback model cannot see.
-  let dialled = { messages, volatileFrom };
+  let dialled = input.seen ?? { messages, volatileFrom };
   // Auto-routed: up to three models. Fixed: one attempt, plus one same-model retry after a stream abort.
   const maxAttempts = isAutoRouted ? 3 : 2;
   let result: Awaited<ReturnType<typeof callModel>> | undefined;
@@ -117,6 +119,12 @@ export async function callWithRetryAndFallback(
     const copy = [...array];
     const nudgeAt = await enforceModelCapabilities(agentId, pick, copy);
     return { messages: copy, volatileFrom: nudgeAt !== undefined && tailFrom !== undefined && nudgeAt < tailFrom ? tailFrom + 1 : tailFrom };
+  };
+
+  /** A failed attempt's unsent speech and the streamed latch go, so the next one speaks from its first word. */
+  const dropUnsentSpeech = (): void => {
+    if (!turnCtx.phoneStreamCallSid) return;
+    turnCtx.phoneStreamBuffer.takeRaw(); turnCtx.phoneStreamFlushedAny = false; turnCtx.phoneStreamSaid.length = 0;
   };
 
   // One answer keeps the generation its FIRST handed part saw, across every attempt: words the model
@@ -186,6 +194,12 @@ export async function callWithRetryAndFallback(
         purpose: 'agent_turn',
         routerTier: routerTier ?? undefined,
         abortSignal: abortController.signal,
+        // The budget redirect's next free model starts from the first word, like any other next attempt.
+        onDiscard: () => {
+          if (streamed && !loopCut) retractTheText();
+          dropUnsentSpeech();
+          streamed = ''; checkedAt = 0;
+        },
         // The required reply is not streamed: it is shown once, when it is persisted.
         forceReply,
         onChunk: forceReply ? undefined : (chunk) => {
@@ -270,7 +284,7 @@ export async function callWithRetryAndFallback(
             attempt, modelId, reason: cls ?? code,
           }, agentId);
           // Phone: the retry speaks from the first word, so the abandoned attempt's unspoken fragment goes.
-          if (turnCtx.phoneStreamCallSid) { turnCtx.phoneStreamBuffer.takeRaw(); turnCtx.phoneStreamFlushedAny = false; turnCtx.phoneStreamSaid.length = 0; }
+          dropUnsentSpeech();
           continue;
         }
         revertTriggerStampOnAbort(); // model call failed with no answer, re-arm the ask
@@ -368,7 +382,7 @@ export async function callWithRetryAndFallback(
       }, agentId);
       // Phone: drop the failed stream's unsent tail and the streamed latch before the fallback. A rare
       // duplicate (partial plus full one-shot) beats a caller without the answer; queued audio stays.
-      if (turnCtx.phoneStreamCallSid) { turnCtx.phoneStreamBuffer.takeRaw(); turnCtx.phoneStreamFlushedAny = false; turnCtx.phoneStreamSaid.length = 0; }
+      dropUnsentSpeech();
       dialled = await seenBy(fallback.modelId, messages, volatileFrom);
       modelId = fallback.modelId;
       state = advance(state, { modelId });

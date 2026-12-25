@@ -12,13 +12,15 @@ import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
 import { addressesMatch } from '../../services/safe-senders.js';
 import { isOwnerOn } from '../../services/owner-on.js';
 import { getSafeSenders } from '../../services/imessage-bridge.js';
-import { getSmsReachability, describeSmsRecipients } from '../../services/capability-registry.js';
+import { getSmsReachability } from '../../services/capability-registry.js';
 import { NOTHING_RAN } from '../engine-lines.js';
 import { getOwnerName } from '../../config/platform.js';
 import { onALook } from '../../services/look/state.js';
 import { sendReachedOwner } from '../../services/owner-now.js';
 import { sendRecipientsOf } from '../../work/ledger-store.js';
 import { effectsFor } from '../tools/registry.js';
+import { mayUseChannel, mayReachOthersOn } from '../access/read.js';
+import { getTwilioSmsSafeSenders } from '../../services/channel-safe-senders.js';
 
 /** The send tools whose recipient is a plain argument, with the argument names that carry it. */
 const RECIPIENT_ARGS: Readonly<Record<string, readonly string[]>> = {
@@ -53,7 +55,7 @@ export function refuseSendWithNoRecipient(
   if (!(base in RECIPIENT_ARGS) || namedRecipient(base, args)) return null;
   const addr = currentAddress(agentId);
   const talkingTo = describeAddressee(addr) + (addr?.kind === 'person' && addr.senderId ? ` (address ${addr.senderId})` : '');
-  const list = reachablePeople(base);
+  const list = reachablePeople(agentId, base);
   const content =
     `${NOTHING_RAN} ${toolName} needs a recipient, and it never defaults to the person this turn is talking to. ` +
     `This turn is talking to: ${talkingTo}. ` +
@@ -62,18 +64,21 @@ export function refuseSendWithNoRecipient(
   return { toolCallId, name: toolName, content, isError: true };
 }
 
-/** The people this send tool can reach, as `Name <address>`, so the very next call can be right. */
-function reachablePeople(base: string): string {
+/** The people this agent may reach with this send tool, as `Name <address>`: its channel grant decides, and an
+ *  owner-only grant names the owner alone. '' with no grant, or for a tool with no list. */
+export function reachablePeople(agentId: string, base: string): string {
+  const channel = base === 'imessage_send' ? 'imessage' : base === 'sms_send' ? 'sms' : null;
+  if (channel === null) return '';
   try {
-    if (base === 'imessage_send') {
-      return getSafeSenders().map((x) => `${x.name} <${x.address}>${x.is_primary ? ' [the owner]' : ''}`).join(', ');
+    if (!mayUseChannel(agentId, channel) || (channel === 'sms' && !getSmsReachability().live)) return '';
+    const others = mayReachOthersOn(agentId, channel);
+    if (channel === 'imessage') {
+      return getSafeSenders().filter((x) => others || x.is_primary)
+        .map((x) => `${x.name} <${x.address}>${x.is_primary ? ' [the owner]' : ''}`).join(', ');
     }
-    if (base === 'sms_send') {
-      const r = getSmsReachability();
-      return r.live ? describeSmsRecipients(r) : '';
-    }
-  } catch { /* no list is better than a failed refusal */ }
-  return '';
+    return getTwilioSmsSafeSenders().filter((x) => others || isOwnerOn('sms', x.address))
+      .map((x) => `${x.name} <${x.address}>`).join(', ');
+  } catch { return ''; /* no list is better than a failed refusal */ }
 }
 
 /** Every address in these recipient arguments: lists and comma lists taken apart, the name before an <address> dropped. */

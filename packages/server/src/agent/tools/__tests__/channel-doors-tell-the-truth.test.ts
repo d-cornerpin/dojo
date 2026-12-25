@@ -62,6 +62,8 @@ vi.mock('../../../services/imessage-bridge.js', async (importOriginal) => {
 
 import { runMigrations } from '../../../db/migrations.js';
 import { gatesForCall } from '../gates.js';
+import { getAccessGrants } from '../../access/read.js';
+import { reachablePeople } from '../../v2/send-recipient.js';
 import { commsHandlers } from '../cat/comms.js';
 import { getSmsReachability, describeSmsRecipients } from '../../../services/capability-registry.js';
 import { replyAddressFor } from '../../v2/channel-sender.js';
@@ -157,12 +159,46 @@ describe('the imessage-disabled door', () => {
     reloadApprovedSenders();
   });
 
+  const grantSms = (): void => {
+    const g = getAccessGrants(AGENT);
+    db().prepare('UPDATE agents SET permissions = ? WHERE id = ?')
+      .run(JSON.stringify({ grants: { ...g, channels: { ...g.channels, master: true, sms: 'all' } } }), AGENT);
+  };
+
+  it('lists only the owner to an owner-only iMessage grant', async () => {
+    db().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)").run(JSON.stringify([
+      { name: 'Householder', address: '+17075550100', is_primary: true }, { name: 'Patron', address: '+17075550111' },
+    ]));
+    reloadApprovedSenders();
+    const g = getAccessGrants(AGENT);
+    db().prepare('UPDATE agents SET permissions = ? WHERE id = ?')
+      .run(JSON.stringify({ grants: { ...g, channels: { ...g.channels, master: true, imessage: 'owner' } } }), AGENT);
+    const out = await commsHandlers['imessage_list_contacts']!({ agentId: AGENT } as never);
+    expect(out.content).toContain('Householder');
+    expect(out.content).not.toContain('Patron');
+  });
+
+  it('names no texting contacts while SMS is off', () => {
+    grantSms();
+    enableTwilioSms([{ name: 'Householder', address: '+17075550100' }]);
+    db().prepare('UPDATE twilio_config SET sms_enabled = 0 WHERE id = 1').run();
+    expect(reachablePeople(AGENT, 'sms_send')).toBe('');
+  });
+
+  it('names no SMS to an agent with no text grant', async () => {
+    enableTwilioSms([{ name: 'Householder', address: '+17075550100' }]);
+    const out = await send();
+    expect(out.content).not.toContain('SMS IS live');
+    expect(out.content).not.toContain('Householder');
+  });
+
   it('names sms_send FIRST when SMS is live, with the dashboard as the last resort', async () => {
+    grantSms();
     enableTwilioSms([{ name: 'Householder', address: '+17075550100' }]);
     const out = await send();
     expect(out.isError).toBe(true);
     expect(out.content).toContain('iMessage bridge is currently disabled, so this message was NOT sent.');
-    expect(out.content).toContain(`SMS IS live on this server (approved: Householder (+17075550100))`);
+    expect(out.content).toContain(`SMS IS live on this server (approved: Householder <+17075550100>)`);
     expect(out.content).toContain('send it with sms_send instead');
     // the dashboard is still offered — but after, and only as the fallback
     expect(out.content.indexOf('sms_send')).toBeLessThan(out.content.indexOf('dashboard chat'));

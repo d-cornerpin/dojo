@@ -49,18 +49,25 @@ describe('sms_send failure wording', () => {
     openAgentCallMock.mockReset();
   });
 
-  it('a network failure reads as a failed send, not a Twilio rejection', async () => {
+  it('a lost answer says the text may already have gone', async () => {
     openSlotWithSignal(false);
-    sendSmsMock.mockResolvedValue({ ok: false, error: 'Twilio network error: fetch failed' });
+    sendSmsMock.mockResolvedValue({ ok: false, error: 'Twilio network error: fetch failed', status: 0 });
     const res = await executeSmsSend({ to: '+12025550121', body: 'hi' }, 'agent-1');
-    expect(res).toEqual({ ok: false, message: 'SMS NOT sent - the send failed: Twilio network error: fetch failed' });
+    expect(res).toEqual({ ok: false, message: 'The SMS may already have gone: no answer came back from Twilio (Twilio network error: fetch failed). Check that it did not arrive before you send it again.' });
+  });
+
+  it('a refusal by Twilio reads as not sent', async () => {
+    openSlotWithSignal(false);
+    sendSmsMock.mockResolvedValue({ ok: false, error: 'HTTP 400', status: 400 });
+    const res = await executeSmsSend({ to: '+12025550121', body: 'hi' }, 'agent-1');
+    expect(res).toEqual({ ok: false, message: 'SMS NOT sent - the send failed: HTTP 400' });
   });
 
   it('a stop reads as the owner pressing Stop, not a Twilio rejection', async () => {
     openSlotWithSignal(true);
     sendSmsMock.mockResolvedValue({ ok: false, error: 'Twilio network error: fetch failed' });
     const res = await executeSmsSend({ to: '+12025550121', body: 'hi' }, 'agent-1');
-    expect(res).toEqual({ ok: false, message: 'SMS NOT sent - the owner pressed Stop before it reached Twilio.' });
+    expect(res).toEqual({ ok: false, message: 'The owner pressed Stop while the SMS was on its way to Twilio, so it may already have gone. Do not send it again unless the owner asks.' });
   });
 
   it('a successful send keeps its wording', async () => {

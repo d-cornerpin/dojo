@@ -17,6 +17,17 @@ const logger = createLogger('public-share');
 
 const PORT = parseInt(process.env.DOJO_PORT ?? '3001', 10);
 export const OUT_DIR = path.join(homeDir(), '.dojo', 'out');
+/** Where the frozen copies behind the download links made for a person live. */
+export const LINK_COPIES_DIR = path.join(homeDir(), '.dojo', 'uploads', 'links');
+
+/** A copy of the file as it is now, under its own name (a clone, where the disk can): a link to it never shows a later change. */
+export function copyForLink(filePath: string): string {
+  const dir = path.join(LINK_COPIES_DIR, crypto.randomUUID());
+  fs.mkdirSync(dir, { recursive: true });
+  const copy = path.join(dir, path.basename(filePath));
+  fs.copyFileSync(filePath, copy, fs.constants.COPYFILE_FICLONE);
+  return copy;
+}
 
 /** Slug shape: YYYYMMDD-HHMMSS-<32 hex>: the 122 random bits of a download link's id. */
 function makeSlug(): string {

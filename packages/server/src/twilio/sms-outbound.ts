@@ -11,6 +11,7 @@ import { getTwilioSmsSafeSenders } from '../services/channel-safe-senders.js';
 import { resolveRecipient } from './approved-number.js';
 import { recipientKind } from '../services/safe-senders.js';
 import { openAgentCall } from '../agent/abortable-call.js';
+import { reachablePeople } from '../agent/v2/send-recipient.js';
 
 const logger = createLogger('twilio-sms-outbound');
 
@@ -43,14 +44,12 @@ export async function executeSmsSend(input: SmsSendInput, agentId: string): Prom
   const safeSenders = getTwilioSmsSafeSenders();
   const approved = resolveRecipient(safeSenders, to);
   if (!approved) {
-    const valid = safeSenders.length === 0
-      ? '(none configured yet)'
-      : safeSenders.map(s => `${s.name} <${s.address}>`).join(', ');
+    const valid = safeSenders.length === 0 ? '(none configured yet)' : reachablePeople(agentId, 'sms_send');
     return {
       ok: false,
       message: (
         `SMS NOT sent - recipient "${to}" is not on the Twilio SMS safe-sender allowlist. ` +
-        `Valid recipients: ${valid}. ` +
+        (valid ? `Valid recipients: ${valid}. ` : '') +
         `If you need to text someone new, the owner has to add them in Settings → Channels → Twilio first.`
       ),
     };
@@ -82,7 +81,10 @@ export async function executeSmsSend(input: SmsSendInput, agentId: string): Prom
   if (!result.ok) {
     logger.warn('SMS send failed', { agentId, to: recipientKind(to), from, error: result.error });
     if (stopped) {
-      return { ok: false, message: 'SMS NOT sent - the owner pressed Stop before it reached Twilio.' };
+      return { ok: false, message: 'The owner pressed Stop while the SMS was on its way to Twilio, so it may already have gone. Do not send it again unless the owner asks.' };
+    }
+    if (result.status === 0) {
+      return { ok: false, message: `The SMS may already have gone: no answer came back from Twilio (${result.error}). Check that it did not arrive before you send it again.` };
     }
     return { ok: false, message: `SMS NOT sent - the send failed: ${result.error}` };
   }

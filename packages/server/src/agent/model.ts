@@ -202,6 +202,8 @@ export interface ModelCallParams {
   systemPrompt: string;
   tools?: boolean;
   onChunk?: (chunk: string) => void;
+  /** What this call has streamed is no answer any more (another model is dialled from the start): drop it. */
+  onDiscard?: () => void;
   /** Streamed thinking chunks from providers that expose thinking as a sibling of `content`.
    *  Anthropic's thinking arrives inside content and does not use this callback. */
   onReasoningChunk?: (chunk: string) => void;

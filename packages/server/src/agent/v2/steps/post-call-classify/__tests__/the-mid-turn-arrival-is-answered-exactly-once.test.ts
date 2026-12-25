@@ -182,6 +182,13 @@ describe('§1 the owed-interrupt seam records the round it granted, by identity'
     expect(out.directive).toBe('proceed');   // the riding tool calls run; the loop goes on through them
   });
 
+  it('an answer already delivered this turn is a reply, though no text waits for insert', async () => {
+    owedArrivals.current = [{ id: 'm-b', content: 'and a podcast?' }];
+    const out = await runOwedInterrupt(freshState({ loopCount: 3, surfacedReplyThisTurn: true }), ctxRiding(), scratchFor());
+    expect((out.state.owedInterruptGrant as OwedInterruptGrant).afterReply).toBe(true);
+    expect(steerOf(out)).not.toContain('Nothing has reached them yet');
+  });
+
   it('nothing owed → no grant at all (the record is never speculative)', async () => {
     owedArrivals.current = [];
     const out = await runOwedInterrupt(

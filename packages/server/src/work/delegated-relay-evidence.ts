@@ -2,7 +2,7 @@
 // `qualifyingDelivery` and the `recordOwedInterruptSubjects` water-mark fence cannot see it.
 // The relay is B's answer only when all hold, each read off a record, never prose:
 //   1. the delegating send is a `send_to_agent` delivery stamped with the `owed_interrupt` turn;
-//   2. it came after B reached the model (B's row and the `recordOwedAskShown` mark);
+//   2. it came after the model was shown B (the `recordOwedAskShown` mark);
 //   3. the engine's join relay for that join reached B's conversation after B arrived.
 // The caller adds a fourth: the turn that served B again ended in the model's silence.
 // The close itself is `settleAsk`'s; this file only reads, plus the one audit mark below.
@@ -47,19 +47,18 @@ export function relayThatAnsweredOwedAsk(
   ).all(ask.id) as Array<{ t: number | null }>).map((r) => r.t).filter((t): t is number => t != null);
   if (owedTurns.length === 0) return null;
 
-  const askRow = (db.prepare('SELECT seq AS r FROM messages WHERE id = ?').get(ask.root_id) as
-    { r: number } | undefined)?.r ?? 0;
   const relaySql = relayTools.map((_, i) => `@r${i}`).join(', ');
   const relayBind: Record<string, unknown> = {};
   relayTools.forEach((t, i) => { relayBind[`r${i}`] = t; });
 
   for (const turn of owedTurns) {
-    const shown = (db.prepare(
+    // Only an ask the model was shown can be what it delegated: with no such mark on the turn, the relay answers another.
+    const reached = (db.prepare(
       `SELECT MAX(json_extract(payload, '$.messageRowid')) AS r FROM work_events
         WHERE work_id = ? AND kind = 'audit' AND json_extract(payload, '$.marker') = ?
           AND json_extract(payload, '$.turnNumber') = ?`,
-    ).get(ask.id, OWED_ASK_SHOWN_MARKER, turn) as { r: number | null } | undefined)?.r ?? 0;
-    const reached = Math.max(askRow, shown);
+    ).get(ask.id, OWED_ASK_SHOWN_MARKER, turn) as { r: number | null } | undefined)?.r;
+    if (reached == null) continue;
 
     const sends = db.prepare(
       `SELECT m.a2a_thread_id AS thread

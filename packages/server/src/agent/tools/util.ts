@@ -10,6 +10,8 @@ import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { isDreamerAgent, isHealerAgent } from '../../config/platform.js';
 import { outsideBase } from '../../services/tunnel.js';
+import { copyForLink } from '../../services/public-share.js';
+import { canvasMayRead } from '../../services/canvas-html.js';
 import { getCurrentToolCallId } from '../turn-state.js';
 import { turnStamp } from '../turn-context.js';
 import { userWords, currentAddress, replyChannelWords } from '../v2/turn-address.js';
@@ -126,6 +128,18 @@ export function registerSharedFile(agentId: string, filePath: string, size?: num
       VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
     `).run(fileId, agentId, filePath, filename, mimeType, bytes);
     return getDownloadUrl(fileId);
+  } catch {
+    return null;
+  }
+}
+
+/** A link given to a person serves the file as it is now, from a copy of its own; the file itself is registered too,
+ *  for the Files page. A file the download door refuses gets no copy: its link is refused there. */
+export function registerLinkForPerson(agentId: string, filePath: string, size?: number): string | null {
+  const live = registerSharedFile(agentId, filePath, size);
+  if (!live || !canvasMayRead(filePath)) return live;
+  try {
+    return registerSharedFile(agentId, copyForLink(filePath), size ?? effectFs.statSync(filePath).size);
   } catch {
     return null;
   }

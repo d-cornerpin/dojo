@@ -17,6 +17,8 @@ import { LOADING_RESULT_MIN_TOKENS, isLoadCountExemptRead, isStructuringTool } f
 import { canonicalToolSignature } from '../../classifiers/loop.js';
 import { permissionAlternativeFinder } from '../../classifiers/permission.js';
 import { sendsToAnotherPerson } from '../../send-recipient.js';
+import { toolSentTo } from '../../deliveries.js';
+import { turnContext } from '../../../turn-context.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { bumpEffectfulCalls } from '../../turn-record.js';
 import { createLogger } from '../../../../logger.js';
@@ -124,10 +126,12 @@ export async function recordToolResultEffects(
         repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, teams: state.repliedToCounterpartyThisTurn.teams || toCp },
       });
     } else if (tc.name === 'outlook_reply' || tc.name === 'gmail_reply') {
-      // A reply targets the inbound thread, so it inherently goes to the counterparty.
+      // It reached this turn's person only when it was filed under this turn's conversation.
+      const conversationId = turnContext(agentId)?.root?.conversationId ?? null;
+      const toCp = conversationId === null || toolSentTo(agentId, turnNumber, conversationId, tc.name);
       state = advance(state, {
         explicitSendThisTurn: { ...state.explicitSendThisTurn, email: true },
-        repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, email: true },
+        repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, email: state.repliedToCounterpartyThisTurn.email || toCp },
       });
     } else if (tc.name === 'sms_send') {
       const cpNum = state.inboundContext?.smsFromNumber ?? null;

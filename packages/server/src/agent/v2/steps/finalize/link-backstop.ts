@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../../../../logger.js';
 import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
 import { sharePathGuard } from '../../../path-guards.js';
-import { registerSharedFile, channelLine } from '../../../tools/util.js';
+import { registerLinkForPerson, channelLine } from '../../../tools/util.js';
 import type { ReplyDestination } from '../../reply-destination.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import type { FinalizeContext } from './index.js';
@@ -40,7 +40,7 @@ export async function appendUndeliveredLinks(
       continue;
     }
     if (!link.path || destination === 'dashboard' || counterparty.relation !== 'owner' || !(await sharePathGuard('share_file', link.path)).allowed) continue;
-    const url = registerSharedFile(agentId, link.path, link.size);
+    const url = registerLinkForPerson(agentId, link.path, link.size);
     if (!url) continue;
     forChannel.push(channelLine(url, link.path));
   }

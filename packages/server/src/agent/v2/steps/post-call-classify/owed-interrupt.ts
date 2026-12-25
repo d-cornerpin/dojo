@@ -28,7 +28,8 @@ export async function runOwedInterrupt(
   // A row written after pick-up is never in the view; this steer tells the model it came, so the work can
   // change now. Steering may precede the reply; recording may not: its delivery high water, taken before
   // the answer, would let that answer close an owed ask it never addressed.
-  const hasReply = !!persistedContent && persistedContent.trim().length > 0;
+  // An answer already delivered this turn counts, though its text waits for no insert.
+  const hasReply = state.surfacedReplyThisTurn || (!!persistedContent && persistedContent.trim().length > 0);
   const mayRecord = hasReply && !state.owedInterruptSubjectsRecorded;
   // Riding tool calls must not take the loop: continuing would skip the execute phase and drop them.
   const ridingToolCalls = ctx.result.toolCalls.length > 0;
@@ -51,7 +52,8 @@ export async function runOwedInterrupt(
         const [fence] = fenceRanges(words);
         return fence ? fenceExternal(fence.kind, fence.from, cut, { addressedToAgent: fence.addressedToAgent }) : `"${cut}"`;
       };
-      const quoted = owed.slice(0, 3).map(quote).join('; ');
+      const quotedOnes = owed.slice(0, 3);
+      const quoted = quotedOnes.map(quote).join('; ');
       const itThem = owed.length === 1 ? 'it' : 'them';
       // The arrival is not this turn's to answer: its own turn serves it, and closeout-floors.ts holds
       // whatever this round writes as a working note, so it cannot reach the person as a duplicate.
@@ -99,7 +101,7 @@ export async function runOwedInterrupt(
       }
       if (!maySteer) return proceed(state);
       // When the model was shown these asks goes on their own ledger.
-      try { (await import('../../../../work/delegated-relay-evidence.js')).recordOwedAskShown(agentId, owed.map((m) => m.id), turnNumber); } catch { /* best effort: the rule falls back to the ask's arrival */ }
+      try { (await import('../../../../work/delegated-relay-evidence.js')).recordOwedAskShown(agentId, quotedOnes.map((m) => m.id), turnNumber); } catch { /* best effort: without the mark the relay closes nothing */ }
       // persistEngineSteer files the queue entry (the model-facing channel) and the durable system row.
       state = persistEngineSteer(
         state,

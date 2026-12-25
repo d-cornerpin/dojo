@@ -50,4 +50,17 @@ describe('a relay that answered a mid-turn request closes it on silence', () => 
     settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: turn });
     expect(stateOf(ASK_B)).toEqual({ state: 'done', result_delivery_id: relay!.id });
   });
+
+  it('B never shown to the model (a fourth message): the relay is not its answer', async () => {
+    testDb().prepare("DELETE FROM work_events WHERE work_id = ? AND kind = 'audit'").run(ASK_B);
+    await helperAnswers('Parking is free after six.');
+    await agentStaysSilent(2);
+    await deliverDueReplies(Date.now());
+    claimAsk(ASK_B, AGENT);
+    const turn = startTurn({ agentId: AGENT, kind: 'user', subjectKind: 'conv', subjectId: CONV, rootKind: 'ask', rootId: 'm-b', sourceMessageId: 'm-b', convKey: CONV });
+    stampClaimingTurn(ASK_B, turn);
+    finalizeTurn(AGENT, turn, 'no_reply_intended', false, null);
+    settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: turn });
+    expect(stateOf(ASK_B).state).not.toBe('done');
+  });
 });

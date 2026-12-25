@@ -82,6 +82,8 @@ export async function redirectToAFreeModel(
       if (err instanceof SystemPromptTooLargeError) { refusal = err; continue; }
       throw err;
     }
+    // The model that failed may have streamed part of an answer: the next one starts clean.
+    if (failure !== null) params.onDiscard?.();
     try {
       // The target is wall-exempt (ollama) or $0 via the budget_fallback tier: it dispatches without re-walling.
       const result = await dial({ ...params, ...(refit ?? {}), modelId: fb.modelId, routerTier: 'budget_fallback' });

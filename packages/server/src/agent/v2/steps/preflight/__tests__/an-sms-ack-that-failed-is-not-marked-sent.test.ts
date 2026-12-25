@@ -47,7 +47,7 @@ describe('the SMS start line: the marker follows the send, not the other way rou
   it('a refused send is never marked sent', async () => {
     sms.send.mockResolvedValue({ ok: false, error: 'Twilio 21211: invalid To number' });
     await startLine();
-    expect(sms.send).toHaveBeenCalledWith('+12025550118', 'On it.', '+12025550116', undefined, 0);
+    expect(sms.send).toHaveBeenCalledWith('+12025550118', 'On it.', '+12025550116', undefined, 0, undefined);
     expect(markers()).not.toContain(SENT);
     expect(testDb().prepare('SELECT outcome FROM deliveries').all()).toEqual([{ outcome: 'failed' }]);
   });
