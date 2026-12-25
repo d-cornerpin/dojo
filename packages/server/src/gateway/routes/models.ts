@@ -3,7 +3,7 @@ import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { EnableModelsSchema } from '../../config/schema.js';
 import { STANDARD_ROW_STAYS, isStandardModelRow } from '../../services/local-standard.js';
-import { LOCAL_MODEL_SETTING_KEYS, cheapestAgentModel, reassignAffectedAgents, strandedBy } from '../../agent/main-model-floor.js';
+import { HELPER_MIN_WINDOW, LOCAL_MODEL_SETTING_KEYS, agentModelCandidates, cheapestAgentModel, floorFor, reassignAffectedAgents, strandedBy } from '../../agent/main-model-floor.js';
 import { bumpToolConfigGeneration } from '../../agent/tool-config-generation.js';
 import type { Model } from '@dojo/shared';
 import { rowToModel } from './model-rows.js';
@@ -164,6 +164,8 @@ modelsRouter.post('/models/disable', async (c) => {
     return c.json({ ok: false, error: `Nothing was switched off: ${stranded.join(', ')} would be left with no model to run on. Switch on another model that can run an agent first, then try again.` }, 409);
   }
 
+  const mainPick = await cheapestAgentModel(modelIds);
+
   const updateStmt = db.prepare(`
     UPDATE models SET is_enabled = 0, updated_at = datetime('now') WHERE id = ?
   `);
@@ -174,9 +176,16 @@ modelsRouter.post('/models/disable', async (c) => {
     }
   });
 
+  // Nothing is awaited between this look and the switch-off: the model being moved to may have gone while its fit was probed.
+  const usable = agentModelCandidates(modelIds);
+  const needsMain = (db.prepare(`SELECT id FROM agents WHERE model_id IN (${modelIds.map(() => '?').join(',')}) AND status != 'terminated'`)
+    .all(...modelIds) as Array<{ id: string }>).some((a) => floorFor(a.id) !== HELPER_MIN_WINDOW);
+  if (mainPick ? !usable.includes(mainPick) : needsMain) {
+    return c.json({ ok: false, error: 'Nothing was switched off: the models changed while this was being checked. Try again.' }, 409);
+  }
   disableMany(modelIds);
 
-  const moved = await reassignAffectedAgents(modelIds, await cheapestAgentModel(modelIds));
+  const moved = await reassignAffectedAgents(modelIds, mainPick);
 
   logger.info('Models disabled', { count: modelIds.length, ...moved });
 

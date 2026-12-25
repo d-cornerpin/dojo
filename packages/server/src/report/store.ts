@@ -6,6 +6,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
+import { turnContext } from '../agent/turn-context.js';
 import { isFailureLane, type FailureLane } from './signature.js';
 
 export type ReportStatus = 'drafting' | 'awaiting_approval' | 'approved' | 'posted' | 'cancelled';
@@ -72,22 +73,11 @@ function transition(sql: string, params: unknown[], id: string): ReportRow | nul
   return getReport(id);
 }
 
-/**
- * The ask this report answers (`messages.id`) or `null`, bound at mint time because the answer row
- * does not exist yet. The latest `role='user'` row can be a message that arrived mid-turn (the chat
- * route writes it before queueing); the ask truly answered then falls to containment in
- * `withdrawn-claim.ts`. `null` is handled like a row predating the column.
- */
+/** The ask that started the running turn (`messages.id`), else `null`: a message of another conversation that
+ *  arrived mid-turn is not the one being answered. Bound at mint time, as the answer row does not exist yet. */
 function askIdForNow(agentId: string): string | null {
-  try {
-    const row = getDb().prepare(
-      `SELECT id FROM messages WHERE agent_id = ? AND role = 'user' ORDER BY seq DESC LIMIT 1`,
-    ).get(agentId) as { id: string } | undefined;
-    return row?.id ?? null;
-  } catch {
-    // No `messages` table (a hand-built fixture) means no asks on the box, so `null` is true.
-    return null;
-  }
+  const root = turnContext(agentId)?.root;
+  return root?.kind === 'ask' ? root.sourceMessageId : null;
 }
 
 export function createReport(agentId: string, lane: FailureLane, signature: string): ReportRow {

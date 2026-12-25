@@ -32,6 +32,13 @@ function toBuffer(data: unknown): Buffer | null {
   return null;
 }
 
+// Every open viewer's own way of being cut off: switching the feature off, or a password change, ends it.
+const openViewers = new Set<(reason: string) => void>();
+
+export function closeViewers(reason: string): void {
+  for (const drop of [...openViewers]) drop(reason);
+}
+
 // Per-connection bridge (the factory runs once per WebSocket). Exposes simple
 // methods so the Hono handler literal in server.ts stays typed against Hono.
 export function createVncBridge(token: string | null) {
@@ -85,7 +92,10 @@ export function createVncBridge(token: string | null) {
     }
   };
 
+  let drop: ((reason: string) => void) | null = null;
+
   const teardown = () => {
+    if (drop) openViewers.delete(drop);
     if (tcp) {
       try { tcp.destroy(); } catch { /* ignore */ }
       tcp = null;
@@ -104,6 +114,11 @@ export function createVncBridge(token: string | null) {
         return;
       }
       userId = uid;
+      drop = (reason) => {
+        teardown();
+        try { ws.close(1008, reason); } catch { /* client gone */ }
+      };
+      openViewers.add(drop);
 
       tcp = net.connect(VNC_PORT, '127.0.0.1');
       tcp.on('data', (chunk: Buffer) => handleServerData(ws, chunk));

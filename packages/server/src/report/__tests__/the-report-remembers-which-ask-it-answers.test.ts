@@ -39,6 +39,7 @@ import { getDb } from '../../db/connection.js';
 import { runMigrations } from '../../db/migrations.js';
 import { createReport, getReport, cancelReport, submitForApproval, attachDraft, type ReportBrief } from '../store.js';
 import { answerStillStands } from '../withdrawn-claim.js';
+import { openTurnContext } from '../../agent/turn-context.js';
 
 const AGENT = 'agent-under-test';
 const CONV = 'conv-1';
@@ -85,10 +86,17 @@ function stands(askId: string, agentId = AGENT): boolean {
 }
 
 /** A report minted through the real door, so the binding is written by the writer under test. */
-function openReportAnswering(): string {
+function openReportAnswering(askId: string | null = latestAsk()): string {
+  const turn = openTurnContext(AGENT);
+  turn.root = askId ? { kind: 'ask', id: askId, sourceMessageId: askId, conversationId: CONV } : null;
   const r = createReport(AGENT, 'other', `ds1-${Math.random().toString(16).slice(2, 14)}`);
   return r.id;
 }
+
+/** The ask a turn started right now would answer. */
+const latestAsk = (): string | null => (getDb().prepare(
+  "SELECT id FROM messages WHERE agent_id = ? AND role = 'user' ORDER BY seq DESC LIMIT 1",
+).get(AGENT) as { id: string } | undefined)?.id ?? null;
 
 /** A pre-183 row: direct INSERT, no `ask_id`. This is the legacy population, exactly. */
 function seedLegacyReport(id: string, status: string, agentId = AGENT): string {
@@ -130,6 +138,13 @@ describe('§1 the writer binds the ask at mint time', () => {
 
     expect(getReport(reportId)?.askId, 'the report was minted without binding the ask it answers')
       .toBe(askId);
+  });
+
+  it('binds the ask that started the turn, not a later message of another conversation', () => {
+    const askId = seedMessage({ id: 'ask-mine', role: 'user', content: 'file a report about that failure', turnNumber: 1 });
+    seedMessage({ id: 'arrived-mid-turn', role: 'user', content: 'what is the roof quote?' });
+
+    expect(getReport(openReportAnswering(askId))?.askId).toBe(askId);
   });
 
   it('binds the LATEST ask, not the first one on the agent', () => {

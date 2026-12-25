@@ -11,23 +11,23 @@ import { broadcast } from '../../../gateway/ws.js';
 import { gatherEvidence } from '../../../report/gather.js';
 import { buildTelemetry } from '../../../report/telemetry-build.js';
 import { writeBundle } from '../../../report/bundle.js';
-import { attachDraft, createReport, getReport, submitForApproval, type ReportBrief } from '../../../report/store.js';
+import { attachDraft, cancelReport, createReport, getReport, submitForApproval, type ReportBrief } from '../../../report/store.js';
 import { deriveReportSignature, isFailureLane, FAILURE_LANES } from '../../../report/signature.js';
 import { ATTACHMENT_ECHO_CHARS, boundDocumentArrays } from '../../../report/bounds.js';
 import { draftHead, gatherHead, renderBrief, submitHead } from './report-prose.js';
 import { numberArg } from '../pagination.js';
 import type { WindowRequest } from '../../../report/window.js';
 
-/** Remembered ASK, not the resolved window: the answer would freeze `sinceIso`. Bounded, oldest-first. */
-const ASKED_WINDOW = new Map<string, WindowRequest>();
+/** The window each `gather` asked for and when, so `draft` resolves the same one. Bounded, oldest-first. */
+const ASKED_WINDOW = new Map<string, { asked: WindowRequest; at: Date }>();
 const MAX_REMEMBERED_ASKS = 32;
 
-function rememberAsk(reportId: string, req: WindowRequest): void {
+function rememberAsk(reportId: string, asked: WindowRequest, at: Date): void {
   if (ASKED_WINDOW.size >= MAX_REMEMBERED_ASKS) {
     const oldest = ASKED_WINDOW.keys().next().value;
     if (oldest !== undefined) ASKED_WINDOW.delete(oldest);
   }
-  ASKED_WINDOW.set(reportId, req);
+  ASKED_WINDOW.set(reportId, { asked, at });
 }
 
 const ok = (content: string): { content: string; isError: boolean } => ({ content, isError: false });
@@ -55,10 +55,11 @@ export const reportHandlers: ToolHandlerMap = {
     // GATHER: the row needs a signature at INSERT; `'other'` + provisional now, `draft` re-derives.
     if (phase === 'gather') {
       const asked: WindowRequest = { turns: num(args.turns), minutes: num(args.minutes) };
-      const ev = gatherEvidence(agentId, asked);
+      const at = new Date();
+      const ev = gatherEvidence(agentId, asked, at);
       const signature = deriveReportSignature('other', ev.dominant);
       const row = createReport(agentId, 'other', signature);
-      rememberAsk(row.id, asked);
+      rememberAsk(row.id, asked, at);
       return ok([
         ...gatherHead(row.id, ev.window),
         '',
@@ -84,13 +85,16 @@ export const reportHandlers: ToolHandlerMap = {
       const missing = BRIEF_ARGS.filter(k => text(args[k]) === '');
       if (missing.length > 0) return bad(`These parts of the brief are empty: ${missing.join(', ')}. All five are required.`);
 
-      const asked = ASKED_WINDOW.get(reportId);
-      if (!asked) {
+      const held = ASKED_WINDOW.get(reportId);
+      if (!held) {
+        // A row with no brief can never be finished now: it is closed, so it stops being listed as unfinished.
+        const closed = !existing.brief && cancelReport(reportId) !== null;
         return bad(`The window \`gather\` resolved for ${reportId} is no longer held (the server `
           + 'restarted, or too many reports were opened after it). Call phase="gather" again and draft '
-          + 'against the id it returns: drafting now would attach a window nobody asked for.');
+          + 'against the id it returns: drafting now would attach a window nobody asked for.'
+          + (closed ? ` ${reportId} had no brief yet and is now closed.` : ''));
       }
-      const ev = gatherEvidence(agentId, asked);
+      const ev = gatherEvidence(agentId, held.asked, held.at);
       const signature = deriveReportSignature(lane, ev.dominant);
       const brief: ReportBrief = {
         title: text(args.title), whatHappened: text(args.what_happened),

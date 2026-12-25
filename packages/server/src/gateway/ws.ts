@@ -219,6 +219,14 @@ export function verifyAndTrackClient(ws: WSContext, token: string | null): boole
   }
 }
 
+/** Closes every dashboard socket. A browser that is still signed in connects again; any other is refused. */
+export function closeDashboardSockets(): void {
+  for (const [id, client] of clients) {
+    clients.delete(id);
+    try { client.ws.close(1001, 'Signed out'); } catch { /* already gone */ }
+  }
+}
+
 export function removeClient(ws: WSContext): void {
   for (const [id, client] of clients) {
     if (client.ws === ws) {

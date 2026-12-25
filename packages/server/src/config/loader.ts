@@ -179,9 +179,11 @@ export function getDashboardPasswordHash(): string | null {
   return typeof hash === 'string' && hash.trim() !== '' ? hash : null;
 }
 
+/** Stores the hash and, in the same save, a new sign-in secret: every session signed before this stops working. */
 export function setDashboardPassword(hash: string): void {
   const secrets = loadSecrets();
   secrets.dashboard_password_hash = hash;
+  secrets.jwt_secret = crypto.randomBytes(32).toString('hex');
   saveSecrets(secrets);
   logger.info('Dashboard password updated');
 }

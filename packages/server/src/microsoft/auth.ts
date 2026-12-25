@@ -290,6 +290,9 @@ async function refreshAccessTokenForAccount(accountId: string): Promise<string |
   const refreshToken = acc?.refreshToken ?? null;
   if (!refreshToken) { logger.warn('No refresh token', { accountId }); return null; }
 
+  // A disconnect or a new sign-in may land while this call waits: the row's own token says whose answer this is.
+  const superseded = (): boolean => (getMicrosoftAccount(accountId)?.refreshToken ?? null) !== refreshToken;
+
   const params = new URLSearchParams({
     client_id: CLIENT_ID,
     grant_type: 'refresh_token',
@@ -307,6 +310,7 @@ async function refreshAccessTokenForAccount(accountId: string): Promise<string |
 
     if (!resp.ok) {
       const err = await resp.text();
+      if (superseded()) return null;
       const verdict = classifyTokenRefreshFailure(resp.status, err);
       if (verdict === 'terminal') {
         // Genuine dead-account signal (invalid_grant, interaction_required, consent_required, ...).
@@ -332,6 +336,7 @@ async function refreshAccessTokenForAccount(accountId: string): Promise<string |
     // Microsoft sends the Graph user id (oid) only with the profile scope, which the Dojo never asks for.
     const me = acc?.graphUserId ? null : await fetchGraphMe(data.access_token);
     if (me?.id) patch.graphUserId = me.id;
+    if (superseded()) return null;
     updateMicrosoftAccount(accountId, patch);
     return data.access_token;
   } catch (err) {

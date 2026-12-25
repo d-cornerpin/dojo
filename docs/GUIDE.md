@@ -93,7 +93,7 @@ A small arrow after a name opens what it means. A change is saved at once; a num
 
 The companies whose models the Dojo can use.
 - "Add provider" connects one with its key or address.
-- Edit a provider to change its name, address, key or waiting times. Sync fetches its models and prices again.
+- Edit a provider to change its name, address, key or waiting times. Sync fetches its models and prices again. It never raises a model's saved context window or output limit: clear the box on the Models page and sync to take the provider's figure.
 - Delete one you no longer use: it is under the three dots, and it asks first.
 
 ### Settings → Models
@@ -123,7 +123,7 @@ Who you are, so the agents know.
 
 - Where your data can leave this Mac: a list of what is sent out and to whom.
 - Let your agent use sudo: off until you turn it on. On, your Mac password is saved and the Dojo types it into the sudo commands of your main agent, and of a helper you let use saved logins. The agent never sees it.
-- Change password: needs at least 8 characters.
+- Change password: needs at least 8 characters. Every other browser is signed out.
 - Sign out clears your sign-in in this browser. A sign-in lasts while you keep using the Dojo and ends after 30 days unused.
 
 ### Settings → Sensei

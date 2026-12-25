@@ -4,6 +4,9 @@ import { getDashboardPasswordHash, setDashboardPassword } from '../../config/loa
 import { LoginSchema, ChangePasswordSchema } from '../../config/schema.js';
 import { issueSession } from '../middleware/auth.js';
 import { createLogger } from '../../logger.js';
+import { closeDashboardSockets } from '../ws.js';
+import { closeVoiceSockets } from '../../voice/voice-ws.js';
+import { closeViewers } from '../../screen-share/bridge.js';
 import type { AppEnv } from '../server.js';
 
 const logger = createLogger('auth');
@@ -25,9 +28,13 @@ authRouter.post('/login', async (c) => {
 
   // First run: no password set yet, so this one becomes it.
   if (!storedHash) {
-    setDashboardPassword(await bcrypt.hash(password, SALT_ROUNDS));
+    const hash = await bcrypt.hash(password, SALT_ROUNDS);
+    // Another first sign-in may have saved during the hash; only one password can win.
+    if (getDashboardPasswordHash()) return c.json({ ok: false, error: 'A password was just set. Sign in with it.' }, 409);
+    setDashboardPassword(hash);
     logger.info('Initial dashboard password set');
-  } else if (!(await bcrypt.compare(password, storedHash))) {
+  } else if (!(await bcrypt.compare(password, storedHash)) || getDashboardPasswordHash() !== storedHash) {
+    // The second half: a password changed during the compare makes this the old one.
     logger.warn('Failed login attempt');
     return c.json({ ok: false, error: 'Invalid password' }, 401);
   } else {
@@ -67,7 +74,16 @@ authRouter.post('/change-password', async (c) => {
   }
 
   const hash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+  if (getDashboardPasswordHash() !== storedHash) {
+    return c.json({ ok: false, error: 'The password was changed while this was being saved. Try again.' }, 409);
+  }
   setDashboardPassword(hash);
+  // Every earlier session is now void: this browser gets a new one, and the open sockets are made to ask again.
+  c.header('X-Dojo-Token', issueSession(c).token);
+  c.header('Cache-Control', 'no-store');
+  closeDashboardSockets();
+  closeVoiceSockets();
+  closeViewers('Signed out');
 
   logger.info('Dashboard password changed');
   return c.json({ ok: true, data: { message: 'Password changed successfully' } });

@@ -336,6 +336,9 @@ async function refreshAccessTokenForAccount(accountId: string): Promise<string |
     return null;
   }
 
+  // A disconnect or a new sign-in may land while this call waits: the row's own token says whose answer this is.
+  const superseded = (): boolean => (getGoogleAccount(accountId)?.refreshToken ?? null) !== refreshToken;
+
   const params = new URLSearchParams({
     client_id: CLIENT_ID,
     grant_type: 'refresh_token',
@@ -353,6 +356,7 @@ async function refreshAccessTokenForAccount(accountId: string): Promise<string |
 
     if (!resp.ok) {
       const err = await resp.text();
+      if (superseded()) return null;
       const verdict = classifyTokenRefreshFailure(resp.status, err);
       if (verdict === 'terminal') {
         // Genuine dead-account signal (invalid_grant / interaction_required / consent_required /
@@ -374,6 +378,7 @@ async function refreshAccessTokenForAccount(accountId: string): Promise<string |
     };
     if (data.refresh_token) patch.refreshToken = data.refresh_token;
     if (data.scope) patch.grantedScopes = data.scope;
+    if (superseded()) return null;
     updateGoogleAccount(accountId, patch);
     logger.debug('Google access token refreshed', { accountId });
     return data.access_token;

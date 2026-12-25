@@ -9,7 +9,8 @@
 // on the next validate in exactly the same way.
 //
 // A typical owner's expectation: a sync records what the provider SAYS. When the provider says
-// nothing about a model's window, the figure already on the row (seeded, or typed by him) stays;
+// nothing about a model's window, the figure already on the row (seeded, or typed by him) stays, and a
+// bigger one it does report never raises it;
 // a model the provider says nothing about is stored as "not set" (NULL), never as a made-up number.
 // Driven through the real routes against real HTTP stubs for both sync blocks.
 // ════════════════════════════════════════════════════════════════════════════════════
@@ -238,11 +239,14 @@ describe('M41 — the Ollama sync', () => {
     expect(row('oll', 'known:1b')).toMatchObject({ cw: 262_144, mo: 32_768 });
   });
 
-  it('a reported figure still updates a stored one', async () => {
+  it('a smaller reported figure lowers a stored one, and a bigger one never raises it', async () => {
     mockDb.current!.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, is_enabled)
-      VALUES ('m-k2', 'oll', 'k2:1b', 'k2:1b', '["chat"]', 4096, 1024, 0)`).run();
+      VALUES ('m-k2', 'oll', 'k2:1b', 'k2:1b', '["chat"]', 65536, 8192, 0)`).run();
     shown = { 'k2:1b': { model_info: { 'x.context_length': 131_072 }, parameters: 'num_predict 16384' } };
     await post('/providers/oll/validate');
-    expect(row('oll', 'k2:1b')).toMatchObject({ cw: 131_072, mo: 16_384 });
+    expect(row('oll', 'k2:1b')).toMatchObject({ cw: 65_536, mo: 8_192 });
+    shown = { 'k2:1b': { model_info: { 'x.context_length': 32_768 }, parameters: 'num_predict 4096' } };
+    await post('/providers/oll/validate');
+    expect(row('oll', 'k2:1b')).toMatchObject({ cw: 32_768, mo: 4_096 });
   });
 });

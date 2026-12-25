@@ -20,14 +20,16 @@ export interface ListedModel {
 
 export const positiveOrNull = (n: unknown): number | null => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null);
 
+/** What a sync may do to a stored window and cap (`@window`, `@cap`): a reported figure fills a blank or lowers,
+ *  never raises, as the stored one may be the owner's own limit. NULL (nothing reported) changes nothing. */
+export const REPORTED_LIMITS = `context_window = COALESCE(MIN(context_window, @window), context_window, @window),
+  max_output_tokens = COALESCE(MIN(max_output_tokens, @cap), max_output_tokens, @cap), updated_at = datetime('now')`;
+
 /** Stores a provider's model list. A new model is added switched off, its abilities probed and the public price
- *  list read for it; a model already stored only takes a newly reported window or cap. */
+ *  list read for it; a model already stored only takes its window and cap, as `REPORTED_LIMITS` allows. */
 export async function storeListedModels(db: ReturnType<typeof getDb>, providerId: string, listed: ListedModel[]): Promise<void> {
   const find = db.prepare('SELECT id FROM models WHERE provider_id = ? AND api_model_id = ?');
-  const update = db.prepare(`
-    UPDATE models SET max_output_tokens = COALESCE(?, max_output_tokens), context_window = COALESCE(?, context_window), updated_at = datetime('now')
-    WHERE id = ?
-  `);
+  const update = db.prepare(`UPDATE models SET ${REPORTED_LIMITS} WHERE id = @id`);
   const insert = db.prepare(`
     INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, input_cost_per_m, output_cost_per_m, is_enabled, created_at, updated_at)
     VALUES (?, ?, ?, ?, '[]', ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
@@ -36,7 +38,7 @@ export async function storeListedModels(db: ReturnType<typeof getDb>, providerId
   for (const m of listed) {
     const stored = find.get(providerId, m.apiModelId) as { id: string } | undefined;
     if (stored) {
-      update.run(m.maxOutputTokens, m.contextWindow, stored.id);
+      update.run({ window: m.contextWindow, cap: m.maxOutputTokens, id: stored.id });
       continue;
     }
     const id = uuidv4();

@@ -385,6 +385,14 @@ export function closeVoiceSession(ws: WSContext): void {
   logger.info('Voice session closed', { userId: session.userId, agentId: session.agentId });
 }
 
+/** Ends every voice session and its socket. */
+export function closeVoiceSockets(): void {
+  for (const ws of [...sessions.keys()]) {
+    closeVoiceSession(ws);
+    try { ws.close(1001, 'Signed out'); } catch { /* already gone */ }
+  }
+}
+
 export async function handleVoiceMessage(ws: WSContext, data: string | ArrayBuffer | Buffer): Promise<void> {
   const session = sessions.get(ws);
   if (!session) return;

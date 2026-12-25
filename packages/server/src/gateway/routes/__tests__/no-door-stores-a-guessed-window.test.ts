@@ -149,8 +149,8 @@ describe('M41 — the Anthropic validate', () => {
     expect(row('an', 'claude-sonnet-x')).toMatchObject({ cw: 262_144, mo: 65_536 });
   });
 
-  it('figures the provider DOES report are taken (max_input_tokens, max_tokens)', async () => {
-    seed('claude-sonnet-x', 200_000, 8_192);
+  it('figures the provider DOES report fill blank ones (max_input_tokens, max_tokens)', async () => {
+    seed('claude-sonnet-x', null, null);
     anthropicList.data = [{ id: 'claude-sonnet-x', display_name: 'Sonnet X', max_input_tokens: 1_000_000, max_tokens: 64_000 }];
     await post('/providers/an/validate');
     expect(row('an', 'claude-sonnet-x')).toMatchObject({ cw: 1_000_000, mo: 64_000 });

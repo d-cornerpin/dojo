@@ -15,8 +15,9 @@ import { checkGoogleKey } from '../../services/image-gemini.js';
 import { rowToProvider } from './model-rows.js';
 import {
   seedDeepSeekModels, fetchAnthropicModels, anthropicClient, storeListedModels, unlistedOpenAIModels, positiveOrNull,
-  openAiCompatibleApiRoot, openAiCompatibleAuthHeaders,
+  openAiCompatibleApiRoot, openAiCompatibleAuthHeaders, REPORTED_LIMITS,
 } from './provider-catalogs.js';
+import { agentsUnderFloor, tellNewlyUnderFloor } from '../../agent/main-model-floor.js';
 import { writeListPrices, type ProviderModelEntry } from '../../services/pricing-sync.js';
 
 const logger = createLogger('config-routes');
@@ -51,6 +52,12 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
     return c.json({ ok: false, error: 'No credential found for this provider' }, 400);
   }
 
+  // What is being checked: an edit that lands during the check makes this answer about another connection.
+  const connection = (): string => JSON.stringify([db.prepare('SELECT base_url, auth_type FROM providers WHERE id = ?').get(id), getProviderCredential(id)]);
+  const checked = connection();
+  const replaced = (): boolean => connection() !== checked;
+  const under = agentsUnderFloor();
+
   try {
     if (provider.type === 'ollama') {
       const baseUrl = provider.baseUrl || 'http://localhost:11434';
@@ -68,12 +75,8 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
         INSERT OR IGNORE INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, input_cost_per_m, output_cost_per_m, is_enabled, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, datetime('now'), datetime('now'))
       `);
-      // A figure is written only when the server reported one. NULL keeps what the row already holds
-      // (seeded, or typed in the Model Limits editor); a new row the server says nothing about is "not set".
-      const updateModel = db.prepare(`
-        UPDATE models SET context_window = COALESCE(?, context_window), max_output_tokens = COALESCE(?, max_output_tokens), updated_at = datetime('now')
-        WHERE provider_id = ? AND api_model_id = ?
-      `);
+      // A new row the server says nothing about is "not set"; a stored one follows `REPORTED_LIMITS`.
+      const updateModel = db.prepare(`UPDATE models SET ${REPORTED_LIMITS} WHERE provider_id = @providerId AND api_model_id = @name`);
 
       for (const m of ollamaModels) {
         if (m.name === STANDARD_DECISION_MODEL.windowTag) continue;   // the Dojo's own window tag, never a pickable model
@@ -85,10 +88,11 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
         const modelInfo = await getOllamaModelInfo(m.name, baseUrl);
         const contextWindow = modelInfo?.contextWindow ?? null;
         const maxOutputTokens = modelInfo?.maxOutputTokens ?? null;
+        if (replaced()) break;
 
         const existing = db.prepare('SELECT id FROM models WHERE provider_id = ? AND api_model_id = ?').get(id, m.name);
         if (existing) {
-          updateModel.run(contextWindow, maxOutputTokens, id, m.name);
+          updateModel.run({ window: contextWindow, cap: maxOutputTokens, providerId: id, name: m.name });
         } else {
           const modelId = uuidv4();
           insertModel.run(modelId, id, m.name, m.name, JSON.stringify(capabilities), contextWindow, maxOutputTokens);
@@ -129,7 +133,7 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
         return [];
       });
       logger.info('Provider validation: Anthropic API call succeeded', { providerId: id });
-      await storeListedModels(db, id, listed);
+      await storeListedModels(db, id, replaced() ? [] : listed);
     } else if (provider.type === 'openai') {
       logger.info('Provider validation: checking OpenAI API', { providerId: id });
 
@@ -147,7 +151,7 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
 
       try {
         const data = await response.json() as { data?: Array<{ id: string }> };
-        await storeListedModels(db, id, unlistedOpenAIModels(data.data ?? []));
+        await storeListedModels(db, id, replaced() ? [] : unlistedOpenAIModels(data.data ?? []));
       } catch (syncErr) {
         logger.warn('Failed to sync OpenAI models', { error: syncErr instanceof Error ? syncErr.message : String(syncErr) });
       }
@@ -180,20 +184,12 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
       try {
         const modelsData = await modelsResponse.json() as { data?: ProviderModelEntry[] };
 
-        const apiModels = modelsData.data ?? [];
+        const apiModels = replaced() ? [] : modelsData.data ?? [];
         const apiMap = new Map(apiModels.map(m => [m.id, m]));
 
         // Update existing models (ones the user previously added); their prices go through the one list writer.
         const existingModels = db.prepare('SELECT id, api_model_id, max_output_tokens FROM models WHERE provider_id = ?').all(id) as Array<{ id: string; api_model_id: string; max_output_tokens: number | null }>;
-        // The window and the cap follow the same rule: written only when the provider reported one, so a
-        // /models list that says nothing about a model changes nothing.
-        const updateModel = db.prepare(`
-          UPDATE models SET
-            context_window = COALESCE(?, context_window),
-            max_output_tokens = COALESCE(?, max_output_tokens),
-            updated_at = datetime('now')
-          WHERE id = ?
-        `);
+        const updateModel = db.prepare(`UPDATE models SET ${REPORTED_LIMITS} WHERE id = @id`);
 
         let updated = 0;
         for (const existing of existingModels) {
@@ -209,7 +205,7 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
               ?? (reportedWindow !== null && existing.max_output_tokens === null
                 ? Math.max(THINKING_OUTPUT_FLOOR_TOKENS, Math.min(Math.floor(reportedWindow / 4), 16384))
                 : null);
-            updateModel.run(reportedWindow, maxOutputTokens, existing.id);
+            updateModel.run({ window: reportedWindow, cap: maxOutputTokens, id: existing.id });
             updated++;
           }
         }
@@ -221,6 +217,9 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
     } else {
       return c.json({ ok: false, error: `Validation not implemented for provider type: ${provider.type}` }, 400);
     }
+
+    tellNewlyUnderFloor(under);   // whatever the outcome below, a lowered window is told
+    if (replaced()) return c.json({ ok: false, error: 'This provider was changed while it was being checked. Sync it again.' }, 409);
 
     db.prepare(`
       UPDATE providers SET is_validated = 1, validated_at = datetime('now'), updated_at = datetime('now')

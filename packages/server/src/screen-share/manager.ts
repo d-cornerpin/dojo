@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process';
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
+import { closeViewers } from './bridge.js';
 import {
   addCredential,
   updateCredential,
@@ -211,5 +212,6 @@ export async function disable(): Promise<{ ok: boolean; error?: string; status: 
     logger.info('Disabling feature without touching user-owned Screen Sharing');
   }
   setFlag('screen_share_enabled', false);
+  closeViewers('Screen sharing is disabled');   // the flag alone leaves a connected viewer relaying
   return { ok: true, status: await getStatus() };
 }

@@ -247,6 +247,18 @@ export function agentsUnderFloor(): Array<{ id: string; name: string; modelId: s
   });
 }
 
+/** A sync can bring a window under an agent's floor. Nobody is moved outside a start: when somebody fell under it
+ *  since `before`, the owner is told everybody who is under it, and picks. */
+export function tellNewlyUnderFloor(before: ReadonlyArray<{ id: string }>): void {
+  const small = agentsUnderFloor();
+  if (small.every((a) => before.some((b) => b.id === a.id))) return;
+  const names = small.map((a) => `${a.name} (${a.modelName})`).join(', ');
+  const one = small.length === 1;
+  ownerConditionCleared('smallmodel:stuck');   // a new drop is a new telling
+  tellOwner('smallmodel:stuck', `After the sync, ${names} ${one ? 'is' : 'are'} on a model whose memory window is too small to hold a conversation. `
+    + `On the Agents page, open ${one ? small[0].name : 'each one'} and choose another Model, or raise the window in Settings, Models.`);
+}
+
 /** At start: each live agent on a too-small model moves to the cheapest model big enough for it that is switched on,
  *  and the owner gets one card naming them; one with no such model stays and a card says who needs a pick. Nothing to
  *  do once nobody is under the floor, so every start may run it. */
