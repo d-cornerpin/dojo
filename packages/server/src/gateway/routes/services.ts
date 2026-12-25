@@ -188,7 +188,7 @@ servicesRouter.get('/providers/health', async (c) => {
   for (const provider of providers) {
     if (provider.type === 'ollama') {
       const healthy = await checkOllamaHealth(provider.base_url ?? undefined);
-      results.push({ id: provider.id, name: provider.name, type: provider.type, healthy });
+      results.push({ id: provider.id, name: provider.name, type: provider.type, healthy, lastSuccess: providerLastSuccess.get(provider.id) ?? null, errorCount: providerErrorCounts.get(provider.id) ?? 0 });
     } else {
       // A keyless server and the Claude subscription work with no stored key.
       const usable = !!getProviderCredential(provider.id) || provider.auth_type === 'none' || provider.auth_type === 'agent-sdk';

@@ -198,13 +198,18 @@ const changedAfter = (ctx: ProofContext, rid: number): string | null => (getDb()
 ).all(ctx.workerId, rid) as Array<{ target: string | null; turn_number: number | null }>)
   .find((w) => w.turn_number === null || turnServedTask(ctx, ctx.workerId, w.turn_number))?.target ?? null;
 
-/** The worker's newest run of the command as it ran it: the shell script, or the exec argv joined by spaces. */
+/** An argv is recorded joined by spaces, so the quotes a worker writes around a `-c` script are not on record. */
+const scriptUnquoted = (ref: string): string => ref.trim().replace(/^([^'"]*?\s-[a-z]*c)\s+(["'])([\s\S]*)\2$/,
+  (_, head: string, quote: string, script: string) => `${head} ${quote === '"' ? script.replace(/\\(["\\$`])/g, '$1') : script}`);
+
+/** The worker's newest run of the command: the shell script, or the exec argv joined by spaces. As named, else with its `-c` script unquoted. */
 function command(ctx: ProofContext, ref: string): Facts | string {
-  const a = getDb().prepare(
+  const newest = (target: string) => getDb().prepare(
     `SELECT rowid AS rid, target, result, detail, created_at, turn_number FROM audit_log a
       WHERE action_type = 'exec' AND agent_id = ? AND target = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
-  ).get(ctx.workerId, ref) as
+  ).get(ctx.workerId, target) as
     { rid: number; target: string | null; result: string; detail: string | null; created_at: string; turn_number: number | null } | undefined;
+  const a = newest(ref) ?? newest(scriptUnquoted(ref));
   if (!a) return 'is not a command the worker ran';
   if (!(sqlTimeMs(a.created_at) >= openedFloor(ctx.task.openedAt))) return 'was run before the task was opened';
   const exit = exitOf(a.result, a.detail);

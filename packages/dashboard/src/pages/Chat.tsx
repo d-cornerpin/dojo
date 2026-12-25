@@ -446,7 +446,7 @@ interface ChatProps {
 
 export const Chat = ({ panel = null }: ChatProps) => {
   // The active agent drives the whole stage; selecting one swaps the chat, composer target, orb, labels.
-  const { agentId: activeAgentId, agentName: selectedAgentName, isPrimary, selectAgent } = useActiveAgent();
+  const { agentId: activeAgentId, agentName: selectedAgentName, primaryId, isPrimary, selectAgent } = useActiveAgent();
   // During a technique session the chat becomes the trainer conversation (target, context, docked Mat).
   const techSession = useTechniqueSession();
   const AGENT_ID = techSession.active ? techSession.trainerAgentId : activeAgentId;
@@ -1234,7 +1234,8 @@ export const Chat = ({ panel = null }: ChatProps) => {
     <Dojo3Composer
       agentId={AGENT_ID}
       onSend={handleSend}
-      incomingFiles={windowPictureFiles}
+      // Staged work is kept by agent id: the picture waits for the main agent's real one.
+      incomingFiles={isPrimary && primaryId ? windowPictureFiles : undefined}
       onResize={followIfPinned}
       refused={refused}
       onRestored={onRestored}

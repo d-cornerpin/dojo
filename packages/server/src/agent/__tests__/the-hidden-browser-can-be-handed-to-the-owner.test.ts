@@ -109,6 +109,18 @@ describe('the hidden browser can be handed to the owner', () => {
     expect(out).toBe('Error: No browser session. Use action "navigate" first.');
   });
 
+  it('a window that cannot start leaves the hidden page open, and says so', async () => {
+    await executeWebBrowse('agent-no-window', { action: 'navigate', url: baseUrl });
+    vi.mocked(chromium.launch).mockRejectedValueOnce(new Error('no display'));
+    try {
+      const out = await executeWebBrowse('agent-no-window', { action: 'hand_over' });
+      expect(out).toContain('still open in your hidden browser');
+      expect(await executeWebBrowse('agent-no-window', { action: 'extract', goal: 'the page text' })).toContain('cookie');
+    } finally {
+      await closeSession('agent-no-window');
+    }
+  });
+
   it('the web_browse definition lists hand_over in the action enum, before close', () => {
     const def = getAllToolDefinitions().find((d) => d.name === 'web_browse');
     const actions = (def!.input_schema.properties as Record<string, { enum?: string[] }>).action.enum!;

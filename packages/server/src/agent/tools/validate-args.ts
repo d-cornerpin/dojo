@@ -82,7 +82,16 @@ function listOfTexts(text: string, field: string): string[] | string {
   return TEXT_READ_BY_ITS_TOOL.has(field) ? text : [text];
 }
 
-/** What the model meant, before any check reads the arguments: a declared number, yes/no or list of texts sent as text
+/** A declared object or list sent as text: what it spells, else the text as it came. */
+function spelledOut(text: string, type: 'object' | 'array'): unknown {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (value !== null && typeof value === 'object' && Array.isArray(value) === (type === 'array')) return value;
+  } catch { /* not spelled JSON */ }
+  return text;
+}
+
+/** What the model meant, before any check reads the arguments: a declared number, yes/no, list or object sent as text
  *  becomes that, and `dryRun` takes the declared name `dry_run`, in declared lists and objects too. A declared
  *  yes/no that is neither is named in `unread`; everything else is left as it came. */
 export function repairArgTypes(def: ToolDefinition | undefined, args: Record<string, unknown>, unread: string[] = []): Record<string, unknown> {
@@ -99,6 +108,10 @@ function repaired(schema: ArgSchema | undefined, value: unknown, at: string, unr
   if (schema?.type === 'number' && typeof value === 'string' && Number.isFinite(Number(value))) return Number(value);
   if (schema?.type === 'array' && schema.items?.type === 'string' && typeof value === 'string') {
     return listOfTexts(value, at.slice(at.lastIndexOf('.') + 1));
+  }
+  if ((schema?.type === 'object' || schema?.type === 'array') && typeof value === 'string') {
+    const meant = spelledOut(value, schema.type);
+    return meant === value ? value : repaired(schema, meant, at, unread);
   }
   if (Array.isArray(value)) return schema?.items ? value.map((v, i) => repaired(schema.items, v, `${at}[${i}]`, unread)) : value;
   const props = schema?.properties;

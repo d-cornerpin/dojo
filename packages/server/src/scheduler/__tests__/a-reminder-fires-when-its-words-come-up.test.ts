@@ -34,6 +34,8 @@ describe('a reminder fires when its words come up', () => {
     box.at('2026-03-02T12:00:00Z');
     const made = await box.call('work_open', { kind: 'reminder', what: 'Ask about the deposit', watch: { kind: 'words', words: ['landlord'] } });
     expect(made.content).not.toMatch(/^ASK_USER:/);
+    expect(made.content).toContain('Waits for a message with: landlord');
+    expect(made.content).not.toMatch(/\(local\)|local time/);
     const id = /task_id=([\w-]+)/.exec(made.content)![1]!;
     const row = rowOf(id);
     expect(row).toMatchObject({ task_kind: 'reminder', next_run_at: null, schedule_status: 'waiting' });

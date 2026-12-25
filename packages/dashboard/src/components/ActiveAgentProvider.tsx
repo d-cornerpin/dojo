@@ -97,7 +97,7 @@ export function ActiveAgentProvider({ children }: { children: ReactNode }) {
       if (nameResult.ok && nameResult.data.value) setPrimaryName(nameResult.data.value);
       /* A failed read is not "there is no primary": stay unknown (nothing is written) until a reconnect. */
       if (!idResult.ok) return;
-      if (idResult.data.value) setPrimaryId(idResult.data.value);
+      setPrimaryId(idResult.data.value || 'primary');   // unset means the server's default id
       primaryKnownRef.current = true;
       setPrimaryKnown(true);
     });

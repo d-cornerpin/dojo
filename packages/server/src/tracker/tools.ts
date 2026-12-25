@@ -343,6 +343,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     if (!deps.ok) return deps.error;
     const phase = args.phase as number | undefined;
 
+    const timeAsked = isSet(args.scheduled_start);
     // Such a rhythm with no first time starts now; a reminder first comes after one interval.
     const startsItself = !isSet(args.scheduled_start) && underADay(args.repeat_unit);
     const wait = args.kind === 'reminder' && !args.watch ? (Number(args.repeat_interval) || 0) * (args.repeat_unit === 'hours' ? 3_600_000 : 60_000) : 0;
@@ -559,7 +560,8 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     if (assignedTo) parts.push(`Assigned to: ${assignedTo}${args.assigned_to_group ? ` (picked from group ${String(args.assigned_to_group)})` : ''}`);
     if (priority) parts.push(`Priority: ${priority}`);
     if (waitsForStep) parts.push('It waits for the task it depends on and starts when that one is approved.');
-    if (scheduledStart) {
+    // A watch with no time asked for, or run by events, has no time to check: the start on its row is the engine's.
+    if (scheduledStart && (!watch || (timeAsked && !dormant && watch.kind !== 'calendar'))) {
       // Echo the wall-clock (with tz and canonical UTC) and the computed next run, so a timezone mistake is
       // caught before it fires.
       const createdTask = getTask(taskId);

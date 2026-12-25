@@ -21,6 +21,12 @@ const getStatusInfo = (provider: ProviderStatus): { label: string; down: boolean
   return { label: 'Down', down: true };
 };
 
+// Successes are remembered only since the server started, so none yet does not mean never.
+const lastSuccess = (provider: ProviderStatus): string => {
+  if (provider.lastSuccess) return `Last success ${formatTimestamp(provider.lastSuccess)}`;
+  return `No ${provider.errorCount > 0 ? 'success' : 'calls'} since the last restart`;
+};
+
 export const ProviderHealth = ({ providers }: ProviderHealthProps) => {
   if (providers.length === 0) {
     return <div className="empty">No providers configured.</div>;
@@ -35,7 +41,7 @@ export const ProviderHealth = ({ providers }: ProviderHealthProps) => {
           <Row
             key={provider.id}
             name={provider.name}
-            help={`Last success ${formatTimestamp(provider.lastSuccess)}${errors}`}
+            help={`${lastSuccess(provider)}${errors}`}
             control={<span className={`badge ${status.down ? 'badge--error' : status.label === 'Degraded' ? 'badge--warn' : 'badge--good'}`}>{status.label}</span>}
           />
         );

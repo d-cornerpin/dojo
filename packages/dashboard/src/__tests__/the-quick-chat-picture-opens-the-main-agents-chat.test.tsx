@@ -3,7 +3,7 @@
 // remembered helper stays active.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import { resetFrames } from './helpers/frames';
@@ -65,6 +65,20 @@ describe('the quick-chat picture opens the main agent\'s chat', () => {
     await waitFor(() => expect(api.getChatHistory).toHaveBeenCalledWith(PRIMARY, 200));
     await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Remove window.png' }).length).toBeGreaterThan(0));
     expect(localStorage.getItem(ACTIVE_AGENT_STORAGE_KEY)).toBeNull();
+  });
+
+  it('a picture that is there before the main agent\'s id is known is still in its chat afterwards', async () => {
+    let answer = (): void => {};
+    const known = new Promise<void>((resolve) => { answer = resolve; });
+    vi.mocked(api).getSetting.mockImplementation((async (key: string) => {
+      if (key === 'primary_agent_id') await known;
+      return { ok: true, data: { value: key === 'primary_agent_id' ? PRIMARY : 'Main' } };
+    }) as unknown as typeof api.getSetting);
+    open('/?window=42');
+    await waitFor(() => expect(api.getChatHistory).toHaveBeenCalledWith('primary', 200));
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); answer(); });
+    await waitFor(() => expect(api.getChatHistory).toHaveBeenCalledWith(PRIMARY, 200));
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Remove window.png' }).length).toBeGreaterThan(0));
   });
 
   it('keeps the remembered helper when the page has no window parameter', async () => {

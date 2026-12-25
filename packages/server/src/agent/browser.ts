@@ -127,8 +127,6 @@ export class BrowserSession {
     } catch (err) {
       // A context/page failure must not leave a Chromium that close() can never reach.
       await browser.close().catch(() => {});
-      this.browser = null;
-      this.page = null;
       throw err;
     }
   }
@@ -277,8 +275,12 @@ export class BrowserSession {
 
     const url = this.page.url();
     const state = await this.page.context().storageState();   // memory only: a sign-in cookie never reaches disk
-    await this.close();
-    const page = await this.launchPage({ headless: false, storageState: state });
+    // The window first: each launch has its own profile, and a window that cannot start must cost no page.
+    const hidden = this.browser;
+    const page = await this.launchPage({ headless: false, storageState: state }).catch((err: unknown) => {
+      throw new Error(`No window could be opened, so the page is still open in your hidden browser and you can go on there. ${err instanceof Error ? err.message : String(err)}`);
+    });
+    await hidden?.close().catch(() => {});
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
     // A helper does not talk to the owner: its word goes through the main agent.

@@ -35,7 +35,7 @@ export function toolCallArguments(parsed: unknown, raw: string): Record<string, 
 
 /** One whole call of each tag form; the openings are strict, so a sentence naming a tag starts none. */
 const TAG_CALL = new RegExp([
-  /<tool_call>\s*<name>[\s\S]*?<\/tool_call>/,
+  /<tool_call>\s*<(?:name>|function=)[\s\S]*?<\/tool_call>/,
   /<invoke name="[^"]*">\s*(?:<parameter [\s\S]*?)?<\/invoke>/,
   /<\|tool_call>call:\w+\([^)]*\)<(?:tool_call\||\|tool_call)>/,
   /<function_call\s+name="[^"]+"\s+arguments='[^']*'\s*\/>/,
@@ -58,18 +58,37 @@ function setExamplesAside(text: string, offered: ReadonlySet<string>) {
   };
 }
 
-/** The one reader of the `<tool_call>` form; unreadable arguments carry `__malformed_args`, which the tool door refuses. */
+/** Arguments written one tag each, kept as the text written: the tool door reads a number, list or object by its schema. */
+function taggedArguments(body: string, parameter: RegExp, opening: RegExp): Record<string, unknown> {
+  const written = [...body.matchAll(parameter)];
+  // A value in which its own form opens another tag lost a closing tag.
+  if (written.some(([, , value]) => opening.test(value))) return { __malformed_args: body.trim().slice(0, 500) };
+  return Object.fromEntries(written.map(([, key, value]) => [key, value.replace(/^\r?\n|\r?\n$/g, '')]));
+}
+
+const BLOCK = /<tool_call>\s*(?:<name>([\s\S]*?)<\/name>\s*<arguments>([\s\S]*?)<\/arguments>|<function=([^>\s]+)>([\s\S]*?)<\/function>)\s*<\/tool_call>/g;
+// A closing tag ends a value only where the next parameter or the call's end follows, so a value may show one.
+const FUNCTION_PARAMETER = /<parameter=([^>\s]+)>([\s\S]*?)<\/parameter>(?=\s*(?:<parameter=|$))/g;
+const FUNCTION_OPENING = /^\s*(?:<parameter=|<function=|<tool_call>\s*<function=)/m;
+const BLOCK_START = /<tool_call>\s*<(?:name>|function=)/;
+const INVOKE = /<invoke name="([^"]+)">([\s\S]*?)<\/invoke>/g;
+
+/** The one reader of the `<tool_call>` forms; unreadable arguments carry `__malformed_args`, which the tool door refuses. */
 function readBlocks(said: string, offered: ReadonlySet<string>, idPrefix: string): { rest: string; toolCalls: ToolCall[] } {
   const toolCalls: ToolCall[] = [];
-  const block = /<tool_call>\s*<name>([\s\S]*?)<\/name>\s*<arguments>([\s\S]*?)<\/arguments>\s*<\/tool_call>/g;
-  const rest = said.replace(block, (whole, rawName: string, rawArgs: string) => {
-    const name = rawName.trim();
+  const rest = said.replace(BLOCK, (whole, rawName?: string, rawArgs?: string, fnName?: string, body?: string) => {
+    const name = (fnName ?? rawName!).trim();
     if (!isOfferedTool(offered, name)) return whole;
-    const raw = rawArgs.trim();
+    const raw = (body ?? rawArgs!).trim();
     let args: Record<string, unknown>;
-    try { args = toolCallArguments(JSON.parse(raw), raw); } catch {
-      logger.warn('Failed to parse tool call arguments', { name, rawLength: raw.length });
-      args = { __malformed_args: raw.slice(0, 500) };
+    if (body !== undefined) {
+      // Words left between the parameters are a half-written one: refused, never run without it.
+      args = body.replace(FUNCTION_PARAMETER, '').trim() ? { __malformed_args: raw.slice(0, 500) } : taggedArguments(body, FUNCTION_PARAMETER, FUNCTION_OPENING);
+    } else {
+      try { args = toolCallArguments(JSON.parse(raw), raw); } catch {
+        logger.warn('Failed to parse tool call arguments', { name, rawLength: raw.length });
+        args = { __malformed_args: raw.slice(0, 500) };
+      }
     }
     toolCalls.push({ id: `${idPrefix}${toolCalls.length}`, name, arguments: args });
     return '';
@@ -92,16 +111,19 @@ function readTagCalls(text: string, offered: ReadonlySet<string>, idPrefix: stri
   };
 
   // <invoke name="tool"><parameter name="key">value</parameter></invoke>
-  for (const [, name, body] of text.matchAll(/<invoke name="([^"]+)">([\s\S]*?)<\/invoke>/g)) {
-    const args: Record<string, unknown> = {};
-    for (const [, key, value] of body.matchAll(/<parameter name="([^"]+)">([\s\S]*?)<\/parameter>/g)) {
-      const val = value.trim();
-      try { args[key] = JSON.parse(val); } catch { args[key] = val; }
+  const readInvokes = (said: string): void => {
+    for (const [, name, body] of said.matchAll(INVOKE)) {
+      pushIfOffered(name, taggedArguments(body, /<parameter name="([^"]+)">([\s\S]*?)<\/parameter>/g, /^\s*<(?:parameter|invoke) name="/m));
     }
-    pushIfOffered(name, args);
-  }
-  // <tool_call><name>tool</name><arguments>{...}</arguments></tool_call>
-  if (toolCalls.length === 0) toolCalls.push(...readBlocks(text, offered, idPrefix).toolCalls);
+  };
+  // <tool_call><name>tool</name><arguments>{...}</arguments></tool_call>, or <function=tool><parameter=key> inside it
+  const readTagged = (said: string): void => { toolCalls.push(...readBlocks(said, offered, idPrefix).toolCalls); };
+  // The form that opens first is read; the other only outside its calls, so an example inside a value never runs.
+  const block = text.search(BLOCK_START);
+  const invoke = text.search(/<invoke name="/);
+  const blocksFirst = block >= 0 && (invoke < 0 || block < invoke);
+  (blocksFirst ? readTagged : readInvokes)(text);
+  if (toolCalls.length === 0) (blocksFirst ? readInvokes : readTagged)(text.replace(blocksFirst ? BLOCK : INVOKE, ''));
   // <function_call name="tool" arguments='{"key": "value"}' />
   if (toolCalls.length === 0) {
     for (const [, name, raw] of text.matchAll(/<function_call\s+name="([^"]+)"\s+arguments='([^']*)'\s*\/>/g)) {
