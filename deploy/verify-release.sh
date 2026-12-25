@@ -155,7 +155,6 @@ if [ "$ok" = "1" ]; then
   exit 0
 else
   echo "❌ $TAG is INCOMPLETE: self-update is broken until this is fixed."
-  echo "   The manifest is written by release.sh:  ( cd deploy/dist && shasum -a 256 $ZIP_NAME > $SHA_NAME )"
   echo "   If assets are missing: npm run build:package && gh release upload $TAG \\"
   echo "             deploy/dist/$ZIP_NAME deploy/dist/$PKG_NAME deploy/dist/$SHA_NAME --repo $REPO --clobber"
   echo "   If notes are missing:  gh release edit $TAG --repo $REPO --notes-file <file>"

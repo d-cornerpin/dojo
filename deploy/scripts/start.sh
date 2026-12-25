@@ -4,6 +4,13 @@ source "$(dirname "$0")/lib.sh"
 
 echo "🥋 Starting Agent D.O.J.O..."
 
+# A server started under a restore or an install writes into files that are being replaced.
+holder="$(cat "$LOCK_DIR/pid" 2>/dev/null)"
+if [[ -n "$holder" ]] && lock_holder_alive "$holder"; then
+    echo "❌ A restore, install or rollback is running ($LOCK_DIR). Start Dojo when it has finished."
+    exit 1
+fi
+
 if [[ -f "$LAUNCH_DIR/com.dojo.platform.plist" ]]; then
     launchctl load "$LAUNCH_DIR/com.dojo.platform.plist" 2>/dev/null
     launchctl load "$LAUNCH_DIR/com.dojo.watchdog.plist" 2>/dev/null

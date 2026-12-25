@@ -219,6 +219,9 @@ chmod +x "$DEST/scripts/"*.sh
 echo "📦 Creating zip archive..."
 cd "$DIST_DIR"
 zip -r "$OUTPUT_NAME.zip" "$OUTPUT_NAME/" -x "*/node_modules/*" "*/.*"
+# The checksum list the updater checks the download against, made from the bytes that will be uploaded.
+shasum -a 256 "$OUTPUT_NAME.zip" > "$OUTPUT_NAME.zip.sha256"
+shasum -a 256 -c "$OUTPUT_NAME.zip.sha256" >/dev/null || fail "$OUTPUT_NAME.zip.sha256 does not match the zip"
 
 # Build .pkg installer
 echo "📦 Building .pkg installer..."

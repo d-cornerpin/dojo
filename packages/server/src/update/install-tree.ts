@@ -9,7 +9,7 @@ import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createLogger } from '../logger.js';
-import { markPendingUpdate, updateMarker, type UpdatePhase } from '../update-state.js';
+import { markPendingUpdate, readMarker, updateMarker, type UpdatePhase } from '../update-state.js';
 import { attachIdleBound } from '../child-idle-bound.js';
 import { cloneTree } from './copy-tree.js';
 import { isOutOfSpaceError, outOfSpaceFailureMessage } from './disk-preflight.js';
@@ -139,19 +139,32 @@ export function treeVersion(dir: string): string | null {
 }
 
 // Loads the database module from the STAGED tree in a separate node, with no flat give-up (a loaded
-// Mac's cold load is slow, not broken): catches a missing or wrong-ABI binding.
-const NATIVE_SMOKE = "const r=require('module').createRequire(process.argv[1]+'/');"
-  + "const D=r('better-sqlite3');const d=new D(':memory:');d.prepare('select 1').get();d.close();";
+// Mac's cold load is slow, not broken): catches a missing or wrong-ABI binding. With it, read-only, it
+// leaves with DATA_IS_AHEAD when the last step applied to the real data is not one of the staged tree's.
+const DATA_IS_AHEAD = 3;
+const DATABASE_SMOKE = "const r=require('module').createRequire(process.argv[1]+'/');const fs=require('fs');"
+  + "const D=r('better-sqlite3');const d=new D(':memory:');d.prepare('select 1').get();d.close();"
+  + "const steps=process.argv[1]+'/dist/db/migrations';if(fs.existsSync(process.argv[2])&&fs.existsSync(steps)){"
+  + "const x=new D(process.argv[2],{readonly:true});if(x.prepare(\"select 1 from sqlite_master where name='_migrations'\").get()){"
+  + "const last=x.prepare('select name from _migrations order by rowid desc limit 1').get()?.name;"
+  + `if(last&&!fs.readdirSync(steps).includes(last))process.exit(${DATA_IS_AHEAD});}x.close();}`;
 
 /** Why the staged tree must not go live, or null when it may. */
-export async function verifyStagedTree(dir: string, targetVersion: string): Promise<string | null> {
+export async function verifyStagedTree(dir: string, targetVersion: string, dbFile: string): Promise<string | null> {
   const v = treeVersion(dir);
   if (v !== targetVersion) return `it says it is version ${v ?? 'unknown'}, not ${targetVersion}`;
   if (!fs.existsSync(path.join(dir, 'packages', 'server', 'dist', 'index.js'))) return 'its server program is missing';
   try {
-    await execFileAsync(process.execPath, ['-e', NATIVE_SMOKE, path.join(dir, 'packages', 'server')]);
+    await execFileAsync(process.execPath, ['-e', DATABASE_SMOKE, path.join(dir, 'packages', 'server'), dbFile]);
   } catch (err) {
-    return `its database module will not load (${(err as { stderr?: string }).stderr?.trim().split('\n').pop() ?? (err as Error).message})`;
+    const { code, stderr, message } = err as { code?: number; stderr?: string; message: string };
+    // A program without the data's last change would refuse to start on it.
+    if (code === DATA_IS_AHEAD) {
+      return `it cannot read your data: the last change made to it is one ${targetVersion} does not have. `
+        + 'Choose Roll Back in the menu bar, which puts your data from before the update back too';
+    }
+    const why = stderr?.split('\n').find((line) => /Error\b/.test(line)) ?? message;
+    return `its database module could not be loaded, or could not read your data (${why})`;
   }
   return null;
 }
@@ -222,7 +235,7 @@ export async function installPlatformTree(a: InstallTreeArgs): Promise<InstallTr
     if (isOutOfSpaceError(err)) return fail(`${outOfSpaceFailureMessage(why)} ${kept}`);
     return fail(`The update could not finish preparing ${a.targetVersion}: its add-ons did not install (${why}). ${kept} Check the internet connection and run the update again.`);
   }
-  const bad = await verifyStagedTree(a.stagedDir, a.targetVersion);
+  const bad = await verifyStagedTree(a.stagedDir, a.targetVersion, path.join(a.dojoDir, 'data', 'dojo.db'));
   if (bad) return fail(`The downloaded ${a.targetVersion} did not pass its safety check (${bad}), so it was not installed. ${kept}`);
   step('verified');
   await a.beforeSwap?.();
@@ -239,6 +252,10 @@ export async function installPlatformTree(a: InstallTreeArgs): Promise<InstallTr
     if (liveExists && fs.existsSync(aside)) await execFileAsync('rm', ['-rf', aside]);
     if (live) {
       markPendingUpdate({ targetVersion: a.targetVersion, previousVersion: a.previousVersion ?? live, backupDir: aside, stagingDir: a.stagedDir });
+      const written = readMarker();
+      if (written?.phase !== 'pending-update' || written.stagingDir !== a.stagedDir) {
+        return fail(`The update could not be recorded (is the disk full?), so it was not installed. ${kept}`);
+      }
       marked = true;
     }
     step('marked');

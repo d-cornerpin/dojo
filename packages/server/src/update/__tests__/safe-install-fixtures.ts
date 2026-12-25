@@ -16,8 +16,9 @@ export const ROLLBACK_SH = path.join(REPO_ROOT, 'deploy/scripts/rollback.sh');
 const TSX_LOADER = path.join(REPO_ROOT, 'node_modules', 'tsx', 'dist', 'esm', 'index.mjs');
 const DRIVER = path.join(HERE, 'safe-install-driver.ts');
 
-/** A tree that looks like an installed platform of `version`. `native` adds a loadable database module. */
-export function makeTree(dir: string, version: string, opts: { native?: boolean } = {}): string {
+/** A tree that looks like an installed platform of `version`. `native` adds a loadable database module
+ *  (`'real'`: one that opens real database files). */
+export function makeTree(dir: string, version: string, opts: { native?: boolean | 'real' } = {}): string {
   fs.mkdirSync(path.join(dir, 'packages', 'server', 'dist'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'templates'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'dojo-platform', version }));
@@ -30,7 +31,9 @@ export function makeTree(dir: string, version: string, opts: { native?: boolean 
     fs.mkdirSync(mod, { recursive: true });
     fs.writeFileSync(path.join(mod, 'package.json'), JSON.stringify({ name: 'better-sqlite3', main: 'index.js' }));
     fs.writeFileSync(path.join(mod, 'index.js'),
-      'module.exports = class { prepare() { return { get() { return { x: 1 }; } }; } close() {} };\n');
+      opts.native === 'real'
+        ? `module.exports = require(${JSON.stringify(path.join(REPO_ROOT, 'node_modules', 'better-sqlite3'))});\n`
+        : 'module.exports = class { prepare() { return { get() { return { x: 1 }; } }; } close() {} };\n');
   }
   return dir;
 }
@@ -141,10 +144,21 @@ export function whichDb(file: string): string {
 }
 
 /** A tree of `version` carrying migration files where an installed build keeps them. */
-export function makeTreeWithSteps(dir: string, version: string, files: string[], opts: { native?: boolean } = {}): string {
+export function makeTreeWithSteps(dir: string, version: string, files: string[], opts: { native?: boolean | 'real' } = {}): string {
   makeTree(dir, version, opts);
   const steps = path.join(dir, 'packages', 'server', 'dist', 'db', 'migrations');
   fs.mkdirSync(steps, { recursive: true });
   for (const f of files) fs.writeFileSync(path.join(steps, f), '-- step\n');
   return dir;
+}
+
+/** The box's real database, as far as the installer reads it: the steps applied to it, in order. */
+export function writeData(file: string, steps: string[]): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.rmSync(file, { force: true });
+  const db = new Database(file);
+  db.pragma('journal_mode = WAL');
+  db.exec('CREATE TABLE _migrations (name TEXT PRIMARY KEY)');
+  for (const s of steps) db.prepare('INSERT INTO _migrations VALUES (?)').run(s);
+  db.close();
 }

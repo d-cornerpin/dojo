@@ -82,7 +82,6 @@ re-bumping or re-tagging: just build and attach the missing assets:
 
 ```bash
 npm run build:package
-( cd deploy/dist && shasum -a 256 dojo-platform.zip > dojo-platform.zip.sha256 )
 gh release upload v<version> \
   deploy/dist/dojo-platform.zip deploy/dist/Agent-DOJO-Installer.pkg \
   deploy/dist/dojo-platform.zip.sha256 --repo d-cornerpin/dojo --clobber
@@ -92,8 +91,7 @@ bash deploy/verify-release.sh <version>   # confirm it's green now
 ## If you ever must do it manually
 
 Don't, but if the script is unavailable, the asset upload is the step that gets
-skipped, so: build (`npm run build:package`), write the manifest
-(`( cd deploy/dist && shasum -a 256 dojo-platform.zip > dojo-platform.zip.sha256 )`), confirm the zip embeds the right
+skipped, so: build (`npm run build:package`, which writes the manifest too), confirm the zip embeds the right
 version (`unzip -p deploy/dist/dojo-platform.zip dojo-platform/platform/package.json`),
 commit + tag + push, then `gh release create <tag> deploy/dist/dojo-platform.zip
 deploy/dist/Agent-DOJO-Installer.pkg deploy/dist/dojo-platform.zip.sha256 ...`, and **finish with

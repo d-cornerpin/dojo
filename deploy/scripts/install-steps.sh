@@ -91,6 +91,15 @@ restart_services() {
     echo "   Dojo has been started again; nothing was changed."
   fi
 }
+# The uninstaller's gate: nothing is copied or removed while a Dojo may still be writing.
+refuse_if_still_running() {
+  local why
+  why="$(live_reason_after "${DOJO_STOP_WAIT:-30}")"
+  [ -z "$why" ] && return 0
+  echo "❌ Dojo is still running ($why), so nothing was removed. Stop it, then run the uninstaller again."
+  restart_services
+  return 1
+}
 # Sets BACKUP_DIR (the caller names it at the end) and copies every piece of the person's data into it.
 backup_user_data() {
   BACKUP_DIR="$HOME/dojo-backup-$(date +%Y%m%d-%H%M%S)"

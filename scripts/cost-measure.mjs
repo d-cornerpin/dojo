@@ -13,7 +13,8 @@
 //
 // ── WHAT IT USES, AND ONLY THAT ──
 //   cost_records       one row per model call: real provider-reported input split into
-//                      `input_tokens` (the MISS part) and `cache_read_tokens` (the HIT part),
+//                      `input_tokens` and `cache_creation_tokens` (the MISS part) and `cache_read_tokens`
+//                      (the HIT part),
 //                      `cost_usd`, `latency_ms`, and the pre-send request size as
 //                      `estimated_input_tokens` x `estimator_chars_per_token` (= request CHARS).
 //   ~/.dojo/receipts/<agent>/*.json   the context receipts (mode `meta`): the system prompt's
@@ -23,7 +24,7 @@
 //                      covers every recorded call.
 //
 // ── HOW A CALL'S TOKENS ARE ATTRIBUTED (the method, so a reader can argue with it) ──
-//   1. REAL total = input_tokens + cache_read_tokens. Nothing here is an estimate of the total.
+//   1. REAL total = input_tokens + cache_creation_tokens + cache_read_tokens. Nothing here is an estimate of the total.
 //   2. Lane CHARS come from the receipt: system parts, message items. Block items (the live
 //      tail's tool calls and results) record only their text, so the rest of the tail is what
 //      the messages hold beyond every itemised char (messages.chars minus the items), given to
@@ -80,10 +81,13 @@ export function groupOf(id) {
   return 'other lanes';
 }
 
+/** Input the cache did not serve: the plain input and what was written to the cache. */
+const missOf = (cost) => (cost.input_tokens ?? 0) + (cost.cache_creation_tokens ?? 0);
+
 /**
  * Split a call's real input across lanes.
  * @param receipt one parsed context receipt (mode meta)
- * @param cost one cost_records row: input_tokens (miss), cache_read_tokens (hit), output_tokens,
+ * @param cost one cost_records row: input_tokens + cache_creation_tokens (miss), cache_read_tokens (hit), output_tokens,
  *   estimated_input_tokens, estimator_chars_per_token
  * @param opts { pricePerMIn, pricePerMOut, hitPriceFactor, toolTokens } USD per million tokens;
  *   hits cost `pricePerMIn * hitPriceFactor`. `toolTokens` is the fitted tool head (see
@@ -93,7 +97,7 @@ export function attributeCall(receipt, cost, opts = {}) {
   const pIn = opts.pricePerMIn ?? cost.input_cost_per_m ?? 0;
   const pOut = opts.pricePerMOut ?? cost.output_cost_per_m ?? 0;
   const hitFactor = opts.hitPriceFactor ?? 0.1;
-  const missTokens = cost.input_tokens ?? 0;
+  const missTokens = missOf(cost);
   const hitTokens = cost.cache_read_tokens ?? 0;
   const totalTokens = missTokens + hitTokens;
   const outTokens = cost.output_tokens ?? 0;
@@ -215,7 +219,7 @@ export function matchReceiptsToCosts(receipts, costs, { toleranceMs = 5000 } = {
 export function fitToolHead(pairs, { minPoints = 8, minR = 0.9 } = {}) {
   const pts = [];
   for (const { receipt, cost } of pairs) {
-    const y = (cost.input_tokens ?? 0) + (cost.cache_read_tokens ?? 0);
+    const y = missOf(cost) + (cost.cache_read_tokens ?? 0);
     const x = (receipt.systemPrompt?.chars ?? 0) + (receipt.messages?.chars ?? 0);
     if (y > 0 && x > 0) pts.push([x, y]);
   }
@@ -369,7 +373,7 @@ export function rollupByDay(costs) {
     const day = c.created_at.slice(0, 10);
     const d = days.get(day) ?? { day, calls: 0, miss: 0, hit: 0, costUsd: 0, byPurpose: {} };
     d.calls += 1;
-    d.miss += c.input_tokens ?? 0;
+    d.miss += missOf(c);
     d.hit += c.cache_read_tokens ?? 0;
     d.costUsd += c.cost_usd ?? 0;
     const p = c.call_purpose || c.request_type || 'unlabelled';
@@ -443,7 +447,7 @@ function readReceipts(dir) {
 }
 
 function parseArgs(argv) {
-  const a = { days: 14, json: false, agent: null, db: null, receipts: null, priceIn: null, priceOut: null, hitFactor: 0.1 };
+  const a = { days: 14, json: false, agent: null, db: null, receipts: null, priceIn: null, priceOut: null, hitFactor: null };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--json') a.json = true;
@@ -480,7 +484,7 @@ export function main(argv) {
   const since = new Date(Date.now() - args.days * 86_400_000).toISOString().slice(0, 19).replace('T', ' ');
 
   const costs = sqlite(dbPath, `
-    SELECT c.created_at, c.latency_ms, c.input_tokens, c.cache_read_tokens, c.output_tokens, c.cost_usd,
+    SELECT c.created_at, c.latency_ms, c.input_tokens, c.cache_creation_tokens, c.cache_read_tokens, c.output_tokens, c.cost_usd,
            c.call_purpose, c.request_type, c.estimated_input_tokens, c.estimator_chars_per_token, c.model_id,
            m.api_model_id, m.input_cost_per_m, m.output_cost_per_m
     FROM cost_records c LEFT JOIN models m ON m.id = c.model_id
@@ -488,9 +492,11 @@ export function main(argv) {
   const turns = costs.filter((c) => c.call_purpose === 'agent_turn');
   const days = rollupByDay(costs);
 
-  const receipts = readReceipts(path.join(receiptsRoot, agent));
+  const sinceMs = Date.parse(`${since.replace(' ', 'T')}Z`);
+  // the same window as the calls, so no table mixes in older requests
+  const receipts = readReceipts(path.join(receiptsRoot, agent)).filter((r) => Date.parse(r.at) >= sinceMs);
   const pairs = matchReceiptsToCosts(receipts, turns);
-  const opts = { pricePerMIn: args.priceIn ?? undefined, pricePerMOut: args.priceOut ?? undefined, hitPriceFactor: args.hitFactor };
+  const opts = { pricePerMIn: args.priceIn ?? undefined, pricePerMOut: args.priceOut ?? undefined, hitPriceFactor: args.hitFactor ?? undefined };
   // the tool head is fitted per model: a model's tokenizer changes the tokens per char
   const byModel = new Map();
   for (const p of pairs) byModel.set(p.cost.model_id, [...(byModel.get(p.cost.model_id) ?? []), p]);
@@ -521,7 +527,7 @@ export function main(argv) {
   // the extrapolation base: average agent_turn spend per UTC day that had any
   const turnDays = rollupByDay(turns);
   const callsPerActiveDay = turnDays.length ? turns.length / turnDays.length : 0;
-  const repriced = args.priceIn !== null || args.priceOut !== null;
+  const repriced = args.priceIn !== null || args.priceOut !== null || args.hitFactor !== null;
   // with a price override the recorded cost_usd no longer describes the what-if, so the daily figure
   // is calls per active day x the repriced mean cost of a receipted call
   const meanDailyTurnUsd = repriced
@@ -536,7 +542,6 @@ export function main(argv) {
   const fitRows = [...fits.entries()].map(([modelId, f]) => ({ model: costs.find((c) => c.model_id === modelId)?.api_model_id ?? modelId, receipted: byModel.get(modelId).length, fit: f, note: fitNotes.get(modelId) }));
   const fallbackCalls = good.filter((a) => !a.toolsFromFit).length;
 
-  const sinceMs = Date.parse(`${since.replace(' ', 'T')}Z`);
   const convRows = sqlite(dbPath, `SELECT role, content FROM messages WHERE agent_id='${safe}' AND created_at >= ${sinceMs} AND role IN ('assistant','tool') AND (content LIKE '%"type":"tool_use"%' OR content LIKE '%"type":"tool_result"%')`);
   const toolSizes = toolResultSizes(convRows);
   const stability = laneStability(receipts);
@@ -556,7 +561,7 @@ export function main(argv) {
   const report = {
     agent, windowDays: args.days, since,
     models: [...new Set(costs.map((c) => c.api_model_id).filter(Boolean))],
-    pricing: { pricePerMIn: args.priceIn, pricePerMOut: args.priceOut, hitPriceFactor: args.hitFactor, note: 'null price = each model row from the models table' },
+    pricing: { pricePerMIn: args.priceIn, pricePerMOut: args.priceOut, hitPriceFactor: args.hitFactor ?? 0.1, note: 'null price = each model row from the models table' },
     receiptsFound: receipts.length, matched: pairs.length, attributed: good.length,
     rejected: attributed.filter((a) => !a.ok).map((a) => a.reason),
     perCall: {
@@ -574,7 +579,7 @@ export function main(argv) {
   const L = (s = '') => console.log(s);
   L(`COST MEASURE  agent ${agent}  window ${args.days}d (since ${since} UTC)`);
   L(`models: ${report.models.join(', ') || 'unknown'}   all calls in window: ${costs.length}   agent_turn calls: ${turns.length}`);
-  L(`receipts on disk: ${receipts.length} (platform keeps the newest 200)   paired to a call: ${pairs.length}   attributable: ${good.length}`);
+  L(`receipts in window: ${receipts.length} (platform keeps the newest 200)   paired to a call: ${pairs.length}   attributable: ${good.length}`);
   for (const r of new Set(report.rejected)) L(`  rejected: ${r}`);
   L();
   L('PER DAY (every recorded call, every purpose)');

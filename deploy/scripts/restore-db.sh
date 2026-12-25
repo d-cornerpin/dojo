@@ -33,7 +33,6 @@ DB="$DATA_DIR/dojo.db"
 AUTO_BACKUPS="$DATA_DIR/backups"
 MANUAL_BACKUPS="$DOJO_DIR/backups"
 LAUNCH_DIR="$HOME/Library/LaunchAgents"
-PORT="${DOJO_PORT:-3001}"
 STAMP="$(date +%Y-%m-%dT%H-%M-%S)"
 
 # THE one way these scripts read a database: read-only, and whether or not its WAL side files exist.
@@ -50,7 +49,6 @@ place_db() {
     rm -f "$DB-wal" "$DB-shm" && mv -f "$DB.placing" "$DB" || return 1
     [ ! -e "$1-wal" ] || cp -f "$1-wal" "$DB-wal"   # the source's own tail comes with it
 }
-rm -f "$DB.placing"
 
 FROM=""
 ASSUME_YES=0
@@ -60,7 +58,8 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --list)   MODE="list"; shift ;;
         --latest) MODE="restore"; FROM="__latest__"; shift ;;
-        --from)   MODE="restore"; FROM="${2:-}"; shift 2 ;;
+        --from)   [ -n "${2:-}" ] || { echo "ERROR: --from needs the backup file to restore."; exit 2; }
+                  MODE="restore"; FROM="$2"; shift 2 ;;
         --yes|-y) ASSUME_YES=1; shift ;;
         --read)   db_read "${2:-}" "${3:-}"; exit ;;   # rollback.sh reads through this one function
         -h|--help) MODE="list"; shift ;;
@@ -167,31 +166,8 @@ echo "════════════════════════�
 echo ""
 
 # ── 1. Never against a live server ──
-# Two independent reads: the launchd job, and anything actually holding the port. Either
-# one is enough to refuse. A restore under a running server would have the platform
-# writing into a file being replaced underneath it, which is how a good backup becomes a
-# broken database.
-#
-# THREE independent reads, because any one of them can be blind: launchd does not know
-# about a server started by hand, `lsof` is not always permitted to see another process's
-# sockets, and a wedged server can hold the port without answering health. Any single
-# positive refuses. Being wrong in the cautious direction costs one `stop.sh`; being wrong
-# the other way costs the database.
-live_reason() {
-    if service_loaded platform; then
-        echo "the Dojo platform service is loaded in launchd"
-    elif lsof -nP -iTCP:"$PORT" 2>/dev/null | grep -q LISTEN; then
-        echo "something is already listening on port $PORT"
-    elif command -v nc >/dev/null 2>&1 && nc -z -G 1 -w 1 127.0.0.1 "$PORT" >/dev/null 2>&1; then
-        echo "something accepted a connection on port $PORT"
-    elif curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/api/health" 2>/dev/null; then
-        echo "a Dojo server answered on port $PORT"
-    fi
-}
 # DOJO_STOP_WAIT (seconds, rollback.sh sets it): a server just told to stop is given that long to go.
-LIVE="$(live_reason)"
-waited=0
-while [ -n "$LIVE" ] && [ "$waited" -lt "${DOJO_STOP_WAIT:-0}" ]; do sleep 1; waited=$((waited + 1)); LIVE="$(live_reason)"; done
+LIVE="$(live_reason_after "${DOJO_STOP_WAIT:-0}")"
 if [ -n "$LIVE" ]; then
     echo "REFUSING: Dojo appears to be running ($LIVE)."
     echo ""
@@ -213,6 +189,7 @@ if ! take_lock; then
 fi
 release_lock() { [ "$(cat "$LOCK_DIR/pid" 2>/dev/null)" = "$$" ] && rm -rf "$LOCK_DIR"; }
 trap release_lock EXIT
+rm -f "$DB.placing"   # left by a killed restore; only the lock holder may take it
 
 # ── 2. Choose the candidate ──
 if [ "$FROM" = "__latest__" ]; then
@@ -261,6 +238,10 @@ if [ "$ASSUME_YES" -ne 1 ]; then
     read -r ANSWER
     [ "$ANSWER" = "yes" ] || { echo "Stopped. Nothing has been changed."; exit 1; }
 fi
+
+# The question has no time limit, so a server may have been started while it stood.
+LIVE="$(live_reason)"
+[ -z "$LIVE" ] || { echo "REFUSING: Dojo was started in the meantime ($LIVE). Stop it (~/.dojo/scripts/stop.sh), then run this again. Nothing has been changed."; exit 1; }
 
 # ── 5. Copy the PRESENT aside before recovering the past ──
 # Deliberately NOT named dojo-pre-*: the platform's prune keeps only the newest few files with

@@ -8,17 +8,13 @@ import Database from 'better-sqlite3';
 import {
   readMarker,
   updateMarker,
-  decideAutoRollback,
-  toRolledBack,
-  toFailedPermanently,
+  claimRollbackDecision,
   spawnRollbackDetached,
   readRollbackResult,
   ROLLBACK_RESULT_PATH,
   afterRollbackResult,
   ROLLBACK_SCRIPT,
   updateIsStarting,
-  type RollbackDecision,
-  type UpdateMarker,
 } from './auto-rollback.js';
 import {
   emptyState,
@@ -514,22 +510,7 @@ async function attemptRestart(): Promise<void> {
 // once via rollback.sh (which also puts the data back when the update changed it), or escalate. Returns true when handled, so
 // runCheck skips the generic cascade that would kickstart the same bad build and race rollback.sh.
 async function maybeAutoRollback(): Promise<boolean> {
-  // THE DECISION IS MADE INSIDE THE LOCK: reading first and writing a transition built on that read
-  // is a lost update against the platform's boot sentinel, which could erase the record of the data
-  // copy (full argument: `auto-rollback.ts`, THE SERIALISED WRITE PATH).
-  const seen: { marker: UpdateMarker | null; decision: RollbackDecision } = {
-    marker: null,
-    decision: { action: 'none' },
-  };
-  updateMarker((fresh) => {
-    seen.marker = fresh;
-    const d = decideAutoRollback(fresh, Date.now());
-    seen.decision = d;
-    if (!fresh || d.action === 'none') return null;
-    return d.action === 'escalate' ? toFailedPermanently(fresh, d.reason) : toRolledBack(fresh);
-  });
-  const marker = seen.marker;
-  const decision = seen.decision;
+  const { marker, decision } = claimRollbackDecision(Date.now());
   if (!marker || decision.action === 'none') return false;
 
   if (decision.action === 'escalate') {

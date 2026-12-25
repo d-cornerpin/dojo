@@ -218,6 +218,26 @@ export function updateOwnsOutage(marker: UpdateMarker | null, ledger: Record<str
   return updateIsStarting(marker, nowMs) || !!ledger.auto_rollback_failed?.active;
 }
 
+/**
+ * Decide the next step of a failing update and record it, inside the lock. Anything but 'none' is returned
+ * only when this call's own write landed: an unrecorded rollback would be spent again on the next check.
+ */
+export function claimRollbackDecision(nowMs: number, statePath?: string): { marker: UpdateMarker | null; decision: RollbackDecision } {
+  // Read and write in one step: a transition built on an earlier read could erase the record of the data copy.
+  const seen: { marker: UpdateMarker | null; decision: RollbackDecision; next: UpdateMarker | null } = {
+    marker: null, decision: { action: 'none' }, next: null,
+  };
+  const after = updateMarker((fresh) => {
+    seen.marker = fresh;
+    seen.decision = decideAutoRollback(fresh, nowMs);
+    if (!fresh || seen.decision.action === 'none') return null;
+    seen.next = seen.decision.action === 'escalate' ? toFailedPermanently(fresh, seen.decision.reason) : toRolledBack(fresh);
+    return seen.next;
+  }, statePath);
+  const landed = !!seen.next && after?.phase === seen.next.phase && after.writeSeq === seen.next.writeSeq + 1;
+  return { marker: seen.marker, decision: landed ? seen.decision : { action: 'none' } };
+}
+
 // Written right BEFORE spawning rollback.sh: bump the tally and anchor a FRESH boot window at the
 // rollback instant, so a restored build that never executes can still trip the failing gate later
 // ('exhausted'). A restored build that does boot keeps this anchor.

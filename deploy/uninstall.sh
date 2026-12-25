@@ -26,8 +26,9 @@ echo ""
 
 # Stop services
 echo "🛑 Stopping services..."
+launchctl unload "$LAUNCH_DIR/com.dojo.watchdog.plist" 2>/dev/null   # first: it starts a platform that is down
 launchctl unload "$LAUNCH_DIR/com.dojo.platform.plist" 2>/dev/null
-launchctl unload "$LAUNCH_DIR/com.dojo.watchdog.plist" 2>/dev/null
+refuse_if_still_running || exit 1
 
 # Backup data
 backup_user_data || exit 1

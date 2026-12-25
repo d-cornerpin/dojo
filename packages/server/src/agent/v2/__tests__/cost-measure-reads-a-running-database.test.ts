@@ -17,7 +17,7 @@ describe('cost-measure.mjs on a database a server holds open', () => {
     const db = new Database(file);
     db.pragma('journal_mode = WAL');
     db.pragma('wal_autocheckpoint = 0');
-    db.exec(`create table cost_records(created_at text, latency_ms int, input_tokens int, cache_read_tokens int, output_tokens int,
+    db.exec(`create table cost_records(created_at text, latency_ms int, input_tokens int, cache_creation_tokens int, cache_read_tokens int, output_tokens int,
         cost_usd real, call_purpose text, request_type text, estimated_input_tokens int, estimator_chars_per_token real, model_id text, agent_id text);
       create table models(id text, api_model_id text, input_cost_per_m real, output_cost_per_m real);
       create table messages(agent_id text, role text, content text, created_at int)`);

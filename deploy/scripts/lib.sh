@@ -63,6 +63,29 @@ service_pid() {
     awk -v label="com.dojo.$1" '$3 == label && $1 != "-" { print $1 }' <<<"$listing"
 }
 
+# THE answer to "is a Dojo running": the first sign found, in words; nothing when there is none. Several
+# reads, because each can be blind: launchd does not know a server started by hand, `lsof` may not see
+# another process's sockets, and a wedged server holds the port without answering health.
+live_reason() {
+    local port="${DOJO_PORT:-3001}"
+    if service_loaded platform; then
+        echo "the Dojo platform service is loaded in launchd"
+    elif lsof -nP -iTCP:"$port" 2>/dev/null | grep -q LISTEN; then
+        echo "something is already listening on port $port"
+    elif command -v nc >/dev/null 2>&1 && nc -z -G 1 -w 1 127.0.0.1 "$port" >/dev/null 2>&1; then
+        echo "something accepted a connection on port $port"
+    elif curl -s -m 2 -o /dev/null "http://127.0.0.1:$port/api/health" 2>/dev/null; then
+        echo "a Dojo server answered on port $port"
+    fi
+}
+# The same, once a server just told to stop has had $1 seconds to go.
+live_reason_after() {
+    local why waited=0
+    why="$(live_reason)"
+    while [ -n "$why" ] && [ "$waited" -lt "$1" ]; do sleep 1; waited=$((waited + 1)); why="$(live_reason)"; done
+    echo "$why"
+}
+
 # THE one saver of the database, the keys, the prompts and the techniques: into folder $1. Every step's exit
 # status counts (a copy cut short by a full disk leaves a non-empty, broken file) and the saved database must
 # pass a check. What could not be saved is added to `copy_failed`.
