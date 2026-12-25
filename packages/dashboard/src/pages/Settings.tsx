@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { GoogleWorkspaceSettings } from '../components/GoogleWorkspaceSettings';
 import { MicrosoftWorkspaceSettings } from '../components/MicrosoftWorkspaceSettings';
@@ -31,15 +31,11 @@ export const Settings = () => {
       : rawTab;
   // An unknown name (old bookmark, typo) falls back to the first tab and the link is corrected.
   const tabFromUrl: Tab | null = isTab(mappedTab) ? mappedTab : null;
-  const [activeTab, setActiveTab] = useState<Tab>(tabFromUrl || 'platform');
+  const activeTab: Tab = tabFromUrl ?? 'platform';
 
-  // Sync tab with URL query param so mobile hamburger sub-menu links work
   useEffect(() => {
-    if (tabFromUrl && tabFromUrl !== activeTab) {
-      setActiveTab(tabFromUrl);
-    }
     if (rawTab !== null && !tabFromUrl) setSearchParams({ tab: 'platform' }, { replace: true });
-  }, [tabFromUrl]);
+  }, [rawTab]);
 
   // Agent-driven deep-link: when navigated with ?section=, open and scroll to the
   // matching card or row once its tab has rendered. Matches against the words of
@@ -56,7 +52,9 @@ export const Settings = () => {
         .find((t) => (t.textContent ?? '').trim().toLowerCase().includes(want));
       if (!match) return false;
       openCard(match);
-      (match.closest('.row, .card, section') ?? match).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      (match.closest('.row, .card, section') ?? match).scrollIntoView({
+        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start',
+      });
       return true;
     };
     if (tryScroll()) return;
@@ -66,10 +64,7 @@ export const Settings = () => {
     return () => { timers.forEach(clearTimeout); };
   }, [activeTab, sectionParam]);
 
-  const handleTabChange = (tab: Tab) => {
-    setActiveTab(tab);
-    setSearchParams({ tab });
-  };
+  const handleTabChange = (tab: Tab) => setSearchParams({ tab });
 
   return (
     <>

@@ -33,7 +33,7 @@ describe('the Files page', () => {
     expect(await screen.findByText('one.pdf')).toBeTruthy();
     expect(screen.getByText('two.pdf')).toBeTruthy();
     expect(screen.getAllByText(/2\.0KB/).length).toBe(2);
-    const links = screen.getAllByRole('link', { name: 'Download' });
+    const links = screen.getAllByRole('link', { name: /^Download / });
     expect(links.map((a) => a.getAttribute('href')).sort()).toEqual(['/api/upload/download/f1', '/api/upload/download/f2']);
   });
 

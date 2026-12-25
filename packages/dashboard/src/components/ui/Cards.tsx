@@ -33,7 +33,8 @@ export const Cards = ({ small, most, className = '', children }: {
       el.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
       const ends = Array<number>(columns).fill(0);
       for (const card of cards) {
-        const column = dealt.get(card) ?? ends.indexOf(Math.min(...ends));
+        // Columns a few pixels apart count as level, so the left one fills first.
+        const column = dealt.get(card) ?? ends.findIndex((end) => end - Math.min(...ends) <= 8);
         dealt.set(card, column);
         ends[column] += dealtHeight(card) + GAP;
         card.style.gridArea = `auto / ${column + 1} / span ${card.offsetHeight + GAP}`;

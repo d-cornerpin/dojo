@@ -126,7 +126,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ope
         {!open && (
           <div className="flex" onClick={(e) => e.stopPropagation()}>
             {stop.show && <Button kind="icon" small tip={stop.label} onClick={() => void stopIt()}><Icon name="stop" small /></Button>}
-            <Button kind="icon" small tip="Chat" onClick={openChat}><Icon name="chat" /></Button>
+            <Button kind="icon" small tip="Chat" aria-label={`Chat with ${agent.name}`} onClick={openChat}><Icon name="chat" /></Button>
           </div>
         )}
       </header>

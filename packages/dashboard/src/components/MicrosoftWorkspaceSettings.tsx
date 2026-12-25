@@ -48,7 +48,7 @@ export const MicrosoftWorkspaceSettings = () => {
   const [showActivity, setShowActivity] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);   // the account a disconnect is asked about
   const [openServices, setOpenServices] = useState<string | null>(null);
-  const { connecting, awaitNew, awaitAgain, end } = useAccountConnecting<MsStatus>('/microsoft/status', setStatus);
+  const { connecting, awaitNew, awaitAgain, end, opened, signInLine } = useAccountConnecting<MsStatus>('/microsoft/status', setStatus);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Which account card the message belongs under (a refusal on a user account must not appear under the agent's).
@@ -74,7 +74,7 @@ export const MicrosoftWorkspaceSettings = () => {
     const redirectUri = 'http://localhost:3001/api/microsoft/callback';
     const path = isFirst ? `/microsoft/connect?slot=${kind}` : `/microsoft/connect?add=true&kind=${kind}`;
     const result = await api.request<{ authUrl: string }>(path, { method: 'POST', body: JSON.stringify({ redirectUri }) });
-    if (result.ok) openOAuth(result.data.authUrl);
+    if (result.ok) { opened(attempt, result.data.authUrl); openOAuth(result.data.authUrl); }
     else { setError(result.error); end(attempt); }
   };
 
@@ -84,7 +84,7 @@ export const MicrosoftWorkspaceSettings = () => {
     const attempt = awaitAgain(acc);
     const redirectUri = 'http://localhost:3001/api/microsoft/callback';
     const result = await api.request<{ authUrl: string }>(`/microsoft/connect?accountId=${acc.id}`, { method: 'POST', body: JSON.stringify({ redirectUri }) });
-    if (result.ok) openOAuth(result.data.authUrl);
+    if (result.ok) { opened(attempt, result.data.authUrl); openOAuth(result.data.authUrl); }
     else { setError(result.error); end(attempt); }
   };
 
@@ -215,6 +215,7 @@ export const MicrosoftWorkspaceSettings = () => {
         const atCap = accounts.length >= status.maxPerKind;
         const adding = connecting?.key === `add:${kind}`;
         const refused = error && kind === errorKind;
+        const signIn = signInLine(kind);
         const officeFailed = kind === 'agent' && hasRows && status.officeTools.status === 'failed';
         const addAccount = (
           <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
@@ -222,11 +223,12 @@ export const MicrosoftWorkspaceSettings = () => {
 
         return (
           <FoldCard key={kind} name={TITLES[kind]}
-            needs={refused || officeFailed ? <>
+            needs={refused || signIn || officeFailed ? <>
               {refused && <Note kind="error">{error}</Note>}
+              {signIn}
               {officeFailed && <Note kind="error">Office documents could not be installed{status.officeTools.error && `: ${status.officeTools.error}`}</Note>}
             </> : connectedCount < accounts.length}
-            control={!hasRows && <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>}
+            control={!hasRows && <Button small busy={adding} aria-label={`Sign in, ${TITLES[kind]}`} onClick={() => handleAdd(kind, true)}>Sign in</Button>}
             closed={hasRows && <>
               <div className="space-y-2">
                 {accounts.map(a => (
@@ -250,7 +252,6 @@ export const MicrosoftWorkspaceSettings = () => {
           >
             {!hasRows && (
               <div className="space-y-3">
-                {adding && <p className="t-desc">Finish signing in in your browser.</p>}
                 {kind === 'agent' && <p className="t-desc">Work account asking for admin approval? Your admin approves once.</p>}
                 <p className="t-desc">
                   No Microsoft account?{' '}

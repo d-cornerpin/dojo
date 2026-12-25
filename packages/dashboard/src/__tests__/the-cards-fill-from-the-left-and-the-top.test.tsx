@@ -11,7 +11,8 @@ import { Settings } from '../pages/Settings';
 import { twilio } from './helpers/channels-api';
 
 const CARDS = ['iMessage Bridge', 'Twilio', "Agent's Google Accounts", "User's Google Accounts", "Agent's Microsoft Accounts", "User's Microsoft Accounts"];
-const CLOSED = [300, 100, 90, 90, 40, 40];
+const USUAL = [300, 100, 90, 90, 40, 40];
+const CLOSED = [...USUAL];
 let width = 0;
 let settle = (): void => undefined;
 
@@ -34,7 +35,7 @@ beforeEach(() => {
     return this === card ? at + (opened ? 900 - closed : 0) : 0;
   });
 });
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); CLOSED.splice(0, 6, ...USUAL); });
 
 const open = async (): Promise<void> => {
   render(<MemoryRouter initialEntries={['/settings?tab=channels']}><ToastProvider><Settings /></ToastProvider></MemoryRouter>);
@@ -49,6 +50,12 @@ describe('the cards of a page', () => {
     await open();
     expect(columns()).toEqual(['1', '2', '2', '2', '1', '2']);
     expect([...cardOf('Twilio').parentElement!.children]).toEqual(CARDS.map(cardOf));
+  });
+
+  it('take the left column when two differ by a few pixels', async () => {
+    CLOSED.splice(0, 6, 100, 95, 90, 90, 40, 40);
+    await open();
+    expect(columns().slice(0, 3)).toEqual(['1', '2', '1']);
   });
 
   it('keep their column when one opens, and stand in one column on a phone', async () => {

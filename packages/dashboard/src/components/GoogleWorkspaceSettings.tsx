@@ -64,7 +64,7 @@ export const GoogleWorkspaceSettings = () => {
   const [showActivity, setShowActivity] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);   // the account a disconnect is asked about
   const [openServices, setOpenServices] = useState<string | null>(null);
-  const { connecting, awaitNew, awaitAgain, end } = useAccountConnecting<GoogleStatus>('/google/status', setStatus);
+  const { connecting, awaitNew, awaitAgain, end, opened, signInLine } = useAccountConnecting<GoogleStatus>('/google/status', setStatus);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Which account card the message belongs under (a refusal on a user account must not appear under the agent's).
@@ -86,7 +86,7 @@ export const GoogleWorkspaceSettings = () => {
     const attempt = awaitNew(kind, status?.accounts ?? []);
     const path = isFirst ? `/google/connect?slot=${kind}` : `/google/connect?add=true&kind=${kind}`;
     const result = await api.request<{ authUrl: string }>(path, { method: 'POST' });
-    if (result.ok) openOAuth(result.data.authUrl);
+    if (result.ok) { opened(attempt, result.data.authUrl); openOAuth(result.data.authUrl); }
     else { setError(result.error); end(attempt); }
   };
 
@@ -95,7 +95,7 @@ export const GoogleWorkspaceSettings = () => {
     setErrorKind(acc.kind);
     const attempt = awaitAgain(acc);
     const result = await api.request<{ authUrl: string }>(`/google/connect?accountId=${acc.id}`, { method: 'POST' });
-    if (result.ok) openOAuth(result.data.authUrl);
+    if (result.ok) { opened(attempt, result.data.authUrl); openOAuth(result.data.authUrl); }
     else { setError(result.error); end(attempt); }
   };
 
@@ -210,14 +210,16 @@ export const GoogleWorkspaceSettings = () => {
         const adding = connecting?.key === `add:${kind}`;
         const missing = [...new Set((status.slots[kind].missingScopes ?? []).map(scopeLabel).filter((l) => l !== null))];
         const refused = error && kind === errorKind;
+        const signIn = signInLine(kind);
         const addAccount = (
           <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
         );
 
         return (
           <FoldCard key={kind} name={TITLES[kind]}
-            needs={refused || (hasRows && missing.length > 0) ? <>
+            needs={refused || signIn || (hasRows && missing.length > 0) ? <>
               {refused && <Note kind="error">{error}</Note>}
+              {signIn}
               {hasRows && missing.length > 0 && (
                 <Note kind="warn">
                   <p>New permissions available. Reconnect to enable: {missing.join(', ')}</p>
@@ -225,7 +227,7 @@ export const GoogleWorkspaceSettings = () => {
                 </Note>
               )}
             </> : connectedCount < accounts.length}
-            control={!hasRows && <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>}
+            control={!hasRows && <Button small busy={adding} aria-label={`Sign in, ${TITLES[kind]}`} onClick={() => handleAdd(kind, true)}>Sign in</Button>}
             closed={hasRows && <>
               <div className="space-y-2">
                 {accounts.map(a => (
@@ -248,7 +250,6 @@ export const GoogleWorkspaceSettings = () => {
           >
             {!hasRows && (
               <div className="space-y-3">
-                {adding && <p className="t-desc">Finish signing in in the window that opened.</p>}
                 <p className="t-desc">
                   No Google account?{' '}
                   <a href="https://accounts.google.com/signup" target="_blank" rel="noopener noreferrer"
