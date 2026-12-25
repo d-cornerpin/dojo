@@ -9,7 +9,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { isDreamerAgent, isHealerAgent } from '../../config/platform.js';
-import { outsideBase } from '../../services/tunnel.js';
+import { outsideBase, getTunnelStatus } from '../../services/tunnel.js';
 import { copyForLink } from '../../services/public-share.js';
 import { canvasMayRead } from '../../services/canvas-html.js';
 import { getCurrentToolCallId } from '../turn-state.js';
@@ -83,9 +83,10 @@ export function filesNotCarried(agentId: string): string | null {
 
 /** Where a link opens: from anywhere while the Cloudflare tunnel runs, else only on this Mac. */
 export function linkReach(url: string): string {
-  return opensOnlyOnThisMac(url)
-    ? 'No tunnel is running, so this link only works on this Mac. To open it from another device, start the Cloudflare tunnel from the dashboard and ask for the link again.'
-    : 'The Cloudflare tunnel is active, so this link opens from anywhere on the internet.';
+  if (opensOnlyOnThisMac(url)) return 'No tunnel is running, so this link only works on this Mac. To open it from another device, start the Cloudflare tunnel from the dashboard and ask for the link again.';
+  const reach = 'The Cloudflare tunnel is active, so this link opens from anywhere on the internet.';
+  return getTunnelStatus().mode === 'named' ? reach
+    : `${reach} Its address is temporary: the link stops working when the Dojo or its tunnel restarts, so tell whoever gets it.`;
 }
 
 /** For anything rendered INSIDE the dashboard: the absolute URL's host is only right on the

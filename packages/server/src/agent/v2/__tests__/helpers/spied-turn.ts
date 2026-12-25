@@ -117,6 +117,7 @@ export const pendingAttachmentsMock = () => ({
   queuePendingAttachments: vi.fn(),
   queueScreenChip: vi.fn(),
   queueCanvasDoc: vi.fn(),
+  settleSent: vi.fn(),
 });
 export const embeddingsMock = () => ({ queueEmbedding: (...args: unknown[]) => queueEmbeddingSpy(...args) });
 /** No sender is waiting and no address is safe-listed; tags pass through unchanged. */

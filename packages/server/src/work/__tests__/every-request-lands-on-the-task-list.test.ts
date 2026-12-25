@@ -93,6 +93,7 @@ vi.mock('../../agent/pending-attachments.js', () => ({
   queuePendingAttachments: vi.fn(),
   queueScreenChip: vi.fn(),
   queueCanvasDoc: vi.fn(),
+  settleSent: vi.fn(),
 }));
 vi.mock('../../costs/tracker.js', () => ({ recordCost: vi.fn() }));
 vi.mock('../../memory/embeddings.js', () => ({ queueEmbedding: vi.fn() }));

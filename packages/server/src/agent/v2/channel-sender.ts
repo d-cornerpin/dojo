@@ -169,7 +169,7 @@ async function tryOnce(row: QueuedRow, now: number): Promise<boolean> {
   if (!leased) return false;
   repliesMidSend.add(row.id);
   try {
-    const payload = parsedPayload(row);
+    const payload = await parsedPayload(row);
     let to: string | null = null;
     let verdict: Verdict;
     // Anything that throws before or around the send is a failed try like any other, so it counts toward the five.
@@ -200,8 +200,22 @@ async function tryOnce(row: QueuedRow, now: number): Promise<boolean> {
 
 interface Payload { text: string; address: ReplyAddress; files?: string[]; filesSent?: string[]; smsFromPart?: number }
 
-function parsedPayload(row: QueuedRow): Payload | null {
-  try { return JSON.parse(row.payload_json) as Payload; } catch { return null; }
+// A download or share link only this Mac can open, with the full stop after it: the sentence brings its own.
+const LOCAL_LINK = /https?:\/\/localhost(?::\d+)?\/(?:api\/upload\/download|share)\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`.,;:!?*_]\.?/gi;
+
+/** The row's payload with its words as they leave: such a link gives way to `channelLine`'s sentence. The row keeps
+ *  the model's own words, so what was already sent is compared in those. */
+async function parsedPayload(row: QueuedRow): Promise<Payload | null> {
+  try {
+    const payload = JSON.parse(row.payload_json) as Payload;
+    const { channelLine, sharedFileIdOf } = await import('../tools/util.js');
+    const nameOf = getDb().prepare('SELECT filename FROM shared_files WHERE id = ?').pluck();
+    const text = payload.text.replace(LOCAL_LINK, (found) => {
+      const url = found.replace(/\.$/, '');
+      return channelLine(url, (nameOf.get(sharedFileIdOf(url) ?? '') as string | undefined) ?? 'the file');
+    });
+    return { ...payload, text };
+  } catch { return null; }
 }
 
 /** The check and the send, stamped with the row's own turn and request. The words go first, then the files; `wordsWent` is the receipt that proved them, so they go no more. */

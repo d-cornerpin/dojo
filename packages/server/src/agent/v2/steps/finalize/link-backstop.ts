@@ -29,14 +29,17 @@ export async function appendUndeliveredLinks(
   const forDashboard: string[] = [];
   const seen = new Set<string>();
   // A shared row first: a file both written and shared gets its shared link.
-  for (const link of drainTurnLinkArtifacts(agentId, turnNumber).sort((a, b) => Number(!!b.url) - Number(!!a.url))) {
+  const links = drainTurnLinkArtifacts(agentId, turnNumber).sort((a, b) => Number(!!b.url) - Number(!!a.url));
+  // A file whose link the reply already holds, any of its links, gets no line.
+  const held = new Set(links.filter((l) => l.url && replyText.includes(l.url)).map((l) => l.path));
+  for (const link of links) {
     const key = link.path ?? link.url;
-    if (!key || seen.has(key) || (link.path && replyFiles.includes(link.path))) continue;
+    if (!key || seen.has(key) || held.has(link.path) || (link.path && replyFiles.includes(link.path))) continue;
     seen.add(key);
     if (link.url) {
-      if (replyText.includes(link.url)) continue;
       forChannel.push(channelLine(link.url, link.path ?? link.url));
-      if (link.path !== currentCanvasPath) forDashboard.push(`Download: ${link.url}`);
+      // The open canvas stands in for a download, not for a public address that was asked for.
+      if (link.path !== currentCanvasPath || link.url.includes('/share/')) forDashboard.push(`Download: ${link.url}`);
       continue;
     }
     if (!link.path || destination === 'dashboard' || counterparty.relation !== 'owner' || !(await sharePathGuard('share_file', link.path)).allowed) continue;

@@ -187,6 +187,10 @@ export function queueLinkArtifact(agentId: string, filePath: string, link: { url
   }
 }
 
+function linkOf(json: string | null): { url?: string; size?: number } {
+  try { return JSON.parse(json ?? '{}'); } catch { return {}; }
+}
+
 /** This turn's undelivered link artifacts, marked delivered atomically. */
 export function drainTurnLinkArtifacts(agentId: string, turnNumber: number): Array<{ url: string | null; size: number; path: string | null }> {
   try {
@@ -200,7 +204,6 @@ export function drainTurnLinkArtifacts(agentId: string, turnNumber: number): Arr
     const mark = db.prepare("UPDATE turn_artifacts SET delivered_at = datetime('now'), updated_at = datetime('now') WHERE id = ?");
     const txn = db.transaction(() => { for (const r of rows) mark.run(r.id); });
     txn();
-    const linkOf = (json: string | null): { url?: string; size?: number } => { try { return JSON.parse(json ?? '{}'); } catch { return {}; } };
     return rows.map((r) => { const l = linkOf(r.payload_json); return { url: l.url ?? null, size: l.size ?? 0, path: r.path }; });
   } catch (err) {
     logger.warn('drainTurnLinkArtifacts failed (returning empty)', {
@@ -210,10 +213,10 @@ export function drainTurnLinkArtifacts(agentId: string, turnNumber: number): Arr
   }
 }
 
-/** Files already sent this turn with a send tool: mark their undelivered artifact rows delivered, so a
- *  later drain does not hand the person the same file a second time. */
-export function settleSentFiles(agentId: string, turnNumber: number, sentPaths: string[]): void {
-  if (sentPaths.length === 0) return;
+/** What a send tool already carried this turn, files or a link's address in its words: mark those artifact rows
+ *  delivered, so no later drain or reply hands it out again. */
+export function settleSent(agentId: string, turnNumber: number, sentPaths: string[], words: string): void {
+  if (sentPaths.length === 0 && !words) return;
   try {
     const sizeOf = (f: string): number => { try { return statSync(f).size; } catch { return -1; } };
     const sent = new Set(sentPaths);
@@ -222,11 +225,16 @@ export function settleSentFiles(agentId: string, turnNumber: number, sentPaths: 
       `SELECT id, kind, path, payload_json FROM turn_artifacts
         WHERE agent_id = ? AND turn_number = ? AND delivered_at IS NULL AND kind IN ('attachment', 'link')`,
     ).all(agentId, turnNumber) as Array<{ id: string; kind: string; path: string | null; payload_json: string | null }>;
+    // A file's other rows that hold an address go with the sent one; its row as written stays, for the owner's line.
+    const linked = new Set(rows.filter((r) => {
+      const url = r.kind === 'link' ? linkOf(r.payload_json).url : undefined;
+      return !!url && words.includes(url);
+    }).map((r) => r.path));
     // A link row's path is the sent file itself; an attachment row's path is an uploads copy, so its payload's
     // filename and the file's live size are what name it.
     const matched: string[] = [];
     for (const r of rows) {
-      let hit = !!r.path && sent.has(r.path);
+      let hit = !!r.path && (sent.has(r.path) || (r.kind === 'link' && linked.has(r.path) && !!linkOf(r.payload_json).url));
       if (!hit && r.kind === 'attachment') {
         try {
           const p = JSON.parse(r.payload_json ?? '{}') as { filename?: string; size?: number };
@@ -242,7 +250,7 @@ export function settleSentFiles(agentId: string, turnNumber: number, sentPaths: 
     );
     db.transaction(() => { for (const id of matched) mark.run(id); })();
   } catch (err) {
-    logger.warn('settleSentFiles failed (the file may surface again on a later drain)', {
+    logger.warn('settleSent failed (the file or link may surface again on a later drain)', {
       agentId, error: err instanceof Error ? err.message : String(err),
     }, agentId);
   }

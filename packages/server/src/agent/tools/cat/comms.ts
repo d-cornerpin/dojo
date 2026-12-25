@@ -614,6 +614,7 @@ export const commsHandlers: ToolHandlerMap = {
       // only accepts absolutes), never the raw source_path.
       const result = createPublicShare({ sourcePath: publishGuard.absPath, entryFilename });
       auditLog(agentId, 'share_publicly', publishGuard.absPath, 'success', `Slug ${result.slug}, base ${result.baseSource}`);
+      queueLinkArtifact(agentId, publishGuard.absPath, { url: result.url });
       const tunnelLine = linkReach(result.url);
       let assetLine = '';
       if (result.inlinedAssets) {

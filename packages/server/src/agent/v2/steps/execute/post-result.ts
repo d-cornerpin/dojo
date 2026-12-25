@@ -11,13 +11,14 @@ import { estimateTokens } from '../../../../memory/budget.js';
 import { changesSomething } from '../../../tools/registry.js';
 import { getFilteredTools } from '../../../tools/surface.js';
 import { recipientIdsMatch } from '../../../recipient-identity.js';
-import { settleSentFiles } from '../../../pending-attachments.js';
+import { settleSent } from '../../../pending-attachments.js';
 import { failureNotes, recordToolOutcome } from '../../attempt-record.js';
 import { LOADING_RESULT_MIN_TOKENS, isLoadCountExemptRead, isStructuringTool } from '../../classifiers/hoarding.js';
 import { canonicalToolSignature } from '../../classifiers/loop.js';
 import { permissionAlternativeFinder } from '../../classifiers/permission.js';
 import { sendsToAnotherPerson } from '../../send-recipient.js';
 import { toolSentTo } from '../../deliveries.js';
+import { outboundWordsForTool } from '../../outbound.js';
 import { turnContext } from '../../../turn-context.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { bumpEffectfulCalls } from '../../turn-record.js';
@@ -102,10 +103,9 @@ export async function recordToolResultEffects(
   const cpRecip = counterparty.kind === 'user' && counterparty.channel === 'imessage' ? counterparty.senderId : null;
   const imToPerson = cpRecip == null || imRecip == null || String(imRecip).trim() === '' || recipientIdsMatch(imRecip, cpRecip);
   // Files that went, or that Messages holds, are settled even when the send failed in part, so a later drain does not
-  // hand the person the same file again.
-  if (tc.name === 'imessage_send' && toolResult.goneFiles && imToPerson && !sendsToAnotherPerson(agentId, tc.name, tc.arguments)) {
-    settleSentFiles(agentId, turnNumber, toolResult.goneFiles);
-  }
+  // hand the person the same file again. A link sent to anybody is not added to this turn's reply.
+  const toThem = tc.name === 'imessage_send' && imToPerson && !sendsToAnotherPerson(agentId, tc.name, tc.arguments);
+  settleSent(agentId, turnNumber, toThem ? toolResult.goneFiles ?? [] : [], toolResult.isError ? '' : outboundWordsForTool(tc.name, tc.arguments));
 
   // Track explicit channel sends; the closeout check reads whether one reached this turn's person.
   if (!toolResult.isError) {
