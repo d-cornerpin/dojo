@@ -861,8 +861,10 @@ export async function executeGoogleReadTool(
           lines.push(`\n${email}: ERROR - ${cal.errors.map(e => e.reason).join(', ')} (calendar may be private or email may be wrong)`);
           continue;
         }
-        const busy = cal?.busy ?? [];
-        if (busy.length === 0) {
+        const busy = cal?.busy;
+        if (!busy) {
+          lines.push(`\n${email}: availability UNKNOWN, Google returned nothing for this calendar.`);
+        } else if (busy.length === 0) {
           lines.push(`\n${email}: FREE the entire window.`);
         } else {
           lines.push(`\n${email}: ${busy.length} busy block(s):`);

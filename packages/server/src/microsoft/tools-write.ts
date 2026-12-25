@@ -596,7 +596,7 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
         display_name: { type: 'string', description: 'Alias for `name`.' },
         first_name: { type: 'string', description: 'New given name.' },
         last_name: { type: 'string', description: 'New surname.' },
-        email: { type: 'string', description: 'New primary email (or empty string to clear).' },
+        email: { type: 'string', description: 'New primary email; the other addresses stay (empty string removes only the primary).' },
         emails: { type: 'array', items: { type: 'string' }, description: 'Replace all email addresses with this list.' },
         phone: { type: 'string', description: 'New mobile phone (or empty string to clear).' },
         phones: { type: 'array', items: { type: 'string' }, description: 'Replace business phones with this list.' },
@@ -780,7 +780,7 @@ async function getOrCreateOneDriveFolder(
 async function uploadAttachmentToOneDrive(
   att: LocalAttachment,
   slot: string, agentId?: string,
-): Promise<{ ok: true; url: string; name: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   const token = await (await import('./auth.js')).getValidAccessTokenForAccount(slot);
   if (!token) return { ok: false, error: 'not authenticated with Microsoft' };
 
@@ -790,8 +790,9 @@ async function uploadAttachmentToOneDrive(
   if (!monthFolder.ok) return { ok: false, error: `couldn't prepare OneDrive month folder: ${monthFolder.error}` };
 
   // Upload. Files we route here are >3MB; some may be ≤4MB (the simple-PUT
-  // boundary) and some larger. uploadDriveFile picks the branch by size.
-  const upload = await uploadDriveFile(agentId, token, drivePrefix(undefined), monthFolder.id, att.name, att.content, att.mimeType);
+  // boundary) and some larger. uploadDriveFile picks the branch by size. A file of the same name keeps its
+  // place: links to it are already in people's mail.
+  const upload = await uploadDriveFile(agentId, token, drivePrefix(undefined), monthFolder.id, att.name, att.content, att.mimeType, 'rename');
   if (!upload.ok) return { ok: false, error: `upload failed: ${upload.error}` };
   const uploadedItem = upload.item;
   if (!uploadedItem.id) return { ok: false, error: 'upload completed but Graph returned no item ID' };
@@ -811,7 +812,7 @@ async function uploadAttachmentToOneDrive(
     const linkData = await linkResp.json() as { link?: { webUrl?: string } };
     const url = linkData.link?.webUrl ?? uploadedItem.webUrl;
     if (!url) return { ok: false, error: 'uploaded and shared but no URL returned' };
-    return { ok: true, url, name: uploadedItem.name ?? att.name };
+    return { ok: true, url };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
@@ -841,7 +842,7 @@ async function prepareOutlookAttachments(
   for (const att of overflow) {
     const up = await uploadAttachmentToOneDrive(att, slot, agentId);
     if (!up.ok) return { ok: false, error: `Error uploading attachment "${att.name}" to OneDrive: ${up.error}` };
-    overflowLines.push(`  • ${up.name} (${formatSize(att.size)}), ${up.url}`);
+    overflowLines.push(`  • ${att.name} (${formatSize(att.size)}), ${up.url}`);
   }
 
   const bodySuffix = overflowLines.length > 0
@@ -921,6 +922,7 @@ export async function executeMicrosoftWriteTool(
     kind = 'user';
     canonicalName = name.slice('user_'.length);
   }
+  const v = kind === 'user' ? 'user_' : '';
 
   const { resolveMicrosoftAccountForTool } = await import('./accounts.js');
   const resolved = resolveMicrosoftAccountForTool(kind, args.account as string | undefined);
@@ -973,7 +975,7 @@ export async function executeMicrosoftWriteTool(
       const result = await msGraphWrite('POST', 'me/sendMail', { message }, agentId, agentName, 'outlook_send', {
         to: args.to, subject: args.subject, slot, inlineAttachments: prepared.inlineCount, onedriveAttachments: prepared.overflowCount,
       }, slot);
-      if (!result.ok) return `Error sending email: ${result.error}`;
+      if (!result.ok) return `Error sending email: ${result.error}${result.unknown ? ' Look in Sent Items before you send it again.' : ''}`;
 
       // Found in Sent Items = verified; not found = accepted but unverified, and the turn does not fail.
       {
@@ -1258,7 +1260,7 @@ export async function executeMicrosoftWriteTool(
       );
       if (!meta.ok) return `Error reading file metadata: ${meta.error}`;
       const item = meta.data as { name?: string; size?: number; folder?: unknown; parentReference?: { id?: string } };
-      if (item?.folder) return `Error: "${item.name ?? rawId}" is a folder, not a file. Use onedrive_list to see what is inside.`;
+      if (item?.folder) return `Error: "${item.name ?? rawId}" is a folder, not a file. Use ${v}onedrive_list to see what is inside.`;
 
       const fileName = safeAttachmentName(item?.name, `onedrive-${rawId.slice(0, 12)}.bin`);
       const token = await (await import('./auth.js')).getValidAccessTokenForAccount(slot);
@@ -1268,7 +1270,7 @@ export async function executeMicrosoftWriteTool(
 
       const { outPath, hint } = saveReceivedAttachment(agentId, fileName, got.bytes, args.save_path as string | undefined);
       const parent = item?.parentReference?.id;
-      const putBack = `To put a changed copy back: onedrive_upload(file_path="${outPath}", name="${fileName}"${parent ? `, folder_id="${parent}"` : ''}${driveId ? `, drive_id="${driveId}"` : ''}).`;
+      const putBack = `To put a changed copy back: ${v}onedrive_upload(file_path="${outPath}", name="${fileName}"${parent ? `, folder_id="${parent}"` : ''}${driveId ? `, drive_id="${driveId}"` : ''}${resolved.account.email ? `, account="${resolved.account.email}"` : ''}).`;
       return `"${fileName}" saved to ${outPath} (${Math.round(got.bytes.length / 1024)}KB). ${hint} ${putBack}`;
     }
 
@@ -1313,7 +1315,7 @@ export async function executeMicrosoftWriteTool(
       if (!chat?.id) return 'Error: chat created but no ID returned';
 
       const memberList = memberEmails.join(', ');
-      return `Teams ${chatType} chat created with ${memberList}\nChat ID: ${chat.id}\n\nYou can now use teams_send_message with this chat_id to send a message.`;
+      return `Teams ${chatType} chat created with ${memberList}\nChat ID: ${chat.id}\n\nYou can now use ${v}teams_send_message with this chat_id to send a message.`;
     }
 
     case 'teams_send_message': {
@@ -1473,7 +1475,7 @@ export async function executeMicrosoftWriteTool(
       const atts = msgData?.attachments ?? [];
       const att = atts.find(a => a.id === attachmentId);
       if (!att) {
-        return `Error: no attachment ${attachmentId} on message ${messageId}. Use teams_list_attachments to see available IDs.`;
+        return `Error: no attachment ${attachmentId} on message ${messageId}. Use ${v}teams_list_attachments to see available IDs.`;
       }
       if (!att.contentUrl) {
         return `Error: attachment "${att.name ?? attachmentId}" has no contentUrl (may be an inline card or unsupported type).`;
@@ -1626,9 +1628,9 @@ export async function executeMicrosoftWriteTool(
       const cal = verify.data as { id?: string; name?: string };
       return `Calendar share accepted for ${ownerName ?? ownerEmail}. ` +
         `Calendar name: "${cal.name ?? 'Calendar'}". ` +
-        `Use calendar_id="${ownerEmail}" with calendar_agenda_ms / calendar_create_ms / etc. to operate on it. ` +
+        `Use calendar_id="${ownerEmail}" with ${v}calendar_agenda_ms / ${v}calendar_create_ms / etc. to operate on it. ` +
         (addedToList
-          ? 'Also added to your personal calendar list, calendar_list_ms will show it.'
+          ? `Also added to your personal calendar list, ${v}calendar_list_ms will show it.`
           : 'Note: could not add to your personal calendar list (Microsoft Graph limitation). Direct access via the email above still works.');
     }
 
@@ -1797,7 +1799,7 @@ export async function executeMicrosoftWriteTool(
         if (!lookup.ok) return `Error resolving default task list: ${lookup.error}`;
         const lookupData = lookup.data as { value?: Array<{ id: string }> };
         listId = lookupData?.value?.[0]?.id;
-        if (!listId) return 'No default task list found. Call tasks_list_lists to see what lists exist and pass list_id explicitly.';
+        if (!listId) return `No default task list found. Call ${v}tasks_list_lists to see what lists exist and pass list_id explicitly.`;
       }
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const task: Record<string, unknown> = { title: resolvedTitle };
@@ -1821,7 +1823,7 @@ export async function executeMicrosoftWriteTool(
         if (!lookup.ok) return `Error resolving default task list: ${lookup.error}`;
         const lookupData = lookup.data as { value?: Array<{ id: string }> };
         listId = lookupData?.value?.[0]?.id;
-        if (!listId) return 'No default task list found. Call tasks_list_lists to see what lists exist and pass list_id explicitly.';
+        if (!listId) return `No default task list found. Call ${v}tasks_list_lists to see what lists exist and pass list_id explicitly.`;
       }
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const resolvedTitle = (args.title ?? args.summary ?? args.subject) as string | undefined;
@@ -1851,7 +1853,7 @@ export async function executeMicrosoftWriteTool(
         if (!lookup.ok) return `Error resolving default task list: ${lookup.error}`;
         const lookupData = lookup.data as { value?: Array<{ id: string }> };
         listId = lookupData?.value?.[0]?.id;
-        if (!listId) return 'No default task list found. Call tasks_list_lists to see what lists exist and pass list_id explicitly.';
+        if (!listId) return `No default task list found. Call ${v}tasks_list_lists to see what lists exist and pass list_id explicitly.`;
       }
       const result = await msGraphWrite('PATCH', `me/todo/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`, { status: 'completed' }, agentId, agentName, 'tasks_complete', { taskId, listId }, slot);
       if (!result.ok) return `Error completing task: ${result.error}`;
@@ -1866,7 +1868,7 @@ export async function executeMicrosoftWriteTool(
         if (!lookup.ok) return `Error resolving default task list: ${lookup.error}`;
         const lookupData = lookup.data as { value?: Array<{ id: string }> };
         listId = lookupData?.value?.[0]?.id;
-        if (!listId) return 'No default task list found. Call tasks_list_lists to see what lists exist and pass list_id explicitly.';
+        if (!listId) return `No default task list found. Call ${v}tasks_list_lists to see what lists exist and pass list_id explicitly.`;
       }
       const result = await msGraphWrite('DELETE', `me/todo/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`, undefined, agentId, agentName, 'tasks_delete', { taskId, listId }, slot);
       if (!result.ok) return `Error deleting task: ${result.error}`;
@@ -1891,18 +1893,26 @@ export async function executeMicrosoftWriteTool(
     case 'contacts_update': {
       const contactId = encodeURIComponent(args.contact_id as string);
       // One name part alone would become the whole display name, so the other is read from the contact first.
+      // A new primary address keeps the contact's other addresses, so those are read as well.
       let named = args;
-      if ((args.name ?? args.display_name) === undefined && (args.first_name === undefined) !== (args.last_name === undefined)) {
-        const current = await msGraphRead(`me/contacts/${contactId}?$select=givenName,surname`, agentId, agentName, 'contacts_update', { contactId: args.contact_id }, slot);
+      const halfName = (args.name ?? args.display_name) === undefined && (args.first_name === undefined) !== (args.last_name === undefined);
+      const oneEmail = typeof args.email === 'string' && !Array.isArray(args.emails) ? args.email.trim().toLowerCase() : undefined;
+      let otherEmails: Array<{ address?: string }> = [];
+      if (halfName || oneEmail !== undefined) {
+        const current = await msGraphRead(`me/contacts/${contactId}?$select=givenName,surname,emailAddresses`, agentId, agentName, 'contacts_update', { contactId: args.contact_id }, slot);
         if (!current.ok) return `Error reading contact: ${current.error}`;
-        const now = current.data as { givenName?: string | null; surname?: string | null };
-        named = { first_name: now.givenName ?? undefined, last_name: now.surname ?? undefined, ...args };
+        const now = current.data as { givenName?: string | null; surname?: string | null; emailAddresses?: Array<{ address?: string }> };
+        if (halfName) named = { first_name: now.givenName ?? undefined, last_name: now.surname ?? undefined, ...args };
+        const kept = now.emailAddresses ?? [];
+        const others = kept.filter((e) => e.address?.toLowerCase() !== oneEmail);
+        otherEmails = others.length < kept.length ? others : kept.slice(1);
       }
       const body = buildContactBody(named);
       if ('error' in body) return body.error;
       if (Object.keys(body.payload).length === 0) {
         return 'Error: no updates provided. Pass at least one of name/first_name/last_name/email/phone/company/job_title/notes.';
       }
+      if (oneEmail !== undefined) body.payload.emailAddresses = [...(body.payload.emailAddresses as unknown[]), ...otherEmails];
       const result = await msGraphWrite('PATCH', `me/contacts/${contactId}`, body.payload, agentId, agentName, 'contacts_update', {
         contactId: args.contact_id, fields: Object.keys(body.payload),
       }, slot);

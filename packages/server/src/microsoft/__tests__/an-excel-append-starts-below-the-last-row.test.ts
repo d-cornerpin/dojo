@@ -58,6 +58,18 @@ describe('an Excel append', () => {
     expect(patches()[0]).toContain(`range(address='${range}')`);
   });
 
+  it('is not called failed once the rows are in, and a lost answer is said to be one', async () => {
+    const append = () => executeOfficeTool('office_append_spreadsheet_rows', { file_id: 'f1', sheet_name: 'Sheet1', rows: [['x', 'y']] }, 'agent-main', 'Main');
+    let answer = async () => reply({});
+    vi.mocked(graphFetch).mockImplementation((async (_a: unknown, url: string, init?: RequestInit) =>
+      url.includes('/usedRange') ? reply(TABLE) : init?.method === 'PATCH' ? answer() : reply({}, false)) as never);
+    expect(await append()).toMatch(/^Appended 1 row/);
+    answer = async () => { throw new Error('timeout'); };
+    expect(await append()).toContain('read the sheet before you append again');
+    answer = async () => new Response('', { status: 504 });
+    expect(await append()).toContain('read the sheet before you append again');
+  });
+
   it('writes nothing when the used range cannot be read', async () => {
     graphWithUsedRange(false);
     const out = await executeOfficeTool('office_append_spreadsheet_rows', { file_id: 'f1', sheet_name: 'Sheet1', rows: [['x', 'y']] }, 'agent-main', 'Main');

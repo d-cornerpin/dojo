@@ -78,8 +78,9 @@ async function listConversation(conversationId: string, ctx: OutlookCallContext)
   return { ok: true, found };
 }
 
-/** `include`: which messages (by their folder id) move; absent = every message. */
-async function moveConversation(conversationId: string, folderId: string, ctx: OutlookCallContext, include?: (folder: string | undefined) => boolean): Promise<string> {
+/** `include`: which messages (by their folder id) move; absent = every message. `oneFolder`: the call was made by
+ *  message, so a retry names a message that stayed and never reaches another folder. */
+async function moveConversation(conversationId: string, folderId: string, ctx: OutlookCallContext, include?: (folder: string | undefined) => boolean, oneFolder = false): Promise<string> {
   const listed = await listConversation(conversationId, ctx);
   if (!listed.ok) {
     return `Error: could not list the conversation (${listed.error}), so nothing was moved. Retry, or pass message_id with this_message_only=true to move just one message.`;
@@ -90,6 +91,7 @@ async function moveConversation(conversationId: string, folderId: string, ctx: O
 
   let moved = 0;
   const failures: string[] = [];
+  let stuck = '';   // the first message that did not move
   for (let i = 0; i < ids.length; i += GRAPH_BATCH_SIZE) {
     const group = ids.slice(i, i + GRAPH_BATCH_SIZE);
     const requests = group.map((id, k) => ({
@@ -98,20 +100,20 @@ async function moveConversation(conversationId: string, folderId: string, ctx: O
     }));
     const sent = await msGraphWrite('POST', '$batch', { requests }, ctx.agentId, ctx.agentName, 'outlook_move_to_folder',
       { conversationId, folderId, messages: group.length }, ctx.slot);
-    if (!sent.ok) { failures.push(sent.error ?? 'the batch call failed'); continue; }
     const responses = (sent.data as { responses?: Array<{ id: string; status: number; body?: { error?: { message?: string } } }> } | null)?.responses ?? [];
-    for (const req of requests) {
+    requests.forEach((req, k) => {
       const r = responses.find((x) => x.id === req.id);
-      if (r && r.status >= 200 && r.status < 300) moved += 1;
-      else failures.push(r?.body?.error?.message ?? `HTTP ${r?.status ?? 'no answer'}`);
-    }
+      if (r && r.status >= 200 && r.status < 300) { moved += 1; return; }
+      stuck ||= group[k];
+      failures.push(sent.error ?? r?.body?.error?.message ?? `HTTP ${r?.status ?? 'no answer'}`);
+    });
   }
   const total = ids.length;
   const stayed = left > 0 ? ` ${left} other message${left === 1 ? '' : 's'} of it in other folders (sent copies, drafts) ${left === 1 ? 'was' : 'were'} left where ${left === 1 ? 'it is' : 'they are'}.` : '';
   if (failures.length === 0) return `Moved the WHOLE conversation (${total} message${total === 1 ? '' : 's'}) to folder ${folderId}. Their old message IDs are no longer valid.${stayed}`;
   // The engine reads failure from the first word (agent/tools/index.ts), so a partly-moved conversation
   // leads with `Error: `.
-  return `Error: Moved ${moved} of ${total} messages of the conversation to folder ${folderId}; ${failures.length} could not be moved (${[...new Set(failures)].join('; ')}). Call again with conversation_id=${conversationId} to move the rest.${stayed}`;
+  return `Error: Moved ${moved} of ${total} messages of the conversation to folder ${folderId}; ${failures.length} could not be moved (${[...new Set(failures)].join('; ')}). Call again with ${oneFolder ? `message_id=${stuck}` : `conversation_id=${conversationId}`} to move the rest.${stayed}`;
 }
 
 /** `outlook_move_to_folder`: one message, or a whole conversation (see the header). */
@@ -135,7 +137,7 @@ export async function moveToFolder(args: Record<string, unknown>, ctx: OutlookCa
   if (putAway) {
     const found = await conversationOf(messageId, ctx);
     if (!found.ok) return found.error;
-    return moveConversation(found.id, folderId, ctx, (f) => f === found.folder);
+    return moveConversation(found.id, folderId, ctx, (f) => f === found.folder, true);
   }
 
   const result = await msGraphWrite('POST', `me/messages/${encodeURIComponent(messageId!)}/move`, { destinationId: folderId },

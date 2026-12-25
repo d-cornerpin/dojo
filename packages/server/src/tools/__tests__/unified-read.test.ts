@@ -91,14 +91,23 @@ describe('dedupCalendarItems', () => {
     expect(merged).toHaveLength(2);
   });
 
-  it('carries the endISO of the first source carrying the event', () => {
+  it('carries the endISO of a shared event', () => {
     const start = '2026-12-10T16:00:00.000Z';
     const merged = dedupCalendarItems([
       cal('Standup', 100, agentGoogle, { startISO: start, endISO: '2026-12-10T17:00:00.000Z' }),
-      cal('Standup', 100, ownerGoogle, { startISO: start }),
+      cal('Standup', 100, ownerGoogle, { startISO: start, endISO: '2026-12-10T17:00:00.000Z' }),
     ]);
     expect(merged).toHaveLength(1);
     expect(merged[0].endISO).toBe('2026-12-10T17:00:00.000Z');
+  });
+
+  it('keeps two meetings of one name and start apart when the end or the place differs', () => {
+    const at = { startISO: 'S', endISO: 'E1', location: 'Room 1' };
+    expect(dedupCalendarItems([
+      cal('Interview', 1, agentGoogle, at),
+      cal('Interview', 1, ownerGoogle, { ...at, endISO: 'E2' }),
+      cal('Interview', 1, ownerGoogle, { ...at, location: 'Room 2' }),
+    ])).toHaveLength(3);
   });
 
   it('deduplicates the same source appearing twice', () => {
@@ -143,9 +152,15 @@ describe('renderCalendarAgenda', () => {
     expect(out).toContain('[agent Microsoft]');
   });
 
+  it('an empty day speaks only for the calendars that could be read', () => {
+    const out = renderCalendarAgenda([], new Set(), [{ label: 'x', error: 'down' }], { days: 1, accountCount: 2, emptySurfaces: [agentGoogle] });
+    expect(out).toContain('No events in this window on the calendars that could be read.');
+  });
+
   it('renders per-account failures at the end and never throws on them', () => {
     const out = renderCalendarAgenda([], new Set(), [{ label: 'owner Microsoft calendar (o@ms.test)', error: 'token expired' }], { days: 1, accountCount: 1 });
-    expect(out).toContain('No events on any connected calendar in this window.');
+    expect(out).toContain('No calendar could be read');
+    expect(out).not.toContain('No events');
     expect(out).toContain('could not read owner Microsoft calendar (o@ms.test): token expired');
   });
 });

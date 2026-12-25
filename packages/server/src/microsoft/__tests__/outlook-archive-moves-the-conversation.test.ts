@@ -153,6 +153,12 @@ describe('E20: outlook_move_to_folder to the archive moves the conversation', ()
     expect(writes()).toHaveLength(0);
   });
 
+  it('a partly failed move by message names a message that stayed, so a retry keeps to its folder', async () => {
+    mailbox({ size: 3, failIds: ['c2'], elsewhere: [{ id: 'filed1', parentFolderId: 'project-id' }] });
+    expect(await run({ message_id: 'm1', folder_id: 'deleteditems' })).toContain('Call again with message_id=c2 to move the rest');
+    expect(await run({ conversation_id: 'conv1', folder_id: 'deleteditems' })).toContain('Call again with conversation_id=conv1');
+  });
+
   it('this_message_only moves the one message and looks nothing up', async () => {
     mailbox();
     await run({ message_id: 'm1', folder_id: 'archive', this_message_only: true });

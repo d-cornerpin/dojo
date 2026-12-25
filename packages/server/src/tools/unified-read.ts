@@ -24,7 +24,7 @@ export interface UnifiedSource {
 
 export interface UnifiedCalendarItem {
   title: string;
-  /** Instant ISO for a timed event, or the all-day date. Half of the dedup key. */
+  /** Instant ISO for a timed event, or the all-day date. Part of the merge key. */
   startISO: string;
   /** The provider's end, absent when it could not be read. */
   endISO?: string;
@@ -44,7 +44,7 @@ export interface MergedCalendarItem {
   allDay: boolean;
   location?: string;
   when: string;
-  /** One entry per distinct source that carries this same (title, start). */
+  /** One entry per distinct source that carries this same event (title, start, end and location). */
   sources: UnifiedSource[];
 }
 
@@ -79,7 +79,7 @@ export function mergeCalendarChronologically(items: UnifiedCalendarItem[]): Unif
 }
 
 /**
- * Collapse events that share a normalized title AND the same start into one
+ * Collapse events that share title, start, end and location into one
  * line carrying every distinct source. Preserves first-seen order, so run this
  * on an already-chronological list to keep the merged agenda chronological.
  */
@@ -87,7 +87,7 @@ export function dedupCalendarItems(items: UnifiedCalendarItem[]): MergedCalendar
   const order: string[] = [];
   const map = new Map<string, MergedCalendarItem>();
   for (const it of items) {
-    const key = `${normalizeTitle(it.title)}|${it.startISO}`;
+    const key = [normalizeTitle(it.title), it.startISO, it.endISO, normalizeTitle(it.location ?? '')].join('|');
     const existing = map.get(key);
     if (existing) {
       if (!existing.sources.some(s => s.labelKey === it.source.labelKey && s.email === it.source.email)) {
@@ -177,7 +177,9 @@ export function renderCalendarAgenda(
   }
   if (timed.length === 0 && allDay.length === 0) {
     lines.push('');
-    lines.push('No events on any connected calendar in this window.');
+    lines.push(failures.length === 0 ? 'No events on any connected calendar in this window.'
+      : failures.length < opts.accountCount ? 'No events in this window on the calendars that could be read.'
+        : 'No calendar could be read, so whether there are events is unknown.');
   }
   const empty = opts.emptySurfaces ?? [];
   if (empty.length > 0) {

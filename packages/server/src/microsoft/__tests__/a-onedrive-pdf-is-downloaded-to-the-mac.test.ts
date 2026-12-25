@@ -69,4 +69,9 @@ describe('onedrive_download puts a shared library PDF on this Mac', () => {
     const urls = vi.mocked(graphFetch).mock.calls.map(c => String(c[1]));
     expect(urls).toContain('https://graph.microsoft.com/v1.0/drives/d1/items/item-7/content');
   });
+
+  it("the way back up for the owner's file is the owner's own upload, on the account it came from", async () => {
+    const out = await executeMicrosoftWriteTool('user_onedrive_download', { file_id: 'item-7' }, AGENT_ID, 'Agent One');
+    expect(out).toMatch(/copy back: user_onedrive_upload\(.*folder_id="parent-9", account="owner@example\.test"\)/);
+  });
 });

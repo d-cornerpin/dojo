@@ -28,4 +28,18 @@ describe('a workbook on this Mac', () => {
     expect(after.worksheets[0].getCell('C4').value).toBe('Pens');
     expect(after.worksheets[0].getCell('A4').value).toBeNull();
   });
+
+  it('refuses values that do not fit the range, and takes one cell as a starting corner', async () => {
+    const file = path.join(home, 'fit.xlsx');
+    const made = new ExcelJS.Workbook();
+    made.addWorksheet('S').getCell('D2').value = 'keep';
+    await made.xlsx.writeFile(file);
+    const write = (range: string) => text(MAIN, 'office_write_spreadsheet_range', { path: file, range, values: [[1, 2, 3]] });
+    const d2 = async () => { const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(file); return wb.worksheets[0].getCell('D2').value; };
+
+    expect(await write('B2:C2')).toContain('B2:C2 is 1 row(s) by 2 column(s), but values has 1 row(s) of 3 column(s)');
+    expect(await d2()).toBe('keep');
+    expect(await write('B2')).toContain('Wrote 1 row');
+    expect(await d2()).toBe(3);
+  });
 });

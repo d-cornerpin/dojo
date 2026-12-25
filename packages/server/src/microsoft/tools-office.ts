@@ -13,7 +13,7 @@ import { homeDir } from '../home.js';
 
 import { graphFetch, GRAPH_BASE } from './graph-fetch.js';
 import { odataQuoted } from './odata.js';
-import { drivePrefix } from './client.js';
+import { drivePrefix, noAnswerBehind } from './client.js';
 import { firstFreePath } from '../services/safe-attachment-name.js';
 import { downloadDriveFile, uploadDriveFile } from './onedrive-chunk.js';
 import { outsideSpan } from '../tools/external-content.js';
@@ -1268,13 +1268,18 @@ export async function executeOfficeTool(
         const range = args.range as string;
         const values = args.values as unknown[][];
         if (!range) return 'Error: range is required';
-        if (!Array.isArray(values) || !Array.isArray(values[0])) return 'Error: values must be a 2D array';
+        if (!Array.isArray(values) || values.length === 0 || !values.every(Array.isArray)) return 'Error: values must be a 2D array';
 
         const lp = officeLocalPath(args);
         if (lp) {
           if (!effectFs.existsSync(lp)) return `Error: no file found at ${lp}.`;
           const bounds = parseA1Range(range);
           if (!bounds) return `Error: could not parse range "${range}". Use A1 notation like "A1".`;
+          // One cell is a starting corner; a range with an end takes exactly its own size.
+          const height = bounds.endRow - bounds.startRow + 1, width = bounds.endCol - bounds.startCol + 1;
+          if (range.includes(':') && (values.length !== height || values.some((r) => r.length !== width))) {
+            return `Error: ${range} is ${height} row(s) by ${width} column(s), but values has ${values.length} row(s) of ${[...new Set(values.map((r) => r.length))].join(' or ')} column(s). Nothing was written; make them match, or give only the first cell as the range.`;
+          }
           const wb = await loadLocalWorkbook(lp);
           const ws = resolveLocalSheet(wb, sheetName);
           if (!ws) return `Error: sheet "${sheetName ?? '(first)'}" not found.`;
@@ -1305,14 +1310,14 @@ export async function executeOfficeTool(
         });
         if (!resp.ok) return `Error writing range: HTTP ${resp.status} ${(await resp.text()).slice(0, 300)}`;
         logMicrosoftActivity({ agentId, agentName, action: 'office_write_spreadsheet_range', actionType: 'write', details: JSON.stringify({ fileId, sheetName: resolvedSheet, range, rowCount: values.length }), apiEndpoint: 'workbook/range', success: true });
-        const meta = await getFileMeta(fileId, accountId, agentId, drive);
-        return `Wrote ${values.length} row(s) to ${resolvedSheet}!${range} in "${meta.name}".\nFile ID: ${fileId}`;
+        return `Wrote ${values.length} row(s) to ${resolvedSheet}!${range}.\nFile ID: ${fileId}`;
       } catch (err) {
         return `Error writing range: ${err instanceof Error ? err.message : String(err)}`;
       }
     }
 
     case 'office_append_spreadsheet_rows': {
+      let mayBeIn = false;   // the rows went out and nobody said what became of them
       try {
         const sheetName = args.sheet_name as string | undefined;
         const rows = args.rows as unknown[][];
@@ -1351,17 +1356,18 @@ export async function executeOfficeTool(
         const endCol = columnIndexToLetter(startCol + (rows[0] as unknown[]).length - 1);
         const range = `${columnIndexToLetter(startCol)}${firstAppendRow}:${endCol}${firstAppendRow + rows.length - 1}`;
         const url = `${workbookBase(fileId, drive)}/worksheets('${odataQuoted(resolvedSheet)}')/range(address='${encodeURIComponent(range)}')`;
+        mayBeIn = true;
         const resp = await graphFetch(agentId, url, {
           method: 'PATCH',
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ values: rows }),
         });
-        if (!resp.ok) return `Error appending rows: HTTP ${resp.status} ${(await resp.text()).slice(0, 300)}`;
+        mayBeIn = resp.ok || noAnswerBehind(resp.status);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} ${(await resp.text()).slice(0, 300)}`);
         logMicrosoftActivity({ agentId, agentName, action: 'office_append_spreadsheet_rows', actionType: 'write', details: JSON.stringify({ fileId, sheetName: resolvedSheet, rowCount: rows.length, range }), apiEndpoint: 'workbook/range', success: true });
-        const meta = await getFileMeta(fileId, accountId, agentId, drive);
-        return `Appended ${rows.length} row(s) to ${resolvedSheet} at ${range} in "${meta.name}".\nFile ID: ${fileId}`;
+        return `Appended ${rows.length} row(s) to ${resolvedSheet} at ${range}.\nFile ID: ${fileId}`;
       } catch (err) {
-        return `Error appending rows: ${err instanceof Error ? err.message : String(err)}`;
+        return `Error appending rows: ${err instanceof Error ? err.message : String(err)}${mayBeIn ? '. The rows may have been added all the same: read the sheet before you append again.' : ''}`;
       }
     }
 

@@ -46,7 +46,16 @@ describe('a failed Outlook send — no half-made reply is left behind', () => {
   it('when even the delete fails, the error says where the draft still is', async () => {
     createThenFailToSend({ ok: false, data: null, error: 'x', apiEndpoint: 'x' });
     const out = await reply();
-    expect(out.error).toContain("still in the mailbox's Drafts folder");
+    expect(out.error).toContain("may still be in the mailbox's Drafts folder");
+  });
+
+  it('a send whose answer was lost is not called unsent, and its draft is left alone', async () => {
+    vi.mocked(msGraphWrite).mockImplementation((async (_method: string, endpoint: string) =>
+      endpoint.endsWith('/send') ? { ok: false, data: null, error: 'timeout', unknown: true, apiEndpoint: 'x' } : ok({ id: 'draft-1' })) as never);
+    const out = await reply();
+    expect(out.error).not.toContain('NOT sent');
+    expect(out.error).toContain('Look in Sent Items before you send it again');
+    expect(calls().some(([method]) => method === 'DELETE')).toBe(false);
   });
 
   it('a send that succeeds deletes nothing', async () => {

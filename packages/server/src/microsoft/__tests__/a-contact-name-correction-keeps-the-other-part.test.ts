@@ -1,4 +1,4 @@
-// Correcting one part of a contact's name keeps the other part in the display name.
+// Correcting one part of a contact's name keeps the other part, and one address keeps the other addresses.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -37,6 +37,22 @@ describe('contacts_update', () => {
   it('a given display name is used as it is, with nothing read', async () => {
     await update({ name: 'Dr Example', first_name: 'Sam' });
     expect(vi.mocked(msGraphWrite).mock.calls[0][2]).toMatchObject({ displayName: 'Dr Example' });
+    expect(msGraphRead).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['new@example.com', ['new@example.com', 'two@example.com']],
+    ['two@example.com', ['two@example.com', 'one@example.com']],
+    ['', ['two@example.com']],
+  ])('the single address "%s" gives %j', async (email, all) => {
+    vi.mocked(msGraphRead).mockResolvedValue({ ok: true, data: { emailAddresses: [{ address: 'one@example.com' }, { address: 'two@example.com' }] } } as never);
+    await update({ email });
+    expect(vi.mocked(msGraphWrite).mock.calls[0][2]).toEqual({ emailAddresses: all.map((address) => ({ address })) });
+  });
+
+  it('a list of addresses replaces them all, with nothing read', async () => {
+    await update({ emails: ['only@example.com'] });
+    expect(vi.mocked(msGraphWrite).mock.calls[0][2]).toEqual({ emailAddresses: [{ address: 'only@example.com' }] });
     expect(msGraphRead).not.toHaveBeenCalled();
   });
 

@@ -7,6 +7,7 @@ import { getValidAccessTokenForAccount } from './auth.js';
 import { getMicrosoftAccount } from './accounts.js';
 import { logMicrosoftActivity } from './activity-log.js';
 import { recordAtDoor, inOutboundScope, recordedId } from '../agent/v2/outbound.js';
+import { classifyProviderError, neverConnected } from '../agent/provider-error.js';
 
 const logger = createLogger('ms-client');
 
@@ -50,7 +51,18 @@ export interface MsGraphResult {
   ok: boolean;
   data: unknown;
   error?: string;
+  /** A write went out and no answer came back: it may have been done. */
+  unknown?: boolean;
   apiEndpoint: string;
+}
+
+/** A gateway's word that no answer came from behind it: a write may have been done all the same. */
+export const noAnswerBehind = (status: number): boolean => status === 502 || status === 504;
+
+/** The failed result of a call; `unanswered` when nobody said what became of it, which leaves a write unknown. */
+function failed(method: string, apiEndpoint: string, msg: string, unanswered: boolean): MsGraphResult {
+  const unknown = unanswered && method !== 'GET';
+  return { ok: false, data: null, error: unknown ? `${msg} (no answer came back, so it may have gone through: check before you do it again.)` : msg, unknown, apiEndpoint };
 }
 
 async function callGraph(
@@ -110,7 +122,7 @@ async function callGraph(
       } catch {
         errorMsg = `HTTP ${resp.status}`;
       }
-      return { ok: false, data: null, error: errorMsg, apiEndpoint: url };
+      return failed(method, url, errorMsg, noAnswerBehind(resp.status));
     }
 
     if (resp.status === 202 || resp.status === 204) {
@@ -125,13 +137,14 @@ async function callGraph(
       : await resp.text();
     return { ok: true, data, apiEndpoint: url };
   } catch (err) {
+    const unanswered = !neverConnected(classifyProviderError(err));
     // The stop is named before the transport calls it a failure, off this call's own controller.
     if (slot?.cutByStop()) {
-      return { ok: false, data: null, error: STOPPED_BY_USER, apiEndpoint: url };
+      return { ok: false, data: null, error: STOPPED_BY_USER, unknown: unanswered && method !== 'GET', apiEndpoint: url };
     }
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Microsoft Graph API call failed', { method, endpoint: url, error: msg });
-    return { ok: false, data: null, error: msg, apiEndpoint: url };
+    return failed(method, url, msg, unanswered);
   } finally {
     slot?.release();
   }

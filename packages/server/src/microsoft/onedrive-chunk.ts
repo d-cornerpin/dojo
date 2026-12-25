@@ -12,36 +12,35 @@ export const SIMPLE_UPLOAD_MAX_BYTES = 4 * 1024 * 1024; // at most this, the fil
 export interface DriveUploadItem { id?: string; name?: string; webUrl?: string }
 export type DriveUploadResult = { ok: true; item: DriveUploadItem } | { ok: false; error: string };
 
-// Read one piece of a file from disk so a big file is never held whole.
-function readSlice(filePath: string, offset: number, size: number): Buffer {
-  const fd = fs.openSync(filePath, 'r');
-  try {
-    const buf = Buffer.alloc(size);
-    fs.readSync(fd, buf, 0, size, offset);
-    return buf;
-  } finally {
-    fs.closeSync(fd);
-  }
+// Read one piece of an open file so a big file is never held whole; shorter than `size` when the file ends early.
+function readSlice(fd: number, offset: number, size: number): Buffer {
+  const buf = Buffer.alloc(size);
+  return buf.subarray(0, fs.readSync(fd, buf, 0, size, offset));
 }
 
 /** Send the file to `<itemPath>:/content` in one PUT, or through an upload session in 320 KiB-multiple
  *  pieces when it does not fit in one. A Buffer source carries the bytes; a string source is a local
- *  path whose pieces are read from disk. `prefix` is what drivePrefix returns. `agentId` may be
+ *  path, held open so every piece is of one file; a file that changes meanwhile ends the upload. `onConflict`:
+ *  what happens to a file of that name already there. `prefix` is what drivePrefix returns. `agentId` may be
  *  undefined (plumbing, no stop), as in graphFetch. */
 export async function uploadDriveFile(
   agentId: string | undefined, token: string, prefix: string, folderId: string | undefined,
   fileName: string, source: Buffer | string, contentType = 'application/octet-stream',
+  onConflict: 'replace' | 'rename' = 'replace',
 ): Promise<DriveUploadResult> {
   const itemPath = folderId
     ? `${prefix}items/${encodeURIComponent(folderId)}:/${encodeURIComponent(fileName)}`
     : `${prefix}root:/${encodeURIComponent(fileName)}`;
-  const fileSize = Buffer.isBuffer(source) ? source.length : fs.statSync(source).size;
+  let fd: number | undefined;
   try {
+    if (!Buffer.isBuffer(source)) fd = fs.openSync(source, 'r');
+    const opened = fd === undefined ? undefined : fs.fstatSync(fd);
+    const fileSize = opened?.size ?? source.length;
     if (fileSize <= SIMPLE_UPLOAD_MAX_BYTES) {
-      const body = Buffer.isBuffer(source) ? source : fs.readFileSync(source);
+      const body = Buffer.isBuffer(source) ? source : fs.readFileSync(fd!);
       // The one-PUT deadline grows with the body: 60s base plus 30s per MB, at most 5 minutes.
       const deadline = Math.min(60_000 + Math.ceil(fileSize / (1024 * 1024)) * 30_000, 5 * 60_000);
-      const resp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/content`, {
+      const resp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/content${onConflict === 'rename' ? '?@microsoft.graph.conflictBehavior=rename' : ''}`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': contentType },
         body,
@@ -53,7 +52,7 @@ export async function uploadDriveFile(
     const sessionResp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/createUploadSession`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'replace', name: fileName } }),
+      body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': onConflict, name: fileName } }),
       signal: AbortSignal.timeout(30_000),
     });
     if (!sessionResp.ok) return { ok: false, error: `Error creating upload session: ${(await sessionResp.text()).slice(0, 200)}` };
@@ -66,7 +65,11 @@ export async function uploadDriveFile(
       const chunkSize = Math.min(ONEDRIVE_CHUNK_BYTES, fileSize - offset);
       const chunk = Buffer.isBuffer(source)
         ? source.subarray(offset, offset + chunkSize)
-        : readSlice(source, offset, chunkSize);
+        : readSlice(fd!, offset, chunkSize);
+      const now = opened && offset + chunkSize === fileSize ? fs.fstatSync(fd!) : opened;
+      if (chunk.length < chunkSize || now?.size !== opened?.size || now?.mtimeMs !== opened?.mtimeMs) {
+        return { ok: false, error: `Error: "${fileName}" was changed on this Mac during the upload, so the upload was stopped and OneDrive has no new copy. Upload it again when nothing is writing to it.` };
+      }
       const chunkResp = await graphFetch(agentId, session.uploadUrl, {
         method: 'PUT',
         headers: {
@@ -88,6 +91,8 @@ export async function uploadDriveFile(
     return { ok: true, item: finalData };
   } catch (err) {
     return { ok: false, error: `Error uploading to OneDrive: ${err instanceof Error ? err.message : String(err)}` };
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
 }
 

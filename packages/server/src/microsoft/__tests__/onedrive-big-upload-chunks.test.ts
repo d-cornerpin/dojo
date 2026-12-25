@@ -94,4 +94,16 @@ describe('OneDrive big upload', () => {
     const out = await executeMicrosoftWriteTool('onedrive_upload_batch', { file_paths: [file] }, 'agent-1', 'Agent One');
     expect(out).toContain('0/1 files uploaded');
   });
+
+  it('a file changed during the upload is never reported as uploaded', async () => {
+    install(201);
+    const answer = vi.mocked(graphFetch).getMockImplementation()!;
+    vi.mocked(graphFetch).mockImplementation((async (...a: Parameters<typeof graphFetch>) => {
+      if (ranges.length === 0) fs.writeFileSync(file, Buffer.alloc(5_000_000, 2));
+      return answer(...a);
+    }) as never);
+    const out = await executeMicrosoftWriteTool('onedrive_upload', { file_path: file, name: 'big.bin' }, 'agent-1', 'Agent One');
+    expect(out).toContain('was changed on this Mac during the upload');
+    expect(ranges.some((r) => r.endsWith(`-${SIZE - 1}/${SIZE}`))).toBe(false);
+  });
 });
