@@ -38,31 +38,31 @@ export const Settings = () => {
     if (rawTab !== null && !tabFromUrl) setSearchParams({ tab: 'platform' }, { replace: true });
   }, [rawTab]);
 
-  // Agent-driven deep-link: when navigated with ?section=, open and scroll to the
-  // matching card or row once its tab has rendered. Matches against the words of
-  // card titles, then row names, then group labels, so no anchors are needed.
-  // The agent emits this via the open_settings tool (ui:navigate -> URL).
+  // Agent-driven deep-link: when navigated with ?section=, open the matching card or row and hold it at the top while
+  // the cards above it fill, until the person takes over. Matches against the words of card titles, then row names, then
+  // group labels, so no anchors are needed. The agent emits this via the open_settings tool (ui:navigate -> URL).
   const sectionParam = searchParams.get('section');
   useEffect(() => {
     if (!sectionParam) return;
     const want = sectionParam.trim().toLowerCase();
     if (!want) return;
-    const tryScroll = (): boolean => {
+    const show = () => {
       const match = ['.card .t-title', '.row__name .t-field', 'section > .t-label']
-        .flatMap((s) => [...document.querySelectorAll<HTMLElement>(s)])
+        .flatMap((s) => [...document.querySelectorAll<HTMLElement>('.settings-rail ' + s)])
         .find((t) => (t.textContent ?? '').trim().toLowerCase().includes(want));
-      if (!match) return false;
+      if (!match) return;
       openCard(match);
       (match.closest('.row, .card, section') ?? match).scrollIntoView({
         behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start',
       });
-      return true;
     };
-    if (tryScroll()) return;
-    // The tab content may still be mounting, retry a few times, then give up
-    // (tab-level navigation already landed them in the right place).
-    const timers = [60, 180, 400].map(d => window.setTimeout(tryScroll, d));
-    return () => { timers.forEach(clearTimeout); };
+    show();
+    // Cards are dealt anew by their style, so a change of style can move the match as well.
+    const watch = new MutationObserver(show);
+    watch.observe(document.querySelector('.settings-rail')!, { childList: true, subtree: true, attributeFilter: ['style'] });
+    const stop = () => watch.disconnect();
+    for (const act of ['wheel', 'pointerdown', 'keydown']) window.addEventListener(act, stop, { once: true });
+    return stop;
   }, [activeTab, sectionParam]);
 
   const handleTabChange = (tab: Tab) => setSearchParams({ tab });

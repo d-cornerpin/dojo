@@ -1,13 +1,13 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { getAgents } from '../../lib/api';
-import { isRestorable, type RememberedAgent } from '../../lib/active-agent-memory';
-import { resolveAgentHue } from '../../lib/agent-hue';
-import { useActiveAgent } from '../ActiveAgentProvider';
-import { useRightDock } from '../RightDockProvider';
-import { useTechniqueSession } from '../TechniqueSessionProvider';
-import { Button } from './Button';
-import { Icon } from './Icon';
-import { Popup } from './Popup';
+import { getAgents } from '../lib/api';
+import { isRestorable, type RememberedAgent } from '../lib/active-agent-memory';
+import { resolveAgentHue } from '../lib/agent-hue';
+import { useActiveAgent } from './ActiveAgentProvider';
+import { useRightDock } from './RightDockProvider';
+import { useTechniqueSession } from './TechniqueSessionProvider';
+import { Button } from './ui/Button';
+import { Icon } from './ui/Icon';
+import { Popup } from './ui/Popup';
 
 function Roster({ anchor, close }: { anchor: HTMLElement; close: () => void }) {
   const { primaryId, primaryName, agentId, selectAgent } = useActiveAgent();
@@ -26,7 +26,7 @@ function Roster({ anchor, close }: { anchor: HTMLElement; close: () => void }) {
 
   const pick = (agent: RememberedAgent | null) => { close(); selectAgent(agent); };
   return (
-    <Popup pending={!list} role="menu" label="Choose agent" anchor={anchor} onClose={close}>
+    <Popup titled pending={!list} role="menu" label="Choose agent" anchor={anchor} onClose={close}>
       <button type="button" role="menuitemradio" aria-checked={agentId === primaryId} onClick={() => pick(null)}>
         <Icon name="person" /><span>{primaryName || 'Main agent'}</span>
         {agentId === primaryId && <Icon name="check" small />}
@@ -54,12 +54,15 @@ export function RecallCanvas() {
 
 export function RoomTools() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { agentName } = useActiveAgent();
   const { active } = useTechniqueSession();
   if (active) return null;
   return (
     <div className="room-tools">
-      <Button kind="icon" tip="Choose agent" aria-haspopup="menu" aria-expanded={!!anchor}
-        onClick={e => setAnchor(anchor ? null : e.currentTarget)}><Icon name="person" /></Button>
+      <Button className="agent-chip" aria-label="Choose agent" tip={agentName || 'Choose agent'} aria-haspopup="menu" aria-expanded={!!anchor}
+        onClick={e => setAnchor(anchor ? null : e.currentTarget)}>
+        <Icon name="person" /><span className="truncate">{agentName || 'Main agent'}</span><Icon name="down" small />
+      </Button>
       {anchor && <Roster anchor={anchor} close={() => setAnchor(null)} />}
       <RecallCanvas />
     </div>

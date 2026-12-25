@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
-import { formatDate } from '../lib/dates';
 import { useRequestGuard } from '../lib/load-guard';
-import { Button, Dialog, Field, Icon, LoadFailed, Loading, Question } from './ui';
+import { Button, Dialog, Field, Icon, LoadFailed, Loading, Question, When } from './ui';
 
 // The Contacts tab: a searchable, sortable list over the same store the agents' contact tools write to.
 
@@ -179,7 +178,7 @@ export const ContactsPanel = () => {
                     ))}
                   </div>
                 </td>
-                <td className="px-4 py-2 t-desc text-ink-3">{formatDate(c.updated_at)}</td>
+                <td className="px-4 py-2 t-desc text-ink-3"><When at={c.updated_at} /></td>
               </tr>
             ))}
           </tbody>
@@ -348,8 +347,8 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
           </Field>
           {contact && (
             <div className="t-desc text-ink-3 pt-2 border-t border-hair">
-              <div>Created {formatDate(contact.created_at)}{contact.created_by_agent_id ? ` by ${contact.created_by_agent_id}` : ''}</div>
-              <div>Updated {formatDate(contact.updated_at)}{contact.last_updated_by_agent_id ? ` by ${contact.last_updated_by_agent_id}` : ''}</div>
+              <div>Created <When at={contact.created_at} />{contact.created_by_agent_id ? ` by ${contact.created_by_agent_id}` : ''}</div>
+              <div>Updated <When at={contact.updated_at} />{contact.last_updated_by_agent_id ? ` by ${contact.last_updated_by_agent_id}` : ''}</div>
             </div>
           )}
         </div>
@@ -368,7 +367,7 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
       {conflictCurrent && (
         <Dialog title="Contact changed while you were editing" size="wide" onClose={() => setConflictCurrent(null)}>
             <p className="t-body mb-4">
-              <span className="font-medium text-ink">{conflictCurrent.display_name}</span> was changed {formatDate(conflictCurrent.updated_at)}, after you opened it. Reload to see it (your edits are lost), or save yours over it.
+              <span className="font-medium text-ink">{conflictCurrent.display_name}</span> was changed <When at={conflictCurrent.updated_at} />, after you opened it. Reload to see it (your edits are lost), or save yours over it.
             </p>
             <div className="flex flex-wrap gap-2 justify-end">
               <Button kind="word" onClick={() => setConflictCurrent(null)}>Cancel</Button>

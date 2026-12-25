@@ -14,7 +14,7 @@ class Engine implements OrbEngine {
   private expiry?: number;
   private cleanup: () => void;
 
-  constructor(root: HTMLElement, sky: HTMLCanvasElement, stage: HTMLElement) {
+  constructor(root: HTMLElement, sky: HTMLCanvasElement, stage: HTMLElement, private onActivity?: (value: string) => void) {
     this.portrait = new Portrait(root, sky, this.s, this.resize);
     this.cleanup = this.observe(root, stage);
     this.request();
@@ -35,7 +35,11 @@ class Engine implements OrbEngine {
         return;
       }
     }
-    if (this.dirty) this.portrait.update();
+    if (this.dirty) {
+      this.portrait.update();
+      const s = this.s;
+      this.onActivity?.(s.task || s.away ? s.activity : s.voiceStatus);
+    }
     this.portrait.paint(this.impulse);
     this.layout = this.dirty = false;
     this.impulse = 0;
@@ -179,6 +183,6 @@ class Engine implements OrbEngine {
   }
 }
 
-export function createOrbEngine(root: HTMLElement, sky: HTMLCanvasElement, stage: HTMLElement): OrbEngine {
-  return new Engine(root, sky, stage);
+export function createOrbEngine(root: HTMLElement, sky: HTMLCanvasElement, stage: HTMLElement, onActivity?: (value: string) => void): OrbEngine {
+  return new Engine(root, sky, stage, onActivity);
 }

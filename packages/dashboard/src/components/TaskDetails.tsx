@@ -2,13 +2,12 @@ import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { Task, AgentDetail } from '@dojo/shared';
 import * as api from '../lib/api';
-import { formatDate, formatShortDateTime } from '../lib/dates';
 import { useToast } from '../hooks/useToast';
 import { TaskDecision } from './TaskOpened';
 import { entryWords, statusWords, whoWords } from '../lib/task-status';
 import { TaskRunHistory } from './TaskRunHistory';
 import { TaskScheduleForm, scheduleBody, type ScheduleConfig } from './TaskScheduleForm';
-import { Button, Dialog, Loading, Note } from './ui';
+import { Button, Dialog, Loading, Note, When } from './ui';
 
 /** All details of a task: what its opened card does not say. */
 export const TaskDetailPanel = ({
@@ -138,9 +137,9 @@ export const TaskDetailPanel = ({
             )}
             <div>{task.madeBy}</div>
             {task.watch && <div>{task.watch}</div>}
-            <div>Created: {formatDate(task.createdAt)}</div>
-            <div>Updated: {formatDate(task.updatedAt)}</div>
-            {task.completedAt && <div>Completed: {formatDate(task.completedAt)}</div>}
+            <div>Created: <When at={task.createdAt} /></div>
+            <div>Updated: <When at={task.updatedAt} /></div>
+            {task.completedAt && <div>Completed: <When at={task.completedAt} /></div>}
             {task.assignedTo && <Link to={`/agents/${task.assignedTo}`} className="link">Open agent</Link>}
           </div>
 
@@ -158,7 +157,7 @@ export const TaskDetailPanel = ({
                   return (
                     <div key={e.id} className="t-desc text-ink-2 border-l-2 border-hair pl-2 break-words">
                       <div className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="text-ink-2">{formatDate(e.createdAt)}</span>
+                        <span className="text-ink-2"><When at={e.createdAt} /></span>
                         <span className="text-ink-2">{whoWords(e.fromEntity, (id) => agents.find((a) => a.id === id)?.name)}</span>
                         <span className={`font-medium ${k}`}>{entryWords(e.entryKind)}</span>
                         {e.fromStatus && e.toStatus && (
@@ -250,7 +249,7 @@ export const ScheduleEditor = ({ task, onUpdate, onUnsaved }: { task: Task; onUp
             {task.nextRunAt && (
               <div className="flex justify-between text-ink-2">
                 <span>Next run</span>
-                <span>{formatShortDateTime(task.nextRunAt)}</span>
+                <span><When at={task.nextRunAt} /></span>
               </div>
             )}
             <div className="flex justify-between text-ink-2">

@@ -12,7 +12,7 @@ import { inboundBadge, inboundSenderName, outboundBadge, withoutFence, type Chan
 import { ToolChipRow, type ToolChipData } from '../components/ToolBadge';
 import * as api from '../lib/api';
 import type { AttachmentInfo } from '../lib/api';
-import { formatDate, parseUtc } from '../lib/dates';
+import { fullDate, parseUtc, shortDay } from '../lib/dates';
 // Whether a demoted note is dimmed, gone, or the reply itself: four rules, shared with the server.
 import { renderWorkingNote } from '../lib/working-note-visibility';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -135,12 +135,12 @@ function conversationTimes(agent: string) {
     if (!date || !Number.isFinite(date.getTime()) || msg.isStreaming) return null;
     const changed = day !== date.toDateString();
     day = date.toDateString();
-    const full = formatDate(msg.createdAt);
+    const full = fullDate(msg.createdAt);
     return (
       <div className="message-time">
         {msg.role !== 'user' && <span>{agent}</span>}
-        <time title={full} aria-label={full} dateTime={date.toISOString()}>
-          {changed && date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · '}
+        <time data-tip={full} aria-label={full} dateTime={date.toISOString()}>
+          {changed && shortDay(date) + ' · '}
           {date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
         </time>
       </div>
@@ -1307,7 +1307,6 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       onToggleWordyMode={toggleWordyMode}
       onNewSession={startNewSession}
       panel={panel}
-      report={report}
     >
       {/* Messages */}
       <div ref={messagesContainerRef} className="dojo3-chat-scroll px-2 sm:px-4 md:px-6 py-3 sm:py-6 space-y-2 sm:space-y-4">
@@ -1333,10 +1332,9 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
           </div>
         )}
 
-        {/* Keyed on the agent id so switching agents replays the motion-blur
-            scroll-in (dojo3-agentSwitchIn) instead of a hard cut. */}
+        <div ref={messagesContentRef} className="space-y-2 sm:space-y-4">
         {!loading && (
-        <div key={AGENT_ID} ref={messagesContentRef} className="dojo3-agent-enter space-y-2 sm:space-y-4">
+        <div key={AGENT_ID} className="dojo3-agent-enter space-y-2 sm:space-y-4">
         {messages.map((msg, msgIndex) => {
           // Group-render: subsequent members of a tool-pill group are
           // skipped here; the group renders at the first member below.
@@ -1490,6 +1488,8 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
         </div>
         )}
         {showWorkingUi && !messages.some(m => m.isStreaming) && <ThinkingBubble step={nowDoing} />}
+        {report}
+        </div>
       </div>
     </Dojo3Stage>
     </PresenceProvider>

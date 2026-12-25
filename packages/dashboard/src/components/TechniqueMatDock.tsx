@@ -65,7 +65,7 @@ export function TechniqueMatDock() {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Header */}
-      <div className="shrink-0 px-4 py-3 border-b border-hair">
+      <div className="shrink-0 px-4 py-2 border-b border-hair">
         <div className="flex items-center justify-between gap-2">
           <h2 className="t-title">Technique Mat</h2>
           <div className="flex items-center gap-2">
@@ -188,7 +188,7 @@ export function TechniqueMatDock() {
       </div>
 
       {/* Actions */}
-      <div className="shrink-0 p-4 border-t border-hair flex gap-2">
+      <div className="shrink-0 px-4 py-3 border-t border-hair flex gap-2">
         <Button kind={published ? 'main' : undefined} busy={saving} onClick={() => saveTechnique(false)} disabled={saving || unread || !canvas.displayName.trim()} className="flex-1">{published ? 'Save' : 'Save draft'}</Button>
         {!published && <Button kind="main" busy={saving} onClick={() => saveTechnique(true)} disabled={saving || unread || !canPublish} className="flex-1">Publish</Button>}
       </div>

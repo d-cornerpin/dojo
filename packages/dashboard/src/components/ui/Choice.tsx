@@ -1,13 +1,13 @@
-import type { ButtonHTMLAttributes, KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent } from 'react';
 
 type Options<T extends string> = ReadonlyArray<{ v: T; l: string; tip?: string; off?: boolean }>;
 
 /** Left and right walk along a row of choices. */
 const walk = (e: KeyboardEvent<HTMLDivElement>): void => {
-  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-  if (!step) return;
+  const step = { ArrowRight: 1, ArrowLeft: -1, Home: 0, End: 0 }[e.key];
+  if (step === undefined) return;
   const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-  const next = all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length];
+  const next = e.key === 'Home' ? all[0] : e.key === 'End' ? all.at(-1) : all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length];
   e.preventDefault();
   next?.focus();
 };
@@ -37,15 +37,35 @@ export const Choice = <T extends string>({ value, options, onChange, label, line
 /** The parts of one page. */
 export const Tabs = <T extends string>({ value, options, onChange, label }: {
   value: T; options: Options<T>; onChange: (v: T) => void; label?: string;
-}) => (
-  <div className="tabs" role="tablist" aria-label={label} onKeyDown={walk}>
-    {options.map((o) => (
-      <button key={o.v} type="button" role="tab" aria-selected={value === o.v} data-on={value === o.v} onClick={() => onChange(o.v)}>
-        {o.l}
-      </button>
-    ))}
-  </div>
-);
+}) => {
+  const rail = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = rail.current!;
+    const show = () => {
+      const tab = row.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!tab) return;
+      const item = tab.getBoundingClientRect();
+      const bounds = row.getBoundingClientRect();
+      if (item.left < bounds.left) row.scrollLeft += item.left - bounds.left;
+      else if (item.right > bounds.right) row.scrollLeft += item.right - bounds.right;
+    };
+    show();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(show);
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, [value]);
+  return (
+    <div ref={rail} className="tabs" role="tablist" aria-label={label} onKeyDown={walk}>
+      {options.map((o) => (
+        <button key={o.v} type="button" role="tab" aria-selected={value === o.v} data-on={value === o.v}
+          tabIndex={value === o.v ? 0 : -1} onClick={() => onChange(o.v)}>
+          {o.l}
+        </button>
+      ))}
+    </div>
+  );
+};
 
 /** An entry of a list that stays on the page, with any content; what is picked shows beside or below. `on`: this one. */
 export const Pick = ({ on, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { on?: boolean }) => (

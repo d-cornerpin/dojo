@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import { formatDate } from '../lib/dates';
 import { request } from '../lib/api';
 import { formatFileSize } from './composer-restore';
 import { useToast } from '../hooks/useToast';
-import { Button, Loading, LoadFailed, Note, Pick, Question } from './ui';
+import { Button, Loading, LoadFailed, Note, Pick, Question, When } from './ui';
 
 interface VersionData {
   id: string;
@@ -132,7 +131,7 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
           {usage.map(u => (
             <tr key={u.id} className="border-b border-hair">
               <td className="p-3 break-words">{u.agentName ?? u.agentId.slice(0, 8)}</td>
-              <td className="p-3 text-ink-2">{formatDate(u.usedAt)}</td>
+              <td className="p-3 text-ink-2"><When at={u.usedAt} /></td>
             </tr>
           ))}
         </tbody>
@@ -188,7 +187,7 @@ export const VersionsTab = ({ techniqueId, onRestored }: { techniqueId: string; 
             <div className="t-field">Version {v.versionNumber}</div>
             <div className="t-desc">{v.changeSummary ?? 'No description'}</div>
             <div className="t-desc">
-              {v.changedBy ?? 'Dojo'} &middot; {formatDate(v.createdAt)}
+              {v.changedBy ?? 'Dojo'} &middot; <When at={v.createdAt} />
             </div>
           </Pick>
         ))}

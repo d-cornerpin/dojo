@@ -4,9 +4,8 @@ import type { AgentFileRow } from '../lib/api';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { useRightDock } from '../components/RightDockProvider';
 import { formatFileSize } from '../components/composer-restore';
-import { formatDate } from '../lib/dates';
 import { PanelHead } from '../components/PanelHead';
-import { Button, Icon, LoadFailed, Loading, Row } from '../components/ui';
+import { Button, Icon, LoadFailed, Loading, Row, When } from '../components/ui';
 
 export function Files() {
   const { agentId, agentName } = useActiveAgent();
@@ -45,7 +44,7 @@ export function Files() {
             <Row
               key={f.id}
               name={f.filename}
-              help={`${formatFileSize(f.size)} · ${formatDate(f.createdAt)}`}
+              help={<>{formatFileSize(f.size)} · <When at={f.createdAt} /></>}
               control={
                 <span className="flex items-center gap-1">
                   <Button kind="word" small aria-label={`Open ${f.filename}`} onClick={() =>

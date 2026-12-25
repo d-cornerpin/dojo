@@ -8,6 +8,7 @@ import { resolveAgentHue } from '../lib/agent-hue';
 import { prefersReducedMotion } from '../lib/theme';
 import { useToast } from '../hooks/useToast';
 import { useNowDoing } from '../hooks/useNowDoing';
+import { usePhone } from '../hooks/useViewport';
 import { useActiveAgent } from './ActiveAgentProvider';
 import { AgentAvatar } from './AgentAvatar';
 import { AgentModelSelect } from './AgentModelOption';
@@ -55,9 +56,6 @@ const STATE: Record<string, { word: string; dot: string }> = {
   error: { word: 'Not responding', dot: 'dot--error' },
 };
 
-/** Agents are moved by dragging, which a phone has no room for. */
-export const canDrag = () => window.innerWidth >= 768;
-
 export const formatUptime = (seconds: number): string => {
   if (seconds < 60) return `${seconds}s`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
@@ -90,7 +88,8 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ope
   const hue = pickedHue ?? resolveAgentHue(agent);
   const state = STATE[agent.status] ?? STATE.idle;
   const modelName = agent.modelId === 'auto' ? 'Auto (Smart Router)' : agent.model?.name ?? 'No model selected';
-  const movable = !open && agent.classification !== 'sensei' && canDrag();
+  const phone = usePhone();   // no room there to move an agent by dragging
+  const movable = !open && agent.classification !== 'sensei' && !phone;
   // Offered by what is running, not by the status: a background job outlives its turn.
   const stop = stopAffordance(agent);
   const now = { working: nowDoing, paused: agent.parkedCause ?? state.word, error: state.word }[agent.status as string] ?? null;

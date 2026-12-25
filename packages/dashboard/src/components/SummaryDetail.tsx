@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import type { SummaryDetail as SummaryDetailType } from '@dojo/shared';
 import * as api from '../lib/api';
 import { parseUtc } from '../lib/dates';
 import { useGuardedLoad } from '../lib/load-guard';

@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { formatTimeOnly } from '../lib/dates';
 import { getAgents, request } from '../lib/api';
-import { LoadFailed, Loading, Select } from './ui';
+import { LoadFailed, Loading, Select, When } from './ui';
 
 // The activity table behind the Google and Microsoft cards.
 
@@ -96,7 +95,7 @@ export const ActivityLog = ({ source, byAgent }: { source: 'google' | 'microsoft
             <tbody>
               {entries.map(entry => (
                 <tr key={entry.id} className="border-b border-hair align-top">
-                  <td className="py-1.5 pr-2 text-ink-2">{formatTimeOnly(entry.createdAt)}</td>
+                  <td className="py-1.5 pr-2 text-ink-2"><When at={entry.createdAt} /></td>
                   <td className="py-1.5 pr-2 text-ink-2">{entry.agentName ?? entry.agentId.slice(0, 8)}</td>
                   <td className="py-1.5 pr-2 text-ink">{formatAction(entry.action)}</td>
                   <td className="py-1.5 pr-2">

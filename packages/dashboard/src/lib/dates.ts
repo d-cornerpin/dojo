@@ -8,37 +8,43 @@ export function parseUtc(dateStr: string | null | undefined): Date | null {
   return new Date(dateStr + 'Z');
 }
 
-/** Server UTC string to a localized date+time display; '' for nothing or an unparseable value. */
-export function formatDate(dateStr: string | null | undefined): string {
+/** When something happened, to the minute: "9:30 AM" today, "Aug 10, 7:00 PM" on another day (with `weekday` "Mon, Aug 10,
+ *  7:00 PM"), with the year when it is another one; '' for nothing or an unparseable value. */
+export function formatDate(dateStr: string | null | undefined, weekday?: 'short'): string {
   const d = parseUtc(dateStr);
   if (!d || isNaN(d.getTime())) return '';
-  return d.toLocaleString();
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? time : `${shortDay(d, undefined, weekday)}, ${time}`;
 }
+
+/** The whole of it, for a hint. */
+export const fullDate = (dateStr: string | null | undefined): string => formatDate(dateStr) && parseUtc(dateStr)!.toLocaleString();
 
 /** Date only, no time. */
 export function formatDateShort(dateStr: string | null | undefined): string {
   const d = parseUtc(dateStr);
   if (!d || isNaN(d.getTime())) return '';
-  return d.toLocaleDateString();
+  return shortDay(d);
 }
 
-/** "Aug 10, 7:00 PM", with `weekday` "Mon, Aug 10, 7:00 PM". */
-export function formatShortDateTime(dateStr: string | null | undefined, weekday?: 'short'): string {
-  const d = parseUtc(dateStr);
-  if (!d || isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-US', { weekday, month: 'short', day: 'numeric' }) + ', ' +
-    d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+/** Keep short dates unambiguous across New Year. */
+export function shortDay(d: Date, locale?: string, weekday?: 'short') {
+  return d.toLocaleDateString(locale, {
+    weekday, month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+  });
 }
 
-/** When something is due, as short as it can be said: "Today 7:00 PM", "Tomorrow 7:00 PM", "Sat 7:00 PM", "Aug 10". */
+/** When something is due, as short as it can be said: "7:00 PM" today, "Tomorrow 7:00 PM", "Sat 7:00 PM", "Aug 10". */
 export function formatWhen(dateStr: string | null | undefined): string {
   const d = parseUtc(dateStr);
   if (!d || isNaN(d.getTime())) return '';
   const midnight = (t: Date): number => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
-  const days = Math.round((midnight(d) - midnight(new Date())) / 86400000);
-  if (days < 0 || days > 6) return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'short' });
-  return `${day} ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  const now = new Date();
+  const days = Math.round((midnight(d) - midnight(now)) / 86400000);
+  if (days < 0 || days > 6) return shortDay(d, 'en-US');
+  if (d.getFullYear() !== now.getFullYear()) return formatDate(dateStr);
+  const day = days === 0 ? '' : days === 1 ? 'Tomorrow ' : d.toLocaleDateString('en-US', { weekday: 'short' }) + ' ';
+  return `${day}${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
 }
 
 /** How long ago, as a card says it: "45s", "3m", "2h", "5d". */
@@ -52,13 +58,6 @@ export function formatTimeSince(dateStr: string | null | undefined): string {
   return `${Math.floor(seconds / 86400)}d`;
 }
 
-/** Time only, e.g. "7:00:00 PM" - activity-log rows. */
-export function formatTimeOnly(dateStr: string | null | undefined): string {
-  const d = parseUtc(dateStr);
-  if (!d || isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString();
-}
-
 /** Coarse "when did this last happen" for the Health page's status rows:
  *  a row's honest answer to a value it cannot read is the same as its answer to no value at all. */
 export function formatTimestamp(dateStr: string | null | undefined): string {
@@ -69,7 +68,7 @@ export function formatTimestamp(dateStr: string | null | undefined): string {
   if (diffMins < 60) return `${diffMins}m ago`;
   const diffHours = Math.floor(diffMins / 60);
   if (diffHours < 24) return `${diffHours}h ago`;
-  return d.toLocaleDateString();
+  return shortDay(d);
 }
 
 /** Relative time ("3m ago", "2h ago", "5d ago"), then a plain date past 30 days. */
@@ -85,7 +84,7 @@ export function formatRelative(dateStr: string | null | undefined): string {
   if (diffHr < 24) return `${diffHr}h ago`;
   const diffDay = Math.floor(diffHr / 24);
   if (diffDay < 30) return `${diffDay}d ago`;
-  return d.toLocaleDateString();
+  return shortDay(d);
 }
 
 /** Local calendar day "YYYY-MM-DD"; toISOString() gives the UTC date, wrong late evenings behind UTC. */

@@ -3,6 +3,14 @@ import type { Motion } from './motion';
 import type { Ink } from './palette';
 
 const dots = Array.from({ length: 62 }, (_, j) => [j * 2.399, (j * 17) % 57 / 57, .65 + .48 * sin(j * 34)]);
+// Both bands share a sampling grid. Update the two travelling offsets once per column.
+function samples(steps: number) {
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const u = i / steps;
+    return { x: u * 422 - 211, f: u * TAU, mid: sin(u * PI), drift: 0, spread: 0 };
+  });
+}
+
 const bands = [
   ['#38a9ff', '#5fffe5', '#efffff', '#73baff', '#ad9eff'],
   ['#939aff', '#60caff', '#f5c3ff', '#ac90ff', '#c1f1ff'],
@@ -10,17 +18,22 @@ const bands = [
 
 // The live canvas keeps its own clock. Changing pose never restarts a wave.
 export function lightLayer(c: C, color: Ink, lite: boolean, day: boolean) {
+  const grid = samples(lite ? 20 : 28);
   const threads = bands.map(stops => fade(c, -198, 0, 198, 0, stops.map(color)));
   const voice = fade(c, -194, 0, 194, 0, ['#8eccff00', '#69e6ff', '#efffff', '#cca8ff', '#9980ff00'].map(color));
   const blue = color('#26cbff'), violet = color('#9578ff');
   return (m: Motion) => {
     const { t, speak, listen, level, s, hit } = m;
-    const x = m.x * 12, y = m.y * 9 - 11 * listen + 12 * m.dim + m.write * 3;
+    const x = m.x * 12 - 48 * m.turn, y = m.y * 9 + 35 * m.turn - 42 * m.joy - 11 * listen + 12 * m.dim + m.write * 3;
     c.save();
     loop(c, 199.5);
     c.clip();
     c.rotate(-.29 + .27 * sin(.83 * t) + m.spin + .11 * m.x);
-    threads.forEach((thread, i) => wave(c, m, thread, i, lite ? 14 : 28, x, y));
+    for (const point of grid) {
+      point.drift = 13 * sin(point.f * .6 + t * .32);
+      point.spread = sin(point.f * 1.1 + t * .67);
+    }
+    threads.forEach((thread, i) => wave(c, m, thread, i, lite ? 14 : 28, x, y, grid));
     c.restore();
     c.save();
     loop(c, 199.5);
@@ -33,39 +46,46 @@ export function lightLayer(c: C, color: Ink, lite: boolean, day: boolean) {
     if (speak > .02) speech(c, m, voice, lite ? 3 : 6);
     if (s.task === 'image') beam(c, 0, 8, 204, 175, '#ff9a64', .7);
     if (hit > .02) beam(c, x * 8, y * 7, 145, 145, '#91ceff', hit * .6);
+    if (m.joy > .01) {
+      const rise = m.joy * (s.still ? 1 : .85 + .15 * sin(t * 4));
+      beam(c, 0, 82 - 158 * rise, 54 + 145 * rise, 90, '#aaffec', rise * .75);
+      beam(c, 0, 74 - 168 * rise, 32 + 147 * rise, 32, '#fff5bb', rise * .6);
+    }
     if (m.mint > .01) beam(c, 0, -54, 188, 176, '#77ffbf', m.mint * (.78 + .22 * sin(t * 3)));
     c.restore();
     rim(c, m, day);
   };
 }
 
-function wave(c: C, m: Motion, thread: CanvasGradient, band: number, n: number, cx: number, cy: number) {
+function wave(c: C, m: Motion, thread: CanvasGradient, band: number, n: number, cx: number, cy: number, grid: ReturnType<typeof samples>) {
   const { t, level, think, s } = m;
   const amplitude = (1 - .57 * m.dim) * (43 + 13 * m.listen + level * 36 + 10 * m.hit) * m.height;
   const turn = sin(t * .69 + band);
   const phase = band ? 1.04 - t * (s.mood === 'confused' ? 1.52 : .62) : -.54 + t * .79;
   const light = (1 - .58 * m.speak - .49 * m.listen) * (band ? .82 : 1.12);
-  const steps = n === 14 ? 24 : 34;
   const twist = think * .58;
+  const fan = think * 158 + m.joy * 106;
+  const center = cy + band * 26 - 13;
   c.save();
   if (band) c.rotate(-.28 + .36 * sin(t * .71));
   c.strokeStyle = thread;
   for (let j = 0; j < n; j++) {
     const v = j / (n - 1) - .5, w = v * 1.52;
     const strong = !j || j === n - 1 || j === n / 2;
+    const primary = phase + w * (1 + turn * .45);
+    const secondary = v * 2.7 - t * 1.18;
     c.beginPath();
-    for (let i = 0; i <= steps; i++) {
-      const u = i / steps, x = u * 422 - 211, f = u * TAU, mid = sin(u * PI);
-      const y = sin(f + phase + w * (1 + turn * .45)) * amplitude + cos(f * 1.67 - t * 1.18 + v * 2.7) * 16
-        + v * (56 + 25 * turn) * sin(f * 1.1 + t * .67) + 13 * sin(f * .6 + t * .32)
+    for (const { x, f, mid, spread, drift } of grid) {
+      const y = sin(f + primary) * amplitude + cos(f * 1.67 + secondary) * 16
+        + v * (56 + 25 * turn) * spread + drift
         + (level ? level * 32 * sin(f * 2.72 - m.voice * 2.1 + w) * mid : 0)
-        + think * mid * v * 158 + cy + band * 26 - 13;
+        + fan * mid * v + center;
       if (!twist) { c.lineTo(x + cx * mid, y); continue; }
       const a = twist * Math.max(0, 1 - Math.sqrt(x * x + y * y) / 232);
       const ca = cos(a), sa = sin(a);
       c.lineTo(x * ca - y * sa + cx * mid, x * sa + y * ca);
     }
-    c.globalAlpha = (strong ? .39 : n === 14 ? .17 : .102) * light;
+    c.globalAlpha = (strong ? .39 : n === 14 ? .17 : .102) * light * (1 + .54 * m.joy - .39 * m.turn);
     c.lineWidth = j === n / 2 ? 1.6 : .88;
     c.stroke();
   }

@@ -5,9 +5,8 @@ import type { WsEvent, InterAgentMessage } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
-import { formatDate } from '../lib/dates';
 import { withoutFence } from '../lib/channel-display';
-import { LoadFailed, Loading } from '../components/ui';
+import { LoadFailed, Loading, When } from '../components/ui';
 
 // What the viewed agent received from other agents and the engine, apart from the owner's chat.
 // Live rows arrive as `interagent:message`.
@@ -52,7 +51,7 @@ const MessageRow = ({ msg, thread, recipientFallback }: { msg: InterAgentMessage
         {msg.requiresResponse && (
           <span className="badge">Reply needed</span>
         )}
-        <span className="text-ink-4 t-desc ml-auto">{formatDate(msg.createdAt)}</span>
+        <span className="text-ink-4 t-desc ml-auto"><When at={msg.createdAt} /></span>
       </div>
       {body && (
         <pre className="whitespace-pre-wrap t-talk break-words text-ink">

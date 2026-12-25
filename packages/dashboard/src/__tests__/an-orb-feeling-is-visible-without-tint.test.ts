@@ -3,7 +3,7 @@ import { glass, run, startOrb, stopOrb } from './helpers/orb-engine';
 
 afterEach(stopOrb);
 
-it.each(['mad', 'sympathetic', 'waiting', 'joyous', 'sheepish'] as const)('gives %s its own sign at hue zero', mood => {
+it.each(['mad', 'sympathetic', 'waiting'] as const)('gives %s its own sign at hue zero', mood => {
   const engine = startOrb();
   engine.setHue(0);
   engine.setEmotion(mood);

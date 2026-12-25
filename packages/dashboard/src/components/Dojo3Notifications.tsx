@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useViewport, usePhone, LOW } from '../hooks/useViewport';
 import { useToast, type Toast, type ToastLevel } from '../hooks/useToast';
 import { useDojoOrb } from './orb/OrbProvider';
 import { Button, Icon, Pick } from './ui';
@@ -11,47 +12,48 @@ import { Button, Icon, Pick } from './ui';
 
 const TINT = { info: 'text-good', warning: 'text-warn', error: 'text-error' };
 const LASTS: Record<ToastLevel, number> = { info: 10000, success: 10000, warning: 15000, error: 15000 };
-const PHONE = '(max-width: 768px)';
 const urgency = (t: Toast) => (t.alertOrb ? 3 : t.level === 'error' ? 2 : t.level === 'warning' ? 1 : 0);
 
 /** A phone's two: the most urgent card that stands, and under it the most urgent passing one. */
 const onPhone = (order: Toast[]): Toast[] =>
   [order.find((t) => t.sticky), order.find((t) => !t.sticky)].filter((t): t is Toast => t !== undefined);
 
-const useViewport = (media: string) => {
-  const [matches, setMatches] = useState(() => window.matchMedia(media).matches);
-  useEffect(() => {
-    const query = window.matchMedia(media);
-    const read = () => setMatches(query.matches);
-    query.addEventListener('change', read);
-    return () => query.removeEventListener('change', read);
-  }, [media]);
-  return matches;
-};
-
 /** One card. Its time runs only while it is on screen and not being read; `left` keeps what remains. */
-function NoteCard({ toast: t, left, still, phone }: { toast: Toast; left: Map<number, number>; still: boolean; phone: boolean }) {
-  const { removeToast } = useToast();
+function NoteCard({ toast: t, left, still, focus }: {
+  toast: Toast; left: Map<number, number>; still: boolean; focus: (card: HTMLElement) => void;
+}) {
+  const card = useRef<HTMLDivElement>(null);
+  const { closeToast, removeToast } = useToast();
   const [open, setOpen] = useState(false);
   const held = still || open;
   useEffect(() => {
-    if (t.sticky || held) return undefined;
+    const el = card.current;
+    if (!el || !t.closing) return;
+    const fade = el.getAnimations?.().find(a => 'animationName' in a && a.animationName === 'leave');
+    const done = () => {
+      if (el.contains(document.activeElement)) focus(el);
+      removeToast(t.id);
+    };
+    if (fade) void fade.finished.then(done, done);
+    else done();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.closing]);
+  useEffect(() => {
+    if (t.sticky || held || t.closing) return undefined;
     const ms = left.get(t.id) ?? LASTS[t.level];
     const from = Date.now();
-    const timer = setTimeout(() => removeToast(t.id), ms);
+    const timer = setTimeout(() => closeToast(t.id), ms);
     return () => { clearTimeout(timer); left.set(t.id, ms - (Date.now() - from)); };
-  }, [t.id, t.sticky, t.level, held, left, removeToast]);
+  }, [t.id, t.sticky, t.level, t.closing, held, left, closeToast]);
 
   const tier = t.level === 'success' ? 'info' : t.level === 'error' && !t.alertOrb ? 'warning' : t.level;
   return (
-    <div className="toast" role={t.level === 'error' ? 'alert' : 'status'}>
+    <div ref={card} className="toast" data-leaving={t.closing} role={t.level === 'error' ? 'alert' : 'status'}>
       <Icon name={tier === 'info' ? 'check' : 'alert'} className={TINT[tier]} />
-      {phone ? (
-        <Pick className="flex-1" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className={open ? 'block' : 'line-clamp-2'}>{t.message}</span>
-        </Pick>
-      ) : <span>{t.message}</span>}
-      <Button kind="icon" small aria-label="Dismiss notification" tip="Dismiss" onClick={() => { t.onDismiss?.(); removeToast(t.id); }}><Icon name="x" small /></Button>
+      <Pick className="flex-1" aria-expanded={t.onOpen ? undefined : open} onClick={t.onOpen ?? (() => setOpen(!open))}>
+        <span className={open ? 'block' : 'line-clamp-2'}>{t.message}</span>
+      </Pick>
+      <Button kind="icon" small aria-label="Dismiss notification" tip="Dismiss" onClick={() => { if (!t.closing) t.onDismiss?.(); closeToast(t.id); }}><Icon name="x" small /></Button>
     </div>
   );
 }
@@ -59,12 +61,14 @@ function NoteCard({ toast: t, left, still, phone }: { toast: Toast; left: Map<nu
 export function Dojo3Notifications({ hidden = false }: { hidden?: boolean }) {
   const { toasts } = useToast();
   const dojoOrb = useDojoOrb();
-  const phone = useViewport(PHONE);
-  const low = useViewport('(max-height: 620px)');
+  const phone = usePhone();
+  const low = useViewport(LOW);
   const left = useRef(new Map<number, number>());
   const [all, setAll] = useState(false);
   if (all && toasts.length < 2) setAll(false);
 
+  const next = useRef<number | null>(null);
+  const focus = (card: HTMLElement) => { next.current = [...card.parentElement!.children].indexOf(card); };
   const cards = useRef<HTMLDivElement>(null);
   const [unseen, setUnseen] = useState(0);   // cards of the list that are not whole in its view, a bit for each
 
@@ -105,10 +109,11 @@ export function Dojo3Notifications({ hidden = false }: { hidden?: boolean }) {
   // The room keeps as much space free as the cards need; a card the list has no room for counts as one of the others.
   useLayoutEffect(() => {
     const list = cards.current;
-    if (!list) return undefined;
+    if (!list) { next.current = null; return undefined; }
     const room = list.closest<HTMLElement>('.room');
     const measure = () => {
       const stack = [...list.children] as HTMLElement[];
+      if (!stack.length) return;
       const top = stack[0].offsetTop;
       const button = list.nextElementSibling;
       const more = button instanceof HTMLElement ? button.offsetHeight + 6 : 0;
@@ -124,8 +129,11 @@ export function Dojo3Notifications({ hidden = false }: { hidden?: boolean }) {
         // No card is cut through its words at the end of the closed list, but one that is being used stays.
         card.style.visibility = cut && !all && y > from && !card.matches(':hover, :focus-within') ? 'hidden' : '';
       });
-      // A notice longer than the list ends under a whole line, not on the tops of the next.
-      list.style.clipPath = !all && list.scrollTop < 1 && stack[0].offsetHeight > list.clientHeight + 4 ? 'inset(0 0 4px)' : '';
+      if (next.current !== null) {
+        const visible = stack.filter(card => card.style.visibility !== 'hidden');
+        visible[Math.min(next.current, visible.length - 1)]?.querySelector<HTMLButtonElement>('.btn')?.focus();
+        next.current = null;
+      }
       setUnseen(bits);
     };
     measure();
@@ -147,7 +155,7 @@ export function Dojo3Notifications({ hidden = false }: { hidden?: boolean }) {
     <div aria-hidden={hidden} className={`dojo3-notes ${listed ? 'dojo3-notes--all' : ''}`} role="region" aria-label="Notifications">
       <div ref={cards} className="dojo3-notes__cards">
         {shown.map((t, i) => (
-          <NoteCard key={t.id} toast={t} left={left.current} still={hidden || listed || !!(unseen >> i & 1)} phone={phone || low} />
+          <NoteCard key={t.id} toast={t} left={left.current} still={hidden || listed || !!(unseen >> i & 1)} focus={focus} />
         ))}
       </div>
       {(listed || others > 0) && (

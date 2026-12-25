@@ -11,6 +11,7 @@ import { useTechniqueSession } from './TechniqueSessionProvider';
 import { useRightDock, isMediaDock } from './RightDockProvider';
 import { RightDock } from './RightDock';
 import { Dojo3Notifications } from './Dojo3Notifications';
+import { RecallCanvas } from './RoomTools';
 import { ContextGauge } from './ContextGauge';
 import { usePresence } from './PresenceProvider';
 import { PageTrail, RoomHeader, RoomMenu } from './ui/RoomMenu';
@@ -28,7 +29,6 @@ interface Dojo3StageProps {
   onToggleWordyMode: () => void;
   onNewSession: () => void | Promise<void>;
   panel?: { content: ReactNode } | null;
-  report?: ReactNode;
 }
 
 type Menu = 'ring' | 'list' | null;
@@ -81,7 +81,7 @@ function useRoomNavigation(pageOpen: boolean) {
       if (!(target instanceof Element) || target === document.documentElement || document.querySelector('[aria-modal="true"]') ||
           target.closest('.popup, .fixed.inset-0, .dojo3-notes, .dojo3-orb-hit, #room-nav, .room-menu-key')) return;
       if (menu) setMenu(null);
-      else if (!target.closest('.dojo3-panel, .room-head, .room-agent, .composer, .voice-capsule, .dojo3-dock, .report-preview')) navigate('/');
+      else if (!target.closest('.dojo3-panel, .room-head, .room-agent, .composer, .voice-capsule, .dojo3-dock')) navigate('/');
     };
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
@@ -154,7 +154,6 @@ export function Dojo3Stage({
   onToggleWordyMode,
   onNewSession,
   panel,
-  report,
 }: Dojo3StageProps) {
   const { menu, setMenu, visit, stageRef, chatRef, pageRef } = useRoomNavigation(!!panel);
   const { resizing, startResize } = useGrabber();
@@ -164,6 +163,7 @@ export function Dojo3Stage({
   const isPrimary = activeAgent.isPrimary;
   const techSession = useTechniqueSession();
   const { dock, width: dockWidth, height: dockHeight, close } = useRightDock();
+  const [activity, setActivity] = useState('');
   const [full, setFull] = useState(false);
   const [reset, setReset] = useState(false);
   const media = !!dock && isMediaDock(dock);
@@ -210,7 +210,7 @@ export function Dojo3Stage({
       style={{ '--dock-w': dock ? `${dockWidth}px` : '0px', '--dock-h': dock ? `${dockHeight}px` : '0px' } as CSSProperties}
     >
       <div ref={stageRef} className="dojo3-stage__main room" data-menu={menu ?? 'closed'} data-layout={layout} data-compact={compact}>
-        <DojoOrb stageRef={stageRef} />
+        <DojoOrb stageRef={stageRef} onActivity={setActivity} />
         <Button kind="icon" className="dojo3-orb-hit" onClick={back} aria-label={compact ? 'Back to ' + (techSession.active ? activeAgent.agentName : agent) : 'Dojo menu'}
           aria-controls={compact ? undefined : 'room-nav'} aria-expanded={compact ? undefined : !!menu}>
           {!compact && menu && <Icon name="x" />}
@@ -218,12 +218,11 @@ export function Dojo3Stage({
         <RoomHeader expanded={!!menu} toggle={() => toggle('list')} visit={visit} label={leave}
           leave={() => { setMenu(null); if (techSession.active) visit('/'); else activeAgent.selectAgent(null); }} />
         <div className="room-agent">
-          <span className="room-name" title={agent}>{agent}</span>
-          <span className="room-activity" aria-hidden="true" />
+          <span key={agent} className="room-name" title={agent}>{agent}</span>
+          <span className="room-activity" aria-hidden="true" data-idle={activity === 'Ready'}>{activity}</span>
           {!techSession.active && <ContextGauge agentId={activeAgent.agentId} />}
         </div>
         <Dojo3Notifications hidden={!!menu} />
-        {report}
         <RoomMenu expanded={!!menu} visit={visit} wordy={wordyMode}
           toggleWordy={() => { onToggleWordyMode(); setMenu(null); }}
           reset={() => setReset(true)} />
@@ -240,7 +239,7 @@ export function Dojo3Stage({
         </main>
         {panel && (
           <section ref={pageRef} className="dojo3-panel" tabIndex={-1} aria-labelledby="page-title">
-            <PageTrail close={() => visit('/')} />
+            <PageTrail close={() => visit('/')}><RecallCanvas /></PageTrail>
             <div className="dojo3-panel__body dojo3-pbody">{panel.content}</div>
           </section>
         )}

@@ -11,3 +11,4 @@ export * from './Row';
 export * from './Select';
 export * from './Switch';
 export * from './Tip';
+export * from './When';

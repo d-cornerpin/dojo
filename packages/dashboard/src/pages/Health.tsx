@@ -6,13 +6,13 @@ import type { LogEntryEvent, WsEvent } from '@dojo/shared';
 import { toolDocsShortfall } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { formatDate, formatTimeOnly, formatTimestamp } from '../lib/dates';
+import { formatDate, formatTimestamp } from '../lib/dates';
 import { ProviderHealth } from '../components/ProviderHealth';
 import { HealerVitals } from '../components/HealerVitals';
 import { WatcherCards } from '../components/WatcherCards';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { PanelHead } from '../components/PanelHead';
-import { Button, FoldCard, LoadFailed, Loading, Note, Row, Select } from '../components/ui';
+import { Button, FoldCard, LoadFailed, Loading, Note, Row, Select, When } from '../components/ui';
 
 // There is no server-push health feed, so a mount-time snapshot would go stale; we poll on this cadence.
 
@@ -126,7 +126,7 @@ const GoogleWorkspaceRow = () => {
     .map(([k]) => k.charAt(0).toUpperCase() + k.slice(1));
 
   const today = `${status.todayActivity.reads} reads, ${status.todayActivity.writes} changes today`;
-  const last = status.lastActivity ? ` · last activity ${formatTimeOnly(status.lastActivity)}` : '';
+  const last = status.lastActivity ? ` · last activity ${formatDate(status.lastActivity)}` : '';
 
   return (
     <Row
@@ -329,7 +329,7 @@ export const Health = () => {
       </PanelHead>
 
       {pollFailed && health !== null && lastOk !== null && (
-        <Note kind="warn">Showing the last good reading from {formatTimeOnly(new Date(Number(lastOk)).toISOString())}; the latest check failed.</Note>
+        <Note kind="warn">Showing the last good reading from <When at={new Date(Number(lastOk)).toISOString()} />; the latest check failed.</Note>
       )}
 
       {/* Tool manuals, shown ONLY when something is missing. A complete set needs no row;
@@ -498,7 +498,7 @@ const LogRow = ({ log }: { log: LogEntry }) => {
   return (
     <div className="vlog__row">
       <div className="vlog__line">
-        <span className="vlog__when t-desc whitespace-nowrap">{formatDate(log.timestamp)}</span>
+        <span className="vlog__when t-desc whitespace-nowrap"><When at={log.timestamp} /></span>
         <span className="vlog__level"><span className={`badge ${levelPill[log.level] ?? ''}`}>{log.level}</span></span>
         <span className="vlog__source t-desc break-words">{log.component}</span>
         <span className="vlog__text t-desc text-ink-2">

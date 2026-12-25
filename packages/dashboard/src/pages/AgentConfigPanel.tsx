@@ -239,7 +239,7 @@ const AgentConfigFor = ({ id }: { id: string | undefined }) => {
   };
 
   return (
-    <>
+    <div className="settings-rail">
       <PanelHead title={agent?.name ?? 'Agent'} meta={agent && RANK[agent.classification]} back={{ to: '/agents', label: 'Agents' }}>
         {agent && <Button onClick={exportChat}>Export conversation</Button>}
         {agent && agent.status !== 'terminated' && <Button kind="main" onClick={() => { selectAgent({ id: agent.id, name: agent.name, hue: agent.id === primaryId ? undefined : resolveAgentHue(agent) }); navigate('/'); }}>Chat</Button>}
@@ -251,6 +251,6 @@ const AgentConfigFor = ({ id }: { id: string | undefined }) => {
       {!loading && agent && (
         <ConfigBody agent={agent} onUpdated={loadAgent} />
       )}
-    </>
+    </div>
   );
 };

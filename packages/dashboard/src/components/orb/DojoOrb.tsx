@@ -14,12 +14,13 @@ interface DojoOrbProps {
   /* Stage that supplies the orb position and size. */
   stageRef?: React.RefObject<HTMLElement | null>;
   className?: string;
+  onActivity?: (value: string) => void;
   /* Force a fixed quality instead of reading the per-user orb_quality setting. */
   quality?: OrbQualityPref;
 }
 
 
-export function DojoOrb({ stageRef, className, quality }: DojoOrbProps) {
+export function DojoOrb({ stageRef, className, quality, onActivity }: DojoOrbProps) {
   const sky = useRef<HTMLCanvasElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const engine = useRef<OrbEngine | null>(null);
@@ -40,7 +41,7 @@ export function DojoOrb({ stageRef, className, quality }: DojoOrbProps) {
 
   useLayoutEffect(() => {
     if (!root.current || !sky.current) return;
-    const orb = createOrbEngine(root.current, sky.current, stageRef?.current ?? root.current.parentElement!);
+    const orb = createOrbEngine(root.current, sky.current, stageRef?.current ?? root.current.parentElement!, onActivity);
     engine.current = orb;
     register(orb);
     return () => {
@@ -48,7 +49,7 @@ export function DojoOrb({ stageRef, className, quality }: DojoOrbProps) {
       engine.current = null;
       register(null);
     };
-  }, [stageRef, register]);
+  }, [stageRef, register, onActivity]);
 
   useLayoutEffect(() => { engine.current?.setQuality(quality ?? pref); }, [quality, pref, stageRef, register]);
 

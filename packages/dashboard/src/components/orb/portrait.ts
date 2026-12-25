@@ -66,9 +66,6 @@ export class Portrait {
     data.compact = String(s.compact);
     this.root.toggleAttribute('data-away-ease', s.away && !s.frozen);
     this.globe.setAttribute('aria-label', s.description);
-    const line = this.root.parentElement?.querySelector('.room-activity');
-    const activity = s.task || s.away ? s.activity : s.voiceStatus;
-    if (line && line.textContent !== activity) line.textContent = activity;
     this.marks.classList.toggle('orb-status', status);
     this.marks.querySelectorAll<SVGElement>('[data-mark]').forEach(el => {
       el.style.display = el.dataset.mark === mark ? '' : 'none';

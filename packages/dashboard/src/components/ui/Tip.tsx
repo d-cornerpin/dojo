@@ -52,8 +52,19 @@ export const Tip = () => {
     if (!on || !bubble.current) return undefined;
     const at = on.getBoundingClientRect();
     const { offsetWidth: w, offsetHeight: h } = bubble.current;
-    const top = at.bottom + 8 + h > window.innerHeight ? at.top - h - 8 : at.bottom + 8;
-    setStyle({ top, left: Math.max(8, Math.min(at.left + at.width / 2 - w / 2, window.innerWidth - w - 8)) });
+    const center = Math.max(8, Math.min(at.left + (at.width - w) / 2, window.innerWidth - w - 8));
+    const middle = at.top + (at.height - h) / 2;
+    // Below, above, left, right, where the window has room: the first that covers nothing, else the one that covers least.
+    const places = [[center, at.bottom + 8], [center, at.top - h - 8], [at.left - w - 8, middle], [at.right + 8, middle]]
+      .filter(([x, y]) => x >= 4 && y >= 4 && x + w <= innerWidth - 4 && y + h <= innerHeight - 4);
+    const avoid = 'button,a,input,select,textarea,summary,figure,img,video,.stat__value,.brow,.bar,.badge,.orb-globe,.t-value,.room-name';
+    const boxes = [...document.querySelectorAll(avoid)]
+      .filter(el => !on.contains(el) && !el.contains(on) && !el.closest('[hidden],[inert],[aria-hidden="true"]'))
+      .map(el => el.getBoundingClientRect());
+    const covered = places.map(([x, y]) => boxes.reduce((sum, b) => sum +
+      Math.max(0, Math.min(b.right, x + w) - Math.max(b.left, x)) * Math.max(0, Math.min(b.bottom, y + h) - Math.max(b.top, y)), 0));
+    const [left, top] = places[covered.indexOf(Math.min(...covered))] ?? [center, 4];
+    setStyle({ left, top });
     on.setAttribute('aria-describedby', 'tip');
     return () => on.removeAttribute('aria-describedby');
   }, [on, text]);

@@ -5,9 +5,12 @@ import { Switch } from './Switch';
 /** A setting, or any line in a card: its name left, one control right. `children` stand under it. A row with
  *  `onToggle` has more behind it: a small arrow says so, and its name opens it in place. `title` is for the row whose
  *  name is the title of its card. */
-export const Row = ({ name, title, help, control, risk, open, onToggle, children }: {
-  name: string; title?: boolean; help?: string; control?: ReactNode; risk?: boolean; open?: boolean; onToggle?: () => void; children?: ReactNode;
+export const Row = ({ name, title, help, control, risk, open, onToggle, keep, children }: {
+  name: string; title?: boolean; help?: ReactNode; control?: ReactNode; risk?: boolean; open?: boolean; onToggle?: () => void; keep?: boolean; children?: ReactNode;
 }) => {
+  // Editors may own local fields. Once opened, keep them mounted through a fold.
+  const [visited, setVisited] = useState(false);
+  useEffect(() => { if (keep && open) setVisited(true); }, [keep, open]);
   const words = (
     <>
       <span className={title ? 't-title' : 't-field'}>{name}</span>
@@ -18,13 +21,13 @@ export const Row = ({ name, title, help, control, risk, open, onToggle, children
   return (
     <div className="row">
       <div className="row__line">
-        <div className="row__name">
+        <div className="row__name" {...(title && { role: 'heading', 'aria-level': 3 })}>
           {onToggle ? <button type="button" aria-expanded={open} onClick={onToggle}>{words}</button> : <div>{words}</div>}
           {help && <p className="t-desc">{help}</p>}
         </div>
         {control}
       </div>
-      {(!onToggle || open) && children && <div className="row__more">{children}</div>}
+      {(!onToggle || open || visited) && children && <div className="row__more" hidden={!!onToggle && !open}>{children}</div>}
     </div>
   );
 };

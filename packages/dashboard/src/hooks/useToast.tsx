@@ -13,6 +13,8 @@ export interface ActionToastOptions {
   level?: ToastLevel;
   /** Called when the person presses the card's X (an owner card tells the server). */
   onDismiss?: () => void;
+  /** Where a press on the card leads; without it the press unfolds the text. */
+  onOpen?: () => void;
   /** Does the person have to act? Default true: sticky, holds the orb's red alert until acted on.
    *  False: an informational card, leaves on its level's timer, never reddens the orb. */
   needsAction?: boolean;
@@ -33,6 +35,9 @@ export interface Toast {
   dedupeKey?: string;
   /** Called when the person presses the X, not when a timer, a sweep or a key removes it. */
   onDismiss?: () => void;
+  onOpen?: () => void;
+  /** Its card is fading; the same words sent now are a new notice. */
+  closing?: boolean;
 }
 
 interface ToastContextValue {
@@ -40,6 +45,8 @@ interface ToastContextValue {
   addToast: (message: string, level: ToastLevel) => void;
   /** Post an owner card. Dedupes on dedupeKey: a re-emit for the same key refreshes the card in place. */
   addActionToast: (opts: ActionToastOptions) => void;
+  /** Let the card fade; it removes itself after that. */
+  closeToast: (id: number) => void;
   removeToast: (id: number) => void;
   /** Remove whatever toast currently carries this dedupeKey (no-op if none). */
   removeToastByKey: (dedupeKey: string) => void;
@@ -55,6 +62,10 @@ let toastIdCounter = 0;
 
 export const ToastProvider = ({ children }: { children: ReactNode }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
+
+  const closeToast = useCallback((id: number) => {
+    setToasts(prev => prev.map(t => (t.id === id ? { ...t, closing: true } : t)));
+  }, []);
 
   const removeToast = useCallback((id: number) => {
     setToasts(prev => prev.filter(t => t.id !== id));
@@ -79,8 +90,9 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
         alertOrb: needsAction,
         dedupeKey: opts.dedupeKey,
         onDismiss: opts.onDismiss,
+        onOpen: opts.onOpen,
       };
-      const idx = prev.findIndex(t => t.dedupeKey === opts.dedupeKey);
+      const idx = prev.findIndex(t => !t.closing && t.dedupeKey === opts.dedupeKey);
       if (idx >= 0) {
         const next = [...prev];
         // A card that leaves by itself takes the fresh id, so its time runs from this showing.
@@ -96,7 +108,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
     setToasts(prev => {
       // Dedupe by message + level, and against a sticky card carrying the same words: an owner
       // card supersedes an agent's own copy, one card per incident.
-      if (prev.some(t => t.message === message && (t.level === level || t.sticky))) return prev;
+      if (prev.some(t => !t.closing && t.message === message && (t.level === level || t.sticky))) return prev;
       return [...prev, { id, message, level, timestamp: Date.now() }];
     });
   }, []);
@@ -105,6 +117,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
     toasts,
     addToast,
     addActionToast,
+    closeToast,
     removeToast,
     removeToastByKey,
     info: useCallback((msg: string) => addToast(msg, 'info'), [addToast]),

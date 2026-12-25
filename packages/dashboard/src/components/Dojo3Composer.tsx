@@ -10,7 +10,8 @@ import {
   type ClipboardEvent,
   type ChangeEvent,
 } from 'react';
-import { RoomTools } from './ui/RoomTools';
+import { usePhone } from '../hooks/useViewport';
+import { RoomTools } from './RoomTools';
 import { Button, Icon } from './ui';
 import { createPortal } from 'react-dom';
 import { UPLOAD_FILE_CAP_BYTES, UPLOAD_MESSAGE_CAP_BYTES } from '@dojo/shared';
@@ -318,13 +319,14 @@ export function Dojo3Composer({
     // from the first render and the X writes to that agent's slot instead.
   }, [setPendingFiles]);
 
+  const phone = usePhone();
   const [shortHint, setShortHint] = useState(false);
   const autoGrowInput = useCallback(() => {
     const field = inputRef.current;
     if (!field) return;
     setShortHint(field.clientWidth > 0 && field.clientWidth < 300);
-    fitPrompt(field, window.matchMedia('(max-width: 768px), (max-width: 950px) and (max-height: 535px)').matches);
-  }, []);
+    fitPrompt(field, phone);
+  }, [phone]);
   useLayoutEffect(() => { autoGrowInput(); }, [input, placeholder, mode, autoGrowInput]);
   useEffect(() => {
     if (inputRef.current) return watchPrompt(inputRef.current, autoGrowInput);
@@ -582,21 +584,23 @@ export function Dojo3Composer({
                 ))}
               </div>
             )}
-            <textarea
-              ref={inputRef}
-              id="composerInput"
-              aria-label={placeholder ?? 'Message the Dojo'}
-              className="composer__input"
-              rows={1}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              onPaste={handlePaste}
-              placeholder={uploading ? '' : shortHint ? 'Message' : placeholder ?? 'Message the Dojo'}
-              disabled={uploading}
-              autoComplete="off"
-              spellCheck={false}
-            />
+            <label className="composer__prompt">
+              <textarea
+                ref={inputRef}
+                id="composerInput"
+                aria-label={placeholder ?? 'Message the Dojo'}
+                className="composer__input"
+                rows={1}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
+                placeholder={uploading ? '' : shortHint ? 'Message' : placeholder ?? 'Message the Dojo'}
+                disabled={uploading}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </label>
           </div>
           <div className="composer__layer composer__layer--file" hidden={mode !== 'file'}>
             <button

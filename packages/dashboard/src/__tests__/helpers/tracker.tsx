@@ -17,8 +17,9 @@ export const Card = ({ task, agents = [], startOpen = false, onChanged = nothing
 };
 
 /** All six columns at once, so that one drop can go anywhere. */
-export const Board = ({ tasks, onMove = nothing }: { tasks: Task[]; onMove?: (taskId: string, column: KanbanColumnKey) => void }) => (
-  <KanbanBoard columns={[...LIVE_COLUMNS, ...FINISHED_COLUMNS]} tasks={tasks} agents={[]} openTaskId={null}
+const EVERY = [...LIVE_COLUMNS, ...FINISHED_COLUMNS];
+export const Board = ({ tasks, columns = EVERY, onMove = nothing }: { tasks: Task[]; columns?: readonly KanbanColumnKey[]; onMove?: (taskId: string, column: KanbanColumnKey) => void }) => (
+  <KanbanBoard columns={columns} tasks={tasks} agents={[]} openTaskId={null}
     onToggle={nothing} onDetails={nothing} onChanged={nothing} onMove={onMove} />
 );
 

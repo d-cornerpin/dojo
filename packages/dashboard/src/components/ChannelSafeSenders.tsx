@@ -4,7 +4,7 @@ import { AddForm } from './AddForm';
 import * as api from '../lib/api';
 import { useGuardedLoad } from '../lib/load-guard';
 import { ownerChanged, removeOwnerQuestion } from '../lib/owner-star';
-import { Button, Field, Icon, Loading, Note, Question, Row, Select, Saved } from './ui';
+import { Button, Field, Icon, Loading, Note, Question, Row, Select, Saved, LoadFailed } from './ui';
 
 // Per-channel safe-sender list (Gmail, Outlook, Teams, texts, calls), saved whole with each person's sharing level.
 
@@ -186,10 +186,7 @@ export const ChannelSafeSenders = ({
     return (
       <div className="border-t border-hair pt-3 space-y-2">
         {heading}
-        <Note kind="error">
-          Could not load your {channelLabel} safe senders, so they can&apos;t be edited right now. Your saved list has not been changed.
-        </Note>
-        <Button small onClick={load.reload}>Retry</Button>
+        <LoadFailed what={`your ${channelLabel} safe senders, so they can't be edited right now. Your saved list has not been changed`} onRetry={load.reload} />
       </div>
     );
   }

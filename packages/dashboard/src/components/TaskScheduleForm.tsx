@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
-import { formatShortDateTime, parseUtc } from '../lib/dates';
+import { formatDate, parseUtc } from '../lib/dates';
 import { Choice, Field, Select, Switch } from './ui';
 
 /** The form's choices as the task routes take them: what is saved and what is previewed. */
@@ -35,7 +35,7 @@ function NextRuns({ value, taskId }: { value: ScheduleConfig; taskId?: string })
       <span className="t-field block mb-1.5">Next runs</span>
       {runs.length === 0
         ? <p className="t-desc">No run left.</p>
-        : runs.map((at) => <p key={at} className="t-desc text-ink-2">{formatShortDateTime(at, 'short')}</p>)}
+        : runs.map((at) => <p key={at} className="t-desc text-ink-2">{formatDate(at, 'short')}</p>)}
     </div>
   );
 }

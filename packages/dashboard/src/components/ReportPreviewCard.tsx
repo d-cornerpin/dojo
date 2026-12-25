@@ -33,7 +33,7 @@ const briefOf = (r: api.ReportRow): BriefFields => ({
   whyItWentWrong: r.brief?.whyItWentWrong ?? '', fixIdeas: r.brief?.fixIdeas ?? '',
 });
 
-export const ReportPreviewCard = () => {
+export const ReportPreviewCard = ({ openChat }: { openChat?: () => void }) => {
   const [reports, setReports] = useState<api.ReportRow[]>([]);
   // The DESTINATION, from the same answer the rows came in, so the consent sentence can never
   // name a repository a different fetch resolved. `''` until the list door has answered.
@@ -81,6 +81,20 @@ export const ReportPreviewCard = () => {
     ];
     return () => { unsubs.forEach(u => u()); };
   }, [subscribe]);
+
+  // The card stands at the end of the chat; one notice says so until the report is settled.
+  const card = useRef<HTMLElement>(null);
+  const newest = reports.at(-1)?.id;
+  useEffect(() => {
+    if (!newest) return undefined;
+    toast.addActionToast({
+      message: 'A problem report waits for you at the end of the chat.', dedupeKey: 'report',
+      // The card can be scrolled to once the chat has taken the place of the page.
+      onOpen: () => { openChat?.(); setTimeout(() => card.current?.scrollIntoView()); },
+    });
+    return () => toast.removeToastByKey('report');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newest]);
 
   const heldId = asked?.id ?? edit?.id ?? discarding;
   const report = reports.find(r => r.id === heldId) ?? reports[0] ?? null;
@@ -157,7 +171,7 @@ export const ReportPreviewCard = () => {
   const brief = briefOf(report);
 
   return (
-    <ReportCard title="A problem report is waiting for you">
+    <ReportCard at={card} title="A problem report is waiting for you">
       {problem && <div ref={issue}><Note kind="error">{problem}</Note></div>}
 
       {form === null ? (

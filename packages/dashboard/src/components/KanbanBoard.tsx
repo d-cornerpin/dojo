@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { AgentDetail, Task } from '@dojo/shared';
+import { usePhone } from '../hooks/useViewport';
 import { TaskCard } from './TaskCard';
-import { columnKeyForStatus, COLUMN_WORDS, type KanbanColumnKey } from '../lib/task-status';
-import { Button } from './ui';
+import { columnKeyForStatus, COLUMN_WORDS, FINISHED_COLUMNS, LIVE_COLUMNS, type KanbanColumnKey } from '../lib/task-status';
+import { Button, Row } from './ui';
 
 /** A place a dragged card can be let go on: a column, or a word standing for a column out of sight. */
 export const DropPlace = ({ column, className, onDrop, children }: {
@@ -70,20 +71,35 @@ interface KanbanBoardProps {
   onShowOlder?: () => void;
 }
 
-export const KanbanBoard = ({ columns, tasks, agents, openTaskId, onToggle, onDetails, onChanged, onMove, onDrag, onShowOlder }: KanbanBoardProps) => (
-  <div className="kanban">
+export const KanbanBoard = ({ columns, tasks, agents, openTaskId, onToggle, onDetails, onChanged, onMove, onDrag, onShowOlder }: KanbanBoardProps) => {
+  const phone = usePhone();
+  // Open on a phone at the start: where work is in progress or held, else the first group with tasks. The person's own folds win.
+  const start = useRef<KanbanColumnKey[]>([]);
+  const [folds, setFolds] = useState<Partial<Record<KanbanColumnKey, boolean>>>({});
+  if (!start.current.length) start.current = [LIVE_COLUMNS, FINISHED_COLUMNS].flatMap((group) => {
+    const having = (some: Task[]) => group.filter((column) => some.some((t) => columnKeyForStatus(t.status) === column));
+    const busy = having(tasks.filter((t) => t.status === 'in_progress' || t.hold));
+    return busy.length ? busy : having(tasks).slice(0, 1);
+  });
+  return <div className="kanban">
     {columns.map((column) => {
       const mine = tasks.filter((t) => columnKeyForStatus(t.status) === column).sort(SORT_BY_COLUMN[column]);
+      const open = folds[column] ?? (start.current.includes(column) || mine.some((t) => t.id === openTaskId));
       return (
         <DropPlace key={column} column={column} className="kcol" onDrop={onMove}>
-          <h3 className="kcol__title t-label"><span>{COLUMN_WORDS[column]}</span> {mine.length}</h3>
-          {mine.map((task) => (
-            <TaskCard key={task.id} task={task} agents={agents} open={task.id === openTaskId} onToggle={() => onToggle(task.id)}
-              onDetails={onDetails} onChanged={onChanged} onDrag={onDrag} />
-          ))}
-          {onShowOlder && <Button small className="self-start" onClick={onShowOlder}>Show older</Button>}
+          {phone
+            ? <Row title name={COLUMN_WORDS[column]} control={<span className="badge">{mine.length}</span>} open={open} onToggle={() => setFolds({ ...folds, [column]: !open })} />
+            : <h3 className="kcol__title t-label"><span>{COLUMN_WORDS[column]}</span> {mine.length}</h3>}
+          {/* Folded cards stay mounted, with whatever is typed in them. */}
+          <div className="kcol__tasks" hidden={phone && !open}>
+            {mine.map((task) => (
+              <TaskCard key={task.id} task={task} agents={agents} open={task.id === openTaskId} onToggle={() => onToggle(task.id)}
+                onDetails={onDetails} onChanged={onChanged} onDrag={onDrag} />
+            ))}
+            {onShowOlder && <Button small className="self-start" onClick={onShowOlder}>Show older</Button>}
+          </div>
         </DropPlace>
       );
     })}
-  </div>
-);
+  </div>;
+};

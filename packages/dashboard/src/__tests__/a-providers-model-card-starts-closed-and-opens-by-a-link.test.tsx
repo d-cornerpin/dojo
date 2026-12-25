@@ -36,4 +36,19 @@ describe("a provider's models", () => {
     show('&section=DeepSeek');
     await waitFor(() => expect(screen.getByRole('button', { name: 'DeepSeek' }).getAttribute('aria-expanded')).toBe('true'));
   });
+
+  it('stay at the top while the page fills, until the person takes over', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    show('&section=DeepSeek');
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    const fill = () => document.querySelector('.settings-rail')!.prepend(document.createElement('p'));
+    scroll.mockClear();
+    fill();
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    fireEvent.wheel(window);
+    scroll.mockClear();
+    fill();
+    await new Promise((done) => { setTimeout(done, 20); });
+    expect(scroll).not.toHaveBeenCalled();
+  });
 });

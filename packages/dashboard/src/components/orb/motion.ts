@@ -15,7 +15,7 @@ interface Mood {
 
 export const moods: Record<OrbEmotionName, Mood> = {
   startled: { duration: 1750, impulse: 1, squash: .03, height: 1.45 },
-  joyous: { duration: 3100, height: 1.3, speed: 1.3, lift: 6, glow: .35 },
+  joyous: { duration: 3100, height: 1.4, speed: 1.3, lift: 7 },
   excited: { duration: 2900, height: 1.5, speed: 1.6, lift: 3, impulse: .5 },
   success: { duration: 2400, lift: 9, glow: .55 },
   working: { duration: 3400, speed: 1.2, height: .85 },
@@ -23,7 +23,7 @@ export const moods: Record<OrbEmotionName, Mood> = {
   sleepy: { duration: 3800, height: .3, lift: -7, squash: .08 },
   mad: { duration: 2500, height: .7, speed: 1.8, squash: .02 },
   confused: { duration: 2900, height: 1.1 },
-  sheepish: { duration: 2800, lift: -9, height: .6, lean: -1 },
+  sheepish: { duration: 2800, lift: -8, height: .58, lean: -.4 },
   curious: { duration: 3200, lift: 4, lean: 2 },
   sympathetic: { duration: 3300, speed: .5, height: .6, tint: 15 },
   waiting: { duration: 3900, speed: .6, height: .72 },
@@ -84,8 +84,10 @@ export class Signals {
   }
   get rate() {
     if (this.frozen) return 0;
-    const active = !this.muted && (this.state !== 'idle' || this.job || this.hover || this.writing || this.emotion);
-    return this.quality === 'lite' ? (active ? 15 : 10) : (active ? 30 : 24);
+    const lite = this.quality === 'lite';
+    // Any slower while it thinks, and the threads are seen to step.
+    if (!this.muted && (this.state !== 'idle' || this.job || this.hover || this.writing || this.emotion)) return lite ? 15 : 30;
+    return lite ? 8 : 20;
   }
 }
 
@@ -99,6 +101,8 @@ export class Motion {
   speak = 0;
   dim = 0;
   mint = 0;
+  joy = 0;
+  turn = 0;
   x = 0;
   y = 0;
   write = 0;
@@ -126,6 +130,8 @@ export class Motion {
     this.speak = mix(this.speak, Number(s.state === 'speaking'));
     this.think = mix(this.think, s.state === 'thinking' && !s.job ? 1 : s.job && !voice ? .45 : 0);
     this.dim = mix(this.dim, s.away ? 1 : s.task === 'dreamer' ? .7 : s.muted || s.mood === 'sheepish' ? .45 : 0);
+    this.joy = mix(this.joy, Number(s.mood === 'joyous'));
+    this.turn = mix(this.turn, Number(s.mood === 'sheepish'));
     this.mint = mix(this.mint, s.task === 'healer' ? .3 : style.glow ?? 0);
     this.height = mix(this.height, style.height ?? 1);
     this.lift = mix(this.lift, style.lift ?? 0);
@@ -160,7 +166,7 @@ export class Motion {
     const scale = 1 + .009 * cos(t * 1.29) + .019 * listen + .028 * level - .036 * hit
       - .018 * think + .009 * write - .05 * dim + .025 * hover;
     const stretch = this.squash + .006 * sin(t * 1.9) + hit * .035 + .014 * think * sin(t * 2.3);
-    const tilt = x * 1.35 + 1.55 * sin(t * .83) - 3 * write + 5 * dim
+    const tilt = -19 * this.turn + x * 1.35 + 1.55 * sin(t * .83) - 3 * write + 5 * dim
       + (this.s.mood === 'confused' ? 3 * cos(t * 2) : 0);
     c.translate(dx * 1.24, dy * 1.24);
     c.rotate(tilt * PI / 180);
@@ -168,7 +174,7 @@ export class Motion {
   }
 
   fibres(c: C) {
-    c.rotate((sin(this.t * .75) * 19 + this.spin * 38 + this.x * 7) * PI / 180);
+    c.rotate((sin(this.t * .75) * 19 + this.spin * 38 + this.x * 7 - 24 * this.turn) * PI / 180);
     c.globalAlpha = Math.max(0, .86 + .13 * cos(this.t * .73) - .32 * this.think - .32 * this.dim
       - .46 * this.speak - .38 * this.listen);
   }

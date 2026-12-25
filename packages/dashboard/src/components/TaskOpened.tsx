@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AgentDetail, Task } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
-import { formatShortDateTime } from '../lib/dates';
+import { formatDate } from '../lib/dates';
 import { HOLD_WORDS, STATUS_WORDS } from '../lib/task-status';
 import { Button, Question, Select } from './ui';
 
@@ -33,7 +33,7 @@ const formatRepeat = (interval: number, unit: string, daysCSV: string | null = n
 const scheduleWords = (task: Task): string => {
   if (!task.scheduleStatus || task.scheduleStatus === 'unscheduled') return '';
   const repeat = task.repeatInterval && task.repeatUnit && formatRepeat(task.repeatInterval, task.repeatUnit, task.repeatDaysOfWeek);
-  const next = task.scheduleStatus === 'waiting' && !task.isPaused && task.nextRunAt && `Next: ${formatShortDateTime(task.nextRunAt)}`;
+  const next = task.scheduleStatus === 'waiting' && !task.isPaused && task.nextRunAt && `Next: ${formatDate(task.nextRunAt)}`;
   return [repeat, task.runCount > 0 && `${task.runCount} ${task.runCount === 1 ? 'run' : 'runs'}`, next, task.madeBy].filter(Boolean).join('. ');
 };
 

@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { isTab } from '../../lib/settings-tabs';
 import { restoreSlots, visitSlot } from '../../lib/shortcuts';
 import { useShade } from '../../hooks/useShade';
 import { Button } from './Button';
 import { Icon } from './Icon';
-import { RecallCanvas } from './RoomTools';
 
 const sections = [
   { label: 'Agents', path: '/agents', icon: 'person' },
@@ -79,13 +78,13 @@ export function RoomHeader({ visit, expanded, toggle, leave, label }: Navigation
   );
 }
 
-export function PageTrail({ close }: { close: () => void }) {
+export function PageTrail({ close, children }: { close: () => void; children?: ReactNode }) {
   const section = useSection();
   return (
     <div className="room-trail">
       <Button kind="word" onClick={close}>Chat</Button>
       <span aria-hidden="true">/</span><span className="flex-1">{section?.label}</span>
-      <RecallCanvas />
+      {children}
       <Button kind="icon" tip="Close" onClick={close}><Icon name="x" /></Button>
     </div>
   );

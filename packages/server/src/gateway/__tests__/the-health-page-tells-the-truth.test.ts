@@ -25,7 +25,7 @@ const STATE = path.join(HOME, '.dojo', 'watchdog-state.json');
 
 import { servicesRouter } from '../routes/services.js';
 // The client's own formatter, imported, not re-implemented.
-import { formatTimestamp, parseUtc } from '../../../../dashboard/src/lib/dates.js';
+import { formatTimestamp, parseUtc, shortDay } from '../../../../dashboard/src/lib/dates.js';
 
 const ALERT_TEXT = `courier has been working for 47 minutes with no tool call`;
 
@@ -110,7 +110,7 @@ describe('formatTimestamp is one function, and it refuses what it cannot parse',
     if (diffMins < 60) return `${diffMins}m ago`;
     const diffHours = Math.floor(diffMins / 60);
     if (diffHours < 24) return `${diffHours}h ago`;
-    return d.toLocaleDateString();
+    return shortDay(d);
   };
 
   it('byte-identical to the two copies it replaced, across every branch and both wire shapes', () => {

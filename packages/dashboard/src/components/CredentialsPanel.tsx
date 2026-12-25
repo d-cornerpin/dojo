@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { formatDate } from '../lib/dates';
-import { Button, Field, Icon, Loading, Menu, Note, Question, Row } from './ui';
+import { Button, Field, Icon, Loading, Menu, Question, Row, LoadFailed } from './ui';
 
 // The Credentials tab: each saved login's name and use. Values stay hidden until "Show" asks the server.
 
@@ -95,10 +95,7 @@ export const CredentialsPanel = () => {
       {loading && credentials.length === 0 && <Loading />}
 
       {!loading && loadError && (
-        <Note kind="warn" role="alert">
-          Could not load your saved logins, so they can&apos;t be shown right now. Nothing has been changed.{' '}
-          <button type="button" className="link" onClick={() => { void load(); }}>Retry</button>
-        </Note>
+        <LoadFailed what="your saved logins, so they can't be shown right now. Nothing has been changed" onRetry={() => { void load(); }} />
       )}
 
       {!loading && !loadError && credentials.length === 0 && !showAdd && (

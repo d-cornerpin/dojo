@@ -13,13 +13,13 @@ export const Note = ({ kind = 'info', className = '', children, ...rest }: HTMLA
   </div>
 );
 
-/** What could not be loaded, why, and the way to ask again. */
+/** What could not be loaded, why, and the way to ask again. Among rows that failed together only the first says it. */
 export const LoadFailed = ({ what, error, onRetry }: {
   what: string; error?: string | null; onRetry: () => void;
 }) => (
   <Note kind="error">
-    Could not load {what}{error ? `: ${error.replace(/\.$/, '')}` : ''}.{' '}
-    <button type="button" className="link" onClick={onRetry}>Retry</button>
+    <span className="why">Could not load {what}{error ? `: ${error.replace(/\.$/, '')}` : ''}. </span>
+    <button type="button" className="link" data-tip={error || undefined} onClick={onRetry}>Retry</button>
   </Note>
 );
 

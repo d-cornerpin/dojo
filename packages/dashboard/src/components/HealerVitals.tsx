@@ -1,8 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import * as api from '../lib/api';
-import { formatDate } from '../lib/dates';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { Button, Note, Question, Icon } from './ui';
+import { Button, Note, Question, Icon, Pick, useFold, When } from './ui';
+
+function ActionNote({ text }: { text: string }) {
+  const { fold } = useFold();
+  return (
+    <Pick className="flex-1 min-w-0 break-words text-ink-2" aria-expanded={fold.open} onClick={fold.onToggle}>
+      <span className={fold.open ? 'block' : 'line-clamp-2'}>{text}</span>
+    </Pick>
+  );
+}
 
 export const HealerVitals = () => {
   const { subscribe } = useWebSocket();
@@ -139,7 +147,7 @@ export const HealerVitals = () => {
                         );
                       })()}
                       <p className="t-desc text-ink-4 mt-1">
-                        Flagged {formatDate(p.created_at)}
+                        Flagged <When at={p.created_at} />
                         {p.confidence !== null && <span> · {p.confidence}% sure</span>}
                       </p>
                     </div>
@@ -197,7 +205,7 @@ export const HealerVitals = () => {
                     <Icon name={icon} small className={iconColor} />
                     <span className="flex-1 min-w-0 break-words">{p.title}</span>
                     <span className="text-ink-4">({label})</span>
-                    <span className="text-ink-4 t-desc shrink-0">{formatDate(stamp)}</span>
+                    <span className="text-ink-4 t-desc shrink-0"><When at={stamp} /></span>
                     {isFailed && p.result_summary && <span className="basis-full break-words">{p.result_summary}</span>}
                   </div>
                 );
@@ -214,12 +222,12 @@ export const HealerVitals = () => {
               </p>
               <div className="max-h-64 overflow-y-auto pr-1 space-y-0.5">
                 {recentActions.map(a => (
-                  <div key={a.id} className="flex items-baseline gap-2 t-desc py-1">
+                  <div key={a.id} className="healer-entry t-desc">
                     <span data-tip={a.result ?? ''} className={a.result === 'success' ? 'text-good-ink' : a.result === 'failed' ? 'text-error-ink' : 'text-warn-ink'}>
                       <Icon name={a.result === 'success' ? 'check' : a.result === 'failed' ? 'x' : 'minus'} small />
                     </span>
-                    <span className="text-ink-2 flex-1 min-w-0 break-words">{a.description}</span>
-                    <span className="text-ink-4 t-desc shrink-0">{formatDate(a.created_at)}</span>
+                    <ActionNote text={a.description} />
+                    <span className="text-ink-4 t-desc shrink-0"><When at={a.created_at} /></span>
                   </div>
                 ))}
               </div>

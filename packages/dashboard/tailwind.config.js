@@ -8,8 +8,8 @@ export default {
     extend: {
       // Every name is a value in index.css; a class says which one, never a shade of its own.
       colors: Object.fromEntries([
-        'ink', 'ink-2', 'ink-3', 'ink-4', 'tint', 'tint-2', 'hair', 'veil', 'accent', 'shine', 'on-stop', 'screen',
-        ...['good', 'warn', 'error', 'busy'].flatMap((s) => [s, `${s}-ink`, `${s}-soft`, `${s}-line`]),
+        'ink', 'ink-2', 'ink-3', 'ink-4', 'tint', 'tint-2', 'hair', 'accent', 'screen',
+        'good', 'good-ink', 'warn', 'warn-ink', 'warn-soft', 'error', 'error-ink', 'busy-ink',
       ].map((name) => [name, `var(--${name})`])),
     },
   },

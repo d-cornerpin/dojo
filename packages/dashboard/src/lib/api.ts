@@ -1513,7 +1513,7 @@ export const forgetVncPassword = () =>
 // The canvas is persisted server-side PER AGENT so it survives a refresh / server
 // restart and follows the user across devices. Both calls carry the viewed
 // agentId: getCanvas restores that agent's slot on mount / agent switch;
-// setCanvasStatus records a collapse (close → edge handle) or a re-open of it.
+// setCanvasStatus records a collapse (close → recall button) or a re-open of it.
 export interface CanvasPersisted {
   state: {
     kind: 'canvas' | 'iframe' | 'screenshot';
@@ -2322,4 +2322,3 @@ export const approveReport = async (id: string, seen: ReportSeen, choice?: PostC
     { method: 'POST', body: JSON.stringify({ seen, ...choice }) });
 export const cancelReport = async (id: string): Promise<ApiResponse<{ status: string }>> =>
   request(`/reports/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
-

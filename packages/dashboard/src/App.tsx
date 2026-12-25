@@ -163,6 +163,7 @@ const SystemRestartOverlay = () => {
 // panel routes, so navigation swaps only panel content, never the orb.
 const Dojo3Shell = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const isHome = location.pathname === '/';
   // Technique build/edit mount no panel: the chat becomes the trainer
   // conversation, the Mat docks right, and their <Outlet /> runs the session
@@ -181,7 +182,7 @@ const Dojo3Shell = () => {
             <div className="h-dvh flex flex-col">
               <PostMigrationBanner />
               <div className="flex-1 min-h-0 w-full overflow-hidden relative z-[1]">
-                <Chat panel={showPanel ? { content: <Outlet /> } : null} report={<ReportPreviewCard />} />
+                <Chat panel={showPanel ? { content: <Outlet /> } : null} report={<ReportPreviewCard openChat={() => navigate('/')} />} />
                 {isTechniqueBuild && <Outlet />}
               </div>
             </div>

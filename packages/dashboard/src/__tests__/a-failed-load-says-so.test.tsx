@@ -120,7 +120,7 @@ describe('Techniques says so when the list cannot be loaded', () => {
     mocked().request.mockClear();
     expect(callsTo('/techniques'), 'the page settled before the click').toBe(0);
 
-    fireEvent.click(within(banner).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(within(banner.parentElement!).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(callsTo('/techniques')).toBeGreaterThan(0));
   });
 });
@@ -149,7 +149,7 @@ describe('Remote Access stops claiming cloudflared is missing when it simply doe
     const banner = await screen.findByText(/Could not load the tunnel status/);
 
     mocked().request.mockClear();
-    fireEvent.click(within(banner).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(within(banner.parentElement!).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(callsTo('/system/tunnel')).toBeGreaterThan(0));
   });
 });

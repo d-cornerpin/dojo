@@ -251,7 +251,6 @@ export const Tracker = () => {
       )}
 
       <KanbanBoard
-        key={showFinished ? 'finished' : 'live'}
         columns={showFinished ? FINISHED_COLUMNS : LIVE_COLUMNS}
         tasks={tasks}
         agents={agents}

@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { WsEvent } from '@dojo/shared';
 import * as api from '../lib/api';
-import { formatShortDateTime, parseUtc } from '../lib/dates';
+import { parseUtc } from '../lib/dates';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { Icon, LoadFailed, Loading } from './ui';
+import { Icon, LoadFailed, Loading, When } from './ui';
 
 interface TaskRunHistoryProps {
   taskId: string;
@@ -77,7 +77,7 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
           >
             <span className="t-value">#{run.runNumber}</span>
             <span className={`badge ${statusColors[run.status] ?? ''}`}>{run.statusLabel ?? run.status}</span>
-            <span>{formatShortDateTime(run.startedAt ?? run.scheduledFor)}</span>
+            <span><When at={run.startedAt ?? run.scheduledFor} /></span>
             {run.startedAt && run.completedAt && <span>took {formatDuration(run.startedAt, run.completedAt)}</span>}
             {run.costUsd != null && <span>${run.costUsd.toFixed(2)}</span>}
             {run.unpriced && <span className="text-warn-ink">(set a rate)</span>}

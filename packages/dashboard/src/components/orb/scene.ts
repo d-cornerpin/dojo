@@ -127,6 +127,13 @@ export class Scene {
     }
     this.drawLight?.(m);
     if (this.s.task === 'image') beam(c, 69, 68, 153, 122, '#ff7642', .72);
+    if (m.turn > .01) {
+      c.globalCompositeOperation = 'source-over';
+      loop(c, 199);
+      c.fillStyle = `rgba(10,19,47,${m.turn * .25})`;
+      c.fill();
+      c.globalCompositeOperation = 'screen';
+    }
     this.lens(c);
     if (this.rim && this.input) {
       c.globalCompositeOperation = 'source-over';

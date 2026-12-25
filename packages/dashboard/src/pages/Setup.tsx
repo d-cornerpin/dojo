@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef, type ComponentType, type MutableRefObject } from 'react';
+import { useLayoutEffect, useState, useEffect, useCallback, useMemo, useRef, type ComponentType, type MutableRefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Model, Provider } from '@dojo/shared';
 import * as api from '../lib/api';
@@ -17,6 +17,7 @@ import { Dojo3Notifications } from '../components/Dojo3Notifications';
 import { DojoTutorial } from '../components/DojoTutorial';
 import { YourProfileStep } from './SetupProfileStep';
 import { formatCost } from '../lib/model-cost';
+import { prefersReducedMotion } from '../lib/theme';
 import { ImportWizard } from '../components/ImportWizard';
 import { LaunchButton } from '../components/SetupLaunchButton';
 import { StepBody, StepDots, StepForm, type StepProps } from '../components/SetupFrame';
@@ -73,6 +74,28 @@ const SetupWizard = () => {
   const stageRef = useRef<HTMLDivElement>(null);
   const pendingProvider = useRef<AddTyped | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lastHeight = useRef(0);
+  useLayoutEffect(() => {
+    const card = scrollRef.current!.parentElement!;
+    const before = lastHeight.current;
+    const after = card.offsetHeight;
+    if (before && before !== after && !prefersReducedMotion()) {
+      card.style.height = before + 'px';
+      void card.offsetHeight;
+      card.style.transition = 'height var(--turn)';
+      card.style.height = after + 'px';
+    }
+    const finish = () => { card.style.transition = card.style.height = ''; };
+    const done = (e: TransitionEvent) => { if (e.target === card && e.propertyName === 'height') finish(); };
+    const size = new ResizeObserver(() => { lastHeight.current = card.offsetHeight; });
+    size.observe(card);
+    card.addEventListener('transitionend', done);
+    return () => {
+      size.disconnect();
+      card.removeEventListener('transitionend', done);
+      finish();
+    };
+  }, [at, importing]);
   const navigate = useNavigate();
   const dojoOrb = useDojoOrb();
   const { toasts, removeToast } = useToast();
@@ -142,7 +165,7 @@ const SetupWizard = () => {
         <DojoOrb stageRef={stageRef} />
         <div className="dojo3-setup__layout card">
           {!importing && <span className="t-label">Step {at + 1} of {STEPS.length}</span>}
-          {open ? <span className="room-word">Dojo</span> : <h1 className="t-page outline-none" tabIndex={-1}>{importing ? 'Import a Dojo' : step.title}</h1>}
+          {open ? <span className="room-word">Dojo</span> : <h1 key={at} className="t-page outline-none" tabIndex={-1}>{importing ? 'Import a Dojo' : step.title}</h1>}
 
           <div ref={scrollRef} className="dojo3-setup__scroll">
             {importing && <ImportWizard isOobe onClose={() => setImporting(false)} onComplete={() => navigate('/')} />}

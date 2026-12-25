@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import type { Summary } from '@dojo/shared';
-import { parseUtc } from '../lib/dates';
+import { parseUtc, shortDay } from '../lib/dates';
 import { Button, Icon, Pick } from './ui';
 
 interface DagLink {
@@ -21,8 +21,7 @@ const formatTimeRange = (earliest: string, latest: string): string => {
   const e = parseUtc(earliest);
   const l = parseUtc(latest);
   if (!e || !l) return '';
-  const fmt = (d: Date) =>
-    d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const fmt = (d: Date) => shortDay(d, 'en-US');
   if (fmt(e) === fmt(l)) return fmt(e);
   return `${fmt(e)} - ${fmt(l)}`;
 };

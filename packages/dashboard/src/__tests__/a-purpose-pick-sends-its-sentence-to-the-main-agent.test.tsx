@@ -140,6 +140,6 @@ describe('a purpose pick sends its sentence to the main agent', () => {
     await waitFor(() => expect(screen.queryAllByText(/^Chat with /).length).toBeGreaterThan(0));
     act(() => session.start('new'));
     await waitFor(() => expect(session.active).toBe(true));
-    expect(pickButtons(), 'a technique session offers the starters').toHaveLength(0);
+    await waitFor(() => expect(pickButtons()).toHaveLength(0));
   });
 });

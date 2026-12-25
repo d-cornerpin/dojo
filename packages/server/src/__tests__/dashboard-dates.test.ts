@@ -22,11 +22,11 @@
 // box and the zone the defect was reported from.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
   parseUtc,
   formatDate,
-  formatShortDateTime,
+  fullDate,
   formatTimeSince,
 } from '../../../dashboard/src/lib/dates';
 
@@ -88,32 +88,36 @@ describe('T9 — parseUtc is the single authority for server datetime text', () 
 // THE OWNER'S DEFECT, pinned. This is the RED that opened T9.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-describe("T9 — the kanban card's Next:/Paused-until line (formatShortDateTime)", () => {
+describe("T9 — the kanban card's Next:/Paused-until line (formatDate)", () => {
+  // A day of the same year, so the words carry no year.
+  beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-12-01T12:00:00Z') }); });
+  afterEach(() => { vi.useRealTimers(); });
+
   it('renders a 7 PM Pacific reminder as 7:00 PM, not 2:00 AM the next day', () => {
     // work.next_run_at for a 2026-08-10 19:00 Pacific reminder serializes to this exact text.
-    expect(inZone('America/Los_Angeles', () => formatShortDateTime(Z_LESS)))
+    expect(inZone('America/Los_Angeles', () => formatDate(Z_LESS)))
       .toBe('Aug 10, 7:00 PM');
   });
 
   it('renders the same instant correctly in a zone east of UTC', () => {
     // 02:00 UTC is 11:00 the same morning in Tokyo (+09:00).
-    expect(inZone('Asia/Tokyo', () => formatShortDateTime(Z_LESS)))
+    expect(inZone('Asia/Tokyo', () => formatDate(Z_LESS)))
       .toBe('Aug 11, 11:00 AM');
   });
 
   it('agrees with UTC when the box is on UTC', () => {
-    expect(inZone('UTC', () => formatShortDateTime(Z_LESS))).toBe('Aug 11, 2:00 AM');
+    expect(inZone('UTC', () => formatDate(Z_LESS))).toBe('Aug 11, 2:00 AM');
   });
 
   it('treats an explicitly-zoned value identically to its Z-less twin', () => {
-    const fromZless = inZone('America/Los_Angeles', () => formatShortDateTime(Z_LESS));
-    const fromZ = inZone('America/Los_Angeles', () => formatShortDateTime(WITH_Z));
+    const fromZless = inZone('America/Los_Angeles', () => formatDate(Z_LESS));
+    const fromZ = inZone('America/Los_Angeles', () => formatDate(WITH_Z));
     expect(fromZ).toBe(fromZless);
   });
 
   it('renders nothing for an absent instant', () => {
-    expect(formatShortDateTime(null)).toBe('');
-    expect(formatShortDateTime(undefined)).toBe('');
+    expect(formatDate(null)).toBe('');
+    expect(formatDate(undefined)).toBe('');
   });
 });
 
@@ -163,12 +167,12 @@ describe("T9: the Tracker card's time (formatTimeSince)", () => {
   });
 });
 
-describe('T9 — folded duplicate: ContactsPanel fmtDate -> formatDate', () => {
+describe('T9 — folded duplicate: ContactsPanel fmtDate -> fullDate', () => {
   it('is byte-identical to the original on both wire shapes', () => {
     for (const tz of ['America/Los_Angeles', 'Asia/Tokyo', 'UTC']) {
       inZone(tz, () => {
-        expect(formatDate(Z_LESS), `Z-less in ${tz}`).toBe(ORIGINAL_fmtDate(Z_LESS));
-        expect(formatDate(WITH_Z), `with-Z in ${tz}`).toBe(ORIGINAL_fmtDate(WITH_Z));
+        expect(fullDate(Z_LESS), `Z-less in ${tz}`).toBe(ORIGINAL_fmtDate(Z_LESS));
+        expect(fullDate(WITH_Z), `with-Z in ${tz}`).toBe(ORIGINAL_fmtDate(WITH_Z));
       });
     }
   });

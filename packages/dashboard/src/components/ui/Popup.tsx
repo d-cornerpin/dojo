@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useEscape } from '../../lib/escape';
+import { Button } from './Button';
+import { Icon } from './Icon';
 import { stageRoot } from './Dialog';
 
 /** The one list that lies on top of the page: a menu, or a pulldown's choices. It opens under what called it (above,
  *  when there is no room below), arrows walk through it, Enter in its search field takes the first match, and Escape, a tap beside it,
  *  a scroll of the page or a new window size closes it. */
-export const Popup = ({ anchor, role, label, pending, onClose, children }: {
-  anchor: HTMLElement; role: 'menu' | 'listbox'; label?: string; pending?: boolean; onClose: () => void; children: ReactNode;
+export const Popup = ({ anchor, role, label, pending, titled, onClose, children }: {
+  anchor: HTMLElement; role: 'menu' | 'listbox'; label?: string; pending?: boolean; titled?: boolean; onClose: () => void; children: ReactNode;
 }) => {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -59,7 +61,13 @@ export const Popup = ({ anchor, role, label, pending, onClose, children }: {
   };
 
   return createPortal(
-    <div ref={box} className="popup" role={role} aria-label={label} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}>
+    <div ref={box} className={titled ? 'popup popup--titled' : 'popup'} role={role} aria-label={label} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}>
+      {titled && (
+        <div className="popup__head t-title">
+          {label}
+          <Button kind="icon" tip="Close" onClick={onClose}><Icon name="x" /></Button>
+        </div>
+      )}
       {children}
     </div>,
     stageRoot(),

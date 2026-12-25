@@ -4,7 +4,7 @@ import { useState, useRef } from 'react';
 import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useDraft } from '../../hooks/useDraft';
-import { Button, Cards, FoldCard, Loading, Note, Saved } from '../ui';
+import { Button, Cards, FoldCard, Loading, Note, Saved, LoadFailed } from '../ui';
 
 type OwnerMailboxRow = { address: string; provider: 'google' | 'microsoft'; accountId: string };
 const PROVIDER_LABEL: Record<OwnerMailboxRow['provider'], string> = { google: 'Google', microsoft: 'Microsoft' };
@@ -82,12 +82,7 @@ export const ProfileTab = () => {
     setSavingProfile(false);
   };
 
-  const failedBox = (what: string, retry: () => void) => (
-    <>
-      <Note kind="error">Could not load {what}, so it can&apos;t be changed right now. Nothing has been changed.</Note>
-      <div className="flex items-center gap-2"><Button small onClick={retry}>Retry</Button></div>
-    </>
-  );
+  const failedBox = (what: string, retry: () => void) => <LoadFailed what={`${what}, so it can't be changed right now. Nothing has been changed`} onRetry={retry} />;
 
   return (
     <Cards>

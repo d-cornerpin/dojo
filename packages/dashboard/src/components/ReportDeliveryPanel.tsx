@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import * as api from '../lib/api';
 import { duplicateQuestion, type DuplicateMatch } from '../lib/report-edits';
 import { CopyReportButton } from './CopyReportButton';
@@ -12,8 +12,8 @@ import { Button, FoldCard } from './ui';
 // an owner's words go that nothing checks.
 
 /** Folding keeps the edits mounted. A delivery or duplicate decision opens a fresh card. */
-export const ReportCard = ({ title, children }: { title: string; children: ReactNode }) => (
-  <aside className="report-preview" aria-label={title}>
+export const ReportCard = ({ title, at, children }: { title: string; at?: Ref<HTMLElement>; children: ReactNode }) => (
+  <aside ref={at} className="report-preview" aria-label={title}>
     <FoldCard key={title} name={title} initiallyOpen>
       <div className="space-y-3">{children}</div>
     </FoldCard>

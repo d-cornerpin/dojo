@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react';
 import type { Briefing } from '@dojo/shared';
 import * as api from '../lib/api';
-import { formatDate } from '../lib/dates';
 import { useGuardedLoad } from '../lib/load-guard';
-import { Button, Loading, Note, Question } from './ui';
+import { Button, Loading, Note, Question, When, LoadFailed } from './ui';
 
 interface BriefingViewProps {
   agentId: string;
@@ -57,14 +56,7 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
 
   if (load.status === 'loading') return <Loading />;
 
-  if (load.status === 'failed') {
-    return (
-      <Note kind="error" className="p-4">
-        Could not load the briefing. Nothing has been replaced.{' '}
-        <button type="button" className="link" onClick={load.reload}>Retry</button>
-      </Note>
-    );
-  }
+  if (load.status === 'failed') return <LoadFailed what="the briefing. Nothing has been replaced" onRetry={load.reload} />;
 
   if (!briefing) {
     return (
@@ -79,7 +71,7 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
   return (
     <div className="flex flex-col h-full">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-hair">
-        <p className="t-desc">Written {formatDate(briefing.generatedAt)}</p>
+        <p className="t-desc">Written <When at={briefing.generatedAt} /></p>
         <div className="flex items-center gap-2">
           {!editing && (
             <Button kind="word" small onClick={() => { setEditContent(briefing.content); setBase(briefing.content); setEditing(true); }}>Edit</Button>

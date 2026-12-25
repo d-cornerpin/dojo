@@ -64,13 +64,19 @@ function isLocalOllamaBaseUrlClient(baseUrl: string | null): boolean {
   );
 }
 
+/** What a field shows. It follows the saved value when that changes, so an old one is never sent back. */
+const useSaved = <T,>(saved: T) => {
+  const field = useState(saved);
+  const set = field[1];
+  useEffect(() => set(saved), [saved, set]);
+  return field;
+};
+
 // Ollama-only row for the host's RAM, which the num_ctx auto-sizer needs: localhost is
 // auto-detected from the dojo host; for remote hosts the user types it and the server re-sizes.
 const OllamaHostRamRow = ({ provider, onChange }: { provider: Provider; onChange: () => void }) => {
   const isLocal = isLocalOllamaBaseUrlClient(provider.baseUrl);
-  const [ramInput, setRamInput] = useState(
-    provider.hostRamGb === null ? '' : String(provider.hostRamGb),
-  );
+  const [ramInput, setRamInput] = useSaved(numInput(provider.hostRamGb));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +127,7 @@ const OllamaHostRamRow = ({ provider, onChange }: { provider: Provider; onChange
         {saved && <Saved />}
         <input
           type="number" step="1" min="1" max="2048" placeholder="GB" aria-label="Memory of that machine in GB"
+          data-unsaved={ramInput !== String(provider.hostRamGb ?? '')}
           value={ramInput}
           onChange={(e) => setRamInput(e.target.value)}
           onBlur={handleSave}
@@ -201,16 +208,11 @@ export const ModelRow = ({
   const show = (fieldId: string) => { setOpen(true); setGoTo(fieldId); };
   const priceId = `model-price-${model.id}`;
   // A blank box is an unknown price; 0 is free.
-  const [inputCost, setInputCost] = useState(String(model.inputCostPerM ?? ''));
-  const [outputCost, setOutputCost] = useState(String(model.outputCostPerM ?? ''));
-  const [unitCost, setUnitCost] = useState(
-    model.costPerUnit === null || model.costPerUnit === undefined
-      ? (model.costPerMegapixel === null || model.costPerMegapixel === undefined
-        ? ''
-        : String(model.costPerMegapixel))
-      : String(model.costPerUnit),
-  );
-  const [pricingUnit, setPricingUnit] = useState<PricingUnit>(model.pricingUnit ?? 'token');
+  const [inputCost, setInputCost] = useSaved(numInput(model.inputCostPerM ?? null));
+  const [outputCost, setOutputCost] = useSaved(numInput(model.outputCostPerM ?? null));
+  const currentSavedUnitValue = model.costPerUnit ?? model.costPerMegapixel ?? null;
+  const [unitCost, setUnitCost] = useSaved(numInput(currentSavedUnitValue));
+  const [pricingUnit, setPricingUnit] = useSaved<PricingUnit>(model.pricingUnit ?? 'token');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const supportsVideoGen = model.capabilities.includes('video_generation');
@@ -220,12 +222,12 @@ export const ModelRow = ({
 
   // Local optimistic state for the thinking toggle. Mirrors the prop but
   // flips instantly on click while the PATCH is in flight.
-  const [thinkingEnabled, setThinkingEnabled] = useState(model.thinkingEnabled);
+  const [thinkingEnabled, setThinkingEnabled] = useSaved(model.thinkingEnabled);
   const supportsThinking = model.capabilities.includes('thinking');
   // The level selector beside the toggle: shown only when the server says this model's wire
   // takes levels; `thinkingLevels` comes from the model contract, none means no selector.
   const thinkingLevels = model.thinkingLevels ?? [];
-  const [thinkingLevel, setThinkingLevel] = useState<string>(model.thinkingLevel ?? 'high');
+  const [thinkingLevel, setThinkingLevel] = useSaved<string>(model.thinkingLevel ?? 'high');
 
   // The user overwrites probed abilities directly, for when a provider doesn't advertise a new
   // model's true output (e.g. audio_generation). Each tap is saved.
@@ -249,9 +251,7 @@ export const ModelRow = ({
   const isOllama = providerType === 'ollama';
   const effectiveNumCtx =
     model.numCtxOverride ?? model.numCtxRecommended ?? null;
-  const [numCtxInput, setNumCtxInput] = useState(numInput(effectiveNumCtx));
-  // A reload can bring a new suggestion (the host's memory was saved): the box follows it.
-  useEffect(() => setNumCtxInput(numInput(effectiveNumCtx)), [effectiveNumCtx]);
+  const [numCtxInput, setNumCtxInput] = useSaved(numInput(effectiveNumCtx));
   const [ctxSaving, setCtxSaving] = useState(false);
   const [ctxSaved, setCtxSaved] = useState(false);
   const [ctxError, setCtxError] = useState<string | null>(null);
@@ -261,7 +261,6 @@ export const ModelRow = ({
   const parsedUnit = typedPrice(unitCost);
   const typedInput = typedPrice(inputCost);
   const typedOutput = typedPrice(outputCost);
-  const currentSavedUnitValue = model.costPerUnit ?? model.costPerMegapixel ?? null;
   const unitHasChanges = parsedUnit !== currentSavedUnitValue;
   const tokenHasChanges =
     (typedInput !== null && typedInput !== model.inputCostPerM) ||
@@ -416,8 +415,8 @@ export const ModelRow = ({
   ].filter(Boolean).join(' · ');
 
   return (
-    <div className="break-words">
-      <Row
+    <div className="break-words" data-unsaved={hasChanges || numCtxInput !== numInput(effectiveNumCtx)}>
+      <Row keep
         name={model.name}
         help={facts}
         open={open}
@@ -571,12 +570,8 @@ export const ModelRow = ({
 // Corrects our guessed max-output and context for manual providers; blank means let discovery decide.
 // A guessed window small enough collapses the output budget, and a thinking model then answers empty.
 const ModelLimitsEditor = ({ model, onSaved, showContext }: { model: Model; onSaved: () => void; showContext: boolean }) => {
-  const [maxOut, setMaxOut] = useState(
-    model.maxOutputTokens === null || model.maxOutputTokens === undefined ? '' : String(model.maxOutputTokens),
-  );
-  const [ctx, setCtx] = useState(
-    model.contextWindow === null || model.contextWindow === undefined ? '' : String(model.contextWindow),
-  );
+  const [maxOut, setMaxOut] = useSaved(numInput(model.maxOutputTokens ?? null));
+  const [ctx, setCtx] = useSaved(numInput(model.contextWindow ?? null));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -607,7 +602,7 @@ const ModelLimitsEditor = ({ model, onSaved, showContext }: { model: Model; onSa
   };
 
   return (
-    <div>
+    <div data-unsaved={maxOut !== String(model.maxOutputTokens ?? '') || (showContext && ctx !== String(model.contextWindow ?? ''))}>
       <div className="flex items-end gap-4 flex-wrap">
         <Field label="Max reply">
           <input
@@ -754,7 +749,7 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
   };
 
   return (
-    <div>
+    <div data-unsaved={JSON.stringify(draft) !== JSON.stringify(specToDraft(spec))}>
       <Button kind="word" small tip="The choices an agent has when it makes a video." onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         Generation parameters <Icon name={open ? 'down' : 'right'} small />
       </Button>
@@ -892,7 +887,7 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
   };
 
   return (
-    <div>
+    <div data-unsaved={draft.length !== catalog.length || draft.some((v, i) => v.id !== catalog[i].id || v.description !== catalog[i].description || v.gender !== catalog[i].gender)}>
       <Button kind="word" small tip="The voices your agent can choose from." onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         Voices ({draft.length}) <Icon name={open ? 'down' : 'right'} small />
       </Button>

@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { formatDate } from '../lib/dates';
 import { request } from '../lib/api';
 import { FilesTab, UsageTab, VersionsTab } from '../components/TechniqueDetailTabs';
 import { PanelHead } from '../components/PanelHead';
 import { stateBadge } from '../components/TechniqueCard';
-import { Button, Loading, LoadFailed, Menu, Note, Question, Tabs } from '../components/ui';
+import { Button, Loading, LoadFailed, Menu, Note, Question, Tabs, When } from '../components/ui';
 
 // ── Types ──
 
@@ -161,11 +160,11 @@ const OverviewTab = ({ technique, navigate }: { technique: TechniqueData; naviga
     <div className="rows mt-4 pt-3 border-t border-hair">
       <div><span className="k">Pinned</span><span className="v">{technique.pinned ? 'Yes' : 'No'}</span></div>
       <div><span className="k">Times used</span><span className="v">{technique.usageCount}</span></div>
-      <div><span className="k">Last used</span><span className="v">{technique.lastUsedAt ? formatDate(technique.lastUsedAt) : 'Never'}</span></div>
-      <div><span className="k">Created</span><span className="v">{formatDate(technique.createdAt)}</span></div>
-      <div><span className="k">Updated</span><span className="v">{formatDate(technique.updatedAt)}</span></div>
+      <div><span className="k">Last used</span><span className="v">{technique.lastUsedAt ? <When at={technique.lastUsedAt} /> : 'Never'}</span></div>
+      <div><span className="k">Created</span><span className="v"><When at={technique.createdAt} /></span></div>
+      <div><span className="k">Updated</span><span className="v"><When at={technique.updatedAt} /></span></div>
       {technique.publishedAt && (
-        <div><span className="k">Published</span><span className="v">{formatDate(technique.publishedAt)}</span></div>
+        <div><span className="k">Published</span><span className="v"><When at={technique.publishedAt} /></span></div>
       )}
       {technique.buildProjectId && (
         <div>

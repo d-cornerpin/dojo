@@ -5,16 +5,14 @@ export function OrbMarks() {
       stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round">
       <g className="orb-feeling" strokeWidth="1.2">
         <path data-feeling="startled" d="M50 10V24M21 19L31 30M79 19L69 30M15 49L26 51M85 49L74 51" />
-        <path data-feeling="joyous" d="M48 22Q50 46 73 48Q50 50 48 76Q46 50 22 48Q46 46 48 22ZM73 13V33M63 23H83M26 66V80M19 73H33" />
         <path data-feeling="excited" d="M55 12L31 55H48L43 87L71 42H53Z" />
         <path data-feeling="success" d="M22 49L43 69L79 30" strokeWidth="3" />
         <path data-feeling="working" d="M33 26L53 50L33 74M54 26L74 50L54 74" />
         <path data-feeling="calm" d="M14 50Q31 41 50 50T86 50M20 61Q33 54 50 61T80 61M33 72Q41 69 50 72T67 72" />
         <path data-feeling="confused" d="M33 35C33 12 69 13 66 35C65 48 49 46 49 62M49 75V77" />
         <path data-feeling="curious" d="M18 39Q50 4 82 39Q50 74 18 39ZM69 37A10 10 0 1 1 49 37A10 10 0 1 1 69 37" />
-        <path data-feeling="sheepish" d="M71 23Q74 76 30 68Q20 29 71 23ZM21 80Q32 60 54 45" />
         <path data-feeling="waiting" d="M31 21H69M31 79H69M35 21C35 47 65 53 65 79M65 21C65 47 35 53 35 79M42 69L50 62L58 69" />
-        <path data-feeling="mad" d="M14 54L34 34L42 56L59 28L65 51L86 38M32 74L47 62L52 77L70 61" />
+        <path data-feeling="mad" strokeWidth=".7" strokeOpacity=".6" d="M105 -9L84 15L86 20L66 31L68 40L48 51L51 62L35 72M84 15L74 14L62 20M66 31L54 28L50 32L30 30M68 40L76 45L76 54L88 64M48 51L28 50L16 59M51 62L63 77L59 91" />
         <path data-feeling="sympathetic" d="M50 76C39 65 18 53 18 37C18 20 39 16 50 32C61 16 82 20 82 37C82 53 61 65 50 76Z" />
       </g>
       <g data-mark="image">

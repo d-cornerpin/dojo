@@ -14,10 +14,9 @@ import { ForensicSearchPanel } from '../components/ForensicSearchPanel';
 import { CredentialsPanel } from '../components/CredentialsPanel';
 import { ContactsPanel } from '../components/ContactsPanel';
 import { VaultImport } from '../components/VaultImport';
-import { formatDate } from '../lib/dates';
 import { isEnterNotComposing } from '../lib/enter-key';
 import { PanelHead } from '../components/PanelHead';
-import { Button, Choice, Loading, LoadFailed, Menu, Note, Select, Tabs } from '../components/ui';
+import { Button, Choice, Loading, LoadFailed, Menu, Note, Select, Tabs, When } from '../components/ui';
 
 type RightPanel = 'detail' | 'search' | 'briefing' | 'none';
 type MainTab = 'dag' | 'vault' | 'hidden' | 'dreams' | 'forensic' | 'credentials' | 'contacts';
@@ -357,7 +356,7 @@ export const Memory = () => {
               {dreamReports.map((report) => (
                 <article key={report.id} className="card">
                   <p className="t-desc mb-2">
-                    {formatDate(report.createdAt)}
+                    <When at={report.createdAt} />
                     {report.durationMs ? ` · took ${(report.durationMs / 1000).toFixed(1)}s` : ''}
                   </p>
                   <pre className="t-body text-ink-2 whitespace-pre-wrap break-words">{report.reportText}</pre>

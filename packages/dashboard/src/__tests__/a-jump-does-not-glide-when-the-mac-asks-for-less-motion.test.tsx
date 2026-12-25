@@ -22,7 +22,7 @@ const scroll = vi.fn();
 
 describe.each([[true, 'auto'], [false, 'smooth']])('less motion %s', (less, behavior) => {
   beforeEach(() => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: less && query.includes('reduce') }));
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: less && query.includes('reduce'), addEventListener: () => {}, removeEventListener: () => {} }));
     Element.prototype.scrollIntoView = scroll;
   });
 

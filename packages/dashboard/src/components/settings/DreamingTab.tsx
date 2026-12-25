@@ -4,14 +4,13 @@
 import { useState, useEffect } from 'react';
 import type { Model } from '@dojo/shared';
 import * as api from '../../lib/api';
-import { formatDate } from '../../lib/dates';
 import { HealerCard } from './CapabilityModelCards';
 import { isListedAgentModel } from '../../lib/role-models';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useToast } from '../../hooks/useToast';
 import { useEdited } from '../../hooks/useDraft';
 import { AgentModelOption } from '../AgentModelOption';
-import { Button, Cards, Field, FoldCard, Loading, Note, Question, Select, Saved } from '../ui';
+import { Button, Cards, Field, FoldCard, Loading, Note, Question, Select, Saved, When, LoadFailed } from '../ui';
 
 type DreamingConfig = Awaited<ReturnType<typeof api.getDreamingConfig>> extends infer R ? (R extends { ok: true; data: infer D } ? D : never) : never;
 
@@ -20,14 +19,7 @@ export const DreamingTab = () => {
   // writes whatever is on screen over the real schedule.
   const load = useGuardedLoad<DreamingConfig>('dreaming', () => api.getDreamingConfig());
   if (load.status === 'loading') return <Loading className="card" />;
-  if (load.status === 'failed') {
-    return (
-      <Note kind="error">
-        Could not load the dreaming settings, so it can&apos;t be changed right now. Nothing has been changed.{' '}
-        <Button small onClick={load.reload}>Retry</Button>
-      </Note>
-    );
-  }
+  if (load.status === 'failed') return <LoadFailed what="the dreaming settings, so it can't be changed right now. Nothing has been changed" onRetry={load.reload} />;
   return <DreamingEditor config={load.data!} refresh={load.refresh} />;
 };
 
@@ -129,7 +121,7 @@ const DreamingEditor = ({ config, refresh }: { config: DreamingConfig; refresh: 
           <div className="border-t border-hair pt-3 space-y-2">
             <div className="t-label mb-1.5">Last dream</div>
             <p className="t-desc mt-1.5">
-              {formatDate(lastDream.createdAt)}
+              <When at={lastDream.createdAt} />
               {lastDream.durationMs && ` (${(lastDream.durationMs / 1000).toFixed(1)}s)`}
             </p>
             <pre className="well t-body text-ink-2 whitespace-pre-wrap break-words p-2">

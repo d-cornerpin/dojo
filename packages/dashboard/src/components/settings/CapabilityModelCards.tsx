@@ -8,10 +8,9 @@ import * as api from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
 import { useEdited } from '../../hooks/useDraft';
 import { engineRoleId, loadEngineRoleIds } from '../../lib/engine-role-ids';
-import { formatDate } from '../../lib/dates';
 import { AgentModelOption } from '../AgentModelOption';
 import { isListedAgentModel } from '../../lib/role-models';
-import { Button, Choice, Field, FoldCard, Loading, Note, Saved, Select } from '../ui';
+import { Button, Choice, Field, FoldCard, Loading, Note, Saved, Select, When, LoadFailed } from '../ui';
 
 
 // Platform-wide fallback vision pick: which vision-capable model takes over when the calling
@@ -124,7 +123,7 @@ export const CapabilityModelCard = ({
     setTimeout(() => setSaved(false), 2000);
   };
 
-  if (load.status !== 'ready') return load.status === 'loading' ? <Loading className="card" /> : <Note kind="error">Could not load this model setting, so it can&apos;t be changed right now. Nothing has been changed.{' '}<Button small onClick={load.reload}>Retry</Button></Note>;
+  if (load.status !== 'ready') return load.status === 'loading' ? <Loading className="card" /> : <LoadFailed what="this model setting, so it can't be changed right now. Nothing has been changed" onRetry={load.reload} />;
 
   const isExtra = extraOptions.some(o => o.id === selectedId);
   const selectedModel = matchingModels.find(m => m.id === selectedId) ?? null;
@@ -256,7 +255,7 @@ export const HealerCard = ({ models }: { models: Model[] }) => {
   // Save writes what is on screen, and could switch a Healer set to monitor back to active.
   const load = useGuardedLoad<HealerCfg>('healer', () => api.getHealerConfig());
   if (load.status === 'loading') return <Loading className="card" />;
-  if (load.status === 'failed') return <Note kind="error">Could not load the Healer settings, so it can&apos;t be changed right now. Nothing has been changed.{' '}<Button small onClick={load.reload}>Retry</Button></Note>;
+  if (load.status === 'failed') return <LoadFailed what="the Healer settings, so it can't be changed right now. Nothing has been changed" onRetry={load.reload} />;
   return <HealerEditor models={models} config={load.data!} refresh={load.refresh} />;
 };
 
@@ -402,7 +401,7 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
 
       {lastDiagnostic && (
         <p className="t-desc mt-1.5 pt-2 border-t border-hair">
-          Last check: {formatDate(lastDiagnostic.created_at)}
+          Last check: <When at={lastDiagnostic.created_at} />
           {' · '}
           {[
             lastDiagnostic.critical_count > 0 && `${lastDiagnostic.critical_count} critical`,

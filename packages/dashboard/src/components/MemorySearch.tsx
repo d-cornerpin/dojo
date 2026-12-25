@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type { SearchResult } from '@dojo/shared';
 import * as api from '../lib/api';
-import { formatDate } from '../lib/dates';
-import { Choice, Loading, LoadFailed, Pick } from './ui';
+import { Choice, Loading, LoadFailed, Pick, When } from './ui';
 
 type SearchScope = 'both' | 'messages' | 'summaries';
 type SearchMode = 'text' | 'semantic';
@@ -118,7 +117,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
   const highlightMatch = (text: string, q: string) => {
     if (!q.trim()) return text;
     const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
-    return parts.map((part, i) => (i % 2 ? <mark key={i} className="bg-warn-soft round-s px-0.5">{part}</mark> : part));
+    return parts.map((part, i) => (i % 2 ? <mark key={i} className="bg-warn-soft text-ink round-s px-0.5">{part}</mark> : part));
   };
 
   return (
@@ -157,7 +156,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
             <div className="flex items-center gap-2 mb-1">
               <span className="badge">{result.type}</span>
               {result.similarity !== undefined && <span className="t-desc">{Math.round(result.similarity * 100)}% match</span>}
-              {result.timestamp && <span className="t-desc">{formatDate(result.timestamp)}</span>}
+              {result.timestamp && <span className="t-desc"><When at={result.timestamp} /></span>}
             </div>
             {/* Only a summary opens in full, so only a summary is clipped. */}
             <div className={`t-desc text-ink-2 break-words${result.type === 'summary' ? ' line-clamp-2' : ''}`}>
