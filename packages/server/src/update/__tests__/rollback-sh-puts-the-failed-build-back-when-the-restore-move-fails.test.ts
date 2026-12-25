@@ -42,6 +42,7 @@ function installFailingMv(): void {
 function makeBuild(dir: string, version: string): void {
   fs.mkdirSync(path.join(dir, 'packages', 'server', 'dist'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'dojo-platform', version }));
+  fs.writeFileSync(path.join(dir, 'packages', 'server', 'dist', 'index.js'), '// build\n');
 }
 
 function run(): { code: number; out: string } {
@@ -241,7 +242,7 @@ describe('rollback.sh re-check fixes', () => {
 
   it('a whole backup whose package.json has no version line is restored, as before', () => {
     makeBuild(path.join(dojo, 'platform'), '3.1.18');
-    fs.mkdirSync(path.join(dojo, 'platform.backup-3.1.17'), { recursive: true });
+    makeBuild(path.join(dojo, 'platform.backup-3.1.17'), '3.1.17');
     fs.writeFileSync(path.join(dojo, 'platform.backup-3.1.17', 'package.json'), '{"name":"x"}');
     const { code, out } = run();
     expect(code).toBe(0);

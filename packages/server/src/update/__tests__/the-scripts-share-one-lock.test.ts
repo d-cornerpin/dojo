@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { makeTree } from './safe-install-fixtures.js';
 
 const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../deploy/scripts');
 let home = '';
@@ -23,8 +24,7 @@ beforeEach(() => {
   fs.mkdirSync(path.join(home, 'bin'));
   fs.writeFileSync(path.join(home, 'bin', 'launchctl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   fs.mkdirSync(path.join(home, '.dojo', 'platform'), { recursive: true });
-  fs.mkdirSync(path.join(home, '.dojo', 'platform.backup-3.4.0'));
-  fs.writeFileSync(path.join(home, '.dojo', 'platform.backup-3.4.0', 'package.json'), '{"version":"3.4.0"}');
+  makeTree(path.join(home, '.dojo', 'platform.backup-3.4.0'), '3.4.0');
 });
 afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 

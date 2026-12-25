@@ -33,7 +33,8 @@ describe('the watchdog repairs a missing platform folder and tells the owner', (
       expect(back).toMatchObject({ action: 'heal', finishes: 'restore' });
       expect((back as { text: string }).text).toMatch(/3\.3\.3/);
 
-      fs.rmSync(path.join(box.dojo, 'platform.backup-3.3.3'), { recursive: true });
+      // A half-deleted copy is one rollback.sh passes over, so it is not promised either.
+      fs.rmSync(path.join(box.dojo, 'platform.backup-3.3.3', 'packages'), { recursive: true });
       const none = decideSwapHeal(box.dojo, pending);
       expect(none).toMatchObject({ action: 'heal', finishes: 'nothing-to-restore' });
       expect((none as { text: string }).text).toMatch(/installer/i);
@@ -169,6 +170,17 @@ describe('install.sh goes through the same installer', () => {
       expect(m.phase).toBe('pending-update');
       expect(m.backupDir).toBe(path.join(box.dojo, 'platform.backup-3.3.3'));
     } finally { fs.rmSync(box.home, { recursive: true, force: true }); }
+  }, 60_000);
+
+  it('a work folder that cannot be removed does not turn a finished install into a failed one', () => {
+    const box = makeBox('t197-cli-stuck-');
+    try {
+      const src = makeTree(path.join(box.home, 'pkg', 'platform'), '3.4.0', { native: true });
+      fs.writeFileSync(path.join(box.bin, 'npm'), '#!/bin/sh\nmkdir ../stuck && touch ../stuck/file && chmod 500 ../stuck\n', { mode: 0o755 });
+      const r = runCli(box, src);
+      expect(r.code, r.out).toBe(0);
+      expect(versionAt(box.platform)).toBe('3.4.0');
+    } finally { execFileSync('chmod', ['-R', 'u+w', box.dojo]); fs.rmSync(box.home, { recursive: true, force: true }); }
   }, 60_000);
 
   it('the CLI runs where no node_modules exists above it: its graph needs no package', () => {

@@ -16,7 +16,7 @@ import { migrationAheadOfBuild } from '../../db/migrations.js';
 import { markBootingNew, readMarker } from '../../update-state.js';
 import { rollbackTargetPaths } from '../../update/rollback-target.js';
 import { compareVersions } from '../../update/version-order.js';
-import { installPlatformTree, newInstallWorkDir, runNpmInstall, acquireSwapLock } from '../../update/install-tree.js';
+import { installPlatformTree, newInstallWorkDir, discardWorkDir, runNpmInstall, acquireSwapLock } from '../../update/install-tree.js';
 import { tellOwner } from '../../healer/owner-notices.js';
 import { updateWaiting, updateNow, waitForQuietMoment, waitingWords, waitFailed, setWaitFailed, beginUpdate, endUpdate } from '../../update/quiet-moment.js';
 import { episodeSummary } from '../../update-episode.js';
@@ -575,8 +575,8 @@ async function downloadAndInstall(o: {
   zipUrl: string; manifestUrl: string | undefined; targetVersion: string; currentVersion: string;
   /** The release asset's own size, for re-measuring the volume after a write failure. */
   artifactBytes: number;
-  /** Runs once the download is checked and unpacked, just before the swap. Absent: the swap is immediate. */
-  beforeInstall?: () => Promise<void>;
+  /** Runs once the new version is prepared and checked, just before the swap. Absent: the swap is immediate. */
+  beforeSwap?: () => Promise<void>;
 }): Promise<{ ok: true; backupDir: string | null } | { ok: false; message: string; status: number }> {
   const kept = `Nothing was changed: Dojo is still running ${o.currentVersion}.`;
   // Disk-space pre-flight before a single byte (the artifact's size is a fact; going back installs no models):
@@ -624,10 +624,9 @@ async function downloadAndInstall(o: {
     if (fs.existsSync(steps) && migrationAheadOfBuild(getDb(), fs.readdirSync(steps))) {
       return { ok: false, message: `${o.targetVersion} cannot read your data: the last change made to it is one ${o.targetVersion} does not have. Choose Roll Back in the menu bar, which puts your data from before the update back too. ${kept}`, status: 409 };
     }
-    await o.beforeInstall?.();
     const r = await installPlatformTree({
       dojoDir: DOJO_DIR, stagedDir: staged, targetVersion: o.targetVersion, previousVersion: o.currentVersion,
-      runInstall: (cwd) => runNpmInstall(cwd),
+      runInstall: (cwd) => runNpmInstall(cwd), beforeSwap: o.beforeSwap,
     });
     if (!r.ok) return { ok: false, message: r.message, status: 500 };
     refreshMaintenanceScripts(path.join(work, 'dojo-platform', 'scripts'), path.join(DOJO_DIR, 'scripts'));
@@ -643,7 +642,7 @@ async function downloadAndInstall(o: {
     if (diskFull) return { ok: false, message: `${outOfSpaceFailureMessage(msg)} ${kept}`, status: 507 };
     return { ok: false, message: `The update failed before anything was installed (${msg}). ${kept}`, status: 500 };
   } finally {
-    fs.rmSync(work, { recursive: true, force: true });
+    discardWorkDir(work);
   }
 }
 
@@ -756,7 +755,7 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
     }
 
     logger.info('Starting update', { channel: ch, from: currentVersion, to: latestVersion, url: zipAsset.browser_download_url });
-    // The download and check run at once; the swap holds for a quiet moment. `started` settling means an
+    // The download and the preparation run at once; the swap holds for a quiet moment. `started` settling means an
     // agent is mid-turn: the answer says so, and the install continues on its own once they go quiet.
     let resolveStarted!: (busy: string[]) => void;
     const started = new Promise<string[]>((resolve) => { resolveStarted = resolve; });
@@ -766,7 +765,7 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
       zipUrl: zipAsset.browser_download_url,
       manifestUrl: release.assets.find(a => a.name === ARTIFACT_MANIFEST_ASSET)?.browser_download_url,
       targetVersion: latestVersion, currentVersion, artifactBytes: zipAsset.size ?? 0,
-      beforeInstall: () => waitForQuietMoment(latestVersion, resolveStarted),
+      beforeSwap: () => waitForQuietMoment(latestVersion, resolveStarted),
     }).finally(endUpdate).then(async (installed): Promise<ApplyUpdateResult> => {
       if (!installed.ok) return { ok: false, message: installed.message, status: installed.status };
       await finishAndRestart('update', currentVersion, latestVersion);

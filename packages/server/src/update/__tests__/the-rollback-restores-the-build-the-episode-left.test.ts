@@ -199,6 +199,24 @@ describe("the episode's own recorded backup wins over any name on disk", () => {
     expect(installedVersion()).toBe('3.1.16');
   });
 
+  it('NEGATIVE: a half-deleted higher stable copy is passed over, whichever part of it is left', () => {
+    currentPlatform('3.1.18');
+    fs.mkdirSync(path.join(dojo, 'platform.backup-3.1.17', 'packages'), { recursive: true });
+    fs.rmSync(path.join(backup('3.1.16'), 'packages'), { recursive: true });
+    backup('3.1.15');
+    expect(runRollback().code).toBe(0);
+    expect(installedVersion()).toBe('3.1.15');
+  });
+
+  it('NEGATIVE: with only half-deleted copies the program that is there stays', () => {
+    currentPlatform('3.1.18');
+    fs.mkdirSync(path.join(dojo, 'platform.backup-3.1.17', 'packages'), { recursive: true });
+    const r = runRollback();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('nothing to roll back to');
+    expect(installedVersion()).toBe('3.1.18');
+  });
+
   it('NEGATIVE: a malformed marker is ignored, not fatal', () => {
     currentPlatform('3.1.18');
     backup('3.1.16');

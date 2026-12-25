@@ -35,3 +35,6 @@ export function compareVersions(a: string, b: string): number {
   if (pb.pre === null) return -1; // a pre-release, b stable
   return pa.pre - pb.pre;
 }
+
+/** What a Dojo older than 3.1.17 is told, by the installer and by the start: 4.0 has no steps for its data. */
+export const TAKE_35_FIRST = 'Update to the latest 3.5 release first, then update again.';

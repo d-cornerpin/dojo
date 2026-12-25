@@ -11,10 +11,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeTree } from './safe-install-fixtures.js';
 
 let home = '';
 const makeBackups = (...versions: string[]): void => {
-  for (const v of versions) fs.mkdirSync(path.join(home, '.dojo', `platform.backup-${v}`), { recursive: true });
+  for (const v of versions) makeTree(path.join(home, '.dojo', `platform.backup-${v}`), v);
 };
 // The backups in the home folder, sorted; other entries (data, logs, voice) are ignored.
 const backupNames = (): string[] =>
@@ -87,7 +88,6 @@ describe('t286: a clean-up never deletes the copy a rollback would restore', () 
   it('the copy the update marker recorded (what rollback.sh restores first) survives even when older than keep allows', async () => {
     makeBackups('3.3.0', '3.3.1', '3.3.2');
     const recorded = path.join(home, '.dojo', 'platform.backup-3.3.0');
-    fs.writeFileSync(path.join(recorded, 'package.json'), '{"version":"3.3.0"}');
     fs.writeFileSync(path.join(home, '.dojo', 'update-state.json'), JSON.stringify({ phase: 'failed-permanently', backupDir: recorded }));
     await postRaw({ keep: 1 });
     await settle();

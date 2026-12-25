@@ -47,7 +47,7 @@ export interface UpdateMarker {
   confirmedHealthyAt: string | null;
   rollbackCount: number;
   migrationsRanDuringEpisode: boolean;
-  /** The data copy taken before this episode's first migration committed; set once, never replaced. */
+  /** The data copy taken before this episode's first migration; set once, never replaced. */
   dataBackup: string | null;
   /** Why the watchdog escalated to 'failed-permanently': the one rollback was spent. Shared with the watchdog. */
   failedReason: 'exhausted' | null;
@@ -253,29 +253,33 @@ export function recordBootAttempt(): UpdateMarker | null {
 
 // Synthetic episode for a boot with no marker: an older in-app updater swaps the tree without writing one,
 // yet the boot carries pending migrations. The watchdog refresh (services/watchdog-refresh.ts) needs a
-// 'booting-new' phase to hold its restart across that window. Call only when no marker exists.
+// 'booting-new' phase to hold its restart across that window. Call only when recordBootAttempt counted nothing.
+// A given-up update to the same version goes on: its data copy and its spent rollback stay on the record.
 export function synthesizeMigrationBootEpisode(targetVersion: string | null): void {
   const now = nowIso();
   updateMarker((prev) => ({
-    ...emptyMarker(),
+    ...(prev?.phase === 'failed-permanently' && prev.targetVersion === targetVersion ? prev : emptyMarker()),
     phase: 'booting-new',
     targetVersion,
     bootAttempts: 1,
     firstBootAt: now,
     lastBootAt: now,
+    confirmedHealthyAt: null,
+    failedReason: null,
     writeSeq: prev?.writeSeq ?? 0,
   }));
 }
 
-// The runner, when an episode's first migration commits: the data is now ahead of the build it replaced, and
-// `dataBackup` is the copy from before. Set once per episode, so a crash loop never replaces it.
+// The runner, before an episode's first migration: `dataBackup` is the copy a rollback puts back once the data
+// is ahead. Set once per episode, so a crash loop never replaces it. Throws when it could not be recorded:
+// the steps must not run with a copy nobody can find.
 export function markMigrationsRan(dataBackup: string | null): void {
-  updateMarker((m) => {
-    if (!m) return null;
-    if (m.phase !== 'booting-new' && m.phase !== 'rolled-back') return null;
-    if (m.migrationsRanDuringEpisode) return null;
-    return { ...m, migrationsRanDuringEpisode: true, dataBackup };
-  });
+  const owed = (m: UpdateMarker | null): m is UpdateMarker =>
+    m !== null && (m.phase === 'booting-new' || m.phase === 'rolled-back') && !m.migrationsRanDuringEpisode;
+  if (owed(updateMarker((m) => (owed(m) ? { ...m, migrationsRanDuringEpisode: true, dataBackup } : null)))) {
+    throw new Error(`Dojo stopped: the copy of your data could not be recorded in ${UPDATE_STATE_PATH}, so a failed `
+      + 'update could not be undone. Nothing was changed. Check that the disk is not full, then start Dojo again.');
+  }
 }
 
 // Health-confirm (index.ts, ~90s after server.listen). A new build ends 'healthy'; a restored build stays

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { createLogger } from '../logger.js';
+import { readMarker } from '../update-state.js';
 
 const logger = createLogger('migration-backup');
 
@@ -144,36 +145,18 @@ function takeSnapshot(
       dbBytes,
     };
 
-    // Keep the newest 2 plus the update-in-progress baseline: of the snapshots whose target this box has not
-    // reached yet, the one from the lowest applied level. A crash loop re-snapshots the broken state on every
-    // boot and would otherwise prune the one good copy. A file whose name does not parse (a hand-made one, or
-    // one named by number in the older `-to-` form) is never pinned and goes by age.
+    // Keep the newest 2 plus the copy the update record names: a crash loop takes a copy of the
+    // half-changed data at every start and would otherwise prune the one good copy.
     const KEEP_NEWEST = 2;
     try {
-      const backups = fs.readdirSync(backupsDir)
+      const recorded = readMarker()?.dataBackup;
+      const newestFirst = fs.readdirSync(backupsDir)
         .filter(f => f.startsWith('dojo-pre-') && f.endsWith('.db'))
-        .map(f => {
-          const full = path.join(backupsDir, f);
-          const named = /^dojo-pre-(\d+)-of-(\d+)-/.exec(f);
-          return {
-            full,
-            from: named ? Number(named[1]) : null,
-            to: named ? Number(named[2]) : null,
-            mtimeMs: fs.statSync(full).mtimeMs,
-          };
-        })
+        .map(f => path.join(backupsDir, f))
+        .map(full => ({ full, mtimeMs: fs.statSync(full).mtimeMs }))
         .sort((a, b) => b.mtimeMs - a.mtimeMs);
-      const baseline = backups
-        .filter(b => b.to !== null && b.to > lastApplied && b.from !== null)
-        .reduce<(typeof backups)[number] | null>(
-          (lowest, b) => (
-            !lowest || b.from! < lowest.from!
-              || (b.from === lowest.from && b.mtimeMs < lowest.mtimeMs)
-          ) ? b : lowest,
-          null,
-        );
-      for (const stale of backups.slice(KEEP_NEWEST)) {
-        if (baseline && stale.full === baseline.full) continue;
+      for (const stale of newestFirst.slice(KEEP_NEWEST)) {
+        if (stale.full === recorded) continue;
         try { fs.rmSync(stale.full, { force: true }); }
         catch (err) {
           logger.debug('Failed to prune old pre-migration backup', {
@@ -201,8 +184,9 @@ export function migrationBackupOverridePresent(dataDir: string): boolean {
   return fs.existsSync(path.join(dataDir, MIGRATION_BACKUP_OVERRIDE_FILE));
 }
 
-/** True when someone has explicitly said this chain may run with no way back. Consumes. */
-function takeOverride(dataDir: string): boolean {
+/** True when someone has explicitly said this chain may run with no way back. Consumes: a chain that runs
+ *  without a copy takes it, and so does an update confirmed healthy, so it never reaches a later update. */
+export function takeOverride(dataDir: string): boolean {
   if (process.env[MIGRATION_BACKUP_OVERRIDE_ENV] === '1') return true;
   const overridePath = path.join(dataDir, MIGRATION_BACKUP_OVERRIDE_FILE);
   if (!fs.existsSync(overridePath)) return false;
@@ -245,13 +229,13 @@ function refusalMessage(outcome: MigrationBackupOutcome, dataDir: string): strin
   ].join('\n');
 }
 
-/** Snapshot before a pending chain applies. Returns when the chain may proceed; throws
+/** Snapshot before a pending chain applies. Returns its path (null: none was made) when the chain may proceed; throws
  *  `MigrationBackupRequiredError` when it may not, with the reason in the message. */
 export function ensurePreChainBackup(
   db: Database.Database,
   allFiles: string[],
   pending: string[],
-): void {
+): string | null {
   const at = new Date().toISOString();
   const dbPath = db.name;
 
@@ -261,7 +245,7 @@ export function ensurePreChainBackup(
       status: 'not-applicable', at, overridden: false, pendingMigrations: pending.length,
       reason: 'this database has no file on disk',
     });
-    return;
+    return null;
   }
 
   const dataDir = path.dirname(dbPath);
@@ -273,7 +257,7 @@ export function ensurePreChainBackup(
       status: 'not-applicable', at, overridden: false, pendingMigrations: pending.length,
       reason: 'first run: no applied migrations to restore to',
     });
-    return;
+    return null;
   }
 
   const outcome = takeSnapshot(db, dbPath, allFiles, pending);
@@ -284,7 +268,7 @@ export function ensurePreChainBackup(
       path: outcome.path, bytes: outcome.bytes,
       durationMs: outcome.durationMs, pendingMigrations: outcome.pendingMigrations,
     });
-    return;
+    return outcome.path ?? null;
   }
 
   if (takeOverride(dataDir)) {
@@ -297,7 +281,7 @@ export function ensurePreChainBackup(
         freeBytes: overridden.freeBytes, neededBytes: overridden.neededBytes,
         pendingMigrations: overridden.pendingMigrations },
     );
-    return;
+    return null;
   }
 
   recordOutcome(db, outcome);

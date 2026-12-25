@@ -158,22 +158,6 @@ describe('a park crossing the bridge lands as a failed-closed delegation', () =>
     expect(keyOf('m-parky')).toBe('parking-lot:t6');
     expect((db.prepare('SELECT count(*) c FROM messages').get() as { c: number }).c).toBe(before);
   });
-
-  it('POSITIVE: the rest of the chain then completes to the end, with the parks closed', () => {
-    seedKey('m-p1', 'park:t1');
-    seedKey('m-p2', 'park:~t1|t2#t2');
-    mockDb.current = db;
-    expect(() => runMigrations()).not.toThrow();
-    expect((db.prepare('SELECT count(*) c FROM _migrations').get() as { c: number }).c)
-      .toBe(FILES.length);
-    expect((db.prepare('SELECT name FROM _migrations ORDER BY name DESC LIMIT 1')
-      .get() as { name: string }).name).toBe(LAST);
-    expect((db.prepare(`PRAGMA integrity_check`).get() as { integrity_check: string }).integrity_check)
-      .toBe('ok');
-    // 148 dropped the column, so the keys are gone with it — but the rows are still here.
-    expect((db.prepare(`SELECT count(*) c FROM messages WHERE id IN ('m-p1','m-p2')`)
-      .get() as { c: number }).c).toBe(2);
-  });
 });
 
 describe('on a body that already completed the .17 chain, the file is a clean no-op', () => {
@@ -249,13 +233,8 @@ describe('the evidence for putting the guard in the runner rather than in the SQ
   it('NEGATIVE: the guard does NOT fire when the column is present — the file really runs', () => {
     db = new Database(':memory:');
     applyChainUpTo(db, BRIDGE, [CLOSER]);
-    db.prepare(`INSERT INTO agents (id, name, status) VALUES ('a1', 'A', 'idle')`).run();
-    seedKey('m-park', 'park:t1');
     mockDb.current = db;
     runMigrations();
-    // If the guard had skipped it, this row would still say `park:` at 147 and lose its key
-    // at 148 with nothing recorded. Read the proof off the chain's own product instead: the
-    // repair ran, so no park was ever seen by 147.
     expect((db.prepare('SELECT checksum FROM _migrations WHERE name = ?').get(CLOSER) as
       { checksum: string | null }).checksum).not.toBeNull();
     expect((db.prepare('SELECT count(*) c FROM _migrations').get() as { c: number }).c)

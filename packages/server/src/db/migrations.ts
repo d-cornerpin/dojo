@@ -3,13 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getDb } from './connection.js';
-import { ensurePreChainBackup, readLastMigrationBackup } from './migration-backup.js';
+import { ensurePreChainBackup } from './migration-backup.js';
 import { markMigrationsRan } from '../update-state.js';
+import { TAKE_35_FIRST } from '../update/version-order.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('migrations');
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(__dirname, 'migrations');
+/** The step 3.1.17 brought: data in use without it is from a version too old to come straight here. */
+const STEP_OF_3_1_17 = '900_stable_upgrade_day_reconcile.sql';
 
 /** What `_migrations.checksum` records: sha256 of the file text with CRLF normalised. */
 const migrationChecksum = (sqlText: string): string =>
@@ -177,10 +180,17 @@ function runSqlMigrations(db: ReturnType<typeof getDb>): void {
     f => !db.prepare('SELECT name FROM _migrations WHERE name = ?').get(f),
   );
 
-  // Snapshot before any pending migration (see migration-backup.ts). Its throw is deliberately not caught:
+  // An older version's own updater never meets the installer's refusal, so the data is asked too. A first
+  // install cut off part-way has no message yet and goes on.
+  if (pending.includes(STEP_OF_3_1_17) && db.prepare('SELECT 1 FROM messages LIMIT 1').get()) {
+    throw new Error(`Dojo stopped: this data is from a version too old to come straight to this one. ${TAKE_35_FIRST} Nothing was changed.`);
+  }
+
+  // Snapshot before any pending migration (see migration-backup.ts), and its record in the update episode
+  // before the first step can put the data ahead. A throw is deliberately not caught:
   // a boot that fails before any migration applied is still covered by the watchdog's auto-rollback.
   if (pending.length > 0) {
-    ensurePreChainBackup(db, files, pending);
+    markMigrationsRan(ensurePreChainBackup(db, files, pending));
   }
 
   // FK checks off for the whole chain (migrations drop and recreate cross-referenced tables). Set outside
@@ -216,7 +226,6 @@ function runSqlMigrations(db: ReturnType<typeof getDb>): void {
   });
 
   const chainStart = Date.now();
-  let ran = false;
   for (const file of pending) {
     const sql = readMigrationFile(file);
     const missing = unmetRequirement(db, sql);
@@ -238,8 +247,6 @@ function runSqlMigrations(db: ReturnType<typeof getDb>): void {
       db.pragma('foreign_keys = ON');
       throw err;
     }
-    // The first commit puts the data ahead of the build it replaced: an update episode records that, and its copy.
-    if (!ran) { ran = true; markMigrationsRan(readLastMigrationBackup(db)?.path ?? null); }
     // The one-path upgrade reports what it mapped, per class, on the line that says it ran.
     const mapped = file === '901_task_done_one_path.sql'
       ? (db.prepare("SELECT value FROM config WHERE key = 'task_done_upgrade_last'").get() as { value: string } | undefined)?.value : undefined;

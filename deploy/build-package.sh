@@ -18,8 +18,8 @@ fail() { echo "" >&2; echo "❌ $*" >&2; exit 1; }
 echo "🥋 Building DOJO Platform package..."
 echo ""
 
-# Clean previous build
-rm -rf "$DIST_DIR"
+# Clean previous build, the compiled folders too: tsc never removes the output of a deleted source file.
+rm -rf "$DIST_DIR" "$PROJECT_ROOT/packages/server/dist" "$PROJECT_ROOT/packages/shared/dist" "$PROJECT_ROOT/packages/shared/"*.tsbuildinfo
 mkdir -p "$DIST_DIR/$OUTPUT_NAME"
 
 cd "$PROJECT_ROOT"

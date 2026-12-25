@@ -14,7 +14,7 @@ import { attachIdleBound } from '../child-idle-bound.js';
 import { cloneTree } from './copy-tree.js';
 import { isOutOfSpaceError, outOfSpaceFailureMessage } from './disk-preflight.js';
 import { childFailureText } from './child-failure.js';
-import { compareVersions } from './version-order.js';
+import { compareVersions, TAKE_35_FIRST } from './version-order.js';
 
 const execFileAsync = promisify(execFile);
 const logger = createLogger('install-tree');
@@ -53,7 +53,11 @@ export function stagePackageCopy(source: string, dojoDir: string): { work: strin
   return { work, staged: path.join(work, 'platform') };
 }
 
-export function discardWorkDir(work: string): void { fs.rmSync(work, { recursive: true, force: true }); }
+/** Never throws: a folder that will not go says nothing about the install, and `leftovers.ts` takes it at a later start. */
+export function discardWorkDir(work: string): void {
+  try { fs.rmSync(work, { recursive: true, force: true }); }
+  catch (err) { logger.warn('The install work folder could not be removed; a later start removes it', { work, error: (err as Error).message }); }
+}
 
 export function pidAlive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; }
@@ -179,6 +183,8 @@ export interface InstallTreeArgs {
   /** The version being replaced, for the record. Read from the live tree when null. */
   previousVersion: string | null;
   runInstall: (cwd: string) => Promise<unknown>;
+  /** Runs when the new tree is ready and checked, with nothing locked: the in-app update waits here for a quiet moment. */
+  beforeSwap?: () => Promise<void>;
   /** Progress, and the seam the fault-injection suite kills the process at. */
   onStep?: (step: InstallStep) => void;
 }
@@ -191,39 +197,43 @@ export async function installPlatformTree(a: InstallTreeArgs): Promise<InstallTr
   const kept = `Nothing was changed: Dojo is still running ${live ?? 'the version it had'}.`;
   const step = (s: InstallStep): void => { logger.info('install step', { step: s, target: a.targetVersion }); a.onStep?.(s); };
   const fail = (message: string): InstallTreeResult => {
-    fs.rmSync(a.stagedDir, { recursive: true, force: true });
+    discardWorkDir(a.stagedDir);
     logger.warn('install refused before the swap; the live tree is untouched', { message });
     return { ok: false, message };
   };
 
   // Guards the 4.0 installer and updates run by a box already on 4.0: a box older than 3.1.17 (or one whose
-  // version cannot be read) must update to the latest 3.5 first. An older box's own updater never reaches it; a first install is never refused.
+  // version cannot be read) must update to the latest 3.5 first. An older box's own updater never reaches it (db/migrations.ts
+  // asks the data at the start); a first install is never refused.
   if (fs.existsSync(platformDir) && (live === null || compareVersions(live, OLDEST_STRAIGHT_UPDATE_FROM) < 0)) {
-    return fail(`This Dojo (${live ?? 'its version could not be read'}) is too old to update straight to ${a.targetVersion}. Update to the latest 3.5 release first, then update again. ${kept}`);
+    return fail(`This Dojo (${live ?? 'its version could not be read'}) is too old to update straight to ${a.targetVersion}. ${TAKE_35_FIRST} ${kept}`);
   }
 
+  // ── 1. PREPARE, beside the live tree. Nothing here touches it, so nothing is locked. ──
+  try {
+    const liveModules = path.join(platformDir, 'node_modules');
+    const stagedModules = path.join(a.stagedDir, 'node_modules');
+    if (fs.existsSync(liveModules) && !fs.existsSync(stagedModules)) await cloneTree(liveModules, stagedModules);
+    step('deps-cloned');
+    await a.runInstall(a.stagedDir);
+    step('deps-installed');
+  } catch (err) {
+    const why = childFailureText(err).slice(0, 300);
+    if (isOutOfSpaceError(err)) return fail(`${outOfSpaceFailureMessage(why)} ${kept}`);
+    return fail(`The update could not finish preparing ${a.targetVersion}: its add-ons did not install (${why}). ${kept} Check the internet connection and run the update again.`);
+  }
+  const bad = await verifyStagedTree(a.stagedDir, a.targetVersion);
+  if (bad) return fail(`The downloaded ${a.targetVersion} did not pass its safety check (${bad}), so it was not installed. ${kept}`);
+  step('verified');
+  await a.beforeSwap?.();
+
+  // ── 2. SWAP, under the lock. Recorded first, so a crash between the renames can be finished. ──
   const release = acquireSwapLock(a.dojoDir);
   if (typeof release !== 'function') return fail(`The update could not start: ${release.busy}. ${kept}`);
   let marked = false;
   try {
-    // ── 1. PREPARE, beside the live tree. Nothing here touches it. ──
-    try {
-      const liveModules = path.join(platformDir, 'node_modules');
-      const stagedModules = path.join(a.stagedDir, 'node_modules');
-      if (fs.existsSync(liveModules) && !fs.existsSync(stagedModules)) await cloneTree(liveModules, stagedModules);
-      step('deps-cloned');
-      await a.runInstall(a.stagedDir);
-      step('deps-installed');
-    } catch (err) {
-      const why = childFailureText(err).slice(0, 300);
-      if (isOutOfSpaceError(err)) return fail(`${outOfSpaceFailureMessage(why)} ${kept}`);
-      return fail(`The update could not finish preparing ${a.targetVersion}: its add-ons did not install (${why}). ${kept} Check the internet connection and run the update again.`);
-    }
-    const bad = await verifyStagedTree(a.stagedDir, a.targetVersion);
-    if (bad) return fail(`The downloaded ${a.targetVersion} did not pass its safety check (${bad}), so it was not installed. ${kept}`);
-    step('verified');
-
-    // ── 2. SWAP. Recorded first, so a crash between the renames can be finished. ──
+    const now = treeVersion(platformDir);
+    if (now !== live) return fail(`The update to ${a.targetVersion} was not installed: Dojo was changed to ${now ?? 'another version'} while it was being prepared. Run the update again.`);
     const liveExists = fs.existsSync(platformDir);
     const aside = path.join(a.dojoDir, `platform.backup-${live}`); // used only when a live tree exists, and then its version is known
     if (liveExists && fs.existsSync(aside)) await execFileAsync('rm', ['-rf', aside]);

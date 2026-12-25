@@ -68,7 +68,7 @@ describe('backup.sh saves a whole database', () => {
     expect(status).toBe(1);
     expect(out).toContain('nothing was backed up');
     expect(out).not.toContain('Backup complete');
-    expect(fs.readdirSync(path.join(home, '.dojo', 'backups'))).toEqual([]);
+    expect(fs.existsSync(path.join(home, '.dojo', 'backups'))).toBe(false);
   });
 
   it('a running WAL database is saved as one whole file, not as three torn pieces', () => {
@@ -110,24 +110,42 @@ describe('backup.sh saves a whole database', () => {
     expect(fs.readFileSync(path.join(backupDir, 'prompts', 'a.md'), 'utf-8')).toBe('hi');
   });
 
-  it('the keep-10 pruning is unchanged: the new folder and the nine newest olds survive', () => {
+  it.each(['secrets.yaml', 'prompts', 'techniques'])('a copy of %s that fails is named, and the folder is not called a whole backup', (item) => {
+    const home = scratchHome();
+    restingDb(home);
+    const source = path.join(home, '.dojo', item);
+    if (item === 'secrets.yaml') fs.writeFileSync(source, 'jwt_secret: x'); else fs.mkdirSync(source);
+    fs.chmodSync(source, 0o000);
+    const { status, out } = runBackup(home);
+    fs.chmodSync(source, 0o700);
+    expect(status).toBe(1);
+    expect(out).toContain(item);
+    expect(out).not.toContain('Backup complete');
+    expect(path.basename(theBackupDir(home))).toMatch(/-incomplete$/);
+  });
+
+  it('a database that does not pass its check is not called a whole backup', () => {
+    const home = scratchHome();
+    fs.mkdirSync(path.join(home, '.dojo', 'data'));
+    fs.writeFileSync(path.join(home, '.dojo', 'data', 'dojo.db'), 'not a database'.repeat(500));
+    const { status, out } = runBackup(home);
+    expect(status).toBe(1);
+    expect(out).toContain('dojo.db');
+    expect(out).not.toContain('Backup complete');
+  });
+
+  it('ten of its own backups are kept, and a folder it did not make is never removed', () => {
     const home = scratchHome();
     const backups = path.join(home, '.dojo', 'backups');
     restingDb(home);
-    fs.mkdirSync(backups);
-    const oldest = Math.floor(Date.now() / 1000) - 3 * 86_400;
-    for (let i = 1; i <= 11; i++) {
-      const dir = path.join(backups, `old-${String(i).padStart(2, '0')}`);
-      fs.mkdirSync(dir);
-      const t = oldest + i * 60;
-      fs.utimesSync(dir, t, t);
-    }
+    for (let i = 1; i <= 11; i++) fs.mkdirSync(path.join(backups, `202601${String(i).padStart(2, '0')}-120000`), { recursive: true });
+    fs.mkdirSync(path.join(backups, 'my-own-folder'));
     const { status } = runBackup(home);
     expect(status).toBe(0);
     const entries = fs.readdirSync(backups);
-    expect(entries).toHaveLength(10);
-    expect(entries.filter((e) => /^\d{8}-\d{6}$/.test(e))).toHaveLength(1);
-    expect(entries).not.toContain('old-01');
-    expect(entries).not.toContain('old-02');
+    expect(entries.filter((e) => /^\d{8}-\d{6}$/.test(e))).toHaveLength(10);
+    expect(entries).not.toContain('20260102-120000');
+    expect(entries).toContain('20260103-120000');
+    expect(entries).toContain('my-own-folder');
   });
 });

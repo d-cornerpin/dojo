@@ -97,35 +97,7 @@ backup_user_data() {
   echo "💾 Backing up data to $BACKUP_DIR..."
   copy_failed=""
   mkdir -p "$BACKUP_DIR" || copy_failed="$copy_failed backup-folder"
-  if [ -f "$DOJO_DIR/data/dojo.db" ]; then
-    # Every step's exit status counts: a copy cut short by a full disk leaves a non-empty, broken
-    # file, so "the file exists" proves nothing. The saved database must also pass a check.
-    db_ok=0
-    if command -v sqlite3 >/dev/null 2>&1 && sqlite3 "$DOJO_DIR/data/dojo.db" ".backup '$BACKUP_DIR/dojo.db'" 2>/dev/null; then
-      db_ok=1
-    else
-      rm -f "$BACKUP_DIR/dojo.db"
-      if cp "$DOJO_DIR/data/dojo.db" "$BACKUP_DIR/" 2>/dev/null; then
-        db_ok=1
-        for ext in -wal -shm; do
-          if [ -e "$DOJO_DIR/data/dojo.db$ext" ]; then
-            cp "$DOJO_DIR/data/dojo.db$ext" "$BACKUP_DIR/" 2>/dev/null || db_ok=0
-          fi
-        done
-        [ "$(wc -c < "$BACKUP_DIR/dojo.db" 2>/dev/null | tr -d ' ')" = "$(wc -c < "$DOJO_DIR/data/dojo.db" | tr -d ' ')" ] || db_ok=0
-      fi
-    fi
-    if [ "$db_ok" = 1 ] && [ ! -s "$BACKUP_DIR/dojo.db" ]; then db_ok=0; fi
-    if [ "$db_ok" = 1 ] && command -v sqlite3 >/dev/null 2>&1; then
-      [ "$(sqlite3 "$BACKUP_DIR/dojo.db" 'PRAGMA quick_check' 2>/dev/null | head -1)" = "ok" ] || db_ok=0
-    fi
-    [ "$db_ok" = 1 ] || copy_failed="$copy_failed dojo.db"
-  fi
-  for item in secrets.yaml prompts techniques; do
-    if [ -e "$DOJO_DIR/$item" ]; then
-      cp -R "$DOJO_DIR/$item" "$BACKUP_DIR/" 2>/dev/null || copy_failed="$copy_failed $item"
-    fi
-  done
+  save_core_data "$BACKUP_DIR"
 
   # Everything else the person made lives under ~/.dojo too (uploads, the rest of data/, memory files,
   # custom voice imports, loose technique scripts, ...). Copy every top-level entry except app code

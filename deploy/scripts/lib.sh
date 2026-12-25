@@ -62,3 +62,33 @@ service_pid() {
     listing="$(launchctl list 2>/dev/null)"
     awk -v label="com.dojo.$1" '$3 == label && $1 != "-" { print $1 }' <<<"$listing"
 }
+
+# THE one saver of the database, the keys, the prompts and the techniques: into folder $1. Every step's exit
+# status counts (a copy cut short by a full disk leaves a non-empty, broken file) and the saved database must
+# pass a check. What could not be saved is added to `copy_failed`.
+save_core_data() {
+    local db="$DOJO_DIR/data/dojo.db" to="$1" ok ext item sides=""
+    if [ -f "$db" ]; then
+        ok=1
+        if ! { command -v sqlite3 >/dev/null 2>&1 && sqlite3 "$db" ".backup '$to/dojo.db'" 2>/dev/null; }; then
+            # No sqlite3, or it failed: the database file and its side files, as they are.
+            sides=1
+            rm -f "$to/dojo.db"
+            for ext in "" -wal -shm; do
+                [ -n "$ext" ] && [ ! -e "$db$ext" ] && continue
+                cp "$db$ext" "$to/" 2>/dev/null || ok=0
+            done
+            [ "$(stat -f %z "$to/dojo.db" 2>/dev/null)" = "$(stat -f %z "$db")" ] || ok=0
+        fi
+        [ -s "$to/dojo.db" ] || ok=0
+        if [ "$ok" = 1 ] && command -v sqlite3 >/dev/null 2>&1; then
+            [ "$(sqlite3 "$to/dojo.db" 'PRAGMA quick_check' 2>/dev/null | head -1)" = "ok" ] || ok=0
+            [ -n "$sides" ] || rm -f "$to/dojo.db-wal" "$to/dojo.db-shm"   # empty ones the check itself made
+        fi
+        [ "$ok" = 1 ] || copy_failed="$copy_failed dojo.db"
+    fi
+    for item in secrets.yaml prompts techniques; do
+        [ -e "$DOJO_DIR/$item" ] || continue
+        cp -R "$DOJO_DIR/$item" "$to/" 2>/dev/null || copy_failed="$copy_failed $item"
+    done
+}

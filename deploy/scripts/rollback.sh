@@ -127,6 +127,9 @@ tree_version() {
     sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1/package.json" | head -1
 }
 
+# A whole build has its manifest and its server program; a copy or a removal that was cut short may lack either.
+is_build() { [ -f "$1/package.json" ] && [ -f "$1/packages/server/dist/index.js" ]; }
+
 if [ "$HEAL" = 1 ] && [ "$PRINT" != 1 ]; then
     if [ -f "$PLATFORM_DIR/package.json" ]; then
         echo "Nothing to repair: the platform folder is in place."
@@ -191,16 +194,15 @@ version_sort_key() {
 #    build. Parsed with sed rather than node: this script must work on a box where
 #    node is the very thing that is broken.
 #
-#    A backup that is missing (already consumed by an earlier rollback) or torn (a
-#    `cp -R` that was cut short leaves no package.json) falls through to the name
-#    scan below rather than being restored: a half-copied tree is the brick this
-#    whole path exists to avoid.
+#    A backup that is missing (already consumed by an earlier rollback) or torn
+#    (is_build) falls through to the name scan below, which skips torn ones too: a
+#    half-copied tree is the brick this whole path exists to avoid.
 newest_backup=""
 selection_reason=""
 marker_file="$DOJO_DIR/update-state.json"
 if [ -f "$marker_file" ]; then
     episode_backup="$(sed -n 's/.*"backupDir"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$marker_file" | head -1)"
-    if [ -n "${episode_backup:-}" ] && [ -d "$episode_backup" ] && [ -f "$episode_backup/package.json" ]; then
+    if [ -n "${episode_backup:-}" ] && is_build "$episode_backup"; then
         newest_backup="$episode_backup"
         selection_reason="recorded by this update episode"
     fi
@@ -216,7 +218,7 @@ if [ -z "$newest_backup" ]; then
     newest_key=""
     newest_mtime=0
     for d in "$DOJO_DIR/$BACKUP_PREFIX"*; do
-        [ -d "$d" ] || continue
+        is_build "$d" || continue
         ver="$(basename "$d" | sed "s/^${BACKUP_PREFIX}//")"
         key="$(version_sort_key "$ver")"
         m="$(stat -f %m "$d" 2>/dev/null || echo 0)"
@@ -256,7 +258,7 @@ if [ "$PRINT" = 1 ]; then
 fi
 
 if [ -z "$newest_backup" ]; then
-    echo "ERROR: No ${BACKUP_PREFIX}* directory found in $DOJO_DIR: nothing to roll back to."
+    echo "ERROR: No whole ${BACKUP_PREFIX}* directory found in $DOJO_DIR: nothing to roll back to."
     unchanged "there is no earlier version of Dojo on this Mac to go back to" "See ~/.dojo/scripts/IF-AN-UPDATE-FAILS.md."
     exit 1
 fi
@@ -265,13 +267,8 @@ fi
 # directory name is a label the updater wrote, the package.json is the build's own
 # word for what it is, and an episode-recorded path need not carry the prefix.
 target_ver="$(basename "$newest_backup" | sed "s/^${BACKUP_PREFIX}//")"
-parsed_target=""
-had_pkg=0
-if [ -f "$newest_backup/package.json" ]; then
-    had_pkg=1
-    parsed_target="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$newest_backup/package.json" | head -1)"
-    [ -n "$parsed_target" ] && target_ver="$parsed_target"
-fi
+parsed_target="$(tree_version "$newest_backup")"
+[ -n "$parsed_target" ] && target_ver="$parsed_target"
 
 # Current version, best-effort and without a node dependency (node may be the
 # very thing that's broken).
@@ -341,16 +338,11 @@ if [ -d "$PLATFORM_DIR" ]; then
 fi
 
 echo "   Restoring $target_ver..."
-# The restore counts only when the move worked AND the folder in place is the build we meant: by the
-# build's own markers (its package.json, and its version when that file states one). A backup whose
-# package.json carries no version line is accepted on the package.json alone, as it always was.
+# The restore counts only when the move worked AND the folder in place is the build we meant: a whole
+# build, of the version its package.json states when it states one.
 restore_ok=0
 if mv "$newest_backup" "$PLATFORM_DIR"; then
-    restore_ok=1
-    if [ "$had_pkg" = 1 ]; then
-        [ -f "$PLATFORM_DIR/package.json" ] || restore_ok=0
-        if [ -n "$parsed_target" ] && [ "$(tree_version "$PLATFORM_DIR")" != "$target_ver" ]; then restore_ok=0; fi
-    fi
+    if is_build "$PLATFORM_DIR" && [ "$(tree_version "$PLATFORM_DIR")" = "$parsed_target" ]; then restore_ok=1; fi
     if [ "$restore_ok" = 0 ] && [ ! -e "$newest_backup" ]; then
         # The move worked but the build is not the one meant: send it back to the name later
         # rollbacks (and --print-target) look for, rather than hiding it under another name.

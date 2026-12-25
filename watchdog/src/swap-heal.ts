@@ -18,6 +18,11 @@ function treeVersion(dir: string): string | null {
   } catch { return null; }
 }
 
+/** The version of a saved copy rollback.sh would put back (its is_build), or null. */
+function savedVersion(dir: string): string | null {
+  return fs.existsSync(path.join(dir, 'packages', 'server', 'dist', 'index.js')) ? treeVersion(dir) : null;
+}
+
 function pidAlive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; }
 }
@@ -54,10 +59,10 @@ export function decideSwapHeal(dojoDir: string, marker: UpdateMarker | null): Sw
         + `I am finishing the update now. Your data was not touched, and Dojo will start ${target} on its own in a minute.`,
     };
   }
-  const recorded = marker?.backupDir ? treeVersion(marker.backupDir) : null;
+  const recorded = marker?.backupDir ? savedVersion(marker.backupDir) : null;
   let anyBackup = recorded !== null;
   try {
-    anyBackup ||= fs.readdirSync(dojoDir).some((n) => n.startsWith(BACKUP_PREFIX) && treeVersion(path.join(dojoDir, n)) !== null);
+    anyBackup ||= fs.readdirSync(dojoDir).some((n) => n.startsWith(BACKUP_PREFIX) && savedVersion(path.join(dojoDir, n)) !== null);
   } catch { /* unreadable: treated as none */ }
   if (anyBackup) {
     return {

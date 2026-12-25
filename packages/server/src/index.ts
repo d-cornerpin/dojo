@@ -21,7 +21,8 @@ import { broadcast } from './gateway/ws.js';
 import { checkTimeouts, reArmSpawnTimeouts } from './agent/spawner.js';
 import { killTunnelSync } from './services/tunnel.js';
 import { getPrimaryAgentId, getPrimaryAgentName } from './config/platform.js';
-import { recordBootAttempt, confirmHealthy, readMarker, synthesizeMigrationBootEpisode } from './update-state.js';
+import { recordBootAttempt, synthesizeMigrationBootEpisode } from './update-state.js';
+import { scheduleUpdateHealthConfirm } from './update-episode.js';
 import { probeFsCaseInsensitive, setFsCaseInsensitive } from './agent/path-guards.js';
 import { homeDir } from './home.js';
 import { notForAgentsReason } from './agent/main-model-floor.js';
@@ -31,9 +32,6 @@ import { stopBackgroundClocks } from './shutdown-clocks.js';
 
 const logger = createLogger('main');
 const PORT = parseInt(process.env.DOJO_PORT ?? '3001', 10);
-
-// How long a self-update boot must stay continuously up before its update-state marker flips to healthy.
-const HEALTH_CONFIRM_DELAY_MS = 90_000;
 
 // Applied-migration count (`_migrations`, 0 if absent); the boot sentinel uses it to detect a schema change.
 function countAppliedMigrations(): number {
@@ -55,28 +53,6 @@ function countAvailableMigrationFiles(): number {
   } catch {
     return 0;
   }
-}
-
-// For a self-update boot, re-check the DB after ~90s of uptime and mark the episode healthy; a crash
-// before then leaves it to the watchdog.
-function scheduleUpdateHealthConfirm(): void {
-  const marker = readMarker();
-  if (!marker) return;
-  if (marker.phase !== 'booting-new' && marker.phase !== 'booting-restore' && marker.phase !== 'rolled-back') return;
-  if (marker.confirmedHealthyAt) return;
-  setTimeout(() => {
-    try {
-      getDb().prepare('SELECT 1').get();
-    } catch (err) {
-      logger.warn('Update health check: DB self-check failed, leaving the update episode open for the watchdog', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return;
-    }
-    if (confirmHealthy()) {
-      logger.info('Update health check: self-update boot confirmed healthy, update episode cleared');
-    }
-  }, HEALTH_CONFIRM_DELAY_MS);
 }
 
 // Log uncaught crashes before exiting; still exit so dev-mode (tsx watch) restarts cleanly.
