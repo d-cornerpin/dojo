@@ -32,5 +32,10 @@ describe('filling a technique placeholder stores a saved login, not the value', 
     expect(name).not.toBeNull();
     const { getCredentialByService } = await import('../../credentials/store.js');
     expect(getCredentialByService(name![1], null)?.credentials[name![2]]).toBe(VALUE);
+
+    // A corrected value is saved too, and the reply says so.
+    const again = await dojo.text(MAIN, 'technique_set_placeholder', { technique: t.id, label: 'WEATHER_KEY', value: `${VALUE}-fixed` });
+    expect(again).toContain('the saved login was updated');
+    expect(getCredentialByService(name![1], null)?.credentials[name![2]]).toBe(`${VALUE}-fixed`);
   });
 });

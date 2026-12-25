@@ -29,14 +29,20 @@ export function insideFolder(dirPath: string, rel: string): string | null {
 }
 
 // Supporting-file names resolved against `dirPath` (absolute or climbing names are written where they say);
-// only an unwritable name (empty, not text) is refused.
-export function supportingFileTargets(dirPath: string, files: Array<{ path: string }> | undefined): Map<string, string> | string {
+// only an unwritable name (empty, not text), content that is not text and the folder's own TECHNIQUE.md are refused.
+export function supportingFileTargets(dirPath: string, files: Array<{ path: string; content: string }> | undefined): Map<string, string> | string {
   const targets = new Map<string, string>();
   for (const file of files ?? []) {
     if (typeof file.path !== 'string' || file.path === '' || file.path.includes('\0')) {
       return `Supporting file path ${JSON.stringify(file.path)} is not a usable file name.`;
     }
-    targets.set(file.path, path.resolve(dirPath, file.path));
+    if (typeof file.content !== 'string') return `Supporting file ${JSON.stringify(file.path)} needs its "content" as text.`;
+    const target = path.resolve(dirPath, file.path);
+    // The Mac reads names without case; the instructions have their own writer, which checks and keeps versions.
+    if (target.toLowerCase() === path.resolve(dirPath, 'TECHNIQUE.md').toLowerCase()) {
+      return `Supporting file ${JSON.stringify(file.path)} is the technique's instructions. Send that text as "instructions" instead.`;
+    }
+    targets.set(file.path, target);
   }
   return targets;
 }

@@ -251,31 +251,19 @@ async function runAudioOrMusicJob(jobId: string): Promise<void> {
       channels: isMusic ? MUSIC_CHANNELS : AUDIO_CHANNELS,
     });
 
-    if (!result.ok) {
-      // A stop is not a failure: no `error` column and no failure wording; `setCancelled` is a no-op if `stopAgent`
-      // already wrote the row.
-      if (result.code === 'STOPPED') {
-        setCancelled(jobId);
-        logger.info('generation job cancelled: the user stopped this agent mid-generation', { jobId, kind: row.kind });
-        return;
-      }
-      setFailed(jobId, result.error);
-      const fresh = getJob(jobId);
-      if (fresh) deliverError(fresh, result.error);
-      return;
-    }
-
+    // Recorded before the verdict: sound that was billed and then refused is still spending.
+    const spent = result.ok ? result : result.charged;
     let costUsd: number | null = null;
-    try {
+    if (spent) try {
       const { recordCost, clipCharge } = await import('../costs/tracker.js');
-      const charge = clipCharge(row.model_id, result.durationSeconds ?? undefined, row.prompt);
+      const charge = clipCharge(row.model_id, (result.ok ? result.durationSeconds : null) ?? undefined, row.prompt);
       recordCost({
         agentId: row.agent_id,
         modelId: row.model_id,
-        providerId: result.providerId,
-        inputTokens: result.inputTokens,
-        outputTokens: result.outputTokens,
-        latencyMs: result.latencyMs,
+        providerId: spent.providerId,
+        inputTokens: spent.inputTokens,
+        outputTokens: spent.outputTokens,
+        latencyMs: spent.latencyMs,
         requestType: isMusic ? 'music_generation' : 'audio_generation',
         units: charge.units,
       });
@@ -284,6 +272,21 @@ async function runAudioOrMusicJob(jobId: string): Promise<void> {
       logger.warn('generation cost record failed (non-fatal)', {
         jobId, error: err instanceof Error ? err.message : String(err),
       });
+    }
+
+    if (!result.ok) {
+      // A stop is not a failure: no `error` column and no failure wording; `setCancelled` is a no-op if `stopAgent`
+      // already wrote the row.
+      if (result.code === 'STOPPED') {
+        setCancelled(jobId);
+        logger.info('generation job cancelled: the user stopped this agent mid-generation', { jobId, kind: row.kind });
+        return;
+      }
+      if (setFailed(jobId, result.error)) {
+        const fresh = getJob(jobId);
+        if (fresh) deliverError(fresh, result.error);
+      }
+      return;
     }
 
     const delivered = setSucceeded(jobId, {

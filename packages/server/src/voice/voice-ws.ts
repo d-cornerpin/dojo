@@ -19,6 +19,7 @@ import { loadVoiceSettings, HOLD_RANGES, type VoiceSettings } from './voice-sett
 import { synthesizeClauseStream, createClauseQueue, loadPhonon } from './tts-service.js';
 import { recordAtDoor, recordedId } from '../agent/v2/outbound.js';
 import { StreamingSpeechBuffer } from './text-sanitize.js';
+import { asTurn, turnStamp, type TurnStamp } from '../agent/turn-context.js';
 import { HumeStreamSession } from './hume-engine.js';
 import { createCueExtractor } from './cue-parser.js';
 import { getDb } from '../db/connection.js';
@@ -230,8 +231,23 @@ function sendJson(ws: WSContext, payload: object): void {
   try { ws.send(JSON.stringify(payload)); } catch { /* ignore */ }
 }
 
-function sendBinary(ws: WSContext, buf: Buffer): void {
-  try { ws.send(buf as unknown as ArrayBuffer); } catch { /* ignore */ }
+/** False when the socket would not take it. */
+function sendBinary(ws: WSContext, buf: Buffer): boolean {
+  try { ws.send(buf as unknown as ArrayBuffer); return true; } catch { return false; }
+}
+
+/** Sends one burst's sound. Its one speech-out delivery row is written with the first piece that goes out, under
+ *  `turn`, the turn that wrote the words: by the time they sound it may be over. */
+function speechSender(session: VoiceSession, messageId: string, engine: 'local' | 'cloud', turn: () => TurnStamp): (wav: Buffer) => void {
+  let recorded = false;
+  return (wav) => {
+    if (!sendBinary(session.ws, wav) || recorded) return;
+    recorded = true;
+    recordedId(asTurn(session.agentId, turn(), () => recordAtDoor({
+      outcome: 'delivered', channel: 'voice', tool: 'speech-out',
+      agentId: session.agentId, recipientId: 'owner', messageId, detail: engine,
+    })), `voice: ${engine} TTS spoke`, { agentId: session.agentId, messageId });
+  };
 }
 
 // Release a voice client when a reply is finished or cannot be spoken: sends the terminal tts_end +
@@ -836,7 +852,7 @@ function createBracketHold(): { take(raw: string): string; rest(): string } {
 function startTtsForAgent(
   session: VoiceSession,
   initialContent?: string,
-  opts?: { forceLocal?: boolean; replayEvents?: WsEvent[] },
+  opts?: { forceLocal?: boolean; replayEvents?: WsEvent[]; turn?: TurnStamp },
 ): void {
   // A burst still running is cut with its end signal, as a barge-in is; then the proactive watcher pauses for this one.
   stopSpeaking(session);
@@ -868,14 +884,12 @@ function startTtsForAgent(
   // completion block never releases the client. Emitted once, and only if synthesis never started.
   let terminalEmitted = false;
   let sentenceCount = 0;
+  let turn: TurnStamp;
+  const sendSpeech = speechSender(session, messageId, 'local', () => turn);
   const startStreaming = () => {
     if (started) return;
     started = true;
-    // One speech-out delivery row per burst (not per sentence), recorded where synthesis starts.
-    recordedId(recordAtDoor({
-      outcome: 'delivered', channel: 'voice', tool: 'speech-out',
-      agentId: session.agentId, recipientId: 'owner', messageId, detail: 'local',
-    }), 'voice: local TTS spoke', { agentId: session.agentId, messageId });
+    turn = opts?.turn ?? turnStamp(session.agentId);
     logger.info('TTS streaming started', { agentId: session.agentId, messageId, voice: settings.voice });
     if (opts?.forceLocal) notifyCloudVoiceFallbackOnce(session);
     sendJson(session.ws, { type: 'voice:tts_start', agentId: session.agentId, messageId });
@@ -892,7 +906,7 @@ function startTtsForAgent(
             samples: chunk.pcm.length,
           });
           const wavBuf = pcmFloatToWav(chunk.pcm, chunk.sampleRate);
-          sendBinary(session.ws, wavBuf);
+          sendSpeech(wavBuf);
         }
         if (!abort.signal.aborted) {
           logger.info('Voice TTS: sending tts_end after splitter drained', {
@@ -902,12 +916,12 @@ function startTtsForAgent(
         }
       } catch (err) {
         logger.error('TTS stream failed', { error: err instanceof Error ? err.message : String(err) }, session.agentId);
-        // Correct the delivered row rather than leave a delivery claim standing over silence.
-        recordedId(recordAtDoor({
+        // The failure has its own row, so a sentence already sent does not stand for the whole reply.
+        recordedId(asTurn(session.agentId, turn, () => recordAtDoor({
           outcome: 'failed', channel: 'voice', tool: 'speech-out',
           agentId: session.agentId, recipientId: 'owner', messageId,
           detail: err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200),
-        }), 'voice: local TTS failed', { agentId: session.agentId, messageId });
+        })), 'voice: local TTS failed', { agentId: session.agentId, messageId });
         sendNotice(session, 'This reply could not be spoken in full. All of it is in the chat.');
         sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId });
       } finally {
@@ -1116,11 +1130,6 @@ function startCloudTtsBurst(
   const startStreaming = (): void => {
     if (started) return;
     started = true;
-    // Same speech-out delivery row as the local engine, with detail 'cloud'.
-    recordedId(recordAtDoor({
-      outcome: 'delivered', channel: 'voice', tool: 'speech-out',
-      agentId: session.agentId, recipientId: 'owner', messageId, detail: 'cloud',
-    }), 'voice: cloud TTS spoke', { agentId: session.agentId, messageId });
     logger.info('Cloud TTS streaming started', {
       agentId: session.agentId, messageId, voice: settings.cloudVoice,
     });
@@ -1130,7 +1139,12 @@ function startCloudTtsBurst(
 
   let humeOpened = false;
   const preOpenBuffer: string[] = [];
+  // Read when the first words arrive: the voice may still be connecting when their turn ends.
+  let turn: TurnStamp | undefined;
+  const noteTurn = (): TurnStamp => turn ??= turnStamp(session.agentId);
+  if (initialContent) noteTurn();
   session.activeBurstPush = (text: string) => {
+    noteTurn();
     // Also fires startStreaming so the dashboard shows 'speaking' when a filler plays.
     if (!humeOpened) {
       preOpenBuffer.push(text);
@@ -1147,9 +1161,10 @@ function startCloudTtsBurst(
   // match the front of the pending text leaves it in place, so a sentence is re-said rather than skipped.
   let unspoken = '';
   const say = (text: string): void => { unspoken += `${unspoken ? ' ' : ''}${text}`; hume.push(text); hume.flush(); };
+  const sendSpeech = speechSender(session, messageId, 'cloud', noteTurn);
   hume.onWav = (wav) => {
     if (abort.signal.aborted) return;
-    sendBinary(session.ws, wav);
+    sendSpeech(wav);
   };
   hume.onSnippetDone = (text) => {
     const t = text.trim();
@@ -1191,7 +1206,7 @@ function startCloudTtsBurst(
       chunk(held, bubbleDoneSeen),
       ...(finishing ? [{ type: 'agent:status', agentId: session.agentId, status: 'idle' } as WsEvent] : []),
     ];
-    startTtsForAgent(session, undefined, { forceLocal: true, replayEvents: replay });
+    startTtsForAgent(session, undefined, { forceLocal: true, replayEvents: replay, turn });
   };
   hume.onDrop = hume.onError;
 
@@ -1200,6 +1215,7 @@ function startCloudTtsBurst(
   const pendingEvents = [...replayEvents];
   let handler: ((event: WsEvent) => void) | null = null;
   const unsubscribe = onSpokenEvent(session, (event: WsEvent) => {
+    if (event.type === 'chat:chunk' && event.agentId === session.agentId && event.content) noteTurn();
     if (handler) handler(event);
     else pendingEvents.push(event);
   });
@@ -1222,7 +1238,7 @@ function startCloudTtsBurst(
       // the next turn retries cloud.
       logger.warn('Cloud TTS open failed, falling back to local voice for this burst', { error: msg }, session.agentId);
       const buffered = pendingEvents.splice(0);
-      startTtsForAgent(session, initialContent, { forceLocal: true, replayEvents: buffered });
+      startTtsForAgent(session, initialContent, { forceLocal: true, replayEvents: buffered, turn });
       return;
     }
 

@@ -30,6 +30,10 @@ import { nightlyDraftsOnlyRefusal } from './distillation.js';
 import {
   type DependencyManifest,
   emptyDependencyManifest,
+  isDependencyManifest,
+  readDependencyManifest,
+  validateTechniqueFileReferences,
+  formatValidationRefusal,
 } from './dependencies.js';
 import { VERSIONS_SUBDIR } from './versioning.js';
 import { getTrainerAgentId, getTrainerAgentName, isTrainerAgent, isPrimaryAgent } from '../config/platform.js';
@@ -231,11 +235,29 @@ export function executeUpdateTechnique(agentId: string, _agentName: string, clas
   const files = args.files as Array<{ path: string; content: string }> | undefined;
   const displayName = args.display_name as string | undefined;
   const description = args.description as string | undefined;
-  const dependencies = args.dependencies as DependencyManifest | undefined;
+  const dependencies = (args.dependencies ?? undefined) as DependencyManifest | undefined;
   const changeSummary = args.change_summary as string || 'Updated by agent';
 
   const fileTargets = supportingFileTargets(technique.directoryPath, files);
   if (typeof fileTargets === 'string') return `Error: ${fileTargets}`;
+  if (dependencies !== undefined && !isDependencyManifest(dependencies)) {
+    return 'Error: dependencies must be an object of lists, such as { "manual_steps": ["..."] }. Leave it out to keep the present ones, or send {} to clear them.';
+  }
+
+  // New instructions and a new manifest are checked against each other, and against the files this call brings,
+  // before anything is written.
+  if (instructions || dependencies !== undefined) {
+    const mdPath = path.join(technique.directoryPath, 'TECHNIQUE.md');
+    const content = instructions || (effectFs.existsSync(mdPath) ? effectFs.readFileSync(mdPath, 'utf-8') : '');
+    const manifest = dependencies ?? readDependencyManifest(technique.directoryPath);
+    const incoming = (files ?? []).map((f) => ({ url: '', destination: f.path }));
+    const check = validateTechniqueFileReferences(technique.directoryPath, content,
+      { ...manifest, models_or_assets: [...(manifest.models_or_assets ?? []), ...incoming] });
+    if (!check.ok) {
+      return formatValidationError(new TechniqueValidationError(formatValidationRefusal(check)),
+        `Error updating ${instructions ? 'instructions' : 'dependencies'}`);
+    }
+  }
 
   // Metadata-only edits (rename, description) don't bump the version (no TECHNIQUE.md change to
   // snapshot). Apply them first so a combined call leaves the new name AND a fresh snapshot.
@@ -250,32 +272,27 @@ export function executeUpdateTechnique(agentId: string, _agentName: string, clas
     }
   }
 
-  // Write files FIRST so the validator on the instructions-update sees
-  // them on disk. Same ordering as createTechnique.
   for (const file of files ?? []) {
     const filePath = fileTargets.get(file.path)!;
     effectFs.mkdirSync(path.dirname(filePath), { recursive: true });
     effectFs.writeFileSync(filePath, file.content, 'utf-8');
   }
   if (files?.length) noteTechniqueChanged(resolved.id);
-  // A refusal below leaves these on disk, so it names them.
-  const written = files?.length ? `\nAlready written: ${files.map((f) => f.path).join(', ')}.` : '';
 
-  // Dependencies update is independent of the .md change. If both are
-  // provided, write deps first so the .md validator sees the new manifest.
+  // Instructions first (checked above), so the manifest is judged against the new text, not the old.
+  if (instructions) {
+    try {
+      updateTechniqueInstructions(resolved.id, instructions, changeSummary, agentId, { validateReferences: false });
+    } catch (err) {
+      return formatValidationError(err, 'Error updating instructions');
+    }
+  }
+
   if (dependencies !== undefined) {
     try {
       updateTechniqueDependencies(resolved.id, dependencies);
     } catch (err) {
-      return formatValidationError(err, 'Error updating dependencies') + written;
-    }
-  }
-
-  if (instructions) {
-    try {
-      updateTechniqueInstructions(resolved.id, instructions, changeSummary, agentId);
-    } catch (err) {
-      return formatValidationError(err, 'Error updating instructions') + written;
+      return formatValidationError(err, 'Error updating dependencies');
     }
   }
 
@@ -327,7 +344,7 @@ export function executeTechniqueSetPlaceholder(agentId: string, classification: 
   logger.info('Placeholder applied', { techniqueId: technique.id, label, replacements, remaining: remaining.length }, agentId);
 
   if (replacements === 0) {
-    return `Placeholder "${label}" was already filled in (no remaining markers in the files). Remaining placeholders: ${remaining.length === 0 ? 'none, ready to finalize.' : remaining.join(', ')}.`;
+    return `Placeholder "${label}" was already filled in: the saved login was updated with this value, and the files already point to it. Remaining placeholders: ${remaining.length === 0 ? 'none, ready to finalize.' : remaining.join(', ')}.`;
   }
   if (remaining.length === 0) {
     return `Placeholder "${label}" set across ${replacements} location(s). All placeholders are now filled: call technique_finalize to turn this technique into a draft.`;

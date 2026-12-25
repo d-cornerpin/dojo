@@ -50,11 +50,13 @@ export async function spokenTurn(runMigrations: () => void): Promise<void> {
 }
 
 /** A cloud voice stand-in: what it was given, how often it was closed, and a connect that can be held open. */
-export const cloud = { pushed: [] as string[], closes: 0, connect: Promise.resolve() as Promise<void> };
+export const cloud = { pushed: [] as string[], closes: 0, connect: Promise.resolve() as Promise<void>,
+  sound: undefined as ((wav: Buffer) => void) | undefined };
 export const cloudEngineMock = () => ({
   isHumeConfigured: () => true,
   HumeStreamSession: class {
     async open(): Promise<void> { await cloud.connect; }
+    set onWav(send: (wav: Buffer) => void) { cloud.sound = send; }
     push(text: string): void { cloud.pushed.push(text); }
     flush(): void {}
     setDescription(): void {}

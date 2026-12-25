@@ -61,6 +61,8 @@ export interface GenerateAudioError {
   error: string;
   // `STOPPED` is the user's own button, not a provider failure (see image-generation.ts).
   code: 'MODEL_NOT_FOUND' | 'NO_CREDENTIAL' | 'HTTP_ERROR' | 'EMPTY' | 'WRITE_ERROR' | 'STOPPED' | 'UNKNOWN';
+  /** Set when the provider billed for sound that is not saved. */
+  charged?: Pick<GenerateAudioSuccess, 'providerId' | 'inputTokens' | 'outputTokens' | 'latencyMs'>;
 }
 
 export type GenerateAudioResult = GenerateAudioSuccess | GenerateAudioError;
@@ -129,6 +131,9 @@ interface StreamCollect {
   inputTokens: number;
   outputTokens: number;
   error: string | null;
+  /** The provider said the stream was over, and did not say it ran out of room first. */
+  ended: boolean;
+  outOfRoom: boolean;
 }
 
 // The TTS stream's three bounds, each for its own job: first byte, gap between chunks, absolute ceiling.
@@ -147,13 +152,14 @@ async function collectAudioStream(
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buf = '';
-  const out: StreamCollect = { audioB64: [], transcript: '', inputTokens: 0, outputTokens: 0, error: null };
+  const out: StreamCollect = { audioB64: [], transcript: '', inputTokens: 0, outputTokens: 0, error: null, ended: false, outOfRoom: false };
 
   const handleLine = (line: string): void => {
     const trimmed = line.trim();
     if (!trimmed.startsWith('data:')) return;
     const payload = trimmed.slice(5).trim();
-    if (payload === '[DONE]' || payload === '') return;
+    if (payload === '[DONE]') { out.ended = true; return; }
+    if (payload === '') return;
     let d: Record<string, unknown>;
     try { d = JSON.parse(payload) as Record<string, unknown>; } catch { return; }
     const err = d.error as { message?: string } | undefined;
@@ -163,8 +169,9 @@ async function collectAudioStream(
       if (typeof usage.prompt_tokens === 'number') out.inputTokens = usage.prompt_tokens;
       if (typeof usage.completion_tokens === 'number') out.outputTokens = usage.completion_tokens;
     }
-    const choices = (d.choices as Array<{ delta?: { audio?: { data?: string; transcript?: string } } }> | undefined) ?? [];
+    const choices = (d.choices as Array<{ finish_reason?: string | null; delta?: { audio?: { data?: string; transcript?: string } } }> | undefined) ?? [];
     for (const ch of choices) {
+      if (ch.finish_reason === 'length') out.outOfRoom = true;
       const a = ch.delta?.audio;
       if (!a) continue;
       if (a.data) out.audioB64.push(a.data);
@@ -319,7 +326,18 @@ async function dialAudio(req: GenerateAudioRequest, slot: AgentCallSlot): Promis
     return { ok: false, error: 'Audio provider returned no audio data.', code: 'EMPTY' };
   }
 
-  const audioBytes = Buffer.from(collected.audioB64.join(''), 'base64');
+  if (!collected.ended || collected.outOfRoom) {
+    return {
+      ok: false, error: 'The audio stream was cut short before its end, so nothing was saved.', code: 'HTTP_ERROR',
+      charged: { providerId: providerRow.id, inputTokens: collected.inputTokens, outputTokens: collected.outputTokens, latencyMs: Date.now() - start },
+    };
+  }
+
+  // Pieces of one encoded stream are joined first; a provider that pads a piece encoded each one on its own.
+  const pieces = collected.audioB64;
+  const audioBytes = pieces.slice(0, -1).some((p) => p.endsWith('='))
+    ? Buffer.concat(pieces.map((p) => Buffer.from(p, 'base64')))
+    : Buffer.from(pieces.join(''), 'base64');
   if (audioBytes.length === 0) {
     return { ok: false, error: 'Decoded audio was empty.', code: 'EMPTY' };
   }

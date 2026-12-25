@@ -269,4 +269,16 @@ describe('whisper engine lifecycle', () => {
     const child1 = h.children[1];
     expect(child1.kill).toHaveBeenCalledWith('SIGKILL');
   });
+
+  it('a server that keeps crashing just after it is ready is restarted five times, then left', async () => {
+    await ensureSttReady('base.en');
+    vi.useFakeTimers();
+    for (let n = 0; n < 6; n++) {
+      h.children[n].emit('exit', 1, null);
+      await vi.advanceTimersByTimeAsync(31_000);
+    }
+    expect(h.children).toHaveLength(6);
+    await stopWhisperServer();
+  });
+
 });

@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { isUtf8 } from 'node:buffer';
 import type unzipper from 'unzipper';
 import { createLogger } from '../logger.js';
 import { isBinaryFile } from './scrub.js';
@@ -53,12 +54,12 @@ export function collectTechniqueFiles(dirPath: string): { entries: FileEntry[]; 
         continue;
       }
 
-      if (isBinaryFile(relPath)) {
-        entries.push({ relPath, absSourcePath: absPath, isBinary: true });
-        continue;
-      }
       try {
-        entries.push({ relPath, absSourcePath: absPath, isBinary: false, content: fs.readFileSync(absPath, 'utf-8') });
+        // Text is what survives being read and written back as UTF-8; anything else travels byte for byte.
+        const bytes = isBinaryFile(relPath) ? null : fs.readFileSync(absPath);
+        entries.push(bytes && isUtf8(bytes)
+          ? { relPath, absSourcePath: absPath, isBinary: false, content: bytes.toString('utf-8') }
+          : { relPath, absSourcePath: absPath, isBinary: true });
       } catch (err) {
         logger.warn('Failed to read technique file for export', { absPath, err: err instanceof Error ? err.message : String(err) });
       }

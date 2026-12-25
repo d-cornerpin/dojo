@@ -645,6 +645,8 @@ async function main(): Promise<void> {
       const { notifyAbandonedGenerationJobs } = await import('./services/generation-jobs.js');
       const abandoned = reconcileOrphanedJobsAtBoot();
       notifyAbandonedGenerationJobs(abandoned.filter((j) => j.table === 'generation_jobs'));
+      const { postMissedMedia } = await import('./services/media-delivery.js');
+      void postMissedMedia().catch((err) => logger.warn('Posting missed media failed', { error: err instanceof Error ? err.message : String(err) }));
     } catch (err) {
       logger.warn('Abandoned media job reconciliation failed', {
         error: err instanceof Error ? err.message : String(err),

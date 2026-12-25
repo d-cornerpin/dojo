@@ -15,7 +15,8 @@ import { engineMayRouteTo } from '../agent/access/engine-route.js';
 import { replyAddressFor, type ReplyAddress } from '../agent/v2/channel-sender.js';
 import { queueReply } from '../agent/v2/deliveries.js';
 import { createPublicShare } from './public-share.js';
-import { registerSharedFile, sharedFileIdOf, channelLine, opensOnlyOnThisMac } from '../agent/tools/util.js';
+import { registerSharedFile, sharedFileIdOf, channelLine, opensOnlyOnThisMac, MIME_BY_EXT } from '../agent/tools/util.js';
+import { getDb } from '../db/connection.js';
 
 const logger = createLogger('media-delivery');
 
@@ -68,12 +69,13 @@ export async function deliverMedia(m: FinishedMedia): Promise<void> {
     }
   });
   const attachments = files.map((f) => attachmentOf(m, f));
-  const id = uuidv4();
+  const id = `media_${m.jobId}`;   // one post per job, so a second try finds the first
   // The engine writes no caption in the agent's voice: the agent is told where the files went and adds its own words.
-  insertMessageIfAbsent({
+  const posted = insertMessageIfAbsent({
     id, agentId: m.agentId, role: 'assistant', content: '', attachments: JSON.stringify(attachments),
     ...deliveredResult(m.conversationId, m.requestMessageId),
   });
+  if (posted === null) return;
   broadcast({
     type: 'chat:message', agentId: m.agentId,
     message: {
@@ -92,6 +94,44 @@ export async function deliverMedia(m: FinishedMedia): Promise<void> {
       `Saved: ${saved}.${notes} ${m.kind === 'image' ? 'To work on one again, pass a picture\'s path (for an SVG, its PNG preview) in image_create inputs. ' : ''}` +
       'If you want to say something about it, say it in your own words.',
   });
+}
+
+/** A picture job can save several files, numbered <id>-1, <id>-2 and on; the job row names only the first. With none
+ *  left on disk the named file is returned, so reading it fails and nothing is posted. */
+function filesOfJob(kind: FinishedMedia['kind'], assetPath: string): string[] {
+  const stem = kind === 'image' ? /^(.*-)\d+\.[^.]+$/.exec(path.basename(assetPath))?.[1] : undefined;
+  if (!stem) return [assetPath];
+  const numberOf = (name: string): number => Number((name.startsWith(stem) && /^(\d+)\.[^.]+$/.exec(name.slice(stem.length))?.[1]) || NaN);
+  const dir = path.dirname(assetPath);
+  const found = fs.readdirSync(dir).filter((n) => !Number.isNaN(numberOf(n))).sort((a, b) => numberOf(a) - numberOf(b)).map((n) => path.join(dir, n));
+  return found.length ? found : [assetPath];
+}
+
+/** At boot: a job that succeeded but whose file never reached the chat (the Dojo stopped in between) is posted now.
+ *  A post is found by the job's message id, or by the job's part of the delivered file name. */
+export async function postMissedMedia(): Promise<void> {
+  const missed = getDb().prepare(`
+    SELECT j.* FROM (
+      SELECT id, kind, agent_id, title, asset_path, conversation_id, source_message_id, finished_at FROM generation_jobs WHERE status = 'succeeded'
+      UNION ALL
+      SELECT id, 'video', agent_id, title, asset_path, conversation_id, source_message_id, finished_at FROM video_jobs WHERE status = 'succeeded'
+    ) j
+    WHERE j.finished_at >= datetime('now', '-3 days') AND j.asset_path IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.agent_id = j.agent_id AND m.created_at >= unixepoch(j.finished_at) * 1000
+        AND (m.id = 'media_' || j.id OR instr(m.attachments, '-' || substr(j.id, instr(j.id, '_') + 1, 8))))
+  `).all() as Array<{ id: string; kind: FinishedMedia['kind']; agent_id: string; title: string | null; asset_path: string;
+    conversation_id: string | null; source_message_id: string | null }>;
+  for (const j of missed) {
+    try {
+      const files = filesOfJob(j.kind, j.asset_path).map((filePath) => ({
+        filePath, mimeType: MIME_BY_EXT[path.extname(filePath).toLowerCase()] ?? 'application/octet-stream', sizeBytes: fs.statSync(filePath).size,
+      }));
+      await deliverMedia({ kind: j.kind, agentId: j.agent_id, jobId: j.id, title: j.title, files,
+        conversationId: j.conversation_id, requestMessageId: j.source_message_id });
+    } catch (err) {
+      logger.warn('media delivery: a finished job could not be posted after the restart', { jobId: j.id, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
 }
 
 /** Where a request asked by iMessage takes its results: the asker's address, or null (they stay in the dashboard). */

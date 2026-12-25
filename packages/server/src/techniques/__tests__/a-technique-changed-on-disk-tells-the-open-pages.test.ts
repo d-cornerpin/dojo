@@ -1,4 +1,4 @@
-// Every change to a technique's files, and its deletion, reaches the open pages; a refused update says what it wrote.
+// Every change to a technique's files, and its deletion, reaches the open pages; a refused update writes nothing.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -71,11 +71,49 @@ describe('a technique changed on disk tells the open pages', () => {
     expect(getTechniqueDetail(id)!.files.map((f) => f.path).filter((p) => p.endsWith('metadata.json'))).toEqual(['data/metadata.json']);
   });
 
-  it('a refused update says which files it had already written', async () => {
-    const { id } = make('refused');
-    const res = await call('agent-main', 'update_technique', { name: id, instructions: '[run](./missing.py)', files: [{ path: 'a.sh', content: 'x' }] });
+  it('a refused update changes no file and no name', async () => {
+    const { id, directoryPath } = make('refused');
+    const res = await call('agent-main', 'update_technique', { name: id, display_name: 'New', instructions: '[run](./missing.py)', files: [{ path: 'a.sh', content: 'x' }] });
     expect(res.isError).toBe(true);
-    expect(res.content).toContain('Already written: a.sh.');
+    expect(fs.existsSync(path.join(directoryPath, 'a.sh'))).toBe(false);
+    expect(getTechnique(id)!.name).toBe('refused');
+  });
+
+  it('a download is swapped in the manifest, the instructions and a script in one call', async () => {
+    const asset = (destination: string) => ({ version: 1 as const, system_packages: [], language_packages: [], repos: [], models_or_assets: [{ url: 'https://example.com/m', destination }], manual_steps: [] });
+    const { id, directoryPath } = make('swap', { instructions: '[model](./old.bin)', dependencies: asset('old.bin') });
+    const res = await call('agent-main', 'update_technique', { name: id, instructions: '[model](./new.bin) [run](./run.py)', dependencies: asset('new.bin'), files: [{ path: 'run.py', content: 'x' }] });
+    expect(res.isError).toBe(false);
+    expect(fs.readFileSync(path.join(directoryPath, 'TECHNIQUE.md'), 'utf-8')).toContain('new.bin');
+  });
+
+  it('dependencies sent as null count as not sent', async () => {
+    const { id, directoryPath } = make('none');
+    const res = await call('agent-main', 'update_technique', { name: id, instructions: '# New steps', dependencies: null });
+    expect(res.isError).toBe(false);
+    expect(fs.readFileSync(path.join(directoryPath, 'TECHNIQUE.md'), 'utf-8')).toBe('# New steps');
+  });
+
+  it.each([
+    ['a file without content', { files: [{ path: 'a.sh', content: 'new' }, { path: 'b.sh' }] }],
+    ['dependencies that are only a word', { dependencies: 'none' }],
+    ['a dependency list that is only a word', { dependencies: { models_or_assets: 'none' } }],
+  ])('%s is refused and changes nothing', async (_what, half) => {
+    const { id, directoryPath } = make('half', { files: [{ path: 'a.sh', content: 'old' }] });
+    const onDisk = () => ['a.sh', 'TECHNIQUE.md', 'dependencies.json'].map((f) => fs.readFileSync(path.join(directoryPath, f), 'utf-8'));
+    const before = onDisk();
+    const res = await call('agent-main', 'update_technique', { name: id, display_name: 'New', instructions: '# New steps', files: [{ path: 'a.sh', content: 'new' }], ...half });
+    expect(res.isError).toBe(true);
+    expect(res.content).toMatch(/^Error: /);
+    expect(onDisk()).toEqual(before);
+    expect(getTechnique(id)!.name).toBe('half');
+  });
+
+  it('the instructions sent as a supporting file are refused', async () => {
+    const { id, directoryPath } = make('twice');
+    const res = await call('agent-main', 'update_technique', { name: id, files: [{ path: './technique.md', content: 'x' }] });
+    expect(res.isError).toBe(true);
+    expect(fs.readFileSync(path.join(directoryPath, 'TECHNIQUE.md'), 'utf-8')).toContain('Steps.');
   });
 
   it('a filled placeholder sends the update event', async () => {

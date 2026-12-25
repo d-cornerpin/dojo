@@ -199,11 +199,11 @@ export const VersionsTab = ({ techniqueId, onRestored }: { techniqueId: string; 
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <span className="t-body">Version {selectedVersion.versionNumber}</span>
               {selectedVersion.id !== versions[0]?.id && (
-                <Button small onClick={() => setConfirmRestore(true)}>Restore this version</Button>
+                <Button small onClick={() => setConfirmRestore(true)}>Restore these instructions</Button>
               )}
             </div>
             {confirmRestore && (
-              <Question ask={`Restore version ${selectedVersion.versionNumber}?`} yes="Yes, restore" safe onYes={() => { setConfirmRestore(false); void restore(selectedVersion.versionNumber); }} onCancel={() => setConfirmRestore(false)} />
+              <Question ask={`Restore these instructions from version ${selectedVersion.versionNumber}? The files are left as they are.`} yes="Yes, restore" safe onYes={() => { setConfirmRestore(false); void restore(selectedVersion.versionNumber); }} onCancel={() => setConfirmRestore(false)} />
             )}
             <pre className="t-value text-ink-2 whitespace-pre-wrap break-words overflow-auto max-h-[500px]">
               {selectedVersion.techniqueMd}

@@ -68,6 +68,13 @@ export function emptyDependencyManifest(): DependencyManifest {
   };
 }
 
+/** True for an object whose lists, where given, are lists: a bare word would be saved and later read as empty. */
+export function isDependencyManifest(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const { version: _version, ...lists } = emptyDependencyManifest();
+  return Object.keys(lists).every((k) => Array.isArray((value as Record<string, unknown>)[k] ?? []));
+}
+
 // Reads the manifest; a missing file gives an empty one, so techniques without a manifest keep loading.
 export function readDependencyManifest(dirPath: string): DependencyManifest {
   const filePath = path.join(dirPath, DEPENDENCY_MANIFEST_FILENAME);

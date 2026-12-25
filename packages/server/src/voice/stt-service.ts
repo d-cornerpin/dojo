@@ -108,7 +108,12 @@ class WhisperEngine implements SttEngine {
         data: { kind: 'whisper', modelId: this.modelSize, bytesDownloaded: 1, bytesTotal: 1 },
       });
     }
-    this.server = await this.spawnServer();
+    const server = await this.spawnServer();
+    if (this.disposed) {
+      server.process.kill('SIGKILL');
+      throw new Error('WhisperEngine: disposed while starting');
+    }
+    this.server = server;
   }
 
   private async spawnServer(): Promise<WhisperServerHandle> {
@@ -158,7 +163,6 @@ class WhisperEngine implements SttEngine {
       proc.kill('SIGKILL');
       throw err;
     }
-    this.restartAttempts = 0;
     logger.info('whisper-server ready', { port, modelSize: this.modelSize });
     return { process: proc, port };
   }
@@ -177,21 +181,8 @@ class WhisperEngine implements SttEngine {
     logger.info('Scheduling whisper-server restart', { attempt: this.restartAttempts, delayMs: delay });
     setTimeout(() => {
       if (this.disposed) return;
-      if (this.server || this.loading) {
-        // A transcription reload (or an earlier restart) already brought a
-        // server back during the back-off; spawning here would orphan it.
-        logger.info('whisper-server restart skipped; a reload already covered it');
-        return;
-      }
-      this.spawnServer().then((h) => {
-        if (this.disposed || this.server) {
-          // A dispose landed, or a reload installed its own server while this
-          // boot was in flight; overwriting here would orphan that one.
-          h.process.kill('SIGKILL');
-          return;
-        }
-        this.server = h;
-      }).catch((err) => {
+      // The one start there is: a transcription that asked first shares it, one that asks later waits on it.
+      this.load().catch((err) => {
         logger.error('whisper-server restart failed', { error: String(err) });
       });
     }, delay);
