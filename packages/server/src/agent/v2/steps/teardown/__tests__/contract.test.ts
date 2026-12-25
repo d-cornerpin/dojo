@@ -174,6 +174,7 @@ beforeEach(() => {
   for (const a of [AGENT]) endTurnContext(a);
   turnCtx = openTurnContext(AGENT);
   turnCtx.turnNumber = TURN;
+  turnCtx.convKey = 'dashboard:owner';   // a person's turn is bound to their conversation
 });
 
 // ── The shape every step package shares ───────────────────────────────────────

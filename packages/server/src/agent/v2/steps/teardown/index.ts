@@ -75,8 +75,8 @@ export async function runTurnRecovery(
 
   try {
     const { recoverFromError } = await import('../../recovery.js');
-    // A genuine human conversation; the same predicate finalize-record.ts uses.
-    const isUserFacingTurn = counterparty.kind === 'user' && !isA2ATurn && !isEngineTurn;
+    // A person is waiting: the turn is bound to a conversation, which a Dreamer's or Healer's cycle is not.
+    const isUserFacingTurn = counterparty.kind === 'user' && !isA2ATurn && !isEngineTurn && !!ctx.turnCtx.convKey;
     await recoverFromError(turnState, err, { isUserFacingTurn });
   } catch (recovErr) {
     logger.error('v2 recovery cascade itself threw, swallowing to avoid double-handle', {

@@ -86,16 +86,22 @@ const summaryCall = () => callModel({
   messages: [{ role: 'user', content: 'Summarise: the crew counted the north dock.' }], systemPrompt: 'Summarise.',
 });
 
-/** Drive the fake clock a second at a time, letting real work settle between ticks. */
+/** The clock stands while modules load in real time; once `query()` is asked it moves, a second at a time,
+ *  until the call ends or its own timer aborts it. */
 async function onTheClock<T>(p: Promise<T>, maxMs: number): Promise<{ settled: boolean; value?: T; error?: unknown; atMs: number }> {
   let out: { settled: boolean; value?: T; error?: unknown } = { settled: false };
-  p.then((value) => { out = { settled: true, value }; }, (error) => { out = { settled: true, error }; });
+  const done = p.then((value) => { out = { settled: true, value }; }, (error) => { out = { settled: true, error }; });
+  const tick = () => new Promise((r) => setImmediate(r));
+  while (!sdk.calls.length && !out.settled) await tick();
+  const signal = (sdk.calls[0]?.options.abortController as AbortController | undefined)?.signal;
   const start = Date.now();
-  for (let t = 0; t < maxMs && !out.settled; t += 1_000) {
-    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  for (let t = 0; t < maxMs && !out.settled && !signal?.aborted; t += 1_000) {
+    for (let i = 0; i < 20; i++) await tick();
     await vi.advanceTimersByTimeAsync(1_000);
   }
-  return { ...out, atMs: Date.now() - start };
+  const atMs = Date.now() - start;
+  if (signal?.aborted) await done;
+  return { ...out, atMs };
 }
 
 beforeEach(() => {

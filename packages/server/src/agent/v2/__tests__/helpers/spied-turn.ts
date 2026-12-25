@@ -16,7 +16,8 @@ export const toolPayload = { tokens: 2_000 };
 export const broadcastSpy = vi.fn();
 export const callModelSpy = vi.fn();
 export const executeToolSpy = vi.fn();
-export const handleMessageSpy = vi.fn();
+// A promise, as the real one: the owed clock can wake an agent from a timer while a slow test is still running.
+export const handleMessageSpy = vi.fn(async (..._args: unknown[]): Promise<void> => {});
 export const onAgentInjuredSpy = vi.fn();
 export const isContextOverflowErrorMock = vi.fn<(s: string) => boolean>(() => false);
 export const recoverDreamerFromContextOverflowSpy = vi.fn(async () => false);

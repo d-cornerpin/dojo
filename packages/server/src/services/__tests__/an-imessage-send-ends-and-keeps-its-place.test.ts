@@ -111,27 +111,25 @@ describe('E19b fix round 1 — an iMessage send ends, keeps its place, and says 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     // Each hang try announces itself by pid, so the test can see the helper run again after every wait.
     const pidsWritten = (): number => { try { return fs.readFileSync(PIDS, 'utf8').trim().split('\n').filter(Boolean).length; } catch { return 0; } };
-    const awaitPids = async (n: number): Promise<void> => {
-      for (let i = 0; i < 1_000 && pidsWritten() < n; i++) await new Promise<void>((r) => realSetTimeout(r, 10));
-      expect(pidsWritten(), `the stand-in announced try ${n}`).toBe(n);
+    const until = async (reached: () => boolean, what: string): Promise<void> => {
+      for (let i = 0; i < 1_000 && !reached(); i++) await new Promise<void>((r) => realSetTimeout(r, 10));
+      expect(reached(), what).toBe(true);
     };
-    // The bound and the minute's wait it arms are plain timers, but the stand-in's death lands on the real
-    // event loop before the wait is armed: step the fake clock in slices with the real loop between them, so
-    // a wait armed late still passes. Each pass moves one try's bound and the minute that follows it.
-    const tryEndsAndMinutePasses = async (): Promise<void> => {
-      for (let stepped = 0; stepped < 12; stepped++) {
-        await vi.advanceTimersByTimeAsync(10_000);
-        await new Promise<void>((r) => realSetTimeout(r, 10));
-      }
-    };
+    const awaitPids = (n: number) => until(() => pidsWritten() === n, `the stand-in announced try ${n}`);
     try {
+      // The stand-in dies on the real event loop, so the minute's wait is armed late on a loaded Mac: the fake
+      // clock moves only once the timer it is meant to fire exists.
+      const armed = vi.spyOn(globalThis, 'setTimeout');
+      const minutesArmed = () => armed.mock.calls.filter(([, ms]) => ms === 60_000).length;
       const sent = sendIMessage(OWNER, 'hang here');
-      await awaitPids(1);                                  // the first try runs and hangs
-      await tryEndsAndMinutePasses();                      // its bound ends it: the text may already have gone
-      await awaitPids(2);                                  // Messages has not got it, so a second try runs
-      await tryEndsAndMinutePasses();                      // the second time-out, and the minute before a third
+      for (const n of [1, 2]) {
+        await awaitPids(n);                                  // try n runs and hangs
+        await vi.advanceTimersByTimeAsync(15_000);           // its bound ends it: the text may already have gone
+        await until(() => minutesArmed() === n, `the minute after try ${n} is armed`);
+        await vi.advanceTimersByTimeAsync(60_000);           // Messages has not got it, so it is tried again
+      }
       await awaitPids(3);
-      await tryEndsAndMinutePasses();                      // the third time-out: the owner is told once, and that is all
+      await vi.advanceTimersByTimeAsync(15_000);             // the third time-out: the owner is told once, and that is all
       expect(await sent).toBe(false);
       expect(fs.existsSync(LOG), 'AppleScript never ran').toBe(false);
     } finally {
