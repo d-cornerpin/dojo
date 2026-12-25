@@ -173,6 +173,15 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
               <div className="flex justify-end gap-2 mt-2.5">
                 <Button small onClick={saveSystemPrompt}>Save prompt</Button>
               </div>
+              {primaryId != null && (
+                <p className="t-desc mt-2.5">
+                  {isThisPrimary
+                    ? 'Only your main agent reads this, except the Rules section, which helpers follow too. Built-in agents do not.'
+                    : isSensei
+                      ? 'Only this agent reads this. Your main agent’s Rules do not reach it.'
+                      : 'Only this agent reads this. It also follows the Rules section of your main agent’s instructions.'}
+                </p>
+              )}
             </>
           )}
         </div>
