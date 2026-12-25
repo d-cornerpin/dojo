@@ -39,11 +39,13 @@ export const CreateTaskModal = ({
   const [projectId, setProjectId] = useState('');
   const [schedule, setSchedule] = useState<ScheduleConfig>(DEFAULT_SCHEDULE);
   const [starterNo, setStarterNo] = useState(0);
+  const [scheduling, setScheduling] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleCreate = async () => {
     if (!title.trim()) return;
+    if (scheduling && !schedule.scheduledStart) return setError('Pick when it starts, or switch scheduling off.');
     setSaving(true);
     setError(null);
 
@@ -123,7 +125,7 @@ export const CreateTaskModal = ({
           )}
 
           {/* The key remounts the form on a starter pick so its switches re-read the value. */}
-          <TaskScheduleForm key={starterNo} value={schedule} onChange={setSchedule} />
+          <TaskScheduleForm key={starterNo} value={schedule} onChange={setSchedule} onEnabled={setScheduling} />
         </div>
 
         <div className="flex gap-3 justify-end mt-6">

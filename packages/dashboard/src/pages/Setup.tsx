@@ -5,6 +5,7 @@ import * as api from '../lib/api';
 import { isEnterNotComposing } from '../lib/enter-key';
 import { isListedAgentModel, isPickableAgentModel, defaultRoleModel, saveRoleAgent } from '../lib/role-models';
 import { AUTOMATION_SEND_HINT } from '../lib/automation-permission';
+import { useAccountConnecting } from '../hooks/useAccountConnecting';
 import { SetupDeps, SetupPermissions } from '../components/SetupDeps';
 import type { StandardModelsState } from '../components/settings/StandardModels';
 import { VoiceSetupStep } from '../components/VoiceSetupStep';
@@ -743,46 +744,37 @@ export const IMessageStep = (step: StepProps) => {
 
 // ── Google Workspace ──
 
+interface GoogleSignIn {
+  connected: boolean;
+  email: string | null;
+  accounts: Array<{ id: string; kind: 'agent' | 'user'; connected: boolean; lastVerified: string | null }>;
+}
+
 export const WorkspaceStep = () => {
   const [email, setEmail] = useState<string | null>(null);   // the connected account
   const [error, setError] = useState<string | null>(null);
-  const [connecting, setConnecting] = useState(false);
 
-  const look = useCallback(async () => {
-    const r = await api.request<{ connected: boolean; email: string | null }>('/google/status');
-    if (r.ok && r.data.connected) { setEmail(r.data.email ?? 'Google'); setConnecting(false); }
-  }, []);
-  useEffect(() => { void look(); }, [look]);
-
-  // While the owner signs in in the other window, ask again and again.
-  useEffect(() => {
-    if (!connecting) return;
-    const interval = setInterval(() => { void look(); }, 3000);
-    return () => clearInterval(interval);
-  }, [connecting, look]);
+  const seen = useCallback((s: GoogleSignIn) => { if (s.connected) setEmail(s.email ?? 'Google'); }, []);
+  const { connecting, awaitNew, end, opened, signInLine } = useAccountConnecting<GoogleSignIn>('/google/status', seen);
+  useEffect(() => { void api.request<GoogleSignIn>('/google/status').then((r) => { if (r.ok) seen(r.data); }); }, [seen]);
 
   const handleConnect = async () => {
-    setConnecting(true);
     setError(null);
+    const attempt = awaitNew('agent', []);
     const result = await api.request<{ authUrl: string }>('/google/connect', { method: 'POST' });
-    if (result.ok) {
-      window.open(result.data.authUrl, '_blank', 'width=600,height=700');
-    } else {
-      setError(result.error);
-      setConnecting(false);
-    }
+    if (result.ok) { opened(attempt, result.data.authUrl); window.open(result.data.authUrl, '_blank', 'width=600,height=700'); }
+    else { setError(result.error); end(attempt); }
   };
 
   return (
     <StepBody lead="Lets your agents use Gmail, Calendar, Drive, Docs, Sheets and Slides. Your main agent gets full access. You choose what each other agent may use on its page.">
       {email ? <Note kind="good">Connected as <strong>{email}</strong></Note> : (
         <div className="flex flex-wrap items-center gap-2">
-          <Button busy={connecting} onClick={handleConnect}>Sign in with Google</Button>
-          {connecting
-            ? <><Button kind="word" onClick={() => setConnecting(false)}>Cancel</Button><span className="t-desc">Finish signing in in the window that opened.</span></>
-            : <span className="t-desc">Or later, in Settings.</span>}
+          <Button busy={!!connecting} onClick={handleConnect}>Sign in with Google</Button>
+          {!connecting && <span className="t-desc">Or later, in Settings.</span>}
         </div>
       )}
+      {!email && signInLine('agent')}
       {error && <Note kind="error">{error}</Note>}
     </StepBody>
   );

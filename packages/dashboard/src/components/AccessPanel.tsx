@@ -121,13 +121,15 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
   };
 
   const dirty = stored && draft ? isDirty(stored, draft) || alwaysMoved || (manifestEditable && legacyDirty(storedLegacy, legacy)) : false;
+  // A connected account keeps its level when the default for later ones changes.
+  const pinned = (provider: Provider, rows: AccountRow[]) =>
+    rows.reduce((g, r) => setAccountLevel(g, provider, r, accountLevel(g, provider, r)), draft!);
   const accountRows = (provider: Provider, rows: AccountRow[], load: { status: string; reload: () => void }) => draft && (
     load.status === 'failed'
       ? [<LoadFailed key="failed" what={`your connected ${PROVIDER_LABEL[provider]} accounts, so their access can't be changed right now`} onRetry={load.reload} />]
       : load.status === 'loading'
         ? [<Loading key="loading" label={`Loading your ${PROVIDER_LABEL[provider]} accounts...`} />]
-        : rows.length > 0
-      ? rows.map((r) => {
+        : [...rows.map((r) => {
         const level = accountLevel(draft, provider, r);
         return (
           <SwitchRow
@@ -147,19 +149,18 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
             )}
           </SwitchRow>
         );
-      })
-      : (['agent', 'user'] as const).map((kind) => (
+      }), ...(['agent', 'user'] as const).map((kind) => (
         <Row
           key={kind}
-          name={`${kind === 'user' ? 'Your' : 'The Dojo’s'} ${PROVIDER_LABEL[provider]} account`}
-          help="Nothing is connected yet. This applies once one is."
+          name={`${kind === 'user' ? 'Your' : 'The Dojo’s'} ${PROVIDER_LABEL[provider]} ${rows.length > 0 ? 'accounts connected later' : 'account'}`}
+          help={rows.length > 0 ? undefined : 'Nothing is connected yet. This applies once one is.'}
           control={(
-            <Select className="max-w-[45%] sm:max-w-[180px]" aria-label={`${PROVIDER_LABEL[provider]} ${kind === 'user' ? 'your' : 'Dojo'} account access`} value={draft.integrations[provider][kind]} onChange={(e) => edit(setKindLevel(draft, provider, kind, e.target.value as IntegrationLevel))}>
+            <Select className="max-w-[45%] sm:max-w-[180px]" aria-label={`${PROVIDER_LABEL[provider]} ${kind === 'user' ? 'your' : 'Dojo'} account access`} value={draft.integrations[provider][kind]} onChange={(e) => edit(setKindLevel(pinned(provider, rows), provider, kind, e.target.value as IntegrationLevel))}>
               {LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
             </Select>
           )}
         />
-      ))
+      ))]
   );
 
   const questions = () => {

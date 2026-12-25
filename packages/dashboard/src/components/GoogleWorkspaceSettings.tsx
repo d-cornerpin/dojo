@@ -150,7 +150,7 @@ export const GoogleWorkspaceSettings = () => {
           </>}
         >
           {(!acc.connected || isReconnecting) && (
-            <Button small busy={isReconnecting} onClick={() => handleReconnect(acc)}>Reconnect</Button>
+            <Button small busy={isReconnecting} aria-label={`Reconnect ${who}`} onClick={() => handleReconnect(acc)}>Reconnect</Button>
           )}
           {asking === acc.id && (
             <Question
@@ -212,7 +212,7 @@ export const GoogleWorkspaceSettings = () => {
         const refused = error && kind === errorKind;
         const signIn = signInLine(kind);
         const addAccount = (
-          <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
+          <Button small busy={adding} aria-label={atCap ? undefined : `Add account, ${TITLES[kind]}`} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
         );
 
         return (
@@ -223,7 +223,7 @@ export const GoogleWorkspaceSettings = () => {
               {hasRows && missing.length > 0 && (
                 <Note kind="warn">
                   <p>New permissions available. Reconnect to enable: {missing.join(', ')}</p>
-                  <Button small busy={connecting?.key === accounts[0].id} onClick={() => handleReconnect(accounts[0])}>Reconnect</Button>
+                  <Button small busy={connecting?.key === accounts[0].id} aria-label={`Reconnect ${accounts[0].email ?? TITLES[kind]}`} onClick={() => handleReconnect(accounts[0])}>Reconnect</Button>
                 </Note>
               )}
             </> : connectedCount < accounts.length}
@@ -238,7 +238,7 @@ export const GoogleWorkspaceSettings = () => {
                       {!a.connected && (
                         <>
                           <span className="t-desc text-error-ink shrink-0">disconnected</span>
-                          <Button small busy={connecting?.key === a.id} onClick={() => handleReconnect(a)}>Reconnect</Button>
+                          <Button small busy={connecting?.key === a.id} aria-label={`Reconnect ${a.email ?? a.id}`} onClick={() => handleReconnect(a)}>Reconnect</Button>
                         </>
                       )}
                     </div>

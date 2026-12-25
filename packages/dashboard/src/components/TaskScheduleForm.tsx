@@ -92,6 +92,8 @@ interface TaskScheduleFormProps {
   taskId?: string;
   /** False when the schedule shown is the saved one, or the refusal of its Save already stands. */
   preview?: boolean;
+  /** Told whether scheduling is switched on, which the value alone does not say. */
+  onEnabled?: (on: boolean) => void;
 }
 
 export const DEFAULT_SCHEDULE: ScheduleConfig = {
@@ -131,8 +133,9 @@ function applyTimeOfDayToAnchor(currentAnchorIso: string | null, fallbackIso: st
   return base.toISOString();
 }
 
-export const TaskScheduleForm = ({ value, onChange, taskId, preview = true }: TaskScheduleFormProps) => {
+export const TaskScheduleForm = ({ value, onChange, taskId, preview = true, onEnabled }: TaskScheduleFormProps) => {
   const [enabled, setEnabled] = useState(!!value.scheduledStart);
+  useEffect(() => { onEnabled?.(enabled); }, [enabled, onEnabled]);
   // A recurring schedule is identified by repeatUnit: the unit drives the
   // engine, and interval is ignored for specific_days.
   const repeatEnabled = !!value.repeatUnit || !!value.repeatInterval;

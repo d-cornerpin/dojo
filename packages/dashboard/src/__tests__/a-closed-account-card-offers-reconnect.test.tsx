@@ -28,7 +28,7 @@ describe.each([['google', GoogleWorkspaceSettings], ['microsoft', MicrosoftWorks
     expect(head.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(head);
     expect(head.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Reconnect / }));
     await waitFor(() => expect(calls).toContain(`/${provider}/connect?accountId=acc-1`));
     expect(await screen.findByText('sign-in refused')).toBeTruthy();
   });

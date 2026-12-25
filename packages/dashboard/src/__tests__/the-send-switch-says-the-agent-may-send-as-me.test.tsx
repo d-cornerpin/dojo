@@ -42,28 +42,28 @@ describe('the send switch', () => {
   it('Google: says "The agent may send as me" on the owner\'s account', async () => {
     answers['/google/status'] = { ok: true, data: base([account('user')]) };
     render(<GoogleWorkspaceSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: /User's Google Accounts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^User's Google Accounts/ }));
     expect(await screen.findByRole('switch', { name: /The agent may send as me/ })).toBeTruthy();
   });
 
   it('Google: says "The agent may send from this account" on the agent\'s account', async () => {
     answers['/google/status'] = { ok: true, data: base([account('agent')]) };
     render(<GoogleWorkspaceSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: /Agent's Google Accounts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Agent's Google Accounts/ }));
     expect(await screen.findByRole('switch', { name: /The agent may send from this account/ })).toBeTruthy();
   });
 
   it('Microsoft: says "The agent may send as me" on the owner\'s account', async () => {
     answers['/microsoft/status'] = { ok: true, data: base([account('user')]) };
     render(<MicrosoftWorkspaceSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: /User's Microsoft Accounts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^User's Microsoft Accounts/ }));
     expect(await screen.findByRole('switch', { name: /The agent may send as me/ })).toBeTruthy();
   });
 
   it('Microsoft: says "The agent may send from this account" on the agent\'s account', async () => {
     answers['/microsoft/status'] = { ok: true, data: base([account('agent')]) };
     render(<MicrosoftWorkspaceSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: /Agent's Microsoft Accounts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Agent's Microsoft Accounts/ }));
     expect(await screen.findByRole('switch', { name: /The agent may send from this account/ })).toBeTruthy();
   });
 });

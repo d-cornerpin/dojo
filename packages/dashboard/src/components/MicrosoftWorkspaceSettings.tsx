@@ -143,7 +143,7 @@ export const MicrosoftWorkspaceSettings = () => {
           </>}
         >
           {(!acc.connected || isReconnecting) && (
-            <Button small busy={isReconnecting} onClick={() => handleReconnect(acc)}>Reconnect</Button>
+            <Button small busy={isReconnecting} aria-label={`Reconnect ${who}`} onClick={() => handleReconnect(acc)}>Reconnect</Button>
           )}
           {asking === acc.id && (
             <Question
@@ -218,7 +218,7 @@ export const MicrosoftWorkspaceSettings = () => {
         const signIn = signInLine(kind);
         const officeFailed = kind === 'agent' && hasRows && status.officeTools.status === 'failed';
         const addAccount = (
-          <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
+          <Button small busy={adding} aria-label={atCap ? undefined : `Add account, ${TITLES[kind]}`} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
         );
 
         return (
@@ -240,7 +240,7 @@ export const MicrosoftWorkspaceSettings = () => {
                       {!a.connected && (
                         <>
                           <span className="t-desc text-error-ink shrink-0">disconnected</span>
-                          <Button small busy={connecting?.key === a.id} onClick={() => handleReconnect(a)}>Reconnect</Button>
+                          <Button small busy={connecting?.key === a.id} aria-label={`Reconnect ${a.email ?? a.id}`} onClick={() => handleReconnect(a)}>Reconnect</Button>
                         </>
                       )}
                     </div>

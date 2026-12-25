@@ -26,7 +26,7 @@ import { MicrosoftWorkspaceSettings } from '../components/MicrosoftWorkspaceSett
 afterEach(() => { vi.useRealTimers(); Object.assign(net, { asked: 0, hold: false, release: [] }); });
 
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-const reconnect = () => screen.getAllByRole('button', { name: 'Reconnect' }) as HTMLButtonElement[];
+const reconnect = () => screen.getAllByRole('button', { name: /^Reconnect / }) as HTMLButtonElement[];
 
 describe.each([['google', GoogleWorkspaceSettings], ['microsoft', MicrosoftWorkspaceSettings]] as const)('the %s card', (_provider, Card) => {
   it('asks once at a time, and an older wait\'s answer does not end the newer one', async () => {

@@ -46,7 +46,7 @@ describe('a refused workspace switch', () => {
     answers['/google/status'] = { ok: true, data: base([account('agent')]) };
     answers['/google/watch-email'] = { ok: false, error: 'toggle refused' };
     render(<GoogleWorkspaceSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: /Agent's Google Accounts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Agent's Google Accounts/ }));
     fireEvent.click(await screen.findByRole('switch', { name: /Monitor incoming email/ }));
     expect(await screen.findByText('toggle refused')).toBeTruthy();
   });
@@ -55,7 +55,7 @@ describe('a refused workspace switch', () => {
     answers['/google/status'] = { ok: true, data: base([account('user')]) };
     answers['/google/send-email'] = { ok: false, error: 'send refused' };
     render(<GoogleWorkspaceSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: /User's Google Accounts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^User's Google Accounts/ }));
     fireEvent.click(await screen.findByRole('switch', { name: /The agent may send as me/ }));
     expect(await screen.findByText('send refused')).toBeTruthy();
   });
@@ -64,7 +64,7 @@ describe('a refused workspace switch', () => {
     answers['/microsoft/status'] = { ok: true, data: base([account('agent')]) };
     answers['/microsoft/watch-email'] = { ok: false, error: 'toggle refused' };
     render(<MicrosoftWorkspaceSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: /Agent's Microsoft Accounts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Agent's Microsoft Accounts/ }));
     fireEvent.click(await screen.findByRole('switch', { name: /Monitor incoming email/ }));
     expect(await screen.findByText('toggle refused')).toBeTruthy();
   });
@@ -73,7 +73,7 @@ describe('a refused workspace switch', () => {
     answers['/microsoft/status'] = { ok: true, data: base([account('agent')]) };
     answers['/microsoft/disconnect'] = { ok: false, error: 'disconnect refused' };
     render(<MicrosoftWorkspaceSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: /Agent's Microsoft Accounts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Agent's Microsoft Accounts/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Manage agent@example.test' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Disconnect' }));
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
