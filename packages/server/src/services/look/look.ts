@@ -260,6 +260,8 @@ export async function writeLook(now: number): Promise<boolean> {
   const labels: Record<string, string> = { ...related.labels };
   for (const c of changes) labels[c.label] = c.ref;
   picks.forEach((p, i) => { labels[`r${i + 1}`] = `vault:${p.id}`; });
+  // Asked again after the last wait: the switch may have gone off, or a person written, while the page was built.
+  if (!initiativeOn() || !owesNothing(now)) return false;
   // A fresh-eyes look is spent when it is written, not when it ends: it waits for no gap, so one whose turn was
   // cut short must not be written again before the next report.
   saveLookState({

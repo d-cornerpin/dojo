@@ -140,6 +140,8 @@ function wallDayOfWeek(w: WallClock): number {
   return new Date(Date.UTC(w.year, w.month - 1, w.day)).getUTCDay();
 }
 
+const isWeekend = (w: WallClock): boolean => wallDayOfWeek(w) % 6 === 0;
+
 /**
  * Add `totalMonths` to a wall clock, CLAMPING the day to the target month's length (Jan 31 + 1 month is
  * Feb 28). Used for months/years; the other units keep normalizeWall's overflow.
@@ -168,10 +170,11 @@ function advanceWallByUnit(w: WallClock, interval: number, unit: string, daysCSV
     case 'years':
       return addClampedMonths(w, interval * 12);
     case 'weekdays': {
-      let next = normalizeWall({ ...w, day: w.day + interval });
-      const dow = wallDayOfWeek(next);
-      if (dow === 6) next = normalizeWall({ ...next, day: next.day + 2 });
-      else if (dow === 0) next = normalizeWall({ ...next, day: next.day + 1 });
+      let next = w;
+      for (let left = interval; left > 0;) {
+        next = normalizeWall({ ...next, day: next.day + 1 });
+        if (!isWeekend(next)) left--;
+      }
       return next;
     }
     case 'specific_days': {
@@ -202,7 +205,8 @@ export function calculateNextRun(task: ScheduledTask, timeZone?: string, nowMs =
   }
 
   if (scheduleEnded(task, tz, nowMs)) return null;
-  const pastEnd = (iso: string): boolean => scheduleEnded(task, tz, new Date(iso).getTime());
+  const pastEnd = (iso: string): boolean => scheduleEnded(task, tz, new Date(normalizeDbTimestamp(iso)).getTime());
+  const unlessPastEnd = (iso: string): string | null => (pastEnd(iso) ? null : iso);
 
   // First run is scheduled_start itself, except a specific_days or weekdays start on a disallowed day,
   // which moves to the next allowed day at the same wall time.
@@ -217,7 +221,7 @@ export function calculateNextRun(task: ScheduledTask, timeZone?: string, nowMs =
             for (let i = 0; i < 7 && !allowed.has(wallDayOfWeek(wall)); i++) {
               wall = normalizeWall({ ...wall, day: wall.day + 1 });
             }
-            return wallToInstant(wall, tz).toISOString();
+            return unlessPastEnd(wallToInstant(wall, tz).toISOString());
           }
         }
       }
@@ -229,11 +233,11 @@ export function calculateNextRun(task: ScheduledTask, timeZone?: string, nowMs =
         const dow = wallDayOfWeek(wall);
         if (dow === 6 || dow === 0) {
           wall = normalizeWall({ ...wall, day: wall.day + (dow === 6 ? 2 : 1) });
-          return wallToInstant(wall, tz).toISOString();
+          return unlessPastEnd(wallToInstant(wall, tz).toISOString());
         }
       }
     }
-    return task.scheduled_start;
+    return unlessPastEnd(task.scheduled_start);
   }
 
   // Base runs on anchor_time ?? scheduled_start, not completion time, so wall-clock alignment survives.
@@ -274,6 +278,8 @@ export function calculateNextRun(task: ScheduledTask, timeZone?: string, nowMs =
   // Month/year candidates derive from the ANCHOR, not the previous clamped one: Jan 31 -> Feb 28 -> Mar 31.
   const anchorWall = instantToWall(baseTime.getTime(), tz);
   let wall = anchorWall;
+  // A weekdays walk starts on a working day, the same one the first run moved to.
+  while (task.repeat_unit === 'weekdays' && isWeekend(wall)) wall = normalizeWall({ ...wall, day: wall.day + 1 });
   let candidate = wallToInstant(wall, tz);
   let steps = 0;
   while (steps < MAX_ADVANCE_STEPS && candidate.getTime() <= notAfterMs) {
@@ -286,13 +292,6 @@ export function calculateNextRun(task: ScheduledTask, timeZone?: string, nowMs =
     steps++;
   }
   if (steps >= MAX_ADVANCE_STEPS) return null;
-
-  // A weekdays schedule never yields Sat/Sun: enforce it on the result (the zero-advance path skips the step).
-  if (task.repeat_unit === 'weekdays') {
-    const dow = wallDayOfWeek(wall);
-    if (dow === 6) { wall = normalizeWall({ ...wall, day: wall.day + 2 }); candidate = wallToInstant(wall, tz); }
-    else if (dow === 0) { wall = normalizeWall({ ...wall, day: wall.day + 1 }); candidate = wallToInstant(wall, tz); }
-  }
 
   // A specific_days schedule never yields a day it may not run on, also when no step was taken.
   if (task.repeat_unit === 'specific_days' && !parseDaysOfWeek(task.repeat_days_of_week ?? null)?.has(wallDayOfWeek(wall))) {

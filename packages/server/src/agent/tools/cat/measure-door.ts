@@ -64,9 +64,8 @@ export async function editWithMeasure(
 ): Promise<{ content: string; isError: boolean }> {
   const measured = await readMeasureArg(agentId, args.measure);
   if (measured.error) return { content: measured.error, isError: true };
-  if (!measured.reading) return { content: edit(), isError: false };
-  const content = hasFields ? edit() : '';
-  if (content.startsWith('Error')) return { content, isError: true };
+  const content = hasFields || !measured.reading ? edit() : '';
+  if (!measured.reading || content.startsWith('Error')) return { content, isError: content.startsWith('Error') };
   const m = editMeasure(agentId, String(args.task_id), measured.reading);
   if ('error' in m) return { content: m.error, isError: true };
   return { content: hasFields ? `${content}\n${m.line}` : `[OK] task_id=${String(args.task_id)}\n\n${m.line}`, isError: false };

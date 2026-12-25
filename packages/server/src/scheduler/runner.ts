@@ -70,11 +70,10 @@ function intervalApproxMs(row: Record<string, unknown>): number | null {
   switch (row.repeat_unit) {
     case 'minutes': return interval * 60_000;
     case 'hours': return interval * 3_600_000;
-    case 'days': return interval * DAY;
+    case 'days': case 'weekdays': return interval * DAY;
     case 'weeks': return interval * 7 * DAY;
     case 'months': return interval * 30 * DAY;
     case 'years': return interval * 365 * DAY;
-    case 'weekdays': return DAY;
     default: return null;
   }
 }
@@ -90,12 +89,14 @@ function missedRuns(row: Record<string, unknown>, nowMs: number, intervalMs: num
   const firstMs = occurrenceOf(row)!;
   let count = 0;
   for (let s: number | null = firstMs; s !== null && s <= nowMs && count < MISSED_COUNT_CAP; s = after(s)) count++;
-  const recent = after(nowMs - intervalMs);
+  // The latest slot that is due, not older than one interval and not one that already ran.
+  let recent: number | null = null;
+  for (let s = after(Math.max(nowMs - intervalMs, firstMs - 1)); s !== null && s <= nowMs; s = after(s)) recent = s;
   const held = getDb().prepare(`SELECT 1 FROM work_events WHERE work_id = ? AND kind = 'audit'
     AND json_extract(payload, '$.entry_kind') = 'hold_cleared' AND created_at >= ?`).get(row.id, firstMs);
   const cause = held ? 'the task was on hold'
     : firstMs < (tsToMs(PROCESS_STARTED_AT) ?? 0) ? 'the Dojo was not running' : 'the Mac was asleep or the Dojo was busy';
-  return { count, recentMs: recent !== null && recent <= nowMs ? recent : null, cause };
+  return { count, recentMs: recent, cause };
 }
 
 const DELIVERED_CLOSE = 'the run delivered its message without being handed in; closed on that delivery';
@@ -163,6 +164,26 @@ export async function checkScheduledTasks(): Promise<void> {
 
   for (const taskRow of dueTasks) {
     const taskId = taskRow.id as string;
+    const dependsOnRaw = taskRow.depends_on as string | null;
+    if (dependsOnRaw) {
+      try {
+        const deps = JSON.parse(dependsOnRaw) as string[];
+        if (deps.length > 0) {
+          const rows = deps.map((depId) => db.prepare('SELECT state, title FROM work WHERE id = ?').get(depId) as { state: string; title: string | null } | undefined);
+          // A dead earlier step is handed in by the reaper's `steps-after-a-dead-step`; until then this waits like any unmet step.
+          const incomplete = deps.filter((_, i) => rows[i]?.state !== 'done');
+          if (incomplete.length > 0) {
+            logger.info('Scheduler: task has unmet dependencies, skipping', { taskId, incomplete });
+            noteUnsettled(setNextRun(taskId, {
+              at: Date.now() + 30_000, touch: false,
+              reason: 'a dependency is not complete; re-check this SAME occurrence in 30s',
+            }), 'scheduler: fire deferred 30s after a lost claim', { taskId });
+            continue;
+          }
+        }
+      } catch { /* ignore parse errors */ }
+    }
+
     // A watch row is checked off the tick, never while its holder is in a turn; a missed check is just a check.
     if (taskRow.watch_json) {
       if (watchInFlight.has(taskId) || activeRuns.has(taskRow.assigned_to as string)) continue;
@@ -185,26 +206,6 @@ export async function checkScheduledTasks(): Promise<void> {
       continue;
     }
 
-    const dependsOnRaw = taskRow.depends_on as string | null;
-    if (dependsOnRaw) {
-      try {
-        const deps = JSON.parse(dependsOnRaw) as string[];
-        if (deps.length > 0) {
-          const rows = deps.map((depId) => db.prepare('SELECT state, title FROM work WHERE id = ?').get(depId) as { state: string; title: string | null } | undefined);
-          // A dead earlier step is handed in by the reaper's `steps-after-a-dead-step`; until then this waits like any unmet step.
-          const incomplete = deps.filter((_, i) => rows[i]?.state !== 'done');
-          if (incomplete.length > 0) {
-            logger.info('Scheduler: task has unmet dependencies, skipping', { taskId, incomplete });
-            noteUnsettled(setNextRun(taskId, {
-              at: Date.now() + 30_000, touch: false,
-              reason: 'a dependency is not complete; re-check this SAME occurrence in 30s',
-            }), 'scheduler: fire deferred 30s after a lost claim', { taskId });
-            continue;
-          }
-        }
-      } catch { /* ignore parse errors */ }
-    }
-
     await fireOccurrence(taskRow, nowMs, missed, null);
   }
 }
@@ -214,6 +215,9 @@ async function runWatch(taskId: string): Promise<void> {
   const row = scheduleRow(taskId);
   if (!row || row.schedule_status !== 'waiting') return;
   const r = await checkWatch(row);
+  // Paused, closed or re-aimed while it was being read: nothing seen is kept, so the next check sees it again.
+  const fresh = scheduleRow(taskId);
+  if (!fresh || fresh.schedule_status !== 'waiting' || fresh.is_paused || fresh.watch_json !== row.watch_json) return;
   if ('answered' in r) {
     const { state } = getDb().prepare('SELECT state FROM work WHERE id = ?').get(taskId) as { state: WorkState };
     return endJob({ id: taskId, state }, r.answered, false);
@@ -227,8 +231,7 @@ async function runWatch(taskId: string): Promise<void> {
     return;
   }
   noteUnsettled(patchWork(taskId, { watch_seen: JSON.stringify(r.seen) }), 'scheduler: watch saw its cue', { taskId });
-  const fresh = scheduleRow(taskId);
-  if (fresh) await fireOccurrence(fresh, Date.now(), null, r.fire || null);
+  await fireOccurrence(fresh, Date.now(), null, r.fire || null);
 }
 
 const HOW_TO_END = 'This message repeats on a schedule: when it is for the owner, end it with one short line in your own words on how to end these, for example: reply "no more of these". Never suggest the single word "stop": by text, that word is the Dojo\'s Stop command.';

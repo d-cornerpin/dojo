@@ -123,7 +123,18 @@ export function scheduleError(changes: Record<string, unknown>, current: Record<
     return 'A "specific days" repeat needs at least one weekday, or the task would run once and never repeat.';
   }
   if (unit && !isSet(s.scheduled_start)) return 'A repeating schedule needs a first run time, or it never runs.';
-  return endError(changes, s);
+  return endError(changes, s) ?? (unit && s.repeat_end_type === 'on_date' && !hasFirstRun(changes, s)
+    ? 'That end date has passed or comes before the first day this can run, so it would never run.' : null);
+}
+
+// A new start is read as the person's time; a stored one is the database's.
+function hasFirstRun(changes: Record<string, unknown>, s: Record<string, unknown>): boolean {
+  const tz = (s.local_timezone ?? s.tz ?? null) as string | null;
+  const start = String(s.scheduled_start);
+  return calculateNextRun(scheduledTaskFromRow({
+    ...s, scheduled_start: changes.scheduled_start === undefined ? normalizeDbTimestamp(start) : modelTimeIso(start, tz),
+    repeat_interval: Number(s.repeat_interval) || 1, anchor_time: null, run_count: 0, is_paused: 0, last_run_at: null, tz,
+  })) !== null;
 }
 
 // A limit that cannot be read never ends the schedule, so it is refused with the rest.
@@ -497,7 +508,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
         id: taskId, scheduled_start: scheduledStart, repeat_interval: repeatInterval ?? null, repeat_unit: repeatUnit ?? null,
         repeat_end_type: repeatEndType, repeat_end_value: repeatEndValue ?? null, repeat_days_of_week: repeatDaysOfWeek ?? null,
         anchor_time: anchorTime ?? null, tz: resolvedScheduleZone, schedule_status: 'waiting',
-      })) ?? scheduledStart;
+      }));
 
       // A dormant watch has no time of its own; a calendar watch reads at once.
       noteUnsettled(setNextRun(taskId, {
@@ -667,15 +678,13 @@ export function trackerUpdateStatus(agentId: string, args: Record<string, unknow
       // by this agent) and say so. A note is a record on the task, not progress (the PM's ladder ignores
       // it).
       const sameStatusNote = typeof args.notes === 'string' ? args.notes.trim() : '';
-      if (sameStatusNote.length > 0) {
-        writeTaskLog({
-          taskId,
-          fromEntity: isPMAgent(agentId) ? 'pm' : `agent:${agentId}`,
-          entryKind: 'observation',
-          note: sameStatusNote,
-          actionTaken: `notes attached (status already ${status})`,
-        });
-      }
+      if (sameStatusNote.length > 0 && !writeTaskLog({
+        taskId,
+        fromEntity: isPMAgent(agentId) ? 'pm' : `agent:${agentId}`,
+        entryKind: 'observation',
+        note: sameStatusNote,
+        actionTaken: `notes attached (status already ${status})`,
+      })) return NOTE_NOT_SAVED;
       return (
         `[NO-OP] task_id=${taskId} | status=${status}, already at this status, no change made` +
         `${sameStatusNote.length > 0 ? '; your note was recorded on the task' : ''}.\n\n` +
@@ -776,22 +785,14 @@ export function trackerUpdateStatus(agentId: string, args: Record<string, unknow
     }
 
     // Write any supplied notes to task_log; tasks.notes is read-only legacy.
-    {
-      const fromEntity = isPMAgent(agentId)
-        ? 'pm'
-        : `agent:${agentId}`;
-
-      const persistNotes = typeof args.notes === 'string' ? args.notes.trim() : '';
-      if (persistNotes.length > 0) {
-        writeTaskLog({
-          taskId,
-          fromEntity,
-          entryKind: 'observation',
-          note: persistNotes,
-          actionTaken: status ? `notes attached to status=${status}` : 'notes attached',
-        });
-      }
-    }
+    const persistNotes = typeof args.notes === 'string' ? args.notes.trim() : '';
+    const noteLost = !!persistNotes && !writeTaskLog({
+      taskId,
+      fromEntity: isPMAgent(agentId) ? 'pm' : `agent:${agentId}`,
+      entryKind: 'observation',
+      note: persistNotes,
+      actionTaken: status ? `notes attached to status=${status}` : 'notes attached',
+    });
 
     const parts = [
       `[OK] task_id=${task.id} | status=${task.status}`,
@@ -802,13 +803,15 @@ export function trackerUpdateStatus(agentId: string, args: Record<string, unknow
     parts.push(`Priority: ${task.priority}`);
 
     linkLaterInstruction(agentId, taskId);
-    return parts.join('\n') + lifted;
+    return parts.join('\n') + lifted + (noteLost ? `\nThe status changed, but: ${NOTE_NOT_SAVED}` : '');
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('trackerUpdateStatus failed', { error: msg }, agentId);
     return `Error updating task: ${msg}`;
   }
 }
+
+const NOTE_NOT_SAVED = 'Error: your note was NOT saved (the database did not take it). Keep the text and send it again.';
 
 // Writes an observation entry to task_log (tasks.notes is read-only legacy).
 
@@ -829,12 +832,7 @@ export function trackerAddNotes(agentId: string, args: Record<string, unknown>):
     if (!notes) return 'Error: notes is required';
 
     const fromEntity = isPMAgent(agentId) ? 'pm' : `agent:${agentId}`;
-    writeTaskLog({
-      taskId,
-      fromEntity,
-      entryKind: 'observation',
-      note: notes,
-    });
+    if (!writeTaskLog({ taskId, fromEntity, entryKind: 'observation', note: notes })) return NOTE_NOT_SAVED;
 
     linkLaterInstruction(agentId, taskId);
     return `[OK] task_id=${taskId}\n\nObservation appended to the task's audit trail.`;
@@ -859,10 +857,11 @@ function nextRunOf(row: { watch_json?: unknown; watch_seen?: unknown }, task: Sc
   return { at: dormant && !seenOf(row.watch_seen).pending ? null : new Date().toISOString(), lives: true };
 }
 
-/** When a schedule fires next after an edit: its stored fields overlaid with `edited`, counting a run in flight. A
- *  `running` or `paused` status is kept (a run's own close or a resume moves it on); else it becomes `waiting`, unpaused. */
+/** When a schedule fires next after an edit: its stored fields overlaid with `edited` (undefined is unchanged), counting
+ *  a run in flight. A `running` or `paused` status is kept (a run's own close or a resume moves it on); else it becomes
+ *  `waiting`, unpaused. */
 export function nextRunAfterEdit(taskId: string, edited: Partial<ScheduledTask> = {}):
-  { at: string | null; lives: boolean; scheduledStart: string | null; alongside: { schedule_status?: 'waiting'; is_paused?: 0 } } | null {
+  { at: string | null; lives: boolean; scheduledStart: string | null; repeats: boolean; alongside: { schedule_status?: 'waiting'; is_paused?: 0 } } | null {
   const row = getDb().prepare(`
     SELECT id, ${msToText('scheduled_start')} AS scheduled_start, repeat_interval, repeat_unit, repeat_end_type, repeat_end_value,
            repeat_days_of_week, anchor_local AS anchor_time, tz, is_paused, ${msToText('last_run_at')} AS last_run_at,
@@ -870,9 +869,17 @@ export function nextRunAfterEdit(taskId: string, edited: Partial<ScheduledTask> 
            attempts + EXISTS (SELECT 1 FROM work o WHERE o.parent_id = work.id AND o.kind = 'occurrence' AND o.state = 'open') AS run_count
       FROM work WHERE id = ?`).get(taskId) as (ScheduledTask & { watch_json: string | null; watch_seen: string | null }) | undefined;
   if (!row) return null;
-  const task = { ...row, ...edited };
+  const task: ScheduledTask = { ...row, ...Object.fromEntries(Object.entries(edited).filter(([, v]) => v !== undefined)) };
   const keeps = row.schedule_status === 'running' || row.schedule_status === 'paused';
-  return { ...nextRunOf(row, { ...task, is_paused: 0 }), scheduledStart: task.scheduled_start, alongside: keeps ? {} : { schedule_status: 'waiting', is_paused: 0 } };
+  return { ...nextRunOf(row, { ...task, is_paused: 0 }), scheduledStart: task.scheduled_start, repeats: !!task.repeat_unit, alongside: keeps ? {} : { schedule_status: 'waiting', is_paused: 0 } };
+}
+
+/** Why an edit may not be saved, asked by both doors before they write: it leaves a repeat that is neither running nor
+ *  paused no run at all. Times in `edited` are instants. */
+export function noRunLeft(taskId: string, edited: Partial<ScheduledTask>): string | null {
+  const next = nextRunAfterEdit(taskId, edited);
+  return next && !next.lives && next.repeats && next.alongside.schedule_status
+    ? 'This schedule has no run left (its count or end date is used up), so it would never run.' : null;
 }
 
 // Edits any structural field on a task: title, description, dependencies, step order, schedule. Status
@@ -926,7 +933,8 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
     if (setsASchedule([scheduledStart, repeatInterval, repeatUnit, repeatEndType, repeatEndValue, repeatDaysOfWeek, anchorTime])) { const no = finishedScheduleRefusal(taskId, getTask(taskId)?.title ?? 'this task', 'changed'); if (no) return no; }
     // The schedule check runs on the values the row will hold once the edit lands; only a new anchor is read.
     const edited = { scheduled_start: scheduledStart, repeat_interval: repeatInterval, repeat_unit: repeatUnit, repeat_end_type: repeatEndType, repeat_end_value: repeatEndValue, repeat_days_of_week: repeatDaysOfWeek, anchor_time: anchorTime, local_timezone: editZone };
-    if ([scheduledStart, repeatInterval, repeatUnit, repeatEndType, repeatEndValue, repeatDaysOfWeek, anchorTime].some((v) => v !== undefined)) {
+    const scheduleChanged = [scheduledStart, repeatInterval, repeatUnit, repeatEndType, repeatEndValue, repeatDaysOfWeek, anchorTime].some((v) => v !== undefined);
+    if (scheduleChanged) {
       const current = getDb().prepare(
         `SELECT ${msToText('scheduled_start')} AS scheduled_start, repeat_interval, repeat_unit, repeat_end_type, repeat_end_value, repeat_days_of_week FROM work WHERE id = ?`,
       ).get(taskId) as Record<string, unknown> | undefined;
@@ -937,28 +945,10 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
     const deps = resolveDependencies(dependsOn, agentId);
     if (!deps.ok) return deps.error;
 
-    // Goal edits are special: PM watches for goalpost-narrowing, so both old and new are logged with a
-    // diff.
     if (goal !== undefined) {
       const refused = standardEditRefusal(agentId, taskId, { goal });
       if (refused) return refused;
-      const goalTrimmed = goal.trim();
-      if (!goalTrimmed) {
-        return 'Error: goal cannot be empty. To edit other fields without changing goal, omit goal from the args.';
-      }
-      try {
-        const priorGoal = getDb().prepare(`SELECT goal FROM work WHERE id = ?`).get(taskId) as { goal: string | null } | undefined;
-        noteUnsettled(patchWork(taskId, { goal: goalTrimmed }), 'trackerEditTask: goal changed', { taskId });
-        writeTaskLog({
-          taskId,
-          fromEntity: isPMAgent(agentId) ? 'pm' : `agent:${agentId}`,
-          entryKind: 'observation',
-          actionTaken: 'goal_edited',
-          note: `BEFORE: ${priorGoal?.goal ?? '(none)'} -- AFTER: ${goalTrimmed}`,
-        });
-      } catch (err) {
-        logger.warn('goal edit persist failed (non-fatal)', { taskId, error: err instanceof Error ? err.message : String(err) });
-      }
+      if (!goal.trim()) return 'Error: goal cannot be empty. To edit other fields without changing goal, omit goal from the args.';
     }
 
     // Snapshot title/description/original_description before the update, to (a) write a task_log audit
@@ -1015,6 +1005,29 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
     if (priority !== undefined) updates.priority = priority;
     if (notes !== undefined) updates.notes = notes;
 
+    const noRun = scheduleChanged ? noRunLeft(taskId, {
+      scheduled_start: updates.scheduledStart, anchor_time: updates.anchorTime, repeat_interval: repeatInterval, repeat_unit: repeatUnit,
+      repeat_end_type: repeatEndType, repeat_end_value: repeatEndValue, repeat_days_of_week: repeatDaysOfWeek,
+      tz: scheduledStart || anchorTime ? editZone : undefined,
+    }) : null;
+    if (noRun) return `Error: ${noRun} Nothing was saved.`;
+
+    // Goal edits are special: PM watches for goalpost-narrowing, so both old and new are logged with a
+    // diff. Written after every refusal above, so a refused edit changes nothing.
+    if (goal !== undefined) {
+      const goalTrimmed = goal.trim();
+      const priorGoal = getDb().prepare(`SELECT goal FROM work WHERE id = ?`).get(taskId) as { goal: string | null } | undefined;
+      const wrote = patchWork(taskId, { goal: goalTrimmed });
+      if (wrote.kind !== 'applied' && wrote.kind !== 'no_change') return `Error: the goal could not be saved (${wrote.detail}). Nothing was changed.`;
+      writeTaskLog({
+        taskId,
+        fromEntity: isPMAgent(agentId) ? 'pm' : `agent:${agentId}`,
+        entryKind: 'observation',
+        actionTaken: 'goal_edited',
+        note: `BEFORE: ${priorGoal?.goal ?? '(none)'} -- AFTER: ${goalTrimmed}`,
+      });
+    }
+
     // A goal-only edit already wrote its change (through the attribute door, with its own observation), so
     // `updates` is empty. updateTask() reports an empty patch like a vanished row, so read the row back
     // instead; "deleted" stays reserved for a row truly gone.
@@ -1052,15 +1065,6 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
 
     // If any schedule field changed, recompute next_run_at so the scheduler follows the edit instead of the
     // old cadence.
-    const scheduleChanged = (
-      scheduledStart !== undefined ||
-      repeatInterval !== undefined ||
-      repeatUnit !== undefined ||
-      repeatEndType !== undefined ||
-      repeatEndValue !== undefined ||
-      repeatDaysOfWeek !== undefined ||
-      anchorTime !== undefined
-    );
     // Record the zone the new time was resolved in BEFORE the recompute, so the recompute's own
     // read of `tz` already sees it (the create door does the same).
     if (zoneArg(args) && (scheduledStart || anchorTime)) {
@@ -1075,10 +1079,10 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
             at: tsToMs(next.at), alongside: next.alongside,
             reason: 'a schedule field was edited, so the next fire time was recomputed',
           }), 'trackerEditTask: next run recomputed', { taskId });
-        } else if (next && next.scheduledStart === null) {
+        } else if (next && (next.scheduledStart === null || next.repeats)) {
           noteUnsettled(setNextRun(taskId, {
-            at: null, alongside: { schedule_status: 'idle' },
-            reason: 'the schedule was cleared, so there is no next fire time',
+            at: null, alongside: next.scheduledStart === null ? { schedule_status: 'idle' } : {},
+            reason: 'the schedule was cleared, or a running or paused one has no run left, so there is no next fire time',
           }), 'trackerEditTask: schedule cleared', { taskId });
         }
       } catch (recalcErr) {

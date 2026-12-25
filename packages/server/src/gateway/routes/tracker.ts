@@ -13,8 +13,9 @@ import { workerOf } from '../../work/done/record.js';
 import { workingExpr } from '../../work/terminal-states.js';
 import { postAgentNotice, redriveWithoutReply, announceReassignment } from '../../agent/agent-notice.js';
 import { calculateNextRun, scheduledTaskFromRow } from '../../scheduler/engine.js';
-import { scheduleError, nextRunAfterEdit, runScheduleNow } from '../../tracker/tools.js';
+import { scheduleError, nextRunAfterEdit, noRunLeft, runScheduleNow } from '../../tracker/tools.js';
 import { deleteOccurrencesOf } from '../../work/occurrences.js';
+import { withUnit } from '../../db/unit.js';
 import { recordReassignment } from '../../tracker/assignee-patience.js';
 import { isLiveAgent } from '../../work/row-authority.js';
 import { createLogger } from '../../logger.js';
@@ -152,6 +153,7 @@ trackerRouter.post('/tasks/:id/observation', async (c) => {
       entryKind: 'observation',
       note,
     });
+    if (!entryId) return c.json({ ok: false, error: 'failed to write observation' }, 500);
     return c.json({ ok: true, data: { entryId } });
   } catch (err) {
     logger.error('POST /tasks/:id/observation failed', { id: rawId, error: err instanceof Error ? err.message : String(err) });
@@ -252,7 +254,7 @@ trackerRouter.post('/tasks', async (c) => {
       const nextRun = calculateNextRun(scheduledTaskFromRow({
         ...body, id: taskId, repeat_end_type: body.repeat_end_type ?? 'never', repeat_days_of_week: repeatDaysOfWeek,
         anchor_time: anchorTime, schedule_status: 'waiting', run_count: 0, is_paused: 0, last_run_at: null, next_run_at: null, tz: null,
-      })) ?? body.scheduled_start;
+      }));
 
       noteUnsettled(setNextRun(taskId, {
         at: tsToMs(nextRun),
@@ -343,9 +345,18 @@ trackerRouter.put('/tasks/:id', async (c) => {
   // A bad schedule in the same Save refuses the whole Save: the priority, status and assignee writes below
   // must not land when the schedule cannot run. A schedule edit replaces every schedule field from the
   // body, so the body is the whole schedule after the write (null is the remove-schedule branch).
+  // anchor_time: the caller's, else the stored one (so changing repeat_interval does not reset it), else the start.
+  const anchorTime = (body.anchor_time ?? existing.anchorTime ?? body.scheduled_start) as string;
+  const edited = {
+    scheduled_start: body.scheduled_start as string, repeat_interval: body.repeat_interval ?? null, repeat_unit: body.repeat_unit ?? null,
+    repeat_end_type: body.repeat_end_type ?? 'never', repeat_end_value: body.repeat_end_value ?? null,
+    repeat_days_of_week: (body.repeat_days_of_week ?? null) as string | null,
+  };
   if (body.scheduled_start != null) {
-    const scheduleErr = scheduleError(body);
+    const scheduleErr = scheduleError(body, getDb().prepare('SELECT tz FROM work WHERE id = ?').get(id) as { tz: string | null });
     if (scheduleErr) return c.json({ ok: false, error: scheduleErr }, 400);
+    const noRun = noRunLeft(id, { ...edited, anchor_time: anchorTime });
+    if (noRun) return c.json({ ok: false, error: noRun }, 409);
   }
 
   // The hand-in states are never a board write: the worker hands in, and a send-back is the owner's decision.
@@ -400,24 +411,12 @@ trackerRouter.put('/tasks/:id', async (c) => {
           },
         }), 'dashboard: schedule cleared on task edit', { taskId: id });
       } else {
-        const existingTask = getTask(id);
-        const repeatDaysOfWeek = (body.repeat_days_of_week ?? null) as string | null;
-        // anchor_time: use the caller's if given, else preserve the existing anchor (so changing
-        // repeat_interval does not reset it), else fall back to scheduled_start.
-        const anchorTime = (
-          body.anchor_time
-          ?? existingTask?.anchorTime
-          ?? body.scheduled_start
-        ) as string;
-        const edited = {
-          scheduled_start: body.scheduled_start as string, repeat_interval: body.repeat_interval ?? null, repeat_unit: body.repeat_unit ?? null,
-          repeat_end_type: body.repeat_end_type ?? 'never', repeat_end_value: body.repeat_end_value ?? null, repeat_days_of_week: repeatDaysOfWeek,
-        };
         const next = nextRunAfterEdit(id, { ...edited, anchor_time: anchorTime });
 
         // a schedule on a FINISHED task = run it again: reopen + arm land in one unit (or nothing does)
+        // A one-time task set again runs at its start; a repeat that is running or paused with no run left gets no time.
         const armErr = armScheduleOnOwnerSave(id, () => setNextRun(id, {
-          at: tsToMs(next?.lives ? next.at : body.scheduled_start),
+          at: tsToMs(next?.lives ? next.at : edited.repeat_unit ? null : body.scheduled_start),
           reason: 'the owner edited the schedule on the dashboard; the fire time was recomputed',
           alongside: { ...edited, scheduled_start: tsToMs(body.scheduled_start), anchor_local: anchorTime, ...next?.alongside },
         }));
@@ -495,12 +494,11 @@ trackerRouter.delete('/projects/:id', (c) => {
   // grandchild, and `parent_id REFERENCES work(id)` has no cascade: `deleteTrackerRow(project)` removes only
   // the tasks, so the occurrences go first or a task that ever fired would fail the whole transaction on a
   // foreign key.
-  if (ids.length > 0) {
-    deleteOccurrencesOf(ids);
-  }
-
-  // Delete the project and its tasks (children first, inside one transaction).
-  deleteTrackerRow(id);
+  // All in one unit: the runs, then the tasks and the project.
+  withUnit(() => {
+    if (ids.length > 0) deleteOccurrencesOf(ids);
+    deleteTrackerRow(id);
+  });
   for (const t of working) {
     postAgentNotice({ toAgentId: t.worker, fromName: 'the task board', selfIntro: false, brief: `The owner deleted the project "${project.title ?? id}", and with it your task "${t.title ?? t.id}" [${t.id}]. Stop working on it.` });
   }
