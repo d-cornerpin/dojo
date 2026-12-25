@@ -24,6 +24,7 @@ export interface StepContextsInputs {
   readonly settledContextWakeTurn: boolean;
   readonly isA2ATurn: boolean;
   readonly isEngineTurn: boolean;
+  readonly engineIntent: string | null;
   readonly triggerWorkId: string | null;
   readonly inboundChannel: InboundChannel;
   readonly inboundContext: ChannelInboundContext | null;
@@ -51,7 +52,7 @@ export function runStepContexts(
   const { agentId, stopStatusHeartbeat } = ctx;
   const {
     db, turnNumber, counterparty, counterpartyIsAgentSender, chosenConvKey,
-    chosenConversationId, turnStartedAt, settledContextWakeTurn, isA2ATurn, isEngineTurn,
+    chosenConversationId, turnStartedAt, settledContextWakeTurn, isA2ATurn, isEngineTurn, engineIntent,
     triggerWorkId, inboundChannel, inboundContext, contextWindow, contextModelId,
     configuredModelId, isAutoRouted, noteTerminalAnswer, persistRoutingMarker,
     reArmIfStrandedNoAnswer,
@@ -76,7 +77,7 @@ export function runStepContexts(
   // Runs once per iteration, so the per-iteration fields must be read at call time, never snapshotted.
   const preCallGatesContext = (): PreCallGatesContext => ({
     agentId, turnNumber, contextWindow, contextModelId, configuredModelId, isAutoRouted,
-    counterparty,
+    counterparty, engineIntent,
     broadcast,
   });
 

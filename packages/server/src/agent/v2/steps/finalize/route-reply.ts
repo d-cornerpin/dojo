@@ -53,8 +53,8 @@ export async function routeTerminalReply(
       if (turnCtx.phoneHushedAnswer) sent.push(turnCtx.phoneHushedAnswer);
       // Whether the model's own words are a whole repeat, asked before finalize's links join them.
       const wholeRepeat = own !== '' && wordsNotYetSent(own, sent) === '';
-      // Nothing else is queued, so the start line that carried those words is written as the answer itself.
-      if (wholeRepeat) promoteStartLineToAnswer(agentId, turnNumber, turnCtx.root?.conversationId ?? null);
+      // Nothing else is queued, so a start line that is those very words is written as the answer itself.
+      if (wholeRepeat) promoteStartLineToAnswer(agentId, turnNumber, turnCtx.root?.conversationId ?? null, own);
       // Only a file the reply really carries stands in for its link.
       state = await appendUndeliveredLinks(state, ctx, destination, destination === 'dashboard' || destination === 'imessage' ? files : []);
       // Words the person already has from this turn are not sent or spoken again: only what follows them goes.

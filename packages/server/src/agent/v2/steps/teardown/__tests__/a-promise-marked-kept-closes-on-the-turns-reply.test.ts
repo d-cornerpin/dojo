@@ -73,9 +73,9 @@ describe('a promise marked kept before anything was delivered', () => {
 
   it('closes when the start line it went with turns out to be the whole answer', async () => {
     const state = await markKept();
-    recordDelivery({ agentId: AGENT, tool: 'engine-ack', channel: 'imessage', conversationId: CONV, outcome: 'delivered' });
+    recordDelivery({ agentId: AGENT, tool: 'engine-ack', channel: 'imessage', conversationId: CONV, outcome: 'delivered', payload: { text: 'Here it is.' } });
     expect(state()).toBe('open');
-    promoteStartLineToAnswer(AGENT, TURN, CONV);
+    promoteStartLineToAnswer(AGENT, TURN, CONV, 'Here it is.');
     expect(state()).toBe('done');
   });
 });

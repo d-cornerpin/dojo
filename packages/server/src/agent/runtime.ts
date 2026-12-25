@@ -53,7 +53,7 @@ import { currentTurnNumber, markTurnsTerminated } from './v2/turn-record.js';
 
 import { turnBoundary } from './turn-state.js';
 import { replacePlaceholdersInBackground } from '../memory/out-of-view.js';
-import { armOwedClock, stoppedRequestsOf, type StoppedRequests } from './v2/owed.js';
+import { armOwedClock, stoppedRequestsOf, waitsForTheCall, type StoppedRequests } from './v2/owed.js';
 import { runIsLive } from './ended-mid-run.js';
 import { announceLiveWork } from './live-work.js';
 import { noteOwnerStop } from '../migration/import-agents.js';
@@ -233,6 +233,12 @@ class AgentRuntime {
       pendingWakeups.add(agentId);
       noteArrivalWhileBusy(agentId);   // a command waiting on "your messages come first" is told
       return 'queued';
+    }
+
+    if (waitsForTheCall(agentId)) {
+      logger.info('Skipping run, the engine event waits for the call to end', { agentId }, agentId);
+      declineQueuedWaiters(agentId);
+      return 'not-run';
     }
 
     activeRuns.add(agentId);

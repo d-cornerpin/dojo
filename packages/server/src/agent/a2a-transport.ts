@@ -482,7 +482,10 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   // never gets a "Reply expected" footer. The EIGHT come from the id's VARYING region, not the front.
   const threadShort = a2aThreadShort(threadId);
   let threadInfo: string;
-  if (REPLY_NEEDED_INTENTS.has(effectiveIntent)) {
+  if (effectiveIntent === 'QUESTION' && envelope.fromAgent === 'system') {
+    // The engine reads no answer to its own question: what it asks for is an action.
+    threadInfo = `\n\n[Thread ${threadShort} | From the Dojo itself: do what it asks. Nobody reads a reply on this thread.]`;
+  } else if (REPLY_NEEDED_INTENTS.has(effectiveIntent)) {
     threadInfo = `\n\n[Thread ${threadShort} | Reply on this thread, use send_to_agent with thread_id="${threadId}" and an appropriate intent]`;
     if (effectiveIntent === 'ASSIGN' && autoTask) {
       // The tracker line names the task and how the receiver's reply hands it in.

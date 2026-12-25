@@ -168,6 +168,7 @@ export async function runPreflight(
   const { finalizeContext, teardownContext, preCallGatesContext } = runStepContexts(turnCtx, ctx, sc, {
     db, turnNumber, counterparty, counterpartyIsAgentSender, chosenConvKey,
     chosenConversationId, turnStartedAt, settledContextWakeTurn, isA2ATurn, isEngineTurn,
+    engineIntent: pendingEngineEvent?.originIntent ?? null,
     triggerWorkId, inboundChannel, inboundContext, contextWindow, contextModelId,
     configuredModelId, isAutoRouted, noteTerminalAnswer, persistRoutingMarker,
     reArmIfStrandedNoAnswer,

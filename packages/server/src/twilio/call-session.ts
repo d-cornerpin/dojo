@@ -814,6 +814,9 @@ export function endCallSession(callSid: string, reason: string): void {
   sessionsByCallSid.delete(callSid);
 }
 
+/** Is a call with this agent live? */
+export const agentOnCall = (agentId: string): boolean => [...sessionsByCallSid.values()].some((s) => s.agentId === agentId && !s.isEnded());
+
 export function listActiveCallSessions(): Array<{ callSid: string; direction: string; fromNumber: string; toNumber: string; agentId: string | null }> {
   return [...sessionsByCallSid.values()].filter(s => !s.isEnded()).map(s => ({
     callSid: s.callSid,

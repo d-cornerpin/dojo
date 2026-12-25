@@ -33,6 +33,8 @@ export interface PreCallGatesContext {
   readonly isAutoRouted: boolean;
   /** Who this turn is for: the context gate's measure reads it. */
   readonly counterparty: TurnCounterparty;
+  /** What an engine turn was started for (a look measures its own page); null on any other turn. */
+  readonly engineIntent: string | null;
   readonly broadcast: (event: WsEvent) => void;
 }
 

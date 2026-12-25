@@ -23,7 +23,8 @@ import { box, seedBox, AGENT, OWN } from '../../../memory/__tests__/helpers/one-
 import { estimateAssembledTokens } from '../../../memory/compaction.js';
 import * as assembler from '../../../memory/assembler.js';
 import { __resetEstimateCacheForTests } from '../../../memory/assembled-estimate-cache.js';
-import { condenseForTheDialedModel, windowPercent, windowPercentShown } from '../steps/pre-call-gates/context-gates.js';
+import { initState } from '../state.js';
+import { condenseForTheDialedModel, runContextGates, windowPercent, windowPercentShown } from '../steps/pre-call-gates/context-gates.js';
 import { agentsRouter } from '../../../gateway/routes/agents.js';
 
 const WINDOW = 32_000;   // OWN's window in the box
@@ -86,6 +87,13 @@ describe('the context gauge shows the gate\'s own measure', () => {
     await check(WINDOW);
     expect(gaugeFrames().map((f) => f.percent)).toEqual([96]);
     expect(windowPercentShown(AGENT)).toBe(96);
+  });
+
+  it('a look measures its own page, not the main conversation', async () => {
+    await seedBox(40, 'Manifest line: crate, bay, weight, seal. '.repeat(200));
+    const state = initState({ agentId: AGENT, turnNumber: 1 } as Parameters<typeof initState>[0]);
+    await runContextGates(state, { agentId: AGENT, contextWindow: WINDOW, contextModelId: OWN, configuredModelId: OWN, isAutoRouted: false, engineIntent: 'look' } as never);
+    expect(windowPercentShown(AGENT)).toBeLessThan(96);
   });
 
   it('a routed agent\'s frame uses the dialled model\'s window', async () => {

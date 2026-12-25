@@ -15,7 +15,7 @@ import { parkedJobs } from '../live-work.js';
 import { askIdForMessage, helperWorksOnSql, openPieceOnSql } from '../../work/store.js';
 import { jobHeldAt } from '../../work/ask-settlement.js';
 import { requestsTakenUpBy } from '../../work/task-turns.js';
-import { listActiveCallSessions } from '../../twilio/call-session.js';
+import { agentOnCall } from '../../twilio/call-session.js';
 import { nextReplyDueAt, deliverDueReplies } from './channel-sender.js';
 import { serveLater } from './serve-later.js';
 import {
@@ -127,7 +127,8 @@ function owedItems(agentId: string, opts: { pure?: true; thread?: string | null 
     if (!jobThreads.has(r.threadId)) items.push({ kind: 'agentRequest', rank: 5, dueAt: r.dueAt, age: r.rowid, ref: r.messageId, request: r });
   }
   const ev = getPendingEngineEvent(agentId, opts);
-  if (ev) items.push({ kind: 'clock', rank: rankOfEvent(agentId, ev), dueAt: 0, age: ev.rowid, ref: ev.id, event: ev });
+  // An engine event waits while a call with this agent is live, but a reminder or scheduled run does not; that call's end re-arms the clock.
+  if (ev) items.push({ kind: 'clock', rank: rankOfEvent(agentId, ev), dueAt: ev.originIntent !== 'scheduler' && agentOnCall(agentId) ? Infinity : 0, age: ev.rowid, ref: ev.id, event: ev });
   for (const t of jobs) {
     const { origin } = t;
     const ask = origin?.kind === 'ask' ? askRoot(agentId, origin.messageId) : null;
@@ -143,6 +144,13 @@ function owedItems(agentId: string, opts: { pure?: true; thread?: string | null 
 /** What this agent serves next, first item first: everything owed that is due now. */
 export const nextOwed = (agentId: string, now = Date.now(), opts: { pure?: true } = {}): OwedItem[] =>
   owedItems(agentId, opts).filter((i) => i.dueAt <= now);
+
+/** Is the only thing to serve an engine event that waits for the end of a live call? */
+export function waitsForTheCall(agentId: string): boolean {
+  if (!agentOnCall(agentId)) return false;
+  const items = owedItems(agentId, { pure: true });
+  return items.some((i) => i.dueAt === Infinity) && !items.some((i) => i.dueAt <= Date.now());
+}
 
 /** How many people are due an answer now, for the storm law; -1 when it cannot be read (stand down). */
 export function personsWaiting(agentId: string): number {
@@ -161,7 +169,7 @@ const isFor = (i: OwedItem, w: OwedWork): boolean => (!!w.taskId && (i.event?.ta
  *  took up or a failed delivery charged costs the promise one of its three; one that died unserved costs it nothing. */
 function promiseDues(agentId: string): Array<{ id: string; due: number; events: number }> {
   // A promise waits while a call with its own agent is live; that call's end re-arms this clock.
-  if (listActiveCallSessions().some((c) => c.agentId === agentId)) return [];
+  if (agentOnCall(agentId)) return [];
   return getDb().prepare(`
     SELECT w.id AS id, w.next_attempt_at AS due,
            (SELECT COUNT(*) FROM messages e WHERE e.origin_intent = 'promise_due' AND e.task_id = w.id

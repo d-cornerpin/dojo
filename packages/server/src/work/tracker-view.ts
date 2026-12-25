@@ -75,6 +75,10 @@ export const notWaitingForItsTimeSql = (a = 'w'): string =>
 export const workedNowSql = (a = 'w'): string =>
   `${workingExpr(a)} AND ${a}.is_paused = 0 AND ${a}.hold_kind IS NULL AND ${notWaitingForItsTimeSql(a)}`;
 
+/** SQL: one field of the newest hand-in of the row under alias `a`. */
+export const handInFieldExpr = (a: string, field: 'note' | 'outcome' | 'scope'): string =>
+  `(SELECT json_extract(h.payload, '$.${field}') FROM work_events h WHERE h.work_id = ${a}.id AND h.kind = 'handed_in' ORDER BY h.id DESC LIMIT 1)`;
+
 /**
  * What "overdue" means, declared once; emits exactly one `?` (the now-instant in epoch ms). No threshold
  * on purpose: a caller adds its own on top (`scheduler/runner.ts` decides a late repeating task's missed runs). Both paused
@@ -84,8 +88,7 @@ export const workedNowSql = (a = 'w'): string =>
 export const dueScope = (a = 'w'): string =>
   `${a}.next_run_at IS NOT NULL AND ${a}.next_run_at <= ?`
   + ` AND ${a}.schedule_status = 'waiting' AND ${a}.is_paused = 0 AND NOT ${heldByOwnerSql(a)}`
-  + ` AND (${handedInExpr(a)} = 0 OR (SELECT json_extract(h.payload, '$.scope') FROM work_events h`
-  + ` WHERE h.work_id = ${a}.id AND h.kind = 'handed_in' ORDER BY h.id DESC LIMIT 1) IS 'run')`;
+  + ` AND (${handedInExpr(a)} = 0 OR ${handInFieldExpr(a, 'scope')} IS 'run')`;
 
 export const TRACKER_ROOT_KIND = 'tracker';
 

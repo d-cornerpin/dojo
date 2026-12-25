@@ -486,12 +486,13 @@ export function deleteTechnique(id: string): boolean {
 export function recordTechniqueUse(techniqueIds: readonly string[], agentId: string): void {
   const db = getDb();
   const turnNumber = turnContext(agentId)?.turnNumber ?? null;
-  const agentName = (db.prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined)?.name ?? null;
+  let agentName: string | null = null;
   // The usage rows and the usage_count that summarises them are one unit, or the counter can disagree with the rows.
   // A second use of the same technique in the same turn is ignored, so the counter moves once per turn.
   // Counting is best effort: a failed write counts nothing and never breaks the read or the model call.
   const counted: string[] = [];
   try {
+    agentName = (db.prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined)?.name ?? null;
     withUnit(() => {
       for (const id of techniqueIds) {
         const result = db.prepare("INSERT OR IGNORE INTO technique_usage (id, technique_id, agent_id, agent_name, turn_number, used_at) VALUES (?, ?, ?, ?, ?, datetime('now'))").run(uuidv4(), id, agentId, agentName, turnNumber);

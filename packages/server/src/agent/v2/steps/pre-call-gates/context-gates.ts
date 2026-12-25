@@ -11,7 +11,7 @@ import { backgroundDrains } from '../../../shared-state.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
 import type { PreCallGatesContext } from './index.js';
-import type { TurnCounterparty } from '../../counterparty.js';
+import type { PromptTurnContext } from '../../../../prompt/assembler.js';
 import { releaseBackgroundSlot, replacePlaceholdersInBackground } from '../../../../memory/out-of-view.js';
 import { clearOn } from '../../../../memory/writer.js';
 import { CONTEXT_THRESHOLD } from '../../../../memory/budget.js';
@@ -41,7 +41,7 @@ export async function runContextGates(
   state: AgentTurnState,
   ctx: PreCallGatesContext,
 ): Promise<StepOutcome> {
-  const { agentId, contextWindow: turnWindow, contextModelId, configuredModelId, isAutoRouted, counterparty } = ctx;
+  const { agentId, contextWindow: turnWindow, contextModelId, configuredModelId, isAutoRouted, counterparty, engineIntent } = ctx;
   // Measured for the dialed model, written by the CONFIGURED model's writer (never a locked pick).
   const lockedModelId = isAutoRouted ? state.lockedModelId : null;
   const dialModelId = lockedModelId ?? contextModelId;
@@ -57,7 +57,8 @@ export async function runContextGates(
   }
   routineMeasuredAtGate.set(agentId, dialModelId);
   const fill = await condenseForTheDialedModel({
-    agentId, dialedModelId: dialModelId, contextWindow, writerModelId: configuredModelId, counterparty, measureOnly: replacing,
+    agentId, dialedModelId: dialModelId, contextWindow, writerModelId: configuredModelId, measureOnly: replacing,
+    turnContext: { latestUserSource: null, counterparty, engineIntent },
   });
   return proceed(fill === null ? state : advance(state, { lastContextRatio: fill }));
 }
@@ -67,12 +68,11 @@ export async function runContextGates(
  *  (wanted / room), or null when it could not be measured. Never throws. */
 export async function condenseForTheDialedModel(args: {
   agentId: string; dialedModelId: string; contextWindow: number; writerModelId: string;
-  counterparty?: TurnCounterparty; measureOnly?: boolean;
+  turnContext?: PromptTurnContext; measureOnly?: boolean;
 }): Promise<number | null> {
   const { agentId, dialedModelId, contextWindow, writerModelId } = args;
   try {
-    const { view, total } = await estimateAssembledTokens(agentId, contextWindow, dialedModelId,
-      { turnContext: args.counterparty ? { latestUserSource: null, counterparty: args.counterparty } : undefined });
+    const { view, total } = await estimateAssembledTokens(agentId, contextWindow, dialedModelId, { turnContext: args.turnContext });
     const percent = windowPercent({ total, view }, contextWindow);
     windowShown.set(agentId, percent);
     // The gauge: one frame per model call, the same number the gate keeps.

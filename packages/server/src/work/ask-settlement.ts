@@ -13,7 +13,7 @@ import { TERMINAL_JOB_STATUS_SQL } from '../services/media-job-status.js';
 import { turnContext } from '../agent/turn-context.js';
 import { onTaskEnded } from './task-ended.js';
 import { actedFor, requestsTakenUpBy, servedBy } from './task-turns.js';
-import { handedInExpr, heldByOwnerSql, sqlTime, workedNowSql } from './tracker-view.js';
+import { handedInExpr, handInFieldExpr, heldByOwnerSql, sqlTime, workedNowSql } from './tracker-view.js';
 import { delegatedRelayEvidence, turnEndedInModelSilence } from './delegated-relay-evidence.js';
 import { recordServingTurnByRowid } from '../memory/message-store.js';
 // Imported from the leaf: `NOT_A_START_ACK` reads it at module scope, and `message-store` reaches this
@@ -423,12 +423,22 @@ function tellStoodDown(ask: AskRow, turnNumber: number | null, tries: number, at
 }
 
 const RESULT_REASON = 'a command or a picture it started has ended';
-/** Counts one more serve for such a result; false at the bound, so an agent that starts one each turn and says nothing is
- *  not served without end. */
-function spendResultServe(workId: string): boolean {
+const JOB_ENDED_REASON = 'its job ended; the person is told where it stands';
+/** Counts one more serve for something the request started that has ended; false at the bound, so an agent that starts one
+ *  each turn and says nothing is not served without end. */
+function spendResultServe(workId: string, why = RESULT_REASON): boolean {
   const spent = reServesSpent(workId, 'result');
-  if (spent < MAX_ASK_RE_SERVES) recordReServe(workId, spent + 1, 'result', RESULT_REASON);
+  if (spent < MAX_ASK_RE_SERVES) recordReServe(workId, spent + 1, 'result', why);
   return spent < MAX_ASK_RE_SERVES;
+}
+
+/** Did `turn`, which left the request waiting on `task`, tell the person nothing and finish no task, this one included? */
+function onlyOpenedItsJob(ask: AskRow, turn: number | null, task: string | null): boolean {
+  if (turn === null || realAnswerInConversationSince(ask.agent_id, ask.conversation_id, sqlTime(ask.opened_at), (d) => d.turn === turn)) return false;
+  if (getDb().prepare(`SELECT 1 FROM work t WHERE t.id = ? AND t.state NOT IN ('failed', 'abandoned') AND ${handInFieldExpr('t', 'outcome')} = 'finished'`).get(task)) return false;
+  const finished = getDb().prepare(`SELECT 1 FROM work_events WHERE work_id = ? AND kind = 'transition'
+    AND json_extract(payload, '$.to') IN ('handed_in', 'done') AND json_extract(payload, '$.turn_number') = ?`);
+  return !servedBy(ask.agent_id, turn).some((s) => s.how === 'worked' && s.id !== task && finished.get(s.id, turn) !== undefined);
 }
 
 const resultCameUnread = (agentId: string, turnNumber: number | null): boolean => getDb().prepare(`SELECT 1 FROM turns t JOIN messages m ON m.agent_id = t.agent_id
@@ -953,10 +963,14 @@ function settleOnAsyncResult(
         && servedBy(ask.agent_id, d.turn, [heldAt.task]).some((s) => s.id === heldAt.task && actedFor(s)))));
     // The owner called off every part of it: so is the request.
     const calledOff = !late && requestParts(ask.id) === 'his';
+    if (!late && !calledOff && onlyOpenedItsJob(ask, heldTurn, heldAt.task) && !spendResultServe(ask.id, JOB_ENDED_REASON)) {
+      tellStoodDown(ask, null, MAX_ASK_RE_SERVES + 1, true, 'silence');
+      return out('held', 'its jobs ended and nothing was said: the re-serve ladder is spent');
+    }
     const r = late
       ? transition(ask.id, { to: 'done', by: 'agent', actorId, resultDeliveryId: late.id, expectedState: 'blocked', reason: `its job ended; answered via ${late.tool}` })
       : calledOff ? transition(ask.id, { to: 'abandoned', by: 'owner', actorId: 'owner', expectedState: 'blocked', reason: 'the owner called off the job this request waited on' })
-      : transition(ask.id, { to: 'open', by: 'agent', actorId: 'engine', expectedState: 'blocked', reason: 'its job ended; the person is told where it stands' });
+      : transition(ask.id, { to: 'open', by: 'agent', actorId: 'engine', expectedState: 'blocked', reason: JOB_ENDED_REASON });
     if (r.kind !== 'applied') return out('unchanged', `release refused: ${r.kind}`);
     return late ? out('closed', `its job ended; answered via ${late.tool}`, late.id) : calledOff ? out('closed', 'called off by the owner') : out('reopened', 'its job ended');
   }

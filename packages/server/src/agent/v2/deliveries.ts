@@ -229,16 +229,19 @@ export function toolSentTo(agentId: string, turnNumber: number, conversationId: 
   ).get(agentId, turnNumber, conversationId, tool) !== undefined;
 }
 
-/** The start line becomes the answer when the model's whole reply is those same words: its row is written as an
+/** The start line becomes the answer when the model's whole `reply` is those same words: its row is written as an
  *  answering one, so the request it carried closes instead of being served again, and a promise it kept closes too. */
-export function promoteStartLineToAnswer(agentId: string, turnNumber: number, conversationId: string | null): void {
+export function promoteStartLineToAnswer(agentId: string, turnNumber: number, conversationId: string | null, reply: string): void {
   if (conversationId === null) return;
   const rows = getDb().prepare(
-    `UPDATE deliveries SET tool = 'auto-route', updated_at = datetime('now')
-      WHERE agent_id = @agentId AND turn_number = @turnNumber AND conversation_id = @conversationId
-        AND tool = 'engine-ack' AND outcome IN ('pending', 'delivered') RETURNING id`,
-  ).all({ agentId, turnNumber, conversationId }) as Array<{ id: string }>;
-  for (const { id } of rows) closeKeptPromises(id);
+    `SELECT id, json_extract(payload_json, '$.text') AS text FROM deliveries
+      WHERE agent_id = ? AND turn_number = ? AND conversation_id = ? AND tool = 'engine-ack' AND outcome IN ('pending', 'delivered') AND json_valid(payload_json)`,
+  ).all(agentId, turnNumber, conversationId) as Array<{ id: string; text: string | null }>;
+  for (const { id, text } of rows) {
+    if (text === null || wordsNotYetSent(reply, [stripMoodMarker(text)]) !== '') continue;
+    getDb().prepare("UPDATE deliveries SET tool = 'auto-route', updated_at = datetime('now') WHERE id = ?").run(id);
+    closeKeptPromises(id);
+  }
 }
 
 /** The reply with its opening run of words the person already has dropped; the rest is trimmed but keeps the reply's
