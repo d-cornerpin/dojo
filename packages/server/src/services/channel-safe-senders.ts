@@ -157,27 +157,51 @@ export function anchoredWords(row: { content: string; channel: string | null; in
 const loopWords = (text: string | null): string | null =>
   text === null ? null : (/\p{L}/u.test(text) ? text.replace(/\d/g, '') : text).toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** Whether this sender is looping (the same words four times with no owner word in between, since his last
- *  dismissal): their message is held for the agent's next turn, the owner gets one card, and the returned line
- *  says so. Null lets the message through; the owner is never held. `content` is the row text about to be stored. */
+type Alike = { created_at: number; conversation_id: string | null };
+
+/** How many of these alike messages (newest first) drew a send of ours, to its conversation or its address, before the
+ *  next one came. A line on the owner's dashboard never reached the sender. */
+function answered(alike: Alike[], address: string): number {
+  const second = (ms: number): number => Math.floor(ms / 1000);   // a send is stamped to the second
+  const sends = getDb().prepare(
+    `SELECT conversation_id, recipient_id, unixepoch(created_at) AS at FROM deliveries
+      WHERE outcome IN ('pending', 'delivered') AND channel <> 'dashboard' AND created_at >= datetime(?, 'unixepoch')`,
+  ).all(second(alike[alike.length - 1].created_at)) as
+    Array<{ conversation_id: string | null; recipient_id: string | null; at: number }>;
+  const toThem = (to: string | null): boolean =>
+    (to ?? '').split(',').some((one) => addressesMatch(/<([^>]*)>/.exec(one)?.[1] ?? one, address));
+  let next = Date.now();
+  return alike.filter((message) => {
+    const until = second(next);
+    next = message.created_at;
+    return sends.some((s) => s.at >= second(message.created_at) && s.at <= until
+      && ((s.conversation_id !== null && s.conversation_id === message.conversation_id) || toThem(s.recipient_id)));
+  }).length;
+}
+
+/** Whether this sender is looping (the same words again after three of them were each answered by us, with no owner word
+ *  in between, since his last dismissal): their message is held for the agent's next turn, the owner gets one card, and
+ *  the returned line says so. Null lets the message through; the owner is never held. `content` is the row text about to
+ *  be stored. */
 export function loopHold(address: string, name: string, content: string): string | null {
   if (isOwnerAddress(address) || isOwnerIMessageRecipient(address)) return null;
   const key = `loop:${address}`;
   const dismissed = getDb().prepare('SELECT at_ms FROM healer_state WHERE scope = ? AND key = ?')
     .get(DISMISSED, key) as { at_ms: number } | undefined;
   const mine = loopWords(fencedWords(content));
-  let same = 0;
+  const alike: Alike[] = [];
   const rows = getDb().prepare(
-    `SELECT ${ROW_COLS} FROM messages WHERE ${PERSON_INBOUND} AND agent_id = ? AND created_at >= ? ORDER BY seq DESC LIMIT 200`,
-  ).iterate(getPrimaryAgentId(), dismissed?.at_ms ?? 0) as IterableIterator<Parameters<typeof ownerWords>[0]>;
+    `SELECT ${ROW_COLS}, conversation_id, created_at FROM messages
+      WHERE ${PERSON_INBOUND} AND agent_id = ? AND created_at >= ? ORDER BY seq DESC LIMIT 200`,
+  ).iterate(getPrimaryAgentId(), dismissed?.at_ms ?? 0) as IterableIterator<Parameters<typeof ownerWords>[0] & Alike>;
   for (const row of rows) {
     if (ownerWords(row, 0) !== null) break;   // the owner spoke here; only what came after it can be the loop
     if (!row.sender_id || !addressesMatch(row.sender_id, address)) continue;
     const words = loopWords(fencedWords(row.content));
-    if (words !== null && words === mine) same++;
+    if (words !== null && words === mine) alike.push(row);
   }
-  const count = same + 1;
-  if (count < 4) {
+  const count = alike.length + 1;
+  if (alike.length < 3 || answered(alike, address) < 3) {
     if (ownerToldOf(key)) ownerConditionCleared(key);
     return null;
   }

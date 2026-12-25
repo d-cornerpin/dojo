@@ -1,6 +1,7 @@
-// Two automatic senders can answer each other forever at the owner's expense. A person who has sent the agent
-// the same message four times with no word from the owner is held: their messages wait for the agent's next turn,
-// the owner gets one card, and his own next message lets them through. Rows go in through the real inbound path.
+// Two automatic senders can answer each other forever at the owner's expense. A person whose same message the agent
+// has answered three times, and who sends it again with no word from the owner, is held: their messages wait for the
+// agent's next turn, the owner gets one card, and his own next message lets them through. Alike messages nobody
+// answered are updates, not a loop. Rows go in through the real inbound path and the real delivery writer.
 // imsg/osascript are mocks; the inbound path is called directly, chat.db is never opened.
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 
@@ -26,6 +27,9 @@ import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { dismissOwnerNotice, ownerToldOf, toldWords, TOLD } from '../../healer/owner-notices.js';
 import { insertMessage } from '../../memory/message-store.js';
+import { recordDelivery } from '../../agent/v2/deliveries.js';
+import { recordDashboardDelivery } from '../../agent/v2/outbound.js';
+import { asTurn } from '../../agent/turn-context.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
 import { processInboundIMessage } from '../imessage-inbound.js';
 import { loopHold } from '../channel-safe-senders.js';
@@ -33,6 +37,7 @@ import { inboundIMessageText } from '../../tools/inbound-fences.js';
 
 const FRIEND = '+14045550102';
 const OWNER = '+12025550198';
+const SHOP = '+14045550177';
 const CARD = `loop:${FRIEND}`;
 
 /** The row text an inbound text from the friend is about to become: its words sit inside the fence. */
@@ -49,12 +54,19 @@ beforeAll(() => {
   db.prepare(`INSERT INTO agents (id, name, model_id, status, config, classification)
               VALUES ('primary', 'Primary', 'm', 'idle', '{}', 'sensei')`).run();
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)")
-    .run(JSON.stringify([{ address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'open_book' }, { address: FRIEND, name: 'Friend', sharing_level: 'dont_overshare' }]));
+    .run(JSON.stringify([{ address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'open_book' }, { address: FRIEND, name: 'Friend', sharing_level: 'dont_overshare' }, { address: SHOP, name: 'Shop', sharing_level: 'dont_overshare' }]));
 });
 
-/** One inbound text, stored the way the poll loop stores it, without waking the agent. */
-const store = (sender: string, text: string, guid: string): Promise<unknown> =>
-  processInboundIMessage({ sender, cleanedText: text, advanceRowId: null, wakeAgent: false, externalMessageId: guid });
+/** The agent's reply to that number, recorded as every send is. */
+const answer = (to: string): void => {
+  recordDelivery({ agentId: getPrimaryAgentId(), tool: 'auto-route', channel: 'imessage', recipientId: to, outcome: 'delivered' });
+};
+
+/** One inbound text, stored the way the poll loop stores it, without waking the agent, and answered. */
+const store = async (sender: string, text: string, guid: string): Promise<void> => {
+  await processInboundIMessage({ sender, cleanedText: text, advanceRowId: null, wakeAgent: false, externalMessageId: guid });
+  answer(sender);
+};
 
 describe('a looping sender', () => {
   it('is held on the fourth same message, and the owner is told once', async () => {
@@ -84,15 +96,28 @@ describe('a looping sender', () => {
 });
 
 let woke = 0;
-/** One inbound text as the poll reads it: stored, and counted when the outcome says it wakes the agent. */
-const wake = async (sender: string, text: string, guid: string): Promise<void> => {
+/** One inbound text as the poll reads it: stored, and counted and answered when the outcome says it wakes the agent. */
+const wake = async (sender: string, text: string, guid: string, replies = true): Promise<void> => {
   const res = await processInboundIMessage({ sender, cleanedText: text, advanceRowId: null, wakeAgent: true, externalMessageId: guid });
-  if (res.outcome === 'dispatched' && res.wakes) woke++;
+  if (res.outcome !== 'dispatched' || !res.wakes) return;
+  woke++;
+  if (replies) answer(sender);
 };
 
 const storedRow = (guid: string): { content: string; authorized: number } =>
   getDb().prepare('SELECT content, authorized FROM messages WHERE external_message_id = ?').get(guid) as
     { content: string; authorized: number };
+
+/** A line the turn on that message showed on the owner's dashboard, filed under the sender's conversation. */
+const noteForOwner = (guid: string): void => {
+  const agentId = getPrimaryAgentId();
+  const { id, conversationId } = getDb().prepare(
+    'SELECT id, conversation_id AS conversationId FROM messages WHERE external_message_id = ?',
+  ).get(guid) as { id: string; conversationId: string };
+  const root = { kind: 'ask', id, sourceMessageId: id, conversationId } as const;
+  asTurn(agentId, { turnNumber: 1, root, convKey: null }, () => recordDashboardDelivery(
+    { type: 'chat:message', agentId, message: { id: `note-${guid}`, role: 'assistant' }, row: { lane: 'owner' } } as never));
+};
 
 let dashSeq = 0;
 /** An owner message stored the way the dashboard chat route stores one. */
@@ -106,6 +131,21 @@ const ownerWritesOnDashboard = (words: string): void => {
 };
 
 describe('the hold in the inbound wake path', () => {
+  it('holds none of a series of alike updates that nothing answered', async () => {
+    woke = 0;
+    for (let i = 1; i <= 5; i++) {
+      await wake(SHOP, `Order ${i} has shipped`, `GUID-update-${i}`, false);
+      noteForOwner(`GUID-update-${i}`);
+    }
+    const noted = getDb().prepare(
+      `SELECT COUNT(*) AS n FROM deliveries d JOIN messages m ON m.conversation_id = d.conversation_id
+        WHERE d.channel = 'dashboard' AND m.external_message_id = 'GUID-update-1'`,
+    ).get() as { n: number };
+    expect(noted.n).toBe(5);
+    expect(woke).toBe(5);
+    expect(ownerToldOf(`loop:${SHOP}`)).toBe(false);
+  });
+
   it('wakes three identical texts, then holds the fourth and tells the owner once', async () => {
     woke = 0;
     const text = 'The side gate latch sticks again in the rain';

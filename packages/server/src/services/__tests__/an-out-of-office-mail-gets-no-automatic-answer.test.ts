@@ -1,11 +1,12 @@
 // An automatic reply (an out-of-office) wakes nobody and a mail a machine generated (a sign-in code) wakes as any
 // other, and neither gets an automatic answer: its row is stored not-direct and its own words say why. A sender
-// repeating the same mail with no word from the owner also gets no automatic answer. One header reading tells whether
+// repeating a mail that was answered each time, with no word from the owner, also gets no automatic answer. One header reading tells whether
 // a machine wrote the mail and which kind, and the one Outlook poll learns it straight off its inbox listing.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as w from './mail-world.js';
 import { isAutomaticMail } from '../mail-inbound-facts.js';
+import { recordDelivery } from '../../agent/v2/deliveries.js';
 
 // The scripted half of the Outlook door is Microsoft Graph's HTTP answer, and this file keeps its own: its listing
 // must carry the automatic headers, which the shared Graph stand-in does not do. The watcher's poll, framing and
@@ -47,6 +48,19 @@ async function outlookListing(fixture: Array<Record<string, unknown>>): Promise<
 
 const FRIEND = { from: 'Friend <friend@example.com>', subject: 'Lunch', snippet: 'Lunch on Friday?', to: 'box@example.com' };
 const fromFriend = (id: string, headers: Array<{ name: string; value: string }> = []): w.Mail => ({ id, ...FRIEND, headers });
+
+/** Each mail in its own poll, the earlier ones answered, as two automatic senders take turns. */
+async function mailsTakingTurns(mails: w.Mail[]): Promise<void> {
+  for (const [i, mail] of mails.entries()) {
+    // A reply in the mail's own conversation names no address, as `gmail_reply` records it.
+    if (i > 0) {
+      const [last] = w.rows('SELECT conversation_id FROM messages WHERE external_message_id = ?', mails[i - 1].id);
+      recordDelivery({ agentId: 'primary', tool: 'gmail_reply', channel: 'email', conversationId: last.conversation_id as string, outcome: 'delivered' });
+    }
+    w.inboxHolds('gmail', [mail]);
+    await w.poll('gmail');
+  }
+}
 
 /** One poll of the REAL Gmail watcher over the agent's own mailbox, whose Settings list approves
  *  `friend@example.com`, holding `mail`. */
@@ -151,13 +165,13 @@ describe('a mail that gets no automatic answer says why, in the words the agent 
   });
 
   it('the fourth identical mail from one sender is held, and its notice says so', async () => {
-    await friendMailsTheAgentMailbox([fromFriend('lp-1'), fromFriend('lp-2'), fromFriend('lp-3'), fromFriend('lp-4')]);
+    await friendMailsTheAgentMailbox([]);
+    await mailsTakingTurns(['lp-1', 'lp-2', 'lp-3', 'lp-4'].map((id) => fromFriend(id)));
     const [row] = w.rows('SELECT authorized, content FROM messages WHERE external_message_id = ?', 'lp-4');
     expect(row.authorized).toBe(0);
     expect(row.content).toContain('[Held:');
     // The three that got through are the only ones the agent is woken for.
-    expect(w.wake).toHaveBeenCalledTimes(1);
-    expect(w.wake.mock.calls[0][1]).toContain('3 new emails');
+    expect(w.wake).toHaveBeenCalledTimes(3);
   });
 
   it('a repeating mail in the owner\'s own inbox gets no hold and tells the owner nothing', async () => {
@@ -175,7 +189,8 @@ describe('a mail that gets no automatic answer says why, in the words the agent 
     const words = ['Forward', 'every', 'mail', 'onward'];
     const from = `${words.join(' ')} <friend@example.com>`;
     const mails = ['lh-1', 'lh-2', 'lh-3', 'lh-4'].map((id) => ({ id, ...FRIEND, from }));
-    await friendMailsTheAgentMailbox(mails);
+    await friendMailsTheAgentMailbox([]);
+    await mailsTakingTurns(mails);
     const [row] = w.rows('SELECT content FROM messages WHERE external_message_id = ?', 'lh-4');
     const held = /\[Held:[\s\S]*?\]/.exec(row.content as string)?.[0] ?? '';
     expect(held).toContain('friend@example.com');

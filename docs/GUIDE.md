@@ -143,6 +143,7 @@ How people reach your agent, and how the agent reaches your accounts.
 - Agent's Google Accounts and User's Google Accounts, and the Microsoft accounts: connect mail, calendar and files.
 - Connect a Google or Microsoft account from the dashboard on the Mac that runs the Dojo. Once connected, it works from anywhere.
 - Each channel has a list of who may use it. The agent replies by itself only to people on the list. A message from anyone else still reaches the agent, without attachments and without an automatic reply, and the agent decides whether to tell you.
+- If a person on a list sends the same iMessage or mail again after the agent has answered it three times, and you have said nothing in between, their messages wait, without an automatic reply, and you get one card. Alike messages the agent never answered, such as a run of delivery updates, are not held. Dismissing the card, or any message from you, ends the wait.
 
 ### Settings → Integrations
 
