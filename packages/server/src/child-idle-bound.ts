@@ -35,6 +35,9 @@ export interface ChildRunFailure {
   message?: string;
 }
 
+/** How long a child told to stop has before it is killed outright and the wait for it ends. */
+const KILL_GRACE_MS = 5_000;
+
 export interface IdleBoundOptions {
   /** Milliseconds of SILENCE tolerated. Re-arms on every chunk from either stream. */
   idleMs: number;
@@ -66,20 +69,34 @@ export async function attachIdleBound(
     let settled = false;
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
     let killedBy: 'idle' | 'ceiling' | null = null;
+    let graceTimer: ReturnType<typeof setTimeout> | null = null;
 
     const done = (fn: () => void): void => {
       if (settled) return;
       settled = true;
       if (idleTimer) clearTimeout(idleTimer);
       if (ceilingTimer) clearTimeout(ceilingTimer);
+      if (graceTimer) clearTimeout(graceTimer);
       fn();
     };
 
+    const stopped = (code: number | null, signal: NodeJS.Signals): ChildRunFailure => ({
+      ...collected(), killed: true, signal, code: code ?? undefined,
+      message: killedBy === 'idle'
+        ? `no output for ${Math.round(opts.idleMs / 1000)}s`
+        : `ran past the ${Math.round((opts.ceilingMs ?? 0) / 60000)}-minute ceiling`,
+    });
+
     const kill = (why: 'idle' | 'ceiling'): void => {
-      if (settled) return;
+      if (settled || killedBy) return;
       killedBy = why;
-      // SIGTERM only, as `execFile`'s timeout does; the `close` handler reports it.
+      // SIGTERM first, and the `close` handler reports it. A child that ignores it, or a pipe a
+      // descendant holds open, is waited for no longer than the grace.
       try { child.kill('SIGTERM'); } catch { /* already gone */ }
+      graceTimer = setTimeout(() => {
+        try { child.kill('SIGKILL'); } catch { /* already gone */ }
+        done(() => reject(stopped(null, 'SIGKILL')));
+      }, KILL_GRACE_MS);
     };
 
     /** Output is the measured fact of liveness, so each chunk re-arms the idle timer. */
@@ -118,13 +135,7 @@ export async function attachIdleBound(
       done(() => {
         const { stdout, stderr } = collected();
         if (killedBy !== null) {
-          reject({
-            stdout, stderr, killed: true, signal: signal ?? 'SIGTERM',
-            code: code ?? undefined,
-            message: killedBy === 'idle'
-              ? `no output for ${Math.round(opts.idleMs / 1000)}s`
-              : `ran past the ${Math.round((opts.ceilingMs ?? 0) / 60000)}-minute ceiling`,
-          } satisfies ChildRunFailure);
+          reject(stopped(code, signal ?? 'SIGTERM'));
           return;
         }
         if (signal) {

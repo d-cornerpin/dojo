@@ -266,6 +266,12 @@ describe('§1 a thread at the cap, on the spine', () => {
     expect((await deliver()).delivered).toBe(true);
   });
 
+  it('a final answer has two hops above the cap, and no more', async () => {
+    seedSpineThread(THREAD, THREAD_HOP_CAP + 1, 60_000);
+    expect((await deliver(THREAD, 'ANSWER')).delivered).toBe(true);
+    expect((await deliver(THREAD, 'ANSWER')).reason).toBe('HOP_LIMIT_EXCEEDED');
+  });
+
   it('a thread one hop under the cap delivers inside the window, and counts', async () => {
     seedSpineThread(THREAD, THREAD_HOP_CAP - 1, 60_000);
     expect((await deliver()).delivered).toBe(true);

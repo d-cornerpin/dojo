@@ -107,7 +107,7 @@ export async function tellAgentsOfCommandsCutByRestart(): Promise<number> {
     const ended = r.exitStatus !== null && r.exitStatus !== undefined;
     if (!(ended && r.resultSaved)) {
       const brief = ended
-        ? `Dojo: the command you handed to the background, ${r.what}, ended (${r.exitStatus}) just before a Dojo restart, and its result could not be handed to you. If the work still matters, run it again.`
+        ? `Dojo: the command you handed to the background, ${r.what}, ended (${r.exitStatus}) just before a Dojo restart, and its result could not be handed to you. Do not run it again before you have checked what it did.`
         : cutByRestartText(r);
       if (!postAgentNotice({ toAgentId: r.agentId, fromName: 'Dojo restart', brief, selfIntro: false })) throw new Error('the notice was not saved');
     }

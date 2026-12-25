@@ -44,11 +44,11 @@ function processFailureReason(err: unknown, timeout: number): { reason: string; 
     code?: number | string; signal?: NodeJS.Signals; killed?: boolean;
   };
   let reason: string;
-  if (error.killed && error.signal === 'SIGTERM') {
+  if (error.killed) {
     // The reason NAMES WHICH BOUND FIRED: the runner's `message` says silence ended it, not the clock.
     reason = error.message
-      ? `stopped: ${error.message} (killed by SIGTERM)`
-      : `timed out after ${Math.round(timeout / 1000)}s (killed by SIGTERM)`;
+      ? `stopped: ${error.message} (killed by ${error.signal})`
+      : `timed out after ${Math.round(timeout / 1000)}s (killed by ${error.signal})`;
   } else if (error.signal) {
     reason = `killed by ${error.signal}`;
   } else if (error.code === 'ENOENT') {

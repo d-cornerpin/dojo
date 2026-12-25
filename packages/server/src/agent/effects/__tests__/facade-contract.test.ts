@@ -378,14 +378,14 @@ describe('the capability cannot be forged, and the facade holds no judgement', (
     const target = path.join(scratch, 'patched.txt');
     fs.writeFileSync(target, 'before\n');
     await inCall([pathGrant('fs_write', target)], 'file_patch', async () => {
-      await effectFs.atomicWriteFile(target, 'after\n', 'utf-8');
+      effectFs.atomicWriteFileSync(target, 'after\n', 'utf-8');
     });
     expect(fs.readFileSync(target, 'utf8')).toBe('after\n');
     // The temp sibling did not survive the rename, and nothing else appeared.
     expect(fs.readdirSync(scratch).filter((n) => n.includes('.tmp'))).toEqual([]);
     // …and it is still an authorization: a target this call did not declare is refused.
     await inCall([pathGrant('fs_write', target)], 'file_patch', async () => {
-      await expect(effectFs.atomicWriteFile(outOfScope, 'x', 'utf-8')).rejects.toBeInstanceOf(EffectNotAuthorized);
+      expect(() => effectFs.atomicWriteFileSync(outOfScope, 'x', 'utf-8')).toThrow(EffectNotAuthorized);
     });
   });
 
@@ -939,7 +939,7 @@ describe('the capability cannot be forged, and the facade holds no judgement', (
 
   // ── THE TEMP-WORKSPACE CARRY — RULING P5-R15 ADDENDUM 4(1) ────────────────
   //
-  // Mechanic 6's principle, one step wider. `atomicWriteFile` owns a temp
+  // Mechanic 6's principle, one step wider. `atomicWriteFileSync` owns a temp
   // SIBLING of a declared target; this owns a temp PAIR in the platform's own
   // temp directory, which no declaration can name (`expandScopeTemplate`
   // expands `~`, `<agentId>` and `{args.<dotted>}`, and the platform temp

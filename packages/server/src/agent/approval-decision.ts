@@ -74,20 +74,21 @@ export async function decideApproval(input: {
   if (!row) return `No approval request found for token ${input.token}.`;
   if (row.status !== 'pending') return `Request ${input.token} is already ${row.status}.`;
 
-  const status = input.decision === 'approve' ? 'approved' : 'denied';
+  // A row the ledger cannot answer for is judged:false and falls through to the wake.
+  const verdict = lineageVerdict({ rootKind: row.root_kind, rootId: row.root_id, taskId: row.task_id });
+  // A yes for finished work is closed at once: a later job asks for itself.
+  const status = input.decision !== 'approve' ? 'denied' : verdict.finished ? 'expired' : 'approved';
   db.prepare(`UPDATE destructive_approvals SET status = ?, decided_at = datetime('now'), updated_at = datetime('now') WHERE token = ?`)
     .run(status, input.token);
 
   const reqName = (db.prepare('SELECT name FROM agents WHERE id = ?').get(row.agent_id) as { name: string } | undefined)?.name ?? row.agent_id;
 
-  // A row the ledger cannot answer for is judged:false and falls through to the wake.
-  const verdict = lineageVerdict({ rootKind: row.root_kind, rootId: row.root_id, taskId: row.task_id });
   if (verdict.finished) {
     logger.info('destructive-gate: decision recorded; the work it belonged to is finished, so no wake', {
       token: input.token, decision: input.decision, decidedBy: input.deciderAgentId, rootKind: row.root_kind, taskId: row.task_id,
     });
     return input.decision === 'approve'
-      ? `Approved. No wake was needed: the work ${reqName} asked this for is already finished. The approval is filed and expires unused in ${APPROVAL_TTL_MINUTES} minutes.`
+      ? `Approved. No wake was needed: the work ${reqName} asked this for is already finished. The approval is closed unused; if ${reqName} needs the same call again it will ask again.`
       : `Denied. No wake was needed: the work ${reqName} asked this for is already finished, so there is nothing to retry or stop.`;
   }
 

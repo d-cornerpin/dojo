@@ -67,6 +67,7 @@ const KINDS: Record<string, Kind> = {
   routine: action((id) => routineStillFailing(id)),
   slept: { cls: () => 'informational', stands: () => true },
   bootdropped: { cls: () => 'informational', stands: () => true },
+  oldrequests: { cls: () => 'informational', stands: () => true },
   newvoice: { cls: () => 'informational', stands: () => true },
   localvoice: action(() => true),
   fitunchecked: informational,

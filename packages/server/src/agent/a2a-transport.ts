@@ -30,7 +30,7 @@ import {
   THREAD_HOP_CAP, isTerminal,
   findJoinChildByThread, findFailedJoinForThread, childrenForThread,
   landPiece, settlePieceWithoutResult, repointJoinPieceToHandOff, transition, appendWorkEvent,
-  joinState, joinPieces, dueJoins, openJoins,
+  joinState, joinPieces, dueJoins, openJoins, joinsPastReach, retireJoinClock,
   dueJoinsUnderClosedParent,
   failJoinClosed, clearJoinCompilePending,
   claimFailedJoinForLateAnswer, threadHopCountInWindow, bumpThreadHopCount, hopWindowLapsed,
@@ -77,6 +77,7 @@ const DEDUP_LOOKBACK = 3;
 function isNoWakeIntent(intent: A2AIntent): boolean { return NO_WAKE_INTENTS.has(intent); }
 
 export { isNoWakeIntent, type A2AIntent };
+import { tellOwner } from '../healer/owner-notices.js';
 
 const logger = createLogger('a2a-transport');
 
@@ -419,7 +420,8 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   // Loop protection comes from the semantic dedup and the hop cap, both below; no terminal gating.
 
   const currentHops = getThreadHopCount(threadId, lastDeliveryMs);
-  if (currentHops >= THREAD_HOP_CAP) {
+  // A final reply has two hops above the cap, so a long, slow exchange still ends with its answer.
+  if (currentHops >= THREAD_HOP_CAP + (FINAL_REPLY_INTENTS.has(effectiveIntent) ? 2 : 0)) {
     logDrop(envelope, 'HOP_LIMIT_EXCEEDED');
     return { delivered: false, reason: 'HOP_LIMIT_EXCEEDED', threadId };
   }
@@ -1347,7 +1349,26 @@ export async function resolveJoinsAtBoot(): Promise<{ relayedReplies: number; fa
       });
     }
   }
+  tellOwnerOfJoinsPastReach();
   return out;
+}
+
+/** A week offline puts an owed answer past every finder. A piece still worked on goes back on the sweep;
+ *  the rest the owner hears of once, and nothing is sent to the asker. */
+function tellOwnerOfJoinsPastReach(): void {
+  const silent: Array<{ id: string; line: string }> = [];
+  for (const join of joinsPastReach()) {
+    if (openPieces(join.id).some((p) => p.alive)) { extendJoinTtl(join.id); continue; }
+    const helpers = joinPieces(join.id).filter((p) => !isTerminal(p.state))
+      .map((p) => resolveAgentDisplayName(p.assigneeAgent) ?? 'a helper');
+    silent.push({ id: join.id, line: `${resolveAgentDisplayName(join.agentId) ?? 'an agent'} was waiting on ${helpers.join(' and ') || 'a helper'}` });
+  }
+  if (silent.length === 0) return;
+  const more = silent.length - 5;
+  tellOwner(`oldrequests:${Date.now()}`, `${silent.length} request${silent.length === 1 ? '' : 's'} handed to a helper more than a week ago never got an answer: `
+    + `${silent.slice(0, 5).map((s) => s.line).join(', ')}${more > 0 ? `, and ${more} more` : ''}. `
+    + `The Dojo will not follow up, and nothing was sent to anyone about ${silent.length === 1 ? 'it' : 'them'}. Ask again if the work still matters.`);
+  for (const s of silent) retireJoinClock(s.id);
 }
 
 /** After an end commits, a live turn still serving the ended work stops: a piece's helper on that thread or job, and

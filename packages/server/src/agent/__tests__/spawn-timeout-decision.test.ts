@@ -67,6 +67,14 @@ describe('applySpawnTimeoutDecision - P3 decision verb', () => {
     expect(row.timeout_decision_pending).toBe(1);
   });
 
+  it('an old notice answered with terminate leaves a helper that was given more time running', async () => {
+    await applySpawnTimeoutDecision({ callerAgentId: 'creator', agentId: 'sub', action: 'extend', extendMinutes: 30 });
+    const r = await applySpawnTimeoutDecision({ callerAgentId: 'primary', agentId: 'sub', action: 'terminate' });
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/now runs until .*kill_agent ends it anyway/);
+    expect(mockDb.current!.prepare('SELECT status FROM agents WHERE id = ?').get('sub')).toEqual({ status: 'idle' });
+  });
+
   it('the main agent may decide a helper it did not create', async () => {
     const r = await applySpawnTimeoutDecision({ callerAgentId: 'primary', agentId: 'sub', action: 'extend', extendMinutes: 5 });
     expect(r.ok, r.message).toBe(true);

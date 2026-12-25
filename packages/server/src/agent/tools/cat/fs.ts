@@ -230,7 +230,7 @@ async function executeFileRead(
       if (dims) { source.width = dims.width; source.height = dims.height; }
 
       auditLog(agentId, 'file_read', filePath, 'success', `image ${stat.size} bytes`);
-      noteSeen(agentId, filePath);
+      noteSeen(agentId, filePath, stat.mtimeMs);
 
       return {
         text: `Image loaded: ${filePath} (${(stat.size / 1024).toFixed(0)}KB, ${mediaType})`,
@@ -246,7 +246,7 @@ async function executeFileRead(
       const text = await readPdfText(filePath);
       const failed = text.startsWith('Error');
       auditLog(agentId, 'file_read', filePath, failed ? 'error' : 'success', `pdf ${stat.size} bytes`);
-      if (!failed) noteSeen(agentId, filePath);
+      if (!failed) noteSeen(agentId, filePath, stat.mtimeMs);
       return text;
     }
 
@@ -258,7 +258,7 @@ async function executeFileRead(
       const asked = await askText(agentId, args.question.trim(), content, `File: ${filePath}`);
       if ('answer' in asked) {
         auditLog(agentId, 'file_read', filePath, 'success', 'question answered');
-        noteSeen(agentId, filePath);
+        noteSeen(agentId, filePath, stat.mtimeMs);
         return `Answer from a small model that read ${filePath}${asked.readNote}:\n\n${asked.answer}`;
       }
       skippedNote = `${skipNote('question', asked.skipped)}\n\n`;
@@ -319,7 +319,7 @@ async function executeFileRead(
       }
 
       auditLog(agentId, 'file_read', filePath, 'success', `${stat.size} bytes (lines ${startLine}-${actualEnd}/${totalLines})`);
-      noteSeen(agentId, filePath);
+      noteSeen(agentId, filePath, stat.mtimeMs);
       return result;
     }
   } catch (err) {
@@ -517,9 +517,10 @@ export async function executeFilePatch(
     return `Error: ${filePath} is a directory, not a file.`;
   }
 
+  // From this read to the rename nothing waits, so another agent's patch cannot land in between.
   let original: string;
   try {
-    const buf = await effectFs.promises.readFile(filePath);
+    const buf = effectFs.readFileSync(filePath);
     // Binary detection: NUL bytes mark it; only the first 8KB is sampled so
     // a 20MB file isn't scanned per patch call.
     const sample = buf.subarray(0, Math.min(8192, buf.length));
@@ -584,12 +585,15 @@ export async function executeFilePatch(
     );
   }
 
+  // A file that moved since this agent saw it stays unseen: the patch showed it none of the other change.
+  const unseen = changedSinceSeen(agentId, filePath, stat.mtimeMs) !== null;
+
   // Atomic write (temp sibling, then rename) lives WHOLE in `effects/fs.ts`,
   // same rename and best-effort cleanup, the error rethrown unchanged. The
   // tmp sibling is not a resource this tool NAMES: declaring it would
   // describe the mechanism, not the effect.
   try {
-    await effectFs.atomicWriteFile(filePath, working, 'utf-8');
+    effectFs.atomicWriteFileSync(filePath, working, 'utf-8');
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     auditLog(agentId, 'file_patch', filePath, 'error', `write failed: ${msg}`);
@@ -600,7 +604,7 @@ export async function executeFilePatch(
   const afterBytes = Buffer.byteLength(working, 'utf-8');
   const totalReplacements = counts.reduce((a, b) => a + b, 0);
   auditLog(agentId, 'file_patch', filePath, 'success', `${totalReplacements} replacements across ${patches.length} patches`);
-  noteSeen(agentId, filePath);
+  if (!unseen) noteSeen(agentId, filePath);
   // The canvas refreshes or auto-opens after this write too, as after `file_append`.
   const patchCanvas = await syncCanvasAfterWrite(agentId, filePath);
   return (

@@ -8,6 +8,8 @@
 
 import { z } from 'zod';
 import { appendTools } from './tools-policy.js';
+import { getGoogleAccount } from '../../google/accounts.js';
+import { getMicrosoftAccount } from '../../microsoft/accounts.js';
 import type { AccessGrants, ChannelTier, IntegrationLevel, ProviderGrants } from '@dojo/shared';
 import {
   ACCESS_CHANNELS, MOST_RESTRICTIVE_GRANTS, channelTierOf, cloneGrants,
@@ -95,6 +97,12 @@ function nameSubset(child: string[] | '*', parent: string[] | '*'): { ok: boolea
   return { ok: extra.length === 0, extra };
 }
 
+/** What `p` gives one account: its own level for it, else its kind's; the wider kind when no such account exists. */
+function accountLevel(which: 'google' | 'microsoft', p: ProviderGrants, accountId: string): IntegrationLevel {
+  const kind = (which === 'google' ? getGoogleAccount : getMicrosoftAccount)(accountId)?.kind;
+  return p.accounts?.[accountId] ?? (kind ? providerLevelOf(p, kind) : rank(p.agent) >= rank(p.user) ? p.agent : p.user);
+}
+
 function providerExcesses(
   which: 'google' | 'microsoft',
   child: NonNullable<GrantsPatch['integrations']>['google'],
@@ -110,10 +118,7 @@ function providerExcesses(
     }
   }
   for (const [accountId, want] of Object.entries(child.accounts ?? {})) {
-    // Its own override if held for that account, else the wider of the two kinds.
-    const heldForAccount = held.accounts && accountId in held.accounts
-      ? held.accounts[accountId]
-      : (rank(held.agent) >= rank(held.user) ? held.agent : held.user);
+    const heldForAccount = accountLevel(which, held, accountId);
     if (rank(want) > rank(heldForAccount)) {
       out.push(`integrations.${which}.accounts.${accountId}: cannot grant "${want}", you hold "${heldForAccount}"`);
     }
@@ -257,6 +262,24 @@ export function clampGrantsTo(grants: AccessGrants, holder: AccessGrants): Acces
 }
 
 
+// The granter's own exceptions go down with what it hands on: its denied tools, its named list as the
+// outer bound, and each account it holds at a level of its own.
+function withinHolder(grants: AccessGrants, holder: AccessGrants): AccessGrants {
+  const g = cloneGrants(grants);
+  g.tools.deny = [...new Set([...g.tools.deny, ...holder.tools.deny])];
+  if (holder.tools.allow.length > 0) {
+    const kept = g.tools.allow.filter((n) => holder.tools.allow.includes(n));
+    g.tools.allow = kept.length > 0 ? kept : [...holder.tools.allow];
+  }
+  for (const which of ['google', 'microsoft'] as const) {
+    const p = g.integrations[which];
+    for (const [accountId, cap] of Object.entries(holder.integrations[which].accounts ?? {})) {
+      if (rank(accountLevel(which, p, accountId)) > rank(cap)) p.accounts = { ...p.accounts, [accountId]: cap };
+    }
+  }
+  return g;
+}
+
 export type GrantsResolution =
   | { readonly ok: true; readonly grants: AccessGrants }
   | { readonly ok: false; readonly reason: string };
@@ -279,8 +302,8 @@ const refusal = (excesses: string[]): string =>
 // base, so an omitted field falls to the floor and never to the granter's own
 // holdings; an agent's named tool groups add to the floor, the owner's replace it. `defaults` exists because the dashboard create route passes its own
 // base; `granter` null is the OWNER, capped by no agent. `toolsPolicy` is
-// `spawn_agent`'s legacy tools argument, folded in verbatim and NOT judged by
-// no-escalation: it must keep working, and judging it would invent a refusal.
+// `spawn_agent`'s legacy tools argument, NOT judged by no-escalation (judging it
+// would invent a refusal) but kept inside the granter's named list.
 export function resolveSpawnGrants(
   requested: unknown,
   granter: AccessGrants | null,
@@ -304,7 +327,7 @@ export function resolveSpawnGrants(
     if (Array.isArray(toolsPolicy.allow)) resolved.tools.allow = [...toolsPolicy.allow];
     if (Array.isArray(toolsPolicy.deny)) resolved.tools.deny = [...toolsPolicy.deny];
   }
-  return { ok: true, grants: resolved };
+  return { ok: true, grants: granter ? withinHolder(resolved, granter) : resolved };
 }
 
 /** THE EDIT DOOR. The patch merges over the TARGET's current object; no escalation judges the PATCH

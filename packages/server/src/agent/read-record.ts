@@ -5,10 +5,11 @@ import fs from 'node:fs';
 
 const seenByAgent = new Map<string, Map<string, number>>();
 
-/** Record the file's current time as what this agent now knows. A file that cannot be stat-ed is not recorded. */
-export function noteSeen(agentId: string, filePath: string): void {
+/** Record the time the file had as what this agent now knows: `readAt`, the time it had when its bytes were
+ *  read, else the current one (the agent's own write). A file that cannot be stat-ed is not recorded. */
+export function noteSeen(agentId: string, filePath: string, readAt?: number): void {
   try {
-    const mtimeMs = fs.statSync(filePath).mtimeMs;
+    const mtimeMs = readAt ?? fs.statSync(filePath).mtimeMs;
     let seen = seenByAgent.get(agentId);
     if (!seen) {
       seen = new Map();

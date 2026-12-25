@@ -9,6 +9,7 @@ import { NO_RESULTS } from './tool-outcome.js';
 import { getAgentPermissions, checkPermission } from './permissions.js';
 import { stopCanvasWatch } from './canvas-watch.js';
 import { resolveChildScope } from './scope.js';
+import { renderClockTime } from '../memory/message-stamp.js';
 import { resolveSpawnGrants, GrantRefusedError } from './access/authorize.js';
 import { inspectGrantRefusal, withoutInheritedInspect } from '../inspect/grant.js';
 import { getAccessGrants } from './access/read.js';
@@ -745,11 +746,12 @@ export async function applySpawnTimeoutDecision(opts: {
   const { callerAgentId, agentId, action, extendMinutes } = opts;
   const db = getDb();
   const agent = db.prepare(`
-    SELECT id, name, status, classification, created_by, parent_agent, task_id
+    SELECT id, name, status, classification, created_by, parent_agent, task_id, timeout_at, timeout_decision_pending
     FROM agents WHERE id = ?
   `).get(agentId) as {
     id: string; name: string; status: string; classification: string | null;
     created_by: string | null; parent_agent: string | null; task_id: string | null;
+    timeout_at: string | null; timeout_decision_pending: number | null;
   } | undefined;
 
   if (!agent) return { ok: false, message: `No agent found for id ${agentId}.` };
@@ -767,6 +769,11 @@ export async function applySpawnTimeoutDecision(opts: {
   }
 
   if (action === 'terminate') {
+    // Another decider may have answered first: an old notice does not stop a helper given more time.
+    if (!agent.timeout_decision_pending) {
+      const until = agent.timeout_at ? renderClockTime(Date.parse(`${agent.timeout_at.replace(' ', 'T')}Z`)) : null;
+      return { ok: false, message: `No timeout decision is waiting for "${agent.name}": ${until ? `it now runs until ${until}` : 'it has no timeout'}. Nothing was changed; kill_agent ends it anyway.` };
+    }
     db.prepare(`UPDATE agents SET timeout_decision_pending = 0, updated_at = datetime('now') WHERE id = ?`).run(agentId);
     terminateAgent(agentId, `Timeout decision: creator chose terminate`);
     await recordTimeoutDecision(agent.task_id, callerAgentId, agentId, agent.name, 'terminate', null);

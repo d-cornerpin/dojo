@@ -101,11 +101,11 @@ export function unlinkSync(target: fs.PathLike): void {
 // crash never leaves a half file. The error is rethrown unchanged so the caller's own
 // message survives; the declared resource is the TARGET, never the temp sibling. The real
 // file is replaced, with its mode kept, so a link stays a link and a script stays executable.
-export async function atomicWriteFile(
+export function atomicWriteFileSync(
   target: string,
   data: string,
   encoding: BufferEncoding,
-): Promise<void> {
+): void {
   const file = check('fs_write', target);
   keepBeforeChange(file);
   const real = file.real;
@@ -113,17 +113,17 @@ export async function atomicWriteFile(
   const tmpPath = path.join(path.dirname(real), tmpName);
   try {
     const mode = fs.statSync(real, { throwIfNoEntry: false })?.mode;
-    await fs.promises.writeFile(tmpPath, data, { encoding, mode });
-    if (mode !== undefined) await fs.promises.chmod(tmpPath, mode);   // the umask may have cut it
-    await fs.promises.rename(tmpPath, real);
+    fs.writeFileSync(tmpPath, data, { encoding, mode });
+    if (mode !== undefined) fs.chmodSync(tmpPath, mode);   // the umask may have cut it
+    fs.renameSync(tmpPath, real);
   } catch (err) {
-    try { await fs.promises.unlink(tmpPath); } catch { /* ignore */ }
+    try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
     throw err;
   }
 }
 
 // WRITE THROUGH A `<target>.tmp` SIBLING: the second writer, kept separate from
-// `atomicWriteFile` on purpose: blending two mechanisms would change one caller's
+// `atomicWriteFileSync` on purpose: blending two mechanisms would change one caller's
 // behaviour to match the other's, which a relocation may never do.
 export function writeFileViaTmpSiblingSync(
   target: string,

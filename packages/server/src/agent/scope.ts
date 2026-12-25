@@ -136,6 +136,14 @@ function defaultWithin(parent: PermissionManifest): PermissionManifest {
   return out;
 }
 
+// What the parent is forbidden its child is forbidden too. An absent shell list follows the exec list, as the broker reads it.
+function withParentDenies(child: PermissionManifest, parent: PermissionManifest): PermissionManifest {
+  const join = (a: string[] = [], b: string[] = []): string[] => [...new Set([...a, ...b])];
+  const out = { ...child, exec_deny: join(child.exec_deny, parent.exec_deny) };
+  if (child.shell_deny || parent.shell_deny) out.shell_deny = join(child.shell_deny ?? child.exec_deny, parent.shell_deny ?? parent.exec_deny);
+  return out;
+}
+
 // THE ONE ENTRY POINT A SPAWN USES:
 // given what was asked and the parent's scope, the manifest to store, or the reason to refuse.
 export function resolveChildScope(
@@ -145,7 +153,7 @@ export function resolveChildScope(
 ): { ok: true; manifest: PermissionManifest } | { ok: false; reason: string } {
   const base = defaultWithin(parent);
   if (requested === undefined || requested === null) {
-    return { ok: true, manifest: withArtifactPaths(base, childId) };
+    return { ok: true, manifest: withArtifactPaths(withParentDenies(base, parent), childId) };
   }
   const validated = validateManifest(requested);
   if (!validated.ok) {
@@ -159,5 +167,5 @@ export function resolveChildScope(
     };
   }
   // Omitted fields take the default, so naming one field never inherits the parent's reach.
-  return { ok: true, manifest: withArtifactPaths({ ...base, ...validated.manifest } as PermissionManifest, childId) };
+  return { ok: true, manifest: withArtifactPaths(withParentDenies({ ...base, ...validated.manifest } as PermissionManifest, parent), childId) };
 }

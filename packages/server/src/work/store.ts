@@ -1061,6 +1061,24 @@ export function openJoins(limit = 50): JoinState[] {
   return rows.map((r) => joinState(r.id)).filter((s): s is JoinState => s !== null);
 }
 
+/** Joins still owed pieces that are older than both finders above reach: nothing looks at them again. */
+export function joinsPastReach(limit = 50): JoinState[] {
+  const floor = now() - JOIN_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+  const rows = getDb().prepare(`
+    SELECT id FROM work
+     WHERE remaining_children > 0 AND ttl_at IS NOT NULL AND updated_at < ?
+       AND state NOT IN ('failed','abandoned')
+     ORDER BY opened_at DESC LIMIT ?
+  `).all(floor, limit) as Array<{ id: string }>;
+  return rows.map((r) => joinState(r.id)).filter((s): s is JoinState => s !== null);
+}
+
+/** Take a join past reach off the clock once the owner has been told. `updated_at` stays: moving it would
+ *  put the join back in the boot pass, which answers the asker. */
+export function retireJoinClock(parentWorkId: string): void {
+  getDb().prepare('UPDATE work SET ttl_at = NULL WHERE id = ?').run(parentWorkId);
+}
+
 export function childrenForThread(threadId: string): JoinChild[] {
   return (getDb().prepare(`
     SELECT id, parent_id, agent_id, root_id, state, assignee_agent, reply_conversation_id

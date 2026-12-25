@@ -136,7 +136,7 @@ describe('t232 (b) a GRANT on work that is already finished wakes nobody and is 
 
     const text = await decideApproval({ deciderAgentId: PRIMARY, token, decision: 'approve' });
 
-    expect(rowOf(token).status).toBe('approved');   // not 'consumed': nothing retried it
+    expect(rowOf(token).status).toBe('expired');   // closed with the work: no later job can use it
     expect(wakesTo(WORKER)).toEqual([]);
     expect(deliveries.filter((d) => d.toAgent === WORKER)).toEqual([]);
     expect(text).toMatch(/no wake was needed/i);

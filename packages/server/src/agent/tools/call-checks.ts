@@ -3,14 +3,17 @@
 import { resolveAgentRef } from '../tool-helpers.js';
 import { gatesForCall } from './gates.js';
 import { redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
-import { toolDefinitionsByName } from './definitions.js';
-import { getAgentDenySet } from './surface.js';
+import { toolDefinitions, toolDefinitionsByName } from './definitions.js';
+import { pdfToolDefinitions } from '../pdf-tools.js';
+import { getAgentDenySet, getFilteredTools } from './surface.js';
+import { toolGrantsFor } from '../access/read.js';
+import { describeNameFailure } from '../../tools/name-help.js';
 import { allUnknownArgsRefusal, unreadArgsRefusal } from './unknown-args-refusal.js';
 import { unreadWorkArgs, type WorkOp } from '../../tools/work-verbs.js';
 import { agentCanSelfCompleteById, permissionDeniedMessage } from './util.js';
 import { refuseSendOnALook } from '../v2/send-recipient.js';
 import { evaluateGate } from './gate-eval.js';
-import { isPMAgent } from '../../config/platform.js';
+import { isPMAgent, isPrimaryAgent } from '../../config/platform.js';
 import { pmMayCall } from '../../tracker/pm-agent.js';
 import { getDb } from '../../db/connection.js';
 import type { ToolErrorCode } from '@dojo/shared';
@@ -55,6 +58,15 @@ export async function firstRefusal(agentId: string, name: string, args: Record<s
   if (isPMAgent(agentId) && !pmMayCall(name, args)) {
     return refused(`[BLOCKED by engine] You are the project manager (overseer), so "${name}" is not available to you. You do NOT execute work; you oversee it. Your overseer verbs are: work_validate (open a hand-in's proof with action="open_proof", approve it or send it back with action="decide", redirect open work with action="retask"), work_schedule (pause / resume), work_note (a note on a task or project), work_update (action="get", "list" or "activity" to inspect, "edit" for a task's fields, "hand_in" for a task you work yourself), plus read-only inspection (file_read/file_list, history_search, vault_search) and messaging (send_to_agent, broadcast_to_group). If a worker needs to do "${name}", direct the assigned agent to do it via send_to_agent or work_validate(action="retask").`,
       'PERMISSION_DENIED', { as: name, resource: null, reason: `${name} is outside the PM overseer allow-list` });
+  }
+  // A helper's named tool list: a built-in left off what it was offered is not run either.
+  const named = isPrimaryAgent(agentId) ? [] : toolGrantsFor(agentId).allow;
+  if (named.length > 0 && !named.includes(name) && [...toolDefinitions, ...pdfToolDefinitions].some((t) => t.name === name)) {
+    const offered = new Set(getFilteredTools(agentId).map((t) => t.name));
+    if (!offered.has(name)) {
+      return refused(describeNameFailure([name], offered, new Set([name])), 'PERMISSION_DENIED',
+        { as: name, resource: null, reason: `${name} is not on this agent's named tool list` });
+    }
   }
   // Unknown arguments: without this a dropped argument is silent and the agent believes it took effect.
   let unknownArgsWarning: string | null = null;
