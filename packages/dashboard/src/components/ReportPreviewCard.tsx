@@ -46,6 +46,10 @@ export const ReportPreviewCard = () => {
   const [asked, setAsked] = useState<{ id: string; match: DuplicateMatch; seen: api.ReportSeen } | null>(null);
   const [discarding, setDiscarding] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const issue = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (problem) issue.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [problem]);
   const [busy, setBusy] = useState(false);
   const { subscribe } = useWebSocket();
   const toast = useToast();
@@ -154,7 +158,7 @@ export const ReportPreviewCard = () => {
 
   return (
     <ReportCard title="A problem report is waiting for you">
-      {problem && <Note kind="error">{problem}</Note>}
+      {problem && <div ref={issue}><Note kind="error">{problem}</Note></div>}
 
       {form === null ? (
         <div className="space-y-2">
@@ -167,7 +171,7 @@ export const ReportPreviewCard = () => {
           ))}
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-2" data-unsaved={Object.keys(briefEditsFor(form.base, form.fields)).length > 0}>
           <input
             className="w-full t-body" aria-label="Title" value={form.fields.title}
             onChange={e => setEdit({ ...form, fields: { ...form.fields, title: e.target.value } })}
@@ -176,7 +180,7 @@ export const ReportPreviewCard = () => {
             <div key={key}>
               <p className="t-label">{heading}</p>
               <textarea
-                className="w-full t-desc" aria-label={heading} rows={4} value={form.fields[key]}
+                className="w-full t-body" aria-label={heading} rows={4} value={form.fields[key]}
                 onChange={e => setEdit({ ...form, fields: { ...form.fields, [key]: e.target.value } })}
               />
             </div>
@@ -207,9 +211,9 @@ export const ReportPreviewCard = () => {
       {discarding === report.id ? (
         <Question ask="Discard this report?" yes="Yes, discard" busy={busy} onYes={() => { void handleCancel(); }} onCancel={() => setDiscarding(null)} />
       ) : form === null ? (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
-            kind="main" small disabled={busy || github === null}
+            kind="main" busy={busy} disabled={github === null}
             onClick={() => {
               if (!github) return;
               void handlePost({ updatedAt: report.updatedAt, account: github.connected ? github.login ?? '' : null });
@@ -225,8 +229,8 @@ export const ReportPreviewCard = () => {
           </Button>
         </div>
       ) : (
-        <div className="flex items-center gap-2">
-          <Button kind="main" small onClick={handleSave} disabled={busy}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button kind="main" onClick={handleSave} busy={busy}>
             Save
           </Button>
           <Button kind="word" small onClick={() => { setProblem(null); setEdit(null); }} disabled={busy}>

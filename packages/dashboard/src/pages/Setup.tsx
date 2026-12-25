@@ -78,11 +78,14 @@ const SetupWizard = () => {
   const { toasts, removeToast } = useToast();
 
   const step = STEPS[at];
-  const open = (at === 0 && !importing) || at === LAST;   // the first and the last page: the orb large, no card
+  const open = (at === 0 && !importing) || at === LAST;
 
   useEffect(() => {
-    dojoOrb.setEmotion('curious');
-  }, [dojoOrb]);
+    dojoOrb.setEmotion(at === LAST ? 'success' : at === 0 ? 'curious' : 'calm');
+  }, [at, dojoOrb]);
+  useEffect(() => {
+    dojoOrb.setState(busy === step.id ? 'thinking' : 'idle');
+  }, [busy, step.id, dojoOrb]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo?.(0, 0);
@@ -134,11 +137,11 @@ const SetupWizard = () => {
   };
 
   return (
-    <div ref={stageRef} className={`dojo3-stage dojo3-setup ${open ? 'is-open' : ''}`}>
+    <div ref={stageRef} className="dojo3-stage dojo3-setup">
       <div className="dojo3-stage__main">
         <DojoOrb stageRef={stageRef} />
-        <Dojo3Notifications />
-        <div className="dojo3-setup__layout">
+        <div className="dojo3-setup__layout card">
+          {!importing && <span className="t-label">Step {at + 1} of {STEPS.length}</span>}
           {open ? <span className="room-word">Dojo</span> : <h1 className="t-page outline-none" tabIndex={-1}>{importing ? 'Import a Dojo' : step.title}</h1>}
 
           <div ref={scrollRef} className="dojo3-setup__scroll">
@@ -153,6 +156,7 @@ const SetupWizard = () => {
             {at === LAST && <CompleteStep />}
           </div>
 
+          <Dojo3Notifications />
           {!importing && (
             <div className="dojo3-setup__footer stepnav">
               {asking && (

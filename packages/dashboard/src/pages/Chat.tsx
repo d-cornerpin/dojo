@@ -12,7 +12,7 @@ import { inboundBadge, inboundSenderName, outboundBadge, withoutFence, type Chan
 import { ToolChipRow, type ToolChipData } from '../components/ToolBadge';
 import * as api from '../lib/api';
 import type { AttachmentInfo } from '../lib/api';
-import { formatDate } from '../lib/dates';
+import { formatDate, parseUtc } from '../lib/dates';
 // Whether a demoted note is dimmed, gone, or the reply itself: four rules, shared with the server.
 import { renderWorkingNote } from '../lib/working-note-visibility';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -112,7 +112,7 @@ const WorkingNoteBubble = ({ text }: { text: string }) => {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="max-w-[92%] sm:max-w-[75%] well px-3 py-1.5 text-left t-desc italic"
+        className="trace px-3 py-1.5 text-left t-desc"
       >
         {open ? <span className="whitespace-pre-wrap break-words">{text}</span> : collapsed}
       </button>
@@ -127,8 +127,29 @@ const Origin = ({ icon, label, className = '' }: { icon: IconName; label: string
   <span className={`badge badge--own ${className}`}><Icon name={icon} small />{label}</span>
 );
 
-const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
-  msg: ChatMessage; wordyMode?: boolean; waiting?: boolean; onTakeBack?: () => void;
+// Called only for rows that actually show a time. Hidden tool traffic cannot consume a day boundary.
+function conversationTimes(agent: string) {
+  let day = '';
+  return (msg: ChatMessage) => {
+    const date = parseUtc(msg.createdAt);
+    if (!date || !Number.isFinite(date.getTime()) || msg.isStreaming) return null;
+    const changed = day !== date.toDateString();
+    day = date.toDateString();
+    const full = formatDate(msg.createdAt);
+    return (
+      <div className="message-time">
+        {msg.role !== 'user' && <span>{agent}</span>}
+        <time title={full} aria-label={full} dateTime={date.toISOString()}>
+          {changed && date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · '}
+          {date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+        </time>
+      </div>
+    );
+  };
+}
+
+const UserBubble = ({ msg, stamp, wordyMode = false, waiting = false, onTakeBack }: {
+  msg: ChatMessage; stamp: ReactNode; wordyMode?: boolean; waiting?: boolean; onTakeBack?: () => void;
 }) => {
   // ONE clean inbound badge; the canonical parser strips [SOURCE: …] framing, wordy shows raw content.
   const inbound = parseInboundChannel(msg.content);
@@ -180,9 +201,7 @@ const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
         {msg.attachments && msg.attachments.length > 0 && (
           <AttachmentChips attachments={msg.attachments} />
         )}
-        <div className="t-desc mt-1.5 sm:mt-2 text-ink-4">
-          {formatDate(msg.createdAt)}
-        </div>
+        {stamp}
       </div>
       <TakeBackPill waiting={waiting} calledOff={!!msg.calledOff} onTakeBack={onTakeBack ?? (() => {})} />
     </div>
@@ -190,9 +209,9 @@ const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
 };
 
 const AssistantBubble = ({
-  msg, wordyMode = true, modelNames = {}, outboundChannel, under,
+  msg, stamp, wordyMode = true, modelNames = {}, outboundChannel, under,
 }: {
-  msg: ChatMessage; wordyMode?: boolean; modelNames?: Record<string, string>;
+  msg: ChatMessage; stamp: ReactNode; wordyMode?: boolean; modelNames?: Record<string, string>;
   outboundChannel?: ChannelBadge | null; under?: ReactNode;
 }) => {
   const { text: rawText, blocks } = parseMessageContent(msg.content);
@@ -210,7 +229,7 @@ const AssistantBubble = ({
 
   return (
     <div className="flex justify-start">
-      <div className="max-w-[92%] sm:max-w-[75%]">
+      <div className="w-full min-w-0">
         {/* Outbound channel routing badge, left-aligned mirror of the
             inbound "from X via iMessage" badge on user bubbles. Set when
             the engine auto-routed this reply to iMessage / Teams /
@@ -225,9 +244,10 @@ const AssistantBubble = ({
             open once they have. Wordy-mode only: in regular chat we just see the
             standard three bouncing dots from the streaming bubble below. */}
         {hasReasoning && wordyMode && (
-          <div className="mb-1.5 well overflow-hidden">
+          <div className="mb-1.5 trace">
             <button
               type="button"
+              aria-expanded={reasoningOpen}
               onClick={() => setReasoningOpen((v) => !v)}
               className="w-full flex items-center justify-between gap-2 px-3 py-1.5 t-desc text-ink-3 hover:text-ink-2 transition-colors"
             >
@@ -247,7 +267,7 @@ const AssistantBubble = ({
 
         {/* Text content */}
         {displayText && (
-          <div className="bubble-assistant px-3 py-2 sm:px-4 sm:py-3 whitespace-pre-wrap break-words t-talk">
+          <div className="bubble-assistant break-words t-talk">
             {wordyMode && msg.modelId && (
               <div className="t-desc text-ink-3 mb-1">{modelNames[msg.modelId] ?? msg.modelId}</div>
             )}
@@ -290,21 +310,16 @@ const AssistantBubble = ({
           </div>
         )}
 
-        {/* Timestamp */}
-        {!msg.isStreaming && (
-          <div className="t-desc mt-1 px-1 text-ink-4">
-            {formatDate(msg.createdAt)}
-          </div>
-        )}
+        {stamp}
       </div>
     </div>
   );
 };
 // The verdict lives in `lib/working-note-visibility.ts`; this renders via `AssistantBubble` whole.
-const NoteAsAnswer = ({ msg, text, wordyMode, modelNames }: {
-  msg: ChatMessage; text: string; wordyMode: boolean; modelNames: Record<string, string>;
+const NoteAsAnswer = ({ msg, stamp, text, wordyMode, modelNames }: {
+  msg: ChatMessage; stamp: ReactNode; text: string; wordyMode: boolean; modelNames: Record<string, string>;
 }) => (
-  <AssistantBubble
+  <AssistantBubble stamp={stamp}
     msg={{ ...msg, role: 'assistant', content: text }}
     wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null}
   />
@@ -374,7 +389,7 @@ const sendFiles = (msg: ChatMessage, toolUse: ContentBlock) => {
   return (msg.attachments ?? []).filter((a) => named.includes(a.filename));
 };
 
-const ChannelSendBubble = ({ msg, toolUse, serverBadge, sending }: { msg: ChatMessage; toolUse: ContentBlock; serverBadge?: ChannelBadge | null; sending: boolean }) => {
+const ChannelSendBubble = ({ msg, stamp, toolUse, serverBadge, sending }: { msg: ChatMessage; stamp: ReactNode; toolUse: ContentBlock; serverBadge?: ChannelBadge | null; sending: boolean }) => {
   const name = toolUse.name ?? '';
   const channel = channelOfSendTool(name);
   if (!channel || !isChannelSendBubbleTool(name)) return null;
@@ -393,16 +408,14 @@ const ChannelSendBubble = ({ msg, toolUse, serverBadge, sending }: { msg: ChatMe
   return (
     <div className="flex flex-col items-start">
       <Origin icon={badge.icon} label={badge.label} className="mb-1 ml-1" />
-      <div className="bubble-assistant max-w-[75%] px-4 py-3 text-ink">
+      <div className="bubble-assistant w-full text-ink">
         {messageText && (
           <pre className="whitespace-pre-wrap t-body break-words">
             {messageText}
           </pre>
         )}
         {files.length > 0 && <AttachmentChips attachments={files} variant="media" />}
-        <div className="t-desc mt-2 text-ink-4">
-          {formatDate(msg.createdAt)}
-        </div>
+        {stamp}
       </div>
     </div>
   );
@@ -442,9 +455,10 @@ const ToolResultBubble = ({ msg }: { msg: ChatMessage }) => {
 
 interface ChatProps {
   panel?: { content: ReactNode } | null;
+  report?: ReactNode;
 }
 
-export const Chat = ({ panel = null }: ChatProps) => {
+export const Chat = ({ panel = null, report }: ChatProps) => {
   // The active agent drives the whole stage; selecting one swaps the chat, composer target, orb, labels.
   const { agentId: activeAgentId, agentName: selectedAgentName, primaryId, isPrimary, selectAgent } = useActiveAgent();
   // During a technique session the chat becomes the trainer conversation (target, context, docked Mat).
@@ -1280,6 +1294,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
     if (!res.ok) toast.error(res.error);
   };
 
+  const stamp = conversationTimes(activeAgentName || agentName || 'Agent');
   return (
     <PresenceProvider>
     <Dojo3Stage
@@ -1292,6 +1307,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       onToggleWordyMode={toggleWordyMode}
       onNewSession={startNewSession}
       panel={panel}
+      report={report}
     >
       {/* Messages */}
       <div ref={messagesContainerRef} className="dojo3-chat-scroll px-2 sm:px-4 md:px-6 py-3 sm:py-6 space-y-2 sm:space-y-4">
@@ -1309,7 +1325,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
         )}
 
         {!loading && !loadError && messages.length === 0 && (
-          <div className="flex-1 flex items-center justify-center h-full">
+          <div className="first-chat">
             <div className="text-center">
               <h2 className="t-page">Chat with {activeAgentName || agentName || 'your agent'}</h2>
               {isPrimary && !techSession.active && <PurposePicks onPick={(s) => { void handleSend(s); }} />}
@@ -1342,11 +1358,12 @@ export const Chat = ({ panel = null }: ChatProps) => {
             const how = renderWorkingNote(messages, msgIndex, wordyMode);
             if (how === 'hide') return null;
             const { text: noteText } = parseMessageContent(msg.content);
-            if (how === 'answer') return <NoteAsAnswer key={msg.id} msg={msg} text={noteText || msg.content} wordyMode={wordyMode} modelNames={modelNames} />;
+            if (how === 'answer') return <NoteAsAnswer stamp={stamp(msg)} key={msg.id} msg={msg} text={noteText || msg.content} wordyMode={wordyMode} modelNames={modelNames} />;
             return <WorkingNoteBubble key={msg.id} text={noteText || msg.content} />;
           }
           if (msg.role === 'user') return (
             <UserBubble
+              stamp={stamp(msg)}
               key={msg.id}
               msg={msg}
               wordyMode={wordyMode}
@@ -1373,7 +1390,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
             if (note) {
               const how = renderWorkingNote(messages, msgIndex, wordyMode);
               if (how === 'hide') return null;
-              if (how === 'answer') return <NoteAsAnswer key={msg.id} msg={msg} text={note.text} wordyMode={wordyMode} modelNames={modelNames} />;
+              if (how === 'answer') return <NoteAsAnswer stamp={stamp(msg)} key={msg.id} msg={msg} text={note.text} wordyMode={wordyMode} modelNames={modelNames} />;
               return <WorkingNoteBubble key={msg.id} text={note.text} />;
             }
             // Divider-style markers: any system message shaped "── label ──" renders as a
@@ -1443,9 +1460,9 @@ export const Chat = ({ panel = null }: ChatProps) => {
               return (
                 <div key={msg.id} className="flex flex-col gap-2">
                   {text && (
-                    <AssistantBubble msg={{ ...msg, content: text, attachments: msg.attachments?.filter((a) => !sent.includes(a)) }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} under={underOf(msg)} />
+                    <AssistantBubble stamp={stamp(msg)} msg={{ ...msg, content: text, attachments: msg.attachments?.filter((a) => !sent.includes(a)) }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} under={underOf(msg)} />
                   )}
-                  {sends.map((b, i) => <ChannelSendBubble key={b.id ?? i} msg={msg} toolUse={b} serverBadge={i === 0 ? sendBadge : null} sending={!toolResultById.has(b.id ?? '')} />)}
+                  {sends.map((b, i) => <ChannelSendBubble stamp={stamp(msg)} key={b.id ?? i} msg={msg} toolUse={b} serverBadge={i === 0 ? sendBadge : null} sending={!toolResultById.has(b.id ?? '')} />)}
                 </div>
               );
             }
@@ -1468,7 +1485,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
               );
             }
           }
-          return <AssistantBubble key={msg.id} msg={msg} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={outboundChannelByAssistantId.get(msg.id) ?? null} under={underOf(msg)} />;
+          return <AssistantBubble stamp={stamp(msg)} key={msg.id} msg={msg} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={outboundChannelByAssistantId.get(msg.id) ?? null} under={underOf(msg)} />;
         })}
         </div>
         )}

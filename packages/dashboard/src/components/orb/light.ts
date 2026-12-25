@@ -45,7 +45,8 @@ function wave(c: C, m: Motion, thread: CanvasGradient, band: number, n: number, 
   const turn = sin(t * .69 + band);
   const phase = band ? 1.04 - t * (s.mood === 'confused' ? 1.52 : .62) : -.54 + t * .79;
   const light = (1 - .58 * m.speak - .49 * m.listen) * (band ? .82 : 1.12);
-  const steps = n === 14 ? 30 : 42;
+  const steps = n === 14 ? 24 : 34;
+  const twist = think * .58;
   c.save();
   if (band) c.rotate(-.28 + .36 * sin(t * .71));
   c.strokeStyle = thread;
@@ -57,9 +58,12 @@ function wave(c: C, m: Motion, thread: CanvasGradient, band: number, n: number, 
       const u = i / steps, x = u * 422 - 211, f = u * TAU, mid = sin(u * PI);
       const y = sin(f + phase + w * (1 + turn * .45)) * amplitude + cos(f * 1.67 - t * 1.18 + v * 2.7) * 16
         + v * (56 + 25 * turn) * sin(f * 1.1 + t * .67) + 13 * sin(f * .6 + t * .32)
-        + level * 32 * sin(f * 2.72 - m.voice * 2.1 + w) * mid + cy + band * 26 - 13;
-      const a = think * 1.23 * Math.max(0, 1 - Math.sqrt(x * x + y * y) / 232);
-      c.lineTo(x * cos(a) - y * sin(a) + cx * mid, x * sin(a) + y * cos(a));
+        + (level ? level * 32 * sin(f * 2.72 - m.voice * 2.1 + w) * mid : 0)
+        + think * mid * v * 158 + cy + band * 26 - 13;
+      if (!twist) { c.lineTo(x + cx * mid, y); continue; }
+      const a = twist * Math.max(0, 1 - Math.sqrt(x * x + y * y) / 232);
+      const ca = cos(a), sa = sin(a);
+      c.lineTo(x * ca - y * sa + cx * mid, x * sa + y * ca);
     }
     c.globalAlpha = (strong ? .39 : n === 14 ? .17 : .102) * light;
     c.lineWidth = j === n / 2 ? 1.6 : .88;

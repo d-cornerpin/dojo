@@ -466,7 +466,7 @@ export const SetupPermissions = () => {
 
   return (
     <StepBody lead="These let your agents use your Mac. They are optional; you can grant them later in System Settings.">
-      <div>
+      <div className="permissions">
         {permItems.map((item) => {
           const key = (permissions[item.key] ?? 'unknown') as keyof typeof STATE;
           const state = STATE[key] ?? STATE.unknown;

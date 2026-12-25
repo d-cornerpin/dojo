@@ -28,6 +28,7 @@ interface Dojo3StageProps {
   onToggleWordyMode: () => void;
   onNewSession: () => void | Promise<void>;
   panel?: { content: ReactNode } | null;
+  report?: ReactNode;
 }
 
 type Menu = 'ring' | 'list' | null;
@@ -80,7 +81,7 @@ function useRoomNavigation(pageOpen: boolean) {
       if (!(target instanceof Element) || target === document.documentElement || document.querySelector('[aria-modal="true"]') ||
           target.closest('.popup, .fixed.inset-0, .dojo3-notes, .dojo3-orb-hit, #room-nav, .room-menu-key')) return;
       if (menu) setMenu(null);
-      else if (!target.closest('.dojo3-panel, .room-head, .room-agent, .composer, .voice-capsule, .dojo3-dock')) navigate('/');
+      else if (!target.closest('.dojo3-panel, .room-head, .room-agent, .composer, .voice-capsule, .dojo3-dock, .report-preview')) navigate('/');
     };
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
@@ -109,7 +110,7 @@ function useCanvasEvents() {
     return unsub;
   }, [subscribe, openDock, activeAgent.agentId]);
 
-  // Another device collapsed the canvas, mirror it here (show the edge handle),
+  // Another device collapsed the canvas, mirror it here,
   // but only when it's the canvas of the agent this device is viewing.
   useEffect(() => {
     const unsub = subscribe('dock:collapse', (e) => {
@@ -153,6 +154,7 @@ export function Dojo3Stage({
   onToggleWordyMode,
   onNewSession,
   panel,
+  report,
 }: Dojo3StageProps) {
   const { menu, setMenu, visit, stageRef, chatRef, pageRef } = useRoomNavigation(!!panel);
   const { resizing, startResize } = useGrabber();
@@ -161,7 +163,7 @@ export function Dojo3Stage({
   const activeAgent = useActiveAgent();
   const isPrimary = activeAgent.isPrimary;
   const techSession = useTechniqueSession();
-  const { dock, collapsed, width: dockWidth, height: dockHeight, reopen: reopenDock, close } = useRightDock();
+  const { dock, width: dockWidth, height: dockHeight, close } = useRightDock();
   const [full, setFull] = useState(false);
   const [reset, setReset] = useState(false);
   const media = !!dock && isMediaDock(dock);
@@ -216,10 +218,12 @@ export function Dojo3Stage({
         <RoomHeader expanded={!!menu} toggle={() => toggle('list')} visit={visit} label={leave}
           leave={() => { setMenu(null); if (techSession.active) visit('/'); else activeAgent.selectAgent(null); }} />
         <div className="room-agent">
-          <span>{agent}</span>
+          <span className="room-name" title={agent}>{agent}</span>
+          <span className="room-activity" aria-hidden="true" />
           {!techSession.active && <ContextGauge agentId={activeAgent.agentId} />}
         </div>
         <Dojo3Notifications hidden={!!menu} />
+        {report}
         <RoomMenu expanded={!!menu} visit={visit} wordy={wordyMode}
           toggleWordy={() => { onToggleWordyMode(); setMenu(null); }}
           reset={() => setReset(true)} />
@@ -266,20 +270,6 @@ export function Dojo3Stage({
         )}
       </aside>
 
-      {/* Re-open handle: when the canvas is collapsed (closed but remembered), a
-          slider tab sits on the right edge (top on mobile). Click to re-open it
-          with its previous content. Persisted, so it survives refresh/devices. */}
-      {!dock && collapsed && (
-        <button
-          type="button"
-          className="dojo3-dock-handle"
-          onClick={reopenDock}
-          aria-label={collapsed.title ? `Re-open canvas: ${collapsed.title}` : 'Re-open canvas'}
-          data-tip={collapsed.title ? `Re-open: ${collapsed.title}` : 'Re-open canvas'}
-        >
-          <span className="dojo3-dock-handle__grip" aria-hidden="true" />
-        </button>
-      )}
     </div>
   );
 }

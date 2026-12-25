@@ -102,8 +102,8 @@ function LoginStage() {
             pre-auth that authed fetch 401s → /login reload loop. */}
         <DojoOrb stageRef={stageRef} quality="full" />
 
-        <div className="dojo3-login__center">
-          <span className="room-word">Dojo</span>
+        <div className="dojo3-login__center card">
+          <h1 className="room-word">Dojo</h1>
           <form onSubmit={handleSubmit} className="dojo3-login__form">
             <Field label={isFirstRun ? 'Create password' : 'Password'}>
               <input

@@ -10,6 +10,7 @@ import {
   type ClipboardEvent,
   type ChangeEvent,
 } from 'react';
+import { RoomTools } from './ui/RoomTools';
 import { Button, Icon } from './ui';
 import { createPortal } from 'react-dom';
 import { UPLOAD_FILE_CAP_BYTES, UPLOAD_MESSAGE_CAP_BYTES } from '@dojo/shared';
@@ -317,9 +318,12 @@ export function Dojo3Composer({
     // from the first render and the X writes to that agent's slot instead.
   }, [setPendingFiles]);
 
+  const [shortHint, setShortHint] = useState(false);
   const autoGrowInput = useCallback(() => {
     const field = inputRef.current;
-    if (field) fitPrompt(field, window.matchMedia('(max-width: 768px), (max-width: 950px) and (max-height: 535px)').matches);
+    if (!field) return;
+    setShortHint(field.clientWidth > 0 && field.clientWidth < 300);
+    fitPrompt(field, window.matchMedia('(max-width: 768px), (max-width: 950px) and (max-height: 535px)').matches);
   }, []);
   useLayoutEffect(() => { autoGrowInput(); }, [input, placeholder, mode, autoGrowInput]);
   useEffect(() => {
@@ -540,11 +544,13 @@ export function Dojo3Composer({
       <div
         ref={composerRef}
         className="composer"
+        aria-busy={uploading}
         data-mode={mode}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        <RoomTools />
         {/* ATTACH: toggles the in-box drop zone */}
         <Button
           kind="icon"
@@ -559,6 +565,7 @@ export function Dojo3Composer({
 
         {/* BODY: the message area, cross-fading text / file (drop-zone) layers */}
         <div className="composer__body">
+          {uploading && <div className="t-desc" role="status">Uploading files…</div>}
           <div className="composer__layer composer__layer--text" hidden={mode !== 'text'}>
             {restored.node}
             {pendingFiles.length > 0 && (
@@ -578,13 +585,14 @@ export function Dojo3Composer({
             <textarea
               ref={inputRef}
               id="composerInput"
+              aria-label={placeholder ?? 'Message the Dojo'}
               className="composer__input"
               rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
-              placeholder={uploading ? 'Uploading files…' : placeholder ?? 'Message the Dojo'}
+              placeholder={uploading ? '' : shortHint ? 'Message' : placeholder ?? 'Message the Dojo'}
               disabled={uploading}
               autoComplete="off"
               spellCheck={false}
@@ -695,6 +703,7 @@ export function Dojo3Composer({
           >
             <div className="voice-capsule__main">
               <span className="voice-capsule__timer">{timerLabel}</span>
+              {voice.muted && <span className="t-desc">Muted</span>}
               <div className="voice-capsule__wave" aria-hidden="true">
                 {Array.from({ length: WAVE_BARS }).map((_, i) => (
                   <span
@@ -705,8 +714,8 @@ export function Dojo3Composer({
                   />
                 ))}
               </div>
-              <Button kind="icon" small tip="End voice session" className="voice-capsule__end" onClick={() => { void voice.stop(); }}>
-                <Icon name="x" small />
+              <Button kind="word" aria-label="End voice session" tip="End voice session" className="voice-capsule__end" onClick={() => { void voice.stop(); }}>
+                End
               </Button>
             </div>
             <div

@@ -95,7 +95,7 @@ export const ToolCallCard = ({ name, input }: ToolCallCardProps) => {
   const headline = deriveChipLabel(name, input);
 
   return (
-    <div className="my-1.5 well overflow-hidden">
+    <div className="my-1.5 trace">
       <button
         type="button"
         className="w-full text-left flex items-center gap-2 px-3 py-1.5 cursor-pointer transition-colors"
@@ -136,7 +136,7 @@ export const ToolResultBlock = ({ content: raw, isError }: ToolResultBlockProps)
   const displayContent = isTruncated ? content.slice(0, TRUNCATE_LENGTH) : content;
 
   return (
-    <div className="my-1.5 well overflow-hidden">
+    <div className="my-1.5 trace">
       <div className="px-3 py-1 flex items-center gap-1.5">
         <span className={`t-field ${isError ? 'text-error-ink' : 'text-ink-3'}`}>
           {isError ? 'error' : 'result'}

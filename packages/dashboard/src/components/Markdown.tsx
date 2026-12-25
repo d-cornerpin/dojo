@@ -7,10 +7,11 @@ import {
 } from '../lib/credential-placeholder';
 import { copyTextToClipboard } from '../lib/clipboard';
 
-/** Chat markdown: fenced code, inline code, bold, italic, links with OG previews. No deps. */
+/** Chat markdown: fenced code, inline code, bold, italic, links with OG previews. No deps. Lines are kept apart by the
+ *  line breaks in the text, so the root shows them. */
 export const Markdown = ({ content }: { content: string }) => {
   const elements = parseMarkdown(content);
-  return <div className="t-talk break-words">{elements}</div>;
+  return <div className="t-talk whitespace-pre-wrap break-words">{elements}</div>;
 };
 
 // URL detection is split so clickable can be told from previewable.

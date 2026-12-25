@@ -66,6 +66,7 @@ export function Dojo3Notifications({ hidden = false }: { hidden?: boolean }) {
   if (all && toasts.length < 2) setAll(false);
 
   const cards = useRef<HTMLDivElement>(null);
+  const [unseen, setUnseen] = useState(0);   // cards of the list that are not whole in its view, a bit for each
 
   // Orb reaction on each NEWLY-arrived toast; one that needs the person brings a scrolled list back to its top,
   // unless the pointer or the keyboard is in it.
@@ -101,18 +102,37 @@ export function Dojo3Notifications({ hidden = false }: { hidden?: boolean }) {
   // Release the tint + glyph if this surface unmounts (e.g. to a full page).
   useEffect(() => () => { dojoOrb.setAlert(0); dojoOrb.setNoteGlyph(null); }, [dojoOrb]);
 
-  // The room keeps as much space free as the cards need.
+  // The room keeps as much space free as the cards need; a card the list has no room for counts as one of the others.
   useLayoutEffect(() => {
     const list = cards.current;
-    const room = list?.closest<HTMLElement>('.room');
-    if (!list || !room) return undefined;
-    const observer = new ResizeObserver(() => {
+    if (!list) return undefined;
+    const room = list.closest<HTMLElement>('.room');
+    const measure = () => {
+      const stack = [...list.children] as HTMLElement[];
+      const top = stack[0].offsetTop;
       const button = list.nextElementSibling;
       const more = button instanceof HTMLElement ? button.offsetHeight + 6 : 0;
-      room.style.setProperty('--notes-h', `${list.scrollHeight + more + 8}px`);
-    });
-    for (const card of list.children) observer.observe(card);
-    return () => observer.disconnect();
+      const last = stack[stack.length - 1];
+      room?.style.setProperty('--notes-h', `${last.offsetTop + last.offsetHeight - top + more + 8}px`);
+      const from = top + list.scrollTop;
+      const to = from + list.clientHeight;
+      let bits = 0;
+      stack.forEach((card, i) => {
+        const { offsetTop: y, offsetHeight: h } = card;
+        const cut = Math.min(y + h, to) - Math.max(y, from) < Math.min(h, to - from) - 4;
+        if (cut) bits |= 1 << i;
+        // No card is cut through its words at the end of the closed list, but one that is being used stays.
+        card.style.visibility = cut && !all && y > from && !card.matches(':hover, :focus-within') ? 'hidden' : '';
+      });
+      // A notice longer than the list ends under a whole line, not on the tops of the next.
+      list.style.clipPath = !all && list.scrollTop < 1 && stack[0].offsetHeight > list.clientHeight + 4 ? 'inset(0 0 4px)' : '';
+      setUnseen(bits);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const box of [list, ...list.children]) observer.observe(box);
+    list.addEventListener('scroll', measure);
+    return () => { observer.disconnect(); list.removeEventListener('scroll', measure); };
   }, [toasts, all, phone, low]);
 
   if (toasts.length === 0) return null;
@@ -121,13 +141,13 @@ export function Dojo3Notifications({ hidden = false }: { hidden?: boolean }) {
   const listed = all;
   const preview = phone || low ? onPhone(order) : order;
   const shown = all ? order : preview.slice(0, low ? 1 : 3);
-  const others = toasts.length - shown.length;
+  const others = all ? 0 : toasts.length - shown.length + shown.filter((_, i) => unseen >> i & 1).length;
 
   return (
     <div aria-hidden={hidden} className={`dojo3-notes ${listed ? 'dojo3-notes--all' : ''}`} role="region" aria-label="Notifications">
       <div ref={cards} className="dojo3-notes__cards">
-        {shown.map((t) => (
-          <NoteCard key={t.id} toast={t} left={left.current} still={hidden || listed} phone={phone || low} />
+        {shown.map((t, i) => (
+          <NoteCard key={t.id} toast={t} left={left.current} still={hidden || listed || !!(unseen >> i & 1)} phone={phone || low} />
         ))}
       </div>
       {(listed || others > 0) && (

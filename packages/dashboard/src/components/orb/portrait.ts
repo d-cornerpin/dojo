@@ -66,12 +66,15 @@ export class Portrait {
     data.compact = String(s.compact);
     this.root.toggleAttribute('data-away-ease', s.away && !s.frozen);
     this.globe.setAttribute('aria-label', s.description);
+    const line = this.root.parentElement?.querySelector('.room-activity');
+    const activity = s.task || s.away ? s.activity : s.voiceStatus;
+    if (line && line.textContent !== activity) line.textContent = activity;
     this.marks.classList.toggle('orb-status', status);
     this.marks.querySelectorAll<SVGElement>('[data-mark]').forEach(el => {
       el.style.display = el.dataset.mark === mark ? '' : 'none';
     });
     this.marks.querySelectorAll<SVGElement>('[data-feeling]').forEach(el => {
-      el.style.display = !mark && s.state === 'idle' && el.dataset.feeling === s.mood ? '' : 'none';
+      el.style.opacity = !mark && s.state === 'idle' && el.dataset.feeling === s.mood ? '1' : '0';
     });
     const ring = this.part<SVGCircleElement>('.orb-fraction');
     ring.style.strokeDasharray = `${s.progress ?? 0} 1`;
@@ -80,9 +83,9 @@ export class Portrait {
   }
 
   private progress() {
-    const { job, progress, still, compact } = this.s;
+    const { job, progress, still } = this.s;
     const sweep = !!job && !still && progress === null;
-    const visible = !compact && !!job && (sweep || progress !== null);
+    const visible = !!job && (sweep || progress !== null);
     this.bar.classList.toggle('is-on', visible);
     this.bar.classList.toggle('is-indeterminate', sweep);
     this.bar.setAttribute('aria-hidden', String(!visible));

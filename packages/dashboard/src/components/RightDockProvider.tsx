@@ -5,7 +5,7 @@ import { useActiveAgent } from './ActiveAgentProvider';
 import { useToast } from '../hooks/useToast';
 import { useWebSocket } from '../hooks/useWebSocket';
 
-// Which docks collapse-to-handle + persist (canvas, iframe, screenshot); the rest just close.
+// Which docks collapse + persist (canvas, iframe, screenshot); the rest just close.
 function isCollapsibleDock(d: DockSpec | null): boolean {
   return d?.kind === 'canvas' || d?.kind === 'iframe' || d?.kind === 'screenshot';
 }
@@ -38,9 +38,9 @@ export interface RightDockApi {
   width: number;
   height: number;
   open: (spec: DockSpec) => void;
-  /** User-initiated close: a canvas collapses to the edge handle; others close. */
+  /** User-initiated close: a canvas collapses for later; others close. */
   close: () => void;
-  /** Re-open from the edge handle (restores the retained canvas). */
+  /** Re-open beside the message box (restores the retained canvas). */
   reopen: () => void;
   collapseRemote: () => void;
   setWidth: (w: number) => void;
@@ -72,7 +72,7 @@ const FALLBACK: RightDockApi = {
 
 export function RightDockProvider({ children }: { children: ReactNode }) {
   const [dock, setDock] = useState<DockSpec | null>(null);
-  // The retained canvas spec while minimised to the edge handle (dock === null).
+  // The retained canvas spec while minimised for later (dock === null).
   const [collapsed, setCollapsed] = useState<DockSpec | null>(null);
   const [width, setWidthState] = useState(DEFAULT_WIDTH);
   const [height, setHeightState] = useState(initialHeight);
@@ -101,7 +101,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
     setCollapsed(null);
   }, []);
 
-  // User closed the dock: a canvas (the persistent surface) collapses to the edge handle and the
+  // User closed the dock: a canvas (the persistent surface) collapses for later and the
   // server remembers it (collapsed status, content kept); transient docks just close.
   const close = useCallback(() => {
     const cur = dockRef.current;
@@ -119,7 +119,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
     setDock(null);
   }, []);
 
-  // Re-open from the edge handle: POST so the server persists open and broadcasts to other devices.
+  // Re-open beside the message box: POST so the server persists open and broadcasts to other devices.
   const reopen = useCallback(() => {
     const c = collapsedRef.current;
     if (c) {
@@ -127,7 +127,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
       setCollapsed(null);
       const forAgent = agentIdRef.current;
       void setCanvasStatus(forAgent, 'open').then((res) => {
-        // The server still has it collapsed: back to the edge handle.
+        // A failed reopen leaves the canvas available beside the message box.
         if (res.ok || agentIdRef.current !== forAgent) return;
         setDock(null);
         setCollapsed(c);

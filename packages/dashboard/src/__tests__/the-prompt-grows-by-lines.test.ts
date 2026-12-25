@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { fitPrompt } from '../lib/measure';
 
 it.each([
-  [false, [48, 48, 72, 192, 192, 48]],
+  [false, [24, 48, 72, 192, 192, 24]],
   [true, [24, 48, 48, 48, 48, 24]],
 ] as const)('grows, scrolls and shrinks again (compact = %s)', (compact, expected) => {
   const box = document.createElement('textarea');

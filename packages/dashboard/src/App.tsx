@@ -180,9 +180,8 @@ const Dojo3Shell = () => {
             {/* A card above the stage takes its room from the stage, so the message box never leaves the window. */}
             <div className="h-dvh flex flex-col">
               <PostMigrationBanner />
-              <ReportPreviewCard />
               <div className="flex-1 min-h-0 w-full overflow-hidden relative z-[1]">
-                <Chat panel={showPanel ? { content: <Outlet /> } : null} />
+                <Chat panel={showPanel ? { content: <Outlet /> } : null} report={<ReportPreviewCard />} />
                 {isTechniqueBuild && <Outlet />}
               </div>
             </div>

@@ -24,7 +24,7 @@ const ToolChip = ({ chip }: { chip: ToolChipData }) => {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col items-start gap-1 min-w-0 max-w-full">
-      <Button small className="max-w-full" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <Button small className="trace" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <span className={`dot ${chip.isError ? 'dot--error' : ''}`} aria-hidden="true" />
         <span className="truncate min-w-0 first-letter:uppercase">{chipLabel(chip)}{chip.isError ? ' (failed)' : ''}</span>
       </Button>
@@ -51,7 +51,7 @@ const GroupedToolChip = ({ name, members }: { name: string; members: ToolChipDat
   return (
     <Button
       small
-      className="max-w-full"
+      className="trace"
       aria-expanded={false}
       aria-label={`${name}, ${members.length} calls${failed > 0 ? `, ${failed} failed` : ''} (expand)`}
       onClick={() => setExpanded(true)}

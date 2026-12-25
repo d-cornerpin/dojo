@@ -29,6 +29,7 @@ it('puts the card that needs the person before three earlier errors, in sight', 
   const texts = screen.getAllByRole('alert').map((card) => card.textContent);
   expect(texts).toEqual(['Sign in again.', 'One.', 'Two.']);
   expect(list.scrollTop).toBe(0);
+  fireEvent.scroll(list);   // a browser says so itself
   expect(screen.getByText('1 more')).toBeTruthy();
 });
 

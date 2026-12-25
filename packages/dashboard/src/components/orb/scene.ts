@@ -155,10 +155,14 @@ export class Scene {
     c.save();
     loop(c, 199);
     c.clip();
-    beam(c, -54, -154, 184, 156, '#c5fdff', .34);
+    beam(c, -54, -154, 184, this.day ? 236 : 156, '#c5fdff', this.day ? .58 : .34);
+    if (this.day) {
+      c.fillStyle = '#90caff33';
+      c.fillRect(-200, -200, 400, 400);
+    }
     beam(c, 60, 202, 126, 80, '#e0cfff', .28);
     c.rotate(-.47 + this.m.x * .2);
-    beam(c, -94, -138, 91, 14, '#efffff', .24);
+    beam(c, -94, -138, 91, 14, '#efffff', this.day ? .52 : .24);
     c.restore();
   }
 }

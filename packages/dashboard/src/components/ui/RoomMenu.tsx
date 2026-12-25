@@ -5,6 +5,7 @@ import { restoreSlots, visitSlot } from '../../lib/shortcuts';
 import { useShade } from '../../hooks/useShade';
 import { Button } from './Button';
 import { Icon } from './Icon';
+import { RecallCanvas } from './RoomTools';
 
 const sections = [
   { label: 'Agents', path: '/agents', icon: 'person' },
@@ -83,7 +84,8 @@ export function PageTrail({ close }: { close: () => void }) {
   return (
     <div className="room-trail">
       <Button kind="word" onClick={close}>Chat</Button>
-      <span aria-hidden="true">/</span>{section?.label}
+      <span aria-hidden="true">/</span><span className="flex-1">{section?.label}</span>
+      <RecallCanvas />
       <Button kind="icon" tip="Close" onClick={close}><Icon name="x" /></Button>
     </div>
   );

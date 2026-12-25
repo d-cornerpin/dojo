@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { Button, Icon } from './ui';
+import { Button, Icon, LoadFailed } from './ui';
 import { useRightDock, isMediaDock, type DockSpec } from './RightDockProvider';
 import { CanvasView } from './CanvasView';
 import { ScreenShareViewer } from './ScreenShareViewer';
@@ -9,6 +9,7 @@ import { ScreenShareViewer } from './ScreenShareViewer';
    (re-fetches the url / re-renders the html). */
 export function RightDock({ dock, size }: { dock: DockSpec; size?: ReactNode }) {
   const { close } = useRightDock();
+  const [failed, setFailed] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   // The canvas is content-aware (renders HTML / Markdown / text / images, with
@@ -35,7 +36,9 @@ export function RightDock({ dock, size }: { dock: DockSpec; size?: ReactNode }) 
     frame = (
       <div className="dojo3-dock__shot-wrap">
         <div key={refreshKey} className="dojo3-dock__shot">
-          <img src={dock.url} alt={title} className="dojo3-dock__shot-img" />
+          {failed === dock.url ? (
+            <LoadFailed what="the page picture" onRetry={() => setFailed(null)} />
+          ) : <img src={dock.url} alt={title} onError={() => setFailed(dock.url)} className="dojo3-dock__shot-img" />}
         </div>
         <Button
           className="dojo3-dock__shot-open"
@@ -57,7 +60,7 @@ export function RightDock({ dock, size }: { dock: DockSpec; size?: ReactNode }) 
           <span className="dojo3-dock__title" data-tip={title}>{title}</span>
           <div className="dojo3-dock__actions">
             {size}
-            <Button kind="icon" tip="Refresh" onClick={() => setRefreshKey((k) => k + 1)}>
+            <Button kind="icon" tip="Refresh" onClick={() => { setFailed(null); setRefreshKey((k) => k + 1); }}>
               <Icon name="refresh" />
             </Button>
             <Button kind="icon" tip="Close" onClick={close}>

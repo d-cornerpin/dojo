@@ -54,10 +54,10 @@ export const Cards = ({ small, most, className = '', children }: {
 /** A card that folds: its name, state and main switch stand on its head (`control`), the rest opens under it and stays
  *  as it was left. `needs` is what waits for the person: it opens the card and shows on it even closed. `closed` shows
  *  only while it is closed, with a word for unsaved text (a form says it with `data-unsaved`) or an error in the card. */
-export const FoldCard = ({ name, control, needs, closed, children }: {
-  name: string; control?: ReactNode; needs?: ReactNode; closed?: ReactNode; children: ReactNode;
+export const FoldCard = ({ name, control, needs, closed, initiallyOpen, children }: {
+  name: string; control?: ReactNode; needs?: ReactNode; closed?: ReactNode; initiallyOpen?: boolean; children: ReactNode;
 }) => {
-  const { fold } = useFold(!!needs);
+  const { fold } = useFold(!!needs || initiallyOpen);
   return (
     <div className={`card fold ${fold.open ? 'card--open' : ''}`}>
       <Row title name={name} {...fold} control={control} />

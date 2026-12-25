@@ -3,7 +3,7 @@ import * as api from '../lib/api';
 import { duplicateQuestion, type DuplicateMatch } from '../lib/report-edits';
 import { CopyReportButton } from './CopyReportButton';
 import { CopyAndOpenButton } from './CopyAndOpenButton';
-import { Button } from './ui';
+import { Button, FoldCard } from './ui';
 
 // What happened to the report: the two panels the owner sees AFTER the decision. They decide
 // nothing: no fetch, no state, no rules; the sentences they show come from `lib/report-edits.ts`
@@ -11,13 +11,13 @@ import { Button } from './ui';
 // THE CONSENT SENTENCES MUST NOT BE COPIED INTO THIS FILE. A second copy is a claim about where
 // an owner's words go that nothing checks.
 
-/** The card a problem report lives in, from the question to the answer: it floats over the corner of the page,
- *  and its sentences and links are one size. */
+/** Folding keeps the edits mounted. A delivery or duplicate decision opens a fresh card. */
 export const ReportCard = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="fixed bottom-4 right-4 z-[200] w-[min(30rem,calc(100vw-2rem))] max-h-[80vh] overflow-y-auto card t-desc p-4 space-y-3">
-    <h3 className="t-title">{title}</h3>
-    {children}
-  </div>
+  <aside className="report-preview" aria-label={title}>
+    <FoldCard key={title} name={title} initiallyOpen>
+      <div className="space-y-3">{children}</div>
+    </FoldCard>
+  </aside>
 );
 
 export const DeliveredPanel = ({ delivery, onDone }: {

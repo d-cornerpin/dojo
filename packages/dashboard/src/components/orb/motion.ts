@@ -61,16 +61,20 @@ export class Signals {
   }
   get rim() { return this.alert || (this.mood === 'alert' ? .5 : 0); }
   get frozen() { return this.reduced || this.compact || this.quality === 'static'; }
-  get description() {
+  get voiceStatus() {
+    return { idle: 'Ready', listening: 'Listening', speaking: 'Speaking', muted: 'Microphone muted', thinking: 'Thinking' }[this.state];
+  }
+  get activity() {
     const job = { image: 'Creating an image', song: 'Composing a song', audio: 'Creating audio',
       video: 'Creating a video', compaction: 'Summarizing the conversation', project: 'Working on a project',
       healer: 'Checking system health', dreamer: 'Organizing memories' };
-    const status = { idle: 'Ready', listening: 'Listening', speaking: 'Speaking', muted: 'Microphone muted', thinking: 'Thinking' };
-    const activity = this.task ? job[this.task] : this.away ? 'Away' : this.mood && this.state === 'idle'
-      ? 'Feeling ' + this.mood : status[this.state];
-    const voice = this.task && this.state !== 'idle' && this.state !== 'thinking' ? status[this.state] : '';
+    return this.task ? job[this.task] : this.away ? 'Away' : this.mood && this.state === 'idle'
+      ? 'Feeling ' + this.mood : this.voiceStatus;
+  }
+  get description() {
+    const voice = this.task && this.state !== 'idle' && this.state !== 'thinking' ? this.voiceStatus : '';
     const note = this.rim || this.note === 'alert' ? 'Needs attention' : this.note === 'check' ? 'Update received' : '';
-    return [activity, voice, note].filter(Boolean).join('. ');
+    return [this.activity, voice, note].filter(Boolean).join('. ');
   }
   get still() { return this.frozen || this.away; }
   get shift() {
@@ -118,8 +122,7 @@ export class Motion {
     const k = s.frozen ? 1 : 1 - Math.exp(-dt * 3.1);
     const mix = (from: number, to: number) => from + (to - from) * k;
     const voice = s.state === 'listening' || s.state === 'speaking';
-    const waiting = s.mood === 'waiting' && s.state === 'idle';
-    this.listen = mix(this.listen, s.state === 'listening' ? 1 : waiting ? .55 : 0);
+    this.listen = mix(this.listen, s.state === 'listening' ? 1 : 0);
     this.speak = mix(this.speak, Number(s.state === 'speaking'));
     this.think = mix(this.think, s.state === 'thinking' && !s.job ? 1 : s.job && !voice ? .45 : 0);
     this.dim = mix(this.dim, s.away ? 1 : s.task === 'dreamer' ? .7 : s.muted || s.mood === 'sheepish' ? .45 : 0);
@@ -166,7 +169,7 @@ export class Motion {
 
   fibres(c: C) {
     c.rotate((sin(this.t * .75) * 19 + this.spin * 38 + this.x * 7) * PI / 180);
-    c.globalAlpha = .86 + .13 * cos(this.t * .73) - .32 * this.think - .32 * this.dim
-      - .46 * this.speak - .38 * this.listen;
+    c.globalAlpha = Math.max(0, .86 + .13 * cos(this.t * .73) - .32 * this.think - .32 * this.dim
+      - .46 * this.speak - .38 * this.listen);
   }
 }

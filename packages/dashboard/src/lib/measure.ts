@@ -1,7 +1,7 @@
 /** The textarea has zero border and padding. Its parent owns the inset. */
 export function fitPrompt(field: HTMLTextAreaElement, compact: boolean) {
   const line = parseFloat(window.getComputedStyle(field).lineHeight) || 24;
-  const floor = Math.round(line * (compact ? 1 : 2));
+  const floor = Math.round(line);
   const cap = Math.round(line * (compact ? 2 : 8));
   const previous = field.scrollTop;
   field.style.height = '0px';
