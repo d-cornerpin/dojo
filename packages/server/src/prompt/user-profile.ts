@@ -69,7 +69,8 @@ export function readUserProfile(): string {
   return seed;
 }
 
-/** True when no person wrote the profile: absent, blank, or byte-equal to a default this module composes. */
+/** True when no person wrote the profile: absent, blank, or byte-equal to a default this module composes.
+ *  A file that cannot be read may hold a person's words, so it is not. */
 export function userProfileIsEngineSeeded(): boolean {
   const p = userProfilePath();
   let stored: string;
@@ -77,7 +78,7 @@ export function userProfileIsEngineSeeded(): boolean {
     if (!fs.existsSync(p)) return true;
     stored = fs.readFileSync(p, 'utf-8');
   } catch {
-    return true;
+    return false;
   }
   if (stored.trim().length === 0) return true;
   return asRead(stored) === defaultUserProfile();

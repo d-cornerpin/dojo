@@ -143,14 +143,14 @@ function toolFamilyIndex(): Map<string, IntegrationFamily> {
   return familyIndex;
 }
 
-// Every tool name the text names as a whole word (also in its `user_` spelling), bare, unique, in order.
+// Every tool name the text names as a whole word, as spelled (`user_` kept), unique, in order.
 let toolNamePattern: RegExp | null = null;
 export function toolNamesIn(text: string): string[] {
   if (!toolNamePattern) {
     const names = [...new Set(TOOL_CATEGORIES.flatMap((c) => c.tools))].sort((a, b) => b.length - a.length).map((n) => n.replace(/[^a-z0-9_]/gi, ''));
-    toolNamePattern = new RegExp(`\\b(?:user_)?(${names.join('|')})\\b`, 'g');
+    toolNamePattern = new RegExp(`\\b(?:user_)?(?:${names.join('|')})\\b`, 'g');
   }
-  return [...new Set([...text.matchAll(toolNamePattern)].map((m) => m[1]))];
+  return [...new Set([...text.matchAll(toolNamePattern)].map((m) => m[0]))];
 }
 
 // A technique's families: those of the tool names its text names, plus a tag naming a family.

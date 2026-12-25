@@ -3,7 +3,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { freshDb, save, savedVoice } from '../../voice/__tests__/helpers/stand-in-voice.js';
 
+const cloud = vi.hoisted(() => ({ down: false }));
 vi.mock('hume', () => ({ HumeClient: class {} }));
+vi.mock('../../voice/hume-engine.js', async (orig) => ({
+  ...(await orig<object>()),
+  isHumeConfigured: () => cloud.down,
+  listHumeVoices: async () => { throw new Error('no answer'); },
+}));
 vi.mock('../../db/connection.js', async () => (await import('../../voice/__tests__/helpers/stand-in-voice.js')).dbMock());
 
 const { runMigrations } = await import('../../db/migrations.js');
@@ -11,7 +17,7 @@ const { setVoice } = await import('../agent-controls.js');
 const { voiceRouter } = await import('../../voice/voice-routes.js');
 const { VOICES } = await import('../../voice/voices.js');
 
-beforeEach(() => freshDb(runMigrations));
+beforeEach(() => { cloud.down = false; freshDb(runMigrations); });
 
 describe('the agent changes its voice', () => {
   it('sets a voice by its name, in any case', async () => {
@@ -31,6 +37,19 @@ describe('the agent changes its voice', () => {
   it('says how far the on-device voice reaches when the wish is beyond it', async () => {
     expect((await setVoice({ speed: 2 })).message).toContain('only reaches 0.85x to 1.42x');
     expect((await setVoice({ speed: 1.2 })).message).not.toContain('reaches');
+  });
+
+  it('a speed out of range leaves the voice as it was', async () => {
+    save('voice.preferred_voice', VOICES[0].id);
+    expect(await setVoice({ voice: 'maeve', speed: 3 })).toMatchObject({ ok: false });
+    expect(savedVoice()).toBe(VOICES[0].id);
+  });
+
+  it('says the cloud library could not be read, not that it was checked', async () => {
+    cloud.down = true;
+    const { message } = await setVoice({ voice: 'British' });
+    expect(message).toContain('the Hume cloud library could not be read');
+    expect(message).not.toContain('was checked');
   });
 
   it('Settings is offered the same 42 voices in five groups', async () => {

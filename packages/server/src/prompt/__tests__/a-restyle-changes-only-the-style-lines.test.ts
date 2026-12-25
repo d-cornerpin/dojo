@@ -11,6 +11,7 @@ vi.mock('../assembler.js', () => ({
   writeSoulFile: (s: { file: string }, c: string) => { const d = path.join(home.dir, '.dojo', 'prompts'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, s.file), c); },
   readSoulFile: (s: { file: string; fallback: string }) => { try { return fs.readFileSync(path.join(home.dir, '.dojo', 'prompts', s.file), 'utf-8'); } catch { return s.fallback; } },
   soulFileForAgent: () => ({ file: 'SOUL.md', fallback: DEFAULT_SOUL_MD }),
+  assertSoulReadable: () => {},
 }));
 vi.mock('../../config/platform.js', async (orig) => ({ ...(await orig<typeof import('../../config/platform.js')>()), getPrimaryAgentId: () => 'x' }));
 import { writeOobeSoul } from '../soul-rerun.js';

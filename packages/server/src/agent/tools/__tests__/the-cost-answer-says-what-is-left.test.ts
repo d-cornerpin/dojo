@@ -104,7 +104,7 @@ describe('the cost answer tells the main agent what budget is left', () => {
     const ctx = openTurnContext(AGENT);
     ctx.root = { kind: 'ask', id: WORK, sourceMessageId: null };
     ctx.turnNumber = 1;
-    expect(await answer()).toContain('This request so far: $8.0000.');
+    expect(await answer()).toContain('Your own spend since this request began (helpers not included): $8.0000.');
   });
 
   it('the turn serves no work: the request line sums the cost from the turn row start', async () => {
@@ -115,11 +115,11 @@ describe('the cost answer tells the main agent what budget is left', () => {
     spend(4);
     spend(2);
     openTurnContext(AGENT).turnNumber = 7;
-    expect(await answer()).toContain('This request so far: $6.0000.');
+    expect(await answer()).toContain('Your own spend since this request began (helpers not included): $6.0000.');
   });
 
   it('no turn open: nothing about a request', async () => {
     spend(1);
-    expect(await answer()).not.toMatch(/^This request/m);
+    expect(await answer()).not.toContain('since this request began');
   });
 });

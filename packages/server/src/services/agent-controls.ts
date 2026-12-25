@@ -144,6 +144,12 @@ const SPEED_MAX = 2;
 export async function setVoice(opts: { voice?: string; speed?: number }): Promise<SetVoiceResult> {
   const changes: string[] = [];
 
+  // Refused before anything is saved, so a failed call changes nothing.
+  const { speed } = opts;
+  if (speed !== undefined && !(speed >= SPEED_MIN && speed <= SPEED_MAX)) {
+    return { ok: false, message: `Speed must be a number between ${SPEED_MIN} and ${SPEED_MAX} (1 = normal).` };
+  }
+
   if (opts.voice !== undefined) {
     const want = (opts.voice ?? '').trim();
     if (!want) return { ok: false, message: 'A voice name or id is required.' };
@@ -161,6 +167,7 @@ export async function setVoice(opts: { voice?: string; speed?: number }): Promis
     } else {
       // 2. Hume cloud library, if configured.
       let cloudMatch: { id: string; name: string; provider: string } | undefined;
+      let cloudNote = '';
       if (isHumeConfigured()) {
         try {
           const cloud = await listHumeVoices();
@@ -168,7 +175,10 @@ export async function setVoice(opts: { voice?: string; speed?: number }): Promis
             cloud.find(v => v.id.toLowerCase() === wantLower) ??
             cloud.find(v => v.name.toLowerCase() === wantLower) ??
             cloud.find(v => v.name.toLowerCase().includes(wantLower));
-        } catch { /* fall through to the not-found message */ }
+          cloudNote = ' (the Hume cloud library was checked too)';
+        } catch {
+          cloudNote = ' (the Hume cloud library could not be read just now)';
+        }
       }
       if (cloudMatch) {
         setConfigValue('voice.cloud_voice', cloudMatch.id);
@@ -178,7 +188,6 @@ export async function setVoice(opts: { voice?: string; speed?: number }): Promis
       } else {
         const groups = [...new Set(VOICES.map(v => v.group))]
           .map(group => `${group}: ${VOICES.filter(v => v.group === group).map(v => v.name).join(', ')}`).join('. ');
-        const cloudNote = isHumeConfigured() ? ' (the Hume cloud library was checked too)' : '';
         return { ok: false, message: `No voice matching "${want}"${cloudNote}. The on-device voices are: ${groups}. Use an exact voice name or id.` };
       }
     }
@@ -186,9 +195,6 @@ export async function setVoice(opts: { voice?: string; speed?: number }): Promis
 
   if (opts.speed !== undefined) {
     const s = opts.speed;
-    if (!Number.isFinite(s) || s < SPEED_MIN || s > SPEED_MAX) {
-      return { ok: false, message: `Speed must be a number between ${SPEED_MIN} and ${SPEED_MAX} (1 = normal).` };
-    }
     // Set both engine speeds so slowing down or speeding up behaves the same on local or cloud.
     setConfigValue('voice.playback_speed', String(s));
     setConfigValue('voice.cloud_speed', String(s));

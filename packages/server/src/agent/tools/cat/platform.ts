@@ -190,7 +190,7 @@ export const platformHandlers: ToolHandlerMap = {
     if (daily || mine || since) lines.push('');
     if (daily) lines.push(`Daily budget: ${fmt(daily.spentUsd)} of ${fmt(daily.limitUsd)} used in ${windowOf(daily.period).words}, ${fmt(Math.max(0, daily.limitUsd - daily.spentUsd))} left.`);
     if (mine) lines.push(`Your budget: ${fmt(mine.spentUsd)} of ${fmt(mine.limitUsd)} used in ${windowOf(mine.period).words}.`);
-    if (since) lines.push(`This request so far: ${fmt(agentSpendSince(agentId, ...since))}.`);
+    if (since) lines.push(`Your own spend since this request began (helpers not included): ${fmt(agentSpendSince(agentId, ...since))}.`);
     return { content: lines.join('\n'), isError: false };
   },
 };

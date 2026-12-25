@@ -4,7 +4,6 @@ import type { Anthropic } from '@anthropic-ai/sdk';
 import { v4 as uuidv4 } from 'uuid';
 import { hasHandedCredentialValues, redactDeclaredSecretArgs, redactHandedCredentials } from '../../../../credentials/secret-fields.js';
 import { broadcast } from '../../../../gateway/ws.js';
-import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
 import { insertToolRowKeepingWhole, type KeptWhole } from '../../../../memory/kept-results.js';
 import { ownOutputBroadcast } from '../../../interagent-broadcast.js';
 import { createLogger } from '../../../../logger.js';
@@ -18,6 +17,13 @@ export function persistXmlFallbackCollapse(ctx: ExecuteContext, turnToolResults:
     agentId, agent, turnNumber, result, persistedContent, messageId,
     effectiveModelIdForPersist, interAgentTurn, hasXmlFallbackTools,
   } = ctx;
+
+  // Handed credential values are redacted before storage (the provider boundary puts them back).
+  const redact = (text: string): string =>
+    (hasHandedCredentialValues(agentId) ? redactHandedCredentials(agentId, text) : text);
+  // Results too long for the view are kept whole, written with their row in one unit.
+  const kept: KeptWhole[] = turnToolResults.flatMap((tr) => (tr.keptWhole === undefined
+    ? [] : [{ toolUseId: tr.toolCallId, toolName: tr.name, content: redact(tr.keptWhole) }]));
 
   // XML fallback: tool calls and results collapse into one plain-text assistant message for the
   // dashboard, while the model's context keeps the text-only row.
@@ -35,26 +41,24 @@ export function persistXmlFallbackCollapse(ctx: ExecuteContext, turnToolResults:
     const collapsedTextRaw = collapsedParts.join('\n');
     // The collapse inlines tool args and results, so scrub handed credential values from the stored and
     // shown copy; the command already ran with the real value.
-    const collapsedText = hasHandedCredentialValues(agentId)
-      ? redactHandedCredentials(agentId, collapsedTextRaw)
-      : collapsedTextRaw;
+    const collapsedText = redact(collapsedTextRaw);
     // Words already stored under the reply's own id; the call and its result follow them in a row of their own.
     const collapseId = persistedContent ? `${messageId}-calls` : messageId;
     if (interAgentTurn) {
       // Inter-agent output goes to the a2a lane, so it never shows in the owner's chat.
-      insertMessageIfAbsent({
+      insertToolRowKeepingWhole({
         id: collapseId,
         agentId,
         role: 'assistant',
         lane: 'a2a',
         content: collapsedText,
         turnNumber,
-      });
+      }, kept);
     } else {
-      insertMessageIfAbsent({
+      insertToolRowKeepingWhole({
         id: collapseId, agentId, role: 'assistant', content: collapsedText,
         modelId: effectiveModelIdForPersist, turnNumber,
-      });
+      }, kept);
     }
     broadcast(ownOutputBroadcast({
       interAgentTurn,
@@ -74,16 +78,10 @@ export function persistXmlFallbackCollapse(ctx: ExecuteContext, turnToolResults:
     // Normal path: one `tool` row of tool_result blocks; contentBlocks (e.g. an image from file_read)
     // replace the string so the model sees it through vision.
     const toolMessageId = uuidv4();
-    // Results too long for the view are kept whole, written with the row in one unit.
-    const kept: KeptWhole[] = [];
     const toolResultContent = turnToolResults.map((tr) => {
       const blocks = (tr as { contentBlocks?: Array<{ type: string; [key: string]: unknown }> }).contentBlocks;
-      // Handed credential values are redacted before storage (the provider boundary puts them back).
       // `blocks` are file_read image/PDF blocks, never a credential result, so they are not scrubbed.
-      const redact = (text: string): string =>
-        (hasHandedCredentialValues(agentId) ? redactHandedCredentials(agentId, text) : text);
       const storedContent = redact(tr.content);
-      if (tr.keptWhole !== undefined) kept.push({ toolUseId: tr.toolCallId, toolName: tr.name, content: redact(tr.keptWhole) });
       return {
         type: 'tool_result' as const,
         tool_use_id: tr.toolCallId,

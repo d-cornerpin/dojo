@@ -15,12 +15,12 @@ export function localWork(period: '24h' | '7d' | '30d' | 'all'): CostSummary['lo
     GROUP BY cr.model_id
   `).all() as Array<{ modelId: string; name: string; inM: number | null; outM: number | null; i: number; o: number; n: number }>;
 
-  // Local tokens add up; the price model is the paid model with both rates set that ran the most.
+  // Local tokens add up; the price model is the one that ran the most with both rates set, not both 0.
   let i = 0, o = 0, calls = 0;
   let price: { name: string; inM: number; outM: number } | null = null;
   for (const g of groups) {
     if (costsNothing(g.modelId)) { i += g.i; o += g.o; continue; }
-    if (g.inM !== null && g.outM !== null && g.n > calls) { calls = g.n; price = { name: g.name, inM: g.inM, outM: g.outM }; }
+    if (g.inM !== null && g.outM !== null && (g.inM > 0 || g.outM > 0) && g.n > calls) { calls = g.n; price = { name: g.name, inM: g.inM, outM: g.outM }; }
   }
   // No local tokens or no priced paid model leaves no figure; the rate is list, with no cache discount.
   if (i + o === 0 || !price) return null;

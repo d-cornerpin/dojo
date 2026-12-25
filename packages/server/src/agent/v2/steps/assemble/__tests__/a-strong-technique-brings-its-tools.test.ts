@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 
 const mockDb = { current: null as Database.Database | null };
 const matchScore = vi.hoisted(() => ({ value: 0.9 }));
+const connected = vi.hoisted(() => new Set<string>());
 vi.mock('../../../../../db/connection.js', () => ({
   getDb: () => { if (!mockDb.current) throw new Error('test DB not initialized'); return mockDb.current; },
   getDbPath: () => ':memory:',
@@ -18,9 +19,9 @@ vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../../../../memory/vector-search.js', () => ({ vectorSearch: async () => [{ sourceId: 't-forms', similarity: matchScore.value }] }));
 vi.mock('../../../../../memory/integration-status-lane.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../memory/integration-status-lane.js')>()),
-  usableIntegrationFamilies: async () => new Set<string>(),
+  usableIntegrationFamilies: async () => connected,
 }));
-const permittedDefs = vi.hoisted(() => ['file_read', 'pdf_get_info', 'pdf_fill_form']
+const permittedDefs = vi.hoisted(() => ['file_read', 'pdf_get_info', 'pdf_fill_form', 'gmail_send', 'user_gmail_send']
   .map((name) => ({ name, description: name, parameters: { type: 'object', properties: {} } })));
 vi.mock('../../../../tools/surface.js', () => ({ getFilteredTools: () => permittedDefs }));
 
@@ -38,6 +39,7 @@ let dir = '';
 
 beforeEach(() => {
   matchScore.value = 0.9;
+  connected.clear();
   resetSessionToolSetsForTests();
   mockDb.current = new Database(':memory:');
   runMigrations();
@@ -66,8 +68,11 @@ describe('a strong technique brings its tools', () => {
       .toEqual(['pdf_get_info', 'pdf_fill_form', 'gmail_send']);
   });
 
-  it('reads the owner-account spelling as the bare tool name', () => {
-    expect(toolNamesIn('Then call user_gmail_send.')).toEqual(['gmail_send']);
+  it('brings the owner-account tool the technique names, not the agent\'s own', async () => {
+    fs.writeFileSync(path.join(dir, 'TECHNIQUE.md'), '# Send\nSend it with user_gmail_send.\n');
+    connected.add('google');
+    await match();
+    expect(names(partition().sessionExtras)).toEqual(['user_gmail_send']);
   });
 
   it('a strong match puts the granted tools it names in the session extras, after the head', async () => {

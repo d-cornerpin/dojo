@@ -151,7 +151,9 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
         markToolsLoaded(agentId, [LIFT_TOOL]);
       }
       // An empty answer stays whole: the dead-end check reads its words.
-      const pointer = !repeatNotice && work && !blocks && !shown.includes(NO_RESULTS)
+      // A text-written call's result is stored for a later read only when it was too long to show whole.
+      const readable = !ctx.hasXmlFallbackTools || (toolResult as PendingToolResult).keptWhole !== undefined;
+      const pointer = !repeatNotice && work && !blocks && readable && !shown.includes(NO_RESULTS)
         ? identicalResultPointer(agentId, turnCtx, tc.name, tc.arguments, tc.id, shown) : null;
       if (pointer) toolResult = { ...toolResult, content: pointer.pointer, keptWhole: undefined, sameAs: pointer.id };
     }

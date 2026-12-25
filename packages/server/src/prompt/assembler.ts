@@ -131,6 +131,7 @@ function readPromptFile(filename: string, defaultContent: string): string {
         file: filename,
         error: err instanceof Error ? err.message : String(err),
       });
+      return defaultContent;   // the file is there: this call runs on the default, nothing is written
     }
   }
 

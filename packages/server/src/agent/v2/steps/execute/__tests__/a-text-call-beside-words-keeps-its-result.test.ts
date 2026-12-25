@@ -18,6 +18,7 @@ vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => { /* no-op */ 
 import { runMigrations } from '../../../../../db/migrations.js';
 import { insertMessageIfAbsent } from '../../../../../memory/message-store.js';
 import { persistXmlFallbackCollapse } from '../xml-fallback.js';
+import { findToolResult } from '../../../../../memory/kept-results.js';
 import type { ExecuteContext, TurnToolResult } from '../index.js';
 
 const AGENT = 'agent-text-call';
@@ -30,14 +31,14 @@ beforeEach(() => {
 
 const RESULT = { toolCallId: 'text_tool_x', name: 'file_read', content: 'The file says hello.', isError: false } as unknown as TurnToolResult;
 
-function record(persistedContent: string): void {
+function record(persistedContent: string, results: TurnToolResult[] = [RESULT]): void {
   const ctx = {
     agentId: AGENT, agent: { id: AGENT, name: 'Main' }, turnNumber: 1,
     result: { toolCalls: [{ id: 'text_tool_x', name: 'file_read', arguments: { arg: '/y' } }] },
     persistedContent, messageId: 'reply-1',
     effectiveModelIdForPersist: null, interAgentTurn: false, hasXmlFallbackTools: true,
   } as unknown as ExecuteContext;
-  persistXmlFallbackCollapse(ctx, [RESULT]);
+  persistXmlFallbackCollapse(ctx, results);
 }
 
 const contentOf = (id: string): string | undefined =>
@@ -59,5 +60,10 @@ describe('a text call beside words keeps its result', () => {
     expect(contentOf('reply-1')).toContain('[Called file_read:');
     expect(contentOf('reply-1')).toContain('[Result: The file says hello.]');
     expect(contentOf('reply-1-calls')).toBeUndefined();
+  });
+
+  it('a result too long for the view is kept whole under its call id', () => {
+    record('', [{ ...RESULT, content: 'first lines [read the rest by id]', keptWhole: 'first lines and the last line' }]);
+    expect(findToolResult(AGENT, 'text_tool_x')?.content).toBe('first lines and the last line');
   });
 });

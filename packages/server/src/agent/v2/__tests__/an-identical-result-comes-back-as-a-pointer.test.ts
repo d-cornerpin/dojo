@@ -143,6 +143,22 @@ describe('an identical result comes back as a pointer', () => {
     expect(findToolResult(MAIN, 'call-2')?.content).toBe(seen[1]);
   });
 
+  it('a repeat of a short result of a text-written call comes back in full: nothing is stored to point at', async () => {
+    let pass = 0;
+    expect((await submitUserMessage(MAIN, 'What do the notes say?')).ok).toBe(true);
+    callModelSpy.mockImplementation(async () => {
+      const toolCalls = pass < 2 ? [{ id: `text_tool_${pass}`, ...read }] : [];
+      pass++;
+      return { content: toolCalls.length ? (pass === 1 ? 'On it.' : '') : 'Done for now.', toolCalls, inputTokens: 1, outputTokens: 1, stopReason: toolCalls.length ? 'tool_use' : 'end_turn' };
+    });
+    await runV2Turn(MAIN);
+    const stored = (mockDb.current!.prepare('SELECT content FROM messages WHERE agent_id = ? ORDER BY rowid').all(MAIN) as Array<{ content: string }>)
+      .map((r) => r.content).join('\n');
+    expect(toolSpy).toHaveBeenCalledTimes(2);
+    expect(stored.split('line 45: the notes')).toHaveLength(3);
+    expect(stored).not.toContain(POINTER);
+  });
+
   it('a result that differs only in its time stamp comes back in full', async () => {
     let n = 0;
     toolSpy.mockImplementation(() => ({ content: `Read at 2026-11-15T10:0${n++}:00.000Z.\n${NOTES}`, isError: false }));
