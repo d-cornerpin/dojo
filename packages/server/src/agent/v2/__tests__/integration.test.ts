@@ -20,344 +20,46 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import type { ToolCall } from '@dojo/shared';
 
-// ── Mocks ──
-//
-// Hoisted via vi.mock, the implementations below replace the real modules
-// for the duration of these tests.
+// The mocks: helpers/spied-turn.ts. This file records no delivery, has no budget and simulates the model wholly.
+vi.mock('../../../db/connection.js', async () => (await import('./helpers/spied-turn.js')).connectionMock());
+vi.mock('../../../gateway/ws.js', async () => (await import('./helpers/spied-turn.js')).deafSocketMock());
+vi.mock('../../model.js', async (orig) => (await import('./helpers/spied-turn.js')).modelMock(await orig(), 200000));
+vi.mock('../../tools/index.js', async (orig) => (await import('./helpers/spied-turn.js')).toolsMock(await orig()));
+vi.mock('../steps/call-llm/vision-gate.js', async () => (await import('./helpers/spied-turn.js')).visionGateMock());
+vi.mock('../steps/assemble/attachments.js', async () => ({ injectAttachments: (await import('./helpers/spied-turn.js')).injectAttachmentsSpy }));
+vi.mock('../../runtime.js', async () => (await import('./helpers/spied-turn.js')).runtimeMock());
+vi.mock('../../pending-attachments.js', async () => (await import('./helpers/spied-turn.js')).pendingAttachmentsMock());
+vi.mock('../../../costs/tracker.js', async () => (await import('./helpers/spied-turn.js')).unbudgetedTrackerMock());
+vi.mock('../../../memory/embeddings.js', async () => (await import('./helpers/spied-turn.js')).embeddingsMock());
+vi.mock('../../../services/imessage-bridge.js', async () => (await import('./helpers/spied-turn.js')).imessageMock());
+vi.mock('../../../memory/compaction.js', async (orig) => (await import('./helpers/spied-turn.js')).compactionMock(await orig()));
+vi.mock('../../../memory/assembler.js', async () => (await import('./helpers/spied-turn.js')).assemblerMock());
+vi.mock('../../../config/platform.js', async () => (await import('./helpers/spied-turn.js')).platformMock());
+vi.mock('../../spawner.js', async () => (await import('./helpers/spied-turn.js')).spawnerMock());
+vi.mock('../../errors.js', async (orig) => (await import('./helpers/spied-turn.js')).errorsMock(await orig()));
+vi.mock('../../../healer/injury-recovery.js', async () => (await import('./helpers/spied-turn.js')).injuryMock());
+vi.mock('../../../vault/maintenance.js', async () => (await import('./helpers/spied-turn.js')).maintenanceMock());
+vi.mock('../../../services/capabilities.js', async () => (await import('./helpers/spied-turn.js')).capabilitiesMock());
+vi.mock('../../../services/presence.js', async () => (await import('./helpers/spied-turn.js')).presenceMock());
+vi.mock('../../../router/scorer.js', async () => (await import('./helpers/spied-turn.js')).scorerMock());
+vi.mock('../../../router/selector.js', async () => (await import('./helpers/spied-turn.js')).selectorMock());
+vi.mock('../../../logger.js', async () => (await import('./helpers/spied-turn.js')).loggerMock());
+vi.mock('../../../tracker/task-stamps.js', async (orig) => (await import('./helpers/spied-turn.js')).taskStampsMock(await orig()));
+vi.mock('../answered-edge.js', async (orig) => (await import('./helpers/spied-turn.js')).answeredEdgeMock(await orig()));
+vi.mock('../steer-queue.js', async (orig) => (await import('./helpers/spied-turn.js')).steerQueueMock(await orig()));
 
-const mockDb = { current: null as Database.Database | null };
+import {
+  mockDb, broadcastSpy, callModelSpy, executeToolSpy, handleMessageSpy, onAgentInjuredSpy,
+  isContextOverflowErrorMock, recoverDreamerFromContextOverflowSpy, removeCapabilitySpy, recordErrorMock,
+  drainPendingAttachmentsSpy, injectAttachmentsSpy, enforceModelCapabilitiesSpy, recordCostSpy,
+  queueEmbeddingSpy, sendIMessageSpy, checkAndCompactSpy, estimateAssembledTokensMock, assembleContextMock,
+  scoreQueryMock, selectModelMock, loggerWarnSpy, loggerErrorSpy, stampTasksSpy, terminalDeliveryForTurnSpy,
+  pauseDriveWorkWaitingOnOwnerSpy, enqueueSteerSpy, migratedDb,
+} from './helpers/spied-turn.js';
+
 /** A park dates the job's task row: that due is the continuation. */
 const jobParked = (): boolean => !!mockDb.current!.prepare("SELECT 1 FROM work WHERE agent_id = 'primary' AND kind = 'task' AND next_attempt_at IS NOT NULL").get();
-const broadcastSpy = vi.fn();
-const callModelSpy = vi.fn();
-const executeToolSpy = vi.fn();
-const injectAttachmentsSpy = vi.fn(async () => undefined);
-const handleMessageSpy = vi.fn();
-const onAgentInjuredSpy = vi.fn();
-const isContextOverflowErrorMock = vi.fn<(s: string) => boolean>(() => false);
-const recoverDreamerFromContextOverflowSpy = vi.fn(async () => false);
-const removeCapabilitySpy = vi.fn();
-const recordErrorMock = vi.fn(() => false);
-const drainPendingAttachmentsSpy = vi.fn(() => []);
-const enforceModelCapabilitiesSpy = vi.fn(() => undefined);
-const recordCostSpy = vi.fn();
-const queueEmbeddingSpy = vi.fn();
-const sendIMessageSpy = vi.fn();
-const checkAndCompactSpy = vi.fn(() => Promise.resolve({ leafCreated: 0, tokensReclaimed: 0 }));
-const estimateAssembledTokensMock = vi.fn(() => ({
-  total: 1000,
-  summaryTokens: 0,
-  freshTailTokens: 1000,
-  briefTokens: 0,
-  freshTailCount: 1,
-  summaryCount: 0,
-}));
 
-vi.mock('../../../db/connection.js', async () => {
-  const os = await import('node:os');
-  const path = await import('node:path');
-  return {
-    getDb: () => {
-      if (!mockDb.current) throw new Error('test DB not initialized');
-      return mockDb.current;
-    },
-    closeDb: vi.fn(),
-    // migrations.ts imports getDbPath for its best-effort pre-chain backup
-    // (VACUUM INTO next to the DB file). Point it at the OS temp dir so the
-    // snapshot never lands in the repo; a failure there is caught and logged
-    // by migrations.ts without failing the chain.
-    getDbPath: () => path.join((process.env.DOJO_TEST_HOME_ROOT || os.tmpdir()), 'dojo-integration-test', 'dojo.db'),
-  };
-});
-
-vi.mock('../../../gateway/ws.js', () => ({
-  broadcast: (event: unknown) => broadcastSpy(event),
-}));
-
-vi.mock('../../model.js', async () => {
-  const actual = await vi.importActual<typeof import('../../model.js')>('../../model.js');
-  return {
-    ...actual,
-    callModel: (...args: unknown[]) => callModelSpy(...args),
-    getContextWindow: () => 200000,
-  };
-});
-
-vi.mock('../../tools/index.js', async () => {
-  const actual = await vi.importActual<typeof import('../../tools/index.js')>('../../tools/index.js');
-  const { classifyToolResult } = await vi.importActual<typeof import('../../tool-outcome.js')>('../../tool-outcome.js');
-  return {
-    ...actual,
-    // PHASE-4 T1 cluster 3: the door answers `ToolOutcome`. The spy keeps returning bare
-    // `ToolResult`s (every `mockResolvedValue` below is unchanged) and the REAL classifier
-    // wraps them, so these tests exercise the classification rather than stubbing past it.
-    executeTool: async (...args: unknown[]) => classifyToolResult(await executeToolSpy(...args)),
-  };
-});
-
-vi.mock('../steps/call-llm/vision-gate.js', () => ({
-  enforceModelCapabilities: (...args: unknown[]) => enforceModelCapabilitiesSpy(...args),
-}));
-vi.mock('../steps/assemble/attachments.js', () => ({ injectAttachments: (...args: unknown[]) => injectAttachmentsSpy(...(args as [])) }));
-vi.mock('../../runtime.js', () => ({
-  getAgentRuntime: () => ({ handleMessage: (...args: unknown[]) => handleMessageSpy(...args) }),
-}));
-
-vi.mock('../../pending-attachments.js', () => ({
-  drainPendingAttachments: () => drainPendingAttachmentsSpy(),
-  // End-of-turn safety net (loop.ts ~8452/8790) drains with captions; an
-  // empty queue result keeps it a no-op here.
-  drainPendingAttachmentsWithCaptions: async () => [],
-  queuePendingAttachments: vi.fn(),
-  queueScreenChip: vi.fn(),
-  queueCanvasDoc: vi.fn(),
-}));
-
-vi.mock('../../../costs/tracker.js', () => ({
-  recordCost: (...args: unknown[]) => recordCostSpy(...args),
-}));
-
-vi.mock('../../../memory/embeddings.js', () => ({
-  queueEmbedding: (...args: unknown[]) => queueEmbeddingSpy(...args),
-}));
-
-// The loop's persist path runs stripSystemTags on every text reply and the
-// channel-routing path resolves IM recipients; missing exports here throw
-// mid-turn and silently kill assistant persistence. Neutral no-IM world:
-// no pending sender, no safe senders, tags pass through unchanged.
-vi.mock('../../../services/imessage-bridge.js', () => ({
-  isAwaitingIMResponse: () => false,
-  clearIMResponseFlag: vi.fn(),
-  sendIMessage: (...args: unknown[]) => sendIMessageSpy(...args),
-  getPendingIMSenderRaw: () => null,
-  parseSafeSenders: () => [],
-  stripSystemTags: (s: string) => s,
-  sendIMessageWithAttachment: vi.fn(),
-  addressesMatch: (a: string, b: string) => a === b,
-  getInboundSenderFor: () => null,
-  sendAlert: vi.fn(),
-}));
-
-vi.mock('../../../memory/compaction.js', async () => {
-  const actual = await vi.importActual<typeof import('../../../memory/compaction.js')>(
-    '../../../memory/compaction.js',
-  );
-  return {
-    ...actual,
-    checkAndCompact: (...args: unknown[]) => checkAndCompactSpy(...args),
-    estimateAssembledTokens: (...args: unknown[]) =>
-      estimateAssembledTokensMock(...args as [string, number]),
-  };
-});
-
-// Controllable so a test can seed the SHAPE of the assembled tail (T1 needs a
-// tool-result carrier tail). Returns a FRESH array per call, like the real
-// assembler: assembly rebuilds from persisted rows each iteration, so nothing an
-// engine injection pushed survives into the next round.
-const assembleContextMock = vi.fn(async () => ({
-  systemPrompt: '<system prompt>',
-  messages: [{ role: 'user', content: 'hello' }] as Array<Record<string, unknown>>,
-}));
-vi.mock('../../../memory/assembler.js', () => ({
-  assembleContext: (...args: unknown[]) => assembleContextMock(...(args as [])),
-}));
-
-// (config/runtime.js mock removed in Phase 9 Stage 2, module deleted)
-
-// Mirror the FULL export surface of config/platform.ts (the engine gained
-// isHealerAgent / isTrainerAgent / etc. since this mock was written; a
-// missing export throws mid-turn and kills the loop before the model call).
-// Test world: primary='primary', dreamer='dreamer', all helper roles absent.
-vi.mock('../../../config/platform.js', () => ({
-  clearPlatformConfigCache: vi.fn(),
-  // ⚠ THIS MOCK IS AN EXHAUSTIVE REPLACEMENT (no `...orig`), so every export the modules under
-  // test import has to be here. `getSudoPolicyRaw` arrived with the sudo policy (v3.2.2); without
-  // it the import is `undefined`, calling it throws inside the dispatch step, and the turn dies —
-  // which is exactly how it presented: 39 failures in this file from one missing line.
-  getOwnerName: () => 'TestUser',
-  getPrimaryAgentId: () => 'primary',
-  getPrimaryAgentName: () => 'Primary',
-  getPMAgentId: () => 'pm',
-  getPMAgentName: () => 'PM',
-  getTrainerAgentId: () => 'trainer',
-  getTrainerAgentName: () => 'Trainer',
-  isSetupCompleted: () => true,
-  setPlatformConfig: vi.fn(),
-  isPrimaryAgent: (id: string) => id === 'primary',
-  isPMAgent: (id: string) => id === 'pm',
-  isTrainerAgent: (id: string) => id === 'trainer',
-  getHealerAgentId: () => 'healer',
-  getHealerAgentName: () => 'Healer',
-  isHealerAgent: (id: string) => id === 'healer',
-  getDreamerAgentId: () => 'dreamer',
-  getDreamerAgentName: () => 'Dreamer',
-  isDreamerAgent: (id: string) => id === 'dreamer',
-  getHouseholdAgentIds: () => [],
-  isSystemServiceAgent: () => false,
-  getSystemServiceAgentIds: () => [],
-  getDashboardHiddenAgentIds: () => new Set<string>(),
-  isDashboardHiddenAgent: () => false,
-}));
-
-vi.mock('../../spawner.js', () => ({
-  checkTimeouts: vi.fn(),
-}));
-
-vi.mock('../../errors.js', () => ({
-  // t138 r6: recovery.ts words its own pause notice with the owner card's words.
-  pausedWords: (agentId: string) => `${agentId} has been paused after repeated errors. Open the Vitals page to investigate, or open its chat and press Reset in the orb menu.`,
-  // T81b: brought up to date with the real class's fields (`code`, `retryable`, `provider`,
-  // `preDialRefusal`) — this mock previously only stored the raw `options` bag and never
-  // assigned any of them to the instance, so `error.code`/`error.preDialRefusal` (which
-  // `v2/recovery.ts`'s pre-dial-refusal step, and T81a's `onAgentInjured(agentId, message,
-  // code)` call before it, both read) were silently `undefined` for every test in this file.
-  // Real values now, so a mocked `callModel` rejection can exercise those code paths honestly.
-  AgentError: class AgentError extends Error {
-    public readonly code: string;
-    public readonly retryable: boolean;
-    public readonly provider: unknown;
-    public readonly preDialRefusal: boolean;
-    constructor(
-      message: string,
-      public agentId: string,
-      public options?: { code?: string; retryable?: boolean; provider?: unknown; preDialRefusal?: boolean },
-    ) {
-      super(message);
-      this.code = options?.code ?? 'AGENT_ERROR';
-      this.retryable = options?.retryable ?? false;
-      this.provider = options?.provider ?? null;
-      this.preDialRefusal = options?.preDialRefusal ?? false;
-    }
-  },
-  recordError: (...args: unknown[]) => recordErrorMock(...(args as [string])),
-  clearErrors: vi.fn(),
-}));
-
-// Mocks for v2/recovery.ts dynamic imports, these only fire when an error
-// reaches the recovery cascade, so they're a no-op in normal-path tests.
-vi.mock('../../../healer/injury-recovery.js', () => ({
-  onAgentInjured: (...args: unknown[]) => onAgentInjuredSpy(...args),
-  // Clean-turn-end path (loop.ts ~8636) marks recovery; no-op here.
-  onAgentRecovered: vi.fn(),
-  rehydrateInjuredAgents: vi.fn(),
-}));
-
-vi.mock('../../../vault/maintenance.js', () => ({
-  isContextOverflowError: (s: string) => isContextOverflowErrorMock(s),
-  recoverDreamerFromContextOverflow: (...args: unknown[]) =>
-    recoverDreamerFromContextOverflowSpy(...args),
-}));
-
-vi.mock('../../../services/capabilities.js', () => ({
-  removeCapability: (...args: unknown[]) => removeCapabilitySpy(...args),
-  getModelCapabilities: () => ['tools'],
-}));
-
-vi.mock('../../../services/presence.js', () => ({
-  getPresence: () => 'present',
-  isImessageConfigured: () => false,
-  setPresence: vi.fn(),
-}));
-
-// Router mocks for auto-router fallback tests. Default to a simple stub
-// that picks 'fallback-model'; individual tests override via mockImplementation.
-// scoreQuery's return mirrors the CURRENT ScoringResult shape (router/scorer.ts:
-// scores/rawScore/tier/confidence/latencyMs); router/decide.js decideTier reads
-// h.confidence off it and the loop calls decision.confidence.toFixed(3).
-const scoreQueryMock = vi.fn(() => ({ tier: 'standard', scores: [], rawScore: 0, confidence: 0.5, latencyMs: 0 }));
-const selectModelMock = vi.fn();
-vi.mock('../../../router/scorer.js', () => ({
-  scoreQuery: (...args: unknown[]) => scoreQueryMock(...args),
-}));
-vi.mock('../../../router/selector.js', () => ({
-  selectModel: (...args: unknown[]) => selectModelMock(...args),
-  logRouterDecision: vi.fn(),
-  getSystemModel: () => null,
-}));
-
-// No-op the logger: the real module buffers every line into the LIVE
-// ~/.dojo/logs/dojo.log. This suite deliberately drives error paths
-// (injuries, 4xx/5xx classification), so without this mock every test run
-// pollutes the dev box's production log with fake failures. Mirrors the
-// real export surface (createLogger/setLogLevel/setLogBroadcast/readLogEntries).
-// PHASE-6 T1: the warn channel is a SHARED spy rather than a fresh `vi.fn()` per
-// `createLogger()` call, because one clause needs to prove a swallow became loud —
-// a bare `catch {}` in teardown was replaced by a logged one, and an unobservable
-// logger cannot tell the difference between "logged" and "still swallowed".
-const loggerWarnSpy = vi.fn();
-const loggerErrorSpy = vi.fn();
-vi.mock('../../../logger.js', () => ({
-  createLogger: () => ({
-    debug: vi.fn(),
-    info: vi.fn(),
-    warn: (...args: unknown[]) => loggerWarnSpy(...args),
-    error: (...args: unknown[]) => loggerErrorSpy(...args),
-  }),
-  setLogBroadcast: vi.fn(),
-  readLogEntries: () => [],
-}));
-
-// ════════════════════════════════════════════════════════════════════════════════
-// PHASE-6 T1 — THE FOUR TEARDOWN READS, OBSERVED AT THE ARGUMENT.
-//
-// Both mocks below are PASS-THROUGHS: the real function still runs, so nothing in
-// this file's other 90 tests changes behaviour. They exist to record WHAT THE TURN'S
-// `finally` HANDED THEM, which is the only place the defect is visible — every one
-// of the four reads degrades through `?.` / `?? null`, so a wrong value produces no
-// error, no log line and no failing query. It produces a silently narrower result.
-// ════════════════════════════════════════════════════════════════════════════════
-const stampTasksSpy = vi.fn();
-vi.mock('../../../tracker/task-stamps.js', async () => {
-  const actual = await vi.importActual<typeof import('../../../tracker/task-stamps.js')>(
-    '../../../tracker/task-stamps.js',
-  );
-  return {
-    ...actual,
-    stampTasksAtTurnFinalize: (input: Parameters<typeof actual.stampTasksAtTurnFinalize>[0]) => {
-      stampTasksSpy(input);
-      return actual.stampTasksAtTurnFinalize(input);
-    },
-  };
-});
-
-const terminalDeliveryForTurnSpy = vi.fn();
-const pauseDriveWorkWaitingOnOwnerSpy = vi.fn();
-vi.mock('../answered-edge.js', async () => {
-  const actual = await vi.importActual<typeof import('../answered-edge.js')>('../answered-edge.js');
-  return {
-    ...actual,
-    terminalDeliveryForTurn: (...args: Parameters<typeof actual.terminalDeliveryForTurn>) => {
-      terminalDeliveryForTurnSpy(...args);
-      return actual.terminalDeliveryForTurn(...args);
-    },
-    pauseDriveWorkWaitingOnOwner: (...args: Parameters<typeof actual.pauseDriveWorkWaitingOnOwner>) => {
-      pauseDriveWorkWaitingOnOwnerSpy(...args);
-      return actual.pauseDriveWorkWaitingOnOwner(...args);
-    },
-  };
-});
-
-// ════════════════════════════════════════════════════════════════════════════════
-// PHASE-6 CUT 3 — THE STEER, OBSERVED AT THE ARGUMENT.
-//
-// A PASS-THROUGH, exactly like the two above: the real queue still runs, so nothing
-// else in this file changes behaviour. It exists because the mid-turn compaction
-// recap (P47) is enqueued and the turn then BREAKS, so the recap never reaches a
-// model call this turn and there is no other observation point for its CONTENT.
-// The content is the whole guard — "this is still the SAME turn, do not re-apologize"
-// is the sentence the seven-apologies incident is about.
-// ════════════════════════════════════════════════════════════════════════════════
-const enqueueSteerSpy = vi.fn();
-vi.mock('../steer-queue.js', async () => {
-  const actual = await vi.importActual<typeof import('../steer-queue.js')>('../steer-queue.js');
-  return {
-    ...actual,
-    enqueueSteer: (...args: Parameters<typeof actual.enqueueSteer>) => {
-      enqueueSteerSpy(...args);
-      return actual.enqueueSteer(...args);
-    },
-  };
-});
 import { runV2Turn } from '../loop.js';
 import {
   stoppedAgents, recoveryRunStreak, pendingWakeups, preemptedAgents,
@@ -391,51 +93,13 @@ import { claimAsk, askIdForMessage } from '../../../work/store.js';
 
 // ── Test helpers ──
 
-// ── THE MIGRATION CHAIN RUNS ONCE PER WORKER, NOT ONCE PER CLAUSE ──────────────────────
-// (t112, 2026-10-05) This file is 132 clauses and each one built its fixture by running the
-// REAL migration chain. MEASURED on this box: `runMigrations()` on a fresh `:memory:` DB
-// costs 191.3ms (10 calls timed), 132 clauses cost 25.7s of the file's 29.4s, and a file
-// that runs that long crosses vitest's 60s birpc deadline under full-suite load — which is
-// the `[vitest-worker]: Timeout calling "onTaskUpdate"` error that cost three ritual rounds.
-//
-// The chain still runs — once — and its RESULT is the fixture. SQLite's serialize/deserialize
-// pair copies the migrated image byte-for-byte, measured at 0ms per restore. So every clause
-// gets the same schema the real chain produces (never a hand-rolled CREATE TABLE, which is
-// the drift the note below was written to end), and nothing about what any clause proves
-// moves. The restored handle is writable and growable (proven: 20,000 rows inserted into a
-// table created after the restore).
-let migratedImage: Buffer | null = null;
-
-function migratedDb(): Database.Database {
-  if (migratedImage === null) {
-    // Run the REAL migration chain instead of hand-rolling CREATE TABLE
-    // statements. The previous hand-rolled fixture drifted 4+ weeks behind the
-    // engine (no conv_key, no inter_agent_messages, no tool_receipts, no
-    // open_loops, ...) and every schema addition broke this suite. runMigrations
-    // resolves the DB via the mocked getDb(), so point the mock at this
-    // instance first.
-    const seed = new Database(':memory:');
-    mockDb.current = seed;
-    runMigrations();
-    migratedImage = seed.serialize();
-    seed.close();
-  }
-  const db = new Database(migratedImage);
-  // `foreign_keys` is a PER-CONNECTION pragma, not part of the image: `runMigrations` leaves
-  // it ON (migrations.ts:275) and every clause's FK-order seeding below depends on that, so
-  // the restored handle re-asserts it rather than inheriting whatever the default happens to
-  // be. Proven: a `models` row naming an absent provider raises `FOREIGN KEY constraint failed`.
-  db.pragma('foreign_keys = ON');
-  return db;
-}
-
 /** The backoff a failed turn set on its request has passed: the next run serves it again. */
 function backoffPasses(): void {
   mockDb.current!.prepare("UPDATE work SET next_attempt_at = ? WHERE kind = 'ask' AND next_attempt_at IS NOT NULL").run(Date.now() - 1);
 }
 
 function setupTestDb(): Database.Database {
-  const db = migratedDb();
+  const db = migratedDb(runMigrations);
   mockDb.current = db;
 
   // Seed in FK order, migrations leave foreign_keys ON:
