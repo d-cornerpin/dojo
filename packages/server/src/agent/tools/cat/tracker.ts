@@ -38,7 +38,7 @@ import { resolveTaskId, resolveProjectId, formatResolveError } from '../../../tr
 import { WORK_EDITABLE_TASK_FIELDS } from '../../work-verb-schema.js';
 import { handIn, judgedForItsRun } from '../../../work/done/hand-in.js';
 import { isHousekeeping } from '../../../work/done/housekeeping.js';
-import { decide, type Verdict } from '../../../work/done/decide.js';
+import { decideRelayed, type Verdict } from '../../../work/done/decide.js';
 import { openProof } from '../../../work/done/open-proof.js';
 import { proofFor, type HandInOutcome, type ProofItemInput, type ProofKind } from '../../../work/done/proof.js';
 import { normalizeTaskStatus } from '../../../tracker/task-status-words.js';
@@ -530,10 +530,11 @@ const tableOfHandlers: ToolHandlerMap = {
         return { content, isError };
       }
       // Only the person's own words call a request off: the owner's (his, for good), or those of whoever sent it.
-      const asked = getDb().prepare('SELECT sent_at, sender_id FROM messages WHERE id = (SELECT root_id FROM work WHERE id = ?)')
-        .get(crRow.id) as { sent_at: number; sender_id: string | null } | undefined;
-      const his = !!asked && ownerSaidSince(asked.sent_at, normalizeQuote(crNote), agentId);
-      if (!asked || (!his && !ownerSaidSince(asked.sent_at, normalizeQuote(crNote), agentId, { sender: asked.sender_id }))) {
+      // The request itself never proves its own withdrawal.
+      const asked = getDb().prepare('SELECT id, sent_at, sender_id FROM messages WHERE id = (SELECT root_id FROM work WHERE id = ?)')
+        .get(crRow.id) as { id: string; sent_at: number; sender_id: string | null } | undefined;
+      const his = !!asked && ownerSaidSince(asked.sent_at, normalizeQuote(crNote), agentId, { except: asked.id });
+      if (!asked || (!his && !ownerSaidSince(asked.sent_at, normalizeQuote(crNote), agentId, { sender: asked.sender_id, except: asked.id }))) {
         content = 'Not dropped: quote what they said when they called it off, word for word, as the note.';
         isError = true;
         return { content, isError };
@@ -585,7 +586,7 @@ const tableOfHandlers: ToolHandlerMap = {
     const reason = typeof args.reason === 'string' ? args.reason : '';
     const ownerQuote = typeof args.user_quote === 'string' ? args.user_quote : undefined;
     const out = args.verdict === 'cancel' ? callOff(r.id, { deciderAgentId: agentId, ownerQuote }, reason)
-      : decide({ workId: r.id, deciderAgentId: agentId, verdict: String(args.verdict) as Verdict, reason, ownerQuote });
+      : await decideRelayed({ workId: r.id, deciderAgentId: agentId, verdict: String(args.verdict) as Verdict, reason, ownerQuote });
     return { content: out.text, isError: out.kind === 'refused' };
   },
 

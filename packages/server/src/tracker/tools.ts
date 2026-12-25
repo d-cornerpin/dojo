@@ -25,7 +25,7 @@ import { finishedScheduleRefusal, setsASchedule } from './finished-task-schedule
 import { taskReadWithNotes } from './task-notes-view.js';
 import { linkLaterInstruction } from './later-instruction.js';
 import { declareDeliverableOnSchedule, declaredDeliverableShape, findLiveRecurringTwin, DELIVERABLE_OWING_TASK_KINDS } from '../work/deliverable-declaration.js';
-import { calculateNextRun, scheduledTaskFromRow, normalizeDbTimestamp, parseDaysOfWeek, wallToInstant, instantToWall, getBoxTimeZone, scheduleEnded, type ScheduledTask } from '../scheduler/engine.js';
+import { calculateNextRun, scheduledTaskFromRow, normalizeDbTimestamp, parseDaysOfWeek, wallToInstant, instantToWall, getBoxTimeZone, scheduleEnded, endInstantMs, type ScheduledTask } from '../scheduler/engine.js';
 import { broadcast } from '../gateway/ws.js';
 import { isPMAgent, isPrimaryAgent } from '../config/platform.js';
 import { taskWriteRefusal, standardEditRefusal, escalationPointer } from '../work/row-authority.js';
@@ -122,7 +122,25 @@ export function scheduleError(changes: Record<string, unknown>, current: Record<
     return 'A "specific days" repeat needs at least one weekday, or the task would run once and never repeat.';
   }
   if (unit && !isSet(s.scheduled_start)) return 'A repeating schedule needs a first run time, or it never runs.';
-  return null;
+  return endError(changes, s);
+}
+
+// A limit that cannot be read never ends the schedule, so it is refused with the rest.
+function endError(changes: Record<string, unknown>, s: Record<string, unknown>): string | null {
+  const type = isSet(s.repeat_end_type) ? String(s.repeat_end_type) : 'never';
+  const value = isSet(s.repeat_end_value) ? String(s.repeat_end_value).trim() : '';
+  if (type === 'after_count') {
+    return /^\d+$/.test(value) && Number(value) >= 1 ? null
+      : 'A schedule that ends after a count needs repeat_end_value, a whole number of 1 or more, or it never ends.';
+  }
+  if (type === 'on_date') {
+    return Number.isNaN(endInstantMs(value, 'UTC'))
+      ? 'A schedule that ends on a date needs repeat_end_value, a date like "2027-03-31", or it never ends.' : null;
+  }
+  if (type !== 'never') return `The repeat end type "${type}" is not one of: never, after_count, on_date.`;
+  // A value with no type named would be dropped, and the schedule would never end.
+  return isSet(changes.repeat_end_value) && !isSet(changes.repeat_end_type)
+    ? 'A repeat_end_value needs repeat_end_type "after_count" or "on_date", or the schedule never ends.' : null;
 }
 
 // The agent doors' form of the schedule refusal: the plain sentence, then how a model fixes it.
@@ -314,8 +332,14 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     const startsItself = !isSet(args.scheduled_start) && underADay(args.repeat_unit);
     const wait = args.kind === 'reminder' && !args.watch ? (Number(args.repeat_interval) || 0) * (args.repeat_unit === 'hours' ? 3_600_000 : 60_000) : 0;
     if (startsItself) args.scheduled_start = new Date(Date.now() + wait).toISOString();
-    { const no = toolScheduleError(args); if (no) return no; }
     const parsedWatch = args.watch ? parseWatch(args.watch) : null;
+    // A dormant watch runs once per arming unless a type is named; its value alone is the count.
+    const dormant = !!parsedWatch?.ok && DORMANT.has(parsedWatch.watch.kind);
+    if (dormant && !isSet(args.repeat_end_type)) {
+      args.repeat_end_type = 'after_count';
+      if (!isSet(args.repeat_end_value)) args.repeat_end_value = '1';
+    }
+    { const no = toolScheduleError(args); if (no) return no; }
     if (parsedWatch && !parsedWatch.ok) return `Error: ${parsedWatch.error} Nothing was saved.`;
     const watch = parsedWatch?.ok ? parsedWatch.watch : null;
     const reads = watch?.kind === 'page' || watch?.kind === 'command';
@@ -450,10 +474,8 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     if (scheduledStart) {
       const repeatInterval = args.repeat_interval as number | undefined;
       const repeatUnit = args.repeat_unit as string | undefined;
-      // A dormant watch runs once per arming unless the caller said otherwise; a calendar watch reads at once.
-      const dormant = !!watch && DORMANT.has(watch.kind);
-      const repeatEndType = (args.repeat_end_type as string | undefined) ?? (dormant ? 'after_count' : 'never');
-      const repeatEndValue = (args.repeat_end_value as string | undefined) ?? (dormant && !args.repeat_end_type ? '1' : undefined);
+      const repeatEndType = (args.repeat_end_type as string | undefined) ?? 'never';
+      const repeatEndValue = args.repeat_end_value as string | undefined;
       // specific_days uses an explicit day-of-week allowlist, already normalized to CSV-of-ints by the
       // dispatcher.
       const repeatDaysOfWeek = args.repeat_days_of_week as string | undefined;
@@ -468,6 +490,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
         anchor_time: anchorTime ?? null, tz: resolvedScheduleZone, schedule_status: 'waiting',
       })) ?? scheduledStart;
 
+      // A dormant watch has no time of its own; a calendar watch reads at once.
       noteUnsettled(setNextRun(taskId, {
         at: dormant ? null : watch?.kind === 'calendar' ? Date.now() : tsToMs(nextRun),
         reason: 'a schedule was created; this is its first fire time',
@@ -618,10 +641,17 @@ export function trackerUpdateStatus(agentId: string, args: Record<string, unknow
     // Idempotency: a status call naming the status the task is already at changes nothing and says so, so
     // it is not read as real work. Only when status is the sole requested change; a call that also changes
     // priority falls through to the normal update.
+    // A pause or block already standing is set again when the call brings a new time or a new reason; the owner's stays.
+    const standing = holdOf(taskId);
+    const newReason = typeof args.notes === 'string' ? args.notes.trim() : '';
+    const holdAgain = !liftsOwnerHold && !!standing && standing.kind === status
+      && ((status === 'paused' && isSet(args.resume_at)) || (newReason.length >= 15 && newReason !== standing.reason));
+
     if (
       status &&
       !priority &&
-      priorStatus === status
+      priorStatus === status &&
+      !holdAgain
     ) {
       // The status is unchanged but the call may carry a note: record it as work_note does (an observation
       // by this agent) and say so. A note is a record on the task, not progress (the PM's ladder ignores
@@ -678,8 +708,8 @@ export function trackerUpdateStatus(agentId: string, args: Record<string, unknow
 
     // Paused and blocked are holds: the task stays Working and still finishes by a hand-in.
     const hold = status === 'paused' || status === 'blocked' ? status : null;
-    const holdReason = typeof args.notes === 'string' ? args.notes.trim() : '';
-    const resumeAt = hold === 'paused' ? modelTimeMs(args.resume_at) : null;
+    const holdReason = newReason || (holdAgain ? standing.reason : '');
+    const resumeAt = hold !== 'paused' ? null : holdAgain && !isSet(args.resume_at) ? standing.until : modelTimeMs(args.resume_at);
     { const no = hold === 'paused' && unreadableResumeTime(args.resume_at); if (no) return no; }
     if (hold && holdReason.length < 15) {
       return `Error: status="${hold}" requires a clear reason in \`notes\` (minimum 15 characters): `
@@ -885,10 +915,10 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
 
     if (setsASchedule([scheduledStart, repeatInterval, repeatUnit, repeatEndType, repeatEndValue, repeatDaysOfWeek, anchorTime])) { const no = finishedScheduleRefusal(taskId, getTask(taskId)?.title ?? 'this task', 'changed'); if (no) return no; }
     // The schedule check runs on the values the row will hold once the edit lands; only a new anchor is read.
-    const edited = { scheduled_start: scheduledStart, repeat_interval: repeatInterval, repeat_unit: repeatUnit, repeat_days_of_week: repeatDaysOfWeek, anchor_time: anchorTime, local_timezone: editZone };
-    if ([scheduledStart, repeatInterval, repeatUnit, repeatDaysOfWeek, anchorTime].some((v) => v !== undefined)) {
+    const edited = { scheduled_start: scheduledStart, repeat_interval: repeatInterval, repeat_unit: repeatUnit, repeat_end_type: repeatEndType, repeat_end_value: repeatEndValue, repeat_days_of_week: repeatDaysOfWeek, anchor_time: anchorTime, local_timezone: editZone };
+    if ([scheduledStart, repeatInterval, repeatUnit, repeatEndType, repeatEndValue, repeatDaysOfWeek, anchorTime].some((v) => v !== undefined)) {
       const current = getDb().prepare(
-        `SELECT ${msToText('scheduled_start')} AS scheduled_start, repeat_interval, repeat_unit, repeat_days_of_week FROM work WHERE id = ?`,
+        `SELECT ${msToText('scheduled_start')} AS scheduled_start, repeat_interval, repeat_unit, repeat_end_type, repeat_end_value, repeat_days_of_week FROM work WHERE id = ?`,
       ).get(taskId) as Record<string, unknown> | undefined;
       const no = toolScheduleError(edited, current);
       if (no) return no;
@@ -1751,6 +1781,19 @@ export async function trackerRetask(
 }
 
 
+/** Pause and resume work on a schedule; a row with no first time, rhythm or watch has none. */
+function noScheduleRefusal(taskId: string, doing: 'pause' | 'resume'): string | null {
+  const row = getDb().prepare('SELECT title, scheduled_start, repeat_interval, watch_json FROM work WHERE id = ?').get(taskId) as
+    { title: string; scheduled_start: number | null; repeat_interval: number | null; watch_json: string | null } | undefined;
+  if (!row || isSet(row.scheduled_start) || isSet(row.repeat_interval) || isSet(row.watch_json)) return null;
+  return (
+    `Refused: work_schedule(action="${doing}") is for recurring/scheduled tasks only, "${row.title}" has no schedule. Nothing was changed. ` +
+    `For a one-shot task: if the work is done, or cannot be done, hand it in: work_update(action="hand_in", task_id="${taskId}", outcome, proof, note). ` +
+    `If you're stuck, call work_update(action="status", ..., status="blocked", notes="why"). ` +
+    `A one-shot task waiting on someone is put on hold instead: work_update(action="status", status="paused", notes="what you are waiting for").`
+  );
+}
+
 export function trackerPauseSchedule(agentId: string, args: Record<string, unknown>): string {
   const rawTaskId = args.taskId as string;
   if (!rawTaskId) return 'Error: taskId is required';
@@ -1762,16 +1805,9 @@ export function trackerPauseSchedule(agentId: string, args: Record<string, unkno
   { const no = taskWriteRefusal(agentId, taskId, 'change the schedule of'); if (no) return no; }   // a schedule is part of the task; the task's editors change it.
 
   const db = getDb();
-  const task = db.prepare(`SELECT w.id AS id, w.title AS title, w.schedule_status AS schedule_status, w.parent_id AS project_id FROM work w WHERE ${taskScope('w')} AND w.id = ?`).get(taskId) as { id: string; title: string; schedule_status: string; project_id: string } | undefined;
+  const task = db.prepare(`SELECT w.id AS id, w.title AS title FROM work w WHERE ${taskScope('w')} AND w.id = ?`).get(taskId) as { id: string; title: string } | undefined;
   if (!task) return `Error: Task ${taskId} was deleted before pause could be applied.`;
-  if (task.schedule_status === 'unscheduled') {
-    return (
-      `Refused: work_schedule(action="pause") is for recurring/scheduled tasks only, "${task.title}" has no schedule. ` +
-      `For a one-shot task: if the work is done, or cannot be done, hand it in: work_update(action="hand_in", task_id="${task.id}", outcome, proof, note). ` +
-      `If you're stuck, call work_update(action="status", ..., status="blocked", notes="why"). ` +
-      `A one-shot task waiting on someone is put on hold instead: work_update(action="status", status="paused", notes="what you are waiting for").`
-    );
-  }
+  { const no = noScheduleRefusal(taskId, 'pause'); if (no) return no; }
 
   { const no = unreadableResumeTime(args.resume_at); if (no) return no; }
   const until = modelTimeMs(args.resume_at);
@@ -1841,7 +1877,7 @@ export function trackerResumeSchedule(agentId: string, args: Record<string, unkn
   const db = getDb();
   const task = db.prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE ${taskScope('w')} AND w.id = ?`).get(taskId) as Record<string, unknown> | undefined;
   if (!task) return `Error: Task ${taskId} was deleted before resume could be applied.`;
-  { const no = finishedScheduleRefusal(taskId, String(task.title ?? 'this task'), 'resumed'); if (no) return no; }
+  { const no = finishedScheduleRefusal(taskId, String(task.title ?? 'this task'), 'resumed') ?? noScheduleRefusal(taskId, 'resume'); if (no) return no; }
   const nextRun = resumeSchedule(taskId, 'the schedule was resumed by the agent; walked to the next anchor');
   logger.info('Schedule resumed', { taskId, nextRun }, agentId);
   return `Schedule resumed for "${task.title as string}". ${nextRun === null && getTask(taskId)?.scheduleStatus === 'waiting' ? 'It waits for its words to come up.' : `Next run: ${nextRun ?? 'none'}`}`;

@@ -67,11 +67,11 @@ const STATUS_WORDS = new Set([
 /** Is this text nothing but a status claim about the task ("done", "task abc12345 is complete, please
  *  validate")? Empty text is one too. A number, or any word outside the status words, is content. */
 export function isStatusClaimOnly(text: string, task: { id: string; title?: string | null } | null = null): boolean {
-  const norm = (x: string): string => x.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9-]+/g, ' ').trim();
+  const norm = (x: string): string => x.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}-]+/gu, ' ').trim();
   let t = ` ${norm(text.replace(/^(?:\s*\[[^\]]*\])+/, '')).replace(/\b[0-9a-f]{8}[0-9a-f-]*\b/g, ' ')} `;
   const title = norm(task?.title ?? '');
   if (title) t = t.split(` ${title} `).join(' ');
-  return (t.match(/[a-z0-9]+/g) ?? []).every((w) => !/[0-9]/.test(w) && STATUS_WORDS.has(w));
+  return (t.match(/[\p{L}\p{N}]+/gu) ?? []).every((w) => !/\p{N}/u.test(w) && STATUS_WORDS.has(w));
 }
 
 /** Does a message to another agent with this A2A intent hand over the work? Only ANSWER, DELIVERABLE and

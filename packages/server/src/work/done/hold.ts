@@ -15,14 +15,14 @@ import { notifyTaskEnded } from '../task-ended.js';
 import { announceTaskLiveWork } from '../../agent/v2/serve-later.js';
 
 export type HoldKind = 'paused' | 'blocked';
-export interface Hold { kind: HoldKind; reason: string; at: number }
+export interface Hold { kind: HoldKind; reason: string; at: number; until: number | null }
 export type HoldResult = { ok: true } | { ok: false; why: string };
 
 /** The hold on a row, or null when it is not held. */
 export function holdOf(workId: string): Hold | null {
-  const r = getDb().prepare('SELECT hold_kind, hold_reason, hold_at FROM work WHERE id = ?').get(workId) as
-    { hold_kind: HoldKind | null; hold_reason: string | null; hold_at: number | null } | undefined;
-  return r?.hold_kind ? { kind: r.hold_kind, reason: r.hold_reason ?? '', at: r.hold_at ?? 0 } : null;
+  const r = getDb().prepare('SELECT hold_kind, hold_reason, hold_at, paused_until FROM work WHERE id = ?').get(workId) as
+    { hold_kind: HoldKind | null; hold_reason: string | null; hold_at: number | null; paused_until: number | null } | undefined;
+  return r?.hold_kind ? { kind: r.hold_kind, reason: r.hold_reason ?? '', at: r.hold_at ?? 0, until: r.paused_until } : null;
 }
 
 /** SQL: the row under alias `a` is held (with this kind, when given). Negate it with NOT. */

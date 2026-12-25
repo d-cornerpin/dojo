@@ -303,6 +303,19 @@ export function calculateNextRun(task: ScheduledTask, timeZone?: string, nowMs =
   return pastEnd(candidateIso) ? null : candidateIso;
 }
 
+/** An end value as an instant: a date alone is the end of that day in `tz`; NaN when it cannot be read. */
+export function endInstantMs(value: string, tz: string): number {
+  const rawEnd = value.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(rawEnd)
+    ? wallToInstant({
+        year: Number(rawEnd.slice(0, 4)),
+        month: Number(rawEnd.slice(5, 7)),
+        day: Number(rawEnd.slice(8, 10)),
+        hour: 23, minute: 59, second: 59,
+      }, tz).getTime()
+    : new Date(normalizeDbTimestamp(rawEnd)).getTime();
+}
+
 /** Has this schedule ended by `nowMs`: its run count reached (`after_count`), or its end instant passed
  * (`on_date`). The end resolves in the row's zone, an explicit argument winning over it: a date-only end
  * value (what the dashboard date picker sends) means through the end of that local day (23:59:59), and a
@@ -315,15 +328,7 @@ export function scheduleEnded(task: ScheduledTask, timeZone?: string, nowMs = Da
   }
   if (task.repeat_end_type === 'on_date' && task.repeat_end_value) {
     const tz = timeZone ?? task.tz ?? getBoxTimeZone();
-    const rawEnd = task.repeat_end_value.trim();
-    const endMs = /^\d{4}-\d{2}-\d{2}$/.test(rawEnd)
-      ? wallToInstant({
-          year: Number(rawEnd.slice(0, 4)),
-          month: Number(rawEnd.slice(5, 7)),
-          day: Number(rawEnd.slice(8, 10)),
-          hour: 23, minute: 59, second: 59,
-        }, tz).getTime()
-      : new Date(normalizeDbTimestamp(rawEnd)).getTime();
+    const endMs = endInstantMs(task.repeat_end_value, tz);
     return !isNaN(endMs) && nowMs > endMs;
   }
   return false;

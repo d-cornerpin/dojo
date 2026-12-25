@@ -89,20 +89,20 @@ export function personWords(row: { content: string; channel: string | null; inbo
 export const typedWords = (row: Parameters<typeof personWords>[0]): string =>
   (row.channel === 'email' ? confirmedOwnerEmailWords(row.inbound_meta, 0) : null) ?? personWords(row);
 
-interface SaidOpts { whole?: boolean; sender?: string | null }
+interface SaidOpts { whole?: boolean; sender?: string | null; except?: string }
 const saidIn = (rows: Row[], q: string, floorMs: number, { whole = false, sender = null }: SaidOpts): boolean =>
   rows.some((m) => {
     const words = ownerWords(m, floorMs) ?? (sender !== null && m.sender_id === sender ? fencedWords(m.content) : null);
     return words !== null && quotableUnits(words, whole).includes(q);
   });
 
-/** Did the owner write `q` (normalised) as a whole message or sentence to this agent at or after `atMs`?
- *  `whole` asks for the whole message, never a question; `sender` also counts the words that contact wrote in its own rows. */
+/** Did the owner write `q` (normalised) as a whole message or sentence to this agent at or after `atMs`? `whole` asks
+ *  for the whole message, never a question; `sender` also counts that contact's own words; `except` is a message that never counts. */
 export function ownerSaidSince(atMs: number, q: string, agentId: string, opts: SaidOpts = {}): boolean {
   const floor = Math.floor(atMs / 1000) * 1000;   // `sent_at`'s default is second-resolution
   const rows = getDb().prepare(
-    `SELECT ${ROW_COLS} FROM messages WHERE ${PERSON_INBOUND} AND agent_id = ? AND sent_at >= ?`,
-  ).all(agentId, floor) as Row[];
+    `SELECT ${ROW_COLS} FROM messages WHERE ${PERSON_INBOUND} AND agent_id = ? AND sent_at >= ? AND id IS NOT ?`,
+  ).all(agentId, floor, opts.except ?? null) as Row[];
   return saidIn(rows, q, floor, opts);
 }
 

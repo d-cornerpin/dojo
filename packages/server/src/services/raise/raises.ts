@@ -180,15 +180,28 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
   let vector: Float32Array | null = null;
   try { vector = await generateEmbedding(args.topic as string, { agentId, timeoutMs: 1500 }); } catch { vector = null; }
 
-  // The owner's own hold stands until a whole sentence he wrote after it lifts it, every hold that covers this: repeating the call does not.
-  for (let never = await neverCovering(agentId, refs, vector); never; never = await neverCovering(agentId, refs, vector)) {
-    if (ownerSaidSince(never.atMs, normalizeQuote(args.why as string), agentId)) getDb().prepare('DELETE FROM raises WHERE id = ?').run(never.id);
-    else return {
-      content: `${getOwnerName()} said not to raise this: "${never.why}" (${renderInstant(never.atMs)}).`
-        + ` It stays off until ${getOwnerName()} says otherwise. If ${getOwnerName()} has since said otherwise,`
-        + ' quote that whole sentence in why.',
-      isError: true,
-    };
+  // The owner's own hold stands until a whole sentence he wrote after it lifts it, every hold that covers this. The two
+  // are put side by side once before the sentence counts, and the hold goes only with the tell that is recorded.
+  const lifted = new Set<string>();
+  for (let never = await neverCovering(agentId, refs, vector, lifted); never; never = await neverCovering(agentId, refs, vector, lifted)) {
+    const sentence = normalizeQuote(args.why as string);
+    if (sentence === normalizeQuote(never.why) || !ownerSaidSince(never.atMs, sentence, agentId)) {
+      return {
+        content: `${getOwnerName()} said not to raise this: "${never.why}" (${renderInstant(never.atMs)}).`
+          + ` It stays off until ${getOwnerName()} says otherwise. If ${getOwnerName()} has since said otherwise,`
+          + ' quote that whole sentence in why.',
+        isError: true,
+      };
+    }
+    if (askOnce(agentId, `raise|lift|${never.id}|${sentence}`)) {
+      return {
+        content: `Nothing recorded yet. ${getOwnerName()} said not to raise this: "${never.why}". This sentence of theirs would`
+          + ` lift that: "${args.why as string}". If it takes the earlier one back, repeat the same call; if it is about`
+          + ' something else, leave this unraised.',
+        isError: false,
+      };
+    }
+    lifted.add(never.id);
   }
 
   const doors = ownerDoors();
@@ -242,6 +255,7 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
     }
   }
 
+  for (const held of lifted) getDb().prepare('DELETE FROM raises WHERE id = ?').run(held);
   const id = uuidv4();
   // created_at is UTC text at one-second resolution, so every later read of a raise's time is unixepoch(created_at) * 1000: a bare column compared with a millisecond number passes every row.
   getDb().prepare(`INSERT INTO raises (id, agent_id, topic, refs, state, channel, why, turn_number) VALUES (?, ?, ?, ?, 'told', ?, ?, ?)`)
@@ -286,7 +300,7 @@ function countedSenders(refs: string[]): Set<string> {
 /** The ONE answer to "did the owner say not to raise this": the newest never row of this agent that either shares a
  *  counted sender with these refs or whose topic reads at least SAME_TOPIC like the given one. Bounded: a hundred
  *  rows and a hundred vectors; a failed vector read says only nothing found. */
-export async function neverCovering(agentId: string, refs: string[], topicVector: Float32Array | null): Promise<{ id: string; why: string; atMs: number } | null> {
+export async function neverCovering(agentId: string, refs: string[], topicVector: Float32Array | null, lifted: ReadonlySet<string> = new Set()): Promise<{ id: string; why: string; atMs: number } | null> {
   const rows = getDb().prepare(
     `SELECT id, refs, why, unixepoch(created_at) * 1000 AS atMs FROM raises
       WHERE agent_id = ? AND state = 'never' ORDER BY created_at DESC LIMIT 100`,
@@ -300,6 +314,7 @@ export async function neverCovering(agentId: string, refs: string[], topicVector
   }
   const mine = countedSenders(refs);
   for (const row of rows) {
+    if (lifted.has(row.id)) continue;
     const covers = alike?.has(row.id) === true
       || (mine.size > 0 && [...countedSenders(storedRefs(row.refs))].some((s) => mine.has(s)));
     if (covers) return { id: row.id, why: row.why ?? '', atMs: row.atMs };

@@ -28,8 +28,15 @@ import { resultForEndedRequest } from '../../agent/v2/counterparty.js';
 import { cardOfSql } from '../ask-settlement.js';
 import { standing } from '../../agent/v2/work-lineage.js';
 import { onPieceEnded, onRequestAnswered } from '../task-ended.js';
+import { judgment } from '../../agent/decision-hooks.js';
+import type { Question } from '../../agent/decide.js';
 
 const logger = createLogger('work-decide');
+
+const APPROVES: Question = {
+  type: 'noul', instructions: 'Does `message` say yes to the work named in `asked_about`: accept it, approve it or call it good?',
+  criteria: { true: '"Yes", "Looks good", "Approved", "Go ahead", "That works, thanks"', false: '"No", "Not yet", a complaint, a change wanted, or words about something else' },
+};
 
 export type Verdict = 'approve' | 'send_back' | 'cancel' | 'owner_done';
 export interface DecideInput {
@@ -248,4 +255,26 @@ export function decide(input: DecideInput): DecideResult {
   const words: Partial<Record<WorkState, string>> = { done: 'Done', failed: "Closed: couldn't be done", sent_back: 'Sent back to its worker', abandoned: 'Cancelled', open: 'decided for this run; the schedule goes on' };
   const left = unclosed.length > 0 ? ` Not closed with it: ${unclosed.join(', ')}.` : '';
   return { kind: 'decided', to, unclosed, text: `Decided: ${name} is ${words[to]}. Reason: ${reason}${left}` };
+}
+
+/** `decide` as an agent calls it. An approval passed on in the owner's words gets one more question, whether they say
+ *  yes: `deciderOf` only knows who wrote them and when. Anything but a clear yes leaves the card. */
+export async function decideRelayed(input: DecideInput): Promise<DecideResult> {
+  if (input.verdict === 'approve' && input.deciderAgentId !== null && input.ownerQuote?.trim()) {
+    const who = deciderOf(input);
+    if ('refused' in who) return refused(who.refused);
+    const task = getDb().prepare('SELECT title FROM work WHERE id = ?').get(input.workId) as { title: string | null } | undefined;
+    const said = await judgment('owner_words/approves', {
+      agentId: input.deciderAgentId, state: { message: input.ownerQuote, asked_about: task?.title ?? '' }, questions: { approves: APPROVES },
+    });
+    if (said === null) {
+      return refused(`"${input.ownerQuote}" could not be checked just now, so nothing is approved and the card stays. `
+        + 'The owner can tap the card. Nothing changed.');
+    }
+    if (said.approves !== true) {
+      return refused(`"${input.ownerQuote}" could not be read as a clear yes, so nothing is approved and the card stays. `
+        + 'The owner can tap the card, or answer it with a plain yes. Nothing changed.');
+    }
+  }
+  return decide(input);
 }

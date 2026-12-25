@@ -61,4 +61,11 @@ describe('an agent cannot drop a request without the asker\'s words', () => {
     expect(res.isError).toBeFalsy();
     expect(state(askId)).toBe('abandoned');
   });
+
+  it('the request itself never proves it was called off', async () => {
+    const id = ownerSays('Please send the report.');
+    const r = await drop(id, 'Please send the report.');
+    expect(r.isError).toBe(true);
+    expect(state(id)).not.toBe('abandoned');
+  });
 });

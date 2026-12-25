@@ -14,7 +14,6 @@ import { nameOf } from '../healer/owner-notices.js';
 import { KIND_OF } from '../tools/inbound-fences.js';
 import { writeTaskLog } from '../tracker/task-log.js';
 import { calculateNextRun, scheduleEnded, scheduledTaskFromRow, type ScheduledTask } from './engine.js';
-import { maskClock } from '../agent/v2/repeat-rule.js';
 
 export type Watch =
   | { kind: 'page'; url: string }
@@ -217,11 +216,24 @@ async function readPage(holder: string, url: string): Promise<{ text: string } |
   return { text: stripOutsideMarks(raw.split('\n').slice(2).join('\n')) };
 }
 
-/** The lines removed ("- ") then added ("+ ") between two reads, compared with the clock masked; '' when none. */
+// What moves by itself on a page: a time of day, and how long ago. A date or a number is news.
+const MOVES_BY_ITSELF = /(?<![\d:])\d{1,2}:\d\d(:\d\d(\.\d+)?)?(\s?[AP]M\b|Z\b)?|\b\d+\s?(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)\s+ago\b/gi;
+
+/** The lines removed ("- ") then added ("+ ") between two reads, compared with the time of day masked; '' when none. A line
+ *  counts as often as it stands: one of two equal lines gone is a change. */
 export function changedLines(before: string, after: string): string {
   const lines = (t: string): string[] => t.split('\n').map((l) => l.trim()).filter(Boolean);
   const [b, a] = [lines(before), lines(after)];
-  const [bm, am] = [new Set(b.map(maskClock)), new Set(a.map(maskClock))];
-  const changed = [...b.filter((l) => !am.has(maskClock(l))).map((l) => `- ${l}`), ...a.filter((l) => !bm.has(maskClock(l))).map((l) => `+ ${l}`)];
+  const without = (from: string[], other: string[], mark: string): string[] => {
+    const left = new Map<string, number>();
+    for (const l of other) { const k = l.replace(MOVES_BY_ITSELF, '#'); left.set(k, (left.get(k) ?? 0) + 1); }
+    return from.filter((l) => {
+      const k = l.replace(MOVES_BY_ITSELF, '#');
+      const n = left.get(k) ?? 0;
+      if (n > 0) left.set(k, n - 1);
+      return n === 0;
+    }).map((l) => `${mark} ${l}`);
+  };
+  const changed = [...without(b, a, '-'), ...without(a, b, '+')];
   return changed.length > 40 ? [...changed.slice(0, 40), `... and ${changed.length - 40} more changed lines`].join('\n') : changed.join('\n');
 }

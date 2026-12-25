@@ -383,6 +383,7 @@ describe('a tell under a never', () => {
     const again = 'tell me about the deals shop again';
     ownerWrite(again);
     openTurn(1);
+    expect(await tell({ topic: DEALS, why: again, about: [second] })).toContain('would lift that');
     expect(await tell({ topic: DEALS, why: again, about: [second] })).toBe(RECORDED);
     expect(raiseRows().filter((r) => r.state === 'never')).toHaveLength(0);
     expect(raiseRows().filter((r) => r.state === 'told')).toHaveLength(1);

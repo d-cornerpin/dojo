@@ -86,8 +86,24 @@ describe('a lifted never', () => {
     const again = 'do tell me about the deals shop again';
     ownerWrite(again);
     openTurn(1);
-    await tell({ topic: DEALS, why: again, about: [third] });
+    // Each never is shown beside the sentence once; the call after the last records the tell.
+    for (let call = 0; call < 3; call++) await tell({ topic: DEALS, why: again, about: [third] });
     expect(raiseStates()).not.toContain('never');
     expect(await neverCovering(MAIN, [`msg:${fourth}`], null)).toBeNull();
+  });
+
+  it('shows the sentence beside the never first, and a tell with no channel lifts nothing', async () => {
+    switchOn(); iMessageBox();
+    const mail = dealMail();
+    ownerWrite(STOP_DEALS);
+    await never({ about: [mail], topic: DEALS, why: STOP_DEALS });
+    const other = 'please water the plants on Friday';
+    ownerWrite(other);
+    openTurn(1);
+    const args = { topic: DEALS, why: other, about: [mail] };
+    expect(await tell(args)).toContain(`said not to raise this: "${STOP_DEALS}"`);
+    expect(raiseStates()).toEqual(['never']);
+    await tell({ ...args, channel: 'sms' });
+    expect(raiseStates()).toEqual(['never']);
   });
 });
