@@ -117,9 +117,15 @@ export function runsReadyToCloseOnDelivery(): RunReadyToClose[] {
   `).all(OCCURRENCE_KIND) as Array<{ occurrence_id: string; task_id: string; handed: number }>;
   return rows.filter((row) => !runServedByOpenTurn(row.occurrence_id)).flatMap((row) => {
     const deliveryId = owedRunDelivery(row.occurrence_id);
+    if (!deliveryId && callRinging(row.occurrence_id)) return [];   // nobody knows yet whether it reached anyone
     return deliveryId || row.handed ? [{ occurrenceId: row.occurrence_id, taskId: row.task_id, deliveryId, handedIn: !!row.handed }] : [];
   });
 }
+
+const callRinging = (runId: string): boolean => !!getDb().prepare(
+  `SELECT 1 FROM work w JOIN deliveries d ON d.agent_id = w.agent_id AND d.root_kind = 'occurrence' AND d.root_id = w.id
+    WHERE w.id = ? AND d.channel = 'phone' AND d.outcome = 'pending'`,
+).get(runId);
 
 /** The delivery the engine saw this run make, tied to it, when its task owes a message; else null. */
 export function owedRunDelivery(occurrenceId: string): string | null {

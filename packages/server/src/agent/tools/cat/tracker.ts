@@ -22,7 +22,7 @@
 
 import { getDb } from '../../../db/connection.js';
 import { turnContext } from '../../turn-context.js';
-import { checkRequired, friendlyDbError, pauseActionMissing } from '../../tool-helpers.js';
+import { checkRequired, friendlyDbError, pauseActionMissing, resolveAgentRef } from '../../tool-helpers.js';
 import { terminalDeliveryForTurn } from '../../v2/answered-edge.js';
 import { serveLater } from '../../v2/serve-later.js';
 import { announceReassignment } from '../../agent-notice.js';
@@ -38,7 +38,7 @@ import { resolveTaskId, resolveProjectId, formatResolveError } from '../../../tr
 import { WORK_EDITABLE_TASK_FIELDS } from '../../work-verb-schema.js';
 import { handIn, judgedForItsRun } from '../../../work/done/hand-in.js';
 import { isHousekeeping } from '../../../work/done/housekeeping.js';
-import { decideRelayed, type Verdict } from '../../../work/done/decide.js';
+import { decideRelayed, ownerHoldRefusal, quoteRefusal, type Verdict } from '../../../work/done/decide.js';
 import { openProof } from '../../../work/done/open-proof.js';
 import { proofFor, type HandInOutcome, type ProofItemInput, type ProofKind } from '../../../work/done/proof.js';
 import { normalizeTaskStatus } from '../../../tracker/task-status-words.js';
@@ -288,6 +288,9 @@ const tableOfHandlers: ToolHandlerMap = {
     if (args.resume_at) updateArgs.resume_at = args.resume_at;
     if (args.priority !== undefined) updateArgs.priority = args.priority;
     if (args.user_quote !== undefined) updateArgs.user_quote = args.user_quote;
+    const held = resolveTaskId(String(args.task_id), agentId);
+    const notAsked = held.ok ? await ownerHoldRefusal(agentId, held.id, args.user_quote, normalizeTaskStatus(args.status)) : null;
+    if (notAsked) return { content: `Refused: ${notAsked}`, isError: true };
     content = trackerUpdateStatus(agentId, updateArgs);
     return { content, isError: isError || content.startsWith('Refused:') || content.startsWith('Error') };
   },
@@ -539,6 +542,8 @@ const tableOfHandlers: ToolHandlerMap = {
         isError = true;
         return { content, isError };
       }
+      const notAsked = his ? await quoteRefusal(agentId, crNote, 'calls_off', crRow.title ?? '') : null;
+      if (notAsked) return { content: `Not dropped: ${notAsked}`, isError: true };
       const withdrawn = callOff(crRow.id, his ? { deciderAgentId: null, via: agentId } : { deciderAgentId: agentId }, `cancelled by the user: ${crNote}`);
       content = withdrawn.kind === 'decided' ? `[OK] Dropped: ${crRow.title ?? crRow.id} (recorded as cancelled by the user, not answered).` : `Error: could not drop ${crRow.id} (${withdrawn.text}).`;
       isError = withdrawn.kind !== 'decided';
@@ -585,8 +590,8 @@ const tableOfHandlers: ToolHandlerMap = {
     if (!r.ok) return { content: r.text, isError: true };
     const reason = typeof args.reason === 'string' ? args.reason : '';
     const ownerQuote = typeof args.user_quote === 'string' ? args.user_quote : undefined;
-    const out = args.verdict === 'cancel' ? callOff(r.id, { deciderAgentId: agentId, ownerQuote }, reason)
-      : await decideRelayed({ workId: r.id, deciderAgentId: agentId, verdict: String(args.verdict) as Verdict, reason, ownerQuote });
+    const out = await decideRelayed({ workId: r.id, deciderAgentId: agentId, verdict: String(args.verdict) as Verdict, reason, ownerQuote },
+      args.verdict === 'cancel' ? () => callOff(r.id, { deciderAgentId: agentId, ownerQuote }, reason) : undefined);
     return { content: out.text, isError: out.kind === 'refused' };
   },
 
@@ -657,22 +662,10 @@ const tableOfHandlers: ToolHandlerMap = {
     if (!newAgent && !newGroup) {
       return { content: 'Error: Provide either assigned_to (agent ID) or assigned_to_group (group ID)', isError: true };
     }
-    if (newAgent && !newAgent.match(/^[0-9a-f]{8}-[0-9a-f]{4}-/)) {
-      // A non-UUID reference: match the agent row by id or by its stored name, so a short id
-      // like the main agent's works as well as a UUID. Live agents only.
-      const lookup = reassignDb.prepare(
-        `SELECT id FROM agents
-           WHERE (id = ? OR name = ? COLLATE NOCASE)
-             AND status != 'terminated'
-           ORDER BY created_at DESC LIMIT 1`,
-      ).get(newAgent, newAgent) as { id: string } | undefined;
-      if (!lookup) {
-        return {
-          content: `Agent "${newAgent}" doesn't exist yet. Spawn them first with spawn_agent, then reassign. Or pass an existing agent's UUID directly.`,
-          isError: true,
-        };
-      }
-      newAgent = lookup.id;
+    if (newAgent) {
+      const ref = resolveAgentRef(newAgent, 'reassign');   // two helpers of one name are asked for by id
+      if (!ref.ok) return { content: ref.error, isError: true };
+      newAgent = ref.id;
     }
     if (!newAgent) {
       const member = groupMember(newGroup as string);

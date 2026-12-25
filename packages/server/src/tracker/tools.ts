@@ -37,6 +37,7 @@ import { formatTimeForAgent } from '../services/format-time.js';
 import { readModelTime } from '../services/model-time.js';
 import { ageInWords } from '../work/hand-back-facts.js';
 import { setHold, clearHold, ownerAskedToLift, holdOf } from '../work/done/hold.js';
+import { ownerHoldRefusal } from '../work/done/decide.js';
 import { workingExpr } from '../work/terminal-states.js';
 import { delegatedTaskOf } from '../work/done/who-decides.js';
 import { requestOfTurn } from '../work/job-continuation.js';
@@ -670,16 +671,18 @@ export function trackerUpdateStatus(agentId: string, args: Record<string, unknow
     if (liftsOwnerHold && !ownerAskedToLift(agentId, args.user_quote)) {
       return `Refused: ${OWNER_HOLD_REFUSAL} ${escalationPointer(agentId)}`;
     }
-    const lifted = liftsOwnerHold ? '\nThe owner\'s hold on it is lifted.' : '';
+    const lifted = !liftsOwnerHold ? '' : status === 'paused' || status === 'blocked'
+      ? '\nThis hold takes the place of the owner\'s.' : '\nThe owner\'s hold on it is lifted.';
 
     // Idempotency: a status call naming the status the task is already at changes nothing and says so, so
     // it is not read as real work. Only when status is the sole requested change; a call that also changes
     // priority falls through to the normal update.
-    // A pause or block already standing is set again when the call brings a new time or a new reason; the owner's stays.
+    // A pause or block already standing is set again when the call brings a new time or a new reason; the owner's only
+    // for a new time, on his words.
     const standing = holdOf(taskId);
     const newReason = typeof args.notes === 'string' ? args.notes.trim() : '';
-    const holdAgain = !liftsOwnerHold && !!standing && standing.kind === status
-      && ((status === 'paused' && isSet(args.resume_at)) || (newReason.length >= 15 && newReason !== standing.reason));
+    const holdAgain = !!standing && standing.kind === status
+      && ((status === 'paused' && isSet(args.resume_at)) || (!liftsOwnerHold && newReason.length >= 15 && newReason !== standing.reason));
 
     if (
       status &&
@@ -751,9 +754,10 @@ export function trackerUpdateStatus(agentId: string, args: Record<string, unknow
     // "Pause it until Monday" on a repeating task is its schedule's pause (a hold would not stop the next
     // run); a pause with no resume time holds only the run being worked.
     if (hold === 'paused' && taskRow?.repeat_interval && isSet(args.resume_at)) {
+      if (liftsOwnerHold) clearHold(taskId, agentId, args.user_quote);   // first: it empties paused_until
       const paused = trackerPauseSchedule(agentId, { taskId, resume_at: args.resume_at, reason: holdReason });
       if (priority && paused.startsWith('Schedule paused')) updateTask(taskId, { priority });
-      return paused;
+      return paused + lifted;
     }
     if (hold) {
       const held = setHold(taskId, hold, holdReason, agentId, resumeAt, args.user_quote);
@@ -1769,6 +1773,9 @@ export async function trackerRetask(
   if (!ALLOWED_TARGETS.has(targetStatus)) {
     return `Error: target_status="${targetStatus}" is not allowed for retask. Use 'in_progress' (default) or 'on_deck'.`;
   }
+
+  const notAsked = await ownerHoldRefusal(pmAgentId, taskId, args.user_quote);
+  if (notAsked) return `Refused: ${notAsked}`;
 
   // A retask lifts any hold but the owner's (the sender's verdict that the wait is not real), then moves through `transition()`.
   if (!clearHold(taskId, pmAgentId, args.user_quote) && ownerHoldStands(taskId, false)) {

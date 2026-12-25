@@ -23,6 +23,7 @@ import { failedNotices, helperAnswers } from './helpers/text-relay.js';
 import {
   boardCancel, call, delegated, endedBy, expectEndedAsHis, lateReply, ownerTurn, pieceOf, settled, stateOf, stopped, task, ASK, AGENT, HELPER, SECOND, T2,
 } from './helpers/call-off-world.js';
+import '../../work/done/__tests__/helpers/owner-means-it.js';
 
 /** The request back with its agent, nobody told, the card still worked. */
 const goesOn = async (...cards: string[]): Promise<void> => {

@@ -13,6 +13,7 @@ vi.mock('../../../../../config/platform.js', async (orig) => ({ ...(await orig<o
 import { runMigrations } from '../../../../../db/migrations.js';
 import { initState } from '../../../state.js';
 import { runRefusalGates } from '../refusal-gates.js';
+import { OnceKeys } from '../../../../turn-context.js';
 
 const MAIN = 'main-agent';
 const discard = (): ToolCall => ({ id: randomUUID(), name: 'vault_discard_archives', arguments: {} });
@@ -31,7 +32,7 @@ beforeEach(() => {
 
 describe('a warning raised in an answer', () => {
   it('holds the second copy in that answer too, and lets the next answer run it', () => {
-    const seen = new Set<string>();
+    const seen = new OnceKeys();
     expect(answer([discard(), discard()], seen)).toEqual([true, true]);
     expect(answer([discard(), discard()], seen)).toEqual([false, false]);
   });

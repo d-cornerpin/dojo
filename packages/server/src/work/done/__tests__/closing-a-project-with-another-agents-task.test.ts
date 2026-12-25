@@ -61,6 +61,18 @@ describe('closing a project that holds another agent\'s unfinished task', () => 
     expect(toldOther()).toHaveLength(1);
   });
 
+  it('a second close written in the same answer is warned too; the next answer\'s goes through', async () => {
+    shared(MAIN);
+    const bag = openTurnContext(MAIN);
+    try {
+      bag.refusedOnceSigs.answer = [];
+      expect((await close(MAIN)).content).toContain('repeat the exact same call');
+      expect((await close(MAIN)).content).toContain('repeat the exact same call');
+      bag.refusedOnceSigs.answer = [];
+      expect((await close(MAIN)).isError).toBe(false);
+    } finally { endTurnContext(MAIN); }
+  });
+
   it('the main agent cancelling on the owner\'s words is warned once too', async () => {
     shared(MAIN);
     const said = ownerSays('Cancel the launch project.');

@@ -130,7 +130,8 @@ type Resolver = (ctx: ProofContext, ref: string, input: ProofItemInput) => Facts
 function delivery(ctx: ProofContext, ref: string): Facts | string {
   const d = getDb().prepare(
     `SELECT d.agent_id, d.tool, d.channel, d.recipient_id, d.recipient_display, d.conversation_id, d.outcome, d.created_at, d.detail,
-            d.turn_number, d.message_id, m.display_kind, m.origin_intent, COALESCE(m.content, r.sent_text) AS text
+            d.turn_number, d.message_id, m.display_kind, m.origin_intent,
+            COALESCE(m.content, r.sent_text, CASE WHEN json_valid(d.payload_json) THEN json_extract(d.payload_json, '$.text') END) AS text
        FROM deliveries d LEFT JOIN messages m ON m.id = d.message_id LEFT JOIN tool_receipts r ON r.id = d.receipt_id
       WHERE d.id = ?`,
   ).get(ref) as { agent_id: string; tool: string; channel: string; recipient_id: string | null; detail: string | null;
@@ -238,6 +239,10 @@ function receipt(ctx: ProofContext, ref: string): Facts | string {
   const own = ownRow(ctx, r.agent_id, sqlTimeMs(r.created_at));
   if (own) return own;
   if (ctx.outcome === 'finished' && r.verified !== 1) return 'was not confirmed by the provider, so it cannot prove a finished task';
+  // A call's receipt says only that it was placed; the delivery of that call says whether anyone answered.
+  if (ctx.outcome === 'finished' && r.tool === 'voice_call' && !getDb().prepare(
+    "SELECT 1 FROM deliveries WHERE agent_id = ? AND turn_number IS ? AND receipt_id = ? AND outcome = 'delivered'",
+  ).get(r.agent_id, r.turn_number, ref)) return 'is a call nobody has answered (yet), so it cannot prove a finished task; hand in again once it is answered';
   const error = receiptError(r.detail);
   return { tool: r.tool, verified: r.verified, basis: r.basis, recipient: r.recipient ?? '', at: r.created_at,
     tied: r.task_id === ctx.task.id ? 'yes' : tieOf(ctx, r.agent_id, r.turn_number), ...(error ? { error } : {}) };

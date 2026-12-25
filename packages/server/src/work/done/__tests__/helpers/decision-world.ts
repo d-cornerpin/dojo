@@ -10,7 +10,7 @@ import { toolResultOf } from '../../../../agent/tool-outcome.js';
 import { freshDoneDb, doneDb } from './done-db.js';
 import { appendWorkEvent } from '../../../store.js';
 import { openTurnContext, endTurnContext } from '../../../../agent/turn-context.js';
-import { installJudgment } from '../../../../agent/decision-hooks.js';
+import { ownerMeansIt } from './owner-means-it.js';
 
 export const PM = 'porter';
 export const MAIN = 'steward';
@@ -23,8 +23,7 @@ let n = 0;
 
 /** A fresh board. The task is worked by `worker` and was asked for by the owner. */
 export function freshBoard(worker = WORKER): void {
-  // The decision model reads the owner's relayed words as a yes; a test of the other answer installs its own.
-  installJudgment(async (question) => (question === 'owner_words/approves' ? { approves: true } : null));
+  ownerMeansIt();
   freshDoneDb();
   runMigrations();
   for (const [k, v] of [['pm_agent_id', PM], ['primary_agent_id', MAIN]]) {

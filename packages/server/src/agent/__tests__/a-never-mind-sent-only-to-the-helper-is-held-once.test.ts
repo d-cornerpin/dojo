@@ -17,6 +17,7 @@ import { initState } from '../v2/state.js';
 import { runRefusalGates } from '../v2/steps/execute/refusal-gates.js';
 import { buildOpenWorkInjection } from '../../work/obligations.js';
 import { call, delegated, expectEndedAsHis, ownerTurn, pieceOf, settled, stateOf, ASK, AGENT, HELPER, THREAD } from './helpers/call-off-world.js';
+import '../../work/done/__tests__/helpers/owner-means-it.js';
 
 vi.spyOn(getAgentRuntime(), 'handleMessage').mockResolvedValue('ran' as never);
 

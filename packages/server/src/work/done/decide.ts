@@ -11,9 +11,10 @@ import { createLogger } from '../../logger.js';
 import { getPMAgentId, isPrimaryAgent } from '../../config/platform.js';
 import { ownerAskedInThisTurn, projectCloseRefusal } from '../row-authority.js';
 import { recordDecisionReceipt, deliveryIdOf } from '../../agent/v2/deliveries.js';
-import { transition, appendWorkEvent, isTerminal, askIdForMessage, jobOfPieceSql, type Actor, type WorkOutcome, type WorkState } from '../store.js';
+import { transition, appendWorkEvent, isTerminal, askIdForMessage, jobOfPieceSql, ownerHoldStands, type Actor, type WorkOutcome, type WorkState } from '../store.js';
 import { taskScope, projectScope, heldByOwnerSql, ENGINE_SCAFFOLD_ROOT_KIND } from '../tracker-view.js';
 import { tellUnfinishedTasks, tellHolder } from './project-state.js';
+import { ownerAskedToLift } from './hold.js';
 import { latestHandIn, workerOf, workersOf, unitOrRollback, recordAdjudication, OWNER_ID, ENGINE_ID } from './record.js';
 import { assignTaskOnThread } from './hand-in.js';
 import { openedEveryItem } from './open-proof.js';
@@ -33,10 +34,54 @@ import type { Question } from '../../agent/decide.js';
 
 const logger = createLogger('work-decide');
 
-const APPROVES: Question = {
-  type: 'noul', instructions: 'Does `message` say yes to the work named in `asked_about`: accept it, approve it or call it good?',
-  criteria: { true: '"Yes", "Looks good", "Approved", "Go ahead", "That works, thanks"', false: '"No", "Not yet", a complaint, a change wanted, or words about something else' },
+// What the owner's quoted words may be asked to do. Who wrote them and when is proven elsewhere; these ask what they say.
+const QUESTIONS = {
+  approves: {
+    type: 'noul', instructions: 'Does `message` say yes to the work named in `asked_about`: accept it, approve it or call it good?',
+    criteria: { true: '"Yes", "Looks good", "Approved", "Go ahead", "That works, thanks"', false: '"No", "Not yet", a complaint, a change wanted, or words about something else' },
+  },
+  lifts_hold: {
+    type: 'noul', instructions: 'Does `message` ask for the hold on the work named in `asked_about` to end, or agree that the work goes on?',
+    criteria: { true: '"Release the hold", "Can you release the hold?", "Pick it up again", "Go ahead", "Yes, carry on"', false: '"Thanks, looks good", "Not yet", "Keep waiting", a question that asks for nothing, or words about something else' },
+  },
+  changes_hold: {
+    type: 'noul', instructions: 'Does `message` ask for the work named in `asked_about` to stay on hold, or for its hold to get a new time or reason?',
+    criteria: { true: '"Hold it until Monday", "Keep that on hold", "Wait for the vendor first", "Can you hold it until next week?"', false: '"Thanks, looks good", "Release the hold", "Go ahead", a question that asks for nothing, or words about something else' },
+  },
+  calls_off: {
+    type: 'noul', instructions: 'Does `message` call off the work named in `asked_about`: cancel it, drop it or say it is no longer wanted?',
+    criteria: { true: '"Cancel that", "Can you cancel that?", "Never mind", "Drop it", "Yes, scrap it"', false: '"Thanks, looks good", "Not yet", "Keep going", a change wanted, a question that asks for nothing, or words about something else' },
+  },
+} satisfies Record<string, Question>;
+type Means = keyof typeof QUESTIONS;
+const UNPROVEN: Record<Means, { read: string; so: string; instead: string }> = {
+  approves: { read: 'a clear yes', so: 'nothing is approved and the card stays', instead: 'tap the card, or answer it with a plain yes' },
+  lifts_hold: { read: 'asking for the hold to end', so: 'the hold stays', instead: 'lift it on the dashboard, or ask for that plainly' },
+  changes_hold: { read: 'asking for the hold to stay or change', so: 'the hold stays as it is', instead: 'change it on the dashboard, or ask for that plainly' },
+  calls_off: { read: 'calling the work off', so: 'nothing is cancelled', instead: 'cancel it on the dashboard, or ask for that plainly' },
 };
+
+/** Why the owner's quoted words do not do what the call would do with them, or null. Anything but a clear yes refuses. */
+export async function quoteRefusal(agentId: string, quote: string, means: Means, title: string): Promise<string | null> {
+  const said = await judgment(`owner_words/${means}`, {
+    agentId, state: { message: quote, asked_about: title }, questions: { [means]: QUESTIONS[means] },
+  });
+  if (said?.[means] === true) return null;
+  const { read, so, instead } = UNPROVEN[means];
+  return said === null
+    ? `"${quote}" could not be checked just now, so ${so}. The owner can ${instead.split(',')[0]}. Nothing changed.`
+    : `"${quote}" could not be read as ${read}, so ${so}. The owner can ${instead}. Nothing changed.`;
+}
+
+const titleOf = (workId: string): string =>
+  (getDb().prepare('SELECT title FROM work WHERE id = ?').get(workId) as { title: string | null } | undefined)?.title ?? '';
+
+/** `quoteRefusal` for a quote that would change or lift the owner's hold on this row (`status`: the one asked for, absent
+ *  for a retask); null leaves every other answer to the door. */
+export async function ownerHoldRefusal(agentId: string, workId: string, quote: unknown, status?: string | null): Promise<string | null> {
+  if (!ownerHoldStands(workId, false) || !ownerAskedToLift(agentId, quote)) return null;
+  return quoteRefusal(agentId, String(quote), status === 'paused' || status === 'blocked' ? 'changes_hold' : 'lifts_hold', titleOf(workId));
+}
 
 export type Verdict = 'approve' | 'send_back' | 'cancel' | 'owner_done';
 export interface DecideInput {
@@ -257,24 +302,15 @@ export function decide(input: DecideInput): DecideResult {
   return { kind: 'decided', to, unclosed, text: `Decided: ${name} is ${words[to]}. Reason: ${reason}${left}` };
 }
 
-/** `decide` as an agent calls it. An approval passed on in the owner's words gets one more question, whether they say
- *  yes: `deciderOf` only knows who wrote them and when. Anything but a clear yes leaves the card. */
-export async function decideRelayed(input: DecideInput): Promise<DecideResult> {
-  if (input.verdict === 'approve' && input.deciderAgentId !== null && input.ownerQuote?.trim()) {
+/** `decide` as an agent calls it. An approval or a cancel passed on in the owner's words gets one more question, whether
+ *  they say so: `deciderOf` only knows who wrote them and when. `apply` is the write the answer lets through. */
+export async function decideRelayed(input: DecideInput, apply: () => DecideResult = () => decide(input)): Promise<DecideResult> {
+  const means: Means | null = input.verdict === 'approve' ? 'approves' : input.verdict === 'cancel' ? 'calls_off' : null;
+  if (means && input.deciderAgentId !== null && input.ownerQuote?.trim()) {
     const who = deciderOf(input);
     if ('refused' in who) return refused(who.refused);
-    const task = getDb().prepare('SELECT title FROM work WHERE id = ?').get(input.workId) as { title: string | null } | undefined;
-    const said = await judgment('owner_words/approves', {
-      agentId: input.deciderAgentId, state: { message: input.ownerQuote, asked_about: task?.title ?? '' }, questions: { approves: APPROVES },
-    });
-    if (said === null) {
-      return refused(`"${input.ownerQuote}" could not be checked just now, so nothing is approved and the card stays. `
-        + 'The owner can tap the card. Nothing changed.');
-    }
-    if (said.approves !== true) {
-      return refused(`"${input.ownerQuote}" could not be read as a clear yes, so nothing is approved and the card stays. `
-        + 'The owner can tap the card, or answer it with a plain yes. Nothing changed.');
-    }
+    const no = await quoteRefusal(input.deciderAgentId, input.ownerQuote, means, titleOf(input.workId));
+    if (no) return refused(no);
   }
-  return decide(input);
+  return apply();
 }

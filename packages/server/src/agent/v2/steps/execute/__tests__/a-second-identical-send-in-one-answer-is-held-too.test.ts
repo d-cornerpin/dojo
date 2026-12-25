@@ -12,7 +12,7 @@ vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersi
 
 import { runMigrations } from '../../../../../db/migrations.js';
 import { writeToolReceipt } from '../../../../../receipts/store.js';
-import { asTurn, type TurnRoot } from '../../../../turn-context.js';
+import { asTurn, OnceKeys, type TurnRoot } from '../../../../turn-context.js';
 import { initState } from '../../../state.js';
 import { runRefusalGates } from '../refusal-gates.js';
 import { turnRow } from '../../../__tests__/helpers/live-turn.js';
@@ -48,18 +48,18 @@ beforeEach(() => {
 
 describe('a second identical send in one answer is held too', () => {
   it('a send written twice in one answer is held with the same words', () => {
-    const refusals = sendsOnTurnTwo([send(OTHER), send(OTHER)], new Set());
+    const refusals = sendsOnTurnTwo([send(OTHER), send(OTHER)], new OnceKeys());
     expect(refusals[0]).not.toBeNull();
     expect(refusals[1]).toBe(refusals[0]);
   });
 
   it('the identical send in a new answer goes, with the same set', () => {
-    const seen = new Set<string>();
+    const seen = new OnceKeys();
     sendsOnTurnTwo([send(OTHER), send(OTHER)], seen);
     expect(sendsOnTurnTwo([send(OTHER)], seen)[0]).toBeNull();
   });
 
   it('a text to the owner with no reason to hold it, written twice in one answer, goes', () => {
-    expect(sendsOnTurnTwo([send(OWNER), send(OWNER)], new Set())[0]).toBeNull();
+    expect(sendsOnTurnTwo([send(OWNER), send(OWNER)], new OnceKeys())[0]).toBeNull();
   });
 });

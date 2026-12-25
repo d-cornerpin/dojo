@@ -59,6 +59,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { askIdForMessage, claimAsk, stampClaimingTurn, openCommitment } from '../store.js';
 import { trackerHandlers } from '../../agent/tools/cat/tracker.js';
+import '../done/__tests__/helpers/owner-means-it.js';
 
 const AGENT = 'courier';
 const CONV = 'conv-1';

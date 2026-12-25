@@ -15,6 +15,7 @@ import { advance, type AgentTurnState } from '../../../../state.js';
 import { turnState } from '../../../../__tests__/helpers/turn-state.js';
 import type { ExecuteContext, ExecuteOutcome } from '../../index.js';
 import * as shared from '../../../../../shared-state.js';
+import { OnceKeys } from '../../../../../turn-context.js';
 
 export const broadcasts: Array<Record<string, unknown>> = [];
 export const executeToolSpy = vi.fn();
@@ -41,7 +42,7 @@ export const attemptRecordMock = (orig: Record<string, unknown>) => ({
 });
 
 /** `refusedOnceSigs` is the set the turn's "warned once" rule writes into: a file that tests that rule brings its own. */
-export function ctxFor(agentId: string, toolCalls: ToolCall[], refusedOnceSigs = new Set<string>()): ExecuteContext {
+export function ctxFor(agentId: string, toolCalls: ToolCall[], refusedOnceSigs: Set<string> = new OnceKeys()): ExecuteContext {
   return {
     agentId,
     turnCtx: {

@@ -10,6 +10,9 @@ const LINES: ReadonlyMap<string, { yes: number; no: number }> = new Map([
   ['memory_shape/filler', { yes: 0.52, no: 0.52 }],
   ['memory_shape/obligation', { yes: 0.7, no: 0.3 }],
   ['owner_words/approves', { yes: 0.7, no: 0.3 }],   // unsure: the card stays
+  ['owner_words/lifts_hold', { yes: 0.7, no: 0.3 }],   // unsure: the hold stays
+  ['owner_words/changes_hold', { yes: 0.7, no: 0.3 }],   // unsure: the hold stays as it is
+  ['owner_words/calls_off', { yes: 0.7, no: 0.3 }],   // unsure: nothing is cancelled
   ['deliverable_declaration/owes_a_message', { yes: 0.4, no: 0.4 }],
   ['reply_claims/claims_sent_to_third_party', { yes: 0.5, no: 0.5 }],
   ['reply_claims/claims_sent_to_counterparty', { yes: 0.5, no: 0.5 }],

@@ -125,10 +125,24 @@ export interface TurnContext {
   state: AgentTurnState | null;
 
   // Calls refused or questioned once this turn (the gates' warn-once); the identical repeat proceeds.
-  refusedOnceSigs: Set<string>;
+  refusedOnceSigs: OnceKeys;
 
   // Names loaded DURING this turn; a call turn's request carries only these (tool-session-set.ts).
   toolsLoadedThisTurn: Set<string>;
+}
+
+/** Once-keys. One counts only from the answer after the one that raised it: until then the agent has not read the reason.
+ *  `answer` is the running answer's calls; with none, a key counts at once. */
+export class OnceKeys extends Set<string> {
+  answer?: readonly unknown[];
+  private readonly raisedIn = new Map<string, readonly unknown[] | undefined>();
+  override add(key: string): this {
+    if (!super.has(key)) this.raisedIn.set(key, this.answer);
+    return super.add(key);
+  }
+  override has(key: string): boolean {
+    return super.has(key) && (this.answer === undefined || this.raisedIn.get(key) !== this.answer);
+  }
 }
 
 // Keyed by agentId: peers read each other's bag (send_to_agent's busy check).
@@ -181,7 +195,7 @@ export function openTurnContext(agentId: string): TurnContext {
     forceReplyPending: false,
     pushHeld: null,
     state: null,
-    refusedOnceSigs: new Set<string>(),
+    refusedOnceSigs: new OnceKeys(),
     toolsLoadedThisTurn: new Set<string>(),
   };
   openContexts.set(agentId, ctx);

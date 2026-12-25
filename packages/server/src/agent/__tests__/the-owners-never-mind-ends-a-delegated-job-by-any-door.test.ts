@@ -16,6 +16,7 @@ import { endTurnContext } from '../turn-context.js';
 import { testDb } from '../v2/__tests__/helpers/reply-sender.js';
 import { relayRows, textsSent } from './helpers/text-relay.js';
 import { call, delegated, expectEndedAsHis, lateReply, ownerTurn, pieceOf, settled, stopped, task, ASK, AGENT, HELPER } from './helpers/call-off-world.js';
+import '../../work/done/__tests__/helpers/owner-means-it.js';
 
 vi.spyOn(getAgentRuntime(), 'handleMessage').mockResolvedValue('ran' as never);
 const WORDS = 'Never mind, forget the camping list.';

@@ -13,6 +13,7 @@ import { getAgentRuntime } from '../runtime.js';
 vi.spyOn(getAgentRuntime(), 'handleMessage').mockResolvedValue('ran' as never);
 
 import { call, delegated, expectEndedAsHis, ownerTurn, settled, task, ASK, AGENT } from './helpers/call-off-world.js';
+import '../../work/done/__tests__/helpers/owner-means-it.js';
 
 describe('a handed-in card ends with its request', () => {
   it("the request dropped on his words: its handed-in card and its working card are cancelled as his", async () => {
