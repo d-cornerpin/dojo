@@ -60,6 +60,14 @@ describe('the Access panel', () => {
     expect(screen.getAllByText(/Nothing is connected yet/).length).toBe(2);   // Microsoft only (two kinds); Google is not claimed empty
   });
 
+  it('a failed catalog is never shown as "no published techniques"', async () => {
+    getAccessCatalog.mockResolvedValue({ ok: false, error: 'down' });
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'What it knows' }));
+    await screen.findByText(/Could not load the technique list/);
+    expect(screen.queryByText(/No published techniques yet/)).toBeNull();
+  });
+
   it('Retry reloads the catalog', async () => {
     getAccessCatalog.mockResolvedValueOnce({ ok: false, error: 'down' }).mockResolvedValue(CATALOG);
     mount();

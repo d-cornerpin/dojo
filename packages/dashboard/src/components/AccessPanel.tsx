@@ -62,6 +62,10 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
   );
   const [legacy, setLegacy] = useState<LegacyAccess>(storedLegacy);
   useContentChange(storedLegacy, setLegacy);
+  const storedAlways = agent.equippedTechniques ?? [];
+  const [always, setAlways] = useState(storedAlways);
+  useContentChange(storedAlways, setAlways);
+  const alwaysMoved = always.join('\n') !== storedAlways.join('\n');
 
   const doRow = useFold().fold;
   const reachRow = useFold().fold;
@@ -100,9 +104,10 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
     if (!stored || !draft) return;
     const patch = grantsPatch(stored, draft);
     const legacyMoved = manifestEditable && legacyDirty(storedLegacy, legacy);
-    if (Object.keys(patch).length === 0 && !legacyMoved) return;
+    if (Object.keys(patch).length === 0 && !legacyMoved && !alwaysMoved) return;
     const body: Record<string, unknown> = {};
     if (Object.keys(patch).length > 0) body.grants = patch;
+    if (alwaysMoved) body.equippedTechniques = always;
     if (legacyMoved) {
       const built = buildLegacyAccess(legacy);
       body.basePermissions = (agent.permissions ?? {}) as unknown as Record<string, unknown>;   // the server refuses these whole-object writes if the stored value moved since
@@ -118,7 +123,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
     else { toast.error(result.error || 'Could not save access.'); }
   };
 
-  const dirty = stored && draft ? isDirty(stored, draft) || (manifestEditable && legacyDirty(storedLegacy, legacy)) : false;
+  const dirty = stored && draft ? isDirty(stored, draft) || alwaysMoved || (manifestEditable && legacyDirty(storedLegacy, legacy)) : false;
   const accountRows = (provider: Provider, rows: AccountRow[], load: { status: string; reload: () => void }) => draft && (
     load.status === 'failed'
       ? [<LoadFailed key="failed" what={`your connected ${PROVIDER_LABEL[provider]} accounts, so their access can't be changed right now`} onRetry={load.reload} />]
@@ -280,10 +285,14 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
         )}
       </Row>
 
-      {/* 4. Techniques: the grant saves with the panel; equipping saves at once and offers only granted ones. */}
+      {/* 4. Techniques: the always list offers and shows only granted ones, and keeps the rest of its draft. */}
       <Row name="What it knows" help={knowsSummary(draft, legacy.shareProfile)} {...knowsRow}>
         <KnowsManifestItem state={legacy} onChange={setLegacy} editable={manifestEditable} note={manifestNote} />
-        {techniqueCatalog.length === 0 ? (
+        {catalogLoad.status === 'failed' ? (
+          <LoadFailed what="the technique list" onRetry={catalogLoad.reload} />
+        ) : catalogLoad.status === 'loading' ? (
+          <Loading />
+        ) : techniqueCatalog.length === 0 ? (
           <div className="t-desc mt-1.5">No published techniques yet. Publish one and it shows here.</div>
         ) : (
           <>
@@ -308,15 +317,14 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
                 <div className="mt-3">
                   <div className="t-field mb-2">Always in its head</div>
                   <TechniqueSelector
-                    selected={(agent.equippedTechniques ?? []).filter((id) => techniqueChecked(draft, id))}
+                    selected={always.filter((id) => techniqueChecked(draft, id))}
                     only={grantedTechniqueIds}
-                    onChange={async (updated) => {
-                      const result = await api.updateAgentConfig(agent.id, { equippedTechniques: updated } as Record<string, unknown>);
-                      if (result.ok) { toast.success('Techniques updated'); onUpdated(); }
-                      else { toast.error(result.error || 'Could not update techniques.'); }
-                    }}
+                    onChange={(next) => setAlways([
+                      ...always.filter((id) => next.includes(id) || !techniqueChecked(draft, id)),
+                      ...next.filter((id) => !always.includes(id)),
+                    ])}
                   />
-                  <div className="t-desc mt-1.5">Added to every turn. Saves as soon as you change it.</div>
+                  <div className="t-desc mt-1.5">Added to every turn.</div>
                 </div>
               </div>
             ) : (
@@ -337,7 +345,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       {manifestEditable && <AccessTryCall agentId={agent.id} />}
 
       <div className="flex justify-end gap-2 mt-4">
-        <Button small disabled={!dirty || saving} onClick={() => { setDraft(clone(stored)); setLegacy(storedLegacy); }}>
+        <Button small disabled={!dirty || saving} onClick={() => { setDraft(clone(stored)); setLegacy(storedLegacy); setAlways(storedAlways); }}>
           Reset
         </Button>
         <Button kind="main" small busy={saving} disabled={!dirty || saving} onClick={save}>Save access</Button>

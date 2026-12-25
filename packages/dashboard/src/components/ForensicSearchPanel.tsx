@@ -47,15 +47,16 @@ export const ForensicSearchPanel = () => {
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
 
-  const handleSearch = async (keepPurgeResult = false) => {
-    const q = query.trim();
+  // `again` re-runs a finished search after a purge: its own words, and the purge line stays.
+  const handleSearch = async (again?: string) => {
+    const q = again ?? query.trim();
     if (q.length < 2) {
       setError('Type at least 2 characters.');
       return;
     }
     setError(null);
     setSearching(true);
-    if (!keepPurgeResult) setLastPurge(null);
+    if (again === undefined) setLastPurge(null);
     try {
       const result = await api.request<{ query: string; total: number; hits: ForensicHit[] }>(
         `/memory/forensic-search?q=${encodeURIComponent(q)}`,
@@ -85,12 +86,13 @@ export const ForensicSearchPanel = () => {
   };
 
   const handleSelectAll = () => {
+    setAsking(false);
     setSelected(new Set(hits.map(h => `${h.kind}:${h.id}`)));
   };
   const handleSelectNone = () => { setAsking(false); setSelected(new Set()); };
 
   const handlePurge = async () => {
-    if (selected.size === 0) return;
+    if (selected.size === 0 || searchedFor === null) return;
     const items = hits
       .filter(h => selected.has(`${h.kind}:${h.id}`))
       .map(h => ({ kind: h.kind, id: h.id }));
@@ -110,7 +112,7 @@ export const ForensicSearchPanel = () => {
           failures: result.data.results.filter(r => !r.deleted),
         });
         // Re-run the search so the table reflects the deletions.
-        await handleSearch(true);
+        await handleSearch(searchedFor);
       } else {
         setError(result.error);
       }
@@ -134,7 +136,7 @@ export const ForensicSearchPanel = () => {
         <input
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { setAsking(false); setQuery(e.target.value); }}
           onKeyDown={(e) => isEnterNotComposing(e) && void handleSearch()}
           placeholder="Exact text"
           aria-label="Exact text"
@@ -155,7 +157,7 @@ export const ForensicSearchPanel = () => {
       {hits.length > 0 && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="t-desc">{hits.length} match{hits.length === 1 ? '' : 'es'}</span>
+            <span className="t-desc">{hits.length} match{hits.length === 1 ? '' : 'es'} for "{searchedFor}"</span>
             <button type="button" className="link" onClick={handleSelectAll}>Select all</button>
             <button type="button" className="link" onClick={handleSelectNone}>Clear</button>
             <Button kind="danger" small className="ml-auto" busy={purging} onClick={() => setAsking(true)} disabled={selected.size === 0}>{`Purge ${selected.size} selected`}</Button>
