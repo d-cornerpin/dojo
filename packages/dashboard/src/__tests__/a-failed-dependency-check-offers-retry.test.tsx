@@ -3,8 +3,8 @@
 //
 // The first-run check can fail while the server is still starting. The rows must
 // not stay on "checking" with nothing to press: the failure lands as 'failed'
-// with the server's message on every row, so the owner sees why and "Retry all"
-// appears. The second answer is the good one — the same door, one round later.
+// with the server's message once and one Retry; no tool is called broken and no
+// row offers to install. The second answer is the good one — the same door, one round later.
 // ════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -49,17 +49,17 @@ beforeEach(() => {
 });
 
 describe('a failed dependency check', () => {
-  it('says the check failed and offers Retry all', async () => {
+  it('says once that the check failed, with one Retry and no broken rows', async () => {
     render(<SetupDeps onReady={() => {}} />);
-    await waitFor(() => expect(screen.getAllByText('server not ready').length).toBeGreaterThan(0));
-    expect(screen.getByText('Retry all')).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not load what is installed: server not ready.'));
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Retry']);
+    expect(screen.getAllByRole('img', { name: 'Could not check' })).toHaveLength(6);
   });
 
-  it('Retry all re-checks, and the second answer reaches ready', async () => {
+  it('Retry re-checks, and the second answer reaches ready', async () => {
     const onReady = vi.fn();
     render(<SetupDeps onReady={onReady} />);
-    const retryAll = await screen.findByText('Retry all');
-    fireEvent.click(retryAll);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(onReady).toHaveBeenCalledWith(true));
   });
 });

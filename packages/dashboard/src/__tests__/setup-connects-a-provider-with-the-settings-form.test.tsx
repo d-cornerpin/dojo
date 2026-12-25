@@ -23,7 +23,7 @@ beforeEach(() => {
 describe('the setup provider step', () => {
   it('offers the Settings choices and tells the page about a cloud provider before the form closes', async () => {
     const onCloud = vi.fn();
-    render(<ProviderStep onCloudProviderChange={onCloud} />);
+    render(<ProviderStep onReady={onCloud} />);
     expect(await screen.findByRole('option', { name: 'Manual OpenAI API' })).toBeTruthy();
     fireEvent.change(document.querySelector('input[type="password"]') as HTMLInputElement, { target: { value: 'sk-test' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
@@ -31,7 +31,7 @@ describe('the setup provider step', () => {
   });
   it('a validated manual server is not a cloud provider', async () => {
     const onCloud = vi.fn();
-    render(<ProviderStep onCloudProviderChange={onCloud} />);
+    render(<ProviderStep onReady={onCloud} />);
     fireEvent.change((await screen.findAllByRole('combobox'))[0], { target: { value: 'manual' } });
     fireEvent.change(screen.getByPlaceholderText('http://localhost:8000/v1'), { target: { value: 'http://localhost:8000/v1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
@@ -42,14 +42,14 @@ describe('the setup provider step', () => {
   it('a stored validated manual server is not a cloud provider either', async () => {
     vi.mocked(api.getProviders).mockResolvedValue({ ok: true, data: [stored({ type: 'openai-compatible', behavesLike: 'generic-openai-compatible' })] } as never);
     const onCloud = vi.fn();
-    render(<ProviderStep onCloudProviderChange={onCloud} />);
+    render(<ProviderStep onReady={onCloud} />);
     await screen.findByText('Configured providers');
     expect(onCloud).not.toHaveBeenCalledWith(true);
   });
   it('a stored validated cloud provider is', async () => {
     vi.mocked(api.getProviders).mockResolvedValue({ ok: true, data: [stored({})] } as never);
     const onCloud = vi.fn();
-    render(<ProviderStep onCloudProviderChange={onCloud} />);
+    render(<ProviderStep onReady={onCloud} />);
     await waitFor(() => expect(onCloud).toHaveBeenCalledWith(true));
   });
 });

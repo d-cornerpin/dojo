@@ -4,7 +4,7 @@ import { request } from '../lib/api';
 import { automationInstructions, AUTOMATION_VERIFY } from '../lib/automation-permission';
 import { StandardModels } from './settings/StandardModels';
 import { StepBody } from './SetupFrame';
-import { Button, Dots, Icon, Note, Question, Row, Loading } from './ui';
+import { Button, Dots, Icon, LoadFailed, Note, Question, Row, Loading } from './ui';
 
 // Dependencies & Local Models: OOBE step.
 
@@ -13,7 +13,7 @@ import { Button, Dots, Icon, Note, Question, Row, Loading } from './ui';
 // which carries token and CSRF once present and survives a mid-setup restart.
 const API = '/setup';
 
-type DepStatus = 'checking' | 'installed' | 'installing' | 'failed' | 'not-installed';
+type DepStatus = 'checking' | 'installed' | 'installing' | 'failed' | 'not-installed' | 'unknown';
 
 interface DepState {
   node: DepStatus;
@@ -37,7 +37,7 @@ const gb = (bytes: number): string => (bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).t
 // ── Dep check item ──
 
 const DEP_WORD: Record<DepStatus, string> = {
-  checking: 'Checking', installing: 'Installing', installed: 'Installed', failed: 'Failed', 'not-installed': 'Not installed',
+  checking: 'Checking', installing: 'Installing', installed: 'Installed', failed: 'Failed', 'not-installed': 'Not installed', unknown: 'Could not check',
 };
 
 const DepItem = ({ label, status, detail, error, onRetry, onStart }: {
@@ -52,7 +52,7 @@ const DepItem = ({ label, status, detail, error, onRetry, onStart }: {
     <>
       <span role="img" aria-label={DEP_WORD[status]} data-tip={DEP_WORD[status]} className={status === 'installed' ? 'text-good' : status === 'failed' ? 'text-error' : 'text-ink-3'}>
         {status === 'installing' || status === 'checking' ? <Dots />
-          : <Icon name={status === 'installed' ? 'check' : status === 'failed' ? 'x' : 'minus'} />}
+          : <Icon name={status === 'installed' ? 'check' : status === 'failed' ? 'x' : status === 'unknown' ? 'info' : 'minus'} />}
       </span>
       {(status === 'failed' || status === 'not-installed') && onRetry && (
         <Button small onClick={onRetry} aria-label={`${status === 'failed' ? 'Retry' : 'Install'} ${label}`}>
@@ -74,6 +74,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
     ollamaRunning: false, cliclick: 'checking', playwright: 'checking', nomic: 'checking',
   });
   const [depErrors, setDepErrors] = useState<Record<string, string>>({});
+  const [checkError, setCheckError] = useState<string | null>(null);   // the check itself failed: nothing is known
   const [phase, setPhase] = useState<'deps' | 'models'>('deps');
   const [installedModels, setInstalledModels] = useState<OllamaModel[]>([]);
   const [pulling, setPulling] = useState<string | null>(null);
@@ -105,6 +106,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
   const checkDeps = useCallback(async () => {
     setDeps(d => ({ ...d, node: 'checking', brew: 'checking', ollama: 'checking', cliclick: 'checking', playwright: 'checking', nomic: 'checking' }));
     setDepErrors({});
+    setCheckError(null);
 
     const result = await request<{
       node: { installed: boolean; version: string };
@@ -116,8 +118,8 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
     }>(`${API}/deps/check`);
 
     if (!result.ok) {
-      setDeps(d => ({ ...d, node: 'failed', brew: 'failed', ollama: 'failed', cliclick: 'failed', playwright: 'failed', nomic: 'failed' }));
-      setDepErrors({ check: result.error });
+      setDeps(d => ({ ...d, node: 'unknown', brew: 'unknown', ollama: 'unknown', cliclick: 'unknown', playwright: 'unknown', nomic: 'unknown' }));
+      setCheckError(result.error);
       return;
     }
     const d = result.data;
@@ -296,7 +298,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
   return (
     <div className="space-y-6">
       <StepBody lead="What the Dojo needs. Whatever is missing is installed now; this can take a few minutes.">
-        {depErrors.check && <Note kind="error">{depErrors.check}</Note>}
+        {checkError !== null && <LoadFailed what="what is installed" error={checkError} onRetry={installAllMissing} />}
         {hasFailed && !allInstalling && <Button onClick={installAllMissing}>Retry all</Button>}
         <div>
         <DepItem label="Node.js" status={deps.node} detail="Runs the Dojo" />

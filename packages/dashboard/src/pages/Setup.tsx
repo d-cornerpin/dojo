@@ -6,6 +6,7 @@ import { isEnterNotComposing } from '../lib/enter-key';
 import { isListedAgentModel, isPickableAgentModel, defaultRoleModel, saveRoleAgent } from '../lib/role-models';
 import { AUTOMATION_SEND_HINT } from '../lib/automation-permission';
 import { SetupDeps, SetupPermissions } from '../components/SetupDeps';
+import type { StandardModelsState } from '../components/settings/StandardModels';
 import { VoiceSetupStep } from '../components/VoiceSetupStep';
 import { OrbProvider, useDojoOrb } from '../components/orb/OrbProvider';
 import { DojoOrb } from '../components/orb/DojoOrb';
@@ -29,7 +30,7 @@ const STEPS: Array<{ id: string; title: string; waits?: boolean; saves?: boolean
   { id: 'welcome', title: 'Welcome' },
   { id: 'dependencies', title: 'Equip the Dojo', waits: true, Body: (p) => <SetupDeps {...p} /> },
   { id: 'permissions', title: 'macOS Permissions', Body: () => <SetupPermissions /> },
-  { id: 'provider', title: 'AI Providers', Body: ({ onReady, pendingRef }) => <ProviderStep onCloudProviderChange={onReady} pendingRef={pendingRef} /> },
+  { id: 'provider', title: 'AI Providers', Body: ({ onReady, pendingRef, shown }) => <ProviderStep onReady={onReady} pendingRef={pendingRef} shown={shown} /> },
   { id: 'models', title: 'Models', waits: true, saves: true, Body: (p) => <ModelsStep {...p} /> },
   { id: 'your-profile', title: 'Your Profile', waits: true, saves: true, Body: (p) => <YourProfileStep {...p} /> },
   { id: 'primary-agent', title: 'Main Agent', waits: true, saves: true, Body: (p) => <PrimaryAgentStep {...p} /> },
@@ -65,7 +66,9 @@ const SetupWizard = () => {
   const [ready, setReady] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);   // the step whose save runs
   const [importing, setImporting] = useState(false);
-  const [asking, setAsking] = useState(false);   // no cloud provider yet: go on all the same?
+  const [asking, setAsking] = useState(false);   // no model to answer with: go on all the same?
+  const here = useRef(at);   // the page on screen when a slow answer comes
+  here.current = at;
   const stageRef = useRef<HTMLDivElement>(null);
   const pendingProvider = useRef<AddTyped | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -77,7 +80,6 @@ const SetupWizard = () => {
   const open = (at === 0 && !importing) || at === LAST;   // the first and the last page: the orb large, no card
 
   useEffect(() => {
-    dojoOrb.setState('listening');
     dojoOrb.setEmotion('curious');
   }, [dojoOrb]);
 
@@ -111,21 +113,26 @@ const SetupWizard = () => {
   }, [page]);
 
   const go = (to: number) => { setAsking(false); setAt(to); };
-  const noCloud = step.id === 'provider' && !ready.provider;
+  const noModel = step.id === 'provider' && !ready.provider;
   const waiting = !!step.waits && !ready[step.id];
 
   // Next saves what a page holds: a provider typed and not yet added is added first, and a refusal keeps the page.
   const next = async () => {
     const add = step.id === 'provider' ? pendingProvider.current : null;
-    let cloud = false;
+    let has: boolean | undefined = ready.provider;   // undefined: not read yet
     if (add) {
       setBusy(step.id);
       const added = await add();
       setBusy(null);
       if (!added) return;
-      cloud = added.cloud;
+      has = added.cloud || undefined;
     }
-    if (noCloud && !cloud) setAsking(true); else go(at + 1);
+    if (step.id === 'provider' && !(has ?? (await ownModels()).has)) {
+      if (here.current === at) setAsking(true);
+      return;
+    }
+    if (here.current !== at) return;
+    go(at + 1);
   };
 
   return (
@@ -152,12 +159,12 @@ const SetupWizard = () => {
           {!importing && (
             <div className="dojo3-setup__footer stepnav">
               {asking && (
-                <Question safe ask="Only a cloud provider, such as Anthropic or OpenAI, does complex tasks well." yes="Continue without one" onYes={() => go(at + 1)} onCancel={() => setAsking(false)} />
+                <Question safe ask="Your agents need a model to answer. Add a service, or a local model on the Equip the Dojo page." yes="Continue without one" onYes={() => go(at + 1)} onCancel={() => setAsking(false)} />
               )}
               {at > 0 && <Button kind="word" onClick={() => go(at - 1)}>Back</Button>}
               <StepDots count={STEPS.length} at={at} name={step.title} />
               {!open && !asking && (
-                <Button key={step.id} kind={waiting || noCloud ? 'quiet' : 'main'} disabled={waiting} busy={busy === step.id}
+                <Button key={step.id} kind={waiting || noModel ? 'quiet' : 'main'} disabled={waiting} busy={busy === step.id}
                   {...(step.saves ? { type: 'submit', form: `setup-${step.id}` } : { onClick: () => void next() })}>Next</Button>
               )}
             </div>
@@ -194,31 +201,48 @@ const WelcomeStep = ({ onBegin, onImport }: { onBegin: () => void; onImport: () 
 
 // ── Provider ──
 
-export const ProviderStep = ({ onCloudProviderChange, pendingRef }: {
-  onCloudProviderChange?: (has: boolean) => void; pendingRef?: MutableRefObject<AddTyped | null>;
+/** Is there a chat model of the owner's own to answer with (the Dojo's two are not), and is one in Ollama?
+ *  A list that could not be read is not "none". */
+const ownModels = async (): Promise<{ has: boolean; local: boolean }> => {
+  const [models, providers, pair] = await Promise.all([
+    api.getModels(), api.getProviders(), api.request<StandardModelsState>('/setup/ollama/standard'),
+  ]);
+  if (!models.ok || !providers.ok) return { has: true, local: false };
+  const dojos: string[] = pair.ok ? Object.values(pair.data?.tags ?? {}) : [];
+  const ollama = new Set((providers.data as Provider[]).filter((p) => p.type === 'ollama').map((p) => p.id));
+  const own = models.data.filter((m) => !m.notAChatModel && !m.notForAgents && !(ollama.has(m.providerId) && dojos.includes(m.apiModelId)));
+  return { has: own.length > 0, local: own.some((m) => ollama.has(m.providerId)) };
+};
+
+export const ProviderStep = ({ onReady, pendingRef, shown = true }: {
+  onReady?: (hasModel: boolean) => void; pendingRef?: MutableRefObject<AddTyped | null>; shown?: boolean;
 }) => {
+  const [localOnly, setLocalOnly] = useState(false);   // models on this Mac, and no cloud service yet
   const [providers, setProviders] = useState<Provider[]>([]);
   const [formKey, setFormKey] = useState(0);   // a fresh, empty form after each provider is added
 
-  // The one cloud signal: told the moment a validated cloud provider exists, and never taken back.
-  const cloudFound = useCallback(() => onCloudProviderChange?.(true), [onCloudProviderChange]);
-
-  // Load existing providers (on mount + after adding one) so the step shows everything already set up. A stored
-  // provider counts as cloud chat when it is validated, is not Ollama, and stores no `behavesLike` (only the manual
-  // choice and the pictures-only Google choice store one).
+  // Load existing providers (when shown and after adding one) so the step shows everything already set up, and say
+  // whether there is a model to answer with. A stored provider counts as cloud chat when it is validated, is not
+  // Ollama, and stores no `behavesLike` (only the manual choice and the pictures-only Google choice store one).
   const loadProviders = useCallback(async () => {
     const r = await api.getProviders();
     if (!r.ok) return;
     const list = r.data as Provider[];
     setProviders(list);
-    if (list.some((p) => p.type !== 'ollama' && p.isValidated && !p.behavesLike)) cloudFound();
-  }, [cloudFound]);
+    const cloud = list.some((p) => p.type !== 'ollama' && p.isValidated && !p.behavesLike);
+    const own = cloud ? null : await ownModels();
+    setLocalOnly(!!own?.local);
+    onReady?.(!own || own.has);
+  }, [onReady]);
 
-  useEffect(() => { void loadProviders(); }, [loadProviders]);
+  // Each time the step is shown: a local model may have been downloaded or removed since.
+  useEffect(() => { if (shown) void loadProviders(); }, [shown, loadProviders]);
 
   return (
     <div className="space-y-4">
-      <p className="t-body text-ink-2 text-center">Connect a cloud AI provider for your agents. You can add more in Settings.</p>
+      <p className="t-body text-ink-2 text-center">{localOnly
+        ? 'Your local models are ready. Add a cloud service for harder work, or go on.'
+        : 'Connect a cloud AI provider for your agents. You can add more in Settings.'}</p>
 
       {providers.length > 0 && (
         <>
@@ -235,7 +259,7 @@ export const ProviderStep = ({ onCloudProviderChange, pendingRef }: {
       <AddProviderForm
         key={formKey}
         pendingRef={pendingRef}
-        onValidated={(cloud) => { if (cloud) cloudFound(); }}
+        onValidated={(cloud) => { if (cloud) onReady?.(true); }}
         onCreated={() => { void loadProviders(); }}
         onAdded={() => { void loadProviders(); setFormKey((k) => k + 1); }}
       />
