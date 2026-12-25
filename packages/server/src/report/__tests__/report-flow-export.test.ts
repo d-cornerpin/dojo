@@ -96,7 +96,9 @@ describe('the export answer carries the exact text the Copy button copies', () =
 describe('the approve route hands the card the text on an unconnected box', () => {
   it('answers with reportText equal to the issue body, so no file has to be found', async () => {
     const id = seeded(LONG);
-    const res = await reportsRouter.request(`/${id}/approve`, { method: 'POST' });
+    const res = await reportsRouter.request(`/${id}/approve`, {
+      method: 'POST', body: JSON.stringify({ seen: { updatedAt: getReport(id)!.updatedAt, account: null } }),
+    });
     expect(res.status).toBe(200);
     const body = await res.json() as { ok: boolean; data: Record<string, unknown> };
     expect(body.data.bodyWasTrimmed).toBe(true);

@@ -30,7 +30,7 @@ export const Tracker = () => {
   const [showCreateProject, setShowCreateProject] = useState(false);
   const [showCreateTask, setShowCreateTask] = useState(false);
   // The question before a project is deleted; the server may ask a second one, in its own words.
-  const [askDelete, setAskDelete] = useState<{ ask: string; force: boolean } | null>(null);
+  const [askDelete, setAskDelete] = useState<{ id: string; ask: string; force: boolean } | null>(null);
   const [closeProjectModalOpen, setCloseProjectModalOpen] = useState(false);
   const { subscribe, reconnectCount } = useWebSocket();
   const toast = useToast();
@@ -179,11 +179,19 @@ export const Tracker = () => {
   const drop = (taskId: string, column: KanbanColumnKey) => { setDragging(false); void move(taskId, column); };
 
   const deleteProject = async () => {
-    const res = await api.deleteProject(selectedProjectId, askDelete?.force);
+    if (!askDelete) return;
+    const { id, force } = askDelete;
+    const res = await api.deleteProject(id, force);
+    // The answer may come after another project was chosen: it speaks of the one that was asked about.
+    const chosen = selectedProjectIdRef.current === id;
     // Tasks being worked on: the server names them and he may go on.
-    if (!res.ok && res.status === 409 && !askDelete?.force) return setAskDelete({ ask: res.error, force: true });
-    setAskDelete(null);
+    if (!res.ok && res.status === 409 && !force) {
+      if (chosen) setAskDelete({ id, ask: res.error, force: true });
+      return;
+    }
+    setAskDelete((q) => (q?.id === id ? null : q));
     if (!res.ok) return toast.error(res.error || 'The project could not be deleted.');
+    if (!chosen) return;
     setSelectedProjectId('all');
     loadData();
   };
@@ -210,7 +218,7 @@ export const Tracker = () => {
             { label: 'New project', line: true, onPick: () => setShowCreateProject(true) },
             ...(project ? [
               { label: 'Close this project', onPick: () => setCloseProjectModalOpen(true) },
-              { label: 'Delete this project', danger: true, onPick: () => setAskDelete({ ask: 'Delete this project and all its tasks?', force: false }) },
+              { label: 'Delete this project', danger: true, onPick: () => setAskDelete({ id: project.id, ask: 'Delete this project and all its tasks?', force: false }) },
             ] : []),
           ]}>
             <span className="truncate py-1 max-w-[42vw] md:max-w-[260px]">{project?.title ?? 'All projects'}</span><Icon name="down" small />

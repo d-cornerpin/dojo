@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import type { SummaryDetail as SummaryDetailType } from '@dojo/shared';
 import * as api from '../lib/api';
 import { parseUtc } from '../lib/dates';
+import { useGuardedLoad } from '../lib/load-guard';
 import { Button, Loading, Note, Question, LoadFailed } from './ui';
 
 interface SummaryDetailProps {
@@ -19,9 +20,9 @@ export const SummaryDetail = ({
   onUpdated,
   onSelect,
 }: SummaryDetailProps) => {
-  const [detail, setDetail] = useState<SummaryDetailType | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const key = `${agentId}/${summaryId}`;
+  const load = useGuardedLoad(key, () => api.getSummaryDetail(agentId, summaryId));
+  const detail = load.data;
   // A failed load blanks the panel; a failed save or delete must keep the editor and its words.
   const [actionError, setActionError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -30,32 +31,13 @@ export const SummaryDetail = ({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const loadDetail = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    setActionError(null);
-    const result = await api.getSummaryDetail(agentId, summaryId);
-    if (result.ok) {
-      setDetail(result.data);
-    } else {
-      setError(result.error);
-    }
-    setLoading(false);
-  }, [agentId, summaryId]);
-
-  useEffect(() => {
-    loadDetail();
-    setEditing(false);
-    setShowDeleteConfirm(false);
-  }, [loadDetail]);
-
   const handleSave = async () => {
-    if (!detail) return;
+    if (!load.canSave(key)) return;
     setActionError(null);
     setSaving(true);
     const result = await api.updateSummary(agentId, summaryId, editContent);
     if (result.ok) {
-      setDetail(result.data);
+      load.adopt(result.data);
       setEditing(false);
       onUpdated();
     } else {
@@ -77,10 +59,10 @@ export const SummaryDetail = ({
     setShowDeleteConfirm(false);
   };
 
-  if (loading) return <Loading />;
+  if (load.status === 'loading') return <Loading />;
 
-  if (error) {
-    return <LoadFailed what="this summary" error={error} onRetry={loadDetail} />;
+  if (load.status === 'failed') {
+    return <LoadFailed what="this summary" error={load.error} onRetry={load.reload} />;
   }
 
   if (!detail) return null;

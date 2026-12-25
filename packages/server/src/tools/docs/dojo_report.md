@@ -56,7 +56,7 @@ Reads the evidence for a bounded recent window and opens a report. Returns the r
 
 **The window is capped at 20 turns and 120 minutes.** Ask for more and you get the cap, and the result says so in plain words. Both arguments are optional; omitting them gives you the full standing window, which is what you usually want. The evidence is turn records, model-call timings and token counts, tool-call outcomes, failure streaks, open work and the settings that shape a turn.
 
-Everything `gather` shows you is **local**. It never leaves this machine. Read it to work out what happened: do not copy it into your brief.
+What `gather` shows you is **not part of the report**. Your own model reads it, as it reads all your work. Use it to work out what happened: do not copy it into your brief.
 
 ### 2. `draft`
 
@@ -107,7 +107,7 @@ A separate telemetry attachment rides along with the report: timings, token coun
 
 **You do not write it and cannot add to it.** There is no argument for it. If a fact you think matters is not in it, say so in `why_it_went_wrong` in your own abstracted words: do not try to smuggle it in as data.
 
-The raw evidence `gather` showed you is written to a local file on the user's machine, referenced by report id. It never leaves the box. If triage later needs it, the user provides it deliberately.
+The raw evidence `gather` showed you is also written to a local file on the user's machine, referenced by report id. It is not posted or attached. If triage later needs it, the user provides it deliberately.
 
 ## Return format
 

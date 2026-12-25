@@ -111,7 +111,7 @@ function approvedReport(): string {
     telemetry: TELEMETRY, bundlePath: '/tmp/never-opened/bundle.json',
   });
   submitForApproval(r.id);
-  approveOnce(r.id);
+  approveOnce(r.id, getReport(r.id)!.updatedAt);
   return r.id;
 }
 

@@ -115,7 +115,8 @@ describe('an unconnected box is offered Connect GitHub on the report card', () =
       ok: true, data: { status: 'posted', issueUrl: 'https://example.invalid/issues/1', issueNumber: 1, exportPath: null },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
-    await waitFor(() => expect(mocked().approveReport).toHaveBeenCalledWith('r-0001', undefined));
+    await waitFor(() => expect(mocked().approveReport).toHaveBeenCalledWith('r-0001',
+      { updatedAt: '2020-01-01T00:00:00.000Z', account: 'an-example-account' }, undefined));
   });
 
   it('a refused sign-in says so instead of spinning', async () => {
@@ -153,5 +154,38 @@ describe('a report that left as a link has a Copy button and no file to find', (
     unmount();
     render(<DeliveredPanel delivery={delivery({ issueUrl: 'https://example.invalid/issues/9', exportPath: null })} onDone={() => {}} />);
     expect(screen.queryByRole('button', { name: 'Copy report' })).toBeNull();
+  });
+});
+
+describe('a press on Post speaks of the report on screen', () => {
+  const other = (): api.ReportRow => ({ ...row(), id: 'r-0002', brief: { ...row().brief!, title: 'Another title' } });
+  const connected = () => status({ connected: true, login: 'an-example-account', scope: 'public_repo' });
+
+  it('Post stays off until the GitHub connection is known, and can be asked again', async () => {
+    mocked().listOpenReports.mockResolvedValue({ ok: true, data: [row()], destinationRepo: REPO });
+    mocked().getGithubStatus.mockResolvedValue({ ok: false, error: 'down' });
+    render(<ReportPreviewCard />);
+    await screen.findByText('A title');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Post' }).disabled).toBe(true);
+    expect(screen.queryByText(/Nothing is sent/)).toBeNull();
+    mocked().getGithubStatus.mockResolvedValue({ ok: true, data: connected() });
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Post' }).disabled).toBe(false));
+  });
+
+  it('a duplicate question answered later posts the report it was asked about', async () => {
+    await mountCard(connected());
+    mocked().approveReport.mockResolvedValue({ ok: true, data: {
+      status: 'awaiting_approval', issueUrl: null, issueNumber: null, exportPath: null,
+      duplicate: { number: 42, url: 'https://example.invalid/issues/42', title: 'Seen before' }, updatedAt: 'after the question',
+    } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    await screen.findByText(/Seen before/);
+    mocked().listOpenReports.mockResolvedValue({ ok: true, data: [other(), row()], destinationRepo: REPO });
+    emitFrame('report:pending');
+    await waitFor(() => expect(mocked().listOpenReports).toHaveBeenCalledTimes(3));
+    fireEvent.click(screen.getByRole('button', { name: /post.*separate|separate/i }));
+    await waitFor(() => expect(mocked().approveReport).toHaveBeenLastCalledWith('r-0001',
+      { updatedAt: 'after the question', account: 'an-example-account' }, { postSeparately: true }));
   });
 });

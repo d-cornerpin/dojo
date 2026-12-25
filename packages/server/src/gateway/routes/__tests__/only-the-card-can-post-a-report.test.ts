@@ -40,6 +40,7 @@ import {
   createReport, attachDraft, submitForApproval, getReport, listOpenReports, type ReportBrief,
 } from '../../../report/store.js';
 import { saveGithubAccount, disconnectGithub } from '../../../github/account.js';
+import { githubStatus } from '../../../github/status.js';
 import { DOJO_REPORT_REPO_DEFAULT } from '../../../report/repo.js';
 import { briefEditsFor, briefIsPostable, duplicateQuestion, postTargetSentence, type BriefFields }
   from '../../../../../dashboard/src/lib/report-edits.js';
@@ -106,10 +107,19 @@ function awaiting(signature = 'ds1-aaaaaaaaaaaa', brief: ReportBrief = BRIEF): s
 }
 
 const get = async (p: string): Promise<Response> => reportsRouter.request(p);
-const post = async (p: string, body?: unknown): Promise<Response> =>
-  reportsRouter.request(p, body === undefined ? { method: 'POST' } : {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+/** A press on Post as the card makes it: what is on screen right now travels with it. */
+function pressed(p: string, body: unknown): unknown {
+  const id = /\/([^/]+)\/approve$/.exec(p)?.[1];
+  if (id === undefined || (body !== undefined && (typeof body !== 'object' || body === null || Array.isArray(body)))) return body;
+  const gh = githubStatus();
+  return { seen: { updatedAt: getReport(id)?.updatedAt ?? '', account: gh.connected ? gh.login ?? '' : null }, ...body as object };
+}
+const post = async (p: string, body?: unknown): Promise<Response> => {
+  const sent = pressed(p, body);
+  return reportsRouter.request(p, sent === undefined ? { method: 'POST' } : {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sent),
   });
+};
 const patch = async (p: string, body: unknown): Promise<Response> =>
   reportsRouter.request(p, {
     method: 'PATCH',
@@ -855,5 +865,65 @@ describe('the form refuses to ask for consent to nothing', () => {
     );
     expect(Object.keys(edits).sort()).toEqual(['fixIdeas', 'whatHappened']);
     expect(edits.whatHappened).toBe('changed');
+  });
+});
+
+// ── an approval is for what was shown ───────────────────────────────────────────────────
+
+describe('a press on Post approves only what the card was showing', () => {
+  const approve = (id: string, seen: unknown): Promise<Response> => Promise.resolve(reportsRouter.request(`/${id}/approve`, {
+    method: 'POST', body: JSON.stringify({ seen }),
+  }));
+  const refused = async (res: Response, id: string): Promise<void> => {
+    expect(res.status).toBe(409);
+    expect((await bodyOf(res)).error).toContain('changed since you read it');
+    expect(getReport(id)?.status).toBe('awaiting_approval');
+    expect(ghWrites()).toEqual([]);
+  };
+
+  it('text edited since it was shown is not posted', async () => {
+    saveGithubAccount('octocat', TOKEN, 'public_repo');
+    const id = awaiting();
+    const seen = { updatedAt: getReport(id)!.updatedAt, account: 'octocat' };
+    await patch(`/${id}`, { title: 'words from another window' });
+    await refused(await approve(id, seen), id);
+  });
+
+  it('a card that promised a file posts nothing once GitHub is connected', async () => {
+    const id = awaiting();
+    const seen = { updatedAt: getReport(id)!.updatedAt, account: null };
+    saveGithubAccount('octocat', TOKEN, 'public_repo');
+    await refused(await approve(id, seen), id);
+  });
+
+  it('an account signed in during the duplicate search files nothing', async () => {
+    saveGithubAccount('octocat', TOKEN, 'public_repo');
+    const id = awaiting();
+    searchAnswer = () => { saveGithubAccount('someone-else', TOKEN, 'public_repo'); return jsonRes(200, { items: [] }); };
+    const res = await approve(id, { updatedAt: getReport(id)!.updatedAt, account: 'octocat' });
+    expect(res.status).toBe(502);
+    expect(ghWrites()).toEqual([]);
+  });
+
+  it('a report being posted cannot be discarded, and says why', async () => {
+    saveGithubAccount('octocat', TOKEN, 'public_repo');
+    const id = awaiting();
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    searchAnswer = async () => { await held; return jsonRes(200, { items: [] }); };
+    const posting = post(`/${id}/approve`);
+    await new Promise(r => setTimeout(r, 5));
+    const discard = await post(`/${id}/cancel`);
+    expect(discard.status).toBe(409);
+    expect((await bodyOf(discard)).error).toContain('being posted');
+    release();
+    await posting;
+    expect(getReport(id)?.issueNumber).toBe(7);
+  });
+
+  it('a newer report waits its turn behind the one on the card', async () => {
+    const first = awaiting('ds1-111111111111');
+    const second = awaiting('ds1-222222222222');
+    expect(listOpenReports().map(r => r.id)).toEqual([first, second]);
   });
 });

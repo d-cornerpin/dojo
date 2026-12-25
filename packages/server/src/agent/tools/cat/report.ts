@@ -62,8 +62,9 @@ export const reportHandlers: ToolHandlerMap = {
       return ok([
         ...gatherHead(row.id, ev.window),
         '',
-        'EVIDENCE (local only: this raw material never leaves this machine; a separate machine-built '
-        + 'attachment carries the timings and tool names onto the issue):',
+        'EVIDENCE (raw material for you: you read it through your model, as you read all your work. It is '
+        + 'not part of the report; a separate machine-built attachment carries the timings and tool names '
+        + 'onto the issue):',
         JSON.stringify(ev.bundle, null, 2),
       ].join('\n'));
     }

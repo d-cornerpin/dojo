@@ -9,6 +9,7 @@ import {
 } from './issue-body.js';
 import { commentOnIssue, createIssue, findIssueBySignature, type IssueMatch } from '../github/issues.js';
 import { reportRepo } from './repo.js';
+import { getGithubAccount } from '../github/account.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('report-post');
@@ -38,6 +39,9 @@ export function parsePostChoice(body: unknown): PostChoice | undefined | 'invali
   return 'invalid';
 }
 
+export const REPORT_CHANGED = 'This report or the GitHub account changed since you read it. Nothing was '
+  + 'sent. Read it again, then press Post.';
+
 export type PostOutcome =
   // `labelsDropped` is null when the labels arrived, else a sentence (GitHub refused the labelled create,
   // or saved the issue without them). Null is not "measured and fine"; `github/issues.ts` logs the reason.
@@ -60,7 +64,8 @@ function record(row: ReportRow, url: string, issueNumber: number): void {
   });
 }
 
-export async function postApprovedReport(id: string, choice?: PostChoice): Promise<PostOutcome> {
+/** `account` is the login the approver was shown; another one signed in meanwhile files nothing. */
+export async function postApprovedReport(id: string, choice?: PostChoice, account?: string): Promise<PostOutcome> {
   const row = getReport(id);
   if (!row) return failed('No such report. It may have been cancelled, or this box may have been reset.');
   if (row.status !== 'approved') {
@@ -99,6 +104,9 @@ export async function postApprovedReport(id: string, choice?: PostChoice): Promi
     }
     if (match !== null) return { kind: 'duplicate-found', match };
   }
+
+  // The token is read by the write below, after the search: the account may have changed during it.
+  if (account !== undefined && (getGithubAccount()?.login ?? '') !== account) return failed(REPORT_CHANGED);
 
   const created = await createIssue(
     repo, renderIssueTitle(row.brief), body, issueLabelsFor(reportVersion(row) ?? ''),

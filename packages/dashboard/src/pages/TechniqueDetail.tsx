@@ -35,6 +35,11 @@ type Tab = 'overview' | 'instructions' | 'files' | 'usage' | 'versions';
 
 export const TechniqueDetail = () => {
   const { id } = useParams<{ id: string }>();
+  return <TechniqueDetailFor key={id} id={id} />;
+};
+
+// One page per technique: nothing read or asked about one can stand on another.
+const TechniqueDetailFor = ({ id }: { id: string | undefined }) => {
   const navigate = useNavigate();
   const [technique, setTechnique] = useState<TechniqueData | null>(null);
   const [loading, setLoading] = useState(true);

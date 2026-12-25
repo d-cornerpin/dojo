@@ -151,7 +151,7 @@ function approvedReport(): string {
     telemetry: TELEMETRY, bundlePath: '/tmp/never-opened/bundle.json',
   });
   submitForApproval(r.id);
-  approveOnce(r.id);
+  approveOnce(r.id, getReport(r.id)!.updatedAt);
   return r.id;
 }
 
@@ -342,7 +342,7 @@ describe('the second attempt only exists when there is something to drop', () =>
       bundlePath: '/tmp/never-opened/bundle.json',
     });
     submitForApproval(r.id);
-    approveOnce(r.id);
+    approveOnce(r.id, getReport(r.id)!.updatedAt);
     await postApprovedReport(r.id);
     expect(payload(0).labels).toEqual([...REPORT_ISSUE_LABELS]);
     expect(creates()).toHaveLength(2);

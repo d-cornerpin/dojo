@@ -12,7 +12,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import type { Task } from '@dojo/shared';
@@ -136,5 +136,19 @@ describe('a refused project delete says so', () => {
 
     await waitFor(() => expect(chosen()).toBe('All projects'));
     expect(toast.calls.filter((c) => c.level === 'error')).toEqual([]);
+  });
+});
+
+describe('a late answer to a project delete', () => {
+  it('asks nothing about the project chosen since, and leaves it chosen', async () => {
+    let answer!: (v: unknown) => void;
+    mocked().deleteProject.mockReturnValue(new Promise((r) => { answer = r; }) as never);
+    await renderOnProject();
+    clickYesDelete();
+    pickProject('Beta');
+    await act(async () => { answer({ ok: false, status: 409, error: 'Kite is working on Alpha one. Delete anyway?' }); });
+
+    expect(screen.queryByRole('button', { name: 'Yes, delete' })).toBeNull();
+    expect(chosen()).toBe('Beta');
   });
 });

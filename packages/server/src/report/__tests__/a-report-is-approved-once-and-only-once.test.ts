@@ -61,13 +61,13 @@ describe('the approval is one-shot', () => {
     const r = createReport('agent-1', 'tool-error', 'ds1-aaaaaaaaaaaa');
     attachDraft(r.id, { lane: r.lane, signature: r.signature, brief: BRIEF, telemetry: { report: { schema: 'dojo-telemetry-1' } }, bundlePath: '/tmp/x/bundle.json' });
     submitForApproval(r.id);
-    expect(approveOnce(r.id)?.status).toBe('approved');
-    expect(approveOnce(r.id)).toBeNull();
+    expect(approveOnce(r.id, getReport(r.id)!.updatedAt)?.status).toBe('approved');
+    expect(approveOnce(r.id, getReport(r.id)!.updatedAt)).toBeNull();
   });
 
   it('refuses approval on a row that was never submitted', () => {
     const r = createReport('agent-1', 'silence', 'ds1-bbbbbbbbbbbb');
-    expect(approveOnce(r.id)).toBeNull();
+    expect(approveOnce(r.id, getReport(r.id)!.updatedAt)).toBeNull();
     expect(getReport(r.id)?.status).toBe('drafting');
   });
 
@@ -76,7 +76,7 @@ describe('the approval is one-shot', () => {
     attachDraft(r.id, { lane: r.lane, signature: r.signature, brief: BRIEF, telemetry: {}, bundlePath: '/tmp/x/bundle.json' });
     submitForApproval(r.id);
     cancelReport(r.id);
-    expect(approveOnce(r.id)).toBeNull();
+    expect(approveOnce(r.id, getReport(r.id)!.updatedAt)).toBeNull();
   });
 
   it('posts exactly once, and only from approved', () => {
@@ -84,7 +84,7 @@ describe('the approval is one-shot', () => {
     attachDraft(r.id, { lane: r.lane, signature: r.signature, brief: BRIEF, telemetry: {}, bundlePath: '/tmp/x/bundle.json' });
     expect(markPosted(r.id, 'https://example.invalid/1', 1)).toBeNull(); // not approved yet
     submitForApproval(r.id);
-    approveOnce(r.id);
+    approveOnce(r.id, getReport(r.id)!.updatedAt);
     expect(markPosted(r.id, 'https://example.invalid/1', 1)?.status).toBe('posted');
     expect(markPosted(r.id, 'https://example.invalid/2', 2)).toBeNull();
     expect(getReport(r.id)?.issueNumber).toBe(1);
@@ -95,7 +95,7 @@ describe('the approval is one-shot', () => {
     attachDraft(a.id, { lane: a.lane, signature: a.signature, brief: BRIEF, telemetry: {}, bundlePath: '/tmp/x/bundle.json' }); submitForApproval(a.id);
     const b = createReport('agent-1', 'silence', 'ds1-ffffffffffff');
     attachDraft(b.id, { lane: b.lane, signature: b.signature, brief: BRIEF, telemetry: {}, bundlePath: '/tmp/x/bundle.json' }); submitForApproval(b.id);
-    approveOnce(b.id); markPosted(b.id, 'https://example.invalid/2', 2);
+    approveOnce(b.id, getReport(b.id)!.updatedAt); markPosted(b.id, 'https://example.invalid/2', 2);
     expect(listOpenReports().map(x => x.id)).toEqual([a.id]);
   });
 
@@ -115,7 +115,7 @@ describe('the approval is one-shot', () => {
     expect(seenByDoorA?.status).toBe('awaiting_approval');
     expect(seenByDoorB?.status).toBe('awaiting_approval');
 
-    const outcomes = [approveOnce(r.id), approveOnce(r.id)];
+    const outcomes = [approveOnce(r.id, getReport(r.id)!.updatedAt), approveOnce(r.id, getReport(r.id)!.updatedAt)];
     expect(outcomes.filter(o => o !== null)).toHaveLength(1);
     expect(getReport(r.id)?.status).toBe('approved');
   });
@@ -124,12 +124,12 @@ describe('the approval is one-shot', () => {
     const r = createReport('agent-1', 'tool-error', 'ds1-888888888888');
     attachDraft(r.id, { lane: r.lane, signature: r.signature, brief: BRIEF, telemetry: {}, bundlePath: '/tmp/x/bundle.json' });
     submitForApproval(r.id);
-    expect(approveOnce(r.id)?.approvedAt).toBeTruthy();
+    expect(approveOnce(r.id, getReport(r.id)!.updatedAt)?.approvedAt).toBeTruthy();
     // `datetime('now')` is second-granular, so two calls in the same second would agree by
     // accident. Plant a stamp nothing could produce and see whether the second call moves it.
     getDb().prepare('UPDATE dojo_reports SET approved_at = ? WHERE id = ?')
       .run('2020-01-01 00:00:00', r.id);
-    approveOnce(r.id);
+    approveOnce(r.id, getReport(r.id)!.updatedAt);
     expect(getReport(r.id)?.approvedAt).toBe('2020-01-01 00:00:00');
   });
 
@@ -138,7 +138,7 @@ describe('the approval is one-shot', () => {
     attachDraft(r.id, { lane: r.lane, signature: r.signature, brief: BRIEF, telemetry: {}, bundlePath: '/tmp/x/bundle.json' });
     expect(markExported(r.id, '/tmp/x/report.md')).toBeNull(); // not approved yet
     submitForApproval(r.id);
-    approveOnce(r.id);
+    approveOnce(r.id, getReport(r.id)!.updatedAt);
     expect(markExported(r.id, '/tmp/x/report.md')?.status).toBe('posted');
     expect(markExported(r.id, '/tmp/x/again.md')).toBeNull();
     expect(markPosted(r.id, 'https://example.invalid/3', 3)).toBeNull();
@@ -162,7 +162,7 @@ describe('an approval that bought no delivery is handed back', () => {
 
   it('puts the row back on the card and un-stamps a decision nobody got the benefit of', () => {
     const id = ready('ds1-a1a1a1a1a1a1');
-    approveOnce(id);
+    approveOnce(id, getReport(id)!.updatedAt);
     expect(listOpenReports().map(r => r.id)).not.toContain(id);
 
     expect(releaseApproval(id)?.status).toBe('awaiting_approval');
@@ -173,14 +173,14 @@ describe('an approval that bought no delivery is handed back', () => {
 
   it('REFUSES a delivered row — a posted report can never be un-posted', () => {
     const id = ready('ds1-b2b2b2b2b2b2');
-    approveOnce(id);
+    approveOnce(id, getReport(id)!.updatedAt);
     markPosted(id, 'https://example.invalid/5', 5);
     expect(releaseApproval(id), 'a delivered report was handed back to the card').toBeNull();
     expect(getReport(id)?.status).toBe('posted');
     expect(getReport(id)?.issueNumber).toBe(5);
 
     const exported = ready('ds1-c3c3c3c3c3c3');
-    approveOnce(exported);
+    approveOnce(exported, getReport(exported)!.updatedAt);
     markExported(exported, '/tmp/x/report.md');
     expect(releaseApproval(exported)).toBeNull();
     expect(getReport(exported)?.exportPath).toBe('/tmp/x/report.md');
@@ -198,12 +198,12 @@ describe('an approval that bought no delivery is handed back', () => {
 
   it('one approval is still one delivery after a round trip through the card', () => {
     const id = ready('ds1-f6f6f6f6f6f6');
-    approveOnce(id);
+    approveOnce(id, getReport(id)!.updatedAt);
     releaseApproval(id);
     // The owner may edit again — the text is no longer frozen, because nothing was published.
     expect(editBrief(id, { title: 'the owner tightened it' })?.brief?.title)
       .toBe('the owner tightened it');
-    expect(approveOnce(id)?.status).toBe('approved');
+    expect(approveOnce(id, getReport(id)!.updatedAt)?.status).toBe('approved');
     expect(markPosted(id, 'https://example.invalid/6', 6)?.status).toBe('posted');
     expect(markExported(id, '/tmp/x/report.md'), 'a second delivery followed one approval').toBeNull();
     expect(releaseApproval(id)).toBeNull();
@@ -226,7 +226,7 @@ describe('the approver sees the text that posts', () => {
     submitForApproval(r.id);
     expect(editBrief(r.id, { title: 'the human tightened it' })?.brief?.title)
       .toBe('the human tightened it');
-    approveOnce(r.id);
+    approveOnce(r.id, getReport(r.id)!.updatedAt);
     expect(editBrief(r.id, { title: 'and then it changed again' })).toBeNull();
     expect(getReport(r.id)?.brief?.title).toBe('the human tightened it');
   });
@@ -251,7 +251,7 @@ describe('posted is terminal', () => {
     const r = createReport('agent-1', 'tool-error', 'ds1-161616161616');
     attachDraft(r.id, { lane: r.lane, signature: r.signature, brief: BRIEF, telemetry: { report: { schema: 'dojo-telemetry-1' } }, bundlePath: '/tmp/x/bundle.json' });
     submitForApproval(r.id);
-    approveOnce(r.id);
+    approveOnce(r.id, getReport(r.id)!.updatedAt);
     markPosted(r.id, 'https://example.invalid/7', 7);
     return r.id;
   };
@@ -261,7 +261,7 @@ describe('posted is terminal', () => {
     expect(attachDraft(id, { lane: 'tool-error', signature: 'ds1-161616161616', brief: { ...BRIEF, title: 'rewritten' }, telemetry: {}, bundlePath: '/tmp/z/b.json' })).toBeNull();
     expect(editBrief(id, { title: 'rewritten' })).toBeNull();
     expect(submitForApproval(id)).toBeNull();
-    expect(approveOnce(id)).toBeNull();
+    expect(approveOnce(id, getReport(id)!.updatedAt)).toBeNull();
     expect(cancelReport(id)).toBeNull();
     expect(markExported(id, '/tmp/z/report.md')).toBeNull();
   });
@@ -284,7 +284,7 @@ describe('posted is terminal', () => {
     attachDraft(r.id, { lane: r.lane, signature: r.signature, brief: BRIEF, telemetry: {}, bundlePath: '/tmp/x/bundle.json' });
     getDb().prepare('UPDATE dojo_reports SET status = ? WHERE id = ?').run('sideways', r.id);
     expect(submitForApproval(r.id)).toBeNull();
-    expect(approveOnce(r.id)).toBeNull();
+    expect(approveOnce(r.id, getReport(r.id)!.updatedAt)).toBeNull();
     expect(markPosted(r.id, 'https://example.invalid/9', 9)).toBeNull();
     expect(getReport(r.id)?.status).toBe('cancelled');
     expect(listOpenReports().map(x => x.id)).not.toContain(r.id);

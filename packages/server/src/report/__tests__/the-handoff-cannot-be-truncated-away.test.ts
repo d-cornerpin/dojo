@@ -174,7 +174,7 @@ describe('the truth and the instruction ride at the head, where truncation canno
     seedOversize();
     const gathered = await call({ phase: 'gather' });
     const instructionAt = gathered.content.indexOf('phase="draft"');
-    const evidenceAt = gathered.content.indexOf('EVIDENCE (local only');
+    const evidenceAt = gathered.content.indexOf('EVIDENCE (');
     expect(instructionAt).toBeGreaterThanOrEqual(0);
     expect(evidenceAt).toBeGreaterThanOrEqual(0);
     expect(instructionAt, 'the hand-off sits behind the evidence again — a big bundle will eat it')

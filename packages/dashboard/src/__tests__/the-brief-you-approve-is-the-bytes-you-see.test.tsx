@@ -159,7 +159,7 @@ describe('the brief the owner approves is the brief the owner was shown', () => 
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
 
     await waitFor(() => expect(mocked().approveReport).toHaveBeenCalledTimes(1));
-    expect(mocked().approveReport).toHaveBeenCalledWith(REPORT_ID, undefined);
+    expect(mocked().approveReport).toHaveBeenCalledWith(REPORT_ID, { updatedAt: expect.any(String), account: expect.anything() }, undefined);
     expect(mocked().editReportBrief).not.toHaveBeenCalled();
     expect(mocked().cancelReport).not.toHaveBeenCalled();
   });

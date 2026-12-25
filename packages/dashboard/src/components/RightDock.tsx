@@ -14,7 +14,8 @@ export function RightDock({ dock }: { dock: DockSpec }) {
   // The canvas is content-aware (renders HTML / Markdown / text / images, with
   // a download button + auto-refresh); it owns its own header + body.
   if (dock.kind === 'canvas') {
-    return <CanvasView dock={dock} />;
+    // One view per file: nothing loaded for the last one may stand under this one's name.
+    return <CanvasView key={dock.url ?? dock.path} dock={dock} />;
   }
 
   const media = isMediaDock(dock);

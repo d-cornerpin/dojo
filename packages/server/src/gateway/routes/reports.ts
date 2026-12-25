@@ -8,6 +8,7 @@
 //    "already decided", never 404.
 // 5. The approval is consumed before the send; when nothing is delivered it is handed back with
 //    `releaseApproval` so a report never strands in `approved`.
+// 6. An approval is for what was shown: the text's `updatedAt` and the account the card named.
 
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -18,7 +19,7 @@ import {
   approveOnce, cancelReport, editBrief, getReport, listOpenReports, markExported, releaseApproval,
   type ReportStatus,
 } from '../../report/store.js';
-import { DUPLICATE_ANSWER_HELP, parsePostChoice, postApprovedReport } from '../../report/post.js';
+import { DUPLICATE_ANSWER_HELP, REPORT_CHANGED, parsePostChoice, postApprovedReport } from '../../report/post.js';
 import { reportRepo } from '../../report/repo.js';
 import { createLogger } from '../../logger.js';
 import { broadcast } from '../ws.js';
@@ -55,6 +56,8 @@ const OTHER_DOORS: Readonly<Record<string, string>> = {
 };
 
 const NOT_FOUND = 'No such report. It may have been cancelled, or this box may have been reset.';
+
+const SeenSchema = z.object({ updatedAt: z.string(), account: z.string().nullable() });
 
 function editRefusal(status: ReportStatus): string {
   if (status === 'approved' || status === 'posted') {
@@ -116,19 +119,28 @@ reportsRouter.post('/:id/approve', async (c) => {
   if (!existing) return c.json({ ok: false, error: NOT_FOUND }, 404);
 
   // Optional body: only the owner's answer to a duplicate already shown; unreadable counts as none.
-  const choice = parsePostChoice(await c.req.json().catch(() => null));
+  const sent = await c.req.json().catch(() => null) as unknown;
+  const { seen: shown, ...answer } = (sent ?? {}) as Record<string, unknown>;
+  const choice = parsePostChoice(Array.isArray(sent) || typeof sent !== 'object' ? sent : answer);
   if (choice === 'invalid') return c.json({ ok: false, error: DUPLICATE_ANSWER_HELP }, 400);
+  const seen = SeenSchema.safeParse(shown);
+  const changed = () => c.json({ ok: false, error: REPORT_CHANGED }, 409);
+
+  const gh = githubStatus();
+  const account = gh.connected ? gh.login ?? '' : null;
+  if (existing.status === 'awaiting_approval' && (!seen.success || seen.data.account !== account)) return changed();
 
   // Consume the approval, then send, so nothing is delivered that was not approved; when nothing
   // is delivered the decision is handed back below.
-  const approved = approveOnce(id);
-  if (!approved) {
+  if (!seen.success || !approveOnce(id, seen.data.updatedAt)) {
+    const status = getReport(id)?.status;
+    if (status === 'awaiting_approval') return changed();
     return c.json({ ok: false, error: 'This report was already decided, it is '
-      + `${existing.status}. One approval, one delivery.` }, 409);
+      + `${status}. One approval, one delivery.` }, 409);
   }
 
-  if (githubStatus().connected) {
-    const outcome = await postApprovedReport(id, choice);
+  if (account !== null) {
+    const outcome = await postApprovedReport(id, choice, account);
     if (outcome.kind === 'created' || outcome.kind === 'commented') {
       broadcast({ type: 'report:resolved', data: { id, status: 'posted' } });
       // `labelsDropped` rides the success answer: the issue landed unlabelled and only the owner can label it.
@@ -138,10 +150,11 @@ reportsRouter.post('/:id/approve', async (c) => {
     }
     // Nothing left the box, so return the approval: the row goes back on the card, decidable.
     // Leaving it `approved` would strand it off the list the card reads.
-    releaseApproval(id);
+    const released = releaseApproval(id);
     if (outcome.kind === 'duplicate-found') {
+      // `updatedAt` moved with the hand-back, not the text: the owner's answer is still for what was shown.
       return c.json({ ok: true, data: { status: 'awaiting_approval', issueUrl: null,
-        issueNumber: null, exportPath: null, duplicate: outcome.match } });
+        issueNumber: null, exportPath: null, duplicate: outcome.match, updatedAt: released?.updatedAt } });
     }
     return routeFailure(c, logger, new Error(outcome.error),
       { status: 502, level: 'warn', message: outcome.error });
@@ -171,7 +184,8 @@ reportsRouter.post('/:id/cancel', (c) => {
   if (!existing) return c.json({ ok: false, error: NOT_FOUND }, 404);
   const row = cancelReport(id);
   if (!row) {
-    return c.json({ ok: false, error: `This report is ${existing.status} and cannot be cancelled.` }, 409);
+    return c.json({ ok: false, error: existing.status === 'approved' ? 'This report is being posted right now.'
+      : `This report is ${existing.status} and cannot be cancelled.` }, 409);
   }
   broadcast({ type: 'report:resolved', data: { id, status: 'cancelled' } });
   return c.json({ ok: true, data: { status: 'cancelled' } });

@@ -57,6 +57,7 @@ const row = (): api.ReportRow => ({
   approvedAt: null, postedAt: null, issueUrl: null, issueNumber: null, exportPath: null,
 });
 
+const SEEN = { updatedAt: '2020-01-01T00:00:00.000Z', account: 'an-example-account' };
 const mocked = () => vi.mocked(api);
 
 /** Get to the duplicate panel the way an owner does: press Post and be asked. */
@@ -90,21 +91,21 @@ describe('the duplicate question, answered in a browser', () => {
     const link = screen.getByRole('link', { name: 'Read it first' });
     expect(link.getAttribute('href')).toBe(MATCH.url);
     // The FIRST press carried no choice: the question is a question.
-    expect(mocked().approveReport).toHaveBeenCalledWith(REPORT_ID, undefined);
+    expect(mocked().approveReport).toHaveBeenCalledWith(REPORT_ID, SEEN, undefined);
   });
 
   it('"Add to it" sends the number of the issue it showed', async () => {
     await askTheQuestion();
     fireEvent.click(screen.getByRole('button', { name: 'Add to it' }));
     await waitFor(() => expect(mocked().approveReport).toHaveBeenCalledTimes(2));
-    expect(mocked().approveReport).toHaveBeenLastCalledWith(REPORT_ID, { addToExisting: MATCH.number });
+    expect(mocked().approveReport).toHaveBeenLastCalledWith(REPORT_ID, SEEN, { addToExisting: MATCH.number });
   });
 
   it('"Post separately" sends that, and never a number', async () => {
     await askTheQuestion();
     fireEvent.click(screen.getByRole('button', { name: 'Post separately' }));
     await waitFor(() => expect(mocked().approveReport).toHaveBeenCalledTimes(2));
-    expect(mocked().approveReport).toHaveBeenLastCalledWith(REPORT_ID, { postSeparately: true });
+    expect(mocked().approveReport).toHaveBeenLastCalledWith(REPORT_ID, SEEN, { postSeparately: true });
   });
 
   it('"Not now" posts nothing at all and leaves the report waiting', async () => {

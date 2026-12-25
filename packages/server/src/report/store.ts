@@ -107,7 +107,7 @@ export function createReport(agentId: string, lane: FailureLane, signature: stri
 export function listOpenReports(limit = 50): ReportRow[] {
   return (getDb().prepare(
     `SELECT ${COLUMNS} FROM dojo_reports WHERE status = 'awaiting_approval'
-      ORDER BY created_at DESC, id DESC LIMIT ?`,
+      ORDER BY created_at, rowid LIMIT ?`,
   ).all(limit) as DbRow[]).map(toReport);
 }
 
@@ -151,7 +151,8 @@ export function editBrief(id: string, patch: Partial<ReportBrief>): ReportRow | 
       if (typeof value === 'string') next[key] = value;
     }
     return db.prepare(
-      `UPDATE dojo_reports SET brief_json = ?, updated_at = datetime('now')
+      // To the millisecond: `approveOnce` tells one text from the next by this stamp.
+      `UPDATE dojo_reports SET brief_json = ?, updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now')
         WHERE id = ? AND status = 'awaiting_approval'`,
     ).run(JSON.stringify(next), id).changes === 1;
   })();
@@ -167,13 +168,14 @@ export function submitForApproval(id: string): ReportRow | null {
   );
 }
 
-export function approveOnce(id: string): ReportRow | null {
+/** `seenUpdatedAt` is the stamp of the text the approver was shown; a text changed since is not approved. */
+export function approveOnce(id: string, seenUpdatedAt: string): ReportRow | null {
   const db = getDb();
   const info = db.prepare(
     `UPDATE dojo_reports
         SET status = 'approved', approved_at = datetime('now'), updated_at = datetime('now')
-      WHERE id = ? AND status = 'awaiting_approval'`,
-  ).run(id);
+      WHERE id = ? AND status = 'awaiting_approval' AND updated_at = ?`,
+  ).run(id, seenUpdatedAt);
   if (info.changes !== 1) return null;
   return getReport(id);
 }
@@ -211,12 +213,12 @@ export function markExported(id: string, exportPath: string): ReportRow | null {
   );
 }
 
-/** The safe direction, legal from anywhere a report has not yet been delivered. */
+/** The safe direction, legal until the report is approved: from there a send may be under way. */
 export function cancelReport(id: string): ReportRow | null {
   return transition(
     `UPDATE dojo_reports
         SET status = 'cancelled', updated_at = datetime('now')
-      WHERE id = ? AND status IN ('drafting', 'awaiting_approval', 'approved')`,
+      WHERE id = ? AND status IN ('drafting', 'awaiting_approval')`,
     [id], id,
   );
 }

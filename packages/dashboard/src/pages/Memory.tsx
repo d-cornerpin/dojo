@@ -325,6 +325,7 @@ export const Memory = () => {
           <div className="flex-1 flex flex-col min-w-0 min-h-0">
             {rightPanel === 'detail' && selectedId && (
               <SummaryDetail
+                key={`${agentId}/${selectedId}`}
                 summaryId={selectedId}
                 agentId={agentId}
                 onDeleted={handleDeleted}

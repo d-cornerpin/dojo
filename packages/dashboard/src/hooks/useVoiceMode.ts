@@ -118,8 +118,10 @@ export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResu
     };
   }, []);
 
-  // A session belongs to the agent it was started on: another agent on screen, or none, ends it.
+  // A session belongs to the agent it was started on: another agent on screen, or none, ends it,
+  // and a setup asked for on the old one starts nothing.
   useEffect(() => {
+    setSetupNeeded(false);
     if (clientRef.current && clientRef.current.agentId !== agentId) {
       void clientRef.current.stop();
       clientRef.current = null;
@@ -205,6 +207,7 @@ export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResu
     // gets ~20s of silence while the speech model downloads and the voice loads.
     try {
       const modelsRes = await api.getVoiceModels();
+      if (agentRef.current !== agentId) return;   // another agent came on screen during the check
       if (modelsRes.ok && modelsRes.data.missing.length > 0) {
         setSetupNeeded(true);
         return;
@@ -212,7 +215,7 @@ export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResu
     } catch { /* If the check itself fails, fall through and try to start anyway. */ }
     await startVoice();
     } finally { startingRef.current = false; }
-  }, [state, startVoice]);
+  }, [state, startVoice, agentId]);
 
   const completeSetup = useCallback(async () => {
     setSetupNeeded(false);

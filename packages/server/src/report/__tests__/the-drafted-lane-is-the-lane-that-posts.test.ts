@@ -247,7 +247,7 @@ describe('the poster looks for the digest the agent\'s lane produced', () => {
     const { id, provisionalSignature } = await draftOnLane('wrong-answer');
     const drafted = getReport(id)!.signature;
     submitForApproval(id);
-    approveOnce(id);
+    approveOnce(id, getReport(id)!.updatedAt);
 
     const outcome = await postApprovedReport(id);
     expect(outcome.kind, JSON.stringify(outcome)).toBe('created');
@@ -269,7 +269,7 @@ describe('the poster looks for the digest the agent\'s lane produced', () => {
       calls = [];
       const { id } = await draftOnLane(lane);
       submitForApproval(id);
-      approveOnce(id);
+      approveOnce(id, getReport(id)!.updatedAt);
       await postApprovedReport(id);
       const search = calls.find(c => c.url.includes('/search/issues'));
       expect(search, `no search ran for lane ${lane}`).toBeTruthy();

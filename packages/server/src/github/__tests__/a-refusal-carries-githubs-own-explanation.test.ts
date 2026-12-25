@@ -70,7 +70,7 @@ vi.mock('../../db/connection.js', async () => {
 
 import { runMigrations } from '../../db/migrations.js';
 import {
-  createReport, attachDraft, submitForApproval, approveOnce, type ReportBrief,
+  createReport, attachDraft, submitForApproval, approveOnce, getReport, type ReportBrief,
 } from '../../report/store.js';
 import { saveGithubAccount, disconnectGithub, getGithubAccount, getGithubToken } from '../account.js';
 import { githubStatus } from '../status.js';
@@ -113,7 +113,7 @@ function approved(): string {
   const r = createReport('agent-1', 'tool-error', SIGNATURE);
   attachDraft(r.id, { lane: r.lane, signature: r.signature, brief: BRIEF, telemetry: TELEMETRY, bundlePath: '/tmp/never-opened/bundle.json' });
   submitForApproval(r.id);
-  approveOnce(r.id);
+  approveOnce(r.id, getReport(r.id)!.updatedAt);
   return r.id;
 }
 

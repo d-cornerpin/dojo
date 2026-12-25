@@ -124,7 +124,7 @@ function approved(signature = SIGNATURE, brief: ReportBrief = BRIEF): string {
   const r = createReport('agent-1', 'tool-error', signature);
   attachDraft(r.id, { lane: r.lane, signature: r.signature, brief, telemetry: TELEMETRY, bundlePath: '/tmp/never-opened/bundle.json' });
   submitForApproval(r.id);
-  approveOnce(r.id);
+  approveOnce(r.id, getReport(r.id)!.updatedAt);
   return r.id;
 }
 
@@ -458,7 +458,7 @@ describe('a development box cannot file an issue on the real tracker', () => {
     const r = store.createReport('agent-1', 'tool-error', SIGNATURE);
     store.attachDraft(r.id, { lane: r.lane, signature: r.signature, brief: BRIEF, telemetry: TELEMETRY, bundlePath: '/tmp/x/bundle.json' });
     store.submitForApproval(r.id);
-    store.approveOnce(r.id);
+    store.approveOnce(r.id, getReport(r.id)!.updatedAt);
 
     const outcome = await post.postApprovedReport(r.id);
     expect(outcome.kind).toBe('failed');
@@ -475,7 +475,7 @@ describe('a development box cannot file an issue on the real tracker', () => {
     const r = store.createReport('agent-1', 'tool-error', SIGNATURE);
     store.attachDraft(r.id, { lane: r.lane, signature: r.signature, brief: BRIEF, telemetry: TELEMETRY, bundlePath: '/tmp/x/bundle.json' });
     store.submitForApproval(r.id);
-    store.approveOnce(r.id);
+    store.approveOnce(r.id, getReport(r.id)!.updatedAt);
 
     // The search answers, and the answer handler clears the flag — the widest window there is
     // between the decision to post and the post itself.
@@ -495,7 +495,7 @@ describe('a development box cannot file an issue on the real tracker', () => {
     const r = store.createReport('agent-1', 'tool-error', SIGNATURE);
     store.attachDraft(r.id, { lane: r.lane, signature: r.signature, brief: BRIEF, telemetry: TELEMETRY, bundlePath: '/tmp/x/bundle.json' });
     store.submitForApproval(r.id);
-    store.approveOnce(r.id);
+    store.approveOnce(r.id, getReport(r.id)!.updatedAt);
 
     const outcome = await post.postApprovedReport(r.id);
     expect(outcome.kind).toBe('created');

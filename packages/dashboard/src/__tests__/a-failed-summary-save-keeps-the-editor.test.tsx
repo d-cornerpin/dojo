@@ -2,7 +2,7 @@
 // not by replacing it, so the text the owner typed survives a failed save.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import * as api from '../lib/api';
 import { SummaryDetail } from '../components/SummaryDetail';
 
@@ -58,5 +58,20 @@ describe('a failed summary save', () => {
     await editAndSave(onUpdated);
     await waitFor(() => expect(onUpdated).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+  });
+});
+
+describe('two summaries read out of order', () => {
+  it('a late answer for the first never stands under the second', async () => {
+    let first!: (v: unknown) => void;
+    vi.mocked(api.getSummaryDetail).mockImplementation(((_a: string, id: string) => id === 's1'
+      ? new Promise((r) => { first = r; })
+      : Promise.resolve({ ok: true, data: { ...detail, id: 's2', content: 'second text' } })) as never);
+    const page = (id: string) => <SummaryDetail summaryId={id} agentId="a" onDeleted={() => {}} onUpdated={() => {}} onSelect={() => {}} />;
+    const view = render(page('s1'));
+    view.rerender(page('s2'));
+    await screen.findByText('second text');
+    await act(async () => { first({ ok: true, data: detail }); });
+    expect(screen.queryByText('original text')).toBeNull();
   });
 });

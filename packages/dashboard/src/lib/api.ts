@@ -455,32 +455,34 @@ async function uploadFileChunked(
   return { ok: true, data: finishJson.data };
 }
 
+// The answer lists the files in the order they were given, whichever path each one took.
 export const uploadFiles = async (agentId: string, files: File[]): Promise<ApiResponse<AttachmentInfo[]>> => {
   // Route large files through the chunked path so they survive the
   // Cloudflare tunnel's 100 MB per-request body limit. Small files keep
   // using the one-shot multipart endpoint, fewer round trips.
-  const largeFiles = files.filter(f => f.size >= CHUNKED_UPLOAD_THRESHOLD);
-  const smallFiles = files.filter(f => f.size < CHUNKED_UPLOAD_THRESHOLD);
+  const slots = [...files.entries()];
+  const smallFiles = slots.filter(([, f]) => f.size < CHUNKED_UPLOAD_THRESHOLD);
   const results: AttachmentInfo[] = [];
 
-  for (const file of largeFiles) {
+  for (const [i, file] of slots) {
+    if (file.size < CHUNKED_UPLOAD_THRESHOLD) continue;
     const result = await uploadFileChunked(agentId, file);
     if (!result.ok) {
       return { ok: false as const, error: `Chunked upload failed for "${file.name}": ${result.error}` };
     }
-    results.push(result.data);
+    results[i] = result.data;
   }
 
   if (smallFiles.length > 0) {
     const formData = new FormData();
-    for (const file of smallFiles) {
+    for (const [, file] of smallFiles) {
       formData.append('files', file);
     }
     const data = await requestForm<AttachmentInfo[]>(`/upload/${agentId}`, formData);
     if (!data.ok) {
       return { ok: false as const, error: data.error || 'Upload failed' };
     }
-    results.push(...data.data);
+    data.data.forEach((info, n) => { results[smallFiles[n][0]] = info; });
   }
 
   return { ok: true as const, data: results };
@@ -2297,7 +2299,10 @@ export interface ReportDelivery {
   status: string; issueUrl: string | null; issueNumber: number | null;
   exportPath: string | null; newIssueUrl?: string; bodyWasTrimmed?: boolean; reportText?: string;
   duplicate?: { number: number; url: string; title: string } | null; labelsDropped?: string | null;
+  updatedAt?: string;
 }
+/** What the card showed when Post was pressed. `account` null = it promised a file, not an issue. */
+export interface ReportSeen { updatedAt: string; account: string | null }
 /** The owner's answer to "someone already reported this". No answer = they were never asked. */
 export type PostChoice = { addToExisting: number } | { postSeparately: true };
 export const listOpenReports = async (): Promise<ApiResponse<ReportRow[]> & { destinationRepo?: string }> =>
@@ -2306,9 +2311,9 @@ export const listOpenReports = async (): Promise<ApiResponse<ReportRow[]> & { de
 export const editReportBrief = async (id: string, edits: Partial<ReportBrief>): Promise<ApiResponse<ReportRow>> =>
   request<ReportRow>(`/reports/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(edits) });
 /** THE ONE DOOR. Nothing else in this file can publish a report. */
-export const approveReport = async (id: string, choice?: PostChoice): Promise<ApiResponse<ReportDelivery>> =>
+export const approveReport = async (id: string, seen: ReportSeen, choice?: PostChoice): Promise<ApiResponse<ReportDelivery>> =>
   request<ReportDelivery>(`/reports/${encodeURIComponent(id)}/approve`,
-    { method: 'POST', body: JSON.stringify(choice ?? {}) });
+    { method: 'POST', body: JSON.stringify({ seen, ...choice }) });
 export const cancelReport = async (id: string): Promise<ApiResponse<{ status: string }>> =>
   request(`/reports/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
 

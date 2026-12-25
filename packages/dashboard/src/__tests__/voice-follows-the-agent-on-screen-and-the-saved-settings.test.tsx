@@ -17,6 +17,7 @@ vi.mock('../lib/api', () => ({
   getVoiceModels: vi.fn(async () => ({ ok: true, data: { missing: [] } })),
 }));
 
+import * as api from '../lib/api';
 import { useVoiceMode, invalidateSavedVoiceSettings } from '../hooks/useVoiceMode';
 
 beforeEach(() => { made.clients.length = 0; made.saved = {}; invalidateSavedVoiceSettings(); });
@@ -40,5 +41,17 @@ describe('a voice client already built', () => {
     await act(() => result.current.toggle());
     expect(made.clients).toHaveLength(1);
     expect(made.clients[0].bargeInEnabled).toBe(true);
+  });
+});
+
+describe('a first-time setup asked for on one agent', () => {
+  it('is dropped when another agent comes on screen', async () => {
+    vi.mocked(api.getVoiceModels).mockResolvedValueOnce({ ok: true, data: { missing: [{}] } } as never);
+    const { result, rerender } = renderHook(({ agentId }) => useVoiceMode({ agentId }), { initialProps: { agentId: 'a1' } });
+    await act(() => result.current.toggle());
+    expect(result.current.setupNeeded).toBe(true);
+    rerender({ agentId: 'a2' });
+    expect(result.current.setupNeeded).toBe(false);
+    expect(made.clients).toEqual([]);
   });
 });
