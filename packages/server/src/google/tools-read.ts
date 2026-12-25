@@ -747,7 +747,7 @@ export async function executeGoogleReadTool(
       const contentUrl = `${DRIVE_BASE}/files/${encodeURIComponent(fileId)}${native ? '/export?mimeType=text/plain&' : '?alt=media&'}supportsAllDrives=true`;
       const result = await googleRead(contentUrl, agentId, agentName, 'drive_read', { fileId, name: metaData?.name }, slot);
       if (!result.ok) return `Error reading file content: ${result.error}`;
-      const body = typeof result.data === 'string' ? result.data : JSON.stringify(result.data, null, 2);
+      const body = String(result.data ?? '');
 
       const paged = applyTextPagination(
         body,

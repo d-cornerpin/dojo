@@ -64,6 +64,11 @@ function moodToEmotion(raw: string | null): OrbEmotionName | null {
   return EMOTION_SYNONYMS[raw] ?? null;
 }
 
+/** A UUID-shaped id for a new message. `crypto.randomUUID` is missing on a page served over plain http. */
+const newMessageId = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+    .replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system' | 'tool';
@@ -87,6 +92,8 @@ interface ChatMessage {
   displayKind?: DisplayKind | null;
   /** The owner called this send off before the agent started on it. A mark, never a removal. */
   calledOff?: boolean;
+  /** Sent from this page and not yet echoed or read back from the server. */
+  pending?: boolean;
 }
 
 // Owner-facing text: drop the SOURCE envelope and internal tracker tag; plain notes pass through.
@@ -368,7 +375,7 @@ const sendFiles = (msg: ChatMessage, toolUse: ContentBlock) => {
   return (msg.attachments ?? []).filter((a) => named.includes(a.filename));
 };
 
-const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; toolUse: ContentBlock; serverBadge?: ChannelBadge | null }) => {
+const ChannelSendBubble = ({ msg, toolUse, serverBadge, sending }: { msg: ChatMessage; toolUse: ContentBlock; serverBadge?: ChannelBadge | null; sending: boolean }) => {
   const name = toolUse.name ?? '';
   const channel = channelOfSendTool(name);
   if (!channel || !isChannelSendBubbleTool(name)) return null;
@@ -382,7 +389,8 @@ const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; to
         : '';
   const files = sendFiles(msg, toolUse);
   // Prefer the server-resolved badge (carries the display name); fall back to the raw handle, never both.
-  const badge = serverBadge ?? outboundBadge(channel, sendToolRecipient(name, (toolUse.input as Record<string, unknown>) ?? {}));
+  const badge = serverBadge ?? outboundBadge(channel, sendToolRecipient(name, (toolUse.input as Record<string, unknown>) ?? {}),
+    sending ? { kind: 'sending', reason: null } : null);   // no result yet: not sent yet
   return (
     <div className="flex flex-col items-start">
       <Origin icon={badge.icon} label={badge.label} className="mb-1 ml-1" />
@@ -871,6 +879,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
     // chat:message: the canonical JSON replaces a streaming bubble's content: it carries the tool_use blocks.
     const unsubMessage = subscribe('chat:message', (event: WsEvent) => {
       const e = event as ChatMessageEvent;
+      if (e.message.role === 'user') echoedRef.current.add(e.message.id);   // for any agent: a send can outlive the switch
       if (e.agentId !== agentIdRef.current) return;
 
       // Orb mood from the canonical message: non-streamed replies, markers the stream parse missed.
@@ -887,36 +896,13 @@ export const Chat = ({ panel = null }: ChatProps) => {
             attachments: e.message.attachments ?? existing.attachments,
             createdAt: e.message.createdAt ?? existing.createdAt,
             isStreaming: false,
+            pending: false,
             // Carry the turn's conversation key so a finalized tool-only row's chips
             // read background-vs-user live exactly as on reload (null = background run).
             conversationId: e.message.conversationId ?? existing.conversationId,
           };
           // Never tail-move a finalized bubble: a mid-stream user message would sit above its response.
           return updated;
-        }
-
-        // Reconcile with handleSend's optimistic temp- bubble: temp ids never match, so no doubling.
-        if (e.message.role === 'user') {
-          // Compare on the typed-text core: the broadcast carries attachment tags and
-          // injected technique context the optimistic bubble never had, so an un-normalized
-          // compare fails dedup and renders every enriched message twice.
-          const broadcastCore = stripBuilderContext(stripAttachmentTags(e.message.content));
-          const tempIdx = prev.findIndex(
-            (m) => m.role === 'user' && m.id.startsWith('temp-') &&
-                   stripBuilderContext(stripAttachmentTags(m.content)) === broadcastCore,
-          );
-          if (tempIdx >= 0) {
-            const updated = [...prev];
-            updated[tempIdx] = {
-              ...updated[tempIdx],
-              id: e.message.id,
-              createdAt: e.message.createdAt,
-              attachments: e.message.attachments ?? updated[tempIdx].attachments,
-              // The optimistic bubble has no conversation; without the frame's the reply shows collapsed.
-              conversationId: e.message.conversationId ?? updated[tempIdx].conversationId,
-            };
-            return updated;
-          }
         }
 
         return [
@@ -1026,6 +1012,8 @@ export const Chat = ({ panel = null }: ChatProps) => {
   const [refused, setRefused] = useState<RefusedDraft[]>([]);
   const onRestored = useCallback((back: RefusedDraft[]) => setRefused((list) => list.filter((r) => !back.includes(r))), []);
 
+  const echoedRef = useRef(new Set<string>());   // user message ids the server has echoed
+
   const handleSend = async (content: string, attachments?: AttachmentInfo[]) => {
     const wasWorking = isWorking; // a send made behind a running turn is the one that can be taken back
     const wasAwaiting = awaitingUserReply;
@@ -1042,8 +1030,10 @@ export const Chat = ({ panel = null }: ChatProps) => {
     const plan = techSession.active ? techSession.prepareOutgoing(content) : null;
     const outgoing = plan ? plan.outgoing : content;
 
+    // The bubble has the message's real id from the start: the server stores it under this one.
     const userMsg: ChatMessage = {
-      id: `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: newMessageId(),
+      pending: true,
       role: 'user',
       content,
       createdAt: new Date().toISOString(),
@@ -1051,21 +1041,28 @@ export const Chat = ({ panel = null }: ChatProps) => {
     };
     setMessages((prev) => [...prev, userMsg]);
 
-    const result = await api.sendMessage(AGENT_ID, outgoing, attachments);
-    if (!result.ok) {
+    const send = () => api.sendMessage(AGENT_ID, outgoing, attachments, userMsg.id);
+    let result = await send();
+    // Only a 4xx is the server's refusal. Anything else may have lost the answer after storing the message;
+    // the same id again cannot start the work twice.
+    const refusedByServer = () => !result.ok && result.status !== undefined && result.status >= 400 && result.status < 500;
+    if (!result.ok && !refusedByServer()) result = await send();
+    if (!result.ok && !echoedRef.current.has(userMsg.id)) {
       plan?.rollback();
       // Put the working state back as it was, unless a status frame has since said how it is.
       if (statusFrameSeqRef.current === framesAtSend) {
         setIsWorking(wasWorking);
         setAwaitingUserReply(wasAwaiting);
       }
-      // The server refused it: take the bubble back out and hand the text (and attachments) to the composer.
+      // Take the bubble back out and hand the text (and attachments) to the composer.
       setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
       setRefused((list) => [...list, { agentId: AGENT_ID, text: content, attachments }]);
-      toast.error(`${result.error} Your message was not sent. It goes back in the box for the agent you sent it to, so you can edit and resend.`);
+      toast.error(refusedByServer()
+        ? `${result.error} Your message was not sent. It goes back in the box for the agent you sent it to, so you can edit and resend.`
+        : `${result.error} Your message may or may not have arrived. It goes back in the box for the agent you sent it to: look in the chat before you send it again.`);
     } else {
       plan?.commit();
-      noteSent(result.data.messageId, wasWorking);
+      noteSent(userMsg.id, wasWorking);
     }
   };
 
@@ -1450,7 +1447,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
                   {text && (
                     <AssistantBubble msg={{ ...msg, content: text, attachments: msg.attachments?.filter((a) => !sent.includes(a)) }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} under={underOf(msg)} />
                   )}
-                  {sends.map((b, i) => <ChannelSendBubble key={b.id ?? i} msg={msg} toolUse={b} serverBadge={i === 0 ? sendBadge : null} />)}
+                  {sends.map((b, i) => <ChannelSendBubble key={b.id ?? i} msg={msg} toolUse={b} serverBadge={i === 0 ? sendBadge : null} sending={!toolResultById.has(b.id ?? '')} />)}
                 </div>
               );
             }

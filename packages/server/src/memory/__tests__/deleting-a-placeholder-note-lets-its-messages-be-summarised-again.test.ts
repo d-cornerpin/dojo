@@ -82,7 +82,8 @@ describe('deleting a placeholder note lets its messages be summarised again', ()
 
   it('the forensic purge removes the row and its messages are owed a summary', async () => {
     const { id, messageIds } = await placeholder();
-    const res = await call('POST', '/forensic-purge', { items: [{ kind: 'summary', id }] });
+    const { content } = db().prepare('SELECT content FROM summaries WHERE id = ?').get(id) as { content: string };
+    const res = await call('POST', '/forensic-purge', { q: content.slice(0, 20), items: [{ kind: 'summary', id }] });
     const body = await res.json() as { ok: boolean; data?: { deleted?: number } };
     expect(res.status).toBe(200);
     expect(body.ok).toBe(true);

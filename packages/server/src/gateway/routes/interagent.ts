@@ -100,7 +100,7 @@ function rowToInterAgentMessage(
 // rows, returned in time order. Returns { ok, data: InterAgentMessage[] }.
 interAgentRouter.get('/:agentId', (c) => {
   const agentId = c.req.param('agentId');
-  const limit = Math.min(parseInt(c.req.query('limit') ?? '100', 10) || 100, 200);
+  const limit = Math.max(1, Math.min(parseInt(c.req.query('limit') ?? '100', 10) || 100, 200));
 
   const db = getDb();
 

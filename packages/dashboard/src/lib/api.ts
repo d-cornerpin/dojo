@@ -404,7 +404,7 @@ async function uploadFileChunked(
   agentId: string,
   file: File,
 ): Promise<{ ok: true; data: AttachmentInfo } | { ok: false; error: string }> {
-  // 1. Start a session, server allocates uploadId + a .part file.
+  // 1. Start a session, server allocates uploadId + a ~part file.
   const start = await requestRaw(`/upload/start/${agentId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -423,7 +423,7 @@ async function uploadFileChunked(
   const uploadId = startJson.data.uploadId;
 
   // 2. Send chunks sequentially. Chunks must arrive in order; any
-  //    failure aborts the whole upload (server-side .part stays on disk
+  //    failure aborts the whole upload (server-side ~part stays on disk
   //    and gets cleaned up by the 1h idle-session reaper).
   const totalChunks = Math.max(1, Math.ceil(file.size / UPLOAD_CHUNK_SIZE));
   for (let i = 0; i < totalChunks; i++) {
@@ -444,7 +444,7 @@ async function uploadFileChunked(
     }
   }
 
-  // 3. Finalize. Server validates assembled size, renames .part → final.
+  // 3. Finalize. Server validates assembled size, renames ~part → final.
   const finish = await requestRaw(`/upload/finish/${agentId}/${uploadId}`, { method: 'POST' });
   if (!finish.ok) return { ok: false, error: finish.error || 'Failed to finalize upload' };
   const finishResp = finish.response;
@@ -513,10 +513,11 @@ export const sendMessage = async (
   agentId: string,
   content: string,
   attachments?: AttachmentInfo[],
+  id?: string,   // the new message's id: the server answers a resend of it without running it again
 ): Promise<ApiResponse<SendMessageResponse>> => {
   return request<SendMessageResponse>(`/chat/${agentId}/messages`, {
     method: 'POST',
-    body: JSON.stringify({ content, attachments: attachments?.length ? attachments : undefined }),
+    body: JSON.stringify({ id, content, attachments: attachments?.length ? attachments : undefined }),
   });
 };
 
@@ -1175,11 +1176,11 @@ export const getBriefing = async (
 export const updateBriefing = async (
   agentId: string,
   content: string,
-  baseId?: string,   // the briefing this edit was built on; the server refuses it if a newer one exists
+  baseContent?: string,   // the text this edit was built on; the server refuses it if the stored text differs
 ): Promise<ApiResponse<void>> => {
   return request<void>(`/memory/${agentId}/briefing`, {
     method: 'PUT',
-    body: JSON.stringify(baseId === undefined ? { content } : { content, baseId }),
+    body: JSON.stringify({ content, baseContent }),
   });
 };
 

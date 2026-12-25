@@ -1,5 +1,5 @@
 // Files in the uploads folders are the owner's: the start-up and daily clean-up keeps every one of them,
-// however old. Only a half-finished chunked upload (a `.part` file) older than a week is removed.
+// however old. Only a half-finished chunked upload (named `~part`, which no upload can be) older than a week is removed.
 
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
@@ -13,16 +13,19 @@ describe('an upload older than a week', () => {
     const dir = path.join(homeDir(), '.dojo', 'uploads', 'agent-week-old');
     fs.mkdirSync(dir, { recursive: true });
     const report = path.join(dir, 'contract.pdf');
-    const oldPart = path.join(dir, '1700000000000_video.mov.part');
-    const newPart = path.join(dir, '1800000000000_photo.jpg.part');
-    for (const f of [report, oldPart, newPart]) fs.writeFileSync(f, 'x');
+    const oldPart = path.join(dir, '1700000000000_video.mov~part');
+    const newPart = path.join(dir, '1800000000000_photo.jpg~part');
+    const ownPart = path.join(dir, '1700000000000_archive.zip.part');
+    for (const f of [report, ownPart, oldPart, newPart]) fs.writeFileSync(f, 'x');
     const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
     fs.utimesSync(report, eightDaysAgo, eightDaysAgo);
     fs.utimesSync(oldPart, eightDaysAgo, eightDaysAgo);
+    fs.utimesSync(ownPart, eightDaysAgo, eightDaysAgo);
 
     removeAbandonedPartFiles();
 
     expect(fs.existsSync(report)).toBe(true);
+    expect(fs.existsSync(ownPart)).toBe(true);
     expect(fs.existsSync(oldPart)).toBe(false);
     expect(fs.existsSync(newPart)).toBe(true);
   });

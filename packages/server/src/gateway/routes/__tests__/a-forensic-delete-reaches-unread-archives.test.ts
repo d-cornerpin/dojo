@@ -127,8 +127,8 @@ interface PurgeBody {
 }
 const search = (q: string): Promise<SearchBody> =>
   call('GET', `/forensic-search?q=${encodeURIComponent(q)}`).then((r) => r.json() as Promise<SearchBody>);
-const purge = (kind: string, id: string): Promise<PurgeBody> =>
-  call('POST', '/forensic-purge', { items: [{ kind, id }] }).then((r) => r.json() as Promise<PurgeBody>);
+const purge = (kind: string, id: string, q = 'gate'): Promise<PurgeBody> =>
+  call('POST', '/forensic-purge', { q, items: [{ kind, id }] }).then((r) => r.json() as Promise<PurgeBody>);
 
 describe('the forensic routes carry the owner\'s delete into the unread archive copies', () => {
   it('the search for the gate code sentence lists exactly one archive hit, and the read archive gives none', async () => {
@@ -201,7 +201,7 @@ describe('purging a project keeps its tasks', () => {
     });
     frames.length = 0;
 
-    await purge('project', projectId);
+    await purge('project', projectId, 'Garden');
 
     expect(frames.map((f) => [f.type, f.data.id, f.data.projectId ?? null])).toEqual([
       ['tracker:task_updated', taskIds[0], null],

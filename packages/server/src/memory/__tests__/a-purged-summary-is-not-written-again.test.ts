@@ -58,7 +58,7 @@ function seed(): { summaryId: string; messageIds: string[] } {
 }
 
 const purge = (summaryId: string): Promise<Response> =>
-  call('POST', '/forensic-purge', { items: [{ kind: 'summary', id: summaryId }] });
+  call('POST', '/forensic-purge', { q: '4471', items: [{ kind: 'summary', id: summaryId }] });
 const del = (summaryId: string): Promise<Response> => call('DELETE', `/${AGENT}/summary/${summaryId}`, {});
 
 beforeEach(() => {

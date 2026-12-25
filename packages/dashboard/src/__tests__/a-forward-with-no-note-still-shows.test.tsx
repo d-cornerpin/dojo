@@ -30,13 +30,18 @@ const row = {
   ]),
 };
 
+const results = {
+  ...row, id: 'r2', role: 'tool',
+  content: JSON.stringify(['c1', 'c2'].map((id) => ({ type: 'tool_result', tool_use_id: id, content: 'Forwarded' }))),
+};
+
 afterEach(() => { vi.resetAllMocks(); });
 
 describe('a forward with no note', () => {
   it('draws a badge naming the recipient for each send', async () => {
     vi.mocked(api).getAgent.mockResolvedValue({ ok: true, data: { id: 'primary', status: 'idle' } } as never);
     vi.mocked(api).getChatHistory.mockImplementation((async (_id: string, _l?: number, before?: string) => (
-      { ok: true, data: before ? [] : [row] }
+      { ok: true, data: before ? [] : [row, results] }
     )) as unknown as typeof api.getChatHistory);
     render(chatPage);
     await waitFor(() => expect(screen.queryByText('to a@example.com via email')).not.toBeNull());

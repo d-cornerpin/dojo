@@ -35,7 +35,8 @@ import { TechniqueSessionProvider } from '../components/TechniqueSessionProvider
 import { OrbProvider } from '../components/orb/OrbProvider';
 
 const AGENT = 'primary';
-const SENT = 'm-sent';
+/** The id the page made for its last send. */
+const sent = () => vi.mocked(api).sendMessage.mock.calls.at(-1)![3]!;
 
 const shell = (page: ReactElement) => (
   <MemoryRouter>
@@ -50,11 +51,11 @@ const box = () => screen.getByPlaceholderText('Message the Dojo') as HTMLTextAre
 const takeBack = () => screen.queryByRole('button', { name: 'Waiting · Take back' });
 const mark = () => screen.queryByText('Called off');
 
-/** The server's echo of an accepted send: the optimistic bubble takes the stored id. */
+/** The server's echo of an accepted send, under the page's own id. */
 const echo = (text: string) => act(async () => {
   emitFrame('chat:message', {
     agentId: AGENT,
-    message: { id: SENT, role: 'user', content: text, createdAt: new Date().toISOString(), attachments: null, conversationId: null },
+    message: { id: sent(), role: 'user', content: text, createdAt: new Date().toISOString(), attachments: null, conversationId: null },
   });
 });
 
@@ -71,8 +72,8 @@ beforeEach(() => {
     ok: true, data: { id: AGENT, name: 'Agent', status: 'idle', inFlight: { turn: 0, background: 0 } },
   } as unknown as Awaited<ReturnType<typeof api.getAgent>>);
   vi.mocked(api).getChatHistory.mockResolvedValue({ ok: true, data: [] } as never);
-  vi.mocked(api).sendMessage.mockResolvedValue({ ok: true, data: { messageId: SENT } } as never);
-  vi.mocked(api).takeBackMessage.mockResolvedValue({ ok: true, data: { messageId: SENT } } as never);
+  vi.mocked(api).sendMessage.mockResolvedValue({ ok: true, data: {} } as never);
+  vi.mocked(api).takeBackMessage.mockResolvedValue({ ok: true, data: {} } as never);
 });
 afterEach(() => { vi.resetAllMocks(); });
 
@@ -85,7 +86,7 @@ describe('a message sent while the agent works', () => {
     await echo('one more thing');
     await waitFor(() => expect(takeBack()).not.toBeNull());
     fireEvent.click(takeBack()!);
-    await waitFor(() => expect(api.takeBackMessage).toHaveBeenCalledWith(AGENT, SENT));
+    await waitFor(() => expect(api.takeBackMessage).toHaveBeenCalledWith(AGENT, sent()));
     await waitFor(() => expect(mark()).not.toBeNull());
     expect(takeBack()).toBeNull();
   });

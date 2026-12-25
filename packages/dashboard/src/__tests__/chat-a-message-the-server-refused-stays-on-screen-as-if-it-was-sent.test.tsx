@@ -65,7 +65,7 @@ const errorToast = () => toasts().find((t) => t.level === 'error')!.message;
 describe('a refused chat message', () => {
   it('leaves no sent bubble, puts the text back in the box, and the toast says so without the text', async () => {
     history(); agent();
-    vi.mocked(api).sendMessage.mockResolvedValue({ ok: false, error: 'Agent is terminated' } as never);
+    vi.mocked(api).sendMessage.mockResolvedValue({ ok: false, error: 'Agent is terminated', status: 400 } as never);
     render(shell(<Chat />));
     await typeAndSend('hello there');
     await waitFor(() => expect(toasts().some((t) => t.level === 'error')).toBe(true));
@@ -81,7 +81,7 @@ describe('a refused chat message', () => {
     history(); agent();
     const att = { fileId: 'f1', filename: 'notes.txt', mimeType: 'text/plain', size: 3, path: '/x/notes.txt', category: 'text' };
     vi.mocked(api).uploadFiles.mockResolvedValue({ ok: true, data: [att] } as never);
-    vi.mocked(api).sendMessage.mockResolvedValueOnce({ ok: false, error: 'Agent is terminated' } as never);
+    vi.mocked(api).sendMessage.mockResolvedValueOnce({ ok: false, error: 'Agent is terminated', status: 400 } as never);
     const { container } = render(shell(<Chat />));
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['abc'], 'notes.txt', { type: 'text/plain' })] } });
@@ -103,7 +103,7 @@ describe('a refused chat message', () => {
     await typeAndSend(long);
     await waitFor(() => expect(vi.mocked(api).sendMessage).toHaveBeenCalled());
     fireEvent.change(box(), { target: { value: 'something new' } });
-    await act(async () => { refuse({ ok: false, error: 'Agent is terminated' }); });
+    await act(async () => { refuse({ ok: false, error: 'Agent is terminated', status: 400 }); });
     await waitFor(() => expect(toasts().some((t) => t.level === 'error')).toBe(true));
     expect(box().value).toBe(`${long.trim()}\n\nsomething new`);
     expect(errorToast()).toContain('back in the box');
@@ -121,8 +121,8 @@ describe('a refused chat message', () => {
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['x'], 'n.txt')] } });
     await typeAndSend('third with a file');
-    await act(async () => { refuse[0]({ ok: false, error: 'busy' }); });
-    await act(async () => { refuse[1]({ ok: false, error: 'busy' }); });
+    await act(async () => { refuse[0]({ ok: false, error: 'busy', status: 400 }); });
+    await act(async () => { refuse[1]({ ok: false, error: 'busy', status: 400 }); });
     await act(async () => { uploaded({ ok: false, error: 'upload broke' }); });
     expect(box().value).toBe('first words\n\nsecond words\n\nthird with a file');
   });

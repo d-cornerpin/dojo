@@ -16,17 +16,21 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState('');
+  const [base, setBase] = useState('');   // the stored text the edit started from
   const [saving, setSaving] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [asking, setAsking] = useState(false);
 
   useEffect(() => { setEditing(false); setError(null); setAsking(false); }, [agentId]);
 
+  // The stored text moved under the draft: it is shown, and saving over it is the owner's explicit choice.
+  const moved = !!briefing && briefing.content !== base;
+
   const handleSave = async () => {
     if (!briefing || !load.canSave(agentId)) return;
     setSaving(true);
     setError(null);
-    const result = await api.updateBriefing(agentId, editContent, briefing.id);
+    const result = await api.updateBriefing(agentId, editContent, briefing.content);
     if (result.ok) {
       setEditing(false);
       load.reload();
@@ -78,7 +82,7 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
         <p className="t-desc">Written {formatDate(briefing.generatedAt)}</p>
         <div className="flex items-center gap-2">
           {!editing && (
-            <Button kind="word" small onClick={() => { setEditContent(briefing.content); setEditing(true); }}>Edit</Button>
+            <Button kind="word" small onClick={() => { setEditContent(briefing.content); setBase(briefing.content); setEditing(true); }}>Edit</Button>
           )}
           <Button small busy={regenerating} onClick={() => { if (briefing.editedByOwner) setAsking(true); else void handleRegenerate(); }}>Regenerate</Button>
         </div>
@@ -102,8 +106,14 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
             />
             <div className="flex justify-end gap-2">
               <Button kind="word" small onClick={() => setEditing(false)}>Cancel</Button>
-              <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
+              <Button kind="main" small busy={saving} onClick={handleSave}>{moved ? 'Save over it' : 'Save'}</Button>
             </div>
+            {moved && (
+              <>
+                <Note kind="error">The briefing changed while you were editing. It now reads:</Note>
+                <pre className="t-body text-ink whitespace-pre-wrap break-words">{briefing.content}</pre>
+              </>
+            )}
           </div>
         ) : (
           <pre className="t-body text-ink whitespace-pre-wrap break-words">

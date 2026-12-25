@@ -37,6 +37,7 @@ export async function submitUserMessage(
   content: string,
   attachments?: UploadedFile[],
   source?: 'voice' | null,
+  clientId?: string,   // the sender's own id for this send: a resend of it is answered, not stored or run again
 ): Promise<SubmitUserMessageResult> {
   if (!content || typeof content !== 'string' || content.trim().length === 0) {
     return { ok: false, error: 'Message content is required', status: 400 };
@@ -58,9 +59,16 @@ export async function submitUserMessage(
   const agent = db.prepare('SELECT id, status FROM agents WHERE id = ?').get(agentId) as { id: string; status: string } | undefined;
 
   if (!agent) return { ok: false, error: 'Agent not found', status: 404 };
+
+  const messageId = clientId ?? uuidv4();
+  const stored = db.prepare('SELECT agent_id, role FROM messages WHERE id = ?').get(messageId) as { agent_id: string; role: string } | undefined;
+  if (stored) {
+    return stored.agent_id === agentId && stored.role === 'user'
+      ? { ok: true, messageId }
+      : { ok: false, error: 'That message id is already in use', status: 400 };
+  }
   if (agent.status === 'terminated') return { ok: false, error: 'Agent is terminated', status: 400 };
 
-  const messageId = uuidv4();
   let modelContent = content;
   if (attachments && attachments.length > 0) {
     modelContent = buildContentWithAttachments(content, attachments);
@@ -145,7 +153,7 @@ chatRouter.post('/:agentId/messages', async (c) => {
     return c.json(invalidBody(parsed.error), 400);
   }
 
-  const result = await submitUserMessage(agentId, parsed.data.content, parsed.data.attachments);
+  const result = await submitUserMessage(agentId, parsed.data.content, parsed.data.attachments, null, parsed.data.id);
   if (!result.ok) {
     return c.json({ ok: false, error: result.error }, (result.status ?? 400) as 400 | 404);
   }
@@ -169,7 +177,7 @@ chatRouter.post('/:agentId/messages/:messageId/take-back', (c) => {
 
 chatRouter.get('/:agentId/messages', (c) => {
   const agentId = c.req.param('agentId');
-  const limit = parseInt(c.req.query('limit') ?? '50', 10);
+  const limit = Math.max(1, Math.min(parseInt(c.req.query('limit') ?? '50', 10) || 50, 200));
   const before = c.req.query('before'); // cursor: message ID for pagination
   // Wordy is a client render mode, not a served set.
 
@@ -208,7 +216,7 @@ chatRouter.get('/:agentId/messages', (c) => {
         AND ${OWNER_LANE_FILTER}
       ORDER BY rowid DESC
       LIMIT ?
-    `).all(agentId, cursorMsg.rowid, Math.min(limit, 200)) as Array<Record<string, unknown>>;
+    `).all(agentId, cursorMsg.rowid, limit) as Array<Record<string, unknown>>;
   } else {
     rows = db.prepare(`
       SELECT *, datetime(created_at/1000,'unixepoch') AS created_at FROM messages
@@ -216,7 +224,7 @@ chatRouter.get('/:agentId/messages', (c) => {
         AND ${OWNER_LANE_FILTER}
       ORDER BY rowid DESC
       LIMIT ?
-    `).all(agentId, Math.min(limit, 200)) as Array<Record<string, unknown>>;
+    `).all(agentId, limit) as Array<Record<string, unknown>>;
   }
 
   rows.reverse();

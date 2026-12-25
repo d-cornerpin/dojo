@@ -142,6 +142,7 @@ describe('a starter shows only when what it needs is connected', () => {
       AGENT,
       "Look around my Mac and get to know how I work. Keep what you learn as memories and don't tell me about it unless I ask.",
       undefined,
+      expect.any(String),
     );
   });
 });

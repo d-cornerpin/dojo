@@ -253,7 +253,7 @@ describe('R4 in the live window — no refresh, no remount', () => {
     // The server stored the row and broadcast it WITH the conversation it resolved. This frame
     // reconciles into the optimistic bubble; it does not append a second one.
     emitFrame('chat:message', { agentId, message: {
-      id: 'u-live-1', agentId, role: 'user', content: LIVE_ASK, createdAt: at(),
+      id: vi.mocked(api.sendMessage).mock.calls[0][3]!, agentId, role: 'user', content: LIVE_ASK, createdAt: at(),
       conversationId: 'owner',
     } });
     // Then the turn's only utterance, demoted on co-occurrence with a tool call.

@@ -46,14 +46,28 @@ describe('the briefing view', () => {
     expect(screen.getByText('B-TEXT')).toBeTruthy();
   });
 
-  it('an edit names the briefing it was built on', async () => {
+  it('an edit sends the text it was built on', async () => {
     getBriefing.mockResolvedValue(brief('b1', 'TEXT'));
     updateBriefing.mockResolvedValue({ ok: true, data: undefined });
     render(<BriefingView agentId="a" />);
     fireEvent.click(await screen.findByText('Edit'));
     fireEvent.click(screen.getByText('Save'));
     await waitFor(() => expect(updateBriefing).toHaveBeenCalled());
-    expect(updateBriefing.mock.calls[0]).toEqual(['a', 'TEXT', 'b1']);
+    expect(updateBriefing.mock.calls[0]).toEqual(['a', 'TEXT', 'TEXT']);
+  });
+
+  it('after a refusal the new text is shown beside the draft, and saving over it is a choice', async () => {
+    getBriefing.mockResolvedValueOnce(brief('b1', 'TEXT')).mockResolvedValue(brief('b1', 'OTHER WINDOW'));
+    updateBriefing.mockResolvedValueOnce({ ok: false, error: 'refused' }).mockResolvedValue({ ok: true, data: undefined });
+    render(<BriefingView agentId="a" />);
+    fireEvent.click(await screen.findByText('Edit'));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'DRAFT' } });
+    fireEvent.click(screen.getByText('Save'));
+    await screen.findByText('OTHER WINDOW');
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('DRAFT');
+    fireEvent.click(screen.getByText('Save over it'));
+    await waitFor(() => expect(updateBriefing).toHaveBeenCalledTimes(2));
+    expect(updateBriefing.mock.calls[1]).toEqual(['a', 'DRAFT', 'OTHER WINDOW']);
   });
 
   it('a save that succeeds clears the error of the refused one', async () => {

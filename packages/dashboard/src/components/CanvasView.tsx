@@ -37,6 +37,12 @@ interface DescribeData {
 }
 
 
+/** JSON indented for reading. Text with a number of 16 digits or more stays as written: parsing rounds it. */
+function indentedJson(raw: string): string {
+  if (/\d{16}/.test(raw)) return raw;
+  try { return JSON.stringify(JSON.parse(raw), null, 2); } catch { return raw; }
+}
+
 /*
  * SECURITY: canvas HTML is model-authored, so it renders in an OPAQUE origin,
  * never ours: srcDoc + CANVAS_SANDBOX, and no allow-same-origin (it cancels
@@ -168,7 +174,7 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
       text = htmlSource;
     } else if (meta && typeof meta.text === 'string' && meta.text) {
       text = meta.text;
-      if (ext === '.json') { try { text = JSON.stringify(JSON.parse(meta.text), null, 2); } catch { /* keep raw */ } }
+      if (ext === '.json') text = indentedJson(text);
     } else if (meta?.renderUrl) {
       // Word/Excel: the rendered frame is sandboxed to an opaque origin, so fetch its HTML and parse it.
       const sent = await api.fetchUrl(meta.renderUrl, { authorize: true });
@@ -251,10 +257,7 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
             </div>
           );
         } else if (ext === '.json') {
-          // Pretty-print valid JSON; fall back to the raw text otherwise.
-          let src = meta.text;
-          try { src = JSON.stringify(JSON.parse(meta.text), null, 2); } catch { /* keep raw */ }
-          body = <div className="dojo3-canvas__doc"><CanvasCode content={src} ext=".json" /></div>;
+          body = <div className="dojo3-canvas__doc"><CanvasCode content={indentedJson(meta.text)} ext=".json" /></div>;
         } else if (PLAIN_TEXT_EXTS.has(ext)) {
           body = <div className="dojo3-canvas__doc"><pre className="dojo3-canvas__code">{meta.text}</pre></div>;
         } else {

@@ -225,34 +225,36 @@ class OllamaModelLock {
     return this.slotsForProvider(providerId).reduce((n, s) => n + s.activeRequests, 0) + unslotted;
   }
 
-  /** Serve queued requests for one provider after a slot becomes idle. */
+  /** Serve queued requests for one provider after a slot becomes idle. A model never gets a second slot:
+   *  requests for one that already has a slot wait behind it. */
   private processQueueForProvider(providerId: string): void {
-    if (this.queue.length === 0) return;
+    for (;;) {
+      const modelName = this.queue.find(q => q.providerId === providerId)?.modelName;
+      if (modelName === undefined) return;
 
-    const idleSlot = this.slots.find(s => s.providerId === providerId && s.activeRequests === 0);
-    if (!idleSlot) return;
+      let slot = this.slots.find(s => s.providerId === providerId && s.modelName === modelName);
+      if (!slot) {
+        slot = this.slots.find(s => s.providerId === providerId && s.activeRequests === 0);
+        if (!slot) return;
+        logger.info('Ollama model swap (from queue)', { providerId, from: slot.modelName, to: modelName });
+        slot.modelName = modelName;
+      }
 
-    const nextRequest = this.queue.find(q => q.providerId === providerId);
-    if (!nextRequest) return;
-    const nextModelName = nextRequest.modelName;
+      const same = this.queue.filter(q => q.providerId === providerId && q.modelName === modelName);
+      this.queue = this.queue.filter(q => !same.includes(q));
+      slot.waiters.push(...same);
+      // One starts if nothing runs on the slot; the rest wait behind it like any same-model request.
+      if (slot.activeRequests === 0) {
+        slot.activeRequests = 1;
+        slot.waiters.shift()?.grant();
+      }
 
-    logger.info('Ollama model swap (from queue)', {
-      providerId, from: idleSlot.modelName, to: nextModelName,
-    });
-    idleSlot.modelName = nextModelName;
-
-    // One starts; the rest wait behind it like any same-model request.
-    const [first, ...rest] = this.queue.filter(q => q.providerId === providerId && q.modelName === nextModelName);
-    this.queue = this.queue.filter(q => !(q.providerId === providerId && q.modelName === nextModelName));
-    idleSlot.activeRequests = 1;
-    idleSlot.waiters = rest;
-    first.grant();
-
-    logger.info('Dequeued Ollama requests', {
-      providerId, modelName: nextModelName,
-      waitingBehind: rest.length,
-      remainingQueue: this.queue.length,
-    });
+      logger.info('Dequeued Ollama requests', {
+        providerId, modelName,
+        waitingBehind: slot.waiters.length,
+        remainingQueue: this.queue.length,
+      });
+    }
   }
 
   /** Get current status for the Health page / API. */

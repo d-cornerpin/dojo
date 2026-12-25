@@ -39,15 +39,22 @@ describe('the briefing routes', () => {
   it('a briefing the owner edited says so', async () => {
     db().prepare(`INSERT INTO briefings (id, agent_id, content, token_count) VALUES ('b1','a1','text',1)`).run();
     expect(((await (await call('GET', '/a1/briefing')).json()) as { data: { editedByOwner: boolean } }).data.editedByOwner).toBe(false);
-    await call('PUT', '/a1/briefing', { content: 'my words', baseId: 'b1' });
+    await call('PUT', '/a1/briefing', { content: 'my words', baseContent: 'text' });
     expect(((await (await call('GET', '/a1/briefing')).json()) as { data: { editedByOwner: boolean } }).data.editedByOwner).toBe(true);
   });
 
   it('an edit built on an older briefing is refused and changes nothing', async () => {
     db().prepare(`INSERT INTO briefings (id, agent_id, content, token_count, generated_at) VALUES ('b1','a1','old',1,'2026-01-01T00:00:00Z')`).run();
     db().prepare(`INSERT INTO briefings (id, agent_id, content, token_count, generated_at) VALUES ('b2','a1','new',1,'2026-02-01T00:00:00Z')`).run();
-    const res = await call('PUT', '/a1/briefing', { content: 'edit of old', baseId: 'b1' });
+    const res = await call('PUT', '/a1/briefing', { content: 'edit of old', baseContent: 'old' });
     expect(res.status).toBe(409);
     expect((db().prepare(`SELECT content FROM briefings WHERE id='b2'`).get() as { content: string }).content).toBe('new');
+  });
+
+  it('a second hand edit of the same briefing, built on the text before the first, is refused', async () => {
+    db().prepare(`INSERT INTO briefings (id, agent_id, content, token_count) VALUES ('b1','a1','text',1)`).run();
+    expect((await call('PUT', '/a1/briefing', { content: 'first window', baseContent: 'text' })).status).toBe(200);
+    expect((await call('PUT', '/a1/briefing', { content: 'second window', baseContent: 'text' })).status).toBe(409);
+    expect((db().prepare(`SELECT content FROM briefings WHERE id='b1'`).get() as { content: string }).content).toBe('first window');
   });
 });

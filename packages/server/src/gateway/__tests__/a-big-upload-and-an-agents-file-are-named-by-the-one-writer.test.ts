@@ -1,7 +1,7 @@
-// The stored name of an incoming file has ONE maker. A chunked upload's empty `.part` file and a file
+// The stored name of an incoming file has ONE maker. A chunked upload's empty unfinished file and a file
 // delivered between agents are placed through the upload store's own `storeUnder`, so both land in the
 // agent's folder under `<n>_<name>` with the "a taken name takes the next number" guard, exactly like a
-// dashboard upload: two starts of one name in the same frozen millisecond cannot share one `.part`,
+// dashboard upload: two starts of one name in the same frozen millisecond cannot share one,
 // and an agent-to-agent copy is no longer named `a2a_...` beside the store's rule.
 // Driven through the real doors: the upload router's `/start`, `/chunk` and `/finish` routes, and
 // `deliverA2AMessage` with a real file on disk, read off the stored `attachments` column.
@@ -192,6 +192,28 @@ describe('a big upload and an agent\'s file are named by the one writer', () => 
       expect(path.basename(first)).toMatch(/^\d+_movie\.bin$/);
       expect(fs.readFileSync(first, 'utf8')).toBe('first');
       expect(fs.readFileSync(second, 'utf8')).toBe('other');
+    } finally {
+      fs.rmSync(path.join(UPLOAD_DIR, 'agent-big'), { recursive: true, force: true });
+    }
+  });
+
+  it('a chunk that arrives twice at once is written once', async () => {
+    const start = await app.request('/api/upload/start/agent-big', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: 'halves.bin', size: 4 }),
+    });
+    const { uploadId } = ((await start.json()) as { data: { uploadId: string } }).data;
+    const put = (index: number, bytes: string) => {
+      const form = new FormData();
+      form.append('chunk', new File([bytes], 'chunk'));
+      return app.request(`/api/upload/chunk/agent-big/${uploadId}/${index}`, { method: 'POST', body: form });
+    };
+    try {
+      const twice = await Promise.all([put(0, 'ab'), put(0, 'ab')]);
+      expect(twice.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect((await put(1, 'cd')).status).toBe(200);
+      const res = await app.request(`/api/upload/finish/agent-big/${uploadId}`, { method: 'POST' });
+      expect(fs.readFileSync(((await res.json()) as { data: StoredAttachment }).data.path, 'utf8')).toBe('abcd');
     } finally {
       fs.rmSync(path.join(UPLOAD_DIR, 'agent-big'), { recursive: true, force: true });
     }

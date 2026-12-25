@@ -67,7 +67,7 @@ describe('the forensic panel lists unread archive hits', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yes, purge' }));
     await screen.findByText(/Purged 1 of 1/);
     expect(fns.purgeBodies).toHaveLength(1);
-    expect(JSON.parse(fns.purgeBodies[0])).toEqual({ items: [{ kind: 'archive', id: 'arch-1:msg-1' }] });
+    expect(JSON.parse(fns.purgeBodies[0])).toEqual({ q: 'the gate code', items: [{ kind: 'archive', id: 'arch-1:msg-1' }] });
     expect(text).toContain('your chat history itself is kept');
     expect(text).toContain("a summary's words are removed");
     expect(text).not.toContain('summaries, and tracker rows will be deleted');

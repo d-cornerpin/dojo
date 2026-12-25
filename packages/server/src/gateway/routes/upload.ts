@@ -24,6 +24,9 @@ function asStoredUpload(saved: UploadedFile): UploadedFile {
 // RAM); tunnel uploads use the chunked endpoints below to stay under Cloudflare's 100 MB per-request body limit.
 const CHUNK_SESSION_IDLE_MS = 60 * 60 * 1000;   // sessions auto-expire after 1h idle
 
+// An unfinished chunked upload is named with a sign no stored upload can have (`storeUnder` replaces it).
+const UNFINISHED = '~part';
+
 const uploadRouter = new Hono();
 
 // POST /upload/window-picture: a picture of one window, for the quick-chat key. The bytes go back to the
@@ -94,11 +97,11 @@ uploadRouter.post('/:agentId', async (c) => {
 
 // Chunked upload, for files the dashboard splits up (so tunnel requests stay under Cloudflare's 100 MB
 // cap). Flow: POST /upload/start/:agentId {filename, mimeType, size} allocates a session and returns
-// {uploadId}; POST /upload/chunk/:agentId/:uploadId/:chunkIndex appends the bytes to the session's `.part`
+// {uploadId}; POST /upload/chunk/:agentId/:uploadId/:chunkIndex appends the bytes to the session's unfinished
 // file (chunks must arrive in order, one at a time); POST /upload/finish/:agentId/:uploadId checks the
-// assembled size against the declared one, renames `.part` to the final stored name, registers the
+// assembled size against the declared one, renames it to the final stored name, registers the
 // attachment and returns the same UploadedFile shape as the one-shot endpoint. Idle sessions drop after 1h,
-// and a `.part` file left by a disconnect is removed a week later by `removeAbandonedPartFiles`.
+// and an unfinished file left by a disconnect is removed a week later by `removeAbandonedPartFiles`.
 interface ChunkSession {
   agentId: string;
   filename: string;
@@ -107,6 +110,7 @@ interface ChunkSession {
   partPath: string;
   bytesWritten: number;
   expectedNextChunk: number; // sequential index, 0-based
+  writing: boolean;          // a chunk is on its way to disk: no second one, and no finish, until it is there
   createdAt: number;
   lastActivityAt: number;
 }
@@ -140,8 +144,8 @@ uploadRouter.post('/start/:agentId', async (c) => {
   reapStaleChunkSessions();
 
   const uploadId = uuidv4();
-  // The store picks the name and opens the empty .part file so appends have something to write to; a taken name takes the next number.
-  const partPath = storeUnder(agentId, `${body.filename}.part`, (p) => fs.writeFileSync(p, '', { flag: 'wx' }));
+  // The store picks the name and opens the empty unfinished file so appends have something to write to; a taken name takes the next number.
+  const partPath = storeUnder(agentId, body.filename, (p) => fs.writeFileSync(p, '', { flag: 'wx' }), UNFINISHED);
   if (!partPath) return c.json({ ok: false, error: 'invalid path' }, 400);
 
   chunkSessions.set(uploadId, {
@@ -152,6 +156,7 @@ uploadRouter.post('/start/:agentId', async (c) => {
     partPath,
     bytesWritten: 0,
     expectedNextChunk: 0,
+    writing: false,
     createdAt: Date.now(),
     lastActivityAt: Date.now(),
   });
@@ -170,6 +175,9 @@ uploadRouter.post('/chunk/:agentId/:uploadId/:chunkIndex', async (c) => {
   if (!session || session.agentId !== agentId) {
     return c.json({ ok: false, error: 'Unknown or mismatched uploadId' }, 404);
   }
+  if (session.writing) {
+    return c.json({ ok: false, error: 'A chunk of this upload is still being written' }, 409);
+  }
   if (chunkIndex !== session.expectedNextChunk) {
     return c.json({
       ok: false,
@@ -177,6 +185,7 @@ uploadRouter.post('/chunk/:agentId/:uploadId/:chunkIndex', async (c) => {
     }, 409);
   }
 
+  session.writing = true;
   try {
     const formData = await c.req.formData();
     const chunk = formData.get('chunk') as File | null;
@@ -207,6 +216,8 @@ uploadRouter.post('/chunk/:agentId/:uploadId/:chunkIndex', async (c) => {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Chunk write failed', { uploadId, chunkIndex, error: msg });
     return c.json({ ok: false, error: `Chunk write failed: ${msg}` }, 500);
+  } finally {
+    session.writing = false;
   }
 });
 
@@ -219,6 +230,9 @@ uploadRouter.post('/finish/:agentId/:uploadId', async (c) => {
   if (!session || session.agentId !== agentId) {
     return c.json({ ok: false, error: 'Unknown or mismatched uploadId' }, 404);
   }
+  if (session.writing) {
+    return c.json({ ok: false, error: 'A chunk of this upload is still being written' }, 409);
+  }
   if (session.bytesWritten !== session.declaredSize) {
     return c.json({
       ok: false,
@@ -226,7 +240,7 @@ uploadRouter.post('/finish/:agentId/:uploadId', async (c) => {
     }, 400);
   }
 
-  const finalPath = session.partPath.replace(/\.part$/, '');
+  const finalPath = session.partPath.slice(0, -UNFINISHED.length);
   try {
     fs.renameSync(session.partPath, finalPath);
   } catch (err) {
@@ -245,7 +259,7 @@ uploadRouter.post('/finish/:agentId/:uploadId', async (c) => {
   return c.json({ ok: true, data: uploaded });
 });
 
-/** Removes the `.part` file of a chunked upload left unfinished for over a week; every finished upload is kept. */
+/** Removes the unfinished file of a chunked upload left unfinished for over a week; every finished upload is kept. */
 export function removeAbandonedPartFiles(): void {
   try {
     if (!fs.existsSync(UPLOAD_DIR)) return;
@@ -254,7 +268,7 @@ export function removeAbandonedPartFiles(): void {
       if (!agentDir.isDirectory()) continue;
       const dirPath = path.join(UPLOAD_DIR, agentDir.name);
       for (const file of fs.readdirSync(dirPath)) {
-        if (!file.endsWith('.part')) continue;
+        if (!file.endsWith(UNFINISHED)) continue;
         const filePath = path.join(dirPath, file);
         try {
           if (fs.statSync(filePath).mtimeMs < cutoff) fs.unlinkSync(filePath);

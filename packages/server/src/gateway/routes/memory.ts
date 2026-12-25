@@ -223,7 +223,7 @@ memoryRouter.put('/:agentId/briefing', async (c) => {
   const agentId = c.req.param('agentId');
 
   try {
-    const body = await c.req.json<{ content: string; baseId?: string }>();
+    const body = await c.req.json<{ content: string; baseContent?: string }>();
     if (!body.content || typeof body.content !== 'string') {
       return c.json({ ok: false, error: 'Missing or invalid content field' }, 400);
     }
@@ -233,11 +233,11 @@ memoryRouter.put('/:agentId/briefing', async (c) => {
       return c.json({ ok: false, error: 'Agent not found' }, 404);
     }
 
-    // An edit names the briefing it was built on; if a newer one exists, it is refused.
-    if (typeof body.baseId === 'string') {
-      const latest = getDb().prepare('SELECT id FROM briefings WHERE agent_id = ? ORDER BY generated_at DESC LIMIT 1').get(agentId) as { id: string } | undefined;
-      if (latest && latest.id !== body.baseId) {
-        return c.json({ ok: false, error: 'This briefing changed since you loaded it, so your edit was not saved. Reload it and edit again.' }, 409);
+    // An edit sends the text it was built on; if the stored text differs, it is refused.
+    if (typeof body.baseContent === 'string') {
+      const latest = getDb().prepare('SELECT content FROM briefings WHERE agent_id = ? ORDER BY generated_at DESC LIMIT 1').get(agentId) as { content: string } | undefined;
+      if (latest && latest.content !== body.baseContent) {
+        return c.json({ ok: false, error: 'This briefing changed since you loaded it, so your edit was not saved.' }, 409);
       }
     }
 
@@ -362,6 +362,31 @@ interface ForensicHit {
   createdAt: string | null;
 }
 
+/** Every text a task's page shows, so what is found here is what the owner reads there. */
+const TASK_SHOWN = `concat_ws(char(10), w.title, w.description, w.goal, w.result, w.notes,
+  (SELECT group_concat(value, char(10)) FROM json_tree(CASE WHEN json_valid(w.evidence_json) THEN w.evidence_json END)
+    WHERE type = 'text'),
+  (SELECT group_concat(concat_ws(char(10), json_extract(e.payload, '$.note'), json_extract(e.payload, '$.reason'),
+            json_extract(e.payload, '$.action_taken')), char(10))
+     FROM work_events e WHERE e.work_id = w.id AND json_valid(e.payload)))`;
+
+/** The typed % and _ are themselves, not wildcards: this list is made for permanent deletion. */
+const likeWords = (q: string): string => `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+
+/** True while the item still holds the searched words. An unread archive copy is never rewritten, and
+ *  removing one already gone says so itself. */
+function stillHolds(kind: ForensicHit['kind'], id: string, like: string): boolean {
+  const from = {
+    vault: `vault_entries WHERE id = @id AND content LIKE @like ESCAPE '\\'`,
+    summary: `summaries WHERE id = @id AND content LIKE @like ESCAPE '\\'`,
+    project: `work p WHERE p.id = @id AND (p.title LIKE @like ESCAPE '\\' OR p.description LIKE @like ESCAPE '\\')`,
+    task: `work w WHERE w.id = @id AND ${TASK_SHOWN} LIKE @like ESCAPE '\\'`,
+    scratchpad: `agents WHERE id = @id AND json_extract(config, '$.scratchpad') LIKE @like ESCAPE '\\'`,
+    archive: null,
+  }[kind];
+  return !from || getDb().prepare(`SELECT 1 FROM ${from}`).get({ id, like }) !== undefined;
+}
+
 // GET /memory/forensic-search?q=...&limit=...
 // Returns matches across vault_entries, summaries, projects, tasks, per-agent scratchpads
 // (stored as JSON in agents.config) and the copies inside unread conversation archives. Always
@@ -372,9 +397,8 @@ memoryRouter.get('/forensic-search', (c) => {
   if (!q) return c.json({ ok: false, error: 'q is required' }, 400);
   if (q.length < 2) return c.json({ ok: false, error: 'q must be at least 2 characters' }, 400);
 
-  const limit = Math.min(parseInt(c.req.query('limit') ?? '50', 10), 200);
-  // The typed % and _ are themselves, not wildcards: this list is made for permanent deletion.
-  const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+  const limit = Math.max(1, Math.min(parseInt(c.req.query('limit') ?? '50', 10) || 50, 200));
+  const like = likeWords(q);
   const db = getDb();
   const hits: ForensicHit[] = [];
 
@@ -428,15 +452,9 @@ memoryRouter.get('/forensic-search', (c) => {
     });
   }
 
-  // Every text a task's page shows, so what is found here is what the owner reads there.
   const taskRows = db.prepare(
     `SELECT w.id AS id, w.title AS title, w.agent_id AS assigned_to, ${msToText('w.opened_at')} AS created_at,
-            concat_ws(char(10), w.title, w.description, w.goal, w.result, w.notes,
-              (SELECT group_concat(value, char(10)) FROM json_tree(CASE WHEN json_valid(w.evidence_json) THEN w.evidence_json END)
-                WHERE type = 'text'),
-              (SELECT group_concat(concat_ws(char(10), json_extract(e.payload, '$.note'), json_extract(e.payload, '$.reason'),
-                        json_extract(e.payload, '$.action_taken')), char(10))
-                 FROM work_events e WHERE e.work_id = w.id AND json_valid(e.payload))) AS shown
+            ${TASK_SHOWN} AS shown
        FROM work w
       WHERE ${taskScope('w')} AND shown LIKE ? ESCAPE '\\'
       ORDER BY w.opened_at DESC LIMIT ?`,
@@ -487,20 +505,25 @@ memoryRouter.get('/forensic-search', (c) => {
 });
 
 // POST /memory/forensic-purge
-// Body: { items: [{ kind, id }, ...] }
+// Body: { q, items: [{ kind, id }, ...] }, q being the words the items were found by; an item that no
+// longer holds them is left.
 // Deletes (or in the case of scratchpad, clears; an archive item removes its one message from the
 // unread copy) each item. Returns per-item success/failure so the UI can report partial deletes.
 memoryRouter.post('/forensic-purge', async (c) => {
   const body = await c.req.json().catch(() => null);
-  if (!body || !Array.isArray(body.items)) {
-    return c.json({ ok: false, error: 'items array is required' }, 400);
+  if (!body || !Array.isArray(body.items) || typeof body.q !== 'string' || body.q.trim().length < 2) {
+    return c.json({ ok: false, error: 'the searched words (q) and an items array are required' }, 400);
   }
+  const like = likeWords(body.q.trim());
   const items = body.items as Array<{ kind: ForensicHit['kind']; id: string }>;
   const db = getDb();
   const results: Array<{ kind: string; id: string; deleted: boolean; error?: string }> = [];
 
-  for (const item of items) {
+  // All are judged before any goes: deleting one can take another of the same purge with it.
+  const held = items.map(item => stillHolds(item.kind, item.id, like));
+  for (const [i, item] of items.entries()) {
     try {
+      if (!held[i]) throw new Error('changed since the search');
       switch (item.kind) {
         case 'vault':
           deleteEntry(item.id);

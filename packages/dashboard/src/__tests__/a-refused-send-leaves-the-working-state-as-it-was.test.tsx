@@ -36,7 +36,7 @@ async function sendRefused() {
 async function arrive() {
   resetFrames();
   vi.mocked(api).getAgent.mockResolvedValue({ ok: true, data: { id: 'primary', status: 'idle' } } as never);
-  vi.mocked(api).sendMessage.mockResolvedValue({ ok: false, error: 'too large' } as never);
+  vi.mocked(api).sendMessage.mockResolvedValue({ ok: false, error: 'too large', status: 400 } as never);
   render(chatPage);
   await waitFor(() => expect(api.getChatHistory).toHaveBeenCalled());
 }

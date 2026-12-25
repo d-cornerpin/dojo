@@ -68,6 +68,13 @@ describe('googleFetch content-aware parse (F6)', () => {
     expect(result.data).toBe(raw);
   });
 
+  it('returns a downloaded JSON file as written, long numbers and all', async () => {
+    const raw = '{"id": 9007199254740993}';
+    vi.stubGlobal('fetch', vi.fn(async () => fakeResponse({ body: raw, contentType: 'application/json' })));
+    const result = await googleRead('https://example.com/file?alt=media', 'agent-1', 'agent', 'drive_read', {});
+    expect(result.data).toBe(raw);
+  });
+
   it('does not throw on a small binary-ish (octet-stream) response', async () => {
     const raw = '\x00\x01\x02not-valid-json\xff';
     vi.stubGlobal('fetch', vi.fn(async () => fakeResponse({

@@ -107,10 +107,10 @@ async function googleFetch(
       return { ok: true, data: null, apiEndpoint: url };
     }
 
-    // Parse JSON only when the server says it is JSON: alt=media downloads return raw file bytes and
-    // resp.json() would throw. Everything else is handed back as a string (callers branch on typeof data).
+    // Parse JSON only when the server says it is JSON and it is the API's own answer: an alt=media download is a
+    // file, handed back as its text (parsing a JSON file rounds long numbers). Callers branch on typeof data.
     const responseContentType = resp.headers.get('content-type') ?? '';
-    const data = responseContentType.includes('application/json')
+    const data = responseContentType.includes('application/json') && !url.includes('alt=media')
       ? await resp.json()
       : await resp.text();
     return { ok: true, data, apiEndpoint: url };

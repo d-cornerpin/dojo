@@ -104,12 +104,12 @@ export function buildContentWithAttachments(text: string, attachments: Array<Pic
 }
 
 /** Places one incoming file under the agent's folder under a free name (a taken name takes the next number); null when `agentId` would escape the upload root. */
-export function storeUnder(agentId: string, filename: string, write: (dest: string) => void): string | null {
+export function storeUnder(agentId: string, filename: string, write: (dest: string) => void, suffix = ''): string | null {
   const dir = ensureUploadDir(agentId);
   if (!dir) return null;
   const safeFilename = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
   for (let n = Date.now(); ; n++) {
-    const dest = path.join(dir, `${n}_${safeFilename}`);
+    const dest = path.join(dir, `${n}_${safeFilename}${suffix}`);
     try {
       write(dest);
       return dest;

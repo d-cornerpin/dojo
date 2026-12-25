@@ -349,7 +349,7 @@ export function updateContact(
   if (merged.notes !== undefined) apply('notes', merged.notes);
   if (merged.tags !== undefined) apply('tags', merged.tags, v => JSON.stringify(v));
   sets.push("last_updated_by_agent_id = ?"); params.push(agentId);
-  sets.push("updated_at = datetime('now')");
+  sets.push("updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now')");   // to the millisecond: the save check compares it
   params.push(id);
   getDb().prepare(`UPDATE contacts SET ${sets.join(', ')} WHERE id = ?`).run(...params);
   logger.info('Contact updated', { id, mode, agentId });

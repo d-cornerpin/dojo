@@ -65,7 +65,7 @@ describe('the forensic purge result', () => {
   it('the purge result line survives the re-search that follows the purge', async () => {
     await searchAndPurgeBoth();
     await screen.findByText(/Purged 1 of 2/);
-    expect(screen.getByText(/1 failed\./)).toBeTruthy();
+    expect(screen.getByText(/1 not deleted: locked\./)).toBeTruthy();
   });
 
   it('a fresh manual search clears the purge result line', async () => {

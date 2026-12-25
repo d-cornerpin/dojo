@@ -40,7 +40,7 @@ export const ForensicSearchPanel = () => {
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [hits, setHits] = useState<ForensicHit[]>([]);
-  const [searched, setSearched] = useState(false);
+  const [searchedFor, setSearchedFor] = useState<string | null>(null);   // the words the list was found by
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [purging, setPurging] = useState(false);
   const [lastPurge, setLastPurge] = useState<{ deleted: number; total: number; failures: PurgeResult[] } | null>(null);
@@ -63,7 +63,7 @@ export const ForensicSearchPanel = () => {
       if (result.ok) {
         setHits(result.data.hits);
         setSelected(new Set());
-        setSearched(true);
+        setSearchedFor(q);
       } else {
         setError(result.error);
       }
@@ -101,7 +101,7 @@ export const ForensicSearchPanel = () => {
     try {
       const result = await api.request<{ deleted: number; total: number; results: PurgeResult[] }>(
         '/memory/forensic-purge',
-        { method: 'POST', body: JSON.stringify({ items }) },
+        { method: 'POST', body: JSON.stringify({ q: searchedFor, items }) },
       );
       if (result.ok) {
         setLastPurge({
@@ -146,12 +146,12 @@ export const ForensicSearchPanel = () => {
       {lastPurge && (
         <Note kind="good" className="mb-3">
           Purged {lastPurge.deleted} of {lastPurge.total}.
-          {lastPurge.failures.length > 0 && ` ${lastPurge.failures.length} failed.`}
+          {lastPurge.failures.length > 0 && ` ${lastPurge.failures.length} not deleted: ${[...new Set(lastPurge.failures.map(f => f.error))].join('; ')}.`}
         </Note>
       )}
 
-      {!searched && <div className="empty"><p>Search to see what your agents have stored.</p></div>}
-      {searched && hits.length === 0 && <div className="empty"><p>No matches for "{query}".</p></div>}
+      {searchedFor === null && <div className="empty"><p>Search to see what your agents have stored.</p></div>}
+      {searchedFor !== null && hits.length === 0 && <div className="empty"><p>No matches for "{searchedFor}".</p></div>}
       {hits.length > 0 && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
