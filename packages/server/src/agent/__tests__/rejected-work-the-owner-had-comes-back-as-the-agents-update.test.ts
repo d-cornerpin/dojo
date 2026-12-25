@@ -1,6 +1,6 @@
 // A helper's work the person already had is sent back and corrected: the corrected work goes back to the person's
 // queue as an Update, once per correction. The agent writes it; if the agent stays silent the Dojo relays it once,
-// framed "Update:". A correction for a request never answered is not an Update.
+// framed "Update:". A correction for a request never answered is not an Update: it is the answer.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('../../db/connection.js', async () => (await import('../v2/__tests__/helpers/reply-sender.js')).connectionMock());
@@ -14,11 +14,13 @@ import { claimAsk, stampClaimingTurn } from '../../work/store.js';
 import { newestPutBack, recordPiecesShown, settleAsksAtTurnFinalize } from '../../work/ask-settlement.js';
 import { deliverA2AMessage, joinOrderFor, resolveJoinsAtBoot, sweepExpiredJoins } from '../a2a-transport.js';
 import { deliverDueReplies } from '../v2/channel-sender.js';
-import { testDb, AGENT } from '../v2/__tests__/helpers/reply-sender.js';
+import { testDb, AGENT, PERSON } from '../v2/__tests__/helpers/reply-sender.js';
 import {
-  agentStaysSilent, delegatedTextRequest, helperAnswers, relayed, relayRows, requestState, textsSent, ASK, HELPER, THREAD,
+  agentStaysSilent, delegatedTextRequest, helperAnswers, relayed, relayRows, requestState, textsSent, ASK, CONV, HELPER, THREAD,
 } from './helpers/text-relay.js';
 import { turnReplies } from './helpers/turn-reply.js';
+import { queueReply } from '../v2/deliveries.js';
+import { turnRow } from '../v2/__tests__/helpers/live-turn.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
 
 const putBackKinds = (): string[] => (testDb().prepare(
@@ -133,12 +135,46 @@ describe('rejected work the person had comes back as the agent\'s Update', () =>
     expect(textsSent().some((t) => t.includes('Update:'))).toBe(false);
   });
 
-  it('a correction for a request never answered is no Update: the request keeps its first put-back', async () => {
+  it('a correction for a request never answered is no Update: it takes the old answer\'s place as the first', async () => {
     await helperAnswers('The venue is free on the 12th.');
+    const first = newestPutBack(ASK)!.id;
+    managerSendsItBack();
+    await helperAnswers('Corrected: the venue is free on the 14th.');
+    expect([requestState(), putBackKinds()]).toEqual(['open', ['compile', 'compile']]);
+    expect(newestPutBack(ASK)!.id).toBeGreaterThan(first);
+    const order = joinOrderFor(ASK)!;
+    expect(order.firstLine).not.toContain('Update:');
+    expect(order.text).toContain('the 14th');
+    expect(order.text).not.toContain('the 12th');
+
+    await agentStaysSilent(2);
+    await deliverDueReplies(Date.now());
+    expect(textsSent()).toEqual([relayed('Corrected: the venue is free on the 14th.')]);
+    expect(requestState()).toBe('done');
+  });
+
+  it('a correction while the old answer is already on its way is left to the agent, and nothing of the piece changes', async () => {
+    await helperAnswers('The venue is free on the 12th.');
+    await agentStaysSilent(2);
     managerSendsItBack();
     await helperAnswers('Corrected: the 14th.');
-    expect([requestState(), putBackKinds()]).toEqual(['open', ['compile']]);
-    expect(joinOrderFor(ASK)!.text).toContain('the 12th');
+    expect(putBackKinds()).toEqual(['compile']);
+    expect(testDb().prepare("SELECT notes FROM work WHERE parent_id = ? AND kind = 'task'").get(ASK)).toEqual({ notes: 'The venue is free on the 12th.' });
+  });
+
+  it('a correction while the agent\'s own reply is still queued is left to the agent, and the request ends answered', async () => {
+    await helperAnswers('The venue is free on the 12th.');
+    claimAsk(ASK, AGENT);
+    stampClaimingTurn(ASK, 2);
+    recordPiecesShown(ASK, AGENT, 2, newestPutBack(ASK)!.id);
+    turnRow(AGENT, 2, { kind: 'ask', id: 'm-ask' });
+    queueReply({ agentId: AGENT, turnNumber: 2, root: { kind: 'ask', id: 'm-ask', sourceMessageId: 'm-ask', conversationId: CONV }, text: 'It is free on the 12th.', address: { channel: 'imessage', to: PERSON } });
+    settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 2 });
+    managerSendsItBack();
+    await helperAnswers('Corrected: the 14th.');
+    await deliverDueReplies(Date.now());
+    expect([requestState(), putBackKinds()]).toEqual(['done', ['compile']]);
+    expect(testDb().prepare("SELECT notes FROM work WHERE parent_id = ? AND kind = 'task'").get(ASK)).toEqual({ notes: 'The venue is free on the 12th.' });
   });
 
   it('a stop between the Update landing and its delivery loses nothing and sends nothing twice', async () => {

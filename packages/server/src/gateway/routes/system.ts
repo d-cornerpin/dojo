@@ -3,6 +3,7 @@ import os from 'node:os';
 import { getDb } from '../../db/connection.js';
 import { broadcast } from '../ws.js';
 import { assertPublicHttpTarget } from '../../agent/net-guard.js';
+import { readCapped } from '../../agent/web-tools.js';
 import { toolDocsStatus } from '../../tools/doc-freshness.js';
 import type { HealthData } from '@dojo/shared';
 import { noteRouteFailure } from './route-failure.js';
@@ -56,6 +57,9 @@ systemRouter.get('/health', (c) => {
 // refuse private targets (SSRF). agent/net-guard.ts is the one owner of that judgement; each redirect hop is
 // re-checked.
 
+// A page's card tags sit near its top; this much of it is plenty.
+const OG_PREVIEW_MAX_BYTES = 2 * 1024 * 1024;
+
 // GET /og-preview?url=...: fetch Open Graph metadata for link previews
 systemRouter.get('/og-preview', async (c) => {
   const url = c.req.query('url');
@@ -82,7 +86,7 @@ systemRouter.get('/og-preview', async (c) => {
 
     if (!resp || !resp.ok) return c.json({ ok: true, data: { url, title: null, description: null, image: null } });
 
-    const html = await resp.text();
+    const { text: html } = await readCapped(resp, OG_PREVIEW_MAX_BYTES);
 
     // Extract OG tags with simple regex (no DOM parser needed)
     const getOg = (property: string): string | null => {

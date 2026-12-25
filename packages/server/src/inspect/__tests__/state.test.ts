@@ -42,7 +42,11 @@ beforeAll(() => {
   db.prepare("INSERT OR REPLACE INTO budgets (id, scope, limit_usd, period) VALUES ('global_daily', 'global', 25, 'daily')").run();
   db.prepare('INSERT INTO healer_diagnostics (id, report, warning_count, created_at) VALUES (?, ?, 1, ?)')
     .run('diag-1', 'DIAGNOSTIC\n\nNEEDS ATTENTION:\n  1. One agent hit errors today\n     more detail here\n  2. A task is stuck\n', sqlTime(at(30)));
-  db.prepare("INSERT INTO grant_rule (agent_id, effect_kind, mode, pattern, manifest_fingerprint) VALUES ('agent-primary', 'fs_read', 'allow', '*', 'f'), ('agent-primary', 'net', 'deny', 'example.invalid', 'f')").run();
+  // A helper whose permissions no broker has looked up yet: the stored manifest is all there is.
+  db.prepare("INSERT INTO agents (id, name, status, permissions) VALUES ('agent-helper', 'Helper', 'idle', ?)").run(JSON.stringify({
+    file_read: [], file_write: [], exec_allow: [], exec_deny: ['rm'], shell_allow: [], shell_deny: [],
+    network_domains: ['example.com'], can_spawn_agents: false, system_control: [],
+  }));
   db.prepare("UPDATE work SET next_run_at = ?, schedule_status = 'waiting' WHERE id LIKE 'task9999%'").run(at(120));
 });
 
@@ -50,7 +54,9 @@ describe('state', () => {
   it('names every section, each with its content', () => {
     const out = state(db);
     for (const s of STATE_SECTIONS) expect(out, s).toContain(`## ${s}`);
-    expect(out).toMatch(/primary \(agent-pr\) · idle · apprentice · standard · model small local · grants 1 allow, 1 deny/);
+    expect(out).toMatch(/primary \(agent-pr\) · idle · apprentice · standard · model small local · grants \d+ allow/);
+    // Its own artifact folders and one domain allowed; one command denied.
+    expect(out).toMatch(/Helper .* · grants 4 allow, 1 deny/);
     expect(out).toMatch(/local box \(ollama\) · validated · base http:\/\/svc:<redacted-credential>@llm\.example\.invalid:11434/);
     expect(out).toMatch(/small local \(small:latest\) · enabled · window 32,768/);
     expect(out).toMatch(/Light \(light\) · score up to 0 · small local/);

@@ -224,7 +224,9 @@ class AgentRuntime {
     if (!stopFencedRuns.has(agentId)) stoppedAgents.delete(agentId);
     const servedWaiters = queuedRunWaiters.get(agentId) ?? [];
     queuedRunWaiters.delete(agentId);
-    agentStartTimes.set(agentId, Date.now());
+    const startedAt = Date.now();
+    agentStartTimes.set(agentId, startedAt);
+    const ownsAgent = (): boolean => agentStartTimes.get(agentId) === startedAt;
 
     try {
       // v2 is the only runtime; it owns its recovery cascade, so escaping here is a cascade bug.
@@ -243,7 +245,7 @@ class AgentRuntime {
         const db = getDb();
         const row = db.prepare('SELECT status FROM agents WHERE id = ?').get(agentId) as { status?: string } | undefined;
         // Don't clobber 'terminated': an agent that hit a post-completion error stays terminated.
-        if (row?.status && row.status !== 'terminated') {
+        if (row?.status && row.status !== 'terminated' && ownsAgent()) {
           // The policy stays HERE, the writer owns the statement: same columns, same 400-char slice.
           writeAgentStatus(agentId, 'error', { lastError: `recovery cascade escape: ${errMsg.slice(0, 400)}` });
         }
@@ -276,72 +278,77 @@ class AgentRuntime {
         });
       } catch { /* best effort */ }
     } finally {
-      activeRuns.delete(agentId);
-      // STAMP it: this finally releases activeRuns, then awaits a long tail; isRunUnwinding reads it.
-      lastRunEndedAt.set(agentId, Date.now());
-      replacePlaceholdersInBackground(agentId);   // the background folder yielded to this turn; it resumes now
-      // Safety net: any throwing or early-return path still stops the heartbeat; the stop is idempotent.
-      stopStatusHeartbeat(agentId);
-
-      // Clear a stale preempt flag: a mid-stream abort can skip the loop's own check, and a left-over
-      // flag would end the next queued run on entry and stall its message.
-      preemptedAgents.delete(agentId);
-
-      if (pendingWakeups.has(agentId)) {
-        pendingWakeups.delete(agentId);
-        // Clear turnBoundary BEFORE the wakeup so the new run sees all messages
-        turnBoundary.delete(agentId);
-        // Use a short delay to let any in-flight DB writes finish
-        setTimeout(() => {
-          // Consult WHY the prior turn ended before the status read: re-driving a declared-patience
-          // exhaustion is a cold redial; the injury path already told the human, so this only declines.
-          // Requeue via queueSelfWake, never a raw add: this file holds exactly one direct add, so a
-          // live stop is honoured. Turn-scoped test: an unscoped read declines an unrelated turn's retry.
-          if (turnJustEndedOnDeclaredPatience(agentId)) {
-            queueSelfWake(agentId, 'declared-patience-decline-requeue');
-            declineQueuedWaiters(agentId);   // no run is coming for them
-            logger.info('Queued wakeup declined: the prior turn ended on a declared-patience exhaustion, not auto-redialing the identical request', { agentId }, agentId);
-            return;
-          }
-          // A stop landing while this timer is armed is still a stop: it fires 500 ms later, finds
-          // pendingWakeups already consumed, nothing left for stopAgent to clear. Same gate as
-          // queueSelfWake; a NEW message arrives via handleMessage's own door, ungated.
-          if (isStopFenced(agentId)) {
-            logger.info('Queued wakeup declined: the user stopped this agent', { agentId }, agentId);
-            declineQueuedWaiters(agentId);
-            return;
-          }
-          // Skip a wake queued before termination: complete_task then a stale wake would revive it.
-          // The decline logs once; the message stays persisted for the next inbound or the owed clock.
-          if (!engineMayWake(agentId)) {
-            declineQueuedWaiters(agentId);
-            return;
-          }
-          logger.info('Processing queued wakeup', { agentId }, agentId);
-          // Empty content: the wake picks up new messages via context assembly; the param is unused.
-          this.handleMessage(agentId, '').catch(err => {
-            logger.error('Queued wakeup failed', {
-              agentId,
-              error: err instanceof Error ? err.message : String(err),
-            }, agentId);
-          });
-        }, 500); // 500ms is enough for in-flight DB writes to land
-      } else {
-        turnBoundary.delete(agentId);
-        declineQueuedWaiters(agentId);   // no queued wake is left, so no run is coming for them
-      }
-
-      // THE ONE OWNER OF THE STOP FLAG'S CLEAR: a checkpoint that sees the stop honours it (pre-call
-      // gate, model-call catch, executor); only this finally retires it, at the end of the run it stopped.
-      // A new run's start lifts a FLAG that has no fence (a stop pressed while nothing ran); nothing lifts
-      // the FENCE elsewhere.
-      stoppedAgents.delete(agentId);
-      stopFencedRuns.delete(agentId);
-      // The one clock decides when this agent runs next for anything still owed, and sends due replies.
-      armOwedClock();
+      // A run the sweep gave up on and replaced releases nothing: all of it is the newer run's now.
+      if (ownsAgent()) this.releaseRun(agentId);
     }
     for (const w of servedWaiters) w('ran');
     return 'ran';
+  }
+
+  private releaseRun(agentId: string): void {
+    activeRuns.delete(agentId);
+    // STAMP it: the caller goes on to a long tail after activeRuns is released; isRunUnwinding reads it.
+    lastRunEndedAt.set(agentId, Date.now());
+    replacePlaceholdersInBackground(agentId);   // the background folder yielded to this turn; it resumes now
+    // Safety net: any throwing or early-return path still stops the heartbeat; the stop is idempotent.
+    stopStatusHeartbeat(agentId);
+
+    // Clear a stale preempt flag: a mid-stream abort can skip the loop's own check, and a left-over
+    // flag would end the next queued run on entry and stall its message.
+    preemptedAgents.delete(agentId);
+
+    if (pendingWakeups.has(agentId)) {
+      pendingWakeups.delete(agentId);
+      // Clear turnBoundary BEFORE the wakeup so the new run sees all messages
+      turnBoundary.delete(agentId);
+      // Use a short delay to let any in-flight DB writes finish
+      setTimeout(() => {
+        // Consult WHY the prior turn ended before the status read: re-driving a declared-patience
+        // exhaustion is a cold redial; the injury path already told the human, so this only declines.
+        // Requeue via queueSelfWake, never a raw add: this file holds exactly one direct add, so a
+        // live stop is honoured. Turn-scoped test: an unscoped read declines an unrelated turn's retry.
+        if (turnJustEndedOnDeclaredPatience(agentId)) {
+          queueSelfWake(agentId, 'declared-patience-decline-requeue');
+          declineQueuedWaiters(agentId);   // no run is coming for them
+          logger.info('Queued wakeup declined: the prior turn ended on a declared-patience exhaustion, not auto-redialing the identical request', { agentId }, agentId);
+          return;
+        }
+        // A stop landing while this timer is armed is still a stop: it fires 500 ms later, finds
+        // pendingWakeups already consumed, nothing left for stopAgent to clear. Same gate as
+        // queueSelfWake; a NEW message arrives via handleMessage's own door, ungated.
+        if (isStopFenced(agentId)) {
+          logger.info('Queued wakeup declined: the user stopped this agent', { agentId }, agentId);
+          declineQueuedWaiters(agentId);
+          return;
+        }
+        // Skip a wake queued before termination: complete_task then a stale wake would revive it.
+        // The decline logs once; the message stays persisted for the next inbound or the owed clock.
+        if (!engineMayWake(agentId)) {
+          declineQueuedWaiters(agentId);
+          return;
+        }
+        logger.info('Processing queued wakeup', { agentId }, agentId);
+        // Empty content: the wake picks up new messages via context assembly; the param is unused.
+        this.handleMessage(agentId, '').catch(err => {
+          logger.error('Queued wakeup failed', {
+            agentId,
+            error: err instanceof Error ? err.message : String(err),
+          }, agentId);
+        });
+      }, 500); // 500ms is enough for in-flight DB writes to land
+    } else {
+      turnBoundary.delete(agentId);
+      declineQueuedWaiters(agentId);   // no queued wake is left, so no run is coming for them
+    }
+
+    // THE ONE OWNER OF THE STOP FLAG'S CLEAR: a checkpoint that sees the stop honours it (pre-call
+    // gate, model-call catch, executor); only this retires it, at the end of the run it stopped.
+    // A new run's start lifts a FLAG that has no fence (a stop pressed while nothing ran); nothing lifts
+    // the FENCE elsewhere.
+    stoppedAgents.delete(agentId);
+    stopFencedRuns.delete(agentId);
+    // The one clock decides when this agent runs next for anything still owed, and sends due replies.
+    armOwedClock();
   }
 
   getAgentUptime(agentId: string): number {
@@ -377,7 +384,7 @@ function recoverStuckAgents(): string[] {
     // the narrowest case: an EXPLICITLY stopped run past its unwind allowance. A stop means
     // wind down in seconds; hours later nothing is left to protect. Ordinary turns keep the guard.
     // Residual: a merely-catatonic run that resumes can overlap a new turn, bounded because its
-    // in-flight calls abort before the entry releases (nothing live to finish) and `finally` is idempotent.
+    // in-flight calls abort before the entry releases, and a replaced run's `finally` releases nothing.
     const fenceThresholdMs = STOPPED_RUN_UNWIND_MINUTES * 60_000;
     for (const [agentId, stoppedAt] of stopFencedRuns) {
       const fencedForMs = Date.now() - stoppedAt;

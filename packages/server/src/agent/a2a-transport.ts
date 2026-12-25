@@ -39,7 +39,7 @@ import {
 } from '../work/store.js';
 import { joinFailureNotice, joinFailureReason } from './join-failure-notice.js';
 // The join's close is the settlement authority's, never this module's, as elsewhere.
-import { settleAskOnJoin, priorEngineJoinRelay, handBackAsk, newestPutBack, requestParts, cardOfSql, type PutBackKind } from '../work/ask-settlement.js';
+import { settleAskOnJoin, priorEngineJoinRelay, handBackAsk, newestPutBack, requestParts, cardOfSql, REPLY_IN_FLIGHT, type PutBackKind } from '../work/ask-settlement.js';
 import { standing } from './v2/work-lineage.js';
 import { endPiece } from '../work/call-off.js';
 import { servedBy } from '../work/task-turns.js';
@@ -1151,11 +1151,13 @@ function deliverLateAnswerIfJoinFailedClosed(p: LandInput): boolean {
   return true;
 }
 
-/** The landed piece of an answered request on this thread whose helper's job was sent back since it landed. */
+/** The landed piece on this thread whose helper's job was sent back since it landed; none while a reply with the
+ *  old answer is on its way, so the correction then reaches the agent as an ordinary message. */
 function sentBackPiece(agentId: string, threadId: string, helperId: string): { pieceId: string; joinId: string } | undefined {
   return getDb().prepare(
-    `SELECT c.id AS pieceId, c.parent_id AS joinId FROM work c JOIN work a ON a.id = c.parent_id
-      WHERE c.agent_id = ? AND c.kind = 'task' AND c.root_kind = 'a2a_thread' AND c.root_id = ? AND c.state = 'done' AND a.state = 'done'
+    `SELECT c.id AS pieceId, c.parent_id AS joinId FROM work c JOIN work w ON w.id = c.parent_id
+      WHERE c.agent_id = ? AND c.kind = 'task' AND c.root_kind = 'a2a_thread' AND c.root_id = ? AND c.state = 'done' AND w.state IN ('open', 'claimed', 'blocked', 'done')
+        AND NOT ${REPLY_IN_FLIGHT}
         AND EXISTS (SELECT 1 FROM work t JOIN work_events e ON e.work_id = t.id AND e.kind = 'decided'
                      WHERE t.kind = 'task' AND t.agent_id = ? AND t.a2a_thread_id = c.root_id
                        AND json_extract(e.payload, '$.verdict') = 'send_back' AND e.created_at > c.closed_at)
@@ -1163,8 +1165,8 @@ function sentBackPiece(agentId: string, threadId: string, helperId: string): { p
   ).get(agentId, threadId, helperId) as { pieceId: string; joinId: string } | undefined;
 }
 
-/** Corrected work for a request already answered: the helper's job was sent back after its piece landed. The piece
- *  takes the corrected text and delivery, and the request goes back to its person; false when this is not that. */
+/** Corrected work: the helper's job was sent back after its piece landed, and the piece takes the corrected text and
+ *  delivery. An answered request goes back to its person as an Update; false when this is not a correction. */
 function updateAfterSendBack(p: LandInput): boolean {
   if (p.intent === 'FAIL' || !p.payload.trim()) return false;
   const r = sentBackPiece(p.agentId, p.threadId, p.fromAgent);
@@ -1175,7 +1177,12 @@ function updateAfterSendBack(p: LandInput): boolean {
     // The piece closes again on the correction, so only a newer send-back makes the next reply an Update.
     getDb().prepare('UPDATE work SET notes = ?, result_delivery_id = ?, closed_at = ?, updated_at = ? WHERE id = ?')
       .run(p.payload, evidence, Date.now(), Date.now(), r.pieceId);
-    answerBackInView(join, 'update', evidence);
+    if (join.parentState === 'done') answerBackInView(join, 'update', evidence);
+    else {
+      // Not answered yet: its put-back is renewed, so a turn shown the old text has not seen this one.
+      const putBack = join.complete ? newestPutBack(join.id) : null;
+      if (putBack) appendWorkEvent(join.id, 'compile_resolved', 'engine', { reason: 'its helper corrected its work', kind: putBack.kind, evidence });
+    }
   });
   return true;
 }

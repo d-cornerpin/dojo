@@ -15,6 +15,26 @@ import { SEARCH_HOST, settingsPath } from '@dojo/shared';
 const WEB_FETCH_HEADERS_TIMEOUT_MS = 15_000;
 const WEB_FETCH_BODY_BASE_TIMEOUT_MS = 20_000;
 const WEB_FETCH_BODY_CEILING_MS = 2 * 60_000;
+// The server holds a page whole in memory, so no more of one than this is read.
+const WEB_FETCH_MAX_BYTES = 5 * 1024 * 1024;
+
+/** A response body as text, read no further than `maxBytes` (after decompression); `cut` says there was more. */
+export async function readCapped(response: Response, maxBytes: number): Promise<{ text: string; cut: boolean }> {
+  const reader = response.body?.getReader();
+  if (!reader) return { text: '', cut: false };
+  const decoder = new TextDecoder();
+  let text = '';
+  for (let room = maxBytes; ;) {
+    const { done, value } = await reader.read();
+    if (done) return { text: text + decoder.decode(), cut: false };
+    if (value.byteLength > room) {
+      void reader.cancel().catch(() => { /* nothing more is wanted */ });
+      return { text: text + decoder.decode(value.subarray(0, room)), cut: true };
+    }
+    room -= value.byteLength;
+    text += decoder.decode(value, { stream: true });
+  }
+}
 
 import { assertPublicHttpTarget, NetGuardError } from './net-guard.js';
 import { isPrimaryAgent } from '../config/platform.js';
@@ -215,6 +235,7 @@ export async function webFetch(
   if (slot.refused) { deadline.done(); slot.release(); return STOPPED_BY_USER; }
 
   let text: string;
+  let cutNote = '';
   try {
     // Follow redirects manually and re-check network permission on every hop, so an allowlisted host (or an
     // open redirect on it) cannot bounce a domain-restricted agent to a non-allowlisted origin.
@@ -270,7 +291,8 @@ export async function webFetch(
     }
     // Headers are in and redirects resolved: the body gets time sized from this page's declared length.
     deadline.armBody(Number(response.headers.get('content-length') ?? '0') || null);
-    const body = await response.text();
+    const { text: body, cut } = await readCapped(response, WEB_FETCH_MAX_BYTES);
+    if (cut) cutNote = `\n\n[TRUNCATED: the page is larger than ${WEB_FETCH_MAX_BYTES / 1024 / 1024} MB; only that first part was read]`;
 
     if (contentType.includes('text/html') || contentType.includes('application/xhtml')) {
       text = stripHtmlTags(body);
@@ -315,7 +337,7 @@ export async function webFetch(
 
   // With a prompt, a light-tier model extracts what the prompt asks for instead of returning the raw page.
   const asked = prompt && prompt.trim() ? await askText(agentId, prompt, text, `Page URL: ${url}`) : null;
-  if (asked && 'answer' in asked) return `Fetched from ${url} (extracted via prompt${asked.readNote}):\n\n${asked.answer}`;
+  if (asked && 'answer' in asked) return `Fetched from ${url} (extracted via prompt${asked.readNote}):\n\n${asked.answer}${cutNote}`;
 
   // Raw fetch fallback (when no prompt, no light model, or extraction failed).
   const maxChars = maxTokens * 4;
@@ -323,6 +345,6 @@ export async function webFetch(
   text = text.length > maxChars
     ? outsideSpan(text.slice(0, maxChars)) + `\n\n... [TRUNCATED: content is ${text.length} characters, showing first ${maxChars}]`
     : outsideSpan(text);
-  const page = `Fetched from ${url}:\n\n${text}`;
+  const page = `Fetched from ${url}:\n\n${text}${cutNote}`;
   return asked ? `${skipNote('prompt', asked.skipped)}\n\n${page}` : page;
 }

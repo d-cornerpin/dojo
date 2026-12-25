@@ -11,6 +11,8 @@
 
 import type Database from 'better-sqlite3';
 import { getReadOnlyDb } from '../db/connection.js';
+import { projectManifestToRules } from '../agent/brokers/grants.js';
+import { getAgentPermissions } from '../agent/manifest.js';
 import { getOllamaLock } from '../services/ollama-lock.js';
 import { redactRows } from './redact.js';
 import { agentLabel, agentNames, short, toMs, utc } from './scope.js';
@@ -47,16 +49,18 @@ function score(min: unknown, max: unknown): string {
   return max !== null ? `score up to ${max}` : 'any score';
 }
 
+/** How many file, command, network, spawn and system rules the agent's permissions hold now (not its tool list). */
+function grantCounts(agentId: string): string {
+  const rules = projectManifestToRules(getAgentPermissions(agentId));
+  const counts = (['allow', 'deny'] as const).map((mode) => [rules.filter((r) => r.mode === mode).length, mode] as const);
+  return counts.filter(([n]) => n > 0).map(([n, mode]) => `${n} ${mode}`).join(', ') || 'none';
+}
+
 /** The whole page. */
 export function state(db: Database.Database = getReadOnlyDb()): string {
   const names = agentNames(db);
   const modelName = new Map(rows(db, 'SELECT id, name FROM models').map((m) => [m.id as string, m.name as string]));
   const ref = sourceRef();
-  const grants = new Map<string, string>();
-  for (const g of rows(db, 'SELECT agent_id, mode, count(*) AS n FROM grant_rule GROUP BY agent_id, mode ORDER BY mode')) {
-    const prior = grants.get(g.agent_id as string);
-    grants.set(g.agent_id as string, `${prior ? `${prior}, ` : ''}${g.n} ${g.mode}`);
-  }
   const config = rows(db, 'SELECT key, value FROM config ORDER BY key');
   const section: Record<(typeof STATE_SECTIONS)[number], string> = {
     Version: `v${ref.version}, commit ${ref.sha}\n${pointerLine(ref)}`,
@@ -64,7 +68,7 @@ export function state(db: Database.Database = getReadOnlyDb()): string {
         FROM agents a LEFT JOIN agent_groups g ON g.id = a.group_id ORDER BY a.status = 'terminated', a.name`).map((a) =>
       `- ${agentLabel(names, a.id as string)} · ${a.status} · ${a.classification}${a.agent_type ? ` · ${a.agent_type}` : ''}`
       + ` · model ${a.model_id ? modelName.get(a.model_id as string) ?? a.model_id : 'none'}${a.grp ? ` · group ${a.grp}` : ''}`
-      + ` · grants ${grants.get(a.id as string) ?? 'none'}`), 'No agents.'),
+      + ` · grants ${grantCounts(a.id as string)}`), 'No agents.'),
     'Providers and models': or(rows(db, 'SELECT id, name, type, base_url, auth_type, is_validated FROM providers ORDER BY name').map((p) => {
       const models = rows(db, 'SELECT name, api_model_id, is_enabled, context_window, thinking_enabled FROM models WHERE provider_id = ? ORDER BY name', p.id)
         .map((m) => `  · ${m.name} (${m.api_model_id}) · ${m.is_enabled ? 'enabled' : 'disabled'}${m.context_window ? ` · window ${Number(m.context_window).toLocaleString('en-US')}` : ''}${m.thinking_enabled ? ' · thinking' : ''}`);
