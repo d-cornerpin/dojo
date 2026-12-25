@@ -24,7 +24,11 @@ import type { ToolCall } from '@dojo/shared';
 import { imagePixelDimensions } from '../../../memory/budget.js';
 import { queueLinkArtifact } from '../../pending-attachments.js';
 import { resolvePath } from '../../path-guards.js';
-import { resolveArgvArg } from '../../brokers/resolve.js';
+import { resolveArgvArg, resolvePathArg } from '../../brokers/resolve.js';
+import { authorizeFs } from '../../brokers/fs.js';
+import { grantFor } from '../../brokers/grants.js';
+import { listInside, statOf } from '../../path-resolve.js';
+import { editDistance } from '../../../tools/name-help.js';
 import { runProcess, resolveProcessCwd, processTimeout, type ProcessAudit } from '../process-run.js';
 import { personFirstFor } from '../person-first.js';
 import { auditLog, syncCanvasAfterWrite, toolsLogger as logger } from '../util.js';
@@ -177,6 +181,27 @@ function attachmentPathHint(att: StoredAttachment): string {
   return ` A recent attachment matches this name. Its stored path is: ${att.path}. Attachments are stored with a timestamp prefix; use the exact Path from the attachment pointer. Note: image attachments are already provided to you via vision or caption; re-reading the image file is usually unnecessary.`;
 }
 
+// Null only when nothing is there; any other failure to look throws and is reported as itself.
+const statIfThere = (target: string) => effectFs.promises.stat(target).catch((err: NodeJS.ErrnoException) => {
+  if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+  throw err;
+});
+
+// The names nearest a missing one, from a folder this agent may list (the question file_list is asked); else ''.
+function closestNamesNote(agentId: string, missing: string): string {
+  const dir = path.dirname(missing);
+  const folder = resolvePathArg(dir);
+  if (!folder.ok || !authorizeFs(grantFor(agentId), 'fs_read', folder.value, 'list').allowed) return '';
+  const wanted = path.basename(missing).toLowerCase();
+  const stem = path.parse(missing).name.toLowerCase();
+  const near = listInside(dir).slice(0, 5000)
+    .map((full) => { const name = path.basename(full).toLowerCase(); return { full, other: name.includes(stem) ? 0 : 1, far: editDistance(wanted, name) }; })
+    .sort((a, b) => a.other - b.other || a.far - b.far)
+    .slice(0, 5)
+    .map((e) => JSON.stringify(path.basename(e.full) + (statOf(e.full)?.isDirectory() ? '/' : '')));
+  return near.length ? ` Closest names in ${dir}: ${near.join(', ')}.` : '';
+}
+
 async function executeFileRead(
   agentId: string,
   args: Record<string, unknown>,
@@ -196,7 +221,7 @@ async function executeFileRead(
   }
 
   try {
-    const stat = await effectFs.promises.stat(filePath).catch(() => null);
+    const stat = await statIfThere(filePath);
     if (!stat) {
       // Assist: the model may have dropped the timestamp prefix off an
       // attachment name; the sensitive-path block ran and a retry re-checks.
@@ -206,7 +231,7 @@ async function executeFileRead(
         return `Error: File not found: ${filePath}.${attachmentPathHint(att)}`;
       }
       auditLog(agentId, 'file_read', filePath, 'error', 'File not found');
-      return `Error: File not found: ${filePath}`;
+      return `Error: File not found: ${filePath}.${closestNamesNote(agentId, filePath)}`;
     }
 
     if (stat.isDirectory()) {
@@ -531,12 +556,17 @@ export async function executeFilePatch(
     }
   }
 
-  let stat: import('node:fs').Stats;
+  let stat: import('node:fs').Stats | null;
   try {
-    stat = await effectFs.promises.stat(filePath);
-  } catch {
+    stat = await statIfThere(filePath);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    auditLog(agentId, 'file_patch', filePath, 'error', msg);
+    return `Error reading file: ${msg}`;
+  }
+  if (!stat) {
     auditLog(agentId, 'file_patch', filePath, 'error', 'File not found');
-    return `Error: File not found: ${filePath}. file_patch only edits files that already exist, use file_write to create new ones.`;
+    return `Error: File not found: ${filePath}. file_patch only edits files that already exist, use file_write to create new ones.${closestNamesNote(agentId, filePath)}`;
   }
   if (stat.isDirectory()) {
     return `Error: ${filePath} is a directory, not a file.`;
@@ -646,10 +676,10 @@ async function executeFileList(agentId: string, args: Record<string, unknown>): 
   }
 
   try {
-    const stat = await effectFs.promises.stat(dirPath).catch(() => null);
+    const stat = await statIfThere(dirPath);
     if (!stat) {
       auditLog(agentId, 'file_read', dirPath, 'error', 'Directory not found');
-      return `Error: Directory not found: ${dirPath}`;
+      return `Error: Directory not found: ${dirPath}.${closestNamesNote(agentId, dirPath)}`;
     }
 
     if (!stat.isDirectory()) {
