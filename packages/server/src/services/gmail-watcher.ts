@@ -5,14 +5,14 @@ import { googleRead } from '../google/client.js';
 import { GMAIL_BASE } from '../google/gmail-search.js';
 import { gmailHeader } from '../google/gmail-attachments.js';
 import { listGoogleAccountViews } from '../google/auth.js';
-import { gmailAddressingFacts, gmailSnippetText, isAutomaticMail } from './mail-inbound-facts.js';
+import { gmailAddressingFacts, gmailSnippetText, isAutomaticMail, parseAddressList } from './mail-inbound-facts.js';
 import { judgeGmailOwnerEmail } from './mail-owner-intake.js';
 import { MailWatcher } from './mail-watcher.js';
 import type { WatcherStatus } from './watcher-status.js';
 
 // Ids only, so pages are large: every id is listed before the oldest mails are read.
 const PAGE_SIZE = 500;
-const HEADERS = ['From', 'Subject', 'Date', 'To', 'Cc', 'Authentication-Results', 'Message-ID', 'X-Platform-Send-Id', 'Auto-Submitted', 'X-Autoreply', 'X-Autorespond', 'Precedence'];
+const HEADERS = ['From', 'Subject', 'Date', 'To', 'Cc', 'Authentication-Results', 'Message-ID', 'X-Platform-Send-Id', 'Auto-Submitted', 'X-Autoreply', 'X-Autorespond', 'Precedence', 'Reply-To'];
 
 const gmail = new MailWatcher<{ id: string; threadId?: string }>({
   name: 'gmail',
@@ -44,6 +44,7 @@ const gmail = new MailWatcher<{ id: string; threadId?: string }>({
       subject: gmailHeader(headers, 'Subject') ?? '(no subject)',
       date: gmailHeader(headers, 'Date') ?? '',
       snippet: gmailSnippetText(msg?.snippet),
+      replyTo: parseAddressList(gmailHeader(headers, 'Reply-To')).map((a) => a.address),
       addressing,
       automatic: isAutomaticMail(headers),
       receivedAt: Number(msg?.internalDate),

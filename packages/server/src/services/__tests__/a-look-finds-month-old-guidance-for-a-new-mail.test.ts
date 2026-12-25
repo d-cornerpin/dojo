@@ -106,7 +106,7 @@ const VIEW: MailAccountView = { id: 'ms-owner', kind: 'user', email: 'owner@exam
 const mailArrives = async (fromAddr: string, subject: string, snippet: string): Promise<{ id: string; seq: number }> => {
   const mail: MailItem = {
     id: `mail-${subject.length}`, threadRoot: `thread-${subject.length}`, from: `${subject} <${fromAddr}>`, fromAddr, subject,
-    date: '2026-11-01', snippet, receivedAt: Date.now(), automatic: null,
+    date: '2026-11-01', snippet, receivedAt: Date.now(), automatic: null, replyTo: [],
     addressing: { to: [{ address: VIEW.email }], cc: [], placement: 'to', authenticationResults: [] } as never,
     owner: async () => ({ state: 'none' }) as const,
   };

@@ -38,6 +38,8 @@ export interface MailItem {
   subject: string;
   date: string;
   snippet: string;
+  /** The mail's Reply-To addresses, lower case; empty when a reply goes to the sender. */
+  replyTo: string[];
   addressing: MailAddressingFacts;
   /** Marked as sent by a machine: an auto reply (an out-of-office) or a machine-generated notice, per `isAutomaticMail`. */
   automatic: ReturnType<typeof isAutomaticMail>;
@@ -356,7 +358,8 @@ export class MailWatcher<Ref extends { id: string }> {
     this.firstPollTimer = null;
   }
 
-  /** Watch-email was turned on: drop the cursor and take the baseline at once, so only mail arriving from here on is announced. */
+  /** Watch-email was turned on, or the mailbox disconnected: drop the cursor and take the baseline as soon as the account can be
+   *  read, so only mail arriving from here on is announced. */
   markBaselineNow(accountId: string): void {
     this.saveLastCheckedAt(accountId, '');
     const view = this.p.views().find((v) => v.id === accountId);

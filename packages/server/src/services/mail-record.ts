@@ -25,12 +25,15 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
   // Direct to the agent: its own mailbox, from a safe sender (a user mailbox is the human's mail, never answered
   // for them) or the owner's own email the provider confirmed (`mail-owner-intake.ts`).
   const ownerMail = await mail.owner();
+  // Where a reply to this mail really goes, when that is not the sender: what is told, checked and sent to.
+  const replyTo = mail.replyTo.join(', ');
+  const answerTo = replyTo && replyTo !== mail.fromAddr ? replyTo : undefined;
   let isDirectToAgent = ownerMail.state === 'confirmed' || (view.kind === 'agent' && onMailList(p.name, view.id, mail.fromAddr));
   const notice: Parameters<typeof mailNoticeContent>[0] = {
     provider: p.name === 'gmail' ? 'GMAIL' : 'OUTLOOK', accountSuffix: `${view.kind === 'user' ? "user's" : "agent's"} ${p.company} account`, account: notifyAccount, ownerName,
     kind: view.kind, fromAddr: mail.fromAddr, from: mail.from, subject: mail.subject, date: mail.date, snippet: mail.snippet, messageId: mail.id,
     directToAgent: isDirectToAgent, toolHint: `${view.kind === 'agent' ? '' : 'user_'}${p.name}_read`, addressing: mail.addressing,
-    ownerEmail: ownerMail.state === 'none' ? undefined : ownerMail,
+    ownerEmail: ownerMail.state === 'none' ? undefined : ownerMail, replyTo: answerTo ? mail.replyTo : undefined,
   };
   const note = await ownerEmailCommandNote(ownerMail, mail.receivedAt);
   let content = mailNoticeContent(notice) + note;
@@ -59,6 +62,7 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
     accountKind: view.kind,
     authorized: isDirectToAgent,
     sender: mail.fromAddr || mail.from,
+    recipientAddress: answerTo,
     emailMessageId: mail.id,
     emailService: p.name,
     emailAccount: notifyAccount,

@@ -116,7 +116,7 @@ const plainAddress = (address: string): string => address.replace(/[^\w.+%@'-]/g
 /** The whole notice both mail watchers write. The direct-message sentence names the sender by address
  *  only (the From header, with its sender-chosen display name, is inside the fence). A known contact's
  *  mail is only possibly meant for the agent; the owner's provider-confirmed words go unfenced. */
-export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuffix: string; account: string; ownerName: string; kind: 'agent' | 'user'; fromAddr: string; from: string; subject: string; date: string; snippet: string; messageId: string; directToAgent: boolean; toolHint: string; addressing?: Pick<MailAddressingFacts, 'to' | 'cc' | 'placement'>; ownerEmail?: OwnerEmailNotice; notDirectWhy?: string }): string {
+export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuffix: string; account: string; ownerName: string; kind: 'agent' | 'user'; fromAddr: string; from: string; subject: string; date: string; snippet: string; messageId: string; directToAgent: boolean; toolHint: string; addressing?: Pick<MailAddressingFacts, 'to' | 'cc' | 'placement'>; ownerEmail?: OwnerEmailNotice; notDirectWhy?: string; replyTo?: readonly string[] }): string {
   const owner = m.ownerName;
   const sender = plainAddress(m.fromAddr);
   const head = `[SOURCE: ${m.provider} NOTIFICATION: ${m.account} (${m.accountSuffix})]\n\n`;
@@ -125,7 +125,9 @@ export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuf
   // Mail from the owner's own address goes back to that address, so only another sender's mail says the written reply cannot reach the owner.
   const toOwner = m.ownerEmail ? '' : ` Your written reply does not reach ${owner}.`;
   const decide = `It is possibly meant for you, and possibly not: read it (and the thread, if you need to) and decide. ` +
-    `Your written reply on this turn is sent to ${sender} by email, so write it to them. ` +
+    (m.replyTo
+      ? `Your written reply on this turn is sent to ${m.replyTo.map(plainAddress).join(', ')} by email (where this mail asks replies to go, not the sender's address), so write it for whoever reads there. `
+      : `Your written reply on this turn is sent to ${sender} by email, so write it to them. `) +
     `If it is addressed to you, respond to it: that is the normal case.${toOwner} ` +
     `If it is a reply to a group where you are only copied, take it as context, and reply only if you have something the thread needs; to answer everyone on the thread call ${m.provider === 'GMAIL' ? 'gmail_reply' : 'outlook_reply'} with reply_all true. ` +
     `Only a mail that needs no answer ends the turn with [no-reply], which sends nothing.\n\n`;

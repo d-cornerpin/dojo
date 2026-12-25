@@ -11,6 +11,7 @@ import { msGraphRead, msGraphWrite } from './client.js';
 import { readAllPages } from './graph-pages.js';
 import { odataQuoted } from './odata.js';
 import type { ThreadMail } from '../services/mail-inbound-facts.js';
+import { IMMUTABLE_IDS } from './graph-fetch.js';
 
 /** Graph's documented limit on requests inside one `$batch` call. */
 const GRAPH_BATCH_SIZE = 20;
@@ -101,7 +102,7 @@ async function moveConversation(conversationId: string, folderId: string, ctx: O
     const group = ids.slice(i, i + GRAPH_BATCH_SIZE);
     const requests = group.map((id, k) => ({
       id: String(k + 1), method: 'POST', url: `/me/messages/${encodeURIComponent(id)}/move`,
-      headers: { 'Content-Type': 'application/json' }, body: { destinationId: folderId },
+      headers: { 'Content-Type': 'application/json', Prefer: IMMUTABLE_IDS }, body: { destinationId: folderId },
     }));
     const sent = await msGraphWrite('POST', '$batch', { requests }, ctx.agentId, ctx.agentName, 'outlook_move_to_folder',
       { conversationId, folderId, messages: group.length }, ctx.slot);
@@ -115,7 +116,7 @@ async function moveConversation(conversationId: string, folderId: string, ctx: O
   }
   const total = ids.length;
   const stayed = left > 0 ? ` ${left} other message${left === 1 ? '' : 's'} of it in other folders (sent copies, drafts) ${left === 1 ? 'was' : 'were'} left where ${left === 1 ? 'it is' : 'they are'}.` : '';
-  if (failures.length === 0) return `Moved the WHOLE conversation (${total} message${total === 1 ? '' : 's'}) to folder ${folderId}. Their old message IDs are no longer valid.${stayed}`;
+  if (failures.length === 0) return `Moved the WHOLE conversation (${total} message${total === 1 ? '' : 's'}) to folder ${folderId}.${stayed}`;
   // The engine reads failure from the first word (agent/tools/index.ts), so a partly-moved conversation
   // leads with `Error: `.
   return `Error: Moved ${moved} of ${total} messages of the conversation to folder ${folderId}; ${failures.length} could not be moved (${[...new Set(failures)].join('; ')}). Call again with ${oneFolder ? `message_id=${stuck}` : `conversation_id=${conversationId}`} to move the rest.${stayed}`;
@@ -148,6 +149,5 @@ export async function moveToFolder(args: Record<string, unknown>, ctx: OutlookCa
   const result = await msGraphWrite('POST', `me/messages/${encodeURIComponent(messageId!)}/move`, { destinationId: folderId },
     ctx.agentId, ctx.agentName, 'outlook_move_to_folder', { messageId, folderId }, ctx.slot);
   if (!result.ok) return `Error moving email: ${result.error}`;
-  const data = result.data as { id?: string };
-  return `Email moved to folder ${folderId}${data?.id ? ` (new message ID: ${data.id})` : ''}`;
+  return `Email moved to folder ${folderId}`;
 }

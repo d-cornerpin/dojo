@@ -32,7 +32,7 @@ const VIEW = { id: 'ms-agent', kind: 'agent' as const, email: 'agent@example.com
 async function mailArrives(from: string, subject: string, owner: OwnerEmailOutcome = { state: 'none' }, placement: 'to' | 'cc' = 'to'): Promise<void> {
   const mail: MailItem = {
     id: `mail-${subject.length}`, threadRoot: `thread-${subject.length}`, from: `Someone <${from}>`, fromAddr: from, subject,
-    date: '2026-11-20', snippet: 'I am away from the office until Monday.', receivedAt: Date.now(), automatic: null,
+    date: '2026-11-20', snippet: 'I am away from the office until Monday.', receivedAt: Date.now(), automatic: null, replyTo: [],
     addressing: { to: placement === 'to' ? [{ address: VIEW.email }] : [{ address: 'patron@example.com' }], cc: placement === 'cc' ? [{ address: VIEW.email }] : [],
       placement, authenticationResults: [] } as never,
     owner: async () => owner,

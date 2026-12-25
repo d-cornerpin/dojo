@@ -181,17 +181,16 @@ microsoftRouter.get('/callback', async (c) => {
 });
 
 // POST /api/microsoft/disconnect?slot=agent|user  (or ?accountId=)
-microsoftRouter.post('/disconnect', (c) => {
+microsoftRouter.post('/disconnect', async (c) => {
   const accountId = c.req.query('accountId');
-  if (accountId) {
-    const acc = getMicrosoftAccount(accountId);
-    if (!acc) return c.json({ ok: false, error: 'Unknown account.' }, 400);
-    disconnectMicrosoftAccount(accountId);
-    return c.json({ ok: true, data: { accountId, kind: acc.kind } });
-  }
   const slot = parseSlot(c.req.query('slot'));
-  disconnectMicrosoft(slot);
-  return c.json({ ok: true, data: { slot } });
+  const acc = accountId ? getMicrosoftAccount(accountId) : getPrimaryMicrosoftAccount(slot);
+  if (accountId && !acc) return c.json({ ok: false, error: 'Unknown account.' }, 400);
+  if (accountId) disconnectMicrosoftAccount(accountId);
+  else disconnectMicrosoft(slot);
+  // The mailbox signed in next starts from now, so this one's saved place is dropped here.
+  if (acc) (await import('../../services/outlook-watcher.js')).markOutlookWatchBaselineNow(acc.id);
+  return c.json({ ok: true, data: accountId ? { accountId, kind: acc?.kind } : { slot } });
 });
 
 // PUT /api/microsoft/services?slot=agent|user  (or ?accountId=)

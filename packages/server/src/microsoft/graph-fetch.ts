@@ -4,6 +4,8 @@
 import { openAgentCall, STOPPED_BY_USER } from '../agent/abortable-call.js';
 
 export const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
+/** The preference that keeps an Outlook id the same across folders; a `$batch` part asks for it itself. */
+export const IMMUTABLE_IDS = 'IdType="ImmutableId"';
 
 export const GRAPH_TIMEOUT_MS = 60_000;
 

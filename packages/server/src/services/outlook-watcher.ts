@@ -18,6 +18,7 @@ interface GraphMail {
   receivedDateTime?: string;
   bodyPreview?: string;
   conversationId?: string;
+  replyTo?: GraphAddress[];
   toRecipients?: GraphAddress[];
   ccRecipients?: GraphAddress[];
   internetMessageHeaders?: Array<{ name: string; value: string }>;
@@ -30,7 +31,7 @@ const outlook = new MailWatcher<GraphMail>({
   views: () => listMicrosoftAccountViews(),
   async list(view, since, next) {
     const filter = `receivedDateTime gt ${since.toISOString()}`;
-    const endpoint = next ?? `me/mailFolders/inbox/messages?$top=${PAGE_SIZE}&$filter=${encodeURIComponent(filter)}&$select=id,from,subject,receivedDateTime,bodyPreview,isRead,conversationId,toRecipients,ccRecipients,internetMessageHeaders&$orderby=receivedDateTime asc`;
+    const endpoint = next ?? `me/mailFolders/inbox/messages?$top=${PAGE_SIZE}&$filter=${encodeURIComponent(filter)}&$select=id,from,subject,receivedDateTime,bodyPreview,isRead,conversationId,replyTo,toRecipients,ccRecipients,internetMessageHeaders&$orderby=receivedDateTime asc`;
     const r = await msGraphRead(endpoint, 'system', 'Outlook Watcher', 'outlook_inbox_poll', { filter, account: view.id }, view.id);
     if (!r.ok) return { ok: false, error: r.error ?? 'Unknown poll error' };
     const data = r.data as { value?: GraphMail[]; '@odata.nextLink'?: string } | null;
@@ -50,6 +51,7 @@ const outlook = new MailWatcher<GraphMail>({
       subject: msg.subject ?? '(no subject)',
       date,
       snippet: msg.bodyPreview ?? '',
+      replyTo: (msg.replyTo ?? []).flatMap((r) => r.emailAddress?.address?.toLowerCase() ?? []),
       addressing,
       automatic: isAutomaticMail(msg.internetMessageHeaders ?? []),
       receivedAt: Date.parse(date),

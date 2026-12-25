@@ -32,8 +32,8 @@ export interface OwnerEmailInput {
   /** Every header the provider holds, TOPMOST FIRST (the verdict trusts only the top auth result); null if none. */
   headers: () => Promise<MailHeader[] | null>;
   newBody: () => Promise<string | null>;
-  /** A meeting item (invite, response, cancellation, calendar part) is never the owner speaking. Unknown = yes. */
-  isMeeting: () => Promise<boolean>;
+  /** A meeting item (invite, response, cancellation, calendar part) is never the owner speaking. Null: could not read. */
+  isMeeting: () => Promise<boolean | null>;
 }
 
 // `first` if this delivery first used the Message-ID, `reread` if this same delivery used it before, else
@@ -62,7 +62,9 @@ export async function judgeOwnerEmail(i: OwnerEmailInput): Promise<OwnerEmailOut
   // Mail the platform itself sent (send-as) and an automatic reply (out of office) are never the owner speaking, whatever their DMARC says.
   if (isPlatformSent(headers) || isAutomaticMail(headers)) return { state: 'none' };
   if (ownerEmailVerdict({ provider: i.provider, from: i.from, headers, ownerAddresses }).verdict !== 'owner') return { state: 'unconfirmed', reason: 'check_failed' };
-  if (await i.isMeeting().catch(() => true)) return { state: 'none' };
+  const meeting = await i.isMeeting().catch(() => null);
+  if (meeting === null) return { state: 'unconfirmed', reason: 'check_failed' };
+  if (meeting) return { state: 'none' };
   const messageId = headers.find((h) => h.name.toLowerCase() === 'message-id')?.value.trim().toLowerCase();
   if (!messageId) return { state: 'unconfirmed', reason: 'no_message_id' };
   const sighting = firstSighting(messageId, i.deliveryRef);
@@ -86,17 +88,17 @@ export function judgeGmailOwnerEmail(a: { kind: 'agent' | 'user'; placement: Own
     provider: 'gmail', kind: a.kind, placement: a.placement, from: a.from, deliveryRef: `gmail:${a.accountId}:${a.messageId}`,
     headers: async () => a.headers,
     newBody: async () => { const p = await payload(); return p ? extractOwnGmailText(p) : null; },
-    isMeeting: async () => { const p = await payload(); return p === null || hasCalendarPart(p); },
+    isMeeting: async () => { const p = await payload(); return p === null ? null : hasCalendarPart(p); },
   });
 }
 
 /** Outlook: the headers ride the listing; one extra Graph read, only for a confirmed owner mail, fetches the class and `uniqueBody`. */
 export function judgeOutlookOwnerEmail(a: { kind: 'agent' | 'user'; placement: OwnerEmailInput['placement']; fromAddress: string; messageId: string; accountId: string; headers: MailHeader[] | null }): Promise<OwnerEmailOutcome> {
-  type Got = { body: string | null; meeting: boolean };
+  type Got = { body: string | null; meeting: boolean | null };
   let read: Promise<Got> | null = null;
   const once = (): Promise<Got> => read ??= (async () => {
     const r = await msGraphRead(`me/messages/${encodeURIComponent(a.messageId)}?$select=uniqueBody`, 'system', 'Outlook Watcher', 'outlook_owner_check', { messageId: a.messageId, account: a.accountId }, a.accountId);
-    if (!r.ok) return { body: null, meeting: true };
+    if (!r.ok) return { body: null, meeting: null };
     const d = r.data as { '@odata.type'?: string; uniqueBody?: { contentType?: string; content?: string } };
     const content = d.uniqueBody?.content;
     const meeting = /eventmessage/i.test(d['@odata.type'] ?? '') || (a.headers ?? []).some((h) => ['content-class', 'content-type'].includes(h.name.toLowerCase()) && /calendar/i.test(h.value));

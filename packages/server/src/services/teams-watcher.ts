@@ -183,6 +183,11 @@ async function readChatSince(chatId: string, lastSeenAt: string, accountId: stri
 
 async function pollForNewMessages(): Promise<void> {
   status.totalPolls++;
+  // A disconnect leaves the card with no mailbox: the saved places are not the next mailbox's, which starts from now.
+  if (!isMicrosoftConnected() && !getPrimaryMicrosoftAccount('agent')?.email) {
+    cursors = { since: new Date().toISOString(), chats: {} };
+    getDb().prepare('DELETE FROM config WHERE key = ?').run(CURSORS_KEY);
+  }
   if (!isMicrosoftEnabled() || !isMicrosoftConnected()) {
     recordPollSkip(!isMicrosoftEnabled() ? 'Microsoft integration disabled in Settings' : 'Microsoft not connected, re-auth in Settings');
     return;
@@ -416,20 +421,10 @@ export function startTeamsWatcher(): void {
     return;
   }
 
-  if (!isMicrosoftEnabled() || !isMicrosoftConnected()) {
-    logger.info('Teams watcher: Microsoft not connected, skipping');
-    return;
-  }
-
-  const services = getEnabledMsServices();
-  if (!services.teams) {
-    logger.info('Teams watcher: Teams service not enabled, skipping');
-    return;
-  }
-
   cursors = loadCursors() ?? { since: new Date().toISOString(), chats: {} };
   logger.info('Starting Teams watcher', { pollInterval: POLL_INTERVAL_MS, since: cursors.since });
 
+  // The timer always runs: each poll skips while Teams is off or disconnected, so a later switch or repair is watched.
   // The first poll is the first tick, staggered behind the Outlook watcher's 10s delay.
   pollTimer = setInterval(() => {
     if (polling) return;

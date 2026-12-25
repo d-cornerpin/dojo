@@ -12,7 +12,7 @@ import { classifyProviderError, failedCall, neverConnected, noAnswerBehind } fro
 const logger = createLogger('ms-client');
 
 export { graphFetch } from './graph-fetch.js';   // the un-wrapped Graph door
-import { GRAPH_BASE } from './graph-fetch.js';
+import { GRAPH_BASE, IMMUTABLE_IDS } from './graph-fetch.js';
 // The Graph deadline scales with the body, in the same shape as google/client.ts timeoutForBody: 30s
 // plus 30s per MB, capped at 5 minutes, so a multi-MB sendMail can upload. A bodyless call keeps 30s.
 const TIMEOUT_MS = 30_000;
@@ -79,8 +79,9 @@ async function callGraph(
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
     // Force calendar times to UTC: Graph otherwise returns the event's original zone, and Outlook-desktop
-    // events carry Windows zone names that Intl.DateTimeFormat rejects. Non-calendar endpoints ignore it.
-    Prefer: 'outlook.timezone="UTC"',
+    // events carry Windows zone names that Intl.DateTimeFormat rejects. ImmutableId: an Outlook item keeps its id
+    // when it is moved. Other endpoints ignore both.
+    Prefer: `outlook.timezone="UTC", ${IMMUTABLE_IDS}`,
   };
 
   // Composed with the turn scope so the deadline still fires; sized from this call's body.

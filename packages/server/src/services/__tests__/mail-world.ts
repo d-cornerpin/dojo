@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 export type Provider = 'gmail' | 'outlook';
 /** `at`: when the mailbox received it (ms); by default a minute ago. `headers` and `body` add to a Gmail mail, and an
  *  `unreadable` Gmail mail is listed but its read always fails. */
-export interface Mail { id: string; from: string; subject: string; snippet: string; to: string; at?: number; headers?: Array<{ name: string; value: string }>; body?: string; unreadable?: boolean }
+export interface Mail { id: string; from: string; subject: string; snippet: string; to: string; at?: number; headers?: Array<{ name: string; value: string }>; body?: string; unreadable?: boolean; replyTo?: string }
 
 export const world = { db: null as Database.Database | null };
 export const wake = vi.fn(async (_agentId: string, _text: string) => undefined);
@@ -77,7 +77,7 @@ export function inboxHolds(p: Provider, mail: Mail[], pageSize = 50): void {
       if (url.includes('format=full')) {
         return { ok: true, data: { id: m.id, payload: { mimeType: 'text/plain', body: { data: Buffer.from(m.body ?? '').toString('base64url') } } } };
       }
-      const headers = [{ name: 'From', value: m.from }, { name: 'Subject', value: m.subject }, { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' }, { name: 'To', value: m.to }, ...(m.headers ?? [])];
+      const headers = [{ name: 'From', value: m.from }, { name: 'Subject', value: m.subject }, { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' }, { name: 'To', value: m.to }, ...(m.replyTo ? [{ name: 'Reply-To', value: m.replyTo }] : []), ...(m.headers ?? [])];
       return { ok: true, data: { id: m.id, threadId: `th-${m.id}`, snippet: m.snippet, internalDate: String(at(m)), labelIds: ['INBOX'], payload: { headers } } };
     });
   } else {
@@ -90,6 +90,7 @@ export function inboxHolds(p: Provider, mail: Mail[], pageSize = 50): void {
       const value = items.map((m) => ({
         id: m.id, subject: m.subject, bodyPreview: m.snippet, conversationId: `cv-${m.id}`, receivedDateTime: new Date(at(m)).toISOString(),
         from: { emailAddress: { name: 'Sender', address: addr(m.from) } }, toRecipients: [{ emailAddress: { address: addr(m.to) } }],
+        ...(m.replyTo ? { replyTo: [{ emailAddress: { address: m.replyTo } }] } : {}),
       }));
       return { ok: true, data: { value, ...(more ? { '@odata.nextLink': `https://graph.example.com/next?since=${since}&page=${n + 1}` } : {}) } };
     });

@@ -181,17 +181,16 @@ googleRouter.get('/callback', async (c) => {
 
 // POST /api/google/disconnect?slot=agent|user  (resets that kind's primary)
 //                            ?accountId=<id>     (disconnects/removes one account)
-googleRouter.post('/disconnect', (c) => {
+googleRouter.post('/disconnect', async (c) => {
   const accountId = c.req.query('accountId');
-  if (accountId) {
-    const acc = getGoogleAccount(accountId);
-    if (!acc) return c.json({ ok: false, error: 'Unknown account.' }, 400);
-    disconnectGoogleAccount(accountId);
-    return c.json({ ok: true, data: { accountId, kind: acc.kind } });
-  }
   const slot = parseSlot(c.req.query('slot'));
-  disconnectGoogle(slot);
-  return c.json({ ok: true, data: { slot } });
+  const acc = accountId ? getGoogleAccount(accountId) : getPrimaryGoogleAccount(slot);
+  if (accountId && !acc) return c.json({ ok: false, error: 'Unknown account.' }, 400);
+  if (accountId) disconnectGoogleAccount(accountId);
+  else disconnectGoogle(slot);
+  // The mailbox signed in next starts from now, so this one's saved place is dropped here.
+  if (acc) (await import('../../services/gmail-watcher.js')).markGmailWatchBaselineNow(acc.id);
+  return c.json({ ok: true, data: accountId ? { accountId, kind: acc?.kind } : { slot } });
 });
 
 // PUT /api/google/services?slot=agent|user  (or ?accountId=): enable/disable

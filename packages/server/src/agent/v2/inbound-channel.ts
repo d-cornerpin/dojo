@@ -92,7 +92,7 @@ function resolveFromMeta(raw: string): ResolvedInbound | null {
   }
 
   const context: ChannelInboundContext = {
-    // An email's watcher stamps the writer as `sender` with no separate reply address, so the reply goes to it.
+    // An email's watcher stores a recipient only when its Reply-To differs from the sender; else the reply goes to the sender.
     recipientAddress: meta.recipientAddress ?? (meta.channel === 'email' ? (meta.sender ?? undefined) : undefined),
     emailMessageId: meta.emailMessageId,
     emailService: meta.emailService,
