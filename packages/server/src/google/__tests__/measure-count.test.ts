@@ -28,7 +28,7 @@ describe('countGmailSearch', () => {
     expect(r).toEqual({ ok: true, count: 512 });
     const urls = fetchPage.mock.calls.map((c) => c[1] as string);
     expect(urls[0]).toContain('maxResults=500');
-    expect(urls[0]).toContain('fields=messages%2Fid%2CnextPageToken');
+    expect(urls[0]).toContain('fields=messages(id%2CthreadId)%2CnextPageToken');
     expect(urls[1]).toContain('pageToken=p2');
   });
   it('reports zero on an empty list', async () => {

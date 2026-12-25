@@ -119,8 +119,8 @@ export const succeededIn = (roundResults: ReadonlyArray<RoundResult>) => (call: 
 };
 
 /** The ledger charge for one round's calls: the items each call touched, ONLY when its result is here and succeeded.
- *  Success is the result's own flags, never its words. A `gmail_label` batch that partly applied is an Error result,
- *  yet the ids it says WERE applied are real touches (`appliedKeysOf`). */
+ *  Success is the result's own flags, never its words. A `gmail_label` result can name the ids it changed: a batch
+ *  that partly applied (an Error result) and a change made by search; those are real touches (`appliedKeysOf`). */
 export function recordCallsTouched(
   workId: string,
   calls: ReadonlyArray<{ id: string; name: string; arguments?: Record<string, unknown> }>,
@@ -134,13 +134,14 @@ export function recordCallsTouched(
   // redactor before it is written; the request and the verdict read only the redacted ledger.
   const safe = (k: string): string => redactHandedCredentials(agentId, k);
   for (const tc of calls) {
+    const r = roundResults.find((x) => x.toolCallId === tc.id);
+    const applied = base(tc.name) === 'gmail_label' ? appliedKeysOf(r?.keptWhole ?? r?.content ?? '') ?? [] : [];
     if (ok(tc)) {
-      const keys = [...new Set(itemKeysOf(tc.name, tc.arguments ?? {}, effectsOf(tc.name) ?? []).map(safe))];
+      const keys = [...new Set([...itemKeysOf(tc.name, tc.arguments ?? {}, effectsOf(tc.name) ?? []), ...applied].map(safe))];
       const commands = keys.filter((k) => k.startsWith(COMMAND_KEY));
       const items = keys.filter((k) => !k.startsWith(COMMAND_KEY));
       if (items.length > 0) recordTouched(workId, tc.name, items);
       if (commands.length > 0) {
-        const r = roundResults.find((x) => x.toolCallId === tc.id);
         // A call handed to the background has a hand-off row by call id: running, the row says so and the hand-off
         // settles it when the command ends; already ended, its real status comes from that row.
         const bg = handOffForCall(tc.id);
@@ -170,10 +171,7 @@ export function recordCallsTouched(
       stampCallReceipts(tc.id, agentId, workId);
       continue;
     }
-    const r = roundResults.find((x) => x.toolCallId === tc.id);
-    if (!r?.isError || base(tc.name) !== 'gmail_label') continue;
-    const applied = appliedKeysOf(r.keptWhole ?? r.content ?? '');
-    if (applied && applied.length > 0) recordTouched(workId, tc.name, applied.map(safe));
+    if (r?.isError && applied.length > 0) recordTouched(workId, tc.name, applied.map(safe));
   }
 }
 

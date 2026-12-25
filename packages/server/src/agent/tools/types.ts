@@ -66,8 +66,10 @@ export function argValues(args: Record<string, unknown>, from: string): unknown[
   return cursor;
 }
 
-/** A patch asked only to show what it would do: nothing on disk changed. */
-export const isPreview = (tool: string, args: Record<string, unknown> | undefined): boolean => tool === 'file_patch' && args?.dry_run === true;
+/** A call asked only to show what it would do, so nothing changed: a patch's dry run, a label search not yet counted. */
+export const isPreview = (tool: string, args: Record<string, unknown> | undefined): boolean =>
+  (tool === 'file_patch' && args?.dry_run === true)
+  || (/^(user_)?gmail_label$/.test(tool) && typeof args?.query === 'string' && args.query.trim() !== '' && typeof args.count !== 'number');
 
 export interface ToolFieldDeclaration {
   /** This argument carries credential material; never store, index or broadcast its value. */

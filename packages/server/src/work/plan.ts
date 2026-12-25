@@ -77,8 +77,8 @@ export const PLAN_REFUSAL_PREFIX = 'Refused: a project opens with its plan';
 /** The refusal for a project opened without a usable plan: the three required parts and a short example. */
 export function planRefusal(error: string): string {
   return `${PLAN_REFUSAL_PREFIX} (${error}). Pass plan={approach, steps:[{title, how, done}]}. ` +
-    'Example: plan={approach:"Count what matches, then work in pages: one search of 500, then label calls of up to 1,000 ids each.", ' +
-    'steps:[{title:"Count", how:"gmail_search with the query, max_results 1, read the total", done:"the count is noted on the task"}, ' +
-    '{title:"Label in pages", how:"gmail_search 500 per page; gmail_label with message_ids (up to 1,000) per batch", done:"the search returns 0", ' +
+    'Example: plan={approach:"Count what matches, then change the whole search in one call.", ' +
+    'steps:[{title:"Count", how:"gmail_label with the query and the labels: the first call tells the number and changes nothing", done:"the count is noted on the task"}, ' +
+    '{title:"Label them all", how:"the same gmail_label call with that number as count changes them all", done:"the search returns 0", ' +
     'measure:{tool:"gmail_search", args:{query:"…"}}}]}';
 }

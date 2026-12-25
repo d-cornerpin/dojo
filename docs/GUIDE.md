@@ -182,6 +182,9 @@ Agents → "+ Recruit". Name it, say what it is for, pick its model, then set wh
 ### Set up a routine
 Tracker → "New task", then set its schedule (once, or repeating). A starter routine can fill in the schedule for you. You can also ask your agent to set one up.
 
+### Clear out old mail
+Ask your agent, for example "archive all newsletters older than a year". It counts what the search finds first, then changes all of it in one go. Archiving takes whole conversations out of the inbox and deletes nothing.
+
 ### Read costs
 Ledger shows what each agent and model cost. Set a budget there to stop spending past a limit. Work that stopped at the limit because Ollama was down goes on by itself when Ollama is back.
 

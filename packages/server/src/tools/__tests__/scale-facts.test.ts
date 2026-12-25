@@ -11,7 +11,7 @@ describe('what the tools say they can do in one call', () => {
   it('the Gmail pair: label up to 1,000 messages a call, search 500 a page with a cursor', () => {
     const text = renderScaleFacts(scaleFactsFor(['gmail_label', 'gmail_search']));
     expect(text).toBe([
-      'gmail_label: one call labels up to 1,000 messages (message_ids), or several conversations (thread_ids)',
+      'gmail_label: one call labels up to 1,000 messages (message_ids), or several conversations (thread_ids), or a whole search of any size (query)',
       'gmail_search: one call returns up to 500 results (max_results); page_token continues the same query',
     ].join('\n'));
   });
