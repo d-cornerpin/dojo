@@ -133,13 +133,13 @@ describe('local work is priced at the most-used cloud rate', () => {
     expect(getCostSummary('24h').localWork).toBeNull();
   });
 
-  it('a model priced 0 in and 0 out is never the price model, however often it ran', () => {
+  it('a model priced 0 in and 0 out is never the price model, and its own tokens count as free work', () => {
     db().prepare("UPDATE models SET input_cost_per_m = 0, output_cost_per_m = 0 WHERE id = 'cloud2'").run();
     row('c1', 'cloud1', 100, 50);
     row('c2', 'cloud2', 100, 50);
     row('c3', 'cloud2', 100, 50);
     row('l1', 'local1', 1_000_000, 500_000);
-    expect(getCostSummary('24h').localWork).toEqual({ usd: 10.5, priceModelName: 'cloud1' });
+    expect(getCostSummary('24h').localWork).toEqual({ usd: expect.closeTo(10.5021, 6), priceModelName: 'cloud1' });
   });
 
   it('no paid model in the period leaves the local work null', () => {
