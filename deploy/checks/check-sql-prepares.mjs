@@ -57,6 +57,7 @@ const MIGRATIONS_TS = 'packages/server/src/db/migrations.ts';
 const MIGRATIONS_DIR = 'packages/server/src/db/migrations';
 
 // ── The scope, with a BLINDNESS FLOOR per directory ──
+// The floor counts only statements outside test files that prepared, so tests cannot hold it up.
 // A regex that finds nothing reports a clean sweep, which is exactly the shape of
 // failure this gate exists to prevent. `min` is not a ratchet and never rises with the
 // tree: it is the count below which the only honest reading is "the extractor broke".
@@ -403,41 +404,42 @@ let filesScanned = 0;
 const perDir = [];
 
 for (const scope of SQL_SCOPE) {
-  let n = 0;
   for (const abs of walk(path.join(ROOT, scope.dir))) {
     filesScanned++;
     const rel = path.relative(ROOT, abs);
     const found = extractStatements(stripComments(fs.readFileSync(abs, 'utf8')), rel);
-    n += found.length;
     statements.push(...found);
   }
-  perDir.push({ ...scope, found: n });
+  perDir.push({ ...scope });
 }
 
 const runnable = statements.filter((s) => !s.dynamic);
 const skipped = statements.filter((s) => s.dynamic);
 
+const broken = [];
+const prepared = [];
+const classed = new Map(SKIP_CLASSES.map((c) => [c.id, []]));
+for (const s of runnable) {
+  const err = prepareError(s.sql);
+  if (err === null) { prepared.push(s); continue; }
+  const cls = SKIP_CLASSES.find((c) => c.matches(s, err));
+  if (cls) classed.get(cls.id).push({ ...s, error: err });
+  else broken.push({ ...s, error: err });
+}
+
 // Blindness floors: see SQL_SCOPE.
+const production = prepared.filter((s) => !TEST_FILE.test(s.rel));
 for (const d of perDir) {
+  d.found = production.filter((s) => s.rel.startsWith(`${d.dir}/`)).length;
   if (d.found < d.min) {
     fail(
-      `✗ ${d.dir}: ${d.found} prepared statement(s) found, blindness floor is ${d.min}.`,
+      `✗ ${d.dir}: ${d.found} production statement(s) prepared, blindness floor is ${d.min}.`,
       `  ${d.why}`,
       '  A regex that finds nothing reports a clean sweep. Either the SQL moved to a form this',
       '  gate cannot read, or the scan scope is wrong. Zero is not "clean", it is blind.',
       '',
     );
   }
-}
-
-const broken = [];
-const classed = new Map(SKIP_CLASSES.map((c) => [c.id, []]));
-for (const s of runnable) {
-  const err = prepareError(s.sql);
-  if (err === null) continue;
-  const cls = SKIP_CLASSES.find((c) => c.matches(s, err));
-  if (cls) classed.get(cls.id).push({ ...s, error: err });
-  else broken.push({ ...s, error: err });
 }
 
 if (broken.length) {
@@ -596,9 +598,10 @@ if (failed) {
 }
 
 console.log(
-  `✓ SQL conformant: ${runnable.length} statement(s) in ${filesScanned} file(s) across ` +
+  `✓ SQL conformant: ${production.length} production statement(s) in ${filesScanned} file(s) across ` +
   `${SQL_SCOPE.map((s) => s.dir).join(', ')} prepare against the migrated schema`,
 );
+console.log(`  ${prepared.length - production.length} more in test files prepare; the excluded ones are listed below by reason`);
 console.log(
   `  schema built in memory from ${MIGRATIONS_TS} (${blocks} DDL block(s)) + ` +
   `${MIGRATIONS_DIR}/*.sql (${files} file(s)) + ${runtimeDdl} runtime DDL statement(s) ` +
