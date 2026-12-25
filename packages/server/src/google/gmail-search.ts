@@ -4,7 +4,7 @@
 import { googleRead } from './client.js';
 import { gmailHeader } from './gmail-attachments.js';
 import { formatTimeForAgent, parseFlexibleTime } from '../services/format-time.js';
-import { gmailSnippetText } from '../services/mail-inbound-facts.js';
+import { gmailSnippetText, parseAddressList, type ThreadMail } from '../services/mail-inbound-facts.js';
 import { outsideSpan } from '../tools/external-content.js';
 import { compactCountNote } from '../agent/tool-helpers.js';
 
@@ -19,6 +19,7 @@ export function fmtEmailDate(rfc2822: string): string {
 
 export interface GoogleMailFetchItem {
   id: string;
+  threadId: string;
   from: string;
   to: string;
   subject: string;
@@ -64,12 +65,24 @@ export async function searchMailForAccount(
       const date = gmailHeader(headers, 'Date') ?? '';
       const snippet = gmailSnippetText(msgData?.snippet);
       const parsed = date ? parseFlexibleTime(date) : null;
-      items.push({ id: msg.id, from, to, subject, dateDisplay: fmtEmailDate(date), dateSortMs: parsed ? parsed.getTime() : 0, snippet, read: undefined });
+      items.push({ id: msg.id, threadId: msg.threadId, from, to, subject, dateDisplay: fmtEmailDate(date), dateSortMs: parsed ? parsed.getTime() : 0, snippet, read: undefined });
     } else {
       unfetched.push(msg.id);
     }
   }
   return { ok: true, total: data.messages.length, items, unfetched, nextPageToken: data.nextPageToken || undefined };
+}
+
+/** Who wrote each mail of a conversation and when, drafts left out. */
+export async function readGmailThread(threadId: string, ctx: { agentId: string; agentName: string; slot: string }): Promise<{ ok: true; mails: ThreadMail[] } | { ok: false; error: string }> {
+  const names = ['From', 'Auto-Submitted', 'X-Autoreply', 'X-Autorespond', 'Precedence'].map((h) => `&metadataHeaders=${h}`).join('');
+  const r = await googleRead(`${GMAIL_BASE}/threads/${encodeURIComponent(threadId)}?format=metadata${names}`, ctx.agentId, ctx.agentName, 'gmail_read', { threadId }, ctx.slot);
+  if (!r.ok) return { ok: false, error: r.error ?? 'unknown error' };
+  const data = r.data as { messages?: Array<{ id: string; internalDate?: string; labelIds?: string[]; payload?: { headers?: ThreadMail['headers'] } }> } | null;
+  return { ok: true, mails: (data?.messages ?? []).filter((m) => !m.labelIds?.includes('DRAFT')).map((m) => {
+    const headers = m.payload?.headers ?? [];
+    return { id: m.id, from: parseAddressList(gmailHeader(headers, 'From'))[0]?.address ?? '', at: Number(m.internalDate), headers };
+  }) };
 }
 
 export async function executeGmailSearch(

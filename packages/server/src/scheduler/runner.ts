@@ -12,10 +12,11 @@ import {
 import { patchWork, setTrackerStatus, bumpWorkAttempts } from '../work/tracker-store.js';
 import { engineHandIn } from '../work/done/hand-in.js';
 import { latestHandIn } from '../work/done/record.js';
+import { endJob } from '../work/done/decide.js';
 import { clearHold, heldExpr } from '../work/done/hold.js';
 import { setNextRun, clearLiveSchedule } from '../work/next-run.js';
 import { checkWatch, parseWatch, stopEndedWatch, DORMANT } from './watch.js';
-import { noteUnsettled, workSettled } from '../work/store.js';
+import { noteUnsettled, workSettled, type WorkState } from '../work/store.js';
 import { RUN_STATUS_INCOMPLETE } from '../work/measure-close-gate.js';
 import {
   claimOccurrence, settleOccurrence, occurrenceOf, inFlightOccurrence,
@@ -213,6 +214,10 @@ async function runWatch(taskId: string): Promise<void> {
   const row = scheduleRow(taskId);
   if (!row || row.schedule_status !== 'waiting') return;
   const r = await checkWatch(row);
+  if ('answered' in r) {
+    const { state } = getDb().prepare('SELECT state FROM work WHERE id = ?').get(taskId) as { state: WorkState };
+    return endJob({ id: taskId, state }, r.answered, false);
+  }
   if ('rearmAt' in r) {
     // A null re-arm means the end passed between two checks: close the schedule instead of waiting with no time.
     if (r.rearmAt === null) stopEndedWatch(taskId, r.seen);
@@ -398,7 +403,7 @@ export async function onTaskRunComplete(taskId: string, status: string, summary:
   const watch = task.watch_json ? parseWatch(JSON.parse(String(task.watch_json))) : null;
   const ended = scheduleEnded(scheduledTask);
   if (watch?.ok) nextRun = DORMANT.has(watch.watch.kind) ? null : watch.watch.kind === 'calendar' && !ended ? now : nextRun;
-  const livesOn = !!nextRun || (!!task.watch_json && !ended);
+  const livesOn = !!nextRun || (!!watch?.ok && DORMANT.has(watch.watch.kind) && !ended);
   const nextText = nextRun ?? 'when its watch fires';
 
   // The run is handed in for its worker: a run of a live schedule with scope `run` (the next run is never

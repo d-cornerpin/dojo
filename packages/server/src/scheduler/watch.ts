@@ -12,6 +12,7 @@ import { tsToMs, scheduleRow, taskScope } from '../work/tracker-view.js';
 import { fencedWords } from '../tracker/owner-words.js';
 import { nameOf } from '../healer/owner-notices.js';
 import { KIND_OF } from '../tools/inbound-fences.js';
+import type { SentMail } from '../tools/unified-read.js';
 import { writeTaskLog } from '../tracker/task-log.js';
 import { calculateNextRun, scheduleEnded, scheduledTaskFromRow, type ScheduledTask } from './engine.js';
 
@@ -19,7 +20,8 @@ export type Watch =
   | { kind: 'page'; url: string }
   | { kind: 'command'; script: string }
   | { kind: 'words'; words: string[] }
-  | { kind: 'calendar'; title: string; minutesBefore: number };
+  | { kind: 'calendar'; title: string; minutesBefore: number }
+  | { kind: 'no_reply'; person: string; subject?: string; mail?: SentMail };
 
 /** What the watch last saw (JSON in `watch_seen`). */
 export interface Seen { text?: string; fired?: string[]; pending?: string; error?: string; at: number }
@@ -44,8 +46,12 @@ export function parseWatch(raw: unknown): { ok: true; watch: Watch } | { ok: fal
       return text(o.title) && Number.isInteger(o.minutesBefore) && (o.minutesBefore as number) >= 1 && (o.minutesBefore as number) <= 1440
         ? { ok: true, watch: { kind: 'calendar', title: o.title as string, minutesBefore: o.minutesBefore as number } }
         : { ok: false, error: 'A calendar watch needs title (words in the meeting\'s name) and minutesBefore (1 to 1440).' };
+    case 'no_reply':
+      return /^[^\s@"()<>,]+@[^\s@"()<>,]+$/.test(text(o.person))
+        ? { ok: true, watch: { kind: 'no_reply', person: text(o.person).toLowerCase(), subject: text(o.subject) || undefined, mail: o.mail as SentMail | undefined } }
+        : { ok: false, error: 'A no_reply watch needs person: the email address of the one who owes the answer.' };
     default:
-      return { ok: false, error: 'watch.kind must be one of page, command, words, calendar.' };
+      return { ok: false, error: 'watch.kind must be one of page, command, words, calendar, no_reply.' };
   }
 }
 
@@ -58,6 +64,7 @@ export function describeWatch(w: Watch): string {
     case 'command': return 'Watches the output of a command';
     case 'words': return `Waits for a message with: ${w.words.join(', ')}`;
     case 'calendar': return `Runs ${w.minutesBefore} minutes before meetings with "${w.title}"`;
+    case 'no_reply': return `Runs only if ${w.person} has not answered the mail "${w.mail?.subject ?? w.subject ?? ''}" by then`;
   }
 }
 
@@ -118,14 +125,15 @@ export function seenOf(raw: unknown): Seen {
   } catch { return { at: 0 }; }
 }
 
-type Checked = { fire: string; seen: Seen } | { rearmAt: number | null; seen: Seen };
+/** `answered`: the reply came, so nothing is left to run. */
+type Checked = { fire: string; seen: Seen } | { rearmAt: number | null; seen: Seen } | { answered: string; seen: Seen };
 
 /** Check a watch row: fire with what it saw, or re-arm at a time (null: wait for a cue). A run asked for while the
  *  read went on starts one too, as one asked for before it does. */
 export async function checkWatch(row: Record<string, unknown>): Promise<Checked> {
   const r = await readWatch(row);
   const asked = seenOf(scheduleRow(String(row.id))?.watch_seen).pending;
-  return asked && 'rearmAt' in r ? { fire: asked, seen: r.seen } : r;
+  return asked && !('fire' in r) ? { fire: asked, seen: r.seen } : r;
 }
 
 async function readWatch(row: Record<string, unknown>): Promise<Checked> {
@@ -142,11 +150,24 @@ async function readWatch(row: Record<string, unknown>): Promise<Checked> {
   // A page is outside text and is fenced; a command's output is the agent's own.
   if (w.kind === 'page') return compareRead(row, seen, await readPage(holder, w.url), (diff) => fenceExternal('web page', w.url, diff));
   if (w.kind === 'command') return compareRead(row, seen, await readCommand(holder, w.script), (d) => d);
+  if (w.kind === 'no_reply') return readReply(holder, w, seen);
   return readCalendar(holder, w as Extract<Watch, { kind: 'calendar' }>, seen);
 }
 
-/** How often a calendar watch re-reads, so a meeting added later is seen. */
-const CALENDAR_LOOK_MS = 15 * 60_000;
+/** On its day: ended when the person wrote in the conversation since the mail, automatic mail aside; else a run. */
+async function readReply(holder: string, w: Extract<Watch, { kind: 'no_reply' }>, seen: Seen): Promise<Checked> {
+  const { mailSince } = await import('../tools/unified-read.js');
+  const at = Date.now();
+  const r = w.mail ? await mailSince(holder, nameOf(holder), w.mail) : { ok: false as const, error: 'the mail it waits on was not saved' };
+  if (!r.ok) return { rearmAt: at + LOOK_AGAIN_MS, seen: { ...seen, error: r.error, at } };
+  if (r.mails.some((m) => m.from === w.person && !m.automatic)) return { answered: `${w.person} answered, so there is nothing to follow up`, seen: { at } };
+  const since = r.mails.map((m) => `${m.from}${m.automatic ? ' (automatic)' : ''}`).join(', ');
+  return { fire: `${w.person} has not answered this mail in its conversation: ${fenceExternal('email', w.person, `"${w.mail!.subject}". Written there since: ${since || 'nothing'}.`)}\n`
+    + 'Write to them only if this task asks for that; otherwise tell the person it is for.', seen: { at } };
+}
+
+/** How often a calendar watch re-reads, so a meeting added later is seen, and when an unreadable mailbox is tried again. */
+const LOOK_AGAIN_MS = 15 * 60_000;
 
 /** Fire for the next matching meeting due by the next tick; else re-read at its fire time or the next look. */
 async function readCalendar(holder: string, w: Extract<Watch, { kind: 'calendar' }>, seen: Seen): Promise<{ fire: string; seen: Seen } | { rearmAt: number; seen: Seen }> {
@@ -155,7 +176,7 @@ async function readCalendar(holder: string, w: Extract<Watch, { kind: 'calendar'
   const r = await calendarItems(holder, nameOf(holder), { days: 2 });
   if (r.failures.length >= r.sources.length) {
     const error = r.failures[0] ? `${r.failures[0].label}: ${r.failures[0].error}` : 'no calendar is connected';
-    return { rearmAt: now + CALENDAR_LOOK_MS, seen: { ...seen, error, at: now } };
+    return { rearmAt: now + LOOK_AGAIN_MS, seen: { ...seen, error, at: now } };
   }
   const next = r.items
     .filter((i) => !i.allDay && i.title.toLowerCase().includes(w.title.toLowerCase()) && Date.parse(i.startISO) > now)
@@ -165,7 +186,7 @@ async function readCalendar(holder: string, w: Extract<Watch, { kind: 'calendar'
   if (next && next.ft <= now + 30_000) {
     return { fire: `The meeting ${fenceExternal('calendar event', 'the calendar', `"${next.item.title}" starts ${next.item.when}.`)}`, seen: { fired: [...(seen.fired ?? []), next.key].slice(-50), at: now } };
   }
-  return { rearmAt: Math.min(next?.ft ?? Infinity, now + CALENDAR_LOOK_MS), seen: { ...seen, error: undefined, at: now } };
+  return { rearmAt: Math.min(next?.ft ?? Infinity, now + LOOK_AGAIN_MS), seen: { ...seen, error: undefined, at: now } };
 }
 
 /** Read a new page or command watch at once: its baseline, or why it cannot check, said in the turn that set it up. */

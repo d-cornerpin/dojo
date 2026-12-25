@@ -8,6 +8,9 @@
 // list could not be read.
 
 import { msGraphRead, msGraphWrite } from './client.js';
+import { readAllPages } from './graph-pages.js';
+import { odataQuoted } from './odata.js';
+import type { ThreadMail } from '../services/mail-inbound-facts.js';
 
 /** Graph's documented limit on requests inside one `$batch` call. */
 const GRAPH_BATCH_SIZE = 20;
@@ -62,20 +65,22 @@ async function conversationOf(messageId: string, ctx: OutlookCallContext): Promi
   return { ok: true, id, folder };
 }
 
+const conversationMessages = (conversationId: string, select: string): string =>
+  `me/messages?$filter=${encodeURIComponent('conversationId eq ')}'${odataQuoted(conversationId)}'&$select=${select}`;
+
 async function listConversation(conversationId: string, ctx: OutlookCallContext): Promise<{ ok: true; found: Array<{ id: string; folder?: string }> } | { ok: false; error: string }> {
-  const value = conversationId.replace(/'/g, "''");
-  let next: string | undefined = `me/messages?$filter=${encodeURIComponent(`conversationId eq '${value}'`)}&$select=id,parentFolderId`;
-  const found: Array<{ id: string; folder?: string }> = [];
-  const seen = new Set<string>();
-  while (next && !seen.has(next)) {
-    seen.add(next);
-    const page = await msGraphRead(next, ctx.agentId, ctx.agentName, 'outlook_move_to_folder:conversation_list', { conversationId }, ctx.slot);
-    if (!page.ok) return { ok: false, error: page.error ?? 'unknown error' };
-    const data = page.data as { value?: Array<{ id: string; parentFolderId?: string }>; '@odata.nextLink'?: string } | null;
-    for (const m of data?.value ?? []) found.push({ id: m.id, folder: m.parentFolderId });
-    next = data?.['@odata.nextLink'];
-  }
-  return { ok: true, found };
+  const r = await readAllPages<{ id: string; parentFolderId?: string }>(conversationMessages(conversationId, 'id,parentFolderId'),
+    ctx.agentId, ctx.agentName, 'outlook_move_to_folder:conversation_list', { conversationId }, ctx.slot);
+  return r.ok ? { ok: true, found: r.value.map((m) => ({ id: m.id, folder: m.parentFolderId })) } : r;
+}
+
+/** Who wrote each mail of a conversation and when, drafts left out. */
+export async function readOutlookThread(conversationId: string, ctx: OutlookCallContext): Promise<{ ok: true; mails: ThreadMail[] } | { ok: false; error: string }> {
+  const r = await readAllPages<{ id: string; isDraft?: boolean; receivedDateTime?: string; from?: { emailAddress?: { address?: string } }; internetMessageHeaders?: ThreadMail['headers'] }>(
+    conversationMessages(conversationId, 'id,isDraft,receivedDateTime,from,internetMessageHeaders'), ctx.agentId, ctx.agentName, 'outlook_read', { conversationId }, ctx.slot);
+  return r.ok ? { ok: true, mails: r.value.filter((m) => !m.isDraft).map((m) => ({
+    id: m.id, from: m.from?.emailAddress?.address?.toLowerCase() ?? '', at: Date.parse(m.receivedDateTime ?? ''), headers: m.internetMessageHeaders ?? [],
+  })) } : r;
 }
 
 /** `include`: which messages (by their folder id) move; absent = every message. `oneFolder`: the call was made by

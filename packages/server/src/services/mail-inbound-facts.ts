@@ -14,6 +14,9 @@ export interface MailAddress {
   display: string | null;
 }
 
+/** One mail of a conversation, as either provider's thread read gives it. */
+export interface ThreadMail { id: string; from: string; at: number; headers: Array<{ name: string; value: string }> }
+
 export type Placement = 'to' | 'cc' | 'neither';
 
 /** Split an address-list header into entries. Commas inside double quotes or <...> do not split; an entry's address is

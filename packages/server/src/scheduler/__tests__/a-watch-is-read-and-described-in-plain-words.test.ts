@@ -4,7 +4,7 @@ import { parseWatch, describeWatch } from '../watch.js';
 describe('a watch is read and described in plain words', () => {
   it('refuses what is not a watch, naming the fault', () => {
     expect(parseWatch('landlord')).toEqual({ ok: false, error: 'watch must be an object with a kind.' });
-    expect(parseWatch({ kind: 'rss' })).toEqual({ ok: false, error: 'watch.kind must be one of page, command, words, calendar.' });
+    expect(parseWatch({ kind: 'rss' })).toEqual({ ok: false, error: 'watch.kind must be one of page, command, words, calendar, no_reply.' });
     expect(parseWatch({ kind: 'page' })).toEqual({ ok: false, error: 'A page watch needs url.' });
     expect(parseWatch({ kind: 'command', script: '' })).toEqual({ ok: false, error: 'A command watch needs script.' });
     for (const words of [[], ['  ']]) {

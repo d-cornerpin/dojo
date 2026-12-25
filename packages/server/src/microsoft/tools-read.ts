@@ -653,16 +653,17 @@ function graphSearchSyntaxHelp(rawError: string | undefined): string | null {
   return 'that search text confused the Microsoft search parser (KQL). Retry with a plain keyword (invoice), a field filter (from:someone@example.com, subject:invoice), or a full quoted phrase for an exact multi-word match (subject:"Weekly Brief"). Avoid stray punctuation such as - or : outside a field filter.';
 }
 
-/** Search one account's Outlook mail. */
+/** Search one account's Outlook mail, or only the mail it sent. */
 export async function searchMailForAccountMs(
   accountId: string,
   query: string,
   maxResults: number,
   agentId: string,
   agentName: string,
+  sentOnly = false,
 ): Promise<{ ok: true; items: MsMailFetchItem[] } | { ok: false; error: string }> {
   const result = await msGraphRead(
-    `me/messages?$search="${encodeURIComponent(escapeGraphSearch(query))}"&$top=${maxResults}&$select=id,conversationId,from,subject,receivedDateTime,bodyPreview,isRead`,
+    `me/${sentOnly ? 'mailFolders/sentitems/' : ''}messages?$search="${encodeURIComponent(escapeGraphSearch(query))}"&$top=${maxResults}&$select=id,conversationId,from,subject,receivedDateTime,bodyPreview,isRead`,
     agentId, agentName, 'outlook_search', { query, maxResults }, accountId,
   );
   if (!result.ok) return { ok: false, error: graphSearchSyntaxHelp(result.error) ?? result.error ?? 'unknown error' };

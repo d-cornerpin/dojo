@@ -183,6 +183,9 @@ Agents → "+ Recruit". Name it, say what it is for, pick its model, then set wh
 ### Set up a routine
 Tracker → "New task", then set its schedule (once, or repeating). A starter routine can fill in the schedule for you. You can also ask your agent to set one up.
 
+### Follow up only when nobody answered
+Ask your agent, for example "remind me on Friday if the plumber has not answered my mail about the quote". On the day it looks in that mail conversation. When an answer is there, it ends by itself and you hear nothing.
+
 ### Clear out old mail
 Ask your agent, for example "archive all newsletters older than a year". It counts what the search finds first, then changes all of it in one go. Archiving takes whole conversations out of the inbox and deletes nothing.
 

@@ -473,6 +473,45 @@ export async function calendarItems(
   return { items, failures, sources: accounts.map((a) => a.source), emptySurfaces };
 }
 
+/** A mail that was sent and its conversation, as a watch keeps it. */
+export interface SentMail { provider: 'google' | 'microsoft'; accountId: string; id: string; threadId: string; subject: string; sentAt: number }
+
+/** The newest mail to `person` (with these subject words) sent from any mailbox this agent may read, and the mailboxes that could not be read. */
+export async function lastMailTo(agentId: string, agentName: string, person: string, subject?: string): Promise<{ mail: SentMail; unread: string[] } | { error: string }> {
+  const { searchMailForAccount } = await import('../google/tools-read.js');
+  const { searchMailForAccountMs } = await import('../microsoft/tools-read.js');
+  const words = subject?.toLowerCase().replace(/^(\s*(re|fwd?)\s*:)+/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const query = `to:${person}${words ? ` subject:(${words})` : ''}`;
+  const failures: AccountFailure[] = [];
+  const found: SentMail[] = [];
+  const accounts = await enumerateAccounts('mail', agentId);
+  if (accounts.length === 0) return { error: 'no mailbox is connected.' };
+  for (const { provider, accountId, label } of accounts) {
+    const res = provider === 'google' ? await searchMailForAccount(accountId, `in:sent ${query}`, 1, agentId, agentName)
+      : await searchMailForAccountMs(accountId, query, 1, agentId, agentName, true);
+    if (!res.ok || ('unfetched' in res && res.unfetched.length > 0)) failures.push({ label, error: res.ok ? 'the mail could not be read' : res.error });
+    else for (const it of res.items) {
+      const threadId = 'threadId' in it ? it.threadId : it.conversationId;
+      if (threadId && it.dateSortMs) found.push({ provider, accountId, id: it.id, threadId, subject: it.subject, sentAt: it.dateSortMs });
+    }
+  }
+  const mail = found.sort((a, b) => b.sentAt - a.sentAt)[0];
+  const unread = renderFailures(failures);
+  return mail ? { mail, unread } : { error: [`no sent mail to ${person}${words ? ` with "${words}" in the subject` : ''} was found.`, ...unread].join(' ') };
+}
+
+/** Everyone who wrote in a mail's conversation after it, or why it could not be read. */
+export async function mailSince(agentId: string, agentName: string, mail: SentMail): Promise<{ ok: true; mails: Array<{ from: string; automatic: boolean }> } | { ok: false; error: string }> {
+  const account = (await enumerateAccounts('mail', agentId)).find((a) => a.provider === mail.provider && a.accountId === mail.accountId);
+  if (!account) return { ok: false, error: 'the mailbox it was sent from is not connected' };
+  const { readGmailThread } = await import('../google/gmail-search.js');
+  const { readOutlookThread } = await import('../microsoft/outlook-conversation.js');
+  const r = await (mail.provider === 'google' ? readGmailThread : readOutlookThread)(mail.threadId, { agentId, agentName, slot: mail.accountId });
+  if (!r.ok) return { ok: false, error: `${account.label}: ${r.error}` };
+  const { isAutomaticMail } = await import('../services/mail-inbound-facts.js');
+  return { ok: true, mails: r.mails.filter((m) => m.at > mail.sentAt && m.id !== mail.id).map((m) => ({ from: m.from, automatic: isAutomaticMail(m.headers) !== null })) };
+}
+
 /**
  * Search EVERY connected mailbox at once (agent + owner, Gmail + Outlook). The
  * `days` bound is applied per-mailbox (Gmail via `newer_than`), `limit` caps

@@ -155,8 +155,8 @@ function applyDecision(id: string, from: WorkState, to: WorkState, p: Applied): 
   return moved;
 }
 
-/** A helper's job ended without a hand-in, because the work is no longer its own to do. */
-function endJob(t: { id: string; state: WorkState }, reason: string, byOwner: boolean): void {
+/** A job ended without a hand-in: it is no longer its worker's to do, or nothing is left to do. */
+export function endJob(t: { id: string; state: WorkState }, reason: string, byOwner: boolean): void {
   applyDecision(t.id, t.state, 'abandoned', { verdict: 'cancel', reason, deciderId: byOwner ? OWNER_ID : ENGINE_ID, by: byOwner ? 'owner' : 'agent', outcome: 'cant_be_done', run: false });
 }
 

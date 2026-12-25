@@ -49,7 +49,7 @@ describe('a dormant routine runs only when armed', () => {
   it('an unknown watch kind saves nothing', async () => {
     const before = workRows();
     const made = await trackerCreateTask(box.MAIN, { title: 'Odd', goal: 'x', watch: { kind: 'rss' } });
-    expect(made).toBe('Error: watch.kind must be one of page, command, words, calendar. Nothing was saved.');
+    expect(made).toBe('Error: watch.kind must be one of page, command, words, calendar, no_reply. Nothing was saved.');
     expect(workRows()).toBe(before);
   });
 

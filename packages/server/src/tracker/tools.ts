@@ -7,6 +7,7 @@ import { workSettled, noteUnsettled, ownerHoldStands, OWNER_HOLD_REFUSAL } from 
 import { patchWork, setTrackerStatus } from '../work/tracker-store.js';
 import { setNextRun } from '../work/next-run.js';
 import { parseWatch, describeWatch, firstRead, seenOf, DORMANT } from '../scheduler/watch.js';
+import { nameOf } from '../healer/owner-notices.js';
 import { activityScope, PEER_WORK_NOTE } from '../work/peer-origin.js';
 import { commitmentPositionLine } from '../work/obligation-memory.js';
 import { findTaskOriginChain, renderTaskOriginChain } from './origin-chain.js';
@@ -347,11 +348,19 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     // The zone the person named is kept with the row, so its repeats keep that clock too.
     const resolvedScheduleZone = zoneArg(args) ?? null;
     for (const k of ['scheduled_start', 'anchor_time'] as const) if (isSet(args[k])) args[k] = modelTimeIso(String(args[k]), resolvedScheduleZone);
+    if (watch?.kind === 'no_reply' && !isSet(args.scheduled_start)) return 'Error: A no_reply watch needs the day to look: `when` for a reminder, scheduled_start for a task. Nothing was saved.';
     if (watch && !isSet(args.scheduled_start)) args.scheduled_start = new Date().toISOString();
     if (args.assigned_to_group) {
       const member = groupMember(String(args.assigned_to_group));
       if (!member.ok) return member.error;
       assignedTo = member.id;
+    }
+    let unreadMailboxes: string[] = [];
+    if (watch?.kind === 'no_reply') {
+      const found = await (await import('../tools/unified-read.js')).lastMailTo(assignedTo, nameOf(assignedTo), watch.person, watch.subject);
+      if ('error' in found) return `Error: ${found.error} Nothing was saved.`;
+      watch.mail = found.mail;
+      unreadMailboxes = found.unread;
     }
 
     // Duplicate guard: the request this turn serves is already a helper's task, or a tool-error loop re-creates a
@@ -534,6 +543,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
       }
     }
     if (watch) parts.push(`Watch: ${describeWatch(watch)}`);
+    if (unreadMailboxes.length > 0) parts.push(`${unreadMailboxes.join('; ')}. A newer mail to them there was not seen.`);
     if (reads) parts.push(await firstRead(taskId));
 
     // Notify assigned agent about the new task (unless they created it themselves,
