@@ -41,7 +41,7 @@ function getImageUrl(att: Attachment): string {
   const parts = att.path.split('/');
   const filename = parts[parts.length - 1];
   const agentId = parts[parts.length - 2];
-  return `/api/upload/file/${agentId}/${filename}`;
+  return `/api/upload/file/${agentId}/${encodeURIComponent(filename)}`;
 }
 
 // Near-full-screen image viewer used for every chat image (user uploads,

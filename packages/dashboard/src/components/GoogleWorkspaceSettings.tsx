@@ -200,19 +200,21 @@ export const GoogleWorkspaceSettings = () => {
   return (
     <>
       {(['agent', 'user'] as Slot[]).map((kind) => {
-        const accounts = status.accounts.filter(a => a.kind === kind).sort((a, b) => a.position - b.position);
+        const rows = status.accounts.filter(a => a.kind === kind).sort((a, b) => a.position - b.position);
+        // Disconnect leaves the first row blank for the next sign-in: it holds no account to show.
+        const accounts = rows.filter(a => a.email || a.connected);
         const connectedCount = accounts.filter(a => a.connected).length;
-        // Show the account list whenever ROWS exist (connected or not). A
-        // disconnected/broken account must stay visible with a Reconnect
-        // affordance, never silently vanish into the empty "sign in" state.
+        // A sign-in that ended keeps its address, so it stays listed with a Reconnect.
         const hasRows = accounts.length > 0;
-        const atCap = accounts.length >= status.maxPerKind;
+        // The server counts the blank row, so a full card with one signs in to it.
+        const full = rows.length >= status.maxPerKind;
+        const atCap = full && rows.length === accounts.length;
         const adding = connecting?.key === `add:${kind}`;
         const missing = [...new Set((status.slots[kind].missingScopes ?? []).map(scopeLabel).filter((l) => l !== null))];
         const refused = error && kind === errorKind;
         const signIn = signInLine(kind);
         const addAccount = (
-          <Button small busy={adding} aria-label={atCap ? undefined : `Add account, ${TITLES[kind]}`} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
+          <Button small busy={adding} aria-label={atCap ? undefined : `Add account, ${TITLES[kind]}`} onClick={() => handleAdd(kind, full)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
         );
 
         return (

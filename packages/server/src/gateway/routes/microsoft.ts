@@ -143,7 +143,8 @@ microsoftRouter.get('/callback', async (c) => {
 
   if (error) {
     logger.error('Microsoft OAuth error', { error, errorDesc });
-    return c.redirect(`${dashboardBase}/settings?tab=microsoft&error=${encodeURIComponent(errorDesc ?? error)}`);
+    const kind = state ? getFlowForState(state)?.target.kind : undefined;
+    return c.redirect(`${dashboardBase}/settings?tab=microsoft&error=${encodeURIComponent(errorDesc ?? error)}${kind ? `&slot=${kind}` : ''}`);
   }
 
   if (!code || !state) {
@@ -176,7 +177,7 @@ microsoftRouter.get('/callback', async (c) => {
     return c.redirect(`${dashboardBase}/settings?tab=microsoft&connected=true&slot=${slot}`);
   } else {
     logger.error('Microsoft token exchange failed', { slot, error: result.error });
-    return c.redirect(`${dashboardBase}/settings?tab=microsoft&error=${encodeURIComponent(result.error ?? 'Token exchange failed')}`);
+    return c.redirect(`${dashboardBase}/settings?tab=microsoft&error=${encodeURIComponent(result.error ?? 'Token exchange failed')}&slot=${slot}`);
   }
 });
 
