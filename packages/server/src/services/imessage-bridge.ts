@@ -79,14 +79,7 @@ export function getTurnScopedImRecipient(agentId: string): string | null {
   return a && a.kind === 'person' && a.inboundChannel === 'imessage' && a.senderId ? a.senderId : null;
 }
 
-/** Strips dashboard-only routing tags (e.g. "[SENT VIA IMESSAGE to <owner>]") the LLM copied into its reply. */
-export function stripSystemTags(text: string): string {
-  return text
-    .replace(/\s*\[SENT VIA IMESSAGE to [^\]]+\][^\n]*\n?/gi, ' ')
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
+export { stripSystemTags } from '../agent/v2/reply-words.js';
 
 function loadLastSeenRowId(): number | null {
   const row = getDb().prepare(`SELECT value FROM config WHERE key = 'imessage_last_rowid'`).get() as { value: string } | undefined;

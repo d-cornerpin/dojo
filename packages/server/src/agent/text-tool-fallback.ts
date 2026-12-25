@@ -11,6 +11,11 @@ const logger = createLogger('text-tool-fallback');
 /** How each written form the reader takes begins, the `json` fence apart. */
 const TRIGGERS = ['<invoke name="', '<tool_call>', '<|tool_call>', '<function_call', '<minimax:tool_call>'];
 const FENCED = /```json\s*(\{[\s\S]*?\})\s*```/g;
+
+/** True when the text holds the opening of a written call, closed or not. */
+export function opensWrittenCall(text: string): boolean {
+  return TRIGGERS.some(t => text.includes(t)) || /```json\s*\{\s*"name"\s*:/.test(text);
+}
 /** The id mark of a call quoted beside words of the answer: it may be an example, so it is held once. */
 export const BESIDE_WORDS_ID = 'text_tool_beside_';
 
@@ -148,8 +153,7 @@ export function extractTextToolCalls(
   offeredNames: Iterable<string>,
 ): { toolCalls: ToolCall[]; cleanText: string } {
   const offered = new Set(offeredNames);
-  if (offered.size === 0
-    || !(TRIGGERS.some(t => fullText.includes(t)) || /```json\s*\{\s*"name"\s*:/.test(fullText))) {
+  if (offered.size === 0 || !opensWrittenCall(fullText)) {
     return { toolCalls: [], cleanText: fullText };
   }
   const { said, examples, restore } = setExamplesAside(fullText, offered);

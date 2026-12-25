@@ -48,12 +48,13 @@ export async function runOwedInterrupt(
       // sentences after the quote would read to the model as outside text. Cut the words, re-fence whole.
       const quote = (m: { content: string }): string => {
         const words = ownWords(m.content);
-        const cut = unfenceExternal(words).replace(/\s+/g, ' ').trim().slice(0, 200);
+        const flat = unfenceExternal(words).replace(/\s+/g, ' ').trim();
+        const cut = flat.length > 2000 ? `${flat.slice(0, 2000)}…` : flat;
         const [fence] = fenceRanges(words);
         return fence ? fenceExternal(fence.kind, fence.from, cut, { addressedToAgent: fence.addressedToAgent }) : `"${cut}"`;
       };
       const quotedOnes = owed.slice(0, 3);
-      const quoted = quotedOnes.map(quote).join('; ');
+      const quoted = quotedOnes.map(quote).join('; ') + (owed.length > 3 ? `; and ${owed.length - 3} more, not quoted here` : '');
       const itThem = owed.length === 1 ? 'it' : 'them';
       // The arrival is not this turn's to answer: its own turn serves it, and closeout-floors.ts holds
       // whatever this round writes as a working note, so it cannot reach the person as a duplicate.

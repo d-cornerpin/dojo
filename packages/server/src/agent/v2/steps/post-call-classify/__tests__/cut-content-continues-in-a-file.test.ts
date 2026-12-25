@@ -37,8 +37,9 @@ beforeEach(() => { vi.clearAllMocks(); });
 describe('B13: cut content continues in a file', () => {
   it('a cut with 4,000 characters of content and no tool call: the file steer', () => {
     const text = steerFor(cut('Chapter one. '.repeat(310)));
-    expect(text).toBe('[System: Your last reply was CUT OFF by the output limit; what you wrote so far did not reach anyone. '
-      + 'Put it in a file: file_write what you have, file_append the rest a part at a time, then reply in a few lines and send the path.]');
+    expect(text).toMatch(/^\[System: Your last reply was CUT OFF .*It is saved in .*cut-reply[-0-9]*\.md and stops after: /);
+    expect(text).toContain('file_append only the rest to that file, a part at a time, then reply in a few lines and send the path.]');
+    expect(text).not.toContain('file_write what you have');
   });
   it('a cut with no content: the thinking steer, unchanged', () => {
     expect(steerFor(cut(''))).toBe('[System: Your last response used your ENTIRE output budget thinking and produced no tool call and no answer, so none of it reached anyone. '
@@ -47,5 +48,10 @@ describe('B13: cut content continues in a file', () => {
   it('a cut that carried a tool call keeps its own steer', () => {
     expect(steerFor(cut('checking', [{ id: 'c1', name: 'file_write', arguments: { path: '/tmp/x', content: 'y' } } as ToolCall])))
       .toMatch(/^\[System: Your last response was CUT OFF by the output limit, so its tool call did NOT run/);
+  });
+  it('a cut inside a call written as text: nothing is saved, the call did not run', () => {
+    const text = steerFor(cut('<tool_call>\n<name>file_write</name>\n<arguments>\n{"path": "/tmp/r.md", "content": "# Report\\n\\nThe harbour'));
+    expect(text).toMatch(/^\[System: Your last response was CUT OFF by the output limit, so its tool call did NOT run/);
+    expect(text).not.toContain('cut-reply');
   });
 });

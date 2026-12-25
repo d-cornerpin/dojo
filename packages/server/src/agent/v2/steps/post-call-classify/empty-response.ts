@@ -6,6 +6,7 @@ import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
 import { contractForConfiguredModel } from '../../../model.js';
 import { advance, type AgentTurnState } from '../../state.js';
+import { opensWrittenCall } from '../../../text-tool-fallback.js';
 import { persistEngineSteer } from '../../engine-steer.js';
 import { clearSteerQueueFor, steerFired, type SteerFloorId } from '../../steer-queue.js';
 import { outputTruncationClassifier } from '../../classifiers/output.js';
@@ -14,12 +15,30 @@ import type { PostCallClassifyContext } from './index.js';
 import { silenceIsAnAnswer, silenceIsAsked } from '../../forced-reply.js';
 import { messageKeptWords } from '../../error-format.js';
 import { fileHandoverWords } from '../../turn-address.js';
+import { wordsToStore } from '../../reply-words.js';
+import { saveReceivedAttachment } from '../../../../services/safe-attachment-name.js';
 
 const logger = createLogger('v2-loop');
 
 /** The only steer entries the ladder's give-up rungs may abandon: they speak about this model call
  *  producing nothing usable, and must not abandon other floors' undelivered steers. */
 const EMPTY_LADDER_FAMILY: readonly SteerFloorId[] = ['output-grind', 'empty-response'];
+
+/** Where a text may be continued: after a line break or a finished sentence (a list number is neither). */
+const FINISHED = /\n|(?<!\d)[.!?]["'”’)\]*_]*(?=\s)|[。！？]/g;
+
+/** The cut words, to their last finished sentence or line, as a new file in the agent's folder;
+ *  null when it could not be written. A file_append starts a new line, so a half word is never kept. */
+function saveCutWords(agentId: string, words: string): { path: string; saved: string } | null {
+  const last = [...words.matchAll(FINISHED)].at(-1);
+  const saved = last ? words.slice(0, last.index + last[0].length) : words;
+  try {
+    return { path: saveReceivedAttachment(agentId, 'cut-reply.md', Buffer.from(saved)).outPath, saved };
+  } catch (err) {
+    logger.warn('v2: the cut reply was not saved', { error: err instanceof Error ? err.message : String(err) }, agentId);
+    return null;
+  }
+}
 
 /** The empty-response ladder. `proceed` means the response was not empty. */
 export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyContext): StepOutcome {
@@ -37,6 +56,11 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
   });
   // Any cut response takes this rung, tool call or not: it returns before the row persists or any call runs.
   if (grindTrunc.truncated) {
+    // The engine saves cut words itself: the model is never shown them again.
+    const words = result.content ? wordsToStore(agentId, result.content) : null;
+    // A call cut while being written as text is no report: nothing of it is saved.
+    const cutCall = result.toolCalls.length > 0 || opensWrittenCall(result.content ?? '');
+    const draft = words && !cutCall ? saveCutWords(agentId, words) : null;
     if (!steerFired(state.steerQueue, 'output-grind')) {
       // The first grind also gets real extra room: `call-llm/model-call.ts` reads the ask and
       // `resolveOutputBudget` sizes it against the model and the window.
@@ -49,13 +73,14 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
       }, agentId);
       state = persistEngineSteer(state, {
         agentId, turnNumber, floor: 'output-grind', atLoop: state.loopCount,
-        content: result.toolCalls.length > 0
+        content: cutCall
           ? '[System: Your last response was CUT OFF by the output limit, so its tool call did NOT run and nothing was sent. Do not shorten the work. '
             + 'Build it in a file one part per step (file_write the first part, file_append each next part), then reply in a few lines and '
             + fileHandoverWords(ctx.turnCtx.address).trimEnd() + ']'
-          : (result.content ?? '').trim() ? '[System: Your last reply was CUT OFF by the output limit; what you wrote so far did not reach anyone. '   // a cut with content
-            + 'Put it in a file: file_write what you have, file_append the rest a part at a time, then reply in a few lines and '
-            + fileHandoverWords(ctx.turnCtx.address).trimEnd() + ']'
+          : words ? '[System: Your last reply was CUT OFF by the output limit; what you wrote so far did not reach anyone. '   // a cut with content
+            + (draft ? `It is saved in ${draft.path} and stops after: "${draft.saved.trimEnd().slice(-200)}". Do not write it again: file_append only the rest to that file, a part at a time, `
+              : 'Put it in a file: file_write the first part, file_append each next part, ')
+            + 'then reply in a few lines and ' + fileHandoverWords(ctx.turnCtx.address).trimEnd() + ']'
           : '[System: Your last response used your ENTIRE output budget thinking and produced no tool call and no answer, so none of it reached anyone. '
             + 'Do not plan further. Take the single next concrete step now: make ONE tool call, or give the short answer you already have. Keep it brief.]',
       }, { broadcast });
@@ -70,7 +95,7 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
     broadcast({
       type: 'chat:error', cardClass: 'informational',
       agentId,
-      error: `Agent kept thinking until it ran out of room, twice, without answering.${ctx.hasUnansweredUser ? ` ${messageKeptWords('next-message')}` : ''}`,
+      error: `${words ? 'Agent ran out of room twice without finishing its answer.' : 'Agent kept thinking until it ran out of room, twice, without answering.'}${draft ? ` What it wrote last is saved in ${draft.path}.` : ''}${ctx.hasUnansweredUser ? ` ${messageKeptWords('next-message')}` : ''}`,
       code: 'MODEL_FAILED',
       severity: 'warning',
       retryable: true,

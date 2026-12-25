@@ -44,7 +44,7 @@ export async function runTerminalText(
   });
 
   // The single birth point of the tool-less reply: cleaning here covers every downstream row and the channel copy.
-  let persistedContent: string | null = result.content ? await wordsToStore(agentId, result.content) : result.content;
+  let persistedContent: string | null = result.content ? wordsToStore(agentId, result.content) : result.content;
   // [no-reply] chooses silence only alone and with no tool call; after words or beside a call it is no word for anyone.
   if (persistedContent && (result.toolCalls.length > 0 || !isBareNoReplySentinel(persistedContent))) {
     persistedContent = persistedContent.replace(NO_REPLY_TAIL_RE, '').trimEnd() || null;

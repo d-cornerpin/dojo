@@ -103,7 +103,7 @@ export async function callWithRetryAndFallback(
   /** A person spoke over a spoken answer: the words so far stay in the chat and the history. They are not noted
    *  as the turn's answer, so the request stays open. Unspoken words go. */
   const keepTheSpokenWords = async (said: string): Promise<void> => {
-    const content = turnAnswersSpokenRequest(agentId) ? await wordsToStore(agentId, stripNoReplySentinel(said)) : null;
+    const content = turnAnswersSpokenRequest(agentId) ? wordsToStore(agentId, stripNoReplySentinel(said)) : null;
     if (!content) return retractTheText();
     const writtenBy = turnCtx.dialledModelId ?? modelId;
     const row = insertMessageIfAbsent({ id: messageId, agentId, role: 'assistant', content, modelId: writtenBy, turnNumber: input.turnNumber });

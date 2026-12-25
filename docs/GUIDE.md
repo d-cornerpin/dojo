@@ -18,6 +18,8 @@ The page where you make, change, stop and remove agents.
 - On an agent's page, the "So far" card counts what it has done and "Export conversation" saves its chat to a file. Access and System prompt start closed there. An update puts the Dojo's own instructions back for the project manager, Trainer, Healer and Dreamer; your text is kept beside the file in ~/.dojo/prompts. A line under the box says who reads it: helpers follow the main agent's Rules section, the built-in agents do not. In Access, "What would happen if it tried this?" says whether one action would run, wait for approval or be refused. An agent's card shows the face you pick for it.
 - On an agent's page, the "Long jobs" card sets how long an agent may show no sign of work before you are told. The default is 2 hours.
 
+A long answer that hits the model's length limit is saved as a file in the agent's folder and finished there, not written again.
+
 To make your agent's personality shorter and plainer, send it: "Read your personality file and rewrite it shorter and plainer. Keep my Rules section word for word. Show me the new text before you save it."
 
 ## Agent threads
