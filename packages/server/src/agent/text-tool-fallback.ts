@@ -11,7 +11,7 @@ const logger = createLogger('text-tool-fallback');
 /** How each written form the reader takes begins, the `json` fence apart. */
 const TRIGGERS = ['<invoke name="', '<tool_call>', '<|tool_call>', '<function_call', '<minimax:tool_call>'];
 const FENCED = /```json\s*(\{[\s\S]*?\})\s*```/g;
-/** The id mark of a fenced call written beside words of the answer: it may be an example, so it is held once. */
+/** The id mark of a call quoted beside words of the answer: it may be an example, so it is held once. */
 export const BESIDE_WORDS_ID = 'text_tool_beside_';
 
 /** The one rule for both text-call paths: a call is taken only when its name was offered on this call. */
@@ -28,21 +28,38 @@ export function toolCallArguments(parsed: unknown, raw: string): Record<string, 
   return { __malformed_args: raw.slice(0, 500) };
 }
 
-/** `block`, stepping over a code fence that stands beside words of the answer: that is an example, matched first as
- *  group 1. `reply` is offered only when a reply is required, and a required reply is read fenced or not. */
-function outsideExamples(text: string, offered: ReadonlySet<string>, block: RegExp): RegExp {
-  const fence = /^[ \t]*```[\s\S]*?^[ \t]*```/gm;
-  const beside = !offered.has('reply') && text.replace(fence, '').trim();
-  return new RegExp(`(${beside ? fence.source : ''})${beside ? '|' : ''}${block.source}`, 'gm');
+/** One whole call of each tag form; the openings are strict, so a sentence naming a tag starts none. */
+const TAG_CALL = new RegExp([
+  /<tool_call>\s*<name>[\s\S]*?<\/tool_call>/,
+  /<invoke name="[^"]*">\s*(?:<parameter [\s\S]*?)?<\/invoke>/,
+  /<\|tool_call>call:\w+\([^)]*\)<(?:tool_call\||\|tool_call)>/,
+  /<function_call\s+name="[^"]+"\s+arguments='[^']*'\s*\/>/,
+].map(r => r.source).join('|'), 'g');
+const QUOTED = /^[ \t]*```[\s\S]*?^[ \t]*```|`[^`\n]*`/gm;
+const MARK = /\0(\d+)\0/g;
+
+/** A call quoted in a code fence or span, beside words of the answer, is an example: `said` holds a mark in its
+ *  place. Whole calls are marked before the code is looked for, so a fence in a call's arguments is not one.
+ *  `reply` is offered only when a reply is required, and a required reply is read quoted or not. */
+function setExamplesAside(text: string, offered: ReadonlySet<string>) {
+  const calls: string[] = [];
+  const bare = text.replace(TAG_CALL, (call) => `\0${calls.push(call) - 1}\0`);
+  const beside = !offered.has('reply') && bare.replace(QUOTED, '').trim() !== '';
+  const quoted = new Set(beside ? [...bare.matchAll(QUOTED)].flatMap(span => [...span[0].matchAll(MARK)].map(m => m[1])) : []);
+  return {
+    said: bare.replace(MARK, (mark, i: string) => (quoted.has(i) ? mark : calls[Number(i)])),
+    examples: [...quoted].map(i => calls[Number(i)]),
+    restore: (read: string) => read.replace(MARK, (mark, i: string) => calls[Number(i)] ?? mark),
+  };
 }
 
 /** The one reader of the `<tool_call>` form; unreadable arguments carry `__malformed_args`, which the tool door refuses. */
-export function parseToolCallsFromText(text: string, offered: ReadonlySet<string>, idPrefix: string): { cleanText: string; toolCalls: ToolCall[] } {
+function readBlocks(said: string, offered: ReadonlySet<string>, idPrefix: string): { rest: string; toolCalls: ToolCall[] } {
   const toolCalls: ToolCall[] = [];
-  const block = /<tool_call>\s*<name>([\s\S]*?)<\/name>\s*<arguments>([\s\S]*?)<\/arguments>\s*<\/tool_call>/;
-  const cleanText = text.replace(outsideExamples(text, offered, block), (whole, example: string, rawName: string, rawArgs: string) => {
-    const name = rawName?.trim();
-    if (example || !isOfferedTool(offered, name)) return whole;
+  const block = /<tool_call>\s*<name>([\s\S]*?)<\/name>\s*<arguments>([\s\S]*?)<\/arguments>\s*<\/tool_call>/g;
+  const rest = said.replace(block, (whole, rawName: string, rawArgs: string) => {
+    const name = rawName.trim();
+    if (!isOfferedTool(offered, name)) return whole;
     const raw = rawArgs.trim();
     let args: Record<string, unknown>;
     try { args = toolCallArguments(JSON.parse(raw), raw); } catch {
@@ -52,22 +69,63 @@ export function parseToolCallsFromText(text: string, offered: ReadonlySet<string
     toolCalls.push({ id: `${idPrefix}${toolCalls.length}`, name, arguments: args });
     return '';
   });
-  return { cleanText: toolCalls.length > 0 ? cleanText.trim() : cleanText, toolCalls };
+  return { rest, toolCalls };
+}
+
+export function parseToolCallsFromText(text: string, offered: ReadonlySet<string>, idPrefix: string): { cleanText: string; toolCalls: ToolCall[] } {
+  const { said, restore } = setExamplesAside(text, offered);
+  const { rest, toolCalls } = readBlocks(said, offered, idPrefix);
+  return { cleanText: toolCalls.length > 0 ? restore(rest).trim() : text, toolCalls };
+}
+
+/** The calls written in a tag form: those of the first form that holds an offered one. */
+function readTagCalls(text: string, offered: ReadonlySet<string>, idPrefix: string): ToolCall[] {
+  const toolCalls: ToolCall[] = [];
+  const pushIfOffered = (name: string, args: Record<string, unknown>): void => {
+    if (!isOfferedTool(offered, name)) return;
+    toolCalls.push({ id: `${idPrefix}${toolCalls.length}`, name, arguments: args });
+  };
+
+  // <invoke name="tool"><parameter name="key">value</parameter></invoke>
+  for (const [, name, body] of text.matchAll(/<invoke name="([^"]+)">([\s\S]*?)<\/invoke>/g)) {
+    const args: Record<string, unknown> = {};
+    for (const [, key, value] of body.matchAll(/<parameter name="([^"]+)">([\s\S]*?)<\/parameter>/g)) {
+      const val = value.trim();
+      try { args[key] = JSON.parse(val); } catch { args[key] = val; }
+    }
+    pushIfOffered(name, args);
+  }
+  // <tool_call><name>tool</name><arguments>{...}</arguments></tool_call>
+  if (toolCalls.length === 0) toolCalls.push(...readBlocks(text, offered, idPrefix).toolCalls);
+  // <function_call name="tool" arguments='{"key": "value"}' />
+  if (toolCalls.length === 0) {
+    for (const [, name, raw] of text.matchAll(/<function_call\s+name="([^"]+)"\s+arguments='([^']*)'\s*\/>/g)) {
+      let args: Record<string, unknown> = {};
+      try { args = JSON.parse(raw); } catch { /* skip */ }
+      pushIfOffered(name, args);
+    }
+  }
+  // <|tool_call>call:tool_name(key="value", ...)<tool_call|>  (Qwen/DeepSeek-derived)
+  if (toolCalls.length === 0) {
+    for (const [, name, rawArgs] of text.matchAll(/<\|tool_call>call:(\w+)\(([^)]*)\)<(?:tool_call\||\|tool_call)>/g)) {
+      const args: Record<string, unknown> = {};
+      for (const pair of rawArgs.matchAll(/(\w+)="([^"]*)"/g)) args[pair[1]] = pair[2];
+      for (const pair of rawArgs.matchAll(/(\w+)=([^,)"]+)/g)) {
+        if (!(pair[1] in args)) args[pair[1]] = pair[2].trim();
+      }
+      pushIfOffered(name, args);
+    }
+  }
+  return toolCalls;
 }
 
 /** Formats tool definitions into the prompt as text; the model answers with <tool_call> XML blocks. */
 export function formatToolsForPrompt(tools: ToolDefinition[]): string {
   if (tools.length === 0) return '';
 
-  const toolDescriptions = tools.map(t => {
-    const params = t.input_schema.properties
-      ? Object.entries(t.input_schema.properties as Record<string, { type: string; description?: string }>)
-          .map(([name, prop]) => `  - ${name} (${prop.type}): ${prop.description ?? ''}`)
-          .join('\n')
-      : '  (no parameters)';
-    const required = (t.input_schema.required as string[])?.join(', ') || 'none';
-    return `### ${t.name}\n${t.description}\nParameters:\n${params}\nRequired: ${required}`;
-  }).join('\n\n');
+  const toolDescriptions = tools
+    .map(t => `### ${t.name}\n${t.description}\nParameters (JSON Schema): ${JSON.stringify(t.input_schema)}`)
+    .join('\n\n');
 
   return `\n\n## Available Tools
 
@@ -90,77 +148,34 @@ export function extractTextToolCalls(
   offeredNames: Iterable<string>,
 ): { toolCalls: ToolCall[]; cleanText: string } {
   const offered = new Set(offeredNames);
-  const toolCalls: ToolCall[] = [];
   if (offered.size === 0
     || !(TRIGGERS.some(t => fullText.includes(t)) || /```json\s*\{\s*"name"\s*:/.test(fullText))) {
-    return { toolCalls, cleanText: fullText };
+    return { toolCalls: [], cleanText: fullText };
   }
-  const pushIfOffered = (name: string, args: Record<string, unknown>, idPrefix = 'text_tool_'): void => {
-    if (!isOfferedTool(offered, name)) return;
-    toolCalls.push({ id: `${idPrefix}${toolCalls.length}`, name, arguments: args });
-  };
-
-  // Pattern 1: <invoke name="tool"><parameter name="key">value</parameter></invoke>
-  const invokeRegex = /<invoke name="([^"]+)">([\s\S]*?)<\/invoke>/g;
-  let match;
-  while ((match = invokeRegex.exec(fullText)) !== null) {
-    const args: Record<string, unknown> = {};
-    const paramRegex = /<parameter name="([^"]+)">([\s\S]*?)<\/parameter>/g;
-    let paramMatch;
-    while ((paramMatch = paramRegex.exec(match[2])) !== null) {
-      const val = paramMatch[2].trim();
-      try { args[paramMatch[1]] = JSON.parse(val); } catch { args[paramMatch[1]] = val; }
-    }
-    pushIfOffered(match[1], args);
-  }
-  // Pattern 2: <tool_call><name>tool</name><arguments>{...}</arguments></tool_call>
-  if (toolCalls.length === 0) toolCalls.push(...parseToolCallsFromText(fullText, offered, 'text_tool_').toolCalls);
-  // Pattern 3: ```json\n{"name": "tool", "arguments": {...}}\n```
+  const { said, examples, restore } = setExamplesAside(fullText, offered);
+  const toolCalls = readTagCalls(said, offered, 'text_tool_');
+  // ```json\n{"name": "tool", "arguments": {...}}\n```
   let fencedAccepted = false;
   if (toolCalls.length === 0) {
     const beside = !offered.has('reply') && fullText.replace(FENCED, '').trim() !== '';
-    const jsonBlockRegex = new RegExp(FENCED.source, 'g');
-    let jbMatch;
-    while ((jbMatch = jsonBlockRegex.exec(fullText)) !== null) {
+    for (const [, body] of fullText.matchAll(FENCED)) {
       try {
-        const obj = JSON.parse(jbMatch[1]);
-        if (obj.name && typeof obj.name === 'string') {
-          const before = toolCalls.length;
-          pushIfOffered(obj.name, (obj.arguments ?? obj.parameters ?? {}) as Record<string, unknown>, beside ? BESIDE_WORDS_ID : undefined);
-          if (toolCalls.length > before && !beside) fencedAccepted = true;
-        }
+        const obj = JSON.parse(body);
+        if (typeof obj.name !== 'string' || !isOfferedTool(offered, obj.name)) continue;
+        toolCalls.push({ id: `${beside ? BESIDE_WORDS_ID : 'text_tool_'}${toolCalls.length}`, name: obj.name, arguments: (obj.arguments ?? obj.parameters ?? {}) as Record<string, unknown> });
+        fencedAccepted = !beside;
       } catch { /* not valid JSON tool call */ }
     }
   }
-  // Pattern 4: <function_call name="tool" arguments='{"key": "value"}' />
+  // A quoted call in another form than the taught one may be meant: held once, like the fenced JSON one.
   if (toolCalls.length === 0) {
-    const fcRegex = /<function_call\s+name="([^"]+)"\s+arguments='([^']*)'\s*\/>/g;
-    let fcMatch;
-    while ((fcMatch = fcRegex.exec(fullText)) !== null) {
-      let fcArgs: Record<string, unknown> = {};
-      try { fcArgs = JSON.parse(fcMatch[2]); } catch { /* skip */ }
-      pushIfOffered(fcMatch[1], fcArgs);
-    }
-  }
-  // Pattern 5: <|tool_call>call:tool_name(key="value", ...)<tool_call|>  (Qwen/DeepSeek-derived)
-  if (toolCalls.length === 0) {
-    const pipeRegex = /<\|tool_call>call:(\w+)\(([^)]*)\)<(?:tool_call\||\|tool_call)>/g;
-    let pipeMatch;
-    while ((pipeMatch = pipeRegex.exec(fullText)) !== null) {
-      const rawArgs = pipeMatch[2];
-      const args: Record<string, unknown> = {};
-      for (const pair of rawArgs.matchAll(/(\w+)="([^"]*)"/g)) args[pair[1]] = pair[2];
-      for (const pair of rawArgs.matchAll(/(\w+)=([^,)"]+)/g)) {
-        if (!(pair[1] in args)) args[pair[1]] = pair[2].trim();
-      }
-      pushIfOffered(pipeMatch[1], args);
-    }
+    const others = examples.filter(e => !e.startsWith('<tool_call>')).join('\n');
+    return { toolCalls: readTagCalls(others, offered, BESIDE_WORDS_ID), cleanText: fullText };
   }
 
-  if (toolCalls.length === 0) return { toolCalls, cleanText: fullText };
-  let cleanText = fullText.replace(/<minimax:tool_call>[\s\S]*?<\/minimax:tool_call>/g, '')
+  let cleanText = said.replace(/<minimax:tool_call>[\s\S]*?<\/minimax:tool_call>/g, '')
     .replace(/<invoke name="[^"]*">[\s\S]*?<\/invoke>/g, '')
-    .replace(outsideExamples(fullText, offered, /<tool_call>[\s\S]*?<\/tool_call>/), (_, example?: string) => example ?? '')
+    .replace(/<tool_call>[\s\S]*?<\/tool_call>/g, '')
     .replace(/<\|tool_call>[\s\S]*?<(?:tool_call\||\|tool_call)>/g, '')
     .replace(/<function_call[^>]*\/>/g, '');
   // A fenced block goes only when it was itself the whole-answer call; any other ```json block is the answer.
@@ -172,7 +187,7 @@ export function extractTextToolCalls(
       } catch { return block; }
     });
   }
-  return { toolCalls, cleanText: cleanText.trim() };
+  return { toolCalls, cleanText: restore(cleanText).trim() };
 }
 
 /** Holds the stream back from anything that may open a written call, until the answer has been read for calls.

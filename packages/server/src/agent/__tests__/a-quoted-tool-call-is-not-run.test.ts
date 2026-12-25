@@ -1,5 +1,5 @@
 // A `<tool_call>` block inside a code fence, with words of the answer outside it, is an example: never run, shown
-// whole. A fenced JSON call beside words may be one, so it is shown and held once. Every other written call is run.
+// whole. A call of another form quoted beside words may be one, so it is shown and held once. An unquoted call runs.
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@anthropic-ai/sdk', async () => (await import('./fixtures/provider-wire.js')).fakeAnthropicModule());
@@ -41,6 +41,27 @@ describe('a quoted tool call is not run', () => {
     expect(r.toolCalls).toEqual([]);
     expect(r.content).toBe(EXAMPLE);
     expect(r.streamed).toBe(EXAMPLE);
+  });
+
+  const TAGS = {
+    invoke: '<invoke name="file_read">\n<parameter name="arg">/y</parameter>\n</invoke>',
+    function_call: `<function_call name="file_read" arguments='{"arg":"/y"}' />`,
+    pipe: '<|tool_call>call:file_read(arg="/y")<tool_call|>',
+  };
+  it.each(Object.entries(TAGS))('a quoted %s call beside words stays in the answer and is held, not run at once', async (_form, call) => {
+    for (const text of [`Like this:\n${fence(call)}\nThat is all.`, ...(call.includes('\n') ? [] : [`Write \`${call}\` to read it.`])]) {
+      const r = await answered(text);
+      expect(r.toolCalls.map((c) => c.id.startsWith('text_tool_beside_'))).toEqual([true]);
+      expect(r.content).toBe(text);
+      expect(r.streamed).toBe(text);
+    }
+  });
+
+  it('a real call beside quoted examples of other forms runs alone, and they stay', async () => {
+    const said = `Forms:\n${fence(TAGS.invoke)}\nor \`${TAGS.function_call}\`.`;
+    const r = await answered(`${said}\n${TAGS.pipe}`);
+    expect(r.toolCalls).toHaveLength(1);
+    expect(r.content).toBe(said);
   });
 
   it('a bare call beside a fenced example runs, and the example stays', async () => {

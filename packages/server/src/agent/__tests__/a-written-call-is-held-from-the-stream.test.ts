@@ -105,7 +105,7 @@ describe.each(['compatible', 'ollama'] as const)('every written form is held fro
   });
 
   it.each([
-    ['inside a code fence, its file text holding a code block', `Writing it.\n\`\`\`xml\n${README}\n\`\`\``],
+    ['inside a code fence that is the whole answer, its file text holding a code block', `\`\`\`xml\n${README}\n\`\`\``],
     ['after a json fence is only mentioned in the words', `Writing it, no \`\`\`json needed.\n${README}`],
   ])('a call that runs is never shown: %s', async (_where, text) => {
     const { result, streamed } = await streamedBy(form, text);

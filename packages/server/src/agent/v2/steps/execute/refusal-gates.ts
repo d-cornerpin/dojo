@@ -69,7 +69,7 @@ function hurdle(agentId: string, tc: ToolCall, refusedOnceSigs: OnceKeys): Pendi
   };
 }
 
-/** A hold, never a block: a call written as fenced JSON inside an answer may be an example, so it is held once. */
+/** A hold, never a block: a call quoted inside an answer may be an example, so it is held once. */
 function besideWords(tc: ToolCall, refusedOnceSigs: OnceKeys): PendingToolResult | null {
   const sig = `beside-words|${identicalCallSignature(tc.name, tc.arguments)}`;
   if (!tc.id.startsWith(BESIDE_WORDS_ID) || refusedOnceSigs.has(sig)) return null;
