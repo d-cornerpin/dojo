@@ -190,18 +190,23 @@ export class MailWatcher<Ref extends { id: string }> {
     return null;
   }
 
-  /** The oldest mails since `since` not yet handled, at most MAX_MAILS_PER_POLL, oldest first; `more` when some wait. */
-  private async listSince(view: MailAccountView, since: Date, handled: ReadonlySet<string>, cap = MAX_MAILS_PER_POLL): Promise<{ ok: true; refs: Ref[]; more: boolean } | { ok: false; error: string }> {
+  /** The oldest mails since `since` not yet handled, at most MAX_MAILS_PER_POLL, oldest first; `more` when some wait.
+   *  `listed` counts those and the handled ones the listing still holds. */
+  private async listSince(view: MailAccountView, since: Date, handled: ReadonlySet<string>, cap = MAX_MAILS_PER_POLL): Promise<{ ok: true; refs: Ref[]; more: boolean; listed: number } | { ok: false; error: string }> {
     const refs: Ref[] = [];
     let next: string | null = null;
+    let known = 0;
     do {
       const page = await this.p.list(view, since, next);
       if (!page.ok) return page;
-      refs.push(...page.refs.filter((r) => !handled.has(r.id)));
+      const waiting = page.refs.filter((r) => !handled.has(r.id));
+      known += page.refs.length - waiting.length;
+      refs.push(...waiting);
       next = page.next;
     } while (next && (this.p.newestFirst || refs.length < cap));
     if (this.p.newestFirst) refs.reverse();
-    return { ok: true, refs: refs.slice(0, cap), more: next !== null || refs.length > cap };
+    const batch = refs.slice(0, cap);
+    return { ok: true, refs: batch, more: next !== null || refs.length > cap, listed: known + batch.length };
   }
 
   private handledIds(nKey: string): Set<string> {
@@ -221,7 +226,7 @@ export class MailWatcher<Ref extends { id: string }> {
       return;
     }
     for (const ref of listed.refs) handled.add(ref.id);
-    persistNotifiedIds(nKey, handled);
+    persistNotifiedIds(nKey, handled, listed.listed);
     this.saveLastCheckedAt(view.id, startIso);
     this.recordSuccess(view.id, s);
     this.logger.info('Mail watcher: baseline set', { accountId: view.id });
@@ -248,7 +253,7 @@ export class MailWatcher<Ref extends { id: string }> {
         this.recordFailure(accountId, s, listed.error);
         return;
       }
-      const { woken, stoppedAt, lastAt } = await this.announce(view, s, listed.refs, handled, nKey);
+      const { woken, stoppedAt, lastAt } = await this.announce(view, s, listed, handled, nKey);
       if (woken > 0) {
         const notifyAccount = view.email ?? view.kind;
         // Neutral trigger: the per-email rows carry the real framing, so this must not contradict them.
@@ -276,7 +281,7 @@ export class MailWatcher<Ref extends { id: string }> {
   /** Records each listed mail, oldest first, so the capped processed list keeps the newest ids. Returns how many
    *  were stored for the first time and wake the agent, the id of a mail whose failed read stopped it, and the
    *  received time of the last mail it handled. */
-  private async announce(view: MailAccountView, s: AccountWatchState, refs: Ref[], notifiedIds: Set<string>, nKey: string): Promise<{ woken: number; stoppedAt: string | null; lastAt: number | null }> {
+  private async announce(view: MailAccountView, s: AccountWatchState, { refs, listed }: { refs: Ref[]; listed: number }, notifiedIds: Set<string>, nKey: string): Promise<{ woken: number; stoppedAt: string | null; lastAt: number | null }> {
     const selfIdentities = listAgentSelfIdentities();
     let woken = 0;
     let lastAt: number | null = null;
@@ -293,7 +298,7 @@ export class MailWatcher<Ref extends { id: string }> {
         this.logger.error('Mail could not be read on three polls in a row; it is passed', { accountId: view.id, messageId: ref.id });
         s.readFailures.delete(ref.id);
         notifiedIds.add(ref.id);
-        persistNotifiedIds(nKey, notifiedIds);
+        persistNotifiedIds(nKey, notifiedIds, listed);
         continue;
       }
       s.readFailures.delete(ref.id);
@@ -313,7 +318,7 @@ export class MailWatcher<Ref extends { id: string }> {
         }
       }
       notifiedIds.add(ref.id);
-      persistNotifiedIds(nKey, notifiedIds);   // after each mail, so a poll that throws later does not re-read it
+      persistNotifiedIds(nKey, notifiedIds, listed);   // after each mail, so a poll that throws later does not re-read it
     }
     return { woken, stoppedAt: null, lastAt };
   }

@@ -28,4 +28,15 @@ describe('mail watching switched on', () => {
     await w.poll(p);
     expect([stored('before'), stored('after')]).toEqual([0, 1]);
   });
+
+  it('a very full inbox stays unannounced, also after new mail has been taken up', async () => {
+    await w.addMailbox('outlook', 'agent', 'agent.box@example.com', 'agent', null);
+    const there = Array.from({ length: 1100 }, (_, i) => mail(`before-${i}`));
+    w.inboxHolds('outlook', there);
+    markOutlookWatchBaselineNow('agent');
+    await vi.waitFor(() => expect(w.rows("SELECT value FROM config WHERE key = 'outlook_last_checked_at'")[0]?.value).toBeTruthy());
+    w.inboxHolds('outlook', [...there, mail('after')]);
+    await w.poll('outlook', 2);
+    expect(w.rows("SELECT external_message_id AS id FROM messages WHERE external_message_id IS NOT NULL")).toEqual([{ id: 'after' }]);
+  });
 });

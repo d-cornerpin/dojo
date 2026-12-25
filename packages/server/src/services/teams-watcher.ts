@@ -104,8 +104,8 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 let polling = false;   // one poll at a time: a slow one is not joined by the next tick
 let ownUserId: string | null = null;
 
-// One saved time per chat (its newest message handled) and the start of the last good poll, the baseline for a chat
-// not seen yet. Kept in one config row, so a message sent while the Dojo restarts is read after it.
+// One saved time per chat (its newest message handled) and the start of the last poll that read every moved chat,
+// the baseline for a chat not seen yet. Kept in one config row, so a message sent while the Dojo restarts is read after it.
 const CURSORS_KEY = 'teams_chat_cursors';
 interface TeamsCursors { since: string; chats: Record<string, string> }
 let cursors: TeamsCursors = { since: new Date(0).toISOString(), chats: {} };
@@ -394,7 +394,8 @@ async function pollForNewMessages(): Promise<void> {
       });
     }
 
-    cursors.since = pollStartIso;
+    // The start point waits while a moved chat is unread: the chat list is read only back to it.
+    if (unread === 0) cursors.since = pollStartIso;
     setConfigValue(CURSORS_KEY, JSON.stringify(cursors));
 
     // One unreadable chat is only logged; when none could be read, no Teams message is arriving.
