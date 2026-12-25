@@ -45,7 +45,7 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
   };
 
   return (
-    <Dialog title="Bring in memories" size="wide" locked={reading} closeOnBackdrop={false} onClose={onClose}>
+    <Dialog title="Bring in memories" size="wide" locked={reading} onClose={onClose}>
       <p className="t-desc">
         {facts
           ? 'Untick anything you do not want kept.'

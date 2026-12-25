@@ -3,6 +3,7 @@ import { RECENTLY_HIDDEN_DAYS, type Summary } from '@dojo/shared';
 import * as api from '../lib/api';
 import type { VaultEntry, VaultStats as VaultStatsType } from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { useRequestGuard } from '../lib/load-guard';
 import { DagTree } from '../components/DagTree';
 import { SummaryDetail } from '../components/SummaryDetail';
 import { MemorySearch } from '../components/MemorySearch';
@@ -144,11 +145,10 @@ export const Memory = () => {
     };
   }, [subscribe, agentId, loadDag]);
 
-  // Load vault entries, same counter: an answer for an older keystroke never
-  // overdraws the newest search's entries or stats.
-  const vaultSeq = useRef(0);
+  // Load vault entries: an answer for an older keystroke never overdraws the newest search's entries or stats.
+  const vaultGuard = useRequestGuard();
   const loadVault = useCallback(async () => {
-    const mine = ++vaultSeq.current;
+    const mine = vaultGuard.begin();
     setVaultLoading(true);
     // The type filter and search belong to the Entries tab only.
     const typeFilter = mainTab === 'vault' ? vaultTypeFilter : '';
@@ -165,12 +165,12 @@ export const Memory = () => {
       }),
       api.getVaultStats(),
     ]);
-    if (mine !== vaultSeq.current) return; // a newer search was asked; its answer wins
+    if (!vaultGuard.isCurrent(mine)) return;
     if (entriesResult.ok) { setVaultEntries(entriesResult.data); setVaultError(null); }
     else { setVaultEntries([]); setVaultError(entriesResult.error); }
     if (statsResult.ok) setVaultStats(statsResult.data);
     setVaultLoading(false);
-  }, [vaultTypeFilter, vaultSearch, vaultLimit, mainTab]);
+  }, [vaultTypeFilter, vaultSearch, vaultLimit, mainTab, vaultGuard]);
 
   const loadDreamReports = useCallback(async () => {
     const result = await api.getDreamHistory(5);

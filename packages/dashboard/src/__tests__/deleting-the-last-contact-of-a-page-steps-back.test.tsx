@@ -79,10 +79,10 @@ beforeEach(() => {
   toasts.error.length = 0;
 });
 
-// Opens the panel and waits out its second opening load (the search debounce), which puts it back on page 1.
+// Opens the panel and waits for its one opening load, which the search box's pause sends.
 const openPanel = async () => {
   render(<ContactsPanel />);
-  await waitFor(() => expect(api.listContactsApi).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(api.listContactsApi).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(screen.getByText('Contact 0')).toBeTruthy());
 };
 

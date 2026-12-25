@@ -60,7 +60,7 @@ export const MigrationExport = () => {
       <Button small onClick={() => setShowModal(true)}>Export</Button>
 
       {showModal && (
-        <Dialog title="Export your Dojo" size="wide" locked={exporting} closeOnBackdrop={false} onClose={close}>
+        <Dialog title="Export your Dojo" size="wide" locked={exporting} onClose={close}>
           <form onSubmit={handleExport} className="space-y-3">
             <p className="t-desc">
               Saves your whole Dojo to one encrypted file. You need this password to open it on another Mac.

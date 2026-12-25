@@ -550,8 +550,9 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
 
   if (!asModal) return content;
 
+  // Once the import is in, nothing typed for it is left to lose.
   return (
-    <Dialog title="Import a Dojo" size="wide" locked={locked} closeOnBackdrop={false} onClose={() => onClose?.()}>
+    <Dialog title="Import a Dojo" size="wide" locked={locked} unsaved={step === 'deps' || step === 'setup' ? false : undefined} onClose={() => onClose?.()}>
       {content}
     </Dialog>
   );

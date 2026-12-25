@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { formatDate } from '../lib/dates';
+import { useRequestGuard } from '../lib/load-guard';
 import { Button, Dialog, Field, Icon, LoadFailed, Loading, Question } from './ui';
 
 // The Contacts tab: a searchable, sortable list over the same store the agents' contact tools write to.
@@ -31,8 +32,10 @@ export const ContactsPanel = () => {
   const [editing, setEditing] = useState<api.ContactDto | null>(null);
   const [creating, setCreating] = useState(false);
   const searchDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const guard = useRequestGuard();
 
   const load = async (q: string, sb: SortKey, sd: SortDir, p: number) => {
+    const ticket = guard.begin();
     setLoading(true);
     const result = await api.listContactsApi({
       q: q.trim() || undefined,
@@ -41,6 +44,7 @@ export const ContactsPanel = () => {
       limit: PAGE_SIZE,
       offset: p * PAGE_SIZE,
     });
+    if (!guard.isCurrent(ticket)) return;   // an older search or page must not replace a newer one
     if (result.ok) {
       // A save or delete can shrink the list past the page we are on, and the
       // server does not clamp the offset, so an empty answer here means "step
@@ -59,11 +63,6 @@ export const ContactsPanel = () => {
     setLoading(false);
   };
 
-  useEffect(() => {
-    void load('', 'updated', 'desc', 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // Debounce search input so we don't fire a request per keystroke.
   // Any change to query/sort resets to page 0; page changes load directly.
   useEffect(() => {
@@ -77,6 +76,7 @@ export const ContactsPanel = () => {
   }, [query, sortKey, sortDir]);
 
   const goToPage = (p: number) => {
+    if (searchDebounce.current) clearTimeout(searchDebounce.current);
     setPage(p);
     void load(query, sortKey, sortDir, p);
   };

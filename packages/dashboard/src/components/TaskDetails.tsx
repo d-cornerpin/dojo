@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { Task, AgentDetail } from '@dojo/shared';
 import * as api from '../lib/api';
@@ -26,6 +26,8 @@ export const TaskDetailPanel = ({
 }) => {
   const toast = useToast();
   const [noteInput, setNoteInput] = useState('');
+  const [reasonTyped, setReasonTyped] = useState(false);
+  const [scheduleChanged, setScheduleChanged] = useState(false);
   const [saving, setSaving] = useState(false);
   const [logEntries, setLogEntries] = useState<api.TaskLogEntry[]>([]);
   const [logLoading, setLogLoading] = useState(false);
@@ -48,7 +50,7 @@ export const TaskDetailPanel = ({
     // User observations go into task_log as entries, not the legacy tasks.notes column.
     const result = await api.addTaskObservation(task.id, noteInput.trim());
     if (result.ok) {
-      setNoteInput('');
+      setNoteInput((now) => (now === noteInput ? '' : now));
       // Refresh the task_log feed.
       const logRes = await api.getTaskLog(task.id, { limit: 50 });
       if (logRes.ok) setLogEntries(logRes.data);
@@ -60,7 +62,7 @@ export const TaskDetailPanel = ({
   };
 
   return (
-    <Dialog title={task.title} size="wide" locked={saving} onClose={onClose}>
+    <Dialog title={task.title} size="wide" locked={saving} unsaved={noteInput.trim() !== '' || reasonTyped || scheduleChanged} onClose={onClose}>
         <div className="space-y-6">
           {task.status === 'complete' && <Link to={`/techniques/new?task=${task.id}`} className="btn btn--quiet btn--s">Save as technique</Link>}
 
@@ -99,7 +101,7 @@ export const TaskDetailPanel = ({
             </div>
           )}
 
-          <TaskDecision task={task} onChanged={onUpdate} />
+          <TaskDecision task={task} onChanged={onUpdate} onUnsaved={setReasonTyped} />
 
           {/* Dependencies */}
           {task.dependsOn.length > 0 && (
@@ -119,7 +121,7 @@ export const TaskDetailPanel = ({
           )}
 
           {/* Schedule, editable */}
-          <ScheduleEditor task={task} onUpdate={onUpdate} />
+          <ScheduleEditor task={task} onUpdate={onUpdate} onUnsaved={setScheduleChanged} />
 
           {/* Run History */}
           {task.scheduleStatus && task.scheduleStatus !== 'unscheduled' && task.runCount > 0 && (
@@ -194,7 +196,7 @@ export const TaskDetailPanel = ({
   );
 };
 
-export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () => void }) => {
+export const ScheduleEditor = ({ task, onUpdate, onUnsaved }: { task: Task; onUpdate: () => void; onUnsaved?: (unsaved: boolean) => void }) => {
   const [schedule, setSchedule] = useState<ScheduleConfig>({
     scheduledStart: task.scheduledStart,
     repeatInterval: task.repeatInterval,
@@ -204,13 +206,16 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
     repeatDaysOfWeek: task.repeatDaysOfWeek ?? null,
     anchorTime: task.anchorTime ?? null,
   });
+  const newest = useRef(schedule);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const handleChange = (config: ScheduleConfig) => {
     setSchedule(config);
+    newest.current = config;
     setDirty(true);
+    onUnsaved?.(true);
     setSaveError(null);
   };
 
@@ -227,7 +232,11 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
       setSaveError(res.error);
       return;
     }
-    setDirty(false);
+    // A change made while the save ran is still unsaved.
+    if (newest.current === schedule) {
+      setDirty(false);
+      onUnsaved?.(false);
+    }
     onUpdate();
   };
 

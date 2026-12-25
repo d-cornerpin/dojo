@@ -50,6 +50,8 @@ The task board: projects, tasks and schedules.
 - "All details" on an opened card has its schedule, past runs, activity and notes.
 - Drag a card between columns to change its state. Done and Closed are behind "Finished"; while you drag, both appear beside "New task" to drop on.
 - "New task" has a "Start from" row: each button fills in a starter routine.
+- "Assign to" starts on your main agent, which gets a new task when you pick nobody else.
+- A window you typed or picked something in asks before Escape, its close button or a click beside it throws that away.
 
 ## Files
 

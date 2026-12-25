@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AgentDetail } from '@dojo/shared';
 import * as api from '../lib/api';
 import { isEnterNotComposing } from '../lib/enter-key';
+import { AssigneeSelect } from './NewTask';
 import { Button, Dialog, Field, Note, Select, Icon } from './ui';
 
 interface NewTask {
@@ -20,7 +21,6 @@ export const CreateProjectModal = ({
   onCreate: () => void;
   agents: AgentDetail[];
 }) => {
-  const activeAgents = agents.filter(a => a.status !== 'terminated' && a.agentType !== 'archived');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [level, setLevel] = useState(1);
@@ -70,7 +70,7 @@ export const CreateProjectModal = ({
   };
 
   return (
-    <Dialog title="New project" size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
+    <Dialog title="New project" size="wide" locked={saving} onClose={onClose}>
         {error && (
           <Note kind="error" className="mb-4">
             {error}
@@ -115,16 +115,11 @@ export const CreateProjectModal = ({
                   <div key={i} className="flex items-center gap-2">
                     <span className="t-value text-ink-3 w-6">{i + 1}.</span>
                     <span className="t-body text-ink flex-1 min-w-0 break-words">{t.title}</span>
-                    <Select value={t.assignedTo} onChange={(e) => {
+                    <AssigneeSelect agents={agents} value={t.assignedTo} onChange={(assignedTo) => {
                         const updated = [...tasks];
-                        updated[i] = { ...t, assignedTo: e.target.value };
+                        updated[i] = { ...t, assignedTo };
                         setTasks(updated);
-                      }} aria-label="Assign to">
-                      <option value="">Unassigned</option>
-                      {activeAgents.map((a) => (
-                        <option key={a.id} value={a.id}>{a.name}</option>
-                      ))}
-                    </Select>
+                      }} label="Assign to" />
                     <Button kind="icon" small tip={`Remove ${t.title}`} onClick={() => removeTask(i)}><Icon name="x" small /></Button>
                   </div>
                 ))}
@@ -139,12 +134,7 @@ export const CreateProjectModal = ({
                 aria-label="New task title"
                 className="flex-1 min-w-0"
               />
-              <Select value={taskAssignee} onChange={(e) => setTaskAssignee(e.target.value)} aria-label="Assign the new task to" className="!w-auto max-w-[180px]">
-                <option value="">Unassigned</option>
-                {activeAgents.map((a) => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
-                ))}
-              </Select>
+              <AssigneeSelect agents={agents} value={taskAssignee} onChange={setTaskAssignee} label="Assign the new task to" className="!w-auto max-w-[180px]" />
               <Button onClick={addTask} disabled={!taskTitle.trim()}>
                 Add
               </Button>
@@ -191,7 +181,7 @@ export const CloseProjectModal = ({
   };
 
   return (
-    <Dialog title={`Close project: ${projectTitle}`} size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
+    <Dialog title={`Close project: ${projectTitle}`} size="wide" locked={saving} onClose={onClose}>
         {error && (
           <Note kind="error" className="mb-4">{error}</Note>
         )}

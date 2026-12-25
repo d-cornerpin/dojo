@@ -118,7 +118,7 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
   };
 
   const dialog = (body: ReactNode) => (
-    <Dialog title="Set up voice mode" size="wide" closeOnBackdrop={false} onClose={() => { if (installing) setMinimized(true); else onCancel(); }}>
+    <Dialog title="Set up voice mode" size="wide" onClose={() => { if (installing) setMinimized(true); else onCancel(); }}>
       {body}
     </Dialog>
   );

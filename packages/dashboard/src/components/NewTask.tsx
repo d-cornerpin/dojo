@@ -3,7 +3,23 @@ import type { Project, AgentDetail } from '@dojo/shared';
 import * as api from '../lib/api';
 import { TaskScheduleForm, DEFAULT_SCHEDULE, scheduleBody, type ScheduleConfig } from './TaskScheduleForm';
 import { STARTER_ROUTINES, starterSchedule } from './StarterRoutines';
+import { useActiveAgent } from './ActiveAgentProvider';
 import { Button, Dialog, Field, Note, Select } from './ui';
+
+/** Who a new task goes to. Nothing picked is the main agent, so that is the name shown. */
+export const AssigneeSelect = ({ agents, value, onChange, label, className }: {
+  agents: AgentDetail[]; value: string; onChange: (id: string) => void; label: string; className?: string;
+}) => {
+  const { primaryId, primaryName } = useActiveAgent();
+  const listed = agents.filter(a => a.status !== 'terminated' && a.agentType !== 'archived');
+  const main = listed.find(a => a.id === primaryId);
+  return (
+    <Select value={value || (main?.id ?? '')} onChange={(e) => onChange(e.target.value)} aria-label={label} className={className}>
+      {!main && <option value="">{primaryName || 'Main agent'}</option>}
+      {listed.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+    </Select>
+  );
+};
 
 export const CreateTaskModal = ({
   onClose,
@@ -16,7 +32,6 @@ export const CreateTaskModal = ({
   agents: AgentDetail[];
   projects: Project[];
 }) => {
-  const activeAgents = agents.filter(a => a.status !== 'terminated' && a.agentType !== 'archived');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState('normal');
@@ -55,7 +70,7 @@ export const CreateTaskModal = ({
   };
 
   return (
-    <Dialog title="New task" size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
+    <Dialog title="New task" size="wide" locked={saving} onClose={onClose}>
         {error && <Note kind="error" className="mb-4">{error}</Note>}
 
         <div className="space-y-4">
@@ -94,10 +109,7 @@ export const CreateTaskModal = ({
               </Select>
             </Field>
             <Field label="Assign to" className="flex-1">
-              <Select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} aria-label="Assign to">
-                <option value="">Unassigned</option>
-                {activeAgents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </Select>
+              <AssigneeSelect agents={agents} value={assignedTo} onChange={setAssignedTo} label="Assign to" />
             </Field>
           </div>
 

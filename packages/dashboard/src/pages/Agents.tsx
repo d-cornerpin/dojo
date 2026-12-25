@@ -71,7 +71,7 @@ const CreateAgentModal = ({
   };
 
   return (
-    <Dialog title="Recruit agent" size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
+    <Dialog title="Recruit agent" size="wide" locked={saving} onClose={onClose}>
         <div className="space-y-4">
           <Field label="Name">
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Agent name" />
@@ -370,7 +370,7 @@ const CreateGroupModal = ({ onClose, onCreated }: { onClose: () => void; onCreat
   };
 
   return (
-    <Dialog title="Form squad" size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
+    <Dialog title="Form squad" size="wide" locked={saving} onClose={onClose}>
         <p className="t-desc mt-1.5 mb-4">A squad gathers agents around a shared purpose. Each of them is told its description.</p>
 
         {error && <Note kind="error" className="mb-3">{error}</Note>}

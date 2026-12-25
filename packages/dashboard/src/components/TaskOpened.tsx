@@ -38,7 +38,7 @@ const scheduleWords = (task: Task): string => {
 };
 
 /** What the agent handed in, and the owner's yes or no to it, with his reason. */
-export const TaskDecision = ({ task, onChanged }: { task: Task; onChanged: () => void }) => {
+export const TaskDecision = ({ task, onChanged, onUnsaved }: { task: Task; onChanged: () => void; onUnsaved?: (unsaved: boolean) => void }) => {
   const toast = useToast();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,7 +47,7 @@ export const TaskDecision = ({ task, onChanged }: { task: Task; onChanged: () =>
   const decide = async (verdict: 'approve' | 'send_back') => {
     setBusy(true);
     const res = await api.decideTask(task.id, verdict, reason);
-    if (res.ok) onChanged(); else toast.error(res.error ?? 'That did not go through.');
+    if (res.ok) { onUnsaved?.(false); onChanged(); } else toast.error(res.error ?? 'That did not go through.');
     setBusy(false);
   };
 
@@ -59,7 +59,7 @@ export const TaskDecision = ({ task, onChanged }: { task: Task; onChanged: () =>
           {task.handIn.proof.map((line, i) => <div key={i} className="t-desc mt-1">{i + 1}. {line}</div>)}
         </div>
       )}
-      <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, one line" aria-label="Reason for your decision" />
+      <input value={reason} onChange={(e) => { setReason(e.target.value); onUnsaved?.(e.target.value.trim() !== ''); }} placeholder="Reason, one line" aria-label="Reason for your decision" />
       <div className="flex flex-wrap gap-2">
         <Button kind="main" small disabled={busy || !reason.trim()} onClick={() => decide('approve')}>Approve</Button>
         <Button small disabled={busy || !reason.trim()} onClick={() => decide('send_back')}>Send back</Button>

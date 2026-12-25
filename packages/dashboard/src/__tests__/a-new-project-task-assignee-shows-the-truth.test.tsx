@@ -1,18 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════
-// A NEW PROJECT'S TASKS SHOW THE ASSIGNEE THE OWNER ACTUALLY PICKED.
-//
-// `CreateProjectModal` starts `taskAssignee` at `''` and sends
-// `assignedTo: t.assignedTo || undefined`, so a task added without touching the
-// select is created UNASSIGNED. But both selects that edit it — the add-task
-// select and the row select on each added task — listed only the agents. With no
-// empty option, React shows the first option when the value matches none, so the
-// owner saw an agent's name on screen while the task shipped unassigned: the
-// display promised work that nothing would do.
-//
-// The sibling `CreateTaskModal` already carries `<option value="">Unassigned
-// </option>`; this is that truth on the project form. The door calls are mocked,
-// so what is asserted here is exactly what the owner sees and what goes out.
-// ════════════════════════════════════════════════════════════════════════════
+// A new project's task shows the agent that will get it: the main agent while nothing was picked (the server
+// gives it that task), else the one picked. What is shown and what is sent are asserted together.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
@@ -24,7 +11,9 @@ import { resetFrames } from './helpers/frames';
 // `{ ok: true, data: [] }`, every exported constant stays real.
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
-  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
+    getSetting: vi.fn(async (key: string) => ({ ok: true, data: { value: key === 'primary_agent_id' ? 'main' : 'Desk' } })),
+  });
 });
 vi.mock('../hooks/useWebSocket', async () => {
   const { fakeUseWebSocket } = await import('./helpers/frames');
@@ -96,7 +85,10 @@ beforeEach(() => {
   mocked().getProjects.mockResolvedValue({ ok: true, data: [] } as never);
   mocked().getAgents.mockResolvedValue({
     ok: true,
-    data: [{ id: 'a1', name: 'Helper', status: 'idle', agentType: 'standard' }],
+    data: [
+      { id: 'a1', name: 'Helper', status: 'idle', agentType: 'standard' },
+      { id: 'main', name: 'Desk', status: 'idle', agentType: 'standard' },
+    ],
   } as never);
   mocked().getTasks.mockResolvedValue({ ok: true, data: [] } as never);
   mocked().createProject.mockResolvedValue({ ok: true, data: { projectId: 'p', taskIds: [] } } as never);
@@ -104,20 +96,16 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('a task added to a new project shows its real assignee', () => {
-  it('the add-task select shows Unassigned while nothing was picked', async () => {
+  it('the add-task select names the main agent while nothing was picked', async () => {
     const { addSelect } = await openModalAndAddTask();
 
-    expect(addSelect.value, 'nothing was picked, so the value is empty').toBe('');
-    expect(shown(addSelect), 'the owner sees an agent chosen while the task ships unassigned')
-      .toBe('Unassigned');
+    await waitFor(() => expect(shown(addSelect)).toBe('Desk'));
   });
 
-  it('the new task row shows Unassigned too', async () => {
+  it('the new task row names it too', async () => {
     const { rowSelect } = await openModalAndAddTask();
 
-    expect(rowSelect.value).toBe('');
-    expect(shown(rowSelect), 'the row shows an agent chosen that was never picked')
-      .toBe('Unassigned');
+    await waitFor(() => expect(shown(rowSelect)).toBe('Desk'));
   });
 
   it('Create Project sends the task with no assignee', async () => {
