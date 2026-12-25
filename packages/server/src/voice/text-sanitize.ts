@@ -151,11 +151,14 @@ export class StreamingSpeechBuffer {
       if (c === '*' && buf[i + 1] === ' ' && /^\s?$/.test(buf.charAt(i - 1))) continue;
       if (c === '*') { counts.star1 ^= 1; continue; }
       if (c === '_' && buf[i + 1] === '_') { counts.under2 ^= 1; i++; continue; }
-      if (c === '_' && (i === 0 || !/\w/.test(buf[i - 1])) && (i + 1 < buf.length && !/\s/.test(buf[i + 1]))) {
+      if (c === '_' && (((i === 0 || !/\w/.test(buf[i - 1])) && (i + 1 < buf.length && !/\s/.test(buf[i + 1])))
+        || (counts.under1 === 1 && !/\w/.test(buf.charAt(i + 1))))) {
         counts.under1 ^= 1; continue;
       }
       if (c === '[') { counts.bracket++; continue; }
       if (c === ']') { if (counts.bracket > 0) counts.bracket--; continue; }
+      // Single-mark emphasis never pairs across a line.
+      if (c === '\n') counts.star1 = counts.under1 = 0;
       const balanced = counts.star2 === 0 && counts.under2 === 0 &&
                        counts.star1 === 0 && counts.under1 === 0 &&
                        counts.tick === 0 && counts.tick3 === 0 && counts.bracket === 0;
