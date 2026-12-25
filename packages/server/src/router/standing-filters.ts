@@ -56,5 +56,5 @@ export function standingSkip(model: TierModelRow, required: string[], agentId?: 
 
 /** An auto agent's standard-tier walk (its own model for summaries): same order, standing filters and budget. */
 export const standardTierChain = (agentId = ''): string[] => [...new Set(TIER_FALLBACK.standard.flatMap(getTierModels)
-  .filter((m) => standingSkip(m, [], agentId || undefined) === null && exceededBudget(agentId, estimateRequestCost(m)) === null)
+  .filter((m) => standingSkip(m, [], agentId || undefined) === null && exceededBudget(agentId, requestPrice(m.model_id)) === null)
   .map((m) => m.model_id))];

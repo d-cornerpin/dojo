@@ -230,7 +230,9 @@ export function classifyProviderErrorText(text: string): ProviderErrorFacts {
   if (lower.includes('fetch failed') || lower.includes('socket hang up') || lower.includes('socket')
     || /(?:^|:\s*)terminated\.?$/.test(lower.trim())
     || lower.includes('other side closed') || lower.includes('getaddrinfo') || lower.includes('network')
-    || lower.includes('timed out') || lower.includes('timeout')) {
+    || lower.includes('timed out') || lower.includes('timeout')
+    // A stream hung up mid-answer, as our two transports and the Anthropic SDK word it.
+    || /stream ended (without|before)|request ended without sending any chunks/.test(lower)) {
     return decided('network');
   }
   if (hasStatusToken(lower, 400) || hasStatusToken(lower, 404) || hasStatusToken(lower, 413)

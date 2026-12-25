@@ -183,6 +183,7 @@ const serveAnthropic = (res: http.ServerResponse, mode: Behaviour): void => {
   res.write(anthEvent('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }));
   res.write(anthEvent('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: HALF } }));
   if (mode === 'half-then-stall') { stalled.push(res); fireStall(); return; } // ...and then nothing, ever.
+  if (mode === 'half-then-close') { res.end(); return; } // hung up mid-answer: no message_stop
   res.write(anthEvent('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: REST } }));
   res.write(anthEvent('content_block_stop', { type: 'content_block_stop', index: 0 }));
   res.write(anthEvent('message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 4 } }));
@@ -396,6 +397,12 @@ describe('T65b — the one-retry grant becomes reachable for a mid-stream stall'
     script.openai = ['half-then-close'];
     seedOpenAI(null, null);
     await expect(call('m-local')).rejects.toThrow(/without a finish signal/);
+  });
+
+  it('an Anthropic stream hung up mid-answer is a dropped connection', async () => {
+    script.anthropic = ['half-then-close'];
+    seedAnthropic(null, null);
+    await expect(call('m-anth')).rejects.toMatchObject({ provider: { class: 'network' } });
   });
 
   it('R7: hang up mid-answer then answer: the retry runs and the whole answer arrives', async () => {

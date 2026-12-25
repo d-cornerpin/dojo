@@ -3,7 +3,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { TIER_FALLBACK, getTierModels, type TierModelRow } from './tier-chain.js';
-import { standingSkip, estimateRequestCost, requestPrice, type RoutedSkip } from './standing-filters.js';
+import { standingSkip, requestPrice, type RoutedSkip } from './standing-filters.js';
 import { heldAfterFailure } from './rate-limits.js';
 import { turnContext } from '../agent/turn-context.js';
 import { createLogger } from '../logger.js';
@@ -26,11 +26,6 @@ export interface SelectedModel {
 /** The engine's own writing model: the standard writer, else the `system` tier row; null when neither. */
 export function getSystemModel(): string | null {
   return standardModelRowId('writer') ?? getTierModels('system')[0]?.model_id ?? null;
-}
-
-/** The estimate `selectModel` skips each reachable model on, so a budget stop is judged by the same number. */
-export function routedCandidateCosts(): number[] {
-  return [...new Map(Object.values(TIER_FALLBACK).flat().flatMap(getTierModels).map((m) => [m.model_id, estimateRequestCost(m)] as const)).values()];
 }
 
 // A local mirrored query, not `agent/model.js`'s `getProviderCeilingTokens`: that module carries the Anthropic and
@@ -85,7 +80,7 @@ export function routedSkipReasons(
       if (out.some((o) => o.modelId === model.model_id)) continue;
       const skip = exclude.includes(model.model_id) ? 'excluded'
         : standingSkip(model, required, agentId)
-          ?? (checkBudget(agentId, estimateRequestCost(model)).allowed ? null : 'budget');
+          ?? (checkBudget(agentId, requestPrice(model.model_id)).allowed ? null : 'budget');
       out.push({ modelId: model.model_id, skip });
     }
   }
@@ -160,7 +155,7 @@ export function selectModel(
       if (skip && (skip !== 'provider_down' || failedModelId)) continue;
       if (failedModelId && requestPrice(model.model_id) > priceCap) continue;
 
-      const estimatedCost = estimateRequestCost(model);
+      const estimatedCost = requestPrice(model.model_id);
       const budgetCheck = checkBudget(agentId, estimatedCost);
       if (!budgetCheck.allowed) {
         logger.warn('Model exceeds budget, skipping', {

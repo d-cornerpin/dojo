@@ -53,6 +53,7 @@ beforeEach(() => {
       id TEXT PRIMARY KEY, provider_id TEXT NOT NULL, name TEXT NOT NULL,
       api_model_id TEXT NOT NULL, capabilities TEXT NOT NULL DEFAULT '[]',
       context_window INTEGER, input_cost_per_m REAL, output_cost_per_m REAL,
+      pricing_unit TEXT NOT NULL DEFAULT 'token', cost_per_unit REAL,
       is_enabled INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE router_tiers (id TEXT PRIMARY KEY, display_name TEXT NOT NULL);

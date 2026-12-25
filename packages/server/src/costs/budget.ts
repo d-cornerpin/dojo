@@ -191,7 +191,7 @@ export function checkBudget(agentId: string, estimatedCost: number, modelId?: st
 export type { ExceededBudget } from './spend.js';
 
 /** The pre-call estimate the pinned-model wall (agent/model.ts) charges: one call's worth, flat. A routed
- *  model is judged by the router's own per-model estimate instead (router/selector.ts, `routedCandidateCosts`). */
+ *  model is judged by its own price per request instead, $0 for a local one (router/standing-filters.ts, `requestPrice`). */
 export const WALL_ESTIMATE_USD = 0.01;
 
 

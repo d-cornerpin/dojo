@@ -1884,7 +1884,7 @@ async function callOpenAIModel(
       logger.warn(`OpenAI call ended without a finish signal: ${err.message}`, {
         model: modelInfo.apiModelId, providerId: modelInfo.providerId,
       }, agentId);
-      throw new AgentError(err.message, agentId, { code: STREAM_NO_FINISH_CODE, retryable: true });
+      throw new AgentError(err.message, agentId, { code: STREAM_NO_FINISH_CODE, retryable: true, provider: classifyProviderErrorText(err.message) });
     }
     if (streamWasCutByWatchdog(watchdog, params.abortSignal)) {
       // The WATCHDOG aborted (never the user's stop; that leaves timedOut() false or shows on the

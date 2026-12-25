@@ -17,7 +17,8 @@ import { setAgentStatus } from '../agent-status.js';
 import { SystemPromptTooLargeError } from '../../memory/budget.js';
 import { ownModel } from '../../memory/writer.js';
 import { exceededBudget, WALL_ESTIMATE_USD, budgetStopToTell, type ExceededBudget } from '../../costs/budget.js';
-import { routedCandidateCosts } from '../../router/selector.js';
+import { routedSkipReasons } from '../../router/selector.js';
+import { requestPrice } from '../../router/standing-filters.js';
 import { limitTurnsAway } from './limit-turns-away.js';
 import type { PromptTurnContext } from '../../prompt/assembler.js';
 import { honestStopWords, type HonestStopKind } from './error-format.js';
@@ -41,26 +42,32 @@ function causeChain(error: unknown): unknown[] {
 }
 
 /** THE ONE BUDGET TRUTH: what spending limit stops this agent right now? A pinned agent: the wall
- *  (`WALL_ESTIMATE_USD`, agent/model.ts); a routed agent only when EVERY reachable model is over by its
- *  OWN request estimate, so a park, a classification and a release agree with the router itself. */
-export function budgetStopFor(agentId: string): ExceededBudget | null {
+ *  (`WALL_ESTIMATE_USD`, agent/model.ts); a routed agent when the limit turns a model away and no model the router
+ *  offers can hold it, so a park, a classification and a release agree with the router itself. */
+export async function budgetStopFor(agentId: string): Promise<ExceededBudget | null> {
   const model = ownModel(agentId);
   if (model !== 'auto') return exceededBudget(agentId, WALL_ESTIMATE_USD, model);
-  const costs = routedCandidateCosts().sort((a, b) => a - b);
-  const over = costs.map((c) => exceededBudget(agentId, c));
-  return costs.length > 0 && over.every((o) => o !== null) ? over[0] : null;
+  const routed = routedSkipReasons('standard', agentId, [], ['tools']);
+  const away = routed.filter((r) => r.skip === 'budget').map((r) => requestPrice(r.modelId));
+  if (away.length === 0) return null;
+  const offered = routed.filter((r) => r.skip === null).map((r) => r.modelId);
+  return (await agentFits(agentId, offered)) ? null : exceededBudget(agentId, Math.min(...away));
 }
 
-/** Whether a model of the agent's own can hold its instructions and tools right now (the fit). */
-export async function agentFits(agentId: string): Promise<boolean> {
-  const [{ anOwnModelHolds }, { measureAgentToolPayloadTokens }] = await Promise.all([
+/** Whether one of `models` (none named: a model of the agent's own) can hold its instructions and tools right now. */
+export async function agentFits(agentId: string, models?: string[]): Promise<boolean> {
+  const [{ anOwnModelHolds, modelHoldsAgent }, { measureAgentToolPayloadTokens }] = await Promise.all([
     import('./steps/call-llm/reassemble-for-fit.js'), import('../../tools/tool-docs.js'),
   ]);
-  return anOwnModelHolds(agentId, await measureAgentToolPayloadTokens(agentId), undefined as unknown as PromptTurnContext);
+  const tools = await measureAgentToolPayloadTokens(agentId);
+  const unbuilt = undefined as unknown as PromptTurnContext;
+  if (!models) return anOwnModelHolds(agentId, tools, unbuilt);
+  for (const id of models) if (await modelHoldsAgent(agentId, id, tools, unbuilt)) return true;
+  return false;
 }
 
-function budgetStop(agentId: string, freeDown = false): HonestStop {
-  const budget = budgetStopFor(agentId) ?? (freeDown ? exceededBudget(agentId, WALL_ESTIMATE_USD) : null);
+async function budgetStop(agentId: string, freeDown = false): Promise<HonestStop> {
+  const budget = await budgetStopFor(agentId) ?? (freeDown ? exceededBudget(agentId, WALL_ESTIMATE_USD) : null);
   return {
     kind: 'budget_stop',
     budget,
@@ -93,7 +100,7 @@ export async function classifyHonestStop(agentId: string, error: unknown): Promi
     // The bare refusal here is the FIRST assembly's (per-pick refusals have their own exit, call-llm).
     if (model === 'auto') return (await agentFits(agentId)) ? null : noFit(agentId);
     // The pinned model holds the agent, and the limit sent the call to a free stand-in that cannot.
-    if (budgetStopFor(agentId) && !(await pinnedWindowRefused(agentId, refusal.policy.contextWindow))) return budgetStop(agentId);
+    if (await budgetStopFor(agentId) && !(await pinnedWindowRefused(agentId, refusal.policy.contextWindow))) return budgetStop(agentId);
     return noFit(agentId);
   }
   return null;
@@ -134,7 +141,7 @@ export async function releaseHonestStops(kind: HonestStopKind, opts: { agentId?:
     const freeDown = kind === 'budget_stop' && parkedForFreeDown(id);   // lifted by the limit moving (the park's own predicate), a model/tier change or Ollama coming back
     if (opts.onModelsChange && !freeDown) continue;
     const stands = freeDown ? !opts.onModelsChange && limitTurnsAway(id)
-      : kind === 'budget_stop' ? budgetStopFor(id) !== null : !(await agentFits(id));
+      : kind === 'budget_stop' ? (await budgetStopFor(id)) !== null : !(await agentFits(id));
     if (stands || parkedAgents(kind, id).length === 0) continue;
     setAgentStatus(id, 'idle', { clearError: true });
     if (kind === 'no_model_fits') ownerConditionCleared(`nofit:${id}`);   // the owner's card ends with the lock

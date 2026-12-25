@@ -29,6 +29,7 @@ import {
 import { rootKeyOf } from '../../router/rate-limits.js';
 import { setAgentStatus, writeAgentLastError } from '../agent-status.js';
 import { tryHonestStopRecovery } from './honest-stop.js';
+import { serveLater } from './serve-later.js';
 import type { AgentTurnState } from './state.js';
 import { currentAddress, userWords } from './turn-address.js';
 import {
@@ -133,8 +134,27 @@ export async function recoverFromError(
     return;
   }
 
+  // 4.5. A provider that failed or hung up is no injury: the request is handed back, counted and due later, its one retry.
+  const said = error instanceof AgentError ? error.provider : null;
+  if ((said?.class === 'server' || said?.class === 'network') && state.engineCutExit !== 'stream_idle') {
+    waitOutProviderFailure(agentId, turnFacing, message);
+    return;
+  }
+
   // 5. Unclassified: persist the plain note FIRST (context for the next turn), then record the wound.
   await recordInjury(state, message, cause, code, turnFacing, declaredPatienceDidCompact);
+}
+
+function waitOutProviderFailure(agentId: string, turnFacing: RecoveryTurnFacing, message: string): void {
+  logger.warn('v2: the provider failed; the request is owed again later', { agentId, message: message.slice(0, 200) }, agentId);
+  // Another agent's request has no due of its own yet, unless a piece of work waits on it.
+  const request = turnContext(agentId)?.servedRequest;
+  if (request && !request.kept) serveLater({ kind: 'row', agentId, rowid: request.rowid }, Date.now() + 60_000, 'its provider failed');
+  if (!turnFacing.isUserFacingTurn) return;
+  broadcast({
+    type: 'chat:error', agentId, error: 'The AI provider did not answer. Your message is kept.',
+    code: 'MODEL_FAILED', severity: 'warning', cardClass: 'informational', retryable: false,
+  });
 }
 
 /** Fingerprint of the agent's "inputs": stable across identical retries, changes when the
@@ -450,7 +470,7 @@ async function recordInjury(
   }
 
   // ALWAYS persist a chat-history system note FIRST so the agent has context on its next turn;
-  // plain language, never raw provider JSON. A rate limit, overload or out of credit never reaches here.
+  // plain language, never raw provider JSON. A rate limit, a provider's failure or out of credit never reaches here.
   // The patience honest fail has no later turn coming on its own, so on a human-facing turn
   // the generic apology note is REPLACED by one honest in-channel line naming the ask and cause.
   const isDeclaredPatienceHonestFail = code === DECLARED_PATIENCE_EXCEEDED_CODE;
