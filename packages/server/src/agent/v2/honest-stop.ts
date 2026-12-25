@@ -45,7 +45,7 @@ function causeChain(error: unknown): unknown[] {
  *  OWN request estimate, so a park, a classification and a release agree with the router itself. */
 export function budgetStopFor(agentId: string): ExceededBudget | null {
   const model = ownModel(agentId);
-  if (model !== 'auto') return exceededBudget(agentId, WALL_ESTIMATE_USD);
+  if (model !== 'auto') return exceededBudget(agentId, WALL_ESTIMATE_USD, model);
   const costs = routedCandidateCosts().sort((a, b) => a - b);
   const over = costs.map((c) => exceededBudget(agentId, c));
   return costs.length > 0 && over.every((o) => o !== null) ? over[0] : null;

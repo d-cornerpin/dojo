@@ -116,3 +116,18 @@ export const NEW_SESSION_BRACKET_ANYWHERE_RE = /\[New Session[\]:]/i;
 
 
 export const TECHNIQUE_FRESH_SENTINEL = '══ TECHNIQUE FRESH READ ══';
+
+const BLOCK_TYPES = new Set(['text', 'image', 'document', 'tool_use', 'tool_result', 'thinking', 'redacted_thinking',
+  'search_result', 'server_tool_use', 'web_search_tool_result']);
+
+export type StoredBlock = { type: string; text?: unknown; [k: string]: unknown };
+
+/** A stored row's content blocks when it is a non-empty array of known block types, else null (it is text). */
+export function contentBlocksOf(content: string): StoredBlock[] | null {
+  if (!content.trimStart().startsWith('[')) return null;
+  let parsed: unknown;
+  try { parsed = JSON.parse(content); } catch { return null; }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+  const isBlock = (b: unknown): b is StoredBlock => !!b && typeof b === 'object' && BLOCK_TYPES.has((b as { type?: unknown }).type as string);
+  return parsed.every(isBlock) ? parsed : null;
+}

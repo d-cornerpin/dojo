@@ -7,6 +7,7 @@ import { isPrimaryAgent } from '../../../../config/platform.js';
 import { wouldWreck } from '../../../destructive-gate.js';
 import { NOTHING_RAN } from '../../../engine-lines.js';
 import { identicalCallSignature } from '../../repeat-rule.js';
+import { BESIDE_WORDS_ID } from '../../../text-tool-fallback.js';
 import { isOwnerIMessageRecipient } from '../../../../services/safe-senders.js';
 import { LOADING_GATE_THRESHOLD, isStructuringTool } from '../../classifiers/hoarding.js';
 import { classifyConcurrency } from '../../classifiers/concurrency.js';
@@ -66,6 +67,15 @@ function hurdle(agentId: string, tc: ToolCall, refusedOnceSigs: OnceKeys): Pendi
     content: `${NOTHING_RAN} This call would ${loss}. If that is what you mean to do, repeat the exact same call in this same turn and it will run.`,
     isError: true,
   };
+}
+
+/** A hold, never a block: a call written as fenced JSON inside an answer may be an example, so it is held once. */
+function besideWords(tc: ToolCall, refusedOnceSigs: OnceKeys): PendingToolResult | null {
+  const sig = `beside-words|${identicalCallSignature(tc.name, tc.arguments)}`;
+  if (!tc.id.startsWith(BESIDE_WORDS_ID) || refusedOnceSigs.has(sig)) return null;
+  refusedOnceSigs.add(sig);
+  return { toolCallId: tc.id, name: tc.name, isError: true,
+    content: `${NOTHING_RAN} This call was written inside an answer, so it may be an example. If you meant it, make the call alone, with no other words.` };
 }
 
 /** Loop protection, never a block: a scheduled run's call that opens another repeating schedule is refused once; the repeat goes. */
@@ -217,6 +227,8 @@ export function runRefusalGates(
     return { state, refusal: { toolCallId: tc.id, name: tc.name, isError: true, content:
       `${NOTHING_RAN} ${userWords(turnCtx.address, true)} has heard nothing from you yet. Write your one line to them first, as plain text, then make the calls again.` } };
   }
+  const quoted = besideWords(tc, refusedOnceSigs);
+  if (quoted) return { state, refusal: quoted };
   const warning = hurdle(agentId, tc, refusedOnceSigs);
   if (warning) return { state, refusal: warning };
   const loop = routineMakesRoutine(tc, turnCtx, refusedOnceSigs);

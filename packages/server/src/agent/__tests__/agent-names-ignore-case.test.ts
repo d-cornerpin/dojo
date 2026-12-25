@@ -9,7 +9,7 @@
 //
 // A typical owner's expectation: a name is a name. The same agent answers to it however it is
 // capitalised, a miss says which live names it might have meant, and two agents that differ only
-// by case do not make the send ambiguous (the newest wins, and the sender is told which).
+// by case are never guessed between: nothing is sent and the sender is given both ids.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -116,14 +116,14 @@ describe('E21 — send_to_agent finds an agent by name without regard to case', 
     expect(r.content).toContain('Message NOT delivered');
   });
 
-  it('two live agents differing only by case: the newest wins and the result says which', async () => {
-    addAgent('wb-2', 'worker-b', '2026-02-01 00:00:00');
-    const r = await sendToAgent({ agent: 'WORKER-B', intent: 'FYI', payload: 'a note for you' });
-    expect(r.isError).toBeFalsy();
-    expect(r.content).toContain('differing only by capital letters');
-    expect(r.content).toContain('wb-2');
-    // and the transport agrees with the tool about who "the newest" is
-    const row = mockDb.current!.prepare("SELECT agent_id FROM messages WHERE role = 'user' AND content LIKE '%a note for you%' ORDER BY rowid DESC LIMIT 1").get() as { agent_id: string } | undefined;
-    expect(row?.agent_id).toBe('wb-2');
+  it.each(['worker-b', 'Worker-B'])('two live agents named like that: nothing is sent and both ids are given (%s)', async (second) => {
+    addAgent('wb-2', second, '2026-02-01 00:00:00');
+    const r = await sendToAgent({ agent: 'Worker-B', intent: 'FYI', payload: 'a note for you' });
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain('id wb-1');
+    expect(r.content).toContain('id wb-2');
+    expect(mockDb.current!.prepare("SELECT COUNT(*) AS n FROM messages WHERE agent_id IN ('wb-1', 'wb-2')").get()).toEqual({ n: 0 });
+    const byId = await sendToAgent({ agent: 'wb-1', intent: 'FYI', payload: 'a note for you' });
+    expect(byId.content).toContain('Message delivered');
   });
 });

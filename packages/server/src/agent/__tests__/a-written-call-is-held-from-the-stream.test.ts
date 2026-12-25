@@ -72,10 +72,21 @@ const FORMS = {
 };
 
 describe.each(['compatible', 'ollama'] as const)('every written form is held from the %s stream', (form) => {
-  it.each(Object.entries(FORMS))('the %s form never reaches the stream, and the words before it do', async (_name, block) => {
+  it.each(Object.entries(FORMS).filter(([name]) => name !== 'fenced'))('the %s form never reaches the stream, and the words before it do', async (_name, block) => {
     const { result, streamed } = await streamedBy(form, `Reading it now.\n${block}`);
     expect(result.toolCalls).toHaveLength(1);
     expect(streamed.trim()).toBe('Reading it now.');
+  });
+
+  it('a fenced JSON call beside words may be an example, so the answer arrives whole', async () => {
+    const text = `Reading it now.\n${FORMS.fenced}`;
+    expect((await streamedBy(form, text)).streamed).toBe(text);
+  });
+
+  it('a fenced JSON call that is the whole answer never reaches the stream', async () => {
+    const { result, streamed } = await streamedBy(form, FORMS.fenced);
+    expect(result.toolCalls).toHaveLength(1);
+    expect(streamed).toBe('');
   });
 
   it('an ordinary JSON block goes out as soon as it closes, and the words after it keep streaming', async () => {
@@ -96,7 +107,6 @@ describe.each(['compatible', 'ollama'] as const)('every written form is held fro
   it.each([
     ['inside a code fence, its file text holding a code block', `Writing it.\n\`\`\`xml\n${README}\n\`\`\``],
     ['after a json fence is only mentioned in the words', `Writing it, no \`\`\`json needed.\n${README}`],
-    ['as a json block after a json fence is only mentioned', `Writing it, not as \`\`\`json text.\n${FORMS.fenced}`],
   ])('a call that runs is never shown: %s', async (_where, text) => {
     const { result, streamed } = await streamedBy(form, text);
     expect(result.toolCalls).toHaveLength(1);

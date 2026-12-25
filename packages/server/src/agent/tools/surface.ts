@@ -5,7 +5,7 @@
 import type { ToolDefinition } from './types.js';
 import { getDb } from '../../db/connection.js';
 import { getAgentPermissions } from '../manifest.js';
-import { toolGrantsFor, toolCategoryGranted, alwaysHeld, mayUsePlaud, holdsCredentialGrant, integrationLevelFor, mayUseChannel } from '../access/read.js';
+import { toolGrantsFor, toolCategoryGranted, alwaysHeld, mayUsePlaud, holdsCredentialGrant, widestIntegrationLevel, mayUseChannel } from '../access/read.js';
 import { channelForTool } from '../access/channels.js';
 import { accountKindForTool, levelAllows, serviceOfTool } from '../access/workspace.js';
 import { PRIMARY_ONLY_TOOLS } from './gates.js';
@@ -275,12 +275,16 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
     agent: getGoogleServiceFlagsForKind('agent'),
     user: getGoogleServiceFlagsForKind('user'),
   } as const;
+  const googleLevels = {
+    agent: widestIntegrationLevel(agentId, 'google', 'agent'),
+    user: widestIntegrationLevel(agentId, 'google', 'user'),
+  } as const;
 
   /** Kind connected, the kind's grant covers the tool (full for a write; the main agent holds all), and its service on. */
   function isToolEnabledByService(t: ToolDefinition): boolean {
     const kind = accountKindForTool(t.name);
     if (!(kind === 'user' ? userKindConnected : agentKindConnected)) return false;
-    if (!isPrimary && !levelAllows(integrationLevelFor(agentId, 'google', kind), t)) return false;
+    if (!isPrimary && !levelAllows(googleLevels[kind], t)) return false;
     const service = serviceOfTool('google', t.name);
     return service ? googleServiceFlags[kind][service as Parameters<typeof isGoogleServiceEnabledForKind>[1]] : true;
   }
@@ -299,12 +303,16 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
     agent: getMsServiceFlagsForKind('agent'),
     user: getMsServiceFlagsForKind('user'),
   } as const;
+  const msLevels = {
+    agent: widestIntegrationLevel(agentId, 'microsoft', 'agent'),
+    user: widestIntegrationLevel(agentId, 'microsoft', 'user'),
+  } as const;
 
   /** Like the Google gate, multi-account: some connected account of the kind with the service enabled. */
   function isMsToolEnabledByService(t: ToolDefinition): boolean {
     const kind = accountKindForTool(t.name);
     if (!(kind === 'user' ? userSlotMsConnected : agentSlotMsConnected)) return false;
-    if (!isPrimary && !levelAllows(integrationLevelFor(agentId, 'microsoft', kind), t)) return false;
+    if (!isPrimary && !levelAllows(msLevels[kind], t)) return false;
     const service = serviceOfTool('microsoft', t.name);
     return service ? msServiceFlags[kind][service as Parameters<typeof isMsServiceEnabledForKind>[1]] : true;
   }

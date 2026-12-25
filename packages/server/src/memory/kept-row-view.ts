@@ -4,7 +4,7 @@
 // blocks and call arguments are pointered; an oversize image or document is a note (`oversizeMediaNote`).
 // Costs are `lanes.ts` `messageTokens` (an image by its pixels, never its base64 length).
 
-import type { Message } from '@dojo/shared';
+import { contentBlocksOf, type Message, type StoredBlock } from '@dojo/shared';
 import { storedRowCost, replayedReasoningTokens } from './budget.js';
 import { messageTokens } from './lanes.js';
 import { toolResultView, POINTER_VIEW_CHARS, POINTER_LABEL_ROOM_CHARS } from './tool-result-view.js';
@@ -20,21 +20,6 @@ export const KEPT_NOTE_PREFIX = 'note:';
 export const keptNoteHandle = (summaryId: string): string => `${KEPT_NOTE_PREFIX}${summaryId}`;
 export const keptRowHandle = (messageId: string, block?: number): string =>
   `${KEPT_ROW_PREFIX}${messageId}${block === undefined ? '' : `#${block}`}`;
-
-const BLOCK_TYPES = new Set(['text', 'image', 'document', 'tool_use', 'tool_result', 'thinking', 'redacted_thinking',
-  'search_result', 'server_tool_use', 'web_search_tool_result']);
-
-export type StoredBlock = { type: string; text?: unknown; [k: string]: unknown };
-
-/** The row's content blocks when it is a real content-block array, else null (it is text). */
-export function contentBlocksOf(content: string): StoredBlock[] | null {
-  if (!content.trimStart().startsWith('[')) return null;
-  let parsed: unknown;
-  try { parsed = JSON.parse(content); } catch { return null; }
-  if (!Array.isArray(parsed) || parsed.length === 0) return null;
-  const isBlock = (b: unknown): b is StoredBlock => !!b && typeof b === 'object' && BLOCK_TYPES.has((b as { type?: unknown }).type as string);
-  return parsed.every(isBlock) ? parsed : null;
-}
 
 /** `viewChars` bounds a plain text row's pointer view; the smallest asked for is a start of `POINTER_LABEL_ROOM_CHARS` characters and the label. */
 export function overRoomRowView(msg: Message, roomTokens: number, viewChars = POINTER_VIEW_CHARS): Message {

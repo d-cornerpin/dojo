@@ -456,7 +456,7 @@ export async function probeByCall(modelId: string): Promise<'tools' | 'text' | '
   const main = getPrimaryAgentId();
   // Never spend past the day's limit, and never measure the free stand-in the wall would redirect to.
   const { checkBudget, WALL_ESTIMATE_USD } = await import('../costs/budget.js');
-  if (!checkBudget(main, WALL_ESTIMATE_USD).allowed) return null;
+  if (!checkBudget(main, WALL_ESTIMATE_USD, modelId).allowed) return null;
   try {
     const { callModel } = await import('../agent/model.js');
     const r = await callModel({

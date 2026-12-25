@@ -83,14 +83,11 @@ export function resolveAgentRef(value: string | undefined | null, context?: stri
     if (known) return { ok: true, id: known.id };
     return { ok: false, error: `Agent "${value}" doesn't exist. Use list_agents to see the agents there are.` };
   }
-  const db = getDb();
-  const row = db.prepare(
-    `SELECT id FROM agents
-       WHERE (id = ? OR name = ? COLLATE NOCASE)
-         AND status != 'terminated'
-       ORDER BY created_at DESC LIMIT 1`
-  ).get(value, value) as { id: string } | undefined;
-  if (row) return { ok: true, id: row.id };
+  const byId = getDb().prepare("SELECT id FROM agents WHERE id = ? AND status != 'terminated'").get(value) as { id: string } | undefined;
+  if (byId) return { ok: true, id: byId.id };
+  const named = liveAgentsNamed(value);
+  if (named.length > 1) return { ok: false, error: severalNamed(value, named) };
+  if (named[0]) return { ok: true, id: named[0].id };
   return {
     ok: false,
     error: `Agent "${value}" doesn't exist or is terminated. Spawn one with spawn_agent, or pass an existing agent's UUID directly.`,
@@ -109,7 +106,7 @@ export function resolveAgentDisplayName(idOrName: string | null | undefined): st
 
 export interface LiveAgentByName { id: string; name: string; status: string; created_at: string }
 
-/** Live agents named `name`, any case, newest first; rowid breaks ties so tool and transport pick alike. */
+/** Live agents named `name`, any case, newest first; rowid breaks ties. */
 export function liveAgentsNamed(name: string): LiveAgentByName[] {
   return getDb().prepare(
     `SELECT id, name, status, created_at FROM agents
@@ -137,10 +134,9 @@ export function caseVariantClashMessage(existingName: string): string {
   return `An agent named "${existingName}" already exists; names are matched without regard to capital letters.`;
 }
 
-/** When a name matches two live agents (differing only by case), the sender is told who got it. */
-export function sameNameNote(ref: string, named: ReadonlyArray<{ id: string; name: string }>): string {
-  if (named.length < 2) return '';
-  return ` NOTE: ${named.length} live agents are named "${ref}" (differing only by capital letters): ${named.map((a) => `"${a.name}" (${a.id})`).join(', ')}. The message went to the newest, "${named[0].name}" (${named[0].id}); pass an agent id to reach a different one.`;
+/** The refusal for a name that fits more than one live agent: which one is meant is not guessed. */
+export function severalNamed(ref: string, named: ReadonlyArray<LiveAgentByName>): string {
+  return `Nothing was done: ${named.length} live agents are named "${ref}": ${named.map((a) => `"${a.name}" (id ${a.id}, ${a.status})`).join(', ')}. Call again with the id of the one you mean.`;
 }
 
 export function liveAgentNamesNear(requested: string): string[] {

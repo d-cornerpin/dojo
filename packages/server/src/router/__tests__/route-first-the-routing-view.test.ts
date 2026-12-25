@@ -68,6 +68,13 @@ describe('t212 — the routing view', () => {
     expect(view.at(-1)).toEqual({ role: 'user', content: 'And the lids.\n\nAnd the seals.' });
   });
 
+  it('an answer that is only a list in code form reads as its words', () => {
+    row('user', 'Give me a list with one empty value.');
+    row('assistant', '[null]');
+    row('user', 'Thanks.');
+    expect(routingView(AGENT, { conversationId: null, query: null }).at(-2)).toEqual({ role: 'assistant', content: '[null]' });
+  });
+
   it('an image attached to an ask of this turn is an image block (vision routes heavy); one on an answered ask is not', () => {
     row('user', 'Here is last week\'s photo.', { attachments: JSON.stringify([{ category: 'image', path: '/nowhere/old.png', filename: 'old.png' }]) });
     row('assistant', 'Ready.');

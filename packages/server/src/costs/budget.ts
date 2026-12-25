@@ -152,9 +152,9 @@ function findFreeModels(): FreeModel[] {
   return rows.map((row) => ({ modelId: row.id, modelName: row.name, providerId: row.provider_id }));
 }
 
-export function checkBudget(agentId: string, estimatedCost: number): BudgetCheckResult {
+export function checkBudget(agentId: string, estimatedCost: number, modelId?: string): BudgetCheckResult {
   const db = getDb();
-  const over = exceededBudget(agentId, estimatedCost);
+  const over = exceededBudget(agentId, estimatedCost, modelId);
 
   const globalBudget = db.prepare(`SELECT limit_usd FROM budgets WHERE id = 'global_daily'`).get() as { limit_usd: number } | undefined;
   if (globalBudget) {

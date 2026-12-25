@@ -2,7 +2,8 @@
 // there is no stored summary, because a stored summary would be a second copy of a fact.
 
 import type { AccessChannel, AccessGrants, ProviderGrants } from '@dojo/shared';
-import { ACCESS_CHANNELS, channelTierOf, techniqueGrantOf } from '@dojo/shared';
+import { ACCESS_CHANNELS, channelTierOf, providerLevelOf, techniqueGrantOf } from '@dojo/shared';
+import type { AccountRow } from './access-edits';
 
 export const CHANNEL_LABEL: Record<AccessChannel, string> = {
   imessage: 'iMessage', sms: 'Text message (SMS)', voice: 'Phone calls', email: 'Email', teams: 'Microsoft Teams',
@@ -14,15 +15,20 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 const groupCount = (g: AccessGrants): number | null =>
   g.tools.categories === '*' ? null : g.tools.categories.length;
 
-/** Kinds of one provider's accounts touched; counting kinds is exact for what the panel produces. */
-const providerReach = (p: ProviderGrants): number =>
-  (p.agent !== 'none' ? 1 : 0) + (p.user !== 'none' ? 1 : 0);
+/** The connected accounts of each provider, as the panel holds them. */
+export type Connected = Record<'google' | 'microsoft', AccountRow[]>;
+const NONE_CONNECTED: Connected = { google: [], microsoft: [] };
 
-const connectionCount = (g: AccessGrants): number =>
-  (g.integrations.plaud ? 1 : 0)
-  + (g.integrations.credentials ? 1 : 0)
-  + providerReach(g.integrations.google)
-  + providerReach(g.integrations.microsoft);
+/** Accounts of one provider reached: the connected ones above "none", or with none connected the kinds granted. */
+const providerReach = (p: ProviderGrants, rows: AccountRow[]): number =>
+  (rows.length ? rows.map((r) => providerLevelOf(p, r.kind, r.id)) : [p.agent, p.user])
+    .filter((level) => level !== 'none').length;
+
+const accountCount = (g: AccessGrants, connected: Connected): number =>
+  providerReach(g.integrations.google, connected.google) + providerReach(g.integrations.microsoft, connected.microsoft);
+
+const connectionCount = (g: AccessGrants, connected: Connected): number =>
+  (g.integrations.plaud ? 1 : 0) + (g.integrations.credentials ? 1 : 0) + accountCount(g, connected);
 
 const grantedChannels = (g: AccessGrants): AccessChannel[] =>
   ACCESS_CHANNELS.filter((c) => channelTierOf(g, c) !== 'none');
@@ -34,10 +40,10 @@ const whoPhrase = (g: AccessGrants): string =>
     : 'you and approved contacts';
 
 /** Folded card's line, from the STORED object, never the draft: a shut card can't show an unsaved edit. */
-export function accessDigest(g: AccessGrants, extra: { runsPrograms: boolean }): string {
+export function accessDigest(g: AccessGrants, extra: { runsPrograms: boolean; connected?: Connected }): string {
   const groups = groupCount(g);
   const reach = grantedChannels(g);
-  const connections = connectionCount(g);
+  const connections = connectionCount(g, extra.connected ?? NONE_CONNECTED);
   const parts = [
     groups === null ? 'Full tools' : plural(groups, 'tool group'),
     g.channels.master === null
@@ -56,8 +62,8 @@ export const toolsSummary = (g: AccessGrants): string => {
 };
 
 /** Row 2: what it can reach. The two folded-in items ride in as booleans. */
-export function reachSummary(g: AccessGrants, legacy: { web: boolean; programs: boolean }): string {
-  const accounts = providerReach(g.integrations.google) + providerReach(g.integrations.microsoft);
+export function reachSummary(g: AccessGrants, legacy: { web: boolean; programs: boolean }, connected = NONE_CONNECTED): string {
+  const accounts = accountCount(g, connected);
   const parts: string[] = [];
   if (g.integrations.plaud) parts.push('Plaud');
   if (accounts > 0) parts.push(plural(accounts, 'account'));

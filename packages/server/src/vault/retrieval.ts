@@ -1,4 +1,5 @@
 
+import { contentBlocksOf } from '@dojo/shared';
 import { createLogger } from '../logger.js';
 import { estimateTokens } from '../memory/budget.js';
 import { getDreamerAgentId } from '../config/platform.js';
@@ -81,14 +82,11 @@ export const UNFILED_ARCHIVE_LABEL =
 // blocks are kept, and a purely tool_use/tool_result message collapses to '' (the caller skips it).
 export function extractArchiveText(content: string): string {
   if (!content) return '';
-  const trimmed = content.trim();
-  if (!trimmed.startsWith('[') && !trimmed.startsWith('{')) return content;
-  let parsed: unknown;
-  try { parsed = JSON.parse(trimmed); } catch { return content; }
-  if (!Array.isArray(parsed)) return content;
+  const blocks = contentBlocksOf(content);
+  if (!blocks) return content;
   const parts: string[] = [];
-  for (const blk of parsed as Array<Record<string, unknown>>) {
-    if (blk?.type === 'text' && typeof blk.text === 'string' && blk.text.trim().length > 0) {
+  for (const blk of blocks) {
+    if (blk.type === 'text' && typeof blk.text === 'string' && blk.text.trim().length > 0) {
       parts.push(blk.text);
     }
   }

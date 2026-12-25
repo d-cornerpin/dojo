@@ -14,7 +14,7 @@ import { apiRootIsBareHost, contractForModel, contractForModelId, type ModelCont
 import { getModelCapabilities } from '../services/capabilities.js';
 import { classifyProviderError, classifyProviderErrorText, isRetryableProviderClass } from './provider-error.js';
 import {
-  resolveStreamPatience, resolveTransportTimeouts, resolveDoomCeiling, doomGuardApplies, LOCAL_PROVIDER_TYPES,
+  resolveStreamPatience, resolveTransportTimeouts, resolveDoomCeiling, doomGuardApplies,
   STREAM_FIRST_CHUNK_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS,
   DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_IDLE_TIMEOUT_CODE, STREAM_NO_FINISH_CODE,
   type StreamPatience,
@@ -1086,7 +1086,7 @@ async function callOllamaModel(
       : null;
     if (extracted) accumulatedToolCalls.push(...extracted.toolCalls);
     const fullContent = extracted ? extracted.cleanText : tail.answer;
-    hold.end(extracted?.toolCalls.length ? fullContent : undefined);
+    hold.end(fullContent === tail.answer ? undefined : fullContent);
 
     logger.info('Ollama native call completed', {
       model: ollamaModelName,
@@ -1431,39 +1431,33 @@ export async function buildOpenAIMessages(
 // Repairs malformed tool JSON: raw control chars and trailing commas are the dominant floor-model failure,
 // and refusing costs a full retry that burns turns; escape control chars, re-parse, null if still broken.
 export function repairToolCallArgs(raw: string): Record<string, unknown> | null {
-  const escapeControlCharsInStrings = (s: string): string => {
-    let out = '';
-    let inStr = false;
-    let escaped = false;
-    for (let i = 0; i < s.length; i++) {
-      const ch = s[i];
-      if (inStr) {
-        if (escaped) { out += ch; escaped = false; continue; }
-        if (ch === '\\') { out += ch; escaped = true; continue; }
-        if (ch === '"') { out += ch; inStr = false; continue; }
-        if (ch === '\n') { out += '\\n'; continue; }
-        if (ch === '\r') { out += '\\r'; continue; }
-        if (ch === '\t') { out += '\\t'; continue; }
-        // Other C0 control chars are illegal raw in JSON strings too; escape as \u00XX.
-        if (ch < ' ') { out += '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'); continue; }
-        out += ch;
-      } else {
-        if (ch === '"') { inStr = true; }
-        out += ch;
-      }
+  const close = /\s*[}\]]/y;
+  let out = '';
+  let inStr = false;
+  let escaped = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inStr) {
+      if (escaped) { out += ch; escaped = false; continue; }
+      if (ch === '\\') { out += ch; escaped = true; continue; }
+      if (ch === '"') { out += ch; inStr = false; continue; }
+      if (ch === '\n') { out += '\\n'; continue; }
+      if (ch === '\r') { out += '\\r'; continue; }
+      if (ch === '\t') { out += '\\t'; continue; }
+      // Other C0 control chars are illegal raw in JSON strings too; escape as \u00XX.
+      if (ch < ' ') { out += '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'); continue; }
+      out += ch;
+    } else {
+      if (ch === '"') inStr = true;
+      // A trailing comma is dropped here, where it is known to stand outside every string.
+      close.lastIndex = i + 1;
+      if (ch !== ',' || !close.test(raw)) out += ch;
     }
-    return out;
-  };
-  const escaped = escapeControlCharsInStrings(raw);
-  const candidates = [escaped, escaped.replace(/,(\s*[}\]])/g, '$1')];
-  for (const c of candidates) {
-    try {
-      const parsed = JSON.parse(c);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return parsed as Record<string, unknown>;
-      }
-    } catch { /* try next candidate */ }
   }
+  try {
+    const parsed = JSON.parse(out);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+  } catch { /* still broken */ }
   return null;
 }
 
@@ -2057,7 +2051,8 @@ async function callAnthropicSdkModel(
 function nameToolCalls(r: ModelCallResult): ModelCallResult {
   for (const tc of r.toolCalls) {
     const hex = uuidv4().replace(/-/g, '');
-    tc.id = tc.id.startsWith('text_tool_') ? `text_tool_${hex.slice(0, 12)}` : `call_${hex.slice(0, 24)}`;
+    const mark = /^text_tool_(beside_)?/.exec(tc.id)?.[0];
+    tc.id = mark ? `${mark}${hex.slice(0, 12)}` : `call_${hex.slice(0, 24)}`;
   }
   return r;
 }
@@ -2121,10 +2116,9 @@ function markForCache(messages: Array<{ content?: unknown }>, indexes: number[],
   }
 }
 
-/** The failed check when the day's wall keeps this call off its model, nothing otherwise: a local provider never is. */
-export function walledBudgetCheck(agentId: string, providerType: string): BudgetCheckResult | null {
-  if (LOCAL_PROVIDER_TYPES.has(providerType)) return null;
-  const check = checkBudget(agentId, WALL_ESTIMATE_USD);
+/** The failed check when the day's wall keeps this call off its model, nothing otherwise: a free model never is. */
+export function walledBudgetCheck(agentId: string, modelId: string): BudgetCheckResult | null {
+  const check = checkBudget(agentId, WALL_ESTIMATE_USD, modelId);
   return check.allowed ? null : check;
 }
 
@@ -2176,7 +2170,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
 
   // The daily cap runs above the transport dispatch, so every paid transport is guarded identically.
   // budget_fallback recursion skips it, a re-run would loop; the wall's answer is the one every payer reads.
-  const walled = routerTier !== 'budget_fallback' ? walledBudgetCheck(agentId, modelInfo.providerType) : null;
+  const walled = routerTier !== 'budget_fallback' ? walledBudgetCheck(agentId, modelId) : null;
   if (walled) {
     if (walled.freeModelFallback) {
       // Free models are tried until one answers; the redirect is announced once, after it has.

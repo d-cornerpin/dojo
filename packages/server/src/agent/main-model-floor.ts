@@ -20,12 +20,12 @@ export const MAIN_MODEL_MIN_WINDOW = 64_000;
 /** The floor for a helper's model, in tokens: a helper works from a smaller window than a main model. */
 export const HELPER_MIN_WINDOW = 32_000;
 
-/** The floor this agent's own model is judged at: the helper floor for a helper (an agent with a parent that is not a service agent), the main floor for anyone else, an unknown agent or a database failure included. */
+/** The floor this agent's own model is judged at: the helper floor for a helper (an agent with a parent or a spawn depth, service agents apart), the main floor for anyone else, an unknown agent or a database failure included. */
 export function floorFor(agentId?: string | null): number {
   if (!agentId) return MAIN_MODEL_MIN_WINDOW;
   try {
-    const row = getDb().prepare('SELECT parent_agent FROM agents WHERE id = ?').get(agentId) as { parent_agent: string | null } | undefined;
-    if (row?.parent_agent && !isSystemServiceAgent(agentId)) return HELPER_MIN_WINDOW;
+    const row = getDb().prepare('SELECT parent_agent, spawn_depth FROM agents WHERE id = ?').get(agentId) as { parent_agent: string | null; spawn_depth: number | null } | undefined;
+    if ((row?.parent_agent || (row?.spawn_depth ?? 0) > 0) && !isSystemServiceAgent(agentId)) return HELPER_MIN_WINDOW;
   } catch { /* unknown agent or db failure: the main floor answers */ }
   return MAIN_MODEL_MIN_WINDOW;
 }
@@ -159,9 +159,9 @@ export async function refuseAgentModel(modelId: string | null | undefined, curre
 }
 
 /** Enabled models that can run an agent now, cheapest first, outside `exclude`: a chat model that passes the filters
- *  a real turn applies to every candidate (the 64K floor, an open provider breaker, the tools capability, a rate
+ *  a real turn applies to every candidate (the floor of `agentId`, the main one with none, an open provider breaker, the tools capability, a rate
  *  limit). Never the router sentinel and never the Dojo's own small writer model. */
-export function agentModelCandidates(exclude: readonly string[] = []): string[] {
+export function agentModelCandidates(exclude: readonly string[] = [], agentId?: string): string[] {
   const rows = getDb().prepare(
     `SELECT id AS model_id, provider_id, api_model_id, 0 AS priority, input_cost_per_m, output_cost_per_m, capabilities
        FROM models
@@ -169,25 +169,41 @@ export function agentModelCandidates(exclude: readonly string[] = []): string[] 
       ORDER BY COALESCE(input_cost_per_m, 1e18) ASC, id ASC`,
   ).all(...exclude) as Array<TierModelRow & { capabilities: string | null }>;
   return rows
-    .filter((m) => !isNonChatModel(m.capabilities) && !isStandardModelRow(m.model_id) && standingSkip(m, ['tools']) === null)
+    .filter((m) => !isNonChatModel(m.capabilities) && !isStandardModelRow(m.model_id) && standingSkip(m, ['tools'], agentId) === null)
     .map((m) => m.model_id);
 }
 
 /** The one pick for "this agent needs another model": the cheapest candidate whose memory fit the probe does not refuse
  *  (a local model too big for this Mac is skipped; one it cannot size is kept). Null when none is left. */
-export async function cheapestAgentModel(exclude: readonly string[] = []): Promise<string | null> {
-  for (const id of agentModelCandidates(exclude)) {
-    const fit = await localModelFit(id, 'agent');
+export async function cheapestAgentModel(exclude: readonly string[] = [], agentId?: string): Promise<string | null> {
+  const use = floorFor(agentId) === HELPER_MIN_WINDOW ? 'helper' : 'agent';
+  for (const id of agentModelCandidates(exclude, agentId)) {
+    const fit = await localModelFit(id, use);
     if (!fit || fit.unchecked || fit.fits) return id;
   }
   return null;
 }
 
-/** Moves every live agent on one of `modelIds` (and the service agents' model settings) to the cheapest big-enough
- *  model through the one setter; with none, the agents are left without a model and counted. With `onlyAgentIds`,
- *  only those agents are touched; another live agent sharing their model stays. */
+/** The model a live agent moves to: a helper is picked at its own floor, anyone else takes `mainPick`. */
+async function replacementFor(agentId: string, exclude: readonly string[], mainPick: string | null): Promise<string | null> {
+  return floorFor(agentId) === HELPER_MIN_WINDOW ? cheapestAgentModel(exclude, agentId) : mainPick;
+}
+
+/** The names of the live agents on `modelIds` that no other model could run. */
+export async function strandedBy(modelIds: string[]): Promise<string[]> {
+  const live = getDb().prepare(`SELECT id, name FROM agents WHERE model_id IN (${modelIds.map(() => '?').join(',')}) AND status != 'terminated'`)
+    .all(...modelIds) as Array<{ id: string; name: string }>;
+  const mainPick = await cheapestAgentModel(modelIds);
+  const names: string[] = [];
+  for (const a of live) if (!(await replacementFor(a.id, modelIds, mainPick))) names.push(a.name);
+  return names;
+}
+
+/** Moves every live agent on one of `modelIds` to the cheapest model big enough for it (`mainPick` for a main model,
+ *  also written to the service agents' model settings) through the one setter; an agent with none is left without a
+ *  model and counted. With `onlyAgentIds`, only those agents are touched; another live agent sharing their model stays. */
 export async function reassignAffectedAgents(
-  modelIds: string[], fallbackId: string | null, onlyAgentIds?: readonly string[],
+  modelIds: string[], mainPick: string | null, onlyAgentIds?: readonly string[],
 ): Promise<{ agentsMoved: number; agentsWithoutModel: number }> {
   const db = getDb();
   const marks = modelIds.map(() => '?').join(',');
@@ -195,23 +211,29 @@ export async function reassignAffectedAgents(
   const params = onlyAgentIds?.length ? [...modelIds, ...onlyAgentIds] : modelIds;
   const live = (db.prepare(`SELECT id FROM agents WHERE model_id IN (${marks}) AND status != 'terminated'${restrict}`)
     .all(...params) as Array<{ id: string }>).map((a) => a.id);
-  if (!fallbackId) {
-    db.prepare(`UPDATE agents SET model_id = NULL, updated_at = datetime('now') WHERE model_id IN (${marks}) AND status != 'terminated'${restrict}`).run(...params);
-    return { agentsMoved: 0, agentsWithoutModel: live.length };
+  if (mainPick) {
+    db.prepare(
+      `UPDATE config SET value = ?, updated_at = datetime('now')
+        WHERE value IN (${marks}) AND key IN (${MAIN_MODEL_SETTING_KEYS.map(() => '?').join(',')})`,
+    ).run(mainPick, ...modelIds, ...MAIN_MODEL_SETTING_KEYS);
   }
-  db.prepare(
-    `UPDATE config SET value = ?, updated_at = datetime('now')
-      WHERE value IN (${marks}) AND key IN (${MAIN_MODEL_SETTING_KEYS.map(() => '?').join(',')})`,
-  ).run(fallbackId, ...modelIds, ...MAIN_MODEL_SETTING_KEYS);
-  let moved = 0;
+  // Named agents move off models that stay switched on, so a helper's pick excludes nothing, as the caller's did.
+  const left = onlyAgentIds?.length ? [] : modelIds;
+  let moved = 0, without = 0;
   for (const id of live) {
-    try { await setAgentModel(id, fallbackId); moved++; } catch (err) {
+    const to = await replacementFor(id, left, mainPick);
+    if (!to) {
+      db.prepare("UPDATE agents SET model_id = NULL, updated_at = datetime('now') WHERE id = ?").run(id);
+      without++;
+      continue;
+    }
+    try { await setAgentModel(id, to); moved++; } catch (err) {
       logger.warn('A moved agent could not be switched to its new model', {
         agentId: id, error: err instanceof Error ? err.message : String(err),
       });
     }
   }
-  return { agentsMoved: moved, agentsWithoutModel: 0 };
+  return { agentsMoved: moved, agentsWithoutModel: without };
 }
 
 /** Live agents on a model known to be under their own floor; an unknown window is not small. */
@@ -225,30 +247,36 @@ export function agentsUnderFloor(): Array<{ id: string; name: string; modelId: s
   });
 }
 
-/** At start: each live agent on a too-small model moves to the cheapest big-enough model that is switched on, and the
- *  owner gets one card naming them; with no such model they stay and the card says who needs a pick. Nothing to do
- *  once nobody is under the floor, so every start may run it. */
+/** At start: each live agent on a too-small model moves to the cheapest model big enough for it that is switched on,
+ *  and the owner gets one card naming them; one with no such model stays and a card says who needs a pick. Nothing to
+ *  do once nobody is under the floor, so every start may run it. */
 export async function moveAgentsOffSmallModels(): Promise<void> {
   const small = agentsUnderFloor();
-  const to = await cheapestAgentModel();
-  if (small.length === 0 || to) ownerConditionCleared('smallmodel:stuck');
-  if (small.length === 0) return;
-  if (!to) {
-    const names = small.map((a) => `${a.name} (${a.modelName})`).join(', ');
-    const one = small.length === 1;
+  if (small.length === 0) { ownerConditionCleared('smallmodel:stuck'); return; }
+  const mainPick = await cheapestAgentModel();
+  const picks: Array<{ agent: (typeof small)[number]; to: string | null }> = [];
+  for (const agent of small) picks.push({ agent, to: await replacementFor(agent.id, [], mainPick) });
+  const stuck = picks.filter((p) => !p.to).map((p) => p.agent);
+  const moving = picks.filter((p): p is { agent: (typeof small)[number]; to: string } => !!p.to);
+  if (stuck.length === 0) ownerConditionCleared('smallmodel:stuck');
+  else {
+    const names = stuck.map((a) => `${a.name} (${a.modelName})`).join(', ');
+    const one = stuck.length === 1;
     tellOwner('smallmodel:stuck', `${names} ${one ? 'is' : 'are'} on a model whose memory window is too small to hold a conversation, `
       + `and no bigger model is switched on to move ${one ? 'it' : 'them'} to. `
-      + `Switch on a model with a bigger memory window in Settings, or on the Agents page, open ${one ? small[0].name : 'each one'} and choose its Model.`);
-    return;
+      + `Switch on a model with a bigger memory window in Settings, or on the Agents page, open ${one ? stuck[0].name : 'each one'} and choose its Model.`);
   }
-  await reassignAffectedAgents([...new Set(small.map((a) => a.modelId))], to, small.map((a) => a.id));
-  const target = getDb().prepare('SELECT name, input_cost_per_m AS cost FROM models WHERE id = ?').get(to) as { name: string; cost: number | null };
+  if (moving.length === 0) return;
+  await reassignAffectedAgents([...new Set(moving.map((p) => p.agent.modelId))], mainPick, moving.map((p) => p.agent.id));
+  const moved = [...new Set(moving.map((p) => p.to))].map((to) => {
+    const target = getDb().prepare('SELECT name, input_cost_per_m AS cost FROM models WHERE id = ?').get(to) as { name: string; cost: number | null };
+    const who = moving.filter((p) => p.to === to).map((p) => `${p.agent.name} (from ${p.agent.modelName})`).join(', ');
+    return `${who} to ${target.name}${(target.cost ?? 0) > 0 ? ', which is a paid model' : ''}`;
+  }).join('; ');
   ownerConditionCleared('smallmodel:moved');   // a new move is a new telling
-  const moved = small.map((a) => `${a.name} (from ${a.modelName})`).join(', ');
-  const paid = (target.cost ?? 0) > 0 ? ', which is a paid model' : '';
-  tellOwner('smallmodel:moved', `The Dojo moved ${moved} to ${target.name}${paid}, `
+  tellOwner('smallmodel:moved', `The Dojo moved ${moved}, `
     + 'because a model with so small a memory window cannot hold a conversation. '
-    + `To pick a different one, on the Agents page, open ${small.length === 1 ? small[0].name : 'the agent'} and choose its Model.`);
+    + `To pick a different one, on the Agents page, open ${moving.length === 1 ? moving[0].agent.name : 'the agent'} and choose its Model.`);
 }
 
 /** The model a service agent is created or reactivated on: its setting, else the main agent's. One that cannot run an

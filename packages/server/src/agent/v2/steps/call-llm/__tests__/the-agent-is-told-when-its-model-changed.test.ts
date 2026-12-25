@@ -49,7 +49,7 @@ const notes = (msgs: Array<{ content: unknown }>): string[] => msgs.map(text).fi
 function seedModel(id: string, name: string, providerType = 'openai-compatible'): void {
   const d = mockDb.current!;
   d.prepare(`INSERT OR IGNORE INTO providers (id, name, type, base_url, auth_type, behaves_like, is_validated, created_at, updated_at)
-    VALUES (?, ?, ?, 'http://localhost/v1', 'none', NULL, 1, datetime('now'), datetime('now'))`).run(`p-${providerType}`, providerType, providerType);
+    VALUES (?, ?, ?, 'https://api.example.com/v1', 'none', NULL, 1, datetime('now'), datetime('now'))`).run(`p-${providerType}`, providerType, providerType);
   d.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, thinking_enabled, is_enabled, created_at, updated_at)
     VALUES (?, ?, ?, ?, '["text","tools","thinking"]', 65536, 4096, 1, 1, datetime('now'), datetime('now'))`).run(id, `p-${providerType}`, name, id);
 }

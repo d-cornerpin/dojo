@@ -133,14 +133,14 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
             name={accountName(provider, r)}
             help={level === 'none' ? 'Not granted.' : undefined}
             on={level !== 'none'}
-            onChange={(v) => edit(setAccountLevel(draft, provider, r, v ? 'read' : 'none', rows))}
+            onChange={(v) => edit(setAccountLevel(draft, provider, r, v ? 'read' : 'none'))}
           >
             {level !== 'none' && (
               <Choice
                 label="How much of it"
                 value={level}
                 options={LEVELS.filter((l) => l.value !== 'none').map((l) => ({ v: l.value, l: l.label }))}
-                onChange={(v) => edit(setAccountLevel(draft, provider, r, v, rows))}
+                onChange={(v) => edit(setAccountLevel(draft, provider, r, v))}
               />
             )}
           </SwitchRow>
@@ -214,7 +214,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       </Row>
 
       {/* ── 2 ── */}
-      <Row name="What it can reach" help={reachSummary(draft, reach)} {...reachRow}>
+      <Row name="What it can reach" help={reachSummary(draft, reach, { google, microsoft })} {...reachRow}>
         <SwitchRow
           name="Plaud recordings"
           help="Transcripts and summaries from your voice recorder."
@@ -351,7 +351,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       <FoldCard
         name="Access"
         control={!(stored && draft) && <Loading inline />}
-        closed={stored && draft && <p className="t-desc">{accessDigest(stored, { runsPrograms: storedLegacy.execOn })}</p>}
+        closed={stored && draft && <p className="t-desc">{accessDigest(stored, { runsPrograms: storedLegacy.execOn, connected: { google, microsoft } })}</p>}
       >
         {questions()}
       </FoldCard>

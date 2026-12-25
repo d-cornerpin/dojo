@@ -1,3 +1,4 @@
+import { contentBlocksOf } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import {
@@ -26,17 +27,7 @@ const logger = createLogger('memory-retrieval');
 // the agent's OWN previous call matches its next search and sends it round a loop. A message whose content is an
 // array of only tool_use blocks is excluded; mixed text + tool_use and tool_result messages still surface.
 function isPureToolCallMessage(content: string): boolean {
-  if (!content.startsWith('[')) return false;
-  try {
-    const parsed = JSON.parse(content);
-    if (!Array.isArray(parsed) || parsed.length === 0) return false;
-    return parsed.every((b: unknown) => {
-      const block = b as { type?: string };
-      return block?.type === 'tool_use';
-    });
-  } catch {
-    return false;
-  }
+  return contentBlocksOf(content)?.every((b) => b.type === 'tool_use') ?? false;
 }
 
 /**

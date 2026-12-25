@@ -102,27 +102,11 @@ export function setPlaud(g: AccessGrants, on: boolean): AccessGrants {
 export const accountLevel = (g: AccessGrants, provider: Provider, row: AccountRow): IntegrationLevel =>
   providerLevelOf(g.integrations[provider], row.kind, row.id);
 
-const WIDEST: IntegrationLevel[] = ['none', 'read', 'full'];
-const widest = (levels: IntegrationLevel[]): IntegrationLevel =>
-  levels.reduce<IntegrationLevel>((a, b) => (WIDEST.indexOf(b) > WIDEST.indexOf(a) ? b : a), 'none');
-
-/** Sets one account's level and keeps the KIND level at the widest account of that kind: the
- *  strip reads the kind, the door the account; a drift is advertised but refused at the door. */
-export function setAccountLevel(
-  g: AccessGrants,
-  provider: Provider,
-  row: AccountRow,
-  level: IntegrationLevel,
-  allRows: AccountRow[],
-): AccessGrants {
+/** Sets one account's level; the kind level stays the default of every account without its own. */
+export function setAccountLevel(g: AccessGrants, provider: Provider, row: AccountRow, level: IntegrationLevel): AccessGrants {
   const next = clone(g);
   const p = next.integrations[provider];
   p.accounts = { ...(p.accounts ?? {}), [row.id]: level };
-  for (const kind of ['agent', 'user'] as const) {
-    const ofKind = allRows.filter((r) => r.kind === kind);
-    if (ofKind.length === 0) continue;
-    p[kind] = widest(ofKind.map((r) => (r.id === row.id ? level : providerLevelOf(p, kind, r.id))));
-  }
   return next;
 }
 

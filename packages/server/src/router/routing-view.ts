@@ -5,6 +5,7 @@
 // reads its own conversation; an engine or peer turn reads the agent's rows. A person's row reads as what they
 // wrote. The view only decides which model answers; the model still sees the one assembly.
 
+import { contentBlocksOf } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { typedWords } from '../tracker/owner-words.js';
 import { isSubstantiveRequest } from './decide.js';
@@ -19,13 +20,7 @@ interface Row {
 /** An ask as the router weighs it: a person's row without the platform's header and fence, any other as stored. */
 const askOf = (row: Row): string => (row.channel !== null && row.source_agent_id === null ? typedWords(row) : row.content);
 
-function assistantContent(content: string): string | object[] {
-  if (!content.startsWith('[')) return content;
-  try {
-    const blocks = JSON.parse(content) as unknown;
-    return Array.isArray(blocks) ? blocks as object[] : content;
-  } catch { return content; }
-}
+const assistantContent = (content: string): string | object[] => contentBlocksOf(content) ?? content;
 
 function hasToolUse(content: string | object[]): boolean {
   return Array.isArray(content) && content.some((b) => (b as { type?: string }).type === 'tool_use');

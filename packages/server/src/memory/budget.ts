@@ -4,7 +4,7 @@
 
 // Both imports are leaves (no cycle): stream-patience.ts's ceiling cap and the shared threshold are reused, never re-derived.
 import { providerAwareBudgetTokens } from '../agent/stream-patience.js';
-import { CONTEXT_THRESHOLD } from '@dojo/shared';
+import { CONTEXT_THRESHOLD, contentBlocksOf } from '@dojo/shared';
 
 
 export const CHARS_PER_TOKEN = 4;
@@ -63,7 +63,7 @@ export function estimateRequestTokens(chars: RequestChars, measured: MeasuredDiv
 
 /** A block-array row costs `blocksTokens`: a picture bills its pixels, not its base64. */
 export function estimateStoredTokens(text: string): number {
-  const blocks = tryParseBlocks(text);
+  const blocks = contentBlocksOf(text);
   if (Array.isArray(blocks)) return Math.max(1, blocksTokens(blocks));
   return Math.max(1, estimateTokens(text));
 }
@@ -73,18 +73,9 @@ export function estimateStoredTokens(text: string): number {
 /** The replay rule: reasoning rides an assistant turn iff that turn carries a tool call. The replay site in
  *  `agent/model.ts` and this budget ask this same function, so the budget never bills bytes the serialiser drops. */
 export function reasoningRidesThisTurn(content: unknown): boolean {
-  const blocks = typeof content === 'string' ? tryParseBlocks(content) : content;
+  const blocks = typeof content === 'string' ? contentBlocksOf(content) : content;
   return Array.isArray(blocks)
     && blocks.some((b) => (b as { type?: unknown } | null)?.type === 'tool_use');
-}
-
-function tryParseBlocks(content: string): unknown {
-  if (content.length === 0 || content[0] !== '[') return null;
-  try {
-    return JSON.parse(content);
-  } catch {
-    return null;
-  }
 }
 
 export interface StoredRowCostInput {

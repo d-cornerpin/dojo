@@ -1,4 +1,6 @@
 // The one place that reads a stored message's text and tool blocks: every reader above it imports from here.
+import { contentBlocksOf } from '@dojo/shared';
+
 export interface ContentBlock {
   type: string;
   text?: string;
@@ -11,18 +13,9 @@ export interface ContentBlock {
 }
 
 export function parseMessageContent(raw: string): { text: string; blocks?: ContentBlock[] } {
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      const textParts = parsed
-        .filter((b: ContentBlock) => b.type === 'text' && b.text)
-        .map((b: ContentBlock) => b.text)
-        .join('\n\n');
-      return { text: textParts, blocks: parsed };
-    }
-  } catch {
-  }
-  return { text: raw };
+  const blocks = contentBlocksOf(raw) as ContentBlock[] | null;
+  if (!blocks) return { text: raw };
+  return { text: blocks.filter((b) => b.type === 'text' && b.text).map((b) => b.text).join('\n\n'), blocks };
 }
 
 // A row served a background run (conversationId null or empty) rather than a human conversation.

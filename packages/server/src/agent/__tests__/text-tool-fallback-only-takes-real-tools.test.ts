@@ -22,13 +22,13 @@ describe('9604 — the text tool-call fallback takes only offered tools', () => 
     const text = `Reading. ${TAG}`;
     expect(extractTextToolCalls(text, [])).toEqual({ toolCalls: [], cleanText: text });
   });
-  it('only the accepted fenced block is removed, an unrelated one stays', () => {
-    const example = FENCE({ name: 'my-app', version: '1.0.0' });
-    const text = `Doing it.\n${FENCE({ name: 'file_read', arguments: { path: '/tmp/a' } })}\nFor reference:\n${example}`;
+  it('a fenced call that is the whole answer is removed; beside words it stays with the rest', () => {
+    const call = FENCE({ name: 'file_read', arguments: { path: '/tmp/a' } });
+    expect(extractTextToolCalls(call, ['file_read']).cleanText).toBe('');
+    const text = `Doing it.\n${call}\nFor reference:\n${FENCE({ name: 'my-app', version: '1.0.0' })}`;
     const r = extractTextToolCalls(text, ['file_read']);
     expect(r.toolCalls.map(c => c.name)).toEqual(['file_read']);
-    expect(r.cleanText).toContain(example);
-    expect(r.cleanText).not.toContain('file_read');
+    expect(r.cleanText).toBe(text);
   });
   it('an invoke call for a tool that was not offered is skipped', () => {
     const text = '<invoke name="shell"><parameter name="cmd">ls</parameter></invoke>';

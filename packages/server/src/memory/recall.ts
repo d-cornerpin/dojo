@@ -10,7 +10,7 @@ import { createLogger } from '../logger.js';
 import { turnContext as liveTurnContext } from '../agent/turn-context.js';
 import { clauseFor, requestForAnotherTurn } from './awaiting-own-turn.js';
 import { blockText } from './kept-results.js';
-import { contentBlocksOf } from './kept-row-view.js';
+import { contentBlocksOf } from '@dojo/shared';
 import { charBoundary } from './tool-result-view.js';
 import { renderInstant } from './message-stamp.js';
 import { sessionBoundaryText } from './session-boundary.js';
@@ -79,42 +79,36 @@ interface AssistantPart {
 
 export function parseAssistantContent(content: string): AssistantPart {
   // Content is a plain string or a JSON array of blocks; reduce to text plus a tidy list of tool calls.
-  try {
-    const parsed = JSON.parse(content);
-    if (Array.isArray(parsed)) {
-      const texts: string[] = [];
-      const toolCalls: Array<{ id: string | null; name: string; args: string }> = [];
-      for (const block of parsed) {
-        if (!block || typeof block !== 'object') continue;
-        const b = block as Record<string, unknown>;
-        if (b.type === 'text' && typeof b.text === 'string') {
-          texts.push(b.text);
-        } else if (b.type === 'tool_use' && typeof b.name === 'string') {
-          let argsStr = '';
-          try {
-            const inputObj = b.input as Record<string, unknown> | undefined;
-            if (inputObj) {
-              const entries = Object.entries(inputObj)
-                .map(([k, v]) => {
-                  if (typeof v === 'string') return `${k}="${clip(v, 60).text}"`;
-                  if (typeof v === 'number' || typeof v === 'boolean' || v === null) return `${k}=${v}`;
-                  return `${k}=…`;
-                })
-                .slice(0, 4);
-              argsStr = entries.join(' ');
-            }
-          } catch { /* best effort */ }
-          toolCalls.push({
-            id: typeof b.id === 'string' ? b.id : null,
-            name: b.name as string,
-            args: argsStr,
-          });
-        }
+  const blocks = contentBlocksOf(content);
+  if (blocks) {
+    const texts: string[] = [];
+    const toolCalls: Array<{ id: string | null; name: string; args: string }> = [];
+    for (const b of blocks) {
+      if (b.type === 'text' && typeof b.text === 'string') {
+        texts.push(b.text);
+      } else if (b.type === 'tool_use' && typeof b.name === 'string') {
+        let argsStr = '';
+        try {
+          const inputObj = b.input as Record<string, unknown> | undefined;
+          if (inputObj) {
+            const entries = Object.entries(inputObj)
+              .map(([k, v]) => {
+                if (typeof v === 'string') return `${k}="${clip(v, 60).text}"`;
+                if (typeof v === 'number' || typeof v === 'boolean' || v === null) return `${k}=${v}`;
+                return `${k}=…`;
+              })
+              .slice(0, 4);
+            argsStr = entries.join(' ');
+          }
+        } catch { /* best effort */ }
+        toolCalls.push({
+          id: typeof b.id === 'string' ? b.id : null,
+          name: b.name as string,
+          args: argsStr,
+        });
       }
-      return { text: texts.join('\n').trim() || null, toolCalls };
     }
-  } catch {
-    /* not JSON */
+    return { text: texts.join('\n').trim() || null, toolCalls };
   }
   return { text: content.trim() || null, toolCalls: [] };
 }

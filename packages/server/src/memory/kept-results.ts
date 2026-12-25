@@ -6,7 +6,8 @@ import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { insertMessageIfAbsent, type NewMessage } from './message-store.js';
 import { MAX_SEARCH_WORDS, searchWords } from './fts-query.js';
-import { KEPT_ROW_PREFIX, KEPT_NOTE_PREFIX, argumentText, callInputText, contentBlocksOf, isMedia, keptRowText, oversizeMediaNote, pictureReferenceLine, viewPointeredRow, type StoredBlock } from './kept-row-view.js';
+import { KEPT_ROW_PREFIX, KEPT_NOTE_PREFIX, argumentText, callInputText, isMedia, keptRowText, oversizeMediaNote, pictureReferenceLine, viewPointeredRow } from './kept-row-view.js';
+import { contentBlocksOf, type StoredBlock } from '@dojo/shared';
 import { isIdenticalResultPointer } from '../agent/v2/repeat-rule.js';
 
 export interface KeptWhole {

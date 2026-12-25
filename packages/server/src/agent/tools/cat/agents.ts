@@ -34,7 +34,7 @@ import {
 } from '../../groups.js';
 import { SYSTEM_GROUP_ID, SYSTEM_GROUP_NAME } from '../../system-group.js';
 import * as effectFs from '../../effects/fs.js';
-import { friendlyDbError, resolveAgentRef, resolveGroupRef, compactListTrailer, liveAgentsNamed, liveAgentNamesNear, sameNameNote, type LiveAgentByName } from '../../tool-helpers.js';
+import { friendlyDbError, resolveAgentRef, resolveGroupRef, compactListTrailer, liveAgentsNamed, liveAgentNamesNear, severalNamed } from '../../tool-helpers.js';
 
 import { auditLog, agentCanSelfCompleteById, toolsLogger as logger } from '../util.js';
 import { activeRuns } from '../../shared-state.js';
@@ -62,7 +62,7 @@ import { TOOL_CATEGORIES } from '../../../tools/categories.js';
 // one write; this module owns the wording a model reads and the audit row.
 import { resolveUpdateGrants, grantsDelta, GrantRefusedError } from '../../access/authorize.js';
 import { inspectGainRefusal } from '../../../inspect/grant.js';
-import { getAccessGrants, readStoredGrants, mayUseChannel, channelTierFor } from '../../access/read.js';
+import { getAccessGrants, readStoredGrants, mayUseChannel, channelTierFor, widestIntegrationLevel } from '../../access/read.js';
 import { writeGrants } from '../../access/materialize.js';
 import { A2A_INTENTS, ACCESS_CHANNELS, FINAL_REPLY_INTENTS, REPLY_NEEDED_INTENTS, MOST_RESTRICTIVE_GRANTS, techniqueGrantOf } from '@dojo/shared';
 import type { AccessChannel, AccessGrants } from '@dojo/shared';
@@ -221,8 +221,8 @@ export function accessLine(agentId: string): string {
   const integrations: string[] = [];
   if (g.integrations.plaud) integrations.push('plaud');
   for (const which of ['google', 'microsoft'] as const) {
-    const p = g.integrations[which];
-    if (p.agent !== 'none' || p.user !== 'none') integrations.push(`${which} ${p.agent}/${p.user}`);
+    const [own, user] = (['agent', 'user'] as const).map((kind) => widestIntegrationLevel(agentId, which, kind));
+    if (own !== 'none' || user !== 'none') integrations.push(`${which} ${own}/${user}`);
   }
   parts.push(`integrations: ${integrations.length ? integrations.join(', ') : 'none'}`);
   // The all/none words must match the pre-switch '*' / [] words so no live agent's line moves.
@@ -297,8 +297,11 @@ export async function sendToAgent(agentId: string, input: {
   // An injured or paused target is refused, except to the main agent and the Healer.
   const sendDb = getDb();
   let targetCheck = sendDb.prepare('SELECT id, name, status, created_at FROM agents WHERE id = ?').get(agentRef) as { id: string; name: string; status: string; created_at: string } | undefined;
-  let named: LiveAgentByName[] = [];   // names ignore case; the newest of several wins
-  if (!targetCheck) { named = liveAgentsNamed(agentRef); targetCheck = named[0]; }
+  if (!targetCheck) {
+    const named = liveAgentsNamed(agentRef);   // names ignore case
+    if (named.length > 1) return { content: severalNamed(agentRef, named), isError: true };
+    targetCheck = named[0];
+  }
   if (targetCheck && (targetCheck.status === 'error' || targetCheck.status === 'paused')) {
     // Spawn-race auto-recover: a fresh sub-agent's first turn can fail (model not
     // ready, network blip) before the parent's first send lands, leaving it 'error'.
@@ -401,7 +404,6 @@ export async function sendToAgent(agentId: string, input: {
           `actually received. Do not message "${agentRef}" again about this (re-sending does not speed it up). ` +
           `${handOn} your turn now; you will be woken when they answer.`
         : ' No response expected (read-only context).');
-    content += sameNameNote(agentRef, named);   // case-variant name collision note
     // The busy signal is informational: telling the sender prevents the
     // re-send/escalate reflex when a queued-behind-busy reply reads as ignored.
     try {
@@ -1000,7 +1002,9 @@ export const agentsHandlers: ToolHandlerMap = {
           const renameOutcome = renameAgent(target.id, trimmedName);
           // The rename door's refusal surfaces here as an error, not a changes line.
           if (renameOutcome.refusal) { content = renameOutcome.refusal; isError = true; return { content, isError }; }
-          changes.push(`name: "${target.name}" → "${trimmedName}"`);
+          const left = renameOutcome.stillNamed;
+          changes.push(`name: "${target.name}" → "${trimmedName}"`
+            + (left.length ? ` (these prompt files still say "${target.name}" and were not changed: ${left.join(', ')})` : ''));
           finalName = trimmedName;
         }
         if (typeof newPrompt === 'string') {

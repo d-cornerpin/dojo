@@ -4,7 +4,7 @@
 
 import { getDb } from '../db/connection.js';
 import { windowOf } from './budget-cards.js';
-import { LOCAL_PROVIDER_TYPES } from '../agent/stream-patience.js';
+import { LOCAL_PROVIDER_TYPES, isOwnersNetworkUrl } from '../agent/stream-patience.js';
 
 // Daily spend, cached for 5 seconds to avoid redundant SUM queries.
 
@@ -61,11 +61,17 @@ export interface ExceededBudget {
   limitUsd: number;
 }
 
-/** A model on a local provider, or priced an explicit 0 per unit, costs nothing. */
+/** A model costs nothing when its provider is local, it is priced 0 per unit, its token prices are both 0, or its
+ *  server stands on the owner's own network with no price set above 0. */
 export function costsNothing(modelId: string): boolean {
-  const row = getDb().prepare('SELECT m.cost_per_unit AS unit, p.type AS type FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?')
-    .get(modelId) as { unit: number | null; type: string } | undefined;
-  return !!row && (row.unit === 0 || LOCAL_PROVIDER_TYPES.has(row.type));
+  const row = getDb().prepare(`SELECT m.cost_per_unit AS unit, m.pricing_unit AS priced, m.input_cost_per_m AS inM, m.output_cost_per_m AS outM,
+    p.type AS type, p.base_url AS url FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?`)
+    .get(modelId) as { unit: number | null; priced: string; inM: number | null; outM: number | null; type: string; url: string | null } | undefined;
+  if (!row) return false;
+  if (row.unit === 0 || LOCAL_PROVIDER_TYPES.has(row.type)) return true;
+  // Token prices say nothing about a model billed by the picture or the second.
+  if (row.priced !== 'token' || row.unit || row.inM || row.outM) return false;
+  return (row.inM === 0 && row.outM === 0) || (!!row.url && isOwnersNetworkUrl(row.url));
 }
 
 /** Which limit a call of `estimatedCost` would go over, or null. A call that costs nothing (an estimate of 0, or a free `modelId`) is never over a limit. */

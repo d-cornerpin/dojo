@@ -8,6 +8,8 @@ import {
   mayReachOthersOn as mayReachOthersOnIn,
 } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
+import { listGoogleAccounts } from '../../google/accounts.js';
+import { listMicrosoftAccounts } from '../../microsoft/accounts.js';
 import { TOOL_CATEGORIES } from '../../tools/categories.js';
 import { deriveLegacyGrants } from './derive.js';
 import { canonicalizeToolsPolicy } from './tools-policy.js';
@@ -98,10 +100,20 @@ export function integrationLevelFor(
   return providerLevelOf(getAccessGrants(agentId).integrations[provider], kind, accountId);
 }
 
-export function widestIntegrationLevel(agentId: string, provider: 'google' | 'microsoft'): IntegrationLevel {
+/** The widest level an agent holds with this provider (of `kind`, when given): what decides which tools are shown.
+ *  A kind with connected accounts answers by their own levels; one with none, by its default and the accounts on file.
+ *  Each account is still judged by itself at the door. */
+export function widestIntegrationLevel(agentId: string, provider: 'google' | 'microsoft', kind?: AccountKind): IntegrationLevel {
   const p = getAccessGrants(agentId).integrations[provider];
+  const list = provider === 'google' ? listGoogleAccounts : listMicrosoftAccounts;
+  const held = (kind ? [kind] : ['agent', 'user'] as const).flatMap((k) => {
+    const onFile = list(k);
+    const connected = onFile.filter((a) => a.connected);
+    const own = (connected.length ? connected : onFile).map((a) => providerLevelOf(p, k, a.id));
+    return connected.length ? own : [providerLevelOf(p, k), ...own];
+  });
   const ranked: IntegrationLevel[] = ['none', 'read', 'full'];
-  return ranked.indexOf(p.agent) >= ranked.indexOf(p.user) ? p.agent : p.user;
+  return ranked[Math.max(...held.map((level) => ranked.indexOf(level)))];
 }
 
 export function mayUsePlaud(agentId: string): boolean {

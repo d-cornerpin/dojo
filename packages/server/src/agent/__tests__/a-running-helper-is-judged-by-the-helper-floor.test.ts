@@ -19,7 +19,7 @@ vi.mock('../../gateway/ws.js', () => ({
 }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { HELPER_MIN_WINDOW, MAIN_MODEL_MIN_WINDOW, floorFor, moveAgentsOffSmallModels } from '../main-model-floor.js';
+import { HELPER_MIN_WINDOW, MAIN_MODEL_MIN_WINDOW, floorFor, moveAgentsOffSmallModels, strandedBy, reassignAffectedAgents, cheapestAgentModel } from '../main-model-floor.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
 import { standingSkip } from '../../router/standing-filters.js';
 import type { TierModelRow } from '../../router/tier-chain.js';
@@ -57,12 +57,40 @@ describe('a running agent judged by its own floor', () => {
     expect(frames[0].error).not.toContain('helper');
   });
 
-  it('a helper under its own 32K floor is still moved at start', async () => {
+  it('a helper under its own 32K floor moves at start to the cheapest model that reaches that floor', async () => {
     seedModel('tiny20', 20_000);
-    seedAgent('main', 'big');
+    seedAgent('main', 'tiny20');
     seedAgent('helper', 'tiny20', 'main');
     await moveAgentsOffSmallModels();
-    expect(modelOf('helper')).toBe('big');
+    expect([modelOf('main'), modelOf('helper')]).toEqual(['big', 'm40']);
+    expect(frames[0].error).toMatch(/helper \(from Model tiny20\) to Model m40.*main \(from Model tiny20\) to Model big/);
+  });
+
+  it('a helper still moves to the model the main agent is leaving when that one fits it, and the card says so', async () => {
+    seedModel('tiny20', 20_000);
+    seedAgent('main', 'm40');
+    seedAgent('helper', 'tiny20', 'main');
+    await moveAgentsOffSmallModels();
+    expect([modelOf('main'), modelOf('helper')]).toEqual(['big', 'm40']);
+    expect(frames[0].error).toMatch(/helper \(from Model tiny20\) to Model m40/);
+  });
+
+  it('switching a model off is allowed when a smaller model can still run the helpers on it, and they move there', async () => {
+    seedModel('mid', 48_000, 1, 2);
+    db().prepare("UPDATE models SET is_enabled = 0 WHERE id = 'big'").run();
+    seedAgent('main', 'big');
+    seedAgent('helper', 'mid', 'main');
+    expect(await strandedBy(['mid'])).toEqual([]);
+    expect(await reassignAffectedAgents(['mid'], await cheapestAgentModel(['mid']))).toEqual({ agentsMoved: 1, agentsWithoutModel: 0 });
+    expect(modelOf('helper')).toBe('m40');
+    db().prepare("UPDATE agents SET model_id = 'mid' WHERE id = 'main'").run();
+    expect(await strandedBy(['mid'])).toEqual(['main']);
+  });
+
+  it('a helper whose parent was purged is still a helper', () => {
+    seedAgent('helper', 'm40');
+    db().prepare("UPDATE agents SET spawn_depth = 2 WHERE id = 'helper'").run();
+    expect(floorFor('helper')).toBe(HELPER_MIN_WINDOW);
   });
 
   it('the standing filters judge an m40 model by the agent they are picking for', () => {

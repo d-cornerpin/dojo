@@ -1,6 +1,7 @@
 // Demoted notes render dimmed, hidden, or as a full reply; the rules live in lib so vitest drives them.
 
 // Markers come from @dojo/shared (census: one client copy); a drifted copy shows raw note text.
+import { parseMessageContent } from './message-content';
 import { NO_REPLY_CLOSED_MARKER, parseInboundChannel, parseWorkingNote } from '@dojo/shared';
 
 /** A length, never a reading of the text: a longer note may hold the answer. */
@@ -38,18 +39,8 @@ export function noteOn(row: NoteRow): { text: string; arm: WorkingNoteArm } | nu
 }
 
 function textOf(content: string): string {
-  try {
-    const parsed: unknown = JSON.parse(content);
-    if (Array.isArray(parsed)) {
-      return parsed
-        .filter((b): b is { type: string; text?: string } =>
-          typeof b === 'object' && b !== null && (b as { type?: unknown }).type === 'text')
-        .map((b) => b.text ?? '')
-        .join('\n\n')
-        .trim();
-    }
-  } catch { /* not JSON, plain text */ }
-  return content.trim();
+  const { text } = parseMessageContent(content);
+  return text.trim();
 }
 
 /** What the agent visibly SAID: a note is not an answer, and neither is a tool-only row. */

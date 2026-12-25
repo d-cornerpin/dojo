@@ -11,6 +11,8 @@ const logger = createLogger('text-tool-fallback');
 /** How each written form the reader takes begins, the `json` fence apart. */
 const TRIGGERS = ['<invoke name="', '<tool_call>', '<|tool_call>', '<function_call', '<minimax:tool_call>'];
 const FENCED = /```json\s*(\{[\s\S]*?\})\s*```/g;
+/** The id mark of a fenced call written beside words of the answer: it may be an example, so it is held once. */
+export const BESIDE_WORDS_ID = 'text_tool_beside_';
 
 /** The one rule for both text-call paths: a call is taken only when its name was offered on this call. */
 export function isOfferedTool(offered: ReadonlySet<string>, name: string): boolean {
@@ -93,9 +95,9 @@ export function extractTextToolCalls(
     || !(TRIGGERS.some(t => fullText.includes(t)) || /```json\s*\{\s*"name"\s*:/.test(fullText))) {
     return { toolCalls, cleanText: fullText };
   }
-  const pushIfOffered = (name: string, args: Record<string, unknown>): void => {
+  const pushIfOffered = (name: string, args: Record<string, unknown>, idPrefix = 'text_tool_'): void => {
     if (!isOfferedTool(offered, name)) return;
-    toolCalls.push({ id: `text_tool_${toolCalls.length}`, name, arguments: args });
+    toolCalls.push({ id: `${idPrefix}${toolCalls.length}`, name, arguments: args });
   };
 
   // Pattern 1: <invoke name="tool"><parameter name="key">value</parameter></invoke>
@@ -116,6 +118,7 @@ export function extractTextToolCalls(
   // Pattern 3: ```json\n{"name": "tool", "arguments": {...}}\n```
   let fencedAccepted = false;
   if (toolCalls.length === 0) {
+    const beside = !offered.has('reply') && fullText.replace(FENCED, '').trim() !== '';
     const jsonBlockRegex = new RegExp(FENCED.source, 'g');
     let jbMatch;
     while ((jbMatch = jsonBlockRegex.exec(fullText)) !== null) {
@@ -123,8 +126,8 @@ export function extractTextToolCalls(
         const obj = JSON.parse(jbMatch[1]);
         if (obj.name && typeof obj.name === 'string') {
           const before = toolCalls.length;
-          pushIfOffered(obj.name, (obj.arguments ?? obj.parameters ?? {}) as Record<string, unknown>);
-          if (toolCalls.length > before) fencedAccepted = true;
+          pushIfOffered(obj.name, (obj.arguments ?? obj.parameters ?? {}) as Record<string, unknown>, beside ? BESIDE_WORDS_ID : undefined);
+          if (toolCalls.length > before && !beside) fencedAccepted = true;
         }
       } catch { /* not valid JSON tool call */ }
     }
@@ -160,7 +163,7 @@ export function extractTextToolCalls(
     .replace(outsideExamples(fullText, offered, /<tool_call>[\s\S]*?<\/tool_call>/), (_, example?: string) => example ?? '')
     .replace(/<\|tool_call>[\s\S]*?<(?:tool_call\||\|tool_call)>/g, '')
     .replace(/<function_call[^>]*\/>/g, '');
-  // A fenced block goes only when it was itself the accepted call; any other ```json example is the answer.
+  // A fenced block goes only when it was itself the whole-answer call; any other ```json block is the answer.
   if (fencedAccepted) {
     cleanText = cleanText.replace(new RegExp(FENCED.source, 'g'), (block, body: string) => {
       try {

@@ -1,5 +1,6 @@
 // The one rename door: the agent row, its platform role name and its stored soul files change together here.
-// The re-fill rewrites per-box soul files (`SOUL.md`, `*-SOUL.md`) by exact word-boundary match of the OLD name.
+// The re-fill rewrites per-box soul files (`SOUL.md`, `*-SOUL.md`) by exact word-boundary match of the OLD name: every
+// one for a platform role, whose name the engine puts into other souls, and only the agent's own file otherwise.
 // It never touches `templates/*.md`, `prompt/templates.ts` or `agents.charter` (a charter may name others).
 
 import fs from 'node:fs';
@@ -9,7 +10,8 @@ import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
 import { clearPlatformConfigCache } from '../config/platform.js';
-import { UNSUBSTITUTED } from './assembler.js';
+import { UNSUBSTITUTED, soulFileForAgent } from './assembler.js';
+import { keepBeforeChange } from '../agent/effects/kept-versions.js';
 import { caseVariantClash, caseVariantClashMessage } from '../agent/tool-helpers.js';
 import { homeDir } from '../home.js';
 
@@ -28,6 +30,8 @@ export interface RenameOutcome {
   readonly oldName: string;
   readonly newName: string;
   readonly souls: readonly SoulRefill[];
+  /** Other agents' souls that carry the old name and were not changed. */
+  readonly stillNamed: readonly string[];
   /** Souls left alone because they still carry `{{…}}`, see `readSoulFile`'s re-seed rule. */
   readonly skippedUnsubstituted: readonly string[];
   /** Set when the rename was refused (case-only clash with another live agent's name); nothing was written. */
@@ -80,7 +84,7 @@ export function renameAgent(agentId: string, requestedName: string): RenameOutco
   const row = db.prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;
   const oldName = row?.name ?? '';
   const newName = requestedName.trim();
-  const noop: RenameOutcome = { renamed: false, agentId, oldName, newName, souls: [], skippedUnsubstituted: [] };
+  const noop: RenameOutcome = { renamed: false, agentId, oldName, newName, souls: [], stillNamed: [], skippedUnsubstituted: [] };
   if (!row || !newName || newName === oldName) return noop;
 
   // Refuse, before any write, a name that differs from another live agent's only by capital letters.
@@ -98,7 +102,9 @@ export function renameAgent(agentId: string, requestedName: string): RenameOutco
   if (nameKey) clearPlatformConfigCache();
 
   const souls: SoulRefill[] = [];
+  const stillNamed: string[] = [];
   const skippedUnsubstituted: string[] = [];
+  const ownFile = nameKey ? null : soulFileForAgent(agentId)?.file;
   const pattern = wordBoundary(oldName);
   for (const file of storedSoulFiles()) {
     const full = path.join(PROMPTS_DIR(), file);
@@ -112,7 +118,9 @@ export function renameAgent(agentId: string, requestedName: string): RenameOutco
       const replacements = (stored.match(pattern) ?? []).length;
       // A soul that does not name this agent is not rewritten, so its mtime does not move.
       if (replacements === 0) continue;
+      if (!nameKey && file !== ownFile) { stillNamed.push(file); continue; }
 
+      keepBeforeChange({ path: full, real: full });
       fs.writeFileSync(full, stored.replace(pattern, () => newName), 'utf-8');
       souls.push({ file, replacements });
     } catch (err) {
@@ -135,7 +143,7 @@ export function renameAgent(agentId: string, requestedName: string): RenameOutco
          VALUES (?, ?, 'file_write', ?, 'success', ?, datetime('now'))`,
       ).run(
         uuidv4(), agentId, `${oldName} → ${newName}`,
-        JSON.stringify({ kind: 'agent_rename', oldName, newName, replacements: totalReplacements, souls, skippedUnsubstituted }),
+        JSON.stringify({ kind: 'agent_rename', oldName, newName, replacements: totalReplacements, souls, stillNamed, skippedUnsubstituted }),
       );
     } catch (err) {
       logger.warn('rename audit write failed', { agentId, error: err instanceof Error ? err.message : String(err) });
@@ -143,8 +151,8 @@ export function renameAgent(agentId: string, requestedName: string): RenameOutco
   }
   logger.info('agent renamed', {
     agentId, oldName, newName, roleNameKey: nameKey, soulsRefilled: souls.length, replacements: totalReplacements,
-    skippedUnsubstituted,
+    stillNamed, skippedUnsubstituted,
   });
 
-  return { renamed: true, agentId, oldName, newName, souls, skippedUnsubstituted };
+  return { renamed: true, agentId, oldName, newName, souls, stillNamed, skippedUnsubstituted };
 }

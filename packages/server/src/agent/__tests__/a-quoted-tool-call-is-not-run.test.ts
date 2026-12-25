@@ -1,5 +1,5 @@
 // A `<tool_call>` block inside a code fence, with words of the answer outside it, is an example: never run, shown
-// whole. Every other written call is read as a call.
+// whole. A fenced JSON call beside words may be one, so it is shown and held once. Every other written call is run.
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@anthropic-ai/sdk', async () => (await import('./fixtures/provider-wire.js')).fakeAnthropicModule());
@@ -69,12 +69,27 @@ describe('a quoted tool call is not run', () => {
   });
 
   it.each([
-    ['written as fenced JSON after words', 'Let me check.\n```json\n{"name":"file_read","arguments":{"arg":"/y"}}\n```'],
+    ['that is one fenced JSON block and nothing else', '```json\n{"name":"file_read","arguments":{"arg":"/y"}}\n```'],
     ['after words, though the model has called the normal way before', `Let me check.\n${block()}`],
     ['that is the whole answer in a fence', fence(block())],
     ['whose own arguments hold a code fence', `Saving it.\n<invoke name="file_read">\n<parameter name="arg">\n\`\`\`\nx\n\`\`\`\n</parameter>\n</invoke>`],
   ])('a call %s is run', async (_how, text) => {
     expect((await answered(text)).toolCalls.map((c) => c.name)).toEqual(['file_read']);
+  });
+
+  it('a fenced JSON call beside words stays in the answer, is held once, and the same call then runs', async () => {
+    const text = 'For example:\n```json\n{"name":"file_read","arguments":{"arg":"/y"}}\n```';
+    const r = await answered(text);
+    expect(r.content).toBe(text);
+    expect(r.streamed).toBe(text);
+    const { runRefusalGates } = await import('../v2/steps/execute/refusal-gates.js');
+    const turnCtx = { refusedOnceSigs: new Set<string>() };
+    const gate = (result: Awaited<ReturnType<typeof answered>>) => runRefusalGates(
+      { steerQueue: { fired: [] }, structuringToolCalledThisTurn: false, heavyLoadsThisTurn: 0, lastContextRatio: 0 } as never,
+      result.toolCalls[0], { agentId: 'a-compatible', turnCtx, result } as never,
+    ).refusal;
+    expect(gate(r)?.content).toContain('make the call alone');
+    expect(gate(await answered(text))).toBeNull();
   });
 
   it('a required reply written in a fence beside words is read', async () => {

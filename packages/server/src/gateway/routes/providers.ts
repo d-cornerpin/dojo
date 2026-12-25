@@ -9,10 +9,10 @@ import { isStandardModelRow } from '../../services/local-standard.js';
 import type { Provider } from '@dojo/shared';
 import { apiRootIsBareHost } from '../../agent/model-contract.js';
 import { rowToProvider } from './model-rows.js';
-import { agentsOnModel, forgetModelReferences } from './models.js';
+import { forgetModelReferences } from './models.js';
 import { OPENAI_MODELS, seedDeepSeekModels, fetchAnthropicModels, anthropicClient, storeListedModels, unlistedOpenAIModels, type ListedModel } from './provider-catalogs.js';
 import { noteProviderSuccess } from '../../providers/billing-breaker.js';
-import { reassignAffectedAgents, cheapestAgentModel } from '../../agent/main-model-floor.js';
+import { reassignAffectedAgents, cheapestAgentModel, strandedBy } from '../../agent/main-model-floor.js';
 
 const logger = createLogger('config-routes');
 
@@ -140,11 +140,10 @@ providersRouter.delete('/providers/:id', async (c) => {
 
     // Agents and service-agent settings on these models move to the cheapest model that can run an agent, with the
     // usual change note. With none to move live agents to, the delete is refused: nothing is moved, nothing is deleted.
-    const moveTo = await cheapestAgentModel(modelIds);
-    if (!moveTo && modelIds.some((mid) => agentsOnModel(mid).length > 0)) {
+    if ((await strandedBy(modelIds)).length > 0) {
       return c.json({ ok: false, error: 'This provider\'s models are the only ones your agents can run on. Add another model first, then delete this one.' }, 409);
     }
-    await reassignAffectedAgents(modelIds, moveTo);
+    await reassignAffectedAgents(modelIds, await cheapestAgentModel(modelIds));
 
     // A terminated agent that still names one of these models is cleared so it points at nothing that is gone.
     for (const mid of modelIds) {

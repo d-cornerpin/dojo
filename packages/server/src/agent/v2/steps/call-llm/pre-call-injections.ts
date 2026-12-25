@@ -59,8 +59,7 @@ function modelChangeSinceLastReply(agentId: string, modelId: string): { from: st
     ).get(agentId) as { model_id: string } | undefined;
     if (!last || last.model_id === modelId) return null;
     // The day's wall sends a paid call to a free model instead: the agent never sees the paid one, so there is no change.
-    const providerType = (db.prepare('SELECT p.type FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?').get(modelId) as { type: string } | undefined)?.type;
-    if (walledBudgetCheck(agentId, providerType ?? '')) return null;
+    if (walledBudgetCheck(agentId, modelId)) return null;
     const nameOf = (id: string): string =>
       (db.prepare('SELECT COALESCE((SELECT name FROM models WHERE id = ?), ?) AS name').get(id, id) as { name: string }).name;
     return { from: nameOf(last.model_id), to: nameOf(modelId) };

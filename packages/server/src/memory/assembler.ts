@@ -66,7 +66,7 @@ import { turnBoundary } from '../agent/turn-state.js';
 import { turnContext as liveTurnContext } from '../agent/turn-context.js';
 import type { Summary } from './dag.js';
 import type { Message } from '@dojo/shared';
-import { parseWorkingNote } from '@dojo/shared';
+import { parseWorkingNote, contentBlocksOf } from '@dojo/shared';
 
 const logger = createLogger('memory-assembler');
 
@@ -1381,11 +1381,7 @@ function budgetFreshTail(
  *  label or working note and the repair leaves no message for them. */
 function hoistToolResults(rows: Message[]): { rows: Message[]; silent: Set<string> } {
   const ids = rows.map((msg) => {
-    let blocks: Array<{ type?: string; id?: unknown; tool_use_id?: unknown }> = [];
-    try {
-      const parsed: unknown = JSON.parse(msg.content);
-      if (Array.isArray(parsed)) blocks = parsed;
-    } catch { /* plain text: no tool blocks */ }
+    const blocks = contentBlocksOf(msg.content) ?? [];
     const of = (type: string, key: 'id' | 'tool_use_id'): string[] => blocks
       .filter((b) => b.type === type)
       .map((b) => b[key])
@@ -1423,15 +1419,7 @@ function hoistToolResults(rows: Message[]): { rows: Message[]; silent: Set<strin
 function parseMessageContent(
   msg: Message,
 ): string | Anthropic.ContentBlockParam[] {
-  try {
-    const parsed = JSON.parse(msg.content);
-    if (Array.isArray(parsed)) {
-      return parsed;
-    }
-    return msg.content;
-  } catch {
-    return msg.content;
-  }
+  return (contentBlocksOf(msg.content) as Anthropic.ContentBlockParam[] | null) ?? msg.content;
 }
 
 /** Fold consecutive messages of one role and one lane; a lane stays its own message, so the over-budget repair

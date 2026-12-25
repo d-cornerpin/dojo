@@ -350,3 +350,12 @@ describe('nothing on this panel speaks the dojo\'s internal language', () => {
     expect(byId('reader').grants.channels.master).toBe(false);
   });
 });
+
+describe('accounts switched off one by one', () => {
+  it('are not counted, though the kind default still says read', () => {
+    const g = reader();
+    g.integrations.google = { agent: 'none', user: 'read', accounts: { one: 'none', two: 'none' } };
+    const rows = ['one', 'two'].map((id) => ({ id, kind: 'user' as const, email: `${id}@example.com`, connected: true }));
+    expect(reachSummary(g, { web: false, programs: false }, { google: rows, microsoft: [] })).toBe('Plaud');
+  });
+});

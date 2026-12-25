@@ -119,7 +119,7 @@ describe('a paid media job is refused at the spending limit', () => {
     `);
     const free = await call('image_create', { description: 'a cat' });
     expect(free.content).toContain('Image generation kicked off');
-    db.exec(`UPDATE providers SET type = 'openai-compatible' WHERE id = 'fake-provider'`);
+    db.exec(`UPDATE providers SET type = 'openai-compatible', base_url = 'https://api.example.com/v1' WHERE id = 'fake-provider'`);
     const paid = await call('image_create', { description: 'a dog' });
     expect(paid.isError).toBe(true);
     expect(paid.content).toContain('so no picture was started.');

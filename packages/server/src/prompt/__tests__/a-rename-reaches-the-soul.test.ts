@@ -279,6 +279,19 @@ describe('the re-fill is exact', () => {
     expect(out.souls.find((s) => s.file === 'PM-SOUL.md')?.replacements).toBe(3);
   });
 
+  it('a helper\'s rename changes only its own soul, names the others, and keeps the earlier version', () => {
+    const before = readSoul('SOUL.md');
+    fs.writeFileSync(soulPath('SOUL.md'), `${before}Renew in Max.\n`);
+
+    const out = renameAgent(SUB, 'Novice');
+
+    expect(out.souls.map((s) => s.file)).toEqual(['MAXBOT-SOUL.md']);
+    expect(out.stillNamed).toContain('SOUL.md');
+    expect(readSoul('SOUL.md')).toBe(`${before}Renew in Max.\n`);
+    const kept = fs.readdirSync(path.join(HOME, '.dojo', 'kept'), { recursive: true }).map(String);
+    expect(kept.some((p) => p.endsWith('MAXBOT-SOUL.md'))).toBe(true);
+  });
+
   it('CONTROL: a `{{…}}`-carrying soul is LEFT to the existing re-seed rule, not rename-patched', () => {
     // The W24/W25 shape: an engine-seeded stub that never passed a substituting writer.
     fs.writeFileSync(soulPath('PM-SOUL.md'), `# {{pm_agent_name}}\n\nYou are {{pm_agent_name}}, and Herald is stale.\n`);

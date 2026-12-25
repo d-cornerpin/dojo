@@ -3,7 +3,7 @@ import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { EnableModelsSchema } from '../../config/schema.js';
 import { STANDARD_ROW_STAYS, isStandardModelRow } from '../../services/local-standard.js';
-import { LOCAL_MODEL_SETTING_KEYS, cheapestAgentModel, reassignAffectedAgents } from '../../agent/main-model-floor.js';
+import { LOCAL_MODEL_SETTING_KEYS, cheapestAgentModel, reassignAffectedAgents, strandedBy } from '../../agent/main-model-floor.js';
 import { bumpToolConfigGeneration } from '../../agent/tool-config-generation.js';
 import type { Model } from '@dojo/shared';
 import { rowToModel } from './model-rows.js';
@@ -159,8 +159,7 @@ modelsRouter.post('/models/disable', async (c) => {
   if (modelIds.length === 0) return c.json({ ok: false, error: STANDARD_ROW_STAYS }, 409);
 
   // Live agents on these models move to the cheapest model that can run them; with none, nothing is switched off.
-  const moveTo = await cheapestAgentModel(modelIds);
-  const stranded = moveTo ? [] : modelIds.flatMap((mid) => agentsOnModel(mid).map((a) => a.name));
+  const stranded = await strandedBy(modelIds);
   if (stranded.length > 0) {
     return c.json({ ok: false, error: `Nothing was switched off: ${stranded.join(', ')} would be left with no model to run on. Switch on another model that can run an agent first, then try again.` }, 409);
   }
@@ -177,7 +176,7 @@ modelsRouter.post('/models/disable', async (c) => {
 
   disableMany(modelIds);
 
-  const moved = await reassignAffectedAgents(modelIds, moveTo);
+  const moved = await reassignAffectedAgents(modelIds, await cheapestAgentModel(modelIds));
 
   logger.info('Models disabled', { count: modelIds.length, ...moved });
 
