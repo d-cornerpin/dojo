@@ -134,6 +134,10 @@ function withUnsaved(stored: MatFile[], onMat: MatFile[]): MatFile[] {
   return [...stored.filter((s) => !unsaved.some((f) => f.path === s.path)), ...unsaved];
 }
 
+/** Something on the Mat exists nowhere else yet. */
+const hasUnsaved = (c: CanvasState) => FIELDS.some((f) => differs(c, c.written, f))
+  || c.files.some((f) => f.added) || (c.state === undefined && !!c.name);
+
 export interface OutgoingPlan {
   /** The full message to send to the trainer (context + marker + typed). */
   outgoing: string;
@@ -161,6 +165,8 @@ export interface TechniqueSessionApi {
   prepareOutgoing: (typed: string) => OutgoingPlan;
   start: (mode: 'new' | 'edit', editId?: string, from?: string) => void;
   end: () => void;
+  /** Empties the Mat of a technique not yet stored. */
+  clear: () => void;
 }
 
 const FALLBACK: TechniqueSessionApi = {
@@ -168,7 +174,7 @@ const FALLBACK: TechniqueSessionApi = {
   canvas: EMPTY_CANVAS, saving: false, unread: false, error: null,
   setError: () => {}, handleCanvasChange: () => {}, saveTechnique: async () => {},
   prepareOutgoing: (typed) => ({ outgoing: typed, commit: () => {}, rollback: () => {} }),
-  start: () => {}, end: () => {},
+  start: () => {}, end: () => {}, clear: () => {},
 };
 
 const TechniqueSessionContext = createContext<TechniqueSessionApi | null>(null);
@@ -197,6 +203,8 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
   trainerAgentIdRef.current = trainerAgentId;
   // The stored technique the Mat shows: the one opened for editing, or the one a save has created.
   const createdTechniqueIdRef = useRef<string | null>(null);
+  // Whose text the Mat holds, a stored id or 'new'. It stays through a close; null once saved.
+  const heldRef = useRef<string | null>(null);
   // The id the trainer's last save_technique asked for in a new session; the Mat takes it once technique:created
   // confirms it, so a refused save leaves no id behind.
   const askedIdRef = useRef<string | null>(null);
@@ -240,6 +248,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
         tags: data.data.tags ?? [],
         instructions: data.data.instructions ?? '',
       }, (prev) => ({ name: data.data.id, files: withUnsaved(files, prev.files), state: data.data.state }));
+      heldRef.current = data.data.id;
       if (typeof data.data.directoryPath === 'string') techniqueDirectoryPathRef.current = data.data.directoryPath;
     }
   }, [startGuard, showWritten]);
@@ -284,7 +293,10 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     setError(null);
     setReady(false);
     createdTechniqueIdRef.current = editId ?? null;
-    setCanvas(EMPTY_CANVAS);
+    const key = editId ?? 'new';
+    if (from || heldRef.current !== key || !hasUnsaved(canvasRef.current)) setCanvas(EMPTY_CANVAS);
+    else if (editId) setCanvas((prev) => ({ ...prev, state: undefined }));   // Save waits for the stored one to be read again
+    heldRef.current = key;
     setSession({ mode, editId, from });
 
     (async () => {
@@ -300,10 +312,17 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     startGuard.begin();
     setSession(null);
     setReady(false);
-    setCanvas(EMPTY_CANVAS);
     setError(null);
     createdTechniqueIdRef.current = null;
   }, [startGuard]);
+
+  const clear = useCallback(() => {
+    askedIdRef.current = null;
+    createdTechniqueIdRef.current = null;
+    heldRef.current = 'new';
+    setError(null);
+    setCanvas(EMPTY_CANVAS);
+  }, []);
 
   const handleCanvasChange = useCallback((updates: Partial<CanvasState>) => {
     setCanvas((prev) => ({ ...prev, ...updates }));
@@ -388,6 +407,13 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     if (!c.displayName.trim()) return;
     setSaving(true);
     setError(null);
+    const held = heldRef.current;
+    // Unless another technique has taken the Mat meanwhile: then its text stays and nothing leads away.
+    const saved = (id: string) => {
+      if (heldRef.current !== held) return;
+      heldRef.current = null;
+      navigate(`/techniques/${id}`);
+    };
     const slug = c.name.trim() || c.displayName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     try {
       const existingId = createdTechniqueIdRef.current;
@@ -415,7 +441,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
           const pr = await api.request(`/techniques/${existingId}/publish`, { method: 'POST' });
           if (!pr.ok) throw new Error(`Saved, but could not publish: ${pr.error}`);
         }
-        navigate(`/techniques/${existingId}`);
+        saved(existingId);
       } else {
         const data = await api.request<{ id: string }>('/techniques', {
           method: 'POST',
@@ -429,7 +455,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
             publish,
           }),
         });
-        if (data.ok) navigate(`/techniques/${data.data.id}`);
+        if (data.ok) saved(data.data.id);
         else setError(data.error || 'Failed to save technique');
       }
     } catch (err) {
@@ -454,8 +480,9 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     prepareOutgoing,
     start,
     end,
+    clear,
   }), [session, ready, trainerAgentId, trainerName, canvas, saving, error,
-      handleCanvasChange, saveTechnique, prepareOutgoing, start, end]);
+      handleCanvasChange, saveTechnique, prepareOutgoing, start, end, clear]);
 
   return (
     <TechniqueSessionContext.Provider value={value}>{children}</TechniqueSessionContext.Provider>

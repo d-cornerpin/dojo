@@ -6,7 +6,7 @@ export const AddForm = ({ label, submit = 'Add', ready, busy, onAdd, onCancel, c
   label: string; submit?: string; ready: boolean; busy?: boolean;
   onAdd: () => boolean | Promise<boolean>; onCancel: () => void; children: ReactNode;
 }) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(ready);   // text kept from an earlier visit is shown
   if (!open) {
     return <Button kind="word" small className="self-start" onClick={() => setOpen(true)}><Icon name="plus" small /> {label}</Button>;
   }

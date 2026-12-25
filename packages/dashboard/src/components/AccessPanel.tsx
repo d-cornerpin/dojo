@@ -15,7 +15,7 @@ import {
   setMaster, setPlaud, setTechnique, setTechniqueAccess, setToolMode, techniqueAccessOn,
   techniqueChecked, toolMode, type AccountRow, type Provider, type ToolMode,
 } from '../lib/access-edits';
-import { useContentChange } from '../lib/use-content-change';
+import { useEdited } from '../hooks/useDraft';
 import { CHANNEL_LABEL, accessDigest, knowsSummary, reachSummary, talkSummary, toolsSummary } from '../lib/access-summary';
 import {
   buildLegacyAccess, legacyDirty, legacyReachSummary, manageSummary, readLegacyAccess, type LegacyAccess,
@@ -47,7 +47,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
 }) => {
   const toast = useToast();
   const stored = agent.effectiveGrants ?? null;
-  const [draft, setDraft] = useState<AccessGrants | null>(stored ? clone(stored) : null);
+  const [draft, setDraft] = useEdited<AccessGrants | null>(`access:${agent.id}:grants`, stored);
   const [saving, setSaving] = useState(false);
 
   // The legacy half, read once into one shape: `storedLegacy` arrived, `legacy` is the draft.
@@ -60,11 +60,9 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
     ),
     [agent.permissions, agent.toolsPolicy, agent.config, agent.effectiveGrants],
   );
-  const [legacy, setLegacy] = useState<LegacyAccess>(storedLegacy);
-  useContentChange(storedLegacy, setLegacy);
+  const [legacy, setLegacy] = useEdited<LegacyAccess>(`access:${agent.id}:legacy`, storedLegacy);
   const storedAlways = agent.equippedTechniques ?? [];
-  const [always, setAlways] = useState(storedAlways);
-  useContentChange(storedAlways, setAlways);
+  const [always, setAlways] = useEdited(`access:${agent.id}:always`, storedAlways);
   const alwaysMoved = always.join('\n') !== storedAlways.join('\n');
 
   const doRow = useFold().fold;
@@ -72,7 +70,6 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
   const talkRow = useFold().fold;
   const knowsRow = useFold().fold;
   const manageRow = useFold().fold;
-  useContentChange(agent.effectiveGrants ?? null, (next) => setDraft(next ? clone(next) : null));
 
   // Each read goes through the shared load guard (lib/load-guard.ts): a failed read is "could not
   // load", never "empty", and the controls that depend on it are not offered.
@@ -94,7 +91,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
     () => (draft ? techniqueIds.filter((id) => techniqueChecked(draft, id)) : []),
     [draft, techniqueIds],
   );
-  const edit = useCallback((next: AccessGrants) => setDraft(next), []);
+  const edit = useCallback((next: AccessGrants) => setDraft(next), [setDraft]);
 
   // ONE SAVE, ONE PUT. The grants half rides the validated `grants` body; the folded half
   // rides the same `permissions` / `toolsPolicy` / `config` fields its own door reads. Each

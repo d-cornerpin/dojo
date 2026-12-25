@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { useDraft } from '../hooks/useDraft';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { copyTextToClipboard } from '../lib/clipboard';
@@ -208,8 +209,8 @@ const ConnectForm = ({
 const NumbersSection = ({ config, reload }: { config: api.TwilioConfigDto; reload: () => Promise<void> }) => {
   const toast = useToast();
   const [adding, setAdding] = useState(false);
-  const [newNumber, setNewNumber] = useState('');
-  const [newLabel, setNewLabel] = useState('');
+  const [newNumber, setNewNumber] = useDraft('twilio-add:number', '');
+  const [newLabel, setNewLabel] = useDraft('twilio-add:label', '');
   const [removing, setRemoving] = useState<string | null>(null);
 
   const clearForm = () => { setNewNumber(''); setNewLabel(''); };

@@ -1,5 +1,6 @@
 // Settings > Channels: the iMessage card (approved senders and sharing levels).
 
+import { useDraft } from '../../hooks/useDraft';
 import { useState, useEffect, useRef, useCallback, type MutableRefObject } from 'react';
 import { fullDiskAccessInstructions, fullDiskAccessWhy, FULL_DISK_ACCESS_VERIFY } from '@dojo/shared';
 import * as api from '../../lib/api';
@@ -80,11 +81,15 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
   const [enabled, setEnabled] = useState(false);
   const [permissions, setPermissions] = useState<Record<string, string> | null>(null);   // null until the server answers
   const [senders, setSenders] = useState<SafeSender[]>([]);
-  const [newAddress, setNewAddress] = useState('');
-  const [newName, setNewName] = useState('');
-  const [newDescription, setNewDescription] = useState('');
-  const [newSharingLevel, setNewSharingLevel] = useState<SharingLevel>('dont_overshare');
-  const [newIsAgent, setNewIsAgent] = useState(false);
+  const [newAddress, setNewAddress] = useDraft('imessage-add:address', '');
+  const [newName, setNewName] = useDraft('imessage-add:name', '');
+  const [newDescription, setNewDescription] = useDraft('imessage-add:description', '');
+  const [newSharingLevel, setNewSharingLevel] = useDraft<SharingLevel>('imessage-add:level', 'dont_overshare');
+  const [newIsAgent, setNewIsAgent] = useDraft<boolean>('imessage-add:agent', false);
+  // The list as typed and not yet saved, with the stored text it was built on.
+  const [typed, setTyped] = useDraft<{ senders: SafeSender[]; base: string | null } | undefined>('imessage:senders', undefined);
+  const typedRef = useRef(typed);
+  typedRef.current = typed;
   const [openSender, setOpenSender] = useState<string | null>(null);   // the address whose entry is opened
   const [removing, setRemoving] = useState<string | null>(null);   // the owner's address, while asked about
   const [loading, setLoading] = useState(true);
@@ -137,7 +142,11 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
       }
       baseList.current = loaded.map(s => ({ ...s }));
       const owned = loaded.some(s => s.is_primary);
-      setSenders([...loaded, ...added.filter(a => !loaded.some(s => s.address === a.address))
+      // Typed on an earlier visit: the whole list if the stored one stands, else the senders it added.
+      const kept = typedRef.current;
+      const had = kept?.base ? parseSenders(kept.base) : [];
+      const mine = added.length > 0 ? added : (kept?.senders ?? []).filter(a => !had.some(s => s.address === a.address));
+      setSenders(kept && added.length === 0 && kept.base === baseRaw.current ? kept.senders : [...loaded, ...mine.filter(a => !loaded.some(s => s.address === a.address))
         .map(a => (owned && a.is_primary ? { ...a, is_primary: false, sharing_level: 'dont_overshare' as const } : a))]);
       cleanSnapshot.current = JSON.stringify({ enabled: enabledResult.data.value === 'true', senders: loaded });
       setLoading(false);
@@ -146,8 +155,11 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    if (!loading && !loadFailed) hooks.current.onDirtyChange?.(JSON.stringify({ enabled, senders }) !== cleanSnapshot.current, enabled);
-  }, [enabled, senders, loading, loadFailed, saving]);
+    if (loading || loadFailed) return;
+    hooks.current.onDirtyChange?.(JSON.stringify({ enabled, senders }) !== cleanSnapshot.current, enabled);
+    const stored = JSON.stringify((JSON.parse(cleanSnapshot.current) as { senders: SafeSender[] }).senders);
+    setTyped(JSON.stringify(senders) === stored ? undefined : { senders, base: baseRaw.current });
+  }, [enabled, senders, loading, loadFailed, saving, setTyped]);
 
   const handleSave = async (): Promise<boolean> => {
     setSaving(true);

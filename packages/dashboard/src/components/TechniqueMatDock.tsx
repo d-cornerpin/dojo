@@ -25,7 +25,7 @@ const readText = (file: File) => new Promise<string | null>((resolve) => {
  * so trainer edits (via tools) and the user's manual edits stay in sync.
  */
 export function TechniqueMatDock() {
-  const { canvas, handleCanvasChange, saveTechnique, saving, unread, error, setError } = useTechniqueSession();
+  const { canvas, handleCanvasChange, saveTechnique, saving, unread, error, setError, clear } = useTechniqueSession();
   const { close } = useRightDock();
   const navigate = useNavigate();
   const [tagInput, setTagInput] = useState('');
@@ -69,6 +69,9 @@ export function TechniqueMatDock() {
         <div className="flex items-center justify-between gap-2">
           <h2 className="t-title">Technique Mat</h2>
           <div className="flex items-center gap-2">
+            {canvas.state === undefined && !unread && (
+              <Button kind="word" small onClick={() => { clear(); setTagInput(''); }}>Clear</Button>
+            )}
             <span className={`badge ${badge?.cls ?? ''}`}>{badge?.label ?? canvas.state}</span>
             <Button kind="icon" tip="Close" aria-label="Close technique mat" onClick={closeMat}>
               <Icon name="x" />

@@ -7,6 +7,7 @@ import { AccessPanel } from '../components/AccessPanel';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { QuietTimeCard } from '../components/QuietTimeCard';
 import { SoFarCard } from '../components/SoFarCard';
+import { useDraft } from '../hooks/useDraft';
 import { useGuardedLoad } from '../lib/load-guard';
 import { saveBlobAs } from '../lib/save-file';
 import { AgentModelSelect } from '../components/AgentModelOption';
@@ -33,8 +34,8 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
 
   const [models, setModels] = useState<Model[]>([]);
   const [providerNameById, setProviderNameById] = useState<Record<string, string>>({});
-  const [systemPrompt, setSystemPrompt] = useState('');
-  const [promptTouched, setPromptTouched] = useState(false);
+  // `base`: the saved prompt the typing started from, so a save never lands unseen on a newer one.
+  const [promptDraft, setPromptDraft] = useDraft<{ text: string; base: string } | undefined>(`prompt:${agent.id}`, undefined);
   const [promptSaveFailed, setPromptSaveFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [listsFailed, setListsFailed] = useState(false);
@@ -46,10 +47,8 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
     return r.ok ? { ok: true as const, data: r.data.content } : r;
   });
   const loadedPrompt = promptLoad.loadedKey === agent.id ? promptLoad.data : null;
-  useEffect(() => {
-    if (loadedPrompt !== null) { setSystemPrompt(loadedPrompt); setPromptTouched(false); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [promptLoad.settled]);   // each settled read replaces the draft (a save that fails never triggers one)
+  const systemPrompt = promptDraft?.text ?? loadedPrompt ?? '';
+  const promptTouched = promptDraft !== undefined;
 
   const [editedName, setEditedName] = useState(agent.name);
   const [saving, setSaving] = useState(false);
@@ -85,8 +84,13 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
     // Never send a prompt that was not read for this agent, and never a blank the owner did not type.
     if (!promptLoad.canSave(agent.id) || loadedPrompt === null) return;
     if (!promptTouched && !systemPrompt.trim()) return;
-    const result = await api.updateAgentConfig(agent.id, { systemPrompt, systemPromptBase: loadedPrompt });
-    if (result.ok) { promptLoad.adopt(systemPrompt); setPromptSaveFailed(false); toast.success('System prompt saved'); void onUpdated(); }
+    const sent = systemPrompt;
+    const result = await api.updateAgentConfig(agent.id, { systemPrompt: sent, systemPromptBase: promptDraft?.base ?? loadedPrompt });
+    if (result.ok) {
+      promptLoad.adopt(sent);
+      setPromptDraft((now) => (now && now.text !== sent ? { text: now.text, base: sent } : undefined));
+      setPromptSaveFailed(false); toast.success('System prompt saved'); void onUpdated();
+    }
     else {
       // What the owner typed stays in the editor. The saved version loads only if he asks for it.
       toast.error(result.error || 'Could not save system prompt.');
@@ -148,7 +152,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
         ) : promptSaveFailed && (
           <Note kind="error">
             Your prompt was not saved.{' '}
-            <Button small onClick={() => { setPromptSaveFailed(false); promptLoad.reload(); }}>Load the saved version</Button>
+            <Button small onClick={() => { setPromptSaveFailed(false); setPromptDraft(undefined); promptLoad.reload(); }}>Load the saved version</Button>
           </Note>
         )}
         closed={promptLoad.status === 'ready' && <p className="t-desc">{lines === 0 ? 'Empty' : `${lines} line${lines === 1 ? '' : 's'}`}</p>}
@@ -167,7 +171,11 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
                 aria-label="System prompt"
                 className="min-h-[240px]"
                 value={systemPrompt}
-                onChange={(e) => { setSystemPrompt(e.target.value); setPromptTouched(true); }}
+                onChange={(e) => {
+                  const text = e.target.value;
+                  const base = promptDraft?.base ?? loadedPrompt ?? '';
+                  setPromptDraft(text === base ? undefined : { text, base });
+                }}
                 spellCheck={false}
               />
               <div className="flex justify-end gap-2 mt-2.5">

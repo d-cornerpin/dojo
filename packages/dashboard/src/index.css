@@ -745,6 +745,7 @@ details[open] > summary::after { transform: rotate(45deg); }
     z-index: 45;
     border-left: none;
     border-bottom: 1px solid var(--hair);
+    background: var(--solid);
     box-shadow: 0 28px 60px -26px var(--shadow);
     transition: height 0.42s cubic-bezier(.4, 0, .2, 1);
   }

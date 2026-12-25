@@ -54,6 +54,7 @@ export const FilesTab = ({ technique }: { technique: { id: string; files: Array<
 
   const files = technique.files.filter(f => !f.isDirectory);
   const dirs = technique.files.filter(f => f.isDirectory);
+  if (technique.files.length === 0) return <div className="empty"><p>No files yet.</p></div>;
 
   return (
     <div className="flex flex-wrap items-start gap-4">

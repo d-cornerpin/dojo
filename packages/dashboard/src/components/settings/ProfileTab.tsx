@@ -1,8 +1,9 @@
 // ── Settings → The Profile tab: the owner profile and the identity files behind it.
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
+import { useDraft } from '../../hooks/useDraft';
 import { Button, Cards, FoldCard, Loading, Note, Saved } from '../ui';
 
 type OwnerMailboxRow = { address: string; provider: 'google' | 'microsoft'; accountId: string };
@@ -10,10 +11,9 @@ const PROVIDER_LABEL: Record<OwnerMailboxRow['provider'], string> = { google: 'G
 
 
 export const ProfileTab = () => {
-  const [userName, setUserName] = useState('');
-  const [userProfile, setUserProfile] = useState('');
-  const profileNow = useRef(userProfile);   // what the box holds when an await returns, not when it began
-  profileNow.current = userProfile;
+  const [nameDraft, setNameDraft] = useDraft<string | undefined>('profile:name', undefined);
+  // `base`: the saved text the typing started from, so a save never lands unseen on a newer one.
+  const [aboutDraft, setAboutDraft] = useDraft<{ text: string; base: string } | undefined>('profile:about', undefined);
   const [savingName, setSavingName] = useState(false);
   const [savedName, setSavedName] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -31,20 +31,27 @@ export const ProfileTab = () => {
   const loadingName = nameLoad.status === 'loading';
   const loadingProfile = profileLoad.status === 'loading';
   const mailboxes = profileLoad.data?.mailboxes ?? [];
-  const firstLine = userProfile.split('\n').map((l) => l.replace(/^#+/, '').trim()).find(Boolean);
   const loadedName = nameLoad.data;
   const loadedProfile = profileLoad.data?.content ?? null;
-  useEffect(() => { if (nameLoad.status === 'ready') setUserName(loadedName ?? ''); }, [nameLoad.status, loadedName]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (loadedProfile !== null) setUserProfile(loadedProfile); }, [profileLoad.settled]);
+  const userName = nameDraft ?? loadedName ?? '';
+  const userProfile = aboutDraft?.text ?? loadedProfile ?? '';
+  const profileNow = useRef(userProfile);   // what the box holds when an await returns, not when it began
+  profileNow.current = userProfile;
+  const firstLine = userProfile.split('\n').map((l) => l.replace(/^#+/, '').trim()).find(Boolean);
 
   const handleSaveName = async () => {
     if (!nameLoad.canSave('owner_name')) return;
     setSavingName(true);
     setSavedName(false);
     setNameError(null);
-    const result = await api.setSetting('owner_name', userName.trim());
-    if (result.ok) { setSavedName(true); setTimeout(() => setSavedName(false), 2000); if (profileNow.current === loadedProfile) profileLoad.reload(); }   // the profile's name line follows; an edit in progress is left alone
+    const sent = userName;
+    const result = await api.setSetting('owner_name', sent.trim());
+    if (result.ok) {
+      setSavedName(true); setTimeout(() => setSavedName(false), 2000);
+      nameLoad.adopt(sent.trim());
+      setNameDraft((now) => (now === sent ? undefined : now));
+      if (profileNow.current === loadedProfile) profileLoad.reload();   // the profile's name line follows; an edit in progress is left alone
+    }
     else setNameError(result.error || 'Your name was not saved.');
     setSavingName(false);
   };
@@ -54,14 +61,18 @@ export const ProfileTab = () => {
     setSavingProfile(true);
     setSavedProfile(false);
     setSaveError(null);
-    const result = await api.updateIdentity('USER.md', userProfile, loadedProfile);
+    const sent = userProfile;
+    const base = savedMeanwhile ?? aboutDraft?.base ?? loadedProfile;
+    const result = await api.updateIdentity('USER.md', sent, base);
     if (result.ok) {
+      setAboutDraft((now) => (now && now.text !== sent ? { text: now.text, base: sent } : undefined));
       setSavedProfile(true); setTimeout(() => setSavedProfile(false), 2000);
       setSavedMeanwhile(null);
-      profileLoad.adopt({ ...(profileLoad.data ?? {}), content: userProfile });
+      profileLoad.adopt({ ...(profileLoad.data ?? {}), content: sent });
     } else if (typeof result.current === 'string') {
       // The answer carries the text saved meanwhile: the owner's typing stays, the newer text is
       // shown under it, and it becomes the base of the next save.
+      setAboutDraft((now) => now ?? { text: sent, base });
       setSavedMeanwhile(result.current);
       profileLoad.adopt({ ...(profileLoad.data ?? {}), content: result.current });
       setSaveError('Your profile changed since you loaded it, so it was not saved. The saved text is below and yours is kept; Save again to replace it.');
@@ -91,7 +102,7 @@ export const ProfileTab = () => {
             <input
               type="text"
               value={userName}
-              onChange={(e) => setUserName(e.target.value)}
+              onChange={(e) => setNameDraft(e.target.value)}
               placeholder="Your name"
               aria-label="Your name"
             />
@@ -131,7 +142,7 @@ export const ProfileTab = () => {
           <Note kind="error">
             {saveError}{' '}
             {savedMeanwhile === null && (
-              <Button small onClick={() => { setSaveError(null); profileLoad.reload(); }}>Load the saved version</Button>
+              <Button small onClick={() => { setSaveError(null); setAboutDraft(undefined); profileLoad.reload(); }}>Load the saved version</Button>
             )}
           </Note>
         )}
@@ -146,7 +157,11 @@ export const ProfileTab = () => {
           ) : profileLoad.status === 'ready' && (
             <textarea
               value={userProfile}
-              onChange={(e) => setUserProfile(e.target.value)}
+              onChange={(e) => {
+                const text = e.target.value;
+                const base = aboutDraft?.base ?? loadedProfile ?? '';
+                setAboutDraft(text === base ? undefined : { text, base });
+              }}
               aria-label="About you"
               className="w-full resize-y min-h-[240px]"
             />

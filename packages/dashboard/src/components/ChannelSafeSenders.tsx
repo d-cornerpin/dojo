@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useDraft } from '../hooks/useDraft';
 import { AddForm } from './AddForm';
 import * as api from '../lib/api';
 import { useGuardedLoad } from '../lib/load-guard';
@@ -97,10 +98,10 @@ export const ChannelSafeSenders = ({
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<SafeSender | null>(null);   // the owner entry, while asked about
   const [opened, setOpened] = useState<string | null>(null);
-  const [newAddress, setNewAddress] = useState('');
-  const [newName, setNewName] = useState('');
-  const [newDescription, setNewDescription] = useState('');
-  const [newSharingLevel, setNewSharingLevel] = useState<SharingLevel>('dont_overshare');
+  const [newAddress, setNewAddress] = useDraft(`${configKey}:address`, '');
+  const [newName, setNewName] = useDraft(`${configKey}:name`, '');
+  const [newDescription, setNewDescription] = useDraft(`${configKey}:description`, '');
+  const [newSharingLevel, setNewSharingLevel] = useDraft<SharingLevel>(`${configKey}:level`, 'dont_overshare');
   const busy = useRef(false);
 
   // The shared load guard (lib/load-guard.ts): the list and the exact stored text it came from. A failed or

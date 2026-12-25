@@ -9,6 +9,7 @@ import { HealerCard } from './CapabilityModelCards';
 import { isListedAgentModel } from '../../lib/role-models';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useToast } from '../../hooks/useToast';
+import { useEdited } from '../../hooks/useDraft';
 import { AgentModelOption } from '../AgentModelOption';
 import { Button, Cards, Field, FoldCard, Loading, Note, Question, Select, Saved } from '../ui';
 
@@ -33,8 +34,8 @@ export const DreamingTab = () => {
 const DreamingEditor = ({ config, refresh }: { config: DreamingConfig; refresh: () => Promise<void> }) => {
   const toast = useToast();
   const [models, setModels] = useState<Model[]>([]);
-  const [dreamModelId, setDreamModelId] = useState(config.modelId ?? 'auto');
-  const [dreamTime, setDreamTime] = useState(config.dreamTime);
+  const [dreamModelId, setDreamModelId] = useEdited('dreaming:model', config.modelId ?? 'auto');
+  const [dreamTime, setDreamTime] = useEdited('dreaming:time', config.dreamTime);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);

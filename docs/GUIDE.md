@@ -36,7 +36,7 @@ What the Dojo remembers, in tabs: Entries (the memories, which you can read and 
 ## Techniques
 
 Reusable know-how you teach an agent.
-- Start a new technique and a trainer talks you through it.
+- Start a new technique and a trainer talks you through it. What you type on the Technique Mat stays when you close it; Clear starts a new one over.
 - Open a technique to read, edit or publish it. Unpublish and Delete are behind the three dots.
 - Pin a technique with the pin button at the foot of its card. The switch at the top of a published card turns it on or off.
 
@@ -71,7 +71,7 @@ The condition of the Dojo.
 
 ## Settings
 
-House rules. The tabs are Dojo, Providers, Models, Router, Profile, Security, Sensei, Channels, Integrations, Voice and Update. Each is described below. A card with much in it starts closed and says its state in one line. Press its head to open it; it opens by itself when something needs you.
+House rules. The tabs are Dojo, Providers, Models, Router, Profile, Security, Sensei, Channels, Integrations, Voice and Update. Each is described below. A card with much in it starts closed and says its state in one line. Press its head to open it; it opens by itself when something needs you. Unsaved changes to Access, your profile, an agent's instructions, safe senders, Dreaming, Healing and the test message are still there when you come back, until you sign out or reload. Passwords and keys are not kept.
 
 ### Settings → Dojo
 

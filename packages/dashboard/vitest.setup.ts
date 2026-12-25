@@ -29,3 +29,6 @@ afterEach(() => {
   // A test that opts out of the tripwire uses `vi.stubGlobal('fetch', ...)`; this stops it leaking.
   vi.unstubAllGlobals();
 });
+
+// Text typed and kept outside a page must not reach the next test.
+afterEach(async () => { (await import('./src/hooks/useDraft')).forgetDrafts(); });

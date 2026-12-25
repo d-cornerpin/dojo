@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useDraft } from '../hooks/useDraft';
 import { useRequestGuard } from '../lib/load-guard';
 import type { HealthData, LogEntry } from '@dojo/shared';
 import type { LogEntryEvent, WsEvent } from '@dojo/shared';
@@ -161,8 +162,10 @@ export const Health = () => {
   const [imBridge, setImBridge] = useState<IMBridgeStatus | null>(null);
   const [resources, setResources] = useState<api.ResourceData | null>(null);
   const [tunnel, setTunnel] = useState<TunnelCardStatus | null>(null);
-  const [testTo, setTestTo] = useState('');
-  const [testMsg, setTestMsg] = useState('');
+  const [typedTo, setTestTo] = useDraft<string | undefined>('health:test-to', undefined);
+  const [testMsg, setTestMsg] = useDraft('health:test-message', '');
+  // The owner's own address until something else is typed.
+  const testTo = typedTo ?? imBridge?.ownerAddress ?? '';
   const [sendingTest, setSendingTest] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const { subscribe } = useWebSocket();
@@ -191,10 +194,6 @@ export const Health = () => {
       if (watchdogResult?.ok) setWatchdog(watchdogResult.data);
       if (imResult?.ok) {
         setImBridge(imResult.data);
-        // Prefill the test box's To field with the owner's own address, once. A
-        // later poll must not overwrite what the owner typed.
-        const ownerAddress = imResult.data.ownerAddress ?? '';
-        setTestTo((cur) => cur || ownerAddress);
       }
       if (resourceResult?.ok) setResources(resourceResult.data);
       if (tunnelResult?.ok) setTunnel(tunnelResult.data);

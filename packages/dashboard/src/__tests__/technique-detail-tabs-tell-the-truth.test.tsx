@@ -38,6 +38,12 @@ const answer = (path: string, a: Answer) => server.pending.get(`/techniques${pat
 beforeEach(() => { server.pending.clear(); server.fixed.clear(); server.calls.length = 0; });
 
 describe('technique tabs tell the truth', () => {
+  it('an empty technique says one thing and does not ask for a file to be picked', () => {
+    render(<FilesTab technique={{ id: 't1', files: [] }} />);
+    expect(screen.getByText('No files yet.')).toBeTruthy();
+    expect(screen.queryByText('Pick a file to see it.')).toBeNull();
+  });
+
   it('shows the latest click even when the older read answers last', async () => {
     render(<FilesTab technique={technique} />);
     fireEvent.click(screen.getByText(/a\.md/));

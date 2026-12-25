@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from 'react';
 import { SETTINGS_CARDS, type Model } from '@dojo/shared';
 import * as api from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
+import { useEdited } from '../../hooks/useDraft';
 import { engineRoleId, loadEngineRoleIds } from '../../lib/engine-role-ids';
 import { formatDate } from '../../lib/dates';
 import { AgentModelOption } from '../AgentModelOption';
@@ -260,9 +261,9 @@ export const HealerCard = ({ models }: { models: Model[] }) => {
 };
 
 const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: HealerCfg; refresh: () => Promise<void> }) => {
-  const [healerModelId, setHealerModelId] = useState(config.modelId ?? 'auto');
-  const [healerTime, setHealerTime] = useState(config.healerTime);
-  const [healerMode, setHealerMode] = useState<'active' | 'monitor'>(config.healerMode);
+  const [healerModelId, setHealerModelId] = useEdited('healer:model', config.modelId ?? 'auto');
+  const [healerTime, setHealerTime] = useEdited('healer:time', config.healerTime);
+  const [healerMode, setHealerMode] = useEdited<'active' | 'monitor'>('healer:mode', config.healerMode);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failed, setFailed] = useState(false);
