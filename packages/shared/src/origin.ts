@@ -171,12 +171,14 @@ export function deriveOrigin(f: OriginFields): MessageOrigin {
     };
   }
 
-  // 5. Engine coordination wearing role='user' (scheduler/tracker/healer/system…).
+  // 5. Engine words wearing role='user': a stamped intent is a work order this agent acts on, so it is
+  // authorized and read whole; a marker (scheduler/tracker/healer/system…) is a notice.
+  if (f.originIntent) return { ...engineOrigin(trimmed), intent: f.originIntent, authorized: true };
   if (ENGINE_SCAFFOLD_RE.test(trimmed) || trimmed.startsWith(SOURCE_ENVELOPE_OPENER)) {
     return engineOrigin(trimmed);
   }
 
-  // 6. Plain text = the owner on dashboard chat.
+  // 6. Plain text = the owner on dashboard chat: their messages from before the channel stamp carry no mark.
   return {
     kind: 'user', relation: 'owner', channel: 'dashboard',
     senderName: null, senderId: null, threadId: null, intent: null, authorized: true,

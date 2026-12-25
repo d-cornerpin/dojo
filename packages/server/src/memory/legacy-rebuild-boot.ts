@@ -7,6 +7,7 @@ import { rebuildLegacyMixedNotes, type LegacyRebuildStats } from './legacy-notes
 import { rebuildGuard } from './rebuild-signals.js';
 import { openCatchUps, replacePlaceholdersInBackground } from './out-of-view.js';
 import { clearOn } from './writer.js';
+import { blankStoredSummariesOnce } from './blank-stored-summaries.js';
 
 const logger = createLogger('legacy-rebuild-boot');
 
@@ -44,8 +45,8 @@ export function resumeCatchUpsAtBoot(): number {
 }
 
 /** Called once from boot: a restart lets every waiting writer be asked again, and after the settle the open
- *  catch-ups resume and the older-notes rebuild runs. Returns at once; the timer never holds a process open. */
+ *  catch-ups resume, the stored summaries are blanked once and the older-notes rebuild runs. Returns at once; the timer never holds a process open. */
 export function scheduleLegacyRebuildAtBoot(): void {
   clearOn({ kind: 'boot' });
-  setTimeout(() => { resumeCatchUpsAtBoot(); void runLegacyRebuildAtBoot(); }, BOOT_SETTLE_MS).unref();
+  setTimeout(() => { resumeCatchUpsAtBoot(); void blankStoredSummariesOnce(); void runLegacyRebuildAtBoot(); }, BOOT_SETTLE_MS).unref();
 }

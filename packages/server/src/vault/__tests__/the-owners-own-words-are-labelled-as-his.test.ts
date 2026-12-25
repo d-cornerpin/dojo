@@ -12,13 +12,21 @@ import { doneDb } from '../../work/done/__tests__/helpers/done-db.js';
 import { getDreamerAgentId } from '../../config/platform.js';
 import { resetReaderPoolForTest } from '../../memory/reader-pool.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
+import { insertMessage } from '../../memory/message-store.js';
 import { computeTurnAddress, type TurnAddress } from '../../agent/v2/turn-address.js';
 
 const OWNER_ADDRESS = { kind: 'person', name: 'the owner', relation: 'owner', isOwner: true } as TurnAddress;
 const AGENT_ADDRESS = { kind: 'agent', name: 'ranger', relation: 'agent', isOwner: false } as TurnAddress;
 
+const marks = (): unknown => doneDb().prepare('SELECT is_pinned, is_permanent FROM vault_entries').get();
 const storedSource = (agentId: string): string =>
   (doneDb().prepare('SELECT source FROM vault_entries WHERE agent_id = ?').get(agentId) as { source: string }).source;
+
+/** The owner writes this to the main agent on the dashboard. */
+const ownerWrites = (content: string): void => {
+  insertMessage({ agentId: MAIN, role: 'user', content, channel: 'dashboard', senderId: 'owner', authorized: true,
+    inboundMeta: JSON.stringify({ channel: 'dashboard', accountKind: 'agent', authorized: true, relation: 'owner' }) });
+};
 
 beforeEach(() => { freshBoard(); resetReaderPoolForTest(); });
 
@@ -26,10 +34,27 @@ describe("the owner's own words are labelled as his", () => {
   it('a verbatim save in an owner turn is stored as the owner\'s', async () => {
     const ctx = openTurnContext(MAIN);
     ctx.address = OWNER_ADDRESS;
-    const saved = await call(MAIN, 'vault_remember', { content: 'the spare key is in the blue binder', type: 'fact', verbatim: true });
+    ownerWrites('Remember this word for word: “The spare key is\n in the blue binder.” Thanks!');
+    const saved = await call(MAIN, 'vault_remember', { content: 'the spare key is in the blue binder', type: 'fact', verbatim: true, pin: true });
     endTurnContext(MAIN);
     expect(saved.isError).toBe(false);
     expect(storedSource(MAIN)).toBe('owner');
+    expect(marks()).toEqual({ is_pinned: 1, is_permanent: 1 });
+    expect(saved.content).not.toContain('ordinary memory');
+  });
+
+  it('words the owner never wrote are saved whole as an ordinary memory, and the result says so', async () => {
+    const ctx = openTurnContext(MAIN);
+    ctx.address = OWNER_ADDRESS;
+    ownerWrites('the spare key is in the blue binder now');
+    const saved = await call(MAIN, 'vault_remember', { content: 'the owner keeps the spare key in a binder', type: 'fact', verbatim: true, pin: true });
+    endTurnContext(MAIN);
+    expect(saved.isError).toBe(false);
+    expect(storedSource(MAIN)).toBe('agent');
+    expect(marks()).toEqual({ is_pinned: 1, is_permanent: 0 });
+    expect(doneDb().prepare('SELECT content FROM vault_entries').pluck().get()).toBe('the owner keeps the spare key in a binder');
+    expect(saved.content).toContain('saved as an ordinary memory');
+    expect(saved.content).toContain('It is not permanent; pass permanent: true if it must never fade.');
   });
 
   it('the same verbatim save by a helper in a turn that serves another agent is stored as an agent one', async () => {

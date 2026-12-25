@@ -80,7 +80,7 @@ export async function runTechniqueDependencyAuditOnce(): Promise<void> {
   // Insert the message, then wake the trainer to handle it.
   try {
     const msgId = uuidv4();
-    insertMessage({ id: msgId, agentId: trainerId, role: 'user', content: message });
+    insertMessage({ id: msgId, agentId: trainerId, role: 'user', content: message, originIntent: 'technique_audit' });
     broadcast({
       type: 'chat:message',
       agentId: trainerId,

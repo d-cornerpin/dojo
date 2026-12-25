@@ -120,55 +120,55 @@ describe('a cited work id is resolved against the spine before the summary is st
     seedCommitment(LIVE, 'open', 'send Lawyer the offsite budget');
   });
 
-  it('a dead obligation carries its terminal state, as of the write (the incident)', () => {
+  it('a dead obligation carries its terminal state, as of the write (the incident)', async () => {
     const before = `- Two quotes are still parked, waiting on Cousin's address [${DEAD}].`;
-    const after = annotateSummaryObligations(before);
+    const after = await annotateSummaryObligations(before);
     expect(after).toContain(SUMMARY_OBLIGATION_MARK);
     expect(after).toContain('abandoned');
     // the agent's own words are never rewritten — the annotation is appended
     expect(after).toContain("Two quotes are still parked, waiting on Cousin's address");
   });
 
-  it('a live obligation keeps its date and says it is still open', () => {
-    const after = annotateSummaryObligations(`- still owed: the offsite budget for Lawyer [${LIVE}].`);
+  it('a live obligation keeps its date and says it is still open', async () => {
+    const after = await annotateSummaryObligations(`- still owed: the offsite budget for Lawyer [${LIVE}].`);
     expect(after).toContain(SUMMARY_OBLIGATION_MARK);
     expect(after).toContain('open');
     expect(after).not.toContain('abandoned');
   });
 
-  it('a cited id that resolves to NOTHING is marked unverifiable, never declared dead', () => {
-    const after = annotateSummaryObligations('- still owed: something [cmt:000000000000].');
+  it('a cited id that resolves to NOTHING is marked unverifiable, never declared dead', async () => {
+    const after = await annotateSummaryObligations('- still owed: something [cmt:000000000000].');
     expect(after).toContain(SUMMARY_OBLIGATION_MARK);
     expect(after.toLowerCase()).toContain('no matching record');
     expect(after).not.toContain('abandoned');
   });
 
-  it('NON-obligation content is byte-identical — the summary is still a summary', () => {
+  it('NON-obligation content is byte-identical — the summary is still a summary', async () => {
     const text = [
       '[2026-08-10 09:00–11:30] The owner runs Acme Corp (advertising and video production).',
       "The owner's favorite movie is Meet Grocer Black.",
       'RESOLVED: the 500 on /api/tracker — fixed by the migration on 2026-08-09',
     ].join('\n');
-    expect(annotateSummaryObligations(text)).toBe(text);
+    expect(await annotateSummaryObligations(text)).toBe(text);
   });
 
-  it('an obligation line with NO cited id is left exactly as written (no prose guessing)', () => {
+  it('an obligation line with NO cited id is left exactly as written (no prose guessing)', async () => {
     const text = '- Two quotes are still parked, waiting on Cousin\'s address.';
-    expect(annotateSummaryObligations(text)).toBe(text);
+    expect(await annotateSummaryObligations(text)).toBe(text);
   });
 
-  it('it is IDEMPOTENT — the hygiene pass and the write path cannot double-stamp a line', () => {
-    const once = annotateSummaryObligations(`- still owed: roof quote [${DEAD}].`);
-    expect(annotateSummaryObligations(once)).toBe(once);
+  it('it is IDEMPOTENT — the hygiene pass and the write path cannot double-stamp a line', async () => {
+    const once = await annotateSummaryObligations(`- still owed: roof quote [${DEAD}].`);
+    expect(await annotateSummaryObligations(once)).toBe(once);
   });
 
-  it('only the cited LINE moves; its neighbours are untouched', () => {
+  it('only the cited LINE moves; its neighbours are untouched', async () => {
     const text = [
       'The owner asked for the fence quote on 2026-08-01.',
       `- still owed: email Cousin the roof quote [${DEAD}].`,
       "The owner's favorite movie is Meet Grocer Black.",
     ].join('\n');
-    const out = annotateSummaryObligations(text).split('\n');
+    const out = (await annotateSummaryObligations(text)).split('\n');
     expect(out[0]).toBe('The owner asked for the fence quote on 2026-08-01.');
     expect(out[2]).toBe("The owner's favorite movie is Meet Grocer Black.");
     expect(out[1]).toContain(SUMMARY_OBLIGATION_MARK);

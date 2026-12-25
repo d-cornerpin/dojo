@@ -7,6 +7,7 @@ import { isPrimaryAgent, isDreamerAgent } from '../config/platform.js';
 import { createEntry, recordVaultUse, semanticSearch, findNearDuplicateEntry, markObsolete, getEntry, updateEntry, isOverEntryLimit, AGENT_ENTRY_CUT_NOTE, listEntriesBounded, lastSemanticSearchWindow, formatCitationSuffix, resolveRecallScope, OWNER_VAULT_AGENT_ID, refuseCredentialContent, CredentialContentError, type VaultEntry } from './store.js';
 import { searchUnfiledArchives, UNFILED_ARCHIVE_LABEL, type UnfiledArchiveSnippet } from './retrieval.js';
 import { isObligationNote, obligationTags } from '../work/obligation-memory.js';
+import { ownerWroteWords } from '../tracker/owner-words.js';
 import { entrySourceFor, formatSourceNote, isStandingInstruction } from './entry-source.js';
 
 /** The kinds a saved fact may have. The agent tool and the dashboard check against this one list. */
@@ -156,7 +157,6 @@ export async function executeVaultRemember(
   const tags = ((args.tags as string[]) ?? []).filter((t) => !/^matter:/i.test(t));
   if (matter) tags.push(`matter:${matter}`);
   const pin = (args.pin as boolean) ?? false;
-  const permanent = (args.permanent as boolean | undefined) ?? (pin && args.verbatim === true);
   const verbatim = (args.verbatim as boolean) ?? false;
   // After a near-duplicate bounce the model sets this to assert the fact is different, overriding the bounce.
   const distinct = (args.distinct as boolean) ?? false;
@@ -251,6 +251,12 @@ export async function executeVaultRemember(
     }
   }
 
+  // Words saved as the owner's exact ones must stand in a message of theirs; otherwise the save is an ordinary memory.
+  const asked = entrySourceFor(agentId, { verbatim });
+  const notTheirs = asked === 'owner' && !ownerWroteWords(agentId, content);
+  const source = notTheirs ? entrySourceFor(agentId, { verbatim: false }) : asked;
+  const permanent = (args.permanent as boolean | undefined) ?? (pin && verbatim && !notTheirs);
+
   const db = getDb();
   const agent = db.prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;
   // Read before the save: the new entry's own tag is then not among the names shown back.
@@ -266,7 +272,7 @@ export async function executeVaultRemember(
       tags,
       isPinned: pin,
       isPermanent: permanent,
-      source: entrySourceFor(agentId, { verbatim }),
+      source,
       citation,
       distinct,
     });
@@ -281,6 +287,10 @@ export async function executeVaultRemember(
       ? `\n(Engine stripped ${charsRemoved} chars of narrative filler before saving.)`
       : '';
 
+    const ownWordsNote = notTheirs
+      ? `\nThese words are in none of the owner's recent messages to you, so this is saved as an ordinary memory, not as the owner's exact words. To keep theirs, copy them from their message and save again with verbatim: true.${pin && args.permanent == null ? ' It is not permanent; pass permanent: true if it must never fade.' : ''}`
+      : '';
+
     // Echo the captured source so the agent can confirm it stuck.
     const citationSuffix = formatCitationSuffix(entry.citation);
 
@@ -289,7 +299,7 @@ export async function executeVaultRemember(
       ? `\nSaved under the matter "${matter}". These matter names exist already: ${nearNames.join(', ')}. If it belongs to one of them, use that name next time.`
       : '';
 
-    return `Remembered [${type}]${flagStr}: "${entry.content.slice(0, 120)}${entry.content.length > 120 ? '…' : ''}"${citationSuffix}\nEntry ID: ${entry.id}${compressionNote}${cutNote}${matterNote}`;
+    return `Remembered [${type}]${flagStr}: "${entry.content.slice(0, 120)}${entry.content.length > 120 ? '…' : ''}"${citationSuffix}\nEntry ID: ${entry.id}${compressionNote}${cutNote}${ownWordsNote}${matterNote}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('vault_remember failed', { error: msg }, agentId);

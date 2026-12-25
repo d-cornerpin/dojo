@@ -131,10 +131,10 @@ const pickupOf = (agentId: string): { pickupSeq: number; ask: string | null } =>
 };
 const idSet = (rows: unknown): Set<string> => new Set((rows as { id: string }[]).map((row) => row.id));
 
-/** The rows the assembler shows only as an EVENTS-lane gist: engine notices and unauthorised person inbound. */
+/** The rows the assembler shows only as an EVENTS-lane gist: engine notices and unauthorised person inbound.
+ *  An engine work order (a dream cycle's batch) is authorized, so it is read whole. */
 export function shownOnlyAsGist(m: Message): boolean {
-  return m.role === 'user' &&
-    (m.origin?.kind === 'engine' || (m.origin?.kind === 'user' && m.origin?.authorized === false));
+  return m.role === 'user' && m.origin?.authorized === false;
 }
 
 /** Which rows a view shows: on one kept to a conversation, that conversation's, this turn's own and the message

@@ -21,7 +21,7 @@ import { inboundIsWork, deliverableJudged } from '../v2/classifiers/inbound-rout
 import { askReplyClaims, replyClaim, type ReplyClaim } from '../v2/reply-claims.js';
 import { settleFiller } from '../../memory/shape-judgment.js';
 import { beginFillerPass, isFiller, setFillerVerdicts } from '../../vault/filler.js';
-import { isObligationNote } from '../../work/obligation-memory.js';
+import { isObligationNote, saysStillOpen } from '../../work/obligation-memory.js';
 import { declaredDeliverableShape } from '../../work/deliverable-declaration.js';
 import { installDecisionModel, scriptDecisions, yes } from './decision-fake.js';
 
@@ -63,6 +63,7 @@ const QUESTIONS: Array<{ name: string; run: () => Promise<boolean | undefined>; 
   { name: 'deliverable', run: () => deliverableJudged(agent(), 'Here is the finished report.', true), cases: [[0.6, true], [0.4, false]], none: true },
   { name: 'filler', run: fillerSaid, cases: [[0.6, true], [0.45, false]], none: true },
   { name: 'obligation', run: () => isObligationNote(agent(), 'Need to return the drill.'), cases: [[0.8, true], [0.2, false]], none: false },
+  { name: 'still_open', run: () => saysStillOpen(agent(), 'The two quotes are parked.'), cases: [[0.6, true], [0.59, false], [0.2, false]], none: false },
   { name: 'owes_a_message', run: declared, cases: [[0.45, true], [0.35, false]], none: true },
   { name: 'claims_sent_to_third_party', run: () => replyClaimSaid('claims_sent_to_third_party'), cases: [[0.6, true], [0.4, false]], none: undefined },
   { name: 'claims_sent_to_counterparty', run: () => replyClaimSaid('claims_sent_to_counterparty'), cases: [[0.6, true], [0.4, false]], none: undefined },

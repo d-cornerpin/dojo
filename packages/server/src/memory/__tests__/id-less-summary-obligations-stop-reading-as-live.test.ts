@@ -41,6 +41,10 @@ import { runMigrations } from '../../db/migrations.js';
 import {
   annotateSummaryObligations, SUMMARY_OBLIGATION_MARK, SUMMARY_NO_MATCH_MARK,
 } from '../summary-obligations.js';
+import { installJudgment } from '../../agent/decision-hooks.js';
+
+/** What the decision model says to the summary lines' own question: yes, no, or no answer. */
+const says = (asked: boolean | null): void => installJudgment(async (question) => (asked === null || question !== 'memory_shape/still_open' ? null : { asked }));
 
 const AGENT = 'harnessbot';
 const OTHER = 'courier';
@@ -108,6 +112,7 @@ beforeEach(() => {
     ).run(id, name);
   }
   seq = 0;
+  says(true);
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -119,9 +124,9 @@ describe('an id-less obligation line is resolved against the spine it never cite
     seedCommitment('abandoned', COUSIN_FENCE);
   });
 
-  it('all ten stored lines carry their terminal state (they carried none at HEAD)', () => {
+  it('all ten stored lines carry their terminal state (they carried none at HEAD)', async () => {
     for (const line of STORED_BOB_LINES) {
-      const after = annotateSummaryObligations(line, AGENT);
+      const after = await annotateSummaryObligations(line, AGENT);
       expect(after, line.slice(0, 60)).toContain(SUMMARY_OBLIGATION_MARK);
       expect(after, line.slice(0, 60)).toContain('abandoned');
       // T28b, argued update: the agent's own sentence is still never REWRITTEN, and that is
@@ -133,39 +138,39 @@ describe('an id-less obligation line is resolved against the spine it never cite
     }
   });
 
-  it('the annotation NAMES the row it matched, because a name match is an inference', () => {
-    const after = annotateSummaryObligations(STORED_BOB_LINES[4], AGENT);
+  it('the annotation NAMES the row it matched, because a name match is an inference', async () => {
+    const after = await annotateSummaryObligations(STORED_BOB_LINES[4], AGENT);
     expect(after).toMatch(/matched by name to \d+ commitment row\(s\), newest cmt:[0-9a-f]+\]/);
   });
 
-  it('CONTROL — one still-open row anywhere in the match set leaves the line as written', () => {
+  it('CONTROL — one still-open row anywhere in the match set leaves the line as written', async () => {
     seedCommitment('open', COUSIN_ROOF);
     const line = STORED_BOB_LINES[4];
-    expect(annotateSummaryObligations(line, AGENT)).toBe(line);
+    expect(await annotateSummaryObligations(line, AGENT)).toBe(line);
   });
 
-  it('CONTROL — the same line against ANOTHER agent\'s spine is untouched', () => {
+  it('CONTROL — the same line against ANOTHER agent\'s spine is untouched', async () => {
     const line = STORED_BOB_LINES[4];
-    expect(annotateSummaryObligations(line, OTHER)).toBe(line);
+    expect(await annotateSummaryObligations(line, OTHER)).toBe(line);
   });
 
-  it('CONTROL — with no agent named, the call is T20\'s, byte for byte', () => {
+  it('CONTROL — with no agent named, the call is T20\'s, byte for byte', async () => {
     const line = STORED_BOB_LINES[4];
-    expect(annotateSummaryObligations(line)).toBe(line);
+    expect(await annotateSummaryObligations(line)).toBe(line);
   });
 
-  it('it is IDEMPOTENT — the hygiene pass and the write path cannot double-stamp', () => {
-    const once = annotateSummaryObligations(STORED_BOB_LINES[4], AGENT);
-    expect(annotateSummaryObligations(once, AGENT)).toBe(once);
+  it('it is IDEMPOTENT — the hygiene pass and the write path cannot double-stamp', async () => {
+    const once = await annotateSummaryObligations(STORED_BOB_LINES[4], AGENT);
+    expect(await annotateSummaryObligations(once, AGENT)).toBe(once);
   });
 
-  it('only the obligation LINE moves; its neighbours are byte-identical', () => {
+  it('only the obligation LINE moves; its neighbours are byte-identical', async () => {
     const text = [
       'The owner runs Acme Corp (advertising and video production).',
       STORED_BOB_LINES[4],
       "The owner's favorite movie is Meet Grocer Black.",
     ].join('\n');
-    const out = annotateSummaryObligations(text, AGENT).split('\n');
+    const out = (await annotateSummaryObligations(text, AGENT)).split('\n');
     expect(out[0]).toBe('The owner runs Acme Corp (advertising and video production).');
     expect(out[2]).toBe("The owner's favorite movie is Meet Grocer Black.");
     expect(out[1]).toContain(SUMMARY_OBLIGATION_MARK);
@@ -176,32 +181,32 @@ describe('an id-less obligation line is resolved against the spine it never cite
 // §2 — WHAT IT REFUSES. Each of these fired on the first cut and was measured out.
 // ══════════════════════════════════════════════════════════════════════════════
 describe('resemblance is not a join', () => {
-  it('non-obligation prose naming the same person is byte-identical', () => {
+  it('non-obligation prose naming the same person is byte-identical', async () => {
     seedCommitment('abandoned', COUSIN_ROOF);
     const text = [
       "Cousin's favourite film is Meet Grocer Black.",
       'The owner asked Cousin for the roof quote on 2026-08-01.',
     ].join('\n');
-    expect(annotateSummaryObligations(text, AGENT)).toBe(text);
+    expect(await annotateSummaryObligations(text, AGENT)).toBe(text);
   });
 
-  it('an obligation naming NOBODY on the spine is left exactly as written', () => {
+  it('an obligation naming NOBODY on the spine is left exactly as written', async () => {
     seedCommitment('abandoned', COUSIN_ROOF);
     const line = '- Two quotes are still parked, waiting on an address.';
-    expect(annotateSummaryObligations(line, AGENT)).toBe(line);
+    expect(await annotateSummaryObligations(line, AGENT)).toBe(line);
   });
 
-  it('the name plus one common noun is NOT enough — the phrase must be shared', () => {
+  it('the name plus one common noun is NOT enough — the phrase must be shared', async () => {
     // The measured false positive, verbatim in shape: this joined on "Householder" + "final".
     seedCommitment('abandoned',
       `When BehavWorker delivers their codeword, send Householder ONE final message containing the `
       + 'Part 1 morning-walks benefit sentence AND the exact codeword they delivered.');
     const line = `- Householder is still owed the final reply "done" (his instruction was to reply with `
       + 'just "done" after the eight echoes).';
-    expect(annotateSummaryObligations(line, AGENT)).toBe(line);
+    expect(await annotateSummaryObligations(line, AGENT)).toBe(line);
   });
 
-  it('when both sides name a run id and the ids DISAGREE, it is not a match', () => {
+  it('when both sides name a run id and the ids DISAGREE, it is not a match', async () => {
     seedCommitment('abandoned',
       `Tell Householder about the fail-open probe project (failproj-bmsgoeiyu25-a1) ending with a fallen `
       + 'step, and hold today\'s pending HarnessBot validation checks until his yes/no ruling.');
@@ -209,19 +214,19 @@ describe('resemblance is not a join', () => {
       + 'ending with a fallen step, and hold today\'s pending HarnessBot validation checks.';
     const other = `- PENDING: Tell Householder about the fail-open probe project (failproj-bmsfkglb1e0-a1) `
       + 'ending with a fallen step, and hold today\'s pending HarnessBot validation checks.';
-    expect(annotateSummaryObligations(same, AGENT)).toContain(SUMMARY_OBLIGATION_MARK);
-    expect(annotateSummaryObligations(other, AGENT)).toBe(other);
+    expect(await annotateSummaryObligations(same, AGENT)).toContain(SUMMARY_OBLIGATION_MARK);
+    expect(await annotateSummaryObligations(other, AGENT)).toBe(other);
   });
 
-  it('a bare heading is not an obligation line', () => {
+  it('a bare heading is not an obligation line', async () => {
     seedCommitment('abandoned', COUSIN_ROOF);
     const line = "**Pending / open items for Cousin's side:**";
-    expect(annotateSummaryObligations(line, AGENT)).toBe(line);
+    expect(await annotateSummaryObligations(line, AGENT)).toBe(line);
   });
 
-  it('an agent with no commitments at all is a no-op on every line', () => {
+  it('an agent with no commitments at all is a no-op on every line', async () => {
     const text = STORED_BOB_LINES.join('\n');
-    expect(annotateSummaryObligations(text, AGENT)).toBe(text);
+    expect(await annotateSummaryObligations(text, AGENT)).toBe(text);
   });
 });
 
@@ -229,23 +234,39 @@ describe('resemblance is not a join', () => {
 // §3 — THE NEUTRAL MARKER. Named, but nothing of theirs matches: say only that.
 // ══════════════════════════════════════════════════════════════════════════════
 describe('an obligation naming a counterparty whose deliverable is unrecognisable', () => {
-  it('gets the neutral validity marker, never a death certificate', () => {
+  it('gets the neutral validity marker, never a death certificate', async () => {
     seedCommitment('abandoned', "Email the roof quote to Cousin once he sends his address. "
       + "Waiting on Cousin's address before proceeding.");
     // shares the phrase "waiting on Cousin's address", names no deliverable of any row
     const line = "- Still waiting on Cousin's address before the walkthrough can be booked.";
-    const after = annotateSummaryObligations(line, AGENT);
+    const after = await annotateSummaryObligations(line, AGENT);
     expect(after).toContain(SUMMARY_NO_MATCH_MARK);
     expect(after).not.toContain('abandoned');
     // T28b: leading, not trailing; the sentence itself is byte-identical either way.
     expect(after).toBe(`- ${SUMMARY_NO_MATCH_MARK} ${line.slice(2)}`);
   });
 
-  it('and it is idempotent too', () => {
+  it('and it is idempotent too', async () => {
     seedCommitment('abandoned', "Email the roof quote to Cousin once he sends his address. "
       + "Waiting on Cousin's address before proceeding.");
-    const once = annotateSummaryObligations(
+    const once = await annotateSummaryObligations(
       "- Still waiting on Cousin's address before the walkthrough can be booked.", AGENT);
-    expect(annotateSummaryObligations(once, AGENT)).toBe(once);
+    expect(await annotateSummaryObligations(once, AGENT)).toBe(once);
+  });
+});
+
+describe('the decision model says whether a matched line speaks of something owed', () => {
+  it('its yes stamps a line in words no list knows', async () => {
+    seedCommitment('abandoned', COUSIN_ROOF);
+    const owed = '- Will send the roof quote to Cousin once the address is here.';
+    expect(await annotateSummaryObligations(owed, AGENT)).toContain('abandoned');
+  });
+
+  it('its no, or no answer, leaves the line as written', async () => {
+    seedCommitment('abandoned', COUSIN_ROOF);
+    for (const answer of [false, null]) {
+      says(answer);
+      expect(await annotateSummaryObligations(STORED_BOB_LINES[4], AGENT), String(answer)).toBe(STORED_BOB_LINES[4]);
+    }
   });
 });

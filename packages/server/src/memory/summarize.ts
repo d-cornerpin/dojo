@@ -185,7 +185,7 @@ function unusableOutput(text: string, abortSignal?: AbortSignal): string | null 
 export async function generateSummary(params: Parameters<typeof writeSummary>[0]): Promise<SummaryResult> {
   const r = settleSummaryCall(await writeSummary(params), params.agentId, params.modelId, params.abortSignal);
   if (!r.ok) return r;
-  const pasted = settleSummaryDates(pasteOwnerWords(annotateSummaryObligations(r.text, params.agentId), params.content, params.agentId, params.depth === 0), params.content);
+  const pasted = settleSummaryDates(pasteOwnerWords(await annotateSummaryObligations(r.text, params.agentId), params.content, params.agentId, params.depth === 0), params.content);
   const text = redactText(pasted, [params.agentId]);
   return text === r.text ? r : { ok: true, text, tokenCount: estimateTokens(text) };
 }

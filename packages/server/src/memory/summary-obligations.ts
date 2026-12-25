@@ -1,12 +1,13 @@
 // A summary is not a second ledger: this reads the work id the summariser cites (`memory/summarize.ts`), at WRITE,
 // once, into the stored text (summaries ride the cacheable prefix, so render reads the row as stored). It ANNOTATES,
 // never rewrites: the finding is bracketed on the same line. It never guesses: an id line needs a literal join token
-// (`cmt:<hex>`); an id-less line needs obligation prose, a counterparty AND a deliverable on the
-// agent's own spine rows, and no open row. `work/obligation-memory.ts` is the ONE resolver.
+// (`cmt:<hex>`); an id-less line needs a counterparty AND a deliverable on the agent's own spine rows, no open
+// row, and the decision model's yes that it says something is still open (no answer: the line stays as written).
+// `work/obligation-memory.ts` is the ONE resolver.
 
 import {
   obligationTags, obligationVerdict,
-  idlessObligationVerdict, commitmentVocabularyFor, type RowVocabulary,
+  idlessObligationVerdict, commitmentVocabularyFor, saysStillOpen, type RowVocabulary,
 } from '../work/obligation-memory.js';
 
 /** The opening of the engine's appended finding: one literal, so writer, idempotence check and tests agree. */
@@ -39,8 +40,9 @@ function findingFor(line: string): string | null {
 
 /** The finding for a line the model gave NO id, or null. It NAMES the matched row: a name match is an
  *  inference, and one the reader cannot check is a lie. */
-function idlessFindingFor(line: string, agentId: string, vocab: RowVocabulary[]): string | null {
+async function idlessFindingFor(line: string, agentId: string, vocab: RowVocabulary[]): Promise<string | null> {
   const verdict = idlessObligationVerdict(line, agentId, vocab);
+  if ((verdict.kind === 'closed' || verdict.kind === 'unmatched') && !(await saysStillOpen(agentId, line))) return null;
   switch (verdict.kind) {
     case 'closed':
       return `${SUMMARY_OBLIGATION_MARK}${today()}: ${verdict.states.join('/')}: matched by name to `
@@ -56,13 +58,13 @@ function idlessFindingFor(line: string, agentId: string, vocab: RowVocabulary[])
 
 /** Resolve every obligation line against the spine. Line-oriented (the annotation belongs to the item) and
  *  idempotent by the mark, so the write path and the hygiene pass can both run over the same text. */
-export function annotateSummaryObligations(text: string, agentId?: string): string {
+export async function annotateSummaryObligations(text: string, agentId?: string): Promise<string> {
   if (!text) return text;
   // The id-less leg is agent-scoped (a spine belongs to one agent); without an agent only id-cited lines resolve.
   const vocab = agentId ? commitmentVocabularyFor(agentId) : [];
   if (vocab.length === 0 && !text.includes('cmt:')) return text;
   let changed = false;
-  const out = text.split('\n').map((line) => {
+  const settle = async (line: string): Promise<string> => {
     const already = splitTrailingFinding(line);
     if (already) {
       // A leading finding is returned untouched, which keeps the pass idempotent.
@@ -71,11 +73,13 @@ export function annotateSummaryObligations(text: string, agentId?: string): stri
     }
     if (line.includes(SUMMARY_OBLIGATION_MARK) || line.includes(SUMMARY_NO_MATCH_MARK)) return line;
     const finding = findingFor(line)
-      ?? (agentId && vocab.length > 0 ? idlessFindingFor(line, agentId, vocab) : null);
+      ?? (agentId && vocab.length > 0 ? await idlessFindingFor(line, agentId, vocab) : null);
     if (!finding) return line;
     changed = true;
     return withLeadingFinding(line, finding);
-  });
+  };
+  const out: string[] = [];
+  for (const line of text.split('\n')) out.push(await settle(line));
   return changed ? out.join('\n') : text;
 }
 

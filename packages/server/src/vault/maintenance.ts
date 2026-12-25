@@ -104,11 +104,9 @@ function wakeupDreamer(cycleMessage: string): void {
   logger.debug('Dreamer session reset for fresh context', { dreamerId });
 
   const msgId = uuidv4();
-  // The cycle message is a plain role='user' row on the OWNER lane (origin_kind NULL), not an engine event:
-  // the assembler lifts engine-origin user rows out of the live tail into the EVENTS lane
-  // (memory/assembler.ts), which would divert the Dreamer's batch input. Cycle scoping is handled on the
-  // trigger side by the isDreamerAgent skips in loop.ts.
-  insertMessageIfAbsent({ id: msgId, agentId: dreamerId, role: 'user', content: cycleMessage });
+  // A work order on the owner lane, stamped as the engine's words: an events-lane row would reach the Dreamer
+  // only as a gist, and its batch must be read whole.
+  insertMessageIfAbsent({ id: msgId, agentId: dreamerId, role: 'user', content: cycleMessage, originIntent: 'dream_cycle' });
 
   broadcast({
     type: 'chat:message',

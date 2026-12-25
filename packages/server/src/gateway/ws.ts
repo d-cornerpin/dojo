@@ -148,6 +148,7 @@ export function stampPersistedRow(event: WsEvent): 'stamped' | 'orphan' | 'not-c
         a2aIntent: chatMsg.a2aIntent ?? null,
         a2aRequiresResponse: chatMsg.a2aRequiresResponse ?? null,
         inboundMeta: chatMsg.inboundMeta ?? null,
+        originIntent: row?.originIntent ?? null,
       });
     }
   }

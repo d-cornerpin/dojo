@@ -4,7 +4,8 @@
 // unverifiable, not dead. Terminal is `closed_at IS NOT NULL` (the schema's CHECK), so no state names are
 // copied here. A tag set is closed only when EVERY row it resolves to is. The id-less matcher
 // (`idlessObligationVerdict`) reads summary lines only (`memory/summary-obligations.ts`), never vault lines:
-// an obligation-shaped line, one agent's spine, annotating wholly terminal matches; never retiring a memory.
+// one agent's spine, by name, phrase and deliverable; whether a matched line says something is owed is
+// `saysStillOpen`'s to answer. It never retires a memory.
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
@@ -23,8 +24,16 @@ const CMT_TAG = /\bcmt:[0-9a-f]{6,}\b/gi;
 /** Does this note record a promise or to-do still owed? Only the decision model's yes says so; unsure, no model or a failed call answers no. */
 const OBLIGATION: Question = { type: 'noul', instructions: 'Does `note` record a promise or to-do that the writer still owes (to be kept or dropped later), rather than a fact, preference or standing rule?',
   criteria: { true: "I'll text the babysitter the new pickup time once it is set / Need to return the ladder to the neighbour this weekend / Promised to look up the swim club fees", false: 'States a fact, a code, a preference or a standing rule, or something already done: the bike lock code is 3019 / Always book window seats for the kids / Paid the water bill on Oct 3' } };
-export const isObligationNote = async (agentId: string, note: string): Promise<boolean> =>
-  (await judgment('memory_shape/obligation', { agentId, state: { note }, questions: { asked: OBLIGATION } }))?.asked === true;
+export const isObligationNote = (agentId: string, note: string): Promise<boolean> => modelSaysYes('obligation', OBLIGATION, agentId, note);
+
+/** Does this summary line say that something is still open? Asked apart from OBLIGATION: a summary tells of what is parked or waited for, not of a promise. */
+const STILL_OPEN: Question = { type: 'noul', instructions: 'Does `note` say that something is still open: still to be done or sent, held back, or waiting on someone?',
+  criteria: { true: "Still waiting on the neighbour's address before the ladder can go back / The swim club fees are parked until Monday / Will text the babysitter the new pickup time once it is set", false: 'Something already done, closed or dropped, or a plain fact: Paid the water bill on Oct 3 / The bike lock code is 3019 / The ladder went back; nothing is waiting any more' } };
+export const saysStillOpen = (agentId: string, note: string): Promise<boolean> => modelSaysYes('still_open', STILL_OPEN, agentId, note);
+
+async function modelSaysYes(name: string, asked: Question, agentId: string, note: string): Promise<boolean> {
+  return (await judgment(`memory_shape/${name}`, { agentId, state: { note }, questions: { asked } }))?.asked === true;
+}
 
 export function obligationTags(content: string): string[] {
   return [...new Set((content ?? '').toLowerCase().match(CMT_TAG) ?? [])];
@@ -87,9 +96,6 @@ export function retireObligationMemory(p: { workId: string; agentId: string; sta
   }
 }
 
-
-const IDLESS_OBLIGATION_PROSE =
-  /\b(?:waiting (?:on|for)|awaiting|parked|still owed?|outstanding|pending)\b/i;
 
 const NOT_A_COUNTERPARTY = new Set([
   'email', 'send', 'sends', 'sent', 'reply', 'record', 'note', 'waiting', 'wait',
@@ -182,7 +188,7 @@ export function idlessObligationVerdict(
   line: string, agentId: string, vocab?: RowVocabulary[],
 ): IdlessObligationVerdict {
   const text = (line ?? '').trim();
-  if (!text || !IDLESS_OBLIGATION_PROSE.test(text)) return { kind: 'not-an-obligation' };
+  if (!text) return { kind: 'not-an-obligation' };
   const rows = vocab ?? commitmentVocabulary(agentId);
   if (rows.length === 0) return { kind: 'not-an-obligation' };
 

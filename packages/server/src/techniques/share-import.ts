@@ -327,7 +327,7 @@ async function notifyTrainerOfImport(
   const message = parts.join('\n');
 
   const msgId = uuidv4();
-  insertMessage({ id: msgId, agentId: trainerId, role: 'user', content: message });
+  insertMessage({ id: msgId, agentId: trainerId, role: 'user', content: message, originIntent: 'technique_import' });
   broadcast({
     type: 'chat:message',
     agentId: trainerId,

@@ -106,6 +106,13 @@ export function ownerSaidSince(atMs: number, q: string, agentId: string, opts: S
   return saidIn(rows, q, floor, opts);
 }
 
+/** Did the owner write these words to this agent, in one message, white space, case and quotes set aside? The newest 500 are read. */
+export function ownerWroteWords(agentId: string, text: string): boolean {
+  const bare = (s: string): string => normalizeQuote(s).replace(/["'`]/g, '');
+  const wanted = bare(text);
+  return wanted !== '' && ownerWroteAfter(agentId, 0, { limit: 500, newestFirst: true }).some((m) => bare(m.words).includes(wanted));
+}
+
 /** Did the owner write anything, to any agent on any channel, at or after `atMs`? Newest first; stops at the first older row. */
 export function ownerWroteSince(atMs: number): boolean {
   const rows = getDb().prepare(

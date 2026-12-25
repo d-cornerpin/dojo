@@ -536,7 +536,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
 
         // Inject the cycle message and wake the permanent Healer
         const msgId = uuidv4();
-        insertMessageIfAbsent({ id: msgId, agentId: healerId, role: 'user', content: cycleMessage });
+        insertMessageIfAbsent({ id: msgId, agentId: healerId, role: 'user', content: cycleMessage, originIntent: 'healing_cycle' });
 
         broadcast({
           type: 'chat:message',

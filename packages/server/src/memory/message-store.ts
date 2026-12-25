@@ -385,6 +385,7 @@ export interface PersistedSnapshot extends BroadcastRow {
   content: string;
   /** The chat history route's own projection, so live and reloaded rows carry the same characters. */
   createdAtText: string;
+  originIntent: string | null;
 }
 
 /** The broadcast seam's row read (`gateway/ws.ts`). Not the `chat_messages` view: it returns nothing for
@@ -392,19 +393,19 @@ export interface PersistedSnapshot extends BroadcastRow {
 export function readPersistedRow(id: string): PersistedSnapshot | null {
   const db = getDb();
   const r = db.prepare(`
-    SELECT seq, id, lane, display_kind, display_tier, mood, content,
+    SELECT seq, id, lane, display_kind, display_tier, mood, content, origin_intent,
            created_at AS created_at_ms, ${createdAtText('created_at', 'created_at_text')}
       FROM messages WHERE id = ?
   `).get(id) as
     | { seq: number; id: string; lane: Lane; display_kind: DisplayKind; display_tier: DisplayTier;
-        mood: string | null; content: string; created_at_ms: number; created_at_text: string }
+        mood: string | null; content: string; origin_intent: string | null; created_at_ms: number; created_at_text: string }
     | undefined;
   if (!r) return null;
   return {
     seq: r.seq, id: r.id, lane: r.lane,
     displayKind: r.display_kind, displayTier: r.display_tier,
     createdAt: r.created_at_ms, mood: r.mood ?? null,
-    content: r.content, createdAtText: r.created_at_text,
+    content: r.content, createdAtText: r.created_at_text, originIntent: r.origin_intent,
   };
 }
 

@@ -58,14 +58,14 @@ export function groupBySubject(agentId: string, rows: readonly Message[]): Array
 export function subjectKeyOfIds(messageIds: readonly string[]): string {
   if (messageIds.length === 0) return 'unknown';
   const rows = getDb().prepare(
-    `SELECT seq, role, lane, conversation_id, a2a_thread_id, source_agent_id, subject_kind FROM messages
+    `SELECT seq, role, lane, origin_intent, conversation_id, a2a_thread_id, source_agent_id, subject_kind FROM messages
       WHERE id IN (${messageIds.map(() => '?').join(',')}) ORDER BY seq`,
-  ).all(...messageIds) as Array<{ seq: number; role: Message['role']; lane: string; conversation_id: string | null;
+  ).all(...messageIds) as Array<{ seq: number; role: Message['role']; lane: string; origin_intent: string | null; conversation_id: string | null;
     a2a_thread_id: string | null; source_agent_id: string | null; subject_kind: SubjectKind | null }>;
   const keys = new Set(rows.map((r) => rowSubjectKey({
     role: r.role, conversationId: r.conversation_id, a2aThreadId: r.a2a_thread_id, sourceAgentId: r.source_agent_id,
     subjectKind: r.subject_kind,
-    origin: r.lane === 'a2a' ? { kind: 'agent' } as Message['origin'] : r.lane === 'events' ? { kind: 'engine' } as Message['origin'] : undefined,
+    origin: r.lane === 'a2a' ? { kind: 'agent' } as Message['origin'] : r.lane === 'events' || (r.role === 'user' && r.origin_intent) ? { kind: 'engine' } as Message['origin'] : undefined,
   })).filter((k): k is string => k !== null));
   return keys.size === 0 ? 'unknown' : keys.size === 1 ? [...keys][0] : SEVERAL_SUBJECTS;
 }
