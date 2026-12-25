@@ -1,8 +1,7 @@
 // Checks one action of an agent against its stored grants, and logs a refusal.
 
 import { createLogger } from '../logger.js';
-import { getAgentPermissions } from './manifest.js';
-import { grantForManifest } from './brokers/grants.js';
+import { grantFor } from './brokers/grants.js';
 import { authorizeFs } from './brokers/fs.js';
 import { authorizeProc } from './brokers/proc.js';
 import { authorizeNetDomain } from './brokers/net.js';
@@ -28,7 +27,7 @@ export interface PermissionResult {
 
 /** A MISSING argument is a REFUSAL here. */
 export function checkPermission(agentId: string, action: PermissionAction): PermissionResult {
-  const grant = grantForManifest(agentId, getAgentPermissions(agentId));
+  const grant = grantFor(agentId);
 
   let result: PermissionResult;
 

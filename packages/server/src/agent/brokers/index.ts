@@ -8,7 +8,7 @@ import { allow, deny, type Verdict } from './types.js';
 
 export type { Verdict } from './types.js';
 export type { Grant, GrantRule, GrantEffectKind, GrantMode } from './grants.js';
-export { grantFor, grantForManifest, syncGrantRules, projectManifestToRules } from './grants.js';
+export { grantFor, grantForManifest, projectManifestToRules } from './grants.js';
 export {
   resolvePathArg, resolveCommandArg, resolveArgvArg, resolveUrlArg, resolveFixedHost,
   type ResolvedPath, type ResolvedCommand, type ResolvedArgv, type ResolvedUrl, type Resolution,
@@ -27,7 +27,7 @@ export {
   type DenyRule, type DenyTier,
 } from './deny.js';
 
-/** `can_spawn_agents`, as a grant row. */
+/** `can_spawn_agents`, as a grant rule. */
 export function authorizeSpawn(grant: Grant): Verdict {
   const verdict = evaluateRules(grant, 'spawn', () => true);
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);

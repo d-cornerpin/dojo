@@ -1,5 +1,5 @@
 // The stored grant, read here. Lives apart from `permissions.ts` (which re-exports these and
-// now reads the brokers) so `brokers/grants.ts` can project `grant_rule` rows without a cycle.
+// now reads the brokers) so `brokers/grants.ts` can project grant rules without a cycle.
 
 import path from 'node:path';
 import { getDb } from '../db/connection.js';

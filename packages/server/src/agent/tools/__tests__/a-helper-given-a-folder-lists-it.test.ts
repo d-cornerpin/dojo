@@ -17,8 +17,7 @@ const connection = await import('../../../db/connection.js');
 const migrations = await import('../../../db/migrations.js');
 const platform = await import('../../../config/platform.js');
 const { executeTool, toolResultOf, toolWasBlocked } = await import('../index.js');
-const { artifactDirFor, artifactPathFor, getAgentPermissions } = await import('../../manifest.js');
-const { manifestFingerprint } = await import('../../brokers/grants.js');
+const { artifactDirFor } = await import('../../manifest.js');
 
 const trip = path.join(home, 'projects', 'trip');
 let helper = '';
@@ -30,9 +29,6 @@ async function spawn(name: string, file_read: string[], more: object = {}): Prom
   expect(spawned.isError, spawned.content).toBeFalsy();
   return /Agent ID: (\S+)/.exec(spawned.content)![1]!;
 }
-
-const rows = (agent: string) =>
-  connection.getDb().prepare('SELECT pattern FROM grant_rule WHERE agent_id = ? AND effect_kind = ?').pluck().all(agent, 'fs_read');
 
 const call = (agent: string, name: string, args: Record<string, unknown>) =>
   executeTool(agent, { id: `call-${name}-${Math.random()}`, name, arguments: args });
@@ -89,22 +85,9 @@ describe('a helper given a folder lists it', () => {
     expect(toolWasBlocked(await call(lister, 'share_publicly', { source_path: trip }))).toBe(true);
   });
 
-  it('lists it as a saved helper whose stored rows are already current', async () => {
-    const saved = 'saved-helper';
-    const db = connection.getDb();
-    const list = ['~/projects/trip/**', artifactPathFor(saved), artifactDirFor(saved)];
-    db.prepare("INSERT INTO agents (id, name, model_id, status, config, classification, permissions) VALUES (?, 'Saved', 'm', 'idle', '{}', 'sensei', ?)")
-      .run(saved, JSON.stringify({ file_read: list }));
-    const add = db.prepare("INSERT INTO grant_rule (agent_id, effect_kind, mode, pattern, source, manifest_fingerprint) VALUES (?, 'fs_read', 'allow', ?, 'manifest', ?)");
-    for (const pattern of list) add.run(saved, pattern, manifestFingerprint(getAgentPermissions(saved)));
-
-    expect(toolWasBlocked(await call(saved, 'file_list', { path: trip }))).toBe(false);
-  });
-
-  it('lists a folder named both with and without /**, and its rows are stored', async () => {
+  it('lists a folder named both with and without /**', async () => {
     const both = await spawn('Both', ['~/projects/trip', '~/projects/trip/**']);
     expect(toolWasBlocked(await call(both, 'file_list', { path: trip }))).toBe(false);
-    expect(rows(both)).toEqual(expect.arrayContaining(['~/projects/trip', '~/projects/trip/**']));
   });
 
   it('given every project folder, cannot read a file beside them', async () => {

@@ -22,7 +22,7 @@ import {
 import type { ResolvedArgv, ResolvedCommand } from './resolve.js';
 import { allow, deny, type Verdict } from './types.js';
 
-/** Hard-coded, NOT a grant_rule row: the floor for every agent but the main one, read inside sudo too. */
+/** Hard-coded, NOT a grant rule: the floor for every agent but the main one, read inside sudo too. */
 const GLOBAL_EXEC_DENY: readonly string[] = ['rm -rf /', 'rm -rf ~', 'chmod 777 *'];
 
 /** The same line with its PROGRAM spelled as a basename: an absolute path is the same program, so

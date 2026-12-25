@@ -13,8 +13,7 @@ import { broadcast } from '../gateway/ws.js';
 import { tellOwnerHealerAsks } from '../healer/owner-notices.js';
 import { getPrimaryAgentId, getPrimaryAgentName, isHealerAgent, isPrimaryAgent } from '../config/platform.js';
 import { isProtectedIdentityPath } from './permissions.js';
-import { getAgentPermissions } from './manifest.js';
-import { grantForManifest } from './brokers/grants.js';
+import { grantFor } from './brokers/grants.js';
 import { authorizeFs } from './brokers/fs.js';
 import { EXEC_DOOR_ARG, authorizeExecShapedArgs, execCallText, execDoorFor } from './brokers/exec-seam.js';
 import { destroysDojoData, destroysDojoFiles, writesCoreDojoRows } from './brokers/dojo-redirect.js';
@@ -136,7 +135,7 @@ export function manifestPermitsDestructiveCall(
   toolName: string,
   args: Record<string, unknown>,
 ): boolean {
-  const grant = grantForManifest(agentId, getAgentPermissions(agentId));
+  const grant = grantFor(agentId);
   if (toolName === 'applescript_run') {
     const script = resolveCommandArg(args.script);
     return script.ok && authorizeAppleScript(grant, script.value).allowed;
