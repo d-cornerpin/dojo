@@ -1,6 +1,6 @@
 // Download-link backstop: the engine adds a "Download:" line the reply left out, from the turn's `turn_artifacts`
-// rows. A shared file's link is added wherever the reply goes; a written file gets one only when the reply leaves
-// the dashboard (there the opened file is enough), never for a file the reply already carries or a secret file.
+// rows. A shared file's link is added wherever the reply goes; a written file gets one only when the reply goes to the
+// owner off the dashboard (there the opened file is enough), never for a file the reply already carries or a secret file.
 
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../../../../logger.js';
@@ -20,7 +20,7 @@ export async function appendUndeliveredLinks(
   destination: ReplyDestination,
   replyFiles: readonly string[],
 ): Promise<AgentTurnState> {
-  const { agentId, turnNumber, broadcast } = ctx;
+  const { agentId, turnNumber, counterparty, broadcast } = ctx;
   const { getCurrentCanvas } = await import('../../../canvas-state.js');
   const { drainTurnLinkArtifacts } = await import('../../../pending-attachments.js');
   const currentCanvasPath = getCurrentCanvas(agentId)?.path ?? null;
@@ -39,7 +39,7 @@ export async function appendUndeliveredLinks(
       if (link.path !== currentCanvasPath) forDashboard.push(`Download: ${link.url}`);
       continue;
     }
-    if (!link.path || destination === 'dashboard' || !(await sharePathGuard('share_file', link.path)).allowed) continue;
+    if (!link.path || destination === 'dashboard' || counterparty.relation !== 'owner' || !(await sharePathGuard('share_file', link.path)).allowed) continue;
     const url = registerSharedFile(agentId, link.path, link.size);
     if (!url) continue;
     forChannel.push(channelLine(url, link.path));

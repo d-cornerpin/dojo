@@ -1,4 +1,4 @@
-// A file the agent writes on a text turn reaches the texter as one "Download:" line: a link that opens off the Mac
+// A file the agent writes on a text turn reaches the owner as one "Download:" line: a link that opens off the Mac
 // while the tunnel runs, else a line saying it opens only on the Mac. A key file never gets a link.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
@@ -33,8 +33,8 @@ beforeEach(() => {
 });
 
 async function writeThenReply(file: string): Promise<string> {
-  const [fake, bare] = personTurn('here is the menu', { channel: 'imessage' }, 1) as unknown as [Partial<AgentTurnState>, object];
-  const ctx = { ...bare, broadcast: () => {} } as never;
+  const [fake, bare] = personTurn('here is the menu', { channel: 'imessage' }, 1) as unknown as [Partial<AgentTurnState>, { counterparty: object }];
+  const ctx = { ...bare, counterparty: { ...bare.counterparty, relation: 'owner' }, broadcast: () => {} } as never;
   const turnState = { ...initState({ agentId: AGENT, turnNumber: 1 } as Parameters<typeof initState>[0]), ...fake } as AgentTurnState;
   endTurnContext(AGENT);
   Object.assign(openTurnContext(AGENT), { turnNumber: 1, root });
@@ -46,7 +46,7 @@ async function writeThenReply(file: string): Promise<string> {
 }
 
 describe('a text turn reply carries a link that opens off the Mac or says it will not', () => {
-  it('with the tunnel on, the texter gets a link on the tunnel', async () => {
+  it('with the tunnel on, the owner gets a link on the tunnel', async () => {
     tunnel.url = 'https://dojo.example.com';
     const sent = await writeThenReply(path.join(dir, 'menu.dat'));
     expect(sent).toMatch(/Download: https:\/\/dojo\.example\.com\/api\/upload\/download\/[0-9a-f-]{36}/);

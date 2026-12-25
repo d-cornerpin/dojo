@@ -112,7 +112,8 @@ export const runtimeMock = () => ({
 });
 export const pendingAttachmentsMock = () => ({
   drainPendingAttachments: () => drainPendingAttachmentsSpy(),
-  drainPendingAttachmentsWithCaptions: async () => [],
+  drainPendingAttachmentsWithCaptions: () => ({ turnNumber: null, attachments: [], captions: [] }),
+  drainAbandonedAttachments: () => [],
   queuePendingAttachments: vi.fn(),
   queueScreenChip: vi.fn(),
   queueCanvasDoc: vi.fn(),

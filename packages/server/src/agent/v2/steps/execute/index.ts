@@ -162,12 +162,14 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
 
   clearErrors(agentId);
 
+  // Before the stop's exit: what already ran is on the task's record, whoever ends the turn.
+  state = countTrackerWorkThisIteration(state, ctx, turnToolResults, effectsFor);
+
   if (stoppedMidBatch) {
     // No idle write here: `settleStatus` in `teardown/index.ts` is the one owner of the status.
     return requestExit(state, 'stopped-mid-batch') as ExecuteOutcome;
   }
 
-  state = countTrackerWorkThisIteration(state, ctx, turnToolResults, effectsFor);
   const delegation = runDelegationTurnEnd(state, ctx);
   state = delegation.state;
   if (delegation.directive !== 'proceed') return delegation as ExecuteOutcome;

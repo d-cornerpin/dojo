@@ -8,10 +8,12 @@ vi.mock('../../db/connection.js', async () => (await import('../v2/__tests__/hel
 vi.mock('../../services/imessage-bridge.js', async (orig) => (await import('../v2/__tests__/helpers/reply-sender.js')).bridgeMock(await orig()));
 vi.mock('../runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: async () => {} }) }));
 vi.mock('../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
-vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
+const live = vi.hoisted(() => [] as Array<{ type: string; message?: { attachments?: unknown } }>);
+vi.mock('../../gateway/ws.js', () => ({ broadcast: (e: (typeof live)[number]) => { live.push(e); }, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../memory/embeddings.js', () => ({ generateEmbedding: async () => new Float32Array(8), queueEmbedding: () => {} }));
 
 import { relayPiecesWhole } from '../a2a-transport.js';
+import { testDb } from '../v2/__tests__/helpers/reply-sender.js';
 import { delegatedTextRequest, helperAnswers, relayRows, ASK } from './helpers/text-relay.js';
 
 beforeEach(() => delegatedTextRequest());
@@ -28,5 +30,18 @@ describe('a relay carries the helper\'s file and is rooted in the request', () =
     const files = JSON.parse(relay.payload_json).files as string[];
     expect(files).toHaveLength(1);
     expect(path.basename(files[0])).toMatch(/floor-plan\.pdf$/);
+  });
+
+  it('asked in the dashboard chat, the row it writes there and its live event carry the file', async () => {
+    delegatedTextRequest({ channel: 'dashboard' });
+    const file = path.join(process.env.DOJO_HOME!, 'floor-plan.pdf');
+    fs.writeFileSync(file, 'plan');
+    await helperAnswers('The floor plan is attached.', undefined, [file]);
+    live.length = 0;
+    relayPiecesWhole(ASK, 'compile', null);
+    const row = testDb().prepare("SELECT attachments FROM messages WHERE role = 'assistant' AND content LIKE 'Dojo:%'").get() as { attachments: string };
+    const shown = JSON.parse(row.attachments) as Array<{ fileId: string; filename: string }>;
+    expect(shown).toEqual([expect.objectContaining({ fileId: expect.any(String), filename: 'floor-plan.pdf' })]);
+    expect(live.find((e) => e.type === 'chat:message')?.message?.attachments).toEqual(shown);
   });
 });

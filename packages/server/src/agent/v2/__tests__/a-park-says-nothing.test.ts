@@ -114,6 +114,9 @@ import { turnParkedTheJob } from '../engine-exit.js';
 import { parkJob } from '../../../work/job-continuation.js';
 import { endTurnContext } from '../../turn-context.js';
 import { liveTurn } from './helpers/live-turn.js';
+import { markTurnsTerminated } from '../turn-record.js';
+import { claimAsk } from '../../../work/store.js';
+import { reconcileOrphanedClaims } from '../../../work/orphaned-claims.js';
 
 const TURN_BUDGET_MS = 15 * 60 * 1000;
 const FILE = '/uploads/primary/ledger-audit-notes.txt';
@@ -251,6 +254,85 @@ describe('t159 G (ii): the turn that really ends the job delivers what the park 
     expect(rows[0].delivered_at).not.toBeNull();
     // Once: the file appears on exactly one row of the whole conversation.
     expect(messageRows().filter((m) => (m.attachments ?? '').includes('ledger-audit-notes.txt'))).toHaveLength(1);
+  });
+});
+
+// ════════════════════════════════════════════════════════════════════════════════
+// (ii-b) ONLY THE JOB'S OWN TURNS CARRY ITS FILES
+// ════════════════════════════════════════════════════════════════════════════════
+describe('a parked job\'s file stays with its job', () => {
+  const says = (content: string): void => {
+    callModelSpy.mockReset();
+    callModelSpy.mockResolvedValue({ content, toolCalls: [], inputTokens: 100, outputTokens: 12, stopReason: 'end_turn' });
+  };
+  const carrying = (): string[] => messageRows().filter((m) => (m.attachments ?? '').includes('ledger-audit-notes.txt')).map((m) => m.content);
+  beforeEach(async () => {
+    scriptTheJob({ rounds: 160, after: { content: '' } });
+    await runV2Turn('primary');
+    expect(jobParked()).toBe(true);
+    mockDb.current!.prepare(`INSERT INTO conversations (id, agent_id, channel, provider, counterparty_id, created_at)
+      VALUES ('conv-contact', 'primary', 'imessage', 'imessage', '+12025550100', datetime('now'))`).run();
+    insertMessage({
+      id: 'msg-contact', agentId: 'primary', role: 'user', content: 'Are we still on for Friday?', channel: 'imessage',
+      senderId: '+12025550100', conversationId: 'conv-contact',
+      inboundMeta: JSON.stringify({ channel: 'imessage', sender: '+12025550100', relation: 'known_contact' }),
+    });
+  });
+
+  it('a contact served in between gets a reply without it, and the job\'s own reply carries it', async () => {
+    says('Yes, Friday stands.');
+    await runV2Turn('primary');
+    expect(assistantRows().map((m) => m.content)).toEqual(['Yes, Friday stands.']);
+    expect(carrying()).toEqual([]);
+    says('Noted.');
+    await runV2Turn('primary');   // the engine's note about the contact's message comes before the job
+    expect(carrying()).toEqual([]);
+    says('The audit is finished: three mismatches, all in March.');
+    await runV2Turn('primary');
+    expect(carrying()).toEqual(['The audit is finished: three mismatches, all in March.']);
+  });
+
+  it('when its job and its request have ended elsewhere, it is shown once in the chat it was made for, labelled as the Dojo\'s', async () => {
+    mockDb.current!.prepare("UPDATE work SET state = 'abandoned', closed_at = ?, next_attempt_at = NULL WHERE kind = 'task' OR id = 'ask:msg-user-1'").run(Date.now());
+    says('Yes, Friday stands.');
+    await runV2Turn('primary');
+    const rows = mockDb.current!.prepare("SELECT content, conversation_id FROM messages WHERE attachments LIKE '%ledger-audit-notes%'").all();
+    expect(rows).toEqual([{ content: expect.stringMatching(/^Dojo: /), conversation_id: 'conv-primary' }]);
+  });
+});
+
+// ════════════════════════════════════════════════════════════════════════════════
+// (ii-c) A TURN THAT DIED WITH ITS PROCESS LEAVES ITS FILE TO THE REPLY IT WAS MADE FOR
+// ════════════════════════════════════════════════════════════════════════════════
+describe('the file of a turn that died with the process rides the reply of its work', () => {
+  const OTHER = '/uploads/primary/march.txt';
+  const root = { kind: 'ask' as const, id: 'msg-user-1', sourceMessageId: 'msg-user-1', conversationId: 'conv-primary' };
+  const dies = (turnNumber: number, servedJob: string | null): void => {
+    liveTurn('primary', { turnNumber, servedJob, root });
+    queueCanvasDoc('primary', { ...workingFile(), path: OTHER });
+    endTurnContext('primary');
+    markTurnsTerminated('primary');
+    reconcileOrphanedClaims({ ownRestart: true });
+  };
+  const answerFiles = async (): Promise<string[][]> => {
+    callModelSpy.mockReset();
+    callModelSpy.mockResolvedValue({ content: 'The audit is finished.', toolCalls: [], inputTokens: 100, outputTokens: 12, stopReason: 'end_turn' });
+    await runV2Turn('primary');
+    return assistantRows().map((m) => (JSON.parse(m.attachments ?? '[]') as Array<{ path: string }>).map((f) => f.path));
+  };
+
+  it('a job\'s turn: the job\'s reply carries it, beside the file the park held back', async () => {
+    scriptTheJob({ rounds: 160, after: { content: '' } });
+    await runV2Turn('primary');
+    const job = (mockDb.current!.prepare("SELECT id FROM work WHERE kind = 'task' AND next_attempt_at IS NOT NULL").get() as { id: string }).id;
+    dies(2, job);
+    expect(await answerFiles()).toEqual([[FILE, OTHER]]);
+  });
+
+  it('a request\'s first turn: the answer of the turn that serves it again carries it', async () => {
+    claimAsk('ask:msg-user-1', 'primary');
+    dies(1, null);
+    expect(await answerFiles()).toEqual([[OTHER]]);
   });
 });
 

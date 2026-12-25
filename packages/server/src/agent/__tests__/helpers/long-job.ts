@@ -50,10 +50,10 @@ export async function stretch(end: StretchEnd = 'parks', before?: () => unknown)
   return seen;
 }
 
-/** A reply of turn `turn` delivered in `conversationId` (the dashboard's delivery record). */
-export function delivered(turn: number, conversationId: string | null, messageId: string | null = null): void {
-  testDb().prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, conversation_id, outcome, message_id, created_at)
-    VALUES (?, ?, ?, 'dashboard', 'dashboard', ?, 'delivered', ?, datetime('now'))`).run(`d-${turn}-${Math.random()}`, HELPER, turn, conversationId, messageId);
+/** A reply of turn `turn` delivered in `conversationId` (the dashboard's delivery record), its turn rooted in request message `requestId`. */
+export function delivered(turn: number, conversationId: string | null, messageId: string | null = null, requestId: string | null = null): void {
+  testDb().prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, conversation_id, outcome, message_id, root_kind, root_id, created_at)
+    VALUES (?, ?, ?, 'dashboard', 'dashboard', ?, 'delivered', ?, ?, ?, datetime('now'))`).run(`d-${turn}-${Math.random()}`, HELPER, turn, conversationId, messageId, requestId && 'ask', requestId);
 }
 
 export const rowOf = (id: string) => testDb().prepare('SELECT state, next_attempt_at AS due, hold_kind AS hold FROM work WHERE id = ?')

@@ -81,6 +81,7 @@ import { runMigrations } from '../../db/migrations.js';
 import {
   openAsk, claimAsk, openDelegationJoin, findJoinChildByThread, joinState, THREAD_HOP_CAP,
 } from '../../work/store.js';
+import { writeAssignee } from '../../work/row-authority.js';
 import { deliverA2AMessage } from '../a2a-transport.js';
 // `agent/tools/definitions.ts` is deliberately NOT imported here: it pulls the Google and
 // Microsoft definition modules, whose graph reaches `gateway/ws.js` while this file's mock of
@@ -295,6 +296,31 @@ describe('a declared hand-off does not discharge the assignment', () => {
     const r = await deliver({ handsOffThread: 'thread-dddddddd-4444', fromAgent: DOER });
     expect(r.handOff?.applied).toBe(false);
     expect(workRow(childId).root_id).toBe(T_ASSIGN);
+  });
+
+  it('an answer from an agent the piece was not given to, a FAIL too, leaves it open; the assignee\'s own answer still lands', async () => {
+    const { parent, childId } = seedJoin();
+    expect((await deliver({ fromAgent: DOER, requiresResponse: true, payload: 'Option B is cheaper.' })).delivered).toBe(true);
+    await deliver({ fromAgent: DOER, intent: 'FAIL', payload: 'I cannot do it.' });
+    expect(workRow(childId)).toMatchObject({ state: 'open', result_delivery_id: null, notes: null });
+    expect(handleMessage, 'it reaches the asker as a plain message').toHaveBeenCalled();
+    await deliver({ payload: 'Option A, by a mile.' });
+    expect(workRow(childId)).toMatchObject({ state: 'done', notes: 'Option A, by a mile.' });
+    expect(joinState(parent)!.complete).toBe(true);
+  });
+
+  it('a job moved to another agent is answered by its new holder, also after its request failed', async () => {
+    for (const failed of [false, true]) {
+      mockDb.current!.exec("DELETE FROM work_events; DELETE FROM work WHERE root_kind = 'a2a_thread'; DELETE FROM work; DELETE FROM messages");
+      const { parent, childId } = seedJoin();
+      mockDb.current!.prepare(`INSERT INTO work (id, kind, agent_id, assignee_agent, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, a2a_thread_id, opened_at, updated_at)
+        VALUES ('job', 'task', @a, @a, 'agent', 'tracker', 'job', 'claimed', 'ASSIGN', 0, 0, 'compare', @t, @n, @n)`).run({ a: PUNTER, t: T_ASSIGN, n: Date.now() });
+      writeAssignee('job', { agentId: DOER });
+      if (failed) mockDb.current!.prepare("UPDATE work SET state = 'failed', closed_at = ? WHERE id IN (?, ?)").run(Date.now(), parent, childId);
+      await deliver({ fromAgent: DOER, intent: 'COMPLETE', payload: 'Option A, by a mile.' });
+      expect(workRow(childId)).toMatchObject({ state: 'done', notes: 'Option A, by a mile.' });
+      expect(joinState(parent)!.complete).toBe(true);
+    }
   });
 
   it('with NO join at all the argument is a no-op that says so, and the reply stands', async () => {

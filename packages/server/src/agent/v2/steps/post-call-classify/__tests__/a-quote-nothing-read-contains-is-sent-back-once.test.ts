@@ -58,6 +58,11 @@ describe('a quote nothing read contains is sent back once', () => {
     expect(await steersOf(`I texted him: "${NOWHERE}".`, [READ, sent])).toEqual([]);
   });
 
+  it("words that stand only in the agent's own question to a read are no source: one steer", async () => {
+    const asked = { ...READ, arguments: { url: 'https://example.com/news', prompt: `Does it say that ${NOWHERE}?` } };
+    expect(await steersOf(`The page says "${NOWHERE}".`, [asked])).toHaveLength(1);
+  });
+
   it('a turn that read nothing is never checked', async () => {
     expect(await steersOf(`I recall "${NOWHERE}".`, [])).toEqual([]);
     expect(await steersOf(`I recall "${NOWHERE}".`, [{ name: 'file_write', arguments: { path: '/tmp/a.md' } }])).toEqual([]);

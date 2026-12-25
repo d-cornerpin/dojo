@@ -136,9 +136,6 @@ export interface AgentTurnState {
   /** msg.relevant-memory reached the provider's array; a recorded marker fact, never a veto. */
   recallLaneReachedModelThisTurn: boolean;
 
-  /** A sub-agent's complete_task came with wrap-up text: the while head ends the turn after these tools. */
-  taskClosedWithTextThisTurn: boolean;
-
   /** Why the engine or owner cut this turn, or null. Written via latchEngineCut, first writer wins;
    *  it rides the state each step returns, so no step can drop it before the turn is recorded. */
   engineCutExit: TurnExitReason | null;
@@ -210,7 +207,6 @@ export function initState(params: InitStateParams): AgentTurnState {
     lastContextRatio: 0,
     recallLaneReachedModelThisTurn: false,
 
-    taskClosedWithTextThisTurn: false,
     engineCutExit: null,
     repeatRefusedThisTurn: false,
   };

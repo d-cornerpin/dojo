@@ -12,7 +12,7 @@ import { createLogger } from '../logger.js';
 import { TERMINAL_JOB_STATUS_SQL } from '../services/media-job-status.js';
 import { turnContext } from '../agent/turn-context.js';
 import { onTaskEnded } from './task-ended.js';
-import { requestsTakenUpBy, servedBy } from './task-turns.js';
+import { actedFor, requestsTakenUpBy, servedBy } from './task-turns.js';
 import { handedInExpr, heldByOwnerSql, sqlTime, workedNowSql } from './tracker-view.js';
 import { delegatedRelayEvidence, turnEndedInModelSilence } from './delegated-relay-evidence.js';
 import { recordServingTurnByRowid } from '../memory/message-store.js';
@@ -75,10 +75,10 @@ export function newestPutBack(askId: string): { id: number; kind: PutBackKind; e
   ).get(askId) as { id: number; kind: PutBackKind; evidence: string | null } | undefined) ?? null;
 }
 
-/** The request has a put-back that turn `turn` was not shown (no `pieces_shown` of that turn after it). */
+/** The request has a put-back that turn `turn` was not shown (no `pieces_shown` of that turn names it). */
 function notShownNewestPutBack(askId: string, turn: number): boolean {
   const putBack = newestPutBack(askId);
-  return putBack !== null && !getDb().prepare(`SELECT 1 FROM work_events WHERE work_id = ? AND kind = 'audit' AND id > ?
+  return putBack !== null && !getDb().prepare(`SELECT 1 FROM work_events WHERE work_id = ? AND kind = 'audit' AND json_extract(payload, '$.put_back_id') = ?
       AND json_extract(payload, '$.marker') = 'pieces_shown' AND json_extract(payload, '$.turn') = ?`).get(askId, putBack.id, turn);
 }
 
@@ -215,21 +215,27 @@ export const ENGINE_SENT_TOOLS: ReadonlySet<string> = new Set([
 /** The `audit` marker the inherited-backlog park writes (`work/inherited-backlog.ts`); read here. */
 export const INHERITED_BACKLOG_MARKER = 'inherited_backlog';
 
+interface AnswerRow { id: string; tool: string; turn: number | null; request: string | null }
+
 /** A real answer the agent delivered in `conversationId` since `notBefore` (no turn match): never an
- *  engine-sent row, a chip or a start-ack. Shared by the remediation triage and the inherited-ask close. */
+ *  engine-sent row, a chip or a start-ack; `isFor` narrows it to one request's (`request` is the one it is labelled with). */
 export function realAnswerInConversationSince(
-  agentId: string, conversationId: string | null, notBefore: string,
+  agentId: string, conversationId: string | null, notBefore: string, isFor: (d: AnswerRow) => boolean = () => true,
 ): { id: string; tool: string } | null {
   if (conversationId == null) return null;
   const excluded = [...ENGINE_SENT_TOOLS];
-  return (getDb().prepare(
-    `SELECT d.id AS id, d.tool AS tool FROM deliveries d
+  const newestFirst = getDb().prepare(
+    `SELECT d.id AS id, d.tool AS tool, d.turn_number AS turn,
+            COALESCE((SELECT m.root_id FROM messages m WHERE m.id = d.message_id AND m.root_kind = 'ask'), CASE WHEN d.root_kind = 'ask' THEN d.root_id END) AS request
+       FROM deliveries d
       WHERE d.agent_id = ? AND d.conversation_id = ? AND d.outcome = 'delivered'
         AND d.tool NOT IN (${excluded.map(() => '?').join(', ')})
         AND d.tool NOT LIKE '%-door' AND ${NOT_A_TOOL_CHIP} AND ${NOT_A_START_ACK} AND ${CHANNEL_MATCHES}
         AND d.created_at >= ?
-      ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1`,
-  ).get(agentId, conversationId, ...excluded, notBefore) as { id: string; tool: string } | undefined) ?? null;
+      ORDER BY d.created_at DESC, d.rowid DESC`,
+  ).iterate(agentId, conversationId, ...excluded, notBefore) as IterableIterator<AnswerRow>;
+  for (const d of newestFirst) if (isFor(d)) return d;
+  return null;
 }
 
 function inheritedParkedAt(workId: string): string | null {
@@ -937,10 +943,14 @@ function settleOnAsyncResult(
   if (joinOutstanding(ask)) return out('unchanged', 'delegated work is still outstanding');
   const jobs = mediaJobs(ask.root_id);
   // Release: a request held on its job, once it waits on no part of it any more, closes
-  // on a real answer since the hold, else goes back owed so the agent tells the person where it stands.
+  // on a real answer to it since the hold (labelled with it, or of a turn that worked its job; what the held turn itself
+  // said was progress), else goes back owed so the agent tells the person where it stands.
   const heldAt = ask.state === 'blocked' && !waitsOnAPart(ask.id) ? jobHeldAt(ask.id) : null;
   if (heldAt) {
-    const late = realAnswerInConversationSince(ask.agent_id, ask.conversation_id, heldAt.at);
+    const heldTurn = claimingTurnOf(ask.id);
+    const late = realAnswerInConversationSince(ask.agent_id, ask.conversation_id, heldAt.at, (d) => (d.turn === null || d.turn !== heldTurn)
+      && (d.request === ask.root_id || (d.turn !== null && heldAt.task !== null
+        && servedBy(ask.agent_id, d.turn, [heldAt.task]).some((s) => s.id === heldAt.task && actedFor(s)))));
     // The owner called off every part of it: so is the request.
     const calledOff = !late && requestParts(ask.id) === 'his';
     const r = late

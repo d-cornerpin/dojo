@@ -11,6 +11,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { turnContext, turnStamp } from './turn-context.js';
+import { askIdForMessage } from '../work/store.js';
 import type { UploadedFile } from '../gateway/upload-store.js';
 
 const logger = createLogger('pending-attachments');
@@ -62,14 +63,25 @@ export function queuePendingAttachments(
   }
 }
 
+const UNDELIVERED = "agent_id = @agentId AND delivered_at IS NULL AND kind != 'link'";
+/** The row's turn worked a job or request `w` for which `which` holds, by that work's own record of its turns. */
+const TURN_WORKED = (which: string): string => `EXISTS (SELECT 1 FROM work w JOIN work_events e ON e.work_id = w.id AND e.kind = 'claim_turn'
+  WHERE ${which} AND json_extract(e.payload, '$.turn_number') = turn_artifacts.turn_number)`;
+/** What the running turn's reply may take: its own rows, and those of an earlier turn of its job or its request. */
+const MINE = `(turn_number IS @turn OR ${TURN_WORKED('w.agent_id = @agentId AND w.id IN (@job, @ask)')})`;
+function mine(agentId: string): { agentId: string; turn: number | null; job: string | null; ask: string | null } {
+  const ctx = turnContext(agentId);
+  return { agentId, turn: ctx?.turnNumber ?? null, job: ctx?.servedJob ?? null, ask: ctx?.root?.kind === 'ask' ? askIdForMessage(ctx.root.id) : null };
+}
+
 /** Queue an "open in canvas" document reference onto the next assistant message,
  *  deduped by path so repeated edits in one turn don't stack chips. */
 export function queueCanvasDoc(agentId: string, att: PendingAttachment): void {
   try {
     const dup = getDb().prepare(
       `SELECT 1 FROM turn_artifacts
-        WHERE agent_id = ? AND kind = 'canvas' AND path = ? AND delivered_at IS NULL LIMIT 1`,
-    ).get(agentId, att.path);
+        WHERE ${UNDELIVERED} AND ${MINE} AND kind = 'canvas' AND path = @path LIMIT 1`,
+    ).get({ ...mine(agentId), path: att.path });
     if (dup) return;
     insertArtifact(agentId, 'canvas', att, null);
   } catch (err) {
@@ -85,8 +97,8 @@ export function queueScreenChip(agentId: string): void {
   try {
     const dup = getDb().prepare(
       `SELECT 1 FROM turn_artifacts
-        WHERE agent_id = ? AND kind = 'screen' AND delivered_at IS NULL LIMIT 1`,
-    ).get(agentId);
+        WHERE ${UNDELIVERED} AND ${MINE} AND kind = 'screen' LIMIT 1`,
+    ).get(mine(agentId));
     if (dup) return;
     insertArtifact(agentId, 'screen', {
       fileId: 'screen', filename: 'Screen', mimeType: 'application/x-dojo-screen',
@@ -99,16 +111,17 @@ export function queueScreenChip(agentId: string): void {
   }
 }
 
-interface ArtifactRow { id: string; caption: string | null; payload_json: string | null }
+interface ArtifactRow { id: string; caption: string | null; payload_json: string | null; turn_number: number | null }
 
-/** The undelivered set, oldest first, marked delivered atomically. */
-function drainRows(agentId: string): ArtifactRow[] {
+/** The undelivered rows this turn's reply may take (or, `abandoned`, those no reply can take any more: another turn's
+ *  that worked no job or request still open), oldest first, marked delivered atomically. */
+function drainRows(agentId: string, abandoned = false): ArtifactRow[] {
   const db = getDb();
   const rows = db.prepare(
-    `SELECT id, caption, payload_json FROM turn_artifacts
-      WHERE agent_id = ? AND delivered_at IS NULL AND kind != 'link'
+    `SELECT id, caption, payload_json, turn_number FROM turn_artifacts
+      WHERE ${UNDELIVERED} AND ${abandoned ? `turn_number IS NOT @turn AND NOT ${TURN_WORKED("w.agent_id = @agentId AND w.kind IN ('ask', 'task') AND w.state NOT IN ('done', 'failed', 'abandoned')")}` : MINE}
       ORDER BY queued_at ASC, rowid ASC`,
-  ).all(agentId) as ArtifactRow[];
+  ).all(mine(agentId)) as ArtifactRow[];
   if (rows.length === 0) return [];
   const mark = db.prepare(
     "UPDATE turn_artifacts SET delivered_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND delivered_at IS NULL",
@@ -138,25 +151,32 @@ export function drainPendingAttachments(agentId: string): PendingAttachment[] {
   }
 }
 
-/** Drain attachments AND captions captured from show_to_user; the end-of-turn
- *  surfacing paths call this when the model finished without terminal text. */
-export function drainPendingAttachmentsWithCaptions(
-  agentId: string,
-): { attachments: PendingAttachment[]; captions: string[] } {
+/** Files with the captions captured from show_to_user, and the turn that queued them. */
+export interface QueuedFiles { turnNumber: number | null; attachments: PendingAttachment[]; captions: string[] }
+const queuedFiles = (rows: ArtifactRow[]): QueuedFiles => ({
+  turnNumber: rows[0]?.turn_number ?? null,
+  attachments: rowsToAttachments(rows),
+  captions: rows.map((r) => r.caption).filter((c): c is string => !!c && c.trim().length > 0),
+});
+
+/** Drain attachments AND captions; the end-of-turn surfacing paths call this when the model finished without
+ *  terminal text. */
+export function drainPendingAttachmentsWithCaptions(agentId: string): QueuedFiles {
   try {
-    const rows = drainRows(agentId);
-    return {
-      attachments: rowsToAttachments(rows),
-      captions: rows.map((r) => r.caption).filter((c): c is string => !!c && c.trim().length > 0),
-    };
+    return queuedFiles(drainRows(agentId));
   } catch (err) {
     logger.warn('drainPendingAttachmentsWithCaptions failed (returning empty; rows stay undelivered)', {
       agentId, error: err instanceof Error ? err.message : String(err),
     }, agentId);
-    return { attachments: [], captions: [] };
+    return queuedFiles([]);
   }
 }
 
+/** Drain the files no reply can take any more, one entry for each turn that queued them. */
+export function drainAbandonedAttachments(agentId: string): QueuedFiles[] {
+  const rows = drainRows(agentId, true);
+  return [...new Set(rows.map((r) => r.turn_number))].map((n) => queuedFiles(rows.filter((r) => r.turn_number === n)));
+}
 
 // Link artifacts: a written file (no url yet) or a shared one, recorded at the source so the
 // finalize backstop reads rows, not tool-result prose. kind='link' rows are excluded from the drains.

@@ -11,11 +11,13 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: 
 vi.mock('../../memory/embeddings.js', () => ({ generateEmbedding: async () => new Float32Array(8), queueEmbedding: () => {} }));
 
 import { resolveJoinsAtBoot, sweepExpiredJoins } from '../a2a-transport.js';
-import { findJoinChildByThread, settlePieceWithoutResult } from '../../work/store.js';
+import { claimAsk, findJoinChildByThread, settlePieceWithoutResult, stampClaimingTurn } from '../../work/store.js';
+import { newestPutBack, recordPiecesShown, settleAsksAtTurnFinalize } from '../../work/ask-settlement.js';
+import { turnRow } from '../v2/__tests__/helpers/live-turn.js';
 import { deliverDueReplies } from '../v2/channel-sender.js';
 import { testDb, AGENT } from '../v2/__tests__/helpers/reply-sender.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
-import { agentStaysSilent, delegatedTextRequest, failedNotices, helperAnswers, relayRows, requestState, served, textsSent, ASK, HELPER, THREAD } from './helpers/text-relay.js';
+import { agentStaysSilent, delegatedTextRequest, failedNotices, helperAnswers, relayRows, requestState, served, textsSent, ASK, CONV, HELPER, THREAD } from './helpers/text-relay.js';
 
 const pieceState = (): string => (testDb().prepare('SELECT state FROM work WHERE parent_id = ?').get(ASK) as { state: string }).state;
 
@@ -60,6 +62,21 @@ describe('a late answer reaches the person once with its own text', () => {
     expect(relay).toContain('First: the 14th.');
     expect(relay).toContain('Second: parking is free.');
     expect(relay).not.toMatch(/reported a failure|in time/);
+  });
+
+  it('a second late answer that lands while the first is being shown stays owed: the reply on the first alone does not answer it', async () => {
+    delegatedTextRequest({}, [THREAD, 'thread-relay-0002']);
+    await theRequestFailsUnanswered();
+    await helperAnswers('First: the 14th.');
+    const first = newestPutBack(ASK)!;
+    turnRow(AGENT, 2, null, true);
+    claimAsk(ASK, AGENT);
+    stampClaimingTurn(ASK, 2);
+    await helperAnswers('Second: parking is free.', 'thread-relay-0002');
+    recordPiecesShown(ASK, AGENT, 2, first.id);
+    testDb().prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, conversation_id, outcome) VALUES ('d-first', ?, 2, 'auto-route', 'imessage', ?, 'delivered')`).run(AGENT, CONV);
+    settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 2 });
+    expect(requestState()).toBe('open');
   });
 
   it('one late of two: the other is said to have never answered, and the late row is not called owed', async () => {

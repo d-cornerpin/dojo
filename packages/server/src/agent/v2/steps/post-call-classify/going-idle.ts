@@ -86,7 +86,7 @@ export async function runGoingIdle(
     `).all(agentId) as Array<{ id: string; title: string }>;
 
     // A turn that already transitioned a task made a deliberate state choice; another left open is fine.
-    const transitionedThisTurn = state.toolResults.some(tr => CLOSING_WORK_OPS.has(toolOpKey(tr.name, tr.arguments)));
+    const transitionedThisTurn = state.toolResults.some(tr => !tr.isError && CLOSING_WORK_OPS.has(toolOpKey(tr.name, tr.arguments)));
 
     // Bookkeeping is enforced only on a turn that worked a task (task-triggered, or a real side effect),
     // never on a conversation turn. Membership comes from the tool's declaration, so new tools cannot fall out;

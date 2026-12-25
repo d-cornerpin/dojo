@@ -377,6 +377,18 @@ describe('D1 fix round 1: the stop is the job task\'s own successful effects; mo
     expect(parkJob).toHaveBeenCalledTimes(1);
   });
 
+  it('a refused hand-in on an unmeasured task is no close: the silent turn still gets the end-of-turn choices', async () => {
+    const id = await openTask(false);
+    const handIn = { id: 'tc-hand-in', name: 'work_update', arguments: { action: 'hand_in', task_id: 'no-such-task', outcome: 'finished' } } as ToolCall;
+    const at = (isError: boolean): AgentTurnState => {
+      const state = ranCalls(freshTurn(), id, [labelCall(1)]);
+      return advance(state, { toolResults: [...state.toolResults,
+        { toolCallId: handIn.id, name: handIn.name, arguments: handIn.arguments, isError, content: 'Error: no such task' } as AgentTurnState['toolResults'][number]] });
+    };
+    expect(menuSteers((await runGoingIdle(at(true), ctxFor(), scratch())).state)).toHaveLength(1);
+    expect(menuSteers((await runGoingIdle(at(false), ctxFor(), scratch())).state), 'a hand-in that went through').toHaveLength(0);
+  });
+
   it('a SUCCESSFUL pause of the job\'s own task ends the job: no park', async () => {
     const id = await openTask(true);
     const state = ranCalls(freshTurn(), id, [labelCall(50)], ids(50));

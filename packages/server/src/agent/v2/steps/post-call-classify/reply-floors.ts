@@ -1,6 +1,5 @@
 // Floors that read the reply itself: the truth guards (the reply asserts X, the ledger says not-X),
-// the cross-turn near-duplicate hold, the long text reply hold, the inline choice question hold,
-// and the sub-agent exit latch.
+// the cross-turn near-duplicate hold, the long text reply hold and the inline choice question hold.
 
 import { openBoardTitlesBefore } from '../../open-work-names.js';
 import { createLogger } from '../../../../logger.js';
@@ -218,13 +217,14 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
     },
   },
 
-  // A quotation of 8 words or more that nothing read this turn contains; the person's own words may be quoted too.
+  // A quotation of 8 words or more that nothing read this turn contains; the person's own words and what the agent
+  // wrote may be quoted too, never what it only asked a read for.
   {
     floor: 'unsourced-quote',
     gate: (state) => !steerFired(state.steerQueue, 'unsourced-quote')
       && state.toolResults.some((r) => !r.isError && classifyConcurrency(r.name, r.arguments) === 'safe'),
     decide: (state, ctx, reply) => {
-      const sent = state.toolResults.flatMap((r) => Object.values(r.arguments ?? {}).filter((v): v is string => typeof v === 'string'));
+      const sent = state.toolResults.filter((r) => classifyConcurrency(r.name, r.arguments) !== 'safe').flatMap((r) => Object.values(r.arguments ?? {}).filter((v): v is string => typeof v === 'string'));
       // A result that came back as a pointer to an identical earlier call is read as that call was.
       const sources = [...state.toolResults.map((r) => r.keptWhole ?? (r.sameAs && findToolResult(ctx.agentId, r.sameAs)?.content) ?? r.content), ...sent, ctx.lastUserMessageContent ?? ''].map(norm);
       const span = quotedSpans(reply).find((s) => !sources.some((source) => source.includes(s)));
@@ -349,27 +349,6 @@ export async function runReplyFloors(
         return held;
       }
     }
-  }
-
-  // A sub-agent's complete_task with wrap-up text ends the loop after this iteration's tools run.
-  // Only complete_task: tracker close-outs flow on, since cutting them broke real multi-step work.
-  const isSubAgentExit = (tc: { name: string }): boolean => tc.name === 'complete_task';
-  const hasSubAgentExit = result.toolCalls.some(isSubAgentExit);
-  const hasWrapUpText = !!(result.content && result.content.trim().length >= 10);
-
-  if (
-    !state.taskClosedWithTextThisTurn &&
-    hasSubAgentExit &&
-    hasWrapUpText
-  ) {
-    // complete_task still runs; the `while` head sees this latch and exits without another model call.
-    // A phase write here would be overwritten by the driver, so the latch is the mechanism.
-    state = advance(state, {
-      taskClosedWithTextThisTurn: true,
-    });
-    logger.info('v2: sub-agent complete_task + wrap-up text, phase set to done, no second model call', {
-      agentId,
-    }, agentId);
   }
 
   sc.persistedContent = persistedContent;

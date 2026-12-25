@@ -9,7 +9,7 @@ vi.mock('../../../../../logger.js', () => { const n = (): void => {}; return { c
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../../../../memory/message-store.js', () => ({ insertMessageIfAbsent: insertMock }));
 vi.mock('../../../engine-exit.js', () => ({ turnParkedTheJob: () => false }));
-vi.mock('../../../../pending-attachments.js', () => ({ drainPendingAttachmentsWithCaptions: drainMock }));
+vi.mock('../../../../pending-attachments.js', () => ({ drainPendingAttachmentsWithCaptions: drainMock, drainAbandonedAttachments: () => [] }));
 vi.mock('../../../../agent-notice.js', () => ({ postAgentNotice: noticeMock }));
 
 import { flushStrandedAttachments } from '../attachment-flush.js';

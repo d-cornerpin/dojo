@@ -35,7 +35,7 @@ import {
   failJoinClosed, clearJoinCompilePending,
   claimFailedJoinForLateAnswer, threadHopCountInWindow, bumpThreadHopCount, hopWindowLapsed,
   extendJoinTtl, jobOfPieceSql, abandonedBySql,
-  type JoinState, type JoinPiece, type PieceSettleResult,
+  type JoinChild, type JoinState, type JoinPiece, type PieceSettleResult,
 } from '../work/store.js';
 import { joinFailureNotice, joinFailureReason } from './join-failure-notice.js';
 // The join's close is the settlement authority's, never this module's, as elsewhere.
@@ -505,7 +505,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   // are excluded: ops traffic is not user-facing, and the join puts its answer back itself.
   let primaryDeliverableHint = '';
   // Read BEFORE the piece lands below: landing settles the child.
-  const joinChild = findJoinChildByThread(target.id, threadId);
+  const joinChild = openPieceOf(envelope.fromAgent, target.id, threadId);
   try {
     const { isPrimaryAgent, isPMAgent, isHealerAgent } = await import('../config/platform.js');
     const targetIsPrimary = isPrimaryAgent(target.id);
@@ -513,7 +513,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
     const isDeliverableShape =
       autoPromotedFromFyi ||
       (effectiveIntent === 'DELIVERABLE' || effectiveIntent === 'ANSWER');
-    if (targetIsPrimary && !senderIsOps && isDeliverableShape && !joinChild && !findFailedJoinForThread(target.id, threadId)
+    if (targetIsPrimary && !senderIsOps && isDeliverableShape && !joinChild && !failedPieceOf(envelope.fromAgent, target.id, threadId)
       && !sentBackPiece(target.id, threadId, envelope.fromAgent)) {
       primaryDeliverableHint = deliverableArrivedNote(senderName);
     }
@@ -719,15 +719,15 @@ function askRowForJoin(join: JoinState): { content: string; inbound_meta: string
   return r ?? null;
 }
 
-/** The files the helpers handed back with their pieces of this request (paths), in the order the pieces opened. */
-export function pieceFiles(joinId: string): string[] {
+/** The files the helpers handed back with their pieces of this request, in the order the pieces opened. */
+export function pieceFiles(joinId: string): UploadedFile[] {
   const rows = getDb().prepare(
     `SELECT m.attachments AS a FROM work p
        JOIN deliveries d ON d.id = p.result_delivery_id JOIN messages m ON m.id = d.message_id
       WHERE p.parent_id = ? AND m.attachments IS NOT NULL ORDER BY p.opened_at ASC, p.id ASC`,
   ).all(joinId) as Array<{ a: string }>;
   return rows.flatMap((r) => {
-    try { return (JSON.parse(r.a) as Array<{ path?: string }>).flatMap((f) => (f.path ? [f.path] : [])); } catch { return []; }
+    try { return (JSON.parse(r.a) as UploadedFile[]).filter((f) => f.path); } catch { return []; }
   });
 }
 
@@ -740,7 +740,7 @@ const newestPieceDelivery = (pieces: JoinPiece[]): string | null =>
  *  reply on its own channel, and the request settles when that row is delivered. One row per join, tool and hand-in,
  *  written in the caller's unit. Returns what the Dojo did, in one sentence for the agent. */
 function relayToAsker(
-  join: JoinState, r: { tool: string; answer: string; frame: string; files: string[]; reports: string | null },
+  join: JoinState, r: { tool: string; answer: string; frame: string; files: UploadedFile[]; reports: string | null },
 ): string {
   const asker = askerOf(join);
   if (r.reports !== null && getDb().prepare(
@@ -756,7 +756,8 @@ function relayToAsker(
     // A helper's answer is the agent's own chat bubble, labelled; a notice is a system row.
     const copyId = uuidv4();
     const role = r.answer ? 'assistant' as const : 'system' as const;
-    insertMessageIfAbsent({ id: copyId, agentId: join.agentId, role, content: text,
+    const attachments = r.files.length > 0 ? r.files : undefined;
+    insertMessageIfAbsent({ id: copyId, agentId: join.agentId, role, content: text, attachments: attachments && JSON.stringify(attachments),
       ...(r.answer ? deliveredResult(join.replyConversationId, join.rootId) : {}) });
     if (!address) {
       recordDelivery({ agentId: join.agentId, tool: r.tool, channel: 'dashboard', recipientId: 'owner', messageId: copyId,
@@ -764,12 +765,12 @@ function relayToAsker(
     }
     afterCommit(() => broadcast({
       type: 'chat:message', agentId: join.agentId,
-      message: { id: copyId, agentId: join.agentId, role, content: text, tokenCount: null, modelId: null, cost: null, latencyMs: null, createdAt: new Date().toISOString() },
+      message: { id: copyId, agentId: join.agentId, role, content: text, tokenCount: null, modelId: null, cost: null, latencyMs: null, createdAt: new Date().toISOString(), attachments },
     }));
     if (!address && meta.channel === 'voice') afterCommit(() => void import('../voice/voice-ws.js').then((m) => m.speakLateAnswer(join.agentId, text, join.rootId)));
     if (!address) return `The Dojo (not you) posted this in the dashboard chat for ${asker}: "${text}"`;
     const queued = queueReply({ agentId: join.agentId, turnNumber: null, root, text, address,
-      relay: { tool: r.tool, answer: r.answer, joinId: join.id, reports: r.reports }, files: r.files });
+      relay: { tool: r.tool, answer: r.answer, joinId: join.id, reports: r.reports }, files: r.files.map((f) => f.path) });
     if (queued?.held) return `The Dojo did NOT send ${asker} this notice, because ${asker} is another Dojo's agent; it is only in the dashboard chat: "${text}"`;
     return queued
       ? `The Dojo (not you) is sending ${asker} this on ${address.channel}: "${text}". If it cannot get through you will be told.`
@@ -821,18 +822,37 @@ function tellAgentTheJoinFailed(join: JoinState, what: string, outcome: string):
   } catch { /* the agent's copy is best-effort */ }
 }
 
-/** A reply that ARRIVED but never landed on its piece. Bounded by created_at so the lookup
- *  rides the index, keyed on the FULL thread id. */
+/** Who may answer the piece `assignee` was given on this thread: that agent, and whoever its job has moved to. Null: anybody. */
+function pieceAnswerers(assignee: string | null | undefined, threadId: string): string[] | null {
+  return assignee ? [assignee, ...(getDb().prepare(`SELECT agent_id FROM work WHERE kind = 'task' AND root_kind <> 'a2a_thread' AND a2a_thread_id = ?`)
+    .all(threadId) as Array<{ agent_id: string }>).map((t) => t.agent_id)] : null;
+}
+
+/** The open piece on this thread that `sender` may answer; another agent's words are no answer to it. */
+function openPieceOf(sender: string, agentId: string, threadId: string): JoinChild | null {
+  const c = findJoinChildByThread(agentId, threadId);
+  return c && (pieceAnswerers(c.assigneeAgent, threadId)?.includes(sender) ?? true) ? c : null;
+}
+
+/** The same for a piece whose request already failed for want of an answer. */
+function failedPieceOf(sender: string, agentId: string, threadId: string): { childId: string; parentId: string } | null {
+  const f = findFailedJoinForThread(agentId, threadId);
+  const given = f && joinPieces(f.parentId).find((p) => p.childId === f.childId)?.assigneeAgent;
+  return f && (pieceAnswerers(given, threadId)?.includes(sender) ?? true) ? f : null;
+}
+
+/** A reply that ARRIVED (from one of `senders`, when given) but never landed on its piece. Bounded by created_at so
+ *  the lookup rides the index, keyed on the FULL thread id. */
 export function findUnlandedInboundReply(
-  agentId: string, threadId: string, sinceMs: number,
+  agentId: string, threadId: string, sinceMs: number, senders: string[] | null = null,
 ): { payload: string; senderName: string; messageId: string; senderId: string | null; intent: A2AIntent } | null {
   const row = getDb().prepare(
     `SELECT id, content, source_agent_id, a2a_intent FROM messages
       WHERE agent_id = ? AND role = 'user' AND source_agent_id IS NOT NULL
-        AND source_agent_id != ? AND created_at >= ?
+        AND source_agent_id != ? AND (? IS NULL OR source_agent_id IN (SELECT value FROM json_each(?))) AND created_at >= ?
         AND a2a_thread_id IN (?, ?) AND a2a_intent IN (${FINAL_REPLY_SQL})
       ORDER BY rowid DESC LIMIT 1`,
-  ).get(agentId, agentId, sinceMs - 15 * 60_000, threadId, a2aThreadShortLegacy(threadId)) as
+  ).get(agentId, agentId, senders && 1, JSON.stringify(senders ?? []), sinceMs - 15 * 60_000, threadId, a2aThreadShortLegacy(threadId)) as
     | { id: string; content: string; source_agent_id: string | null; a2a_intent: A2AIntent } | undefined;
   if (!row) return null;
   // The stored row is envelope + payload + footer; relay just the payload the sender wrote.
@@ -872,7 +892,7 @@ function orderText(join: JoinState, kind: PutBackKind, evidence: string | null):
       AND ${abandonedBySql('c', 'owner')} AND NOT EXISTS (SELECT 1 FROM work p WHERE p.parent_id = a.id AND p.root_kind = 'a2a_thread' AND ${jobOfPieceSql('c', 'p')})
       WHERE a.id = ?`).all(join.id) as Array<{ w: string }>).map((r) => r.w);
   return compileSteerText({
-    kind, asker, request: stripInboundChannelMarker(ask?.content ?? ''), files: pieceFiles(join.id),
+    kind, asker, request: stripInboundChannelMarker(ask?.content ?? ''), files: pieceFiles(join.id).map((f) => f.path),
     helper: helperOf(pieces, evidence), back: pieces.filter((p) => p.state === 'done').length,
     calledOff: [...pieces.flatMap((p, i) => (standing(p.childId) === 'called_off' ? [`piece ${i + 1} (from ${from(p)})`] : [])), ...cards],
     pieces: pieces.map((p, i) => {
@@ -906,7 +926,7 @@ async function landReplyOnJoin(p: LandInput): Promise<{ handled: boolean; handOf
   // A live turn that never picked up the asker's newest request on this thread answers an older one: no piece settles.
   const newest = (getDb().prepare(`SELECT MAX(seq) AS seq FROM messages WHERE agent_id = ? AND source_agent_id = ? AND a2a_thread_id = ?
     AND a2a_intent IN (${REPLY_NEEDED_SQL})`).get(p.fromAgent, p.agentId, p.threadId) as { seq: number | null }).seq ?? 0;
-  const child = newest <= (turnContext(p.fromAgent)?.pickupSeq ?? Infinity) ? findJoinChildByThread(p.agentId, p.threadId) : null;
+  const child = newest <= (turnContext(p.fromAgent)?.pickupSeq ?? Infinity) ? openPieceOf(p.fromAgent, p.agentId, p.threadId) : null;
   const handled = child !== null || deliverLateAnswerIfJoinFailedClosed(p) || updateAfterSendBack(p);
   if (handled && p.messageId) getDb().prepare('UPDATE messages SET a2a_requires_response = 0 WHERE id = ?').run(p.messageId);
   if (!child) {
@@ -916,7 +936,7 @@ async function landReplyOnJoin(p: LandInput): Promise<{ handled: boolean; handOf
         ? {
           applied: false,
           message:
-            `[Engine: no delegated assignment is tracked on thread ${p.threadShort}, so there `
+            `[Engine: no assignment given to you is tracked on thread ${p.threadShort}, so there `
             + 'was nothing to hand off. Your reply was delivered as sent.]',
         }
         : undefined,
@@ -1108,7 +1128,7 @@ export function relayPiecesWhole(joinId: string, kind: PutBackKind, evidence: st
  *  True when the reply belonged to such a request, landed or not. A FAIL is no answer: it reaches the agent as itself. */
 function deliverLateAnswerIfJoinFailedClosed(p: LandInput): boolean {
   if (p.intent === 'FAIL') return false;
-  const failed = findFailedJoinForThread(p.agentId, p.threadId);
+  const failed = failedPieceOf(p.fromAgent, p.agentId, p.threadId);
   const join = failed ? joinState(failed.parentId) : null;
   const evidence = failed && join
     ? recordPieceDelivery({ fromAgent: p.fromAgent, toAgent: p.agentId, messageId: p.messageId, intent: p.intent }) : null;
@@ -1166,7 +1186,7 @@ async function landStrandedReplies(join: JoinState): Promise<JoinState | null> {
   const ask = askRowForJoin(join);
   for (const piece of joinPieces(join.id)) {
     if (isTerminal(piece.state)) continue;
-    const s = findUnlandedInboundReply(join.agentId, piece.threadId, ask?.created_at ?? Date.now());
+    const s = findUnlandedInboundReply(join.agentId, piece.threadId, ask?.created_at ?? Date.now(), pieceAnswerers(piece.assigneeAgent, piece.threadId));
     if (!s) continue;
     await landReplyOnJoin({
       agentId: join.agentId, threadId: piece.threadId, threadShort: a2aThreadShort(piece.threadId), payload: s.payload,

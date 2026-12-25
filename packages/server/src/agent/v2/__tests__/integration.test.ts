@@ -2951,10 +2951,8 @@ describe('PHASE-6 CUT 3: the turn-time budget auto-continues (compacting only wh
 // exhausted grace logged "concluding the turn" on EVERY subsequent iteration and the
 // turn ran on to its loop cap. "Concluding the turn" concluded nothing.
 //
-// This loop's own head comment already names the defect class AND the shape that fixes
-// it: `taskClosedWithTextThisTurn` is "a FLAG, which only gets set (never cleared) ...
-// so the next loop turn sees it and exits, AFTER the current iteration's close-out has
-// already run". The grace needs exactly that property — the ruling's own rider is that
+// The grace needs a flag that is only ever set, so the next loop turn sees it and exits
+// AFTER the current iteration's close-out has run: the ruling's own rider is that
 // "the model's text is never suppressed, whatever it has said stands", so the arm must
 // NOT break mid-iteration before the round's text is classified and persisted.
 //
@@ -3508,30 +3506,10 @@ describe('PHASE-6 CUT 8: the postCallClassify span kept the RC-13.2 save-claim f
 });
 
 // ════════════════════════════════════════════════════════════════════════════════
-// PHASE-6 CUT 8 (T6) — THE SENTENCE THAT LIED, AND THE LATCH THAT DID THE WORK.
-//
-// The duplicate-final-answer prevention (v2.7.2) ended a turn where the model paired
-// `complete_task` with wrap-up text. It set TWO things and said so in its own comment:
-//
-//     "Force loop exit AFTER this iteration's tool execution. … The next while-loop
-//      check sees phase==='done' and exits without calling the model again."
-//
-// The second sentence is FALSE and has been for as long as the phase machine has
-// existed: this block runs inside `postCallClassify`, and the driver's own
-// unconditional `advance(state, { phase: 'execute' })` overwrites `phase` four
-// statements later, every single time — the block cannot even be reached without tool
-// calls, so the `execute` transition always follows it. What actually ends the loop is
-// `taskClosedWithTextThisTurn`, a set-only flag the `while` head reads, and
-// `steps/step-outcome.ts` already names it as the surviving workaround the exit-request
-// channel replaces.
-//
-// PHASE-6 T13's INBOUND names this class in so many words — "never left as a sentence
-// that lies" — and CUT 8 is the cut that touches this instance of it. So the clause
-// below pins the MECHANISM (which had no test anywhere: `git grep
-// taskClosedWithTextThisTurn` over both repos' test corpora returned nothing) and the
-// step contract's own source census is tightened from ONE `phase:` write to ZERO.
+// A HELPER'S complete_task ENDS ITS TURN WHEN IT WENT THROUGH, AND ONLY THEN: beside wrap-up text the model is not
+// called for a second answer; refused, the helper reads what is still missing and goes on in the same turn.
 // ════════════════════════════════════════════════════════════════════════════════
-describe('PHASE-6 CUT 8: a sub-agent that closes with text ends the turn, and the LATCH is what ends it', () => {
+describe('a successful complete_task ends the turn, a refused one does not', () => {
   it('complete_task + wrap-up text: the model is not called again', async () => {
     let round = 0;
     callModelSpy.mockImplementation(async () => {
@@ -3551,19 +3529,26 @@ describe('PHASE-6 CUT 8: a sub-agent that closes with text ends the turn, and th
 
     await runV2Turn('primary');
 
-    // POSITIVE CONTROL: the turn really ran the round that sets the latch.
-    expect(callModelSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
-    // THE CLAUSE: exactly one model call. A latch that stopped binding would produce a
-    // second answer to the same question, which is the whole defect v2.7.2 fixed.
     expect(callModelSpy).toHaveBeenCalledTimes(1);
     // …and the tool still ran: the exit is AFTER this iteration's tool execution, not
     // instead of it.
     expect(executeToolSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('CONTROL: wrap-up text WITHOUT complete_task does not latch the turn shut', async () => {
-    // Without this arm the clause above passes on a tree where every tool-bearing turn
-    // stops after one round.
+  it('a refused complete_task + wrap-up text: the model is called again and can act on the refusal', async () => {
+    callModelSpy.mockResolvedValueOnce({
+      content: 'All done, the report is filed.',
+      toolCalls: [{ id: 'tc-ct', name: 'complete_task', arguments: { summary: 'done' } }] as ToolCall[],
+      inputTokens: 100, outputTokens: 5, stopReason: 'tool_use',
+    }).mockResolvedValue({ content: 'Step two is still open; here is what is missing.', toolCalls: [], inputTokens: 100, outputTokens: 5, stopReason: 'end_turn' });
+    executeToolSpy.mockImplementation(async (_a: string, tc: ToolCall) => ({
+      toolCallId: tc.id, name: tc.name, content: 'Refused: step two is still open.', isError: true,
+    }));
+    await runV2Turn('primary');
+    expect(callModelSpy.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('wrap-up text without complete_task does not end the turn', async () => {
     let round = 0;
     callModelSpy.mockImplementation(async () => {
       round += 1;

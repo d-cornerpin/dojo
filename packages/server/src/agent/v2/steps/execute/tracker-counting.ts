@@ -6,7 +6,7 @@ import { isAdvancingStatusArg } from './work-status.js';
 import type { ExecuteContext } from './index.js';
 import { getDb } from '../../../../db/connection.js';
 import { taskScope, workingTaskOrder } from '../../../../work/tracker-view.js';
-import { recordCallsTouched, type RoundResult } from '../../../../work/ledger-store.js';
+import { recordCallsTouched, succeededIn, type RoundResult } from '../../../../work/ledger-store.js';
 import type { ToolEffect } from '../../../tools/types.js';
 import { jobTaskOf } from '../post-call-classify/job-turn-end.js';
 import { heldExpr } from '../../../../work/done/hold.js';
@@ -38,11 +38,13 @@ export function countTrackerWorkThisIteration(
   const chargeableCallsInThisIter = result.toolCalls.filter(
     (tc) => !isTrackerFamilyCall(tc.name, tc.arguments),
   );
-  const trackerStatusInThisIter = result.toolCalls.some(
+  // Only a write that went through counts: a refused one changed nothing.
+  const wentThrough = result.toolCalls.filter(succeededIn(roundResults));
+  const trackerStatusInThisIter = wentThrough.some(
     (tc) => CLOSING_WORK_OPS.has(toolOpKey(tc.name, tc.arguments)),
   );
   // The agent opened or advanced its own work; closing, handing off or reading is not a write.
-  const trackerWriteInThisIter = result.toolCalls.some(
+  const trackerWriteInThisIter = wentThrough.some(
     (tc) => {
       const op = toolOpKey(tc.name, tc.arguments);
       return DISARMING_WORK_OPS.has(op) ||

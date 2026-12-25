@@ -82,6 +82,17 @@ describe('the ledger charge', () => {
     expect(ledger('only')).toEqual(['gmail:msg:ok-1', 'gmail:msg:ok-2']);
   });
 
+  it('only a close and a status move that went through mark the turn as having written its work', () => {
+    const calls: Call[] = [
+      { id: 'h1', name: 'work_update', arguments: { action: 'hand_in', task_id: 'x', outcome: 'finished' } },
+      { id: 'h2', name: 'work_update', arguments: { action: 'status', task_id: 'x', status: 'in_progress' } },
+    ];
+    const refused = countTrackerWorkThisIteration(stateWith(calls, ['h1', 'h2']), ctxFor(calls), roundOf(calls, ['h1', 'h2']));
+    expect([refused.trackerStatusUpdatedThisTurn, refused.trackerWriteThisTurn]).toEqual([false, false]);
+    const applied = countTrackerWorkThisIteration(stateWith(calls), ctxFor(calls), roundOf(calls));
+    expect([applied.trackerStatusUpdatedThisTurn, applied.trackerWriteThisTurn]).toEqual([true, true]);
+  });
+
   it('REVIEW FOCUS 4: two claimed tasks: the most recently updated one is charged', () => {
     seedTrackerTask(mockDb.current!, { id: 'older', agentId: AGENT, status: 'in_progress', updated_at: 1_700_000_000_000 });
     seedTrackerTask(mockDb.current!, { id: 'newer', agentId: AGENT, status: 'in_progress', updated_at: 1_700_000_500_000 });

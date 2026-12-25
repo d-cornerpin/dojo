@@ -98,10 +98,9 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
     // The passes run until the turn would end; a silent end with someone owed gets its required reply once.
     for (;;) {
       // Steps rewrite `phase` mid-body, so a mid-body 'done' never survives to this check; the monotone
-      // close-out latch and repeat-rule grace are read here instead, ending the turn after the iteration ran.
+      // repeat-rule grace is read here instead, ending the turn after the iteration ran.
       while (
         turnCtx.state!.phase !== 'done' &&
-        !turnCtx.state!.taskClosedWithTextThisTurn &&
         !(turnCtx.toolPhaseEndedByRepeats && turnCtx.repeatGraceCalls < 0)
       ) {
         turnCtx.state = advance(turnCtx.state!, { loopCount: turnCtx.state!.loopCount + 1, phase: 'preCallGates' });
