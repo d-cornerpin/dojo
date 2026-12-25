@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { GoogleActivityLog } from './GoogleActivityLog';
 import { ChannelSafeSenders } from './ChannelSafeSenders';
+import { useAccountConnecting } from '../hooks/useAccountConnecting';
 import { formatDateShort } from '../lib/dates';
 import { Button, FoldCard, Icon, LoadFailed, Loading, Menu, Note, Question, Row, SwitchRow } from './ui';
 
@@ -58,48 +59,18 @@ function scopeLabel(scope: string): string | null {
   return scope;
 }
 
-interface ConnectingState {
-  key: string;        // accountId for reconnect; `add:<kind>` for a new connect
-  kind: Slot;
-  mode: 'add' | 'reconnect';
-  baselineCount: number;
-  baselineVerified: string | null;
-}
-
 export const GoogleWorkspaceSettings = () => {
   const [status, setStatus] = useState<GoogleStatus | null>(null);
   const [showActivity, setShowActivity] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);   // the account a disconnect is asked about
   const [openServices, setOpenServices] = useState<string | null>(null);
-  const [connecting, setConnecting] = useState<ConnectingState | null>(null);
+  const { connecting, awaitNew, awaitAgain, end } = useAccountConnecting<GoogleStatus>('/google/status', setStatus);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Which account card the message belongs under (a refusal on a user account must not appear under the agent's).
   const [errorKind, setErrorKind] = useState<Slot>('agent');
 
   useEffect(() => { loadStatus(); }, []);
-
-  // While an OAuth window is open, poll status and clear the spinner once the
-  // expected change lands (a new account appeared for "add"; the target
-  // account re-verified for "reconnect"). Times out after ~2 min.
-  useEffect(() => {
-    if (!connecting) return;
-    let elapsed = 0;
-    const interval = setInterval(async () => {
-      elapsed += 3000;
-      const data = await api.request<GoogleStatus>('/google/status');
-      if (data.ok) {
-        setStatus(data.data);
-        const ofKind = data.data.accounts.filter(a => a.kind === connecting.kind && a.connected);
-        const done = connecting.mode === 'add'
-          ? ofKind.length > connecting.baselineCount
-          : ofKind.some(a => a.id === connecting.key && a.lastVerified !== connecting.baselineVerified);
-        if (done) setConnecting(null);
-      }
-      if (elapsed >= 120000) setConnecting(null);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [connecting]);
 
   const loadStatus = async () => {
     const data = await api.request<GoogleStatus>('/google/status');
@@ -112,25 +83,25 @@ export const GoogleWorkspaceSettings = () => {
   const handleAdd = async (kind: Slot, isFirst: boolean) => {
     setError(null);
     setErrorKind(kind);
-    const connected = (status?.accounts ?? []).filter(a => a.kind === kind && a.connected);
-    setConnecting({ key: `add:${kind}`, kind, mode: 'add', baselineCount: connected.length, baselineVerified: null });
+    const attempt = awaitNew(kind, status?.accounts ?? []);
     const path = isFirst ? `/google/connect?slot=${kind}` : `/google/connect?add=true&kind=${kind}`;
     const result = await api.request<{ authUrl: string }>(path, { method: 'POST' });
     if (result.ok) openOAuth(result.data.authUrl);
-    else { setError(result.error); setConnecting(null); }
+    else { setError(result.error); end(attempt); }
   };
 
   const handleReconnect = async (acc: AccountView) => {
     setError(null);
     setErrorKind(acc.kind);
-    setConnecting({ key: acc.id, kind: acc.kind, mode: 'reconnect', baselineCount: 0, baselineVerified: acc.lastVerified });
+    const attempt = awaitAgain(acc);
     const result = await api.request<{ authUrl: string }>(`/google/connect?accountId=${acc.id}`, { method: 'POST' });
     if (result.ok) openOAuth(result.data.authUrl);
-    else { setError(result.error); setConnecting(null); }
+    else { setError(result.error); end(attempt); }
   };
 
   const handleDisconnect = async (acc: AccountView) => {
     setAsking(null);
+    if (connecting?.key === acc.id) end(connecting);
     setError(null);
     setErrorKind(acc.kind);
     const result = await api.request(`/google/disconnect?accountId=${acc.id}`, { method: 'POST' });

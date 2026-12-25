@@ -5,7 +5,6 @@ import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { broadcast } from '../gateway/ws.js';
 import { createLogger } from '../logger.js';
-import type { ExportManifest } from './manifest.js';
 import { readDependencyManifest, type DependencyManifest } from '../techniques/dependencies.js';
 import { classifyManualSteps, commandExists } from './step-classify.js';
 import { usesOllama } from './dependency-script.js';
@@ -14,7 +13,7 @@ import { getValidAccessTokenForAccount as getValidGoogleToken } from '../google/
 import { getValidAccessTokenForAccount as getValidMsToken } from '../microsoft/auth.js';
 import { messagesReadable } from '../services/imessage-health.js';
 import { listOllamaModelNames } from '../services/ollama.js';
-import { fullDiskAccessInstructions, type PostMigrationCheck } from '@dojo/shared';
+import { fullDiskAccessInstructions, type ExportManifest, type PostMigrationCheck } from '@dojo/shared';
 
 const logger = createLogger('migration-checks');
 

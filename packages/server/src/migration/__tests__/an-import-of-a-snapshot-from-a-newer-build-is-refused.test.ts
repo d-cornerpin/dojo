@@ -39,7 +39,7 @@ async function exportFromNewerDojo(password: string): Promise<void> {
   const iv = crypto.randomBytes(16);
   const cipher = crypto.createCipheriv('aes-256-cbc', crypto.pbkdf2Sync(password, salt, 100000, 32, 'sha256'), iv);
   const payload = Buffer.concat([salt, iv, cipher.update(inner), cipher.final()]);
-  const manifest = { version: '1.0', exported_from: { hostname: 'x' }, contents: { agents_count: 0, techniques_count: 0 },
+  const manifest = { version: '1.0', exported_from: { hostname: 'x', home_directory: '/old/home' }, contents: { agents_count: 0, techniques_count: 0 },
     checksum: `sha256:${crypto.createHash('sha256').update(payload).digest('hex')}` };
   fs.writeFileSync(ZIP, await zip([[JSON.stringify(manifest), 'manifest.json'], [payload, 'payload.enc']]));
 }

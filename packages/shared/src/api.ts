@@ -17,6 +17,42 @@ export interface ApiError {
 
 export type ApiResponse<T> = ApiSuccess<T> | ApiError;
 
+// manifest.json of an export file, readable without the password.
+export interface ExportManifest {
+  version: '1.0';
+  platform_version: string;
+  exported_at: string;
+  exported_from: {
+    hostname: string;
+    username: string;
+    home_directory: string;
+    os_version: string;
+    node_version: string;
+  };
+  contents: {
+    database: boolean;
+    database_size_bytes: number;
+    prompts: string[];
+    techniques_count: number;
+    techniques: string[];
+    vault_entries_count: number;
+    agents_count: number;
+    agents: Array<{ name: string; classification: string; model: string | null }>;
+    google_workspace_connected: boolean;
+    google_workspace_email: string | null;
+    microsoft_connected: boolean;
+    imessage_configured?: boolean; // absent in older exports, as is the next one
+    ollama_models: string[];
+    providers: string[];
+    uploads_size_bytes: number;
+    // True when the source dojo runs a NAMED Cloudflare tunnel (fixed hostname + key). The import warns
+    // first, since a named tunnel runs on one machine only; quick tunnels never collide.
+    cloudflare_named_tunnel?: boolean;
+  };
+  encryption: 'aes-256-cbc';
+  checksum: string; // filled after encryption
+}
+
 export interface LoginResponse {
   token: string;
 }

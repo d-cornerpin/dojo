@@ -5,40 +5,6 @@ import { request } from '../lib/api';
 import { ImportWizard } from './ImportWizard';
 import { Button } from './ui';
 
-// Kept here (and imported by ImportWizard as a type) so the manifest shape lives
-// in one place on the dashboard side.
-export interface ExportManifest {
-  version: string;
-  platform_version: string;
-  exported_at: string;
-  exported_from: {
-    hostname: string;
-    username: string;
-    home_directory: string;
-    os_version: string;
-    node_version: string;
-  };
-  contents: {
-    database: boolean;
-    database_size_bytes: number;
-    prompts: string[];
-    techniques_count: number;
-    techniques: string[];
-    vault_entries_count: number;
-    agents_count: number;
-    agents: Array<{ name: string; classification: string; model: string | null }>;
-    google_workspace_connected: boolean;
-    google_workspace_email: string | null;
-    microsoft_connected: boolean;
-    ollama_models: string[];
-    providers: string[];
-    uploads_size_bytes: number;
-    cloudflare_named_tunnel?: boolean;
-  };
-  encryption: string;
-  checksum: string;
-}
-
 // After an import, the guided "Set up" step lives in the ImportWizard. This
 // banner is just the resumability hook: if there are still items that need the
 // user, it offers to reopen the wizard at that step. No more flat check dump.

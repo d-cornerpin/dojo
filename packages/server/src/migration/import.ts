@@ -6,6 +6,8 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { z } from 'zod';
+import type { ExportManifest } from '@dojo/shared';
 import unzipper from 'unzipper';
 import Database from 'better-sqlite3';
 import { closeDb, getDb } from '../db/connection.js';
@@ -19,7 +21,6 @@ import { restartAfterFailedImport, noteBackupStuck, clearImportCard } from './im
 import { putBackOwnBackup, acquireImportLock } from './import-safety.js';
 import { runPostMigrationChecks, setLastManifest, type PostMigrationCheck } from './checks.js';
 import { createLogger } from '../logger.js';
-import type { ExportManifest } from './manifest.js';
 import { homeDir, DOJO_SET_ASIDE } from '../home.js';
 
 const logger = createLogger('migration-import');
@@ -27,6 +28,13 @@ const logger = createLogger('migration-import');
 const DOJO_DIR = path.join(homeDir(), '.dojo');
 // Restores to ~/.cloudflared (mirror of the export's CLOUDFLARED_DIR), outside ~/.dojo.
 const CLOUDFLARED_DIR = path.join(homeDir(), '.cloudflared');
+
+// What the scan and the restore cannot do without. Everything else in the file is passed on as it is.
+const readableManifest = z.object({
+  checksum: z.string(),
+  exported_from: z.object({ hostname: z.string(), home_directory: z.string() }),
+  contents: z.object({}),
+});
 
 // Takes a PATH to the zip. unzipper's seek-based reader pulls only the small manifest.json, so a multi-GB
 // export is never read whole (a whole-file read caps at 2^31-1 bytes).
@@ -37,7 +45,11 @@ export async function readManifestFromZip(zipPath: string): Promise<ExportManife
     throw new Error('Invalid export file: no manifest.json found');
   }
   const buf = await manifestEntry.buffer();
-  return JSON.parse(buf.toString('utf-8'));
+  const manifest = JSON.parse(buf.toString('utf-8')) as ExportManifest;
+  if (!readableManifest.safeParse(manifest).success) {
+    throw new Error('Invalid export file: manifest.json is incomplete');
+  }
+  return manifest;
 }
 
 // The wizard's scan step, no mutation: confirm the archive is intact and the password right before touching

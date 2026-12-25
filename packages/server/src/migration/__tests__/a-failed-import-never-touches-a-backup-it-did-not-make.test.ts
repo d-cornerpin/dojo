@@ -43,13 +43,13 @@ const ZIP_PATH = path.join(PARENT, 'import.zip');
 /** The manifest shape `performImport` needs: hostname + counts + checksum. */
 function baseManifest(): {
   version: number;
-  exported_from: { hostname: string };
+  exported_from: { hostname: string; home_directory: string };
   contents: { agents_count: number; techniques_count: number };
   checksum: string;
 } {
   return {
     version: 1,
-    exported_from: { hostname: 'test-box' },
+    exported_from: { hostname: 'test-box', home_directory: '/old/home' },
     contents: { agents_count: 0, techniques_count: 0 },
     checksum: 'sha256:00',
   };

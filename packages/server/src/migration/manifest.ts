@@ -2,6 +2,7 @@
 
 import os from 'node:os';
 import { execSync } from 'node:child_process';
+import type { ExportManifest } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { getCurrentVersion } from '../gateway/routes/update.js';
 import { isImessageConfigured } from '../services/presence.js';
@@ -11,41 +12,6 @@ import { listOllamaModelNames } from '../services/ollama.js';
 import { withoutDojoInternalTags } from '../services/local-standard.js';
 
 const logger = createLogger('migration-manifest');
-
-export interface ExportManifest {
-  version: '1.0';
-  platform_version: string;
-  exported_at: string;
-  exported_from: {
-    hostname: string;
-    username: string;
-    home_directory: string;
-    os_version: string;
-    node_version: string;
-  };
-  contents: {
-    database: boolean;
-    database_size_bytes: number;
-    prompts: string[];
-    techniques_count: number;
-    techniques: string[];
-    vault_entries_count: number;
-    agents_count: number;
-    agents: Array<{ name: string; classification: string; model: string | null }>;
-    google_workspace_connected: boolean;
-    google_workspace_email: string | null;
-    microsoft_connected: boolean;
-    imessage_configured: boolean;
-    ollama_models: string[];
-    providers: string[];
-    uploads_size_bytes: number;
-    // True when the source dojo runs a NAMED Cloudflare tunnel (fixed hostname + key). The import warns
-    // first, since a named tunnel runs on one machine only; quick tunnels never collide.
-    cloudflare_named_tunnel: boolean;
-  };
-  encryption: 'aes-256-cbc';
-  checksum: string; // filled after encryption
-}
 
 function getOsVersion(): string {
   try {

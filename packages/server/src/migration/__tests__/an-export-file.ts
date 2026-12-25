@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createFinalZip, createZipFromDir } from '../export.js';
-import type { ExportManifest } from '../manifest.js';
+import type { ExportManifest } from '@dojo/shared';
 
 export async function makeExportFile(staged: string, password: string, oldHome = '/old/home'): Promise<string> {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'export-file-'));

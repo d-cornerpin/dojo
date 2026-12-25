@@ -53,7 +53,7 @@ async function encryptPayloadForTest(password: string): Promise<[object, Buffer]
   const payload = Buffer.concat([salt, iv, cipher.update(Buffer.concat(chunks)), cipher.final()]);
   const checksum = crypto.createHash('sha256').update(payload).digest('hex');
   return [
-    { version: 1, exported_from: { hostname: 'x' }, contents: { agents_count: 0, techniques_count: 0 }, checksum: `sha256:${checksum}` },
+    { version: 1, exported_from: { hostname: 'x', home_directory: '/old/home' }, contents: { agents_count: 0, techniques_count: 0 }, checksum: `sha256:${checksum}` },
     payload,
   ];
 }
@@ -100,7 +100,7 @@ describe('a failed import restarts what it stopped', () => {
   it('failure before services are stopped: nothing is restarted', async () => {
     const payload = crypto.randomBytes(100);
     const checksum = crypto.createHash('sha256').update(payload).digest('hex');
-    await buildZip({ version: 1, exported_from: { hostname: 'x' }, contents: {}, checksum: `sha256:${checksum}` }, payload);
+    await buildZip({ version: 1, exported_from: { hostname: 'x', home_directory: '/old/home' }, contents: {}, checksum: `sha256:${checksum}` }, payload);
     const stop = vi.fn(async () => {});
     const restart = vi.fn(async () => {});
     await expect(performImport(ZIP_PATH, 'pw', stop, restart)).rejects.toThrow(/Wrong password/);

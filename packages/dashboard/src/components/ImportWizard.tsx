@@ -1,10 +1,9 @@
 import { useState, useRef, useEffect, useCallback, type DragEvent } from 'react';
-import type { PostMigrationCheck } from '@dojo/shared';
+import type { ExportManifest, PostMigrationCheck } from '@dojo/shared';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { request, getVersion } from '../lib/api';
 import { waitForRestart } from '../lib/wait-for-restart';
 import { useUnmountSignal } from '../lib/use-unmount-signal';
-import type { ExportManifest } from './PostMigrationBanner';
 import { StepDots } from './SetupFrame';
 import { Button, Check, Dialog, Field, Icon, Note, Question, Row, Loading } from './ui';
 
