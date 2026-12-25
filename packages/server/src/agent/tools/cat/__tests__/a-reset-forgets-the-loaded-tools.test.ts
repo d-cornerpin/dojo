@@ -155,6 +155,20 @@ describe('T85/W4 — the reset_session TOOL clears the session-loaded tool docs'
     expect(toolsOnTheWire(TARGET)).toEqual(['load_tool_docs']);
   });
 
+  it('a restart after the reset brings back neither a tool called before it nor one a refused load named', async () => {
+    const { rehydrateSessionToolsFromHistory } = await import('../../../../tools/tool-docs.js');
+    const said = (id: string, name: string, input: object, at: number) => mockDb.current!.prepare(
+      "INSERT INTO messages (id, agent_id, role, content, created_at) VALUES (?, ?, 'assistant', ?, ?)",
+    ).run(id, TARGET, JSON.stringify([{ type: 'tool_use', id, name, input }]), at);
+    said('before', LOADED, {}, Date.now() - 60_000);
+    await callReset(HEALER, { agent_id: TARGET });
+    said('refused', 'load_tool_docs', { tools: Array.from({ length: 50 }, () => LOADED) }, Date.now() + 1000);
+
+    resetRehydrationForTests();   // the restart
+    rehydrateSessionToolsFromHistory(TARGET);
+    expect(getSessionLoadedTools(TARGET).has(LOADED)).toBe(false);
+  });
+
   it('CONTROL: a REFUSED reset forgets nothing — the clear sits behind the guards', async () => {
     // A terminated agent is refused by the earliest guard of all (`resolveAgentRef`, which will
     // not resolve a terminated row), so this is the strongest form of the control: the handler

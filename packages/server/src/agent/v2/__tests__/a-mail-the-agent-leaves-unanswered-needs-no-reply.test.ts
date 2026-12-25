@@ -92,6 +92,15 @@ describe('a mail the agent leaves unanswered needs no reply', () => {
     });
   }
 
+  it('a model that may answer in its reasoning is not asked again about a mail it left', async () => {
+    db().prepare("UPDATE models SET api_model_id = 'deepseek-v4-flash'").run();
+    await mailArrives('patron@example.com', 'Lunch next week?');
+    model.script.push({ toolCalls: [read(1)] }, { reasoningContent: 'Nothing here needs an answer.' });
+    await runV2Turn(AGENT);
+    expect(model.calls).toHaveLength(2);
+    expect(request()).toBe('abandoned');
+  });
+
   // The sender left the approved list after the mail came, so the reply may not go back by mail: the request is still mail.
   for (const [what, from, placement, owner] of [
     ['the owner\'s own out-of-office reply', OWNER, 'to', () => ownerJudged([{ name: 'Auto-Submitted', value: 'auto-replied' }])],

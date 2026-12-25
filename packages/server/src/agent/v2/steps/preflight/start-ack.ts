@@ -39,14 +39,15 @@ export function runStartAck(
   // cannot reach a mail sender) nor toward a peer box (each ack would wake it). The timer speaks only once tools have started,
   // and a later first tool fires the same routine. The handle and first-tool latch live on the bag.
   const counterpartyIsAgentSender = counterparty.kind === 'user' && !!counterparty.senderIsAgent;
-  // "Heard" is per ask: not armed when a visible assistant line landed on an earlier turn after the ask.
+  // "Heard" is per ask: not armed when an earlier turn that picked up with the ask already written said a visible line.
   const askAlreadyHeard = (): boolean => {
     try {
       return !!triggerRow && !!db.prepare(
-        `SELECT 1 FROM messages WHERE agent_id = ? AND role = 'assistant' AND lane = 'owner' AND seq > ?
-           AND turn_number < ? AND (conversation_id IS NULL OR ? IS NULL OR conversation_id = ?)
-           AND content NOT LIKE '[{%' AND length(trim(content)) > 0 LIMIT 1`,
-      ).get(agentId, triggerRow.rowid, turnNumber, triggerRow.conversation_id, triggerRow.conversation_id);
+        `SELECT 1 FROM messages m JOIN turns t ON t.agent_id = m.agent_id AND t.turn_number = m.turn_number AND t.pickup_seq >= ?
+          WHERE m.agent_id = ? AND m.role = 'assistant' AND m.lane = 'owner'
+            AND m.turn_number < ? AND (m.conversation_id IS NULL OR ? IS NULL OR m.conversation_id = ?)
+            AND m.content NOT LIKE '[{%' AND length(trim(m.content)) > 0 LIMIT 1`,
+      ).get(triggerRow.rowid, agentId, turnNumber, triggerRow.conversation_id, triggerRow.conversation_id);
     } catch { return false; }   // an unreadable probe must not silence a fresh ask
   };
   const startAckArmed = counterparty.kind === 'user' && !!triggerRow && channelOfConversation(turnCtx.conversationId) !== 'email' && !counterpartyIsAgentSender

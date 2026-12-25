@@ -39,9 +39,11 @@ export const handedInSinceExpr = (a: string): string =>
 export const handInFieldExpr = (a: string, field: 'note' | 'outcome'): string =>
   `(SELECT json_extract(h.payload, '$.${field}') FROM work_events h WHERE h.work_id = ${a}.id AND h.kind = 'handed_in' ORDER BY h.id DESC LIMIT 1)`;
 
+/** SQL: the deliveries the newest hand-in cites; an earlier one's say nothing about this version. */
 export const handInDeliveriesExpr = (a: string): string =>
   `(SELECT json_extract(i.value, '$.ref') FROM work_events h, json_each(h.payload, '$.items') i
-     WHERE h.work_id = ${a}.id AND h.kind = 'handed_in' AND json_extract(i.value, '$.kind') = 'delivery')`;
+     WHERE h.id = (SELECT MAX(n.id) FROM work_events n WHERE n.work_id = ${a}.id AND n.kind = 'handed_in')
+       AND json_extract(i.value, '$.kind') = 'delivery')`;
 
 // Truth guard: a close whose hand-in delivery the owner can already have read is not reported, so the
 // event's "they have not seen the result yet" is true by construction. Owner-evidenced (the narrowing of

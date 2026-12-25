@@ -10,7 +10,7 @@ import {
   loadToolDocsOverflowRefusal, markToolsLoaded,
 } from './tool-session-set.js';
 import type { ToolDefinition } from '../agent/tools/types.js';
-import { sessionBoundaryText } from '../memory/session-boundary.js';
+import { withSessionBoundary } from '../memory/session-boundary.js';
 
 const logger = createLogger('tool-docs');
 
@@ -185,7 +185,7 @@ export function rehydrateSessionToolsFromHistory(agentId: string, recentLimit = 
   try {
     const db = getDb();
     // Respect the session boundary: a restart after a reset must not hand back a forgotten session.
-    const boundary = sessionBoundaryText(agentId);
+    const since = withSessionBoundary(agentId);
 
     const ordered: string[] = [];
     const placed = new Set<string>();
@@ -195,18 +195,11 @@ export function rehydrateSessionToolsFromHistory(agentId: string, recentLimit = 
       ordered.push(name);
     };
 
-    const loadRows = ((boundary
-      ? db.prepare(
-          `SELECT content FROM messages
-            WHERE agent_id = ? AND role = 'assistant' AND content LIKE '%load_tool_docs%'
-              AND created_at >= (unixepoch(?) * 1000)
-            ORDER BY created_at DESC, rowid DESC LIMIT ?`,
-        ).all(agentId, boundary, LOAD_SEQUENCE_CALL_CAP)
-      : db.prepare(
-          `SELECT content FROM messages
-            WHERE agent_id = ? AND role = 'assistant' AND content LIKE '%load_tool_docs%'
-            ORDER BY created_at DESC, rowid DESC LIMIT ?`,
-        ).all(agentId, LOAD_SEQUENCE_CALL_CAP)) as Array<{ content: string }>).reverse();
+    const loadRows = (db.prepare(
+      `SELECT content FROM messages
+        WHERE agent_id = ? AND role = 'assistant' AND content LIKE '%load_tool_docs%'${since.sql}
+        ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+    ).all(agentId, ...since.params, LOAD_SEQUENCE_CALL_CAP) as Array<{ content: string }>).reverse();
 
     for (const r of loadRows) {
       if (typeof r.content !== 'string') continue;
@@ -217,7 +210,8 @@ export function rehydrateSessionToolsFromHistory(agentId: string, recentLimit = 
         if (block?.type !== 'tool_use' || typeof block.name !== 'string') continue;
         if (canonicalToolName(block.name) !== 'load_tool_docs') continue;
         const requested = (block.input as { tools?: unknown } | undefined)?.tools;
-        if (!Array.isArray(requested)) continue;
+        // A call over the per-call limit was refused and loaded nothing.
+        if (!Array.isArray(requested) || requested.length > LOAD_TOOL_DOCS_MAX_PER_CALL) continue;
         for (const raw of requested) if (typeof raw === 'string') place(canonicalToolName(raw));
       }
     }
@@ -226,8 +220,8 @@ export function rehydrateSessionToolsFromHistory(agentId: string, recentLimit = 
     // Names it CALLED whose load is not on record (an older conversation, an archived session) still
     // come back, appended behind the replayed sequence so they never move a tool the record placed.
     const calledRows = db.prepare(
-      "SELECT content FROM messages WHERE agent_id = ? AND role = 'assistant' ORDER BY created_at DESC, rowid DESC LIMIT ?",
-    ).all(agentId, recentLimit) as Array<{ content: string }>;
+      `SELECT content FROM messages WHERE agent_id = ? AND role = 'assistant'${since.sql} ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+    ).all(agentId, ...since.params, recentLimit) as Array<{ content: string }>;
     calledRows.reverse(); // the query is a newest-first recency window; call order is oldest-first
     for (const r of calledRows) {
       if (typeof r.content !== 'string' || !r.content.includes('tool_use')) continue;

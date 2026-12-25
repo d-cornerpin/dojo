@@ -250,6 +250,19 @@ describe('the guard narrows nothing else', () => {
     expect(event.content).not.toContain('You just finished');
   });
 
+  it('a redone result is reported although the owner saw the one that was sent back', async () => {
+    const t = Date.now() - 5 * 60_000;
+    delivery('d-first', { channel: 'dashboard', recipientId: 'owner', conversationId: CONV, messageId: 'bubble-first' });
+    handedInTask('task-redone', 'd-first', t - 60_000, t - 120_000);
+    mockDb.current!.prepare(
+      `INSERT INTO work_events (work_id, kind, payload, actor, created_at) VALUES ('task-redone', 'handed_in', ?, ?, ?)`,
+    ).run(JSON.stringify({ outcome: 'finished', items: [{ kind: 'file', ref: '/tmp/second.md' }], note: 'second version', filedBy: AGENT }), AGENT, Date.now());
+
+    await scheduleCompletionReport(ctx(asTurnStartedAt(t)));
+
+    expect(reportEvents().map((e) => e.content)).toEqual([expect.stringContaining('second version')]);
+  });
+
   it('every unreported hand-in is named, and one sent back is not told as done', async () => {
     const t = Date.now() - 5 * 60_000;
     for (let i = 1; i <= 7; i++) handedInTask(`task-${i}`, 'no-delivery', Date.now() + i, t);

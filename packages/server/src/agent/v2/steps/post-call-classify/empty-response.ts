@@ -97,6 +97,7 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
       if (
         contract.answersInReasoning
         && owesAPerson
+        && !silenceIsAnAnswer(ctx.turnCtx, ctx.counterpartyIsAgentSender)
         && reasoningBody.length > 0
         && !state.retriedEmptyResponse
         && contract.emptyRetryBudget > 0

@@ -54,13 +54,16 @@ function seedAsk(): { askRowid: number } {
   return { askRowid };
 }
 
-/** An assistant line that landed on an earlier turn of the same ask. */
-function earlierLine(turn: number, content: string, originIntent: string | null): void {
+/** An assistant line from an earlier turn; `pickupSeq` is the last row that turn had in view when it began. */
+function earlierLine(turn: number, content: string, originIntent: string | null, pickupSeq = lastRow()): void {
+  mockDb.current!.prepare('INSERT INTO turns (agent_id, turn_number, answered, effectful_calls, pickup_seq) VALUES (?, ?, 0, 0, ?)').run(AGENT, turn, pickupSeq);
   insertMessage({
     id: `a-${turn}-${content.length}`, agentId: AGENT, role: 'assistant', content, turnNumber: turn,
     conversationId: CONV, ...(originIntent ? { originIntent } : {}),
   } as never);
 }
+
+const lastRow = (): number => (mockDb.current!.prepare('SELECT COALESCE(MAX(seq), 0) AS n FROM messages').get() as { n: number }).n;
 
 function startTurn(askRowid: number, turnNumber: number) {
   const turnCtx = {
@@ -120,6 +123,16 @@ describe('t158 D — the "On it" line is said once per ask', () => {
     seedAgent();
     earlierLine(1, 'An answer to an earlier question.', null);
     const { askRowid } = seedAsk();
+    const { turnCtx } = startTurn(askRowid, 2);
+    vi.advanceTimersByTime(AFTER_MS + 1);
+    expect(turnCtx.startAckSteerRequested).toBe(true);
+  });
+
+  it('the answer to the question before, landing after the ask, is not a line about it', () => {
+    seedAgent();
+    const before = lastRow();   // the earlier question's turn began before this ask was written
+    const { askRowid } = seedAsk();
+    earlierLine(1, 'An answer to the question before.', null, before);
     const { turnCtx } = startTurn(askRowid, 2);
     vi.advanceTimersByTime(AFTER_MS + 1);
     expect(turnCtx.startAckSteerRequested).toBe(true);
