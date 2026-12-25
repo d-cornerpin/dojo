@@ -320,20 +320,6 @@ export function isCloudflaredInstalled(): boolean {
   }
 }
 
-export function installCloudflared(): { ok: boolean; error?: string } {
-  try {
-    execSync('brew install cloudflare/cloudflare/cloudflared', {
-      encoding: 'utf-8',
-      timeout: 120000,
-      stdio: 'pipe',
-    });
-    return { ok: true };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: msg };
-  }
-}
-
 // ── Tunnel Management ──
 
 /**
@@ -426,6 +412,7 @@ function startQuickTunnel(port: number): { ok: boolean; error?: string } {
 
     // Parse stdout/stderr for the URL; cloudflared prints to stderr.
     const handleOutput = (data: Buffer) => {
+      if (tunnelProcess !== proc) return;   // late lines from a stopped or replaced child
       noteTunnelOutput();
       const text = data.toString();
       outputBuffer.append(text);
@@ -505,6 +492,7 @@ function startNamedTunnel(): { ok: boolean; error?: string } {
     const outputBuffer = createOutputBuffer();
 
     const handleOutput = (data: Buffer) => {
+      if (tunnelProcess !== proc) return;   // late lines from a stopped or replaced child
       noteTunnelOutput();
       const text = data.toString();
       outputBuffer.append(text);

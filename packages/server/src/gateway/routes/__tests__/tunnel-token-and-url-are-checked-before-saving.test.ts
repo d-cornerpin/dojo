@@ -23,7 +23,6 @@ vi.mock('../../../services/tunnel.js', () => ({
   startTunnel: () => ({ ok: true }),
   stopTunnel: () => {},
   isCloudflaredInstalled: () => false,
-  installCloudflared: () => ({ ok: true }),
   setTunnelToken,
   setNamedTunnelUrl,
 }));

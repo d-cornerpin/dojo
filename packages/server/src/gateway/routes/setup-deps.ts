@@ -140,6 +140,11 @@ setupDepsRouter.post('/deps/install/:dep', async (c) => {
         await installIdleBounded('brew install cliclick');
         return c.json({ ok: true, data: { installed: true } });
       }
+      case 'cloudflared': {
+        if (!cmdExists('brew')) return c.json({ ok: false, error: 'Homebrew required' }, 400);
+        await installIdleBounded('brew install cloudflare/cloudflare/cloudflared');
+        return c.json({ ok: true, data: { installed: true } });
+      }
       case 'playwright': {
         await installIdleBounded('npx playwright install chromium', { cwd: process.cwd() });
         return c.json({ ok: true, data: { installed: true } });

@@ -8,6 +8,7 @@
 //   (agent/model.ts). On a mixed-size router an auto agent uses the smallest window; raise or drop that model.
 
 import { getDb } from '../db/connection.js';
+import { LIVE_AUTO_AGENTS } from './gating.js';
 import { getContextWindow } from '../agent/model.js';
 import { passesMainModelFloor } from '../agent/main-model-floor.js';
 import { ownModel } from '../memory/writer.js';
@@ -92,7 +93,7 @@ export async function routerWindowReport(): Promise<RouterWindowReport | null> {
     import('../tools/tool-docs.js'), import('../prompt/registry/assembler.js'), import('../memory/budget.js'), import('../agent/model.js'),
   ]);
   const autos = getDb().prepare(
-    "SELECT id, name FROM agents WHERE model_id IN ('auto', '__auto__') AND status != 'terminated' ORDER BY name",
+    `SELECT id, name FROM agents WHERE ${LIVE_AUTO_AGENTS} ORDER BY name`,
   ).all() as Array<{ id: string; name: string }>;
   const outputCap = getModelOutputCap(floor.modelId);
   let minTokens = 0;

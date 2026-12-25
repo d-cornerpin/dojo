@@ -6,6 +6,7 @@ import { refuseAgentModel, notForAgentsReason } from '../../agent/main-model-flo
 import { createLogger } from '../../logger.js';
 import { clearDimensionCache } from '../../router/scorer.js';
 import { decideTier } from '../../router/decide.js';
+import { isAutoRouterInUse } from '../../router/gating.js';
 import type { RouterConfig, TierConfig } from '../../router/types.js';
 
 const logger = createLogger('router-routes');
@@ -293,9 +294,7 @@ routerRouter.get('/stats', (c) => {
 
   // Whether the feature is even active: distinguishes "no agent on auto-router"
   // from "enabled but nothing routed yet" in the dashboard empty state.
-  const autoRouterEnabled = (db.prepare(
-    "SELECT EXISTS(SELECT 1 FROM agents WHERE model_id = 'auto') AS e"
-  ).get() as { e: number }).e === 1;
+  const autoRouterEnabled = isAutoRouterInUse();
 
   return c.json({
     ok: true,

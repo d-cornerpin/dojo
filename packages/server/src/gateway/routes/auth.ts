@@ -63,7 +63,7 @@ authRouter.post('/change-password', async (c) => {
 
   const valid = await bcrypt.compare(currentPassword, storedHash);
   if (!valid) {
-    return c.json({ ok: false, error: 'Current password is incorrect' }, 401);
+    return c.json({ ok: false, error: 'Current password is incorrect' }, 400);   // 401 means a dead session and signs out
   }
 
   const hash = await bcrypt.hash(newPassword, SALT_ROUNDS);

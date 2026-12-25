@@ -116,7 +116,7 @@ export const useTunnel = () => {
     setInstalling(true);
     setActionError(null);
     try {
-      const result = await api.request('/system/tunnel/install-cloudflared', { method: 'POST' });
+      const result = await api.request('/setup/deps/install/cloudflared', { method: 'POST' });
       if (!result.ok) setActionError(result.error);
     } finally {
       await load();

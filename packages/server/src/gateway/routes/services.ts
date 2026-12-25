@@ -11,7 +11,7 @@ import { getResourceInfo } from '../../services/resource-monitor.js';
 import { checkOllamaHealth, getOllamaStatus } from '../../services/ollama.js';
 import { getOllamaLock, getActiveOllamaModelsByProvider } from '../../services/ollama-lock.js';
 import { getPresence, setPresence, isImessageConfigured, type PresenceStatus } from '../../services/presence.js';
-import { getTunnelStatus, enableTunnel, disableTunnel, isCloudflaredInstalled, installCloudflared, setTunnelToken, setNamedTunnelUrl, type TunnelMode } from '../../services/tunnel.js';
+import { getTunnelStatus, enableTunnel, disableTunnel, setTunnelToken, setNamedTunnelUrl, type TunnelMode } from '../../services/tunnel.js';
 import { restartDojo } from './system.js';
 import { cardsWaiting } from '../../work/recap.js';
 import type { LogEntry } from '@dojo/shared';
@@ -370,15 +370,6 @@ servicesRouter.post('/tunnel/named-url', async (c) => {
   }
   setNamedTunnelUrl(body?.url ?? null);
   return c.json({ ok: true, data: getTunnelStatus() });
-});
-
-// POST /tunnel/install-cloudflared (install cloudflared via brew)
-servicesRouter.post('/tunnel/install-cloudflared', (c) => {
-  if (isCloudflaredInstalled()) {
-    return c.json({ ok: true, data: { alreadyInstalled: true } });
-  }
-  const result = installCloudflared();
-  return c.json({ ok: result.ok, error: result.error });
 });
 
 // GET /logs (recent log entries)
