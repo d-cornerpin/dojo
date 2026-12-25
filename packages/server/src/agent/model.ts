@@ -880,7 +880,10 @@ async function callOllamaModel(
   // THE WAIT BOUND IS THE NUMBER THE OCCUPANT IS ENTITLED TO: the lock gets the identical number
   // the watchdog arms below, so a queued call is never rejected at 90s while the holder gets 300s.
   await refuseUncheckedAtFirstLoad(modelId);   // a model picked while it could not be sized is judged now
-  await lock.acquire(modelInfo.providerId, ollamaModelName, patience.firstChunkMs, pinned, params.abortSignal);
+  // In the line for the model, a person's turn goes before background work; a condense or an ask title is that too.
+  const person = typeof turnContext(agentId)?.convKey === 'string' && params.abortScope !== 'background'
+    && params.purpose !== 'memory_summarize' && params.purpose !== 'ask_title';
+  await lock.acquire(modelInfo.providerId, ollamaModelName, patience.firstChunkMs, pinned, params.abortSignal, person);
 
   const startTime = Date.now();
 

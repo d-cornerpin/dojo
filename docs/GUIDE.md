@@ -79,7 +79,7 @@ The Dojo's own machinery.
 A small arrow after a name opens what it means. A change is saved at once; a number when you leave its field.
 - Acts on its own: off until you turn it on. On, the agent looks over what changed by itself and comes back to what it promised. The row shows what that cost this week.
 - Helpers per agent and Helper depth: how many helpers one agent may have at once, and how deep helpers may make helpers.
-- Local models at once: how many of the free models on this Mac stay loaded, and the state of the Dojo's own two.
+- Local models at once: how many of the free models on this Mac stay loaded, and the state of the Dojo's own two. While a local model is busy, your question goes ahead of background work waiting for it.
 - Web search: which search service the agents use, and its key.
 - Remote access: reach your Dojo from anywhere through a Cloudflare tunnel.
 - Orb: how much effort the animated orb spends drawing.

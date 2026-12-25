@@ -23,17 +23,19 @@ describe('raising the model limit while a request waits', () => {
     const lock = getOllamaLock();
     limit(1);
     await lock.acquire(P, 'a');
-    let waited = false;
-    void lock.acquire(P, 'b', 5_000).then(() => { waited = true; });
+    const started: string[] = [];
+    void lock.acquire(P, 'b', 5_000).then(() => { started.push('older'); });
     limit(2);
-    await lock.acquire(P, 'b', 5_000);
+    void lock.acquire(P, 'b', 5_000).then(() => { started.push('newer'); });
+    await settle();
+    expect(started).toEqual(['older']);
 
     lock.release(P, 'a');
     await settle();
-    expect(waited).toBe(false);
+    expect(started).toEqual(['older']);
     lock.release(P, 'b');
     await settle();
-    expect(waited).toBe(true);
+    expect(started).toEqual(['older', 'newer']);
     lock.release(P, 'b');
     expect(lock.getStatus().slots.every((s) => s.activeRequests === 0)).toBe(true);
   });
