@@ -23,7 +23,7 @@ import {
   type SafeSender, parseSafeSenders, findSafeSenderByAddress, ownerIMessageRecord, recipientKind,
 } from './safe-senders.js';
 import { messageWords } from './imessage-words.js';
-import { fileInMessagesSince, fileVerdictSince, messagesVerdictSince, textInMessagesSince, type MessagesVerdict } from './imessage-sent-check.js';
+import { fileInMessagesSince, fileVerdictSince, messagesVerdictSince, type MessagesVerdict } from './imessage-sent-check.js';
 import { stripAttachmentPlaceholder, isMessageAttachmentReady, fetchImessageAttachments, describeUnreadyAttachments } from './imessage-attachments.js';
 import { maybeSendBusyAck } from './imessage-busy-line.js';
 import { processInboundIMessage } from './imessage-inbound.js';
@@ -619,7 +619,8 @@ async function sendIMessageInner(recipient: string, rawText: string, opts: SendO
         await runImsgSend(
           opts.agentId,
           () => runMessagesProgram(imsg, ['send', '--to', recipient, '--text', text, '--service', 'imessage'], { timeout: 15000, agentId: opts.agentId }),
-          (sinceMs) => textInMessagesSince(recipient, rawText, sinceMs),
+          // Words Messages still holds are not handed over again: the verdict below says they are still held.
+          (sinceMs) => ['sent', 'pending'].includes(messagesVerdictSince(recipient, rawText, sinceMs, true).state),
         );
         via = 'imsg';
       } catch (imsgErr) {

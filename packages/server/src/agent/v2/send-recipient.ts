@@ -21,6 +21,8 @@ import { sendRecipientsOf } from '../../work/ledger-store.js';
 import { effectsFor } from '../tools/registry.js';
 import { mayUseChannel, mayReachOthersOn } from '../access/read.js';
 import { getTwilioSmsSafeSenders } from '../../services/channel-safe-senders.js';
+import { turnContext } from '../turn-context.js';
+import { getDb } from '../../db/connection.js';
 
 /** The send tools whose recipient is a plain argument, with the argument names that carry it. */
 const RECIPIENT_ARGS: Readonly<Record<string, readonly string[]>> = {
@@ -115,7 +117,16 @@ function sameAsAddressee(addr: TurnAddress, channel: string, recipient: string):
 /** The send names a recipient who is not the person this turn talks to. */
 export function sendsToAnotherPerson(agentId: string, toolName: string, args: Record<string, unknown> | undefined): boolean {
   const channel = outboundChannelForTool(toolName), raw = outboundRecipientForTool(toolName, args), addr = currentAddress(agentId);
-  return channel !== null && !!raw && addr?.kind === 'person' && !sameAsAddressee(addr, channel, raw);
+  if (channel === null || !raw) return false;
+  if (addr?.kind === 'person') return !sameAsAddressee(addr, channel, raw);
+  // A turn no person started (a due promise) still carries a person's conversation: a send to somebody else is not
+  // theirs. The owner is the owner at any of their addresses. A Teams chat is named by its id, never by its person.
+  const held = turnContext(agentId)?.root?.conversationId;
+  if (!held || channel === 'teams') return false;
+  const root = getDb().prepare('SELECT channel, counterparty_id AS id FROM conversations WHERE id = ?').get(held) as { channel: string; id: string | null } | undefined;
+  if (!root?.id || addressesMatch(root.id, raw)) return false;
+  const ownersRoot = root.id === 'owner' || isOwnerOn(root.channel, root.id);
+  return !(ownersRoot && isOwnerOn(channel, raw));
 }
 
 // Rule 2: the note on a successful send. Empty when the call named no recipient argument:

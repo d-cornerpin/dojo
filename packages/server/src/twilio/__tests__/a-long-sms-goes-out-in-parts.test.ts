@@ -58,7 +58,7 @@ beforeEach(() => {
     }
     return new Response(JSON.stringify({
       sid: 'SMfake1',
-      status: 'queued',
+      status: 'delivered',
       to: params.get('To'),
       from: params.get('From'),
       body: params.get('Body'),

@@ -15,7 +15,7 @@ import { announceLiveWork } from '../live-work.js';
 import { untilUserStop } from '../stop-waiters.js';
 import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
 import { getDefaultSender, STILL_UPLOADING } from '../../services/imessage-bridge.js';
-import { fileVerdictSince } from '../../services/imessage-sent-check.js';
+import { fileVerdictSince, messagesVerdictSince } from '../../services/imessage-sent-check.js';
 import { insertMessageIfAbsent } from '../../memory/message-store.js';
 import type { FoldedVerdict } from './outbound.js';
 import type { RefusalKind } from '../dojo-voice.js';
@@ -41,6 +41,9 @@ const UPLOAD_LOOK_MS = 30_000;
 const START_LINE_FRESH_MS = 60_000;
 /** What a timed-out iMessage send writes on its row: the words may already have gone. */
 const IMESSAGE_TIMED_OUT = 'the iMessage helper timed out; the text may already have gone';
+/** A later try's two ways to wait: neither sends the words again. */
+const HELD_BY_MESSAGES = 'Messages still holds it; it may yet go';
+const SENT_UNREADABLE = 'the sent mail could not be read, to see whether the reply already went';
 
 /** A verdict with the kind of refusal the sender found before any send, which the owner and the agent are told, and
  *  `why`: what the agent is told when the kind does not say it. `held`: Messages is still uploading a missed
@@ -224,17 +227,25 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null, word
     ? { kind: row.root_kind as TurnRoot['kind'], id: row.root_id, sourceMessageId: null, conversationId: row.conversation_id }
     : null;
   return asTurn(row.agent_id, { turnNumber: row.turn_number, root, convKey: null }, async (): Promise<Verdict> => {
-    // A send waits between its tries and Messages may hold the words during the wait, so every try after the first
-    // asks Messages for them before they go again. With files the lookup proves the words only, and the files go,
-    // as with the receipt check.
-    if (payload.address.channel === 'imessage' && row.attempts > 0 && wordsWent === null && to !== null) {
-      const { stripSystemTags } = await import('../../services/imessage-bridge.js');
-      const { textInMessagesSince } = await import('../../services/imessage-sent-check.js');
-      const { writeToolReceipt } = await import('../../receipts/store.js');
-      const body = stripSystemTags(payload.text);
-      if (body && textInMessagesSince(to, body, Date.parse(row.created_at.replace(' ', 'T') + 'Z'))) {
-        const receiptId = writeToolReceipt({ agentId: row.agent_id, tool: 'imessage_send', tier: 3, verified: false, basis: 'refetch', recipient: to, sentText: body, detail: { route: 'auto', textLength: body.length } });
-        if (!payload.files?.length) return { delivered: true, final: true, detail: 'found in Messages; not sent again', receiptId };
+    // A send waits between its tries, and an answer can be lost on the way back, so every try after the first looks
+    // for the words where they would have gone before they go again. With files the look proves the words only, and
+    // the files go, as with the receipt check.
+    const since = Date.parse(row.created_at.replace(' ', 'T') + 'Z');
+    const a = payload.address;
+    if ((a.channel === 'imessage' || a.channel === 'email') && row.attempts > 0 && wordsWent === null && to !== null) {
+      const body = a.channel === 'imessage' ? (await import('../../services/imessage-bridge.js')).stripSystemTags(payload.text) : payload.text;
+      const state = !body ? 'unknown'
+        : a.channel === 'imessage' ? messagesVerdictSince(to, body, since, true).state
+        : await (await import('../../services/mail-sent-check.js')).mailReplyInSent(row.agent_id, a, body, since);
+      if (state === 'pending' || state === 'unreadable') {
+        const why = state === 'pending' ? HELD_BY_MESSAGES : SENT_UNREADABLE;
+        return { delivered: false, final: false, detail: why, why, receiptId: null };
+      }
+      if (state === 'sent') {
+        const tool = a.channel === 'imessage' ? 'imessage_send' : a.service === 'gmail' ? 'gmail_reply' : 'outlook_reply';
+        const { writeToolReceipt } = await import('../../receipts/store.js');
+        const receiptId = writeToolReceipt({ agentId: row.agent_id, tool, tier: 3, verified: false, basis: 'refetch', recipient: to, sentText: body, detail: { route: 'auto', textLength: body.length } });
+        if (!payload.files?.length) return { delivered: true, final: true, detail: `found in ${a.channel === 'imessage' ? 'Messages' : 'Sent'}; not sent again`, receiptId };
         wordsWent = receiptId;
       }
     }
@@ -251,8 +262,7 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null, word
     const sent = await sendWordsThenFiles({ id: row.id, agentId: row.agent_id, channel: payload.address.channel }, to, files,
       wordsWent === null && (payload.text || !payload.files?.length) ? async () => {
         // A try after the first may follow a lost answer: Twilio is asked for the words before they go again.
-        const since = row.attempts > 0 ? Date.parse(row.created_at.replace(' ', 'T') + 'Z') : undefined;
-        const res = await sendBy(row.agent_id, payload.text, payload.address, to, payload.smsFromPart ?? 0, since);
+        const res = await sendBy(row.agent_id, payload.text, payload.address, to, payload.smsFromPart ?? 0, row.attempts > 0 ? since : undefined);
         // A long SMS that failed midway: the row's payload says where the next try starts, so the parts already
         // delivered go no more. One parameterised update; the next pass reads the payload fresh.
         if (!res.ok && res.nextPart !== undefined && res.nextPart > (payload.smsFromPart ?? 0)) {
@@ -376,7 +386,7 @@ async function sendBy(agentId: string, text: string, a: ReplyAddress, to: string
     const { sendSms } = await import('../../twilio/client.js');
     const { getDefaultFromNumber } = await import('../../twilio/auth.js');
     const res = await sendSms(to, text, a.from ?? getDefaultFromNumber() ?? '', undefined, smsFromPart, smsSince);
-    if (!res.ok) return { ok: false, final: !!res.status && res.status >= 400 && res.status < 500 && res.status !== 429, detail: res.error, nextPart: res.nextPart };
+    if (!res.ok) return { ok: false, final: res.final || (!!res.status && res.status >= 400 && res.status < 500 && res.status !== 429), detail: res.error, nextPart: res.nextPart };
     const sid = res.data.sid;
     writeToolReceipt({ agentId, tool: 'sms_send', tier: 1, verified: !!sid, basis: sid ? 'provider-id' : 'http-status', providerId: sid ?? null, recipient: to, sentText: text, detail: { route: 'auto', textLength: text.length } });
     return { ok: true };

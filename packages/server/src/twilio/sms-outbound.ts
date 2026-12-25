@@ -80,10 +80,10 @@ export async function executeSmsSend(input: SmsSendInput, agentId: string): Prom
   const stopped = slot.signal.aborted;
   if (!result.ok) {
     logger.warn('SMS send failed', { agentId, to: recipientKind(to), from, error: result.error });
-    if (stopped) {
+    if (stopped && !result.final) {
       return { ok: false, message: 'The owner pressed Stop while the SMS was on its way to Twilio, so it may already have gone. Do not send it again unless the owner asks.' };
     }
-    if (result.status === 0) {
+    if (result.status === 0 && !result.final) {
       return { ok: false, message: `The SMS may already have gone: no answer came back from Twilio (${result.error}). Check that it did not arrive before you send it again.` };
     }
     return { ok: false, message: `SMS NOT sent - the send failed: ${result.error}` };

@@ -12,17 +12,17 @@ vi.mock('../../../config/platform.js', async (orig) => ({ ...(await orig<Record<
 vi.mock('../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
 vi.mock('../steps/finalize/link-backstop.js', () => ({ appendUndeliveredLinks: async (s: unknown) => s }));
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
-vi.mock('../../../services/imessage-sent-check.js', () => ({ textInMessagesSince: vi.fn((): boolean => false) }));
+vi.mock('../../../services/imessage-sent-check.js', () => ({ messagesVerdictSince: vi.fn((): { state: string } => ({ state: 'unknown' })) }));
 
 import { runMigrations } from '../../../db/migrations.js';
 import { routeTerminalReply } from '../steps/finalize/route-reply.js';
 import { deliverDueReplies } from '../channel-sender.js';
 import { queuePendingAttachments } from '../../pending-attachments.js';
-import { textInMessagesSince } from '../../../services/imessage-sent-check.js';
+import { messagesVerdictSince } from '../../../services/imessage-sent-check.js';
 import { freshReplyDb, imessage, personTurn, replyRows, testDb, AGENT, PERSON, T0 } from './helpers/reply-sender.js';
 import { imessageTurn } from './helpers/imessage-turn.js';
 
-const lookup = vi.mocked(textInMessagesSince);
+const lookup = vi.mocked(messagesVerdictSince);
 
 const plan = path.join(fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-test-cut-off-')), 'plan.pdf');
 fs.writeFileSync(plan, 'a floor plan');
@@ -36,14 +36,14 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   freshReplyDb(runMigrations);
   lookup.mockReset();
-  lookup.mockReturnValue(false);
+  lookup.mockReturnValue({ state: 'unknown' });
 });
 
 describe('a reply cut off mid-send is looked up before it goes again', () => {
   it('is delivered from Messages when the words are there, and the send is never called', async () => {
     await routeTerminalReply(...personTurn('see you at noon', { channel: 'imessage' }));
     cutOff();
-    lookup.mockReturnValue(true);
+    lookup.mockReturnValue({ state: 'sent' });
     await deliverDueReplies(T0);
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(imessage.send).not.toHaveBeenCalled();
@@ -66,7 +66,7 @@ describe('a reply cut off mid-send is looked up before it goes again', () => {
     await turn.say('Here is the floor plan.');
     await turn.finalize();
     cutOff();
-    lookup.mockReturnValue(true);
+    lookup.mockReturnValue({ state: 'sent' });
     await deliverDueReplies(T0);
     expect(imessage.send).not.toHaveBeenCalled();
     expect(imessage.sent).toEqual([`file ${plan}`]);

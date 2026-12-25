@@ -381,7 +381,7 @@ describe('§7 sendSms is the delivery, so a standing stop does not cut it', () =
   it('the request still goes out while a stop stands for the calling agent', async () => {
     globalThis.fetch = vi.fn(async (input: unknown, init?: RequestInit) => {
       dials.push({ url: String(input), signal: init?.signal ?? undefined });
-      return new Response(JSON.stringify({ sid: 'SM0', status: 'queued' }), {
+      return new Response(JSON.stringify({ sid: 'SM0', status: 'delivered' }), {
         status: 200, headers: { 'content-type': 'application/json' },
       });
     }) as unknown as typeof globalThis.fetch;

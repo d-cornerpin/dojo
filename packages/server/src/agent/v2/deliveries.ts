@@ -13,6 +13,7 @@ import { isMidTry, pillLabel, writeRoutingPill, type ReplyAddress } from './chan
 import { stripMoodMarker, withRoutingState } from '@dojo/shared';
 import { deliveryIdOf, type LedgerOutcome } from './delivery-outcome.js';
 import { redactHandedCredentials } from '../../credentials/secret-values.js';
+import { addressesMatch } from '../../services/safe-senders.js';
 export { deliveryIdOf, recordedId, type LedgerOutcome } from './delivery-outcome.js';
 
 const logger = createLogger('deliveries');
@@ -43,6 +44,19 @@ export interface DeliveryInput {
   payload?: Record<string, unknown> | null;
 }
 
+/** The channels where a person is known by an address, which can be written more than one way. */
+const BY_ADDRESS = new Set<DeliveryInput['channel']>(['imessage', 'sms', 'phone']);
+
+/** The agent's conversation with whoever holds this address: one they have written in before any other, then the newest. */
+function conversationWith(agentId: string, channel: string, address: string): { provider: string | null; counterpartyId: string } | undefined {
+  const rows = getDb().prepare(
+    `SELECT provider, counterparty_id AS counterpartyId FROM conversations c
+      WHERE agent_id = ? AND channel = ? AND thread_root IS NULL AND counterparty_id IS NOT NULL
+      ORDER BY EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.role = 'user') DESC, last_message_at DESC, rowid DESC`,
+  ).all(agentId, channel) as Array<{ provider: string | null; counterpartyId: string }>;
+  return rows.find((r) => addressesMatch(r.counterpartyId, address));
+}
+
 // The recipient's conversation row: the same identity inbound producers stamp, so send and reply share it.
 export function conversationFor(input: DeliveryInput): string | null {
   if (input.conversationId != null) return input.conversationId;
@@ -54,9 +68,11 @@ export function conversationFor(input: DeliveryInput): string | null {
   // The peer lane has no `conversations` row and must not mint one: conversation identity is a
   // HUMAN counterparty fact. `none` is here from the other direction: nothing crossed a door.
   if (input.channel === 'none' || input.channel === 'a2a' || !input.recipientId) return null;
+  const held = BY_ADDRESS.has(input.channel) ? conversationWith(input.agentId, input.channel, input.recipientId) : undefined;
+  if (held) return resolveOrCreateConversation(input.agentId, { channel: input.channel, ...held, threadRoot: null });
   return resolveOrCreateConversation(input.agentId, {
     channel: input.channel,
-    provider: input.provider ?? (input.channel === 'imessage' ? 'imessage' : null),
+    provider: input.provider ?? (input.channel === 'imessage' ? 'imessage' : BY_ADDRESS.has(input.channel) ? 'twilio' : null),
     counterpartyId: input.recipientId,
     counterpartyName: input.recipientDisplay ?? null,
     threadRoot: input.threadRoot ?? null,

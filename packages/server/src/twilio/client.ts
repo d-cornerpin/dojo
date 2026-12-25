@@ -82,10 +82,46 @@ async function smsSentSince(to: string, from: string, body: string, since: numbe
 export interface TwilioSmsResponse {
   sid: string;
   status: string;
+  error_code?: number | null;
+  error_message?: string | null;
   to: string;
   from: string;
   body: string;
   date_created: string;
+}
+
+/** A text in one of these may still be thrown away by Twilio or the phone company. */
+const ON_ITS_WAY = new Set(['accepted', 'scheduled', 'queued', 'sending', 'sent']);
+const STATUS_LOOKS = 3;
+const STATUS_WAIT_MS = 2000;
+
+/** One message as Twilio has it now; null when it could not be read. */
+async function smsNow(sid: string): Promise<TwilioSmsResponse | null> {
+  const creds = getTwilioCreds();
+  if (!creds) return null;
+  try {
+    const res = await fetch(`${TWILIO_API_BASE}/Accounts/${creds.sid}/Messages/${sid}.json`,
+      { headers: { 'Authorization': authHeader(creds.sid, creds.token), 'Accept': 'application/json' } });
+    return res.ok ? await res.json() as TwilioSmsResponse : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The first of these parts that will not arrive, and why, asked a few times while any is on its way. Null otherwise:
+ *  one still on its way, or unreadable, stands as sent. */
+async function firstDropped(parts: TwilioSmsResponse[], signal?: AbortSignal): Promise<{ index: number; why: string } | null> {
+  let seen = parts;
+  for (let looked = 0; ; looked++) {
+    const index = seen.findIndex((m) => m.status === 'failed' || m.status === 'undelivered');
+    if (index >= 0) {
+      const { status, error_code: code, error_message: said } = seen[index];
+      return { index, why: `Twilio did not deliver it (${status}${code ? `, error ${code}` : ''}${said ? `: ${said}` : ''})` };
+    }
+    if (looked === STATUS_LOOKS || signal?.aborted || !seen.some((m) => ON_ITS_WAY.has(m.status))) return null;
+    await new Promise<void>((wake) => setTimeout(wake, STATUS_WAIT_MS));
+    seen = await Promise.all(seen.map(async (m) => (m.sid && ON_ITS_WAY.has(m.status) ? await smsNow(m.sid) ?? m : m)));
+  }
 }
 
 /** One SMS part, and what counts as long for a text. */
@@ -130,7 +166,7 @@ export async function sendSms(
   fromPart = 0,
   // Set on a later try: the part it resumes at is not posted again when Twilio holds it since this time.
   since?: number,
-): Promise<{ ok: true; data: TwilioSmsResponse } | { ok: false; error: string; status?: number; nextPart?: number }> {
+): Promise<{ ok: true; data: TwilioSmsResponse } | { ok: false; error: string; status?: number; nextPart?: number; final?: boolean }> {
   if (!to.trim() || !body.trim() || !from.trim()) {
     return { ok: false, error: 'to, body, and from are all required.' };
   }
@@ -140,7 +176,7 @@ export async function sendSms(
   const parts = cleaned.length > 1600 ? splitForSms(cleaned) : [cleaned];
   // Several parts go one at a time, awaiting each, so the person reads them in order.
   // Stop at the first refusal and say how far the message got.
-  let first: TwilioSmsResponse | undefined;
+  const taken: TwilioSmsResponse[] = [];
   let failed: string | null = null;
   let failedStatus = 0;
   let failedIndex = 0;
@@ -155,8 +191,16 @@ export async function sendSms(
       failedIndex = i;
       break;
     }
-    if (!first) first = res.data;
+    taken.push(res.data);
   }
+  // Twilio taking a text is not the text arriving.
+  const dropped = await firstDropped(taken, signal);
+  if (dropped) {
+    failed = dropped.why;
+    failedStatus = 0;
+    failedIndex = fromPart + dropped.index;
+  }
+  const first = taken[0];
   // A single-part send keeps its error verbatim; a multi-part one names the failing part, so a
   // mid-list failure never silently loses part of the answer.
   const error = failed === null
@@ -173,7 +217,7 @@ export async function sendSms(
   }), 'twilio: SMS door crossing', { to: recipientKind(to) });
   if (error !== null) {
     logger.warn('Twilio SMS send failed', { to: recipientKind(to), from, error, status: failedStatus });
-    return { ok: false, error, status: failedStatus, nextPart: failedIndex };
+    return { ok: false, error, status: failedStatus, nextPart: failedIndex, final: dropped !== null };
   }
   // Every part went, so the first part has data.
   logger.info('Twilio SMS sent', { sid: first?.sid, to: recipientKind(to), from, parts: parts.length });

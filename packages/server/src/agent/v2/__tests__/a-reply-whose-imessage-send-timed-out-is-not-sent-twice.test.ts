@@ -9,15 +9,15 @@ vi.mock('../../../config/platform.js', async (orig) => ({ ...(await orig<Record<
 vi.mock('../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
 vi.mock('../steps/finalize/link-backstop.js', () => ({ appendUndeliveredLinks: async (s: unknown) => s }));
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
-vi.mock('../../../services/imessage-sent-check.js', () => ({ textInMessagesSince: vi.fn((): boolean => false) }));
+vi.mock('../../../services/imessage-sent-check.js', () => ({ messagesVerdictSince: vi.fn((): { state: string } => ({ state: 'unknown' })) }));
 
 import { runMigrations } from '../../../db/migrations.js';
 import { routeTerminalReply } from '../steps/finalize/route-reply.js';
 import { deliverDueReplies } from '../channel-sender.js';
-import { textInMessagesSince } from '../../../services/imessage-sent-check.js';
+import { messagesVerdictSince } from '../../../services/imessage-sent-check.js';
 import { freshReplyDb, imessage, personTurn, replyRows, testDb, PERSON, T0 } from './helpers/reply-sender.js';
 
-const lookup = vi.mocked(textInMessagesSince);
+const lookup = vi.mocked(messagesVerdictSince);
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -25,7 +25,7 @@ beforeEach(async () => {
   await routeTerminalReply(...personTurn('see you at noon', { channel: 'imessage' }));
   testDb().prepare('UPDATE deliveries SET next_attempt_at = ? WHERE payload_json IS NOT NULL').run(T0);
   lookup.mockReset();
-  lookup.mockReturnValue(false);
+  lookup.mockReturnValue({ state: 'unknown' });
 });
 
 describe('a reply whose iMessage send timed out is not sent twice', () => {
@@ -33,7 +33,7 @@ describe('a reply whose iMessage send timed out is not sent twice', () => {
     imessage.timedOut = true;
     await deliverDueReplies(T0);
     expect(replyRows()).toMatchObject([{ outcome: 'pending', next_attempt_at: T0 + 30_000 }]);
-    lookup.mockReturnValue(true);
+    lookup.mockReturnValue({ state: 'sent' });
     await deliverDueReplies(T0 + 30_000);
     expect(replyRows()).toMatchObject([{ outcome: 'delivered' }]);
     expect(imessage.send).toHaveBeenCalledTimes(1);

@@ -22,7 +22,7 @@ vi.mock('../imessage-run.js', async (orig) => ({
 
 // The look-up into Messages answers what this test says, never a real database.
 const foundMock = vi.hoisted(() => vi.fn((): boolean => false));
-vi.mock('../imessage-sent-check.js', () => ({ textInMessagesSince: foundMock, messagesVerdictSince: vi.fn((): { state: 'unknown' } => ({ state: 'unknown' })) }));
+vi.mock('../imessage-sent-check.js', () => ({ messagesVerdictSince: (_to: string, _words: string, _since: number, lookBetweenTries?: boolean) => ({ state: lookBetweenTries && foundMock() ? 'sent' : 'unknown' }) }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';

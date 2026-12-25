@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { homeDir } from '../../home.js';
-import { textInMessagesSince } from '../imessage-sent-check.js';
+import { messagesVerdictSince } from '../imessage-sent-check.js';
 import { fakeMessagesDb } from './helpers/fake-messages-db.js';
 
 const chatPath = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
@@ -12,6 +12,7 @@ const PERSON = '+15550001111';
 const WORDS = 'the café words that went';
 const LONG_WORDS = 'é'.repeat(65); // 130 UTF-8 bytes, so the length needs the 0x81 marker
 const sinceMs = 1734000000000;
+const found = (to: string, words: string, since: number): boolean => messagesVerdictSince(to, words, since, true).state === 'sent';
 const appleNs = (unixMs: number): number => (unixMs - 978307200000) * 1e6;
 
 // The smallest sound typedstream blob: header bytes, the NSString marker, the bytes that lead to
@@ -48,26 +49,26 @@ afterAll(() => { fs.rmSync(chatPath, { force: true }); });
 describe('a sent text held only in its body blob is found in the database', () => {
   it('a from-this-Mac row with text NULL and the words in its blob after sinceMs is "sent"', () => {
     addBlobRow(1, null, bodyBlob(WORDS), sinceMs + 60000);
-    expect(textInMessagesSince(PERSON, WORDS, sinceMs)).toBe(true);
+    expect(found(PERSON, WORDS, sinceMs)).toBe(true);
   });
 
   it('the same row dated before sinceMs is not "sent"', () => {
     addBlobRow(1, null, bodyBlob(WORDS), sinceMs - 60000);
-    expect(textInMessagesSince(PERSON, WORDS, sinceMs)).toBe(false);
+    expect(found(PERSON, WORDS, sinceMs)).toBe(false);
   });
 
   it('a blob holding other words is not this send', () => {
     addBlobRow(1, null, bodyBlob('other words'), sinceMs + 60000);
-    expect(textInMessagesSince(PERSON, WORDS, sinceMs)).toBe(false);
+    expect(found(PERSON, WORDS, sinceMs)).toBe(false);
   });
 
   it('a blob whose declared length runs past its end is not this send and never throws', () => {
     addBlobRow(1, null, bodyBlob(WORDS, 200), sinceMs + 60000);
-    expect(textInMessagesSince(PERSON, WORDS, sinceMs)).toBe(false);
+    expect(found(PERSON, WORDS, sinceMs)).toBe(false);
   });
 
   it('a 130-byte words string marked with 0x81 is found', () => {
     addBlobRow(1, null, bodyBlob(LONG_WORDS), sinceMs + 60000);
-    expect(textInMessagesSince(PERSON, LONG_WORDS, sinceMs)).toBe(true);
+    expect(found(PERSON, LONG_WORDS, sinceMs)).toBe(true);
   });
 });
