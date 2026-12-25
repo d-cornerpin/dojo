@@ -9,6 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import archiver from 'archiver';
 import { homeDir } from '../../home.js';
+import { emptyDatabase } from './a-staged-export.js';
 
 const closeDb = vi.fn();
 vi.mock('../../db/connection.js', () => ({ closeDb: (...a: unknown[]) => closeDb(...a) }));
@@ -44,6 +45,7 @@ async function encryptPayloadForTest(password: string): Promise<[object, Buffer]
     archive.on('end', () => resolve());
     archive.on('error', reject);
     archive.append('fake', { name: 'data/fake.txt' });
+    archive.append(emptyDatabase(), { name: 'data/dojo.db' });
     archive.finalize();
   });
   const salt = crypto.randomBytes(32);

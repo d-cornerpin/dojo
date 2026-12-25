@@ -116,12 +116,12 @@ migrationRouter.post('/preflight', async (c) => {
 
     const { manifest, integrityOk, passwordOk } = await verifyArchive(tmpPath, password);
 
-    // Free-disk check: the restore stages the inner zip + extracted tree + the
-    // restored db, so require ~2x the database size free on the dojo volume.
+    // The restore holds the upload, its decrypted copy, the unpacked tree and the new home, beside two databases.
+    const needBytes = 3 * fs.statSync(tmpPath).size + 2 * manifest.contents.database_size_bytes;
     const freeBytes = freeBytesAt(homeDir());
-    const diskOk = freeBytes === null || freeBytes >= manifest.contents.database_size_bytes * 2;
+    const diskOk = freeBytes === null || freeBytes >= needBytes;
 
-    return c.json({ ok: true, data: { manifest, integrityOk, passwordOk, diskOk, freeBytes } });
+    return c.json({ ok: true, data: { manifest, integrityOk, passwordOk, diskOk, freeBytes, needBytes } });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Preflight failed', { error: msg });
@@ -155,11 +155,11 @@ migrationRouter.post('/import', async (c) => {
     tmpPath = path.join(os.tmpdir(), `dojo-import-upload-${Date.now()}-${process.pid}.zip`);
     await pipeline(Readable.fromWeb(body as never), fs.createWriteStream(tmpPath));
 
-    // Capture current auth BEFORE import replaces secrets.yaml
-    const currentAuth = {
+    // This Mac's password and sign-in secret stay: read when the import swaps secrets.yaml.
+    const currentAuth = () => ({
       passwordHash: getDashboardPasswordHash(),
       jwtSecret: getJwtSecret(),
-    };
+    });
 
     // Runs in flight are stopped (the database closes for the swap), never terminated; a failed
     // import brings them back (`migration/import-agents.ts`).
@@ -222,14 +222,14 @@ migrationRouter.post('/import/recheck', async (c) => {
   }
 });
 
-// POST /api/migration/run-dependency-setup (run the bundled dependency installer and stream its
+// POST /api/migration/run-dependency-setup (run the dependency installer and stream its
 // output over WS as migration:depsetup events; user-triggered from the post-import wizard)
 migrationRouter.post('/run-dependency-setup', (c) => {
   // One installer at a time: a second request follows the running one.
   if (installing) return c.json({ ok: true, data: { started: true } });
   try {
-    // Combined installer: core tools (Ollama/cloudflared, guarded) plus the bundled per-technique
-    // installer, written to a temp file and run; output streams via migration:depsetup.
+    // Combined installer: core tools (Ollama/cloudflared, guarded) plus the per-technique
+    // installs, written to a temp file and run; output streams via migration:depsetup.
     const script = buildCombinedInstaller();
     const scriptPath = path.join(os.tmpdir(), `dojo-setup-combined-${Date.now()}-${process.pid}.sh`);
     fs.writeFileSync(scriptPath, script, { mode: 0o755 });

@@ -18,7 +18,7 @@ export async function makeExportFile(staged: string, password: string, oldHome =
   fs.writeFileSync(payloadPath, payload);
   const manifest = {
     exported_from: { hostname: 'x', home_directory: oldHome },
-    contents: { agents_count: 0, techniques_count: 0 },
+    contents: { agents_count: 0, techniques_count: 0, database_size_bytes: 0 },
     checksum: `sha256:${crypto.createHash('sha256').update(payload).digest('hex')}`,
   } as unknown as ExportManifest;
   const out = path.join(work, 'export.zip');

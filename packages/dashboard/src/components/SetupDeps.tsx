@@ -40,12 +40,13 @@ const DEP_WORD: Record<DepStatus, string> = {
   checking: 'Checking', installing: 'Installing', installed: 'Installed', failed: 'Failed', 'not-installed': 'Not installed',
 };
 
-const DepItem = ({ label, status, detail, error, onRetry }: {
+const DepItem = ({ label, status, detail, error, onRetry, onStart }: {
   label: string;
   status: DepStatus;
   detail: string;
   error?: string;
   onRetry?: () => void;
+  onStart?: () => void;
 }) => (
   <Row name={label} help={detail} control={
     <>
@@ -58,6 +59,7 @@ const DepItem = ({ label, status, detail, error, onRetry }: {
           {status === 'failed' ? 'Retry' : 'Install'}
         </Button>
       )}
+      {onStart && <Button small onClick={onStart} aria-label={`Start ${label}`}>Start</Button>}
     </>
   }>
     {error && <Note kind="error">{error}</Note>}
@@ -305,6 +307,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
           detail={deps.ollamaRunning ? 'Running' : deps.ollama === 'installed' ? 'Installed, not running yet' : 'Runs models on this Mac'}
           error={depErrors.ollama}
           onRetry={() => installDep('ollama')}
+          onStart={deps.ollama === 'installed' && !deps.ollamaRunning && !allInstalling ? installAllMissing : undefined}
         />
         <DepItem
           label="cliclick"

@@ -31,6 +31,7 @@ interface Preflight {
   integrityOk: boolean;
   passwordOk: boolean;
   diskOk: boolean;
+  needBytes: number;
   freeBytes: number | null;
 }
 
@@ -195,7 +196,8 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
       setChecks(result.data.checks || []);
       // The Dojo restarts itself onto the imported data; the installer runs on the new process.
       setRestoreProgress({ progress: 100, message: 'Restored. Dojo is restarting onto your data…' });
-      await waitForRestart({ expectedVersion: null, previousVersion: before.ok ? before.data.version : null, signal: closeSignal(),
+      await waitForRestart({ expectedVersion: null, previousVersion: before.ok ? before.data.version : null,
+        previousStartedAt: before.ok ? before.data.startedAt : undefined, signal: closeSignal(),
         onStatus: (message) => setRestoreProgress({ progress: 100, message }) });
       setStep('deps');
     } else {
@@ -401,7 +403,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
           <div>
             <Row name="File check" help={preflight.integrityOk ? 'Complete and undamaged' : 'Damaged, export it again'} control={<Mark state={preflight.integrityOk ? 'ok' : 'bad'} />} />
             {preflight.passwordOk && <Row name="Password" help="Correct" control={<Mark state="ok" />} />}
-            <Row name="Disk space" help={`${fmtBytes(preflight.freeBytes)} free · needs ~${fmtBytes(has.database_size_bytes * 2)}`} control={<Mark state={preflight.diskOk ? 'ok' : 'bad'} />} />
+            <Row name="Disk space" help={`${fmtBytes(preflight.freeBytes)} free · needs ~${fmtBytes(preflight.needBytes)}`} control={<Mark state={preflight.diskOk ? 'ok' : 'bad'} />} />
             <Row name="This export contains">
               <div className="t-desc break-words">
                 <p>{has.agents_count} agents · {has.techniques_count} techniques · {has.vault_entries_count} vault entries</p>

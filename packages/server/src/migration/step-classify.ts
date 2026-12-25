@@ -1,6 +1,5 @@
 // Classify a technique's free-text manual_steps. Verification-driven: a checkable claim (a directory, a
-// file, a CLI on PATH, a vault secret) is checked or done, and only genuine human actions become "needs
-// you" items. An unsure step becomes a low-key note, so a real action is never lost silently.
+// file, a CLI on PATH) is checked or done; an action or a note (information, or unsure) goes to the owner.
 
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -31,15 +30,12 @@ const KNOWN_CLIS = ['curl', 'jq', 'git', 'ffmpeg', 'convert', 'magick', 'wget', 
 // Pure information, never an action. Tuned to the phrasings techniques actually use.
 const INFORMATIONAL_RE = /internet connection required|\bLAN\b.*(?:required|only|access)|local network api|Mac[\s-]?only|expire[sd]?\s+(?:within|in)\b|operational paths|runtime[\s-]generated|not part of the technique director|must be available on the platform|dojo[\s-]level tools|display session|created automatically|downloads? go to/i;
 
-// "stored in vault as X": the vault migrated with the DB, so report it as migrated.
-const VAULT_RE = /\bvault\b/i;
-
 const DIR_CREATE_RE = /create (?:the )?director|directory if it (?:doesn'?t|does ?not) exist|create .* if it doesn'?t exist/i;
 
 const CLI_RE = /(?:must be (?:available|installed))|available in path|in path\b/i;
 
 // Genuine human prerequisites, keyed off ACTION verbs plus a few reliably-human nouns, not bare service
-// names ("Home Assistant" also appears in passive vault lines that actually migrated).
+// names ("Home Assistant" also appears in passive lines).
 const HUMAN_ACTION_RE = /must be enabled|must be accessible|must be configured|register (?:an?|the)\b|account required|\bsign ?in\b|flash via|\bfirmware\b|powered on|developer app|api key from https?:|from https?:\/\/(?:console|developer|platform|dashboard)|adobe|after effects|aerender|arduino|azure|\bpiper\b|nabu casa/i;
 
 function classifyOne(stepRaw: string): ClassifiedStep {
@@ -80,10 +76,6 @@ function classifyOne(stepRaw: string): ClassifiedStep {
     // No path found or made: fall through to a note rather than claim done.
   }
 
-  if (VAULT_RE.test(step)) {
-    return { text: step, bucket: 'automated', detail: 'Stored in your vault, migrated with your data' };
-  }
-
   const paths = extractPaths(step);
   if (paths.length) {
     const checks = paths.map(p => ({ p, exists: fs.existsSync(expandTilde(p)) }));
@@ -95,7 +87,7 @@ function classifyOne(stepRaw: string): ClassifiedStep {
     return { text: step, bucket: 'action', detail: `Not found here: ${missing.map(c => c.p).join(', ')}. Copy it from your old machine` };
   }
 
-  // Unrecognized: never guess "done"; a low-key note so it is never lost.
+  // Unrecognized: never guess "done".
   return { text: step, bucket: 'note' };
 }
 

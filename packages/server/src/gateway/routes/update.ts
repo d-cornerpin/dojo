@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import type { AppEnv } from '../server.js';
 import { createLogger } from '../../logger.js';
 import { exitToRestart } from '../../boot-stamp.js';
+import { PROCESS_STARTED_MS } from '../../process-start.js';
 import { getDb } from '../../db/connection.js';
 import { setConfigValue } from '../../config/config-value.js';
 import { readLastMigrationBackup } from '../../db/migration-backup.js';
@@ -828,7 +829,7 @@ updateRouter.post('/channel', async (c) => {
 });
 
 
-updateRouter.get('/version', (c) => c.json({ ok: true, data: { version: getCurrentVersion(), episode: episodeSummary(), waiting: updateWaiting(), waitFailed: waitFailed() } }));
+updateRouter.get('/version', (c) => c.json({ ok: true, data: { version: getCurrentVersion(), startedAt: PROCESS_STARTED_MS, episode: episodeSummary(), waiting: updateWaiting(), waitFailed: waitFailed() } }));
 
 // The DATA backup: did the last update leave a way back? Unlike `/backups` (copies of the APP, which restore
 // old code and leave the database alone), the pre-migration snapshot is what undoes the migrations' changes

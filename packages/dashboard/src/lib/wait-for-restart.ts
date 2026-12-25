@@ -13,6 +13,8 @@ export interface WaitForRestartOptions {
   expectedVersion: string | null;
   /** The version running before the request. */
   previousVersion: string | null;
+  /** When the process that answered before the request started: another start time is another process. */
+  previousStartedAt?: number;
   signal: AbortSignal;
   /** Plain-language progress, called whenever the picture changes. */
   onStatus?: (text: string) => void;
@@ -63,7 +65,8 @@ export async function waitForRestart(o: WaitForRestartOptions): Promise<RestartO
 
     const running = bare(r.data.version);
     // Arrival decides first: the expected version running is success whatever a leftover marker says.
-    if (expected ? running === expected : (running !== previous || sawDown)) return { state: 'ready' };
+    const newProcess = o.previousStartedAt !== undefined && r.data.startedAt !== undefined && r.data.startedAt !== o.previousStartedAt;
+    if (expected ? running === expected : ((previous !== '' && running !== previous) || sawDown || newProcess)) return { state: 'ready' };
 
     // Failure is only read from an episode that belongs to THIS request, which needs a known target.
     const episode = r.data.episode ?? null;

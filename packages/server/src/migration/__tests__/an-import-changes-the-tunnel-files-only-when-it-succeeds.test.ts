@@ -1,7 +1,6 @@
 // ~/.cloudflared is outside what a failed import puts back, so it is replaced only after the commit.
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 vi.mock('../../db/connection.js', () => ({ closeDb: vi.fn(), getDb: vi.fn() }));
@@ -13,11 +12,12 @@ vi.mock('../../config/platform.js', () => ({ clearPlatformConfigCache: vi.fn() }
 import { performImport } from '../import.js';
 import { homeDir } from '../../home.js';
 import { makeExportFile } from './an-export-file.js';
+import { stagedExport } from './a-staged-export.js';
 
 const config = path.join(homeDir(), '.cloudflared', 'config.yml');
 
 async function exportWithTunnel(): Promise<string> {
-  const staged = fs.mkdtempSync(path.join(os.tmpdir(), 'staged-'));
+  const staged = stagedExport();
   fs.mkdirSync(path.join(staged, 'cloudflared'));
   fs.writeFileSync(path.join(staged, 'cloudflared', 'config.yml'), 'credentials-file: /old/home/.cloudflared/t.json\n');
   return makeExportFile(staged, 'password-1');

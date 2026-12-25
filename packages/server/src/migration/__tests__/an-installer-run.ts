@@ -1,10 +1,10 @@
-// Writes the per-technique installer for one declared manifest and runs it, with stand-ins for the package tools.
+// Writes the installer for one declared manifest and runs it, with stand-ins for the package tools.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import type { DependencyManifest } from '../../techniques/dependencies.js';
-import { generateDependencySetupScript } from '../dependency-script.js';
+import { buildCombinedInstaller } from '../dependency-script.js';
 
 export const techniques: Array<{ name: string; directory_path: string }> = [];
 
@@ -26,7 +26,7 @@ export function runInstaller(
     fs.writeFileSync(path.join(bin, tool), `#!/bin/sh\necho "ran ${tool} $*"\n[ "${tool}" != "${failing}" ]\n`, { mode: 0o755 });
   }
   const script = path.join(home, 'setup.sh');
-  fs.writeFileSync(script, generateDependencySetupScript('now').script ?? '');
+  fs.writeFileSync(script, buildCombinedInstaller());
   const run = spawnSync('bash', [script], { env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf-8' });
   return { status: run.status, output: run.stdout + run.stderr };
 }

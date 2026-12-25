@@ -106,6 +106,12 @@ export async function pullOllamaModel(
       const outcome = handleLine(pending);
       if (outcome) return outcome;
     }
+    // A stream can end cleanly part-way; only Ollama's own last word says the model is here.
+    if (lastStatus !== 'success') {
+      const error = 'the download did not finish';
+      report({ model, status: 'error', completed: 0, total: 0, layers: 0, error });
+      return { ok: false, error };
+    }
     return { ok: true, status: lastStatus };
   } catch (err) {
     // Say which bound ended it: a quiet registry is a different problem from a model too big to pull.

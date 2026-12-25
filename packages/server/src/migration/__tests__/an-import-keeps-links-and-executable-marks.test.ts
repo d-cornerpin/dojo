@@ -1,7 +1,6 @@
 // A symbolic link arrives as a link and a script keeps its executable mark.
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 vi.mock('../../db/connection.js', () => ({ closeDb: vi.fn(), getDb: vi.fn() }));
@@ -13,10 +12,11 @@ vi.mock('../../config/platform.js', () => ({ clearPlatformConfigCache: vi.fn() }
 import { performImport } from '../import.js';
 import { homeDir } from '../../home.js';
 import { makeExportFile } from './an-export-file.js';
+import { stagedExport } from './a-staged-export.js';
 
 describe('an import', () => {
   it('restores links as links and scripts as executable', async () => {
-    const staged = fs.mkdtempSync(path.join(os.tmpdir(), 'staged-'));
+    const staged = stagedExport();
     const tech = path.join(staged, 'techniques', 't');
     fs.mkdirSync(path.join(tech, 'lib'), { recursive: true });
     fs.writeFileSync(path.join(tech, 'lib', 'a.txt'), 'a');

@@ -85,46 +85,52 @@ function checkTechniqueDependencies(installed: boolean | undefined): void {
     if (!t.directory_path) continue;
     const dir = expandTilde(t.directory_path);
     if (!fs.existsSync(dir)) continue;
-    let manifest: DependencyManifest;
-    try {
-      manifest = readDependencyManifest(dir);
-    } catch {
-      continue;
-    }
-    const installs = manifest.system_packages.length + manifest.language_packages.length
-      + manifest.repos.length + manifest.models_or_assets.length;
-    const manual = manifest.manual_steps;
-    if (installs === 0 && manual.length === 0) continue;
     const slug = t.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+    // Something odd in one technique's file costs that technique's card only.
+    try {
+      const manifest = readDependencyManifest(dir);
+      const installs = manifest.system_packages.length + manifest.language_packages.length
+        + manifest.repos.length + manifest.models_or_assets.length;
+      const manual = manifest.manual_steps;
+      if (installs === 0 && manual.length === 0) continue;
 
-    // Classify manual steps: do the doable, verify the checkable, drop pure info, keep genuine human
-    // actions. Declared installs are run by the combined installer and count only after a good run.
-    const classified = classifyManualSteps(manual);
-    const actionSteps = classified.filter((c) => c.bucket === 'action');
-    const autoSteps = classified.filter((c) => c.bucket === 'automated');
+      // Classify manual steps: do the doable, verify the checkable, and list everything else for the owner.
+      // Declared installs are run by the combined installer and count only after a good run.
+      const classified = classifyManualSteps(manual);
+      const ownerSteps = classified.filter((c) => c.bucket !== 'automated');
+      const autoSteps = classified.filter((c) => c.bucket === 'automated');
 
-    if (installs ? installed : autoSteps.length) {
-      currentChecks.push({
-        id: `technique-auto-${slug}`,
-        label: `${t.name}: set up automatically`,
-        status: 'ok',
-        category: 'automated',
-        detailItems: autoSteps.map((c) => ({ text: c.detail || c.text, kind: 'install' as const })),
-      });
-    }
+      if (installs ? installed : autoSteps.length) {
+        currentChecks.push({
+          id: `technique-auto-${slug}`,
+          label: `${t.name}: set up automatically`,
+          status: 'ok',
+          category: 'automated',
+          detailItems: autoSteps.map((c) => ({ text: c.detail || c.text, kind: 'install' as const })),
+        });
+      }
 
-    // Only genuine human actions become a card; a technique whose steps were all automated shows none.
-    if (actionSteps.length) {
+      // A technique whose steps were all automated shows no card.
+      if (ownerSteps.length) {
+        currentChecks.push({
+          id: `technique-deps-${slug}`,
+          label: t.name,
+          status: 'action_needed',
+          category: 'technique',
+          action: 'Check these for this technique',
+          detailItems: ownerSteps.map((c) => ({
+            text: c.detail ? `${c.text}: ${c.detail}` : c.text,
+            kind: 'manual' as const,
+          })),
+        });
+      }
+    } catch {
       currentChecks.push({
         id: `technique-deps-${slug}`,
         label: t.name,
         status: 'action_needed',
         category: 'technique',
-        action: 'A few things only you can set up for this technique',
-        detailItems: actionSteps.map((c) => ({
-          text: c.detail ? `${c.text}: ${c.detail}` : c.text,
-          kind: 'manual' as const,
-        })),
+        detailItems: [{ text: 'Its list of dependencies could not be read. Check what this technique needs.', kind: 'manual' }],
       });
     }
   }
@@ -207,7 +213,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     }
   }
 
-  // Provider API keys restore with the vault, so most verify clean; surface only keys that fail.
+  // Provider keys move with the data and are not tried here; surface the ones that are missing.
   for (const providerName of manifest.contents.providers) {
     const checkId = `provider-${providerName}`;
     // The internal "System" provider is an engine sentinel with no user API key (seeded '__system__'),
@@ -229,7 +235,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     const hasKey = !!provider && hasCredential(provider.id);
     currentChecks.push({
       id: checkId,
-      label: hasKey ? `${providerName} API key verified` : `${providerName} API key needs re-entry`,
+      label: hasKey ? `${providerName} API key moved with your data` : `${providerName} API key needs re-entry`,
       status: hasKey ? 'ok' : 'action_needed',
       category: 'action',
       cta: hasKey ? undefined : { type: 'link', label: 'Open provider settings', target: '/settings?tab=providers' },

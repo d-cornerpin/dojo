@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import archiver from 'archiver';
 import { homeDir } from '../../home.js';
+import { emptyDatabase } from './a-staged-export.js';
 
 vi.mock('../../db/connection.js', () => ({ closeDb: vi.fn() }));
 vi.mock('../../config/loader.js', () => ({ clearSecretsCache: vi.fn() }));
@@ -32,6 +33,7 @@ async function buildGoodZip(): Promise<void> {
     a.on('end', () => resolve());
     a.on('error', reject);
     a.append('fake', { name: 'data/fake.txt' });
+    a.append(emptyDatabase(), { name: 'data/dojo.db' });
     a.finalize();
   });
   const salt = crypto.randomBytes(32), iv = crypto.randomBytes(16);

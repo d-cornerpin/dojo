@@ -51,8 +51,9 @@ describe('pullOllamaModel: progress lines split across chunks', () => {
     const { result, progress } = pullWith(streamOf(
       '{"status":"pulling abc","digest":"d1","total":1000,"completed":400}\n',
       '{"status":"pulling def","digest":"d2","total":3000,"completed":600}\n',
+      '{"status":"success"}\n',
     ));
-    expect(await result).toEqual({ ok: true, status: 'pulling def' });
+    expect(await result).toEqual({ ok: true, status: 'success' });
     expect(progress.some((p) => p.completed === 1000 && p.total === 4000 && p.layers === 2)).toBe(true);
   });
 
@@ -73,6 +74,11 @@ describe('pullOllamaModel: progress lines split across chunks', () => {
     ));
     expect(await result).toEqual({ ok: true, status: 'success' });
     expect(progress.map((p) => p.status)).toEqual(['starting', 'pulling manifest', 'success']);
+  });
+
+  it('a stream that ends cleanly part-way is not a finished download', async () => {
+    const { result } = pullWith(streamOf('{"status":"pulling abc","digest":"d1","total":1000,"completed":400}\n'));
+    expect(await result).toEqual({ ok: false, error: 'the download did not finish' });
   });
 
   it('blank and non-JSON lines between valid lines are skipped', async () => {

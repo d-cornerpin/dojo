@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import archiver from 'archiver';
 import { homeDir } from '../../home.js';
+import { emptyDatabase } from './a-staged-export.js';
 
 const db = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock('../../db/connection.js', async () => {
@@ -33,7 +34,7 @@ const PASSWORD = 'password-for-test';
 
 /** An encrypted export holding one file, built the way the exporter builds it. */
 async function exportZip(): Promise<Buffer> {
-  const inner = await zip((a) => a.append('imported', { name: 'notes/imported.txt' }));
+  const inner = await zip((a) => { a.append('imported', { name: 'notes/imported.txt' }); a.append(emptyDatabase(), { name: 'data/dojo.db' }); });
   const salt = crypto.randomBytes(32);
   const iv = crypto.randomBytes(16);
   const cipher = crypto.createCipheriv('aes-256-cbc', crypto.pbkdf2Sync(PASSWORD, salt, 100000, 32, 'sha256'), iv);

@@ -12,7 +12,7 @@ import unzipper from 'unzipper';
 import Database from 'better-sqlite3';
 import { closeDb, getDb } from '../db/connection.js';
 import { migrationAheadOfBuild } from '../db/migrations.js';
-import { clearSecretsCache } from '../config/loader.js';
+import { clearSecretsCache, loadSecrets, saveSecrets } from '../config/loader.js';
 import { migratePaths } from './path-migration.js';
 import { copyTree, PROGRAM_ITEMS } from './fs-copy.js';
 import { broadcastProgress } from './export.js';
@@ -26,6 +26,8 @@ import { homeDir, DOJO_SET_ASIDE } from '../home.js';
 const logger = createLogger('migration-import');
 
 const DOJO_DIR = path.join(homeDir(), '.dojo');
+// The new home is built here, beside the live one, and switched in with two renames.
+const STAGED_DIR = path.join(homeDir(), '.dojo-import-staged');
 // Restores to ~/.cloudflared (mirror of the export's CLOUDFLARED_DIR), outside ~/.dojo.
 const CLOUDFLARED_DIR = path.join(homeDir(), '.cloudflared');
 
@@ -116,7 +118,8 @@ async function runImport(
   stopServices: () => Promise<void>,
   /** Opens the restored data and runs its database changes before the commit; after a failure, the old data. */
   restartServices: () => Promise<void>,
-  currentAuth?: { passwordHash: string | null; jwtSecret: string },
+  /** Read at the moment of the swap, so a password changed while the import ran is the one kept. */
+  currentAuth?: () => { passwordHash: string | null; jwtSecret: string },
   /** Called when a failed import's data is back and services restarted: resumes the agents it stopped. */
   resumeAfterFailure?: () => void,
 ): Promise<{ manifest: ExportManifest; checks: PostMigrationCheck[] }> {
@@ -225,60 +228,52 @@ async function runImport(
 
     // A database a newer Dojo changed cannot be read by this build: refuse before anything is stopped.
     const snapshot = path.join(extractRoot, 'data', 'dojo.db');
-    const sdb = fs.existsSync(snapshot) ? new Database(snapshot, { readonly: true }) : null;
+    if (!fs.existsSync(snapshot)) throw new Error('This export file holds no database, so there is nothing to restore from it. Nothing was changed.');
+    const sdb = new Database(snapshot, { readonly: true });
     let ahead: string | null;
-    try { ahead = sdb && migrationAheadOfBuild(sdb); } finally { sdb?.close(); }
+    try { ahead = migrationAheadOfBuild(sdb); } finally { sdb.close(); }
     if (ahead) throw new Error(`This export's data holds a change (${ahead}) this version of Dojo does not have, so it cannot read it. Update this Dojo first, then import it. Nothing was changed.`);
 
     broadcastProgress('services', 45, 'Stopping services...');
     servicesStopped = true;
     await stopServices();
 
-    // Close the database so its file can be replaced.
-    closeDb();
-
-    broadcastProgress('backup', 50, 'Backing up current Dojo...');
-    const timestamp = Date.now();
-    const backupDir = path.join(path.dirname(DOJO_DIR), `.${DOJO_SET_ASIDE}${timestamp}`);
-    if (fs.existsSync(DOJO_DIR)) {
-      fs.renameSync(DOJO_DIR, backupDir);
-      ownBackup = backupDir;
-      logger.info('Current dojo backed up', { backupDir });
-    }
-
-    fs.mkdirSync(DOJO_DIR, { recursive: true });
-
-    // Restore the entire dojo tree: the payload mirrors ~/.dojo (minus tools/ and logs/, with a consistent DB
-    // snapshot at data/dojo.db). cloudflared/ belongs outside ~/.dojo and waits for the commit; an older
-    // export's gws/ is left behind.
+    // Build the whole new home beside the live one, which keeps its program until the swap. The payload mirrors
+    // ~/.dojo (minus tools/ and logs/, with a consistent DB snapshot at data/dojo.db). cloudflared/ belongs
+    // outside ~/.dojo and waits for the commit; an older export's gws/ is left behind.
     broadcastProgress('database', 60, 'Restoring your Dojo...');
+    fs.rmSync(STAGED_DIR, { recursive: true, force: true }); // what a cut-off import left
+    fs.mkdirSync(path.join(STAGED_DIR, 'logs'), { recursive: true });
     for (const entry of fs.readdirSync(extractRoot, { withFileTypes: true })) {
       if (entry.name === 'gws' || entry.name === 'cloudflared') continue;
-      const src = path.join(extractRoot, entry.name);
-      const dest = path.join(DOJO_DIR, entry.name);
-      copyTree(src, dest);
+      copyTree(path.join(extractRoot, entry.name), path.join(STAGED_DIR, entry.name));
     }
 
-    // Keep this Mac's program from the set-aside copy (the export leaves it out and ~/.dojo was recreated
-    // fresh). Its set-aside builds and voice models are deliberately not restored.
+    // This Mac's program (the export leaves it out). Its set-aside builds and voice models are not kept.
     broadcastProgress('config', 80, 'Finalizing configuration...');
-    if (backupDir && fs.existsSync(backupDir)) {
-      for (const appItem of PROGRAM_ITEMS) {
-        const src = path.join(backupDir, appItem);
-        if (!fs.existsSync(src)) continue;
-        const dest = path.join(DOJO_DIR, appItem);
-        // copyTree keeps the node_modules workspace symlinks intact.
-        copyTree(src, dest);
-      }
+    for (const appItem of PROGRAM_ITEMS) {
+      const src = path.join(DOJO_DIR, appItem);
+      // copyTree keeps the node_modules workspace symlinks intact.
+      if (fs.existsSync(src)) copyTree(src, path.join(STAGED_DIR, appItem));
     }
 
     // Lock down secrets.yaml (restored with the tree).
-    const restoredSecretsPath = path.join(DOJO_DIR, 'secrets.yaml');
-    if (fs.existsSync(restoredSecretsPath)) {
-      fs.chmodSync(restoredSecretsPath, 0o600);
-    }
+    const stagedSecrets = path.join(STAGED_DIR, 'secrets.yaml');
+    if (fs.existsSync(stagedSecrets)) fs.chmodSync(stagedSecrets, 0o600);
 
-    fs.mkdirSync(path.join(DOJO_DIR, 'logs'), { recursive: true });
+    // Close the database so its file can be replaced.
+    closeDb();
+    const auth = currentAuth?.();
+
+    broadcastProgress('backup', 82, 'Backing up current Dojo...');
+    const backupDir = path.join(path.dirname(DOJO_DIR), `.${DOJO_SET_ASIDE}${Date.now()}`);
+    if (fs.existsSync(DOJO_DIR)) {
+      fs.renameSync(DOJO_DIR, backupDir);
+      ownBackup = backupDir;
+    }
+    fs.renameSync(STAGED_DIR, DOJO_DIR);
+    // Logged after the swap: a log flush between the two renames would make ~/.dojo again.
+    if (ownBackup) logger.info('Current dojo backed up', { backupDir });
 
     broadcastProgress('paths', 85, 'Updating paths for this machine...');
     const oldHome = manifest.exported_from.home_directory;
@@ -290,12 +285,11 @@ async function runImport(
     clearSecretsCache();
 
     // Preserve the current session's auth (password and JWT secret) so the user stays logged in.
-    if (currentAuth) {
-      const { loadSecrets, saveSecrets } = await import('../config/loader.js');
+    if (auth) {
       const restoredSecrets = loadSecrets();
-      restoredSecrets.jwt_secret = currentAuth.jwtSecret;
-      if (currentAuth.passwordHash) {
-        restoredSecrets.dashboard_password_hash = currentAuth.passwordHash;
+      restoredSecrets.jwt_secret = auth.jwtSecret;
+      if (auth.passwordHash) {
+        restoredSecrets.dashboard_password_hash = auth.passwordHash;
       }
       saveSecrets(restoredSecrets);
       logger.info('Preserved current session auth in restored secrets');
@@ -340,6 +334,7 @@ async function runImport(
     stuck ??= await restartAfterFailedImport({ servicesStopped, restartServices });
     if (stuck === null && servicesStopped) { try { resumeAfterFailure?.(); } catch (e) { logger.error('Could not resume the agents a failed import stopped', { error: String(e) }); } }
     fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(STAGED_DIR, { recursive: true, force: true });
     if (stuck !== null) throw new Error(`${err instanceof Error ? err.message : String(err)} ${stuck}`, { cause: err });
     throw err;
   }
@@ -354,10 +349,7 @@ export async function performImport(...args: Parameters<typeof runImport>): Retu
 
 /** Opens the restored database directly (the main connection is closed): setup is done, and where the old copy went. */
 function recordInRestoredDb(oldCopy: string | null): void {
-  const dbPath = path.join(DOJO_DIR, 'data', 'dojo.db');
-  if (!fs.existsSync(dbPath)) return;
-
-  const db = new Database(dbPath);
+  const db = new Database(path.join(DOJO_DIR, 'data', 'dojo.db'));
   try {
     db.pragma('journal_mode = WAL');
     const put = db.prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)');

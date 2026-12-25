@@ -89,7 +89,8 @@ export function exportOutputPath(date: string): string {
 export async function createExport(password: string): Promise<{ filePath: string; manifest: ExportManifest }> {
   // The staged copy, its zip, the encrypted copy and the final file all sit on this disk at once.
   const dbBytes = fs.statSync(path.join(DOJO_DIR, 'data', 'dojo.db'), { throwIfNoEntry: false })?.size ?? 0;
-  const need = 4 * (dbBytes + treeSize(path.join(DOJO_DIR, 'uploads')));
+  const moved = ['uploads', 'techniques', path.join('voice', VOICE_KEEP_SUBDIR)];
+  const need = 4 * moved.reduce((sum, folder) => sum + treeSize(path.join(DOJO_DIR, folder)), dbBytes);
   const free = freeBytesAt(os.tmpdir());
   if (free !== null && free < need) {
     throw new Error(`Not enough free disk space to export: it needs about ${readableBytes(need)} and this disk has ${readableBytes(free)} free. Nothing was exported.`);
@@ -120,23 +121,6 @@ export async function createExport(password: string): Promise<{ filePath: string
     if (fs.existsSync(CLOUDFLARED_DIR)) {
       copyDirRecursive(CLOUDFLARED_DIR, path.join(tmpDir, 'cloudflared'));
       logger.info('Cloudflare tunnel config bundled');
-    }
-
-    // Generate the technique-dependency installer (setup-dependencies.sh) from the structured dependency
-    // manifests only (injection-safe), so the new machine can install the tools techniques rely on.
-    try {
-      const { generateDependencySetupScript } = await import('./dependency-script.js');
-      const dep = generateDependencySetupScript(new Date().toISOString());
-      if (dep.script) {
-        fs.writeFileSync(path.join(tmpDir, 'setup-dependencies.sh'), dep.script, { mode: 0o755 });
-        logger.info('Dependency setup script bundled', {
-          techniqueCount: dep.techniqueCount, stepCount: dep.stepCount,
-        });
-      }
-    } catch (err) {
-      logger.warn('Dependency setup script generation failed (non-fatal)', {
-        error: err instanceof Error ? err.message : String(err),
-      });
     }
 
     broadcastProgress('manifest', 60, 'Generating manifest...');
