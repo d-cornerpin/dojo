@@ -24,17 +24,17 @@ beforeEach(() => { resetFrames(); saved.theme = null; delete page.dataset.theme;
 describe('a theme chosen on another page', () => {
   it('shows here at once, on the page and on the card', async () => {
     render(<OtherPage />);
-    act(() => emitFrame('theme:changed', { theme: 'kiln' }));
-    expect(page.dataset.theme).toBe('kiln');
-    await waitFor(() => expect(marked('Kiln')).toBe(true));
+    act(() => emitFrame('theme:changed', { theme: 'daylight' }));
+    expect(page.dataset.theme).toBe('daylight');
+    await waitFor(() => expect(marked('Daylight')).toBe(true));
   });
 
   it('is asked for again after the connection was lost', async () => {
     const view = render(<OtherPage />);
-    saved.theme = 'pine';
+    saved.theme = 'daylight';
     setReconnectCount(1);
     view.rerender(<OtherPage />);
-    await waitFor(() => expect(page.dataset.theme).toBe('pine'));
-    await waitFor(() => expect(marked('Pine')).toBe(true));
+    await waitFor(() => expect(page.dataset.theme).toBe('daylight'));
+    await waitFor(() => expect(marked('Daylight')).toBe(true));
   });
 });

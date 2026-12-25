@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════
 // THE CHAT SHOWS HOW FULL THE CONTEXT WINDOW IS - a slim gauge under the
-// wordmark. It reads the gate's kept measure once (`windowPercent` on
+// agent name. It reads the gate's kept measure once (`windowPercent` on
 // GET /agents/:id), follows live `agent:window` frames, and re-reads after a
 // reconnect. It never measures a second time, and frames for other agents
 // never move it. Nothing shows before the server has a measure.

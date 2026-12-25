@@ -93,7 +93,8 @@ describe('scroll-back history', () => {
     const el = view.container.querySelector('.dojo3-chat-scroll') as HTMLElement;
     await scrollToTop(el);
     expect(olderPageCalls().length).toBeGreaterThan(0);
-    const wordyButton = view.container.querySelector('.dojo3-fan-btn--trace') as HTMLElement;
+    await act(async () => screen.getByRole('button', { name: 'Dojo menu' }).click());
+    const wordyButton = screen.getByRole('button', { name: 'Wordy' });
     await act(async () => { wordyButton.click(); });
     await waitFor(() => expect(screen.queryByText('the wordy feed newest')).not.toBeNull());
     await act(async () => { release({ ok: true, data: [row('late', 'late older row from the plain feed')] }); await new Promise((r) => setTimeout(r, 30)); });

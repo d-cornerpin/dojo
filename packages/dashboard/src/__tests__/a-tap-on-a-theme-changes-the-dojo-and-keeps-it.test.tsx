@@ -1,5 +1,5 @@
 // The Theme card: a tap dresses the whole page and saves the choice, a refused save takes it back,
-// and a value the Dojo does not know shows Rice Paper.
+// and a value the Dojo does not know shows Midnight.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -34,34 +34,34 @@ async function openAgain(): Promise<void> {
 beforeEach(() => { saved.theme = null; saved.refuse = false; delete page.dataset.theme; });
 
 describe('the Theme card', () => {
-  it('offers ten themes and starts on Rice Paper', () => {
+  it('offers two themes and starts on Midnight', () => {
     card();
-    expect(screen.getAllByRole('radio')).toHaveLength(10);
-    expect(radio('Rice Paper').checked).toBe(true);
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(radio('Midnight').checked).toBe(true);
   });
 
   it('changes the page at once, and a page opened later wears the same theme', async () => {
     card();
-    fireEvent.click(radio('Kiln'));
-    expect(page.dataset.theme).toBe('kiln');
-    await waitFor(() => expect(saved.theme).toBe('kiln'));
+    fireEvent.click(radio('Daylight'));
+    expect(page.dataset.theme).toBe('daylight');
+    await waitFor(() => expect(saved.theme).toBe('daylight'));
     await openAgain();
-    expect(page.dataset.theme).toBe('kiln');
-    expect(radio('Kiln').checked).toBe(true);
+    expect(page.dataset.theme).toBe('daylight');
+    expect(radio('Daylight').checked).toBe(true);
   });
 
   it('goes back when the save is refused, and says why', async () => {
-    card();
+    await openAgain();
     saved.refuse = true;
-    fireEvent.click(radio('Pine'));
+    fireEvent.click(radio('Daylight'));
     expect(await screen.findByText(/the disk is full/)).toBeTruthy();
-    expect(page.dataset.theme).toBe('rice');
-    expect(radio('Rice Paper').checked).toBe(true);
+    expect(page.dataset.theme).toBe('midnight');
+    expect(radio('Midnight').checked).toBe(true);
   });
 
-  it('shows Rice Paper for a value it does not know', async () => {
+  it('shows Midnight for a value it does not know', async () => {
     saved.theme = 'nosuch';
     await openAgain();
-    expect(radio('Rice Paper').checked).toBe(true);
+    expect(radio('Midnight').checked).toBe(true);
   });
 });

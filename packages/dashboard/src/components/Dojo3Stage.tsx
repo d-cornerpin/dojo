@@ -1,5 +1,5 @@
 import { useEscape } from '../lib/escape';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { DojoOrb } from './orb/DojoOrb';
@@ -13,14 +13,12 @@ import { RightDock } from './RightDock';
 import { Dojo3Notifications } from './Dojo3Notifications';
 import { ContextGauge } from './ContextGauge';
 import { usePresence } from './PresenceProvider';
-import { Button, Icon } from './ui';
+import { PageTrail, RoomHeader, RoomMenu } from './ui/RoomMenu';
+import { Button, Dialog, Icon } from './ui';
 
 interface Dojo3StageProps {
   children: ReactNode;
   composer: ReactNode;
-  /** Optional "jump to latest" button, floated above the composer at stage level
-   *  (so it escapes the .dojo3-chat z-index:1 stacking context). Null/undefined
-   *  when the view is pinned to the bottom. */
   jumpToLatest?: ReactNode;
   agentName: string;
   isWorking: boolean;
@@ -32,48 +30,68 @@ interface Dojo3StageProps {
   panel?: { content: ReactNode } | null;
 }
 
-// The ten controls render as a wrapping cluster of labeled glass pills that
-// blooms from beneath the orb (the tab-pill aesthetic the pages already use).
-// Order is the reading order; each pill staggers in left-to-right (see render).
-const fanItems = [
-  { panel: 'agents', label: 'Agents', path: '/agents' },
-  { panel: 'vault', label: 'Vault', path: '/memory' },
-  { panel: 'techniques', label: 'Techniques', path: '/techniques' },
-  { panel: 'tracker', label: 'Tracker', path: '/tracker' },
-  { panel: 'files', label: 'Files', path: '/files' },
-  { panel: 'ledger', label: 'Ledger', path: '/costs' },
-  { panel: 'vitals', label: 'Vitals', path: '/health' },
-  { panel: 'settings', label: 'Settings', path: '/settings' },
-  { panel: 'trace', label: 'Wordy', path: null, trace: true },
-  { panel: 'reset', label: 'Reset', path: null, destructive: true },
-] as const;
+type Menu = 'ring' | 'list' | null;
 
-export function Dojo3Stage({
-  children,
-  composer,
-  jumpToLatest,
-  agentName,
-  isWorking,
-  agentWorking,
-  wordyMode,
-  onToggleWordyMode,
-  onNewSession,
-  panel,
-}: Dojo3StageProps) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const stageRef = useRef<HTMLDivElement>(null);
-  const dojoOrb = useDojoOrb();
-  const activeAgent = useActiveAgent();
-  const isPrimary = activeAgent.isPrimary;
-  const techSession = useTechniqueSession();
-  const { dock, collapsed, width: dockWidth, height: dockHeight, open: openDock, reopen: reopenDock, collapseRemote, setWidth: setDockWidth, setHeight: setDockHeight } = useRightDock();
-  const { subscribe } = useWebSocket();
-  const [resizing, setResizing] = useState(false);
+function useRoomFocus(pageOpen: boolean, menu: Menu, path: string) {
   const chatRef = useRef<HTMLElement>(null);
   const pageRef = useRef<HTMLElement>(null);
-  const orbRef = useRef<HTMLButtonElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const previous = useRef({ page: false, menu: null as Menu, path: '' });
 
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const held = document.activeElement;
+    const last = previous.current;
+    previous.current = { page: pageOpen, menu, path };
+    const chat = chatRef.current;
+    const nav = stage?.querySelector('#room-nav');
+    const orb = stage?.querySelector<HTMLElement>('.dojo3-orb-hit');
+    const loose = !held || held === document.body;
+    const navigating = loose || held === orb || held.closest('#room-nav, .room-head, .room-trail');
+    chat?.toggleAttribute('inert', pageOpen);
+    nav?.toggleAttribute('inert', !menu);
+    if (menu) nav?.querySelector('button')?.focus({ preventScroll: true });
+    else if (pageOpen && (!last.page || path !== last.path) && (navigating || chat?.contains(held))) {
+      pageRef.current?.focus({ preventScroll: true });
+    } else if (!pageOpen && last.page && navigating) orb?.focus({ preventScroll: true });
+    else if (last.menu && navigating) {
+      const key = last.menu === 'list' ? stage?.querySelector<HTMLElement>('.room-menu-key') : orb;
+      key?.focus({ preventScroll: true });
+    }
+  }, [pageOpen, menu, path]);
+  return { chatRef, pageRef, stageRef };
+}
+
+function useRoomNavigation(pageOpen: boolean) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [menu, setMenu] = useState<Menu>(null);
+  const refs = useRoomFocus(pageOpen, menu, pathname);
+  const visit = (path: string) => {
+    setMenu(null);
+    if (pathname !== path) navigate(path);
+  };
+  useEscape(pageOpen || !!menu, () => menu ? setMenu(null) : navigate('/'), true);
+  useEffect(() => {
+    if (!menu && !pageOpen) return;
+    const outside = (e: PointerEvent) => {
+      const target = e.target;
+      // While the shade fades, the fade lies over the page and every press lands on the root element.
+      if (!(target instanceof Element) || target === document.documentElement || document.querySelector('[aria-modal="true"]') ||
+          target.closest('.popup, .fixed.inset-0, .dojo3-notes, .dojo3-orb-hit, #room-nav, .room-menu-key')) return;
+      if (menu) setMenu(null);
+      else if (!target.closest('.dojo3-panel, .room-head, .room-agent, .composer, .voice-capsule, .dojo3-dock')) navigate('/');
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [menu, pageOpen, navigate]);
+  return { ...refs, menu, setMenu, visit };
+}
+
+function useCanvasEvents() {
+  const activeAgent = useActiveAgent();
+  const { subscribe } = useWebSocket();
+  const { open: openDock, collapseRemote } = useRightDock();
   // The agent opens a canvas/iframe in the dock by emitting `dock:open`. Canvas
   // is per-agent: only open the dock when the event is for the agent the user is
   // currently viewing, so a BACKGROUND agent's auto-open never replaces the
@@ -102,67 +120,57 @@ export function Dojo3Stage({
     return unsub;
   }, [subscribe, collapseRemote, activeAgent.agentId]);
 
-  // Drag the grabber between the chat and a media dock to resize (the chat
-  // grows/shrinks inversely). Transition is disabled while dragging.
-  const startResize = (e: React.PointerEvent) => {
+}
+
+function useGrabber() {
+  const { setWidth, setHeight } = useRightDock();
+  const [resizing, setResizing] = useState(false);
+  const startResize = (e: React.PointerEvent<HTMLElement>) => {
     e.preventDefault();
     setResizing(true);
-    // Capture the pointer ON THE GRABBER: the dock's iframe swallows page-level
-    // pointer events, so capture keeps move/up routed to the grabber's listeners.
-    const el = e.currentTarget as HTMLElement;
-    const pointerId = e.pointerId;
-    try { el.setPointerCapture(pointerId); } catch { /* not fatal */ }
-    const onMove = (ev: PointerEvent) => setDockWidth(window.innerWidth - ev.clientX);
-    const onUp = () => {
+    const el = e.currentTarget;
+    const vertical = el.getAttribute('aria-orientation') === 'vertical';
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => vertical ? setWidth(window.innerWidth - ev.clientX) : setHeight(ev.clientY);
+    const stop = () => {
       setResizing(false);
-      el.removeEventListener('pointermove', onMove);
-      el.removeEventListener('pointerup', onUp);
-      el.removeEventListener('pointercancel', onUp);
-      try { el.releasePointerCapture(pointerId); } catch { /* already released */ }
+      el.removeEventListener('pointermove', move);
     };
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', onUp);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('lostpointercapture', stop, { once: true });
   };
+  return { resizing, startResize };
+}
 
-  // Mobile vertical resize: the canvas is a top panel and its bottom edge is the
-  // grabber. clientY (distance from the top of the screen) IS the panel height.
-  const startResizeV = (e: React.PointerEvent) => {
-    e.preventDefault();
-    setResizing(true);
-    const el = e.currentTarget as HTMLElement;
-    const pointerId = e.pointerId;
-    try { el.setPointerCapture(pointerId); } catch { /* not fatal */ }
-    const onMove = (ev: PointerEvent) => setDockHeight(ev.clientY);
-    const onUp = () => {
-      setResizing(false);
-      el.removeEventListener('pointermove', onMove);
-      el.removeEventListener('pointerup', onUp);
-      el.removeEventListener('pointercancel', onUp);
-      try { el.releasePointerCapture(pointerId); } catch { /* already released */ }
-    };
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', onUp);
-  };
-
-  // Keep the orb centred in the (now narrower) main area when the dock opens,
-  // closes, or is resized.
-  useEffect(() => {
-    const id = requestAnimationFrame(() => dojoOrb.resize());
-    return () => cancelAnimationFrame(id);
-  }, [dock, dockWidth, dockHeight, dojoOrb]);
-
-  /* Drive the orb's task glyph (image/audio/song/video/compaction/dreamer/
-     healer) from real engine work. */
-  // In a technique session the turn is the trainer's, so no project of the selected agent's is being worked.
-  useOrbActivity(activeAgent.agentId, agentWorking && !techSession.active);
-  const [fanOpen, setFanOpen] = useState(false);
-  const [resetArmed, setResetArmed] = useState(false);
-  /* Presence (in the dojo / out) now lives in the composer's bottom-left, but
-     the stage still needs it for the orb (sleepy when away) + `is-out` styling. */
+export function Dojo3Stage({
+  children,
+  composer,
+  jumpToLatest,
+  agentName,
+  isWorking,
+  agentWorking,
+  wordyMode,
+  onToggleWordyMode,
+  onNewSession,
+  panel,
+}: Dojo3StageProps) {
+  const { menu, setMenu, visit, stageRef, chatRef, pageRef } = useRoomNavigation(!!panel);
+  const { resizing, startResize } = useGrabber();
+  useCanvasEvents();
+  const dojoOrb = useDojoOrb();
+  const activeAgent = useActiveAgent();
+  const isPrimary = activeAgent.isPrimary;
+  const techSession = useTechniqueSession();
+  const { dock, collapsed, width: dockWidth, height: dockHeight, reopen: reopenDock, close } = useRightDock();
+  const [full, setFull] = useState(false);
+  const [reset, setReset] = useState(false);
+  const media = !!dock && isMediaDock(dock);
+  useEffect(() => { if (!media) setFull(false); }, [media]);
+  const compact = !!panel || !!dock;
+  const agent = agentName || 'the Dojo';
+  const leave = techSession.active ? 'Leave training' : !isPrimary ? 'Back to ' + (activeAgent.primaryName || 'the Dojo') : '';
   const { isAway } = usePresence();
-
+  useOrbActivity(activeAgent.agentId, agentWorking && !techSession.active);
   /* Orb STATE (idle/thinking/listening/speaking) is owned by the composer,
      which has both the agent's working flag AND the live voice state, so a
      voice session can drive listening/speaking without fighting this effect.
@@ -179,214 +187,64 @@ export function Dojo3Stage({
     dojoOrb.setHue(isPrimary ? null : (activeAgent.activeHue ?? agentHue(activeAgent.agentId)));
   }, [activeAgent.agentId, activeAgent.activeHue, isPrimary, dojoOrb]);
 
-  useEffect(() => {
-    if (!fanOpen) setResetArmed(false);
-  }, [fanOpen]);
-
-  /* Esc steps back up: close the panel (back to chat) or close the fan. */
-  useEscape(!!panel || fanOpen, () => { setFanOpen(false); if (panel) navigate('/'); }, true);
-
-  /* The keyboard stays with the open page: the chat behind it is inert, and focus goes to the page and comes back to
-     the orb. A field in use outside the chat, the message box above all, keeps its caret. */
-  const pageOpen = !!panel;
-  const pageWasOpen = useRef(false);
-  useEffect(() => {
-    const held = document.activeElement;
-    const chat = chatRef.current;
-    chat?.toggleAttribute('inert', pageOpen);
-    const loose = !held || held === document.body;
-    if (pageOpen) {
-      if (loose || held === orbRef.current || held.closest('.dojo3-orb-fan') || chat?.contains(held)) pageRef.current?.focus({ preventScroll: true });
-    } else if (pageWasOpen.current && loose) orbRef.current?.focus({ preventScroll: true });
-    pageWasOpen.current = pageOpen;
-  }, [pageOpen]);
-
-  /* Click-away closes the front layer (throughout the dojo): an open fan folds
-     back into the orb unless you click a lens or the orb; an open panel closes
-     only on a click OUTSIDE it (the blurred chat at its edges) or on the
-     orb/composer/close. A touch inside the panel, gaps included, keeps it open. */
-  useEffect(() => {
-    if (!fanOpen && !panel) return;
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as HTMLElement;
-      // A notice is read and closed without leaving the page it is about.
-      // A modal / overlay (Recruit Agent, New Contact, confirms, image lightbox)
-      // is the front layer and owns its own dismissal, and it renders inside the
-      // panel DOM, so it must never read as a click outside the panel:
-      //   - a dialog open anywhere -> suppress entirely (it, or a tap beside it), and
-      //   - a tap inside an open list or menu, or a full-screen overlay (the image lightbox) -> suppress for that tap.
-      if (document.querySelector('[aria-modal="true"]') || t.closest('.popup, .fixed.inset-0, .dojo3-notes')) return;
-      if (fanOpen) {
-        if (!t.closest('.dojo3-orb-fan') && !t.closest('.dojo3-orb-hit')) {
-          setFanOpen(false);
-          setResetArmed(false);
-        }
-        return;
-      }
-      if (panel) {
-        const onChrome = t.closest(
-          '.dojo3-orb-hit, .dojo3-panel__close, .composer, .voice-capsule, .dojo3-wordmark',
-        );
-        // Inside the panel (content OR its padding/gaps) -> keep open. Only a
-        // press on the area OUTSIDE the panel dismisses it.
-        if (!onChrome && !t.closest('.dojo3-panel')) {
-          setFanOpen(false);
-          navigate('/');
-        }
-      }
-    };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [fanOpen, panel, navigate]);
-
-  const handleOrbClick = () => {
-    if (panel) {
-      navigate('/');
-      setFanOpen(false);
-      return;
-    }
-    setFanOpen((open) => !open);
+  const [layout, setLayout] = useState<Menu>('list');
+  const toggle = (kind: Menu) => {
+    if (!menu) setLayout(kind);
+    setMenu(menu ? null : kind);
   };
-
-  const handleFanClick = async (item: typeof fanItems[number]) => {
-    if (item.panel === 'reset') {
-      if (!resetArmed) {
-        setResetArmed(true);
-        window.setTimeout(() => setResetArmed(false), 3000);
-        return;
-      }
-      setFanOpen(false);
-      setResetArmed(false);
-      await onNewSession();
-      return;
-    }
-    if (item.panel === 'trace') {
-      onToggleWordyMode();
-      setFanOpen(false);
-      return;
-    }
-    setFanOpen(false);
-    if (item.path && location.pathname !== item.path) navigate(item.path);
+  const back = () => {
+    if (panel || techSession.active) visit('/');
+    else if (media) { setMenu(null); close(); }
+    else toggle('ring');
   };
-
   const orbState = isWorking ? 'thinking' : isAway ? 'sleepy' : 'idle';
-
-  // Wordmark: the ACTIVE agent's name (the primary's own name by default;
-  // "DOJO" only until the name loads). In a technique session it shows the
-  // trainer; clicking it exits the builder, like "Back to <primary>" for agents.
-  const inTechSession = techSession.active;
-  const wordmarkText = inTechSession
-    ? (techSession.trainerName || 'Trainer')
-    : (activeAgent.agentName || 'DOJO');
-  const wordmarkIsAgent = inTechSession || !isPrimary;
-  /* Only a sub-agent / trainer wordmark is an action ("Back to the Dojo"). */
-  const wordmarkStateLabel = wordmarkIsAgent
-    ? `Back to ${activeAgent.primaryName || 'the Dojo'}`
-    : '';
-  const handleWordmarkClick = () => {
-    if (inTechSession) { navigate('/'); }
-    else if (!isPrimary) { activeAgent.selectAgent(null); }
-  };
-
-  const closePanel = () => {
-    setFanOpen(false);
-    navigate('/');
-  };
+  const size = media ? <Button kind="icon" className="room-size" tip={full ? 'Split screen' : 'Full screen'}
+    onClick={() => setFull(!full)}><Icon name={full ? 'shrink' : 'expand'} /></Button> : null;
 
   return (
     <div
-      className={`dojo3-stage ${fanOpen ? 'fan-open' : ''} ${panel ? 'panel-open' : ''} ${isAway ? 'is-out' : ''} ${dock ? 'dock-open' : ''} ${resizing ? 'is-resizing' : ''}`}
+      className={`dojo3-stage ${full && media ? 'dock-full' : ''} ${panel ? 'panel-open' : ''} ${isAway ? 'is-out' : ''} ${dock ? 'dock-open' : ''} ${dock && !media ? 'dock-form' : ''} ${resizing ? 'is-resizing' : ''}`}
       data-orb-state={orbState}
       style={{ '--dock-w': dock ? `${dockWidth}px` : '0px', '--dock-h': dock ? `${dockHeight}px` : '0px' } as CSSProperties}
     >
-      <div ref={stageRef} className="dojo3-stage__main">
-      <div className="dojo3-backdrop" aria-hidden="true" />
-      <DojoOrb stageRef={stageRef} />
-      <button
-        type="button"
-        className={`dojo3-wordmark ${wordmarkIsAgent ? 'is-agent' : ''}`}
-        onClick={handleWordmarkClick}
-        aria-label={wordmarkIsAgent ? `Talking to ${wordmarkText}, click to return to ${activeAgent.primaryName || 'the Dojo'}` : wordmarkText}
-        disabled={!wordmarkIsAgent}
-      >
-        <span className="dojo3-wordmark__text">{wordmarkText}</span>
-        <span className="dojo3-wordmark__dot" />
-        <span className="dojo3-wordmark__state">{wordmarkStateLabel}</span>
-      </button>
-      {!inTechSession && <ContextGauge agentId={activeAgent.agentId} />}
-
-      {/* tiered notification cards that drop in under the orb + drive its
-          reaction (pulse / startle / held-red); consume the shared toast queue */}
-      <Dojo3Notifications hidden={fanOpen} />
-
-      <button
-        ref={orbRef}
-        type="button"
-        className="dojo3-orb-hit"
-        onClick={handleOrbClick}
-        aria-label="Dojo menu"
-        aria-expanded={fanOpen}
-      />
-
-      <nav className="dojo3-orb-fan" aria-label="Dojo controls" aria-hidden={!fanOpen}>
-        {fanItems.map((item, i) => {
-          const isReset = 'destructive' in item && item.destructive;
-          const isTrace = 'trace' in item && item.trace;
-          const armed = isReset && resetArmed;
-          const traceOn = isTrace && wordyMode;
-          const onRoute = item.path != null && location.pathname === item.path;
-          const label = armed ? 'Confirm' : item.label;
-          /* the first item that isn't a page (Trace) starts the chat-function
-             group; a subtle divider sets Trace + Reset apart from the pages */
-          const startsChatFns = item.path == null && fanItems[i - 1]?.path != null;
-          /* stagger from the centre outward so the labels appear in step with
-             the rail's center-out reveal */
-          const center = (fanItems.length - 1) / 2;
-          const delay = Math.round(Math.abs(i - center) * 34 + 60);
-          return (
-            <button
-              key={item.panel}
-              type="button"
-              className={`dojo3-fan-btn ${isReset ? 'dojo3-fan-btn--reset' : ''} ${isTrace ? 'dojo3-fan-btn--trace' : ''} ${startsChatFns ? 'dojo3-fan-btn--sep' : ''} ${armed ? 'is-confirm' : ''} ${onRoute ? 'is-active' : ''}`}
-              style={{ '--d': `${delay}ms` } as CSSProperties}
-              aria-current={onRoute ? 'page' : undefined}
-              aria-pressed={isTrace ? traceOn : undefined}
-              onClick={() => { void handleFanClick(item); }}
-            >
-              {label}
-              {isTrace && traceOn && <span className="dojo3-fan-btn__dot" aria-hidden="true" />}
-            </button>
-          );
-        })}
-      </nav>
-
-      <main ref={chatRef} className="dojo3-chat" aria-label={`Conversation with ${agentName || 'the Dojo'}`}>
-        {children}
-      </main>
-
-      {panel && (
-        <section ref={pageRef} className="dojo3-panel" tabIndex={-1} aria-labelledby="page-title">
-          <div className="dojo3-panel__body dojo3-pbody">{panel.content}</div>
-        </section>
-      )}
-
-      {/* The one way out of every panel: outside the scroll container, so it stays on screen. */}
-      {panel && (
-        <Button kind="icon" tip="Close" className="dojo3-panel__close" onClick={closePanel}><Icon name="x" /></Button>
-      )}
-
-      <div className="dojo3-haze dojo3-haze--top" aria-hidden="true">
-        <i /><i /><i /><i /><i />
-      </div>
-      <div className="dojo3-haze dojo3-haze--bottom" aria-hidden="true">
-        <i /><i /><i /><i /><i />
+      <div ref={stageRef} className="dojo3-stage__main room" data-menu={menu ?? 'closed'} data-layout={layout} data-compact={compact}>
+        <DojoOrb stageRef={stageRef} />
+        <Button kind="icon" className="dojo3-orb-hit" onClick={back} aria-label={compact ? 'Back to ' + (techSession.active ? activeAgent.agentName : agent) : 'Dojo menu'}
+          aria-controls={compact ? undefined : 'room-nav'} aria-expanded={compact ? undefined : !!menu}>
+          {!compact && menu && <Icon name="x" />}
+        </Button>
+        <RoomHeader expanded={!!menu} toggle={() => toggle('list')} visit={visit} label={leave}
+          leave={() => { setMenu(null); if (techSession.active) visit('/'); else activeAgent.selectAgent(null); }} />
+        <div className="room-agent">
+          <span>{agent}</span>
+          {!techSession.active && <ContextGauge agentId={activeAgent.agentId} />}
+        </div>
+        <Dojo3Notifications hidden={!!menu} />
+        <RoomMenu expanded={!!menu} visit={visit} wordy={wordyMode}
+          toggleWordy={() => { onToggleWordyMode(); setMenu(null); }}
+          reset={() => setReset(true)} />
+        {reset && (
+          <Dialog title="Reset conversation?" onClose={() => setReset(false)}>
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setReset(false)}>Cancel</Button>
+              <Button kind="danger" onClick={() => { setReset(false); setMenu(null); void onNewSession(); }}>Reset</Button>
+            </div>
+          </Dialog>
+        )}
+        <main ref={chatRef} className="dojo3-chat" aria-label={`Conversation with ${agent}`}>
+          {children}
+        </main>
+        {panel && (
+          <section ref={pageRef} className="dojo3-panel" tabIndex={-1} aria-labelledby="page-title">
+            <PageTrail close={() => visit('/')} />
+            <div className="dojo3-panel__body dojo3-pbody">{panel.content}</div>
+          </section>
+        )}
+        {jumpToLatest}
+        {composer}
       </div>
 
-      {jumpToLatest}
-      {composer}
-      </div>
-
-      {dock && isMediaDock(dock) && (
+      {media && (
         <div
           className="dojo3-dock-resizer"
           onPointerDown={startResize}
@@ -396,11 +254,11 @@ export function Dojo3Stage({
         />
       )}
       <aside className="dojo3-dock" aria-hidden={!dock}>
-        {dock && <RightDock dock={dock} />}
-        {dock && isMediaDock(dock) && (
+        {dock && <RightDock dock={dock} size={size} />}
+        {media && (
           <div
             className="dojo3-dock-resizer--bottom"
-            onPointerDown={startResizeV}
+            onPointerDown={startResize}
             role="separator"
             aria-orientation="horizontal"
             aria-label="Resize canvas"

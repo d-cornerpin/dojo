@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Button, Icon } from './ui';
 import { useRightDock, isMediaDock, type DockSpec } from './RightDockProvider';
 import { CanvasView } from './CanvasView';
@@ -7,7 +7,7 @@ import { ScreenShareViewer } from './ScreenShareViewer';
 /* The right-dock contents. Media docks (canvas/iframe) carry a refresh+close
    bar; a 'panel' dock renders its own chrome. The refresh remounts the frame
    (re-fetches the url / re-renders the html). */
-export function RightDock({ dock }: { dock: DockSpec }) {
+export function RightDock({ dock, size }: { dock: DockSpec; size?: ReactNode }) {
   const { close } = useRightDock();
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -15,7 +15,7 @@ export function RightDock({ dock }: { dock: DockSpec }) {
   // a download button + auto-refresh); it owns its own header + body.
   if (dock.kind === 'canvas') {
     // One view per file: nothing loaded for the last one may stand under this one's name.
-    return <CanvasView key={dock.url ?? dock.path} dock={dock} />;
+    return <CanvasView key={dock.url ?? dock.path} dock={dock} size={size} />;
   }
 
   const media = isMediaDock(dock);
@@ -56,6 +56,7 @@ export function RightDock({ dock }: { dock: DockSpec }) {
         <header className="dojo3-dock__bar">
           <span className="dojo3-dock__title" data-tip={title}>{title}</span>
           <div className="dojo3-dock__actions">
+            {size}
             <Button kind="icon" tip="Refresh" onClick={() => setRefreshKey((k) => k + 1)}>
               <Icon name="refresh" />
             </Button>

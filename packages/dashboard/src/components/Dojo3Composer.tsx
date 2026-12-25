@@ -1,3 +1,4 @@
+import { fitPrompt, watchPrompt } from '../lib/measure';
 import {
   useState,
   useRef,
@@ -69,7 +70,6 @@ export function Dojo3Composer({
 }: Dojo3ComposerProps) {
   // Unsent work stays with the agent it was written for.
   const [input, setInput] = useAgentState(agentId, '', true);
-  const [focused, setFocused] = useState(false);
   const [pendingFiles, setPendingFiles] = useAgentState<PendingFile[]>(agentId, [], true);
   const [uploading, setUploading] = useAgentState(agentId, false, true);
   const [mode, setMode] = useAgentState<'text' | 'file'>(agentId, 'text', true);
@@ -317,24 +317,14 @@ export function Dojo3Composer({
     // from the first render and the X writes to that agent's slot instead.
   }, [setPendingFiles]);
 
-  /* ---- auto-grow the message box ----
-     The input word-wraps as a textarea; we grow its height to fit the text,
-     capped at 2 lines on mobile and 8 on desktop (then it scrolls). Growth
-     only kicks in once there's enough text to need a second line. */
   const autoGrowInput = useCallback(() => {
-    const ta = inputRef.current;
-    if (!ta) return;
-    const cs = window.getComputedStyle(ta);
-    const lh = parseFloat(cs.lineHeight) || 21;
-    const maxLines = window.matchMedia('(max-width: 768px)').matches ? 2 : 8;
-    const max = Math.round(lh * maxLines);
-    ta.style.height = 'auto';
-    ta.style.height = Math.min(ta.scrollHeight, max) + 'px';
-    ta.style.overflowY = ta.scrollHeight > max ? 'auto' : 'hidden';
+    const field = inputRef.current;
+    if (field) fitPrompt(field, window.matchMedia('(max-width: 768px), (max-width: 950px) and (max-height: 535px)').matches);
   }, []);
-
-  /* Re-measure whenever the text changes (typing, paste, clear-on-send). */
-  useLayoutEffect(() => { autoGrowInput(); }, [input, autoGrowInput]);
+  useLayoutEffect(() => { autoGrowInput(); }, [input, placeholder, mode, autoGrowInput]);
+  useEffect(() => {
+    if (inputRef.current) return watchPrompt(inputRef.current, autoGrowInput);
+  }, [autoGrowInput]);
 
   // The browser drops the caret from the hidden text layer; the box gets it back when it returns.
   const hadCaretRef = useRef(false);
@@ -343,28 +333,15 @@ export function Dojo3Composer({
     else if (hadCaretRef.current && document.activeElement === document.body) inputRef.current?.focus();
   }, [mode]);
 
-  /* Focus changes the box width on mobile (it widens), which reflows the wrap;
-     re-measure after the width transition settles. */
-  useEffect(() => {
-    if (!focused) return;
-    const id = window.setTimeout(autoGrowInput, 460);
-    return () => window.clearTimeout(id);
-  }, [focused, autoGrowInput]);
-
-  /* Crossing the mobile/desktop breakpoint changes the line cap. */
-  useEffect(() => {
-    const onResize = () => autoGrowInput();
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [autoGrowInput]);
-
   /* What stands above the box takes its room from its real height, so a tall draft covers nothing. */
   useEffect(() => {
     const box = composerRef.current;
     const stage = box?.parentElement;
     if (!box || !stage) return;
     const observer = new ResizeObserver(() => {
-      stage.style.setProperty('--composer-h', `${box.offsetHeight}px`);
+      const height = box.offsetHeight;
+      stage.style.setProperty('--composer-h', `${height}px`);
+      stage.toggleAttribute('data-tall-draft', height > 112);
       onResize?.();
     });
     observer.observe(box);
@@ -568,9 +545,21 @@ export function Dojo3Composer({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        {/* ATTACH: toggles the in-box drop zone */}
+        <Button
+          kind="icon"
+          id="attachBtn"
+          tip={mode === 'file' ? 'Close attachments' : 'Attach files'}
+          aria-pressed={mode === 'file'}
+          onClick={toggleAttach}
+          onPointerDown={(e) => e.preventDefault()}
+        >
+          <Icon name={mode === 'file' ? 'x' : 'clip'} />
+        </Button>
+
         {/* BODY: the message area, cross-fading text / file (drop-zone) layers */}
         <div className="composer__body">
-          <div className="composer__layer composer__layer--text">
+          <div className="composer__layer composer__layer--text" hidden={mode !== 'text'}>
             {restored.node}
             {pendingFiles.length > 0 && (
               <div className="composer__thumbs" aria-label="Attached files">
@@ -586,13 +575,6 @@ export function Dojo3Composer({
                 ))}
               </div>
             )}
-            {/* Custom caret for the EMPTY field: iOS floats the native empty
-                caret to the top of the input, so we hide it (CSS) and show this
-                centered one. Vanishes the moment text exists; the native caret
-                (correct with text) takes over. */}
-            {focused && input.length === 0 && (
-              <span className="composer__caret" aria-hidden="true" />
-            )}
             <textarea
               ref={inputRef}
               id="composerInput"
@@ -602,15 +584,13 @@ export function Dojo3Composer({
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
               placeholder={uploading ? 'Uploading files…' : placeholder ?? 'Message the Dojo'}
               disabled={uploading}
               autoComplete="off"
               spellCheck={false}
             />
           </div>
-          <div className="composer__layer composer__layer--file">
+          <div className="composer__layer composer__layer--file" hidden={mode !== 'file'}>
             <button
               type="button"
               className={`empty composer__drop ${dragOver ? 'is-over' : ''}`}
@@ -642,7 +622,7 @@ export function Dojo3Composer({
           </div>
         </div>
 
-        {/* BAR: presence (left) + attach / voice / send-or-stop (right) */}
+        {/* BAR: presence + voice / send-or-stop (right) */}
         <div className="composer__bar">
           {/* Presence (in-dojo / away) matters only with iMessage on: while out,
               an urgent Healer approval is texted instead of waiting in Vitals.
@@ -663,18 +643,6 @@ export function Dojo3Composer({
           )}
 
           <div className="composer__actions">
-            {/* ATTACH: toggles the in-box drop zone */}
-            <Button
-              kind="icon"
-              id="attachBtn"
-              tip={mode === 'file' ? 'Close attachments' : 'Attach files'}
-              aria-pressed={mode === 'file'}
-              onClick={toggleAttach}
-              onPointerDown={(e) => e.preventDefault()}
-            >
-              <Icon name={mode === 'file' ? 'x' : 'clip'} />
-            </Button>
-
             {/* VOICE: filled while the microphone is live */}
             <Button
               kind={voice.enabled && !voice.muted ? 'main' : 'icon'}
@@ -717,8 +685,7 @@ export function Dojo3Composer({
         </div>
       </div>
 
-      {/* VOICE CAPSULE: portaled into the stage's main column so it docks
-          under the orb and follows the leftward shift when the dock opens */}
+      {/* Keep voice controls in the same column when the canvas opens. */}
       {stageEl &&
         createPortal(
           <div

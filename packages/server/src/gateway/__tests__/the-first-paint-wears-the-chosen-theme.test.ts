@@ -39,9 +39,9 @@ describe('the page the Dojo serves', () => {
   });
 
   it('wears the chosen one, and says it without a login', async () => {
-    setConfigValue('theme', 'kiln');
-    expect(await page()).toContain('<html data-theme="kiln" lang="en">');
-    expect(await status()).toBe('kiln');
+    setConfigValue('theme', 'daylight');
+    expect(await page()).toContain('<html data-theme="daylight" lang="en">');
+    expect(await status()).toBe('daylight');
   });
 
   it('never writes a value that is not a plain id', async () => {

@@ -5,7 +5,7 @@ import type {
   OrbStateName,
   OrbTaskName,
   OrbTaskOpts,
-} from './dojoOrbEngine';
+} from './types';
 
 /* The stable, mount-safe API callers consume. Every method forwards to the
    live engine and no-ops if no engine is registered yet, so consumers never
@@ -18,8 +18,6 @@ export interface DojoOrbApi {
   pulse: () => void;
   startTask: (name: OrbTaskName, opts?: OrbTaskOpts) => void;
   endTask: (name?: OrbTaskName) => void;
-  /** Re-run the orb's layout (e.g. after the stage width changes). */
-  resize: () => void;
   /** Tint the orb toward an agent's hue (degrees 0..360; null = the theme's own). */
   setHue: (deg: number | null) => void;
   /** Drive the orb's pulse from a live audio level (0..1); null = simulated. */
@@ -54,7 +52,6 @@ export function OrbProvider({ children }: { children: ReactNode }) {
       pulse: () => engineRef.current?.pulse(),
       startTask: (name, opts) => engineRef.current?.startTask(name, opts),
       endTask: (name) => engineRef.current?.endTask(name),
-      resize: () => engineRef.current?.resize(),
       setHue: (deg) => engineRef.current?.setHue(deg),
       setEnv: (level) => engineRef.current?.setEnv(level),
       setAlert: (level) => engineRef.current?.setAlert(level),
@@ -92,7 +89,6 @@ const NOOP_ORB: DojoOrbApi = {
   pulse: () => {},
   startTask: () => {},
   endTask: () => {},
-  resize: () => {},
   setHue: () => {},
   setEnv: () => {},
   setAlert: () => {},

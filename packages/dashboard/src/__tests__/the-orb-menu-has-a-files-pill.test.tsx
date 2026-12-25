@@ -1,5 +1,5 @@
 // The orb menu lists every page of the dashboard, and the Files page is one of
-// them. The fan is aria-hidden until it is opened, so the pill is queried hidden.
+// them. The menu is aria-hidden until it is opened, so the pill is queried hidden.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';

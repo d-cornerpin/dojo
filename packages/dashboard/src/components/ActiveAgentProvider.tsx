@@ -13,7 +13,7 @@ import {
 } from '../lib/active-agent-memory';
 
 // The dojo3 stage always has ONE active agent, the "dojo master" by default: chat, composer,
-// orb, wordmark and placeholder follow it. It lives in the persistent Dojo3Shell, so panel
+// orb, name and placeholder follow it. It lives in the persistent Dojo3Shell, so panel
 // navigation never loses the choice, and reloads survive via `localStorage` (per-browser, see
 // lib/active-agent-memory.ts) and `?agent=<id>`; the URL wins a tie. Restored ids are verified.
 interface SelectedAgent { id: string; name: string; hue?: number }

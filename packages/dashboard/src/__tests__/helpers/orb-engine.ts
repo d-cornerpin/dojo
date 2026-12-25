@@ -1,40 +1,35 @@
-// The real orb engine on a stand-in canvas: what it hands the shader is kept, and its clock is the test's.
+import { createElement } from 'react';
+import { render } from '@testing-library/react';
 import { vi } from 'vitest';
-import { createOrbEngine, type OrbEngine } from '../../components/orb/dojoOrbEngine';
+import { DojoOrb } from '../../components/orb/DojoOrb';
+import { OrbProvider } from '../../components/orb/OrbProvider';
+import * as engine from '../../components/orb/engine';
 
-/** The number last given to each uniform, and how many frames were drawn. */
-export const seen = { uniforms: {} as Record<string, number>, draws: 0 };
+export const seen = { draws: 0, centers: 0 };
 export const run = (seconds: number) => vi.advanceTimersByTime(seconds * 1000);
+export const glass = () => document.querySelector<HTMLElement>('.dojo3-orb-glass-wrap')!;
+export const mark = () => Array.from(glass().querySelectorAll<SVGElement>('[data-mark]'))
+  .find(el => el.style.display !== 'none')?.dataset.mark;
 
-// One stand-in for every canvas and GL call the tests do not read.
-const stub: unknown = new Proxy(() => {}, {
-  apply: () => stub,
-  get: (_t, key) => (key === Symbol.toPrimitive ? () => 0 : key === 'data' ? new Uint8ClampedArray(4) : stub),
-  set: () => true,
-});
-const gl = new Proxy({} as Record<string, unknown>, {
-  get: (_t, key: string) => {
-    if (key === 'getUniformLocation') return (_p: unknown, name: string) => name;
-    if (key === 'uniform1f') return (name: string, value: number) => { seen.uniforms[name] = value; };
-    if (key === 'drawArrays') return () => { seen.draws += 1; };
-    if (key === 'getShaderParameter' || key === 'getProgramParameter') return () => true;
-    return stub;
-  },
-});
-const real = HTMLCanvasElement.prototype.getContext;
-let engine: OrbEngine;
+let unmount: () => void;
 
-export function startOrb(): OrbEngine {
-  vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout'] });
-  HTMLCanvasElement.prototype.getContext = ((kind: string) => (kind === 'webgl' ? gl : stub)) as never;
-  engine = createOrbEngine({
-    canvas: document.createElement('canvas'), bgImg: document.createElement('img'), stageEl: document.body,
+export function startOrb() {
+  vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout'] });
+  const context = new Proxy({ drawImage() {} }, {
+    get: (_, key) => {
+      if (key === 'translate') return (x: number, y: number) => { if (x === 64 && y === 64) seen.centers++; };
+      if (key === 'clearRect') return () => { seen.draws++; };
+      return () => ({ addColorStop() {} });
+    },
   });
-  return engine;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as CanvasRenderingContext2D);
+  const create = vi.spyOn(engine, 'createOrbEngine');
+  unmount = render(createElement(OrbProvider, { children: createElement(DojoOrb, { quality: 'full' }) })).unmount;
+  seen.draws = 0;
+  return create.mock.results[0].value as ReturnType<typeof engine.createOrbEngine>;
 }
 
-export function stopOrb(): void {
-  engine.destroy();
-  HTMLCanvasElement.prototype.getContext = real;
+export function stopOrb() {
+  unmount();
   vi.useRealTimers();
 }

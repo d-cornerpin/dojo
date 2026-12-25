@@ -20,7 +20,7 @@ import { useAnswerThreads } from '../hooks/useAnswerThreads';
 import { ToolCallCard, ToolResultBlock } from '../components/ToolCallBlock';
 import { stripVoiceMarkers, stripVoiceMarkersForStream } from '../lib/voice-markers';
 import { useDojoOrb } from '../components/orb/OrbProvider';
-import type { OrbEmotionName } from '../components/orb/dojoOrbEngine';
+import type { OrbEmotionName } from '../components/orb/types';
 import { parseMailboxEvent } from '../lib/mailbox-event';
 import { Markdown } from '../components/Markdown';
 import { Dojo3Composer } from '../components/Dojo3Composer';

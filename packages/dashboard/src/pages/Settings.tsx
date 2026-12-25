@@ -68,7 +68,7 @@ export const Settings = () => {
   const handleTabChange = (tab: Tab) => setSearchParams({ tab });
 
   return (
-    <>
+    <div className="settings-rail">
       <PanelHead title="Settings" />
       <div className="toolbar">
         <Tabs value={activeTab} options={SETTINGS_TABS.map((t) => ({ v: t.key, l: t.label }))} onChange={handleTabChange} />
@@ -107,6 +107,6 @@ export const Settings = () => {
       )}
       {activeTab === 'voice' && <VoiceTab />}
       {activeTab === 'update' && <UpdateTab />}
-    </>
+    </div>
   );
 };

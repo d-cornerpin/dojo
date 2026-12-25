@@ -2,7 +2,7 @@
 // the localStorage mirror exists so mount can pick a mode before the fetch.
 
 import * as api from '../../lib/api';
-import type { OrbQuality } from './dojoOrbEngine';
+import type { OrbQuality } from './types';
 
 export type OrbQualityPref = OrbQuality;
 

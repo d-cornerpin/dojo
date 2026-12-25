@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Icon, Loading, Note, Tabs } from './ui';
 import type { WsEvent } from '@dojo/shared';
 import * as api from '../lib/api';
@@ -67,7 +67,7 @@ function fileIdFromUrl(url?: string): string | null {
   return m ? m[1] : null;
 }
 
-export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' }> }) {
+export function CanvasView({ dock, size }: { size?: ReactNode; dock: Extract<DockSpec, { kind: 'canvas' }> }) {
   const { close } = useRightDock();
   const { subscribe } = useWebSocket();
   const { agentId: viewedAgentId } = useActiveAgent();
@@ -280,6 +280,7 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
           <Tabs label="Canvas view" value={htmlView} onChange={setHtmlView} options={[{ v: 'rendered', l: 'Rendered' }, { v: 'code', l: 'Code' }]} />
         )}
         <div className="dojo3-dock__actions">
+          {size}
           {canCopy && (
             <Button kind="icon" tip={copied ? 'Copied' : 'Copy contents'} aria-label="Copy contents" onClick={handleCopy}>
               <Icon name={copied ? 'check' : 'copy'} className={copied ? 'text-good-ink' : ''} />

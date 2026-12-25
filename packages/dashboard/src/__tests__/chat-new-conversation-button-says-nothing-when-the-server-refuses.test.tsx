@@ -1,6 +1,6 @@
 // 8110 — the chat's New conversation control shows the server's refusal, and a failed reload after it.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import { resetFrames } from './helpers/frames';
@@ -47,7 +47,7 @@ afterEach(() => { vi.resetAllMocks(); });
 const pressReset = async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Dojo menu' }));
   fireEvent.click(screen.getByRole('button', { name: 'Reset', hidden: true }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm', hidden: true }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Reset conversation?' })).getByRole('button', { name: 'Reset' }));
 };
 
 describe('the New conversation control', () => {

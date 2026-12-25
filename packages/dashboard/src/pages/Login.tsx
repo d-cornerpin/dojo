@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import * as api from '../lib/api';
 import { OrbProvider, useDojoOrb } from '../components/orb/OrbProvider';
 import { DojoOrb } from '../components/orb/DojoOrb';
-import type { OrbEmotionName } from '../components/orb/dojoOrbEngine';
+import type { OrbEmotionName } from '../components/orb/types';
 import { Button, Field, Note } from '../components/ui';
 
 /* Expressive, transient moods the idle orb drifts through while it waits at
@@ -13,10 +13,8 @@ const IDLE_MOODS: OrbEmotionName[] = [
   'calm', 'curious', 'excited', 'joyous', 'mad', 'sympathetic', 'confused', 'success', 'sheepish',
 ];
 
-/* The login gate: the living orb bobs excitedly above a single password
-   field, with a clean "DOJO" label that matches the in-app wordmark. The orb
-   needs the OrbProvider proxy to drive its emotion, and Login renders outside
-   the authenticated chrome, so it brings its own provider. */
+/* The login gate: the living orb above a single password field. Login renders
+   outside the signed-in room, so it brings its own OrbProvider. */
 export const Login = () => (
   <OrbProvider>
     <LoginStage />
@@ -32,7 +30,6 @@ function LoginStage() {
   const navigate = useNavigate();
   const dojoOrb = useDojoOrb();
   const stageRef = useRef<HTMLDivElement>(null);
-  const [settled, setSettled] = useState(false);
 
   useEffect(() => {
     const check = async () => {
@@ -42,24 +39,7 @@ function LoginStage() {
     check();
   }, []);
 
-  /* Re-run the orb layout once after mount. The engine reads --dojo3-orb-top /
-     --dojo3-orb-size at create time, but those custom props can still resolve
-     to their fallback on the first synchronous read (notably on WebKit), which
-     parks the orb at the top of the stage. A post-paint resize() re-reads them
-     once settled, so the orb lands above the form on every engine. */
-  useEffect(() => {
-    const id = requestAnimationFrame(() => dojoOrb.resize());
-    return () => cancelAnimationFrame(id);
-  }, [dojoOrb]);
-
-  /* Orb life at the gate: it greets you excited, then ~5s in it calms down and
-     idly drifts through a random mood every 15s (calm, curious, mad, joyous,
-     and so on). The "settled" flag eases the bob too.
-
-     The engine only blends ONE emotion at a time, starting from zero, so
-     setting a new emotion over one that's still at full weight hard-cuts. To
-     transition smoothly we RELEASE the current emotion first (it eases back to
-     rest), then ease the next one in. */
+  /* Let the greeting settle, then drift through a different mood every 15 seconds. */
   useEffect(() => {
     const timers = new Set<number>();
     const after = (ms: number, fn: () => void) => {
@@ -86,7 +66,6 @@ function LoginStage() {
 
     let drift: number | undefined;
     after(5000, () => {
-      setSettled(true);
       transitionTo('calm');
       drift = window.setInterval(() => transitionTo(pickMood()), 15000);
     });
@@ -117,15 +96,14 @@ function LoginStage() {
   };
 
   return (
-    <div ref={stageRef} className={`dojo3-stage dojo3-login ${settled ? 'is-settled' : ''}`}>
+    <div ref={stageRef} className="dojo3-stage dojo3-login">
       <div className="dojo3-stage__main">
-        <div className="dojo3-backdrop" aria-hidden="true" />
         {/* Force the full/heavy orb and skip the per-user orb_quality fetch:
             pre-auth that authed fetch 401s → /login reload loop. */}
         <DojoOrb stageRef={stageRef} quality="full" />
 
         <div className="dojo3-login__center">
-          <span className="wordmark">DOJO</span>
+          <span className="room-word">Dojo</span>
           <form onSubmit={handleSubmit} className="dojo3-login__form">
             <Field label={isFirstRun ? 'Create password' : 'Password'}>
               <input

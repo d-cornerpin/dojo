@@ -21,8 +21,8 @@ function ownNames(theme: string): Set<string> {
   return names;
 }
 
-it('gives every name a value in all ten themes', () => {
-  const names = [...new Set([...ownNames('rice'), ...ownNames('porcelain')])].filter((n) => n.startsWith('--'));
+it('gives every name a value in both themes', () => {
+  const names = [...new Set([...ownNames('midnight'), ...ownNames('daylight')])].filter((n) => n.startsWith('--'));
   expect(names.length).toBeGreaterThan(30);
   for (const { id } of THEMES) {
     const own = ownNames(id);

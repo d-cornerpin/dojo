@@ -6,7 +6,7 @@ import { Fragment, useMemo } from 'react';
  * Markdown renderer, this avoids pulling in a heavyweight highlighter: it
  * tokenises the surface grammar (comments, strings, numbers, keywords; JSON
  * keys; markup tags/attributes) well enough for a clean preview, with full
- * control over the token colours so they sit on the dojo's warm palette.
+ * control over the token colours so they follow the page's shade.
  */
 
 type Tok = { c: string | null; s: string };

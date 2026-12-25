@@ -7,7 +7,8 @@ A plain guide to every page and setting of your Dojo, in the names the menus sho
 The home screen is your chat with an agent, under an animated orb. The orb shows whether the agent is idle, listening, thinking or speaking. The chat stays behind every page you open.
 - Type, speak or drop a file into the message box to talk to the agent.
 - Click the orb to open the menu: Agents, Vault, Techniques, Tracker, Files, Ledger, Vitals, Settings.
-- Use Reset to start a new session with the agent (tap it twice), and Wordy to see the full detail of the agent's work.
+- While a page or a canvas is open, the small orb at the top brings you back to the chat; the three lines beside it open the menu.
+- Use Reset to start a new session with the agent (it asks first), and Wordy to see the full detail of the agent's work.
 
 ## Agents
 
@@ -87,7 +88,7 @@ A small arrow after a name opens what it means. A change is saved at once; a num
 - Web search: which search service the agents use, and its key.
 - Remote access: reach your Dojo from anywhere through a Cloudflare tunnel.
 - Orb: how much effort the animated orb spends drawing.
-- Theme: ten sets of colors.
+- Theme: Midnight or Daylight. The sun or moon at the top of every page switches too.
 - Tour: Start reopens the short tour.
 - Move to another Mac: Export saves your Dojo to a file, Import brings one in.
 - Restart the Dojo: for when it looks stuck or asks for a restart.

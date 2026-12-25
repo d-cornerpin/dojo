@@ -84,12 +84,9 @@ const SetupWizard = () => {
     dojoOrb.setEmotion('curious');
   }, [dojoOrb]);
 
-  // The orb engine reads its place and size from the stage's css when told to, and only after a paint are they settled.
   useEffect(() => {
     scrollRef.current?.scrollTo?.(0, 0);
-    const id = requestAnimationFrame(() => dojoOrb.resize());
-    return () => cancelAnimationFrame(id);
-  }, [dojoOrb, open, at]);
+  }, [open, at]);
 
   // One lasting callback a step, so a step's own effects do not run again at every render.
   const report = useMemo(() => Object.fromEntries(STEPS.map(({ id }) => [id, (is: boolean) => {
@@ -139,11 +136,10 @@ const SetupWizard = () => {
   return (
     <div ref={stageRef} className={`dojo3-stage dojo3-setup ${open ? 'is-open' : ''}`}>
       <div className="dojo3-stage__main">
-        <div className="dojo3-backdrop" aria-hidden="true" />
         <DojoOrb stageRef={stageRef} />
         <Dojo3Notifications />
         <div className="dojo3-setup__layout">
-          {open ? <span className="wordmark">DOJO</span> : <h1 className="t-page outline-none" tabIndex={-1}>{importing ? 'Import a Dojo' : step.title}</h1>}
+          {open ? <span className="room-word">Dojo</span> : <h1 className="t-page outline-none" tabIndex={-1}>{importing ? 'Import a Dojo' : step.title}</h1>}
 
           <div ref={scrollRef} className="dojo3-setup__scroll">
             {importing && <ImportWizard isOobe onClose={() => setImporting(false)} onComplete={() => navigate('/')} />}

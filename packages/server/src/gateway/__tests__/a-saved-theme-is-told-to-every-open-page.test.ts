@@ -17,8 +17,8 @@ beforeEach(() => { frames.length = 0; });
 
 describe('saving a theme', () => {
   it('tells every open page', async () => {
-    expect((await save('theme', 'kiln')).status).toBe(200);
-    expect(frames).toEqual([{ type: 'theme:changed', theme: 'kiln' }]);
+    expect((await save('theme', 'daylight')).status).toBe(200);
+    expect(frames).toEqual([{ type: 'theme:changed', theme: 'daylight' }]);
   });
 
   it('says nothing for another setting', async () => {

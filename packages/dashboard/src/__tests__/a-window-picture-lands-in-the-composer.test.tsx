@@ -30,18 +30,19 @@ const mount = (files: File[]): RenderResult => render(
   </ToastProvider>,
 );
 
-// The composer cross-fades two layers (thumbs for text mode, chips for file
-// mode) and BOTH are in the DOM: one staged file carries one remove button
-// per layer, so a single attachment reads as two. The count that matters is
-// that a re-render with the same array does not add to it.
-const stagedFor = (name: string) => screen.queryAllByRole('button', { name: `Remove ${name}` });
+// Each file has two representations, a thumbnail and a chip. Only one can be reached at a time.
+const checkPicture = () => {
+  const name = 'Remove window.png';
+  expect(screen.getAllByRole('button', { name, hidden: true })).toHaveLength(2);
+  expect(screen.getAllByRole('button', { name })).toHaveLength(1);
+};
 
 describe('a window picture lands in the composer', () => {
   it('stages the picture the page hands in, once per array', () => {
     const files = picture();
     const view = mount(files);
 
-    expect(stagedFor('window.png'), 'the handed-in picture is not staged').toHaveLength(2);
+    checkPicture();
 
     // A re-render with the same array stages no second one.
     view.rerender(
@@ -50,6 +51,6 @@ describe('a window picture lands in the composer', () => {
         <Dojo3Composer agentId="primary" onSend={() => {}} incomingFiles={files} />
       </ToastProvider>,
     );
-    expect(stagedFor('window.png'), 'the same array was staged twice').toHaveLength(2);
+    checkPicture();
   });
 });

@@ -5,7 +5,7 @@ import { doneOfTotal } from '../../lib/project-progress';
 import { engineRoleOf, loadEngineRoleIds } from '../../lib/engine-role-ids';
 import { useOrbReconnectRecovery } from './useOrbReconnectRecovery';
 import { useDojoOrb } from './OrbProvider';
-import type { OrbTaskName } from './dojoOrbEngine';
+import type { OrbTaskName } from './types';
 
 // Drives the orb's task indicator from real engine work: one task at a time,
 // a spinning glyph plus a progress line for measured jobs. Media jobs outrank

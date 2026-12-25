@@ -1,37 +1,37 @@
-// Every mood passes. While the owner is out the orb dozes again after it; otherwise nothing stays.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import type { OrbEngine } from '../components/orb/dojoOrbEngine';
-import { run, seen, startOrb, stopOrb } from './helpers/orb-engine';
+import { it, expect, afterEach } from 'vitest';
+import { glass, run, startOrb, stopOrb } from './helpers/orb-engine';
 
-let engine: OrbEngine;
-beforeEach(() => { engine = startOrb(); });
 afterEach(stopOrb);
+const mood = () => glass().dataset.mood;
 
-const droop = () => seen.uniforms.u_shapeDroop;
+it('returns to the current resting mood after a startle and wakes when the owner returns', () => {
+  const engine = startOrb();
+  engine.setRest('sleepy');
+  run(4);
+  expect(mood()).toBe('sleepy');
+  expect(glass().dataset.motion).toBe('still');
+  engine.setEmotion('startled');
+  run(1.5);
+  expect(mood()).toBe('startled');
+  run(5);
+  expect(mood()).toBe('sleepy');
+  engine.setEmotion(null);
+  run(2);
+  expect(mood()).toBe('sleepy');
+  engine.setRest(null);
+  run(1);
+  expect(mood()).toBe('');
+});
 
-describe('the mood of the orb', () => {
-  it('dozes again after a startle while the owner is out, and wakes when they are back', () => {
-    engine.setRest('sleepy');
-    run(4);
-    expect(droop()).toBeGreaterThan(0.5);
-    engine.setEmotion('startled');
-    run(1.5);
-    expect(droop()).toBeLessThan(0.1);
-    run(5);
-    expect(droop()).toBeGreaterThan(0.5);
-    engine.setEmotion(null);
-    run(2);
-    expect(droop()).toBeGreaterThan(0.5);
-    engine.setRest(null);
-    run(1);
-    expect(droop()).toBe(0);
-  });
-
-  it('ends a busy mood by itself', () => {
-    engine.setEmotion('working');
-    run(1);
-    expect(droop()).toBeGreaterThan(0.3);
-    run(4);
-    expect(droop()).toBe(0);
-  });
+it.each(['working', 'waiting', 'sleepy'] as const)('ends a passing %s, but keeps a resting one', name => {
+  const engine = startOrb();
+  engine.setEmotion(name);
+  run(1);
+  expect(mood()).toBe(name);
+  run(4);
+  expect(mood()).toBe('');
+  engine.setRest(name);
+  engine.setEmotion('joyous');
+  run(6);
+  expect(mood()).toBe(name);
 });

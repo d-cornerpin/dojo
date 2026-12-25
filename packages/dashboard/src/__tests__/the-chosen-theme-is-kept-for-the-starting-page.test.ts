@@ -4,14 +4,14 @@ import { THEME_PAINT_KEY } from '@dojo/shared';
 import { showTheme } from '../lib/theme';
 
 const sheet = document.createElement('style');
-sheet.textContent = '[data-theme="kiln"] { --bg-a: #1d1813; --ink: #f4ebdc; color-scheme: dark; }';
+sheet.textContent = '[data-theme="daylight"] { --bg-a: #1d1813; --ink: #f4ebdc; color-scheme: dark; }';
 document.head.append(sheet);
 
 beforeEach(() => { localStorage.clear(); delete document.documentElement.dataset.theme; });
 
 describe('the colors kept for the starting page', () => {
   it('are those of the theme worn', () => {
-    showTheme('kiln');
+    showTheme('daylight');
     expect(localStorage.getItem(THEME_PAINT_KEY)).toBe('background:#1d1813;color:#f4ebdc;color-scheme:dark');
   });
 

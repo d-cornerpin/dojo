@@ -1,5 +1,12 @@
 /** The one family of drawn icons: a 24 grid, a line of 1.5, round ends, the color of the text beside. */
 const PATHS = {
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5',
+  moon: 'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z',
+  expand: 'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
+  shrink: 'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5',
+  vitals: 'M2 12h5l3-8 4 16 3-8h5',
+  ledger: 'M4 4v16h16M9 15v-4m5 4V5m5 10V8',
   x: 'M6 6l12 12M18 6L6 18',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',

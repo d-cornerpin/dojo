@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useToast, type Toast, type ToastLevel } from '../hooks/useToast';
 import { useDojoOrb } from './orb/OrbProvider';
 import { Button, Icon, Pick } from './ui';
@@ -6,29 +6,27 @@ import { Button, Icon, Pick } from './ui';
 // The dojo3 notification surface: tiered glass cards under the orb that drive its reaction, fed by the
 // shared toast queue (useToast). info/success: teal and a pulse; warning and a plain error: amber and a
 // startle, gone by their time on screen; a card that needs the person to act (alertOrb) holds the orb red until acted
-// on. A phone shows a standing card and a passing one, the rest on request; a card nobody can see keeps its time.
+// on. The most urgent stand first. A phone shows a standing card and a passing one, the rest on request; a card
+// nobody can see keeps its time.
 
 const TINT = { info: 'text-good', warning: 'text-warn', error: 'text-error' };
 const LASTS: Record<ToastLevel, number> = { info: 10000, success: 10000, warning: 15000, error: 15000 };
 const PHONE = '(max-width: 768px)';
-const urgency = (t: Toast) => (t.level === 'error' ? 2 : t.level === 'warning' ? 1 : 0);
+const urgency = (t: Toast) => (t.alertOrb ? 3 : t.level === 'error' ? 2 : t.level === 'warning' ? 1 : 0);
 
-/** A phone's two: the most urgent card that stands, and under it the most urgent passing one. The sort keeps the
- *  order of arrival among equals. */
-const onPhone = (toasts: Toast[]): Toast[] => {
-  const order = [...toasts].sort((a, b) => urgency(b) - urgency(a));
-  return [order.find((t) => t.sticky), order.find((t) => !t.sticky)].filter((t): t is Toast => t !== undefined);
-};
+/** A phone's two: the most urgent card that stands, and under it the most urgent passing one. */
+const onPhone = (order: Toast[]): Toast[] =>
+  [order.find((t) => t.sticky), order.find((t) => !t.sticky)].filter((t): t is Toast => t !== undefined);
 
-const usePhone = () => {
-  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches);
+const useViewport = (media: string) => {
+  const [matches, setMatches] = useState(() => window.matchMedia(media).matches);
   useEffect(() => {
-    const query = window.matchMedia(PHONE);
-    const read = () => setPhone(query.matches);
+    const query = window.matchMedia(media);
+    const read = () => setMatches(query.matches);
     query.addEventListener('change', read);
     return () => query.removeEventListener('change', read);
-  }, []);
-  return phone;
+  }, [media]);
+  return matches;
 };
 
 /** One card. Its time runs only while it is on screen and not being read; `left` keeps what remains. */
@@ -61,17 +59,22 @@ function NoteCard({ toast: t, left, still, phone }: { toast: Toast; left: Map<nu
 export function Dojo3Notifications({ hidden = false }: { hidden?: boolean }) {
   const { toasts } = useToast();
   const dojoOrb = useDojoOrb();
-  const phone = usePhone();
+  const phone = useViewport(PHONE);
+  const low = useViewport('(max-height: 620px)');
   const left = useRef(new Map<number, number>());
   const [all, setAll] = useState(false);
   if (all && toasts.length < 2) setAll(false);
 
-  // Orb reaction on each NEWLY-arrived toast.
+  const cards = useRef<HTMLDivElement>(null);
+
+  // Orb reaction on each NEWLY-arrived toast; one that needs the person brings a scrolled list back to its top,
+  // unless the pointer or the keyboard is in it.
   const seen = useRef<Set<number>>(new Set());
   useEffect(() => {
     for (const t of toasts) {
       if (seen.current.has(t.id)) continue;
       seen.current.add(t.id);
+      if (t.alertOrb && cards.current && !cards.current.matches(':hover, :focus-within')) cards.current.scrollTop = 0;
       if (t.level === 'error' || t.level === 'warning') dojoOrb.setEmotion('startled');
       else dojoOrb.pulse();
     }
@@ -98,16 +101,35 @@ export function Dojo3Notifications({ hidden = false }: { hidden?: boolean }) {
   // Release the tint + glyph if this surface unmounts (e.g. to a full page).
   useEffect(() => () => { dojoOrb.setAlert(0); dojoOrb.setNoteGlyph(null); }, [dojoOrb]);
 
+  // The room keeps as much space free as the cards need.
+  useLayoutEffect(() => {
+    const list = cards.current;
+    const room = list?.closest<HTMLElement>('.room');
+    if (!list || !room) return undefined;
+    const observer = new ResizeObserver(() => {
+      const button = list.nextElementSibling;
+      const more = button instanceof HTMLElement ? button.offsetHeight + 6 : 0;
+      room.style.setProperty('--notes-h', `${list.scrollHeight + more + 8}px`);
+    });
+    for (const card of list.children) observer.observe(card);
+    return () => observer.disconnect();
+  }, [toasts, all, phone, low]);
+
   if (toasts.length === 0) return null;
-  const listed = phone && all;
-  const shown = phone && !all ? onPhone(toasts) : toasts;
+  // The sort keeps the order of arrival among equals.
+  const order = [...toasts].sort((a, b) => urgency(b) - urgency(a));
+  const listed = all;
+  const preview = phone || low ? onPhone(order) : order;
+  const shown = all ? order : preview.slice(0, low ? 1 : 3);
   const others = toasts.length - shown.length;
 
   return (
-    <div className={`dojo3-notes ${listed ? 'dojo3-notes--all' : ''}`} role="region" aria-label="Notifications">
-      {shown.map((t) => (
-        <NoteCard key={t.id} toast={t} left={left.current} still={hidden || listed} phone={phone} />
-      ))}
+    <div aria-hidden={hidden} className={`dojo3-notes ${listed ? 'dojo3-notes--all' : ''}`} role="region" aria-label="Notifications">
+      <div ref={cards} className="dojo3-notes__cards">
+        {shown.map((t) => (
+          <NoteCard key={t.id} toast={t} left={left.current} still={hidden || listed} phone={phone || low} />
+        ))}
+      </div>
       {(listed || others > 0) && (
         <Button small className="dojo3-notes__more" aria-expanded={listed} onClick={() => setAll(!all)}>
           {listed ? 'Show fewer' : `${others} more`}
