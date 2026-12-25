@@ -3,8 +3,9 @@ import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
 import { createLogger } from '../logger.js';
 import { getMessagesByIds } from './store.js';
-import { queueEmbedding } from './embeddings.js';
+import { queueEmbedding, refreshEmbedding } from './embeddings.js';
 import { estimateTokens } from './budget.js';
+import { renderInstant } from './message-stamp.js';
 import { subjectKeyOfIds, lineageOf, SEVERAL_SUBJECTS } from './summary-subject.js';
 import { UNCONDENSED_KIND } from './uncondensed-head.js';
 import type { Message, Summary as SharedSummary } from '@dojo/shared';
@@ -229,19 +230,59 @@ export const PURGED_SUMMARY_TEXT = '[removed by the owner]';
 /** The owner removes a summary for good. A real summary keeps its row and links, so its messages still count as
  *  summarised; a not-yet-condensed note held none of the words, so the row goes and its messages are owed again. */
 export function purgeSummary(id: string): void {
-  getDb().prepare("DELETE FROM embeddings WHERE source_type = 'summary' AND source_id = ?").run(id);
-  if (getSummary(id)?.kind === UNCONDENSED_KIND) { deleteSummary(id); return; }
-  updateSummaryContent(id, PURGED_SUMMARY_TEXT, estimateTokens(PURGED_SUMMARY_TEXT));
-  keepFromRebuild(id);
+  getDb().transaction(() => {
+    getDb().prepare("DELETE FROM embeddings WHERE source_type = 'summary' AND source_id = ?").run(id);
+    if (getSummary(id)?.kind === UNCONDENSED_KIND) { deleteSummary(id); return; }
+    withdrawNotesAbove(id);
+    updateSummaryContent(id, PURGED_SUMMARY_TEXT, estimateTokens(PURGED_SUMMARY_TEXT));
+    keepAsOlderMixed(id);
+  })();
 }
 
-/** The owner's edit or removal stays: the older-notes rebuild takes neither this note nor one above it. */
-export function keepFromRebuild(id: string): void {
-  const upward = getDb().prepare(`
-    WITH RECURSIVE up(id) AS (VALUES (?) UNION SELECT sp.summary_id FROM summary_parents sp JOIN up ON sp.parent_id = up.id)
-    SELECT id FROM up
-  `).all(id) as Array<{ id: string }>;
-  for (const note of upward) keepAsOlderMixed(note.id);
+/** The owner's own words for a note. Each note made from it says what he wrote new, last, so it wins over the old
+ *  words above it; when words went without new ones in their place, those notes are withdrawn instead. */
+export function editSummary(note: Summary, content: string): void {
+  const before = lines(note.content);
+  const after = lines(content);
+  const lost = before.filter((l) => !after.includes(l));
+  const added = after.filter((l) => !before.includes(l));
+  const known = bareWords(note.content);
+  getDb().transaction(() => {
+    writeOwnersText(note, content);
+    if (before.join(' ') === after.join(' ') || lost.length + added.length === 0) return;
+    if (added.length < lost.length || added.some((l) => bareWords(l).every((w) => known.includes(w)))) {
+      withdrawNotesAbove(note.id);
+      return;
+    }
+    const line = `Corrected by the owner on ${renderInstant(Date.now())}; this wins over anything above that says otherwise: ${added.join(' ')}`;
+    for (const above of notesAbove(note.id)) writeOwnersText(above, `${above.content}\n\n${line}`);
+  })();
+}
+
+/** The lines that say something, spacing evened out. */
+const lines = (text: string): string[] => text.split('\n').map((l) => l.trim().replace(/\s+/g, ' ')).filter(Boolean);
+/** The words without case or punctuation: "Monday," and "Monday." are one word. */
+const bareWords = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/** Writes a text the older-notes rebuild must not replace, and remakes its vector. */
+function writeOwnersText(note: Summary, content: string): void {
+  updateSummaryContent(note.id, content, estimateTokens(content));
+  keepAsOlderMixed(note.id);
+  refreshEmbedding('summary', note.id, note.agentId, content);
+}
+
+/** Every joined note made from this one, at any height, but those the owner removed. */
+function notesAbove(id: string): Summary[] {
+  return (getDb().prepare(`
+    WITH RECURSIVE up(id) AS (SELECT summary_id FROM summary_parents WHERE parent_id = ?
+      UNION SELECT sp.summary_id FROM summary_parents sp JOIN up ON sp.parent_id = up.id)
+    SELECT s.* FROM summaries s JOIN up ON up.id = s.id WHERE s.content != ?
+  `).all(id, PURGED_SUMMARY_TEXT) as SummaryRow[]).map(rowToSummary);
+}
+
+/** The joined notes made from this one go; the other notes they were made from stand in the view again. */
+function withdrawNotesAbove(id: string): void {
+  for (const above of notesAbove(id)) deleteSummary(above.id);
 }
 
 /** Takes a note out of the older-notes rebuild for good: it stays as written, labelled older mixed notes.

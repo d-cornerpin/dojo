@@ -1,13 +1,12 @@
 import { Hono } from 'hono';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
-import { estimateTokens } from '../../memory/budget.js';
-import { getSummary, getSummariesByAgent, updateSummaryContent, purgeSummary, keepFromRebuild, type Summary } from '../../memory/dag.js';
+import { getSummary, getSummariesByAgent, editSummary, purgeSummary, type Summary } from '../../memory/dag.js';
 import { checkAndCompact } from '../../memory/compaction.js';
 import { agentTurnWindow } from '../../router/router-window.js';
 import { generateBriefing, updateBriefing } from '../../memory/briefing.js';
 import { searchMemoryRows } from '../../memory/retrieval.js';
-import { getEmbeddingStatus, refreshEmbedding } from '../../memory/embeddings.js';
+import { getEmbeddingStatus } from '../../memory/embeddings.js';
 import { vectorSearch } from '../../memory/vector-search.js';
 import { taskScope, projectScope, msToText } from '../../work/tracker-view.js';
 import { detachChildren } from '../../work/tracker-store.js';
@@ -143,12 +142,7 @@ memoryRouter.put('/:agentId/summary/:summaryId', async (c) => {
       return c.json({ ok: false, error: 'Summary does not belong to this agent' }, 403);
     }
 
-    const tokenCount = estimateTokens(body.content);
-    updateSummaryContent(summaryId, body.content, tokenCount);
-    keepFromRebuild(summaryId);
-    // The search by meaning holds the old words until its vector is remade.
-    refreshEmbedding('summary', summaryId, agentId, body.content);
-
+    editSummary(summary, body.content);
     return c.json({ ok: true, data: summaryDetail(getSummary(summaryId)!) });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
