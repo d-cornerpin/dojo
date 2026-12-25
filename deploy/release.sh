@@ -63,7 +63,7 @@ SMOKE_PID=""
 cleanup() {
   local code=$?
   if [ "$BUMPED" = "1" ] && [ "$COMMITTED" = "0" ]; then
-    git checkout -- package.json package-lock.json 2>/dev/null \
+    git checkout HEAD -- package.json package-lock.json 2>/dev/null \
       && echo "  ↪ reverted the uncommitted version bump; package.json and the lock are back at $CURRENT" >&2
   fi
   [ -n "${SMOKE_PID:-}" ] && { kill "$SMOKE_PID" 2>/dev/null || true; }
@@ -171,8 +171,8 @@ else
   VERSION="$BASE"
   TAG="v$VERSION"
   # Stable must rank above the current version (a pre-release of its own base included), unless this
-  # run resumes an interrupted release whose bump is committed and whose tag sits at HEAD.
-  if ! tag_points_at_head "$TAG" && ! rank_above "$VERSION" "$CURRENT"; then
+  # run resumes an interrupted release: the tag, or the release commit not yet tagged, sits at HEAD.
+  if ! tag_points_at_head "$TAG" && [ "$(git log -1 --format=%s)" != "release: $TAG" ] && ! rank_above "$VERSION" "$CURRENT"; then
     fail "New version $VERSION must be greater than current $CURRENT"
   fi
 fi
@@ -286,15 +286,7 @@ step "Building deploy package (this compiles everything)"
 npm run build:package
 [ -f "$DIST/$ZIP_NAME" ] || fail "Build did not produce $ZIP_NAME"
 [ -f "$DIST/$PKG_NAME" ] || fail "Build did not produce $PKG_NAME"
-
-# ── The integrity manifest ──
-# Computed here, on the bytes that will be uploaded, and re-checked below so a
-# dry run proves the manifest is real rather than merely written.
-step "Writing $SHA_NAME"
-( cd "$DIST" && shasum -a 256 "$ZIP_NAME" > "$SHA_NAME" )
-[ -s "$DIST/$SHA_NAME" ] || fail "Failed to write $SHA_NAME"
-( cd "$DIST" && shasum -a 256 -c "$SHA_NAME" >/dev/null ) || fail "$SHA_NAME does not match $ZIP_NAME"
-echo "  ✓ $SHA_NAME written and self-checked"
+[ -s "$DIST/$SHA_NAME" ] || fail "Build did not produce $SHA_NAME"
 
 # ── Verify the embedded version (the self-updater reads this) ──
 step "Verifying embedded version inside $ZIP_NAME"
