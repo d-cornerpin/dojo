@@ -8,11 +8,7 @@ import path from 'node:path';
 // Read before HOME is redirected: `os.homedir()` answers from $HOME on POSIX.
 const realHome = os.homedir();
 
-const runRoot =
-  process.env.DOJO_TEST_HOME_ROOT && process.env.DOJO_TEST_HOME_ROOT !== ''
-    ? process.env.DOJO_TEST_HOME_ROOT
-    : path.join(os.tmpdir(), 'dojo-test-homes', 'orphan-run');
-
+const runRoot = process.env.DOJO_TEST_HOME_ROOT as string;
 const workerId = process.env.VITEST_POOL_ID ?? process.env.VITEST_WORKER_ID ?? 'x';
 const home = path.join(runRoot, `w${workerId}-${process.pid}`);
 
