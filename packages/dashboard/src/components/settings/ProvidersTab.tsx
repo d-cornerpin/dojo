@@ -9,18 +9,20 @@ import {
   THROUGHPUT_MIN_TOK_PER_SEC, THROUGHPUT_MAX_TOK_PER_SEC,
 } from '../../lib/provider-edits';
 import { AgentSdkSetup } from './PlatformTab';
-import { Button, Cards, Field, Loading, Menu, Note, Question, Select, Icon } from '../ui';
+import { Button, Cards, Field, LoadFailed, Loading, Menu, Note, Question, Select, Icon } from '../ui';
 
 
 export const ProvidersTab = () => {
   const toast = useToast();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
 
   const loadProviders = async () => {
     const result = await api.getProviders();
     if (result.ok) setProviders(result.data);
+    setLoadError(result.ok ? null : result.error);
     setLoading(false);
   };
 
@@ -80,7 +82,9 @@ export const ProvidersTab = () => {
 
   return (
     <>
-      {providers.length === 0 && <p className="t-desc mt-1.5">No providers yet. Add one to start.</p>}
+      {loadError !== null
+        ? <LoadFailed what="the providers" error={loadError} onRetry={() => void loadProviders()} />
+        : providers.length === 0 && <p className="t-desc mt-1.5">No providers yet. Add one to start.</p>}
       <Cards>
           {providers.map((provider) => (
             <div key={provider.id} className="card">

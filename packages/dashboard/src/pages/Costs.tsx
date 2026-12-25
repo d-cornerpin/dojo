@@ -223,7 +223,7 @@ const CacheRow = ({ share, misses }: NonNullable<CostSummary['cacheShare']>) => 
   return (
     <Row
       name="Cache share"
-      control={<span className="t-value">{Math.round(share * 100)}%</span>}
+      control={<span className="t-value ledger__share">{Math.round(share * 100)}%</span>}
       open={open}
       onToggle={lines.length > 0 ? () => setOpen((o) => !o) : undefined}
     >
@@ -396,7 +396,8 @@ const AgentBudgetRow = ({
 
 export const Costs = () => {
   const [period, setPeriod] = useState<Period>('24h');
-  const [summary, setSummary] = useState<CostSummary | null>(null);
+  // Kept with the period it was read for: under another tab its figures are old.
+  const [read, setRead] = useState<{ period: Period; summary: CostSummary } | null>(null);
   const [budgets, setBudgets] = useState<BudgetData | null>(null);
   const [agents, setAgents] = useState<AgentOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -414,11 +415,11 @@ export const Costs = () => {
       ]);
       if (mine !== latestLoad.current) return;
       if (summaryRes.ok) {
-        setSummary(summaryRes.data);
+        setRead({ period, summary: summaryRes.data });
         setLoadError(null);
       } else {
         // A failed answer must not leave the old period's figures under the new tab.
-        setSummary(null);
+        setRead(null);
         setLoadError(summaryRes.error);
       }
       if (budgetRes.ok) {
@@ -467,6 +468,8 @@ export const Costs = () => {
 
   if (loading) return <Loading />;
 
+  const summary = read?.summary;
+  const stale = read !== null && read.period !== period;
   const totalSpend = summary?.totalSpend ?? 0;
   const dailyAvg = summary?.dailyAvg ?? 0;
 
@@ -482,7 +485,7 @@ export const Costs = () => {
   const localWork = summary?.localWork ?? null;
 
   return (
-    <div className="ledger">
+    <div className="ledger" aria-busy={stale}>
       <PanelHead title="Ledger">
         <Tabs value={period} options={(['24h', '7d', '30d', 'all'] as const).map((p) => ({ v: p, l: p === 'all' ? 'All' : p.toUpperCase() }))} onChange={setPeriod} />
       </PanelHead>

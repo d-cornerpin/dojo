@@ -4,6 +4,7 @@ import { SETTINGS_CARDS } from '@dojo/shared';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useState, useEffect, type ReactNode } from 'react';
 import * as api from '../../lib/api';
+import { useToast } from '../../hooks/useToast';
 import { RemoteAccessSettings } from './RemoteAccessSettings';
 import { StandardModels, type StandardModelsState } from './StandardModels';
 import { LooksSettings } from './LooksSettings';
@@ -14,6 +15,7 @@ import {
   getOrbQualityCached,
   refreshOrbQualityFromServer,
   setOrbQuality,
+  subscribeOrbQuality,
   type OrbQualityPref,
 } from '../orb/orbQuality';
 import { Button, Cards, Choice, LoadFailed, Loading, Note, Row, Select, Icon, Saved, useFold } from '../ui';
@@ -56,20 +58,22 @@ const ORB_QUALITY_OPTIONS: { v: OrbQualityPref; l: string; desc: string }[] = [
 const OrbRow = () => {
   const [pref, setPref] = useState<OrbQualityPref>(() => getOrbQualityCached());
   const { fold } = useFold();
+  const toast = useToast();
 
+  // The row follows the one shown value: the stored one, a tap, and a refused tap put back.
   useEffect(() => {
-    let cancelled = false;
-    void refreshOrbQualityFromServer().then((v) => { if (!cancelled) setPref(v); });
-    return () => { cancelled = true; };
+    const stop = subscribeOrbQuality(setPref);
+    void refreshOrbQualityFromServer();
+    return stop;
   }, []);
 
-  const choose = (id: OrbQualityPref) => {
-    setPref(id);
-    setOrbQuality(id); // persists + applies live to any mounted orb
+  const choose = async (id: OrbQualityPref) => {
+    const refused = await setOrbQuality(id);
+    if (refused) toast.error(`The orb setting was not saved: ${refused}`);
   };
 
   return (
-    <Row name="Orb" {...fold} control={<Choice label="Orb" value={pref} options={ORB_QUALITY_OPTIONS} onChange={choose} />}>
+    <Row name="Orb" {...fold} control={<Choice label="Orb" value={pref} options={ORB_QUALITY_OPTIONS} onChange={(id) => void choose(id)} />}>
       {ORB_QUALITY_OPTIONS.map((o) => <p key={o.v} className="t-desc">{o.l}: {o.desc}</p>)}
     </Row>
   );

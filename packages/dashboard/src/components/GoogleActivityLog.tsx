@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { formatTimeOnly } from '../lib/dates';
 import { getAgents, request } from '../lib/api';
-import { Loading, Note, Select } from './ui';
+import { LoadFailed, Loading, Select } from './ui';
 
 // The activity table behind the Google and Microsoft cards.
 
@@ -80,7 +80,7 @@ export const ActivityLog = ({ source, byAgent }: { source: 'google' | 'microsoft
       {loading ? (
         <Loading />
       ) : error ? (
-        <Note kind="error">Could not load activity: {error}</Note>
+        <LoadFailed what="activity" error={error} onRetry={() => void loadEntries()} />
       ) : entries.length === 0 ? (
         <p className="t-desc">No activity yet.</p>
       ) : (

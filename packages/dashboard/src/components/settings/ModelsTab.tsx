@@ -14,7 +14,7 @@ import {
 } from './CapabilityModelCards';
 import { AgentModelOption } from '../AgentModelOption';
 import { isListedAgentModel } from '../../lib/role-models';
-import { Button, Cards, Choice, Dialog, Field, Loading, Note, Question, Select, Icon } from '../ui';
+import { Button, Cards, Choice, Dialog, Field, LoadFailed, Loading, Note, Question, Select, Icon } from '../ui';
 
 
 /** A search of one provider's catalog: only the newest search's answer is shown. */
@@ -397,6 +397,7 @@ export const ModelsTab = () => {
   const [primaryModelId, setPrimaryModelId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [settingModel, setSettingModel] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [primaryAgentId, setPrimaryAgentId] = useState('primary');
   // True when the last read of which agent is primary, or of its model, failed.
@@ -417,6 +418,7 @@ export const ModelsTab = () => {
     if (agentResult.ok) setPrimaryModelId(agentResult.data.modelId);
     setPrimaryFailed(!pidResult.ok || !agentResult.ok);
     if (providersResult.ok) setProviders(providersResult.data);
+    setLoadError(!providersResult.ok ? providersResult.error : !modelsResult.ok ? modelsResult.error : null);
     setLoading(false);
   };
 
@@ -486,8 +488,10 @@ export const ModelsTab = () => {
         </Note>
       )}
 
+      {loadError !== null && <LoadFailed what="the providers and their models" error={loadError} onRetry={() => void loadData()} />}
+
       {providers.length === 0 ? (
-        <p className="t-desc mt-1.5">No providers yet. Add one in the Providers tab.</p>
+        loadError === null && <p className="t-desc mt-1.5">No providers yet. Add one in the Providers tab.</p>
       ) : (
         providers.map(provider => {
           const providerModels = models

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
 import { parseUtc } from '../lib/dates';
-import { Note, Row } from './ui';
+import { LoadFailed, Note, Row } from './ui';
 
 const REFRESH_INTERVAL_MS = 30_000;
 
@@ -66,16 +66,18 @@ const WatcherRow = ({ status, label }: { status: api.WatcherStatusDto; label: st
   );
 };
 
-export const WatcherCards = () => {
+export const WatcherCards = ({ onFailed }: { onFailed?: (failed: boolean) => void }) => {
   const [data, setData] = useState<api.WatchersResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastGoodAtMs, setLastGoodAt] = useState(0);
+  const [attempt, setAttempt] = useState(0);   // Retry reads at once and restarts the clock
 
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       const r = await api.getWatcherStatus();
       if (cancelled) return;
+      onFailed?.(!r.ok);
       if (r.ok) {
         setData(r.data);
         setError(null);
@@ -90,7 +92,7 @@ export const WatcherCards = () => {
       cancelled = true;
       clearInterval(t);
     };
-  }, []);
+  }, [attempt, onFailed]);
 
   // Hide entirely if nothing is enabled: showing this section only when an
   // integration is in play keeps the Health page tidy for other users.
@@ -98,7 +100,7 @@ export const WatcherCards = () => {
     return error ? (
       <section>
         <div className="t-label mb-2">Mail and Teams checks</div>
-        <Note kind="error">Could not load watcher status: {error}</Note>
+        <LoadFailed what="watcher status" error={error} onRetry={() => setAttempt((n) => n + 1)} />
       </section>
     ) : null;
   }

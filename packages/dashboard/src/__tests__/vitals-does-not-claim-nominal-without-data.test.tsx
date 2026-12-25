@@ -36,12 +36,12 @@ describe('the Vitals page does not claim all is well when it has heard nothing',
     vi.useFakeTimers({ shouldAdvanceTime: true });
     mocked().getHealth.mockResolvedValue(goodHealth as never);
     render(<MemoryRouter><Health /></MemoryRouter>);
-    await screen.findByText('All good');
+    await screen.findByText('Needs a look');   // only the health read answers here
     expect(screen.queryByText(/last good reading/)).toBeNull();
 
     mocked().getHealth.mockResolvedValue({ ok: false, error: 'down' } as never);
     await act(async () => { await vi.advanceTimersByTimeAsync(21_000); });
     expect(await screen.findByText(/Showing the last good reading from/)).toBeTruthy();
-    expect(screen.queryByText('All good')).toBeNull();
+    expect(screen.getByText("Can't reach the server")).toBeTruthy();
   });
 });

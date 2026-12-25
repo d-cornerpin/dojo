@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useRequestGuard } from '../lib/load-guard';
 import type { HealthData, LogEntry } from '@dojo/shared';
 import type { LogEntryEvent, WsEvent } from '@dojo/shared';
 import { toolDocsShortfall } from '@dojo/shared';
@@ -10,7 +11,7 @@ import { HealerVitals } from '../components/HealerVitals';
 import { WatcherCards } from '../components/WatcherCards';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { PanelHead } from '../components/PanelHead';
-import { Button, FoldCard, Loading, Note, Row, Select } from '../components/ui';
+import { Button, FoldCard, LoadFailed, Loading, Note, Row, Select } from '../components/ui';
 
 // There is no server-push health feed, so a mount-time snapshot would go stale; we poll on this cadence.
 
@@ -143,14 +144,19 @@ const GoogleWorkspaceRow = () => {
 
 export const Health = () => {
   const [health, setHealth] = useState<HealthData | null>(null);
-  const [logs, setLogs] = useState<LogEntry[]>([]);
+  // null: not read yet, which is not the same as none.
+  const [logs, setLogs] = useState<LogEntry[] | null>(null);
+  const [logsFailed, setLogsFailed] = useState(false);
+  const logReads = useRequestGuard();
   const [levelFilter, setLevelFilter] = useState<string>('');
   const [componentFilter, setComponentFilter] = useState<string>('');
   const [loading, setLoading] = useState(true);
   // `lastOk`: when getHealth last answered; `pollFailed`: the latest check did not.
   const [lastOk, setLastOk] = useState<number | null>(null);
   const [pollFailed, setPollFailed] = useState(false);
-  const [providerStatuses, setProviderStatuses] = useState<ProviderStatus[]>([]);
+  const [providerStatuses, setProviderStatuses] = useState<ProviderStatus[] | null>(null);
+  const [checkFailed, setCheckFailed] = useState(false);
+  const [watchersFailed, setWatchersFailed] = useState(false);
   const [watchdog, setWatchdog] = useState<WatchdogStatus | null>(null);
   const [imBridge, setImBridge] = useState<IMBridgeStatus | null>(null);
   const [resources, setResources] = useState<api.ResourceData | null>(null);
@@ -161,33 +167,22 @@ export const Health = () => {
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const { subscribe } = useWebSocket();
 
-  // A failed read leaves `tunnel` null: the row renders nothing, its "not configured" state.
-  useEffect(() => {
-    void api.request<TunnelCardStatus>('/system/tunnel').then((r) => {
-      if (r.ok) setTunnel(r.data);
-    });
-  }, []);
-
-  // Load initial data
-  useEffect(() => {
-    const load = async (withLogs: boolean) => {
-      let healthResult, logsResult, providerResult, watchdogResult, imResult, resourceResult;
-      try {
-        [healthResult, logsResult, providerResult, watchdogResult, imResult, resourceResult] =
-          await Promise.all([
+  const load = useCallback(async () => {
+    let healthResult, providerResult, watchdogResult, imResult, resourceResult, tunnelResult;
+    try {
+      [healthResult, providerResult, watchdogResult, imResult, resourceResult, tunnelResult] =
+        await Promise.all([
           api.getHealth(),
-          // The poll must not touch the log list the owner filtered or the live feed
-          // appended, so only the initial load fetches logs (undefined keeps the tuple aligned).
-          withLogs ? api.getLogs(undefined, undefined, 100) : Promise.resolve(undefined),
           api.getProviderHealth(),
           api.getWatchdogStatus(),
           api.getIMBridgeStatus(),
           api.getResources(),
+          api.request<TunnelCardStatus>('/system/tunnel'),
         ]);
 
       if (healthResult?.ok) { setHealth(healthResult.data); setLastOk(Date.now()); }
       setPollFailed(!healthResult?.ok);
-      if (logsResult?.ok) setLogs(logsResult.data);
+      setCheckFailed([providerResult, watchdogResult, imResult, resourceResult, tunnelResult].some((r) => !r?.ok));
       // A locally run provider is polled, not called, so it carries no call history.
       if (providerResult?.ok) {
         setProviderStatuses(providerResult.data.map(p => ({ ...p, lastSuccess: p.lastSuccess ?? null, errorCount: p.errorCount ?? 0 })));
@@ -202,19 +197,21 @@ export const Health = () => {
         setTestTo((cur) => cur || ownerAddress);
       }
       if (resourceResult?.ok) setResources(resourceResult.data);
-      } catch {
-        // Initial load failed; the page renders with whatever data arrived
-        // plus live websocket updates. Individual sections degrade gracefully.
-        setPollFailed(true);
-      }
-      setLoading(false);
-    };
-    load(true);
-    // Re-run the same load() on a steady interval so provider/DB status stays
-    // fresh while the page is mounted; one interval, cleaned up on unmount.
-    const pollTimer = setInterval(() => load(false), HEALTH_POLL_INTERVAL_MS);
-    return () => clearInterval(pollTimer);
+      if (tunnelResult?.ok) setTunnel(tunnelResult.data);
+    } catch {
+      // Initial load failed; the page renders with whatever data arrived
+      // plus live websocket updates. Individual sections degrade gracefully.
+      setPollFailed(true);
+    }
+    setLoading(false);
   }, []);
+
+  // Re-run load() on a steady interval so provider/DB status stays fresh while the page is mounted.
+  useEffect(() => {
+    void load();
+    const pollTimer = setInterval(() => void load(), HEALTH_POLL_INTERVAL_MS);
+    return () => clearInterval(pollTimer);
+  }, [load]);
 
   const matchesFilters = useCallback(
     (log: LogEntry) => (!levelFilter || log.level === levelFilter) && (!componentFilter || log.component === componentFilter),
@@ -225,7 +222,7 @@ export const Health = () => {
   useEffect(() => {
     const unsub = subscribe('log:entry', (event: WsEvent) => {
       const e = event as LogEntryEvent;
-      if (matchesFilters(e.entry)) setLogs((prev) => [...prev.slice(-199), e.entry]);
+      if (matchesFilters(e.entry)) setLogs((prev) => prev && [...prev.slice(-199), e.entry]);
     });
     return unsub;
   }, [subscribe, matchesFilters]);
@@ -240,22 +237,26 @@ export const Health = () => {
   }, [subscribe]);
 
   const refreshLogs = useCallback(async () => {
+    const ticket = logReads.begin();
     const result = await api.getLogs(
       levelFilter || undefined,
       componentFilter || undefined,
       100,
     );
+    if (!logReads.isCurrent(ticket)) return;
     if (result.ok) setLogs(result.data);
-  }, [levelFilter, componentFilter]);
+    setLogsFailed(!result.ok);
+  }, [levelFilter, componentFilter, logReads]);
 
   // Refresh when filters change
   useEffect(() => {
     refreshLogs();
   }, [refreshLogs]);
 
-  const filteredLogs = logs.filter(matchesFilters);
+  const filteredLogs = (logs ?? []).filter(matchesFilters);
+  const logsUnknown = logs === null || (logsFailed && filteredLogs.length === 0);
 
-  const components = Array.from(new Set(logs.map((l) => l.component))).sort();
+  const components = Array.from(new Set((logs ?? []).map((l) => l.component))).sort();
 
   const handleSendTest = async () => {
     if (!testTo.trim() || !testMsg.trim()) return;
@@ -284,26 +285,20 @@ export const Health = () => {
 
   // Overall posture for the header pill: down if DB is errored or any
   // provider is unhealthy, else nominal.
-  const anyProviderDown = providerStatuses.some(p => !p.healthy);
+  const anyProviderDown = (providerStatuses ?? []).some(p => !p.healthy);
   const dbDown = health?.db === 'error';
   // A box that could not write its tool manuals is serving agents the PREVIOUS
   // version's instructions, silently; toolDocsShortfall is the shared rule the boot log reads too.
   const toolDocsWarning = toolDocsShortfall(health?.toolDocs);
   const overallDown = dbDown || anyProviderDown || toolDocsWarning !== null;
   const unreachable = health === null || pollFailed;
-  const overallLabel = unreachable && !overallDown
-    ? "Can't reach the server"
-    : overallDown
-    ? (dbDown ? 'Database error' : anyProviderDown ? 'Provider issue' : 'Tool manuals incomplete')
-    : 'All good';
-
   const lock = resources?.ollamaLock;
   const ollama = resources?.ollama;
   const bar = (pct: number) => <div className="bar"><i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>;
   const value = (text: string, tone = '') => <span className={`t-value ${tone}`}>{text}</span>;
 
   // A box with no Ollama provider reads as stopped too; that is nothing to mend.
-  const usesOllama = providerStatuses.some((p) => p.type === 'ollama');
+  const usesOllama = (providerStatuses ?? []).some((p) => p.type === 'ollama');
   const ollamaStopped = usesOllama && !!ollama && !ollama.running;
   const waiting = (lock?.queuedRequests ?? 0) + (lock?.sameModelWaiters ?? 0);
   const readings = [
@@ -317,15 +312,21 @@ export const Health = () => {
   const notRunning = [
     !watchdog ? 'Watchdog unavailable' : !watchdog.running && 'Watchdog stopped',
     !imBridge ? 'iMessage unavailable' : imDown && 'iMessage disconnected',
-    tunnelDown && `Remote access ${tunnelDown === 'starting' ? 'starting' : 'inactive'}`,
+    !tunnel ? 'Remote access unavailable' : tunnelDown && `Remote access ${tunnelDown === 'starting' ? 'starting' : 'inactive'}`,
   ].filter(Boolean).join(', ');
   const serviceFailed = watchdog?.running === false || imDown
     || (tunnelDown !== null && tunnelDown !== 'starting') || testResult?.ok === false;
+  // "All good" is said only when nothing is stopped and every read answered.
+  const needsALook = serviceFailed || ollamaStopped || checkFailed || watchersFailed || logsFailed;
+  const overallLabel = overallDown
+    ? (dbDown ? 'Database error' : anyProviderDown ? 'Provider issue' : 'Tool manuals incomplete')
+    : unreachable ? "Can't reach the server" : needsALook ? 'Needs a look' : 'All good';
+  const overallTone = overallDown || unreachable ? 'badge--error' : needsALook ? 'badge--warn' : 'badge--good';
 
   return (
     <div className="vitals">
       <PanelHead title="Vitals">
-        <span className={`badge ${overallDown || unreachable ? 'badge--error' : 'badge--good'}`}>{overallLabel}</span>
+        <span className={`badge ${overallTone}`}>{overallLabel}</span>
       </PanelHead>
 
       {pollFailed && health !== null && lastOk !== null && (
@@ -397,11 +398,13 @@ export const Health = () => {
       </FoldCard>
       </div>
 
-      <WatcherCards />
+      <WatcherCards onFailed={setWatchersFailed} />
 
       <section>
         <div className="t-label mb-2">Providers</div>
-        <ProviderHealth providers={providerStatuses} />
+        {providerStatuses
+          ? <ProviderHealth providers={providerStatuses} />
+          : <LoadFailed what="the providers" onRetry={() => void load()} />}
       </section>
 
       <div className="anim">
@@ -459,7 +462,7 @@ export const Health = () => {
       <section>
         <div className="flex items-center gap-2 mb-2">
           <span className="t-label">Logs</span>
-          <span className="t-desc ml-auto">{filteredLogs.length} entries</span>
+          {!logsUnknown && <span className="t-desc ml-auto">{filteredLogs.length} entries</span>}
         </div>
         <div className="toolbar">
           <Select aria-label="Level" value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)}>
@@ -476,7 +479,8 @@ export const Health = () => {
             ))}
           </Select>
         </div>
-        {filteredLogs.length === 0 ? (
+        {logsFailed && <LoadFailed what="the log" onRetry={() => void refreshLogs()} />}
+        {logsUnknown ? null : filteredLogs.length === 0 ? (
           <div className="empty">No log entries</div>
         ) : (
           <div className="card vlog">

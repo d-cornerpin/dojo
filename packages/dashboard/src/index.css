@@ -1987,6 +1987,9 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dojo3-stage .ledger .brow { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; }
 .dojo3-stage .ledger .brow__label { text-align: left; overflow-wrap: anywhere; }
 .dojo3-stage .ledger .brow .bar { grid-column: 1 / -1; }
+/* Figures still waiting for the chosen period dim where they stand. */
+.ledger :is(.stat__value, .stat__sub, .brow, .empty, .ledger__share) { transition: opacity var(--move); }
+.ledger[aria-busy="true"] :is(.stat__value, .stat__sub, .brow, .empty, .ledger__share) { opacity: .45; }
 .dojo3-stage .vitals .toolbar { margin: 0 0 12px; }
 .card.vlog { max-height: 520px; padding: 0; overflow-y: auto; }
 .vlog__row + .vlog__row { border-top: 1px solid var(--hair); }

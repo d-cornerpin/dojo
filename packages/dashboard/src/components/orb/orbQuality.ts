@@ -28,12 +28,13 @@ export function getOrbQualityCached(): OrbQualityPref {
 
 /** Authoritative value from the server; updates the localStorage mirror. */
 export async function refreshOrbQualityFromServer(): Promise<OrbQualityPref> {
+  const asked = getOrbQualityCached();
   try {
     const r = await api.getSetting(SERVER_KEY);
     if (r.ok) {
       const v = coerce(r.data.value);
-      if (v) {
-        try { localStorage.setItem(LS_KEY, v); } catch { /* ignore */ }
+      if (v && getOrbQualityCached() === asked) {   // a choice made meanwhile is newer than this answer
+        showOrbQuality(v);
         return v;
       }
     }
@@ -43,10 +44,19 @@ export async function refreshOrbQualityFromServer(): Promise<OrbQualityPref> {
   return getOrbQualityCached();
 }
 
-export function setOrbQuality(q: OrbQualityPref): void {
+function showOrbQuality(q: OrbQualityPref): void {
   try { localStorage.setItem(LS_KEY, q); } catch { /* ignore */ }
-  api.setSetting(SERVER_KEY, q).catch(() => { /* best effort */ });
   listeners.forEach((l) => l(q));
+}
+
+/** Shows the choice at once and keeps it; a refused save puts the old one back and answers with the reason. */
+export async function setOrbQuality(q: OrbQualityPref): Promise<string | null> {
+  const before = getOrbQualityCached();
+  showOrbQuality(q);
+  const saved = await api.setSetting(SERVER_KEY, q);
+  if (saved.ok) return null;
+  if (getOrbQualityCached() === q) showOrbQuality(before);
+  return saved.error;
 }
 
 export function subscribeOrbQuality(cb: Listener): () => void {

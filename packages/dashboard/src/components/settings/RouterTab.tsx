@@ -6,7 +6,7 @@ import { useToast } from '../../hooks/useToast';
 import { RouterConfig } from '../RouterConfig';
 import { RouterTest } from '../RouterTest';
 import { RouterWindowSection, type RouterWindowData } from './RouterWindowSection';
-import { Cards, Loading, Note } from '../ui';
+import { Cards, LoadFailed, Loading } from '../ui';
 
 
 
@@ -30,6 +30,7 @@ export const RouterTab = () => {
   const [config, setConfig] = useState<RouterConfigData | null>(null);
   const [routerWindow, setRouterWindow] = useState<RouterWindowData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadConfig = async () => {
     const result = await api.getRouterConfig();
@@ -42,6 +43,8 @@ export const RouterTab = () => {
       }));
       setConfig({ tiers, dimensions });
       setRouterWindow(result.data.window);
+    } else {
+      setLoadError(result.error);
     }
     setLoading(false);
   };
@@ -75,7 +78,7 @@ export const RouterTab = () => {
   };
 
   if (loading) return <Loading />;
-  if (!config) return <Note kind="error">Could not load the router settings. Nothing has been changed.</Note>;
+  if (!config) return <LoadFailed what="the router settings" error={loadError} onRetry={() => void loadConfig()} />;
 
   return (
     <Cards>
