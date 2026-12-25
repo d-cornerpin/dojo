@@ -15,9 +15,10 @@ import { ToastProvider } from '../hooks/useToast';
 import { Dojo3Composer } from '../components/Dojo3Composer';
 import { loadStyles } from './helpers/styles';
 
-// happy-dom settles a media query as the sheet goes in, so each width gets a page of its own.
+// happy-dom settles a media query as the sheet goes in, so each width gets a page of its own. It reads a comma list
+// of queries as "all of them", so the page is also low enough for the phone rule's second half.
 function sizeAt(width: number) {
-  window.happyDOM.setViewport({ width });
+  window.happyDOM.setViewport({ width, height: 500 });
   document.head.innerHTML = '';
   loadStyles();
   // happy-dom cannot size text from the stylesheet's variable, so the box's own size is stood in at the box's weight.

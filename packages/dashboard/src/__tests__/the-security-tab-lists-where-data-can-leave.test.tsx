@@ -59,7 +59,8 @@ describe('The Security tab lists where data can leave this Mac', () => {
     mocked().getDataExits.mockResolvedValue({ ok: false, error: 'Server error' } as never);
     render(<SecurityTab />);
 
-    expect(await screen.findByText('The list could not be loaded.')).toBeTruthy();
+    expect(await screen.findByText(/Could not load the list: Server error/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
     expect(screen.queryByText('Nothing leaves this Mac right now.')).toBeNull();
   });
 });

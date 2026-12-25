@@ -5,7 +5,7 @@ import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useAuth } from '../../hooks/useAuth';
 import { SudoCard } from './SudoCard';
-import { Button, Cards, Field, FoldCard, Loading, Note } from '../ui';
+import { Button, Cards, Field, FoldCard, LoadFailed, Loading, Note } from '../ui';
 
 export const SecurityTab = () => {
   const { logout } = useAuth();
@@ -50,7 +50,7 @@ export const SecurityTab = () => {
     <Cards>
     <FoldCard
       name="Where your data can leave this Mac"
-      needs={exits.status === 'failed' && <Note kind="error">The list could not be loaded.</Note>}
+      needs={exits.status === 'failed' && <LoadFailed what="the list" error={exits.error} onRetry={exits.reload} />}
       closed={exits.status === 'ready' && (
         <p className="t-desc">{items.length === 0 ? 'Nothing leaves this Mac' : `${items.length} place${items.length === 1 ? '' : 's'}`}</p>
       )}

@@ -82,8 +82,6 @@ export const ProfileTab = () => {
     setSavingProfile(false);
   };
 
-  const failedBox = (what: string, retry: () => void) => <LoadFailed what={`${what}, so it can't be changed right now. Nothing has been changed`} onRetry={retry} />;
-
   return (
     <Cards>
       <div className="card space-y-3">
@@ -91,7 +89,7 @@ export const ProfileTab = () => {
         {loadingName ? (
           <Loading />
         ) : nameLoad.status === 'failed' ? (
-          failedBox('your name', nameLoad.reload)
+          <LoadFailed what="your name, so it can't be changed right now. Nothing has been changed" onRetry={nameLoad.reload} />
         ) : (
           <>
             <input
@@ -109,15 +107,13 @@ export const ProfileTab = () => {
           </>
         )}
       </div>
-      <div className="card space-y-3">
+      {profileLoad.status !== 'failed' && <div className="card space-y-3">
         <div className="t-title">Your mailboxes</div>
         <div className="t-desc">
           From the Google and Microsoft accounts you connect as your own, under Channels.
         </div>
         {loadingProfile ? (
           <Loading />
-        ) : profileLoad.status === 'failed' ? (
-          <div className="t-desc">Your mailboxes could not be loaded.</div>
         ) : mailboxes.length === 0 ? (
           <div className="t-desc">None yet. Connect your own Google or Microsoft account and it appears here.</div>
         ) : (
@@ -130,10 +126,10 @@ export const ProfileTab = () => {
             ))}
           </ul>
         )}
-      </div>
+      </div>}
       <FoldCard
         name="About you"
-        needs={profileLoad.status === 'failed' ? failedBox('your profile', profileLoad.reload) : saveError && (
+        needs={profileLoad.status === 'failed' ? <LoadFailed what="your profile and your mailboxes, so they can't be changed right now. Nothing has been changed" onRetry={profileLoad.reload} /> : saveError && (
           <Note kind="error">
             {saveError}{' '}
             {savedMeanwhile === null && (

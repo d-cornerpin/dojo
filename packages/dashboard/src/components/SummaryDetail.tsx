@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import * as api from '../lib/api';
-import { parseUtc } from '../lib/dates';
 import { useGuardedLoad } from '../lib/load-guard';
-import { Button, Loading, Note, Question, LoadFailed } from './ui';
+import { Button, Loading, Note, Question, LoadFailed, When } from './ui';
 
 interface SummaryDetailProps {
   summaryId: string;
@@ -66,18 +65,6 @@ export const SummaryDetail = ({
 
   if (!detail) return null;
 
-  const fmtDate = (d: string) => {
-    const parsed = parseUtc(d);
-    if (!parsed) return '';
-    return parsed.toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
   return (
     <div className="flex flex-col h-full">
       <div className="relative flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-hair">
@@ -118,7 +105,7 @@ export const SummaryDetail = ({
         )}
 
         <p className="t-desc">
-          {fmtDate(detail.earliestAt)} to {fmtDate(detail.latestAt)} · made {fmtDate(detail.createdAt)}
+          <When at={detail.earliestAt} /> to <When at={detail.latestAt} /> · made <When at={detail.createdAt} />
           {detail.sourceMessageIds.length > 0 && ` · from ${detail.sourceMessageIds.length} messages`}
         </p>
 

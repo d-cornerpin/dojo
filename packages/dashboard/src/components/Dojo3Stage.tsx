@@ -218,7 +218,7 @@ export function Dojo3Stage({
         <RoomHeader expanded={!!menu} toggle={() => toggle('list')} visit={visit} label={leave}
           leave={() => { setMenu(null); if (techSession.active) visit('/'); else activeAgent.selectAgent(null); }} />
         <div className="room-agent">
-          <span key={agent} className="room-name" title={agent}>{agent}</span>
+          <span key={agent} className="room-name" data-tip={agent}>{agent}</span>
           <span className="room-activity" aria-hidden="true" data-idle={activity === 'Ready'}>{activity}</span>
           {!techSession.active && <ContextGauge agentId={activeAgent.agentId} />}
         </div>

@@ -8,12 +8,14 @@ export function parseUtc(dateStr: string | null | undefined): Date | null {
   return new Date(dateStr + 'Z');
 }
 
+export const clockTime = (d: Date): string => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
 /** When something happened, to the minute: "9:30 AM" today, "Aug 10, 7:00 PM" on another day (with `weekday` "Mon, Aug 10,
  *  7:00 PM"), with the year when it is another one; '' for nothing or an unparseable value. */
 export function formatDate(dateStr: string | null | undefined, weekday?: 'short'): string {
   const d = parseUtc(dateStr);
   if (!d || isNaN(d.getTime())) return '';
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const time = clockTime(d);
   return d.toDateString() === new Date().toDateString() ? time : `${shortDay(d, undefined, weekday)}, ${time}`;
 }
 

@@ -600,7 +600,7 @@ details[open] > summary::after { transform: rotate(45deg); }
   transform: translate(-50%, -50%);
   border-radius: 999px;
   background: var(--track);
-  transition: background 0.2s ease, height 0.2s ease;
+  transition: background var(--move), height var(--move);
 }
 .dojo3-dock-resizer:hover::before,
 .dojo3-stage.is-resizing .dojo3-dock-resizer::before {
@@ -1049,7 +1049,7 @@ details[open] > summary::after { transform: rotate(45deg); }
   opacity: 0;
   pointer-events: none;
   visibility: hidden;
-  transition: opacity .3s ease, transform .3s ease, visibility .3s;
+  transition: opacity var(--turn), transform var(--turn), visibility var(--turn);
   z-index: 8;
 }
 .dojo3-stage .voice-capsule.is-open {
@@ -1073,7 +1073,7 @@ details[open] > summary::after { transform: rotate(45deg); }
   overflow: hidden;
   white-space: nowrap;
   opacity: 0;
-  transition: opacity 0.8s ease;
+  transition: opacity var(--glide);
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 30px, #000 calc(100% - 22px), transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0, #000 30px, #000 calc(100% - 22px), transparent 100%);
 }
@@ -1084,7 +1084,7 @@ details[open] > summary::after { transform: rotate(45deg); }
   font: var(--t-field);
   color: var(--accent-ink);
   transform: translateX(0);
-  transition: transform 0.3s ease-out;
+  transition: transform var(--turn);
   will-change: transform;
 }
 
@@ -1107,7 +1107,7 @@ details[open] > summary::after { transform: rotate(45deg); }
   transform: scaleY(0.10);
   transform-origin: center;
   will-change: transform;
-  transition: background .3s ease, box-shadow .3s ease;
+  transition: background var(--turn), box-shadow var(--turn);
 }
 
 /* the light mote that carries a sent message up to the orb */
@@ -1389,13 +1389,9 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   background: linear-gradient(90deg, var(--hair), transparent);
 }
 
-/* Keep editing at the current zoom with a hardware keyboard on narrow screens too. */
-@media (max-width: 768px) {
-  input, select, textarea { font-size: 16px !important; }
-}
-
-/* One phone layout, including short landscape windows. */
+/* One phone layout, including short landscape windows. Its 16 px fields keep the zoom while one types. */
 @media (max-width: 768px), (max-width: 950px) and (max-height: 535px) {
+  input, select, textarea { font-size: 16px !important; }
   .dock-open .dojo3-dock { max-width: none; }
   .vlog__when, .vlog__level, .vlog__source { width: auto; }
   :is(button, a, input:not([type="hidden"]), select, summary):not(.link,.switch,[type="checkbox"],[type="radio"]) {
@@ -1406,7 +1402,7 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   .phead__actions:has(> input) > :is(.select,input) { flex: 1 1 100px; }
   /* A link keeps its place in the sentence; only what a finger can hit grows. */
   .link { position: relative; }
-  .link::after { content: ""; position: absolute; inset: -11px 0; }
+  .link::after { content: ""; position: absolute; inset: min(-11px, (100% - 44px) / 2) 0; }
   .dojo3-stage .swatches { grid-template-columns: repeat(5,44px); gap: 4px; }
   .dojo3-stage :is(button.agent-card__avatar,.popup .swatches button[type],.kcard__title,button.agent-card__name,button.squad__name) { min-width: 44px; min-height: 44px; }
   .fold > .row > .row__line > .row__name > button::after { inset-block: 0; }
@@ -1465,7 +1461,7 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
     transform: translate(-50%, -50%);
     border-radius: 999px;
     background: var(--track);
-    transition: background 0.2s ease, width 0.2s ease;
+    transition: background var(--move), width var(--move);
   }
   .dojo3-stage.is-resizing .dojo3-dock-resizer--bottom::before {
     background: var(--accent);

@@ -12,7 +12,7 @@ import { inboundBadge, inboundSenderName, outboundBadge, withoutFence, type Chan
 import { ToolChipRow, type ToolChipData } from '../components/ToolBadge';
 import * as api from '../lib/api';
 import type { AttachmentInfo } from '../lib/api';
-import { fullDate, parseUtc, shortDay } from '../lib/dates';
+import { fullDate, parseUtc, shortDay, clockTime } from '../lib/dates';
 // Whether a demoted note is dimmed, gone, or the reply itself: four rules, shared with the server.
 import { renderWorkingNote } from '../lib/working-note-visibility';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -141,7 +141,7 @@ function conversationTimes(agent: string) {
         {msg.role !== 'user' && <span>{agent}</span>}
         <time data-tip={full} aria-label={full} dateTime={date.toISOString()}>
           {changed && shortDay(date) + ' · '}
-          {date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+          {clockTime(date)}
         </time>
       </div>
     );
