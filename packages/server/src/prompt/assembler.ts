@@ -20,6 +20,7 @@ import { getModelCapabilities } from '../services/capabilities.js';
 import { getEffectiveVisionModel } from '../services/vision-model.js';
 import type { ReplyDestination } from '../agent/v2/reply-destination.js';
 import { resolveInbound } from '../agent/v2/inbound-channel.js';
+import { turnContext as liveTurn } from '../agent/turn-context.js';
 
 import { generateToolIndex } from '../tools/categories.js';
 import { getAgentAlwaysLoadedTools, partitionToolsForApiCall } from '../tools/tool-docs.js';
@@ -974,20 +975,25 @@ export interface InboundContext {
   lastContent: string;
 }
 
-/** The inbound channel from the latest real user row (the loop preflight's predicate); all-null on error. */
+/** The inbound channel from the message that started the turn, else the latest real user row; all-null on error. */
 export function resolveInboundContext(agentId: string): InboundContext {
   const empty: InboundContext = { inboundChannel: null, smsFromNumber: null, phoneFromNumber: null, replyDestination: null, lastContent: '' };
   try {
     const db = getDb();
-    const lastRow = db.prepare(   // Selects the voice/TTS addenda; their bytes stay identical per source and engine.
-      `SELECT content, channel, inbound_meta FROM messages
+    type InboundRow = { content: string; channel: string | null; inbound_meta: string | null };
+    // A message that lands mid-call must not take the call's channel, name and purpose away from the turn.
+    const startedBy = liveTurn(agentId)?.root?.sourceMessageId;
+    const lastRow = (startedBy ? db.prepare('SELECT content, channel, inbound_meta FROM messages WHERE agent_id = ? AND id = ?')
+      .get(agentId, startedBy) : undefined) as InboundRow | undefined
+      ?? db.prepare(   // Selects the voice/TTS addenda; their bytes stay identical per source and engine.
+        `SELECT content, channel, inbound_meta FROM messages
            WHERE agent_id = ?
              AND role = 'user'
              AND content NOT LIKE '[SOURCE: SYSTEM%'
              AND content NOT LIKE '[A2A:%'
              AND content NOT LIKE '[SOURCE: AGENT MESSAGE FROM%'
            ORDER BY created_at DESC, rowid DESC LIMIT 1`,
-    ).get(agentId) as { content: string; channel: string | null; inbound_meta: string | null } | undefined;
+      ).get(agentId) as InboundRow | undefined;
     const lastContent = lastRow?.content ?? '';
     // The hint comes from the same resolver the engine routes the reply with (`inbound-channel.ts`),
     // so the hint and the actual route always agree.

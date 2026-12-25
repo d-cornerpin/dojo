@@ -223,7 +223,7 @@ export function runRefusalGates(
 
   // The start-line hold, once per turn: a person who has heard nothing gets the line before this pass's work runs.
   if (turnCtx.startAckSteersInjected === 2 && turnCtx.startAckSteerInjectedAtLoop === state.loopCount
-      && !turnCtx.engineStartAckDeliveredThisTurn && !personShownALineThisTurn(agentId, turnNumber)) {
+      && !turnCtx.engineStartAckDeliveredThisTurn && !turnCtx.heldLine && !personShownALineThisTurn(agentId, turnNumber)) {
     return { state, refusal: { toolCallId: tc.id, name: tc.name, isError: true, content:
       `${NOTHING_RAN} ${userWords(turnCtx.address, true)} has heard nothing from you yet. Write your one line to them first, as plain text, then make the calls again.` } };
   }

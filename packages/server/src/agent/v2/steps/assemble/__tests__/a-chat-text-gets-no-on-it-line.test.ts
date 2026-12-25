@@ -119,7 +119,7 @@ describe('a chat question whose turn carries a running job', () => {
       const sent: Array<string | null> = [];
       const c = { agentId: 'the-agent', turnCtx, turnNumber: 3, db: { prepare: () => emptyStmt }, agent: { id: 'the-agent', name: 'Agent' },
         counterparty: person('dashboard'), counterpartyIsAgentSender: false, hasUnansweredUser: true, isHumanContinuation: true,
-        result: { content: 'On it, still hunting.', toolCalls: [{ id: 'tc1', name: 'file_append', input: {} }], stopReason: 'tool_use' },
+        result: { content: 'On it, still hunting.', toolCalls: [{ id: 'tc1', name: 'file_read', input: {} }], stopReason: 'tool_use' },
         noteTerminalAnswer: vi.fn(), reArmIfStrandedNoAnswer: vi.fn(), startAckRepliedNow: () => false,
         deliverEngineUserAck: vi.fn(async (_t: string, intent: string | null) => { sent.push(intent); }) };
       const sc = { persistedContent: null, interAgentTurn: false, deliberateSurfaceTurn: false, deliveredAsStartLine: false, hasXmlFallbackTools: false, effectiveModelIdForPersist: 'm' };

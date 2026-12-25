@@ -161,9 +161,14 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
   if (stoppedMidBatch) state = latchEngineCut(state, 'stop');
   // Words beside a call that failed or was refused may claim it worked, so they are no longer the reply and the
   // agent is asked for one. On a live call they were heard already and stay.
-  if (turnToolResults.some((r) => r.isError) && !ctx.turnCtx.phoneStreamFlushedAny) ctx.turnCtx.deferredUserReplyWithTools = null;
+  const failed = turnToolResults.some((r) => r.isError);
+  if (failed && !ctx.turnCtx.phoneStreamFlushedAny) ctx.turnCtx.deferredUserReplyWithTools = null;
 
   persistXmlFallbackCollapse(ctx, turnToolResults);
+  // The words that waited for this batch go now, after its results are stored, and never past a failed call or a stop.
+  const heldLine = ctx.turnCtx.heldLine;
+  ctx.turnCtx.heldLine = null;
+  if (heldLine && !failed && !stoppedMidBatch) state = await heldLine(state);
 
   clearErrors(agentId);
 
@@ -175,7 +180,8 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
     return requestExit(state, 'stopped-mid-batch') as ExecuteOutcome;
   }
 
-  const delegation = runDelegationTurnEnd(state, ctx);
+  // The start line may have gone only now, and the hand-off's exit asks whether it did.
+  const delegation = runDelegationTurnEnd(state, { ...ctx, deferredDeliveredByAck: ctx.turnCtx.deferredDeliveredByAck });
   state = delegation.state;
   if (delegation.directive !== 'proceed') return delegation as ExecuteOutcome;
 

@@ -17,7 +17,9 @@ import { silenceIsAsked } from '../../forced-reply.js';
 import { outputPersistenceClassifier } from '../../classifiers/output.js';
 import { isRowLabelOnly } from '../../../../memory/message-stamp.js';
 import { answersALiveAsk, deliverAsAnswerToLiveAsk } from './answer-to-a-live-ask.js';
+import { changesSomething, effectsFor } from '../../../tools/registry.js';
 import { quoteOf } from './closeout-floors.js';
+import { EFFECT_FROM_ARGS } from '../../../tools/types.js';
 import { DELIVERABLE_OWING_TASK_KINDS } from '../../../../work/deliverable-declaration.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
@@ -66,6 +68,17 @@ export async function runTerminalText(
   // Text riding with tool calls is narration, not the reply; it is demoted unless an arm below delivers it.
   let deliveredAsStartLine = false;
   let deliveredAsAnswerToLiveAsk = false;
+  // Words beside a call that changes something may claim it worked, so `execute` says them once the results are in.
+  // On a live call they were heard already.
+  const waitsForProof = !turnCtx.phoneStreamFlushedAny && result.toolCalls.some((tc) => changesSomething(tc.name, tc.arguments));
+  // A command the agent wrote can run for minutes, and a start line is owed now.
+  const runsLong = result.toolCalls.some((tc) => effectsFor(tc.name)?.some((e) =>
+    (e.kind === 'proc' || e.kind === 'shell' || e.kind === 'applescript') && e.from.startsWith(EFFECT_FROM_ARGS)));
+  const say = async (waits: boolean, line: (s: AgentTurnState) => Promise<AgentTurnState>): Promise<void> => {
+    if (waits) turnCtx.heldLine = line;
+    else state = await line(state);
+  };
+  turnCtx.heldLine = null;
   if (persistedContent && result.toolCalls.length > 0) {
     // A person may be waiting on this text: a waiting chat row, or a run declared deliverable-owing (the
     // wake is the ask). It is remembered so finalize/deferred-recovery.ts can deliver it if no reply follows.
@@ -88,26 +101,29 @@ export async function runTerminalText(
         !turnCtx.engineStartAckDeliveredThisTurn &&
         !startAckRepliedNow()
       ) {
-        turnCtx.engineStartAckDeliveredThisTurn = true;
         deliveredAsStartLine = true;
         const startLine = turnCtx.deferredUserReplyWithTools.trim();
         turnCtx.deferredUserReplyWithTools = null;
-        turnCtx.deferredDeliveredByAck = true;
-        // Stamped as a start line so settlement refuses it as a receipt; 'agent-text' too, or origin_intent
-        // alone shows it as fallback.
-        await deliverEngineUserAck(startLine, START_ACK_ORIGIN_INTENT, null, 'agent-text');
-        logger.info('v2 start-ack steer: model spoke its start line mid-work; delivered as the visible ack', {
-          agentId, turnNumber,
-        }, agentId);
+        await say(waitsForProof && !runsLong, async (s) => {
+          turnCtx.engineStartAckDeliveredThisTurn = true;
+          turnCtx.deferredDeliveredByAck = true;
+          // Stamped as a start line so settlement refuses it as a receipt; 'agent-text' too, or origin_intent
+          // alone shows it as fallback.
+          await deliverEngineUserAck(startLine, START_ACK_ORIGIN_INTENT, null, 'agent-text');
+          logger.info('v2 start-ack steer: model spoke its start line mid-work; delivered as the visible ack', {
+            agentId, turnNumber,
+          }, agentId);
+          return s;
+        });
       } else if (answersLiveAsk && turnCtx.deferredUserReplyWithTools) {
         const answer = turnCtx.deferredUserReplyWithTools.trim();
         turnCtx.deferredUserReplyWithTools = null;
         deliveredAsAnswerToLiveAsk = true;
-        state = (await deliverAsAnswerToLiveAsk(state, {
+        await say(waitsForProof, async (s) => (await deliverAsAnswerToLiveAsk(s, {
           interAgentTurn, isHumanContinuation,
-          surfacedReplyThisTurn: state.surfacedReplyThisTurn, startAckRepliedNow,
+          surfacedReplyThisTurn: s.surfacedReplyThisTurn, startAckRepliedNow,
           agentId, turnNumber, answer, deliverEngineUserAck, noteTerminalAnswer,
-        })).state;
+        })).state);
       }
     }
     // A held reply is still owed: words beside a later call never stand in for it while the agent can yet be asked.

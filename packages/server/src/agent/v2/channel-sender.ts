@@ -15,6 +15,7 @@ import { announceLiveWork } from '../live-work.js';
 import { untilUserStop } from '../stop-waiters.js';
 import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
 import { getDefaultSender, STILL_UPLOADING } from '../../services/imessage-bridge.js';
+import { fileVerdictSince } from '../../services/imessage-sent-check.js';
 import { insertMessageIfAbsent } from '../../memory/message-store.js';
 import type { FoldedVerdict } from './outbound.js';
 import type { RefusalKind } from '../dojo-voice.js';
@@ -34,13 +35,15 @@ export type ReplyAddress = (
 const WAITS_MS = [30_000, 120_000, 600_000, 1_800_000];
 /** A try the process died inside is due again this long after it began. */
 const LEASE_MS = 600_000;
+/** How often Messages is asked about a file it is still uploading. */
+const UPLOAD_LOOK_MS = 30_000;
 /** A start line goes on its first try within this long of being written, or not at all. */
 const START_LINE_FRESH_MS = 60_000;
 /** What a timed-out iMessage send writes on its row: the words may already have gone. */
 const IMESSAGE_TIMED_OUT = 'the iMessage helper timed out; the text may already have gone';
 
 /** A verdict with the kind of refusal the sender found before any send, which the owner and the agent are told, and
- *  `why`: what the agent is told when the kind does not say it. `held`: Messages is still uploading every missed
+ *  `why`: what the agent is told when the kind does not say it. `held`: Messages is still uploading a missed
  *  file, so a reply that did not land is not told as lost. */
 type Verdict = FoldedVerdict & { refusal?: RefusalKind; why?: string; held?: boolean };
 
@@ -230,6 +233,7 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null, word
       sentBefore.push(file);
       getDb().prepare(`UPDATE deliveries SET payload_json = json_set(payload_json, '$.filesSent', json(?)) WHERE id = ?`).run(JSON.stringify(sentBefore), row.id);
     };
+    const sendsFrom = Date.now();
     const sent = await sendWordsThenFiles({ id: row.id, agentId: row.agent_id, channel: payload.address.channel }, to, files,
       wordsWent === null && (payload.text || !payload.files?.length) ? async () => {
         // A try after the first may follow a lost answer: Twilio is asked for the words before they go again.
@@ -246,12 +250,16 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null, word
     // What an earlier try already delivered counts: words on record, or a file.
     const delivered = sent.delivered || wordsWent !== null || sentBefore.length > 0;
     if (words && (!words.delivered || files.length === 0)) return words;
-    const missed = sent.missed.map((m) => `${path.basename(m.file)} (${m.why})`);
-    const detail = missed.length > 0 ? `not delivered: ${missed.join(', ')}` : null;
-    const held = sent.missed.length > 0 && sent.missed.every((m) => m.why === STILL_UPLOADING);
-    // The agent hears of a missed file once: here when something went, every missed file is still uploading, or the
-    // reply is not an answer (it gets no undelivered notice), else by the undelivered notice, which names the files.
-    if (detail && (delivered || held || row.tool === 'download-links')) await tellOfFilesNotSent(row.agent_id, to, missed);
+    const named = (m: { file: string; why: string }): string => `${path.basename(m.file)} (${m.why})`;
+    const uploading = sent.missed.filter((m) => m.why === STILL_UPLOADING);
+    const lost = sent.missed.filter((m) => m.why !== STILL_UPLOADING).map(named);
+    for (const m of uploading) followUpload(row.agent_id, to, m.file, sendsFrom);
+    // A row with only uploading files says so first: the undelivered count leaves it out (`dojo-voice.ts`).
+    const detail = sent.missed.length > 0 ? `${lost.length > 0 ? 'not delivered' : 'still uploading'}: ${sent.missed.map(named).join(', ')}` : null;
+    const held = uploading.length > 0;
+    // The agent hears of a lost file once: here when something went, another is still uploading, or the reply is not
+    // an answer (it gets no undelivered notice), else by the undelivered notice, which names the files.
+    if (lost.length > 0 && (delivered || held || row.tool === 'download-links')) await tellOfFilesNotSent(row.agent_id, to, lost);
     return { delivered, held, final: true, detail: [words?.detail, detail].filter(Boolean).join('; ') || null, receiptId: words?.receiptId ?? wordsWent, why: delivered ? undefined : `its file(s) were ${detail}` };
   });
 }
@@ -292,6 +300,18 @@ export async function sendWordsThenFiles(
   } finally {
     wait?.dispose();
   }
+}
+
+/** A file Messages is still uploading is never sent again: its row there is asked while it says pending, and only
+ *  a failure is told. */
+function followUpload(agentId: string, to: string, file: string, sinceMs: number): void {
+  setTimeout(() => {
+    const verdict = fileVerdictSince(to, file, sinceMs);
+    if (verdict.state === 'pending') return followUpload(agentId, to, file, sinceMs);
+    if (verdict.state !== 'failed') return;
+    void tellOfFilesNotSent(agentId, to, [`${path.basename(file)} (Messages did not send it, error ${verdict.error})`])
+      .catch((err) => logger.warn('a failed upload was not told', { error: err instanceof Error ? err.message : String(err) }, agentId));
+  }, UPLOAD_LOOK_MS).unref();
 }
 
 /** Files of a reply that have not reached the person: the agent is woken to tell the person in its own words. */

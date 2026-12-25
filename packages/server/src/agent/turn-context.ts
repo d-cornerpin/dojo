@@ -95,6 +95,8 @@ export interface TurnContext {
   // The start-ack timer reads the first at fire time and later iterations read the second: copies would double-send.
   engineStartAckDeliveredThisTurn: boolean;
   deferredDeliveredByAck: boolean;
+  // A line written beside calls that may yet fail; `execute` says it when none did.
+  heldLine?: ((state: AgentTurnState) => Promise<AgentTurnState>) | null;
 
   /** Files shown with this turn's reply; finalize puts the real files (not chips) on the reply's row. */
   replyFiles: PendingAttachment[];

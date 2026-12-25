@@ -49,6 +49,12 @@ describe('a failed file write is corrected before done', () => {
     expect(await steerOf('Saved.', [inHome, { name: 'file_write', arguments: { path: `${homeDir()}/notes/brief.md` } }])).toBe('');
   });
 
+  it('a path refused as not absolute, then written in full: no steer; another file of that name: one steer', async () => {
+    const short = { name: 'file_write', isError: true, content: 'Error: path must be absolute', arguments: { path: 'notes/a.md' } };
+    expect(await steerOf('Saved.', [short, { name: 'file_write', arguments: { path: '/tmp/work/notes/a.md' } }])).toBe('');
+    expect(await steerOf('Saved.', [short, { name: 'file_write', arguments: { path: '/tmp/work/old-notes/a.md' } }])).toContain('notes/a.md');
+  });
+
   it('a failed read is not a failed write: no steer', async () => {
     expect(await steerOf('Here it is.', [{ name: 'file_read', isError: true, content: 'Error: no such file', arguments: { path: PATH } }])).toBe('');
   });

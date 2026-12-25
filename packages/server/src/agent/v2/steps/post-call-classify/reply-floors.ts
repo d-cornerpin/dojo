@@ -1,6 +1,7 @@
 // Floors that read the reply itself: the truth guards (the reply asserts X, the ledger says not-X),
 // the cross-turn near-duplicate hold, the long text reply hold and the inline choice question hold.
 
+import path from 'node:path';
 import { openBoardTitlesBefore } from '../../open-work-names.js';
 import { createLogger } from '../../../../logger.js';
 import { advance, type AgentTurnState } from '../../state.js';
@@ -68,9 +69,11 @@ const SAVES_BY_NAME: ReadonlySet<string> = new Set([
   'vault_remember', 'vault_update', 'contact_remember', 'contact_update', 'credential_add', 'credential_update',
 ]);
 
-/** Whether a later write made good a failed one: the same path, or a file inside it when a folder was named. */
+/** Whether a later write made good a failed one: the same path, a file inside it when a folder was named, or
+ *  the full form of a path that was not absolute. */
 const landedOn = (failed: string, written: string): boolean =>
-  `${resolveHomePath(written)}/`.startsWith(`${resolveHomePath(failed).replace(/\/+$/, '')}/`);
+  `${resolveHomePath(written)}/`.startsWith(`${resolveHomePath(failed).replace(/\/+$/, '')}/`)
+  || (!path.isAbsolute(failed) && resolveHomePath(written).endsWith(`/${failed}`));
 
 /** Was anything saved this turn: a memory, a contact or a login stored, a file fetched to a place the call
  *  can name, or any change that is not a send. A read that fails counts as a save, so the floor never accuses on a missing answer. */

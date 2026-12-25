@@ -8,6 +8,8 @@ import path from 'node:path';
 const woken = vi.hoisted(() => vi.fn(async (_n: { agentId: string; brief: string }) => {}));
 const plainNotice = vi.hoisted(() => vi.fn());
 const sendAlert = vi.hoisted(() => vi.fn(async () => {}));
+const messages = vi.hoisted(() => ({ state: 'pending' as 'pending' | 'sent' | 'failed' | 'unknown' }));
+vi.mock('../../../services/imessage-sent-check.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), fileVerdictSince: () => ({ ...messages, error: 25 }) }));
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/reply-sender.js')).connectionMock());
 vi.mock('../../../services/imessage-bridge.js', async (orig) => ({ ...(await import('./helpers/reply-sender.js')).bridgeMock(await orig()), sendAlert }));
 vi.mock('../../../services/presence.js', () => ({ getPresence: () => 'in_dojo', isImessageConfigured: () => true }));
@@ -26,6 +28,8 @@ import { imessageTurn } from './helpers/imessage-turn.js';
 
 const report = path.join(fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-test-files-')), 'report.pdf');
 fs.writeFileSync(report, 'a report');
+const second = path.join(path.dirname(report), 'second.pdf');
+fs.writeFileSync(second, 'another');
 const NO_HELPER = 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
 const strand = () => queuePendingAttachments(AGENT, [{ fileId: 'f1', filename: 'report.pdf', mimeType: 'application/pdf', size: 8, path: report, category: 'pdf' }]);
 
@@ -37,7 +41,7 @@ async function replyWithStrandedFile(): Promise<void> {
   await deliverDueReplies(Date.now());
 }
 
-beforeEach(() => { freshReplyDb(runMigrations); woken.mockClear(); plainNotice.mockClear(); sendAlert.mockClear(); });
+beforeEach(() => { freshReplyDb(runMigrations); woken.mockClear(); plainNotice.mockClear(); sendAlert.mockClear(); messages.state = 'pending'; });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('a stranded file that does not reach iMessage', () => {
@@ -100,18 +104,65 @@ describe('a stranded file with no caption from the agent', () => {
     expect(plainNotice.mock.calls[0][0].brief).toMatch(/no caption/i);
   });
 
-  it('is not told as lost while Messages is still uploading it: no card, one word to the agent', async () => {
-    imessage.sendFile.mockResolvedValue(STILL_UPLOADING);
+  /** A reply whose stranded file(s) get these answers from the send; the clock is held so the looks into Messages can be run. */
+  async function upload(...answers: string[]): Promise<void> {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    for (const why of answers) imessage.sendFile.mockResolvedValueOnce(why);
     const turn = imessageTurn();
-    strand();
+    queuePendingAttachments(AGENT, answers.map((_, i) => ({ fileId: `f${i}`, filename: `${i}.pdf`, mimeType: 'application/pdf', size: 8, path: i === 0 ? report : second, category: 'pdf' })));
     await turn.finalize();
     await deliverDueReplies(Date.now());
+  }
+  const lost = (): string[] => plainNotice.mock.calls.map((c) => (c[0] as { brief: string }).brief).filter((b) => b.includes('did NOT reach'));
+
+  it('is not told as lost while Messages is still uploading it, nor when it then goes', async () => {
+    await upload(STILL_UPLOADING);
     expect(testDb().prepare('SELECT outcome FROM deliveries WHERE payload_json IS NOT NULL').all()).toEqual([{ outcome: 'failed' }]);
-    expect(plainNotice.mock.calls.filter((c) => (c[0] as { brief: string }).brief.includes('did NOT reach'))).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(90_000);
+    messages.state = 'sent';
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(woken).not.toHaveBeenCalled();
+    expect(lost()).toHaveLength(0);
     expect(testDb().prepare("SELECT COUNT(*) AS n FROM healer_state WHERE key LIKE 'undelivered:%'").get()).toEqual({ n: 0 });
+    expect(imessage.sendFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('is told once when Messages gives up on the upload', async () => {
+    await upload(STILL_UPLOADING);
+    messages.state = 'failed';
+    await vi.advanceTimersByTimeAsync(90_000);
     expect(woken).toHaveBeenCalledTimes(1);
-    expect(woken.mock.calls[0][0].brief).toContain('still uploading');
-    expect(woken.mock.calls[0][0].brief).not.toContain('your reply went');
+    expect(woken.mock.calls[0][0].brief).toContain('report.pdf (Messages did not send it, error 25)');
+    expect(imessage.sendFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('is no longer asked about once Messages holds no readable row for it', async () => {
+    await upload(STILL_UPLOADING);
+    messages.state = 'unknown';
+    await vi.advanceTimersByTimeAsync(90_000);
+    messages.state = 'failed';
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(woken).not.toHaveBeenCalled();
+  });
+
+  it('beside a file that failed, only the failed one is told, and nothing says the other will not be sent', async () => {
+    await upload(STILL_UPLOADING, NO_HELPER);
+    expect(woken).toHaveBeenCalledTimes(1);
+    expect(woken.mock.calls[0][0].brief).toContain('second.pdf');
+    expect(woken.mock.calls[0][0].brief).not.toContain('report.pdf');
+    expect(lost()).toHaveLength(0);
+  });
+
+  it('is not counted among the replies that could not be delivered', async () => {
+    await upload(STILL_UPLOADING);
+    vi.useRealTimers();
+    imessage.sendFile.mockResolvedValue(NO_HELPER);
+    const next = imessageTurn(2);
+    strand();
+    await next.finalize();
+    await deliverDueReplies(Date.now());
+    const card = testDb().prepare("SELECT value FROM healer_state WHERE key LIKE 'undelivered:%'").all() as Array<{ value: string }>;
+    expect(card.map((c) => c.value.match(/\d+ repl\w+ could not/)?.[0])).toEqual(['1 reply could not']);
   });
 
   it('is tried once when it cannot go: the reply ends failed and the agent is told why, once', async () => {

@@ -72,6 +72,7 @@ export function tellOfUndeliveredReply(rowId: string, label: string, reason: str
   const since = (db.prepare('SELECT at_ms FROM healer_state WHERE scope = ? AND key = ?').get(TOLD, key) as { at_ms: number } | undefined)?.at_ms ?? Date.now();
   // The row that raised the card ended just before it was told, so the count reaches back one second.
   const { n } = db.prepare(`SELECT COUNT(*) AS n FROM deliveries WHERE agent_id = ? AND outcome = 'failed' AND payload_json IS NOT NULL
+    AND COALESCE(detail, '') NOT LIKE 'still uploading:%'
     AND tool NOT IN (${[...NON_ANSWERING_DELIVERY_TOOLS].map(() => '?').join(', ')}) AND (id = ? OR updated_at >= datetime(? / 1000 - 1, 'unixepoch'))`)
     .get(row.agent_id, ...NON_ANSWERING_DELIVERY_TOOLS, rowId, since) as { n: number };
   tellOwner(key, `${n} ${n === 1 ? 'reply' : 'replies'} could not be delivered since ${renderClockTime(since)}. `
