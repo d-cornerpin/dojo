@@ -84,8 +84,7 @@ describe('resultViewChars + toolResultView (t200: kept whole, never cut away)', 
     const friendly =
       body +
       '\n\n[Read lines 0-2000 of 4280 total. 2280 more lines remain.\n' +
-      ' To continue: file_read(path="/x", offset=2000, limit=2000).\n' +
-      ' To search for specific content: use grep instead.]';
+      ' To continue: file_read(path="/x", offset=2000, limit=2000).]';
     expect(admit('file_read', friendly)).toEqual({ view: friendly, kept: false });
   });
 

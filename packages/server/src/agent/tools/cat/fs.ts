@@ -18,7 +18,7 @@ import path from 'node:path';
 import { isUtf8 } from 'node:buffer';
 import { getDb } from '../../../db/connection.js';
 import { numberArg } from '../pagination.js';
-import { TOOL_PAGE_CHARS } from '../../../memory/tool-result-view.js';
+import { TOOL_PAGE_CHARS, charBoundary } from '../../../memory/tool-result-view.js';
 import { readPdfText } from '../../pdf-tools.js';
 import type { ToolCall } from '@dojo/shared';
 import { imagePixelDimensions } from '../../../memory/budget.js';
@@ -285,36 +285,58 @@ async function executeFileRead(
       // and the "continue at offset N" footer at its end are seen.
       // Per-line cap: one huge line (e.g. embedded base64) must not blow the
       // model context through `slice.length > 0`, which always admits row one.
+      // `column` reads on inside the first line, a page at a time.
       const MAX_LINE_CHARS = 4_000;
-      const truncateLine = (line: string): string =>
-        line.length > MAX_LINE_CHARS
-          ? `${line.slice(0, MAX_LINE_CHARS)} … [line truncated; original ${line.length} chars, likely contains base64/binary data. Use grep/exec to inspect specific patterns.]`
-          : line;
+      const columnNum = numberArg(args.column);
+      const column = columnNum !== null ? Math.max(0, Math.floor(columnNum)) : null;
+      const firstLength = allLines[startLine]?.length ?? 0;
+      if (column !== null && column > 0 && column >= firstLength) {
+        auditLog(agentId, 'file_read', filePath, 'success', `column ${column} past the end (${firstLength} chars)`);
+        return `${skippedNote}[Line ${startLine + 1} of ${filePath} has ${firstLength} chars; column ${column} is past its end.]`;
+      }
+      const cutMark = (length: number): string => ` … [line cut: ${length} chars in all]`;
+      // Written after the file's own text, so that it stays outside the fence of a received file.
+      const readOn = (i: number, at: number): string =>
+        `\n[Line ${i + 1} is cut. The rest of it: file_read(path="${filePath}", offset=${i}, column=${at})]`;
       const lineWidth = String(endLine).length;   // gutter width: the widest line number this page can hold
       // Footer worst-cased up front (page may end at the last line) and reserved from budget.
       // Footer line numbers are the gutter's (1-based inclusive); offset stays lines-to-skip.
       const footerFor = (end: number): string => {
         const remaining = totalLines - end;
         return `\n\n[Read lines ${startLine + 1}-${end} of ${totalLines} total. ${remaining} more lines remain.\n` +
-          ` To continue: file_read(path="${filePath}", offset=${end}, limit=${Math.min(remaining, 5000)}).\n` +
-          ` To search for specific content: use grep instead.]`;
+          ` To continue: file_read(path="${filePath}", offset=${end}, limit=${Math.min(remaining, 5000)}).]`;
       };
       const budget = TOOL_PAGE_CHARS - footerFor(totalLines).length - skippedNote.length;
       const slice: string[] = [];
       let chars = 0;
       let actualEnd = startLine;
-      for (let i = startLine; i < endLine; i++) {
-        const row = `${String(i + 1).padStart(lineWidth)}\t${truncateLine(allLines[i] ?? '')}`;
-        if (chars + row.length + 1 > budget && slice.length > 0) break;
+      let midLine = false;
+      let readOns = '';
+      for (let i = startLine; i < endLine && !midLine; i++) {
+        const line = allLines[i] ?? '';
+        const gutter = `${String(i + 1).padStart(lineWidth)}\t`;
+        const inside = i === startLine && column !== null;
+        const from = inside ? charBoundary(line, column, 'back') : 0;
+        const room = inside
+          ? budget - gutter.length - 1 - cutMark(line.length).length - readOn(i, line.length).length
+          : MAX_LINE_CHARS;
+        const to = charBoundary(line, Math.min(line.length, from + room), 'back');
+        const cut = to < line.length;
+        const row = gutter + line.slice(from, to) + (cut ? cutMark(line.length) : '');
+        const after = cut ? readOn(i, to) : '';
+        if (chars + row.length + 1 + after.length > budget && slice.length > 0) break;
         slice.push(row);
-        chars += row.length + 1;
+        readOns += after;
+        chars += row.length + 1 + after.length;
         actualEnd = i + 1;
+        midLine = inside && cut;   // the next page is the rest of this line, not the line after it
       }
 
-      let result = skippedNote + outsideSpan(slice.join('\n'));   // the file's lines; the footers are the platform's
-      if (actualEnd < totalLines) {
+      // The file's lines; the calls and footers after them are the platform's.
+      let result = skippedNote + outsideSpan(slice.join('\n')) + readOns;
+      if (!midLine && actualEnd < totalLines) {
         result += footerFor(actualEnd);
-      } else if (startLine > 0) {
+      } else if (!midLine && startLine > 0) {
         result += `\n\n[End of file. Read lines ${startLine + 1}-${actualEnd} of ${totalLines} total.]`;
       }
 

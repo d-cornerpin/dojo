@@ -251,6 +251,7 @@ export const toolDefinitions: ToolDefinition[] = [
           type: 'number',
           description: 'Maximum number of lines to return. Default 5000. A page also stops at the per-call size cap, so long lines may give fewer; the closing line says where to continue.',
         },
+        column: { type: 'number', description: 'Character to start from inside the line at `offset` (0-indexed), to read on in a very long line that was cut; the cut names the number.' },
         question: { type: 'string', description: 'A question about this file (or this result). A small model reads up to the first 50,000 characters and answers it, instead of returning lines. Use it for long logs and documents; leave it out to read the text itself.' },
       },
       required: ['path'],
