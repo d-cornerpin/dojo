@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { Project, ProjectDetail, Task, AgentDetail } from '@dojo/shared';
 import type { WsEvent, TrackerTaskUpdatedEvent, TrackerProjectUpdatedEvent, TrackerRowDeletedEvent } from '@dojo/shared';
 import * as api from '../lib/api';
@@ -21,7 +22,8 @@ export const Tracker = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [agents, setAgents] = useState<AgentDetail[]>([]);
-  const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
+  const [params] = useSearchParams();
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(params.get('project') || 'all');
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [showFinished, setShowFinished] = useState(false);
@@ -48,8 +50,13 @@ export const Tracker = () => {
     const mine = latestLoad.current;
     const r = await api.getProject(selectedProjectId);
     if (mine !== latestLoad.current) return;
+    if (!r.ok && r.status === 404) {
+      toast.error('That project no longer exists.');
+      setSelectedProjectId('all');
+      return;
+    }
     setProjectCounts(r.ok ? r.data.taskCounts ?? null : null);
-  }, [selectedProjectId]);
+  }, [selectedProjectId, toast.error]);
 
   const loadData = useCallback(async () => {
     const mine = ++latestLoad.current;

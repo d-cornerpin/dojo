@@ -65,7 +65,7 @@ describe('the switch card', () => {
     expect((screen.getByRole('switch', { name: 'Acts on its own' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('a failed re-read after a good one keeps the switch usable and as it was', async () => {
+  it('a failed re-read after a save keeps the switch usable and as saved', async () => {
     api.getRaised.mockResolvedValueOnce({ ok: true, data: { ...quiet, on: true } }).mockResolvedValue({ ok: false, error: 'x' });
     render(<LooksSettings />);
     const box = (await screen.findByRole('switch', { name: 'Acts on its own' })) as HTMLButtonElement;
@@ -73,6 +73,6 @@ describe('the switch card', () => {
     fireEvent.click(box);
     await waitFor(() => expect(screen.getByText(/Could not load this right now/)).toBeTruthy());
     expect(box.disabled).toBe(false);
-    expect(box.getAttribute('aria-checked')).toBe('true');
+    expect(box.getAttribute('aria-checked')).toBe('false');
   });
 });

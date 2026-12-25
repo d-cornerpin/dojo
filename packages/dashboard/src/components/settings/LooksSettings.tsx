@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as api from '../../lib/api';
 import { LoadFailed, Note, Row, Switch, useFold } from '../ui';
 import { useSave } from './SettingRow';
@@ -13,14 +13,17 @@ export const LooksSettings = () => {
   const { error, refusals, save } = useSave();
   const [data, setData] = useState<Looks | null>(null);
   const { fold } = useFold(failed || error !== null, refusals);
+  const latest = useRef(0);
   const load = async (): Promise<void> => {
+    const mine = ++latest.current;
     const raised = await api.getRaised();
+    if (mine !== latest.current) return;
     // An answer that is not what this row reads is a failed load, never a quiet row.
     if (raised.ok && raised.data.looks) { setEnabled(raised.data.on); setData(raised.data.looks); setFailed(false); } else setFailed(true);
   };
   useEffect(() => { void load(); }, []);
   const toggle = async (on: boolean): Promise<void> => {
-    await save(() => api.setSetting('initiative', on ? 'on' : ''));
+    if (await save(() => api.setSetting('initiative', on ? 'on' : ''))) setEnabled(on);
     await load();
   };
   return (

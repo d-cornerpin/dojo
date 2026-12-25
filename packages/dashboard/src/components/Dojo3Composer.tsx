@@ -21,7 +21,7 @@ import { useToast } from '../hooks/useToast';
 import { usePresence } from './PresenceProvider';
 import { composerStopControl } from '../lib/stop-affordance';
 import { useAgentState } from '../hooks/useAgentScopedState';
-import { FileTag, formatFileSize, truncateName, useRestoredDraft, type RefusedDraft } from './composer-restore';
+import { FileTag, formatFileSize, truncateName, useRestoredDraft, FILES_ONLY, type RefusedDraft } from './composer-restore';
 import { isPlainEnter } from '../lib/enter-key';
 
 const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.gif,.webp,.heic,.heif,.pdf,.txt,.md,.csv,.json,.xml,.doc,.docx,.xls,.xlsx,.pptx,.js,.ts,.tsx,.jsx,.py,.html,.css,.sh,.yaml,.yml,.toml,.env,.sql,.rs,.go,.java,.rb,.php,.swift,.kt,.c,.cpp,.h,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm,.mp4,.mov,.mkv,.avi';
@@ -42,8 +42,10 @@ interface Dojo3ComposerProps {
   canStop?: boolean;
   onStop?: () => void;
   placeholder?: string;
-  /** A message the server refused, handed back so the owner can edit and resend. */
-  refused?: RefusedDraft;
+  /** Messages the server refused, handed back so the owner can edit and resend. */
+  refused?: RefusedDraft[];
+  /** Told which of them are back in the box. */
+  onRestored?: (back: RefusedDraft[]) => void;
   /** Files another part of the page hands in (the quick-chat window picture). Each array is added once. */
   incomingFiles?: File[];
 }
@@ -61,7 +63,8 @@ export function Dojo3Composer({
   canStop,
   onStop,
   placeholder,
-  refused,
+  refused = [],
+  onRestored = () => {},
   incomingFiles,
 }: Dojo3ComposerProps) {
   // Unsent work stays with the agent it was written for.
@@ -71,7 +74,7 @@ export function Dojo3Composer({
   const [uploading, setUploading] = useAgentState(agentId, false, true);
   const [mode, setMode] = useAgentState<'text' | 'file'>(agentId, 'text', true);
   const [dragOver, setDragOver] = useState(false);
-  const restored = useRestoredDraft(agentId, refused, input, pendingFiles.length, setInput);
+  const restored = useRestoredDraft(agentId, refused, onRestored, input, uploading, setInput);
 
   const composerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -417,6 +420,7 @@ export function Dojo3Composer({
     if (!content && pendingFiles.length === 0 && restored.kept.length === 0) return;
     if (uploading) return;
 
+    const sentKept = restored.kept;
     let attachments: AttachmentInfo[] | undefined = restored.kept.length ? restored.kept : undefined;
 
     if (pendingFiles.length > 0) {
@@ -431,15 +435,16 @@ export function Dojo3Composer({
       pendingFiles.forEach((pf) => {
         if (pf.previewUrl) URL.revokeObjectURL(pf.previewUrl);
       });
-      setPendingFiles([]);
+      // A file dropped or pasted during the upload waits for the next message.
+      setPendingFiles((prev) => prev.filter((pf) => !pendingFiles.includes(pf)));
     }
 
     setInput('');
-    restored.clearKept();
+    restored.drop(sentKept);
     setMode('text');
     launchMote();
     dojoOrb.setState('thinking');
-    onSend(content || '(attached files)', attachments);
+    onSend(content || FILES_ONLY, attachments);
   }, [input, pendingFiles, restored.kept, uploading, agentId, launchMote, dojoOrb, onSend]);
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -556,7 +561,7 @@ export function Dojo3Composer({
                     detail={`${pf.file.name} (${formatFileSize(pf.file.size)})`}
                     preview={pf.previewUrl}
                     label={pf.previewUrl ? undefined : (pf.file.name.split('.').pop() ?? '').slice(0, 4).toUpperCase()}
-                    onRemove={() => removeFile(i)}
+                    onRemove={uploading ? undefined : () => removeFile(i)}
                   />
                 ))}
               </div>
@@ -601,7 +606,7 @@ export function Dojo3Composer({
                   name={pf.file.name}
                   label={truncateName(pf.file.name)}
                   size={formatFileSize(pf.file.size)}
-                  onRemove={() => removeFile(i)}
+                  onRemove={uploading ? undefined : () => removeFile(i)}
                 />
               ))}
             </div>

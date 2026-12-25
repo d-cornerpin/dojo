@@ -1037,6 +1037,14 @@ details[open] > summary::after { transform: rotate(45deg); }
   84%  { transform: translate(calc(-15px * var(--dojo3-bob)), calc(-10px * var(--dojo3-bob))); }
   100% { transform: translate(0, 0); }
 }
+/* A short screen (a phone held sideways): a smaller orb higher up, and the form scrolls into reach. */
+@media (max-height: 640px) {
+  .dojo3-stage.dojo3-login {
+    --dojo3-orb-top: 30px;
+    --dojo3-orb-size: 72px;
+  }
+  .dojo3-login .dojo3-stage__main { overflow: hidden auto; }
+}
 .dojo3-login__center {
   position: absolute;
   left: 50%;

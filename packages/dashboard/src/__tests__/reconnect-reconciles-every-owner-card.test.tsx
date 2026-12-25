@@ -11,7 +11,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 
 const { server, ws } = vi.hoisted(() => ({
   /** What the server's owner-card route answers, and what the dismiss route was told. */
-  server: { cards: [] as Array<{ words: string; severity: string; cardKey?: string }>, dismissed: [] as string[], gets: 0 },
+  server: { cards: [] as Array<{ words: string; severity: string; cardKey?: string }>, dismissed: [] as string[], gets: 0, hold: null as Promise<void> | null },
   ws: {
     status: 'connected' as 'connected' | 'connecting' | 'disconnected',
     handlers: new Map<string, Set<(e: unknown) => void>>(),
@@ -24,7 +24,9 @@ vi.mock('../lib/api', async () => {
     request: vi.fn(async (p: string, opts: RequestInit = {}) => {
       if (p === '/config/owner-notices' && (opts.method ?? 'GET') === 'GET') {
         server.gets++;
-        return { ok: true, data: server.cards.map((c) => ({ ...c })) };
+        const data = server.cards.map((c) => ({ ...c }));
+        await server.hold;
+        return { ok: true, data };
       }
       if (p === '/config/owner-notices/dismiss' && opts.method === 'POST') {
         const { cardKey } = JSON.parse(String(opts.body)) as { cardKey?: string };
@@ -86,6 +88,7 @@ beforeEach(() => {
   server.cards = [];
   server.dismissed = [];
   server.gets = 0;
+  server.hold = null;
   ws.status = 'connected';
   ws.handlers.clear();
 });
@@ -118,5 +121,18 @@ describe('reconnect reconciles every owner card', () => {
     await waitFor(() => expect(server.gets).toBe(2));
     expect(screen.getByText(PAUSED)).toBeTruthy();
     expect(screen.getByText('An agent error card.')).toBeTruthy();
+  });
+
+  it('a warning heard while the standing list is on its way stays, and one cleared then stays gone', async () => {
+    let answer: () => void = () => {};
+    server.hold = new Promise<void>((resolve) => { answer = resolve; });
+    server.cards = [{ words: PAUSED, severity: 'notice' }];
+    render(tree());
+    await waitFor(() => expect(server.gets).toBe(1));
+    emit('chat:error', { agentId: 'platform', error: BUDGET, severity: 'warning', retryable: false });
+    emit('chat:error', { agentId: 'platform', error: PAUSED, severity: 'info', retryable: false });
+    await act(async () => { answer(); });
+    expect(screen.getByText(BUDGET)).toBeTruthy();
+    expect(screen.queryByText(PAUSED)).toBeNull();
   });
 });

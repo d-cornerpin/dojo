@@ -7,7 +7,7 @@
  *   - Kicks off the install via /api/voice/models/:kind/:id.
  *   - Progress bars driven by voice:model_download WS broadcasts.
  *   - "Run in background" hides the modal but lets the install keep going.
- *   - On all-complete, auto-dismisses and signals the parent to start voice.
+ *   - When the install call answers that all are on disk, auto-dismisses and signals the parent to start voice.
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -31,6 +31,7 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
   const [models, setModels] = useState<api.VoiceModelsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [installing, setInstalling] = useState(false);
+  const [installed, setInstalled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [downloads, setDownloads] = useState<Record<string, { downloaded: number; total: number }>>({});
   const [minimized, setMinimized] = useState(false);
@@ -63,7 +64,7 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
   }, [ws]);
 
   // Surface a failed download/install: otherwise the bar and "Downloading"
-  // state stay stuck (auto-close only fires on all-complete). Clear and report.
+  // state stay stuck. Clear and report.
   useEffect(() => {
     const unsub = ws.subscribe('voice:model_install_error', (event) => {
       if (event.type !== 'voice:model_install_error') return;
@@ -82,18 +83,14 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
   // What needs to download: the server's list for the saved engines, as read when the panel opened.
   const missing = models?.missing ?? null;
 
-  // Auto-close once all required items finished downloading, or at once when there is nothing to install.
+  // Auto-close once all required items are on disk, or at once when there is nothing to install.
+  // The byte counts only draw the bars: a frame lost with the socket must not hold the window.
   useEffect(() => {
-    if (!missing) return;
-    const allDone = installing && missing.every((m) => {
-      const dl = downloads[`${m.kind}/${m.id}`];
-      return dl && dl.total > 0 && dl.downloaded >= dl.total;
-    });
-    if (missing.length > 0 && !allDone) return;
+    if (!missing || (missing.length > 0 && !installed)) return;
     // Small delay so the final 100% bar is visible.
     const timer = setTimeout(() => onComplete(), missing.length > 0 ? 800 : 0);
     return () => clearTimeout(timer);
-  }, [installing, missing, downloads, onComplete]);
+  }, [installed, missing, onComplete]);
 
   const totalBytes = useMemo(
     () => (missing ?? []).reduce((s, m) => s + (m.approxBytes ?? 0), 0),
@@ -116,7 +113,8 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
       return next;
     });
     const res = await api.installMissingVoiceModels(missing);
-    if (!res.ok) { setError(res.error); setInstalling(false); }
+    if (res.ok) setInstalled(true);
+    else { setError(res.error); setInstalling(false); }
   };
 
   const dialog = (body: ReactNode) => (

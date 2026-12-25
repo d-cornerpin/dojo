@@ -249,6 +249,8 @@ export const GlobalAlerts = () => {
   const toast = useToast();
   const { addActionToast, removeToastByKey } = toast;
 
+  // Cards a live event or the X has spoken for since the standing list was last asked for.
+  const touched = useRef(new Set<string>());
   // Owner notices reach this tab as platform-spoken `chat:error` frames and stay
   // sticky until dismissed (the X tells the server). On every connect the server's
   // standing cards are re-fetched, so a card outlives a page reload; an `info`
@@ -266,6 +268,7 @@ export const GlobalAlerts = () => {
     return addActionToast({
       message: words, dedupeKey, level: critical ? 'error' : 'warning',
       onDismiss: () => {
+        touched.current.add(dedupeKey);
         void api.request('/config/owner-notices/dismiss', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cardKey }),
         });
@@ -281,14 +284,17 @@ export const GlobalAlerts = () => {
   useEffect(() => {
     if (connectionStatus !== 'connected') return;
     let current = true;
+    touched.current.clear();
     void api.request<Array<{ words: string; severity: string; cardKey?: string; cardClass?: 'action' | 'informational' }>>('/config/owner-notices').then((r) => {
       if (!current || !r.ok || !Array.isArray(r.data)) return;
       const standing = new Set(r.data.map((c) => `owner-alert:${c.cardKey ?? c.words}`));
       for (const t of onScreen.current) {
-        if (t.dedupeKey?.startsWith('owner-alert:') && !standing.has(t.dedupeKey)) removeToastByKey(t.dedupeKey);
+        const key = t.dedupeKey;
+        if (key?.startsWith('owner-alert:') && !standing.has(key) && !touched.current.has(key)) removeToastByKey(key);
       }
       for (const c of r.data) {
         const key = `owner-alert:${c.cardKey ?? c.words}`;
+        if (touched.current.has(key)) continue;   // the list is older than what was heard since
         if (onScreen.current.some((t) => t.dedupeKey === key && t.message === c.words)) continue;   // already shown: no second startle
         showOwnerCard(c.words, c.severity === 'critical', c.cardKey, c.cardClass);
       }
@@ -300,6 +306,7 @@ export const GlobalAlerts = () => {
     const unsub = subscribe('chat:error', (event: WsEvent) => {
       const e = event as ChatErrorEvent;
       if (e.agentId !== PLATFORM_SENDER) return;
+      touched.current.add(`owner-alert:${e.cardKey ?? e.error}`);
       if (e.severity === 'info') removeToastByKey(`owner-alert:${e.cardKey ?? e.error}`);
       else showOwnerCard(e.error, e.severity === 'error', e.cardKey, e.cardClass);
     });

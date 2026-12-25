@@ -48,4 +48,20 @@ describe('files kept from a refused send', () => {
     await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api).sendMessage.mock.calls[1]).toEqual(['agent-two', 'hello B', undefined]);
   });
+
+  it('a refusal heard on another agent is back whole in its own box after switching back', async () => {
+    vi.mocked(api).getAgent.mockResolvedValue({ ok: true, data: { id: 'primary', status: 'idle' } } as never);
+    let refuse: (v: unknown) => void = () => {};
+    vi.mocked(api).sendMessage.mockReturnValue(new Promise((r) => { refuse = r; }) as never);
+    render(chatPage);
+    const box = () => screen.getByRole('textbox') as HTMLTextAreaElement;
+    const long = 'abc '.repeat(60).trim();
+    fireEvent.change(box(), { target: { value: long } });
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
+    await act(async () => { fireEvent.click(screen.getByText('switch-agent')); });
+    await act(async () => { refuse({ ok: false, error: 'busy' }); });
+    expect(box().value, 'the first agent\'s words showed on the second').toBe('');
+    await act(async () => { fireEvent.click(screen.getByText('switch-back')); });
+    expect(box().value).toBe(long);
+  });
 });

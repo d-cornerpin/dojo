@@ -1483,7 +1483,7 @@ void main(){
     mouse.x = e.clientX;
     mouse.y = e.clientY;
     mouse.in = 1;
-    poke();
+    if (quality !== 'static') poke(); // the frozen orb does not follow the pointer
   };
   const onPointerLeave = () => (mouse.in = 0);
   let ripple = { t0: -99, ang: 0, amp: 0 };

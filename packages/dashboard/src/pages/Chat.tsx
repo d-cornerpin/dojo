@@ -1023,8 +1023,8 @@ export const Chat = ({ panel = null }: ChatProps) => {
     };
   }, [subscribe, AGENT_ID, applyMood]);
 
-  const [refused, setRefused] = useState<RefusedDraft>();
-  const refusedSeq = useRef(0);
+  const [refused, setRefused] = useState<RefusedDraft[]>([]);
+  const onRestored = useCallback((back: RefusedDraft[]) => setRefused((list) => list.filter((r) => !back.includes(r))), []);
 
   const handleSend = async (content: string, attachments?: AttachmentInfo[]) => {
     const wasWorking = isWorking; // a send made behind a running turn is the one that can be taken back
@@ -1059,12 +1059,10 @@ export const Chat = ({ panel = null }: ChatProps) => {
         setIsWorking(wasWorking);
         setAwaitingUserReply(wasAwaiting);
       }
-      // The server refused it: take the bubble back out and put the text (and attachments) back in the
-      // composer. If he has typed something new since, keep his work and show a short preview instead.
+      // The server refused it: take the bubble back out and hand the text (and attachments) to the composer.
       setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
-      setRefused({ id: ++refusedSeq.current, agentId: AGENT_ID, text: content, attachments, done: (restored) => toast.error(restored
-        ? `${result.error} Your message was not sent. It is back in the box so you can edit and resend.`
-        : `${result.error} Your message was not sent: "${content.slice(0, 80)}${content.length > 80 ? '…' : ''}"`) });
+      setRefused((list) => [...list, { agentId: AGENT_ID, text: content, attachments }]);
+      toast.error(`${result.error} Your message was not sent. It goes back in the box for the agent you sent it to, so you can edit and resend.`);
     } else {
       plan?.commit();
       noteSent(result.data.messageId, wasWorking);
@@ -1233,6 +1231,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       onSend={handleSend}
       incomingFiles={windowPictureFiles}
       refused={refused}
+      onRestored={onRestored}
       isWorking={showWorkingUi}
       canStop={canStop}
       placeholder={activeAgentName ? `Message ${activeAgentName}` : undefined}

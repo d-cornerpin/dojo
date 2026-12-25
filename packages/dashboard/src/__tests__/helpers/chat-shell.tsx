@@ -9,7 +9,12 @@ import { OrbProvider } from '../../components/orb/OrbProvider';
 
 function SwitchAgent() {
   const { selectAgent } = useActiveAgent();
-  return <button onClick={() => selectAgent({ id: 'agent-two', name: 'Second agent' })}>switch-agent</button>;
+  return (
+    <>
+      <button onClick={() => selectAgent({ id: 'agent-two', name: 'Second agent' })}>switch-agent</button>
+      <button onClick={() => selectAgent(null)}>switch-back</button>
+    </>
+  );
 }
 
 export const chatPage = (

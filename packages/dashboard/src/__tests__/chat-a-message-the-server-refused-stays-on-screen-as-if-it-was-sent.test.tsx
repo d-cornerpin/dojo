@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import type { ReactElement } from 'react';
+import { StrictMode, type ReactElement } from 'react';
 import { resetFrames } from './helpers/frames';
 
 vi.mock('../lib/api', async () => {
@@ -94,7 +94,7 @@ describe('a refused chat message', () => {
     expect(vi.mocked(api).sendMessage.mock.calls[1][2]).toEqual([att]);
   });
 
-  it('keeps what he typed since: the box is not overwritten and the toast carries a short preview', async () => {
+  it('keeps what he typed since: the refused message goes back above it, whole', async () => {
     history(); agent();
     let refuse: (v: unknown) => void = () => {};
     vi.mocked(api).sendMessage.mockReturnValue(new Promise((r) => { refuse = r; }) as never);
@@ -105,10 +105,26 @@ describe('a refused chat message', () => {
     fireEvent.change(box(), { target: { value: 'something new' } });
     await act(async () => { refuse({ ok: false, error: 'Agent is terminated' }); });
     await waitFor(() => expect(toasts().some((t) => t.level === 'error')).toBe(true));
-    expect(box().value).toBe('something new');
-    expect(errorToast()).toContain('not sent');
-    expect(errorToast()).toContain('abc abc');
-    expect(errorToast().length).toBeLessThan(200);
+    expect(box().value).toBe(`${long.trim()}\n\nsomething new`);
+    expect(errorToast()).toContain('back in the box');
+  });
+
+  it('two messages refused while files upload both come back, once, in the order sent', async () => {
+    history(); agent();
+    const refuse: Array<(v: unknown) => void> = [];
+    vi.mocked(api).sendMessage.mockImplementation((() => new Promise((r) => { refuse.push(r); })) as never);
+    let uploaded: (v: unknown) => void = () => {};
+    vi.mocked(api).uploadFiles.mockReturnValue(new Promise((r) => { uploaded = r; }) as never);
+    const { container } = render(<StrictMode>{shell(<Chat />)}</StrictMode>);
+    await typeAndSend('first words');
+    await typeAndSend('second words');
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['x'], 'n.txt')] } });
+    await typeAndSend('third with a file');
+    await act(async () => { refuse[0]({ ok: false, error: 'busy' }); });
+    await act(async () => { refuse[1]({ ok: false, error: 'busy' }); });
+    await act(async () => { uploaded({ ok: false, error: 'upload broke' }); });
+    expect(box().value).toBe('first words\n\nsecond words\n\nthird with a file');
   });
 
   it('a sent message keeps its bubble', async () => {

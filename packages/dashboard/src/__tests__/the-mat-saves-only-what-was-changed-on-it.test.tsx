@@ -143,6 +143,15 @@ describe('the Technique Mat', () => {
     expect(outgoing.match(/\(name="[^"]*"/g)).toEqual(Array(4).fill('(name="t1"'));
   });
 
+  it('the folder name of a technique that exists cannot be typed over, a new one can', async () => {
+    const box = () => screen.getByPlaceholderText('e.g. git-branch-cleanup') as HTMLInputElement;
+    const view = await openMat('new');
+    expect(box().readOnly).toBe(false);
+    view.unmount();
+    await openMat();
+    expect(box().readOnly).toBe(true);
+  });
+
   it('a refused save_technique leaves no id: Save creates and writes over nothing', async () => {
     await openMat('new');
     act(() => { emitFrame('chat:tool_call', { agentId: 'trainer-1', tool: 'save_technique', args: { name: 'taken', display_name: 'Taken', instructions: 'x' } }); });

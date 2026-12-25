@@ -110,6 +110,8 @@ export class VoiceClient {
   // After a barge-in, drop in-flight WAV chunks; the TTS backend checks the
   // abort signal only between sentences. Cleared on the next tts_start.
   private discardIncomingAudio = false;
+  // Counts the times playback was cut off (stop, barge-in, sleep): a sound still decoding then is stale.
+  private cuts = 0;
   private isCapturing = false;
   // A suppressed speech-start (echo with barge-in off); its end must no-op.
   private suppressedCurrentUtterance = false;
@@ -576,9 +578,10 @@ export class VoiceClient {
     if (ctx.state === 'suspended') {
       void ctx.resume().catch(() => { /* ignore */ });
     }
+    const session = this.session;
     void (async () => {
       const buffer = await this.loadChime(url);
-      if (!buffer) return;
+      if (!buffer || session !== this.session) return;
       try {
         const source = ctx.createBufferSource();
         source.buffer = buffer;
@@ -592,6 +595,7 @@ export class VoiceClient {
     if (!this.audioContext) return;
     // Barge-in drop: skip the chunk; re-checked after the async decode.
     if (this.discardIncomingAudio) return;
+    const cuts = this.cuts;
     // iOS suspends the context on screen lock or app switch; resume first or
     // the chunk lands in a silent queue.
     if (this.audioContext.state === 'suspended') {
@@ -604,9 +608,8 @@ export class VoiceClient {
       console.warn('[voice] decodeAudioData failed', err);
       return;
     }
-    // Re-check: barge-in may have fired during decode, and a buffer that
-    // played on would talk over the user.
-    if (this.discardIncomingAudio) return;
+    // A cut during the decode: playing on would talk over the user, or into the next session.
+    if (cuts !== this.cuts) return;
     const source = this.audioContext.createBufferSource();
     source.buffer = audioBuffer;
     source.connect(this.audioContext.destination);
@@ -634,6 +637,7 @@ export class VoiceClient {
   }
 
   private cancelPlayback(): void {
+    this.cuts += 1;
     for (const src of this.scheduledSources) {
       try { src.onended = null; src.stop(); } catch { /* ignore */ }
     }

@@ -96,6 +96,7 @@ export function TechniqueMatDock() {
         <Field label="Folder name">
           <input
             value={canvas.name}
+            readOnly={canvas.state !== undefined}
             onChange={(e) => onChange({ name: e.target.value })}
             placeholder="e.g. git-branch-cleanup"
           />
