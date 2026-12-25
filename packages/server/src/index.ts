@@ -166,16 +166,16 @@ async function bindPortFirst(fetchHandler: (request: Request, env: unknown) => R
 
 async function main(): Promise<void> {
   setLogScrub((text, agentId) => redactText(text, agentId ? [agentId] : []));
-  // The process stamps its start, pid, version and build sha first, so "which code is this server running?" is
-  // answered by the process itself; the dead process's start is read before it is replaced, for the boot sweep.
+  // The process before this one's start is read before this one stamps over it, for the boot sweep.
   const previous = stampOnDisk();
   const previousStartMs = Date.parse(previous.startedAt ?? '') || null;
-  writeBootStamp();
   logger.info('Starting Dojo Agent Platform...');
 
   // Until the real app is built at the end of boot, every request gets the 503 starting answer.
   let appFetch: ((request: Request, env: unknown) => Response | Promise<Response>) | null = null;
   const server = await bindPortFirst((request, env) => (appFetch ? appFetch(request, env) : startingAnswer(request)));
+  // Stamped only by the process that holds the port, so a second copy never names itself as the server.
+  writeBootStamp();
   keepMacAwake();
 
   // Track in-flight responses so shutdown can close their connections (gateway/close-servers.ts).

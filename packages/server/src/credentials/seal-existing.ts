@@ -32,10 +32,25 @@ function sealTable(spec: TokenTable): number {
   return converted;
 }
 
+/** The old `config` sign-in of a kind that has an account row: the seed never reads it again, so its tokens are
+ *  a readable duplicate and its flags would bring a removed account back. */
+function dropCopiedLegacySignIns(): void {
+  for (const [table, provider] of [['google_accounts', 'gws'], ['microsoft_accounts', 'ms']] as const) {
+    for (const kind of ['agent', 'user'] as const) {
+      const prefix = kind === 'agent' ? `${provider}_` : `${provider}_user_`;
+      const keys = ['access_token', 'refresh_token', 'connected', 'account_email'].map((k) => prefix + k);
+      getDb()
+        .prepare(`DELETE FROM config WHERE key IN (?, ?, ?, ?) AND EXISTS (SELECT 1 FROM ${table} WHERE kind = ?)`)
+        .run(...keys, kind);
+    }
+  }
+}
+
 /** Seal both providers' tokens; runs at boot after the legacy seed so new rows never rest plaintext. */
 export async function sealWorkspaceTokensAtRest(): Promise<number> {
   // Never throws: boot must still serve mail from existing tokens when the master key is unreadable.
   try {
+    dropCopiedLegacySignIns();
     const { updateGoogleAccount } = await import('../google/accounts.js');
     const { updateMicrosoftAccount } = await import('../microsoft/accounts.js');
     const converted =

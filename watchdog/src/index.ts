@@ -395,16 +395,21 @@ function alertDbIntegrity(status: string): void {
   if (sendAlert(state, 'db_integrity', getImessageRecipient(), 'Watchdog: Database integrity check failed.', sendIMessage)) saveState();
 }
 
-function checkDatabaseIntegrity(): void {
+// The day's wait starts only at an answer: a busy or missing database is tried again at the next check.
+function integrityAnswered(): void {
   state.lastIntegrityAt = Date.now();
   saveState();
+}
+
+function checkDatabaseIntegrity(): void {
+  let db: Database.Database | undefined;
   try {
     if (!fs.existsSync(DB_PATH)) return;
 
-    const db = new Database(DB_PATH, { readonly: true });
+    db = new Database(DB_PATH, { readonly: true });
     db.pragma('busy_timeout = 3000');
     const result = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
-    db.close();
+    integrityAnswered();
 
     const status = result[0]?.integrity_check ?? 'unknown';
     if (status !== 'ok') {
@@ -420,7 +425,12 @@ function checkDatabaseIntegrity(): void {
     // A file too damaged for the check to run THROWS rather than answering; that is the worst
     // case and must reach the owner like any other integrity failure. Busy/locked stays quiet.
     const damaged = integrityFailureFromError(err);
-    if (damaged) alertDbIntegrity(damaged);
+    if (damaged) {
+      integrityAnswered();
+      alertDbIntegrity(damaged);
+    }
+  } finally {
+    db?.close();
   }
 }
 

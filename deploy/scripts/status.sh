@@ -23,11 +23,13 @@ else
 fi
 
 # Health check
-HEALTH=$(curl -s http://localhost:3001/api/health 2>/dev/null)
-if [[ -n "$HEALTH" ]]; then
+HEALTH=$(curl -s -m 10 http://localhost:3001/api/health 2>/dev/null)
+if [[ "$HEALTH" == *'"ok":true'* && "$HEALTH" != *'"db":"error"'* ]]; then
     AGENTS=$(echo "$HEALTH" | grep -o '"agents":[0-9]*' | cut -d: -f2)
     UPTIME=$(echo "$HEALTH" | grep -o '"uptime":[0-9]*' | cut -d: -f2)
     echo "  API:       ✅ Healthy (${AGENTS} agents, uptime: ${UPTIME}s)"
+elif [[ -n "$HEALTH" ]]; then
+    echo "  API:       ⚠️  Answering, but not ready (still starting, or a database error)"
 else
     echo "  API:       ❌ Not responding"
 fi

@@ -84,7 +84,7 @@ export async function refreshBundledWatchdog(opts: { force?: boolean } = {}): Pr
     const env = { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}` };
 
     // Switch the built code in whole (see healWatchdogDistSwap), preserving node_modules: install.sh built the
-    // native module there and the bundle ships none. The version marker is written last, so a cut-off refresh retries.
+    // native module there and the bundle ships none. The version marker is written last, so a cut-off or failed refresh retries.
     const dist = path.join(INSTALLED_DIR, 'dist');
     await execAsync(`rm -rf "${dist}.next" "${dist}.previous" && cp -R "${path.join(BUNDLE_DIR, 'dist')}" "${dist}.next"`, { timeout: 30000, env });
     // package.json says "type": "module"; a truncated one makes node misread every file, so swap a whole copy.
@@ -93,17 +93,20 @@ export async function refreshBundledWatchdog(opts: { force?: boolean } = {}): Pr
     if (fs.existsSync(dist)) fs.renameSync(dist, `${dist}.previous`);
     fs.renameSync(`${dist}.next`, dist);
     fs.rmSync(`${dist}.previous`, { recursive: true, force: true });
-    await execAsync(`cp -f "${path.join(BUNDLE_DIR, VERSION_FILE)}" "${path.join(INSTALLED_DIR, VERSION_FILE)}"`, { timeout: 15000 });
-
-    if (!fs.existsSync(path.join(INSTALLED_DIR, 'node_modules'))) {
+    // npm writes its lock inside node_modules last, so a folder without it is a cut-off install.
+    if (!fs.existsSync(path.join(INSTALLED_DIR, 'node_modules', '.package-lock.json'))) {
       try {
         await execAsync('npm install --omit=dev', { cwd: INSTALLED_DIR, timeout: 120000, env });
       } catch (err) {
         logger.warn('Watchdog node_modules install failed (non-fatal)', {
           error: err instanceof Error ? err.message : String(err),
         });
+        // A half install and an old marker would both read as done on the next start.
+        for (const left of ['node_modules', VERSION_FILE]) fs.rmSync(path.join(INSTALLED_DIR, left), { recursive: true, force: true });
+        return { refreshed: false, reason: 'dependency-install-failed' };
       }
     }
+    await execAsync(`cp -f "${path.join(BUNDLE_DIR, VERSION_FILE)}" "${path.join(INSTALLED_DIR, VERSION_FILE)}"`, { timeout: 15000 });
 
     // `-k` kills the running instance and relaunches it under the same launchd label. On failure the old
     // watchdog keeps running under KeepAlive and the next update retries.

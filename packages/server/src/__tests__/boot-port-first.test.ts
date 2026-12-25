@@ -71,9 +71,14 @@ function seedEstablishedBox(): void {
   db.close();
 }
 
+// The stamp the running server left: a second instance must not put its own pid over it.
+const RUNNING_STAMP = JSON.stringify({ pid: 4242, startedAt: '2026-01-01T00:00:00.000Z' });
+const stampPath = (): string => path.join(scratchHome, '.dojo', 'server-boot.json');
+
 beforeAll(async () => {
   scratchHome = fs.mkdtempSync(path.join((process.env.DOJO_TEST_HOME_ROOT || os.tmpdir()), 'dojo-portfirst-'));
   seedEstablishedBox();
+  fs.writeFileSync(stampPath(), RUNNING_STAMP);
   squatter = net.createServer();
   await new Promise<void>((resolve, reject) => {
     squatter.once('error', reject);
@@ -133,6 +138,7 @@ describe('boot order: the port is bound before any database work', () => {
     // stopped at the first one would hide whether the other also moved.
     expect.soft(agent.status, `the boot path reaped an agent on a box it does not own:\n${said}`).toBe('working');
     expect.soft(migrated, `the boot path ran migrations before it had the port:\n${said}`).toBeUndefined();
+    expect.soft(fs.readFileSync(stampPath(), 'utf8'), `the duplicate wrote itself into the running server's boot record:\n${said}`).toBe(RUNNING_STAMP);
     expect(exit.timedOut, `the duplicate instance never exited:\n${said}`).toBe(false);
     expect(exit.code, `expected a non-zero exit:\n${said}`).not.toBe(0);
     expect(said, 'nothing said the port was the reason').toMatch(/in use|EADDRINUSE/i);
