@@ -258,8 +258,8 @@ export function createProject(params: {
         const taskId = uuidv4();
         taskIds.push(taskId);
 
-        // All subtasks land in 'in_progress': 'on_deck' is reserved for work scheduled for later, so the assigned
-        // agent and the PM keep seeing it. original_description is an immutable copy of the user's original ask.
+        // All subtasks land in 'in_progress' ('on_deck' is for work that waits: a later start or another step), so the
+        // assigned agent and the PM keep seeing it. original_description is an immutable copy of the user's original ask.
         openTrackerTask({
           id: taskId,
           projectId,
@@ -452,8 +452,8 @@ export function createTask(params: {
 }): string {
   const { projectId, title, description, assignedTo, createdBy, priority, stepNumber, dependsOn, phase, kind, goal } = params;
 
-  // 'on_deck' is reserved for tasks with a future scheduled_start (the scheduler moves them to 'in_progress'
-  // at fire time). createTask takes no schedule: the trackerCreateTask wrapper applies it after this insert.
+  // 'on_deck' is for tasks that wait: on a future scheduled_start (the scheduler starts them) or on another step.
+  // createTask takes no schedule: the trackerCreateTask wrapper applies it after this insert.
   const taskId = openTrackerTask({
     projectId: projectId ?? null,
     title,
@@ -508,8 +508,8 @@ export function broadcastTaskSettled(id: string, announced: Task | null): boolea
 
 /**
  * Engine-driven task creation for A2A ASSIGN intent (called from deliverA2AMessage), so the assignment is
- * tracked from the handoff with no LLM cooperation. A later ASSIGN on the same thread is a clarification:
- * it returns the existing task id. Null only on a hard DB error; the message itself still delivers.
+ * tracked from the handoff with no LLM cooperation. A later ASSIGN while the thread's task is being worked is a
+ * clarification and returns that task. Null only on a hard DB error; the message itself still delivers.
  */
 export function autoCreateAssignTask(params: {
   senderId: string;
@@ -541,9 +541,9 @@ export function autoCreateAssignTask(params: {
       return null;
     }
 
-    // Reuse if a task already exists for this thread.
+    // Reuse the thread's task while it is being worked; a job sent after it was handed in or closed is a new task.
     const existing = db
-      .prepare(`SELECT work.id AS id, work.goal AS goal, work.agent_id AS worker FROM work WHERE ${TASK_WHERE} AND work.a2a_thread_id = ? LIMIT 1`)
+      .prepare(`SELECT work.id AS id, work.goal AS goal, work.agent_id AS worker FROM work WHERE ${TASK_WHERE} AND work.a2a_thread_id = ? AND work.state NOT IN ('handed_in', 'done', 'failed', 'abandoned') LIMIT 1`)
       .get(params.threadId) as { id: string; goal: string | null; worker: string } | undefined;
     if (existing?.id) {
       if (existing.worker === params.receiverId) patchWork(existing.id, { goal: `${existing.goal ?? ''}\nAdded: ${params.payload.trim()}`.trim().slice(0, 2000) });   // reviewed against every brief

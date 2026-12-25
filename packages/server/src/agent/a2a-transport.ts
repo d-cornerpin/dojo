@@ -34,7 +34,7 @@ import {
   dueJoinsUnderClosedParent,
   failJoinClosed, clearJoinCompilePending,
   claimFailedJoinForLateAnswer, threadHopCountInWindow, bumpThreadHopCount, hopWindowLapsed,
-  extendJoinTtl, jobOfPieceSql, abandonedBySql,
+  extendJoinTtl, jobOfPieceSql, abandonedBySql, progressAnswerSql, storedProgressSql,
   type JoinChild, type JoinState, type JoinPiece, type PieceSettleResult,
 } from '../work/store.js';
 import { joinFailureNotice, joinFailureReason } from './join-failure-notice.js';
@@ -314,6 +314,7 @@ export interface A2ADeliveryResult {
    *  result carries. A refusal is never a hold: the reply still lands and settles as it would. */
   handOff?: { applied: boolean; message: string };
   answeredRequestOnThread?: boolean;   // threadless send: the reply went on the request it answers
+  progressAnswer?: boolean;   // word on an open job: it hands nothing in
   /** A final reply addressed to `system` that the engine took for the task it opened on that thread:
    *  delivered with the thread id, but no message row, no wake, no broadcast. */
   engineTookReply?: boolean;
@@ -448,7 +449,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   const senderName = senderRow?.name ?? envelope.fromAgent;
 
   // ASSIGN auto-creates a tracker task so the handoff is tracked, visible to both sides, and the
-  // PM poke loop picks up stalled ones. An existing task on the thread is reused as clarification.
+  // PM poke loop picks up stalled ones. A task still being worked on the thread is reused.
   const msgId = uuidv4();
   let autoTask: { taskId: string; isNew: boolean } | null = null;
   if (effectiveIntent === 'ASSIGN') {
@@ -468,6 +469,14 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
       }, envelope.fromAgent);
     }
   }
+
+  // A progress word on an open job does not hand it in (a declared hand-off is no progress word). It settles only the
+  // piece its question opened; otherwise it wakes its asker as itself. The piece is read BEFORE it lands below.
+  const joinChild = openPieceOf(envelope.fromAgent, target.id, threadId);
+  const progressAnswer = effectiveIntent === 'ANSWER' && !envelope.handsOffThread?.trim()
+    && isProgressAnswer(envelope.fromAgent, target.id, threadId);
+  const unlanded = progressAnswer && joinChild?.intent !== 'QUESTION';
+  if (unlanded) requiresResponse = true;
 
   // The footer reflects the intent's reply rules in three states, so a closed-but-waking intent
   // never gets a "Reply expected" footer. The EIGHT come from the id's VARYING region, not the front.
@@ -491,6 +500,8 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
         + `A plain reply is read as YOUR finished work. If it cannot be done at all, reply `
         + `with intent FAIL.]`;
     }
+  } else if (unlanded) {
+    threadInfo = `\n\n[Thread ${threadShort} | How the work is going, not its result: their job is still open. Tell whoever asked, on the channel they asked on.]`;
   } else if (effectiveIntent === 'ANSWER' || effectiveIntent === 'DELIVERABLE') {
     // Terminal but wake: use the content; to keep talking, start a NEW thread (omit thread_id).
     threadInfo = `\n\n[Thread ${threadShort} | Closed, use the content above (do NOT reply on this thread). To start a new conversation with the sender, omit thread_id and pick QUESTION/ASSIGN/BLOCK.]`;
@@ -506,8 +517,6 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   // A deliverable to the primary gets an owner-surface hint; ops senders and join-owned threads
   // are excluded: ops traffic is not user-facing, and the join puts its answer back itself.
   let primaryDeliverableHint = '';
-  // Read BEFORE the piece lands below: landing settles the child.
-  const joinChild = openPieceOf(envelope.fromAgent, target.id, threadId);
   try {
     const { isPrimaryAgent, isPMAgent, isHealerAgent } = await import('../config/platform.js');
     const targetIsPrimary = isPrimaryAgent(target.id);
@@ -515,7 +524,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
     const isDeliverableShape =
       autoPromotedFromFyi ||
       (effectiveIntent === 'DELIVERABLE' || effectiveIntent === 'ANSWER');
-    if (targetIsPrimary && !senderIsOps && isDeliverableShape && !joinChild && !failedPieceOf(envelope.fromAgent, target.id, threadId)
+    if (targetIsPrimary && !senderIsOps && isDeliverableShape && !unlanded && !joinChild && !failedPieceOf(envelope.fromAgent, target.id, threadId)
       && !sentBackPiece(target.id, threadId, envelope.fromAgent)) {
       primaryDeliverableHint = deliverableArrivedNote(senderName);
     }
@@ -593,7 +602,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   // Only an answer on a DELEGATED thread lands on its join, once its row and files are saved; a reply the join
   // owns wakes nobody (its request is the wake). A question or a note reaches the agent as itself.
   let handOffReport: { applied: boolean; message: string } | undefined;
-  if (FINAL_REPLY_INTENTS.has(effectiveIntent)) {
+  if (FINAL_REPLY_INTENTS.has(effectiveIntent) && !unlanded) {
     try {
       const landed = await landReplyOnJoin({
         agentId: target.id, threadId, threadShort, payload: envelope.payload ?? '',
@@ -692,6 +701,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
     autoTaskIsNew: autoTask?.isNew,
     autoPromotedFromFyi,
     handOff: handOffReport,
+    progressAnswer,
     answeredRequestOnThread: servedThreadId !== null,
   };
 }
@@ -843,18 +853,28 @@ function failedPieceOf(sender: string, agentId: string, threadId: string): { chi
   return f && (pieceAnswerers(given, threadId)?.includes(sender) ?? true) ? f : null;
 }
 
+/** Is the ANSWER about to be stored a progress word? Judged on what the helper's live turn has seen. */
+const isProgressAnswer = (helper: string, asker: string, thread: string): boolean => (getDb().prepare(
+  `SELECT ${progressAnswerSql({ helper: '@helper', asker: '@asker', thread: '@thread', seen: '@seen', seq: '@seq', at: '@at' })} AS p`,
+).get({ helper, asker, thread, seen: turnContext(helper)?.pickupSeq ?? Number.MAX_SAFE_INTEGER, seq: Number.MAX_SAFE_INTEGER, at: Date.now() }) as { p: number }).p === 1;
+
 /** A reply that ARRIVED (from one of `senders`, when given) but never landed on its piece. Bounded by created_at so
  *  the lookup rides the index, keyed on the FULL thread id. */
 export function findUnlandedInboundReply(
   agentId: string, threadId: string, sinceMs: number, senders: string[] | null = null,
 ): { payload: string; senderName: string; messageId: string; senderId: string | null; intent: A2AIntent } | null {
+  // A reply older than the newest request on its thread answers an earlier one. A question's own piece takes a
+  // progress word as its answer.
+  const asked = findJoinChildByThread(agentId, threadId)?.intent === 'QUESTION' ? 1 : 0;
   const row = getDb().prepare(
-    `SELECT id, content, source_agent_id, a2a_intent FROM messages
+    `SELECT id, content, source_agent_id, a2a_intent FROM messages m
       WHERE agent_id = ? AND role = 'user' AND source_agent_id IS NOT NULL
         AND source_agent_id != ? AND (? IS NULL OR source_agent_id IN (SELECT value FROM json_each(?))) AND created_at >= ?
-        AND a2a_thread_id IN (?, ?) AND a2a_intent IN (${FINAL_REPLY_SQL})
+        AND a2a_thread_id IN (?, ?) AND a2a_intent IN (${FINAL_REPLY_SQL}) AND (? OR NOT ${storedProgressSql('m')})
+        AND seq > COALESCE((SELECT MAX(q.seq) FROM messages q WHERE q.a2a_thread_id = m.a2a_thread_id AND q.source_agent_id = m.agent_id
+          AND q.a2a_intent IN (${REPLY_NEEDED_SQL})), 0)
       ORDER BY rowid DESC LIMIT 1`,
-  ).get(agentId, agentId, senders && 1, JSON.stringify(senders ?? []), sinceMs - 15 * 60_000, threadId, a2aThreadShortLegacy(threadId)) as
+  ).get(agentId, agentId, senders && 1, JSON.stringify(senders ?? []), sinceMs - 15 * 60_000, threadId, a2aThreadShortLegacy(threadId), asked) as
     | { id: string; content: string; source_agent_id: string | null; a2a_intent: A2AIntent } | undefined;
   if (!row) return null;
   // The stored row is envelope + payload + footer; relay just the payload the sender wrote.
@@ -1209,10 +1229,9 @@ async function landStrandedReplies(join: JoinState): Promise<JoinState | null> {
 async function handInsNeverHeard(join: JoinState): Promise<void> {
   await Promise.all(joinPieces(join.id).filter((p) => !isTerminal(p.state) && p.assigneeAgent).map(async (piece) => {
     const task = getDb().prepare(
-      `SELECT t.id FROM work t WHERE t.kind = 'task' AND t.agent_id = ? AND t.a2a_thread_id = ?
-          AND t.state IN ('handed_in', 'done')`,
-    ).get(piece.assigneeAgent, piece.threadId) as { id: string } | undefined;
-    const h = task ? latestHandIn(task.id) : null;
+      `SELECT t.id, t.state FROM work t WHERE t.kind = 'task' AND t.agent_id = ? AND t.a2a_thread_id = ? ORDER BY t.opened_at DESC, t.rowid DESC LIMIT 1`,
+    ).get(piece.assigneeAgent, piece.threadId) as { id: string; state: string } | undefined;
+    const h = task && ['handed_in', 'done'].includes(task.state) ? latestHandIn(task.id) : null;
     if (task && h) await handInHeard(task.id, h);
   }));
 }

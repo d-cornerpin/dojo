@@ -142,7 +142,7 @@ describe('a task opened for a request, then delegated, is the helper\'s task', (
     endTurnContext(MAIN);
     settleAsksAtTurnFinalize({ agentId: MAIN, turnNumber: 8 });
     await helperCompletes(helper);
-    expect(jobTasks().map((t) => [t.id, t.state])).toEqual([[job.id, 'handed_in']]);
+    expect(jobTasks().map((t) => t.state), 'a job sent after the hand-in is a task of its own').toEqual(['handed_in', 'handed_in']);
     expect(await review(PM), 'the ski answer is back but the owner does not have it yet').toBe('');
   });
 

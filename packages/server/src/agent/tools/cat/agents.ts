@@ -387,7 +387,7 @@ export async function sendToAgent(agentId: string, input: {
     });
     // A final reply on an assign thread hands the assigned task in, on this delivery (or FAIL).
     let handIn: HandInResult | undefined;
-    if (!result.handOff?.applied) {
+    if (!result.handOff?.applied && !result.progressAnswer) {
       try { handIn = handInOnAssignReply(result.threadId, agentId, effectiveIntent, replyDeliveryId); }
       catch (err) { logger.warn('assign-thread hand-in failed (non-fatal)', { thread: result.threadId.slice(0, 8), error: err instanceof Error ? err.message : String(err) }, agentId); }
     }
@@ -426,6 +426,7 @@ export async function sendToAgent(agentId: string, input: {
         ? `\nTask ${taskShort} is the board task for this work, held by "${agentRef}". Their final reply on this thread is the answer, and it wakes you.`
         : `\nContinuing on existing task ${taskShort} (created by an earlier ASSIGN on this thread).`;
     }
+    if (result.progressAnswer) content += `\n[Engine: read as word on how the work is going; your task on this thread is still open. When the work is finished, reply on this thread with COMPLETE (or FAIL).]`;
     // The hand-off outcome is composed by the transport; only relayed here.
     if (result.handOff) content += `\n${result.handOff.message}`;
     else if (handsOffThread && !FINAL_REPLY_INTENTS.has(effectiveIntent)) content += `\n[Engine: hands_off_thread was not applied. A hand-off counts only on an ANSWER, DELIVERABLE, COMPLETE or FAIL reply; this message was sent as ${effectiveIntent}.]`;

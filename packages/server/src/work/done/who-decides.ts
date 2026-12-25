@@ -31,12 +31,14 @@ function pmMissesSinceHandIn(workId: string): number {
   ).get(workId) as { n: number }).n;
 }
 
-/** Every send-back on this row, oldest first: its reason and when. */
+/** The send-backs on this row since its newest approval, oldest first: each reason and when. */
 export function sendBacks(workId: string): Array<{ reason: string; at: number }> {
   return (getDb().prepare(
     `SELECT COALESCE(json_extract(payload, '$.reason'), '') AS reason, created_at AS at FROM work_events
-      WHERE work_id = ? AND kind = 'decided' AND json_extract(payload, '$.verdict') = 'send_back' ORDER BY id`,
-  ).all(workId) as Array<{ reason: string; at: number }>);
+      WHERE work_id = @id AND kind = 'decided' AND json_extract(payload, '$.verdict') = 'send_back'
+        AND id > COALESCE((SELECT MAX(id) FROM work_events WHERE work_id = @id AND kind = 'decided' AND json_extract(payload, '$.verdict') = 'approve'), 0)
+      ORDER BY id`,
+  ).all({ id: workId }) as Array<{ reason: string; at: number }>);
 }
 
 export interface PMQuestion {

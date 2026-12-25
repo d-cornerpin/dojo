@@ -11,7 +11,7 @@ import { taskScope, STATE_TO_STATUS_SQL, heldByOwnerSql, stateToStatus } from '.
 import { setTrackerStatus } from '../tracker-store.js';
 import { getPMAgentId, getPrimaryAgentId, isDreamerAgent } from '../../config/platform.js';
 import { workerOfRecord, rehome } from '../row-authority.js';
-import { isTerminal, noteUnsettled, ownerHoldStands, type WorkState } from '../store.js';
+import { isTerminal, noteUnsettled, ownerHoldStands, storedProgressSql, type WorkState } from '../store.js';
 import { latestHandIn, workerOf, OWNER_ID, ENGINE_ID, ownerEvidencedClose, type HandInRecord } from './record.js';
 import { tellOwner } from '../../healer/owner-notices.js';
 import { decide } from './decide.js';
@@ -141,7 +141,7 @@ export async function finalWordsBack(p: {
   // Held back only by the helper's own final reply on the thread: a STATUS, a question or the Dojo's copy of a note is not one.
   const answered = thread && db.prepare(`SELECT 1 FROM messages m JOIN deliveries d ON d.message_id = m.id AND d.tool = 'send_to_agent' AND d.outcome = 'delivered'
     WHERE m.agent_id = ? AND m.source_agent_id = ? AND m.a2a_thread_id = ? AND m.created_at >= ?
-      AND m.a2a_intent IN (${FINAL_REPLY_SQL})`).get(maker, p.workerId, thread, since);
+      AND m.a2a_intent IN (${FINAL_REPLY_SQL}) AND NOT ${storedProgressSql('m')}`).get(maker, p.workerId, thread, since);
   if (thread && (answered || resultForEndedRequest(maker, thread))) return;
   await import('../../agent/a2a-transport.js')
     .then(({ deliverA2AMessage }) => deliverA2AMessage({

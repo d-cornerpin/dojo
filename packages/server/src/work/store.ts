@@ -10,6 +10,7 @@
 // Not effects of this function: assignment-notice retirement, schedule termination, the dependency cascade.
 
 import { createHash } from 'node:crypto';
+import { FINAL_REPLY_SQL, REPLY_NEEDED_SQL } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { redactHandedCredentials } from '../credentials/secret-values.js';
 import { afterCommit, withUnit } from '../db/unit.js';
@@ -23,7 +24,7 @@ import { retireObligationMemory } from './obligation-memory.js';
 import { notifyPieceEnded, notifyRequestAnswered, notifyTaskEnded } from './task-ended.js';
 import { TERMINAL_STATES, isTerminal } from './terminal-states.js';
 import type { TransitionApplied, WorkOutcome } from './outcome.js';
-import { heldByOwnerSql } from './tracker-view.js';
+import { heldByOwnerSql, taskScope } from './tracker-view.js';
 // A cycle (settlement reads this store): the fragment is read at call time, never at load.
 import { REPLY_IN_FLIGHT } from './ask-settlement.js';
 export type { TransitionApplied, TransitionGate, WorkOutcome, WorkOutcomeReason, WorkPatchOutcome } from './outcome.js';
@@ -575,6 +576,7 @@ export interface JoinChild {
   state: WorkState;
   assigneeAgent: string | null;
   replyConversationId: string | null;
+  intent: string | null;   // what opened the piece
 }
 
 export interface JoinPiece {
@@ -695,22 +697,39 @@ export function openDelegationJoin(p: OpenJoinInput): string[] {
   return ids;
 }
 
+/** SQL: an ANSWER that only says how an open job is going: the first reply to a QUESTION (the newest request up to
+ *  `seen`) that follows the job's ASSIGN, while that job was not handed in. `seq` and `at` are the answer's own. */
+export const progressAnswerSql = (a: { helper: string; asker: string; thread: string; seen: string; seq: string; at: string }): string => `(
+  (SELECT q.a2a_intent = 'QUESTION'
+       AND EXISTS (SELECT 1 FROM messages g WHERE g.a2a_thread_id = q.a2a_thread_id AND g.agent_id = q.agent_id AND g.rowid < q.rowid AND g.a2a_intent = 'ASSIGN')
+       AND NOT EXISTS (SELECT 1 FROM messages r WHERE r.a2a_thread_id = q.a2a_thread_id AND r.agent_id = q.source_agent_id
+         AND r.source_agent_id = q.agent_id AND r.rowid > q.rowid AND r.rowid < ${a.seq} AND r.a2a_intent IN (${FINAL_REPLY_SQL}))
+     FROM messages q WHERE q.a2a_thread_id = ${a.thread} AND q.agent_id = ${a.helper} AND q.source_agent_id = ${a.asker}
+       AND q.rowid <= ${a.seen} AND q.a2a_intent IN (${REPLY_NEEDED_SQL}) ORDER BY q.rowid DESC LIMIT 1) IS 1
+  AND EXISTS (SELECT 1 FROM work t WHERE ${taskScope('t')} AND t.a2a_thread_id = ${a.thread} AND t.agent_id = ${a.helper}
+    AND COALESCE((SELECT json_extract(e.payload, '$.verdict') IS 'send_back' FROM work_events e WHERE e.work_id = t.id
+      AND e.kind IN ('handed_in', 'decided') AND e.created_at < ${a.at} ORDER BY e.id DESC LIMIT 1), 1)))`;
+
+/** The same asked of a stored row `m` of the asker's. */
+export const storedProgressSql = (m: string): string => `(${m}.a2a_intent = 'ANSWER' AND ${progressAnswerSql({
+  helper: `${m}.source_agent_id`, asker: `${m}.agent_id`, thread: `${m}.a2a_thread_id`, seen: `${m}.rowid`, seq: `${m}.rowid`, at: `${m}.created_at` })})`;
+
 /** The open child of a join for this thread, or null; exact match on the full thread id. */
 export function findJoinChildByThread(agentId: string, threadId: string): JoinChild | null {
   const r = getDb().prepare(`
-    SELECT id, parent_id, agent_id, root_id, state, assignee_agent, reply_conversation_id
+    SELECT id, parent_id, agent_id, root_id, state, assignee_agent, reply_conversation_id, intent
       FROM work
      WHERE agent_id = ? AND kind = 'task' AND root_kind = 'a2a_thread' AND root_id = ?
        AND parent_id IS NOT NULL AND state IN ${CHILD_OPEN_STATES}
      ORDER BY opened_at DESC LIMIT 1
   `).get(agentId, threadId) as
     | { id: string; parent_id: string; agent_id: string; root_id: string; state: WorkState;
-        assignee_agent: string | null; reply_conversation_id: string | null }
+        assignee_agent: string | null; reply_conversation_id: string | null; intent: string | null }
     | undefined;
   if (!r) return null;
   return {
     id: r.id, parentId: r.parent_id, agentId: r.agent_id, threadId: r.root_id,
-    state: r.state, assigneeAgent: r.assignee_agent, replyConversationId: r.reply_conversation_id,
+    state: r.state, assigneeAgent: r.assignee_agent, replyConversationId: r.reply_conversation_id, intent: r.intent,
   };
 }
 
@@ -1081,16 +1100,16 @@ export function retireJoinClock(parentWorkId: string): void {
 
 export function childrenForThread(threadId: string): JoinChild[] {
   return (getDb().prepare(`
-    SELECT id, parent_id, agent_id, root_id, state, assignee_agent, reply_conversation_id
+    SELECT id, parent_id, agent_id, root_id, state, assignee_agent, reply_conversation_id, intent
       FROM work
      WHERE kind = 'task' AND root_kind = 'a2a_thread' AND root_id = ? AND parent_id IS NOT NULL
      ORDER BY opened_at DESC LIMIT 5
   `).all(threadId) as Array<{
     id: string; parent_id: string; agent_id: string; root_id: string; state: WorkState;
-    assignee_agent: string | null; reply_conversation_id: string | null;
+    assignee_agent: string | null; reply_conversation_id: string | null; intent: string | null;
   }>).map((r) => ({
     id: r.id, parentId: r.parent_id, agentId: r.agent_id, threadId: r.root_id, state: r.state,
-    assigneeAgent: r.assignee_agent, replyConversationId: r.reply_conversation_id,
+    assigneeAgent: r.assignee_agent, replyConversationId: r.reply_conversation_id, intent: r.intent,
   }));
 }
 
