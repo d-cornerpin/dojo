@@ -187,7 +187,7 @@ Tracker → "New task", then set its schedule (once, or repeating). A starter ro
 Ask your agent, for example "archive all newsletters older than a year". It counts what the search finds first, then changes all of it in one go. Archiving takes whole conversations out of the inbox and deletes nothing.
 
 ### Read costs
-Ledger shows what each agent and model cost. Set a budget there to stop spending past a limit. Work that stopped at the limit because Ollama was down goes on by itself when Ollama is back.
+Ledger shows what each agent and model cost. Set a budget there to stop spending past a limit. A picture, video, song or spoken clip that would go past it is not started; jobs still running count as spent. Work that stopped at the limit because Ollama was down goes on by itself when Ollama is back.
 
 ### Update or roll back
 Settings → Update. Check for updates, read the notes, then update. To go back, choose a version under Earlier versions.

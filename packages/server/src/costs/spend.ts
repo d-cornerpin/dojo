@@ -74,21 +74,22 @@ export function costsNothing(modelId: string): boolean {
   return (row.inM === 0 && row.outM === 0) || (!!row.url && isOwnersNetworkUrl(row.url));
 }
 
-/** Which limit a call of `estimatedCost` would go over, or null. A call that costs nothing (an estimate of 0, or a free `modelId`) is never over a limit. */
-export function exceededBudget(agentId: string, estimatedCost: number, modelId?: string): ExceededBudget | null {
+/** Which limit a call of `estimatedCost` would go over, or null. A call that costs nothing (an estimate of 0, or a free `modelId`) is never over a limit.
+ *  `openUsd` is what work already started will still cost, of one agent or of all; `spend` in the answer leaves it out. */
+export function exceededBudget(agentId: string, estimatedCost: number, modelId?: string, openUsd: (agentId?: string) => number = () => 0): ExceededBudget | null {
   if (estimatedCost <= 0 || (modelId && costsNothing(modelId))) return null;
   const db = getDb();
   const globalBudget = db.prepare(`SELECT limit_usd FROM budgets WHERE id = 'global_daily'`).get() as { limit_usd: number } | undefined;
   if (globalBudget) {
     const spend = getDailySpend();
-    if (spend + estimatedCost > globalBudget.limit_usd) {
+    if (spend + openUsd() + estimatedCost > globalBudget.limit_usd) {
       return { budgetId: 'global_daily', scope: 'global', period: 'daily', spend, limitUsd: globalBudget.limit_usd };
     }
   }
   const agentBudget = db.prepare('SELECT limit_usd, period FROM budgets WHERE id = ?').get(`agent_${agentId}`) as { limit_usd: number; period: string } | undefined;
   if (agentBudget) {
     const spend = agentPeriodSpend(agentId, agentBudget.period);
-    if (spend + estimatedCost > agentBudget.limit_usd) {
+    if (spend + openUsd(agentId) + estimatedCost > agentBudget.limit_usd) {
       return { budgetId: `agent_${agentId}`, scope: 'agent', period: agentBudget.period, spend, limitUsd: agentBudget.limit_usd };
     }
   }

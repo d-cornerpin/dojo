@@ -145,6 +145,45 @@ describe('a paid media job is refused at the spending limit', () => {
     expect(submitVideo).toHaveBeenCalledTimes(1);
   });
 
+  it('a video still running, or still being handed over, counts as spent until it ends', async () => {
+    mockDb.current!.exec(`
+      UPDATE cost_records SET cost_usd = 24;
+      INSERT INTO providers (id, name, type, base_url, auth_type) VALUES ('fake-provider', 'Cloud', 'openai-compatible', 'https://api.example.com/v1', 'none');
+      INSERT INTO models (id, provider_id, name, api_model_id, capabilities, is_enabled, pricing_unit, cost_per_unit)
+        VALUES ('fake-video', 'fake-provider', 'Video', 'x', '["video_generation"]', 1, 'second', 0.1);
+      INSERT INTO video_jobs (id, agent_id, model_id, provider_id, prompt, status, duration_seconds)
+        VALUES ('v1', 'another', 'fake-video', 'fake-provider', 'a dog', 'polling', 8);
+    `);
+    invalidateDailySpendCache();
+    const video = () => call('video_create', { description: 'a cat walking', duration_seconds: 8, aspect_ratio: '16:9', resolution: '720p' });
+    expect((await video()).content).toContain('($24.00 spent and about $0.80 in jobs still running, of $25.00), so no video was started.');
+    expect(submitVideo).not.toHaveBeenCalled();
+
+    mockDb.current!.exec("UPDATE video_jobs SET status = 'failed'");
+    let answer: (v: unknown) => void = () => undefined;
+    submitVideo.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const first = video();
+    expect((await video()).content).toContain('about $0.80 in jobs still running');
+    answer({ ok: false, error: 'provider said no' });
+    await first;
+    submitVideo.mockResolvedValueOnce({ ok: false, error: 'provider said no' });
+    await video();
+    expect(submitVideo).toHaveBeenCalledTimes(2);
+  });
+
+  it('an agent limit counts only that agent\'s running jobs', async () => {
+    mockDb.current!.exec(`
+      DELETE FROM budgets WHERE id = 'global_daily';
+      INSERT INTO budgets (id, scope, limit_usd, period, created_at, updated_at)
+        VALUES ('agent_a1', 'agent', 30.015, 'weekly', datetime('now'), datetime('now'));
+      INSERT INTO generation_jobs (id, kind, agent_id, model_id, provider_id, prompt, status)
+        VALUES ('g1', 'image', 'another', 'm', 'p', 'a dog', 'running');
+    `);
+    expect((await call('image_create', { description: 'a cat' })).content).toContain('Image generation kicked off');
+    mockDb.current!.exec("UPDATE generation_jobs SET agent_id = 'a1'");
+    expect((await call('image_create', { description: 'a cat' })).content).toContain('so no picture was started.');
+  });
+
   it('under the limit the picture starts', async () => {
     mockDb.current!.exec('DELETE FROM cost_records');
     invalidateDailySpendCache();

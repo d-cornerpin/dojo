@@ -6,10 +6,11 @@ import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
 import { LOCAL_PROVIDER_TYPES } from '../agent/stream-patience.js';
 import { createLogger } from '../logger.js';
-import { checkAlertsAfterCost } from './budget.js';
+import { checkAlertsAfterCost, WALL_ESTIMATE_USD } from './budget.js';
 import { recalibrateFromLedgerRow } from './ledger-calibration.js';
 import { CHARS_PER_TOKEN } from '../memory/budget.js';
-import { invalidateDailySpendCache } from './spend.js';
+import { invalidateDailySpendCache, costsNothing } from './spend.js';
+import { TERMINAL_JOB_STATUS_SQL } from '../services/media-job-status.js';
 import { cacheShare } from './cache-share.js';
 import { localWork } from './local-work.js';
 
@@ -159,6 +160,17 @@ export function clipCharge(modelId: string, seconds?: number, text?: string): { 
   const { unit, costPerUnit } = getModelPricing(modelId);
   const units = unit === 'item' ? 1 : unit === 'character' ? text?.length : unit === 'minute' && seconds ? seconds / 60 : seconds;
   return { units, costUsd: unit !== 'token' && costPerUnit !== null && units ? units * costPerUnit : null };
+}
+
+/** What the media jobs still open, of one agent or of all, will cost: each at its known price, else one flat call. */
+export function openMediaUsd(agentId?: string): number {
+  const open = `status NOT IN (${TERMINAL_JOB_STATUS_SQL}) AND agent_id = COALESCE(@agentId, agent_id)`;
+  const jobs = getDb().prepare(`
+    SELECT model_id AS modelId, duration_seconds AS seconds, NULL AS text FROM video_jobs WHERE ${open}
+    UNION ALL SELECT model_id, NULL, prompt FROM generation_jobs WHERE ${open}
+  `).all({ agentId: agentId ?? null }) as Array<{ modelId: string; seconds: number | null; text: string | null }>;
+  return jobs.reduce((sum, j) => sum + (costsNothing(j.modelId) ? 0
+    : clipCharge(j.modelId, j.seconds ?? undefined, j.text ?? undefined).costUsd ?? WALL_ESTIMATE_USD), 0);
 }
 
 // Models already warned about for billing at $0 on a NULL price from a PAID provider: one warn per model
