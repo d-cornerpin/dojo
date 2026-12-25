@@ -16,7 +16,8 @@ import { continueLoop, proceed, type StepOutcome } from '../step-outcome.js';
 import { steerFired, type SteerFloorId } from '../../steer-queue.js';
 import { persistEngineSteer } from '../../engine-steer.js';
 import { jobTaskOf } from './job-turn-end.js';
-import { noteDeliveryHeld, tasksOwingADelivery } from '../../../../tracker/owed-delivery.js';
+import { noteDeliveryHeld, taskOwesDelivery, tasksOwingADelivery } from '../../../../tracker/owed-delivery.js';
+import { recordTurnOnTasks } from '../../../../work/task-turns.js';
 import { recordOwedInterruptSubjects } from '../../../../work/ask-settlement.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
 import { initiativeOn } from '../../../../services/owner-now.js';
@@ -31,12 +32,17 @@ const REDUNDANT_CLOSEOUT_MAX_CHARS = 30;
  *  convert the streamed bubble in place. Cosmetic: a failure never blocks the turn. */
 function demoteToWorkingNote(
   p: { agentId: string; messageId: string; turnNumber: number; text: string },
-  /** Why the Dojo held this line, recorded on every task the turn works that still owes a delivery. */
+  /** Why the Dojo held this line, recorded on every task the turn works that still owes a delivery. The turn goes
+   *  on those tasks too, so a line it did send or sends later settles them. */
   held?: { why: string; owed: () => string[] },
 ): void {
   if (isRowLabelOnly(p.text)) return; // only the turn's label text, nothing to note
   if (held) {
-    try { noteDeliveryHeld(held.owed(), { turnNumber: p.turnNumber, why: held.why, text: p.text }); } catch { /* the record never blocks the turn */ }
+    try {
+      const tasks = held.owed();
+      recordTurnOnTasks(p.agentId, p.turnNumber, tasks);
+      noteDeliveryHeld(tasks.filter(taskOwesDelivery), { turnNumber: p.turnNumber, why: held.why, text: p.text });
+    } catch { /* the record never blocks the turn */ }
   }
   try {
     const noteId = uuidv4();
@@ -155,7 +161,9 @@ export function runCloseoutFloors(
   ) {
     const streak = getProactiveSendStreak(agentId);
     if (owed().length > 0) {
-      // Solicited: neither demoted nor counted toward the streak of unprompted pings.
+      // Solicited: neither demoted nor counted toward the streak of unprompted pings. Recorded on the tasks
+      // here: the turn's end writes none for a reminder's answer or command-only work, and the line must settle them.
+      recordTurnOnTasks(agentId, turnNumber, owed());
       if (streak >= PROACTIVE_SEND_DEMOTE_THRESHOLD) {
         logger.info('v2: budget reached, but this turn is working a task that owes its owner a delivery; the line goes out', {
           agentId, turnNumber, streak, tasks: owed(),

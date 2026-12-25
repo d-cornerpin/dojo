@@ -121,15 +121,14 @@ export function decidedBy(agentId: string): string[] {
 }
 
 /** The hand-in a send is about, from records only: the one its thread, or the thread the turn answers, is tied to;
- *  else, of the hand-ins the sender decides now, the only one, the one the recipient works, or the one it names. */
+ *  else, of the hand-ins the sender decides now, the only one, the one it names, or the only one the recipient works. */
 export function askedAbout(agentId: string, recipientId: string, payload: string, threadId: string): string | null {
   const tied = tiedTask(agentId, threadId) ?? tiedTask(agentId, answeredThread(agentId));
   if (tied) return tied;
   const mine = decidedBy(agentId);
   if (mine.length === 1) return mine[0];
-  return mine.find((id) => workersOf(id).has(recipientId))
-    ?? mine.find((id) => payload.includes(id.slice(0, 8)))
-    ?? null;
+  const only = (ids: string[]): string | null => (ids.length === 1 ? ids[0] : null);
+  return only(mine.filter((id) => payload.includes(id.slice(0, 8)))) ?? only(mine.filter((id) => workersOf(id).has(recipientId)));
 }
 
 /** The thread the agent's live turn answers: the root's full id, else the address's short token. */

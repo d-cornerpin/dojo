@@ -121,4 +121,17 @@ describe('a tell counts as sent only when it reached the owner', () => {
     expect(asked).not.toContain('not sent');
     expect(asked).toContain('No word from Owner since.');
   });
+
+  it('two things recorded on one turn and one message sent: each says to check it was in it', async () => {
+    await tellThenRow(OWNER);
+    const second = { decision: 'tell', channel: 'imessage', topic: 'The venue deposit is overdue', why: 'the invoice came', about: [] };
+    await text(MAIN, 'raise', second);   // the stand-in embedder reads every topic alike, so the first call asks
+    expect(await text(MAIN, 'raise', second)).toBe(RECORDED);
+    const lines = raisedLines(MAIN, Date.now() - HOUR, 10);
+    expect(lines).toHaveLength(2);
+    for (const line of lines) expect(line).toContain('2 things recorded, 1 message sent: check this one was in it.');
+    openTurn(6);
+    const asked = await text(MAIN, 'raise', { decision: 'tell', channel: 'imessage', topic: PERMIT, why: 'the clerk asked again', about: [] });
+    expect(asked).toContain('2 things recorded, 1 message sent');
+  });
 });

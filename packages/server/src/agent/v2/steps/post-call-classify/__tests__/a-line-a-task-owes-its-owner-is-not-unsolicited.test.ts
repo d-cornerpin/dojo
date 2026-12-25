@@ -38,6 +38,7 @@ import { bumpProactiveSendStreak, getProactiveSendStreak, PROACTIVE_SEND_DEMOTE_
 import { openTrackerProject, openTrackerTask } from '../../../../../work/tracker-store.js';
 import { appendWorkEvent } from '../../../../../work/store.js';
 import { heldDeliveryLine } from '../../../../../tracker/owed-delivery.js';
+import { stampTasksAtTurnFinalize } from '../../../../../tracker/task-stamps.js';
 import { endTurnContext } from '../../../../../agent/turn-context.js';
 import type { PostCallClassifyContext, PostCallScratch } from '../index.js';
 
@@ -81,6 +82,8 @@ const scratch = (): PostCallScratch => ({
   persistedContent: LINE, interAgentTurn: false, deliberateSurfaceTurn: false, deliveredAsStartLine: false,
   hasXmlFallbackTools: false, effectiveModelIdForPersist: 'floor',
 } as PostCallScratch);
+/** The record that this turn worked the task, as the turn's end writes it. */
+const workedIn = (t: string, turn: number): void => { appendWorkEvent(t, 'claim_turn', 'engine', { turn_number: turn, agent_id: HELPER }); };
 const held = (t: string): Array<{ reason: string }> =>
   db().prepare(`SELECT json_extract(payload, '$.reason') AS reason FROM work_events WHERE work_id = ? AND kind = 'audit' AND json_extract(payload, '$.entry_kind') = 'delivery_held'`).all(t) as Array<{ reason: string }>;
 
@@ -112,10 +115,20 @@ describe('C8: the budget does not demote a line the task owes its owner', () => 
     expect(c.turnCtx.pushHeld).toBe(PUSH_HELD);
   });
 
+  it('a line sent by a turn that did not work the task leaves it owing', () => {
+    const t = catchUpTask();
+    fileCloseThisTurn(t);
+    db().prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, outcome, created_at) VALUES ('d-other', ?, 60, 'dashboard', 'dashboard', 'delivered', datetime('now'))`).run(HELPER);
+    const c = ctx();
+    runCloseoutFloors(state(), c, scratch());
+    expect(c.turnCtx.pushHeld).toBeUndefined();
+  });
+
   it('NEGATIVE CONTROL: once a line has reached the person, the task owes nothing more and the budget applies again', () => {
     const t = catchUpTask();
     fileCloseThisTurn(t);
     db().prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, outcome, created_at) VALUES ('d-line', ?, 60, 'dashboard', 'dashboard', 'delivered', datetime('now'))`).run(HELPER);
+    workedIn(t, 60);
     const sc = scratch();
     const c = ctx();
     runCloseoutFloors(state(), c, sc);
@@ -146,7 +159,59 @@ describe('C8: a line the Dojo holds back for another reason is recorded on the t
   it('a hold that a later delivered line replaced is not reported', () => {
     const t = heldByTheArrivalRule();
     db().prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, outcome, created_at) VALUES ('d-later', ?, 62, 'dashboard', 'dashboard', 'delivered', datetime('now', '+1 minute'))`).run(HELPER);
+    workedIn(t, 62);
     const review = heldDeliveryLine(t);
     expect(review).not.toContain('Held by the Dojo');
+  });
+});
+
+describe('C8: an exempt or held turn settles its task, though the turn\'s end records nothing for it', () => {
+  const turnRow = (n: number) => db().prepare(`INSERT INTO turns (agent_id, turn_number, answered, started_at) VALUES (?, ?, 0, datetime('now', '-5 seconds'))`).run(HELPER, n);
+  const lineSent = (n: number) => db().prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, outcome, created_at) VALUES (?, ?, ?, 'dashboard', 'dashboard', 'delivered', datetime('now'))`).run(`d-${n}`, HELPER, n);
+  const turnEnds = (n: number, servedTaskId: string | null) => stampTasksAtTurnFinalize({ agentId: HELPER, turnNumber: n, outcome: 'answered', answerMessageId: null, servedTaskId });
+  function reply(n: number, over: Partial<AgentTurnState> = {}): string | undefined {
+    const c = { ...ctx(), turnNumber: n };
+    runCloseoutFloors(state(over), c, scratch());
+    return c.turnCtx.pushHeld;
+  }
+
+  it('a turn woken by a reminder that only answers: the second line is budgeted', () => {
+    const t = catchUpTask();
+    turnRow(60);
+    db().prepare(`INSERT INTO messages (id, agent_id, lane, role, content, origin_intent, task_id, served_by_turn, created_at, sent_at) VALUES ('n60', ?, 'events', 'user', 'go on', 'tracker', ?, 60, ?, ?)`)
+      .run(HELPER, t, Date.now(), Date.now());
+    expect(reply(60)).toBeUndefined();
+    lineSent(60);
+    turnEnds(60, t);
+    turnRow(61);
+    expect(reply(61)).toBe(PUSH_HELD);
+  });
+
+  it('a turn that works the claimed task by commands only: the second line is budgeted', () => {
+    catchUpTask();
+    turnRow(60);
+    expect(reply(60)).toBeUndefined();
+    lineSent(60);
+    turnEnds(60, null);
+    turnRow(61);
+    expect(reply(61)).toBe(PUSH_HELD);
+  });
+
+  it('a line held once and then sent in the same turn is not told to the PM as unsent', () => {
+    const t = catchUpTask();
+    turnRow(60);
+    reply(60, { loopCount: 2, owedInterruptGrant: { atLoop: 1, afterReply: true, messageIds: ['m-arrival'] } } as never);
+    expect(heldDeliveryLine(t)).toContain('Held by the Dojo');
+    lineSent(60);
+    turnEnds(60, null);
+    expect(heldDeliveryLine(t)).toBe('');
+  });
+
+  it('words a send tool already took to the person, then held as a repeat, are not told to the PM as unsent', () => {
+    const t = catchUpTask();
+    turnRow(60);
+    lineSent(60);
+    reply(60, { loopCount: 2, owedInterruptGrant: { atLoop: 1, afterReply: true, messageIds: ['m-arrival'] } } as never);
+    expect(heldDeliveryLine(t)).toBe('');
   });
 });

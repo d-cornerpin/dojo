@@ -166,6 +166,15 @@ describe('2 — more notes than one view holds come in pages that can be followe
     expect(offset).toBeNull();
   });
 
+  it('a first note with no room under a long task text waits for offset=0, and is read whole there', async () => {
+    db().prepare('UPDATE work SET notes = ? WHERE id = ?').run('z'.repeat(TOOL_RESULT_VIEW_CHARS - 1500), TASK);
+    await note('helper', `NOTE-00 ${'x'.repeat(5000)} END-00`);
+    const first = await get('helper');
+    expect(first).not.toContain('NOTE-00');
+    expect(nextOffset(first)).toBe(0);
+    expect(await get('helper', { offset: 0 })).toContain('END-00');
+  });
+
   it('a page past the end says so instead of answering with an empty list', async () => {
     await note('helper', 'NOTE-00 only note');
     const out = await get('helper', { offset: 5 });

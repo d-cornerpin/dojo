@@ -55,27 +55,37 @@ const nextWords = (words: string): string => `The owner's next message, which ma
 /** Two raise topics this alike are the same thing. */
 export const SAME_TOPIC = 0.85;
 
-/** The ONE answer to "did this recorded tell reach the owner": a delivered row of its turn on the door's ledger
- *  channel that reached him, or, on the dashboard, the turn's own answer row of the assistant standing in a
- *  dashboard conversation. Nothing stores it; a turn of its own it cannot name, or a failed read, answers no. */
-function wasSent(agentId: string, row: { channel: string; turnNumber: number | null }): boolean {
-  if (row.turnNumber === null) return false;
+/** The ONE answer to "did this recorded tell reach the owner": how many delivered rows of its turn on the door's
+ *  ledger channel reached him, or, on the dashboard, 1 for the turn's own answer row of the assistant standing in
+ *  a dashboard conversation. 0 is no. Nothing stores it; a turn it cannot name, or a failed read, answers 0. */
+function sendsOf(agentId: string, row: { channel: string; turnNumber: number | null }): number {
+  if (row.turnNumber === null) return 0;
   try {
     const db = getDb();
     const ledger = LEDGER_CHANNEL[row.channel as Door['door']];
     // Few rows per turn: on a contact's turn the contact's own delivered reply shares the turn with a tell.
     const toHim = sendReachedOwner();
-    if ((db.prepare(
+    const reached = (db.prepare(
       `SELECT recipient_id AS recipientId FROM deliveries WHERE agent_id = ? AND turn_number = ? AND outcome = 'delivered' AND channel = ? LIMIT 50`,
-    ).all(agentId, row.turnNumber, ledger) as Array<{ recipientId: string | null }>).some((r) => toHim(ledger, r.recipientId))) return true;
+    ).all(agentId, row.turnNumber, ledger) as Array<{ recipientId: string | null }>).filter((r) => toHim(ledger, r.recipientId)).length;
     // Off the dashboard only that ledger row counts: what left the turn by another door is not this tell's doing.
-    if (row.channel !== 'dashboard') return false;
-    return !!db.prepare(
+    if (reached > 0 || row.channel !== 'dashboard') return reached;
+    return db.prepare(
       `SELECT 1 FROM turns t JOIN messages m ON m.id = t.answer_message_id AND m.role = 'assistant'
          LEFT JOIN conversations c ON c.id = m.conversation_id
         WHERE t.agent_id = ? AND t.turn_number = ? AND (m.conversation_id IS NULL OR c.channel = 'dashboard') LIMIT 1`,
-    ).get(agentId, row.turnNumber);
-  } catch { return false; }
+    ).get(agentId, row.turnNumber) ? 1 : 0;
+  } catch { return 0; }
+}
+
+/** Off the dashboard one message carries one thing or several, and no record says which: when the turn recorded
+ *  more on this door than it sent, the line that says so; else ''. The dashboard's one reply carries them all. */
+function fewerSent(agentId: string, row: { channel: string; turnNumber: number | null }, sends: number): string {
+  if (sends === 0 || row.channel === 'dashboard') return '';
+  const { n } = getDb().prepare(
+    `SELECT COUNT(*) AS n FROM raises WHERE agent_id = ? AND turn_number = ? AND channel = ? AND state = 'told'`,
+  ).get(agentId, row.turnNumber, row.channel) as { n: number };
+  return n > sends ? ` ${n} things recorded, ${sends} message${sends === 1 ? '' : 's'} sent: check this one was in it.` : '';
 }
 
 /** Did the agent's turn end by telling the owner on the dashboard: a `told` row of that turn on that door. */
@@ -222,8 +232,9 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
   // what he wrote since. The call that asks it records nothing; the next one goes through whatever its wording.
   const earlier = await earlierTell(agentId, args.topic as string, refs, vector);
   if (earlier && askOnce(agentId, `raise|repeat|${earlier.id}`)) {
-    const notSent = wasSent(agentId, { channel: earlier.channel, turnNumber: earlier.turn_number })
-      ? '' : ' It was recorded but not sent.';
+    const was = { channel: earlier.channel, turnNumber: earlier.turn_number };
+    const sends = sendsOf(agentId, was);
+    const notSent = sends > 0 ? fewerSent(agentId, was, sends) : ' It was recorded but not sent.';
     const wrote = ownerWroteAfter(agentId, earlier.atMs, { limit: 1 })[0];
     const his = wrote ? nextWords(wrote.words.slice(0, 80)) : `No word from ${getOwnerName()} since.`;
     return {
@@ -329,13 +340,15 @@ export interface Raised {
   topic: string | null;
   why: string | null;
   sent: boolean;
+  /** `fewerSent`'s line, '' when nothing is in doubt. */
+  doubt: string;
   tool: string | null;
   reply: string | null;
 }
 
 /** The ONE reader of what the agent brought the owner: his told rows since `sinceMs` newest first, plus every
  *  delivered send of `unpromptedSendsToOwner` no told row of the same turn number and door accounts for, cut to
- *  `limit`; `sent` is `wasSent`'s answer, and `reply` the first eighty characters of his first message after each.
+ *  `limit`; `sent` and `doubt` come from `sendsOf`, and `reply` the first eighty characters of his first message after each.
  *  Nothing here stores anything. */
 export function raised(agentId: string, sinceMs: number, limit: number): Raised[] {
   const rows = getDb().prepare(
@@ -348,9 +361,12 @@ export function raised(agentId: string, sinceMs: number, limit: number): Raised[
   const told = new Set(rows.map((r) => `${r.turnNumber}|${LEDGER_CHANNEL[r.channel as Door['door']]}`));
   const sends = unpromptedSendsToOwner(sinceMs)
     .filter((s) => s.outcome === 'delivered' && !told.has(`${s.turnNumber}|${s.channel}`))
-    .map((s): Raised => ({ atMs: s.atMs, channel: s.channel, topic: null, why: null, sent: true, tool: s.tool, reply: null }));
+    .map((s): Raised => ({ atMs: s.atMs, channel: s.channel, topic: null, why: null, sent: true, doubt: '', tool: s.tool, reply: null }));
   const entries = rows
-    .map((r): Raised => ({ atMs: r.atMs, channel: r.channel, topic: r.topic, why: r.why, sent: wasSent(agentId, r), tool: null, reply: null }))
+    .map((r): Raised => {
+      const n = sendsOf(agentId, r);
+      return { atMs: r.atMs, channel: r.channel, topic: r.topic, why: r.why, sent: n > 0, doubt: fewerSent(agentId, r, n), tool: null, reply: null };
+    })
     .concat(sends)
     .sort((a, b) => b.atMs - a.atMs)
     .slice(0, limit);
@@ -363,7 +379,7 @@ export function raisedLines(agentId: string, sinceMs: number, limit: number): st
     const head = r.tool === null
       ? `${renderInstant(r.atMs)} by ${r.channel}: ${r.topic}. Why: ${r.why}.`
       : `${renderInstant(r.atMs)} by ${r.channel}: sent with ${r.tool}, no raise recorded.`;
-    const sent = r.sent ? '' : ' Recorded, not sent.';
+    const sent = r.sent ? r.doubt : ' Recorded, not sent.';
     const his = r.reply === null ? ' No word from the owner since.' : ` ${nextWords(r.reply)}`;
     return `${head}${sent}${his}`;
   });

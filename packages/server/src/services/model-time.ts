@@ -8,7 +8,14 @@ const WALL_CLOCK_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})
 export function readModelTime(text: string, tz?: unknown): { ok: true; ms: number } | { ok: false; why: string } {
   const t = text.trim();
   const unread = { ok: false as const, why: `The time "${text}" cannot be read as a date` };
-  if (ZONED_RE.test(t)) return Number.isNaN(Date.parse(t)) ? unread : { ok: true, ms: Date.parse(t) };
+  const unreal = { ok: false as const, why: `"${text}" is not a real date or clock time (check the month, day and hour)` };
+  if (ZONED_RE.test(t)) {
+    const ms = Date.parse(t);
+    if (Number.isNaN(ms)) return unread;
+    // Date.parse slides Feb 30 into March.
+    const d = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+    return d && new Date(Date.UTC(+d[1], +d[2] - 1, +d[3])).getUTCDate() !== +d[3] ? unreal : { ok: true, ms };
+  }
   const m = WALL_CLOCK_RE.exec(t);
   if (!m) return unread;
   const zone = typeof tz === 'string' && tz.trim() ? tz.trim() : getBoxTimeZone();
@@ -18,7 +25,7 @@ export function readModelTime(text: string, tz?: unknown): { ok: true; ms: numbe
   // The pattern checks shape, not sense: Feb 30 or hour 25 would slide into a day nobody asked for.
   const back = Number.isNaN(ms) ? null : instantToWall(ms, zone);
   if (!back || wall.hour > 23 || wall.minute > 59 || wall.second > 59 || back.year !== wall.year || back.month !== wall.month || back.day !== wall.day) {
-    return { ok: false, why: `"${text}" is not a real date or clock time (check the month, day and hour)` };
+    return unreal;
   }
   return { ok: true, ms };
 }

@@ -1,6 +1,6 @@
 // OPEN A PROOF ITEM: what a decider reads before it decides, and the durable record that it did.
 // A file is read as the worker would read it (`agent/permissions.ts`, through `fileFacts`); a message is
-// its recorded text; every other kind is the record the hand-in door resolved. Each open appends
+// its recorded text; every other kind is the record the hand-in door resolved. Each open that shows its item appends
 // `proof_opened`, which `decide` reads: an approval needs every item opened by its decider.
 import { getDb } from '../../db/connection.js';
 import { appendWorkEvent } from '../store.js';
@@ -10,19 +10,22 @@ import { proofLines, type ResolvedItem } from './proof.js';
 
 export type OpenResult = { ok: true; text: string } | { ok: false; text: string };
 
-function contentOf(worker: string, item: ResolvedItem): string {
+/** What the item shows now; a file that is gone or unreadable shows nothing and says why. */
+function contentOf(worker: string, item: ResolvedItem): OpenResult {
   if (item.kind === 'file') {
     const f = fileFacts(worker, item.ref);
-    return f.ok ? f.facts.excerpt : `The file cannot be read now: ${f.why}.`;
+    if (!f.ok) return { ok: false, text: f.why };
+    const changed = f.facts.sha256 === item.facts.sha256 ? '' : 'The file has changed since it was handed in; this is it as it is now.\n';
+    return { ok: true, text: changed + f.facts.excerpt };
   }
   if (item.kind === 'delivery') {
     const d = getDb().prepare(
       `SELECT COALESCE(m.content, r.sent_text) AS text FROM deliveries d
          LEFT JOIN messages m ON m.id = d.message_id LEFT JOIN tool_receipts r ON r.id = d.receipt_id WHERE d.id = ?`,
     ).get(item.ref) as { text: string | null } | undefined;
-    return (d?.text ?? '(no recorded text)').slice(0, EXCERPT_BYTES);
+    return { ok: true, text: (d?.text ?? '(no recorded text)').slice(0, EXCERPT_BYTES) };
   }
-  return JSON.stringify(item.facts, null, 2);
+  return { ok: true, text: JSON.stringify(item.facts, null, 2) };
 }
 
 /** Open item `index` (0-based) of the row's waiting hand-in, as `agentId`. */
@@ -34,8 +37,13 @@ export function openProof(agentId: string, workId: string, index: number): OpenR
   if (!Number.isInteger(index) || !item) {
     return { ok: false, text: `Refused: the hand-in of ${workId} has items 0 to ${handIn.items.length - 1}; there is no item ${index}.` };
   }
+  const content = contentOf(workerOf(workId), item);
+  if (!content.ok) {
+    return { ok: false, text: `Refused: item ${index} of ${workId} cannot be opened: ${content.text}. Proof nobody can read cannot be approved: `
+      + `send the work back with work_validate(action="decide", task_id="${workId}", verdict="send_back", reason=...) and name the file.` };
+  }
   appendWorkEvent(workId, 'proof_opened', agentId, { hand_in: handIn.eventId, index, kind: item.kind, ref: item.ref });
-  return { ok: true, text: `Item ${index} of ${handIn.items.length}: ${proofLines([item])[0]}\n\n${contentOf(workerOf(workId), item)}` };
+  return { ok: true, text: `Item ${index} of ${handIn.items.length}: ${proofLines([item])[0]}\n\n${content.text}` };
 }
 
 /** Has `agentId` opened every item of the row's newest hand-in? */

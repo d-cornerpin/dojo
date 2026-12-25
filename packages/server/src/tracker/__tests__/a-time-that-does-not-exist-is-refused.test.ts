@@ -27,6 +27,8 @@ describe('a time that does not exist is refused', () => {
     ['month 13', '2027-13-01T09:00'],
     ['hour 25', '2027-07-16T25:00'],
     ['minute 60', '2027-07-16T09:60'],
+    ['Feb 30 with Z', '2027-02-30T09:00:00Z'],
+    ['Feb 29 of a common year with an offset', '2027-02-29T09:00:00+02:00'],
   ])('refuses %s, naming the time, and opens nothing', async (_name, when) => {
     const r = await remindAt(when);
     expect(r.nextRun).toBeNull();
@@ -36,6 +38,7 @@ describe('a time that does not exist is refused', () => {
   it.each([
     ['Feb 28', '2027-02-28T09:00', '2027-02-28T17:00:00Z'],
     ['a real leap day', '2028-02-29T09:00', '2028-02-29T17:00:00Z'],
+    ['a real leap day with an offset', '2028-02-29T09:00:00+02:00', '2028-02-29T07:00:00Z'],
     ['fractional seconds', '2027-02-28T09:00:00.000', '2027-02-28T17:00:00Z'],
     ['the spring-forward gap', '2027-03-14T02:30', '2027-03-14T10:30:00Z'],
   ])('opens %s at the moment it means', async (_name, when, instant) => {

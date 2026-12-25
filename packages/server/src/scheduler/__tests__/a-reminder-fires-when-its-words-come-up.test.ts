@@ -72,6 +72,13 @@ describe('a reminder fires when its words come up', () => {
     expect(box.runsOf(id)).toBe(2);
   });
 
+  it('with sixty reminders waiting on words, every one of them can still be set off', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 60; i += 1) ids.push(await cue(`parcel${i}x`));
+    await mail('friend@example.com', ids.map((_, i) => `parcel${i}x`).join(' '));
+    expect(ids.filter((id) => box.runsOf(id) === 0)).toEqual([]);
+  });
+
   it('a mail whose words do not match arms nothing, and a null sender never matches the word null', async () => {
     const id = await cue('dentist');
     const nul = await cue('null');

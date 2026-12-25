@@ -92,7 +92,7 @@ export function armWordCues(messageId: string, meta: InboundMeta): void {
   try {
     const msg = getDb().prepare('SELECT agent_id, content FROM messages WHERE id = ?').get(messageId) as { agent_id: string; content: string } | undefined;
     if (!msg) return;
-    const cues = getDb().prepare(`SELECT w.id, w.watch_json FROM work w WHERE ${taskScope('w')} AND w.agent_id = ? AND json_extract(w.watch_json, '$.kind') = 'words' AND w.schedule_status = 'waiting' AND w.next_run_at IS NULL LIMIT 50`)
+    const cues = getDb().prepare(`SELECT w.id, w.watch_json FROM work w WHERE ${taskScope('w')} AND w.agent_id = ? AND json_extract(w.watch_json, '$.kind') = 'words' AND w.schedule_status = 'waiting' AND w.next_run_at IS NULL`)
       .all(msg.agent_id) as Array<{ id: string; watch_json: string }>;
     // The message's own words, never the platform's lines around them, plus who sent it.
     const words = fencedWords(msg.content) ?? stripInboundChannelMarker(msg.content);
