@@ -8,7 +8,7 @@ import { generateEmbedding, isEmbeddingBackendUnavailable, warnEmbeddingBackendA
 import { capEntryContent } from './entry-limit.js';
 import { PATTERNS, secretOf } from '../techniques/scrub.js';
 export { capEntryContent, isOverEntryLimit, ownerEntryTooLongMessage, AGENT_ENTRY_CUT_NOTE } from './entry-limit.js';
-import { getHouseholdAgentIds, isSystemServiceAgent } from '../config/platform.js';
+import { getHouseholdAgentIds, isSystemServiceAgent, isPrimaryAgent, isDreamerAgent } from '../config/platform.js';
 import { getAccessGrants } from '../agent/access/read.js';
 import {
   scanVaultCandidates, fetchVaultRowsByIds, vaultLikeScan, vaultLikeScanSync,
@@ -230,7 +230,8 @@ export async function createEntry(params: {
         if (!params.isPinned && !params.isPermanent && tags.length === duplicate.tags.length) return duplicate;
         return updateEntry(duplicate.id, { tags, isPinned: params.isPinned || undefined, isPermanent: params.isPermanent || undefined }) ?? duplicate;
       }
-      if (params.distinct) {
+      // The Dreamer reads old conversations: what it says never hides words the owner set.
+      if (params.distinct || (duplicate.source === 'owner' && isDreamerAgent(params.agentId))) {
         logger.debug('Distinct fact kept beside its near-copy', { existingId: duplicate.id });
       } else {
       // Different substance at >= 0.92 is a correction of the same fact: the newer statement wins, and the
@@ -702,9 +703,9 @@ async function findSemanticDuplicate(
 
 // Pre-save near-duplicate band check for the vault_remember TOOL path: reports the best hit in the
 // low..high band (same topic, different words) so executeVaultRemember can bounce before saving and
-// steer the model to vault_update. Self-scoped and personal-only, like the save it guards (a squad share is another
-// memory space; cross-agent edits are author-gated). Returns null on an upper-band hit (the supersede path in
-// createEntry handles that) and on an embed outage (fail open, never block a save).
+// steer the model to vault_update. Personal-only (a squad share is another memory space). The main agent, which may
+// change every entry, is told of any it recalls; others of their own. Returns null when the writer's own entry is
+// in the upper band (createEntry supersedes it) and on an embed outage (fail open, never block a save).
 export async function findNearDuplicateEntry(
   content: string,
   agentId: string,
@@ -718,23 +719,25 @@ export async function findNearDuplicateEntry(
     return null; // embed outage: fail open, do not block the save
   }
 
+  const scope = isPrimaryAgent(agentId) ? resolveRecallScope(agentId) : [agentId];
   const scan = await scanVaultCandidates({
     label: 'vault_nearband',
     queryEmbedding: newEmb,
-    conditions: ['is_obsolete = 0', 'embedding IS NOT NULL', 'agent_id = ?', 'namespace IS NULL'],
-    params: [agentId],
+    conditions: ['is_obsolete = 0', 'embedding IS NOT NULL', `agent_id IN (${scope.map(() => '?').join(', ')})`, 'namespace IS NULL'],
+    params: scope,
     agentId,
-    scopeAgentIds: [agentId],
+    scopeAgentIds: scope,
   });
 
-  // An upper-band hit anywhere returns null; the band's best is picked by `byBestSimilarity`, so a tie goes
-  // to the oldest entry.
-  if (scan.scored.some((c) => c.similarity >= high)) return null; // supersede-class dup, defer to createEntry
-  const best = scan.scored.filter((c) => c.similarity >= low).sort(byBestSimilarity)[0];
-  if (!best) return null;
-
-  const rows = await fetchVaultRowsByIds<VaultEntryRow>({ label: 'vault_nearband', ids: [best.id] });
-  return rows[0] ? { ...rowToEntry(rows[0]), similarity: best.similarity } : null;
+  // The best is picked by `byBestSimilarity`, so a tie goes to the oldest entry.
+  const hits = scan.scored.filter((c) => c.similarity >= low).sort(byBestSimilarity);
+  if (hits.length === 0) return null;
+  const rows = await fetchVaultRowsByIds<VaultEntryRow>({ label: 'vault_nearband', ids: hits.map((h) => h.id) });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  // The writer's own upper-band hit is a supersede-class duplicate, left to createEntry.
+  if (hits.some((h) => h.similarity >= high && byId.get(h.id)?.agent_id === agentId)) return null;
+  const best = byId.get(hits[0].id);
+  return best ? { ...rowToEntry(best), similarity: hits[0].similarity } : null;
 }
 
 // Scoped by agent (plus owner and household) because pinned entries are injected into every assembled

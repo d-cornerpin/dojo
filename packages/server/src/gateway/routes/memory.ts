@@ -14,6 +14,7 @@ import { deleteTrackerRow } from '../../work/call-off.js';
 import { broadcastTaskSettled } from '../../tracker/schema.js';
 import { deleteEntry } from '../../vault/store.js';
 import { findUnreadArchiveMessages, removeArchiveMessage } from '../../vault/archive-store.js';
+import { archiveNewMessagesHolding } from '../../vault/archive.js';
 import { routeFailure } from './route-failure.js';
 import type { SearchResultsResponse, SummaryDetail } from '@dojo/shared';
 
@@ -484,6 +485,7 @@ memoryRouter.get('/forensic-search', (c) => {
   }
 
   // Copies the Dreamer has not distilled yet: deleting one keeps the fact from being learned again.
+  archiveNewMessagesHolding(q);
   for (const m of findUnreadArchiveMessages(q, limit)) {
     hits.push({
       kind: 'archive',

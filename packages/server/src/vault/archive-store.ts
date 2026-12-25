@@ -233,17 +233,21 @@ export function discardConversation(id: string): boolean {
 
 type FoundArchiveMessage = { archiveId: string; agentId: string; messageId: string; content: string; createdAt: string };
 
-// Forensic search over the copies in UNREAD archives: `messages` is JSON text, so the LIKE pre-filter uses the
-// longest piece of `q` of characters SQLite folds (ASCII letters only); non-ASCII letters split it, else LIKE
-// would drop rows the real, fully case-insensitive match below would keep.
+// A LIKE pre-filter for `q` over stored message text, which may be JSON: the longest piece of characters SQLite
+// folds (ASCII letters only); non-ASCII letters split it, else LIKE would drop rows a fully case-insensitive
+// match would keep.
+export function likeAsciiPiece(q: string): string {
+  return `%${q.split(/["\\\u0000-\u001f\u0080-\uffff]/).reduce((best, piece) => (piece.length > best.length ? piece : best), '')}%`;
+}
+
+// Forensic search over the copies in UNREAD archives.
 export function findUnreadArchiveMessages(
   q: string,
   limit: number,
 ): FoundArchiveMessage[] {
   const db = getDb();
-  const needle = q.split(/["\\\u0000-\u001f\u0080-\uffff]/).reduce((best, piece) => (piece.length > best.length ? piece : best), '');
   const rows = db.prepare('SELECT id, agent_id, messages FROM vault_conversations WHERE is_processed = 0 AND messages LIKE ? ORDER BY created_at DESC')
-    .iterate(`%${needle}%`) as IterableIterator<{ id: string; agent_id: string; messages: string }>;
+    .iterate(likeAsciiPiece(q)) as IterableIterator<{ id: string; agent_id: string; messages: string }>;
   const want = q.toLowerCase();
   const out: FoundArchiveMessage[] = [];
   for (const row of rows) {

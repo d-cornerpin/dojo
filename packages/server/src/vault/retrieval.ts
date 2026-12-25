@@ -159,7 +159,8 @@ export function searchUnfiledArchives(
       rows = parsed as Array<{ role?: string; content?: string }>;
     } catch { continue; }
 
-    for (const row of rows) {
+    // Newest first, as the copies are: what the caps cut is then the oldest, never the latest correction.
+    for (const row of rows.reverse()) {
       if (snippets.length >= UNFILED_MAX_SNIPPETS || scanned >= UNFILED_MAX_MESSAGES) break;
       const role = (row.role ?? '').toLowerCase();
       if (role !== 'user' && role !== 'assistant') continue;

@@ -9,6 +9,7 @@ import { type VaultConversation } from './archive-store.js';
 import { fenceExternal } from '../tools/external-content.js';
 import { isFiller } from './filler.js';
 import { extractArchiveText } from './retrieval.js';
+import { UNCONDENSED_KIND } from '../memory/uncondensed-head.js';
 
 const logger = createLogger('vault-dreaming');
 
@@ -103,13 +104,13 @@ ${fenceExternal('archive', `the conversation archive ${conv.id}`, body)}
 }
 
 /** The whole conversation in time order: a leaf summary once for the messages it covers, then each message no
- *  leaf covers (a reset tail) preprocessed as raw lines. */
+ *  leaf covers (a reset tail, or rows under a placeholder note, which says nothing of them) as raw lines. */
 function archiveItems(conv: VaultConversation): string[] {
   const raw = parseArchiveMessages(conv) ?? [];
   const leafOf = new Map((getDb().prepare(
     `SELECT sm.message_id AS mid, s.id, s.content, s.earliest_at, s.latest_at FROM summary_messages sm JOIN summaries s ON s.id = sm.summary_id
-      WHERE s.depth = 0 AND sm.message_id IN (SELECT value FROM json_each(?))`,
-  ).all(JSON.stringify(raw.map((m) => m.id ?? ''))) as Array<{ mid: string; id: string; content: string; earliest_at: string; latest_at: string }>)
+      WHERE s.depth = 0 AND s.kind != ? AND sm.message_id IN (SELECT value FROM json_each(?))`,
+  ).all(UNCONDENSED_KIND, JSON.stringify(raw.map((m) => m.id ?? ''))) as Array<{ mid: string; id: string; content: string; earliest_at: string; latest_at: string }>)
     .map((r) => [r.mid, r]));
   const told = new Set<string>();
   const items: string[] = [];

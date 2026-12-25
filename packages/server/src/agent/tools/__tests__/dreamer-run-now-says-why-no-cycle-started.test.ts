@@ -12,7 +12,7 @@ const { archiveConversation } = await import('../../../vault/archive-store.js');
 const { run } = await scratchDojo('dreamer-run-now');
 
 const askForADream = async () => toolResultOf(await run(MAIN, 'dreamer_run_now', {}));
-const archive = (content: string): string => archiveConversation({ agentId: MAIN, messages: [{ role: 'user', content }], messageCount: 1, tokenCount: 10, earliestAt: '2026-11-17 09:00:00', latestAt: '2026-11-17 09:00:00' });
+const archive = (content: string): string => archiveConversation({ agentId: MAIN, messages: [{ role: 'assistant', content }], messageCount: 1, tokenCount: 10, earliestAt: '2026-11-17 09:00:00', latestAt: '2026-11-17 09:00:00' });
 
 describe('dreamer_run_now says why no cycle started', () => {
   it('a missing model is an error that points at the Settings tab', async () => {

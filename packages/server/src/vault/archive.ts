@@ -4,7 +4,7 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { rowToMessage, type MessageRow } from '../memory/store.js';
 import { estimateTokens } from '../memory/budget.js';
-import { archiveConversation } from './archive-store.js';
+import { archiveConversation, likeAsciiPiece } from './archive-store.js';
 import { isSystemServiceAgent, getSystemServiceAgentIds, getPrimaryAgentId } from '../config/platform.js';
 import { summaryPartyTag } from '../memory/party-label.js';
 import { clearCompactionBackoff } from '../memory/compaction-brakes.js';
@@ -138,6 +138,17 @@ export function archiveAgentConversation(agentId: string, force = false): string
   });
 
   return archiveMessagesBeforeCompaction(agentId, messages);
+}
+
+/** Copies the new messages of each agent whose uncopied messages hold `q`, so a search of the copies sees the
+ *  conversation going on. An agent without the words keeps its conversation in one piece. */
+export function archiveNewMessagesHolding(q: string): void {
+  const agentIds = getDb().prepare(
+    `SELECT a.id FROM agents a WHERE EXISTS (SELECT 1 FROM messages m WHERE m.agent_id = a.id
+       AND m.seq > COALESCE((SELECT MAX(latest_rowid) FROM vault_conversations v WHERE v.agent_id = a.id), 0)
+       AND m.content LIKE ?)`,
+  ).pluck().all(likeAsciiPiece(q)) as string[];
+  for (const agentId of agentIds) archiveAgentConversation(agentId, true);
 }
 
 export function archiveMessagesBeforeCompaction(
