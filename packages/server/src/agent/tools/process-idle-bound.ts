@@ -6,6 +6,9 @@ import { attachIdleBound, type ChildRunFailure, type WatchableChild } from '../.
 
 export type { ChildRunFailure };
 
+/** How much of an unfinished line a watcher holds; past it the piece is reported and only its end is kept. */
+const WATCHED_LINE_CHARS = 8_192;
+
 /** Capability-gated spawn; rejects with an `execFile`-shaped error, one failure shape for callers. */
 export async function runWithIdleBound(
   file: string, argv: readonly string[],
@@ -15,13 +18,16 @@ export async function runWithIdleBound(
   if (child.pid !== undefined) opts.onSpawn?.(child.pid);   // the handle the hand-off needs
   // A line watcher: each complete line as it is written, without ending the command; the idle bound's listeners stay.
   if (opts.onLine) {
-    const onLine = opts.onLine;   // narrowed once; a data callback cannot re-narrow a property
+    const watch = opts.onLine;   // narrowed once; a data callback cannot re-narrow a property
+    const onLine = (line: string): void => { try { watch(line); } catch { /* a watcher never breaks the command */ } };
     const report = (stream: typeof child.stdout): void => {
       let tail = '';   // this stream's unfinished last line, kept between writes
       stream.on('data', (chunk: Buffer | string) => {
         tail += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
         const lines = tail.split('\n'); tail = lines.pop() ?? '';   // the last piece is unfinished, not a line
-        for (const line of lines) { try { onLine(line); } catch { /* a watcher never breaks the command */ } }
+        lines.forEach(onLine);
+        // The end stays, so a word cut between two pieces is still seen whole.
+        if (tail.length > WATCHED_LINE_CHARS) { onLine(tail); tail = tail.slice(-WATCHED_LINE_CHARS / 2); }
       });
     };
     report(child.stdout);

@@ -6,12 +6,13 @@ import { getDb } from '../db/connection.js';
 import { sendReachesAsker } from './done/asker.js';
 import { handsOverWork, isStatusClaimOnly } from './done/proof-kinds.js';
 import { redactHandedCredentials } from '../credentials/secret-values.js';
-import { argValues, type ToolEffect } from '../agent/tools/types.js';
+import { argValues, isPreview, type ToolEffect } from '../agent/tools/types.js';
 import { appliedKeysOf } from '../google/gmail-label.js';
 import { appendWorkEvent } from './store.js';
 import { STILL_RUNNING, exitStatusOf } from './command-status.js';
 import { handOffForCall, ledgerTookHandOff } from '../agent/background-commands.js';
 import { receiptOfSend } from '../receipts/store.js';
+import { findToolResult } from '../memory/kept-results.js';
 import type { WorkEventKind } from './event-kinds.js';
 import type { Measure, MeasureCount } from './measure.js';
 
@@ -66,7 +67,7 @@ function effectKeysOf(args: Record<string, unknown>, effects: readonly ToolEffec
 }
 
 export function itemKeysOf(toolName: string, args: Record<string, unknown>, effects: readonly ToolEffect[] = []): string[] {
-  return uniq([...mailboxKeysOf(toolName, args), ...effectKeysOf(args, effects)]);
+  return uniq([...mailboxKeysOf(toolName, args), ...(isPreview(toolName, args) ? [] : effectKeysOf(args, effects))]);
 }
 
 function mailboxKeysOf(toolName: string, args: Record<string, unknown>): string[] {
@@ -110,7 +111,7 @@ export function recordTouched(
 
 export { STILL_RUNNING } from './command-status.js';
 
-export interface RoundResult { toolCallId: string; isError: boolean; errorCode?: string; content?: string; keptWhole?: string }
+export interface RoundResult { toolCallId: string; isError: boolean; errorCode?: string; content?: string; keptWhole?: string; sameAs?: string }
 
 export const succeededIn = (roundResults: ReadonlyArray<RoundResult>) => (call: { id?: string }): boolean => {
   const r = roundResults.find((x) => x.toolCallId === call.id);
@@ -149,7 +150,7 @@ export function recordCallsTouched(
           recordTouched(workId, tc.name, commands, Date.now(), bg.exitStatus, tc.id);
           ledgerTookHandOff(bg.id);
         } else {
-          recordTouched(workId, tc.name, commands, Date.now(), safe(exitStatusOf(r?.keptWhole ?? r?.content ?? '')));
+          recordTouched(workId, tc.name, commands, Date.now(), safe(exitStatusOf(r?.keptWhole ?? (r?.sameAs && findToolResult(agentId, r.sameAs)?.content) ?? r?.content ?? '')));
         }
       }
       // A successful send to a person is one delivery on the ledger, keyed by its call, with its recipient(s).

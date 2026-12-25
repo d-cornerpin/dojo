@@ -66,6 +66,16 @@ describe('a command wakes its agent on a line it prints', () => {
     // `one` came whole; `two` was split as `tw` then `o` across the sleep and joined; `three` never ended its line.
     expect(seen).toEqual(['one', 'two']);
   });
+
+  it('a very long line without an end is reported in bounded pieces, and a word cut between two writes is still seen', async () => {
+    const seen: string[] = [];
+    await runWithIdleBound('/bin/zsh', ['-c', 'x=$(printf "a%.0s" {1..20000}); printf "$x"; printf "REA"; sleep 0.2; printf "DY$x$x$x"'], {
+      idleMs: 10_000,
+      onLine: (line) => { seen.push(line); },
+    });
+    expect(seen.some((piece) => piece.includes('READY'))).toBe(true);
+    expect(Math.max(...seen.map((piece) => piece.length))).toBeLessThan(80_000);
+  });
 });
 
 describe('a watched background command wakes its agent once on the line it prints', () => {
@@ -76,7 +86,6 @@ describe('a watched background command wakes its agent once on the line it print
     argv: ['-c', script],
     timeout: 60_000,
     cwd: undefined,
-    note: null,
     audit: () => {},
     personFirst: personFirstFor(AGENT, 'shell script "test"'),
     wakeOn: 'ready',

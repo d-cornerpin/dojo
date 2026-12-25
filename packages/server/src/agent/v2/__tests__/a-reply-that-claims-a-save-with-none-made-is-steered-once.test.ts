@@ -30,6 +30,12 @@ describe('a reply that claims a save with none made is steered once', () => {
     expect(await fired(CLAIM, [{ name: 'vault_remember', content: 'Remembered.' }])).toBe(0);
   });
 
+  it('the same claim after a patch that only previewed: steered; after a real patch: not', async () => {
+    modelSays({ claims_saved_or_written: true });
+    expect(await fired(CLAIM, [{ name: 'file_patch', arguments: { path: '/tmp/a.md', dry_run: true } }])).toBe(1);
+    expect(await fired(CLAIM, [{ name: 'file_patch', arguments: { path: '/tmp/a.md' } }])).toBe(0);
+  });
+
   it('the decision model is unsure: not steered', async () => {
     modelSays({});
     expect(await fired(CLAIM)).toBe(0);

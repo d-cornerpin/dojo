@@ -123,7 +123,7 @@ export function describeHeldAction(toolName: string, argsJson: string | null | u
   }
   const targets = rest.filter((w) => !w?.startsWith('-'));
   if ((head === 'rm' || head === 'rmdir') && targets.length > 0 && targets.every((t) => t !== null && !t.startsWith('..'))) {
-    const folder = resolveProcessCwd(args.cwd).cwd ?? process.cwd();
+    const folder = resolveProcessCwd(args.cwd).cwd ?? (String(args.cwd ?? '').trim() || process.cwd());
     const named = (targets as string[]).map((t) => (/^[/~]/.test(t) ? t : `"${clip(t, 80)}" in ${folder}`));
     const recursive = rest.some((w) => /^-[a-zA-Z]*[rR]|^--recursive$/.test(w ?? ''));
     return `Delete ${nameList(named)}${recursive ? ', including everything inside' : ''}. `

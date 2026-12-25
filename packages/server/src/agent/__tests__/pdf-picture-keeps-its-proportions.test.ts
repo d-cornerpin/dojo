@@ -30,9 +30,9 @@ function png(width: number, height: number): Buffer {
 async function drawnSize(image: Buffer, sides: { width_in?: number; height_in?: number }): Promise<number[]> {
   const file = path.join(uploads(), 'picture.png');
   fs.writeFileSync(file, image);
-  await pdf('pdf_create', { filename: 'pictured', content: [{ type: 'image', path: file, ...sides }] });
+  const made = await pdf('pdf_create', { filename: 'pictured', content: [{ type: 'image', path: file, ...sides }] });
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(path.join(uploads(), 'pictured.pdf'))), verbosity: 0 }).promise;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(/created at (\S+\.pdf)/.exec(made)![1]!)), verbosity: 0 }).promise;
   const { fnArray, argsArray } = await (await doc.getPage(1)).getOperatorList();
   const scale = fnArray
     .map((fn, i) => (fn === pdfjs.OPS.transform ? (argsArray[i] as number[]) : []))

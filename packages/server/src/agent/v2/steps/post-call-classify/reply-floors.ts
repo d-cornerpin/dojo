@@ -18,8 +18,8 @@ import { tsToMs } from '../../../../work/tracker-view.js';
 import { findToolResult } from '../../../../memory/kept-results.js';
 import { SMS_PART_CHARS } from '../../../../twilio/client.js';
 import { callerEffects } from '../../../tools/gates.js';
-import { repairArgTypes } from '../../../tools/validate-args.js';
-import { toolDefinitionsByName } from '../../../tools/definitions.js';
+import { isPreview } from '../../../tools/types.js';
+import { resolveHomePath } from '../../../path-resolve.js';
 import { channelOfSendTool, classifyTool, isBareNoReplySentinel, offeredChoices } from '@dojo/shared';
 import { fileHandoverWords } from '../../turn-address.js';
 import { onLiveCall } from '../../forced-reply.js';
@@ -68,10 +68,14 @@ const SAVES_BY_NAME: ReadonlySet<string> = new Set([
   'vault_remember', 'vault_update', 'contact_remember', 'contact_update', 'save_technique', 'update_technique',
 ]);
 
+/** Whether a later write made good a failed one: the same path, or a file inside it when a folder was named. */
+const landedOn = (failed: string, written: string): boolean =>
+  `${resolveHomePath(written)}/`.startsWith(`${resolveHomePath(failed).replace(/\/+$/, '')}/`);
+
 /** Was anything saved this turn: a memory, a contact or a technique stored, or any writing tool that is not
  *  a send. A read that fails counts as a save, so the floor never accuses on a missing answer. */
 function savedThisTurn(state: AgentTurnState, ctx: PostCallClassifyContext): boolean {
-  const saved = state.toolResults.some((r) => !r.isError && (SAVES_BY_NAME.has(r.name)
+  const saved = state.toolResults.some((r) => !r.isError && !isPreview(r.name, r.arguments) && (SAVES_BY_NAME.has(r.name)
     || (classifyTool(r.name, r.arguments) === 'effectful-action' && channelOfSendTool(r.name) === null)));
   if (saved) return true;
   try {
@@ -139,7 +143,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
       const writes = state.toolResults.filter((r) => typeof r.arguments?.path === 'string'
         && callerEffects(r.name, 'fs_write').some((e) => e.from === 'args.path'));
       const failed = [...new Map(writes.filter((r, i) => r.isError && !writes.slice(i + 1).some((l) => !l.isError
-        && l.arguments!.path === r.arguments!.path && repairArgTypes(toolDefinitionsByName().get(l.name), l.arguments!).dry_run !== true)).map((r) => [String(r.arguments!.path), r])).values()];
+        && landedOn(String(r.arguments!.path), String(l.arguments!.path)) && !isPreview(l.name, l.arguments))).map((r) => [String(r.arguments!.path), r])).values()];
       const vault = succeeded === 0 && rejected >= 1;
       const claimsSave = replyClaim(ctx, 'claims_saved_or_written') === true;
       if (!vault && failed.length === 0 && !claimsSave) return null;

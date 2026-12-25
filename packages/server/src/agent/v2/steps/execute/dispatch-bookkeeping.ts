@@ -58,7 +58,7 @@ export async function recordDispatchAndHold(
       }, agentId);
     } else if (!consumeApproval(agentId, gateSig, argsJson)) {
       const gateAgentRow = db.prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;
-      const callDescription = `${tc.name}(${redactText(JSON.stringify(tc.arguments), [agentId]).slice(0, 300)})`;
+      const callDescription = `${tc.name}(${redactText(JSON.stringify(tc.arguments), [agentId])})`;
       let refusal: string;
       // A held Healer consent is queued, not an error (only a filing failure is); other holds are errors.
       let heldIsError = true;

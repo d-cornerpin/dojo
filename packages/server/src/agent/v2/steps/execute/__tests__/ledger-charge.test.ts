@@ -174,6 +174,25 @@ describe('v3.5 field fix 3 (#6a): the ledger learns the worker\'s file and comma
     expect(ledger('only')).toEqual(['cmd:false', 'file:/tmp/out/log.md']);
   });
 
+  it('a patch that only previewed is no file changed', () => {
+    seedTrackerTask(mockDb.current!, { id: 'only', agentId: AGENT, status: 'in_progress' });
+    const patches: Call[] = [
+      { id: 'p1', name: 'file_patch', arguments: { path: '/tmp/out/seen.md', patches: [], dry_run: true } },
+      { id: 'p2', name: 'file_patch', arguments: { path: '/tmp/out/done.md', patches: [] } },
+    ];
+    countTrackerWorkThisIteration(stateWith(patches), ctxFor(patches), roundOf(patches), effectsFor);
+    expect(ledger('only')).toEqual(['file:/tmp/out/done.md']);
+  });
+
+  it('a command that failed again with the same output, shown as a pointer to the first result, stays failed', () => {
+    mockDb.current!.exec('CREATE TABLE IF NOT EXISTS kept_tool_results (agent_id TEXT, tool_use_id TEXT, content TEXT, tool_name TEXT)');
+    mockDb.current!.prepare('INSERT INTO kept_tool_results (agent_id, tool_use_id, content, tool_name) VALUES (?, ?, ?, ?)').run(AGENT, 'r0', 'command_failed: exit 2', 'exec');
+    seedTrackerTask(mockDb.current!, { id: 'only', agentId: AGENT, status: 'in_progress' });
+    const again: Call[] = [{ id: 'r1', name: 'exec', arguments: { argv: ['make', 'report'] } }];
+    countTrackerWorkThisIteration(stateWith(again), ctxFor(again), [{ toolCallId: 'r1', content: '[Same result as r0.]', isError: false, sameAs: 'r0' }], effectsFor);
+    expect(detailOf('only', 'cmd:make report')).toBe('exit 2');
+  });
+
   it('a re-run keeps one entry and its latest exit status', () => {
     seedTrackerTask(mockDb.current!, { id: 'only', agentId: AGENT, status: 'in_progress' });
     const once: Call[] = [{ id: 'r1', name: 'exec', arguments: { argv: ['make', 'report'] } }];

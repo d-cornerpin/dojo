@@ -14,6 +14,7 @@ import { homeDir } from '../home.js';
 import { graphFetch, GRAPH_BASE } from './graph-fetch.js';
 import { odataQuoted } from './odata.js';
 import { drivePrefix } from './client.js';
+import { firstFreePath } from '../services/safe-attachment-name.js';
 import { downloadDriveFile, uploadDriveFile } from './onedrive-chunk.js';
 import { outsideSpan } from '../tools/external-content.js';
 import { splitDocumentXml, parseBodyBlocks, paragraphPreview, extractTableText, extractSlideText, rewriteDocumentXml, xmlEscape, replaceTextInDocumentXml, replaceTextInSlideXml, getSlideOrder, removeSlide, slideTitleFromXml } from './office-xml-edit.js';
@@ -848,8 +849,7 @@ async function saveOfficeBuffer(
   // Local fallback: the PDF tools' uploads-dir pattern, so generated files live in one predictable place.
   const dir = path.join(homeDir(), '.dojo', 'uploads', agentId);
   if (!effectFs.existsSync(dir)) effectFs.mkdirSync(dir, { recursive: true });
-  const safe = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const outPath = path.join(dir, safe);
+  const outPath = firstFreePath(dir, filename.replace(/[^a-zA-Z0-9._-]/g, '_'));
   effectFs.writeFileSync(outPath, buffer);
   const kindLabel = kind === 'word' ? 'Word document' : kind === 'excel' ? 'Excel spreadsheet' : 'PowerPoint presentation';
   const shareLine = `To give the person you are talking to a downloadable URL for this file, call share_file with path="${outPath}". Do NOT invent or guess a URL.`;

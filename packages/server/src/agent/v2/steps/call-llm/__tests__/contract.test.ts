@@ -127,6 +127,15 @@ describe('PHASE-6 CUT 5: the `callLLM` step\'s contract', () => {
     expect(out.result).toBe(OK_RESULT);
   });
 
+  it('a call leaves the step with its arguments as the tool declares them, so every gate after it reads what will run', async () => {
+    callModelSpy.mockResolvedValue({ ...OK_RESULT, toolCalls: [
+      { id: 't1', name: 'file_patch', arguments: { path: '/tmp/a.md', patches: [{ search: 'a', replace: 'b', replaceAll: 'no' }], dryRun: 'yes' } },
+    ] });
+    const out = await runCallLLM(freshState(), ctxFor());
+    if (out.directive !== 'proceed') throw new Error('unreachable');
+    expect(out.result.toolCalls[0].arguments).toEqual({ path: '/tmp/a.md', patches: [{ search: 'a', replace: 'b', replace_all: false }], dry_run: true });
+  });
+
   it('THE STEP NEVER WRITES `phase` — on the proceed arm and on both abandon arms', async () => {
     const proceed = await runCallLLM(freshState(), ctxFor());
     expect(proceed.state.phase).toBe(CALL_LLM_PHASE);

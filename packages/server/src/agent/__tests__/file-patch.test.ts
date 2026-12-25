@@ -228,6 +228,16 @@ describe('file_patch', () => {
     expect(out).toMatch(/File not found/);
   });
 
+  it('refuses a file in another encoding and leaves its bytes alone', async () => {
+    const file = path.join(tmpDir, 'bank.csv');
+    const bytes = Buffer.from('Heading\ncaf\xe9;12\n', 'latin1');
+    fs.writeFileSync(file, bytes);
+    const args = { path: file, patches: [{ search: 'Heading', replace: 'Title' }] };
+    const result = await inCall(args, () => executeFilePatch(AGENT, args));
+    expect(result).toMatch(/^Error: .*not UTF-8/);
+    expect(fs.readFileSync(file).equals(bytes)).toBe(true);
+  });
+
   it('errors when path is a directory', async () => {
     const out = await inCall({
       path: tmpDir,

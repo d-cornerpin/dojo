@@ -28,15 +28,13 @@ export function processTimeout(raw: unknown, agentId: string): number {
   return Math.min(asked, LARGEST_TIMER_MS);
 }
 
-/** `undefined` means "inherit the server's cwd". A `cwd` that does not exist is NOT a refusal: it
- *  falls back with a note, so a model that guessed a path gets its run plus the reason, not an error. */
-export function resolveProcessCwd(raw: unknown): { cwd: string | undefined; note: string | null } {
-  if (typeof raw !== 'string' || raw.trim().length === 0) return { cwd: undefined, note: null };
-  if (statOf(raw)?.isDirectory()) return { cwd: resolveHomePath(raw), note: null };
-  return {
-    cwd: undefined,
-    note: `[note: cwd "${raw}" is not an existing directory; ran in the default working directory instead]`,
-  };
+/** No folder named means "inherit the server's cwd"; a named one that does not exist is an `error`, never that
+ *  default, so a mistyped folder cannot send a command into the Dojo's own. */
+export function resolveProcessCwd(raw: unknown): { cwd?: string; error?: string } {
+  const named = String(raw ?? '');
+  if (named.trim() === '') return {};
+  if (statOf(named)?.isDirectory()) return { cwd: resolveHomePath(named) };
+  return { error: `Error: cwd "${named}" is not an existing folder; nothing was run.` };
 }
 
 /** The failure translation both doors share: never "failed (exit unknown)" for a timeout or ENOENT. */
@@ -69,10 +67,7 @@ function processFailureReason(err: unknown, timeout: number): { reason: string; 
   return { reason, messageFallback };
 }
 
-function formatProcessResult(
-  outcome: { stdout: string; stderr: string; reason: string | null; messageFallback: string },
-  note: string | null,
-): string {
+function formatProcessResult(outcome: { stdout: string; stderr: string; reason: string | null; messageFallback: string }): string {
   const out = (outcome.stdout ?? '').trim();
   const err = (outcome.stderr ?? '').trim();
   const parts: string[] = [];
@@ -80,7 +75,6 @@ function formatProcessResult(
   if (out) parts.push(`stdout:\n${out}`);
   if (err) parts.push(`stderr:\n${err}`);
   if (outcome.reason && outcome.messageFallback) parts.push(`node_error:\n${outcome.messageFallback}`);
-  if (note) parts.push(note);
   if (parts.length === 0) return '(command completed with no output)';
   return parts.join('\n\n');
 }
@@ -95,7 +89,6 @@ export async function runProcess(input: {
   argv: string[];
   timeout: number;
   cwd: string | undefined;
-  note: string | null;
   audit: ProcessAudit;
   /** A person's message can hand the call back while the command runs; absent, the call waits for it. */
   personFirst?: PersonFirst;
@@ -179,9 +172,9 @@ const namedFileBlanker = (command: string, cwd: string | undefined, named?: stri
 
 async function settleProcess(
   running: Promise<{ stdout: string; stderr: string }>,
-  input: { auditTarget: string; timeout: number; note: string | null; audit: ProcessAudit; cwd: string | undefined },
+  input: { auditTarget: string; timeout: number; audit: ProcessAudit; cwd: string | undefined },
 ): Promise<string> {
-  const { auditTarget, timeout, note, audit } = input;
+  const { auditTarget, timeout, audit } = input;
   const blank = namedFileBlanker(auditTarget, input.cwd);
   try {
     // A secret the command prints is blanked before the audit row, the agent and the store see it.
@@ -190,7 +183,7 @@ async function settleProcess(
     const err = blank((stderr ?? '').trim());
     audit(auditTarget, 'success',
       err ? `stdout: ${out.slice(0, 250)} | stderr: ${err.slice(0, 250)}` : out.slice(0, 500));
-    return formatProcessResult({ stdout: out, stderr: err, reason: null, messageFallback: '' }, note);
+    return formatProcessResult({ stdout: out, stderr: err, reason: null, messageFallback: '' });
   } catch (err: unknown) {
     const error = err as { stderr?: string; stdout?: string };
     const { reason, messageFallback } = processFailureReason(err, timeout);
@@ -200,6 +193,6 @@ async function settleProcess(
       `${reason} | stderr: ${errStream.slice(0, 250) || '(empty)'} | stdout: ${out.slice(0, 250) || '(empty)'}`);
     const sudoHelp = SUDO_WANTS_PASSWORD.test(errStream) && execSimpleCommands(auditTarget, false).some(isSudoLine)
       ? `\n\n${sudoPasswordPromptMessage(os.userInfo().username)}` : '';
-    return formatProcessResult({ stdout: out, stderr: errStream, reason, messageFallback: blank(messageFallback) }, note) + sudoHelp;
+    return formatProcessResult({ stdout: out, stderr: errStream, reason, messageFallback: blank(messageFallback) }) + sudoHelp;
   }
 }

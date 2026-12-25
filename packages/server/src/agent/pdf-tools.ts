@@ -11,6 +11,8 @@ import { createLogger } from '../logger.js';
 import type { ToolDefinition } from './tools/types.js';
 import { homeDir } from '../home.js';
 import { outsideSpan } from '../tools/external-content.js';
+import { firstFreePath } from '../services/safe-attachment-name.js';
+import { yesOrNo } from './tools/validate-args.js';
 
 const logger = createLogger('pdf-tools');
 
@@ -32,7 +34,7 @@ function ensureAgentUploadDir(agentId: string): string {
 function resolveOutputPath(agentId: string, filename: string): string {
   const safe = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
   const withExt = safe.toLowerCase().endsWith('.pdf') ? safe : `${safe}.pdf`;
-  return path.join(ensureAgentUploadDir(agentId), withExt);
+  return firstFreePath(ensureAgentUploadDir(agentId), withExt);
 }
 
 // ── Content schema ──
@@ -731,7 +733,9 @@ async function fillForm(
     try {
       const type = field.constructor.name;
       if (type === 'PDFCheckBox') {
-        if (val) field.check(); else field.uncheck();
+        const on = String(val ?? '').trim() === '' ? false : yesOrNo(val);
+        if (on === undefined) throw new Error(`a checkbox takes true or false, not "${String(val)}"`);
+        if (on) field.check(); else field.uncheck();
       } else if (type === 'PDFTextField') {
         field.setText(write(String(val)));
       } else if (type === 'PDFDropdown' || type === 'PDFRadioGroup' || type === 'PDFOptionList') {
@@ -763,10 +767,12 @@ async function getPdfInfo(filePath: string): Promise<Record<string, unknown>> {
     const { width, height } = p.getSize();
     return { page: i + 1, width_pt: width, height_pt: height, width_in: width / 72, height_in: height / 72 };
   });
-  let fields: string[] = [];
+  let fields: Array<{ name: string; type: string; choices?: string[] }> = [];
   try {
     const form = src.getForm();
-    fields = form.getFields().map((f: { getName: () => string }) => f.getName());
+    fields = form.getFields().map((f: { getName: () => string; getOptions?: () => string[] }) => ({
+      name: f.getName(), type: f.constructor.name.replace(/^PDF/, ''), ...(f.getOptions ? { choices: f.getOptions() } : {}),
+    }));
   } catch { /* form may not exist */ }
   return {
     page_count: total,
@@ -838,7 +844,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'pdf_get_info',
-    description: 'Read structural and metadata info from a PDF on disk: page count, per-page dimensions (in points and inches), title/author/subject/creator/producer/dates, and AcroForm field names. Use this before pdf_extract_pages / pdf_reorder_pages / pdf_fill_form to know what you have.',
+    description: 'Read structural and metadata info from a PDF on disk: page count, per-page dimensions (in points and inches), title/author/subject/creator/producer/dates, and AcroForm fields with their type and choices. Use this before pdf_extract_pages / pdf_reorder_pages / pdf_fill_form to know what you have.',
     effects: [{ kind: 'fs_read', from: 'args.path' }],
     input_schema: {
       type: 'object',
@@ -979,7 +985,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'pdf_fill_form',
-    description: 'Fill AcroForm fields in an existing PDF and save the result. Use pdf_get_info first to discover field names. Returns the output path and counts of filled vs unmatched fields. Pass `flatten: true` to make the filled fields non-editable.',
+    description: 'Fill AcroForm fields in an existing PDF and save the result. Use pdf_get_info first to see the fields, their types and choices. Returns the output path and counts of filled vs unmatched fields. Pass `flatten: true` to make the filled fields non-editable.',
     effects: [UNICODE_FONT_READ, { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
       output_filename: BARE_NAME_IN_UPLOADS,

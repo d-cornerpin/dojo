@@ -9,6 +9,7 @@ vi.mock('../../../../../memory/message-store.js', async (importOriginal) => ({
 vi.mock('../../../../../services/presence.js', () => ({ getPresence: () => 'away' }));
 vi.mock('../../../../../db/connection.js', () => ({ getDb: () => kit.db }));
 
+import { homeDir } from '../../../../../home.js';
 import { endTurn, fakeDb, modelSays, steered } from './post-call-kit.js';
 
 const PATH = '/tmp/a.md';
@@ -40,9 +41,12 @@ describe('a failed file write is corrected before done', () => {
     expect(steer).toContain('/tmp/a.md');
   });
 
-  it('a later dry run written as text wrote nothing too: still one steer', async () => {
-    const steer = await steerOf('The file is updated.', [FAILED_PATCH, { name: 'file_patch', arguments: { path: PATH, dry_run: 'true' } }]);
-    expect(steer).toContain('/tmp/a.md');
+  it('a write aimed at a folder, then saved in a file inside it: no steer; saved in another folder: one steer', async () => {
+    const folder = { name: 'file_write', isError: true, content: 'Error: that path is a directory', arguments: { path: '/tmp/notes/' } };
+    expect(await steerOf('Saved.', [folder, { name: 'file_write', arguments: { path: '/tmp/notes/brief.md' } }])).toBe('');
+    expect(await steerOf('Saved.', [folder, { name: 'file_write', arguments: { path: '/tmp/notes-old/brief.md' } }])).toContain('/tmp/notes/');
+    const inHome = { ...folder, arguments: { path: '~/notes/' } };
+    expect(await steerOf('Saved.', [inHome, { name: 'file_write', arguments: { path: `${homeDir()}/notes/brief.md` } }])).toBe('');
   });
 
   it('a failed read is not a failed write: no steer', async () => {

@@ -61,19 +61,35 @@ export function validateToolArgs(
   return null;
 }
 
-/** What the model meant: a declared number or yes/no that arrives as text becomes that number or yes/no, before any
- *  check reads the arguments. Everything else (nested values, lists, text that is no number) is left as it came. */
-export function repairArgTypes(def: ToolDefinition | undefined, args: Record<string, unknown>): Record<string, unknown> {
-  const props = def?.input_schema?.properties as Record<string, { type?: unknown } | undefined> | undefined;
-  if (!props) return args;
-  let repaired: Record<string, unknown> | null = null;
-  for (const [key, value] of Object.entries(args)) {
-    if (typeof value !== 'string' || value.trim() === '') continue;
-    const type = props[key]?.type;
-    const text = value.trim();
-    const meant = type === 'number' && Number.isFinite(Number(text)) ? Number(text)
-      : type === 'boolean' && /^(true|false)$/i.test(text) ? text.toLowerCase() === 'true' : undefined;
-    if (meant !== undefined) (repaired ??= { ...args })[key] = meant;
+/** A yes or a no as a model writes one (`true`, "yes", "off", 0), or undefined when it is neither. */
+export function yesOrNo(value: unknown): boolean | undefined {
+  const word = String(value).trim();
+  return /^(true|yes|on|1)$/i.test(word) ? true : /^(false|no|off|0)$/i.test(word) ? false : undefined;
+}
+
+type ArgSchema = { type?: unknown; properties?: Record<string, ArgSchema>; items?: ArgSchema };
+
+/** What the model meant, before any check reads the arguments: a declared number or yes/no sent as text becomes that
+ *  number or yes/no, and `dryRun` takes the declared name `dry_run`, in declared lists and objects too. A declared
+ *  yes/no that is neither is named in `unread`; everything else is left as it came. */
+export function repairArgTypes(def: ToolDefinition | undefined, args: Record<string, unknown>, unread: string[] = []): Record<string, unknown> {
+  return repaired(def?.input_schema as ArgSchema | undefined, args, '', unread) as Record<string, unknown>;
+}
+
+function repaired(schema: ArgSchema | undefined, value: unknown, at: string, unread: string[]): unknown {
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return value;
+  if (schema?.type === 'boolean') {
+    const meant = yesOrNo(value);
+    if (meant === undefined) unread.push(at);
+    return meant ?? value;
   }
-  return repaired ?? args;
+  if (schema?.type === 'number' && typeof value === 'string' && Number.isFinite(Number(value))) return Number(value);
+  if (Array.isArray(value)) return schema?.items ? value.map((v, i) => repaired(schema.items, v, `${at}[${i}]`, unread)) : value;
+  const props = schema?.properties;
+  if (!props || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([given, v]) => {
+    const snake = given.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+    const key = !Object.hasOwn(props, given) && Object.hasOwn(props, snake) && !Object.hasOwn(value, snake) ? snake : given;
+    return [key, repaired(Object.hasOwn(props, key) ? props[key] : undefined, v, at ? `${at}.${key}` : key, unread)];
+  }));
 }

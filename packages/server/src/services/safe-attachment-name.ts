@@ -19,8 +19,16 @@ export function safeAttachmentName(name: string | undefined, fallback: string): 
   return cleaned;
 }
 
-/** Where a received file lands: `save_path` (canonicalized) when given, else the first free of
- * `<home>/.dojo/uploads/<agentId>/<fileName>`, `name-2.ext`, ..., so no earlier file is written over.
+/** The first free of `<dir>/<fileName>`, `name-2.ext`, ..., so a new file never takes the place of an earlier one. */
+export function firstFreePath(dir: string, fileName: string): string {
+  const ext = path.extname(fileName);
+  let free = path.join(dir, fileName);
+  for (let n = 2; existsSync(free); n++) free = path.join(dir, `${path.basename(fileName, ext)}-${n}${ext}`);
+  return free;
+}
+
+/** Where a received file lands: `save_path` (canonicalized) when given, else a free name in
+ * `<home>/.dojo/uploads/<agentId>`.
  * Returns the saved path and the tool hint naming what reads it. */
 export function saveReceivedAttachment(agentId: string, fileName: string, bytes: Buffer, savePath?: string): { outPath: string; hint: string } {
   let outPath: string;
@@ -31,9 +39,7 @@ export function saveReceivedAttachment(agentId: string, fileName: string, bytes:
     // read an audio attachment by path with no extra move step.
     const uploadsDir = ensureUploadDir(agentId);
     if (!uploadsDir) throw new Error(`The agent id "${agentId}" names no upload folder`);
-    const ext = path.extname(fileName);
-    outPath = path.join(uploadsDir, fileName);
-    for (let n = 2; existsSync(outPath); n++) outPath = path.join(uploadsDir, `${path.basename(fileName, ext)}-${n}${ext}`);
+    outPath = firstFreePath(uploadsDir, fileName);
   }
   writeFileSync(outPath, bytes);
   const ext = path.extname(outPath).toLowerCase();

@@ -1,5 +1,5 @@
-// An approval card for a held delete names the real folder the command runs in: the call's own cwd when
-// it is an existing folder, else the folder the Dojo itself runs in.
+// An approval card for a held delete names the folder the command runs in: the one the call names, and
+// the folder the Dojo itself runs in only when it names none.
 import { describe, it, expect, vi } from 'vitest';
 import os from 'node:os';
 
@@ -27,8 +27,9 @@ describe('an approval card names the folder a command runs in', () => {
     expect(t).toMatch(/^Delete "build" in \//);
   });
 
-  it('a folder that does not exist is not named, because the call would not run there', () => {
+  it('a folder that does not exist is named as asked, never the folder of the Dojo: the command does not run there', () => {
     const t = say('exec', { argv: ['rm', 'build'], cwd: '/no/such/folder-for-this-test' });
-    expect(t).not.toContain('/no/such/folder-for-this-test');
+    expect(t).toContain('"build" in /no/such/folder-for-this-test');
+    expect(t).not.toContain(process.cwd());
   });
 });

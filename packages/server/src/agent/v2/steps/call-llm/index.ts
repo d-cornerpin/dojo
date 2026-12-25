@@ -13,6 +13,8 @@ import type { SteerEntry } from '../../steer-queue.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
 import { resolveToolAlias } from '../../../../tools/aliases.js';
+import { toolDefinitionsByName } from '../../../tools/definitions.js';
+import { repairArgTypes } from '../../../tools/validate-args.js';
 import { isBareNoReplySentinel } from '@dojo/shared';
 import { queueEmbedding } from '../../../../memory/embeddings.js';
 import { redactHandedCredentials } from '../../../../credentials/secret-fields.js';
@@ -131,7 +133,7 @@ export async function runCallLLM(stateIn: AgentTurnState, ctxIn: CallLLMContext)
     } catch { /* best effort */ }
   }
 
-  // Canonicalize aliased tool names and args before any gate or classifier reads them.
+  // Canonicalize aliased tool names and args, and the args' names and types, before any gate or classifier reads them.
   // Tombstoned tools are left as they are; `executeTool` returns their pointer error at dispatch.
   for (const tc of result.toolCalls) {
     const aliasResolved = resolveToolAlias(tc.name, tc.arguments ?? {});
@@ -139,6 +141,7 @@ export async function runCallLLM(stateIn: AgentTurnState, ctxIn: CallLLMContext)
       tc.name = aliasResolved.name;
       tc.arguments = aliasResolved.args;
     }
+    tc.arguments = repairArgTypes(toolDefinitionsByName().get(tc.name), tc.arguments ?? {});
   }
 
   state = advance(state, { lastResponse: result, toolCalls: result.toolCalls });

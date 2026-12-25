@@ -74,7 +74,7 @@ describe('a converted call site cannot act on a resource the call never declared
     const out = await inCall([{ kind: 'proc', program: 'echo', display: 'echo hi' }], 'exec', () =>
       runProcess({
         auditTarget: 'echo hi', file: 'echo', argv: ['hi'],
-        timeout: 5000, cwd: undefined, note: null,
+        timeout: 5000, cwd: undefined,
         audit: (target, result) => { audited.push(`${target}:${result}`); },
       }));
     expect(out).toContain('hi');

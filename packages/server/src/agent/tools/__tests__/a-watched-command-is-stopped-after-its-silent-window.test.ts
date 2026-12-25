@@ -54,7 +54,6 @@ const watchRun = (script: string, timeout: number): Promise<string> => runProces
   argv: ['-c', script],
   timeout,
   cwd: undefined,
-  note: null,
   audit: () => {},
   personFirst: personFirstFor(AGENT, 'shell script "test"'),
   wakeOn: 'ready',

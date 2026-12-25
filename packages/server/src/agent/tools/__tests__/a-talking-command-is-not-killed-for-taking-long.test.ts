@@ -58,7 +58,6 @@ async function shell(script: string, idleMs: number): Promise<string> {
     argv: ['-c', script],
     timeout: idleMs,
     cwd: null,
-    note: null,
     audit: audit as never,
   });
 }

@@ -15,6 +15,7 @@ import { noteSeen, changedSinceSeen } from '../../read-record.js';
 import { NOTHING_RAN } from '../../engine-lines.js';
 import { isPrimaryAgent } from '../../../config/platform.js';
 import path from 'node:path';
+import { isUtf8 } from 'node:buffer';
 import { getDb } from '../../../db/connection.js';
 import { numberArg } from '../pagination.js';
 import { TOOL_PAGE_CHARS } from '../../../memory/tool-result-view.js';
@@ -55,7 +56,8 @@ async function executeArgv(agentId: string, args: Record<string, unknown>, asWri
   if (!resolved.ok) {
     return `Error: ${resolved.reason}. exec takes an argv ARRAY: exec({argv:["ls","-la","/tmp"]}). For pipes, redirection, globbing or loops use the shell tool instead: shell({script:"..."}).`;
   }
-  const { cwd, note } = resolveProcessCwd(args.cwd);
+  const { cwd, error } = resolveProcessCwd(args.cwd);
+  if (error) return error;
   const timeout = processTimeout(args.timeout, agentId);
   logger.info('Executing program', { argv: resolved.value.argv, timeout, cwd }, agentId);
   const written = resolveArgvArg(asWritten.argv);
@@ -63,7 +65,7 @@ async function executeArgv(agentId: string, args: Record<string, unknown>, asWri
     auditTarget: resolved.value.display,
     file: resolved.value.program,
     argv: [...resolved.value.argv.slice(1)],
-    timeout, cwd, note,
+    timeout, cwd,
     audit: processAuditFor(agentId),
     // Person-first wake label: the call as written, never a saved login's value.
     personFirst: personFirstFor(agentId, written.ok ? written.value.display : 'a command'),
@@ -82,7 +84,8 @@ async function executeShellScript(agentId: string, args: Record<string, unknown>
   if (script.trim().length === 0) {
     return 'Error: shell requires a non-empty `script` string, e.g. shell({script:"ls -la | wc -l"}).';
   }
-  const { cwd, note } = resolveProcessCwd(args.cwd);
+  const { cwd, error } = resolveProcessCwd(args.cwd);
+  if (error) return error;
   const timeout = processTimeout(args.timeout, agentId);
   // Audit the FULL script text, not a base command; the own door is for this.
   logger.info('Executing shell script', { script, timeout, cwd }, agentId);
@@ -90,7 +93,7 @@ async function executeShellScript(agentId: string, args: Record<string, unknown>
     auditTarget: script,
     file: '/bin/zsh',
     argv: ['-c', script],
-    timeout, cwd, note,
+    timeout, cwd,
     audit: processAuditFor(agentId),
     // Person-first wake label: the call as written, never a saved login's value.
     ...(handsBack ? { personFirst: personFirstFor(agentId, `shell script "${typeof asWritten.script === 'string' ? asWritten.script : ''}"`) } : {}),
@@ -326,13 +329,13 @@ async function executeFileRead(
   }
 }
 
-// Corrective, NON-crashing guidance for file_write/file_append aimed at a
-// DIRECTORY; used by both the up-front check and the catch, no raw EISDIR.
+// Corrective guidance for file_write/file_append aimed at a DIRECTORY, an error since
+// nothing was saved; used by both the up-front check and the catch, no raw EISDIR.
 function directoryTargetGuidance(tool: 'file_write' | 'file_append', dirPath: string): string {
   const base = dirPath.replace(/[/\\]+$/, '');
   const example = path.join(base, 'brief.md');
   return (
-    `That path is a directory, not a file, so nothing was written. ` +
+    `Error: that path is a directory, not a file, so nothing was written. ` +
     `Pass a full file path that includes a filename and extension, for example: ${example} ` +
     `(pick a name and extension that fit what you are saving), then call ${tool} again with that path.`
   );
@@ -360,7 +363,7 @@ async function executeFileWrite(agentId: string, args: Record<string, unknown>):
   }
 
   // Directory target: an existing directory, or trailing-separator intent
-  // before the folder exists. Guidance, not is_error; never let EISDIR throw.
+  // before the folder exists. Never let EISDIR throw.
   const trailingSep = /[/\\]\s*$/.test(String(args.path ?? '')) || /[/\\]$/.test(filePath);
   let existing: Awaited<ReturnType<typeof effectFs.promises.stat>> | null = null;
   try { existing = await effectFs.promises.stat(filePath); } catch { /* not present yet */ }
@@ -394,7 +397,7 @@ async function executeFileWrite(agentId: string, args: Record<string, unknown>):
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     auditLog(agentId, 'file_write', filePath, 'error', msg);
-    // A slipped EISDIR becomes the same guidance, not an is_error crash.
+    // A slipped EISDIR becomes the same guidance.
     if ((err as NodeJS.ErrnoException)?.code === 'EISDIR') {
       return directoryTargetGuidance('file_write', filePath);
     }
@@ -412,7 +415,7 @@ async function executeFileAppend(agentId: string, args: Record<string, unknown>)
     return 'Error: Path must be absolute. Use ~ for home directory or provide a full path.';
   }
 
-  // Same directory-target guard as file_write: guidance, not an EISDIR crash.
+  // Same directory-target guard as file_write: guidance, not a raw EISDIR.
   const trailingSep = /[/\\]\s*$/.test(String(args.path ?? '')) || /[/\\]$/.test(filePath);
   let existingDir = false;
   try { existingDir = (await effectFs.promises.stat(filePath)).isDirectory(); } catch { /* not present yet */ }
@@ -523,6 +526,10 @@ export async function executeFilePatch(
     if (sample.includes(0)) {
       auditLog(agentId, 'file_patch', filePath, 'error', 'binary file');
       return `Error: ${filePath} appears to be binary (contains null bytes). file_patch only operates on text files.`;
+    }
+    if (!isUtf8(buf)) {
+      auditLog(agentId, 'file_patch', filePath, 'error', 'not UTF-8');
+      return `Error: ${filePath} is not UTF-8 text, and writing it back would damage its other characters, so nothing was changed. Convert it to UTF-8 first (for example iconv -f WINDOWS-1252 -t UTF-8), then patch.`;
     }
     original = buf.toString('utf-8');
   } catch (err) {

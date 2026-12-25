@@ -1,6 +1,6 @@
 // THE EXECUTOR. `executeTool` is the single door every tool call goes through: the
 // loop's batches, its auto-delivery sends, the parked a2a resumes. THE ORDER IS THE CONTRACT:
-//   0. Repair argument types against the tool's own schema (`repairArgTypes`): a number or a yes/no sent as text.
+//   0. Repair argument types against the tool's own schema (`repairArgTypes`): a number or a yes/no sent as text, `dryRun` for `dry_run`.
 //   1-5. `firstRefusal`: the deny set, the PM overseer wall, unknown arguments, malformed JSON, a look's send to others, the declared gates.
 //   6. Open the call's capability.
 //   7. The schema boundary (`validateToolArgs`): AFTER the refusals (a refused call answers "permission
@@ -10,7 +10,8 @@
 //      handlers must not return early (a context-budget guarantee rides it). The filled values are released
 //      in the call's `finally`.
 // Before step 0, outside `executeToolInner`: the send with no recipient, alias resolution, the outbound intent.
-// Before the door, in the turn loop: the hold on a helper's destructive call and the main agent's hurdle read the arguments as sent.
+// Before the door, in the turn loop: the hold on a helper's destructive call and the main agent's hurdle read the
+// same repaired arguments (`steps/call-llm` repairs them as the response arrives).
 
 
 import { runWithToolCallId } from '../turn-state.js';
@@ -81,13 +82,14 @@ async function dispatchResolved(
     return executeToolInner(agentId, toolCall);
   }
   const result = await executeToolInner(agentId, { ...toolCall, name: resolved.name, arguments: resolved.args });
-  if (resolved.note) result.content = `${resolved.note}\n${result.content}`;
+  if (resolved.note) result.content += `\n${resolved.note}`;   // after the result: its head says whether a command failed
   return result;
 }
 
 async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<ToolResult> {
   const { id, name } = toolCall;
-  const args = repairArgTypes(toolDefinitionsByName().get(name), toolCall.arguments ?? {});
+  const unread: string[] = [];
+  const args = repairArgTypes(toolDefinitionsByName().get(name), toolCall.arguments ?? {}, unread);
 
   logger.info('Executing tool', { tool: name, args: redactDeclaredSecretArgs(name, args) }, agentId);
 
@@ -111,13 +113,12 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
   openCallCapability(agentId, name, id, args);
 
   // THE ONE SCHEMA-VALIDATION BOUNDARY: one validator over `input_schema` and the
-  // `fields` sibling (`allowEmpty`, `requiredNotEnforced`); no check, no new refusal.
-  if (isBoundaryValidated(name)) {
-    const argsError = validateToolArgs(toolDefinitionsByName().get(name), args);
-    if (argsError) {
-      logger.warn('Tool call rejected by the schema-validation boundary', { tool: name, error: argsError }, agentId);
-      return { toolCallId: id, name, content: argsError, isError: true, errorCode: 'INVALID_ARGS' };
-    }
+  // `fields` sibling (`allowEmpty`, `requiredNotEnforced`). A yes/no that is neither stops the call of every tool.
+  const argsError = unread.length > 0 ? `Error: \`${unread.join('`, `')}\` must be true or false. Nothing was done.`
+    : isBoundaryValidated(name) ? validateToolArgs(toolDefinitionsByName().get(name), args) : null;
+  if (argsError) {
+    logger.warn('Tool call rejected by the schema-validation boundary', { tool: name, error: argsError }, agentId);
+    return { toolCallId: id, name, content: argsError, isError: true, errorCode: 'INVALID_ARGS' };
   }
 
   let release = (): void => {};
@@ -182,10 +183,9 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
   content = admitted.content;
   const keptWhole = admitted.keptWhole;
 
-  // The unknown-args warning goes on AFTER admission, so a pointer never hides it.
-  if (unknownArgsWarning) {
-    content = `${unknownArgsWarning}\n\n${content}`;
-  }
+  // The unknown-args warning goes on AFTER admission, so a pointer never hides it, and BEHIND the result, whose
+  // head says whether a command failed.
+  if (unknownArgsWarning) content += `\n\n${unknownArgsWarning}`;
 
   return {
     toolCallId: id,
