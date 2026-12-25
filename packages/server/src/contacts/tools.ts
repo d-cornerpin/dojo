@@ -110,7 +110,7 @@ export function executeContactRemember(agentId: string, args: Record<string, unk
     tags: asStringArray(args.tags),
   };
   const explicitId = typeof args.contact_id === 'string' ? args.contact_id : undefined;
-  const hasAddress = [input.emails, input.phones, input.imessageHandles].some((l) => (l?.length ?? 0) > 0);
+  const hasAddress = [input.emails, input.phones, input.imessageHandles].some((l) => l?.some((v) => v.trim() !== ''));
   const named = explicitId ? getContactByIdOrPrefix(explicitId) : null;
   if (explicitId && !named) return `Error: no contact with id "${explicitId}".`;
   const match = named ?? findMatchingContact({
@@ -120,7 +120,12 @@ export function executeContactRemember(agentId: string, args: Record<string, unk
     displayName: input.displayName,
   }, { allowNameMatch: !hasAddress });
   if (!hasAddress && !explicitId && input.displayName && countContactsNamed(input.displayName) > 1) {
-    return `More than one contact is named "${input.displayName.trim()}". Nothing was saved. Pass contact_id, or an email, phone or iMessage handle, to say which one.`;
+    return `Error: more than one contact is named "${input.displayName.trim()}". Nothing was saved. Pass contact_id, or an email, phone or iMessage handle, to say which one.`;
+  }
+  // A shared address can point at another person's card while the name given has a card of its own.
+  if (!named && match && input.displayName && match.displayName.toLowerCase() !== input.displayName.trim().toLowerCase()
+    && countContactsNamed(input.displayName) > 0) {
+    return `Error: that address is on "${match.displayName}" (id=${match.id.slice(0, 8)}), and another contact is named "${input.displayName.trim()}". Nothing was saved. Find the right one with contact_search and pass its contact_id.`;
   }
   if (match) {
     // Remembering only adds: a name, company or role already on file is kept, not overwritten.

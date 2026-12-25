@@ -328,8 +328,8 @@ function parsePhoneCallContext(content: string): PhoneCallContext {
   const directionRaw = pick(/^Direction:\s*(\S+)/m);
   return {
     direction: directionRaw === 'outbound' ? 'outbound' : 'inbound',
-    theirName: pick(/^Their Name:\s*([^\n]*)/m),
-    purpose: pick(/^Purpose:\s*([^\n]*)/m),
+    theirName: pick(/^Their Name:[ \t]*([^\n]*)/m),
+    purpose: pick(/^Purpose:[ \t]*([^\n]*)/m),
   };
 }
 
