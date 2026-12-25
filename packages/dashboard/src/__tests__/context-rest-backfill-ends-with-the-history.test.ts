@@ -3,7 +3,7 @@
 // real conversation renders or history ends; it used to give up after 60 extra pages.
 import { describe, it, expect } from 'vitest';
 import { classifyMessageForDisplay, type Message } from '@dojo/shared';
-import { backfillUntilRenderable } from '../lib/chat-history-backfill';
+import { backfillUntilRenderable } from '../lib/chat-history';
 
 const visible = (i: number): Message => ({
   id: `m-${String(i).padStart(6, '0')}`, agentId: 'a', role: i % 2 ? 'assistant' : 'user', content: `hello ${i}`,

@@ -38,9 +38,8 @@ import { Dojo3Stage } from '../components/Dojo3Stage';
 import { PresenceProvider } from '../components/PresenceProvider';
 import { useAgentState } from '../hooks/useAgentScopedState';
 import { useNowDoing } from '../hooks/useNowDoing';
-import { useChatCatchUp, toMessage } from '../hooks/useChatCatchUp';
 import { useWaitingSends } from '../hooks/useWaitingSends';
-import { backfillUntilRenderable } from '../lib/chat-history-backfill';
+import { backfillUntilRenderable, rowsAbove, toMessage, withSaved } from '../lib/chat-history';
 
 // Map a model-emitted `((mood: NAME))` marker to one of the orb's emotions.
 const VALID_EMOTIONS = new Set<OrbEmotionName>([
@@ -526,9 +525,13 @@ export const Chat = ({ panel = null }: ChatProps) => {
   // wordyMode mirrors into a ref so once-set-up WS closures read the CURRENT value.
   const wordyModeRef = useRef(wordyMode);
   wordyModeRef.current = wordyMode;
-  // Which conversation (agent + feed mode) is on screen now: a slow older page checks it on return.
-  const viewKeyRef = useRef('');
-  viewKeyRef.current = `${AGENT_ID}:${wordyMode}`;
+  // The top row on screen now: an older page joins only the row it was asked for.
+  const topIdRef = useRef<string | undefined>(undefined);
+  topIdRef.current = messages[0]?.id;
+  // True while the newest page is being read: no older page joins until it is in.
+  const fillingRef = useRef(false);
+  // Retracted while the newest page is being read, which may still hold them; a retry saves under the same id.
+  const retractedRef = useRef(new Set<string>());
   // True when a stream frame belongs to an inter-agent turn and the owner has wordy off.
   const hiddenStreamFrame = (e: { turnKind?: string }) => e.turnKind === 'a2a' && !wordyModeRef.current;
   const streamTextRef = useRef<Map<string, string>>(new Map());
@@ -600,12 +603,6 @@ export const Chat = ({ panel = null }: ChatProps) => {
   const messagesContentRef = useRef<HTMLDivElement>(null);
   useFollowGrowth(messagesContentRef, !loading, () => pinnedToBottomRef.current, scrollToBottom, AGENT_ID);
 
-  useChatCatchUp<ChatMessage>({
-    reconnectCount, agentId: AGENT_ID, agentIdRef, ready: !(techSession.active && !techSession.ready),
-    statusFrameSeqRef, setMessages, setIsWorking, setBackgroundStoppable, setLoadError, toChat: toMessage,
-    reload: () => setAttempt((n) => n + 1),
-  });
-
   useEffect(() => {
     // Before loading, wait for the resume-vs-clear decision so no stale trainer chat bleeds through.
     if (techSession.active && !techSession.ready) {
@@ -613,15 +610,20 @@ export const Chat = ({ panel = null }: ChatProps) => {
       setLoading(true);
       return;
     }
-    // The cancel token: a load belongs to the agent (and mode) that started it.
+    // The cancel token: a load belongs to the agent, mode and connection that started it.
     let active = true;
+    const asked = messages;
+    fillingRef.current = true;
+    retractedRef.current.clear();
     const loadHistory = async () => {
       // Ask the server if this agent is working: an idle agent sends no frame; a newer status frame stands.
       const seq = statusFrameSeqRef.current;
       const agentResult = await api.getAgent(AGENT_ID);
       if (!active) return;
+      let turnEnded = false;
       if (agentResult.ok && statusFrameSeqRef.current === seq) {
-        setIsWorking(agentResult.data.status === 'working');
+        turnEnded = agentResult.data.status !== 'working';
+        setIsWorking(!turnEnded);
       }
       // Ask on the way in too (a returner mid-render beats the next lifecycle edge); background
       // half only: turns never emit `agent:jobs` (the latch's clearing edge); a turn latch strands Stop.
@@ -645,33 +647,41 @@ export const Chat = ({ panel = null }: ChatProps) => {
       setLoadError(result.ok ? null : result.error);
       setOlderError(null);
       if (result.ok) {
+        const page: ChatMessage[] = result.data.map(toMessage);
+        const above = rowsAbove(asked, page);
         // Dig up older pages until real conversation renders (the blank-chat guarantee).
-        const loaded = await backfillUntilRenderable(result.data, wordyMode,
-          (oldest) => api.getChatHistory(AGENT_ID, 200, oldest), () => active);
+        const loaded = await backfillUntilRenderable([...(above ?? []), ...page], wordyMode, async (oldest) => {
+          const older = await api.getChatHistory(AGENT_ID, 200, oldest);
+          return older.ok ? { ok: true, data: older.data.map(toMessage) } : { ok: false };
+        }, () => active);
         if (!loaded) return;
-        setMessages(
-          loaded.map(toMessage),
-        );
-        setHasMore(result.data.length >= 50);
-        pinnedToBottomRef.current = true;
-        setPinnedToBottom(true);
-        // Land at the bottom once laid out; later growth is followed by useFollowGrowth while pinned.
-        requestAnimationFrame(() => {
+        const saved = loaded.filter((m) => !retractedRef.current.has(m.id));
+        setMessages((prev) => withSaved(prev, saved, asked, turnEnded));
+        // A page that continues what is shown leaves the scroll alone; any other lands at the bottom.
+        if (!above) {
+          setHasMore(result.data.length >= 50);
+          pinnedToBottomRef.current = true;
+          setPinnedToBottom(true);
+          // Once laid out; later growth is followed by useFollowGrowth while pinned.
           requestAnimationFrame(() => {
-            scrollToBottom();
+            requestAnimationFrame(() => {
+              scrollToBottom();
+            });
           });
-        });
+        }
       }
+      fillingRef.current = false;
       setLoading(false);
     };
     loadHistory();
     return () => { active = false; };
     // wordyMode is a dep: Wordy changes which rows can be drawn, so the dig for a drawable page runs again.
+    // reconnectCount is a dep: frames sent while the socket was down never arrive, so the newest page is read again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [AGENT_ID, techSession.active, techSession.ready, wordyMode, attempt]);
+  }, [AGENT_ID, techSession.active, techSession.ready, wordyMode, attempt, reconnectCount]);
 
   const loadOlderMessages = useCallback(async () => {
-    if (loadingMore || !hasMore || messages.length === 0) return;
+    if (fillingRef.current || loadingMore || !hasMore || messages.length === 0) return;
     const oldestId = messages[0]?.id;
     if (!oldestId) return;
 
@@ -679,9 +689,8 @@ export const Chat = ({ panel = null }: ChatProps) => {
     const container = messagesContainerRef.current;
     const prevScrollHeight = container?.scrollHeight ?? 0;
 
-    const startedFor = `${AGENT_ID}:${wordyMode}`;
     const result = await api.getChatHistory(AGENT_ID, 50, oldestId);
-    if (viewKeyRef.current !== startedFor) { setLoadingMore(false); return; }
+    if (fillingRef.current || topIdRef.current !== oldestId) { setLoadingMore(false); return; }
     // A failed request says nothing about history: leave hasMore so the next scroll retries.
     setOlderError(result.ok ? null : result.error);
     if (result.ok && result.data.length > 0) {
@@ -698,7 +707,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       setHasMore(false);
     }
     setLoadingMore(false);
-  }, [loadingMore, hasMore, messages, AGENT_ID, wordyMode]);
+  }, [loadingMore, hasMore, messages, AGENT_ID]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -927,6 +936,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
     // A retraction is its own event: dropping a bubble that isn't there is a no-op.
     const unsubRetract = subscribe('chat:retract', (event: WsEvent) => {
       const e = event as { agentId: string; messageId: string };
+      retractedRef.current.add(e.messageId);
       if (e.agentId !== agentIdRef.current) return;
       setMessages((prev) => prev.filter((m) => m.id !== e.messageId));
     });
@@ -1261,25 +1271,13 @@ export const Chat = ({ panel = null }: ChatProps) => {
     const next = !wordyMode;
     setWordyMode(next);
     localStorage.setItem('dojo_wordy_mode', String(next));
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        scrollToBottom();
-      });
-    });
+    jumpToBottom();
   };
 
   const startNewSession = async () => {
-    const res = await api.request<{ archiveId: string; sessionStartedAt: string }>(`/chat/${AGENT_ID}/new-session`, { method: 'POST' });
-    if (res.ok) {
-      const result = await api.getChatHistory(AGENT_ID, 200);
-      if (result.ok) {
-        setMessages(result.data.map(toMessage));
-      } else {
-        toast.error('The new conversation started but the page could not reload it. Refresh the page.');
-      }
-    } else {
-      toast.error(res.error);
-    }
+    // The divider arrives as a chat frame, or with the next reconnect.
+    const res = await api.request(`/chat/${AGENT_ID}/new-session`, { method: 'POST' });
+    if (!res.ok) toast.error(res.error);
   };
 
   return (

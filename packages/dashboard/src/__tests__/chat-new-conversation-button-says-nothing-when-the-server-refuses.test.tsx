@@ -40,7 +40,6 @@ const shell = (page: ReactElement) => (
 );
 const toastCalls = () => (globalThis as unknown as { __toast: { calls: Array<{ level: string; message: string }> } }).__toast.calls;
 const SENTENCE = 'Cannot start new session while agent is working';
-const NOTE = 'The new conversation started but the page could not reload it. Refresh the page.';
 
 beforeEach(() => { resetFrames(); });
 afterEach(() => { vi.resetAllMocks(); });
@@ -57,12 +56,5 @@ describe('the New conversation control', () => {
     render(shell(<Chat />));
     await pressReset();
     await waitFor(() => expect(toastCalls().map((c) => c.message)).toContain(SENTENCE));
-  });
-  it('says so when the reload after a started conversation fails', async () => {
-    vi.mocked(api).request.mockResolvedValue({ ok: true, data: { archiveId: 'a', sessionStartedAt: 't' } } as never);
-    vi.mocked(api).getChatHistory.mockResolvedValue({ ok: false, error: 'down' } as never);
-    render(shell(<Chat />));
-    await pressReset();
-    await waitFor(() => expect(toastCalls().map((c) => c.message)).toContain(NOTE));
   });
 });
