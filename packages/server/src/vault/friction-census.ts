@@ -56,7 +56,7 @@ const SOURCES: ReadonlyArray<{ kind: string; sql: string; keep?: (row: Parameter
     kind: 'identical_call_refused',
     sql: `SELECT c.work_id AS work_id, c.id AS event_id FROM work_events c
             JOIN work w ON w.id = c.work_id
-            JOIN turns t ON t.agent_id = COALESCE(w.assignee_agent, w.agent_id)
+            JOIN turns t ON t.agent_id = COALESCE(json_extract(c.payload, '$.agent_id'), w.assignee_agent, w.agent_id)
                         AND t.turn_number = CAST(json_extract(c.payload, '$.turn_number') AS INTEGER)
            WHERE c.kind = 'claim_turn' AND t.exit_reason = 'identical_call'
              AND t.ended_at >= datetime(@since / 1000, 'unixepoch')`,
@@ -65,7 +65,7 @@ const SOURCES: ReadonlyArray<{ kind: string; sql: string; keep?: (row: Parameter
     kind: 'destructive_hold',
     sql: `SELECT c.work_id AS work_id, c.id AS event_id FROM work_events c
             JOIN work w ON w.id = c.work_id
-            JOIN destructive_approvals d ON d.agent_id = COALESCE(w.assignee_agent, w.agent_id)
+            JOIN destructive_approvals d ON d.agent_id = COALESCE(json_extract(c.payload, '$.agent_id'), w.assignee_agent, w.agent_id)
                         AND d.turn_number = CAST(json_extract(c.payload, '$.turn_number') AS INTEGER)
            WHERE c.kind = 'claim_turn' AND d.created_at >= datetime(@since / 1000, 'unixepoch')`,
   },

@@ -107,9 +107,9 @@ function write(agentId: string, turnNumber: number, served: string[], written: s
     const mine = db.prepare(`SELECT 1 FROM work w WHERE w.id = ? AND ${taskScope('w')} AND COALESCE(w.assignee_agent, w.agent_id) = ?`).get(id, agentId);
     if (!mine) continue;
     const seen = db.prepare(`SELECT 1 FROM work_events WHERE work_id = ? AND kind = 'claim_turn' AND json_extract(payload, '$.turn_number') = ?
-      AND json_extract(payload, '$.how') IS NULL LIMIT 1`).get(id, turnNumber);
+      AND json_extract(payload, '$.agent_id') = ? AND json_extract(payload, '$.how') IS NULL LIMIT 1`).get(id, turnNumber, agentId);
     if (seen) continue;
-    appendWorkEvent(id, 'claim_turn', 'engine', { turn_number: turnNumber });
+    appendWorkEvent(id, 'claim_turn', 'engine', { turn_number: turnNumber, agent_id: agentId });
     written.push(id);
   }
 }

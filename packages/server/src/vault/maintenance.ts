@@ -26,6 +26,8 @@ import {
   getUnprocessedConversations,
   incrementArchiveAttempt,
   markArchivePoisoned,
+  takeWithdrawnArchives,
+  getUnprocessedConversationById,
   type VaultConversation,
 } from './archive-store.js';
 import { classifyTrivial, batchBudgetTokens, batchArchives, buildDreamerCycleMessage, type DreamBatch } from './dream-batches.js';
@@ -212,7 +214,7 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null; re
   const modelRow = db.prepare('SELECT context_window FROM models WHERE id = ?').get(modelId) as { context_window: number } | undefined;
   const contextWindow = modelRow?.context_window ?? 32000; // conservative default
 
-  const batches = batchArchives(unprocessed, contextWindow);
+  const batches = batchArchives(asTheyStand(unprocessed), contextWindow);
   const rough = buildRoughTasksBatch(lessonsCensusSince(), batchBudgetTokens(contextWindow));   // after the archives
   if (rough) batches.push(rough);
 
@@ -292,6 +294,19 @@ function assignBatch(dreamerId: string, batch: DreamBatch): void {
 // Drops the queued batches after the current one that hold any of these archives (a split archive's other parts).
 function dropLaterParts(state: PendingBatchState, ids: readonly string[]): void {
   state.batches = state.batches.filter((b, i) => i <= state.currentIndex || !b.ids.some((id) => ids.includes(id)));
+}
+
+// Takes the archives discarded or cut since last asked and drops the queued batches made from them.
+function dropWithdrawnBatches(): string[] {
+  const ids = takeWithdrawnArchives();
+  for (const state of pendingBatches.values()) dropLaterParts(state, ids);
+  return ids;
+}
+
+// Copies read before a wait, as they are now: one discarded or cut meanwhile is read again, or left out.
+function asTheyStand(read: VaultConversation[]): VaultConversation[] {
+  const withdrawn = dropWithdrawnBatches();
+  return read.flatMap((c) => (withdrawn.includes(c.id) ? getUnprocessedConversationById(c.id) ?? [] : [c]));
 }
 
 interface PendingBatchState {
@@ -439,7 +454,7 @@ async function wakeNextBatchFromDb(primaryId: string, state: PendingBatchState |
   // queue's message blobs: that freezes the event loop. Walk the metadata ASC and load content per row,
   // collecting non-trivial rows until their raw token_count passes 2x the context window (a guaranteed
   // superset of batches[0]); batch composition is unchanged.
-  const { markConversationProcessed, getUnprocessedConversationMeta, getUnprocessedConversationById } = await import('./archive-store.js');
+  const { markConversationProcessed, getUnprocessedConversationMeta } = await import('./archive-store.js');
   const queueMeta = getUnprocessedConversationMeta();
   if (queueMeta.length === 0) return false;
 
@@ -473,7 +488,7 @@ async function wakeNextBatchFromDb(primaryId: string, state: PendingBatchState |
   await settleFiller(getDreamerAgentId());
   if (remaining.length === 0) return false;
 
-  const batches = batchArchives(remaining, contextWindow);
+  const batches = batchArchives(asTheyStand(remaining), contextWindow);
   // Every part of a split archive is queued: only its last part marks it processed.
   const run = batches.slice(0, batches.findIndex((b) => !b.partial) + 1);
   const batch = run[0];
@@ -526,6 +541,8 @@ async function wakeNextBatchFromDb(primaryId: string, state: PendingBatchState |
 // DB. Finalize only when the DB says nothing remains.
 export async function spawnNextDreamerBatch(primaryId: string): Promise<void> {
   const state = pendingBatches.get(primaryId);
+  // A queued batch made from a copy since discarded or cut is dropped; the DB path batches what is left of it.
+  dropWithdrawnBatches();
 
   // Path 1: in-memory fast path.
   if (state && state.currentIndex + 1 < state.batches.length) {
@@ -807,7 +824,7 @@ export async function recoverDreamerFromContextOverflow(
 // active, which is guaranteed only at the top of the window. Each job is best-effort: a failure is logged,
 // retried next night, and never blocks dreaming.
 async function runNightlyEngineMaintenance(): Promise<void> {
-  // Vault-archive disk reclaim (redundant processed archives + guarded VACUUM).
+  // Guarded VACUUM of the database file.
   try {
     const { reclaimVaultArchiveSpace } = await import('./disk-reclaim.js');
     reclaimVaultArchiveSpace();
@@ -855,7 +872,7 @@ export async function runDreamerContinuationSweep(): Promise<void> {
     // If nothing non-trivial remains, a finalize crashed before clearing the marker: finalize now. This
     // runs on a 5-minute tick, so it must NEVER load the whole queue's message blobs: walk the metadata and
     // load ONE row at a time, stopping at the first non-trivial hit.
-    const { getUnprocessedConversationMeta, getUnprocessedConversationById } = await import('./archive-store.js');
+    const { getUnprocessedConversationMeta } = await import('./archive-store.js');
     const remainingMeta = getUnprocessedConversationMeta();
     let nonTrivialFound = false;
     for (const meta of remainingMeta) {

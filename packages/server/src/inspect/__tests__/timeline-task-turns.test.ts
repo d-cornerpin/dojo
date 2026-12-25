@@ -116,6 +116,19 @@ describe('the turn numbers are the holder the readers use', () => {
     expect(recordTurnOnTasks(WORKER, 7, [TASK])).toEqual([TASK]);
     expect(recordTurnOnTasks('agent-other', 9, [TASK])).toEqual([]);
   });
+
+  it('after a hand-off the history still shows the turns of the first worker, not the new one\'s same numbers', () => {
+    finalize(7, TASK);
+    db.prepare("INSERT INTO agents (id, name, classification) VALUES ('agent-other', 'other', 'apprentice')").run();
+    db.prepare('INSERT INTO turns (agent_id, turn_number, kind, started_at, ended_at, exit_reason, answered, effectful_calls) VALUES (?, 7, ?, ?, ?, ?, 1, 1)')
+      .run('agent-other', 'conv', sqlTime(at(30)), sqlTime(at(31)), 'answered');
+    db.prepare("INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, created_at, turn_number) VALUES ('aud-x', 'agent-other', 'tool_call', 'calendar_list', 'success', 'their own work', ?, 7)")
+      .run(sqlTime(at(30, 30)));
+    db.prepare("UPDATE work SET agent_id = 'agent-other', assignee_agent = 'agent-other' WHERE id = ?").run(TASK);
+    const out = timeline({ task_id: TASK }, db);
+    expect(out).toContain('tool gmail_search');
+    expect(out).not.toContain('calendar_list');
+  });
 });
 
 describe('a task worked before turns were recorded against tasks', () => {

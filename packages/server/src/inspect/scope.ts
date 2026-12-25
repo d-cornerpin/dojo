@@ -103,8 +103,9 @@ export function findMessage(db: Database.Database, id: string, agentId: string |
   return row ?? null;
 }
 
-/** The time window a view covers. `around` wins over since/until; nothing given means open. */
-export function resolveWindow(db: Database.Database, a: { since?: string; until?: string; around?: string }, agentId: string | null): Window {
+/** The time window a view covers. `around` wins over since/until; nothing given means open. An `around` that
+ *  names nothing is returned as the input error, never as an open window. */
+export function resolveWindow(db: Database.Database, a: { since?: string; until?: string; around?: string }, agentId: string | null): Window | string {
   if (a.around) {
     const msg = findMessage(db, a.around);
     if (msg) {
@@ -113,7 +114,7 @@ export function resolveWindow(db: Database.Database, a: { since?: string; until?
       return { from: Math.min(s.start, msg.created_at), to: s.end === null ? null : Math.max(s.end, msg.created_at), note: `around message ${short(msg.id)}${msg.turn_number !== null ? ` (turn ${msg.turn_number})` : ''}` };
     }
     const at = toMs(a.around);
-    if (at === null) return { from: null, to: null, note: `"${a.around}" is neither a message id nor a time, so no window was applied` };
+    if (at === null) return `"${a.around}" is neither a message id nor a time. Give a message id, a time such as "2026-01-31 14:05", or since/until.`;
     const s = bracket(db, at, agentId);
     return { from: s.start, to: s.end, note: `around ${utc(at)} (the turn in progress then)` };
   }

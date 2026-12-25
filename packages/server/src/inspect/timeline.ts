@@ -10,7 +10,7 @@ import type Database from 'better-sqlite3';
 import { getReadOnlyDb } from '../db/connection.js';
 import { readRecords, SOURCES, type Rec, type RecordScope, type Source } from './records.js';
 import { logRecords } from './logs.js';
-import { agentLabel, agentNames, latestTurnWindow, resolveAgent, resolveWindow, short, utc, type Window } from './scope.js';
+import { agentLabel, agentNames, latestTurnWindow, resolveAgent, resolveWindow, short, utc } from './scope.js';
 
 export interface TimelineArgs {
   agent?: string; task_id?: string; project_id?: string; turn?: number; conversation?: string;
@@ -20,14 +20,19 @@ export interface TimelineArgs {
 
 interface Resolved { scope: Omit<RecordScope, 'from' | 'to'>; title: string; agents: string[]; narrow: boolean; note?: string }
 
-/** The turns that worked a task: its `claim_turn` records (`work/task-turns.ts`), and where it has none
- *  (a task worked before those were written) the turns its own `continued`/`stalled` records name. */
-function claimedTurns(db: Database.Database, workId: string): { turns: number[]; recorded: boolean } {
-  const q = (kinds: string, path: string): number[] => (db.prepare(
-    `SELECT DISTINCT json_extract(payload, '${path}') AS t FROM work_events WHERE work_id = ? AND kind IN (${kinds}) AND json_valid(payload)`,
-  ).all(workId) as Array<{ t: number | null }>).map((r) => r.t).filter((t): t is number => typeof t === 'number');
-  const claimed = q("'claim_turn'", '$.turn_number');
-  return claimed.length > 0 ? { turns: claimed, recorded: true } : { turns: q("'continued', 'stalled'", '$.turnNumber'), recorded: false };
+/** The turns that worked a task, each with the agent whose turn it was: its `claim_turn` records
+ *  (`work/task-turns.ts`), and where it has none (a task worked before those were written) the turns its own
+ *  `continued`/`stalled` records name. A record that names no agent is read as the holder's. */
+function claimedTurns(db: Database.Database, workId: string, holder: string): { turnsOf: Array<{ agent: string; turns: number[] }>; recorded: boolean } {
+  const q = (kinds: string, path: string) => db.prepare(
+    `SELECT json_extract(payload, '${path}') AS t, coalesce(json_extract(payload, '$.agent_id'), ?) AS agent
+      FROM work_events WHERE work_id = ? AND kind IN (${kinds}) AND json_valid(payload)`,
+  ).all(holder, workId) as Array<{ t: number | null; agent: string }>;
+  const claimed = q("'claim_turn'", '$.turn_number').filter((r) => typeof r.t === 'number');
+  const rows = claimed.length > 0 ? claimed : q("'continued', 'stalled'", '$.turnNumber').filter((r) => typeof r.t === 'number');
+  const turnsOf = [...new Set(rows.map((r) => r.agent))]
+    .map((agent) => ({ agent, turns: [...new Set(rows.filter((r) => r.agent === agent).map((r) => r.t as number))] }));
+  return { turnsOf, recorded: claimed.length > 0 };
 }
 
 function workTree(db: Database.Database, rootId: string): Array<{ id: string; kind: string; owner: string }> {
@@ -41,8 +46,8 @@ function resolve(db: Database.Database, a: TimelineArgs, names: Map<string, stri
   if (root) {
     const tree = workTree(db, root);
     if (tree.length === 0) return `No task or project with id ${root}. Find ids with sql, e.g. select id, kind, title, state from work order by opened_at desc.`;
-    const found = tree.map((w) => ({ w, ...claimedTurns(db, w.id) }));
-    const turnsOf = found.map((f) => ({ agent: f.w.owner, turns: f.turns }));
+    const found = tree.map((w) => ({ w, ...claimedTurns(db, w.id, w.owner) }));
+    const turnsOf = found.flatMap((f) => f.turnsOf);
     // No silent gaps: a task with no per-turn record shows only its own events and the calls that name it,
     // and the result says so.
     const unrecorded = found.filter((f) => !f.recorded && f.w.kind === 'task');
@@ -70,7 +75,8 @@ export function timeline(a: TimelineArgs, db: Database.Database = getReadOnlyDb(
   const names = agentNames(db);
   const r = resolve(db, a, names);
   if (typeof r === 'string') return r;
-  let w: Window = resolveWindow(db, a, r.agents[0] ?? null);
+  let w = resolveWindow(db, a, r.agents[0] ?? null);
+  if (typeof w === 'string') return w;
   if (!r.narrow && w.from === null && w.to === null && !a.around) w = latestTurnWindow(db, r.agents[0] ?? null) ?? w;
   const scope: RecordScope = { ...r.scope, from: w.from, to: w.to };
   const all = [...SOURCES, 'logs' as const];

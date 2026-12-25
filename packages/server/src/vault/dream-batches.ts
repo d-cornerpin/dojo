@@ -59,7 +59,8 @@ function parseArchiveMessages(conv: VaultConversation): ParsedArchiveMessage[] |
 // Aggressive pre-LLM trimming: the Dreamer needs what the user wanted and what the agent decided. Rules,
 // most aggressive first: drop role='tool' messages; keep only text blocks of assistant content-block
 // arrays; drop user messages that are purely tool_result blocks; drop platform noise; drop filler (acks,
-// thanks) and assistant process narration; drop messages under 30 chars after compression.
+// thanks) and assistant process narration; drop other roles' messages under 30 chars after compression (a
+// user's short line is often the correction itself).
 export function preprocessMessages(messages: ParsedArchiveMessage[]): ParsedArchiveMessage[] {
   const filtered: ParsedArchiveMessage[] = [];
   for (const m of messages) {
@@ -92,7 +93,7 @@ export function preprocessMessages(messages: ParsedArchiveMessage[]): ParsedArch
 
     if (isPlatformNoise(content)) continue;
     if ((role === 'assistant' || role === 'user') && isFiller(content, role)) continue;
-    if (content.trim().length < 30) continue;
+    if (role !== 'user' && content.trim().length < 30) continue;
 
     filtered.push({ role: m.role, content, createdAt: m.createdAt, party: m.party });
   }

@@ -215,10 +215,19 @@ export function markConversationProcessed(id: string): void {
 
 // A discarded archive keeps its row, emptied and marked processed: its `latest_rowid` is the archival high-water
 // mark (`getArchiveHighWaterMark`), so deleting the row would make the next reset copy that history again.
-const EMPTY_ARCHIVE = "SET messages = '[]', message_count = 0, token_count = 0, is_processed = 1, processed_at = datetime('now')";
+const EMPTY_ARCHIVE = "SET messages = '[]', message_count = 0, token_count = 0, poisoned = 0, is_processed = 1, processed_at = datetime('now')";
+
+// Archives discarded or cut since last asked: text the Dreamer's queue made from them is out of date.
+const withdrawn = new Set<string>();
+export function takeWithdrawnArchives(): string[] {
+  const ids = [...withdrawn];
+  withdrawn.clear();
+  return ids;
+}
 
 /** Discards a conversation archive without extracting entries (the Dreamer's vault_discard_archives tool). */
 export function discardConversation(id: string): boolean {
+  withdrawn.add(id);
   return getDb().prepare(`UPDATE vault_conversations ${EMPTY_ARCHIVE} WHERE id = ?`).run(id).changes > 0;
 }
 
@@ -262,6 +271,7 @@ export function removeArchiveMessage(archiveId: string, messageId: string): bool
     if (!Array.isArray(messages)) return false;
     const idx = messages.findIndex((m) => m && m.id === messageId);
     if (idx === -1) return false;
+    withdrawn.add(archiveId);
     if (messages.length === 1) {
       db.prepare(`UPDATE vault_conversations ${EMPTY_ARCHIVE} WHERE id = ?`).run(archiveId);
       return true;
@@ -300,9 +310,10 @@ export function bulkDiscardUnprocessedConversations(filter: {
   }
   if (!filter.agentId && !filter.olderThanIso && !filter.all) return 0;
 
-  const sql = `UPDATE vault_conversations ${EMPTY_ARCHIVE} WHERE ${conds.join(' AND ')}`;
-  const res = db.prepare(sql).run(...params);
-  return res.changes;
+  const sql = `UPDATE vault_conversations ${EMPTY_ARCHIVE} WHERE ${conds.join(' AND ')} RETURNING id`;
+  const gone = db.prepare(sql).all(...params) as Array<{ id: string }>;
+  for (const row of gone) withdrawn.add(row.id);
+  return gone.length;
 }
 
 export function getConversation(id: string): VaultConversation | null {

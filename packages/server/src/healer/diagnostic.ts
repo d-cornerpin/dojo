@@ -166,6 +166,7 @@ function getTrackerHealth(): DiagnosticItem[] {
     items.push({
       severity: 'warning',
       code: 'TRACKER_STALE',
+      subject: task.id,
       title: `"${task.title}" has been in progress for ${hours}+ hours with no update`,
       detail: `This task is assigned to ${task.agent_name ?? 'an unknown agent'} but hasn't been updated in over a day. It may be stuck or forgotten.`,
       agentId: task.assigned_to ?? undefined,
@@ -374,6 +375,7 @@ function getProviderOutagePatterns(): DiagnosticItem[] {
       items.push({
         severity: 'warning',
         code: 'PROVIDER_OUTAGE_PATTERN',
+        subject: provider,
         title: `${provider} appears to be having problems`,
         detail: `${names.length} agents (${names.join(', ')}) hit a transient ${provider} error in the last hour. Consider routing affected agents to a different provider until this clears.`,
       });

@@ -10,6 +10,8 @@ export interface DiagnosticItem {
   detail: string;
   agentId?: string;
   agentName?: string;
+  /** The one task or provider an item is about, where no agent id tells two apart. */
+  subject?: string;
 }
 
 /**

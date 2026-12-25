@@ -164,11 +164,12 @@ const REPAIR_WORKER_SOURCE = `
     // Generous, because this thread WAITS for the write lock rather than failing the repair: the
     // platform is serving throughout and its writers come and go.
     db.pragma('busy_timeout = 60000');
-    const maxSeq = db.prepare('SELECT MAX(seq) AS r FROM messages').get().r || 0;
     let committed = false;
     // BEGIN IMMEDIATE takes the write lock up front rather than discovering a conflict halfway.
     db.exec('BEGIN IMMEDIATE;');
     try {
+      // Read under the write lock: no message can arrive between this and the rebuild.
+      const maxSeq = db.prepare('SELECT MAX(seq) AS r FROM messages').get().r || 0;
       if (workerData.plan === 'recreate') {
         db.exec(workerData.dropSql);
         db.exec(workerData.createSql);
@@ -185,10 +186,10 @@ const REPAIR_WORKER_SOURCE = `
         chunks += 1;
         from = to;
       }
-      db.exec('COMMIT;');
-      committed = true;
       const indexed = db.prepare('SELECT COUNT(*) AS n FROM messages_fts_docsize').get().n;
       const rows = db.prepare('SELECT COUNT(*) AS n FROM messages').get().n;
+      db.exec('COMMIT;');
+      committed = true;
       db.close();
       parentPort.postMessage({ ok: indexed === rows, ms: Date.now() - started, indexedRows: indexed, tableRows: rows, chunks });
     } finally {
@@ -310,7 +311,7 @@ export async function checkFtsHealthAndRepair(
       indexedRows: result.indexedRows, tableRows: result.tableRows,
     });
   } else {
-    logger.error('the message search index could NOT be rebuilt; message search stays on the bounded LIKE fallback and this will be retried next boot', {
+    logger.error('the message search index could NOT be rebuilt; this will be retried next boot', {
       state: health.state, plan, ms: result.ms, error: result.error,
     });
   }

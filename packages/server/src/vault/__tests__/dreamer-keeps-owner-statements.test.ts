@@ -52,6 +52,7 @@ const store = vi.hoisted(() => ({
   incrementArchiveAttempt: vi.fn(() => 1),
   markArchivePoisoned: vi.fn(),
   markConversationProcessed: vi.fn(),
+  takeWithdrawnArchives: vi.fn((): string[] => []),
 }));
 vi.mock('../store.js', () => store);
 vi.mock('../archive-store.js', () => store);
@@ -95,6 +96,13 @@ describe('preprocessMessages keeps the owner\'s own statements', () => {
 
   it('drops assistant narration opening with "I found"', () => {
     expect(keptContents([{ role: 'assistant', content: 'I found three matching files in the downloads folder.' }])).toEqual([]);
+  });
+
+  it('keeps a short correction of the user, and drops as short a line of the agent', () => {
+    expect(keptContents([
+      { role: 'user', content: 'I moved to Leeds' },
+      { role: 'assistant', content: 'Noted, Leeds it is.' },
+    ])).toEqual(['I moved to Leeds']);
   });
 
   it('still drops a short ack and keeps long user prose that opens with "Let me"', () => {

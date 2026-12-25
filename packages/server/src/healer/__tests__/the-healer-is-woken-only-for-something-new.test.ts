@@ -4,13 +4,17 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
 vi.setConfig({ testTimeout: 30_000 });
-const { mockDb, wake } = vi.hoisted(() => ({ mockDb: { current: null as Database.Database | null }, wake: { calls: [] as string[] } }));
+const { mockDb, wake } = vi.hoisted(() => ({ mockDb: { current: null as Database.Database | null }, wake: { calls: [] as string[], fails: false, queued: false } }));
 vi.mock('../../db/connection.js', async () => {
   const actual = await vi.importActual<typeof import('../../db/connection.js')>('../../db/connection.js');
   return { ...actual, getDb: () => { if (!mockDb.current) throw new Error('test DB not initialized'); return mockDb.current; } };
 });
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined, stampPersistedRow: (e: unknown) => e }));
-vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: async (id: string) => { wake.calls.push(id); } }) }));
+vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: async (id: string) => {
+  wake.calls.push(id);
+  if (wake.fails) mockDb.current!.prepare("INSERT INTO turns (agent_id, turn_number, ended_at, exit_reason, answered) VALUES (?, 1, datetime('now'), 'provider_error', 0)").run(id);
+  return wake.queued ? 'queued' : 'ran';
+} }) }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
@@ -31,6 +35,8 @@ beforeEach(() => {
   }
   clearPlatformConfigCache();
   wake.calls = [];
+  wake.fails = false;
+  wake.queued = false;
 });
 
 describe('the Healer is woken only for something new', () => {
@@ -69,6 +75,36 @@ describe('the Healer is woken only for something new', () => {
     propose.run('stored', '{"argv":["rm","/tmp/a.log"]}');
     expect((await runHealingCycle()).llmTriggered).toBe(false);
     propose.run('words', null);
+    expect((await runHealingCycle()).llmTriggered).toBe(true);
+  });
+
+  it('a wake whose turn failed is made again for the same warning, and counts no try of an approved fix', async () => {
+    broken('e');
+    mockDb.current!.prepare(`INSERT INTO healer_proposals (id, category, severity, title, description, proposed_fix, status)
+      VALUES ('words', 'x', 'warning', 't', 'd', 'f', 'approved')`).run();
+    wake.fails = true;
+    expect((await runHealingCycle()).llmTriggered).toBe(true);
+    expect(mockDb.current!.prepare('SELECT rewake_count AS n FROM healer_proposals').get()).toEqual({ n: 0 });
+    mockDb.current!.prepare("UPDATE healer_proposals SET status = 'dismissed'").run();
+    expect((await runHealingCycle()).llmTriggered).toBe(true);
+  });
+
+  it('a wake that is only queued counts no try of an approved fix', async () => {
+    mockDb.current!.prepare(`INSERT INTO healer_proposals (id, category, severity, title, description, proposed_fix, status)
+      VALUES ('words', 'x', 'warning', 't', 'd', 'f', 'approved')`).run();
+    wake.queued = true;
+    expect((await runHealingCycle()).llmTriggered).toBe(true);
+    expect(mockDb.current!.prepare('SELECT rewake_count AS n FROM healer_proposals').get()).toEqual({ n: 0 });
+  });
+
+  it('a second stale task of the same agent is something new', async () => {
+    const stale = (id: string): void => {
+      mockDb.current!.prepare(`INSERT INTO work (id, kind, agent_id, assignee_agent, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, opened_at, updated_at)
+        VALUES (?, 'task', 'main', 'main', 'owner', 'tracker', ?, 'claimed', 'DO', 1, 0, ?, 1700000000000, 1700000000000)`).run(id, id, id);
+    };
+    stale('first');
+    expect((await runHealingCycle()).llmTriggered).toBe(true);
+    stale('second');
     expect((await runHealingCycle()).llmTriggered).toBe(true);
   });
 });

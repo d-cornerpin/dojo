@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import { CHARS_PER_TOKEN } from '../memory/budget.js'; // shared token-estimate constant
 // The Healer's status writes go through the one status writer.
 import { writeAgentStatus } from '../agent/agent-status.js';
+import { currentTurnNumber, type TurnExitReason } from '../agent/v2/turn-record.js';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -315,9 +316,47 @@ export function ensureHealerAgentRunning(): void {
 
 // ── Run Healing Cycle ──
 
-const issueKey = (i: DiagnosticItem): string => `${i.code}\0${i.agentId ?? ''}`;
+const issueKey = (i: DiagnosticItem): string => `${i.code}\0${i.agentId ?? ''}\0${i.subject ?? ''}`;
 /** The warnings the Healer was woken for that still stand; a warning outside it (new, or back after clearing) wakes it. */
 let wokenFor = new Set<string>();
+
+/** The wake's turn ended on a failure, or the runtime left the agent in error before or during it. */
+function wakeFailed(agentId: string, turnBefore: number): boolean {
+  const row = getDb().prepare(`
+    SELECT status, (SELECT exit_reason FROM turns t WHERE t.agent_id = a.id AND t.turn_number > ?
+      ORDER BY t.turn_number DESC LIMIT 1) AS ended FROM agents a WHERE a.id = ?`).get(turnBefore, agentId) as
+    { status: string; ended: TurnExitReason | null } | undefined;
+  return row?.status === 'error' || (!!row?.ended && FAILED_EXITS.includes(row.ended));
+}
+
+const FAILED_EXITS: readonly TurnExitReason[] = ['provider_error', 'stream_idle', 'abort', 'terminated', 'budget', 'unknown'];
+
+/** Counts one try for each approved fix a finished wake carried. At the cap the `rewake_count < ?` filters stop
+ *  re-waking it, and one still unapplied is told to the primary agent once. */
+function countApprovalTries(approved: ReturnType<typeof approvedProposals>): void {
+  const db = getDb();
+  for (const p of approved) {
+    const next = p.rewake_count + 1;
+    db.prepare('UPDATE healer_proposals SET rewake_count = ? WHERE id = ?').run(next, p.id);
+    if (next < MAX_APPROVAL_REWAKES) continue;
+    if (!db.prepare("SELECT 1 FROM healer_proposals WHERE id = ? AND status = 'approved' AND applied_at IS NULL").get(p.id)) continue;
+    try {
+      postAgentNotice({
+        toAgentId: getPrimaryAgentId(),
+        fromName: 'Healer',
+        brief: `A fix the owner approved ("${p.title}") still hasn't gone through after ${MAX_APPROVAL_REWAKES} tries, so I have stopped retrying it on my own. It is listed under Earlier suggestions in the Healer section of the dashboard; ask the owner whether to try it another way.`,
+        intent: 'agent_health',
+      });
+    } catch (noticeErr) {
+      logger.warn('Stuck-approval notice failed', {
+        proposalId: p.id, error: noticeErr instanceof Error ? noticeErr.message : String(noticeErr),
+      });
+    }
+    logger.warn('Approved proposal hit re-wake cap without being applied', {
+      proposalId: p.id, title: p.title, rewakeCount: next,
+    });
+  }
+}
 
 export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFixCount: number; llmTriggered: boolean }> {
   logger.info('Starting healing cycle');
@@ -515,8 +554,13 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
           },
         });
 
-        const runtime = getAgentRuntime();
-        runtime.handleMessage(healerId, cycleMessage).catch(err => {
+        const turnBefore = currentTurnNumber(healerId);
+        getAgentRuntime().handleMessage(healerId, cycleMessage).then((outcome) => {
+          // A wake that has not run the report is as if not made: the next cycle wakes for the same items.
+          if (outcome !== 'ran' || wakeFailed(healerId, turnBefore)) wokenFor = new Set();
+          else countApprovalTries(approved);
+        }).catch(err => {
+          wokenFor = new Set();
           logger.error('Healer LLM cycle failed', {
             error: err instanceof Error ? err.message : String(err),
           }, healerId);
@@ -525,31 +569,6 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
         logger.info('Healer agent woken for cycle', { healerId });
         llmTriggered = true;
         wokenFor = standing;
-
-        // Count this re-presentation of each approved-but-unapplied proposal. At the cap the `rewake_count < ?`
-        // filters stop re-waking it and the primary agent is told ONCE the fix is stuck (`next` reaches the cap
-        // on a single transition).
-        for (const p of approved) {
-          const next = p.rewake_count + 1;
-          db.prepare("UPDATE healer_proposals SET rewake_count = ? WHERE id = ?").run(next, p.id);
-          if (next >= MAX_APPROVAL_REWAKES) {
-            try {
-              postAgentNotice({
-                toAgentId: getPrimaryAgentId(),
-                fromName: 'Healer',
-                brief: `A fix the owner approved ("${p.title}") still hasn't gone through after ${MAX_APPROVAL_REWAKES} tries, so I have stopped retrying it on my own. It is listed under Earlier suggestions in the Healer section of the dashboard; ask the owner whether to try it another way.`,
-                intent: 'agent_health',
-              });
-            } catch (noticeErr) {
-              logger.warn('Stuck-approval notice failed', {
-                proposalId: p.id, error: noticeErr instanceof Error ? noticeErr.message : String(noticeErr),
-              });
-            }
-            logger.warn('Approved proposal hit re-wake cap without being applied', {
-              proposalId: p.id, title: p.title, rewakeCount: next,
-            });
-          }
-        }
       }
     } catch (err) {
       logger.error('Healer LLM cycle failed', {

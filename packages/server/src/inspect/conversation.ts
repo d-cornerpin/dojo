@@ -7,7 +7,7 @@ import { getReadOnlyDb } from '../db/connection.js';
 import { rowToMessage, type MessageRow } from '../memory/store.js';
 import { summaryPartyTag } from '../memory/party-label.js';
 import { redactRows } from './redact.js';
-import { agentLabel, agentNames, latestTurnWindow, resolveAgent, resolveWindow, short, utc, type Window } from './scope.js';
+import { agentLabel, agentNames, latestTurnWindow, resolveAgent, resolveWindow, short, utc } from './scope.js';
 import { messageText, toolNamesIn } from './message-text.js';
 
 export interface ConversationArgs { agent: string; since?: string; until?: string; around?: string; pattern?: string; include_engine?: boolean }
@@ -35,7 +35,8 @@ export function conversation(a: ConversationArgs, db: Database.Database = getRea
   if (!a.agent) return 'Name the agent whose conversation to read (agent: its id or name).';
   const agent = resolveAgent(db, a.agent);
   const engine = a.include_engine !== false;
-  let w: Window = resolveWindow(db, a, agent.id);
+  let w = resolveWindow(db, a, agent.id);
+  if (typeof w === 'string') return w;
   if (w.from === null && w.to === null && !a.around && !a.pattern) w = latestTurnWindow(db, agent.id) ?? w;
   const where = ['agent_id = ?']; const args: unknown[] = [agent.id];
   if (w.from !== null) { where.push('created_at >= ?'); args.push(w.from); }

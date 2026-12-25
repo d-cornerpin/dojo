@@ -49,6 +49,7 @@ export interface LogsArgs { since?: string; until?: string; around?: string; lev
 export function logs(a: LogsArgs, db: Database.Database = getReadOnlyDb()): string {
   const agent = a.agent ? resolveAgent(db, a.agent) : null;
   let w = resolveWindow(db, a, agent?.id ?? null);
+  if (typeof w === 'string') return w;
   const filtered = !!(a.level || a.component || a.agent || a.pattern || a.tail);
   if (w.from === null && w.to === null && !a.around && !filtered) w = latestTurnWindow(db, null) ?? w;
   const { entries, unreadable } = logEntries();

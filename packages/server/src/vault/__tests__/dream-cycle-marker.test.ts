@@ -70,6 +70,7 @@ const store = vi.hoisted(() => ({
   incrementArchiveAttempt: vi.fn(() => 1),
   markArchivePoisoned: vi.fn(),
   markConversationProcessed: vi.fn(),
+  takeWithdrawnArchives: vi.fn((): string[] => []),
 }));
 vi.mock('../store.js', () => store);
 vi.mock('../archive-store.js', () => store);

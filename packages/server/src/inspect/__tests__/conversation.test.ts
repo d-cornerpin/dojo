@@ -56,6 +56,12 @@ describe('conversation', () => {
     expect(out).toMatch(/Earlier: nothing, this is the start · Later: nothing yet\./);
   });
 
+  it('an around that names no message and no time is an input error, not the whole history', () => {
+    const out = conversation({ agent: 'worker', around: 'msg-no-such' }, db);
+    expect(out).toMatch(/^"msg-no-such" is neither a message id nor a time\./);
+    expect(out).not.toContain('msg-w-1');
+  });
+
   it('honours pattern, across all time when no window is given', () => {
     const out = conversation({ agent: 'worker', pattern: 'LABELLED' }, db);
     expect(out).toMatch(/matching "LABELLED": 1 message\./);

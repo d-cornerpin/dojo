@@ -11,7 +11,7 @@ vi.mock('../../config/platform.js', async (orig) => ({ ...(await orig<Record<str
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { archiveAgentConversation } from '../archive.js';
-import { discardConversation, bulkDiscardUnprocessedConversations } from '../archive-store.js';
+import { discardConversation, bulkDiscardUnprocessedConversations, markArchivePoisoned, getPoisonedArchiveStats } from '../archive-store.js';
 
 const AGENT = 'agent-discard';
 const say = (content: string): void => { insertMessage({ agentId: AGENT, role: 'user', content } as never); };
@@ -42,5 +42,12 @@ describe('discarding an archive does not re-copy history at the next reset', () 
     say('Water the herbs on Friday.');
     const next = archiveAgentConversation(AGENT, true);
     expect(countOf(next)).toBe(1);
+  });
+  it('a discarded archive the Dreamer had given up on is no longer reported', () => {
+    const first = archiveAgentConversation(AGENT, true);
+    markArchivePoisoned(first!, 'three passes without filing it');
+    expect(getPoisonedArchiveStats().count).toBe(1);
+    bulkDiscardUnprocessedConversations({ all: true });
+    expect(getPoisonedArchiveStats().count).toBe(0);
   });
 });

@@ -121,7 +121,7 @@ export function maybeAutoApproveHealerScratch(input: {
       VALUES (?, NULL, 'destructive_action', ?, ?, ?, 'success', datetime('now'))
     `).run(
       actionId,
-      `Cleaned up files in a temporary work area (nothing you rely on): ${decision.command.slice(0, 200)}`,
+      `Allowed to clean up temporary files (nothing you rely on): ${decision.command.slice(0, 200)}`,
       input.agentId,
       decision.command.slice(0, 500),
     );
