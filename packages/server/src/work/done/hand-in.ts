@@ -148,7 +148,7 @@ export function engineHandIn(
 /** The working assign task this worker holds on this thread, or nothing; `requester_id` says who asked for it. */
 export function assignTaskOnThread(threadId: string, workerId: string): { id: string; state: WorkState; requester_id: string | null } | undefined {
   return getDb().prepare(
-    `SELECT w.id, w.state, w.requester_id FROM work w WHERE ${taskScope('w')} AND w.a2a_thread_id = ? AND w.agent_id = ? AND ${workingExpr('w', true)} AND w.repeat_interval IS NULL LIMIT 1`,
+    `SELECT w.id, w.state, w.requester_id FROM work w WHERE ${taskScope('w')} AND w.a2a_thread_id = ? AND w.agent_id = ? AND ${workingExpr('w', true)} AND w.repeat_interval IS NULL ORDER BY w.opened_at, w.rowid LIMIT 1`,
   ).get(threadId, workerId) as { id: string; state: WorkState; requester_id: string | null } | undefined;
 }
 

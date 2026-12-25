@@ -109,6 +109,17 @@ describe('refreshOwnerSnapshot', () => {
     expect(s?.failed).toBe(true);
   });
 
+  it('a read that failed and brought no event keeps the last good picture', async () => {
+    cal.sources = [{}];
+    cal.items = [REVIEW];
+    await refreshOwnerSnapshot();
+    cal.items = [];
+    cal.failures = [{ label: 'work calendar', error: 'network down' }];
+    await refreshOwnerSnapshot();
+    expect(snapshot()?.items.map((i) => i.title)).toEqual(['Quarterly review']);
+    expect(snapshot()?.failed).toBe(false);
+  });
+
   it('no connected calendar stores a snapshot that says so, with no events', async () => {
     cal.sources = [];
     await refreshOwnerSnapshot();

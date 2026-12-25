@@ -52,7 +52,7 @@ describe('a calendar event with no title', () => {
     respondWith([event()]);
     const out = await executeGoogleReadTool('calendar_search', { query: 'x' }, 'agent-1', 'Agent');
     expect(out).toContain('- (no title)');
-    expect(out).toContain('[ID: e1]');
+    expect(out).toContain('ID: e1');
     expect(out).not.toContain('undefined');
   });
 

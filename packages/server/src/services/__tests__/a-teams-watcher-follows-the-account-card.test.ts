@@ -46,4 +46,20 @@ describe('the Teams watcher', () => {
     await tick();
     expect(stored('tm-gap')).toBe(0);
   });
+
+  it('does not answer what was written while Teams was switched off', async () => {
+    insertMicrosoftAccount({ id: 'agent', kind: 'agent', ...ON });
+    startTeamsWatcher();
+    await tick();
+    updateMicrosoftAccount('agent', { enabledServices: JSON.stringify({ teams: false }) });
+    await tick();
+    says('tm-off');
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    updateMicrosoftAccount('agent', ON);
+    await tick();
+    expect(stored('tm-off')).toBe(0);
+    says('tm-on');
+    await tick();
+    expect(stored('tm-on')).toBe(1);
+  });
 });

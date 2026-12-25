@@ -212,7 +212,7 @@ export async function refreshOwnerSnapshot(): Promise<void> {
   const { calendarItems, normalizeTitle } = await import('../tools/unified-read.js');
   // A failed read stores nothing: the old snapshot ages out instead of being replaced by an empty one.
   const r = await calendarItems(primaryId, name, { days: CALENDAR_READ_DAYS }).catch(() => null);
-  if (!r) return;
+  if (!r || (r.failures.length > 0 && r.items.length === 0 && r.emptySurfaces.length === 0)) return;
   // `failed` means an account could not be read this pass, so a reader must not take its missing events as a cancellation.
   const items = r.items.map((it) => ({
     key: `${normalizeTitle(it.title)}|${it.startISO}`,

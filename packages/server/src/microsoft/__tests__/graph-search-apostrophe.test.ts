@@ -29,7 +29,7 @@ const firstUrl = () => String(vi.mocked(msGraphRead).mock.calls[0][0]);
 
 describe('single-quoted OData search strings — an apostrophe is written twice', () => {
   it('calendar_search_ms doubles the apostrophe and still encodes the space', async () => {
-    await executeMicrosoftReadTool('calendar_search_ms', { query: "Cousin's review" }, 'agent-1', 'Agent One');
+    await executeMicrosoftReadTool('calendar_search_ms', { query: "Cousin's review", calendar_id: 'work' }, 'agent-1', 'Agent One');
     expect(firstUrl()).toContain("contains(subject,'Cousin''s%20review')");
   });
 
@@ -39,7 +39,7 @@ describe('single-quoted OData search strings — an apostrophe is written twice'
   });
 
   it('a query without an apostrophe is unchanged', async () => {
-    await executeMicrosoftReadTool('calendar_search_ms', { query: 'lunch' }, 'agent-1', 'Agent One');
+    await executeMicrosoftReadTool('calendar_search_ms', { query: 'lunch', calendar_id: 'work' }, 'agent-1', 'Agent One');
     expect(firstUrl()).toContain("contains(subject,'lunch')");
     vi.mocked(msGraphRead).mockClear();
     await executeMicrosoftReadTool('onedrive_search', { query: 'budget' }, 'agent-1', 'Agent One');
@@ -47,7 +47,7 @@ describe('single-quoted OData search strings — an apostrophe is written twice'
   });
 
   it('two apostrophes in a row become four', async () => {
-    await executeMicrosoftReadTool('calendar_search_ms', { query: "a''b" }, 'agent-1', 'Agent One');
+    await executeMicrosoftReadTool('calendar_search_ms', { query: "a''b", calendar_id: 'work' }, 'agent-1', 'Agent One');
     expect(firstUrl()).toContain("contains(subject,'a''''b')");
   });
 });

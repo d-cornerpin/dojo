@@ -183,8 +183,10 @@ async function readChatSince(chatId: string, lastSeenAt: string, accountId: stri
 
 async function pollForNewMessages(): Promise<void> {
   status.totalPolls++;
-  // A disconnect leaves the card with no mailbox: the saved places are not the next mailbox's, which starts from now.
-  if (!isMicrosoftConnected() && !getPrimaryMicrosoftAccount('agent')?.email) {
+  // A disconnect leaves the card with no mailbox, and Teams switched off is not a gap to answer later: both drop the
+  // saved places, so the next read starts from now.
+  const teamsOn = getEnabledMsServices().teams;
+  if (!teamsOn || (!isMicrosoftConnected() && !getPrimaryMicrosoftAccount('agent')?.email)) {
     cursors = { since: new Date().toISOString(), chats: {} };
     getDb().prepare('DELETE FROM config WHERE key = ?').run(CURSORS_KEY);
   }
@@ -193,8 +195,7 @@ async function pollForNewMessages(): Promise<void> {
     return;
   }
 
-  const services = getEnabledMsServices();
-  if (!services.teams) {
+  if (!teamsOn) {
     recordPollSkip('Teams service disabled in Settings → Channels (the Microsoft cards)');
     return;
   }

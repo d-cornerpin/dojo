@@ -42,6 +42,29 @@ describe('a task an agent reassigns reaches its new holder', () => {
     expect(heard(GIVER)).toEqual([]);
   });
 
+  it('does not tell the new holder to start a step that still waits for an earlier one', async () => {
+    const origin = { kind: 'model' as const, sourceMessageId: null, turn: 1, convKey: null };
+    const first = openTrackerTask({ title: 'Buy the watering can', status: 'in_progress', assignedTo: GIVER, createdBy: GIVER, origin });
+    openTrackerTask({ title: 'Water the plants', status: 'on_deck', assignedTo: GIVER, createdBy: GIVER, dependsOn: [first], origin });
+    const out = await trackerHandlers['work_update:reassign']!({
+      agentId: GIVER, args: { task_id: 'Water the plants', assigned_to: TAKER, cause: 'coordination' },
+    } as never);
+    expect(out.isError).toBe(false);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(heard(TAKER)).toEqual([]);
+  });
+
+  it('tells the new holder once of a step already under way, though an earlier one is unfinished', async () => {
+    const origin = { kind: 'model' as const, sourceMessageId: null, turn: 1, convKey: null };
+    const first = openTrackerTask({ title: 'Buy the watering can', status: 'in_progress', assignedTo: GIVER, createdBy: GIVER, origin });
+    openTrackerTask({ title: 'Water the plants', status: 'in_progress', assignedTo: GIVER, createdBy: GIVER, dependsOn: [first], origin });
+    const out = await trackerHandlers['work_update:reassign']!({
+      agentId: GIVER, args: { task_id: 'Water the plants', assigned_to: TAKER, cause: 'coordination' },
+    } as never);
+    expect(out.isError).toBe(false);
+    await vi.waitFor(() => expect(heard(TAKER)).toEqual([expect.stringContaining('Giver gave you the task')]));
+  });
+
   it('moves a task from the Dreamer to the main agent without waking it', async () => {
     for (const id of ['dreamer', 'primary']) {
       mockDb.current!.prepare("INSERT OR IGNORE INTO agents (id, name, model_id, status, config) VALUES (?, ?, NULL, 'idle', '{}')").run(id, id);

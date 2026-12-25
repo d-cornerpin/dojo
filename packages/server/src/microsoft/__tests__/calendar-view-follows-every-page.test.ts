@@ -37,9 +37,9 @@ describe('calendarView follows every page', () => {
   });
 
   it('the search finds matches on every page', async () => {
-    const out = await executeMicrosoftReadTool('calendar_search_ms', { query: 'Standup' }, 'a1', 'Agent One');
+    const out = await executeMicrosoftReadTool('calendar_search_ms', { query: 'Standup', calendar_id: 'work' }, 'a1', 'Agent One');
     expect(out).toContain('Found 3 event(s)');
-    expect(out).toContain('[ID: ev3]');
+    expect(out).toContain('ID: ev3');
     expect(String(vi.mocked(msGraphRead).mock.calls[0][0])).toContain('$top=100');
   });
 });

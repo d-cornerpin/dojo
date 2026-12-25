@@ -1,6 +1,9 @@
 // Calendar window helpers: UTC windows for "today / this Wednesday / the next 7 days" in a local timezone, so a
 // day-scoped query keeps late-evening events that crossed midnight in UTC (calendar_agenda, calendar_search).
-// And the reading of every calendar of one account, as both providers' agenda reads do it.
+// And the reading of every calendar of one account, as both providers' agenda and search do it, and what is printed.
+
+import { outsideSpan } from '../tools/external-content.js';
+import { formatTimeRangeForAgent } from './format-time.js';
 
 const DEFAULT_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -121,4 +124,27 @@ export async function readEachCalendar<T extends { start: Date | null }>(
 /** What an agenda line says so the event can be changed: its id, and its calendar when that is not the main one. */
 export function eventRef(e: { id: string; calendarId?: string }): string {
   return `ID: ${e.id}${e.calendarId ? `, calendar_id: ${e.calendarId}` : ''}`;
+}
+
+/** One account's events and unread calendars as an agenda or a search prints them. */
+export function eventReport(
+  fetched: {
+    items: Array<{ title: string; start: Date | null; end: Date | null; rawStart: string; rawEnd: string; allDay: boolean; location?: string; notes?: string; id: string; calendarId?: string }>;
+    unread: Array<{ name: string; error: string }>;
+  },
+  timezone: string | undefined,
+): { events: string; unread: string } {
+  const events = fetched.items.map(e => {
+    const when = e.start && e.end
+      ? formatTimeRangeForAgent(e.start, e.end, { timezone, allDay: e.allDay })
+      : `${e.rawStart} to ${e.rawEnd} (could not parse)`;
+    let line = `- ${e.title}\n  ${when}`;
+    if (e.location) line += `\n  Location: ${e.location}`;
+    if (e.notes) line += `\n  Notes: ${e.notes.slice(0, 200)}`;
+    return outsideSpan(`${line}\n  ${eventRef(e)}`);
+  });
+  return {
+    events: events.join('\n\n'),
+    unread: fetched.unread.map(u => `\n${outsideSpan(`could not read calendar "${u.name}": ${u.error}`)}`).join(''),
+  };
 }

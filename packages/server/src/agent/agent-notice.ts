@@ -9,7 +9,7 @@ import { insertEngineEventIfAbsent } from '../memory/message-store.js';
 import { inFlightOccurrence } from '../work/occurrences.js';
 import { getDb } from '../db/connection.js';
 import { workingExpr } from '../work/terminal-states.js';
-import { notWaitingForItsTimeSql } from '../work/tracker-view.js';
+import { notWaitingForItsTimeSql, unmetSteps } from '../work/tracker-view.js';
 import { heldExpr } from '../work/done/hold.js';
 import { isDreamerToPrimary } from '../config/platform.js';
 import type { ENGINE_RIDER_INTENTS } from './v2/engine-riders.js';
@@ -100,17 +100,17 @@ export function announceReassignment(p: { taskId: string; fromAgentId: string | 
   const { taskId, fromAgentId, toAgentId, byAgentId } = p;
   if (fromAgentId === toAgentId) return;
   const task = getDb().prepare(
-    `SELECT w.title, ${workingExpr('w')} AS working,
+    `SELECT w.title, w.depends_on, ${workingExpr('w')} AS working,
             (${workingExpr('w', true)} AND w.is_paused = 0 AND NOT ${heldExpr('w')} AND ${notWaitingForItsTimeSql('w')}) AS startable
        FROM work w WHERE w.id = ?`,
-  ).get(Date.now(), taskId) as { title: string | null; working: number; startable: number } | undefined;
+  ).get(Date.now(), taskId) as { title: string | null; depends_on: string | null; working: number; startable: number } | undefined;
   if (!task) return;
   const by = byAgentId ? (getDb().prepare('SELECT name FROM agents WHERE id = ?').get(byAgentId) as { name: string } | undefined)?.name ?? byAgentId : 'the owner';
   const named = `"${task.title ?? taskId}" [${taskId}]`;
   if (task.working && fromAgentId && fromAgentId !== byAgentId) {
     postAgentNotice({ toAgentId: fromAgentId, fromName: 'the task board', selfIntro: false, brief: `Your task ${named} was given to another agent by ${by}. Stop working on it.` });
   }
-  if (task.startable && toAgentId !== byAgentId && !isDreamerToPrimary(byAgentId, toAgentId)) {
+  if (task.startable && (task.working || unmetSteps(JSON.parse(task.depends_on ?? '[]') as string[]).length === 0) && toAgentId !== byAgentId && !isDreamerToPrimary(byAgentId, toAgentId)) {
     void redriveWithoutReply({ toAgentId, fromAgentId: byAgentId, taskId, content: `[Engine hint: ${by} gave you the task ${named}. Start it now.]` });
   }
 }

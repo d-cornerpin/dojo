@@ -41,6 +41,16 @@ describe('a final reply on an assign thread hands the task in', () => {
     expect(latestHandIn(TASK)?.outcome).toBe('cant_be_done');
   });
 
+  it('with a follow-up job under way on the same thread, the reply hands in the earlier one', async () => {
+    anAssignThread('open');
+    doneDb().exec("CREATE TEMP TABLE later AS SELECT * FROM work");
+    doneDb().prepare("UPDATE later SET id = '00-follow-up', state = 'claimed', opened_at = opened_at + 1000 WHERE id = ?").run(TASK);
+    doneDb().exec("INSERT INTO work SELECT * FROM later WHERE id = '00-follow-up'; DROP TABLE later");
+    expect((await reply('ANSWER', 'The corrected report has 12 sections; the totals are on page 3.')).isError).toBe(false);
+    expect(stateOf()).toBe('handed_in');
+    expect(doneDb().prepare("SELECT state FROM work WHERE id = '00-follow-up'").get()).toEqual({ state: 'claimed' });
+  });
+
   it('a progress reply hands in nothing', async () => {
     anAssignThread('claimed');
     expect((await reply('STATUS', 'Halfway through the sections now.')).isError).toBe(false);

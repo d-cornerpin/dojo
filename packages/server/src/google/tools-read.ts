@@ -11,7 +11,7 @@ import { attachmentIdLine, attachmentParts, gmailHeader, type GmailMessagePart }
 import { driveSearchQuery, withoutQuotedValues } from './drive-query.js';
 import { isTextMime } from '../tools/text-mime.js';
 import { formatTimeForAgent, parseFlexibleTime } from '../services/format-time.js';
-import { eventRef, readEachCalendar } from '../services/calendar-window.js';
+import { eventReport, readEachCalendar } from '../services/calendar-window.js';
 import { toRfc3339WithOffset } from '../services/rfc3339-offset.js';
 import { executeGmailSearch, fmtEmailDate, GMAIL_BASE } from './gmail-search.js';
 import { gmailSnippetText } from '../services/mail-inbound-facts.js';
@@ -145,7 +145,7 @@ export const googleReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'calendar_search',
-    description: 'Search calendar events by text query. Defaults to your primary calendar; pass calendar_id to search a shared one. Pass start_date + timezone when constraining to a specific local day.',
+    description: 'Search calendar events by text query in all your calendars; pass calendar_id to search only one. Pass start_date + timezone when constraining to a specific local day.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -154,7 +154,7 @@ export const googleReadToolDefinitions: ToolDefinition[] = [
         days_ahead: { type: 'number', description: 'How far ahead to search in days (default: 30)' },
         timezone: { type: 'string', description: 'IANA timezone for the search window (e.g. "America/Los_Angeles"). Defaults to system timezone.' },
         start_date: { type: 'string', description: 'Anchor the window to a specific local date in YYYY-MM-DD. Defaults to "today" in the given timezone.' },
-        calendar_id: { type: 'string', description: 'Calendar ID. Defaults to "primary".' },
+        calendar_id: { type: 'string', description: 'Calendar ID. Omit to search all your calendars.' },
       },
       required: ['query'],
     },
@@ -384,7 +384,7 @@ export async function fetchAgendaItemsForAccount(
   tz: string,
   agentId: string,
   agentName: string,
-  opts?: { calendarId?: string; days?: number },
+  opts?: { calendarId?: string; days?: number; query?: string },
 ): Promise<{ ok: true; items: GoogleAgendaFetchItem[]; unread: Array<{ name: string; error: string }> } | { ok: false; error: string }> {
   const params = new URLSearchParams({
     timeMin: window.startISO,
@@ -393,6 +393,8 @@ export async function fetchAgendaItemsForAccount(
     orderBy: 'startTime',
     timeZone: tz,
   });
+  if (opts?.query) params.set('q', opts.query);
+  const tool = opts?.query ? 'calendar_search' : 'calendar_agenda';
   type Entry = { id: string; summary?: string; summaryOverride?: string; primary?: boolean; selected?: boolean };
   let calendars: Entry[];
   if (opts?.calendarId) {
@@ -413,7 +415,7 @@ export async function fetchAgendaItemsForAccount(
         const pageParams = new URLSearchParams(params);
         if (pageToken) pageParams.set('pageToken', pageToken);
         const url = `${CALENDAR_BASE}/calendars/${encodeURIComponent(calendarId)}/events?${pageParams.toString()}`;
-        return googleRead(url, agentId, agentName, 'calendar_agenda', { days: opts?.days, timezone: tz, anchored: window.anchored, calendarId }, accountId);
+        return googleRead(url, agentId, agentName, tool, { query: opts?.query, days: opts?.days, timezone: tz, anchored: window.anchored, calendarId }, accountId);
       });
       if (!result.ok) return result;
       return {
@@ -578,85 +580,37 @@ export async function executeGoogleReadTool(
       return `Inbox${acctLabel ? ` for ${acctLabel}` : ''} (${details.length} listed):\n\n${details.map((item) => outsideSpan(item)).join('\n')}${note}`;
     }
 
+    case 'calendar_search':
     case 'calendar_agenda': {
-      // Base `calendar_agenda` is the merged cross-account view (tools/unified-read.ts); this case serves
+      // Base `calendar_agenda` is the merged cross-account view (tools/unified-read.ts); the agenda half serves
       // user_calendar_agenda and internal single-account reuse.
-      const days = (args.days as number) ?? 1;
+      const searching = canonicalName === 'calendar_search';
+      const query = searching ? String(args.query ?? '') : undefined;
+      const days = ((searching ? args.days_ahead : args.days) as number) ?? (searching ? 30 : 1);
       const tz = (args.timezone as string | undefined) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
       const startDate = args.start_date as string | undefined;
       const calendarId = args.calendar_id as string | undefined;
       const { computeCalendarWindow } = await import('../services/calendar-window.js');
       const window = computeCalendarWindow({ days, timezone: args.timezone as string | undefined, start_date: startDate });
 
-      const fetched = await fetchAgendaItemsForAccount(slot, window, tz, agentId, agentName, { calendarId, days });
-      if (!fetched.ok) return `Error fetching calendar: ${fetched.error}`;
+      const fetched = await fetchAgendaItemsForAccount(slot, window, tz, agentId, agentName, { calendarId, days, query });
+      if (!fetched.ok) return `Error ${searching ? 'searching' : 'fetching'} calendar: ${fetched.error}`;
 
-      // The SAME window fetched from every OTHER connected calendar surface, compact and labeled, so a
-      // single-calendar agenda never reads as the whole day.
-      const { otherCalendarsAgendaSection } = await import('../tools/unified-read.js');
-      const others = await otherCalendarsAgendaSection({ provider: 'google', accountId: slot }, window, tz, days, agentId, agentName);
+      // An agenda also fetches the SAME window from every OTHER connected calendar surface, compact and labeled,
+      // so a single-calendar agenda never reads as the whole day.
+      let others = '';
+      if (!searching) {
+        const { otherCalendarsAgendaSection } = await import('../tools/unified-read.js');
+        others = await otherCalendarsAgendaSection({ provider: 'google', accountId: slot }, window, tz, days, agentId, agentName);
+      }
 
-      const unread = fetched.unread.map(u => `\n${outsideSpan(`could not read calendar "${u.name}": ${u.error}`)}`).join('');
-      if (fetched.items.length === 0) return `No events in the next ${days} day(s)${acctLabel ? ` for ${acctLabel}` : ''}${unread ? ' on the calendars that could be read' : ''}.` + unread + others;
-
-      // Google returns dateTime with an embedded offset (good) OR date for
-      // all-day events. Either way, formatTimeRangeForAgent gives the
-      // agent an unambiguous dual-format string so it doesn't misread the
-      // ISO as its own local time.
-      const { formatTimeRangeForAgent } = await import('../services/format-time.js');
-      const events = fetched.items.map(e => {
-        const when = e.start && e.end
-          ? formatTimeRangeForAgent(e.start, e.end, { timezone: tz, allDay: e.allDay })
-          : `${e.rawStart} to ${e.rawEnd} (could not parse)`;
-        let line = `- ${e.title}\n  ${when}`;
-        if (e.location) line += `\n  Location: ${e.location}`;
-        if (e.notes) line += `\n  Notes: ${e.notes.slice(0, 200)}`;
-        return `${line}\n  ${eventRef(e)}`;
-      });
-      const agendaHeader = acctLabel
-        ? `Calendar agenda for ${acctLabel} (next ${days} day(s)):`
-        : `Calendar agenda (next ${days} day(s)):`;
-      return `${agendaHeader}\n\n${events.map((item) => outsideSpan(item)).join('\n\n')}` + unread + others;
-    }
-
-    case 'calendar_search': {
-      const searchQuery = args.query as string;
-      const daysAhead = (args.days_ahead as number) ?? 30;
-      const calendarId = (args.calendar_id as string | undefined) ?? 'primary';
-      const startDate = args.start_date as string | undefined;
-      const { computeCalendarWindow } = await import('../services/calendar-window.js');
-      const window = computeCalendarWindow({ days: daysAhead, timezone: args.timezone as string | undefined, start_date: startDate });
-
-      const params = new URLSearchParams({
-        timeMin: window.startISO,
-        timeMax: window.endISO,
-        singleEvents: 'true',
-        orderBy: 'startTime',
-        q: searchQuery,
-      });
-      const result = await readAllEventPages<{ summary?: string; start: { dateTime?: string; date?: string }; id: string }>((pageToken) => {
-        const pageParams = new URLSearchParams(params);
-        if (pageToken) pageParams.set('pageToken', pageToken);
-        const url = `${CALENDAR_BASE}/calendars/${encodeURIComponent(calendarId)}/events?${pageParams.toString()}`;
-        return googleRead(url, agentId, agentName, 'calendar_search', { query: searchQuery, daysAhead, startDate, anchored: window.anchored, calendarId }, slot);
-      });
-      if (!result.ok) return `Error searching calendar: ${result.error}`;
-
-      const data = { items: result.items };
-      if (data.items.length === 0) return `No events matching "${searchQuery}"${acctLabel ? ` in ${acctLabel}` : ''} in the next ${daysAhead} days.`;
-
-      const requestedTz = args.timezone as string | undefined;
-      const { parseFlexibleTime, formatTimeForAgent } = await import('../services/format-time.js');
-      const events = data.items.map(e => {
-        const isAllDay = !!(e.start.date && !e.start.dateTime);
-        const raw = e.start.dateTime ?? e.start.date ?? '';
-        const parsed = parseFlexibleTime(raw);
-        const when = parsed
-          ? formatTimeForAgent(parsed, { timezone: requestedTz, allDay: isAllDay })
-          : `${raw} (could not parse)`;
-        return `- ${eventTitle(e.summary)}\n  ${when}\n  [ID: ${e.id}]`;
-      });
-      return `Found ${data.items.length} event(s) matching "${searchQuery}"${acctLabel ? ` in ${acctLabel}` : ''}:\n\n${events.map((item) => outsideSpan(item)).join('\n')}`;
+      const { events, unread } = eventReport(fetched, tz);
+      const match = searching ? ` matching "${query}"` : '';
+      if (fetched.items.length === 0) return `No events${match} in the next ${days} day(s)${acctLabel ? ` for ${acctLabel}` : ''}${unread ? ' on the calendars that could be read' : ''}.` + unread + others;
+      const header = searching
+        ? `Found ${fetched.items.length} event(s)${match}${acctLabel ? ` in ${acctLabel}` : ''}:`
+        : acctLabel ? `Calendar agenda for ${acctLabel} (next ${days} day(s)):` : `Calendar agenda (next ${days} day(s)):`;
+      return `${header}\n\n${events}` + unread + others;
     }
 
     case 'calendar_list': {

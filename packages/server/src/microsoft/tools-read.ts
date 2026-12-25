@@ -13,7 +13,7 @@ import { escapeGraphSearch, odataQuoted } from './odata.js';
 import { downloadDriveFile } from './onedrive-chunk.js';
 import { conversationLine } from './outlook-conversation.js';
 import { isTextMime } from '../tools/text-mime.js';
-import { eventRef, readEachCalendar } from '../services/calendar-window.js';
+import { eventReport, readEachCalendar } from '../services/calendar-window.js';
 
 /** A list with no size of its own is read to its end, up to this many items. */
 const LIST_READ_LIMIT = 500;
@@ -88,7 +88,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'calendar_search_ms',
-    description: 'Search Microsoft Calendar events by text. Pass calendar_id to search a shared calendar. Pass start_date + timezone when constraining to a specific local day.',
+    description: 'Search Microsoft Calendar events by text in all your calendars; pass calendar_id to search only one. Pass start_date + timezone when constraining to a specific local day.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -97,7 +97,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
         days_ahead: { type: 'number', description: 'How far ahead to search in days (default: 30)' },
         timezone: { type: 'string', description: 'IANA timezone for the search window (e.g. "America/Los_Angeles"). Defaults to system timezone.' },
         start_date: { type: 'string', description: 'Anchor the window to a specific local date in YYYY-MM-DD. Defaults to "today" in the given timezone.' },
-        calendar_id: { type: 'string', description: 'Calendar to search. Calendar UUID OR an email for delegate access. Defaults to your default calendar.' },
+        calendar_id: { type: 'string', description: 'Calendar to search. Calendar UUID OR an email for delegate access. Omit to search all your calendars.' },
       },
       required: ['query'],
     },
@@ -604,7 +604,6 @@ export interface MsMailFetchItem {
 }
 
 type MsAgendaRaw = { id: string; subject: string; start: { dateTime: string; timeZone?: string }; end: { dateTime: string; timeZone?: string }; location?: { displayName?: string }; bodyPreview?: string; isAllDay?: boolean };
-type MsSearchRaw = { id: string; subject: string; start: { dateTime: string; timeZone?: string }; end?: { dateTime: string; timeZone?: string }; isAllDay?: boolean };
 
 /** Fetch + normalize one account's events for a window. `accountId` is the row id (slot). With no `calendarId`
  *  every calendar the account lists is read. */
@@ -613,7 +612,7 @@ export async function fetchAgendaItemsForAccountMs(
   window: { startISO: string; endISO: string; anchored: boolean },
   agentId: string,
   agentName: string,
-  opts?: { calendarId?: string; days?: number },
+  opts?: { calendarId?: string; days?: number; query?: string },
 ): Promise<{ ok: true; items: MsAgendaFetchItem[]; unread: Array<{ name: string; error: string }> } | { ok: false; error: string }> {
   let calendars: Array<{ id?: string; name: string }>;
   if (opts?.calendarId) {
@@ -629,12 +628,14 @@ export async function fetchAgendaItemsForAccountMs(
   // field on each side tells us how to interpret it (defaults to UTC). Parse
   // here so both renderers get real Dates.
   const { parseFlexibleTime } = await import('../services/format-time.js');
+  const tool = opts?.query ? 'calendar_search_ms' : 'calendar_agenda_ms';
+  const narrowed = opts?.query ? `$filter=contains(subject,'${odataQuoted(opts.query)}')` : '$orderby=start/dateTime';
   return readEachCalendar<MsAgendaFetchItem>(calendars.map(({ id: calendarId, name }) => ({
     name,
     read: async () => {
       const result = await readAllPages<MsAgendaRaw>(
-        `${calendarPrefix(calendarId)}calendarView?startDateTime=${window.startISO}&endDateTime=${window.endISO}&$top=100&$orderby=start/dateTime&$select=id,subject,start,end,location,bodyPreview,isAllDay`,
-        agentId, agentName, 'calendar_agenda_ms', { days: opts?.days, calendarId, anchored: window.anchored }, accountId,
+        `${calendarPrefix(calendarId)}calendarView?startDateTime=${window.startISO}&endDateTime=${window.endISO}&$top=100&${narrowed}&$select=id,subject,start,end,location,bodyPreview,isAllDay`,
+        agentId, agentName, tool, { query: opts?.query, days: opts?.days, calendarId, anchored: window.anchored }, accountId,
       );
       if (!result.ok) return { ok: false, error: result.error };
       return {
@@ -834,73 +835,36 @@ export async function executeMicrosoftReadTool(
       return `Inbox${acctLabel ? ` for ${acctLabel}` : ''} (${data.value.length} listed):\n\n${emails.map((item) => outsideSpan(item)).join('\n')}`;
     }
 
+    case 'calendar_search_ms':
     case 'calendar_agenda_ms': {
-      const days = (args.days as number) ?? 1;
+      const searching = canonicalName === 'calendar_search_ms';
+      const query = searching ? String(args.query ?? '') : undefined;
+      const days = ((searching ? args.days_ahead : args.days) as number) ?? (searching ? 30 : 1);
       const calendarId = args.calendar_id as string | undefined;
       const startDate = args.start_date as string | undefined;
       const requestedTz = (args.timezone as string | undefined);
       const { computeCalendarWindow } = await import('../services/calendar-window.js');
       const window = computeCalendarWindow({ days, timezone: requestedTz, start_date: startDate });
 
-      const fetched = await fetchAgendaItemsForAccountMs(slot, window, agentId, agentName, { calendarId, days });
-      if (!fetched.ok) return `Error fetching calendar: ${fetched.error}`;
+      const fetched = await fetchAgendaItemsForAccountMs(slot, window, agentId, agentName, { calendarId, days, query });
+      if (!fetched.ok) return `Error ${searching ? 'searching' : 'fetching'} calendar: ${fetched.error}`;
 
-      // The SAME window fetched from every OTHER connected calendar surface, compact and labeled, so a
-      // single-calendar agenda never reads as the whole day.
-      const tz = requestedTz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const { otherCalendarsAgendaSection } = await import('../tools/unified-read.js');
-      const others = await otherCalendarsAgendaSection({ provider: 'microsoft', accountId: slot }, window, tz, days, agentId, agentName);
+      // An agenda also fetches the SAME window from every OTHER connected calendar surface, compact and labeled,
+      // so a single-calendar agenda never reads as the whole day.
+      let others = '';
+      if (!searching) {
+        const tz = requestedTz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const { otherCalendarsAgendaSection } = await import('../tools/unified-read.js');
+        others = await otherCalendarsAgendaSection({ provider: 'microsoft', accountId: slot }, window, tz, days, agentId, agentName);
+      }
 
-      const unread = fetched.unread.map(u => `\n${outsideSpan(`could not read calendar "${u.name}": ${u.error}`)}`).join('');
-      if (fetched.items.length === 0) return `No events in the next ${days} day(s)${acctLabel ? ` for ${acctLabel}` : ''}${unread ? ' on the calendars that could be read' : ''}.` + unread + others;
-
-      // Times are already parsed to Dates by the helper (Graph gives naked ISO +
-      // a per-side timeZone). formatTimeRangeForAgent renders an unambiguous
-      // dual-format string so the agent doesn't misread the ISO as local time.
-      const { formatTimeRangeForAgent } = await import('../services/format-time.js');
-      const events = fetched.items.map(e => {
-        const when = e.start && e.end
-          ? formatTimeRangeForAgent(e.start, e.end, { timezone: requestedTz, allDay: e.allDay })
-          : `${e.rawStart} to ${e.rawEnd} (could not parse)`;
-        let line = `- ${e.title}\n  ${when}`;
-        if (e.location) line += `\n  Location: ${e.location}`;
-        if (e.notes) line += `\n  Notes: ${e.notes.slice(0, 200)}`;
-        line += `\n  ${eventRef(e)}`;
-        return line;
-      });
-
-      const agendaHeader = acctLabel
-        ? `Calendar agenda for ${acctLabel} (next ${days} day(s)):`
-        : `Calendar agenda (next ${days} day(s)):`;
-      return `${agendaHeader}\n\n${events.map((item) => outsideSpan(item)).join('\n\n')}` + unread + others;
-    }
-
-    case 'calendar_search_ms': {
-      const query = args.query as string;
-      const daysAhead = (args.days_ahead as number) ?? 30;
-      const calendarId = args.calendar_id as string | undefined;
-      const startDate = args.start_date as string | undefined;
-      const requestedTz = (args.timezone as string | undefined);
-      const { computeCalendarWindow } = await import('../services/calendar-window.js');
-      const window = computeCalendarWindow({ days: daysAhead, timezone: requestedTz, start_date: startDate });
-      const result = await readAllPages<MsSearchRaw>(
-        `${calendarPrefix(calendarId)}calendarView?startDateTime=${window.startISO}&endDateTime=${window.endISO}&$top=100&$filter=contains(subject,'${odataQuoted(query)}')&$select=id,subject,start,end,isAllDay`,
-        agentId, agentName, 'calendar_search_ms', { query, daysAhead, calendarId, startDate, anchored: window.anchored },
-      slot);
-      if (!result.ok) return `Error searching calendar: ${result.error}`;
-      const data = { value: result.value };
-      if (data.value.length === 0) return `No events matching "${query}"${acctLabel ? ` in ${acctLabel}` : ''} in the next ${daysAhead} days.`;
-
-      const { parseFlexibleTime, formatTimeForAgent } = await import('../services/format-time.js');
-      const events = data.value.map(e => {
-        const tz = e.start.timeZone || 'UTC';
-        const startDate = parseFlexibleTime(e.start.dateTime, tz);
-        const when = startDate
-          ? formatTimeForAgent(startDate, { timezone: requestedTz, allDay: e.isAllDay === true })
-          : `${e.start.dateTime} (could not parse)`;
-        return `- ${e.subject}\n  ${when}\n  [ID: ${e.id}]`;
-      });
-      return `Found ${data.value.length} event(s) matching "${query}"${acctLabel ? ` in ${acctLabel}` : ''}:\n\n${events.map((item) => outsideSpan(item)).join('\n')}`;
+      const { events, unread } = eventReport(fetched, requestedTz);
+      const match = searching ? ` matching "${query}"` : '';
+      if (fetched.items.length === 0) return `No events${match} in the next ${days} day(s)${acctLabel ? ` for ${acctLabel}` : ''}${unread ? ' on the calendars that could be read' : ''}.` + unread + others;
+      const header = searching
+        ? `Found ${fetched.items.length} event(s)${match}${acctLabel ? ` in ${acctLabel}` : ''}:`
+        : acctLabel ? `Calendar agenda for ${acctLabel} (next ${days} day(s)):` : `Calendar agenda (next ${days} day(s)):`;
+      return `${header}\n\n${events}` + unread + others;
     }
 
     case 'calendar_list_ms': {
