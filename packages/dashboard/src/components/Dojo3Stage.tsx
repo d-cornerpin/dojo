@@ -70,6 +70,9 @@ export function Dojo3Stage({
   const { dock, collapsed, width: dockWidth, height: dockHeight, open: openDock, reopen: reopenDock, collapseRemote, setWidth: setDockWidth, setHeight: setDockHeight } = useRightDock();
   const { subscribe } = useWebSocket();
   const [resizing, setResizing] = useState(false);
+  const chatRef = useRef<HTMLElement>(null);
+  const pageRef = useRef<HTMLElement>(null);
+  const orbRef = useRef<HTMLButtonElement>(null);
 
   // The agent opens a canvas/iframe in the dock by emitting `dock:open`. Canvas
   // is per-agent: only open the dock when the event is for the agent the user is
@@ -183,6 +186,21 @@ export function Dojo3Stage({
   /* Esc steps back up: close the panel (back to chat) or close the fan. */
   useEscape(!!panel || fanOpen, () => { setFanOpen(false); if (panel) navigate('/'); }, true);
 
+  /* The keyboard stays with the open page: the chat behind it is inert, and focus goes to the page and comes back to
+     the orb. A field in use outside the chat, the message box above all, keeps its caret. */
+  const pageOpen = !!panel;
+  const pageWasOpen = useRef(false);
+  useEffect(() => {
+    const held = document.activeElement;
+    const chat = chatRef.current;
+    chat?.toggleAttribute('inert', pageOpen);
+    const loose = !held || held === document.body;
+    if (pageOpen) {
+      if (loose || held === orbRef.current || held.closest('.dojo3-orb-fan') || chat?.contains(held)) pageRef.current?.focus({ preventScroll: true });
+    } else if (pageWasOpen.current && loose) orbRef.current?.focus({ preventScroll: true });
+    pageWasOpen.current = pageOpen;
+  }, [pageOpen]);
+
   /* Click-away closes the front layer (throughout the dojo): an open fan folds
      back into the orb unless you click a lens or the orb; an open panel closes
      only on a click OUTSIDE it (the blurred chat at its edges) or on the
@@ -191,12 +209,13 @@ export function Dojo3Stage({
     if (!fanOpen && !panel) return;
     const onDown = (e: PointerEvent) => {
       const t = e.target as HTMLElement;
+      // A notice is read and closed without leaving the page it is about.
       // A modal / overlay (Recruit Agent, New Contact, confirms, image lightbox)
       // is the front layer and owns its own dismissal, and it renders inside the
       // panel DOM, so it must never read as a click outside the panel:
       //   - a dialog open anywhere -> suppress entirely (it, or a tap beside it), and
       //   - a tap inside an open list or menu, or a full-screen overlay (the image lightbox) -> suppress for that tap.
-      if (document.querySelector('[aria-modal="true"]') || t.closest('.popup, .fixed.inset-0')) return;
+      if (document.querySelector('[aria-modal="true"]') || t.closest('.popup, .fixed.inset-0, .dojo3-notes')) return;
       if (fanOpen) {
         if (!t.closest('.dojo3-orb-fan') && !t.closest('.dojo3-orb-hit')) {
           setFanOpen(false);
@@ -301,6 +320,7 @@ export function Dojo3Stage({
       <Dojo3Notifications hidden={fanOpen} />
 
       <button
+        ref={orbRef}
         type="button"
         className="dojo3-orb-hit"
         onClick={handleOrbClick}
@@ -340,12 +360,12 @@ export function Dojo3Stage({
         })}
       </nav>
 
-      <main className="dojo3-chat" aria-label={`Conversation with ${agentName || 'the Dojo'}`}>
+      <main ref={chatRef} className="dojo3-chat" aria-label={`Conversation with ${agentName || 'the Dojo'}`}>
         {children}
       </main>
 
       {panel && (
-        <section className="dojo3-panel" aria-label="Panel">
+        <section ref={pageRef} className="dojo3-panel" tabIndex={-1} aria-labelledby="page-title">
           <div className="dojo3-panel__body dojo3-pbody">{panel.content}</div>
         </section>
       )}

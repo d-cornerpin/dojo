@@ -1425,6 +1425,7 @@ details[open] > summary::after { transform: rotate(45deg); }
    Each card carries its own glass; the container itself is just a
    masked, scrollable region under the orb. */
 .dojo3-panel {
+  outline: 0; /* focused when it opens, so Tab starts in it */
   position: absolute;
   /* full page height, like the chat: content flows top-to-bottom and fades
      at BOTH ends rather than cropping in a fixed box. The page is the active
@@ -1799,6 +1800,10 @@ details[open] > summary::after { transform: rotate(45deg); }
 }
 /* the open menu has the space to itself; the cards are back when it closes */
 .dojo3-stage.fan-open .dojo3-notes { visibility: hidden; }
+/* a phone's cards all shown: the list scrolls, its button staying in reach */
+.dojo3-stage .dojo3-notes--all { max-height: calc(100% - var(--dojo3-orb-top) - var(--dojo3-orb-size) - 126px); overflow-y: auto; pointer-events: auto; }
+.dojo3-notes--all > * { flex: none; }
+.dojo3-notes__more { align-self: center; position: sticky; bottom: 0; pointer-events: auto; }
 /* while the server restarts, the theme's own ground covers the page: nothing behind it reads */
 .restart-cover { background: var(--bg-b); }
 
@@ -1841,7 +1846,12 @@ details[open] > summary::after { transform: rotate(45deg); }
     mask-image: linear-gradient(to bottom, transparent 0, #000 2.5%, #000 95%, transparent 100%);
   }
   /* A panel fills a phone's screen, so what stands behind its header (orb, name, meter) steps out of the way. */
-  .dojo3-stage.panel-open :is(.dojo3-orb-glass-wrap, .dojo3-orb-hit, .dojo3-wordmark, .dojo3-gauge) { opacity: 0; pointer-events: none; }
+  .dojo3-stage.panel-open :is(.dojo3-orb-glass-wrap, .dojo3-orb-hit, .dojo3-wordmark, .dojo3-gauge) { opacity: 0; visibility: hidden; pointer-events: none; }
+  /* With the orb out of sight the cards stand at the bottom edge, clear of the page's tabs, and the page can be
+     scrolled clear of them. */
+  .dojo3-stage.panel-open .dojo3-notes { top: auto; bottom: 14px; }
+  .dojo3-stage.panel-open .dojo3-notes--all { max-height: 70%; }
+  .dojo3-stage.panel-open:has(.dojo3-notes) .dojo3-panel { padding-bottom: 190px; }
   .dojo3-panel::-webkit-scrollbar-track { margin: 3vh 0 5vh; }
   /* The close sits in the thin top strip, above the page's own header. */
   .dojo3-panel__close { top: 11px; }

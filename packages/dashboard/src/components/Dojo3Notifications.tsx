@@ -6,7 +6,7 @@ import { Button, Icon, Pick } from './ui';
 // The dojo3 notification surface: tiered glass cards under the orb that drive its reaction, fed by the
 // shared toast queue (useToast). info/success: teal and a pulse; warning and a plain error: amber and a
 // startle, gone by their time on screen; a card that needs the person to act (alertOrb) holds the orb red until acted
-// on. A phone shows two cards at most, a standing one and a passing one; a card nobody can see keeps its time.
+// on. A phone shows a standing card and a passing one, the rest on request; a card nobody can see keeps its time.
 
 const TINT = { info: 'text-good', warning: 'text-warn', error: 'text-error' };
 const LASTS: Record<ToastLevel, number> = { info: 10000, success: 10000, warning: 15000, error: 15000 };
@@ -32,9 +32,7 @@ const usePhone = () => {
 };
 
 /** One card. Its time runs only while it is on screen and not being read; `left` keeps what remains. */
-function NoteCard({ toast: t, left, still, phone, waiting }: {
-  toast: Toast; left: Map<number, number>; still: boolean; phone: boolean; waiting: number;
-}) {
+function NoteCard({ toast: t, left, still, phone }: { toast: Toast; left: Map<number, number>; still: boolean; phone: boolean }) {
   const { removeToast } = useToast();
   const [open, setOpen] = useState(false);
   const held = still || open;
@@ -53,7 +51,6 @@ function NoteCard({ toast: t, left, still, phone, waiting }: {
       {phone ? (
         <Pick className="flex-1" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span className={open ? 'block' : 'line-clamp-2'}>{t.message}</span>
-          {waiting > 0 && <span className="t-desc block">{waiting} more</span>}
         </Pick>
       ) : <span>{t.message}</span>}
       <Button kind="icon" small aria-label="Dismiss notification" tip="Dismiss" onClick={() => { t.onDismiss?.(); removeToast(t.id); }}><Icon name="x" small /></Button>
@@ -66,6 +63,8 @@ export function Dojo3Notifications({ hidden = false }: { hidden?: boolean }) {
   const dojoOrb = useDojoOrb();
   const phone = usePhone();
   const left = useRef(new Map<number, number>());
+  const [all, setAll] = useState(false);
+  if (all && toasts.length < 2) setAll(false);
 
   // Orb reaction on each NEWLY-arrived toast.
   const seen = useRef<Set<number>>(new Set());
@@ -100,14 +99,20 @@ export function Dojo3Notifications({ hidden = false }: { hidden?: boolean }) {
   useEffect(() => () => { dojoOrb.setAlert(0); dojoOrb.setNoteGlyph(null); }, [dojoOrb]);
 
   if (toasts.length === 0) return null;
-  const shown = phone ? onPhone(toasts) : toasts;
+  const listed = phone && all;
+  const shown = phone && !all ? onPhone(toasts) : toasts;
   const others = toasts.length - shown.length;
 
   return (
-    <div className="dojo3-notes" role="region" aria-label="Notifications">
-      {shown.map((t, i) => (
-        <NoteCard key={t.id} toast={t} left={left.current} still={hidden} phone={phone} waiting={i === shown.length - 1 ? others : 0} />
+    <div className={`dojo3-notes ${listed ? 'dojo3-notes--all' : ''}`} role="region" aria-label="Notifications">
+      {shown.map((t) => (
+        <NoteCard key={t.id} toast={t} left={left.current} still={hidden || listed} phone={phone} />
       ))}
+      {(listed || others > 0) && (
+        <Button small className="dojo3-notes__more" aria-expanded={listed} onClick={() => setAll(!all)}>
+          {listed ? 'Show fewer' : `${others} more`}
+        </Button>
+      )}
     </div>
   );
 }

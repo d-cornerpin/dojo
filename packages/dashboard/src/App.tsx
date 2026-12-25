@@ -261,7 +261,6 @@ export const GlobalAlerts = () => {
   // the orb's red alert; `informational` is a self-expiring toast with nothing to dismiss server-side.
   const showOwnerCard = useCallback((words: string, critical: boolean, cardKey?: string, cardClass?: 'action' | 'informational') => {
     const dedupeKey = `owner-alert:${cardKey ?? words}`;
-    if (cardKey) removeToastByKey(dedupeKey);   // new words for the same condition replace the card
     if (cardClass === 'informational') {
       return addActionToast({ message: words, dedupeKey, level: 'info', needsAction: false });
     }
@@ -274,7 +273,7 @@ export const GlobalAlerts = () => {
         });
       },
     });
-  }, [addActionToast, removeToastByKey]);
+  }, [addActionToast]);
 
   // Reconcile on-screen owner cards against what the server says still stands: a tab
   // that missed a card's end frame while away must drop it. The list carries action
