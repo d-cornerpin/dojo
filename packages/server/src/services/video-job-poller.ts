@@ -20,9 +20,9 @@ const logger = createLogger('video-job-poller');
 export const POLL_START_MS = 5_000;
 const POLL_MAX_MS = 30_000;
 const POLL_BACKOFF = 1.5;
-// Wall-clock window, not a ceiling: it bounds how long the loop keeps asking a provider that answers nothing
-// usable. A provider answering `in_progress` outranks it, and `failed` ends the job early.
-const MAX_JOB_AGE_MS = 30 * 60 * 1000;
+// Not a ceiling on a job: how long the loop keeps asking with nothing usable coming back. A provider
+// answering `queued`/`in_progress` starts it again, and `failed` ends the job early.
+const MAX_SILENCE_MS = 30 * 60 * 1000;
 
 interface VideoJobRow {
   id: string;
@@ -133,14 +133,15 @@ function markFailed(jobId: string, error: string): void {
 }
 
 /** Records what a rendered clip cost, delivered or not: the provider bills the render. */
-async function recordVideoCost(row: VideoJobRow, durationSeconds: number | null): Promise<{ units: number; costUsd: number | null }> {
+async function recordVideoCost(row: VideoJobRow, durationSeconds: number | null): Promise<{ seconds: number; costUsd: number | null }> {
   // The provider's length, else the length asked for at submit: a paid video is never recorded at $0 for want of one.
   const reported = typeof durationSeconds === 'number' && durationSeconds > 0 ? durationSeconds : null;
   const asked = typeof row.duration_seconds === 'number' && row.duration_seconds > 0 ? row.duration_seconds : null;
-  const units = reported ?? asked ?? 0;
+  const seconds = reported ?? asked ?? 0;
   let costUsd: number | null = null;
   try {
-    const { recordCost } = await import('../costs/tracker.js');
+    const { recordCost, clipCharge } = await import('../costs/tracker.js');
+    const charge = clipCharge(row.model_id, seconds);
     recordCost({
       agentId: row.agent_id,
       modelId: row.model_id,
@@ -149,20 +150,13 @@ async function recordVideoCost(row: VideoJobRow, durationSeconds: number | null)
       outputTokens: 0,
       latencyMs: 0,
       requestType: 'video_generation',
-      units,
+      units: charge.units,
     });
-    if (units > 0) {
-      const priceRow = getDb().prepare(
-        'SELECT pricing_unit, cost_per_unit FROM models WHERE id = ?'
-      ).get(row.model_id) as { pricing_unit: string | null; cost_per_unit: number | null } | undefined;
-      if (priceRow && priceRow.pricing_unit === 'second' && typeof priceRow.cost_per_unit === 'number') {
-        costUsd = units * priceRow.cost_per_unit;
-      }
-    }
+    costUsd = charge.costUsd;
   } catch (err) {
     logger.warn('video cost record failed (non-fatal)', { jobId: row.id, error: err instanceof Error ? err.message : String(err) });
   }
-  return { units, costUsd };
+  return { seconds, costUsd };
 }
 
 async function handleSuccess(row: VideoJobRow, durationSeconds: number | null, pastWall: boolean): Promise<'done' | 'again'> {
@@ -179,14 +173,14 @@ async function handleSuccess(row: VideoJobRow, durationSeconds: number | null, p
     return 'done';
   }
 
-  const { units, costUsd } = await recordVideoCost(row, durationSeconds);
+  const { seconds, costUsd } = await recordVideoCost(row, durationSeconds);
 
   const db = getDb();
   const res = db.prepare(`
     UPDATE video_jobs
     SET status='succeeded', asset_path=?, duration_seconds=?, cost_usd=?, finished_at=datetime('now'), updated_at=datetime('now')
     WHERE id = ? AND status NOT IN (${TERMINAL_JOB_STATUS_SQL})
-  `).run(asset.filePath, units > 0 ? units : null, costUsd, row.id);
+  `).run(asset.filePath, seconds > 0 ? seconds : null, costUsd, row.id);
   if (res.changes === 0) {
     // A cancel raced us: the asset is downloaded but the user asked to stop, so do not deliver.
     logger.info('video job: success raced a cancel, not delivering', { jobId: row.id });
@@ -218,6 +212,8 @@ async function pollLoop(jobId: string): Promise<void> {
   // `pollerStopped()` check (see video-poller-lifetime.ts).
   const slot: AgentCallSlot | null = owner ? openAgentCall(owner.agent_id, 'background', pollerSignal()) : null;
   let delay = POLL_START_MS;
+  let silentMs = 0;
+  let answeredAt = Date.now();
   try {
     // A stop already standing at enqueue: do not start polling, and do not leave the row `queued` for the boot resume.
     if (slot?.refused) {
@@ -248,11 +244,6 @@ async function pollLoop(jobId: string): Promise<void> {
         return;
       }
 
-      // The age is only computed here; the wall-clock decision is made after the poll, where the
-      // provider has given no evidence of life. A timer may only end work it can prove is dead.
-      const age = Date.now() - new Date(row.started_at + 'Z').getTime();
-      const pastWall = Number.isFinite(age) && age > MAX_JOB_AGE_MS;
-
       const poll = await pollProviderVideo(row.agent_id, row.provider_id, row.provider_job_id);
 
       // A shutdown during the poll await cuts the leg with a plain retryable error (not `stopped`), so
@@ -264,14 +255,20 @@ async function pollLoop(jobId: string): Promise<void> {
 
       getDb().prepare('UPDATE video_jobs SET attempt_count = attempt_count + 1, updated_at = datetime(\'now\') WHERE id = ?').run(jobId);
 
+      // Silence is counted turn by turn and each turn capped, so a sleeping Mac or a restart is not counted:
+      // a timer may only end work it has watched answer nothing. A finished render's failed downloads count too.
+      const waited = Math.min(Date.now() - answeredAt, 2 * POLL_MAX_MS);
+      answeredAt = Date.now();
+      if (!poll.ok || poll.status === 'completed') silentMs += waited;
+      const pastWall = silentMs > MAX_SILENCE_MS;
+
       if (!poll.ok) {
         // A stopped leg is not a failed leg: no `failed` row and no failure posted into the chat.
         if (poll.stopped) { await markCancelled(jobId, 'the user stopped this agent mid-poll'); return; }
         if (!poll.retryable) { markFailed(jobId, poll.error); return; }
-        // Transient error: the only branch where the wall may end the job, since the provider has told us
-        // nothing. The failure names the absence of evidence and the last error.
+        // Transient error: with a failing download, the only case where the wall may end the job. The failure names the absence of evidence and the last error.
         if (pastWall) {
-          markFailed(jobId, `Timed out: the provider gave no usable answer for ${Math.round(MAX_JOB_AGE_MS / 60_000)} minutes; last poll error: ${poll.error}`);
+          markFailed(jobId, `Timed out: the provider gave no usable answer for ${Math.round(MAX_SILENCE_MS / 60_000)} minutes; last poll error: ${poll.error}`);
           return;
         }
       } else if (poll.status === 'completed') {
@@ -280,17 +277,9 @@ async function pollLoop(jobId: string): Promise<void> {
         markFailed(jobId, poll.error ?? 'Provider reported the job failed.');
         return;
       } else {
-        // The provider says `queued`/`in_progress`: positive proof of life, which outranks the wall, so
-        // polling continues and the overrun is logged with the provider's own progress. The owner's stop
-        // and a provider gone quiet (the `pastWall` branch above) still end the loop.
-        if (pastWall) {
-          logger.warn('video job is past the 30-minute wall but the PROVIDER still reports it running: not failing it', {
-            jobId,
-            ageMinutes: Math.round(age / 60_000),
-            providerStatus: poll.status,
-            providerProgress: poll.progress,
-          });
-        }
+        // The provider says `queued`/`in_progress`: positive proof of life, which ends the silence. The
+        // owner's stop and a provider gone quiet (above) still end the loop.
+        silentMs = 0;
         if (row.status === 'queued') {
           const res = getDb().prepare(
             "UPDATE video_jobs SET status='polling', updated_at=datetime('now') WHERE id = ? AND status='queued'"

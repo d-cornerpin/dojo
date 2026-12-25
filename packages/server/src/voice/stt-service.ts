@@ -145,8 +145,13 @@ class WhisperEngine implements SttEngine {
         void this.maybeRestart();
       }
     });
+    // A child that cannot start says so on 'error'; unheard, that event ends the whole server.
+    const gone = new Promise<never>((_, reject) => {
+      proc.on('error', (err) => reject(new Error(`whisper-server could not start: ${err.message}`)));
+      proc.on('exit', (code, signal) => reject(new Error(`whisper-server ended before it was ready (${code ?? signal})`)));
+    });
     try {
-      await waitForServerReady(port);
+      await Promise.race([waitForServerReady(port), gone]);
     } catch (err) {
       // The child is alive and unreferenced (this.server is still null): kill it before rethrowing,
       // or it keeps its port while the next load() spawns another.

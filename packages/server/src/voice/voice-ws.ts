@@ -12,7 +12,7 @@ import jwt from 'jsonwebtoken';
 import { getJwtSecret } from '../config/loader.js';
 import { createLogger } from '../logger.js';
 import { broadcast, onBroadcast } from '../gateway/ws.js';
-import { turnAnswersSpokenRequest } from '../memory/served-ask.js';
+import { turnAnswersSpokenRequest, servedOwnerMessageIds } from '../memory/served-ask.js';
 import { submitUserMessage } from '../gateway/routes/chat.js';
 import { transcribeBuffer, pcmFloatToWav, ensureSttReady } from './stt-service.js';
 import { loadVoiceSettings, HOLD_RANGES, type VoiceSettings } from './voice-settings.js';
@@ -66,6 +66,8 @@ interface VoiceSession {
   lastUtteranceEndAt: number;
   // One-shot guard: the cloud-to-local fallback notice is sent at most once per session.
   cloudFallbackNotified: boolean;
+  /** Ids of the messages this session sent: a turn serving one is read aloud here, not on another device. */
+  sentIds: Set<string>;
 }
 
 // Mark an assistant message as voice-delivered and broadcast chat:source_updated so dashboards update
@@ -123,6 +125,13 @@ function soundex(word: string): string {
 const WAKE_INTRO_WORDS = new Set(['hey', 'hi', 'yo', 'ok', 'okay', 'hello']);
 const SHORT_UTTERANCE_MAX_WORDS = 3;
 
+// The matched remainder is cut from the words as heard (case, dots, at-signs, other scripts), after the
+// `used` words the phrase and anything before it took.
+function afterWords(transcript: string, used: number): string {
+  const last = [...transcript.matchAll(/[a-z0-9]+/gi)][used - 1];
+  return last ? transcript.slice(last.index + last[0].length).replace(/^[\s\p{Pd}\p{Pe}\p{Pi}\p{Pf}.,;:!?'"\u2026]+/u, '').trim() : '';
+}
+
 // Fuzzy wake/sleep phrase matcher, cheapest tolerance first: (1) exact substring after normalization;
 // (2) Soundex on each word, then substring; (3) intro-word drop, "hey <core>" matching just <core>,
 // only when the utterance has at most SHORT_UTTERANCE_MAX_WORDS words.
@@ -134,7 +143,7 @@ function findPhrase(transcript: string, phrase: string): { matched: boolean; rem
   // 1. Exact substring (fast path)
   const idx = normT.indexOf(normP);
   if (idx !== -1) {
-    return { matched: true, remainder: normT.slice(idx + normP.length).trim() };
+    return { matched: true, remainder: afterWords(transcript, normT.slice(0, idx + normP.length).split(' ').length) };
   }
 
   const transcriptWords = normT.split(' ').filter(Boolean);
@@ -150,9 +159,8 @@ function findPhrase(transcript: string, phrase: string): { matched: boolean; rem
   // 2. Phonetic substring match on the full phrase
   const sxIdx = transcriptSx.indexOf(phraseSx);
   if (sxIdx !== -1) {
-    const wordsBefore = transcriptSx.slice(0, sxIdx).trim().split(' ').filter(Boolean).length;
-    const remainder = transcriptWords.slice(wordsBefore + phraseWords.length).join(' ');
-    return { matched: true, remainder };
+    const wordsBefore = transcriptSx.slice(0, sxIdx).split(' ').length - 1;
+    return { matched: true, remainder: afterWords(transcript, wordsBefore + phraseWords.length) };
   }
 
   // 3. Intro-word drop: a known intro word, a core word after it, and a short utterance.
@@ -165,9 +173,8 @@ function findPhrase(transcript: string, phrase: string): { matched: boolean; rem
     const coreSx = coreWords.map(soundex).join(' ');
     const cIdx = transcriptSx.indexOf(coreSx);
     if (cIdx !== -1) {
-      const wordsBefore = transcriptSx.slice(0, cIdx).trim().split(' ').filter(Boolean).length;
-      const remainder = transcriptWords.slice(wordsBefore + coreWords.length).join(' ');
-      return { matched: true, remainder };
+      const wordsBefore = transcriptSx.slice(0, cIdx).split(' ').length - 1;
+      return { matched: true, remainder: afterWords(transcript, wordsBefore + coreWords.length) };
     }
   }
 
@@ -183,7 +190,7 @@ let heldLineWatch: (() => void) | null = null;
 export function pushVoiceFiller(agentId: string, phrase: string): boolean {
   let pushed = false;
   for (const session of sessions.values()) {
-    if (session.agentId !== agentId || !session.activeBurstPush) continue;
+    if (session.agentId !== agentId || !session.activeBurstPush || !hears(session)) continue;
     try {
       session.activeBurstPush(phrase);
       pushed = true;
@@ -192,18 +199,32 @@ export function pushVoiceFiller(agentId: string, phrase: string): boolean {
   return pushed;
 }
 
-/** A late answer to a spoken request is spoken on each live session of the agent with no burst running. */
-export function speakLateAnswer(agentId: string, text: string): void {
-  for (const s of sessions.values()) if (s.agentId === agentId && !s.activeTts) startTtsForAgent(s, text, { replayEvents: [{ type: 'agent:status', agentId, status: 'idle' }] });
+// Whether `session` reads out what answers the `served` messages: a sleeping one never does; else the one
+// that sent one of them, or, when no open session did, every awake one.
+function hears(session: VoiceSession, served = () => servedOwnerMessageIds(session.agentId)): boolean {
+  if (session.passive) return false;
+  const others = [...sessions.values()].filter((o) => o !== session && o.agentId === session.agentId && o.sentIds.size > 0);
+  if (others.length === 0) return true;
+  const ids = served();
+  const sent = (o: VoiceSession): boolean => ids.some((id) => o.sentIds.has(id));
+  return sent(session) || !others.some(sent);
 }
 
-// Only a turn answering a spoken request is read aloud: chunks of any other turn never reach speech.
-function onSpokenEvent(handler: (event: WsEvent) => void): () => void {
+/** A late answer to the spoken request `askId` is spoken where it was asked, unless a burst runs there. */
+export function speakLateAnswer(agentId: string, text: string, askId: string): void {
+  for (const s of sessions.values()) if (s.agentId === agentId && !s.activeTts && hears(s, () => [askId])) startTtsForAgent(s, text, { replayEvents: [{ type: 'agent:status', agentId, status: 'idle' }] });
+}
+
+// Only a turn answering a spoken request is read aloud, and only where it is heard: other chunks never reach speech.
+function onSpokenEvent(session: VoiceSession, handler: (event: WsEvent) => void): () => void {
   return onBroadcast((event) => {
-    if (event.type === 'chat:chunk' && !turnAnswersSpokenRequest(event.agentId)) return;
+    if (event.type === 'chat:chunk' && !(turnAnswersSpokenRequest(event.agentId) && hears(session))) return;
     handler(event);
   });
 }
+
+// What the client is told the session does when nothing is being heard or said.
+const restState = (session: VoiceSession): 'passive' | 'listening' => (session.passive ? 'passive' : 'listening');
 
 function sendJson(ws: WSContext, payload: object): void {
   try { ws.send(JSON.stringify(payload)); } catch { /* ignore */ }
@@ -218,7 +239,7 @@ function sendBinary(ws: WSContext, buf: Buffer): void {
 // repeated (the client handler is idempotent); the repeats stop if `signal` aborts.
 function releaseVoiceClient(session: VoiceSession, messageId: string, signal?: AbortSignal): void {
   sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId });
-  sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'listening' });
+  sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: restState(session) });
   for (let i = 1; i <= 4; i++) {
     setTimeout(() => {
       if (!signal?.aborted) sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId });
@@ -293,6 +314,7 @@ export function verifyAndOpenVoiceSession(ws: WSContext, token: string | null, a
       activeBurstPush: null,
       lastUtteranceEndAt: 0,
       cloudFallbackNotified: false,
+      sentIds: new Set(),
     };
     sessions.set(ws, session);
     heldLineWatch ??= onBroadcast((event) => {
@@ -342,11 +364,7 @@ export function closeVoiceSession(ws: WSContext): void {
   if (session.activeTts) session.activeTts.abort.abort();
   if (session.splitter) { try { session.splitter.close(); } catch { /* ignore */ } }
   if (session.pingInterval) clearInterval(session.pingInterval);
-  // Clear a held turn-extension timer so it cannot submit on a closed WS.
-  if (session.pendingTurnExtension) {
-    clearTimeout(session.pendingTurnExtension.timer);
-    session.pendingTurnExtension = null;
-  }
+  dropHeld(session);
   sessions.delete(ws);
   logger.info('Voice session closed', { userId: session.userId, agentId: session.agentId });
 }
@@ -524,10 +542,17 @@ function smartTurnHoldMs(pComplete: number, threshold: number, patience: VoiceSe
 // How long held words wait once the person speaks again, for that utterance to end and merge.
 const SPEAKING_AGAIN_HOLD_MS = 15_000;
 
+/** Forgets the held words, so their timer never sends them. */
+function dropHeld(session: VoiceSession): void {
+  if (session.pendingTurnExtension) clearTimeout(session.pendingTurnExtension.timer);
+  session.pendingTurnExtension = null;
+}
+
 // Hold a transcript for `holdMs`, replacing any earlier hold; the timer submits it unless a continuation
 // merges into it first (a continuation clears the hold and moves the words forward).
 function holdTranscript(session: VoiceSession, transcript: string, holdMs: number, speaking: boolean): void {
-  if (session.pendingTurnExtension) clearTimeout(session.pendingTurnExtension.timer);
+  dropHeld(session);
+  if (!sessions.has(session.ws)) return;   // closed while the words were being turned into text
   const timer = setTimeout(() => {
     if (session.pendingTurnExtension?.timer !== timer) return;
     session.pendingTurnExtension = null;
@@ -603,13 +628,13 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
   session.partialLastChunkCount = 0;
   session.lastPartialText = '';
   if (chunks.length === 0) {
-    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'listening' });
+    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: restState(session) });
     return;
   }
   const pcm = concatPcm(chunks);
   if (pcm.length < session.pcmSampleRate / 4) {
     logger.debug('Dropping tiny utterance', { samples: pcm.length });
-    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'listening' });
+    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: restState(session) });
     return;
   }
 
@@ -650,12 +675,12 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
     sendNotice(session, msg.includes('timeout')
       ? 'Turning your words into text took too long, so nothing was sent. Please say it again.'
       : 'Your words could not be turned into text, so nothing was sent. Please say it again.');
-    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: session.passive ? 'passive' : 'listening' });
+    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: restState(session) });
     return;
   }
 
   if (!transcript) {
-    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'listening' });
+    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: restState(session) });
     return;
   }
 
@@ -693,7 +718,8 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
           phrase: session.sleepPhrase,
         });
         sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'passive' });
-        // Also cancel any in-flight TTS, sleep means "shut up".
+        // Held words and speech in flight both end here: sleep means "shut up".
+        dropHeld(session);
         stopSpeaking(session);
         return;
       }
@@ -711,9 +737,8 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
   // If a previous utterance is held by the extension timer, merge it with this one and clear the timer,
   // so a mid-thought pause the VAD split into two utterance_ends lands as one turn.
   if (session.pendingTurnExtension) {
-    clearTimeout(session.pendingTurnExtension.timer);
     transcript = mergeHeldTranscript(session.pendingTurnExtension.transcript, transcript);
-    session.pendingTurnExtension = null;
+    dropHeld(session);
   }
 
   // Smart Turn predicts acoustically whether the user finished: it holds mid-thought pauses that do not
@@ -748,15 +773,17 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
 // Submit a final voice transcript through the chat pipeline and start TTS for the agent's reply. Used by
 // the normal end-of-turn path and the turn-extension timer.
 async function submitTranscriptAndStartTts(session: VoiceSession, transcript: string): Promise<void> {
+  if (!sessions.has(session.ws)) return;
   // source='voice' so the dashboard shows a mic icon on this user bubble.
   const submit = await submitUserMessage(session.agentId, transcript, undefined, 'voice');
   // The session was closed meanwhile: nobody is there to hear a reply.
   if (!sessions.has(session.ws)) return;
   if (!submit.ok) {
     sendNotice(session, `Your message could not be sent: ${submit.error}`);
-    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: session.passive ? 'passive' : 'listening' });
+    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: restState(session) });
     return;
   }
+  session.sentIds.add(submit.messageId!);
 
   // Tells the client the prompt was submitted (not dropped as a backchannel or wake-only utterance).
   sendJson(session.ws, { type: 'voice:prompt_submitted', agentId: session.agentId });
@@ -1050,7 +1077,7 @@ function startTtsForAgent(
       return;
     }
   };
-  const unsubscribe = onSpokenEvent(handleLocalEvent);
+  const unsubscribe = onSpokenEvent(session, handleLocalEvent);
   session.unsubscribeChunk = unsubscribe;
   // Cloud fallback re-drive: replay the chat events the cloud burst buffered during its failed open, in
   // order, so the local burst speaks the whole reply. Synchronous after subscribing, so no live event
@@ -1172,7 +1199,7 @@ function startCloudTtsBurst(
   // burst, so events during the hume.open() handshake would otherwise have no listener.
   const pendingEvents = [...replayEvents];
   let handler: ((event: WsEvent) => void) | null = null;
-  const unsubscribe = onSpokenEvent((event: WsEvent) => {
+  const unsubscribe = onSpokenEvent(session, (event: WsEvent) => {
     if (handler) handler(event);
     else pendingEvents.push(event);
   });
@@ -1356,7 +1383,7 @@ function startCloudTtsBurst(
 // triggers one, so the burst's own listener does not double-process the event; the burst teardown
 // re-subscribes it.
 function subscribeProactiveWatcher(session: VoiceSession): () => void {
-  const unsubscribe = onSpokenEvent((event: WsEvent) => {
+  const unsubscribe = onSpokenEvent(session, (event: WsEvent) => {
     if (event.type !== 'chat:chunk') return;
     if (event.agentId !== session.agentId) return;
     if (!event.content) return;        // ignore done-only / empty events

@@ -288,7 +288,7 @@ describe('a cloud voice that breaks mid-reply continues in the local voice', () 
     expect(pushed.join(' ')).toContain('Later words.');
   });
 
-  it('the sleep phrase during a local reply leaves proactive messages spoken afterwards', async () => {
+  it('after the sleep phrase cut a local reply, waking again has proactive messages spoken', async () => {
     const hear = async (text: string): Promise<void> => {
       heard = text;
       await handleVoiceMessage(ws as never, Buffer.from(new Float32Array(8000).buffer));
@@ -305,6 +305,8 @@ describe('a cloud voice that breaks mid-reply continues in the local voice', () 
     await hear('stop listening');
     release();
     await settle();
+    await new Promise((r) => setTimeout(r, 260));
+    await hear('hey agent');
     emit(chunk('A proactive message.', true));
     emit(idle());
     await vi.waitFor(() => expect(said()).toContain('A proactive message.'));

@@ -109,6 +109,18 @@ describe('a finished video is priced from the provider length, else the asked le
   });
 });
 
+describe('a video priced per clip', () => {
+  it('is booked once, whatever its length', async () => {
+    mockDb.current!.exec("UPDATE models SET pricing_unit = 'item', cost_per_unit = 2");
+    STATUS = { status: 'completed' };
+    queueJob();
+    await driveToSuccess();
+
+    expect(videoRow()).toMatchObject({ duration_seconds: 8, cost_usd: 2 });
+    expect(mockDb.current!.prepare('SELECT cost_usd FROM cost_records').all()).toEqual([{ cost_usd: 2 }]);
+  });
+});
+
 describe('a finished video whose download fails for a moment', () => {
   const costRows = () => mockDb.current!.prepare('SELECT COUNT(*) AS n FROM cost_records').get() as { n: number };
   const download = async (...statuses: number[]) => {

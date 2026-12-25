@@ -105,6 +105,18 @@ function queueJobAged(ageMinutes: number): string {
   return id;
 }
 
+/** Runs the loop through `ms` of faked time; a jump (`setSystemTime`) is what a sleeping Mac looks like. */
+async function pollFor(jobId: string, ms: number, sleptMs = 0): Promise<void> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const { enqueueVideoJob } = await import('../video-job-poller.js');
+  void enqueueVideoJob(jobId);
+  await vi.advanceTimersByTimeAsync(1_000);
+  vi.setSystemTime(Date.now() + sleptMs);
+  await vi.advanceTimersByTimeAsync(ms);
+  vi.useRealTimers();
+}
+const HALF_HOUR_AND_A_BIT = 32 * 60_000;
+
 /** Poll the row until it leaves the active statuses, or give up. */
 async function settledStatus(jobId: string, tries = 1200): Promise<string> {
   let status = '';
@@ -203,28 +215,34 @@ describe('§1 healthy work driven PAST the wall survives, because the provider s
 describe('§2 dead work driven into the window still fires the timer, loudly and honestly', () => {
   it('THE OTHER DIRECTION: past the wall with NO usable provider answer, the job is failed', async () => {
     answerWith(() => json({ error: 'upstream unavailable' }, 503));
-    const { enqueueVideoJob } = await import('../video-job-poller.js');
-    const jobId = queueJobAged(45);
+    const jobId = queueJobAged(1);
 
-    enqueueVideoJob(jobId);
-    const status = await settledStatus(jobId);
+    await pollFor(jobId, HALF_HOUR_AND_A_BIT);
 
-    expect(status, 'absence of evidence past the window is the one case the clock may end').toBe('failed');
+    expect(rowOf(jobId).status, 'absence of evidence past the window is the one case the clock may end').toBe('failed');
   });
 
   it('the kill is HONEST: it names the absence of evidence and carries the last poll error', async () => {
     answerWith(() => json({ error: 'upstream unavailable' }, 503));
-    const { enqueueVideoJob } = await import('../video-job-poller.js');
-    const jobId = queueJobAged(45);
+    const jobId = queueJobAged(1);
 
-    enqueueVideoJob(jobId);
-    await settledStatus(jobId);
+    await pollFor(jobId, HALF_HOUR_AND_A_BIT);
 
     const row = rowOf(jobId);
     expect(row.error, 'the exit reason states what was actually observed — no usable answer').toMatch(/no usable answer/i);
     expect(row.error, 'and it carries the evidence it is based on').toMatch(/503/);
     expect(row.error, 'the old fiction is gone: we never observed the provider "not finishing"')
       .not.toMatch(/provider did not finish/i);
+  });
+
+  it('a job submitted long ago, or a Mac that slept, is not failed by the first bad answer', async () => {
+    answerWith(() => json({ error: 'upstream unavailable' }, 503));
+    const jobId = queueJobAged(45);
+
+    await pollFor(jobId, 60_000, 60 * 60_000);
+
+    expect(rowOf(jobId).status).toBe('polling');
+    (await import('../video-poller-lifetime.js')).stopVideoJobPoller();
   });
 });
 
@@ -285,11 +303,10 @@ describe('§6 a render the provider says has expired is over', () => {
 
   it('an answer with no status is no proof of life: past the wall the job is failed', async () => {
     answerWith(() => json({}));
-    const { enqueueVideoJob } = await import('../video-job-poller.js');
-    const jobId = queueJobAged(45);
+    const jobId = queueJobAged(1);
 
-    enqueueVideoJob(jobId);
+    await pollFor(jobId, HALF_HOUR_AND_A_BIT);
 
-    expect(await settledStatus(jobId)).toBe('failed');
+    expect(rowOf(jobId).status).toBe('failed');
   });
 });

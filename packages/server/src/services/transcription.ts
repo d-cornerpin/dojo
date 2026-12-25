@@ -9,7 +9,7 @@ import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { openAgentCall, STOPPED_BY_USER, type AgentCallSlot } from '../agent/abortable-call.js';
-import { getEffectiveTranscriptionModel, type LocalTranscriptionEngine } from './transcription-model.js';
+import { getEffectiveTranscriptionModel, type LocalTranscriptionEngine, type TranscriptionModelChoice } from './transcription-model.js';
 import { transcribeBuffer as localTranscribe, isWhisperBinaryAvailable } from '../voice/stt-service.js';
 import { DEFAULT_WHISPER } from '../voice/model-manager.js';
 import { phasedTransferDeadline } from './transfer-deadline.js';
@@ -167,6 +167,17 @@ function isPcmWav(bytes: Buffer): boolean {
   return false;
 }
 
+// The engines' own format; ffmpeg converts anything that is not already one.
+async function asPcmWav(audio: Buffer, filename: string): Promise<Buffer> {
+  return isPcmWav(audio) ? audio : decodeToWav16kMono(audio, path.extname(filename || '').toLowerCase() || '.bin');
+}
+
+// Clip length of such a WAV: 16 kHz mono 16-bit is 32_000 bytes per second, after a 44-byte header.
+const wavSeconds = (wav: Buffer): number => Math.max(0, (wav.length - 44) / 32_000);
+
+// What a phone records and the cloud services do not take.
+const CLOUD_UNREADABLE_EXTENSIONS = new Set(['.caf', '.amr', '.aac']);
+
 // Video containers have their video track stripped first: cloud providers reject most video MIME types.
 const VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.mkv', '.avi', '.webm', '.3gp', '.m4v', '.wmv', '.flv']);
 function isVideoInput(mimeType: string, filename: string): boolean {
@@ -181,15 +192,8 @@ async function transcribeLocal(
 ): Promise<TranscribeAudioResult> {
   const start = Date.now();
   try {
-    // Local engines expect 16 kHz mono PCM WAV; ffmpeg converts anything that is not already one.
-    let audio = req.audio;
-    if (!isPcmWav(audio)) {
-      const ext = path.extname(req.filename || '').toLowerCase() || '.bin';
-      audio = await decodeToWav16kMono(audio, ext);
-    }
-
-    // Clip length from the PCM WAV: 16 kHz mono 16-bit is 32_000 bytes per second, after a 44-byte header.
-    const estimatedSeconds = Math.max(0, (audio.length - 44) / 32_000);
+    const audio = await asPcmWav(req.audio, req.filename);
+    const estimatedSeconds = wavSeconds(audio);
 
     // Long clips swap Moonshine for Whisper; without Whisper installed Moonshine runs anyway.
     let effectiveEngine = engine;
@@ -303,10 +307,12 @@ async function dialTranscribeCloud(
     if (contentType.includes('application/json')) {
       const json = (await response.json()) as OpenAiCompatibleTranscriptionResponse;
       text = (json.text ?? '').trim();
-      duration = typeof json.duration === 'number' && json.duration >= 0 ? json.duration : null;
+      duration = typeof json.duration === 'number' && json.duration > 0 ? json.duration : null;
     } else {
       text = (await response.text()).trim();
     }
+    // An answer with no length is measured from the audio, or a per-minute price would be recorded as $0.
+    duration ??= await asPcmWav(req.audio, req.filename).then(wavSeconds, () => null);
 
     return {
       ok: true,
@@ -324,8 +330,8 @@ async function dialTranscribeCloud(
   }
 }
 
-export async function transcribeAudio(req: TranscribeAudioRequest): Promise<TranscribeAudioResult> {
-  const choice = getEffectiveTranscriptionModel();
+/** `choice` is what the caller checked the spending limit of and will bill. */
+export async function transcribeAudio(req: TranscribeAudioRequest, choice: TranscriptionModelChoice | null = getEffectiveTranscriptionModel()): Promise<TranscribeAudioResult> {
   if (!choice) {
     return {
       ok: false,
@@ -335,12 +341,13 @@ export async function transcribeAudio(req: TranscribeAudioRequest): Promise<Tran
     };
   }
 
-  // Video input is demuxed to 16 kHz mono WAV once here, so the local and cloud branches see the same input.
+  // Video, and a recording the cloud does not take, become 16 kHz mono WAV once here.
   let workingReq = req;
-  if (isVideoInput(req.mimeType, req.filename)) {
+  const ext = path.extname(req.filename || '').toLowerCase();
+  const video = isVideoInput(req.mimeType, req.filename);
+  if (video || (choice.kind === 'cloud' && CLOUD_UNREADABLE_EXTENSIONS.has(ext))) {
     try {
-      const ext = path.extname(req.filename || '').toLowerCase() || '.bin';
-      const audioWav = await extractAudioFromVideo(req.audio, ext);
+      const audioWav = await (video ? extractAudioFromVideo : decodeToWav16kMono)(req.audio, ext || '.bin');
       // The .wav extension keeps the upload sane for cloud providers; the stem keeps the source recognizable.
       const stem = path.basename(req.filename, path.extname(req.filename)) || 'audio';
       workingReq = {
@@ -349,7 +356,7 @@ export async function transcribeAudio(req: TranscribeAudioRequest): Promise<Tran
         mimeType: 'audio/wav',
         filename: `${stem}.wav`,
       };
-      logger.info('Demuxed video to audio for transcription', {
+      logger.info('Converted to WAV for transcription', {
         sourceFilename: req.filename,
         sourceMime: req.mimeType,
         sourceBytes: req.audio.length,
@@ -360,7 +367,7 @@ export async function transcribeAudio(req: TranscribeAudioRequest): Promise<Tran
       return {
         ok: false,
         code: 'LOCAL_ENGINE_ERROR',
-        error: `Failed to extract audio from video: ${message}. Make sure the file is a supported video container and ffmpeg is installed.`,
+        error: `Failed to ${video ? 'extract audio from video' : `convert the ${ext} recording`}: ${message}. Make sure the file is a supported ${video ? 'video container' : 'recording'} and ffmpeg is installed.`,
       };
     }
   }

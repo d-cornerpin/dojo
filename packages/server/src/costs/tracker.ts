@@ -150,6 +150,14 @@ function getModelPricing(modelId: string): ModelPricing {
   };
 }
 
+/** A made or heard clip in its model's price unit (per item one, per minute its minutes, per character the
+ *  text's length, else its seconds), and what that comes to when the price is known. */
+export function clipCharge(modelId: string, seconds?: number, text?: string): { units: number | undefined; costUsd: number | null } {
+  const { unit, costPerUnit } = getModelPricing(modelId);
+  const units = unit === 'item' ? 1 : unit === 'character' ? text?.length : unit === 'minute' && seconds ? seconds / 60 : seconds;
+  return { units, costUsd: unit !== 'token' && costPerUnit !== null && units ? units * costPerUnit : null };
+}
+
 // Models already warned about for billing at $0 on a NULL price from a PAID provider: one warn per model
 // per process keeps it visible server-side without flooding the log.
 const warnedUnknownPriceModels = new Set<string>();

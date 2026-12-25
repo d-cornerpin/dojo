@@ -35,7 +35,8 @@ import { getModelVoiceCatalog, defaultVoiceCatalogFor, isKnownVoice, formatVoice
 import { deliverMedia, iMessageAddressOf } from '../../../services/media-delivery.js';
 import { tellAgentAndWake, requesterReachSentence, isFailureWokenTurn, noteJobStartedIn } from '../../wake-with-notice.js';
 import { resolvePath } from '../../path-guards.js';
-import { recordCost } from '../../../costs/tracker.js';
+import { recordCost, clipCharge } from '../../../costs/tracker.js';
+import { getFileCategory } from '../../../gateway/upload-store.js';
 import { exceededBudget } from '../../../costs/spend.js';
 import { WALL_ESTIMATE_USD } from '../../../costs/budget.js';
 import { resolveAttachmentPath, fetchAudioUrl, transcribeAudio } from '../../../services/transcription.js';
@@ -367,6 +368,10 @@ const handlers = {
           isError = true;
           return { content, isError };
         }
+        if (!resolved.mimeType?.startsWith('image/')) {
+          content = `Error: "${resolved.filename}" (attachment ${refImageAttachmentId}) is not a picture, so nothing was sent to the video service. Pass the id of an image attachment as the reference, or leave it out.`;
+          return { content, isError: true };
+        }
         refImagePath = resolved.path;
       } catch (err) {
         content = `Error: failed to resolve reference image: ${err instanceof Error ? err.message : String(err)}`;
@@ -459,6 +464,13 @@ const handlers = {
       return { content, isError };
     }
 
+    // Resolved once: the limit is asked of this model, the audio goes to it, and it is billed.
+    const choice = getEffectiveTranscriptionModel();
+    if (choice?.kind === 'cloud') {
+      const overLimit = limitRefusal(agentId, 'transcription', choice.modelId);
+      if (overLimit) return { content: overLimit, isError: true };
+    }
+
     // Resolve to a buffer + mime + filename.
     let audio: Buffer;
     let mimeType: string;
@@ -472,6 +484,11 @@ const handlers = {
         content = `Error: no attachment found with id ${attachmentId}. The file may have been deleted or the id may be stale.`;
         isError = true;
         return { content, isError };
+      }
+      const kind = getFileCategory(resolved.mimeType ?? '', resolved.filename);
+      if (kind !== 'audio' && kind !== 'video') {
+        content = `Error: "${resolved.filename}" (attachment ${attachmentId}) is not a recording or a video, so nothing was transcribed. Pass the id of an audio or video attachment.`;
+        return { content, isError: true };
       }
       try {
         audio = effectFs.readFileSync(resolved.path);
@@ -527,7 +544,7 @@ const handlers = {
     auditLog(agentId, 'transcribe_audio', sourceLabel.slice(0, 200), 'success',
       `Source ${sourceLabel}, ${audio.length} bytes`);
 
-    const result = await transcribeAudio({ agentId, audio, mimeType, filename, language });
+    const result = await transcribeAudio({ agentId, audio, mimeType, filename, language }, choice);
     if (!result.ok) {
       // Honest stop identity: the user's button is not a transcription failure.
       content = result.code === 'STOPPED' ? result.error : `Transcription failed: ${result.error}`;
@@ -537,22 +554,18 @@ const handlers = {
 
     // Cost: local engines are free and skip recordCost entirely; a synthetic id
     // would write $0 rows that clutter the ledger (the tracker keys off the row).
-    // Cloud rides the unified per-minute pricing path.
-    if (result.costMode === 'cloud') {
+    if (choice?.kind === 'cloud') {
       try {
-        const choice = getEffectiveTranscriptionModel();
-        if (choice && choice.kind === 'cloud') {
-          recordCost({
-            agentId,
-            modelId: choice.modelId,
-            providerId: choice.providerId,
-            inputTokens: 0,
-            outputTokens: 0,
-            latencyMs: result.latencyMs,
-            requestType: 'transcription',
-            units: result.durationSeconds !== null ? result.durationSeconds / 60 : undefined,
-          });
-        }
+        recordCost({
+          agentId,
+          modelId: choice.modelId,
+          providerId: choice.providerId,
+          inputTokens: 0,
+          outputTokens: 0,
+          latencyMs: result.latencyMs,
+          requestType: 'transcription',
+          units: clipCharge(choice.modelId, result.durationSeconds ?? undefined).units,
+        });
       } catch { /* best effort */ }
     }
 

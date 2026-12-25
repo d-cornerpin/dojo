@@ -51,6 +51,7 @@ vi.mock('../../../../services/audio-gen-model.js', () => ({ getEffectiveAudioGen
 vi.mock('../../../../services/music-gen-model.js', () => ({ getEffectiveMusicGenModel: () => ({ modelId: 'fake-music', providerId: 'fake-provider', apiModelId: 'x' }) }));
 vi.mock('../../../../services/video-gen-model.js', () => ({ getEffectiveVideoGenModel: () => ({ modelId: 'fake-video', providerId: 'fake-provider', apiModelId: 'x' }) }));
 vi.mock('../../../../services/video-generation.js', () => ({ submitVideoJob: submitVideo }));
+vi.mock('../../../../services/transcription-model.js', () => ({ getEffectiveTranscriptionModel: () => ({ kind: 'cloud', modelId: 'fake-stt', providerId: 'fake-provider', apiModelId: 'x' }) }));
 import { mediaHandlers } from '../media.js';
 
 beforeEach(() => {
@@ -92,6 +93,11 @@ describe('a paid media job is refused at the spending limit', () => {
     const r = await call('video_create', { description: 'a cat walking', duration_seconds: 5, aspect_ratio: '16:9', resolution: '720p' });
     expect(r.content).toContain('so no video was started.');
     expect(submitVideo).not.toHaveBeenCalled();
+  });
+
+  it('a cloud transcription is refused before any audio is read', async () => {
+    const r = await call('transcribe_audio', { url: 'https://example.com/memo.mp3' });
+    expect(r.content).toContain('so no transcription was started.');
   });
 
   it('an agent limit names its period', async () => {

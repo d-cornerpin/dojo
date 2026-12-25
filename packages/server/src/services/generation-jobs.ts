@@ -265,14 +265,10 @@ async function runAudioOrMusicJob(jobId: string): Promise<void> {
       return;
     }
 
-    // Record cost: voice is token-priced and music is per-clip, so both shapes are passed and recordCost picks by the
-    // model's pricing_unit.
     let costUsd: number | null = null;
     try {
-      const { recordCost } = await import('../costs/tracker.js');
-      const priceRow = getDb().prepare('SELECT pricing_unit, cost_per_unit FROM models WHERE id = ?')
-        .get(row.model_id) as { pricing_unit: string | null; cost_per_unit: number | null } | undefined;
-      const units = isMusic ? 1 : (result.durationSeconds ?? undefined);
+      const { recordCost, clipCharge } = await import('../costs/tracker.js');
+      const charge = clipCharge(row.model_id, result.durationSeconds ?? undefined, row.prompt);
       recordCost({
         agentId: row.agent_id,
         modelId: row.model_id,
@@ -281,11 +277,9 @@ async function runAudioOrMusicJob(jobId: string): Promise<void> {
         outputTokens: result.outputTokens,
         latencyMs: result.latencyMs,
         requestType: isMusic ? 'music_generation' : 'audio_generation',
-        units,
+        units: charge.units,
       });
-      if (priceRow && priceRow.pricing_unit !== 'token' && typeof priceRow.cost_per_unit === 'number' && typeof units === 'number') {
-        costUsd = units * priceRow.cost_per_unit;
-      }
+      costUsd = charge.costUsd;
     } catch (err) {
       logger.warn('generation cost record failed (non-fatal)', {
         jobId, error: err instanceof Error ? err.message : String(err),
