@@ -131,7 +131,7 @@ async function wake(agentId: string): Promise<void> {
 export async function releaseHonestStops(kind: HonestStopKind, opts: { agentId?: string; onModelsChange?: boolean } = {}): Promise<string[]> {
   const released: string[] = [];
   for (const id of parkedAgents(kind, opts.agentId)) {
-    const freeDown = kind === 'budget_stop' && parkedForFreeDown(id);   // lifted by the limit moving (the park's own predicate) or a model/tier change
+    const freeDown = kind === 'budget_stop' && parkedForFreeDown(id);   // lifted by the limit moving (the park's own predicate), a model/tier change or Ollama coming back
     if (opts.onModelsChange && !freeDown) continue;
     const stands = freeDown ? !opts.onModelsChange && limitTurnsAway(id)
       : kind === 'budget_stop' ? budgetStopFor(id) !== null : !(await agentFits(id));

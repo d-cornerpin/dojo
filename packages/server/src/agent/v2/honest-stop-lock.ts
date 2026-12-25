@@ -61,8 +61,19 @@ export const releaseClearedBudgetStops = (): Promise<string[]> => releaseIfParke
 /** Release the no-fit parks that fit again; the start-up check asks only this. */
 export const releaseFittingNoFits = (agentId?: string): Promise<string[]> => releaseIfParked('no_model_fits', { agentId });
 
+/** Release the parks waiting on a free model: the models changed, or an Ollama came back. */
+export const releaseFreeDownStops = (agentId?: string): Promise<string[]> => releaseIfParked('budget_stop', { agentId, onModelsChange: true });
+
+/** While such a park waits, each Ollama is asked, so that its return is seen with nobody looking. */
+export async function watchForOllamaBack(): Promise<void> {
+  if (!parkedAgents('budget_stop').some(parkedForFreeDown)) return;
+  const { checkOllamaHealth } = await import('../../services/ollama.js');
+  const rows = getDb().prepare("SELECT base_url FROM providers WHERE type = 'ollama'").all() as Array<{ base_url: string | null }>;
+  await Promise.all(rows.map((r) => checkOllamaHealth(r.base_url ?? undefined)));
+}
+
 export const noteModelsChanged = async (agentId?: string): Promise<void> => {
   clearOn({ kind: 'own-model-changed', agentId });
   await releaseFittingNoFits(agentId);
-  await releaseIfParked('budget_stop', { agentId, onModelsChange: true });   // only a "free fallback did not answer" park listens to this
+  await releaseFreeDownStops(agentId);
 };

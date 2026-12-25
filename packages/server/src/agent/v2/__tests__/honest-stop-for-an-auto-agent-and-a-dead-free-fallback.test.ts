@@ -160,6 +160,8 @@ import * as coldImport2 from '../../../memory/window-starvation-card.js';
 import { standingOwnerNotices } from '../../../healer/owner-notice-kinds.js';
 import { noteModelsChanged, releaseClearedBudgetStops } from '../honest-stop-lock.js';
 import { costsRouter } from '../../../gateway/routes/costs.js';
+import { kickMemoryRecheck, backgroundChecksSettled } from '../../../scheduler/background-checks.js';
+import { upkeepSettled } from '../../../services/ollama-upkeep.js';
 import * as coldImport1 from '../../../costs/tracker.js';
 import * as coldImport3 from '../honest-stop-notes.js';
 
@@ -394,6 +396,62 @@ describe('t149 round 3 — a park for "the free fallback did not answer"', () =>
     expect(status()).not.toBe('paused');
     expect(lastAssistant()).toBe(FREE_ANSWER);
     expect(lastError()).not.toMatch(/free_down/);
+  });
+
+  const tick = async (): Promise<void> => { kickMemoryRecheck(); await backgroundChecksSettled(); };
+  /** An Ollama answering on `url` while `during` runs. */
+  async function withOllamaOn(url: string, during: () => Promise<void>): Promise<void> {
+    const back = http.createServer((_req, res) => res.end(JSON.stringify({ models: [] })));
+    await new Promise<void>((r) => back.listen(Number(new URL(url).port), '127.0.0.1', r));
+    try {
+      await during();
+    } finally {
+      await upkeepSettled();
+      back.closeAllConnections();
+      await new Promise<void>((r) => back.close(() => r()));
+    }
+  }
+  /** After a release the free model still fails, with Ollama up: parked again, and the ticks leave it so. */
+  async function parksAgainAndStays(): Promise<void> {
+    await runV2Turn(AGENT);
+    expect(status()).toBe('paused');
+    handleMessageSpy.mockClear();
+    await tick();
+    await tick();
+    expect(status(), 'up all along: nothing came back').toBe('paused');
+    expect(handleMessageSpy).not.toHaveBeenCalled();
+  }
+
+  it('an Ollama that comes back releases the park by itself on the scheduler\'s tick, once; an Ollama that was up all along releases nothing', async () => {
+    addFreeModel('m-free-a', 'Free A', downUrl);
+    await autoWithFreeInLight('m-free-a');
+    await runV2Turn(AGENT);
+    handleMessageSpy.mockClear();
+    await tick();
+    expect(status(), 'still down').toBe('paused');
+    await withOllamaOn(downUrl, async () => {
+      await tick();
+      expect(status()).toBe('idle');
+      expect(handleMessageSpy.mock.calls.map((c) => c[0])).toEqual([AGENT]);
+      await parksAgainAndStays();
+    });
+  });
+
+  it('a park whose Ollama already answers at the first check (a restart) is released once', async () => {
+    const free = http.createServer();   // an address this process has never checked
+    await new Promise<void>((r) => free.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(free.address() as AddressInfo).port}`;
+    await new Promise<void>((r) => free.close(() => r()));
+    addFreeModel('m-free-a', 'Free A', url);
+    await autoWithFreeInLight('m-free-a');
+    await runV2Turn(AGENT);
+    handleMessageSpy.mockClear();
+    await withOllamaOn(url, async () => {
+      await tick();
+      expect(status()).toBe('idle');
+      expect(handleMessageSpy.mock.calls.map((c) => c[0])).toEqual([AGENT]);
+      await parksAgainAndStays();
+    });
   });
 
   it('a PINNED agent parked by a dead free model is held the same way, and a raised limit releases it (a real event)', async () => {

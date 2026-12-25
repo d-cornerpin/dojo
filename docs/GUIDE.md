@@ -183,7 +183,7 @@ Agents → "+ Recruit". Name it, say what it is for, pick its model, then set wh
 Tracker → "New task", then set its schedule (once, or repeating). A starter routine can fill in the schedule for you. You can also ask your agent to set one up.
 
 ### Read costs
-Ledger shows what each agent and model cost. Set a budget there to stop spending past a limit.
+Ledger shows what each agent and model cost. Set a budget there to stop spending past a limit. Work that stopped at the limit because Ollama was down goes on by itself when Ollama is back.
 
 ### Update or roll back
 Settings → Update. Check for updates, read the notes, then update. To go back, choose a version under Earlier versions.

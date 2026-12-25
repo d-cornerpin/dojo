@@ -25,7 +25,9 @@ let lastMemoryKick: Promise<void> = Promise.resolve();
 export function kickMemoryRecheck(): void {
   lastMemoryKick = balanceModuleLoaded.then(() => import('../services/memory-low-notice.js')).then(async (m) => {
     // Release budget-parked agents first so a failure in the card sweeps below never skips it.
-    await (await import('../agent/v2/honest-stop-lock.js')).releaseClearedBudgetStops();
+    const stops = await import('../agent/v2/honest-stop-lock.js');
+    await stops.releaseClearedBudgetStops();
+    await stops.watchForOllamaBack();
     (await import('../healer/owner-notice-kinds.js')).sweepOwnerNotices();
     if (!m.memoryLowStanding()) return;
     const { getResourceInfo } = await import('../services/resource-monitor.js');

@@ -4,6 +4,7 @@ import { createLogger } from '../logger.js';
 import { upkeepWhenIncomplete } from './ollama-upkeep.js';
 import { getDb } from '../db/connection.js';
 import { clearOn } from '../memory/writer.js';
+import { releaseFreeDownStops } from '../agent/v2/honest-stop-lock.js';
 
 const logger = createLogger('ollama');
 
@@ -24,6 +25,7 @@ let cachedStatus: {
   models: [],
   lastCheck: '',
 };
+const upUrls = new Set<string>();   // the addresses whose last health check got a good answer
 
 export async function checkOllamaHealth(baseUrl?: string): Promise<boolean> {
   const url = baseUrl ?? DEFAULT_OLLAMA_URL;
@@ -43,7 +45,9 @@ export async function checkOllamaHealth(baseUrl?: string): Promise<boolean> {
       cachedStatus.models = (data.models ?? []).map(m => m.name);
       upkeepWhenIncomplete(cachedStatus.models, url);   // Ollama answering is the signal to finish the pair
       ollamaAnswered(url);   // a waiting summary writer on this Ollama is re-tested
-    }
+      // Newly up (back from down, or first seen since the start), not merely still up.
+      if (!upUrls.has(url)) { upUrls.add(url); await releaseFreeDownStops(); }
+    } else upUrls.delete(url);
 
     return healthy;
   } catch (err) {
@@ -51,6 +55,7 @@ export async function checkOllamaHealth(baseUrl?: string): Promise<boolean> {
       url,
       error: err instanceof Error ? err.message : String(err),
     });
+    upUrls.delete(url);
     cachedStatus.available = false;
     cachedStatus.lastCheck = new Date().toISOString();
     return false;
