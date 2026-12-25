@@ -8,7 +8,7 @@ import { turnContext } from './turn-context.js';
 import { markTurnsTerminated } from './v2/turn-record.js';
 import type { AgentStatus } from '@dojo/shared';
 import { agentStatusMoved } from './agent-owner-cards.js';
-import { activeRuns, repliesMidSend } from './shared-state.js';
+import { activeRuns, liveCalls, repliesMidSend } from './shared-state.js';
 
 const logger = createLogger('agent-status');
 
@@ -45,7 +45,7 @@ export function writeAgentStatus(
 }
 
 // THE ONE ANSWER to "is anything running now": the names of the agents with a live run, each once and sorted
-// (a `working` row without one is stale, `isStaleWorkingRow`); `a reply being sent` comes last. Never throws.
+// (a `working` row without one is stale, `isStaleWorkingRow`); `a reply being sent`, then `a phone call`, come last. Never throws.
 export function busyWith(): string[] {
   const runningIds = [...activeRuns];
   const rowNames = new Map<string, string>();
@@ -59,6 +59,7 @@ export function busyWith(): string[] {
   for (const id of runningIds) if (!rowNames.has(id)) names.add(id);
   const list = [...names].sort();
   if (repliesMidSend.size > 0) list.push('a reply being sent');
+  if (liveCalls.size > 0) list.push('a phone call');
   return list;
 }
 
@@ -79,6 +80,9 @@ export function clearAgentLastError(agentId: string): void {
 // Boot sweep: no turn survives a restart. A turn an older process left (started before `previousStartMs`;
 // with no stamp, any but a working agent's newest) closes at its own start.
 export function resetWorkingAgentsToIdleAtBoot(previousStartMs: number | null = null): number {
+  // A look cut off here never reached its teardown, so it is settled once its turn is closed.
+  const cutOff = getDb().prepare(`SELECT agent_id AS agentId, turn_number AS turnNumber, subject_id AS triggerId FROM turns
+    WHERE ended_at IS NULL AND subject_kind = 'engine_event'`).all() as Array<{ agentId: string; turnNumber: number; triggerId: string }>;
   getDb().prepare(`UPDATE turns SET ended_at = started_at, exit_reason = 'terminated', answered = 0 WHERE ended_at IS NULL
     AND (unixepoch(started_at) < @prev OR (@prev IS NULL AND (agent_id NOT IN (SELECT id FROM agents WHERE status = 'working')
       OR turn_number < (SELECT MAX(o.turn_number) FROM turns o WHERE o.agent_id = turns.agent_id AND o.ended_at IS NULL))))`)
@@ -88,6 +92,11 @@ export function resetWorkingAgentsToIdleAtBoot(previousStartMs: number | null = 
   for (const c of open) turnsClosed += markTurnsTerminated(c.id);
   if (turnsClosed > 0) {
     logger.info(`Closed ${turnsClosed} turn record(s) left open by a run that died mid-turn, as 'terminated'`);
+  }
+  if (cutOff.length > 0) {
+    void import('../services/look/look.js')
+      .then((m) => { for (const t of cutOff) m.settleLook(t.agentId, t.turnNumber, t.triggerId); })
+      .catch((err) => logger.warn('boot: a cut-off look could not be settled; its rows stay in the main view', { error: String(err) }));
   }
   return getDb().prepare("UPDATE agents SET status = 'idle' WHERE status = 'working'").run().changes;
 }

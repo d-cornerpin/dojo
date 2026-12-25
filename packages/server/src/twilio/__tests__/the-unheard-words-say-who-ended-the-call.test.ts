@@ -79,11 +79,9 @@ afterEach(() => {
 });
 
 describe('the unheard words of an ended call', () => {
-  it('say the call was ended after the goodbye when the goodbye timer ended it', async () => {
+  it('say the call was ended after the goodbye when the agent\'s goodbye ended it', () => {
     const s = withQueuedSpeech();
-    s.requestSoftHangup('agent_ended');
-    await vi.advanceTimersByTimeAsync(6000);
-    expect(s.isEnded()).toBe(true);
+    endCallSession('CA889', 'agent_ended');
     expect(unheardLine(s)).toContain('not heard, the call was ended after the goodbye');
     expect(unheardLine(s)).not.toContain('the caller hung up');
   });

@@ -14,6 +14,7 @@ import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { getAgentRuntime } from '../agent/runtime.js';
+import { activeRuns, liveCalls } from '../agent/shared-state.js';
 import { redactHandedCredentials } from '../credentials/secret-values.js';
 import {
   decodeTwilioFrame,
@@ -648,6 +649,7 @@ export class CallSession {
   end(reason: string): void {
     if (this.ended) return;
     this.ended = true;
+    liveCalls.delete(this.callSid);
     this.settleConnected(reason);
     // Re-arm the one owed clock, dynamically to avoid a cycle; a failure here only means the promise waits for the next arm.
     void import('../agent/v2/owed.js').then((m) => m.armOwedClock()).catch(() => {});
@@ -718,8 +720,9 @@ export class CallSession {
   /**
    * Schedule the disconnect after a delay instead of ending at once when `voice_call_end` fires, so the
    * closing ritual can finish. Caller speech cancels it (VAD onset); calling again resets the timer.
+   * The window starts again while the agent is speaking, and once more for a turn still writing its words.
    */
-  requestSoftHangup(reason: string, delayMs = 6000): void {
+  requestSoftHangup(reason: string, delayMs = 6000, waitedForTurn = false): void {
     if (this.ended) return;
     if (this.pendingHangupTimer) {
       clearTimeout(this.pendingHangupTimer);
@@ -731,6 +734,12 @@ export class CallSession {
       const r = this.pendingHangupReason ?? reason;
       this.pendingHangupReason = null;
       if (this.ended) return;
+      // Words queued on a call nobody answered are never played, so they hold nothing.
+      const speaking = this.started && this.isAgentSpeaking();
+      if (speaking || (!waitedForTurn && activeRuns.has(this.agentId ?? ''))) {
+        this.requestSoftHangup(r, delayMs, waitedForTurn || !speaking);
+        return;
+      }
       logger.info('Soft hangup window elapsed; disconnecting', { callSid: this.callSid, reason: r });
       // End via the module-level helper so the registry entry is cleared too, then hang up the line at Twilio.
       endCallSession(this.callSid, r);
@@ -775,6 +784,7 @@ const sessionsByCallSid = new Map<string, CallSession>();
 
 export function registerCallSession(s: CallSession): void {
   sessionsByCallSid.set(s.callSid, s);
+  liveCalls.add(s.callSid);
 }
 
 export function getCallSession(callSid: string): CallSession | null {

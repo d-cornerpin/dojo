@@ -31,12 +31,13 @@ interface ChangeRow {
 type ReadRow = Omit<ChangeRow, 'seq'> & { seq: number | null; window_last: number };
 
 /** The window: the next `WINDOW_ROWS` rows past the cursor, then the changes in them, oldest first.
- *  A person's row counts only when nothing answered it; a helper's row only when no turn served it. The changes
- *  are joined to their own window's end, so the end is reported even when no row in it is a change. */
+ *  A person's row counts only when nothing answered it; a helper's row only when no turn served it and no request
+ *  of this agent took it as a piece's answer. The changes are joined to their own window's end, so the end is
+ *  reported even when no row in it is a change. */
 const CHANGES_SQL = `
   WITH w AS (
     SELECT seq, id, content, channel, inbound_meta, sender_id, sent_at, source_agent_id,
-           role, lane, a2a_intent, served_by_turn
+           role, lane, a2a_intent, served_by_turn, a2a_thread_id, a2a_requires_response
     FROM messages WHERE agent_id = @agent AND seq > @fromSeq ORDER BY seq LIMIT ${WINDOW_ROWS}
   )
   SELECT w.seq, w.id, w.content, w.channel, w.inbound_meta, w.sender_id, w.sent_at, w.source_agent_id,
@@ -46,7 +47,10 @@ const CHANGES_SQL = `
                   AND NOT EXISTS (SELECT 1 FROM work k WHERE k.root_kind = 'ask' AND k.root_id = w.id)
                   AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.root_id = w.id OR t.source_message_id = w.id))
        OR (w.role = 'user' AND w.source_agent_id IS NOT NULL AND w.a2a_intent IN (${FINAL_REPLY_SQL})
-           AND w.served_by_turn IS NULL)
+           AND w.served_by_turn IS NULL
+           AND NOT (w.a2a_requires_response IS 0 AND EXISTS (SELECT 1 FROM work p JOIN work j ON j.id = p.parent_id
+                     WHERE p.root_kind = 'a2a_thread' AND p.root_id = w.a2a_thread_id AND p.agent_id = @agent
+                       AND j.remaining_children IS NOT NULL)))
   ORDER BY w.seq
   LIMIT @limit`;
 
@@ -157,7 +161,7 @@ function calendarChanges(free: number, calendarKeys: string[] | null, calendarUn
         const at = keyStart(key);
         return {
           label: '', ref: `cal:${key}`, query: title,
-          line: `gone from the calendar: ${title} (was ${renderInstant(at)})`,
+          line: `gone from the calendar at that time, cancelled or moved (a new time far ahead does not show yet): ${title} (was ${renderInstant(at)})`,
         };
       }),
     ],

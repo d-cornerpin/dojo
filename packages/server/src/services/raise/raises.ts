@@ -2,6 +2,7 @@
 // was aimed at; the one thing it refuses is a raise the owner's own never covers, never a send to him, and the
 // engine itself never writes a word to the owner.
 import { v4 as uuidv4 } from 'uuid';
+import { stripMoodMarker } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { getOwnerName } from '../../config/platform.js';
 import { setConfigValue } from '../../config/config-value.js';
@@ -346,6 +347,15 @@ export interface Raised {
   reply: string | null;
 }
 
+/** The opening of what one send said, on one line; '' when its row holds no words. A dashboard send is its answer row. */
+function sentOpening(deliveryId: string): string {
+  const row = getDb().prepare(
+    `SELECT CASE WHEN d.tool = 'dashboard' THEN m.content WHEN json_valid(d.payload_json) THEN json_extract(d.payload_json, '$.text') END AS words
+       FROM deliveries d LEFT JOIN messages m ON m.id = d.message_id WHERE d.id = ?`,
+  ).get(deliveryId) as { words: string | null } | undefined;
+  return stripMoodMarker(row?.words ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
 /** The ONE reader of what the agent brought the owner: his told rows since `sinceMs` newest first, plus every
  *  delivered send of `unpromptedSendsToOwner` no told row of the same turn number and door accounts for, cut to
  *  `limit`; `sent` and `doubt` come from `sendsOf`, and `reply` the first eighty characters of his first message after each.
@@ -361,7 +371,7 @@ export function raised(agentId: string, sinceMs: number, limit: number): Raised[
   const told = new Set(rows.map((r) => `${r.turnNumber}|${LEDGER_CHANNEL[r.channel as Door['door']]}`));
   const sends = unpromptedSendsToOwner(sinceMs)
     .filter((s) => s.outcome === 'delivered' && !told.has(`${s.turnNumber}|${s.channel}`))
-    .map((s): Raised => ({ atMs: s.atMs, channel: s.channel, topic: null, why: null, sent: true, doubt: '', tool: s.tool, reply: null }));
+    .map((s): Raised => ({ atMs: s.atMs, channel: s.channel, topic: sentOpening(s.id) || null, why: null, sent: true, doubt: '', tool: s.tool, reply: null }));
   const entries = rows
     .map((r): Raised => {
       const n = sendsOf(agentId, r);
@@ -378,7 +388,7 @@ export function raisedLines(agentId: string, sinceMs: number, limit: number): st
   return raised(agentId, sinceMs, limit).map((r) => {
     const head = r.tool === null
       ? `${renderInstant(r.atMs)} by ${r.channel}: ${r.topic}. Why: ${r.why}.`
-      : `${renderInstant(r.atMs)} by ${r.channel}: sent with ${r.tool}, no raise recorded.`;
+      : `${renderInstant(r.atMs)} by ${r.channel}: sent with ${r.tool}${r.topic === null ? '' : `: "${r.topic}"`}, no raise recorded.`;
     const sent = r.sent ? r.doubt : ' Recorded, not sent.';
     const his = r.reply === null ? ' No word from the owner since.' : ` ${nextWords(r.reply)}`;
     return `${head}${sent}${his}`;

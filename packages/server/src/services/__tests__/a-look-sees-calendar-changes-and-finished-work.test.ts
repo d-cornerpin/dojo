@@ -145,7 +145,7 @@ describe('what a look sees of the owner\'s calendar', () => {
     expect(left.label).toBe('c2');
     expect(left.ref).toBe(`cal:${DENTIST.key}`);
     expect(left.line).toContain('[c2] ');
-    expect(left.line).toContain('gone from the calendar');
+    expect(left.line).toContain('gone from the calendar at that time, cancelled or moved');
     expect(left.line).toContain('dentist');
     expect(left.query).toBe('dentist');
     expect(r.cursors.calendarKeys).toEqual([GYM.key, PICKUP.key]);
