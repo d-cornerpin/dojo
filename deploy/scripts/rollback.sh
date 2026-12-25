@@ -96,7 +96,7 @@ if [ "$PRINT" != 1 ]; then
   data_state() {
       local last
       [ "$(db_read 'PRAGMA quick_check;' | head -1)" = ok ] \
-          && last="$(db_read 'SELECT name FROM _migrations ORDER BY rowid DESC LIMIT 1;')" \
+          && last="$(db_read "$last_step_sql")" \
           || { echo unreadable; return; }
       if [ -f "$build_steps/$last" ]; then echo before; else echo newer; fi
   }
@@ -114,8 +114,10 @@ if [ "$PRINT" != 1 ]; then
   trap 'exit 129' HUP
 fi
 
-# The live database, read through restore-db.sh's one reader (it works whether or not Dojo stopped cleanly).
-db_read() { bash "$(dirname "$0")/restore-db.sh" --read "$DOJO_DIR/data/dojo.db" "$1" 2>/dev/null; }
+# The live database (or the copy named second), read through restore-db.sh's one reader (it works whether or
+# not Dojo stopped cleanly).
+db_read() { bash "$(dirname "$0")/restore-db.sh" --read "${2:-$DOJO_DIR/data/dojo.db}" "$1" 2>/dev/null; }
+last_step_sql='SELECT name FROM _migrations ORDER BY rowid DESC LIMIT 1;'
 
 # A field of the update-state marker, read with sed (node may be what is broken).
 marker_field() {
@@ -240,13 +242,14 @@ data_ahead=0
 data_copy=""
 last_step=""
 if [ -f "$DOJO_DIR/data/dojo.db" ]; then
-    last_step="$(db_read 'SELECT name FROM _migrations ORDER BY rowid DESC LIMIT 1;')" || last_step="(unreadable)"
+    last_step="$(db_read "$last_step_sql")" || last_step="(unreadable)"
 fi
 build_steps="$newest_backup/packages/server/dist/db/migrations"
 if [ -n "$newest_backup" ] && [ -n "$last_step" ] && [ -d "$build_steps" ] && [ ! -f "$build_steps/$last_step" ]; then
     data_ahead=1
     data_copy="$(marker_field dataBackup)"
-    [ -f "$data_copy" ] || data_copy=""
+    # A copy the build cannot read (a second roll back goes further than the copy does) is no copy.
+    [ -f "$data_copy" ] && [ -f "$build_steps/$(db_read "$last_step_sql" "$data_copy")" ] || data_copy=""
 fi
 copy_time() { stat -f '%Sm' -t '%Y-%m-%d %H:%M' "$1" 2>/dev/null; }
 
@@ -387,6 +390,13 @@ else
 fi
 
 # 4. Restart.
+# A restore chosen by hand is marked as one before Dojo starts, so the watchdog never takes it for the failed
+# update and goes back a second time.
+if [ "$AUTO" = 0 ] && [ "$HEAL" = 0 ] && [ -f "$marker_file" ]; then
+    sed -e 's/"phase"[[:space:]]*:[[:space:]]*"[^"]*"/"phase": "booting-restore"/' \
+        -e 's/"confirmedHealthyAt"[[:space:]]*:[[:space:]]*"[^"]*"/"confirmedHealthyAt": null/' \
+        "$marker_file" > "$marker_file.restore" && mv -f "$marker_file.restore" "$marker_file"
+fi
 if [ -n "$data_copy" ]; then RESULT="restored-with-data	Watchdog: a Dojo update did not start up correctly, so Dojo $target_ver was put back, together with your data as it was just before the update. Messages that arrived since then are kept in a copy set aside, not lost."
 else RESULT="restored	Watchdog: a Dojo update did not start up correctly, so Dojo $target_ver was put back. Your data did not need to change."; fi
 echo "   Starting services..."

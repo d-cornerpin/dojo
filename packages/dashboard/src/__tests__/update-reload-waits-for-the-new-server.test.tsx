@@ -53,6 +53,20 @@ describe('waitForRestart', () => {
     expect(await p).toEqual({ state: 'ready' });
   });
 
+  it('a restart that came before the install ends the wait and asks for another press', async () => {
+    mocked().getVersion.mockResolvedValue({ ok: true, data: { version: '1.0.0', startedAt: 200, episode: ep('healthy', '1.0.0'), waiting: null } } as never);
+    const { p } = run({ previousStartedAt: 100 });
+    await tick(2_000);
+    expect(await p).toEqual({ state: 'failed', message: 'The restart came first. Press Install again.' });
+  });
+
+  it('a kept failure of this try is told before what an earlier one left behind', async () => {
+    mocked().getVersion.mockResolvedValue({ ok: true, data: { version: '1.0.0', episode: ep('rolled-back'), waitFailed: { target: '2.0.0', message: 'no space' } } } as never);
+    const { p } = run();
+    await tick(2_000);
+    expect(await p).toMatchObject({ state: 'failed', message: expect.stringContaining('no space') });
+  });
+
   it('treats a leading v on either side as the same version', async () => {
     mocked().getVersion.mockResolvedValue(up('v2.0.0'));
     const { p } = run();

@@ -9,6 +9,7 @@ import {
   readMarker,
   updateMarker,
   claimRollbackDecision,
+  watchingSince,
   spawnRollbackDetached,
   readRollbackResult,
   ROLLBACK_RESULT_PATH,
@@ -668,6 +669,8 @@ log('info', 'Dojo Watchdog starting', {
   checkIntervalMs: CHECK_INTERVAL_MS,
   imessageRecipient: getImessageRecipient() ? '***' : 'not configured',
 });
+
+watchingSince(Date.now());
 
 // Run immediately, then on interval
 runCheck().catch(err => {

@@ -199,10 +199,14 @@ export function decideAutoRollback(marker: UpdateMarker | null, nowMs: number): 
   return { action: 'rollback' };
 }
 
+// Time the Mac was off is not time the update had: the daemon hands in its own start, and no window begins earlier.
+let watchingSinceMs = 0;
+export function watchingSince(ms: number): void { watchingSinceMs = ms; }
+
 // How long this update has had to start: from its first boot, or, for a build that died before its own code
 // ran (no first boot stamped), from when the update was marked. NaN (never in or past the window) if unreadable.
 function sinceStartMs(marker: UpdateMarker, nowMs: number): number {
-  return nowMs - Date.parse(marker.firstBootAt ?? marker.updatedAt);
+  return nowMs - Math.max(Date.parse(marker.firstBootAt ?? marker.updatedAt), watchingSinceMs);
 }
 
 // An update's first start (the new build, or the restored one after a rollback, which stamps a fresh

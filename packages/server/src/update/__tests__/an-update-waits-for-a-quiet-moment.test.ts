@@ -188,6 +188,20 @@ describe('the update waits for a quiet moment before it installs', () => {
     expect(standingOwnerNotices().map((n) => n.cardKey)).toContain('update-failed:3.4.0');
   }, 30_000);
 
+  it('the version route gives no earlier try\'s outcome while a new one is on the way', async () => {
+    const episode = async (): Promise<unknown> =>
+      ((await updateRouter.request('/version')).json() as Promise<{ data: { episode: unknown } }>).then(r => r.data.episode);
+    fs.writeFileSync(path.join(box.dojo, 'update-state.json'), JSON.stringify({ phase: 'rolled-back', targetVersion: '3.4.0' }));
+    expect(await episode()).toMatchObject({ phase: 'rolled-back' });
+    activeRuns.add(MAIN);
+    const pressing = applyUpdate('stable');
+    await vi.waitFor(() => expect(updateWaiting()).not.toBeNull(), { timeout: 10_000 });
+    await pressing;
+    expect(await episode()).toBeNull();
+    updateNow();
+    await swapped();
+  }, 30_000);
+
   it('"Update now" ends the wait, and says false when nothing waits', async () => {
     expect(await nowStarted()).toBe(false);
     activeRuns.add(MAIN);

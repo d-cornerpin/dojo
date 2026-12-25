@@ -18,7 +18,10 @@ import { rollbackTargetPaths } from '../../update/rollback-target.js';
 import { compareVersions } from '../../update/version-order.js';
 import { installPlatformTree, newInstallWorkDir, discardWorkDir, runNpmInstall, acquireSwapLock } from '../../update/install-tree.js';
 import { tellOwner } from '../../healer/owner-notices.js';
-import { updateWaiting, updateNow, waitForQuietMoment, waitingWords, waitFailed, setWaitFailed, beginUpdate, endUpdate } from '../../update/quiet-moment.js';
+import {
+  updateWaiting, updateNow, waitForQuietMoment, waitingWords, waitFailed, setWaitFailed, clearWaitFailed,
+  beginUpdate, endUpdate, updateOnTheWay, ANSWER_WITHIN_MS,
+} from '../../update/quiet-moment.js';
 import { episodeSummary } from '../../update-episode.js';
 import { refreshMenuBarApp } from '../../update/menu-bar-app.js';
 // The updater's long subprocesses are bounded by silence, not a flat total. The bound takes an
@@ -696,6 +699,27 @@ async function finishAndRestart(kind: 'update' | 'rollback', from: string, to: s
 }
 
 /**
+ * The install's own result when it comes soon; otherwise who it waits for (nobody, when it is only slow), so the
+ * press is answered now. A failure after that answer is kept for the version route and told to the owner.
+ */
+async function answerInTime<R extends { ok: boolean; message?: string }>(
+  run: Promise<R>, target: string, failedWords: (why: string) => string, waits?: Promise<string[]>,
+): Promise<R | string[]> {
+  let timer: NodeJS.Timeout | undefined;
+  const slow = new Promise<string[]>((resolve) => { timer = setTimeout(() => resolve([]), ANSWER_WITHIN_MS); });
+  const winner = await Promise.race([run, slow, ...(waits ? [waits] : [])]).finally(() => clearTimeout(timer));
+  if (Array.isArray(winner)) {
+    const fail = (message: string): void => {
+      logger.error('Install failed after its press was answered', { message });
+      setWaitFailed(target, message);
+      tellOwner(`update-failed:${target}`, failedWords(message));
+    };
+    run.then((r) => { if (!r.ok) fail(r.message ?? ''); }).catch((err: unknown) => fail(childFailureText(err)));
+  }
+  return winner;
+}
+
+/**
  * Download and install the latest release, then schedule a process restart (launchd brings us back up).
  * Production installs only. Shared by POST /apply and the agent's apply_update tool.
  */
@@ -772,18 +796,13 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
         backupDir: installed.backupDir ?? undefined,
       };
     });
-    const winner = await Promise.race([run, started]);
-    if (Array.isArray(winner)) {
-      // The answer above is already given: a failure after the wait is kept for the version route and told to the owner.
-      const fail = (message: string): void => {
-        logger.error('Update failed after waiting for a quiet moment', { message });
-        setWaitFailed(latestVersion, message);
-        tellOwner(`update-failed:${latestVersion}`, `The update to ${latestVersion} did not install (${message}). Dojo stays on ${currentVersion}.`);
-      };
-      run.then((r) => { if (!r.ok) fail(r.message); }).catch((err: unknown) => fail(childFailureText(err)));
-      return { ok: true, message: waitingWords(latestVersion, winner), waiting: winner, newVersion: latestVersion, previousVersion: currentVersion };
-    }
-    return winner;
+    const winner = await answerInTime(run, latestVersion,
+      (why) => `The update to ${latestVersion} did not install (${why}). Dojo stays on ${currentVersion}.`, started);
+    if (!Array.isArray(winner)) return winner;
+    const later = { ok: true as const, newVersion: latestVersion, previousVersion: currentVersion };
+    return winner.length > 0
+      ? { ...later, message: waitingWords(latestVersion, winner), waiting: winner }
+      : { ...later, message: `${latestVersion} is on its way. It installs by itself and Dojo restarts.` };
   } catch (err) {
     endUpdate();
     const msg = childFailureText(err);
@@ -823,7 +842,7 @@ updateRouter.post('/channel', async (c) => {
 });
 
 
-updateRouter.get('/version', (c) => c.json({ ok: true, data: { version: getCurrentVersion(), startedAt: PROCESS_STARTED_MS, episode: episodeSummary(), waiting: updateWaiting(), waitFailed: waitFailed() } }));
+updateRouter.get('/version', (c) => c.json({ ok: true, data: { version: getCurrentVersion(), startedAt: PROCESS_STARTED_MS, episode: updateOnTheWay() ? null : episodeSummary(), waiting: updateWaiting(), waitFailed: waitFailed() } }));
 
 // The DATA backup: did the last update leave a way back? Unlike `/backups` (copies of the APP, which restore
 // old code and leave the database alone), the pre-migration snapshot is what undoes the migrations' changes
@@ -925,13 +944,22 @@ updateRouter.post('/rollback', async (c) => {
     logger.info('Starting rollback', { from: currentVersion, to: targetVersion, url: zipAsset.browser_download_url });
     // The same install sequence as an update, but recorded as a restore: if the restored build will not
     // start, the watchdog leaves it there rather than rolling back over the owner's hand.
-    const installed = await downloadAndInstall({
+    clearWaitFailed();
+    const run = downloadAndInstall({
       zipUrl: zipAsset.browser_download_url,
       manifestUrl: release.assets.find(a => a.name === ARTIFACT_MANIFEST_ASSET)?.browser_download_url,
       targetVersion, currentVersion, artifactBytes: zipAsset.size ?? 0,
+    }).then(async (installed) => {
+      if (installed.ok) await finishAndRestart('rollback', currentVersion, targetVersion);
+      return installed;
     });
+    const installed = await answerInTime(run, targetVersion,
+      (why) => `Going back to ${targetVersion} did not work (${why}). Dojo stays on ${currentVersion}.`);
+    if (Array.isArray(installed)) {
+      const message = `Going back to ${targetVersion} is on its way. Dojo restarts by itself.`;
+      return c.json({ ok: true, data: { message, previousVersion: currentVersion, newVersion: targetVersion } });
+    }
     if (!installed.ok) return c.json({ ok: false, error: `Rollback: ${installed.message}` }, installed.status as 500);
-    await finishAndRestart('rollback', currentVersion, targetVersion);
     return c.json({
       ok: true,
       data: {

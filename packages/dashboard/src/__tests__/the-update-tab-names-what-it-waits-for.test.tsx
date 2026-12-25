@@ -77,6 +77,14 @@ describe('Settings > Update waiting for a quiet moment', () => {
     expect(screen.queryByText('Update now')).toBeNull();
   });
 
+  it('a wait that begins after a slow download was answered still offers the button', async () => {
+    mocked().applyUpdate.mockResolvedValue({ ok: true, data: { message: '3.4.0 is on its way.', newVersion: '3.4.0', previousVersion: '3.3.3' } } as never);
+    mocked().getVersion.mockResolvedValue({ ok: true, data: { version: '3.3.3', waiting: { target: '3.4.0', since: '2026-12-11T12:00:00.000Z', waitingFor: ['Main'] } } } as never);
+    await pressUpdate();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.getByText('Update now')).toBeTruthy();
+  });
+
   it('the reload wait names who the install is waiting for', async () => {
     mocked().getVersion.mockResolvedValue({ ok: true, data: { version: '3.3.3', waiting: { target: '3.4.0', since: '2026-12-11T12:00:00.000Z', waitingFor: ['Main', 'Helper'] } } } as never);
     const ac = new AbortController();

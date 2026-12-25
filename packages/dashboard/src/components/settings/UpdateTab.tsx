@@ -83,7 +83,8 @@ export const UpdateTab = () => {
     if (result.ok) {
       setApplyWaits(!!result.data.waiting);
       setUpdateResult(result.data.message);
-      const failure = await restart.follow(result.data.newVersion ?? null, result.data.previousVersion ?? updateInfo?.currentVersion ?? null);
+      // The wait for a quiet moment can begin after a slow download answered: the server is asked each time.
+      const failure = await restart.follow(result.data.newVersion ?? null, result.data.previousVersion ?? updateInfo?.currentVersion ?? null, 'update', setApplyWaits);
       if (failure) { setError(failure); setUpdateResult(null); setApplyWaits(false); setUpdating(false); }
     } else {
       setError(result.error);

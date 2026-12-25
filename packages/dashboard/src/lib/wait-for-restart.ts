@@ -18,6 +18,8 @@ export interface WaitForRestartOptions {
   signal: AbortSignal;
   /** Plain-language progress, called whenever the picture changes. */
   onStatus?: (text: string) => void;
+  /** Whether the server says the install is waiting for someone to finish, at each answer. */
+  onWaiting?: (waiting: boolean) => void;
   intervalMs?: number;
   /** Wording only: a rollback calls its target "the version you chose". */
   kind?: 'update' | 'rollback';
@@ -68,6 +70,12 @@ export async function waitForRestart(o: WaitForRestartOptions): Promise<RestartO
     const newProcess = o.previousStartedAt !== undefined && r.data.startedAt !== undefined && r.data.startedAt !== o.previousStartedAt;
     if (expected ? running === expected : ((previous !== '' && running !== previous) || sawDown || newProcess)) return { state: 'ready' };
 
+    o.onWaiting?.(!!r.data.waiting);
+    const stuck = r.data.waitFailed;
+    if (expected && stuck && bare(stuck.target) === expected) {
+      const what = o.kind === 'rollback' ? 'Going back did not work' : 'The update did not install';
+      return { state: 'failed', message: `${what} (${stuck.message}). Dojo is still running ${running}.` };
+    }
     // Failure is only read from an episode that belongs to THIS request, which needs a known target.
     const episode = r.data.episode ?? null;
     if (episode && expected && bare(episode.targetVersion) === expected) {
@@ -82,9 +90,10 @@ export async function waitForRestart(o: WaitForRestartOptions): Promise<RestartO
         return { state: 'failed', message: `The install did not finish. Dojo is still running ${running}.` };
       }
     }
-    const stuck = r.data.waitFailed;
-    if (expected && stuck && bare(stuck.target) === expected) {
-      return { state: 'failed', message: `The update did not install (${stuck.message}). Dojo is still running ${running}.` };
+    // Another process on the old version that holds no wait and no record of this request has forgotten it.
+    if (newProcess && expected && running === previous && !r.data.waiting && bare(episode?.targetVersion) !== expected) {
+      const again = o.kind === 'rollback' ? 'Choose the version again.' : 'Press Install again.';
+      return { state: 'failed', message: `The restart came first. ${again}` };
     }
     // While the server answers, it can name who it is waiting for before restarting.
     const names = r.data.waiting

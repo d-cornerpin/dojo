@@ -10,9 +10,13 @@ export interface UpdateWait { target: string; since: string; waitingFor: string[
 let waiting: { info: UpdateWait; go: () => void } | null = null;
 let failed: { target: string; message: string } | null = null;
 
-/** The last update that waited and then failed to install (cleared when a new wait starts); null when none. */
+/** The last install that failed after its press was answered (cleared when a new one starts); null when none. */
 export const waitFailed = (): { target: string; message: string } | null => failed;
 export function setWaitFailed(target: string, message: string): void { failed = { target, message }; }
+export function clearWaitFailed(): void { failed = null; }
+
+/** A press is answered within this: a tunnel ends a request after about 100 seconds. */
+export const ANSWER_WITHIN_MS = 30_000;
 
 /** The one waiting update's info, with `waitingFor` read fresh from `busyWith()`; null when nothing waits. */
 export function updateWaiting(): UpdateWait | null {
@@ -29,7 +33,8 @@ export function updateNow(): boolean {
 
 /** One update on its way at a time: `beginUpdate` takes the flag when the owner presses Update; `endUpdate` gives it back when that update ends, however it ends. */
 let onTheWay = false;
-export const beginUpdate = (): boolean => !onTheWay && (onTheWay = true);
+export const beginUpdate = (): boolean => !onTheWay && (clearWaitFailed(), onTheWay = true);
+export const updateOnTheWay = (): boolean => onTheWay;
 export const endUpdate = (): void => { onTheWay = false; };
 
 /** Resolves at once when nothing is busy; otherwise waits until `busyWith()` is empty or `updateNow()` is called. */
@@ -38,7 +43,6 @@ export async function waitForQuietMoment(target: string, onWaiting: (busy: strin
   if (busy.length === 0) return;
   let end!: () => void;
   const gone = new Promise<void>((resolve) => { end = resolve; });
-  failed = null;
   waiting = { info: { target, since: new Date().toISOString(), waitingFor: busy }, go: end };
   // No time limit: the owner's "Update now" is the way out.
   const recheck = setInterval(() => { if (busyWith().length === 0) end(); }, QUIET_RECHECK_MS);
