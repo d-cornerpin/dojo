@@ -102,13 +102,6 @@ const FOREIGN_DB_RECEIVERS = new Map([
   ['chatDb', "Apple Messages' ~/Library/Messages/chat.db, opened read-only: a different database with a different schema this repo does not own"],
 ]);
 
-// Tables that exist only while one function runs. Matched by NAME against the exact
-// `no such table:` error, so an undeclared missing table still fails.
-const RUNTIME_TEMP_TABLES = new Map([
-  ['_vc_reclaim', 'CREATE TEMP TABLE inside runVaultDiskReclaim (vault/disk-reclaim.ts)'],
-  ['_vc_redundant', 'CREATE TEMP TABLE inside runVaultDiskReclaim (vault/disk-reclaim.ts)'],
-]);
-
 const TEST_FILE = /(?:^|\/)__tests__\/|\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 const SKIP_CLASSES = [
@@ -121,14 +114,6 @@ const SKIP_CLASSES = [
     id: 'foreign-database',
     why: 'the statement is prepared against a database this repo does not own, declared by RECEIVER in FOREIGN_DB_RECEIVERS.',
     matches: (s) => s.receiver !== null && FOREIGN_DB_RECEIVERS.has(s.receiver),
-  },
-  {
-    id: 'runtime-temp-table',
-    why: 'the statement names a TEMP table the same function creates at runtime, declared in RUNTIME_TEMP_TABLES. Never in the migrated schema by construction.',
-    matches: (s, errMsg) => {
-      const m = /^no such table: (?:temp\.)?([A-Za-z_][A-Za-z0-9_]*)$/.exec(errMsg.trim());
-      return m !== null && RUNTIME_TEMP_TABLES.has(m[1]);
-    },
   },
 ];
 
@@ -563,7 +548,6 @@ control(
     const cases = [
       ['test-fixture', { rel: 'packages/server/src/agent/__tests__/x.test.ts', receiver: 'db' }, 'no such table: legacy_tasks'],
       ['foreign-database', { rel: 'packages/server/src/services/imessage-bridge.ts', receiver: 'chatDb' }, 'no such table: message'],
-      ['runtime-temp-table', { rel: 'packages/server/src/vault/disk-reclaim.ts', receiver: 'db' }, 'no such table: _vc_redundant'],
     ];
     for (const [id, s, err] of cases) {
       const hit = SKIP_CLASSES.find((c) => c.matches(s, err));
