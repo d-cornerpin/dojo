@@ -937,15 +937,15 @@ export const slidesToolDefinitions: ToolDefinition[] = [
   {
     name: 'slides_layout_two_column',
     writes: true,
-    description: 'Create a two-column slide. Each column object may contain text, bullets, image_url, or image_drive_id.',
+    description: 'Create a two-column slide. Each column object holds exactly one of text, bullets, image_url, or image_drive_id.',
     effects: [{ kind: 'fs_read', from: 'fixed:~/.dojo/data/slides_styles.json' }],
     input_schema: {
       type: 'object',
       properties: {
         presentation_id: { type: 'string' },
         title: { type: 'string' },
-        left: { type: 'string', description: 'JSON object as a string: {text?, bullets?, image_url?, image_drive_id?}' },
-        right: { type: 'string', description: 'JSON object as a string: {text?, bullets?, image_url?, image_drive_id?}' },
+        left: { type: 'string', description: 'JSON object as a string with exactly one of: text, bullets, image_url, image_drive_id' },
+        right: { type: 'string', description: 'JSON object as a string with exactly one of: text, bullets, image_url, image_drive_id' },
       },
       required: ['presentation_id', 'title', 'left', 'right'],
     },
@@ -1340,9 +1340,8 @@ function backgroundRequest(
   return null;
 }
 
-/** The requests that make a new slide in the deck's style. A layout sends them in ONE batch with its
- *  content, so a slide whose content Slides refuses is never left behind blank. */
-function newSlide(presentationId: string, layout: string, insertionIndex: number): { slideId: string; requests: Req[] } {
+/** The requests that make a new slide, in the deck's background color when none is named. */
+function newSlide(presentationId: string, layout: string, insertionIndex: number, background?: string): { slideId: string; requests: Req[] } {
   const slideId = genId('slide');
   const req: Req = {
     createSlide: {
@@ -1353,7 +1352,7 @@ function newSlide(presentationId: string, layout: string, insertionIndex: number
   if (insertionIndex >= 0) {
     (req.createSlide as Record<string, unknown>).insertionIndex = insertionIndex;
   }
-  const bg = backgroundRequest(slideId, getStoredStyle(presentationId).slide_background_color);
+  const bg = backgroundRequest(slideId, background ?? getStoredStyle(presentationId).slide_background_color);
   return { slideId, requests: bg ? [req, bg] : [req] };
 }
 
@@ -1381,6 +1380,201 @@ function elementFault(el: Record<string, unknown>): string | null {
   }
 }
 
+/** One thing on a slide, as slides_build_slide describes it; elementFault says which fields each kind needs. */
+type SlideElement = Record<string, unknown>;
+
+/** The requests that draw one checked element; `imageUrl` is the link of a picture. */
+function elementRequests(slideId: string, el: SlideElement, style: DeckStyle, imageUrl: string | undefined): { id: string; requests: Req[] } {
+  if (el.kind === 'line') {
+    const { lineId, requests } = lineRequests(
+      slideId, [el.x1_pt as number, el.y1_pt as number], [el.x2_pt as number, el.y2_pt as number],
+      (el.color_hex as string | undefined) || style.accent_color, (el.weight_pt as number | undefined) ?? 2,
+      String(el.dash_style ?? 'SOLID').toUpperCase(),
+    );
+    return { id: lineId, requests };
+  }
+
+  const [x, y, w, h] = [el.x_pt, el.y_pt, el.width_pt, el.height_pt] as number[];
+  const elementProperties = { pageObjectId: slideId, size: pageSize(w, h), transform: pageTransform(x, y) };
+  if (el.kind === 'image_url' || el.kind === 'image_drive') {
+    const id = genId('img');
+    return { id, requests: [{ createImage: { objectId: id, url: imageUrl, elementProperties } }] };
+  }
+  if (el.kind === 'text_box' || el.kind === 'bullet_list') return textElementRequests(slideId, el, style, [x, y, w, h]);
+
+  const id = genId(el.kind === 'rect' ? 'rect' : 'shape');
+  const requests: Req[] = [{ createShape: { objectId: id, shapeType: el.kind === 'rect' ? 'RECTANGLE' : el.shape_type, elementProperties } }];
+  const setProperties = (shapeProperties: Req, fields: string[]) =>
+    requests.push({ updateShapeProperties: { objectId: id, shapeProperties, fields: fields.join(',') } });
+  const fill = (el.fill_hex as string | undefined) ?? (el.kind === 'rect' ? undefined : style.accent_color);
+  if (fill) setProperties({ shapeBackgroundFill: { solidFill: solidFill(fill) } }, ['shapeBackgroundFill.solidFill.color']);
+  const outline: Req = {};
+  const outlineFields: string[] = [];
+  if (el.outline_hex) {
+    outline.outlineFill = { solidFill: solidFill(el.outline_hex as string) };
+    outlineFields.push('outline.outlineFill.solidFill.color');
+  }
+  if (el.outline_weight_pt != null) {
+    outline.weight = { magnitude: el.outline_weight_pt, unit: 'PT' };
+    outlineFields.push('outline.weight');
+  }
+  if (outlineFields.length > 0) setProperties({ outline }, outlineFields);
+  if (el.text) {
+    requests.push(
+      { insertText: { objectId: id, insertionIndex: 0, text: el.text } },
+      { updateTextStyle: { objectId: id, textRange: { type: 'ALL' }, style: roleTextStyle(style, 'body'), fields: TEXT_STYLE_FIELDS } },
+    );
+  }
+  return { id, requests };
+}
+
+/** A text box or a bullet list, in the deck's style for its role with the element's own changes on top. */
+function textElementRequests(slideId: string, el: SlideElement, style: DeckStyle, [x, y, w, h]: number[]): { id: string; requests: Req[] } {
+  const role = (el.role as TextRole | undefined) ?? 'body';
+  const overrides: Record<string, unknown> = {};
+  if (typeof el.color_hex === 'string' && el.color_hex) overrides[`${role}_color`] = el.color_hex;
+  if (typeof el.size === 'number') overrides[`${role}_size`] = el.size;
+  if (typeof el.font === 'string') overrides[`${role}_font`] = el.font;
+  if (typeof el.bold === 'boolean') overrides[`${role}_bold`] = el.bold;
+
+  const text = el.kind === 'bullet_list' ? (el.items as unknown[]).map(String).join('\n') : (el.text as string | undefined) ?? '';
+  const { textBoxId: id, requests } = buildTextBoxRequests(
+    slideId, text, x, y, w, h, roleTextStyle(style, role, overrides as Partial<DeckStyle>),
+    typeof el.line_spacing === 'number' ? el.line_spacing : style.line_spacing,
+  );
+  // buildTextBoxRequests sets only what the role has, so italic and underline are a pass of their own.
+  const extra = (['italic', 'underline'] as const).filter(f => typeof el[f] === 'boolean');
+  if (text && extra.length > 0) {
+    requests.push({
+      updateTextStyle: {
+        objectId: id, textRange: { type: 'ALL' },
+        style: Object.fromEntries(extra.map(f => [f, el[f]])), fields: extra.join(','),
+      },
+    });
+  }
+  if (el.kind === 'bullet_list') {
+    requests.push({ createParagraphBullets: { objectId: id, textRange: { type: 'ALL' }, bulletPreset: 'BULLET_DISC_CIRCLE_SQUARE' } });
+  }
+  return { id, requests };
+}
+
+interface SlideCall { presentationId: string; tool: string; agentId: string; agentName: string; accountId: string }
+
+/** Uploads an image_local element's file to Drive; answers with the same picture as an image_drive element. */
+async function uploadLocalImage(call: SlideCall, el: SlideElement, index: number): Promise<{ el: SlideElement } | { error: string }> {
+  const filePath = el.file_path as string;
+  const driveName = (el.drive_name as string | undefined) ?? path.basename(filePath);
+  try {
+    const boundary = `---dojo-build-slide-upload-${index}---`;
+    const head = [
+      `--${boundary}`,
+      'Content-Type: application/json; charset=UTF-8',
+      '',
+      JSON.stringify({ name: driveName }),
+      `--${boundary}`,
+      'Content-Type: application/octet-stream',
+      '',
+      '',
+    ].join('\r\n');
+    const up = await googleWrite(
+      'POST',
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
+      Buffer.concat([Buffer.from(head), effectFs.readFileSync(filePath), Buffer.from(`\r\n--${boundary}--`)]),
+      call.agentId, call.agentName, `${call.tool}_upload`, { filePath, driveName, elementIndex: index },
+      `multipart/related; boundary=${boundary}`,
+      call.accountId,
+    );
+    if (!up.ok) return { error: up.error ?? 'unknown error' };
+    const driveFileId = (up.data as { id?: string } | undefined)?.id;
+    return driveFileId ? { el: { ...el, kind: 'image_drive', drive_file_id: driveFileId } } : { error: 'upload returned no file id' };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Puts the elements on a slide in ONE request, so a slide Google refuses is never left half filled.
+ * `slide` is an existing slide's id, or the requests that make a new one. `answer` gives the tool's
+ * result once Google took the slide; `idOf` is the id an element got.
+ */
+async function buildSlide(
+  call: SlideCall,
+  slide: { slideId: string; requests: Req[] },
+  elements: SlideElement[],
+  answer: (idOf: (el: SlideElement | undefined) => string | undefined, requestCount: number) => Req | Promise<Req>,
+): Promise<string> {
+  // Everything is checked before anything is uploaded or shared.
+  for (const [i, el] of elements.entries()) {
+    const fault = elementFault(el);
+    if (fault) return err(`elements[${i}]${fault}`);
+  }
+
+  const placed = [...elements];
+  const uploads = await Promise.all(elements.map((el, i) => el.kind === 'image_local' ? uploadLocalImage(call, el, i) : { el }));
+  for (const [i, upload] of uploads.entries()) {
+    if ('error' in upload) return err(`elements[${i}] (image_local) upload failed: ${upload.error}`);
+    placed[i] = upload.el;
+  }
+
+  const preps = await Promise.all(placed.map(el => el.kind === 'image_drive'
+    ? prepareDriveImageUrl(el.drive_file_id as string, call.agentId, call.agentName, call.tool, call.accountId)
+    : undefined));
+  return await runWithCleanups(preps.flatMap(p => p ? [p.cleanup] : []), async () => {
+    const failed = preps.findIndex(p => p && !p.url);
+    if (failed >= 0) return err(`elements[${failed}] (image_drive): ${preps[failed]?.error ?? 'failed to prepare image URL'}`);
+
+    const style = getStoredStyle(call.presentationId);
+    const drawn = placed.map((el, i) => elementRequests(slide.slideId, el, style, preps[i]?.url ?? (el.image_url as string | undefined)));
+    const requests = [...slide.requests, ...drawn.flatMap(d => d.requests)];
+    const r = await batchUpdate(
+      call.presentationId, requests, call.agentId, call.agentName, call.tool,
+      { slideId: slide.slideId, elementCount: elements.length, requestCount: requests.length }, call.accountId,
+    );
+    if (!r.ok) return `Error building slide: ${r.error}`;
+    return ok(await answer(el => el && drawn[elements.indexOf(el)]?.id, requests.length));
+  });
+}
+
+/** A box on a slide in points: left, top, width, height. */
+const box = (x_pt: number, y_pt: number, width_pt: number, height_pt: number) => ({ x_pt, y_pt, width_pt, height_pt });
+
+const COLUMN_KEYS = ['text', 'bullets', 'image_url', 'image_drive_id'];
+const COMPARISON_KEYS = ['heading', 'points', 'image_url'];
+
+/** An empty text or list counts as not given. */
+const isGiven = (value: unknown) => (Array.isArray(value) ? value.length > 0 : Boolean(value));
+
+/** Why part of `content` would be left off the slide: it gives nothing, a key outside `keys`, or more than `most` of them. */
+function contentFault(where: string, content: unknown, keys: string[], most = keys.length): string | undefined {
+  const got = Object.entries(content ?? {}).filter(([, value]) => isGiven(value)).map(([key]) => key);
+  if (got.length > 0 && got.length <= most && got.every(key => keys.includes(key))) return undefined;
+  return `${where} must give ${most === 1 ? 'exactly one' : 'one or more'} of ${keys.join(', ')} and nothing else (got: ${got.join(', ') || 'nothing'})`;
+}
+
+/** The text or the picture a layout was given for one place; undefined when it was given nothing. */
+function contentElement(
+  content: { text?: string; bullets?: string[]; image_url?: string; image_drive_id?: string },
+  place: ReturnType<typeof box>,
+): SlideElement | undefined {
+  if (isGiven(content.bullets)) return { kind: 'bullet_list', items: content.bullets, ...place };
+  if (isGiven(content.text)) return { kind: 'text_box', text: content.text, ...place };
+  if (content.image_url) return { kind: 'image_url', image_url: content.image_url, ...place };
+  return content.image_drive_id ? { kind: 'image_drive', drive_file_id: content.image_drive_id, ...place } : undefined;
+}
+
+const given = (elements: Array<SlideElement | undefined>) => elements.filter(el => el !== undefined);
+
+/** A big line with an optional smaller one under it, both centered on the slide's height. */
+function centeredPair(style: DeckStyle, big: string, small: string | undefined, bigHeight: number, color_hex?: string): [SlideElement, SlideElement | undefined] {
+  const smallHeight = 40;
+  const top = (style.slide_height_pt - bigHeight - (small ? smallHeight : 0)) / 2;
+  const width = style.slide_width_pt - 100;
+  return [
+    { kind: 'text_box', role: 'title', text: big, color_hex, ...box(50, top, width, bigHeight) },
+    small ? { kind: 'text_box', role: 'subtitle', text: small, color_hex, ...box(50, top + bigHeight + 8, width, smallHeight) } : undefined,
+  ];
+}
+
 // Main execution dispatcher
 
 export async function executeGoogleSlidesTool(
@@ -1392,6 +1586,7 @@ export async function executeGoogleSlidesTool(
   const resolved = resolveGoogleAccountForTool('agent', args.account as string | undefined);
   if ('error' in resolved) return `Error: ${resolved.error}`;
   const slot = resolved.account.id;
+  const call: SlideCall = { presentationId: args.presentation_id as string, tool: name, agentId, agentName, accountId: slot };
   try {
 
     switch (name) {
@@ -2004,737 +2199,162 @@ export async function executeGoogleSlidesTool(
         return ok({ ok: true });
       }
 
-      // ── Layout helpers ──
+      // ── Layout helpers: each one is a list of elements for buildSlide ──
 
       case 'slides_layout_title': {
         const presentationId = args.presentation_id as string;
-        const title = args.title as string;
-        const subtitle = (args.subtitle as string | undefined) ?? '';
         const backgroundImageUrl = args.background_image_url as string | undefined;
-
-        const style = getStoredStyle(presentationId);
-        const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
-
-        const titleH = 80;
-        const subH = 40;
-        const totalH = titleH + (subtitle ? subH : 0);
-        const titleY = (style.slide_height_pt - totalH) / 2;
-        const titleW = style.slide_width_pt - 100;
-        const titleX = 50;
-
-        const titleStyle = roleTextStyle(style, 'title');
-        const { textBoxId: titleId, requests: titleReqs } = buildTextBoxRequests(
-          slideId, title, titleX, titleY, titleW, titleH, titleStyle, style.line_spacing,
-        );
-
-        const allReqs: Req[] = [...slideReqs, ...titleReqs];
-        let subtitleId: string | undefined;
-        if (subtitle) {
-          const subStyle = roleTextStyle(style, 'subtitle');
-          const { textBoxId: sId, requests: sReqs } = buildTextBoxRequests(
-            slideId, subtitle, titleX, titleY + titleH + 8, titleW, subH, subStyle, style.line_spacing,
-          );
-          subtitleId = sId;
-          allReqs.push(...sReqs);
-        }
-
-        const r = await batchUpdate(presentationId, allReqs, agentId, agentName, 'slides_layout_title', { slideId }, slot);
-        if (!r.ok) return `Error creating title slide: ${r.error}`;
-
-        let note: string | undefined;
-        if (backgroundImageUrl) {
-          const bg = backgroundRequest(slideId, undefined, backgroundImageUrl);
+        const slide = newSlide(presentationId, 'BLANK', -1);
+        const [title, subtitle] = centeredPair(getStoredStyle(presentationId), args.title as string, args.subtitle as string | undefined, 80);
+        return await buildSlide(call, slide, given([title, subtitle]), async idOf => {
+          let note: string | undefined;
+          const bg = backgroundRequest(slide.slideId, undefined, backgroundImageUrl);
           if (bg) {
-            const painted = await batchUpdate(presentationId, [bg], agentId, agentName, 'slides_layout_title', { bg: true }, slot);
+            const painted = await batchUpdate(presentationId, [bg], agentId, agentName, name, { bg: true }, slot);
             if (!painted.ok) note = `The background image was not applied: ${painted.error}`;
           }
-        }
-
-        return ok({ slide_id: slideId, title_id: titleId, subtitle_id: subtitleId ?? null, note });
+          return { slide_id: slide.slideId, title_id: idOf(title), subtitle_id: idOf(subtitle) ?? null, note };
+        });
       }
 
       case 'slides_layout_section': {
         const presentationId = args.presentation_id as string;
-        const heading = args.heading as string;
-        const subheading = (args.subheading as string | undefined) ?? '';
-
         const style = getStoredStyle(presentationId);
-        const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
-
-        // Accent background with contrasting text
-        const bg = backgroundRequest(slideId, style.accent_color);
-        const textColor = style.slide_background_color;
-
-        const headingH = 90;
-        const subH = 40;
-        const totalH = headingH + (subheading ? subH : 0);
-        const y = (style.slide_height_pt - totalH) / 2;
-        const w = style.slide_width_pt - 100;
-        const x = 50;
-
-        const headingStyle = roleTextStyle(style, 'title', { title_color: textColor });
-        const { textBoxId: headingId, requests: hReqs } = buildTextBoxRequests(
-          slideId, heading, x, y, w, headingH, headingStyle, style.line_spacing,
-        );
-
-        const allReqs: Req[] = [...slideReqs];
-        if (bg) allReqs.push(bg);
-        allReqs.push(...hReqs);
-
-        let subheadingId: string | undefined;
-        if (subheading) {
-          const subStyle = roleTextStyle(style, 'subtitle', { subtitle_color: textColor });
-          const { textBoxId: sId, requests: sReqs } = buildTextBoxRequests(
-            slideId, subheading, x, y + headingH + 8, w, subH, subStyle, style.line_spacing,
-          );
-          subheadingId = sId;
-          allReqs.push(...sReqs);
-        }
-
-        const r = await batchUpdate(presentationId, allReqs, agentId, agentName, 'slides_layout_section', { slideId }, slot);
-        if (!r.ok) return `Error adding section content: ${r.error}`;
-        return ok({ slide_id: slideId, heading_id: headingId, subheading_id: subheadingId ?? null });
+        // The deck's accent color behind text in its background color
+        const slide = newSlide(presentationId, 'BLANK', -1, style.accent_color);
+        const [heading, subheading] = centeredPair(style, args.heading as string, args.subheading as string | undefined, 90, style.slide_background_color);
+        return await buildSlide(call, slide, given([heading, subheading]), idOf => (
+          { slide_id: slide.slideId, heading_id: idOf(heading), subheading_id: idOf(subheading) ?? null }
+        ));
       }
 
       case 'slides_layout_content': {
         const presentationId = args.presentation_id as string;
-        const title = args.title as string;
-        const bodyText = args.body_text as string | undefined;
-        const bullets = args.bullets as string[] | undefined;
         const imageUrl = args.image_url as string | undefined;
+        const text = args.body_text as string | undefined;
+        const bullets = args.bullets as string[] | undefined;
         const imagePosition = ((args.image_position as string | undefined) ?? 'right').toLowerCase();
         if (!['right', 'left', 'bottom', 'full'].includes(imagePosition)) {
           return err('image_position must be right, left, bottom, or full');
         }
-        if (bodyText && bullets) return err('Provide either body_text or bullets, not both');
+        if (text && bullets?.length) return err('Provide either body_text or bullets, not both');
 
-        const style = getStoredStyle(presentationId);
-        const { ml, mt, cw, ch } = contentArea(style);
-
-        const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
-
-        const titleH = 60;
-        const headingStyle = roleTextStyle(style, 'heading');
-        const { textBoxId: titleId, requests: titleReqs } = buildTextBoxRequests(
-          slideId, title, ml, mt, cw, titleH, headingStyle, style.line_spacing,
-        );
-
-        const bodyTop = mt + titleH + 16;
-        const bodyAreaH = ch - (titleH + 16);
-
-        const allReqs: Req[] = [...slideReqs, ...titleReqs];
-        const bodyStyle = roleTextStyle(style, 'body');
-        let bodyId: string | undefined;
-        let imageId: string | undefined;
-
-        const hasImage = !!imageUrl;
-        const hasText = !!(bodyText || bullets);
-
-        const addBodyBox = (x: number, y: number, w: number, h: number): string => {
-          const text = bullets ? bullets.join('\n') : (bodyText ?? '');
-          const { textBoxId, requests } = buildTextBoxRequests(
-            slideId, text, x, y, w, h, bodyStyle, style.line_spacing,
-          );
-          allReqs.push(...requests);
-          if (bullets) {
-            allReqs.push({
-              createParagraphBullets: {
-                objectId: textBoxId,
-                textRange: { type: 'ALL' },
-                bulletPreset: 'BULLET_DISC_CIRCLE_SQUARE',
-              },
-            });
-          }
-          return textBoxId;
-        };
-
-        const addImageEl = (x: number, y: number, w: number, h: number): string => {
-          const id = genId('img');
-          allReqs.push({
-            createImage: {
-              objectId: id,
-              url: imageUrl!,
-              elementProperties: {
-                pageObjectId: slideId,
-                size: pageSize(w, h),
-                transform: pageTransform(x, y),
-              },
-            },
-          });
-          return id;
-        };
-
-        if (hasImage && hasText && (imagePosition === 'right' || imagePosition === 'left')) {
-          const gap = 20;
-          const colW = (cw - gap) / 2;
-          const textX = imagePosition === 'right' ? ml : ml + colW + gap;
-          const imgX = imagePosition === 'right' ? ml + colW + gap : ml;
-          bodyId = addBodyBox(textX, bodyTop, colW, bodyAreaH);
-          imageId = addImageEl(imgX, bodyTop, colW, bodyAreaH);
-        } else if (hasImage && hasText && imagePosition === 'bottom') {
-          const textH = bodyAreaH * 0.5 - 10;
-          const imgH = bodyAreaH * 0.5 - 10;
-          bodyId = addBodyBox(ml, bodyTop, cw, textH);
-          imageId = addImageEl(ml, bodyTop + textH + 20, cw, imgH);
-        } else if (hasImage && imagePosition === 'full') {
-          imageId = addImageEl(ml, bodyTop, cw, bodyAreaH);
-          if (hasText) bodyId = addBodyBox(ml + 20, bodyTop + 20, cw - 40, bodyAreaH - 40);
-        } else if (hasImage) {
-          imageId = addImageEl(ml, bodyTop, cw, bodyAreaH);
-        } else if (hasText) {
-          bodyId = addBodyBox(ml, bodyTop, cw, bodyAreaH);
+        const { ml, mt, cw, ch } = contentArea(getStoredStyle(presentationId));
+        const top = mt + 76;
+        const height = ch - 76;
+        let bodyBox = box(ml, top, cw, height);
+        let imageBox = bodyBox;
+        if (imageUrl && (text || bullets?.length)) {
+          const colW = (cw - 20) / 2;
+          const halfH = height * 0.5 - 10;
+          const columns = [box(ml, top, colW, height), box(ml + colW + 20, top, colW, height)];
+          if (imagePosition === 'right') [bodyBox, imageBox] = columns;
+          else if (imagePosition === 'left') [imageBox, bodyBox] = columns;
+          else if (imagePosition === 'bottom') [bodyBox, imageBox] = [box(ml, top, cw, halfH), box(ml, top + halfH + 20, cw, halfH)];
+          else bodyBox = box(ml + 20, top + 20, cw - 40, height - 40);
         }
-
-        const r = await batchUpdate(presentationId, allReqs, agentId, agentName, 'slides_layout_content', { slideId }, slot);
-        if (!r.ok) return `Error building content slide: ${r.error}`;
-        return ok({
-          slide_id: slideId,
-          title_id: titleId,
-          body_id: bodyId ?? null,
-          image_id: imageId ?? null,
-        });
+        const title: SlideElement = { kind: 'text_box', role: 'heading', text: args.title, ...box(ml, mt, cw, 60) };
+        const image = contentElement({ image_url: imageUrl }, imageBox);
+        const body = contentElement({ text, bullets }, bodyBox);
+        const slide = newSlide(presentationId, 'BLANK', -1);
+        // Text over a full picture is made after it, so it lies on top.
+        const content = imagePosition === 'full' ? [image, body] : [body, image];
+        return await buildSlide(call, slide, given([title, ...content]), idOf => (
+          { slide_id: slide.slideId, title_id: idOf(title), body_id: idOf(body) ?? null, image_id: idOf(image) ?? null }
+        ));
       }
 
       case 'slides_layout_two_column': {
         const presentationId = args.presentation_id as string;
-        const title = args.title as string;
-        const left = parseJsonArg(args.left) as { text?: string; bullets?: string[]; image_url?: string; image_drive_id?: string } | undefined;
-        const right = parseJsonArg(args.right) as { text?: string; bullets?: string[]; image_url?: string; image_drive_id?: string } | undefined;
-        if (!left || !right) return err('left and right columns are required');
+        const [left, right] = [args.left, args.right].map(arg => {
+          const column = parseJsonArg(arg) ?? {};
+          // A column that is plain words or a number instead of a JSON object is its text.
+          return (typeof column === 'object' ? column : { text: typeof column === 'string' ? column : String(arg) }) as Parameters<typeof contentElement>[0];
+        });
+        const fault = contentFault('left', left, COLUMN_KEYS, 1) ?? contentFault('right', right, COLUMN_KEYS, 1);
+        if (fault) return err(fault);
 
-        const style = getStoredStyle(presentationId);
-        const { ml, mt, cw, ch } = contentArea(style);
-
-        // Drive pictures are prepared before the slide is made; cleanups run however it ends.
-        const cleanups: Array<DriveImagePrep['cleanup']> = [];
-        return await runWithCleanups(cleanups, async () => {
-          const driveUrls: Array<string | undefined> = [];
-          for (const [side, column] of [['left', left], ['right', right]] as const) {
-            let url: string | undefined;
-            if (column.image_drive_id) {
-              const prep = await prepareDriveImageUrl(column.image_drive_id, agentId, agentName, 'slides_layout_two_column', slot);
-              if (!prep.ok || !prep.url) return err(prep.error ?? `Failed to prepare ${side} Drive image`);
-              cleanups.push(prep.cleanup);
-              url = prep.url;
-            }
-            driveUrls.push(url);
-          }
-
-          const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
-
-          const titleH = 60;
-          const headingStyle = roleTextStyle(style, 'heading');
-          const { textBoxId: titleId, requests: titleReqs } = buildTextBoxRequests(
-            slideId, title, ml, mt, cw, titleH, headingStyle, style.line_spacing,
-          );
-
-          const gap = 20;
-          const colW = (cw - gap) / 2;
-          const colTop = mt + titleH + 16;
-          const colH = ch - (titleH + 16);
-
-          const allReqs: Req[] = [...slideReqs, ...titleReqs];
-          const bodyStyle = roleTextStyle(style, 'body');
-
-          const placeColumn = (content: typeof left, driveUrl: string | undefined, x: number): Record<string, string> => {
-            const ids: Record<string, string> = {};
-            if (!content) return ids;
-            if (content.bullets && content.bullets.length > 0) {
-              const { textBoxId, requests } = buildTextBoxRequests(
-                slideId, content.bullets.join('\n'), x, colTop, colW, colH, bodyStyle, style.line_spacing,
-              );
-              allReqs.push(...requests);
-              allReqs.push({
-                createParagraphBullets: {
-                  objectId: textBoxId,
-                  textRange: { type: 'ALL' },
-                  bulletPreset: 'BULLET_DISC_CIRCLE_SQUARE',
-                },
-              });
-              ids.text_box_id = textBoxId;
-            } else if (content.text) {
-              const { textBoxId, requests } = buildTextBoxRequests(
-                slideId, content.text, x, colTop, colW, colH, bodyStyle, style.line_spacing,
-              );
-              allReqs.push(...requests);
-              ids.text_box_id = textBoxId;
-            } else if (content.image_url || driveUrl) {
-              const id = genId('img');
-              allReqs.push({
-                createImage: {
-                  objectId: id,
-                  url: (content.image_url ?? driveUrl)!,
-                  elementProperties: {
-                    pageObjectId: slideId,
-                    size: pageSize(colW, colH),
-                    transform: pageTransform(x, colTop),
-                  },
-                },
-              });
-              ids.image_id = id;
-            }
-            return ids;
-          };
-
-          const leftIds = placeColumn(left, driveUrls[0], ml);
-          const rightIds = placeColumn(right, driveUrls[1], ml + colW + gap);
-
-          const r = await batchUpdate(presentationId, allReqs, agentId, agentName, 'slides_layout_two_column', { slideId }, slot);
-          if (!r.ok) return `Error building two-column slide: ${r.error}`;
-          return ok({ slide_id: slideId, title_id: titleId, left_ids: leftIds, right_ids: rightIds });
+        const { ml, mt, cw, ch } = contentArea(getStoredStyle(presentationId));
+        const colW = (cw - 20) / 2;
+        const title: SlideElement = { kind: 'text_box', role: 'heading', text: args.title, ...box(ml, mt, cw, 60) };
+        const leftEl = contentElement(left, box(ml, mt + 76, colW, ch - 76));
+        const rightEl = contentElement(right, box(ml + colW + 20, mt + 76, colW, ch - 76));
+        const slide = newSlide(presentationId, 'BLANK', -1);
+        return await buildSlide(call, slide, given([title, leftEl, rightEl]), idOf => {
+          const ids = (el: SlideElement | undefined) => el ? { [String(el.kind).startsWith('image') ? 'image_id' : 'text_box_id']: idOf(el) } : {};
+          return { slide_id: slide.slideId, title_id: idOf(title), left_ids: ids(leftEl), right_ids: ids(rightEl) };
         });
       }
 
       case 'slides_layout_image': {
         const presentationId = args.presentation_id as string;
-        const title = args.title as string;
-        const imageUrl = args.image_url as string | undefined;
-        const imageDriveId = args.image_drive_id as string | undefined;
-        const caption = args.caption as string | undefined;
-        if (!imageUrl && !imageDriveId) return err('Provide either image_url or image_drive_id');
-
-        const style = getStoredStyle(presentationId);
-        const { ml, mt, cw, ch } = contentArea(style);
-
-        // Resolve the final image URL, temporarily sharing the Drive file if needed.
-        let finalUrl: string;
-        let drivePrep: DriveImagePrep | null = null;
-        if (imageUrl) {
-          finalUrl = imageUrl;
-        } else {
-          drivePrep = await prepareDriveImageUrl(imageDriveId!, agentId, agentName, 'slides_layout_image', slot);
-          if (!drivePrep.ok || !drivePrep.url) return err(drivePrep.error ?? 'Failed to prepare Drive image URL');
-          finalUrl = drivePrep.url;
-        }
-
-        return await runWithCleanups(drivePrep ? [drivePrep.cleanup] : [], async () => {
-          const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
-
-          const titleH = 50;
-          const headingStyle = roleTextStyle(style, 'heading');
-          const { textBoxId: titleId, requests: titleReqs } = buildTextBoxRequests(
-            slideId, title, ml, mt, cw, titleH, headingStyle, style.line_spacing,
-          );
-
-          const captionH = caption ? 30 : 0;
-          const imgY = mt + titleH + 12;
-          const imgH = ch - (titleH + 12 + (caption ? captionH + 8 : 0));
-
-          const imageId = genId('img');
-          const allReqs: Req[] = [...slideReqs, ...titleReqs, {
-            createImage: {
-              objectId: imageId,
-              url: finalUrl,
-              elementProperties: {
-                pageObjectId: slideId,
-                size: pageSize(cw, imgH),
-                transform: pageTransform(ml, imgY),
-              },
-            },
-          }];
-
-          let captionId: string | undefined;
-          if (caption) {
-            const captionStyle = roleTextStyle(style, 'caption');
-            const { textBoxId: cId, requests: cReqs } = buildTextBoxRequests(
-              slideId, caption, ml, imgY + imgH + 8, cw, captionH, captionStyle, style.line_spacing,
-            );
-            captionId = cId;
-            allReqs.push(...cReqs);
-          }
-
-          const r = await batchUpdate(presentationId, allReqs, agentId, agentName, 'slides_layout_image', { slideId }, slot);
-          if (!r.ok) return `Error building image slide: ${r.error}`;
-          return ok({ slide_id: slideId, title_id: titleId, image_id: imageId, caption_id: captionId ?? null });
-        });
+        if (!args.image_url === !args.image_drive_id) return err('Provide exactly one of image_url or image_drive_id');
+        const { ml, mt, cw, ch } = contentArea(getStoredStyle(presentationId));
+        const imageH = ch - 62 - (args.caption ? 38 : 0);
+        const image = contentElement({ image_url: args.image_url as string | undefined, image_drive_id: args.image_drive_id as string | undefined }, box(ml, mt + 62, cw, imageH));
+        const title: SlideElement = { kind: 'text_box', role: 'heading', text: args.title, ...box(ml, mt, cw, 50) };
+        const caption: SlideElement | undefined = args.caption
+          ? { kind: 'text_box', role: 'caption', text: args.caption, ...box(ml, mt + 62 + imageH + 8, cw, 30) }
+          : undefined;
+        const slide = newSlide(presentationId, 'BLANK', -1);
+        return await buildSlide(call, slide, given([title, image, caption]), idOf => (
+          { slide_id: slide.slideId, title_id: idOf(title), image_id: idOf(image), caption_id: idOf(caption) ?? null }
+        ));
       }
 
       case 'slides_layout_comparison': {
         const presentationId = args.presentation_id as string;
-        const title = args.title as string;
         const items = args.items as Array<{ heading?: string; points?: string[]; image_url?: string }>;
         if (!Array.isArray(items) || items.length < 2 || items.length > 4) {
           return err('items must be an array of 2-4 objects');
         }
+        const fault = items.map((item, i) => contentFault(`items[${i}]`, item, COMPARISON_KEYS)).find(Boolean);
+        if (fault) return err(fault);
 
-        const style = getStoredStyle(presentationId);
-        const { ml, mt, cw, ch } = contentArea(style);
-
-        const { slideId, requests: slideReqs } = newSlide(presentationId, 'BLANK', -1);
-
-        const titleH = 50;
-        const headingStyle = roleTextStyle(style, 'heading');
-        const { textBoxId: titleId, requests: titleReqs } = buildTextBoxRequests(
-          slideId, title, ml, mt, cw, titleH, headingStyle, style.line_spacing,
-        );
-
-        const n = items.length;
-        const gap = 16;
-        const colW = (cw - gap * (n - 1)) / n;
-        const colTop = mt + titleH + 16;
-        const colH = ch - (titleH + 16);
-        const subHeadingH = 34;
-        const imgH = 120;
-
-        const allReqs: Req[] = [...slideReqs, ...titleReqs];
-        const itemIds: Array<Record<string, string>> = [];
-        const bodyStyle = roleTextStyle(style, 'body');
-
-        for (let i = 0; i < n; i++) {
-          const item = items[i];
-          const x = ml + i * (colW + gap);
-          const entry: Record<string, string> = {};
-
-          // Column heading (smaller than deck heading for readability)
-          const colHeadingStyle = roleTextStyle(style, 'heading', { heading_size: 20 });
-          const { textBoxId: headId, requests: hReqs } = buildTextBoxRequests(
-            slideId, item.heading ?? '', x, colTop, colW, subHeadingH, colHeadingStyle, style.line_spacing,
-          );
-          allReqs.push(...hReqs);
-          entry.heading_id = headId;
-
-          let cursorY = colTop + subHeadingH + 8;
-
-          if (item.image_url) {
-            const id = genId('img');
-            allReqs.push({
-              createImage: {
-                objectId: id,
-                url: item.image_url,
-                elementProperties: {
-                  pageObjectId: slideId,
-                  size: pageSize(colW, imgH),
-                  transform: pageTransform(x, cursorY),
-                },
-              },
-            });
-            entry.image_id = id;
-            cursorY += imgH + 8;
-          }
-
-          const points = item.points ?? [];
-          const pointsH = colTop + colH - cursorY;
-          if (points.length > 0 && pointsH > 30) {
-            const { textBoxId: pId, requests: pReqs } = buildTextBoxRequests(
-              slideId, points.join('\n'), x, cursorY, colW, pointsH, bodyStyle, style.line_spacing,
-            );
-            allReqs.push(...pReqs);
-            allReqs.push({
-              createParagraphBullets: {
-                objectId: pId,
-                textRange: { type: 'ALL' },
-                bulletPreset: 'BULLET_DISC_CIRCLE_SQUARE',
-              },
-            });
-            entry.points_id = pId;
-          }
-
-          itemIds.push(entry);
+        const { ml, mt, cw, ch } = contentArea(getStoredStyle(presentationId));
+        // The height left for an item's points under its heading and picture.
+        const pointsHeight = (item: typeof items[number]) => ch - 108 - (item.image_url ? 128 : 0);
+        const cramped = items.findIndex(item => isGiven(item.points) && pointsHeight(item) <= 30);
+        if (cramped >= 0) {
+          return err(`items[${cramped}] has no room for its points: ${items[cramped].image_url ? 'leave out its image_url, or ' : ''}set a smaller margin_top_pt with slides_set_style`);
         }
-
-        const r = await batchUpdate(presentationId, allReqs, agentId, agentName, 'slides_layout_comparison', { slideId, n }, slot);
-        if (!r.ok) return `Error building comparison slide: ${r.error}`;
-        return ok({ slide_id: slideId, title_id: titleId, item_ids: itemIds });
+        const colW = (cw - 16 * (items.length - 1)) / items.length;
+        const title: SlideElement = { kind: 'text_box', role: 'heading', text: args.title, ...box(ml, mt, cw, 50) };
+        const columns = items.map((item, i) => {
+          const x = ml + i * (colW + 16);
+          const pointsH = pointsHeight(item);
+          return {
+            heading: { kind: 'text_box', role: 'heading', size: 20, text: item.heading, ...box(x, mt + 66, colW, 34) } as SlideElement,
+            image: contentElement({ image_url: item.image_url }, box(x, mt + 108, colW, 120)),
+            points: contentElement({ bullets: item.points }, box(x, mt + ch - pointsH, colW, pointsH)),
+          };
+        });
+        const slide = newSlide(presentationId, 'BLANK', -1);
+        const elements = given([title, ...columns.flatMap(c => [c.heading, c.image, c.points])]);
+        return await buildSlide(call, slide, elements, idOf => ({
+          slide_id: slide.slideId, title_id: idOf(title),
+          item_ids: columns.map(c => ({ heading_id: idOf(c.heading), image_id: idOf(c.image), points_id: idOf(c.points) })),
+        }));
       }
 
       // ── Macro builder ──
 
       case 'slides_build_slide': {
         const presentationId = args.presentation_id as string;
-        const elementsRaw = args.elements;
-        if (!Array.isArray(elementsRaw) || elementsRaw.length === 0) {
+        const elements = args.elements as SlideElement[];
+        if (!Array.isArray(elements) || elements.length === 0) {
           return err('elements must be a non-empty array');
         }
-        const elements = [...elementsRaw] as Array<Record<string, unknown>>;
-
-        const style = getStoredStyle(presentationId);
-        const allReqs: Req[] = [];
-        const elementIds: Array<string | string[] | null> = [];
-        const cleanups: Array<DriveImagePrep['cleanup']> = [];
-
-        // ── Resolve slide_id (or schedule its creation in the same batch) ──
-        let slideId: string;
-        let createdNewSlide = false;
-        if (typeof args.slide_id === 'string' && args.slide_id) {
-          slideId = args.slide_id;
-        } else {
-          slideId = genId('slide');
-          createdNewSlide = true;
-          const layout = ((args.layout as string | undefined) ?? 'BLANK').toUpperCase();
-          const insertionIndex = typeof args.insertion_index === 'number' ? args.insertion_index : -1;
-          const createReq: Record<string, unknown> = {
-            objectId: slideId,
-            slideLayoutReference: { predefinedLayout: layout },
-          };
-          if (insertionIndex >= 0) createReq.insertionIndex = insertionIndex;
-          allReqs.push({ createSlide: createReq });
-        }
-
-        // ── Background ──
-        // Validate background_hex first so a bad color fails fast before any uploads.
-        const bgHex = (args.background_hex as string | undefined);
-        if (bgHex) {
-          try { opaqueColor(bgHex); } catch (e) { return err(e instanceof Error ? e.message : String(e)); }
-        }
-        // For new slides, default to the deck style background. For existing slides,
-        // only touch the background if the caller explicitly passed background_hex.
-        const effectiveBg = bgHex ?? (createdNewSlide ? style.slide_background_color : undefined);
-        if (effectiveBg) {
-          const bgReq = backgroundRequest(slideId, effectiveBg);
-          if (bgReq) allReqs.push(bgReq);
-        }
-
-        // Every element is checked before anything is uploaded or shared.
-        for (let i = 0; i < elements.length; i++) {
-          const fault = elementFault(elements[i]);
-          if (fault) return err(`elements[${i}]${fault}`);
-        }
-
-        // ── Upload local files to Drive in parallel ──
-        // Each image_local element is replaced (in our local copy) with a
-        // resolved drive_file_id so the same code path then handles both.
-        const UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3';
-        const uploadPromises: Array<Promise<{ index: number; ok: boolean; driveFileId?: string; error?: string }>> = [];
-        for (let i = 0; i < elements.length; i++) {
-          const el = elements[i];
-          if (el.kind !== 'image_local') continue;
-          const filePath = el.file_path as string;
-          const driveName = (el.drive_name as string | undefined) ?? path.basename(filePath);
-          uploadPromises.push((async () => {
-            try {
-              const fileContent = effectFs.readFileSync(filePath);
-              const boundary = `---dojo-build-slide-upload-${i}---`;
-              const metadata = JSON.stringify({ name: driveName });
-              const head = [
-                `--${boundary}`,
-                'Content-Type: application/json; charset=UTF-8',
-                '',
-                metadata,
-                `--${boundary}`,
-                'Content-Type: application/octet-stream',
-                '',
-              ].join('\r\n');
-              const body = Buffer.concat([
-                Buffer.from(head + '\r\n'),
-                fileContent,
-                Buffer.from(`\r\n--${boundary}--`),
-              ]);
-              const up = await googleWrite(
-                'POST',
-                `${UPLOAD_BASE}/files?uploadType=multipart`,
-                body,
-                agentId, agentName, 'slides_build_slide_upload',
-                { filePath, driveName, slideId, elementIndex: i },
-                `multipart/related; boundary=${boundary}`,
-                slot,
-              );
-              if (!up.ok) return { index: i, ok: false, error: up.error };
-              const driveFileId = (up.data as { id?: string } | undefined)?.id;
-              if (!driveFileId) return { index: i, ok: false, error: 'upload returned no file id' };
-              return { index: i, ok: true, driveFileId };
-            } catch (e) {
-              return { index: i, ok: false, error: e instanceof Error ? e.message : String(e) };
-            }
-          })());
-        }
-        if (uploadPromises.length > 0) {
-          const results = await Promise.all(uploadPromises);
-          for (const r of results) {
-            if (!r.ok) {
-              return err(`elements[${r.index}] (image_local) upload failed: ${r.error}`);
-            }
-            // Mutate our local element copy: convert image_local → image_drive
-            elements[r.index] = { ...elements[r.index], kind: 'image_drive', drive_file_id: r.driveFileId };
-          }
-        }
-
-        // ── Prepare share-link URLs for all Drive images (parallel) ──
-        const drivePrepPromises: Array<Promise<{ index: number; prep: DriveImagePrep }>> = [];
-        for (let i = 0; i < elements.length; i++) {
-          const el = elements[i];
-          if (el.kind !== 'image_drive') continue;
-          const driveFileId = el.drive_file_id as string;
-          drivePrepPromises.push(
-            prepareDriveImageUrl(driveFileId, agentId, agentName, 'slides_build_slide', slot)
-              .then(prep => ({ index: i, prep })),
-          );
-        }
-        const prepared = await Promise.all(drivePrepPromises);
-        cleanups.push(...prepared.map(p => p.prep.cleanup));
-
-        // ── Build per-element request ops ──
-        return await runWithCleanups(cleanups, async () => {
-          const drivePreps = new Map<number, DriveImagePrep>();
-          for (const { index, prep } of prepared) {
-            if (!prep.ok || !prep.url) {
-              return err(`elements[${index}] (image_drive): ${prep.error ?? 'failed to prepare image URL'}`);
-            }
-            drivePreps.set(index, prep);
-          }
-
-          for (let i = 0; i < elements.length; i++) {
-            const el = elements[i];
-            const kind = el.kind as string;
-
-            if (kind === 'rect' || kind === 'shape') {
-              const shapeType = kind === 'rect' ? 'RECTANGLE' : (el.shape_type as string);
-              const x = el.x_pt as number, y = el.y_pt as number;
-              const w = el.width_pt as number, h = el.height_pt as number;
-              const fillColor = (el.fill_hex as string | undefined) ?? (kind === 'rect' ? undefined : style.accent_color);
-              const outlineColor = el.outline_hex as string | undefined;
-              const outlineWeightPt = el.outline_weight_pt as number | undefined;
-              const text = el.text as string | undefined;
-
-              const shapeId = genId(kind === 'rect' ? 'rect' : 'shape');
-              allReqs.push({
-                createShape: {
-                  objectId: shapeId,
-                  shapeType,
-                  elementProperties: {
-                    pageObjectId: slideId,
-                    size: pageSize(w, h),
-                    transform: pageTransform(x, y),
-                  },
-                },
-              });
-              if (fillColor) {
-                allReqs.push({
-                  updateShapeProperties: {
-                    objectId: shapeId,
-                    shapeProperties: { shapeBackgroundFill: { solidFill: solidFill(fillColor) } },
-                    fields: 'shapeBackgroundFill.solidFill.color',
-                  },
-                });
-              }
-              if (outlineColor || outlineWeightPt != null) {
-                const outline: Record<string, unknown> = {};
-                const fields: string[] = [];
-                if (outlineColor) {
-                  outline.outlineFill = { solidFill: solidFill(outlineColor) };
-                  fields.push('outline.outlineFill.solidFill.color');
-                }
-                if (outlineWeightPt != null) {
-                  outline.weight = { magnitude: outlineWeightPt, unit: 'PT' };
-                  fields.push('outline.weight');
-                }
-                allReqs.push({
-                  updateShapeProperties: {
-                    objectId: shapeId,
-                    shapeProperties: { outline },
-                    fields: fields.join(','),
-                  },
-                });
-              }
-              if (text) {
-                const textStyle = roleTextStyle(style, 'body');
-                allReqs.push({ insertText: { objectId: shapeId, insertionIndex: 0, text } });
-                allReqs.push({
-                  updateTextStyle: {
-                    objectId: shapeId,
-                    textRange: { type: 'ALL' },
-                    style: textStyle,
-                    fields: TEXT_STYLE_FIELDS,
-                  },
-                });
-              }
-              elementIds.push(shapeId);
-            } else if (kind === 'text_box' || kind === 'bullet_list') {
-              const x = el.x_pt as number, y = el.y_pt as number;
-              const w = el.width_pt as number, h = el.height_pt as number;
-              const role = ((el.role as string | undefined) ?? 'body') as TextRole;
-
-              // Build per-element style overrides from the element's loose props
-              const overrides: Partial<DeckStyle> = {};
-              if (typeof el.color_hex === 'string' && el.color_hex) (overrides as Record<string, unknown>)[`${role}_color`] = el.color_hex;
-              if (typeof el.size === 'number') (overrides as Record<string, unknown>)[`${role}_size`] = el.size;
-              if (typeof el.font === 'string') (overrides as Record<string, unknown>)[`${role}_font`] = el.font;
-              if (typeof el.bold === 'boolean') (overrides as Record<string, unknown>)[`${role}_bold`] = el.bold;
-              const textStyle = roleTextStyle(style, role, overrides);
-              const lineSpacing = typeof el.line_spacing === 'number' ? el.line_spacing : style.line_spacing;
-
-              let text: string;
-              if (kind === 'text_box') {
-                text = (el.text as string | undefined) ?? '';
-              } else {
-                text = (el.items as unknown[]).map(it => String(it)).join('\n');
-              }
-
-              const { textBoxId, requests } = buildTextBoxRequests(
-                slideId, text, x, y, w, h, textStyle, lineSpacing,
-              );
-              allReqs.push(...requests);
-
-              // Apply italic/underline as a separate updateTextStyle pass,
-              // buildTextBoxRequests only sets the role-default fields.
-              if (text && (typeof el.italic === 'boolean' || typeof el.underline === 'boolean')) {
-                const extraStyle: Record<string, unknown> = {};
-                const extraFields: string[] = [];
-                if (typeof el.italic === 'boolean') { extraStyle.italic = el.italic; extraFields.push('italic'); }
-                if (typeof el.underline === 'boolean') { extraStyle.underline = el.underline; extraFields.push('underline'); }
-                allReqs.push({
-                  updateTextStyle: {
-                    objectId: textBoxId,
-                    textRange: { type: 'ALL' },
-                    style: extraStyle,
-                    fields: extraFields.join(','),
-                  },
-                });
-              }
-
-              if (kind === 'bullet_list') {
-                allReqs.push({
-                  createParagraphBullets: {
-                    objectId: textBoxId,
-                    textRange: { type: 'ALL' },
-                    bulletPreset: 'BULLET_DISC_CIRCLE_SQUARE',
-                  },
-                });
-              }
-              elementIds.push(textBoxId);
-            } else if (kind === 'image_url' || kind === 'image_drive') {
-              // image_local was already converted to image_drive in phase 1.
-              const x = el.x_pt as number, y = el.y_pt as number;
-              const w = el.width_pt as number, h = el.height_pt as number;
-              const url = kind === 'image_url' ? (el.image_url as string) : drivePreps.get(i)!.url!;
-              const imageId = genId('img');
-              allReqs.push({
-                createImage: {
-                  objectId: imageId,
-                  url,
-                  elementProperties: {
-                    pageObjectId: slideId,
-                    size: pageSize(w, h),
-                    transform: pageTransform(x, y),
-                  },
-                },
-              });
-              elementIds.push(imageId);
-            } else if (kind === 'line') {
-              const sx = el.x1_pt as number, sy = el.y1_pt as number;
-              const ex = el.x2_pt as number, ey = el.y2_pt as number;
-              const color = (el.color_hex as string | undefined) || style.accent_color;
-              const weightPt = (el.weight_pt as number | undefined) ?? 2;
-              const dashStyle = ((el.dash_style as string | undefined) ?? 'SOLID').toUpperCase();
-              const { lineId, requests } = lineRequests(slideId, [sx, sy], [ex, ey], color, weightPt, dashStyle);
-              allReqs.push(...requests);
-              elementIds.push(lineId);
-            }
-          }
-
-          // ── ONE batchUpdate ──
-          const r = await batchUpdate(
-            presentationId, allReqs, agentId, agentName, 'slides_build_slide',
-            { slideId, createdNewSlide, elementCount: elements.length, requestCount: allReqs.length }, slot,
-          );
-          if (!r.ok) return `Error building slide: ${r.error}`;
-
-          return ok({
-            slide_id: slideId,
-            created_new_slide: createdNewSlide,
-            element_ids: elementIds,
-            request_count: allReqs.length,
-          });
-        });
+        // An existing slide keeps its background unless background_hex names one.
+        const background = (args.background_hex as string | undefined) || undefined;
+        const existing = typeof args.slide_id === 'string' && args.slide_id ? args.slide_id : undefined;
+        const existingBg = existing ? backgroundRequest(existing, background) : null;
+        const slide = existing
+          ? { slideId: existing, requests: existingBg ? [existingBg] : [] }
+          : newSlide(presentationId, ((args.layout as string | undefined) ?? 'BLANK').toUpperCase(), typeof args.insertion_index === 'number' ? args.insertion_index : -1, background);
+        return await buildSlide(call, slide, elements, (idOf, requestCount) => (
+          { slide_id: slide.slideId, created_new_slide: !existing, element_ids: elements.map(idOf), request_count: requestCount }
+        ));
       }
 
       // ── Utility ──
