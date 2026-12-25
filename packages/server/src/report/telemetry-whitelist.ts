@@ -41,7 +41,7 @@ export const TELEMETRY_WHITELIST: readonly TelemetryField[] = [
   { path: 'report.lane',              kind: 'enum',      source: 'agent choice from FAILURE_LANES',
     members: ['tool-error', 'wrong-answer', 'silence', 'permission', 'other'] },
   { path: 'platform.version',         kind: 'version',   source: 'gateway/routes/update.ts getCurrentVersion()',
-    pattern: /^\d+\.\d+\.\d+(-[a-z0-9]{1,8}(\.[a-z0-9]{1,8}){0,2})?$/ },  // bounded semver
+    pattern: /^\d+\.\d+\.\d+(-[a-z0-9]{1,12}(\.[a-z0-9]{1,12}){0,2})?$/ },  // bounded semver
   { path: 'platform.os',              kind: 'enum',      source: 'process.platform',
     members: ['darwin', 'linux', 'win32', 'other'] },
   { path: 'platform.node_major',      kind: 'count',     source: 'process.versions.node' },

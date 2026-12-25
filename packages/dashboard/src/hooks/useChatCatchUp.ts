@@ -34,11 +34,14 @@ interface CatchUp<T extends { id: string; createdAt: string; isStreaming?: boole
   setIsWorking: (v: boolean) => void;
   setBackgroundStoppable: (v: boolean) => void;
   setLoadError: (v: string | null) => void;
+  /** Loads the chat afresh, for a gap the newest page cannot close. */
+  reload: () => void;
   toChat: (m: Message) => T;
 }
 
 /** Reconnect catch-up (never at mount): frames lost while the socket was down never arrive, so
- *  refetch status and merge the newest page in without disturbing scroll, pin or loading state. */
+ *  refetch status and merge the newest page in without disturbing scroll, pin or loading state.
+ *  A page that does not reach back to what is shown would leave a hole: then the chat is loaded afresh. */
 export function useChatCatchUp<T extends { id: string; createdAt: string; isStreaming?: boolean }>(o: CatchUp<T>): void {
   const seenRef = useRef(o.reconnectCount);
   const latestRef = useRef(0);
@@ -65,6 +68,12 @@ export function useChatCatchUp<T extends { id: string; createdAt: string; isStre
       o.setLoadError(null); // the chat is here after all
       const fetched = result.data.map(o.toChat);
       o.setMessages((prev) => {
+        const held = prev.find((x) => !x.isStreaming && !x.id.startsWith('temp-'));
+        // Neither end reaches the other: rows are missing between them.
+        if (held && fetched.length > 0 && !prev.some((x) => x.id === fetched[0].id) && !fetched.some((f) => f.id === held.id)) {
+          o.reload();
+          return prev;
+        }
         const out = [...prev];
         let changed = false;
         for (const m of fetched) {

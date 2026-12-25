@@ -93,7 +93,7 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
   const [enabled, setEnabled] = useState(!!value.scheduledStart);
   // A recurring schedule is identified by repeatUnit: the unit drives the
   // engine, and interval is ignored for specific_days.
-  const [repeatEnabled, setRepeatEnabled] = useState(!!value.repeatUnit || !!value.repeatInterval);
+  const repeatEnabled = !!value.repeatUnit || !!value.repeatInterval;
 
   const update = (partial: Partial<ScheduleConfig>) => {
     onChange({ ...value, ...partial });
@@ -146,7 +146,6 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
           <div className="flex items-center justify-between">
             <span className="t-field">Repeat</span>
             <Switch label="Repeat" on={repeatEnabled} onChange={() => {
-                setRepeatEnabled(!repeatEnabled);
                 if (repeatEnabled) {
                   update({ repeatInterval: null, repeatUnit: null, repeatEndType: 'never', repeatEndValue: null, anchorTime: null });
                 } else {

@@ -595,6 +595,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
   useChatCatchUp<ChatMessage>({
     reconnectCount, agentId: AGENT_ID, agentIdRef, ready: !(techSession.active && !techSession.ready),
     statusFrameSeqRef, setMessages, setIsWorking, setBackgroundStoppable, setLoadError, toChat: toMessage,
+    reload: () => setAttempt((n) => n + 1),
   });
 
   useEffect(() => {

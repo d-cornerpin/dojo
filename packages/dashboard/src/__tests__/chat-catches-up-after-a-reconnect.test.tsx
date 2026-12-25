@@ -113,4 +113,15 @@ describe('chat catches up after a reconnect', () => {
     await settle();
     expect(newestPageCalls()).toBe(1);
   });
+
+  it('(e) a newest page that does not reach the shown rows replaces them, so older ones load from it', async () => {
+    history([M1]); agent('idle');
+    const { rerender } = render(shell(<Chat />));
+    await waitFor(() => expect(screen.queryByText('first question here')).not.toBeNull());
+    history([M2]); // more than a page arrived while we were away: m1 is no longer reached
+    setReconnectCount(1);
+    rerender(shell(<Chat />));
+    await waitFor(() => expect(screen.queryByText('reply sent during the gap')).not.toBeNull());
+    expect(screen.queryByText('first question here')).toBeNull();
+  });
 });

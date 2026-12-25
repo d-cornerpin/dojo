@@ -1,7 +1,8 @@
 // Settings, Dojo: the tour, moving to another Mac, restarting, and the versions kept from before each update.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as api from '../../lib/api';
+import { useWebSocket } from '../../hooks/useWebSocket';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useToast } from '../../hooks/useToast';
 import { DojoTutorial } from '../DojoTutorial';
@@ -45,6 +46,9 @@ const MoveRow = () => {
 const ServerRow = () => {
   const [step, setStep] = useState<'rest' | 'asking' | 'restarting'>('rest');
   const toast = useToast();
+  const { reconnectCount } = useWebSocket();
+  // The server is back once the socket reconnects.
+  useEffect(() => { setStep((s) => (s === 'restarting' ? 'rest' : s)); }, [reconnectCount]);
 
   const restart = async () => {
     setStep('restarting');
@@ -54,7 +58,6 @@ const ServerRow = () => {
       setStep('rest');
       return;
     }
-    // The row stays on "Restarting": the reconnect logic reloads the page when the server is back.
     toast.info((result.data?.mode ?? 'production') === 'production'
       ? 'Restarting. Back in a few seconds.'
       : 'The Dojo stopped. Start it again yourself (npm run dev).');

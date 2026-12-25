@@ -713,7 +713,7 @@ export function Dojo3Composer({
                   />
                 ))}
               </div>
-              <Button kind="icon" small tip="End voice session" className="voice-capsule__end" onClick={() => { void voice.toggle(); }}>
+              <Button kind="icon" small tip="End voice session" className="voice-capsule__end" onClick={() => { void voice.stop(); }}>
                 <Icon name="x" small />
               </Button>
             </div>

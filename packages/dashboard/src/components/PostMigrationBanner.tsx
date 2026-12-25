@@ -42,22 +42,21 @@ export const PostMigrationBanner = () => {
     setDismissed(true);
   };
 
-  // Items that still need the user: action items + technique setup cards.
-  const remaining = checks.filter(
-    (c) => c.status === 'action_needed' && (c.category === 'action' || c.category === 'technique'),
-  ).length;
+  // Everything not ok still needs the user, missing local models included.
+  const remaining = checks.filter((c) => c.status !== 'ok').length;
 
-  if (loading || dismissed || remaining === 0) return null;
+  if (loading) return null;
 
+  // The open wizard stays when the last item resolves; only the offer to resume goes.
   return (
     <>
-      <div className="card mx-6 mt-4 px-4 py-3 flex flex-wrap items-center gap-3">
+      {!dismissed && remaining > 0 && <div className="card mx-6 mt-4 px-4 py-3 flex flex-wrap items-center gap-3">
         <p className="t-body text-ink flex-1 min-w-[220px]">
           Finish setting up your imported Dojo: <strong>{remaining}</strong> item{remaining === 1 ? ' needs' : 's need'} you.
         </p>
         <Button kind="main" small onClick={() => setResume(true)} className="shrink-0">Resume setup</Button>
         <Button kind="word" small onClick={handleDismiss}>Dismiss</Button>
-      </div>
+      </div>}
 
       {resume && (
         <ImportWizard

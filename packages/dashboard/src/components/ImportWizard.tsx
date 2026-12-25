@@ -302,7 +302,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
       method: 'POST',
       body: JSON.stringify({ model }),
     });
-    if (result.ok) setModelDone((d) => new Set(d).add(model));
+    if (result.ok) { setModelDone((d) => new Set(d).add(model)); await recheck(); } // the banner counts the server's checks
     else setModelErr((e) => ({ ...e, [model]: result.error || 'Download failed' }));
     setPullingModel(null);
     setModelProgress(null);
@@ -356,12 +356,13 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
   // out of every other bucket by id-prefix.
   const isEmailAccount = (id: string) => id.startsWith('google-account-') || id.startsWith('microsoft-account-');
   const emailAccounts = checks.filter((c) => isEmailAccount(c.id));
-  const actionCards = checks.filter((c) => c.category === 'action' && c.status !== 'ok' && !markedDone.has(c.id) && !isEmailAccount(c.id));
-  const techniqueCards = checks.filter((c) => c.category === 'technique' && !markedDone.has(c.id));
   // Ollama models get their own section with download progress + retry: pull
-  // them out of the generic automated list.
+  // them out of the other lists.
   const ollamaModels = checks.filter((c) => c.id.startsWith('ollama-model-'));
-  const automated = checks.filter((c) => !c.id.startsWith('ollama-model-') && !isEmailAccount(c.id) && (c.category === 'automated' || (!c.category && c.status === 'ok')));
+  // Everything else that is not ok needs the user, whichever group the server filed it under.
+  const actionCards = checks.filter((c) => c.category !== 'technique' && c.status !== 'ok' && !markedDone.has(c.id) && !isEmailAccount(c.id) && !c.id.startsWith('ollama-model-'));
+  const techniqueCards = checks.filter((c) => c.category === 'technique' && !markedDone.has(c.id));
+  const automated = checks.filter((c) => c.status === 'ok' && !c.id.startsWith('ollama-model-') && !isEmailAccount(c.id) && (c.category === 'automated' || !c.category));
   const missingModels = ollamaModels.filter((m) => m.status !== 'ok' && !modelDone.has(m.label)).length;
   const emailNeedsAuth = emailAccounts.filter((a) => a.status !== 'ok').length;
   const remaining = actionCards.length + techniqueCards.length + emailNeedsAuth;
@@ -445,7 +446,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
       <>
         <div className="flex items-center justify-between gap-2">
           <p className="t-body">
-            {remaining === 0 && missingModels === 0
+            {checks.length === 0 ? 'Press Re-check to see what is left.' : remaining === 0 && missingModels === 0
               ? 'Your Dojo is set up and matches the original.'
               : [remaining > 0 && `${remaining} item${remaining === 1 ? ' needs' : 's need'} you`, missingModels > 0 && `${missingModels} model${missingModels === 1 ? '' : 's'} to download`].filter(Boolean).join(', plus ') + '.'}
           </p>
@@ -516,7 +517,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
           <details>
             <summary className="t-field">Moved over by itself ({automated.length})</summary>
             {automated.map((c) => (
-              <Row key={c.id} name={c.label} control={<><Mark state={c.status === 'ok' ? 'ok' : c.status === 'in_progress' ? 'busy' : 'todo'} />{c.status !== 'ok' && renderCta(c)}</>} />
+              <Row key={c.id} name={c.label} control={<Mark state="ok" />} />
             ))}
           </details>
         )}
