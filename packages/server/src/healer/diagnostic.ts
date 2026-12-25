@@ -527,7 +527,7 @@ function getAgentName(agentId: string): string {
 
 // ── Main Compiler ──
 
-export function compileDiagnosticReport(): DiagnosticReport {
+export function compileDiagnosticReport(told: (i: DiagnosticItem) => boolean = () => false): DiagnosticReport {
   // Per-collector caps keep a runaway collector from drowning the report (warning/info items drop
   // first); each check runs in `collect`, so one that throws shows as a warning instead of sinking it.
   const items: DiagnosticItem[] = [
@@ -543,9 +543,9 @@ export function compileDiagnosticReport(): DiagnosticReport {
     ...collect('automatic rollback', () => capItemsShowingOmissions(getUpdateRollbackItems(), COLLECTOR_CAPS.auto_rollback, 'auto_rollback')),
   ];
 
-  // Sort: critical first, then warning, then info
+  // Sort: critical, warning, info; within one, what the Healer was already told goes last, so a cut report reaches the rest.
   const severityOrder = { critical: 0, warning: 1, info: 2 };
-  items.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
+  items.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity] || Number(told(a)) - Number(told(b)));
 
   const criticalCount = items.filter(i => i.severity === 'critical').length;
   const warningCount = items.filter(i => i.severity === 'warning').length;

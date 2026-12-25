@@ -135,8 +135,9 @@ export function caseVariantClashMessage(existingName: string): string {
 }
 
 /** The refusal for a name that fits more than one live agent: which one is meant is not guessed. */
-export function severalNamed(ref: string, named: ReadonlyArray<LiveAgentByName>): string {
-  return `Nothing was done: ${named.length} live agents are named "${ref}": ${named.map((a) => `"${a.name}" (id ${a.id}, ${a.status})`).join(', ')}. Call again with the id of the one you mean.`;
+export function severalNamed(ref: string, named: ReadonlyArray<LiveAgentByName>,
+  next = 'Call again with the id of the one you mean.'): string {
+  return `Nothing was done: ${named.length} live agents are named "${ref}": ${named.map((a) => `"${a.name}" (id ${a.id}, ${a.status})`).join(', ')}. ${next}`;
 }
 
 export function liveAgentNamesNear(requested: string): string[] {

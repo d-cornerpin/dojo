@@ -155,8 +155,19 @@ describe('a completion the owner already has does not ride the event', () => {
     expect(reportEvents(), 'the owner has the result; the event asserts he does not').toHaveLength(0);
   });
 
+  it('an answer spoken to him is owner-evidence too', async () => {
+    const t = Date.now() - 5 * 60_000;
+    delivery('d-voice', { channel: 'voice', tool: 'speech-out', recipientId: 'owner' });
+    handedInTask('task-voice', 'd-voice', Date.now(), t);
+
+    await scheduleCompletionReport(ctx(asTurnStartedAt(t)));
+    expect(reportEvents()).toHaveLength(0);
+  });
+
   it('an iMessage receipt is owner-evidence too — the routed channel, not just the dashboard', async () => {
     const t = Date.now() - 5 * 60_000;
+    mockDb.current!.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)")
+      .run(JSON.stringify([{ address: '+12025550198', name: 'Householder', is_primary: true }]));
     delivery('d-im', { channel: 'imessage', tool: 'auto-route', recipientId: 'Householder' });
     handedInTask('task-im', 'd-im', Date.now(), t);
 
@@ -192,6 +203,15 @@ describe('POSITIVE CONTROL — the ack-and-ghost fix is not narrowed', () => {
     const events = reportEvents();
     expect(events).toHaveLength(1);
     expect(events[0].content).toBe(EXPECTED_EVENT(TITLE));
+  });
+
+  it('a message to somebody else is not the owner hearing of it: the event still fires', async () => {
+    const t = Date.now() - 5 * 60_000;
+    delivery('d-contact', { channel: 'email', tool: 'gmail_send', recipientId: 'plumber@example.com' });
+    handedInTask('task-contact', 'd-contact', Date.now(), t);
+
+    await scheduleCompletionReport(ctx(asTurnStartedAt(t)));
+    expect(reportEvents()).toHaveLength(1);
   });
 
   it("a start-ack receipt is not the result: the event still fires", async () => {

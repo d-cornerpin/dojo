@@ -86,8 +86,7 @@ export function onDecided(workId: string, decisionId: number): void {
   const { verdict, reason, to } = JSON.parse(d.payload) as { verdict: string; reason: string; to: WorkState };
   if (verdict === 'send_back') {
     sendBackHint(workId, row.title, d.actor, reason);
-    const shown = db.prepare(`SELECT ${ownerEvidencedClose('w')} AS shown FROM work w WHERE w.id = ?`).get(workId) as { shown: number } | undefined;
-    if (shown?.shown && d.actor !== OWNER_ID) tellOwner(`sentback:${decisionId}`, `"${row.title ?? workId}" was sent back for more work: ${reason}.`);   // his own send-back is not news to him
+    if (ownerEvidencedClose(workId) && d.actor !== OWNER_ID) tellOwner(`sentback:${decisionId}`, `"${row.title ?? workId}" was sent back for more work: ${reason}.`);   // his own send-back is not news to him
     return;
   }
   if (!isTerminal(to)) return;

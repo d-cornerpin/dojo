@@ -2,6 +2,7 @@
 import { getDb } from '../../db/connection.js';
 import { withUnit } from '../../db/unit.js';
 import { PATIENCE_ENTRY } from '../../tracker/assignee-patience.js';
+import { sendReachedOwner } from '../../services/owner-now.js';
 // The declared non-answering delivery sets, owned by `work/ask-settlement.ts`: imported, never retyped.
 import { NON_ANSWERING_DELIVERY_TOOLS, NON_ANSWERING_DISPLAY_KINDS } from '../ask-settlement.js';
 import type { WorkOutcome, WorkState } from '../store.js';
@@ -39,30 +40,25 @@ export const handedInSinceExpr = (a: string): string =>
 export const handInFieldExpr = (a: string, field: 'note' | 'outcome'): string =>
   `(SELECT json_extract(h.payload, '$.${field}') FROM work_events h WHERE h.work_id = ${a}.id AND h.kind = 'handed_in' ORDER BY h.id DESC LIMIT 1)`;
 
-/** SQL: the deliveries the newest hand-in cites; an earlier one's say nothing about this version. */
-export const handInDeliveriesExpr = (a: string): string =>
-  `(SELECT json_extract(i.value, '$.ref') FROM work_events h, json_each(h.payload, '$.items') i
-     WHERE h.id = (SELECT MAX(n.id) FROM work_events n WHERE n.work_id = ${a}.id AND n.kind = 'handed_in')
-       AND json_extract(i.value, '$.kind') = 'delivery')`;
-
 // Truth guard: a close whose hand-in delivery the owner can already have read is not reported, so the
-// event's "they have not seen the result yet" is true by construction. Owner-evidenced (the narrowing of
-// `answered-edge.ts:turnDeliveredToPerson`): delivered, not on the a2a peer lane or `none`, not a
-// non-answering tool, and not a chip bubble (counting chips would suppress reports really owed).
-const NOT_OWNER_FACING_CHANNELS = ["'a2a'", "'none'"];
+// event's "they have not seen the result yet" is true by construction. Owner-evidenced: delivered, to him,
+// not by a non-answering tool, and not a chip bubble (counting chips would suppress reports really owed).
 
-/** SQL: TRUE when a delivery this work row was handed in on is one the OWNER can already have read. */
-export const ownerEvidencedClose = (a: string): string => {
+/** Whether a delivery this work row's newest hand-in cites is one the OWNER can already have read. */
+export function ownerEvidencedClose(workId: string): boolean {
   const tools = [...NON_ANSWERING_DELIVERY_TOOLS].map((t) => `'${t}'`).join(', ');
   const chips = NON_ANSWERING_DISPLAY_KINDS.map((k) => `'${k}'`).join(', ');
-  return `EXISTS (SELECT 1 FROM deliveries d
-                   WHERE d.id IN ${handInDeliveriesExpr(a)}
-                     AND d.outcome = 'delivered'
-                     AND d.channel NOT IN (${NOT_OWNER_FACING_CHANNELS.join(', ')})
-                     AND d.tool NOT IN (${tools})
-                     AND NOT EXISTS (SELECT 1 FROM messages m
-                                      WHERE m.id = d.message_id AND m.display_kind IN (${chips})))`;
-};
+  const cited = getDb().prepare(
+    `SELECT d.channel, d.recipient_id AS recipient FROM deliveries d
+      WHERE d.id IN (SELECT json_extract(i.value, '$.ref') FROM work_events h, json_each(h.payload, '$.items') i
+                      WHERE h.id = (SELECT MAX(n.id) FROM work_events n WHERE n.work_id = ? AND n.kind = 'handed_in')
+                        AND json_extract(i.value, '$.kind') = 'delivery')
+        AND d.outcome = 'delivered' AND d.tool NOT IN (${tools})
+        AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = d.message_id AND m.display_kind IN (${chips}))`,
+  ).all(workId) as Array<{ channel: string; recipient: string | null }>;
+  const toHim = sendReachedOwner();
+  return cited.some((d) => toHim(d.channel, d.recipient));
+}
 
 class Rollback extends Error { constructor(readonly outcome: WorkOutcome) { super('rollback'); } }
 

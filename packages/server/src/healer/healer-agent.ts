@@ -364,7 +364,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
   const config = getHealerConfig();
 
   // Step 1: Compile diagnostic report
-  const report = compileDiagnosticReport();
+  const report = compileDiagnosticReport((i) => wokenFor.has(issueKey(i)));
   logger.info('Diagnostic compiled', {
     criticalCount: report.criticalCount,
     warningCount: report.warningCount,
@@ -568,7 +568,9 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
 
         logger.info('Healer agent woken for cycle', { healerId });
         llmTriggered = true;
-        wokenFor = standing;
+        // Only what stands whole in the message was woken for; what was cut from its middle is still new.
+        const sent = report.items.filter((i) => cycleMessage.includes(`${i.title}\n     ${i.detail}`)).map(issueKey);
+        wokenFor = new Set([...wokenFor, ...sent].filter((k) => standing.has(k)));
       }
     } catch (err) {
       logger.error('Healer LLM cycle failed', {

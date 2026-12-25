@@ -132,8 +132,8 @@ export class StreamingSpeechBuffer {
   }
 
   // End-exclusive index of the next cut at or after `start`, or -1: the white space after a sentence's end or a
-  // line's end, with markdown balanced up to it. An open `[` holds too, so a time stamp or a link label is never
-  // cut in half. An over-long sentence is cut at its latest comma or colon, else its last word.
+  // line's end, with markdown balanced up to it. An open `[` holds too, so a time stamp or a link label is not
+  // cut in half. An over-long sentence or open mark is cut at its latest comma or colon, else its last word.
   private findSentenceEnd(start: number): number {
     const buf = this.buffer;
     const counts = { star2: 0, under2: 0, star1: 0, under1: 0, tick: 0, tick3: 0, bracket: 0 };
@@ -162,13 +162,16 @@ export class StreamingSpeechBuffer {
       const balanced = counts.star2 === 0 && counts.under2 === 0 &&
                        counts.star1 === 0 && counts.under1 === 0 &&
                        counts.tick === 0 && counts.tick3 === 0 && counts.bracket === 0;
-      if (!balanced || !/\s/.test(c)) continue;
+      if (!/\s/.test(c)) continue;
 
       const said = buf.slice(start, i);
-      if (c === '\n' ? said.trim() : endsSentence(said, buf.slice(i))) return i;
-      if (/[,;:]$/.test(said)) pause = i;
-      if (this.opening && said.length >= LONG_OPENING && pause > 0) return pause;
-      if (said.length >= LONGEST_PIECE) return pause > 0 ? pause : i;
+      if (balanced) {
+        if (c === '\n' ? said.trim() : endsSentence(said, buf.slice(i))) return i;
+        if (/[,;:]$/.test(said)) pause = i;
+        if (this.opening && said.length >= LONG_OPENING && pause > 0) return pause;
+      }
+      // A mark that never closes holds no longer than this; a code fence is held, so its code is never read out.
+      if (said.length >= LONGEST_PIECE && counts.tick3 === 0) return pause > 0 ? pause : i;
     }
     return -1;
   }

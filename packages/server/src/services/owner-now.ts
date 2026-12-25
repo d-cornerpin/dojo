@@ -59,19 +59,20 @@ function ownerChat(): string | null {
   return sender ? ownerTeamsChat(sender.address) : null;
 }
 
-/** The ONE answer to "did this ledger row reach the owner": a dashboard row (it needs no recipient), a recipient
+/** The ONE answer to "did this ledger row reach the owner": a dashboard or spoken row (his own screen), a recipient
  *  `isOwnerOn` calls his, or his own Teams chat and phone number, found as the doors find them, once per read. */
 export function sendReachedOwner(): (channel: string, recipient: string | null) => boolean {
   const hisNumber = ownerNumber();
   const hisChat = ownerChat();
-  return (channel, recipient) => channel === 'dashboard' || (recipient !== null && (isOwnerOn(channel, recipient)
+  return (channel, recipient) => channel === 'dashboard' || channel === 'voice' || (recipient !== null && (isOwnerOn(channel, recipient)
     || (channel === 'teams' && hisChat !== null && addressesMatch(recipient, hisChat))
     || ((channel === 'phone' || channel === 'sms') && hisNumber !== null && addressesMatch(recipient, hisNumber))));
 }
 
 /** The ONE reader of "what did the main agent send the owner in turns that did not serve him": his own rows since
  *  `sinceMs`, newest first, at most 200. A turn served him when its source row is his own words; a `dashboard` row
- *  is a send only as its turn's answer on the dashboard, not a round of tool calls or a contact's reply. */
+ *  is a send only as its turn's answer on the dashboard, not a round of tool calls or a contact's reply. A spoken
+ *  row is the sound of an answer the dashboard row already counts. */
 export function unpromptedSendsToOwner(sinceMs: number): UnpromptedSend[] {
   try {
     const rows = getDb().prepare(
@@ -81,7 +82,7 @@ export function unpromptedSendsToOwner(sinceMs: number): UnpromptedSend[] {
          FROM deliveries d
          LEFT JOIN turns t ON t.agent_id = d.agent_id AND t.turn_number = d.turn_number
          LEFT JOIN (SELECT id AS sourceId, ${ROW_COLS} FROM messages) m ON m.sourceId = t.source_message_id
-        WHERE d.agent_id = ? AND d.outcome IN ('delivered', 'failed') AND unixepoch(d.created_at) * 1000 > ?
+        WHERE d.agent_id = ? AND d.channel <> 'voice' AND d.outcome IN ('delivered', 'failed') AND unixepoch(d.created_at) * 1000 > ?
           AND (d.tool <> 'dashboard' OR EXISTS (SELECT 1 FROM messages a LEFT JOIN conversations c ON c.id = a.conversation_id
             WHERE a.id = d.message_id AND a.id = t.answer_message_id AND (a.conversation_id IS NULL OR c.channel = 'dashboard')))
         ORDER BY d.created_at DESC, d.rowid DESC LIMIT 200`,

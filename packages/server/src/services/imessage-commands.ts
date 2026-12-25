@@ -3,6 +3,7 @@
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { terminateAgent } from '../agent/spawner.js';
+import { liveAgentsNamed, severalNamed, type LiveAgentByName } from '../agent/tool-helpers.js';
 import { getPrimaryAgentId, getPrimaryAgentName } from '../config/platform.js';
 import { dojoVoice } from '../agent/dojo-voice.js';
 import { busyWith } from '../agent/agent-status.js';
@@ -188,17 +189,18 @@ function killAllAgents(): string {
 
 async function killNamedAgent(name: string, tooOld: boolean): Promise<string | null> {
   try {
-    const db = getDb();
-    const agent = db.prepare(`
-      SELECT id, name FROM agents
-      WHERE LOWER(name) = ? AND status NOT IN ('terminated')
-    `).get(name.trim()) as { id: string; name: string } | undefined;
+    const wanted = name.trim();
+    const byId = getDb().prepare("SELECT id, name, status, created_at FROM agents WHERE id = ? AND status != 'terminated'").get(wanted) as LiveAgentByName | undefined;
+    const named = byId ? [byId] : liveAgentsNamed(wanted);
 
     // No live agent has that name: the text was ordinary chat, however old. The main agent's own name stops its work only.
-    if (!agent) return null;
+    if (named.length === 0) return null;
     if (tooOld) return OLD_COMMAND_REPLY;
-    if (agent.id === getPrimaryAgentId()) return stopPrimaryWork(`Stopped ${agent.name}'s work. ${agent.name} is still here.`);
+    const main = named.find((a) => a.id === getPrimaryAgentId());
+    if (main) return stopPrimaryWork(`Stopped ${main.name}'s work. ${main.name} is still here.`);
+    if (named.length > 1) return severalNamed(wanted, named, 'Text "kill <id>" with the id of the one you mean.');
 
+    const [agent] = named;
     terminateAgent(agent.id, 'Killed via iMessage command', true);
     return `Terminated agent "${agent.name}" (${agent.id}).`;
   } catch (err) {

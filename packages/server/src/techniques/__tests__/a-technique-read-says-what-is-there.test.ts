@@ -1,4 +1,4 @@
-// A technique read reports a failure as one, pages an over-long line, and lists no engine snapshots as files.
+// A technique read reports a failure as one and points back by id, pages an over-long line, and lists no engine snapshots as files.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,6 +49,12 @@ describe('a technique read says what is there', () => {
     expect(res.isError).toBe(true);
     expect(res.content.startsWith('Error: section "nowhere" not found')).toBe(true);
     expect((env.db as Database.Database).prepare('SELECT usage_count AS n FROM techniques WHERE id = ?').get(id)).toEqual({ n: 0 });
+  });
+
+  it('the help after a missing section names the technique by its id, not a name two can share', async () => {
+    const { id } = make('plain', { displayName: 'Shared name' });
+    const res = await call('agent-main', 'technique_read', { name: id, action: 'section', section_name: 'nowhere' });
+    expect(res.content.match(new RegExp(`technique_read\\(name="${id}"`, 'g'))).toHaveLength(3);
   });
 
   it('one line over the cap gives its head and how to read the rest, not the same line again', async () => {

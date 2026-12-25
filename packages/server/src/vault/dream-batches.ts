@@ -57,8 +57,8 @@ function parseArchiveMessages(conv: VaultConversation): ParsedArchiveMessage[] |
 }
 
 // Aggressive pre-LLM trimming: the Dreamer needs what the user wanted and what the agent decided. Rules,
-// most aggressive first: drop role='tool' messages; keep only text blocks of assistant content-block
-// arrays; drop user messages that are purely tool_result blocks; drop platform noise; drop filler (acks,
+// most aggressive first: drop role='tool' messages; keep only the text of content-block arrays (a pure
+// tool_result or tool_use message leaves nothing); drop platform noise; drop filler (acks,
 // thanks) and assistant process narration; drop other roles' messages under 30 chars after compression (a
 // user's short line is often the correction itself).
 export function preprocessMessages(messages: ParsedArchiveMessage[]): ParsedArchiveMessage[] {
@@ -69,26 +69,9 @@ export function preprocessMessages(messages: ParsedArchiveMessage[]): ParsedArch
 
     if (role === 'tool') continue;
 
-    if (role === 'assistant') {
-      content = extractArchiveText(content);   // what the agent said, not which tools it called
-    } else if (role === 'user') {
-      // A "user" message can be a tool_result wrapper (sub-agent replies); drop it, it has no prose value.
-      const trimmed = content.trim();
-      if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
-        try {
-          const parsed = JSON.parse(trimmed);
-          if (Array.isArray(parsed)) {
-            const blocks = parsed as Array<Record<string, unknown>>;
-            const allToolResults = blocks.length > 0 && blocks.every(b => b.type === 'tool_result');
-            if (allToolResults) continue; // drop entirely
-            const textParts = blocks
-              .filter(b => b.type === 'text' && typeof b.text === 'string')
-              .map(b => b.text as string);
-            if (textParts.length === 0) continue;
-            content = textParts.join('\n');
-          }
-        } catch { /* not JSON, leave as-is */ }
-      }
+    if (role === 'assistant' || role === 'user') {
+      content = extractArchiveText(content);   // the words only: not which tools were called, nor their results
+      if (!content.trim()) continue;
     }
 
     if (isPlatformNoise(content)) continue;
@@ -148,21 +131,16 @@ export function classifyTrivial(conv: VaultConversation): string | null {
   const cleaned = preprocessMessages(raw);
   if (cleaned.length === 0) return 'no content after platform-noise strip';
 
-  let proseChars = 0;
-  let assistantText = 0;
-  let userText = 0;
-  for (const m of cleaned) {
-    const role = (m.role ?? '').toLowerCase();
-    const content = m.content ?? '';
-    if (role === 'tool') continue;
-    proseChars += content.length;
-    if (role === 'assistant') assistantText += content.length;
-    if (role === 'user') userText += content.length;
-  }
+  // What a person said is read however short: the size rules are for a conversation with no line of theirs left.
+  const saidBy = (who: string) => cleaned.filter((m) => (m.role ?? '').toLowerCase() === who);
+  if (saidBy('user').length > 0) return null;
 
+  const chars = (list: ParsedArchiveMessage[]): number => list.reduce((n, m) => n + m.content.length, 0);
+  const proseChars = chars(cleaned);
+  const assistantText = chars(saidBy('assistant'));
   if (cleaned.length < 4 && proseChars < 400) return `tiny (${cleaned.length} msgs, ${proseChars} prose chars)`;
   if (proseChars < 200) return `low signal (${proseChars} prose chars after compression)`;
-  if (assistantText < 100 && userText < 100) return 'no substantive prose from either side';
+  if (assistantText < 100) return 'no substantive prose';
 
   return null;
 }

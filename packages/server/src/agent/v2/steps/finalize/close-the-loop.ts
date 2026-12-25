@@ -30,16 +30,16 @@ export async function scheduleCompletionReport(ctx: FinalizeContext): Promise<vo
   // handed in since turn start, so reported once; one-shot only; a peer row only as its own card from a person; unreported.
   if (isA2ATurn) {
     try {
-      const justCompleted = db.prepare(`
+      const justCompleted = (db.prepare(`
         SELECT w.id AS id, w.title AS title, ${handInFieldExpr('w', 'note')} AS result, ${handInFieldExpr('w', 'outcome')} AS outcome FROM work w
         WHERE ${taskScope('w')} AND w.agent_id = ?
           AND ${handedInSinceExpr('w')}
           AND w.state NOT IN ('sent_back', 'abandoned')
           AND w.repeat_interval IS NULL AND NOT (${peerOriginSql('w')} AND NOT (w.requester_id IS ?
             AND EXISTS (SELECT 1 FROM messages s WHERE s.id = w.source_message_id AND s.a2a_thread_id IS NULL)))
-          AND NOT ${ownerEvidencedClose('w')}
         ORDER BY w.updated_at ASC
-      `).all(agentId, tsToMs(turnStartedAt) ?? 0, agentId) as Array<{ id: string; title: string; result: string | null; outcome: string | null }>;
+      `).all(agentId, tsToMs(turnStartedAt) ?? 0, agentId) as Array<{ id: string; title: string; result: string | null; outcome: string | null }>)
+        .filter((t) => !ownerEvidencedClose(t.id));
       if (justCompleted.length > 0) {
         const notDone = justCompleted.some(t => t.outcome === 'cant_be_done');
         const taskLines = justCompleted

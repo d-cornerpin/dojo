@@ -519,7 +519,7 @@ function readRange(what: string, file: string, lines: string[], startLine: numbe
   return { error: `Error: ${what} is ${size.toLocaleString()} chars, too large for a single read (cap: ${cap.toLocaleString()}). Page through with explicit line ranges, e.g. lines="${startLine}-${midpoint}" then lines="${midpoint + 1}-${endLine}".` };
 }
 
-function formatSection(technique: { name: string; directoryPath: string; instructions: string | null }, args: Record<string, unknown>): string {
+function formatSection(technique: { id: string; name: string; directoryPath: string; instructions: string | null }, args: Record<string, unknown>): string {
   const md = technique.instructions ?? '';
   const lines = md.split('\n');
   const sectionName = args.section_name as string | undefined;
@@ -541,9 +541,9 @@ function formatSection(technique: { name: string; directoryPath: string; instruc
         `Error: section "${sectionName}" not found in "${technique.name}".\n` +
         `Available sections: ${available}.\n\n` +
         `Try one of:\n` +
-        `  • technique_read(name="${technique.name}", action="search", query="${sectionName.toLowerCase()}"): greps TECHNIQUE.md + supporting files for that term\n` +
-        `  • technique_read(name="${technique.name}", action="section", section_name="<one of the available titles above>")\n` +
-        `  • technique_read(name="${technique.name}", action="outline"): full structure if the list above isn't enough\n\n` +
+        `  • technique_read(name="${technique.id}", action="search", query="${sectionName.toLowerCase()}"): greps TECHNIQUE.md + supporting files for that term\n` +
+        `  • technique_read(name="${technique.id}", action="section", section_name="<one of the available titles above>")\n` +
+        `  • technique_read(name="${technique.id}", action="outline"): full structure if the list above isn't enough\n\n` +
         `Do NOT fall back to memory or exec the technique directory: the on-disk file is the source of truth and the actions above will reach it.`
       );
     }
