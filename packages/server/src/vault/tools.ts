@@ -20,9 +20,6 @@ const logger = createLogger('vault-tools');
 
 // Narrative filler phrases the engine strips silently; only unambiguous patterns.
 const BLOAT_STRIP_PATTERNS: Array<{ re: RegExp; replacement: string }> = [
-  // The engine auto-prepends [YYYY-MM-DD], so a duplicate date prefix is redundant.
-  { re: /\b[Oo]n \d{4}-\d{2}-\d{2}[,:]?\s+/g, replacement: '' },
-  { re: /\b[Dd]uring (?:a|the) conversation on \d{4}-\d{2}-\d{2}[,:]?\s+/g, replacement: '' },
   { re: /\b[Tt]he user (?:mentioned|said|noted|stated|indicated|told (?:me|us)|expressed) (?:that )?/g, replacement: '' },
   { re: /\b[Ii]t was (?:determined|noted|observed|found|decided|established|confirmed) that\s+/g, replacement: '' },
   { re: /\b(?:[Ll]ooking back|[Gg]oing forward|[Mm]oving forward|[Ii]n summary|[Tt]o summarize)[,:]\s+/g, replacement: '' },

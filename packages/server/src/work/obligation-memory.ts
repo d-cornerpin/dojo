@@ -13,6 +13,7 @@ import { taskScope, projectScope } from './tracker-view.js';
 import { heldExpr } from './done/hold.js';
 import type { Question } from '../agent/decide.js';
 import { judgment } from '../agent/decision-hooks.js';
+import { turnContext } from '../agent/turn-context.js';
 
 const logger = createLogger('obligation-memory');
 
@@ -263,9 +264,8 @@ export function hasCommitmentHistory(agentId: string): boolean {
   return row !== undefined;
 }
 
-// THE SAME ANSWER AT THE DOOR: the board read (`work_update(action="list")`) never lists commitments, so
-// the answer goes there in the snapshot's words from the same reader. It is a tool RESULT, so it costs zero
-// cached prefix bytes.
+// THE SAME ANSWER AT THE DOOR: the board read (`work_update(action="list")`) takes its commitment lines from
+// the snapshot's reader, with no title on a kept turn. A tool RESULT, so it costs zero cached prefix bytes.
 
 export const COMMITMENT_POSITION_NONE =
   'Commitments: none open. Every commitment on your board is closed, so nothing is owed, '
@@ -275,9 +275,13 @@ export function commitmentPositionLine(agentId: string): string | null {
   if (!hasCommitmentHistory(agentId)) return null;
   const live = liveCommitments(agentId);
   if (live.length === 0) return COMMITMENT_POSITION_NONE;
-  return `Commitments: ${live.length} open commitment${live.length === 1 ? '' : 's'}. `
-    + 'The complete list is in the OPEN COMMITMENTS snapshot in your context; this tool lists '
-    + 'tasks and projects only.';
+  const count = `Commitments: ${live.length} open commitment${live.length === 1 ? '' : 's'}.`;
+  // A turn kept to one conversation is shown no title from elsewhere.
+  if (turnContext(agentId)?.keptTo != null) {
+    return `${count} Their titles are not shown on this turn, so do not tell anyone a promise was never made.`;
+  }
+  const rows = live.map((r) => `- [${r.id}] ${r.title.replace(/\s+/g, ' ').trim() || '(no description)'} (${r.state})`);
+  return `${count} Every one, newest first:\n${rows.join('\n')}`;
 }
 
 // THE REST OF THE BOARD, COUNTED: counts, never lists (O(1) bytes, so no cap or ageing horizon), beside

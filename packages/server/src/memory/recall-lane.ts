@@ -205,7 +205,7 @@ export const UNRESOLVED_OBLIGATION_MARK =
 // The snapshot is CURRENT STATE, so it is its own block outside the END RELEVANT MEMORY frame ("written earlier").
 // It carries no as-of stamp: serving a turn opens an ask row it counts, so a stamp would change every turn and
 // the block must stay byte-identical until its content changes.
-export const SNAPSHOT_HEAD = '═══ OPEN COMMITMENTS: COMPLETE SNAPSHOT ═══';
+export const SNAPSHOT_HEAD = '═══ OPEN COMMITMENTS ═══';
 export const SNAPSHOT_TAIL = '═══ END OPEN COMMITMENTS ═══';
 
 const SNAPSHOT_SUPERSEDES =
@@ -223,12 +223,13 @@ const snapshotOpenBody = (total: number): string =>
   + 'for you, listed below, and that is the whole of what is owed. Anything not listed here is '
   + 'not owed: do not report it as outstanding, parked, pending or waiting.';
 
-const snapshotUnlistedBody = (total: number): string =>
+const snapshotPartialBody = (total: number, shown: number): string =>
   `${SNAPSHOT_SUPERSEDES} The work board holds ${total} open commitment${total === 1 ? '' : 's'} `
-  + 'for you, and that is the whole of what is owed. Their titles are not shown on this turn.';
+  + 'for you, and not every title is shown here: do not tell anyone a promise was never made or is not '
+  + `owed because you do not see it below.${shown > 0 ? ' work_update(action="list") shows every title.' : ''}`;
 
 // States the REST of the board as four counts, never rows (O(1) bytes, so no cap needed).
-// work_update(action="list") lists tracker items only, not asks or commitments, and the sentence says so.
+// work_update(action="list") lists tracker items and commitment titles, not asks, and the sentence says so.
 export const snapshotBoardLine = (b: BoardCounts): string =>
   `Beyond commitments, your work board holds ${b.asks} open ask${b.asks === 1 ? '' : 's'} `
   + `(${b.asksBlocked} blocked) and ${b.tracker} open tracker `
@@ -236,20 +237,22 @@ export const snapshotBoardLine = (b: BoardCounts): string =>
   + `${b.trackerBlocked} ${b.trackerBlocked === 1 ? 'is' : 'are'} blocked. Those two counts are `
   + 'complete: they are the whole board, not a sample, so do not state a different number for '
   + 'what you have open. For the rows themselves call work_update(action="list"), which lists '
-  + 'the tracker items, not the asks, and not the commitments above.';
+  + 'the tracker items and every commitment title, not the asks.';
 
 function renderSnapshot(s: { total: number; rows: string[]; board: BoardCounts }): string {
+  const complete = s.rows.length === s.total;
   const head = SNAPSHOT_HEAD;
   const board = snapshotBoardLine(s.board);
   if (s.total === 0) return `${head}\n${SNAPSHOT_EMPTY_BODY}\n${board}\n${SNAPSHOT_TAIL}`;
-  if (s.rows.length === 0) return `${head}\n${snapshotUnlistedBody(s.total)}\n${board}\n${SNAPSHOT_TAIL}`;
+  const body = complete ? snapshotOpenBody(s.total) : snapshotPartialBody(s.total, s.rows.length);
+  if (s.rows.length === 0) return `${head}\n${body}\n${board}\n${SNAPSHOT_TAIL}`;
   const shown = s.rows.map((r, i) => `${i + 1}. ${r}`);
   const hidden = s.total - s.rows.length;
   const tail = hidden > 0
     ? `\n… and ${hidden} more open commitment${hidden === 1 ? '' : 's'} not listed `
       + `(the ${s.rows.length} newest are shown; the count above is the whole set)`
     : '';
-  return `${head}\n${snapshotOpenBody(s.total)}\n${board}\n${shown.join('\n')}${tail}\n${SNAPSHOT_TAIL}`;
+  return `${head}\n${body}\n${board}\n${shown.join('\n')}${tail}\n${SNAPSHOT_TAIL}`;
 }
 
 export function renderRecalledBlock(p: RecallLanePayload): string | null {
@@ -419,9 +422,9 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
       // A recalled promise is resolved against the work board before it is served as owed; a dead one would be wrong.
       const verdict = obligationVerdict(e.content);
       if (verdict.kind === 'closed') continue;  // the spine says it is not owed: it is not memory, it is noise
-      // While the snapshot renders, obligation-shaped hits are its material: a live one is already in it, and
-      // "anything not listed is not owed" covers an unresolvable one. With no snapshot, each hit renders as itself.
-      if (snapshot !== null && verdict.kind !== 'not-an-obligation') continue;
+      // While the snapshot lists every commitment, obligation-shaped hits are its material; a turn kept to one
+      // conversation is shown none from elsewhere. Otherwise each hit renders as itself.
+      if (snapshot !== null && (kept !== null || snapshot.rows.length === snapshot.total) && verdict.kind !== 'not-an-obligation') continue;
       // The citation and the source's words lead and share the preview's room, so the lane's worst case is unchanged.
       const source = formatCitationSuffix(e.citation).trim().replace(/^(\[source: .{80}).+\]$/, '$1…]');
       const note = formatSourceNote(e.source ?? '').replace(/^, /, '');

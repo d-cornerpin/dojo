@@ -13,6 +13,7 @@ import { runMigrations } from '../../../db/migrations.js';
 import { insertMessage } from '../../../memory/message-store.js';
 import { createLeafSummary } from '../../../memory/dag.js';
 import { openTrackerTask } from '../../../work/tracker-store.js';
+import { writeTaskLog } from '../../../tracker/task-log.js';
 import { memoryRouter } from '../memory.js';
 
 const AGENT = 'agent-forensic';
@@ -32,7 +33,9 @@ beforeAll(() => {
     createLeafSummary(AGENT, text, 4, [source], '2026-01-05 10:00:00', '2026-01-05 11:00:00');
   }
   const task = openTrackerTask({ title: 'Call the plumber', assignedTo: AGENT, createdBy: AGENT, origin: { kind: 'user_direct', sourceMessageId: null, turn: null, convKey: null } });
-  mockDb.current.prepare("UPDATE work SET notes = 'the old gate code is 4411' WHERE id = ?").run(task);
+  mockDb.current.prepare("UPDATE work SET notes = 'the old gate code is 4411', goal = 'A room for 40', result = 'Booked for 40', evidence_json = ? WHERE id = ?")
+    .run(JSON.stringify([{ kind: 'command', ref: 'book-room --seats 40' }]), task);
+  writeTaskLog({ taskId: task, fromEntity: 'owner', entryKind: 'observation', note: 'the spare key under the mat' });
 });
 
 describe('the forensic search', () => {
@@ -45,5 +48,15 @@ describe('the forensic search', () => {
   it('shows the words of a task found by its notes', async () => {
     const [hit] = await find('gate code');
     expect(hit).toMatchObject({ kind: 'task', preview: expect.stringContaining('gate code is 4411') });
+  });
+
+  it('finds a task by a note in its activity', async () => {
+    expect(await find('spare key under')).toMatchObject([{ kind: 'task', preview: expect.stringContaining('spare key under the mat') }]);
+  });
+
+  it('finds a task by its goal, its result and its evidence', async () => {
+    for (const words of ['A room for 40', 'Booked for 40', 'book-room --seats']) {
+      expect(await find(words)).toMatchObject([{ kind: 'task', preview: expect.stringContaining(words) }]);
+    }
   });
 });

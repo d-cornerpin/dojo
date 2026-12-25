@@ -529,10 +529,12 @@ export async function spawnNextDreamerBatch(primaryId: string): Promise<void> {
 
   // Path 1: in-memory fast path.
   if (state && state.currentIndex + 1 < state.batches.length) {
+    const previousIds = state.batches[state.currentIndex]?.ids ?? [];
     const nextIndex = state.currentIndex + 1;
     state.currentIndex = nextIndex;
-    state.recoveryDepth = 0; // fresh batch, reset overflow-recovery counter
     const batch = state.batches[nextIndex];
+    // Another part of the same archive keeps its overflow count, so a part that never fits runs out of splits.
+    if (!batch.ids.some((id) => previousIds.includes(id))) state.recoveryDepth = 0;
 
     logger.info(`Injecting next Dreamer batch ${nextIndex + 1}/${state.batches.length}`, {
       archivesInBatch: batch.ids.length,

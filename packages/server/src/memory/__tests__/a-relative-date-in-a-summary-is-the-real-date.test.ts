@@ -134,6 +134,16 @@ describe('the engine settles the written summary against the dates in its input'
     expect(text).not.toContain('Dec 19');
   });
 
+  it('a wrong day written with a short weekday is replaced too', async () => {
+    const text = await kept('Meeting next Friday (Fri, Dec 19) on Q1, and next Friday (Thurs. Dec 19) again.', SUNDAY_INPUT);
+    expect(text).not.toContain('Dec 19');
+  });
+
+  it('a quantity or a time in brackets stays, with the day before it', async () => {
+    const text = await kept('Deliver next Friday (12 boxes).', SUNDAY_INPUT);
+    expect(text).toContain('next Friday (2026-12-18) (12 boxes)');
+  });
+
   it('the phrase the model wrote with no day gets the engine’s day beside it', async () => {
     const text = await kept('Meeting next Friday on Q1.', SUNDAY_INPUT);
     expect(text).toContain('next Friday (2026-12-18)');

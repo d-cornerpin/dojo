@@ -46,8 +46,13 @@ export function writeRealDatesForSummary(text: string, createdAt: string): strin
   });
 }
 
+const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
+const DATE = String.raw`(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,? )?(?:\d{4}-\d\d?-\d\d?|\d\d?/\d\d?(?:/\d{2,4})?|${MONTH} \d\d?(?:st|nd|rd|th)?|\d\d?(?:st|nd|rd|th)? ${MONTH})(?:,? \d{4})?`;
+// A bracket that holds a date and nothing else: only that may be written over.
+const DATE_ONLY_RE = new RegExp(String.raw`^${DATE}(?: or ${DATE})?$`, 'i');
+
 /** The finished summary settled against the dates the engine wrote in the input: a phrase carrying no day (or a
- *  short wrong one) gets the engine's form, the right form is left, and a phrase the input dates two ways, or not
+ *  wrong one) gets the engine's form, the right form is left, and a phrase the input dates two ways, or not
  *  at all, stays as the model wrote it. The model's other words, and the owner's quotes, are untouched. */
 export function settleSummaryDates(summary: string, input: string): string {
   const forms = new Map<string, string | null>();
@@ -58,7 +63,8 @@ export function settleSummaryDates(summary: string, input: string): string {
   return summary.replace(WRITTEN_PHRASE_RE, (span, phrase: string | undefined, bracket: string | undefined, at: number) => {
     const form = phrase === undefined || !namesADay(phrase, at, summary) ? undefined : forms.get(phrase.toLowerCase());   // a quote or no day: left
     if (!form || bracket === form) return span;
-    return bracket === undefined || (bracket.length <= 20 && /\d/.test(bracket)) ? `${phrase} (${form})` : span;
+    const kept = bracket === undefined || DATE_ONLY_RE.test(bracket) ? '' : ` (${bracket})`;
+    return `${phrase} (${form})${kept}`;
   });
 }
 

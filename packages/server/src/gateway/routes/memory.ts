@@ -428,21 +428,26 @@ memoryRouter.get('/forensic-search', (c) => {
     });
   }
 
+  // Every text a task's page shows, so what is found here is what the owner reads there.
   const taskRows = db.prepare(
-    `SELECT w.id AS id, w.title AS title, w.description AS description,
-            w.notes AS notes, w.agent_id AS assigned_to, ${msToText('w.opened_at')} AS created_at
+    `SELECT w.id AS id, w.title AS title, w.agent_id AS assigned_to, ${msToText('w.opened_at')} AS created_at,
+            concat_ws(char(10), w.title, w.description, w.goal, w.result, w.notes,
+              (SELECT group_concat(value, char(10)) FROM json_tree(CASE WHEN json_valid(w.evidence_json) THEN w.evidence_json END)
+                WHERE type = 'text'),
+              (SELECT group_concat(concat_ws(char(10), json_extract(e.payload, '$.note'), json_extract(e.payload, '$.reason'),
+                        json_extract(e.payload, '$.action_taken')), char(10))
+                 FROM work_events e WHERE e.work_id = w.id AND json_valid(e.payload))) AS shown
        FROM work w
-      WHERE ${taskScope('w')} AND (w.title LIKE ? ESCAPE '\\' OR w.description LIKE ? ESCAPE '\\' OR w.notes LIKE ? ESCAPE '\\')
+      WHERE ${taskScope('w')} AND shown LIKE ? ESCAPE '\\'
       ORDER BY w.opened_at DESC LIMIT ?`,
-  ).all(like, like, like, limit) as Array<{ id: string; title: string; description: string | null; notes: string | null; assigned_to: string | null; created_at: string }>;
+  ).all(like, limit) as Array<{ id: string; title: string; shown: string; assigned_to: string | null; created_at: string }>;
   for (const r of taskRows) {
-    const haystack = `${r.title}\n${r.description ?? ''}\n${r.notes ?? ''}`;
     hits.push({
       kind: 'task',
       id: r.id,
       agentId: r.assigned_to,
       title: r.title,
-      preview: snippetAround(haystack, q),
+      preview: snippetAround(r.shown, q),
       createdAt: r.created_at,
     });
   }
