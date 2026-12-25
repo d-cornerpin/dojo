@@ -153,6 +153,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'exec',
+    writes: true,
     description: 'Run ONE program directly and return its output, with NO shell. `argv` is an array: the first element is the program, every other element is one literal argument. Because there is no shell, characters like | > < * $ ` && ; are ordinary text, they do NOT pipe, redirect, glob or substitute. Use the `shell` tool when you need any of those. **Before reaching for exec, scan the tool index for a purpose-built tool**, there are dedicated tools for reading files (file_read), writing files (file_write), patching files (file_patch), web fetch (web_fetch), calendar, drive, forms, office docs, tracker, vault, scheduling, sending messages, and more. Use exec only when no purpose-built tool fits. If the task is "look at the chat / recall what was said," call recall_recent_thread instead of digging through files. Example: exec({ argv: ["ls", "-la", "~/projects"] }). Returns stdout and stderr.',
     effects: [{ kind: 'proc', from: 'args.argv' }],
     input_schema: {
@@ -393,6 +394,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'share_file',
+    writes: true,
     concurrency: 'safe',
     description: 'Get a download URL for an existing file. The link opens from any device while the Cloudflare tunnel runs; without it, only on this Mac, and the result says which. Use this when the user asks for a link to a file, wants to download something, or you need to share a file that already exists on disk. Returns a full clickable URL. IMPORTANT: Give the user the URL exactly ONCE as plain text. Do NOT repeat it, do NOT wrap it in markdown, do NOT add extra formatting.',
     effects: [{ kind: 'fs_read', from: 'args.path' }],
@@ -656,7 +658,7 @@ export const toolDefinitions: ToolDefinition[] = [
     // It adds no refusal: gate rows live in `tools/gates.ts`, not `effects[]`.
     effects: [
       { kind: 'net', from: 'args.url' },
-      { kind: 'fs_write', from: 'derived:the canvas screenshot directory', scope: { at: 'tree', template: '~/.dojo/data/canvas-shots' } },
+      { kind: 'fs_write', from: 'derived:the canvas screenshot directory', aside: true, scope: { at: 'tree', template: '~/.dojo/data/canvas-shots' } },
     ],
     input_schema: {
       type: 'object',
@@ -841,7 +843,7 @@ export const toolDefinitions: ToolDefinition[] = [
   {
     name: 'send_to_agent',
     description: '**USE THIS TOOL when responding to any inbound message that starts with `[A2A:` or `[SOURCE: AGENT MESSAGE FROM`.** Other agents CANNOT see your chat, they only see what you send via this tool. If you write a chat reply instead of calling send_to_agent on an inter-agent turn, the originating agent gets nothing and the engine will nudge you to retry. The pattern: do the work, call send_to_agent once with the right intent on the same thread_id, end your turn. Do not also write a chat summary, it\'s invisible to the originator and gets suppressed by the engine.\n\nSend a structured message to another agent. Every message MUST specify an intent, there is no default. The intent controls whether the receiver wakes to act. **Default to a wake intent unless you are certain the receiver has nothing to do with the message.** Wake intents (receiver wakes): QUESTION, ASSIGN, BLOCK (open thread, response expected); ANSWER, DELIVERABLE (close thread but receiver still wakes because they were waiting); COMPLETE, FAIL (close thread and wake, receiver almost always needs to react to your work being done or failed: forward, notify, decide next step). No-wake intents (ambient context only, receiver does NOT wake): FYI, STATUS. Use FYI/STATUS only when the content is genuinely just for awareness and requires no action. Messages are grouped by thread_id, omit to start a new thread, or include the thread_id from the inbound message to reply on that thread. Silence is a valid response. Do not acknowledge acknowledgements.\n\nTracker integration: when you use intent="ASSIGN", the DOJO automatically creates a tracker task assigned to the receiver. You do NOT need to call work_open, the task is structurally created at delivery time. The tool result returns the task ID so you can track progress with work_update(action="get"). The receiver gets the task ID in their incoming message, and their final reply on that thread (ANSWER, DELIVERABLE, COMPLETE or FAIL) hands the task in. This means PM can spot stalled assignments automatically. Use ASSIGN whenever the work is multi-step; use QUESTION or BLOCK for one-shot exchanges that don\'t need tracking.',
-    effects: [{ kind: 'send', from: 'args.agent' }, { kind: 'fs_read', from: 'args.attach_paths[]', leaves: true }],
+    effects: [{ kind: 'send', from: 'args.agent', aside: true }, { kind: 'fs_read', from: 'args.attach_paths[]', leaves: true }],
     input_schema: {
       type: 'object',
       properties: {
@@ -894,7 +896,7 @@ export const toolDefinitions: ToolDefinition[] = [
   {
     name: 'broadcast_to_group',
     description: 'Send a message to every agent in a group at once. This is THE tool for group-wide announcements, status updates, or coordinating a squad. Each member receives it as if via send_to_agent. Like send_to_agent, intent is REQUIRED, choose carefully because broadcasting a wake intent will wake every member of the group.',
-    effects: [{ kind: 'send', from: 'args.group_id' }],
+    effects: [{ kind: 'send', from: 'args.group_id', aside: true }],
     input_schema: {
       type: 'object',
       properties: {
@@ -1570,7 +1572,7 @@ export const toolDefinitions: ToolDefinition[] = [
     // agent's own uploads dir, so no agent writes into another's.
     effects: [
       { kind: 'fs_read', from: 'args.file_paths[]', leaves: true },
-      { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } },
+      { kind: 'fs_write', from: 'derived:the calling agent uploads directory', aside: true, scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } },
     ],
     input_schema: {
       type: 'object',
@@ -1732,6 +1734,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'voice_call_end',
+    writes: true,
     description: 'Hang up an active phone call you initiated (or are participating in). Use after the conversation has reached a natural conclusion or when the call needs to be terminated (recipient ended verbally but didn\'t hang up, escalating off-topic, etc.). Returns whether the hang-up succeeded.',
     effects: [],
     input_schema: {
@@ -1981,6 +1984,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── System Control Tools ──
   {
     name: 'mouse_click',
+    writes: true,
     description: 'Move the mouse to coordinates and click. Use after screen_screenshot to identify target positions.',
     effects: [{ kind: 'proc', from: 'derived:cliclick' }],
     input_schema: {
@@ -1995,6 +1999,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'mouse_move',
+    writes: true,
     description: 'Move the mouse without clicking. Useful for hovering to reveal tooltips or menus.',
     effects: [{ kind: 'proc', from: 'derived:cliclick' }],
     input_schema: {
@@ -2008,6 +2013,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'keyboard_type',
+    writes: true,
     description: 'Type text or press key combinations. Use for filling forms, entering commands, or keyboard shortcuts.',
     effects: [{ kind: 'proc', from: 'derived:cliclick' }],
     input_schema: {
@@ -2024,7 +2030,7 @@ export const toolDefinitions: ToolDefinition[] = [
     description: 'Take a screenshot and describe what is visible using a vision model, this is for YOU to perceive the screen (then act, e.g. before mouse_click to find targets). Returns a text description with approximate coordinates for interactive elements. Pass `query` to focus the description on what you\'re looking for (recommended).\n\nIMPORTANT, do NOT use this to "show the user the screen." If the user wants to SEE your live screen, watch what you are doing, or take control of this Mac remotely (common when they\'re away and need to click/approve something here), use `screen_broadcast` instead, it opens a live, interactive viewer in their canvas. screen_screenshot only gives YOU a still snapshot; it shows the user nothing.',
     effects: [
       { kind: 'proc', from: 'derived:screencapture' },
-      { kind: 'fs_write', from: 'derived:the screenshot temp directory' },
+      { kind: 'fs_write', from: 'derived:the screenshot temp directory', aside: true },
     ],
     input_schema: {
       type: 'object',
@@ -2696,6 +2702,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'set_capability_model',
+    writes: true,
     description: 'Change which model the DOJO uses for a media/perception capability, on the user\'s behalf ("use Flux for image generation", "switch the video model to Veo", "use the on-device whisper for transcription"). Do this yourself with this tool when asked, don\'t tell the user to go change it in Settings. The model must already be added and enabled in Settings → Models and actually have that capability, if it isn\'t, this changes nothing and returns the list of valid models so you can pick correctly. Capabilities: image (image_create: pictures and SVGs, also from pictures and videos), video (video_create), tts (tts_create / spoken audio), music (music_create), vision (the fallback model that reads images + screenshots), transcription (speech-to-text; also accepts local:whisper or local:moonshine for the on-device engines). NOTE: this is only for the platform capability models, to change the PRIMARY agent\'s own chat model, use update_agent instead.',
     effects: [],
     input_schema: {
@@ -2738,6 +2745,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'set_voice',
+    writes: true,
     description: 'Change the voice you speak with and/or its playback speed, on the user\'s behalf ("use the Easton voice", "switch to a British voice", "slow your voice down", "talk a bit faster"). Do this yourself with this tool when asked, don\'t tell the user to change it in Settings. The voice name is matched against the on-device voices first, then the Hume cloud library if cloud voice is set up; if nothing matches it returns every on-device voice by group (US women, US men, UK women, UK men, Characters) instead of changing anything. Speed is 0.5–2 where 1 is normal. Provide a voice, a speed, or both. Changes take effect the next time voice mode starts.',
     effects: [],
     input_schema: {
@@ -2759,6 +2767,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'set_channel',
+    writes: true,
     description: 'Turn a communication channel on or off on the user\'s behalf ("turn on the iMessage bridge", "disable SMS", "enable Twilio voice calls"). This is something you DO for the user with this tool, do NOT tell them to go flip it in the dashboard themselves; that is exactly what this tool is for. Channels: imessage (the iMessage bridge, needs the owner starred on the Approved list in Settings → Channels), twilio (the Twilio integration master switch, needs Twilio credentials configured), sms (Twilio text messaging), voice_calls (Twilio phone calls). If a prerequisite is missing it tells you what to set up first rather than half-enabling a broken channel. To add someone to a channel\'s allowed-sender list, use add_safe_sender instead.',
     effects: [],
     input_schema: {
@@ -2781,6 +2790,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'set_daily_limit',
+    writes: true,
     description: 'Set or remove the Dojo\'s daily spending limit on the owner\'s word ("raise today\'s limit to $20", "remove the spending limit"). `limit_usd` above 0 sets it in US dollars; 0 removes it. The limit counts paid providers only; free local models are never limited. Answers with today\'s spend against the new limit.',
     effects: [],
     input_schema: {
@@ -2826,6 +2836,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'raise',
+    writes: true,
     description: 'Record that you are bringing the owner something they did not ask for, before you tell them. decision "tell": you are about to tell them now on channel; say in why what made this channel and this moment right; the result says exactly how to reach them. For channel "dashboard" when your reply goes to someone else, put the words for the owner in message and they are posted on the owner\'s dashboard. decision "never": the owner asked you not to raise this kind of thing again; put a whole sentence of theirs in why. about: message ids, memory ids, or the labels a look gave ([c1], [m1]). One call per topic. To come back to something later, record a commitment with a time instead.',
     effects: [],
     input_schema: {

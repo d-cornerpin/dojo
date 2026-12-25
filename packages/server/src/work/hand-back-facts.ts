@@ -6,7 +6,7 @@
 import { getDb } from '../db/connection.js';
 import { appendWorkEvent } from './store.js';
 import { formatTimeForAgent } from '../services/format-time.js';
-import { isEffectfulTool } from '../agent/v2/steps/execute/effectful-call.js';
+import { changesSomething } from '../agent/tools/registry.js';
 import { outboundChannelForTool, outboundRecipientForTool } from '../agent/v2/outbound.js';
 import { redactDeclaredSecretArgs } from '../credentials/secret-fields.js';
 import { receiptOfSend } from '../receipts/store.js';
@@ -53,7 +53,7 @@ function effectsOf(agentId: string, turnNumber: number | null): DeadTurnEffect[]
     }
   }
   return calls
-    .filter((c) => isEffectfulTool(c.name) && results.get(c.id) !== true)
+    .filter((c) => changesSomething(c.name, c.input as Record<string, unknown> | undefined) && results.get(c.id) !== true)
     .map((c) => {
       const went = !results.has(c.id) && receiptOfSend(agentId, { callId: c.id }) !== null;
       return { name: c.name, input: c.input, finished: results.has(c.id) || went, went };

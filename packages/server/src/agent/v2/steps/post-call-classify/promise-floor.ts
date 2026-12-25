@@ -1,8 +1,8 @@
 // The promise floor: a user turn whose reply only promises, with nothing behind it, gets one more
 // round to do the work, record it, or check it.
 
-import { classifyTool } from '@dojo/shared';
 import { createLogger } from '../../../../logger.js';
+import { changesSomething } from '../../../tools/registry.js';
 import { CLOSING_WORK_OPS, isWorkVerb, toolOpKey } from '../../../../tools/work-verbs.js';
 import { broadcast } from '../../../../gateway/ws.js';
 import { type AgentTurnState } from '../../state.js';
@@ -59,7 +59,7 @@ export function runPromiseFloor(
     (forwardPromise || standingPromise || standingStateClaim !== null || laterPromise)
   ) {
     const didEffectfulWorkThisTurn = state.toolResults.some(
-      (tr) => !tr.isError && !!tr.name && classifyTool(tr.name, tr.arguments) === 'effectful-action',
+      (tr) => !tr.isError && !!tr.name && changesSomething(tr.name, tr.arguments),
     );
     const transitionedATaskThisTurn = state.toolResults.some(
       (tr) => !tr.isError && CLOSING_WORK_OPS.has(toolOpKey(tr.name, tr.arguments)),

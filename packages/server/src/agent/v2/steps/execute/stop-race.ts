@@ -13,6 +13,7 @@ import type { PendingToolResult } from './index.js';
 import { NOTHING_RAN } from '../../../engine-lines.js';
 import { postAgentNotice } from '../../../agent-notice.js';
 import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.js';
+import { changesSomething } from '../../../tools/registry.js';
 import { identicalCallSignature } from '../../repeat-rule.js';
 
 const logger = createLogger('v2-loop');
@@ -43,7 +44,8 @@ export async function runUnlessStopped(
   }
   if (winner !== 'stop') return { stopped: false, outcome: winner.outcome };
 
-  const acted = classifyTool(tc.name, tc.arguments as Record<string, unknown> | undefined) !== 'retrieval';
+  // The declaration says what changes the world; the name only widens the warning, to the Dojo's own books.
+  const acted = changesSomething(tc.name, tc.arguments) || classifyTool(tc.name, tc.arguments) !== 'retrieval';
   logger.info('v2: owner stop ended the wait on a running tool call', { tool: tc.name }, agentId);
   followAbandoned(agentId, tc, work);
   return { stopped: true, result: cancelled(agentId, tc, CUT_BY_STOP + (acted ? MAY_HAVE_ACTED : '')) };
@@ -80,7 +82,7 @@ export function stopCutOutcome(agentId: string, tc: ToolCall, answer: readonly T
 /** The abandoned call keeps its own life; its result is read here only. An action (send, write, command) is
  *  reported to the owner and to the agent, in the same words, when it lands; a read is only logged. */
 function followAbandoned(agentId: string, tc: ToolCall, work: Promise<ToolOutcome>): void {
-  const isAction = classifyTool(tc.name, tc.arguments as Record<string, unknown> | undefined) === 'effectful-action';
+  const isAction = changesSomething(tc.name, tc.arguments);
   const key = cutKey(agentId, tc);
   if (outboundChannelForTool(tc.name) !== null) cutSends.set(key, { outcome: 'unsettled' });
   const settle = (completed: boolean): void => {

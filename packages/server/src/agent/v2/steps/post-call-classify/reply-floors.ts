@@ -18,9 +18,10 @@ import { tsToMs } from '../../../../work/tracker-view.js';
 import { findToolResult } from '../../../../memory/kept-results.js';
 import { SMS_PART_CHARS } from '../../../../twilio/client.js';
 import { callerEffects } from '../../../tools/gates.js';
-import { isPreview } from '../../../tools/types.js';
+import { changesSomething, effectsFor } from '../../../tools/registry.js';
+import { EFFECT_FROM_ARGS, isPreview } from '../../../tools/types.js';
 import { resolveHomePath } from '../../../path-resolve.js';
-import { channelOfSendTool, classifyTool, isBareNoReplySentinel, offeredChoices } from '@dojo/shared';
+import { channelOfSendTool, isBareNoReplySentinel, offeredChoices } from '@dojo/shared';
 import { fileHandoverWords } from '../../turn-address.js';
 import { onLiveCall } from '../../forced-reply.js';
 import { CHOICES_RULE } from '../../../../prompt/assembler.js';
@@ -63,20 +64,21 @@ function quotedSpans(text: string): string[] {
     .filter((s) => s.split(' ').length >= 8);
 }
 
-/** The saves the display classifier calls bookkeeping, so its class cannot see them: a memory, a contact, a technique. */
+/** The saves into the Dojo's own books, which are no change in the world: a memory, a contact, a login. */
 const SAVES_BY_NAME: ReadonlySet<string> = new Set([
-  'vault_remember', 'vault_update', 'contact_remember', 'contact_update', 'save_technique', 'update_technique',
+  'vault_remember', 'vault_update', 'contact_remember', 'contact_update', 'credential_add', 'credential_update',
 ]);
 
 /** Whether a later write made good a failed one: the same path, or a file inside it when a folder was named. */
 const landedOn = (failed: string, written: string): boolean =>
   `${resolveHomePath(written)}/`.startsWith(`${resolveHomePath(failed).replace(/\/+$/, '')}/`);
 
-/** Was anything saved this turn: a memory, a contact or a technique stored, or any writing tool that is not
- *  a send. A read that fails counts as a save, so the floor never accuses on a missing answer. */
+/** Was anything saved this turn: a memory, a contact or a login stored, a file fetched to a place the call
+ *  can name, or any change that is not a send. A read that fails counts as a save, so the floor never accuses on a missing answer. */
 function savedThisTurn(state: AgentTurnState, ctx: PostCallClassifyContext): boolean {
-  const saved = state.toolResults.some((r) => !r.isError && !isPreview(r.name, r.arguments) && (SAVES_BY_NAME.has(r.name)
-    || (classifyTool(r.name, r.arguments) === 'effectful-action' && channelOfSendTool(r.name) === null)));
+  const saved = state.toolResults.some((r) => !r.isError && (SAVES_BY_NAME.has(r.name)
+    || (channelOfSendTool(r.name) === null
+      && (changesSomething(r.name, r.arguments) || effectsFor(r.name)?.some((e) => e.aside && e.kind === 'fs_write' && e.from.startsWith(EFFECT_FROM_ARGS))))));
   if (saved) return true;
   try {
     return !!ctx.db.prepare('SELECT 1 FROM vault_entries WHERE agent_id = ? AND created_at >= ? LIMIT 1').get(ctx.agentId, ctx.turnStartedAt);

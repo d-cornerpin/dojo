@@ -259,7 +259,7 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
   {
     name: 'outlook_download_attachment',
     description: 'Download an email attachment to local disk. Use outlook_list_attachments first to get the attachment ID.',
-    effects: [{ kind: 'fs_write', from: 'args.save_path' }],
+    effects: [{ kind: 'fs_write', from: 'args.save_path', aside: true }],
     input_schema: {
       type: 'object',
       properties: {
@@ -273,7 +273,7 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
   {
     name: 'teams_download_attachment',
     description: 'Download a Teams chat-message attachment to local disk. Most Teams attachments are SharePoint-backed file references; this tool resolves the share link and saves the bytes. Use teams_list_attachments first to discover the attachment ID. Returns the saved path plus a follow-up hint based on file type.',
-    effects: [{ kind: 'fs_write', from: 'args.save_path' }],
+    effects: [{ kind: 'fs_write', from: 'args.save_path', aside: true }],
     input_schema: {
       type: 'object',
       properties: {
@@ -288,7 +288,7 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
   {
     name: 'onedrive_download',
     description: 'Save any OneDrive file (PDF, picture, Word, Excel, any type) onto this Mac so file_read and the local tools can work on it. Reads from the account\'s own drive, or from the shared drive or SharePoint library named by drive_id. To change a Word, Excel or PowerPoint file, use the Office tools with file_id (and drive_id) instead of downloading a copy.',
-    effects: [{ kind: 'fs_write', from: 'args.save_path' }],
+    effects: [{ kind: 'fs_write', from: 'args.save_path', aside: true }],
     input_schema: {
       type: 'object',
       properties: {

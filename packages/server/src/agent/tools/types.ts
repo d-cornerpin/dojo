@@ -32,6 +32,8 @@ export interface ToolEffect {
   leaves?: true;
   /** The call returns names, sizes and types only, never bytes, so it is asked as a listing. */
   names?: true;
+  /** Not a change by itself: a copy fetched or made to be looked at, or a message to another agent. */
+  aside?: true;
 }
 
 export type EffectIndirection = 'attachment_row' | 'technique_dir' | 'agent_canvas_file' | 'office_local_path';
@@ -92,7 +94,8 @@ export interface ToolDefinition {
   fields?: Readonly<Record<string, ToolFieldDeclaration>>;
   /** The run class: safe runs in parallel, serial ordered, agent/special one at a time. Absent = special. */
   concurrency?: 'safe' | 'serial' | 'agent' | 'special';
-  /** Changes an account's data, so an agent needs the full level on that account (`access/workspace.ts`). */
+  /** The call changes something `effects` cannot name: a setting, the screen, a call, or an account's data, where an
+   *  agent then needs the full level on that account (`access/workspace.ts`). */
   writes?: true;
   maxResultTokens?: number;
   scale?: ToolScale;   // what ONE call can do (several ids, a page); a sibling of input_schema, never on the wire

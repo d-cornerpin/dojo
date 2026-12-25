@@ -660,6 +660,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'office_replace_in_presentation',
+    writes: true,
     description: 'Find and replace text across all slides in an existing PowerPoint. Same limitation as the Word equivalent: matches text contained within a single formatted run. File ID preserved.',
     effects: [],
     input_schema: {
@@ -674,6 +675,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'office_insert_slide',
+    writes: true,
     description: 'Insert a new slide at a specific position (zero-based) in an existing PowerPoint. Existing slides shift down. New slide uses a simple title + body layout.',
     effects: [],
     input_schema: {
@@ -689,6 +691,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'office_delete_slide',
+    writes: true,
     description: 'Delete a slide from an existing PowerPoint by zero-based index. Remaining slides shift up.',
     effects: [],
     input_schema: {

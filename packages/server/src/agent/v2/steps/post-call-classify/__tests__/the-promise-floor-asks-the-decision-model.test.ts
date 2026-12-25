@@ -27,7 +27,7 @@ describe('the promise floor reads the decision model', () => {
 
   it('a yes with a receipt this turn gets none', async () => {
     modelSays({ only_promises_to_start: true });
-    const out = await endTurn(PROMISE, [{ name: 'send_email', arguments: { to: 'a@example.com' } }]);
+    const out = await endTurn(PROMISE, [{ name: 'gmail_send', arguments: { to: 'a@example.com' } }]);
     expect(steered(out)).not.toContain('promise-floor');
   });
 

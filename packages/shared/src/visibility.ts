@@ -466,11 +466,11 @@ const TOOL_OVERRIDES: Readonly<Record<string, ToolDisplayClass>> = {
   exec: 'effectful-action',
   raise: 'effectful-action',
   keyboard_type: 'effectful-action', mouse_click: 'effectful-action',
-  // `shell` is `exec`'s other half; engine sites read this class, so it counts as real work like exec.
+  // `shell` is `exec`'s other half.
   shell: 'effectful-action',
   // effectful, but the 'list' token in these two names would misfire past 'add'/'create'.
   slides_add_bullet_list: 'effectful-action', tasks_create_list: 'effectful-action',
-  // The right-dock views render content visibly, so `delivery`; `effectful-action` would count them as work.
+  // The right-dock views render content visibly, so `delivery`.
   canvas_render: 'delivery',
   open_browser: 'delivery',
   // 'list'/'add'/'call'/'get' tokens would misfire; these are internal.
@@ -530,7 +530,7 @@ const BOOKKEEPING_EXACT: ReadonlySet<string> = new Set([
 // Verb tokens (name split on '_'). Retrieval beats effectful (slides_get_style reads); `mark` goes first.
 const EFFECTFUL_VERBS: ReadonlySet<string> = new Set([
   'send', 'reply', 'forward',
-  // `draft` writes into the owner's Drafts folder, so it counts as real work.
+  // `draft` writes into the owner's Drafts folder, so it gets an action's badge.
   'draft',
   'create', 'write', 'edit', 'append', 'insert', 'replace', 'update',
   'delete', 'remove', 'patch',

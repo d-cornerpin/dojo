@@ -3,7 +3,8 @@
 
 import { getAllToolDefinitions } from './definitions.js';
 import { TOOL_CATEGORIES } from '../../tools/categories.js';
-import type { ToolDefinition, ToolEffect } from './types.js';
+import { workOperation } from '../../tools/work-verbs.js';
+import { isPreview, type EffectKind, type ToolDefinition, type ToolEffect } from './types.js';
 import type { ToolHandler } from './handler.js';
 import { handlerFor } from './handlers.js';
 
@@ -66,6 +67,18 @@ export function registryToolDefinitions(): ToolDefinition[] {
 
 export function effectsFor(name: string): readonly ToolEffect[] | undefined {
   return getToolRegistry().get(name)?.effects;
+}
+
+const CHANGES: ReadonlySet<EffectKind> = new Set(['fs_write', 'fs_delete', 'send', 'shell', 'applescript']);
+
+/** Does this call change something in the world (a file, an account, a setting, a message to a person)? Read from the
+ *  tool's own declaration; `classifyTool` in `@dojo/shared` decides only what the chat shows. The Dojo's own books
+ *  (memory, the board) are no, except a reminder, which reaches the owner; a preview is no. */
+export function changesSomething(name: string, args?: Record<string, unknown>): boolean {
+  if (isPreview(name, args)) return false;
+  const entry = getToolRegistry().get(name);
+  return entry?.def.writes === true || entry?.effects.some((e) => CHANGES.has(e.kind) && !e.aside) === true
+    || workOperation(name, args) === 'work_open:reminder';
 }
 
 /** Derived from declarations, so a new secret field is covered the moment it is declared. */

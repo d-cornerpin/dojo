@@ -200,7 +200,7 @@ describe('T22 controls: the 2026-07-08 case this floor was built for stays red',
 describe('T22 controls: the untouched guards still bound the floor', () => {
   it('the effectful-work exemption is unchanged', async () => {
     const st = advance(stateWith(), {
-      toolResults: [{ toolCallId: 'tc-2', name: 'send_email', isError: false, content: 'sent', arguments: { to: 'a@b.c' } }],
+      toolResults: [{ toolCallId: 'tc-2', name: 'gmail_send', isError: false, content: 'sent', arguments: { to: 'a@b.c' } }],
     });
     expect((await floor(st, ctxFor(), scratch(EMPTY_PROMISE))).directive).toBe('proceed');
   });

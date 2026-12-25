@@ -8,6 +8,7 @@ import { isTrainerAgent } from '../../../../config/platform.js';
 import { resolveRecipientDisplay } from '../../../../contacts/resolve-recipient.js';
 import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.js';
 import { estimateTokens } from '../../../../memory/budget.js';
+import { changesSomething } from '../../../tools/registry.js';
 import { getFilteredTools } from '../../../tools/surface.js';
 import { recipientIdsMatch } from '../../../recipient-identity.js';
 import { settleSentFiles } from '../../../pending-attachments.js';
@@ -19,7 +20,6 @@ import { sendsToAnotherPerson } from '../../send-recipient.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { bumpEffectfulCalls } from '../../turn-record.js';
 import { createLogger } from '../../../../logger.js';
-import { isEffectfulTool } from './effectful-call.js';
 import type { ExecuteContext, PendingToolResult } from './index.js';
 import { homeDir } from '../../../../home.js';
 
@@ -70,7 +70,7 @@ export async function recordToolResultEffects(
 
   // Success-only, same discipline as the once-guard: a failed call performed no
   // side effect and must not block the abort re-arm.
-  const wasEffectful = toolResult.isError !== true && isEffectfulTool(tc.name);
+  const wasEffectful = toolResult.isError !== true && changesSomething(tc.name, tc.arguments);
   state = advance(state, {
     toolCallsExecutedThisTurn: state.toolCallsExecutedThisTurn + 1,
     nonIdempotentCallsThisTurn: state.nonIdempotentCallsThisTurn + (wasEffectful ? 1 : 0),

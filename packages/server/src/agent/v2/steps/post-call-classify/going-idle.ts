@@ -2,7 +2,7 @@
 // its broader sibling going-idle-with-in-progress, and the reconciliation after the latter already ran.
 // `turnCtx.goingIdleDetectorRanThisTurn` must outlive the iteration, or a nudged turn would be nudged again.
 
-import { classifyTool } from '@dojo/shared';
+import { changesSomething } from '../../../tools/registry.js';
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
 import { CLOSING_WORK_OPS, toolOpKey } from '../../../../tools/work-verbs.js';
@@ -89,11 +89,11 @@ export async function runGoingIdle(
     const transitionedThisTurn = state.toolResults.some(tr => CLOSING_WORK_OPS.has(toolOpKey(tr.name, tr.arguments)));
 
     // Bookkeeping is enforced only on a turn that worked a task (task-triggered, or a real side effect),
-    // never on a conversation turn. Membership comes from `classifyTool`, so new tools cannot fall out;
+    // never on a conversation turn. Membership comes from the tool's declaration, so new tools cannot fall out;
     // `work_note` and `work_open:task` count too, since tending the tracker is task work.
     const countsAsTaskWork = (name: string, args?: Record<string, unknown>): boolean => {
       const key = toolOpKey(name, args);
-      return classifyTool(name, args) === 'effectful-action' ||
+      return changesSomething(name, args) ||
         key === 'work_note' || key === 'work_open:task';
     };
     const schedulerTurn = mostRecentInbound?.origin_intent === 'scheduler' || (lastUserMessageContent ?? '').includes('[SOURCE: SCHEDULER');
@@ -106,7 +106,7 @@ export async function runGoingIdle(
       const recentSideEffects: Array<{ name: string; preview: string }> = [];
       for (let i = state.toolResults.length - 1; i >= 0 && recentSideEffects.length < 4; i--) {
         const tr = state.toolResults[i];
-        if (!tr.name || classifyTool(tr.name, tr.arguments) !== 'effectful-action') continue;
+        if (!tr.name || !changesSomething(tr.name, tr.arguments)) continue;
         if (tr.isError) continue;
         const preview = (tr.content ?? '').replace(/\s+/g, ' ').slice(0, 160);
         recentSideEffects.push({ name: tr.name, preview });

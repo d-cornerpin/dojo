@@ -1050,7 +1050,7 @@ export const slidesToolDefinitions: ToolDefinition[] = [
   {
     name: 'slides_export_pngs',
     description: 'Export Google Slides as individual PNG files so a vision-capable agent can actually look at how the slides render. Returns a list of {slide_index, page_id, path, width, height}. After this tool returns, call file_read on each path to load the image into context. REQUIRES A VISION-CAPABLE MODEL: if your model lacks vision the tool will refuse rather than waste an export, and you should either ask the user to switch your model or delegate the review to a vision-capable peer. Tip: export only the slides you need (slide_indices) rather than the whole deck, since each loaded image consumes a lot of context tokens.',
-    effects: [{ kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
+    effects: [{ kind: 'fs_write', from: 'derived:the calling agent uploads directory', aside: true, scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     input_schema: {
       type: 'object',
       properties: {

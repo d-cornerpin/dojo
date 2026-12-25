@@ -54,4 +54,12 @@ describe('a reply that claims a save with none made is steered once', () => {
     expect(await fired(CLAIM, [{ name: 'sheets_write', arguments: { spreadsheet_id: 's1' } }])).toBe(0);
     expect(await fired(CLAIM, [{ name: 'imessage_send', arguments: { recipient: 'PERSON', message: 'hi' } }])).toBe(1);
   });
+
+  it('a file fetched to a named place counts; a picture made to be looked at and a previewed patch do not', async () => {
+    modelSays({ claims_saved_or_written: true });
+    expect(await fired(CLAIM, [{ name: 'onedrive_download', arguments: { item_id: 'i', save_path: '/tmp/list.pdf' } }])).toBe(0);
+    expect(await fired(CLAIM, [{ name: 'show_to_user', arguments: { file_paths: ['/tmp/a.png'] } }])).toBe(1);
+    expect(await fired(CLAIM, [{ name: 'screen_screenshot' }])).toBe(1);
+    expect(await fired(CLAIM, [{ name: 'file_patch', arguments: { path: '/tmp/a.txt', patches: [], dry_run: true } }])).toBe(1);
+  });
 });
