@@ -527,7 +527,7 @@ export const commsHandlers: ToolHandlerMap = {
     }
 
     // The agent's own send, bound to its Stop.
-    const result = await sendIMessageWithAttachments(recipient, words, attachmentPaths, { agentId });
+    const result = await sendIMessageWithAttachments(recipient, words.trim() ? message! : '', attachmentPaths, { agentId });
     const held = result.heldFiles ?? [];
     const failed = result.failedFiles.filter((f) => !held.includes(f));
     const gone = [...result.sentFiles, ...held];

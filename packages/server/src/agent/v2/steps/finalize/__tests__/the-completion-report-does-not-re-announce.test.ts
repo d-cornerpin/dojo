@@ -236,6 +236,30 @@ describe('POSITIVE CONTROL — the ack-and-ghost fix is not narrowed', () => {
 // ════════════════════════════════════════════════════════════════════════
 
 describe('the guard narrows nothing else', () => {
+  it("a can't-be-done hand-in is reported as not done, never as done", async () => {
+    const t = Date.now() - 5 * 60_000;
+    handedInTask('task-cant', 'no-delivery', Date.now(), t);
+    mockDb.current!.prepare("UPDATE work_events SET payload = ? WHERE work_id = 'task-cant'")
+      .run(JSON.stringify({ outcome: 'cant_be_done', items: [], note: 'The shop has closed.', filedBy: AGENT }));
+
+    await scheduleCompletionReport(ctx(asTurnStartedAt(t)));
+
+    const [event] = reportEvents();
+    expect(event.content).toContain(`"${TITLE}" (NOT done: handed in as can't be done), The shop has closed.`);
+    expect(event.content).toContain('except those marked NOT done, which you say could not be done and why');
+    expect(event.content).not.toContain('You just finished');
+  });
+
+  it('every unreported hand-in is named, and one sent back is not told as done', async () => {
+    const t = Date.now() - 5 * 60_000;
+    for (let i = 1; i <= 7; i++) handedInTask(`task-${i}`, 'no-delivery', Date.now() + i, t);
+    mockDb.current!.prepare("UPDATE work SET state = 'sent_back' WHERE id = 'task-1'").run();
+
+    await scheduleCompletionReport(ctx(asTurnStartedAt(t)));
+
+    expect(reportEvents()[0].content.split('\n').filter((l) => l.startsWith('  - "'))).toHaveLength(6);
+  });
+
   it('non-A2A turns never reach the selector at all', async () => {
     const t = Date.now() - 5 * 60_000;
     delivery('d-a2a2', { channel: 'a2a', tool: 'send_to_agent' });

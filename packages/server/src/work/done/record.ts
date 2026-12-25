@@ -35,8 +35,9 @@ export function latestHandIn(workId: string, eventId?: number): (HandInRecord & 
 export const handedInSinceExpr = (a: string): string =>
   `EXISTS (SELECT 1 FROM work_events h WHERE h.work_id = ${a}.id AND h.kind = 'handed_in' AND h.created_at >= ?)`;
 
-export const handInNoteExpr = (a: string): string =>
-  `(SELECT json_extract(h.payload, '$.note') FROM work_events h WHERE h.work_id = ${a}.id AND h.kind = 'handed_in' ORDER BY h.id DESC LIMIT 1)`;
+/** SQL: one field of the newest hand-in of the row under alias `a`. */
+export const handInFieldExpr = (a: string, field: 'note' | 'outcome'): string =>
+  `(SELECT json_extract(h.payload, '$.${field}') FROM work_events h WHERE h.work_id = ${a}.id AND h.kind = 'handed_in' ORDER BY h.id DESC LIMIT 1)`;
 
 export const handInDeliveriesExpr = (a: string): string =>
   `(SELECT json_extract(i.value, '$.ref') FROM work_events h, json_each(h.payload, '$.items') i

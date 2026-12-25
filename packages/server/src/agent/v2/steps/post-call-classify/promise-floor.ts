@@ -15,7 +15,8 @@ import { servedBy } from '../../../../work/task-turns.js';
 import { continueLoop, proceed, type StepOutcome } from '../step-outcome.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 import { turnWindow } from './job-turn-end.js';
-import { userWords } from '../../turn-address.js';
+import { isTextChannel, userWords } from '../../turn-address.js';
+import { wordsNotYetSent, wordsSentTo } from '../../deliveries.js';
 
 const logger = createLogger('v2-loop');
 
@@ -105,17 +106,26 @@ export function runPromiseFloor(
           agentId, turnNumber, convKey: chosenConvKey,
         }, agentId);
       } else {
+        // A text reply that has not left yet would be replaced by a bare correction, so it is asked for whole.
+        const unsent = isTextChannel(ctx.turnCtx.address?.deliveryChannel)
+          && wordsNotYetSent(persistedContent, wordsSentTo(agentId, turnNumber, ctx.turnCtx.root?.conversationId ?? null)) !== '';
+        const who = userWords(ctx.turnCtx.address);
+        const notGone = unsent ? ` Your reply has not gone to ${who} yet: [no-reply] sends it as written; otherwise write the ` +
+          `complete corrected answer, which replaces it.` : '';
         const steer = standingStateClaim !== null ? (
-          // Check before asserting. The reply is already shown, so the round ends with [no-reply] or only
-          // the correction, and is bounded to that answer so it does not pick up other work.
+          // Check before asserting. The round ends with [no-reply] or a correction, and is bounded to that
+          // answer so it does not pick up other work.
           `[System] Your reply told ${userWords(ctx.turnCtx.address)} what is currently scheduled or owed ('${quoted}'), ` +
           `but nothing this turn read the board, so that came from memory rather than from a row. ` +
           `Check it before you assert it: work_update(action="list") for the live tracker, plus ` +
-          `calendar_agenda if you named a calendar event. ${userWords(ctx.turnCtx.address, true)} already has your reply, so do ` +
-          `not say it again: if every line matches what the board actually holds, end the turn ` +
-          `with [no-reply]; if a line is wrong, send ${userWords(ctx.turnCtx.address)} only that correction, starting with "Correction:", in a line or ` +
-          `two, without repeating the lines that were right: a row that is abandoned, closed, or ` +
-          `was never created is not "on deck" and will not fire. This round is for checking THAT ` +
+          `calendar_agenda if you named a calendar event. ` +
+          (unsent
+            ? `If every line matches what the board actually holds, end the turn with [no-reply].${notGone} And `
+            : `${userWords(ctx.turnCtx.address, true)} already has your reply, so do ` +
+              `not say it again: if every line matches what the board actually holds, end the turn ` +
+              `with [no-reply]; if a line is wrong, send ${userWords(ctx.turnCtx.address)} only that correction, starting with "Correction:", in a line or ` +
+              `two, without repeating the lines that were right: `) +
+          `a row that is abandoned, closed, or was never created is not "on deck" and will not fire. This round is for checking THAT ` +
           `answer: do not pick up new work you were not asked for.`
         ) : standingPromise ? (
           `[System] Your reply made a STANDING promise to ${userWords(ctx.turnCtx.address)} ('${quoted}'), a commitment ` +
@@ -123,13 +133,13 @@ export function runPromiseFloor(
           `will carry it out. A promise that lives only in this conversation does not survive a ` +
           `session reset. Either record what you can actually deliver where it will be kept ` +
           `(vault_remember with verbatim:true and pin:true for a standing instruction; work_open ` +
-          `for a tracked task or a scheduled reminder), or tell ${userWords(ctx.turnCtx.address)} honestly what you can ` +
-          `and cannot do. Do not repeat the promise without recording it.`
+          `for a tracked task or a scheduled reminder), or ${unsent ? 'say in your answer' : `tell ${who}`} honestly what you can ` +
+          `and cannot do. Do not repeat the promise without recording it.${notGone}`
         ) : laterPromise ? (
           `[System] Your reply to ${userWords(ctx.turnCtx.address)} promised to follow up later ('${quoted}'), but nothing this turn scheduled it, ` +
-          `so nothing will do it. Set it up now with work_open (a scheduled reminder) and end the turn with [no-reply], or tell ` +
-          `${userWords(ctx.turnCtx.address)} in one line that no reminder is set, so the follow-up will not happen by itself. ` +
-          `If a reminder for this is already on your board, end the turn with [no-reply].`
+          `so nothing will do it. Set it up now with work_open (a scheduled reminder) and end the turn with [no-reply], or ` +
+          `${unsent ? 'say in your answer' : `tell ${who} in one line`} that no reminder is set, so the follow-up will not happen by itself. ` +
+          `If a reminder for this is already on your board, end the turn with [no-reply].${notGone}`
         ) : (
           `[System] Your reply to ${userWords(ctx.turnCtx.address)} read as a promise to start ('${quoted}') but the turn ` +
           `was about to end with no work done. Do the work NOW with tool calls and deliver the result. If you will not, say so plainly. ` +

@@ -8,7 +8,7 @@ import { redactHandedCredentials } from '../../../../credentials/secret-fields.j
 import { withRoutingState } from '@dojo/shared';
 import { resolveRecipientDisplay } from '../../../../contacts/resolve-recipient.js';
 import { outboundRoot, describeOutboundRoot } from '../../outbound-root.js';
-import { resolveDeliveryChannel } from '../../turn-address.js';
+import { isTextChannel, resolveDeliveryChannel } from '../../turn-address.js';
 import { steerFired } from '../../steer-queue.js';
 import { withOutboundAsync, recordHeld, recordedId } from '../../outbound.js';
 import { queueReply, wordsSentTo, wordsNotYetSent, promoteStartLineToAnswer } from '../../deliveries.js';
@@ -104,9 +104,6 @@ interface RouteDecision {
   readonly wholeRepeat: boolean;
   readonly files: string[];
 }
-
-const TEXT_CHANNELS = ['imessage', 'sms', 'email', 'teams'] as const;
-const isTextChannel = (d: ReplyDestination): d is typeof TEXT_CHANNELS[number] => (TEXT_CHANNELS as readonly string[]).includes(d);
 
 /** Queues, speaks or holds the terminal reply. It never advances the state. */
 async function sendOrHold(state: AgentTurnState, ctx: FinalizeContext, r: RouteDecision): Promise<void> {

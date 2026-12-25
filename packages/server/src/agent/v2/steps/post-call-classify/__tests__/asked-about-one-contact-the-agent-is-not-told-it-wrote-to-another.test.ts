@@ -45,7 +45,7 @@ describe('asked about Host, the agent is not told it wrote to Hostess', () => {
 
   it('a denial about Hostess is still corrected by the mail to her', () => {
     expect(decide("I haven't sent it to Hostess yet.")).toEqual({
-      content: '[Engine receipt: you DID send email to Hostess just now. Answer truthfully; do not re-send.]',
+      content: '[Engine receipt: the record shows email to Hostess just now. If your reply is about that send, correct it and do not re-send; otherwise write your reply again as it was.]',
     });
   });
 });

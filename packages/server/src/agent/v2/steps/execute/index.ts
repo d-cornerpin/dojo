@@ -154,6 +154,9 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
     sentToAgentThisTurn: state.sentToAgentThisTurn || sc.sentToAgent,
   });
   if (stoppedMidBatch) state = latchEngineCut(state, 'stop');
+  // Words beside a call that failed or was refused may claim it worked, so they are no longer the reply and the
+  // agent is asked for one. On a live call they were heard already and stay.
+  if (turnToolResults.some((r) => r.isError) && !ctx.turnCtx.phoneStreamFlushedAny) ctx.turnCtx.deferredUserReplyWithTools = null;
 
   persistXmlFallbackCollapse(ctx, turnToolResults);
 

@@ -24,6 +24,7 @@ describe('sanitizeForIMessage', () => {
     ['image keeps its alt words', 'see ![chart](https://x.test/c.png) above', 'see chart above'],
     ['two links in one line', '[a](https://a.test) and [b](https://b.test)', 'a (https://a.test) and b (https://b.test)'],
     ['literal backslash-n becomes a real newline', 'line1\\nline2', 'line1\nline2'],
+    ['a backslash-n in fenced code stays', '```js\nlines.join("\\n")\n```', 'lines.join("\\n")'],
     ['three or more newlines collapse to two', 'a\n\n\n\nb', 'a\n\nb'],
     ['outer whitespace trimmed', '  hi  ', 'hi'],
     ['snake_case does not block a real italic', 'snake_case and *star at end*', 'snake_case and star at end'],

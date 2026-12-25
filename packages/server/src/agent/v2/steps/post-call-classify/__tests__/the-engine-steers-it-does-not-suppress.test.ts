@@ -189,6 +189,6 @@ describe('a reply held by a truth guard leaves no draft bubble', () => {
     const frames = broadcastSpy.mock.calls.map((c) => c[0]);
     expect(frames).toContainEqual(expect.objectContaining({ type: 'chat:chunk', messageId: 'msg-draft', done: true }));
     expect(frames).toContainEqual(expect.objectContaining({ type: 'chat:workingnote', messageId: 'msg-draft', content: reply }));
-    expect(out.state.steerQueue.pending.map((e) => e.content).join('\n')).toContain('you DID send email to the caterer');
+    expect(out.state.steerQueue.pending.map((e) => e.content).join('\n')).toContain('the record shows email to the caterer');
   });
 });

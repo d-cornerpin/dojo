@@ -99,15 +99,17 @@ export function outputPersistenceClassifier(
 // The "respond once" floor lives in agent/v2/loop.ts, keyed on a delivery
 // receipt written by the transport, never on phrase matching of the text.
 
-/** Weak local models emit literal `\n` and pad with blank lines; JSON-shaped text is skipped. */
+/** Weak local models write literal `\n` for every break. Text with a real break or a backtick keeps them (code, paths). */
+export const unescapeLineBreaks = (text: string): string => (/[\n`]/.test(text.trim()) ? text : text.replace(/\\n/g, '\n'));
+
+/** A reply with its literal breaks undone and blank-line padding cut; JSON-shaped text is skipped. */
 export function sanitizeAssistantText(content: string | null): string | null {
   if (content == null) return content;
   const trimmed = content.trim();
   if (trimmed.length === 0) return content;
   // JSON must never be rewritten: structured payloads are the user's data.
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) return content;
-  return content
-    .replace(/\\n/g, '\n')
+  return unescapeLineBreaks(content)
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }

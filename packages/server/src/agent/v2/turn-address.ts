@@ -46,7 +46,11 @@ export function resolveDeliveryChannel(addr: Pick<TurnAddress, 'kind' | 'boundCh
   return addr.boundChannel ?? 'dashboard';
 }
 
-const ROUTED: ReadonlySet<ReplyDestination> = new Set(['imessage', 'sms', 'email', 'teams', 'phone']);
+const TEXT_CHANNELS = ['imessage', 'sms', 'email', 'teams'] as const;
+/** A reply on this channel leaves as a message, when the turn ends; a dashboard or a caller has it as it is written. */
+export const isTextChannel = (d: ReplyDestination | undefined): d is typeof TEXT_CHANNELS[number] => (TEXT_CHANNELS as readonly unknown[]).includes(d);
+
+const ROUTED: ReadonlySet<ReplyDestination> = new Set([...TEXT_CHANNELS, 'phone']);
 
 export function computeTurnAddress(input: ComputeTurnAddressInput): TurnAddress {
   const { counterparty: cp } = input;

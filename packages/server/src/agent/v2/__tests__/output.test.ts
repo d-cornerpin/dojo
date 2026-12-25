@@ -104,6 +104,13 @@ describe('sanitizeAssistantText (#39)', () => {
     expect(sanitizeAssistantText('line1\\nline2\\nline3')).toBe('line1\nline2\nline3');
   });
 
+  it('keeps a literal \\n in a reply that has real line breaks or code', () => {
+    const fenced = 'Join them:\n```js\nlines.join("\\n");\n```';
+    expect(sanitizeAssistantText(fenced)).toBe(fenced);
+    expect(sanitizeAssistantText('Use `lines.join("\\n")`.')).toBe('Use `lines.join("\\n")`.');
+    expect(sanitizeAssistantText('The file is\nC:\\new.txt')).toBe('The file is\nC:\\new.txt');
+  });
+
   it('collapses 3+ consecutive newlines to 2', () => {
     expect(sanitizeAssistantText('a\n\n\n\nb')).toBe('a\n\nb');
     expect(sanitizeAssistantText('a\n\n\nb')).toBe('a\n\nb');

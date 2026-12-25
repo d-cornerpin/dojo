@@ -7,7 +7,7 @@ import { createLogger } from '../../../../logger.js';
 import { insertEngineEventIfAbsent } from '../../../../memory/message-store.js';
 import { taskScope, tsToMs } from '../../../../work/tracker-view.js';
 import { peerOriginSql } from '../../../../work/peer-origin.js';
-import { handedInSinceExpr, handInNoteExpr, ownerEvidencedClose } from '../../../../work/done/record.js';
+import { handedInSinceExpr, handInFieldExpr, ownerEvidencedClose } from '../../../../work/done/record.js';
 import { queueSelfWake } from '../../../shared-state.js';
 import { getOwnerName, isPrimaryAgent } from '../../../../config/platform.js';
 import { resolveRecipientDisplay } from '../../../../contacts/resolve-recipient.js';
@@ -31,23 +31,24 @@ export async function scheduleCompletionReport(ctx: FinalizeContext): Promise<vo
   if (isA2ATurn) {
     try {
       const justCompleted = db.prepare(`
-        SELECT w.id AS id, w.title AS title, ${handInNoteExpr('w')} AS result FROM work w
+        SELECT w.id AS id, w.title AS title, ${handInFieldExpr('w', 'note')} AS result, ${handInFieldExpr('w', 'outcome')} AS outcome FROM work w
         WHERE ${taskScope('w')} AND w.agent_id = ?
           AND ${handedInSinceExpr('w')}
+          AND w.state NOT IN ('sent_back', 'abandoned')
           AND w.repeat_interval IS NULL AND NOT (${peerOriginSql('w')} AND NOT (w.requester_id IS ?
             AND EXISTS (SELECT 1 FROM messages s WHERE s.id = w.source_message_id AND s.a2a_thread_id IS NULL)))
           AND NOT ${ownerEvidencedClose('w')}
         ORDER BY w.updated_at ASC
-        LIMIT 5
-      `).all(agentId, tsToMs(turnStartedAt) ?? 0, agentId) as Array<{ id: string; title: string; result: string | null }>;
+      `).all(agentId, tsToMs(turnStartedAt) ?? 0, agentId) as Array<{ id: string; title: string; result: string | null; outcome: string | null }>;
       if (justCompleted.length > 0) {
+        const notDone = justCompleted.some(t => t.outcome === 'cant_be_done');
         const taskLines = justCompleted
-          .map(t => `  - "${t.title}"${t.result ? `, ${t.result.replace(/\s+/g, ' ').slice(0, 160)}` : ''}`)
+          .map(t => `  - "${t.title}"${t.outcome === 'cant_be_done' ? " (NOT done: handed in as can't be done)" : ''}${t.result ? `, ${t.result.replace(/\s+/g, ' ').slice(0, 160)}` : ''}`)
           .join('\n');
         const reportMsg = (
-          `[Engine event: completion report owed] You just finished work the owner asked for while you were talking to another agent, so they have not seen the result yet:\n` +
+          `[Engine event: completion report owed] You just ${notDone ? 'handed in' : 'finished'} work the owner asked for while you were talking to another agent, so they have not seen the result yet:\n` +
           `${taskLines}\n\n` +
-          `Write the owner ONE short completion note as your reply (the engine delivers it to the owner): that the task(s) named ABOVE are done, plus a one-line note of what you did. Hard limits:\n` +
+          `Write the owner ONE short completion note as your reply (the engine delivers it to the owner): that the task(s) named ABOVE are done${notDone ? ', except those marked NOT done, which you say could not be done and why' : ''}, plus a one-line note of what you did. Hard limits:\n` +
           `- Mention ONLY the task(s) listed above. Do NOT list, summarize, or mention ANY other tasks, blockers, projects, or your overall status, this is a completion note, not a status report or a "what needs you" rundown.\n` +
           `- One or two sentences. Do NOT redo the work or re-run tools.\n` +
           `If there is genuinely nothing worth telling them, reply with [no-reply].`

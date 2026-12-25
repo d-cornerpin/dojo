@@ -106,8 +106,8 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
     },
   },
 
-  // Denial direction: the reply denies a delivery the receipt ledger proves happened. Detection is
-  // generous; the receipt is the true gate, and the steer says do not re-send.
+  // Denial direction: the reply may deny a delivery the receipt ledger holds. Detection is generous and the
+  // receipt may be of another matter, so the steer states the record and lets the agent decide.
   {
     floor: 'delivery-denial',
     gate: (state) => !steerFired(state.steerQueue, 'delivery-denial'),
@@ -127,8 +127,8 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
       }, agentId);
       return {
         content:
-          `[Engine receipt: you DID send ${channelLabel(receipt.channel)} to ${who} ${relativeTimeAgo(receipt.createdAt)}. `
-          + `Answer truthfully; do not re-send.]`,
+          `[Engine receipt: the record shows ${channelLabel(receipt.channel)} to ${who} ${relativeTimeAgo(receipt.createdAt)}. `
+          + `If your reply is about that send, correct it and do not re-send; otherwise write your reply again as it was.]`,
       };
     },
   },
