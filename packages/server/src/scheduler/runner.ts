@@ -100,6 +100,7 @@ function missedRuns(row: Record<string, unknown>, nowMs: number, intervalMs: num
 }
 
 const DELIVERED_CLOSE = 'the run delivered its message without being handed in; closed on that delivery';
+const closeNote = (r: { deliveryId: string | null }): string => r.deliveryId ? DELIVERED_CLOSE : 'its call ended without reaching the asker';
 // A run whose task owes a person a message, that delivered it and never handed the run in, is closed on
 // that delivery once its own turn has ended (`runsReadyToCloseOnDelivery`), through the ordinary flow.
 export async function closeRunsThatDelivered(): Promise<number> {
@@ -108,9 +109,9 @@ export async function closeRunsThatDelivered(): Promise<number> {
     try { await (await import('../agent/tools/cat/measure-door.js')).remeasureTask(row.taskId); }   // judge the run on a fresh reading
     catch (err) { logger.warn('Scheduler: re-reading a delivered run\'s measure failed; left for the next tick', { taskId: row.taskId, runId: row.occurrenceId, error: String(err) }); continue; }   // one row never stops the sweep
     if (inFlightOccurrence(row.taskId)?.id !== row.occurrenceId) { logger.info('Scheduler: a delivered run was closed elsewhere while its measure was read; left alone', { taskId: row.taskId, runId: row.occurrenceId }); continue; }
-    logger.info('Scheduler: a run delivered, closing it on the message', { taskId: row.taskId, runId: row.occurrenceId, deliveryId: row.deliveryId });
+    logger.info('Scheduler: closing a run on its delivery, hand-in or ended call', { taskId: row.taskId, runId: row.occurrenceId, deliveryId: row.deliveryId });
     if (row.handedIn) { (await import('../work/done/effects.js')).onHandedIn(row.taskId, undefined, true); closed += 1; continue; }
-    const advanced = await onTaskRunComplete(row.taskId, 'complete', DELIVERED_CLOSE).catch((err: unknown) => {
+    const advanced = await onTaskRunComplete(row.taskId, 'complete', closeNote(row)).catch((err: unknown) => {
       logger.warn('Scheduler: closing a delivered run failed (non-fatal)', {
         taskId: row.taskId, runId: row.occurrenceId,
         error: err instanceof Error ? err.message : String(err),
@@ -140,7 +141,7 @@ export async function checkScheduledTasks(): Promise<void> {
     const r = ready.get(row.id);
     const h = r?.handedIn ? latestHandIn(row.id) : null;
     const [status, summary] = h ? [h.outcome === 'finished' ? 'complete' : 'failed', h.note]
-      : r ? ['complete', DELIVERED_CLOSE] : ['failed', 'the next run came due before this one was handed in'];
+      : r ? ['complete', closeNote(r)] : ['failed', 'the next run came due before this one was handed in'];
     if (!(await onTaskRunComplete(row.id, status, summary, true))) forceResetStuckRecurringTask(row.id);
     if (h) await (await import('../work/done/effects.js')).onHandedIn(row.id, undefined, true)?.decided;   // before the next run claims the task
   }

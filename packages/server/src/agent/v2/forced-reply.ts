@@ -10,6 +10,7 @@ import { turnParkedTheJob } from './engine-exit.js';
 import { advance } from './state.js';
 import { userWords } from './turn-address.js';
 import { channelOfConversation } from '../../memory/conversations.js';
+import { runHasCall } from '../../work/occurrences.js';
 
 type TurnRequest = Pick<TurnContext, 'conversationId' | 'address'> & Partial<Pick<TurnContext, 'state'>>;
 
@@ -47,7 +48,7 @@ export async function forcedReplyDue(
   const told = [line, beside].filter(Boolean).join(' ') || null;
   if (state.lastAssistantTextForIM || (told === null && !turnCtx.phoneStreamFlushedAny && (turnCtx.deferredUserReplyWithTools || (!state.replyHeld && personShownALineThisTurn(p.agentId, p.turnNumber)))) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
   if (!silenceIsAsked(turnCtx, p, state.inboundChannel)) return false;
-  const owesItsDeliverable = turnCtx.root?.kind === 'occurrence'
+  const owesItsDeliverable = turnCtx.root?.kind === 'occurrence' && !runHasCall(turnCtx.root.id, 'pending')
     && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '');
   const aPersonWaits = owedAtTurnEnd(p.agentId, p.turnNumber).length > 0;
   if (!aPersonWaits && !owesItsDeliverable) return false;

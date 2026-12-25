@@ -36,6 +36,7 @@ import {
 } from './helpers/spied-turn.js';
 
 import { runV2Turn } from '../loop.js';
+import { nextOwed } from '../owed.js';
 import { stoppedAgents, recoveryRunStreak, pendingWakeups } from '../../shared-state.js';
 import { runMigrations } from '../../../db/migrations.js';
 import { insertMessage } from '../../../memory/message-store.js';
@@ -139,6 +140,33 @@ describe('a short provider failure', () => {
 
     const row = db().prepare(`SELECT next_attempt_at AS due FROM messages WHERE id = 'msg-peer-1'`).get() as { due: number };
     expect(row.due - before).toBeGreaterThanOrEqual(60_000);
+  });
+
+  it('a helper\'s result is owed again, and taken up once the provider answers', async () => {
+    mockDb.current?.close();
+    desk(false);
+    db().prepare(`INSERT INTO agents (id, name, status, config, classification) VALUES ('yard', 'Yard Desk', 'idle', '{}', 'ronin')`).run();
+    insertMessage({
+      id: 'msg-result-1', agentId: AGENT, role: 'user', lane: 'a2a', content: '[A2A:DELIVERABLE thread:thread-0001 from:Yard Desk] the north dock is open',
+      sourceAgentId: 'yard', a2aThreadId: 'thread-0001', a2aIntent: 'DELIVERABLE', a2aRequiresResponse: true,
+    });
+    const row = () => db().prepare(`SELECT served_by_turn AS served, next_attempt_at AS due FROM messages WHERE id = 'msg-result-1'`)
+      .get() as { served: number | null; due: number | null };
+    providerFails({ status: 502, message: 'Bad Gateway' });
+    const before = Date.now();
+    await runV2Turn(AGENT);
+    expect(row().served).toBeNull();
+    expect(row().due! - before).toBeGreaterThanOrEqual(60_000);
+
+    expect(nextOwed(AGENT)).toEqual([]);   // not due yet
+
+    db().prepare(`UPDATE messages SET next_attempt_at = 1 WHERE id = 'msg-result-1'`).run();
+    callModelSpy.mockReset();
+    callModelSpy.mockResolvedValue({ content: 'The north dock is open today.', toolCalls: [], inputTokens: 10, outputTokens: 8, stopReason: 'end_turn' });
+    await runV2Turn(AGENT);
+    expect(callModelSpy).toHaveBeenCalledTimes(1);
+    expect(row().served).not.toBeNull();
+    expect(nextOwed(AGENT)).toEqual([]);
   });
 
   // The provider says half an answer and closes the connection; the error is the one model.ts raises itself.

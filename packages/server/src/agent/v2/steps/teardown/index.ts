@@ -32,8 +32,8 @@ export interface TeardownContext {
   readonly chosenConversationId: string | null;
   readonly terminalAnswerRowId: string | null;
   readonly triggerWorkId: string | null;
-  /** The engine event this turn won at pickup (null: none); finalize hands it back by the turn's exit. */
-  readonly claimedEngineEvent: { rowid: number; turnNumber: number } | null;
+  /** The engine event or helper's result this turn took at pickup (null: none); finalize hands it back by the turn's exit. */
+  readonly claimedWake: { rowid: number; turnNumber: number } | null;
   readonly toolPhaseEndedByRepeats: boolean;
   readonly counterparty: TurnCounterparty;
   readonly counterpartyIsAgentSender: boolean;

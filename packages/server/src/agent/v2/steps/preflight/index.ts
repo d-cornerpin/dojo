@@ -33,9 +33,9 @@ export interface PreflightContext {
 
 /** Mutable scratch shared by this step's sections, living for one `runPreflight` call. */
 export interface PreflightScratch {
-  /** Set at the engine-event pickup when this turn wins the CAS; finalize hands back exactly it. */
-  claimedEngineEvent: { rowid: number; turnNumber: number } | null;
-  /** The event this turn intends to claim; it becomes `claimedEngineEvent` only if the CAS wins. */
+  /** The engine event this turn won by the CAS, or the helper's result that drives it; finalize hands back exactly it. */
+  claimedWake: { rowid: number; turnNumber: number } | null;
+  /** The event this turn intends to claim; it becomes `claimedWake` only if the CAS wins. */
   pendingEngineClaim: { rowid: number } | null;
   /** Set only at persists that deliver a user-facing reply, never at acks, working notes or chip echoes.
    *  The turn record's answer is keyed on it, and `teardownContext` reads it live. */
@@ -111,7 +111,7 @@ export async function runPreflight(
   ctx: PreflightContext,
 ): Promise<PreflightStepOutcome> {
   const sc: PreflightScratch = {
-    claimedEngineEvent: null,
+    claimedWake: null,
     pendingEngineClaim: null,
     terminalAnswerRowId: null,
   };

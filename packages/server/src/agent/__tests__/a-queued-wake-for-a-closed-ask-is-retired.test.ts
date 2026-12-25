@@ -166,7 +166,7 @@ describe('t232 (race) the queued wake meets the serve boundary', () => {
 // ── the loop's own classification of the pending wake ──
 async function classify(): Promise<TurnContext> {
   const turnCtx = {} as unknown as TurnContext;
-  const scratch: PreflightScratch = { claimedEngineEvent: null, pendingEngineClaim: null, terminalAnswerRowId: null };
+  const scratch: PreflightScratch = { claimedWake: null, pendingEngineClaim: null, terminalAnswerRowId: null };
   const ctx = {
     agentId: WORKER,
     startStatusHeartbeat: () => undefined,

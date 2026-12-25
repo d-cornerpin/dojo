@@ -98,7 +98,7 @@ class LostClaim extends Error {}
 /** Run word for a run that owed a person a message and reached nobody (shown with a neutral badge). */
 export const RUN_STATUS_UNDELIVERED = 'undelivered';
 
-/** A run that owes a message and delivered it, or that was handed in during its own turn (delivered or not). */
+/** A run that delivered its message, was handed in during its own turn, or is a reminder whose call is over. */
 export interface RunReadyToClose { occurrenceId: string; taskId: string; deliveryId: string | null; handedIn: boolean }
 
 /** Is the turn its worker runs now in this process one that served this run? A row nothing runs never holds a run. */
@@ -108,23 +108,26 @@ export function runServedByOpenTurn(runId: string): boolean {
   return live !== undefined && servedBy(worker!, live).some((s) => s.id === runId);
 }
 
-/** Open runs that owe a message, no turn serving them still open, whose window holds it (`proofDelivery`) or that were handed in. */
+/** Open runs that owe a message, no turn serving them still open: the window holds it (`proofDelivery`), they were
+ *  handed in, or a reminder's call is over. */
 export function runsReadyToCloseOnDelivery(): RunReadyToClose[] {
   const rows = getDb().prepare(`
-    SELECT w.id AS occurrence_id, w.parent_id AS task_id, p.state = 'handed_in' AND EXISTS (SELECT 1 FROM work_events h WHERE h.work_id = p.id
+    SELECT w.id AS occurrence_id, w.parent_id AS task_id, p.task_kind AS kind, p.state = 'handed_in' AND EXISTS (SELECT 1 FROM work_events h WHERE h.work_id = p.id
         AND h.kind = 'handed_in' AND h.created_at >= w.opened_at AND json_extract(h.payload, '$.waits') = 1) AS handed FROM work w JOIN work p ON p.id = w.parent_id
      WHERE w.kind = ? AND w.state IN ('open','claimed') AND p.task_kind IS NOT NULL
-  `).all(OCCURRENCE_KIND) as Array<{ occurrence_id: string; task_id: string; handed: number }>;
+  `).all(OCCURRENCE_KIND) as Array<{ occurrence_id: string; task_id: string; kind: string; handed: number }>;
   return rows.filter((row) => !runServedByOpenTurn(row.occurrence_id)).flatMap((row) => {
     const deliveryId = owedRunDelivery(row.occurrence_id);
-    if (!deliveryId && callRinging(row.occurrence_id)) return [];   // nobody knows yet whether it reached anyone
-    return deliveryId || row.handed ? [{ occurrenceId: row.occurrence_id, taskId: row.task_id, deliveryId, handedIn: !!row.handed }] : [];
+    if (!deliveryId && runHasCall(row.occurrence_id, 'pending')) return [];   // nobody knows yet whether it reached anyone
+    // A reminder is never handed in, so a call that ended without proof leaves nothing else to close it.
+    return deliveryId || row.handed || (row.kind === 'reminder' && runHasCall(row.occurrence_id, 'over')) ? [{ occurrenceId: row.occurrence_id, taskId: row.task_id, deliveryId, handedIn: !!row.handed }] : [];
   });
 }
 
-const callRinging = (runId: string): boolean => !!getDb().prepare(
+/** Did this run place a call that is still ringing (`pending`) or whose outcome is known (`over`)? */
+export const runHasCall = (runId: string, call: 'pending' | 'over'): boolean => !!getDb().prepare(
   `SELECT 1 FROM work w JOIN deliveries d ON d.agent_id = w.agent_id AND d.root_kind = 'occurrence' AND d.root_id = w.id
-    WHERE w.id = ? AND d.channel = 'phone' AND d.outcome = 'pending'`,
+    WHERE w.id = ? AND d.channel = 'phone' AND d.outcome ${call === 'pending' ? '=' : '<>'} 'pending'`,
 ).get(runId);
 
 /** The delivery the engine saw this run make, tied to it, when its task owes a message; else null. */

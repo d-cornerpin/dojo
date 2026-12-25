@@ -173,7 +173,7 @@ export async function runTurnClassification(
     try {
       engineClaimed = isRowUnserved(pendingEngineEvent.rowid, agentId);
     } catch { /* best effort: the CAS below is the authoritative answer */ }
-    // Only the intent is recorded here; `claimedEngineEvent` is set once the CAS wins.
+    // Only the intent is recorded here; `claimedWake` is set once the CAS wins.
     if (engineClaimed) sc.pendingEngineClaim = { rowid: pendingEngineEvent.rowid };
     // The turn's root is the event's run or task when it carries one, and the served work is published
     // so lanes such as reminder delivery know what this turn's output belongs to.

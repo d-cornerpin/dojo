@@ -324,7 +324,7 @@ describe('T83 live chain — NOTIFICATION TURN: real classification → runAssem
       engineBlockEscapeHatch: '',
       engineStartAckAfterMs: 0,
     };
-    const scratch: PreflightScratch = { claimedEngineEvent: null, pendingEngineClaim: null, terminalAnswerRowId: null };
+    const scratch: PreflightScratch = { claimedWake: null, pendingEngineClaim: null, terminalAnswerRowId: null };
     const turnCtxForClassification = {} as unknown as TurnContext;
     const classified = await runTurnClassification(turnCtxForClassification, preflightCtx, scratch, {
       db: mockDb.current!,

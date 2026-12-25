@@ -241,7 +241,7 @@ describe('t232 (d) a row with NO lineage is woken as before', () => {
 // ── the loop's own classification of the pending wake ──
 async function classify(): Promise<TurnContext> {
   const turnCtx = {} as unknown as TurnContext;
-  const scratch: PreflightScratch = { claimedEngineEvent: null, pendingEngineClaim: null, terminalAnswerRowId: null };
+  const scratch: PreflightScratch = { claimedWake: null, pendingEngineClaim: null, terminalAnswerRowId: null };
   const ctx = {
     agentId: WORKER,
     startStatusHeartbeat: () => undefined,

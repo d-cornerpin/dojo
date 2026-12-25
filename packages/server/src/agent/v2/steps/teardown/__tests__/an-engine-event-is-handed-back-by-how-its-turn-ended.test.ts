@@ -24,14 +24,14 @@ const fresh = (): AgentTurnState => initState({
   lastUserMessageContent: null, lastUserMessageId: null,
   inboundChannel: 'dashboard', inboundContext: null,
 });
-const turnEnds = (state: AgentTurnState, bag: { retryAt?: number; abortHandBack?: boolean } = {}): Promise<void> =>
+const turnEnds = (state: AgentTurnState, bag: { retryAt?: number; abortHandBack?: boolean; answer?: string; braked?: boolean } = {}): Promise<void> =>
   finalizeTurnRecord(state, {
     agentId: AGENT, turnNumber: TURN, db: testDb(), chosenConvKey: null, chosenConversationId: null,
-    terminalAnswerRowId: null, triggerWorkId: null, toolPhaseEndedByRepeats: false,
+    terminalAnswerRowId: bag.answer ?? null, triggerWorkId: null, toolPhaseEndedByRepeats: bag.braked ?? false,
     counterparty: { kind: 'user', name: 'the engine', relation: 'engine', channel: 'engine', senderId: null, threadId: null, senderIsAgent: false },
     isA2ATurn: false, isEngineTurn: true, turnStartedAt: '2030-01-01 00:00:00', inboundChannel: 'dashboard', inboundContext: null,
     reArmIfStrandedNoAnswer: () => {}, stopStatusHeartbeat: () => {},
-    claimedEngineEvent: { rowid, turnNumber: TURN },
+    claimedWake: { rowid, turnNumber: TURN },
     turnCtx: { agentId: AGENT, root: null, retryAt: bag.retryAt ?? null, abortHandBack: bag.abortHandBack ?? false },
   } as unknown as TeardownContext);
 const event = (): { served: number | null; swept: number | null; attempts: number; due: number | null } =>
@@ -66,6 +66,11 @@ describe('an engine event is handed back by how its turn ended', () => {
   it('an engine cut with no abort call releases it and counts the failed delivery', async () => {
     await turnEnds(advance(latchEngineCut(fresh(), 'terminated'), { loopCount: 2 }));
     expect(event()).toMatchObject({ served: null, swept: null, attempts: 1 });
+  });
+
+  it('an answer given after the repeat brake keeps it served, so it is not answered twice', async () => {
+    await turnEnds(advance(fresh(), { loopCount: 3 }), { braked: true, answer: 'answer-row' });
+    expect(event()).toEqual({ served: TURN, swept: null, attempts: 0, due: null });
   });
 
   it('a silent read-only turn keeps it served', async () => {

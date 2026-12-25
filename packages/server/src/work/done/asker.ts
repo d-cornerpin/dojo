@@ -56,7 +56,7 @@ export function deliveredToAsker(
   if (a.kind === 'agent') return d.channel === 'a2a' && a.id !== null && agentIdOf(d.recipient_id) === a.id;
   if (d.channel === 'a2a' || d.channel === 'none') return false;
   if (a.conversationId && d.conversation_id === a.conversationId) return true;
-  if (a.senderId && d.recipient_id && d.channel === a.channel && addressesMatch(a.senderId, d.recipient_id)) return true;
+  if (a.senderId && d.recipient_id && (d.channel === a.channel || d.channel === 'phone') && addressesMatch(a.senderId, d.recipient_id)) return true;
   if (!a.owner) return false;
   // Asked from off the dashboard, he is owed a send on one of his own outside channels; a dashboard line does not reach him.
   if (d.channel === 'dashboard' || d.channel === 'voice') return a.channel === null || a.channel === 'dashboard' || a.channel === 'voice';

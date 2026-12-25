@@ -119,7 +119,7 @@ function owedItems(agentId: string, opts: { pure?: true; thread?: string | null 
   const items: OwedItem[] = getWaitingHumanConversations(agentId, { includeNotDue: true }).map((c) => (
     { kind: 'person', rank: c.owner ? 1 : 2, dueAt: c.dueAt, age: c.oldestWaitingRowid, ref: c.workId, served: c.served }));
   const wake = findUnservedTerminalWake(agentId);
-  if (wake) items.push({ kind: 'agentResult', rank: 5, dueAt: 0, age: wake.rowid, ref: String(wake.rowid) });
+  if (wake) items.push({ kind: 'agentResult', rank: 5, dueAt: wake.dueAt, age: wake.rowid, ref: String(wake.rowid) });
   const jobs = parkedJobs(agentId).map((t) => ({ ...t, origin: originOfTasks(agentId, [t.id]) }));
   // Another agent's request whose job is parked is served by the job's own turn.
   const jobThreads = new Set(jobs.map((j) => (j.origin?.kind === 'a2a' ? j.origin.threadId : null)));

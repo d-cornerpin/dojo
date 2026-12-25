@@ -33,7 +33,7 @@ const turnEnds = (state: AgentTurnState, bag: { retryAt?: number; abortHandBack?
     counterparty: { kind: 'user', name: 'the engine', relation: 'engine', channel: 'engine', senderId: null, threadId: null, senderIsAgent: false },
     isA2ATurn: false, isEngineTurn: true, turnStartedAt: '2030-01-01 00:00:00', inboundChannel: 'dashboard', inboundContext: null,
     reArmIfStrandedNoAnswer: () => {}, stopStatusHeartbeat: () => {},
-    claimedEngineEvent: { rowid, turnNumber: TURN },
+    claimedWake: { rowid, turnNumber: TURN },
     turnCtx: { agentId: AGENT, root: null, retryAt: bag.retryAt ?? null, abortHandBack: bag.abortHandBack ?? false },
   } as unknown as TeardownContext);
 const event = (): { served: number | null; swept: number | null; attempts: number; due: number | null } =>

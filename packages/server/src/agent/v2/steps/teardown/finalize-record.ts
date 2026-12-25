@@ -3,6 +3,7 @@
 import { NO_REPLY_CLOSED_MARKER } from '@dojo/shared';
 import { createLogger } from '../../../../logger.js';
 import { occurrenceOwesDeliverable } from '../../../../work/deliverable-declaration.js';
+import { runHasCall } from '../../../../work/occurrences.js';
 import { getDb } from '../../../../db/connection.js';
 import { markServedByRowid, releaseEngineEventByRowid, setAnswerMessageId, sweepByRowid } from '../../../../memory/message-store.js';
 import { taskScope } from '../../../../work/tracker-view.js';
@@ -31,7 +32,7 @@ export async function finalizeTurnRecord(
 ): Promise<void> {
   const {
     agentId, turnCtx, turnNumber, chosenConvKey, chosenConversationId,
-    terminalAnswerRowId, triggerWorkId, claimedEngineEvent,
+    terminalAnswerRowId, triggerWorkId, claimedWake,
     toolPhaseEndedByRepeats, counterparty, isA2ATurn, isEngineTurn, turnStartedAt,
     db,
   } = ctx;
@@ -74,7 +75,7 @@ export async function finalizeTurnRecord(
       state.nonIdempotentCallsThisTurn,
     );
     // A reminder wake declined with [no-reply], nothing said after it, closes here; one said closes on its delivery.
-    const run = turnCtx.root?.kind === 'occurrence' && exitReason === 'no_reply_intended' && !turnCtx.forceReplyPending ? occurrenceOwesDeliverable(turnCtx.root.id) : null;
+    const run = turnCtx.root?.kind === 'occurrence' && exitReason === 'no_reply_intended' && !turnCtx.forceReplyPending && !runHasCall(turnCtx.root.id, 'pending') ? occurrenceOwesDeliverable(turnCtx.root.id) : null;
     if (run?.taskKind === 'reminder' && run.taskId && db.prepare('SELECT 1 FROM messages WHERE agent_id = ? AND turn_number = ? AND content = ?').get(agentId, turnNumber, NO_REPLY_CLOSED_MARKER))
       await (await import('../../../../scheduler/runner.js')).onTaskRunComplete(run.taskId, 'complete', 'its wake was answered with [no-reply]');
     // Work-classified but nothing effectful: the pause side does not park its work on the owner
@@ -124,16 +125,18 @@ export async function finalizeTurnRecord(
     } catch (err) {
       logger.warn('v2: another agent\'s request was not marked at finalize; it stays unserved', { agentId, turnNumber, error: String(err) }, agentId);
     }
-    // The engine event this turn claimed: swept on Stop; released after an abort or a counted cut that made no
-    // side effect, to wait for the provider's reset when the limit met the first call; otherwise it stays served.
-    if (claimedEngineEvent) {
+    // The engine event or helper's result this turn took: swept on Stop; released after an abort or a counted cut
+    // that made no side effect, to wait for the provider's reset when the limit met the first call; else it stays served.
+    if (claimedWake) {
       let released = false;
       try {
-        const { rowid } = claimedEngineEvent;
+        const { rowid } = claimedWake;
         if (exitReason === 'stop') {
           sweepByRowid({ rowid, agentId });
         } else if ((turnCtx.abortHandBack || cause === 'cut' || cause === 'wait') && state.nonIdempotentCallsThisTurn === 0
-            && releaseEngineEventByRowid({ rowid, agentId, turnNumber: claimedEngineEvent.turnNumber }) > 0) {
+            // A brake turn that went on to answer has served it: handing it back would answer twice.
+            && !(exitReason === 'brake' && answerRow)
+            && releaseEngineEventByRowid({ rowid, agentId, turnNumber: claimedWake.turnNumber }) > 0) {
           released = true;
           if (cause === 'wait') serveLater({ kind: 'row', agentId, rowid }, turnCtx.retryAt, 'the provider asked to wait; the event is served at its reset');
           else recordEngineEventDeliveryFailure(agentId, rowid, turnCtx.retryAt);
@@ -144,7 +147,7 @@ export async function finalizeTurnRecord(
           promiseTurnFinished(agentId, rowid);
         }
       } catch (err) {
-        logger.warn('v2: the engine event hand-back at finalize failed; the event stays served', {
+        logger.warn('v2: the event hand-back at finalize failed; it stays served', {
           agentId, turnNumber, error: err instanceof Error ? err.message : String(err),
         }, agentId);
       }

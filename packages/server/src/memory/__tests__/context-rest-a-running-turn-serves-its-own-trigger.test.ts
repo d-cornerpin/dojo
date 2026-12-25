@@ -191,7 +191,7 @@ describe('t207 D8 — the claim records the trigger', () => {
   } as unknown as PreflightContext);
   const classify = async (): Promise<TurnContext> => {
     const turnCtx = {} as unknown as TurnContext;
-    const scratch: PreflightScratch = { claimedEngineEvent: null, pendingEngineClaim: null, terminalAnswerRowId: null };
+    const scratch: PreflightScratch = { claimedWake: null, pendingEngineClaim: null, terminalAnswerRowId: null };
     const out = await runTurnClassification(turnCtx, preflightCtx(), scratch, {
       db: mockDb.current!, waitingConvs: [], openHumanWorkAtTurnStart: false, item: nextOwed(AGENT)[0], triggerRow: null,
       chosenConvKey: '', lastUserMessageContent: '', unrepliedAssign: null,

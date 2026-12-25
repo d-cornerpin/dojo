@@ -423,12 +423,12 @@ export const resultForEndedRequest = (agentId: string, threadId: string): boolea
 
 /** Newest never-served terminal-wake A2A row, by unserved-ness, not recency alone; the owed items (`owed.ts`)
  *  read it. */
-export function findUnservedTerminalWake(agentId: string): { rowid: number } | null {
+export function findUnservedTerminalWake(agentId: string): { rowid: number; dueAt: number } | null {
   const db = getDb();
   // AGE-BOUNDED on purpose: an unbounded finder frames turns on stale rows, and those turns create
   // REAL new threads, so the storm feeds itself; "unserved" means `served_by_turn IS NULL` only.
   const row = db.prepare(`
-    SELECT m.seq AS rowid FROM messages m
+    SELECT m.seq AS rowid, COALESCE(m.next_attempt_at, 0) AS dueAt FROM messages m
      WHERE m.agent_id = @agentId AND role = 'user'
        AND lane <> 'events'
        AND a2a_thread_id IS NOT NULL
@@ -436,9 +436,9 @@ export function findUnservedTerminalWake(agentId: string): { rowid: number } | n
        AND a2a_requires_response = 1
        AND served_by_turn IS NULL AND swept_at IS NULL
        AND created_at >= (unixepoch('now') * 1000 - ${TERMINAL_WAKE_WINDOW_MS}) AND NOT ${RESULT_FOR_ENDED_REQUEST('m')}
-    ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1
-  `).get({ agentId }) as { rowid: number } | undefined;
-  return row ? { rowid: row.rowid } : null;
+    ORDER BY dueAt > (unixepoch('now', 'subsec') * 1000), m.created_at DESC, m.rowid DESC LIMIT 1
+  `).get({ agentId }) as { rowid: number; dueAt: number } | undefined;
+  return row ?? null;
 }
 
 /** The next deliverable engine event: the question whether the owner must know first, then the oldest. `pure` writes nothing: instead of expiring and retiring first, it skips an

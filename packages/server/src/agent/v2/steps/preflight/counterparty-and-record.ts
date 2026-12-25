@@ -146,7 +146,7 @@ export async function runCounterpartyAndRecord(
     if (sc.pendingEngineClaim) {
       const won = claimEngineEventByRowid({ rowid: sc.pendingEngineClaim.rowid, agentId, turnNumber }) > 0;
       if (won) {
-        sc.claimedEngineEvent = { rowid: sc.pendingEngineClaim.rowid, turnNumber };
+        sc.claimedWake = { rowid: sc.pendingEngineClaim.rowid, turnNumber };
       } else {
         logger.warn('v2: engine-event claim lost at the serve edge; this turn does not own the event', {
           agentId, rowid: sc.pendingEngineClaim.rowid, turnNumber,
@@ -157,6 +157,7 @@ export async function runCounterpartyAndRecord(
     // for its own later turn, since `served_by_turn` is the finder's own predicate.
     if (terminalWakeA2A && terminalWakeDrivesTurn) {
       markServedByRowid(terminalWakeA2A.rowid, turnNumber);
+      sc.claimedWake = { rowid: terminalWakeA2A.rowid, turnNumber };   // given back like an event if nothing came of it
     }
   } catch { /* best effort */ }
   // Restart rehydration of session tools, once per agent per process, at the turn and never in the
