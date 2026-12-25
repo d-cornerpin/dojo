@@ -20,6 +20,8 @@ export interface UnifiedSource {
   email: string;
   /** `${slot} ${providerLabel}`, the ambiguity key (email is only shown when a label maps to >1 account). */
   labelKey: string;
+  /** On a calendar event's source: the id line that names the event there. */
+  ref?: string;
 }
 
 export interface UnifiedCalendarItem {
@@ -65,6 +67,8 @@ export interface UnifiedMailItem {
 export interface AccountFailure {
   label: string;
   error: string;
+  /** One calendar of an account whose others were read. */
+  partial?: boolean;
 }
 
 // ── Pure helpers (unit-tested directly) ──
@@ -143,11 +147,15 @@ function joinSourceLabels(sources: UnifiedSource[], ambiguous: Set<string>): str
 function renderCalendarLine(m: MergedCalendarItem, ambiguous: Set<string>): string {
   let line = `- ${m.title}\n  ${m.when}  ${joinSourceLabels(m.sources, ambiguous)}`;
   if (m.location) line += `\n  Location: ${m.location}`;
+  for (const s of m.sources) {
+    if (s.ref) line += `\n  ${s.ref}${m.sources.length > 1 ? ` ${formatSourceLabel(s, ambiguous)}` : ''}`;
+  }
   return line;
 }
 
 function renderFailures(failures: AccountFailure[]): string[] {
-  return failures.map(f => `could not read ${f.label}: ${f.error}`);
+  // A partial failure's label carries the calendar's name, which is outside text.
+  return failures.map(f => (f.partial ? outsideSpan(`could not read ${f.label}: ${f.error}`) : `could not read ${f.label}: ${f.error}`));
 }
 
 export function renderCalendarAgenda(
@@ -178,7 +186,7 @@ export function renderCalendarAgenda(
   if (timed.length === 0 && allDay.length === 0) {
     lines.push('');
     lines.push(failures.length === 0 ? 'No events on any connected calendar in this window.'
-      : failures.length < opts.accountCount ? 'No events in this window on the calendars that could be read.'
+      : failures.filter(f => !f.partial).length < opts.accountCount ? 'No events in this window on the calendars that could be read.'
         : 'No calendar could be read, so whether there are events is unknown.');
   }
   const empty = opts.emptySurfaces ?? [];
@@ -262,14 +270,15 @@ export function renderOtherCalendarsSection(
   const lines: string[] = [];
   if (rows.length > 0) {
     lines.push('Also on other connected calendars (not shown above):');
-    lines.push(rows.slice(0, cap).map((r) => outsideSpan(`- ${r.title}, ${r.when} ${formatSourceLabel(r.source, ambiguous)}`)).join('\n'));
+    lines.push(rows.slice(0, cap).map((r) => outsideSpan(`- ${r.title}, ${r.when} ${formatSourceLabel(r.source, ambiguous)}${r.source.ref ? ` ${r.source.ref}` : ''}`)).join('\n'));
     if (rows.length > cap) lines.push('(call calendar_agenda for the fully merged view)');
   }
   if (empty.length > 0) {
     lines.push(`Also checked, nothing in this window: ${empty.map(s => formatSourceLabel(s, ambiguous)).join(', ')}`);
   }
   for (const f of failed) {
-    lines.push(`could not check: ${f.label} (${f.error})`);
+    const line = `could not check: ${f.label} (${f.error})`;
+    lines.push(f.partial ? outsideSpan(line) : line);
   }
   return lines.join('\n');
 }
@@ -319,7 +328,8 @@ interface EnumeratedAccount {
   label: string;
 }
 
-/** Every connected account with the service on that this agent may read (the account door, `access/workspace.ts`). */
+/** Every account with the service on that this agent may read (the account door, `access/workspace.ts`): the
+ *  connected ones, and those whose sign-in ended, so their read fails and is named instead of being left out. */
 async function enumerateAccounts(service: 'calendar' | 'mail', agentId: string): Promise<EnumeratedAccount[]> {
   const { listGoogleAccounts } = await import('../google/accounts.js');
   const { listMicrosoftAccounts } = await import('../microsoft/accounts.js');
@@ -352,12 +362,12 @@ async function enumerateAccounts(service: 'calendar' | 'mail', agentId: string):
 
   for (const kind of ['agent', 'user'] as const) {
     for (const a of listGoogleAccounts(kind)) {
-      if (a.connected && serviceEnabled(a.enabledServices, googleService) && !accountRefusal(agentId, tool, 'google', { ...a, kind })) {
+      if ((a.connected || (a.enabled && a.email)) && serviceEnabled(a.enabledServices, googleService) && !accountRefusal(agentId, tool, 'google', { ...a, kind })) {
         out.push(make('google', a.id, kind, a.email, googleProvider));
       }
     }
     for (const a of listMicrosoftAccounts(kind)) {
-      if (a.connected && serviceEnabled(a.enabledServices, msService) && !accountRefusal(agentId, tool, 'microsoft', { ...a, kind })) {
+      if ((a.connected || (a.enabled && a.email)) && serviceEnabled(a.enabledServices, msService) && !accountRefusal(agentId, tool, 'microsoft', { ...a, kind })) {
         out.push(make('microsoft', a.id, kind, a.email, msProvider));
       }
     }
@@ -423,6 +433,7 @@ export async function calendarItems(
   const { fetchAgendaItemsForAccount } = await import('../google/tools-read.js');
   const { fetchAgendaItemsForAccountMs } = await import('../microsoft/tools-read.js');
   const { formatTimeRangeForAgent } = await import('../services/format-time.js');
+  const { eventRef } = await import('../services/calendar-window.js');
 
   const failures: AccountFailure[] = [];
   const emptySurfaces: UnifiedSource[] = [];
@@ -448,8 +459,9 @@ export async function calendarItems(
       failures.push({ label: acc.label, error: res.error });
       continue;
     }
+    for (const u of res.unread) failures.push({ label: `${acc.label} "${u.name}"`, error: u.error, partial: true });
     if (res.items.length === 0) {
-      emptySurfaces.push(acc.source); // checked, nothing in this window
+      if (res.unread.length === 0) emptySurfaces.push(acc.source); // checked, nothing in this window
       continue;
     }
     for (const it of res.items) {
@@ -464,7 +476,7 @@ export async function calendarItems(
         allDay: it.allDay,
         location: it.location,
         when,
-        source: acc.source,
+        source: { ...acc.source, ref: eventRef(it) },
       });
     }
   }
@@ -614,6 +626,7 @@ export async function otherCalendarsAgendaSection(
   const { fetchAgendaItemsForAccount } = await import('../google/tools-read.js');
   const { fetchAgendaItemsForAccountMs } = await import('../microsoft/tools-read.js');
   const { formatTimeRangeForAgent } = await import('../services/format-time.js');
+  const { eventRef } = await import('../services/calendar-window.js');
 
   const results = await Promise.all(
     accounts.map(async (acc) => {
@@ -637,13 +650,14 @@ export async function otherCalendarsAgendaSection(
       failed.push({ label: acc.label, error: res.error });
       continue;
     }
+    for (const u of res.unread) failed.push({ label: `${acc.label} "${u.name}"`, error: u.error, partial: true });
     if (res.items.length === 0) {
-      emptySurfaces.push(acc.source);
+      if (res.unread.length === 0) emptySurfaces.push(acc.source);
       continue;
     }
     for (const it of res.items) {
       collected.push({
-        row: { title: it.title, when: itemWhen(formatTimeRangeForAgent, it, tz), source: acc.source },
+        row: { title: it.title, when: itemWhen(formatTimeRangeForAgent, it, tz), source: { ...acc.source, ref: eventRef(it) } },
         sortKey: it.start ? it.start.getTime() : Number.MAX_SAFE_INTEGER,
       });
     }

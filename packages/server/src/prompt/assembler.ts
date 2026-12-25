@@ -11,7 +11,9 @@ import type { TurnCounterparty } from '../agent/v2/counterparty.js';
 import { settingsPath } from '@dojo/shared';
 import { isWorkVerb } from '../tools/work-verbs.js';
 import { getAgentGoogleAccessLevel } from '../google/auth.js';
-import { getAgentMicrosoftAccessLevel, getMsAccountType, getMicrosoftWorkspaceConfig } from '../microsoft/auth.js';
+import { getAgentMicrosoftAccessLevel } from '../microsoft/auth.js';
+import { listGoogleAccounts } from '../google/accounts.js';
+import { listMicrosoftAccounts } from '../microsoft/accounts.js';
 import { listIntegrationStatuses } from '../services/capability-registry.js';
 import { mayUseTechnique } from '../agent/access/read.js';
 import { getModelCapabilities } from '../services/capabilities.js';
@@ -854,12 +856,13 @@ export function renderGoogleAccess(agentId: string): string | null {
 export function renderMsAccess(agentId: string): string | null {
   try {
     const msAccess = getAgentMicrosoftAccessLevel(agentId, isPrimaryAgent(agentId), isPMAgent(agentId));
-    const msAccountType = getMsAccountType();
+    const account = listMicrosoftAccounts('agent').find(a => a.connected);
+    const msAccountType = account?.accountType ?? null;
     const teamsNote = msAccountType === 'msa'
       ? '\n\nNote: Teams is NOT available with this account. The connected Microsoft account is a personal account (outlook.com/hotmail.com/live.com). Teams requires a Microsoft work/school account (Entra ID). If asked to use Teams, explain this to the user.'
       : '';
 
-    const msEmail = getMicrosoftWorkspaceConfig().accountEmail;
+    const msEmail = account?.email ?? null;
 
     if (msAccess === 'full') {
       const teamsInboundGuidance = msAccountType !== 'msa' ? `
@@ -872,6 +875,13 @@ export function renderMsAccess(agentId: string): string | null {
     }
   } catch { /* Microsoft module may not be available */ }
   return null;
+}
+
+/** The accounts of a provider whose sign-in ended, as the reconnect note names them. */
+function expiredAccounts(provider: string): string[] {
+  const accounts = provider === 'google' ? listGoogleAccounts() : provider === 'microsoft' ? listMicrosoftAccounts() : [];
+  return accounts.filter(a => a.enabled && !a.connected && a.email)
+    .map(a => `the ${a.kind === 'user' ? "owner's" : "agent's"} account ${a.email}`);
 }
 
 /** The `integration-reconnect` slot: a configured-but-disconnected integration must not vanish; PM is excluded. */
@@ -895,9 +905,15 @@ export function renderIntegrationReconnect(agentId: string): string[] {
       // Sorted by name so these per-turn lines come out in one order whatever the registry's iteration order.
       const integrationStatuses = [...listIntegrationStatuses()].sort((a, b) => a.name.localeCompare(b.name));
       for (const s of integrationStatuses) {
-        if (!s.configured || s.connected) continue;
+        if (!s.configured) continue;
+        const expired = expiredAccounts(s.name);
+        if (s.connected) {
+          if (expired.length > 0) out.push(`## ${displayName[s.name]} (an account is disconnected)\n\nThe connection of ${expired.join(' and ')} has expired, so its mail, calendar and files cannot be read: never say there is nothing there. Tell the user to reconnect it in ${settingsPath('channels')}. The other ${displayName[s.name]} accounts work.`);
+          continue;
+        }
+        const whose = expired.length > 0 ? ` (${expired.join(' and ')})` : '';
         out.push(
-          `## ${displayName[s.name]} (disconnected)\n\n${displayName[s.name]} is set up but its connection has expired, so ${familyText[s.name]} are unavailable right now. If a task needs them, tell the user to reconnect in ${settingsPath('channels')}. Do not say the capability is unsupported; it only needs a reconnect.${localCarveOut[s.name] ?? ''}`,
+          `## ${displayName[s.name]} (disconnected)\n\n${displayName[s.name]} is set up but its connection${whose} has expired, so ${familyText[s.name]} are unavailable right now. If a task needs them, tell the user to reconnect in ${settingsPath('channels')}. Do not say the capability is unsupported; it only needs a reconnect.${localCarveOut[s.name] ?? ''}`,
         );
       }
     }

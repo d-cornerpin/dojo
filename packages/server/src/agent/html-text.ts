@@ -1,10 +1,15 @@
 // HTML to readable text: a pure string transform, no network, no clock and no agent in it.
 
-/** Strip markup, decode the common entities, and leave paragraph breaks intact. */
-export function stripHtmlTags(html: string): string {
+/** Strip markup, decode the common entities, and leave paragraph breaks intact. `keepLinks` writes a link as
+ *  "text (address)", so a button's address is not lost with its tag. */
+export function stripHtmlTags(html: string, opts: { keepLinks?: boolean } = {}): string {
   let text = html.replace(/<script[\s\S]*?<\/script>/gi, '');
   text = text.replace(/<style[\s\S]*?<\/style>/gi, '');
   text = text.replace(/<!--[\s\S]*?-->/g, '');
+  if (opts.keepLinks) {
+    text = text.replace(/<a\b[^>]*?\shref\s*=\s*["']((?:https?:|mailto:)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi,
+      (_link, url: string, inner: string) => (inner.includes(url.replace(/^mailto:/i, '')) ? inner : `${inner} (${url})`));
+  }
   text = text.replace(/<br\b[^>]*>/gi, '\n');
   text = text.replace(/<\/p>/gi, '\n\n');
   text = text.replace(/<\/div>/gi, '\n');

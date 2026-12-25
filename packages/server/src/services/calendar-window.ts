@@ -1,5 +1,6 @@
 // Calendar window helpers: UTC windows for "today / this Wednesday / the next 7 days" in a local timezone, so a
 // day-scoped query keeps late-evening events that crossed midnight in UTC (calendar_agenda, calendar_search).
+// And the reading of every calendar of one account, as both providers' agenda reads do it.
 
 const DEFAULT_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -97,4 +98,27 @@ export function computeCalendarWindow(input: CalendarWindowInput): CalendarWindo
   const now = new Date();
   const end = new Date(now.getTime() + days * 86400000);
   return { startISO: now.toISOString(), endISO: end.toISOString(), timezone, anchored: false };
+}
+
+/** Every calendar's events in one list in time order. A calendar that cannot be read is named in `unread`; the
+ *  read fails only when none could be read. */
+export async function readEachCalendar<T extends { start: Date | null }>(
+  calendars: Array<{ name: string; read: () => Promise<{ ok: true; items: T[] } | { ok: false; error: string }> }>,
+): Promise<{ ok: true; items: T[]; unread: Array<{ name: string; error: string }> } | { ok: false; error: string }> {
+  const items: T[] = [];
+  const unread: Array<{ name: string; error: string }> = [];
+  // One at a time: Microsoft refuses more than a few reads of one mailbox at once.
+  for (const { name, read } of calendars) {
+    const result = await read();
+    if (result.ok) items.push(...result.items);
+    else unread.push({ name, error: result.error });
+  }
+  if (unread.length > 0 && unread.length === calendars.length) return { ok: false, error: unread[0].error };
+  items.sort((a, b) => (a.start?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.start?.getTime() ?? Number.MAX_SAFE_INTEGER));
+  return { ok: true, items, unread };
+}
+
+/** What an agenda line says so the event can be changed: its id, and its calendar when that is not the main one. */
+export function eventRef(e: { id: string; calendarId?: string }): string {
+  return `ID: ${e.id}${e.calendarId ? `, calendar_id: ${e.calendarId}` : ''}`;
 }

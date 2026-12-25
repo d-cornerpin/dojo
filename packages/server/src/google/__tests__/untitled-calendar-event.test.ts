@@ -34,7 +34,10 @@ function event(summary?: string): Record<string, unknown> {
 }
 
 function respondWith(items: unknown[]): void {
-  googleRead.mockImplementation(async () => ({ ok: true as const, data: { items } }));
+  googleRead.mockImplementation(async (url: unknown) => ({
+    ok: true as const,
+    data: { items: String(url).includes('/calendarList') ? [{ id: 'primary', primary: true }] : items },
+  }));
 }
 
 describe('a calendar event with no title', () => {

@@ -241,10 +241,10 @@ describe('K33 fix round 2 — the platform\'s own lines stay outside the fence',
   });
 
   it('N8: a calendar agenda fences each event on its own; the heading is outside every fence', async () => {
-    googleRead.mockResolvedValue({ ok: true, data: { items: [
+    googleRead.mockImplementation(async (url: string) => ({ ok: true, data: { items: url.includes('users/me/calendarList') ? [{ id: 'primary', primary: true }] : [
       { summary: 'Standup', start: { dateTime: '2026-10-24T09:00:00Z' }, end: { dateTime: '2026-10-24T09:15:00Z' } },
       { summary: TITLE, start: { dateTime: '2026-10-24T11:00:00Z' }, end: { dateTime: '2026-10-24T12:00:00Z' } },
-    ] } });
+    ] } }));
     const out = door('calendar_agenda', {}, await executeGoogleReadTool('user_calendar_agenda', {}, AGENT, 'A worker'));
     const fences = fenceRanges(out);
     expect(fences.length, out).toBe(2);

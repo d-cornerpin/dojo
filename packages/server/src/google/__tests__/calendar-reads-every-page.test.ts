@@ -16,7 +16,7 @@ const ev = (id: string) => ({
 });
 const page = (ids: string[], nextPageToken?: string) => ({ ok: true, data: { items: ids.map(ev), ...(nextPageToken ? { nextPageToken } : {}) } });
 const window = { startISO: '2099-05-01T00:00:00Z', endISO: '2099-06-01T00:00:00Z', anchored: false };
-const agenda = () => fetchAgendaItemsForAccount('acct-1', window, 'UTC', 'agent-1', 'A Worker');
+const agenda = () => fetchAgendaItemsForAccount('acct-1', window, 'UTC', 'agent-1', 'A Worker', { calendarId: 'primary' });
 const search = () => executeGoogleReadTool('calendar_search', { query: 'event' }, 'agent-1', 'A Worker');
 
 beforeEach(() => googleRead.mockReset());

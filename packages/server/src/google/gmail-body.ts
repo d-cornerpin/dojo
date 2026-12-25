@@ -30,7 +30,7 @@ export function extractGmailBodyText(payload: GmailBodyPart | null | undefined):
   const plain = leaves.find((p) => type(p) === 'text/plain');
   if (plain) return decode(plain.body!.data!);
   const html = leaves.find((p) => type(p) === 'text/html');
-  if (html) return stripHtmlTags(decode(html.body!.data!));
+  if (html) return stripHtmlTags(decode(html.body!.data!), { keepLinks: true });
   const other = leaves.find((p) => type(p) === '');
   return other ? decode(other.body!.data!) : '';
 }

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 const event = (title: string, start: string, end: string, allDay: boolean) =>
-  ({ title, start: new Date(start), end: new Date(end), rawStart: start, rawEnd: end, allDay });
+  ({ id: title, title, start: new Date(start), end: new Date(end), rawStart: start, rawEnd: end, allDay });
 
 vi.mock('../../google/accounts.js', () => ({
   listGoogleAccounts: (kind: string) => (kind === 'user'
@@ -14,13 +14,14 @@ vi.mock('../../agent/access/workspace.js', () => ({ accountRefusal: () => null, 
 vi.mock('../../google/tools-read.js', () => ({
   fetchAgendaItemsForAccount: async () => ({
     ok: true,
+    unread: [],
     items: [
       event('Dentist', '2026-03-03T15:00:00Z', '2026-03-03T16:00:00Z', false),
       event('Holiday', '2026-03-05T00:00:00Z', '2026-03-06T00:00:00Z', true),
     ],
   }),
 }));
-vi.mock('../../microsoft/tools-read.js', () => ({ fetchAgendaItemsForAccountMs: async () => ({ ok: true, items: [] }) }));
+vi.mock('../../microsoft/tools-read.js', () => ({ fetchAgendaItemsForAccountMs: async () => ({ ok: true, items: [], unread: [] }) }));
 
 const { otherCalendarsAgendaSection } = await import('../unified-read.js');
 

@@ -13,6 +13,7 @@ import { escapeGraphSearch, odataQuoted } from './odata.js';
 import { downloadDriveFile } from './onedrive-chunk.js';
 import { conversationLine } from './outlook-conversation.js';
 import { isTextMime } from '../tools/text-mime.js';
+import { eventRef, readEachCalendar } from '../services/calendar-window.js';
 
 /** A list with no size of its own is read to its end, up to this many items. */
 const LIST_READ_LIMIT = 500;
@@ -70,7 +71,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'calendar_agenda_ms',
-    description: "Show upcoming Microsoft Calendar events. Defaults to today's agenda on your default calendar. Pass calendar_id to read from a shared calendar (use calendar_list_ms to find IDs). When a user asks about a specific local day (e.g. \"events for Wednesday\"), pass start_date + timezone so the window aligns to local midnight rather than UTC, otherwise late-evening events that have already crossed into the next day in UTC will be missed.",
+    description: "Show upcoming Microsoft Calendar events. Defaults to today's agenda on all your calendars. Pass calendar_id to read just one (use calendar_list_ms to find IDs). When a user asks about a specific local day (e.g. \"events for Wednesday\"), pass start_date + timezone so the window aligns to local midnight rather than UTC, otherwise late-evening events that have already crossed into the next day in UTC will be missed.",
     effects: [],
     input_schema: {
       type: 'object',
@@ -78,7 +79,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
         days: { type: 'number', description: 'How many days to span (1 = a single day, 7 = a week, default 1).' },
         timezone: { type: 'string', description: 'IANA timezone (e.g. "America/Los_Angeles"). Defaults to the system timezone. When set, the window snaps to local midnight in this timezone.' },
         start_date: { type: 'string', description: 'Anchor the window to a specific local date in YYYY-MM-DD (interpreted in `timezone`). Use this when the user asks about a specific day: compute the date, then pass it here. Omit to default to "today" in the given timezone.' },
-        calendar_id: { type: 'string', description: 'Calendar to read from. Two forms: (1) a calendar UUID from calendar_list_ms, for own + accepted shared calendars; (2) an email address like "owner@example.com", for direct delegate access to someone else\'s calendar that has been shared with you (no Outlook UI acceptance required, just the share grant). Defaults to your default calendar.' },
+        calendar_id: { type: 'string', description: 'Calendar to read from. Two forms: (1) a calendar UUID from calendar_list_ms, for own + accepted shared calendars; (2) an email address like "owner@example.com", for direct delegate access to someone else\'s calendar that has been shared with you (no Outlook UI acceptance required, just the share grant). Omit to read all your calendars.' },
       },
       required: [],
     },
@@ -584,7 +585,9 @@ export interface MsAgendaFetchItem {
   allDay: boolean;
   location?: string;
   notes?: string;
-  id?: string;
+  id: string;
+  /** Set when the event is not on the account's default calendar. */
+  calendarId?: string;
 }
 
 /** Normalized email row (metadata only) for search rendering. */
@@ -603,42 +606,54 @@ export interface MsMailFetchItem {
 type MsAgendaRaw = { id: string; subject: string; start: { dateTime: string; timeZone?: string }; end: { dateTime: string; timeZone?: string }; location?: { displayName?: string }; bodyPreview?: string; isAllDay?: boolean };
 type MsSearchRaw = { id: string; subject: string; start: { dateTime: string; timeZone?: string }; end?: { dateTime: string; timeZone?: string }; isAllDay?: boolean };
 
-/** Fetch + normalize one account's events for a window. `accountId` is the row id (slot). */
+/** Fetch + normalize one account's events for a window. `accountId` is the row id (slot). With no `calendarId`
+ *  every calendar the account lists is read. */
 export async function fetchAgendaItemsForAccountMs(
   accountId: string,
   window: { startISO: string; endISO: string; anchored: boolean },
   agentId: string,
   agentName: string,
   opts?: { calendarId?: string; days?: number },
-): Promise<{ ok: true; items: MsAgendaFetchItem[] } | { ok: false; error: string }> {
-  const calendarId = opts?.calendarId;
-  const result = await readAllPages<MsAgendaRaw>(
-    `${calendarPrefix(calendarId)}calendarView?startDateTime=${window.startISO}&endDateTime=${window.endISO}&$top=100&$orderby=start/dateTime&$select=id,subject,start,end,location,bodyPreview,isAllDay`,
-    agentId, agentName, 'calendar_agenda_ms', { days: opts?.days, calendarId, anchored: window.anchored }, accountId,
-  );
-  if (!result.ok) return { ok: false, error: result.error ?? 'unknown error' };
-
-  const data = { value: result.value };
+): Promise<{ ok: true; items: MsAgendaFetchItem[]; unread: Array<{ name: string; error: string }> } | { ok: false; error: string }> {
+  let calendars: Array<{ id?: string; name: string }>;
+  if (opts?.calendarId) {
+    calendars = [{ id: opts.calendarId, name: opts.calendarId }];
+  } else {
+    const list = await readAllPages<{ id: string; name: string; isDefaultCalendar?: boolean }>(
+      'me/calendars?$select=id,name,isDefaultCalendar', agentId, agentName, 'calendar_list_ms', {}, accountId,
+    );
+    if (!list.ok) return list;
+    calendars = list.value.map(c => ({ id: c.isDefaultCalendar ? undefined : c.id, name: c.name }));
+  }
   // Microsoft Graph returns start/end as naked ISO with no offset; the timeZone
   // field on each side tells us how to interpret it (defaults to UTC). Parse
   // here so both renderers get real Dates.
   const { parseFlexibleTime } = await import('../services/format-time.js');
-  const items: MsAgendaFetchItem[] = (data?.value ?? []).map(e => {
-    const startTz = e.start.timeZone || 'UTC';
-    const endTz = e.end.timeZone || 'UTC';
-    return {
-      title: e.subject,
-      start: parseFlexibleTime(e.start.dateTime, startTz),
-      end: parseFlexibleTime(e.end.dateTime, endTz),
-      rawStart: e.start.dateTime,
-      rawEnd: e.end.dateTime,
-      allDay: e.isAllDay === true,
-      location: e.location?.displayName,
-      notes: e.bodyPreview,
-      id: e.id,
-    };
-  });
-  return { ok: true, items };
+  return readEachCalendar<MsAgendaFetchItem>(calendars.map(({ id: calendarId, name }) => ({
+    name,
+    read: async () => {
+      const result = await readAllPages<MsAgendaRaw>(
+        `${calendarPrefix(calendarId)}calendarView?startDateTime=${window.startISO}&endDateTime=${window.endISO}&$top=100&$orderby=start/dateTime&$select=id,subject,start,end,location,bodyPreview,isAllDay`,
+        agentId, agentName, 'calendar_agenda_ms', { days: opts?.days, calendarId, anchored: window.anchored }, accountId,
+      );
+      if (!result.ok) return { ok: false, error: result.error };
+      return {
+        ok: true,
+        items: result.value.map(e => ({
+          title: e.subject,
+          start: parseFlexibleTime(e.start.dateTime, e.start.timeZone || 'UTC'),
+          end: parseFlexibleTime(e.end.dateTime, e.end.timeZone || 'UTC'),
+          rawStart: e.start.dateTime,
+          rawEnd: e.end.dateTime,
+          allDay: e.isAllDay === true,
+          location: e.location?.displayName,
+          notes: e.bodyPreview,
+          id: e.id,
+          calendarId,
+        })),
+      };
+    },
+  })));
 }
 
 /**
@@ -774,7 +789,7 @@ export async function executeMicrosoftReadTool(
       // Strip HTML tags for readability
       let body = m.body?.content ?? '';
       if (m.body?.contentType === 'html') {
-        body = stripHtmlTags(body);
+        body = stripHtmlTags(body, { keepLinks: true });
       }
 
       // Paginated body: headers are always included; the body slices to ~12K chars by default
@@ -836,7 +851,8 @@ export async function executeMicrosoftReadTool(
       const { otherCalendarsAgendaSection } = await import('../tools/unified-read.js');
       const others = await otherCalendarsAgendaSection({ provider: 'microsoft', accountId: slot }, window, tz, days, agentId, agentName);
 
-      if (fetched.items.length === 0) return `No events in the next ${days} day(s)${acctLabel ? ` for ${acctLabel}` : ''}.` + others;
+      const unread = fetched.unread.map(u => `\n${outsideSpan(`could not read calendar "${u.name}": ${u.error}`)}`).join('');
+      if (fetched.items.length === 0) return `No events in the next ${days} day(s)${acctLabel ? ` for ${acctLabel}` : ''}${unread ? ' on the calendars that could be read' : ''}.` + unread + others;
 
       // Times are already parsed to Dates by the helper (Graph gives naked ISO +
       // a per-side timeZone). formatTimeRangeForAgent renders an unambiguous
@@ -849,14 +865,14 @@ export async function executeMicrosoftReadTool(
         let line = `- ${e.title}\n  ${when}`;
         if (e.location) line += `\n  Location: ${e.location}`;
         if (e.notes) line += `\n  Notes: ${e.notes.slice(0, 200)}`;
-        line += `\n  ID: ${e.id}`;
+        line += `\n  ${eventRef(e)}`;
         return line;
       });
 
       const agendaHeader = acctLabel
         ? `Calendar agenda for ${acctLabel} (next ${days} day(s)):`
         : `Calendar agenda (next ${days} day(s)):`;
-      return `${agendaHeader}\n\n${events.map((item) => outsideSpan(item)).join('\n\n')}` + others;
+      return `${agendaHeader}\n\n${events.map((item) => outsideSpan(item)).join('\n\n')}` + unread + others;
     }
 
     case 'calendar_search_ms': {

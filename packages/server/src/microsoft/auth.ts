@@ -129,7 +129,6 @@ export function getMicrosoftWorkspaceConfig(slot: AccountSlot = 'agent'): Micros
 export function isMicrosoftEnabled(slot: AccountSlot = 'agent'): boolean { return slotAccount(slot)?.enabled ?? false; }
 export function isMicrosoftConnected(slot: AccountSlot = 'agent'): boolean { return slotAccount(slot)?.connected ?? false; }
 export function getEnabledMsServices(slot: AccountSlot = 'agent'): MicrosoftWorkspaceConfig['enabledServices'] { return getMicrosoftWorkspaceConfig(slot).enabledServices; }
-export function getMsAccountType(slot: AccountSlot = 'agent'): 'msa' | 'entra' | null { return slotAccount(slot)?.accountType ?? null; }
 export function getClientId(): string { return CLIENT_ID; }
 
 // ── Kind-level aggregation (multi-account aware) ──

@@ -174,7 +174,7 @@ async function readCalendar(holder: string, w: Extract<Watch, { kind: 'calendar'
   const { calendarItems, normalizeTitle } = await import('../tools/unified-read.js');
   const now = Date.now();
   const r = await calendarItems(holder, nameOf(holder), { days: 2 });
-  if (r.failures.length >= r.sources.length) {
+  if (r.failures.filter((f) => !f.partial).length >= r.sources.length) {
     const error = r.failures[0] ? `${r.failures[0].label}: ${r.failures[0].error}` : 'no calendar is connected';
     return { rearmAt: now + LOOK_AGAIN_MS, seen: { ...seen, error, at: now } };
   }

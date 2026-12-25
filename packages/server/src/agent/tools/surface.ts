@@ -20,11 +20,13 @@ import { googleReadToolDefinitions } from '../../google/tools-read.js';
 import { googleWriteToolDefinitions } from '../../google/tools-write.js';
 import { slidesToolDefinitions } from '../../google/tools-slides.js';
 import { formsToolDefinitions } from '../../google/tools-forms.js';
-import { getAgentGoogleAccessLevel, getGoogleWorkspaceConfig, isAnyGoogleAccountConnected, isGoogleServiceEnabledForKind, getGoogleServiceFlagsForKind } from '../../google/auth.js';
+import { getAgentGoogleAccessLevel, isAnyGoogleAccountConnected, isGoogleServiceEnabledForKind, getGoogleServiceFlagsForKind } from '../../google/auth.js';
+import { listGoogleAccounts } from '../../google/accounts.js';
+import { listMicrosoftAccounts } from '../../microsoft/accounts.js';
 import { microsoftReadToolDefinitions } from '../../microsoft/tools-read.js';
 import { microsoftWriteToolDefinitions } from '../../microsoft/tools-write.js';
 import { officeCreateToolDefinitions, officeWordEditToolDefinitions, officeExcelEditToolDefinitions, officeEditToolDefinitions } from '../../microsoft/tools-office.js';
-import { getAgentMicrosoftAccessLevel, getMicrosoftWorkspaceConfig, isAnyMicrosoftAccountConnected, isMsServiceEnabledForKind, getMsServiceFlagsForKind } from '../../microsoft/auth.js';
+import { getAgentMicrosoftAccessLevel, isAnyMicrosoftAccountConnected, isMsServiceEnabledForKind, getMsServiceFlagsForKind } from '../../microsoft/auth.js';
 import { areOfficePackagesInstalled } from '../../microsoft/office-packages.js';
 import { plaudReadToolDefinitions } from '../../plaud/tools-read.js';
 import { isPlaudConnected } from '../../plaud/auth.js';
@@ -364,11 +366,14 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   }
 
   // [Routes to <email>, <slot> <provider>] prefixes name the exact account; no-slot tools skip it.
-  // Emails are read HERE, not at module load, so a reconnect shows up on the next turn, no restart.
-  const agentGoogleEmail = agentKindConnected ? getGoogleWorkspaceConfig('agent').accountEmail : null;
-  const userGoogleEmail = userKindConnected ? getGoogleWorkspaceConfig('user').accountEmail : null;
-  const agentMsEmail = agentSlotMsConnected ? getMicrosoftWorkspaceConfig('agent').accountEmail : null;
-  const userMsEmail = userSlotMsConnected ? getMicrosoftWorkspaceConfig('user').accountEmail : null;
+  // Emails are read HERE, not at module load, so a reconnect shows up on the next turn, no restart. Each is
+  // the first CONNECTED account of its kind, the one a read with no account named goes to.
+  const connectedEmail = (accounts: Array<{ connected: boolean; email: string | null }>): string | null =>
+    accounts.find(a => a.connected)?.email ?? null;
+  const agentGoogleEmail = agentKindConnected ? connectedEmail(listGoogleAccounts('agent')) : null;
+  const userGoogleEmail = userKindConnected ? connectedEmail(listGoogleAccounts('user')) : null;
+  const agentMsEmail = agentSlotMsConnected ? connectedEmail(listMicrosoftAccounts('agent')) : null;
+  const userMsEmail = userSlotMsConnected ? connectedEmail(listMicrosoftAccounts('user')) : null;
 
   const googleToolNames = new Set([
     ...googleReadToolDefinitions.map(t => t.name),

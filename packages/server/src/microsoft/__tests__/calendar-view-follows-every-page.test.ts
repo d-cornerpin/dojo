@@ -31,7 +31,7 @@ beforeEach(() => {
 
 describe('calendarView follows every page', () => {
   it('the agenda returns the events of every page and asks for a big page', async () => {
-    const r = await fetchAgendaItemsForAccountMs('agent', { startISO: '2030-01-01T00:00:00Z', endISO: '2030-01-08T00:00:00Z', anchored: true }, 'a1', 'Agent One');
+    const r = await fetchAgendaItemsForAccountMs('agent', { startISO: '2030-01-01T00:00:00Z', endISO: '2030-01-08T00:00:00Z', anchored: true }, 'a1', 'Agent One', { calendarId: 'work' });
     expect(r.ok && r.items.map((i) => i.id)).toEqual(['ev1', 'ev2', 'ev3']);
     expect(String(vi.mocked(msGraphRead).mock.calls[0][0])).toContain('$top=100');
   });
