@@ -1,7 +1,7 @@
 /**
  * Per-connection voice session handler, one session per socket, served on the voice WS
  * endpoint wired in gateway/server.ts.
- *   client JSON: config, utterance_start, utterance_canonical, utterance_end, barge_in, close
+ *   client JSON: config, utterance_start, utterance_canonical, utterance_end, utterance_cancel, barge_in, close
  *   client binary: Float32 little-endian PCM, 16kHz mono
  *   server: transcribes on utterance_end, posts the user message, pipes the agent reply text into TTS,
  *   and emits binary WAV frames (Int16 PCM in the voice's own rate) plus voice:tts_end when the stream is done.
@@ -55,8 +55,12 @@ interface VoiceSession {
   // Catches proactive agent messages (watchers, pokes) while no TTS is active and starts a TTS burst.
   unsubscribeProactive: (() => void) | null;
   /** Transcript held after a mid-thought utterance; the timer submits it unless a continuation arrives
-   *  and merges with it. `speaking` marks a hold stretched because the person started speaking again. */
-  pendingTurnExtension: { transcript: string; timer: ReturnType<typeof setTimeout>; speaking: boolean } | null;
+   *  and merges with it. `stretched` marks one set to the long wait because the person was still speaking. */
+  pendingTurnExtension: { transcript: string; timer: ReturnType<typeof setTimeout>; stretched: boolean } | null;
+  // The utterance still to come, by number (0: none): set when it starts, cleared once its words are in hand
+  // or the page calls it off.
+  openUtterance: number;
+  utteranceCount: number;
   // Set by 'utterance_canonical': the next binary frame is vad-web's canonical buffer (with preroll)
   // and REPLACES pcmChunks, restoring the first word the live frame stream cuts off.
   expectingCanonicalFrame: boolean;
@@ -326,6 +330,8 @@ export function verifyAndOpenVoiceSession(ws: WSContext, token: string | null, a
       pingInterval: null,
       unsubscribeProactive: null,
       pendingTurnExtension: null,
+      openUtterance: 0,
+      utteranceCount: 0,
       expectingCanonicalFrame: false,
       activeBurstPush: null,
       lastUtteranceEndAt: 0,
@@ -435,9 +441,10 @@ export async function handleVoiceMessage(ws: WSContext, data: string | ArrayBuff
 
     case 'utterance_start': {
       // Speaking again during a mid-thought hold: the held words wait longer for this utterance to end,
-      // and still go if it never does (a cough the browser starts and never ends).
+      // and still go if it never does.
+      session.openUtterance = ++session.utteranceCount;
       const held = session.pendingTurnExtension;
-      if (held) holdTranscript(session, held.transcript, SPEAKING_AGAIN_HOLD_MS, true);
+      if (held) holdTranscript(session, held.transcript, SPEAKING_AGAIN_HOLD_MS);
       session.pcmChunks = [];
       session.partialLastChunkCount = 0;
       session.lastPartialText = '';
@@ -463,10 +470,18 @@ export async function handleVoiceMessage(ws: WSContext, data: string | ArrayBuff
         return;
       }
       session.lastUtteranceEndAt = nowMs;
-      const held = session.pendingTurnExtension;
       await handleUtteranceEnd(session);
-      // The utterance that stretched a hold brought nothing to merge: the held words go after the usual wait.
-      if (held?.speaking && session.pendingTurnExtension === held) holdTranscript(session, held.transcript, TURN_EXTENSION_MS, false);
+      releaseStretchedHold(session);
+      return;
+    }
+
+    // The page heard no utterance after all (a cough, a mute in mid-word).
+    case 'utterance_cancel': {
+      session.openUtterance = 0;
+      session.pcmChunks = [];
+      session.expectingCanonicalFrame = false;
+      releaseStretchedHold(session);
+      sendJson(ws, { type: 'voice:state', agentId: session.agentId, state: restState(session) });
       return;
     }
 
@@ -572,17 +587,23 @@ function dropHeld(session: VoiceSession): void {
   session.pendingTurnExtension = null;
 }
 
-// Hold a transcript for `holdMs`, replacing any earlier hold; the timer submits it unless a continuation
-// merges into it first (a continuation clears the hold and moves the words forward).
-function holdTranscript(session: VoiceSession, transcript: string, holdMs: number, speaking: boolean): void {
+// Hold a transcript for `holdMs` (longer while the person is speaking), replacing any earlier hold; the timer
+// submits it unless a continuation merges into it first.
+function holdTranscript(session: VoiceSession, transcript: string, holdMs: number): void {
   dropHeld(session);
   if (!sessions.has(session.ws)) return;   // closed while the words were being turned into text
   const timer = setTimeout(() => {
     if (session.pendingTurnExtension?.timer !== timer) return;
     session.pendingTurnExtension = null;
     void submitTranscriptAndStartTts(session, transcript);
-  }, holdMs);
-  session.pendingTurnExtension = { transcript, timer, speaking };
+  }, session.openUtterance ? SPEAKING_AGAIN_HOLD_MS : holdMs);
+  session.pendingTurnExtension = { transcript, timer, stretched: session.openUtterance !== 0 };
+}
+
+// Nobody is speaking any more and nothing was merged into a stretched hold: its words go after the usual wait.
+function releaseStretchedHold(session: VoiceSession): void {
+  const held = session.pendingTurnExtension;
+  if (held?.stretched && !session.openUtterance) holdTranscript(session, held.transcript, TURN_EXTENSION_MS);
 }
 
 // Merge a held transcript with a continuation, collapsing the case where both are the SAME utterance
@@ -651,12 +672,12 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
   session.pcmChunks = [];
   session.partialLastChunkCount = 0;
   session.lastPartialText = '';
-  if (chunks.length === 0) {
-    sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: restState(session) });
-    return;
-  }
+  const ending = session.openUtterance;
+  // A newer utterance that started meanwhile stays open.
+  const inHand = (): void => { if (session.openUtterance === ending) session.openUtterance = 0; };
   const pcm = concatPcm(chunks);
   if (pcm.length < session.pcmSampleRate / 4) {
+    inHand();
     logger.debug('Dropping tiny utterance', { samples: pcm.length });
     sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: restState(session) });
     return;
@@ -701,6 +722,8 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
       : 'Your words could not be turned into text, so nothing was sent. Please say it again.');
     sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: restState(session) });
     return;
+  } finally {
+    inHand();
   }
 
   if (!transcript) {
@@ -787,7 +810,7 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
       reason: turnComplete !== null ? `smart-turn p=${turnComplete.toFixed(3)}` : 'conjunction',
     });
     sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'listening' });
-    holdTranscript(session, transcript, holdMs, false);
+    holdTranscript(session, transcript, holdMs);
     return;
   }
 
@@ -1214,6 +1237,8 @@ function startCloudTtsBurst(
       chunk(held, bubbleDoneSeen),
       ...(finishing ? [{ type: 'agent:status', agentId: session.agentId, status: 'idle' } as WsEvent] : []),
     ];
+    // Retired first: the local burst's start would tell the page to drop the words already sent.
+    retireBurst(session, abort);
     startTtsForAgent(session, undefined, { forceLocal: true, replayEvents: replay, turn });
   };
   hume.onDrop = hume.onError;
@@ -1443,6 +1468,15 @@ function stopSpeaking(session: VoiceSession): void {
   // completion path that normally re-subscribes it. Guarded on null so it cannot double-subscribe.
   if (sessions.has(session.ws) && !session.unsubscribeProactive) {
     session.unsubscribeProactive = subscribeProactiveWatcher(session);
+  }
+}
+
+/** The owner's Stop: nothing more of this agent is spoken, sound already sent to the page included. */
+export function cutSpeech(agentId: string): void {
+  for (const s of sessions.values()) {
+    if (s.agentId !== agentId) continue;
+    if (!s.activeTts) sendJson(s.ws, { type: 'voice:tts_end', agentId, interrupted: true });
+    stopSpeaking(s);
   }
 }
 

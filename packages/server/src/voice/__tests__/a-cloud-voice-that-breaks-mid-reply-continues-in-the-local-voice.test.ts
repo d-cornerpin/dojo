@@ -147,6 +147,7 @@ describe('a cloud voice that breaks mid-reply continues in the local voice', () 
     script = ['ok', 'cut'];
     await speak('First part. ', 'Second part. ', 'Third part.');
     expect(said()).toBe('Second part. Third part.');
+    expect(types('voice:tts_end').filter((m) => m.interrupted)).toEqual([]);   // the page keeps the words already sent
     expect(types('voice:notice')).toHaveLength(1);
   });
 

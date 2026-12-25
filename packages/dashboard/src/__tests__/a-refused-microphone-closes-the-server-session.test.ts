@@ -85,15 +85,19 @@ describe('ending a voice session', () => {
     expect(fake.sockets[1].closed).toBe(false);
   });
 
-  it('a dropped connection releases the microphone', async () => {
+  it('a dropped connection releases the microphone and is told to the person', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     const client = new VoiceClient({ agentId: 'a1' });
+    const said = vi.fn();
+    client.on('error', said);
     await client.start();
     expect(client.state).toBe('listening');
     fake.sockets[0].readyState = 3;
     fake.sockets[0].onclose?.();
     await flush();
     expect(fake.vads[0].destroyed).toBe(1);
-    expect(client.state).toBe('idle');
+    expect(client.state).toBe('error');
+    expect(said).toHaveBeenCalledWith(expect.stringContaining('The voice connection dropped'));
   });
 
   it('a connection that drops while the microphone is still opening releases it', async () => {
@@ -107,6 +111,6 @@ describe('ending a voice session', () => {
     open();
     await started;
     expect(fake.vads[0].destroyed).toBe(1);
-    expect(client.state).toBe('idle');
+    expect(client.state).toBe('error');
   });
 });

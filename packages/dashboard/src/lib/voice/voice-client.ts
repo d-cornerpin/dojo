@@ -170,6 +170,7 @@ export class VoiceClient {
   async setMuted(muted: boolean): Promise<void> {
     if (this.muted === muted) return;
     this.muted = muted;
+    if (muted) this.cancelUtterance();   // a paused detector never ends the words it was hearing
     this.syncMicTrack();
     this.emit('muted-change', muted);
     const vad = this.vad;
@@ -289,10 +290,7 @@ export class VoiceClient {
           this.isCapturing = false;
           this.handleSpeechEnd(audio);
         },
-        onVADMisfire: () => {
-          this.isCapturing = false;
-          if (this.state === 'capturing') this.setState('listening');
-        },
+        onVADMisfire: () => this.cancelUtterance(),
         // Drives the meter and live PCM; raw RMS backs up silero on quiet voices.
         onFrameProcessed: (probs, frame) => {
           const isSpeech = probs.isSpeech;
@@ -326,7 +324,8 @@ export class VoiceClient {
       } else {
         await vad.start();
       }
-      if (session === this.session) this.setState('listening');
+      // The server may already have said the session is asleep ('passive').
+      if (session === this.session && this.state === 'connecting') this.setState('listening');
     } catch (err) {
       if (session !== this.session) return;
       // Reword permission errors; the iOS toast alone says "an error occurred".
@@ -416,7 +415,8 @@ export class VoiceClient {
         reject(new Error('voice WS error'));
       };
       ws.onclose = () => {
-        if (this.ws === ws) void this.stop();
+        // Still ours, so the page did not close it: the connection dropped.
+        if (this.ws === ws) this.fail('connection_lost', new Error('The voice connection dropped. Anything not yet sent is lost; tap the mic to start again.'));
       };
       ws.onmessage = (ev) => this.handleWsMessage(ev);
     });
@@ -485,6 +485,8 @@ export class VoiceClient {
         break;
       case 'voice:tts_end':
         this.emit('tts-end', { interrupted: msg.interrupted === true });
+        // Cut off (Stop, a newer prompt, a line held back): the sound already here is not played out.
+        if (msg.interrupted === true) this.cancelPlayback();
         if (this.state === 'capturing') break;
         // Always defer: tts_end can outrun the WAV chunks that arrived just
         // before it, so a now-empty queue may refill and return to speaking.
@@ -512,6 +514,14 @@ export class VoiceClient {
     this.suppressedCurrentUtterance = false;
     this.setState('capturing');
     try { this.ws?.send(JSON.stringify({ type: 'utterance_start' })); } catch { /* ignore */ }
+  }
+
+  // What was being heard will not end as an utterance: the server is told, so it stops waiting for it.
+  private cancelUtterance(): void {
+    if (!this.isCapturing) return;
+    this.isCapturing = false;
+    try { this.ws?.send(JSON.stringify({ type: 'utterance_cancel' })); } catch { /* ignore */ }
+    if (this.state === 'capturing') this.setState('listening');
   }
 
   private handleSpeechEnd(audio: Float32Array): void {

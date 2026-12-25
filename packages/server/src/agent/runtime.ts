@@ -60,6 +60,7 @@ import { noteOwnerStop } from '../migration/import-agents.js';
 import { serveLater } from './v2/serve-later.js';
 import { messageKeptWords } from './v2/error-format.js';
 import { setHold } from '../work/done/hold.js';
+import { cardOfSql } from '../work/ask-settlement.js';
 
 
 // Stop a running agent: abort in-flight calls and halt the loop. A request it ended says so on its own row's label.
@@ -104,7 +105,10 @@ export function stopAgent(agentId: string): void {
 
 /** Every Stop door: in one unit its unsent replies go and `callOff` ends each request served and each piece it works
  *  for another agent; a job left with no request is held. Then the agent stops. Import and terminate call `stopAgent`. */
-export function stopByOwner(agentId: string): { ended: number; repliesNotSent: number; nothingRunning?: true } {
+export function stopByOwner(agentId: string): StopOutcome & { nothingRunning?: true } {
+  // Loaded late: the voice door imports this module.
+  void import('../voice/voice-ws.js').then((v) => v.cutSpeech(agentId))
+    .catch((err: unknown) => logger.warn('stop: the voice was not cut', { error: String(err) }, agentId));
   let s: StoppedRequests = { liveRun: false, asks: [], runTasks: [], requests: [], jobs: [] };
   try {
     s = stoppedRequestsOf(agentId);
@@ -123,9 +127,14 @@ export function stopByOwner(agentId: string): { ended: number; repliesNotSent: n
       let ended = s.requests.length + s.runTasks.length;
       const pieces = s.requests.flatMap((r) => getDb().prepare(`SELECT id FROM work WHERE root_kind = 'a2a_thread' AND root_id = ?
         AND assignee_agent = ? AND state IN ('open', 'claimed', 'blocked')`).all(r.threadId, agentId) as Array<{ id: string }>).map((p) => p.id);
+      const cancelled: string[] = [];
       for (const id of new Set([...s.asks, ...dropped.askIds])) {
+        // Read before the end, which cancels them: the reminders and routines this request set.
+        const armed = getDb().prepare(`SELECT c.title FROM work a JOIN work c ON ${cardOfSql('c', 'a')}
+          AND c.schedule_status IN ('waiting', 'running') AND c.state NOT IN ('done', 'failed', 'abandoned') WHERE a.id = ?`)
+          .all(id) as Array<{ title: string }>;
         const r = callOff(id, OWNER, 'called off by the owner with Stop');
-        if (r.kind === 'decided') ended++;
+        if (r.kind === 'decided') { ended++; cancelled.push(...armed.map((c) => c.title)); }
         else logger.debug('stop: a request was not called off', { workId: id, why: r.text }, agentId);
       }
       for (const id of pieces) callOff(id, OWNER, 'called off by the owner with Stop');
@@ -138,7 +147,7 @@ export function stopByOwner(agentId: string): { ended: number; repliesNotSent: n
       afterCommit(() => void import('../scheduler/runner.js')
         .then(async (runner) => { for (const t of s.runTasks) await runner.onTaskRunComplete(t, 'skipped', 'stopped by the owner'); })
         .catch((err: unknown) => logger.warn('stop: its run was not settled', { error: String(err) }, agentId)));
-      return { ended, repliesNotSent: dropped.repliesNotSent };
+      return { ended, repliesNotSent: dropped.repliesNotSent, ...(cancelled.length > 0 && { cancelled }) };
     });
   } catch (err) {
     logger.error('stop: the request could not be ended; the agent is stopped anyway', {
@@ -152,9 +161,16 @@ export function stopByOwner(agentId: string): { ended: number; repliesNotSent: n
   }
 }
 
-/** What a Stop did, in the words every door gives the owner: the requests it ended, then the queued replies it kept from going. */
-export function stopSaid(r: { ended: number; repliesNotSent: number }, lead?: string): string {
-  const said = lead ?? (r.ended === 0 ? 'Stopped.' : `Stopped. ${r.ended} ${r.ended === 1 ? 'request' : 'requests'} ended.`);
+export interface StopOutcome { ended: number; repliesNotSent: number; cancelled?: string[] }
+
+/** What a Stop did, in the words every door gives the owner: the requests it ended, the schedules that ended with them,
+ *  then the queued replies it kept from going. */
+export function stopSaid(r: StopOutcome, lead?: string): string {
+  let said = lead ?? (r.ended === 0 ? 'Stopped.' : `Stopped. ${r.ended} ${r.ended === 1 ? 'request' : 'requests'} ended.`);
+  if (r.cancelled) {
+    const titles = r.cancelled.map((t) => `"${t}"`).join(' and ');
+    said += ` The scheduled ${titles} ${r.cancelled.length === 1 ? 'was' : 'were'} cancelled too.`;
+  }
   const n = r.repliesNotSent;
   return n === 0 ? said : `${said} ${n === 1 ? 'A queued reply was' : `${n} queued replies were`} not sent.`;
 }

@@ -11,8 +11,8 @@ export interface UseVoiceModeResult {
   state: VoiceState;
   error: string | null;
   /** Transient non-fatal server notice (e.g. cloud voice fell back to local for a reply). Unlike
-   *  `error` the session stays live: set by the server, cleared when the session ends. */
-  notice: string | null;
+   *  `error` the session stays live: a new object each time one arrives, cleared when the session ends. */
+  notice: { text: string } | null;
   /** Most recently FINALIZED transcript (after speech-end). */
   lastTranscript: string | null;
   /** Live in-progress transcript while user is still speaking. Null once speech ends. */
@@ -89,7 +89,7 @@ export async function loadSavedVoiceSettings(): Promise<SavedVoiceSettings> {
 export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResult {
   const [state, setState] = useState<VoiceState>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<UseVoiceModeResult['notice']>(null);
   const [lastTranscript, setLastTranscript] = useState<string | null>(null);
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
@@ -166,7 +166,7 @@ export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResu
         }
       });
       client.on('error', (msg) => setError(msg));
-      client.on('notice', (msg) => setNotice(msg));
+      client.on('notice', (text) => setNotice({ text }));
       client.on('partial-transcript', (text) => setPartialTranscript(text));
       client.on('final-transcript', (text) => {
         setLastTranscript(text);

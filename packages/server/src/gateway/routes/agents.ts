@@ -463,15 +463,16 @@ agentsRouter.post('/:id/stop', (c) => {
   }
 
   const live = liveWork(id);
-  const { ended, repliesNotSent, nothingRunning } = stopByOwner(id);
-  if (nothingRunning) return c.json({ ok: false, error: 'Agent is not currently working and has no background jobs running' }, 400);
+  const stopped = stopByOwner(id);
+  const { ended, repliesNotSent } = stopped;
+  if (stopped.nothingRunning) return c.json({ ok: false, error: 'Agent is not currently working and has no background jobs running' }, 400);
   const after = db.prepare('SELECT status FROM agents WHERE id = ?').get(id) as { status: string };
   logger.info('Agent stopped via dashboard', {
     agentId: id, statusAfter: after.status, cutTurn: live.turn, cutBackground: live.background,
   });
   // The counts were read before the stop (what it was asked to cut); the payload reports what is left.
   return c.json({ ok: true, data: {
-    agentId: id, status: after.status, stopping: after.status === 'working', inFlight: liveWork(id), ended, repliesNotSent, said: stopSaid({ ended, repliesNotSent }),
+    agentId: id, status: after.status, stopping: after.status === 'working', inFlight: liveWork(id), ended, repliesNotSent, said: stopSaid(stopped),
   } });
 });
 

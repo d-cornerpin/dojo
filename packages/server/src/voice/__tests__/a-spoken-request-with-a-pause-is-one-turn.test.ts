@@ -84,6 +84,45 @@ describe('a spoken request with a pause is one turn', () => {
     expect(submitted).toEqual(['Add milk to the list and']);
   });
 
+  it('a second part begun while the first is still being turned into text joins it', async () => {
+    vi.useFakeTimers();
+    submitted.length = 0;
+    recognitionMs = 900;
+    verifyAndOpenVoiceSession(ws as never, jwt.sign({ userId: 'u1' }, 'secret'), 'agent-1');
+    heard.push('Remind me to call the plumber', 'on Tuesday at three.');
+    doneness.push(0.1, 0.9);
+
+    await control('utterance_start'); await audio();
+    const first = control('utterance_end');
+    await vi.advanceTimersByTimeAsync(300);
+    await control('utterance_start');                                                  // before the words are in
+    await vi.advanceTimersByTimeAsync(5_000);
+    await first;
+    await audio();
+    const second = control('utterance_end');
+    await vi.advanceTimersByTimeAsync(5_000);
+    await second;
+
+    expect(submitted).toEqual(['Remind me to call the plumber on Tuesday at three.']);
+    recognitionMs = 0;
+  });
+
+  it('a sound the page calls off lets the held words go after the usual wait', async () => {
+    vi.useFakeTimers();
+    submitted.length = 0;
+    recognitionMs = 0;
+    verifyAndOpenVoiceSession(ws as never, jwt.sign({ userId: 'u1' }, 'secret'), 'agent-1');
+    heard.push('Add milk to the list and');
+    doneness.push(0.1);
+
+    await control('utterance_start'); await audio(); await control('utterance_end');   // held: mid-thought
+    await vi.advanceTimersByTimeAsync(200);
+    await control('utterance_start');
+    await control('utterance_cancel');                                                 // only a cough
+    await vi.advanceTimersByTimeAsync(600);
+    expect(submitted).toEqual(['Add milk to the list and']);
+  });
+
   it('an end of speech reported twice does not send the held half alone', async () => {
     vi.useFakeTimers();
     submitted.length = 0;
