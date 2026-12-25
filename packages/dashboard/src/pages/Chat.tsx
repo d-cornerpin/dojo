@@ -43,7 +43,7 @@ import { backfillUntilRenderable, rowsAbove, toMessage, withSaved } from '../lib
 
 // Map a model-emitted `((mood: NAME))` marker to one of the orb's emotions.
 const VALID_EMOTIONS = new Set<OrbEmotionName>([
-  'startled', 'joyous', 'working', 'mad', 'calm', 'sleepy', 'confused',
+  'startled', 'joyous', 'working', 'mad', 'calm', 'confused',
   'success', 'sheepish', 'curious', 'sympathetic', 'excited', 'waiting', 'alert',
 ]);
 const EMOTION_SYNONYMS: Record<string, OrbEmotionName> = {
@@ -549,13 +549,14 @@ export const Chat = ({ panel = null }: ChatProps) => {
   // Reset mood tracking and every other per-agent ref when the agent changes (a new agent starts neutral).
   useEffect(() => {
     lastEmotionKeyRef.current = null;
+    dojoOrb.setEmotion(null);
     streamTextRef.current.clear();
     lastMessageIdRef.current = null;
     lastMessageSigRef.current = null;
     pinnedToBottomRef.current = true;
     jumpingRef.current = false;
     programmaticTopRef.current = null;
-  }, [AGENT_ID]);
+  }, [AGENT_ID, dojoOrb]);
 
   // Auto-scroll on a new message or a growing last message, only while pinned to the bottom.
   const lastMessageIdRef = useRef<string | null>(null);

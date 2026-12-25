@@ -35,6 +35,9 @@ export function showTheme(id: string | null | undefined): void {
   if (page.dataset.theme) localStorage.setItem(THEME_PAINT_KEY, `background:${ground};color:${ink};color-scheme:${scheme}`);
 }
 
+/** True when the Mac asks for less motion. */
+export const prefersReducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 async function askTheme(): Promise<void> {
   const status = await api.getSetupStatus();
   if (status.ok) showTheme(status.data.theme);

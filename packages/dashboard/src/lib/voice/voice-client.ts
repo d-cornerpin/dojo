@@ -78,6 +78,11 @@ function isMobileUserAgent(): boolean {
   return false;
 }
 
+// `_stream` is a private vad-web property, verified on the pinned dep.
+function micStream(vad: MicVAD): MediaStream | null | undefined {
+  return (vad as unknown as { _stream?: MediaStream | null })._stream;
+}
+
 function configureOrt() {
   try {
     const env = (ortEnv as { env?: { wasm?: { wasmPaths?: string; numThreads?: number } } }).env;
@@ -126,6 +131,8 @@ export class VoiceClient {
 
   // User mute: mic tracks off (OS indicators clear) and VAD paused; TTS playback keeps running.
   private muted = false;
+  // The mute presses of this session, carried out in order.
+  private presses: Promise<void> = Promise.resolve();
   private silentSince: number | null = null;
   private silenceTold = false;
 
@@ -153,35 +160,31 @@ export class VoiceClient {
 
   private setState(next: VoiceState): void {
     if (this.state === next) return;
-    const prev = this.state;
     this.state = next;
     this.emit('state-change', next);
-    // Half-duplex on mobile: echoCancellation is not enough on phone
-    // loudspeakers, so the mic track is muted while the agent speaks.
-    if (isMobileUserAgent()) {
-      if (next === 'speaking' && prev !== 'speaking') {
-        this.setMicTrackEnabled(false);
-      } else if (prev === 'speaking' && next !== 'speaking') {
-        // Leaving speaking never overrides a manual mute.
-        if (!this.muted) this.setMicTrackEnabled(true);
-      }
-    }
+    this.syncMicTrack();
   }
 
-  // Hardware-equivalent mute: `MediaStreamTrack.enabled = false` starves VAD,
-  // STT and the WS at the OS level (indicators clear) and pauses the VAD
-  // processor. Unmute reverses both instantly; TTS playback is unaffected.
+  // Hardware-equivalent mute: the track goes silent and the press is told at once; the VAD then closes or
+  // reopens the microphone (OS indicators follow), one press after another. TTS playback is unaffected.
   async setMuted(muted: boolean): Promise<void> {
     if (this.muted === muted) return;
     this.muted = muted;
-    if (muted) {
-      this.setMicTrackEnabled(false);
-      try { await this.vad?.pause(); } catch (err) { console.warn('[voice] vad.pause failed', err); }
-    } else {
-      this.setMicTrackEnabled(true);
-      try { await this.vad?.start(); } catch (err) { console.warn('[voice] vad.start failed', err); }
-    }
+    this.syncMicTrack();
     this.emit('muted-change', muted);
+    const vad = this.vad;
+    if (vad) this.presses = this.presses.then(() => this.followMute(vad));
+    await this.presses;
+  }
+
+  // Unmute opens a new microphone after a short wait; by then the session may be over or the agent speaking.
+  private async followMute(vad: MicVAD): Promise<void> {
+    if (vad !== this.vad) return;
+    try {
+      await (this.muted ? vad.pause() : vad.start());
+    } catch (err) { console.warn('[voice] mute or unmute failed', err); }
+    if (vad === this.vad) this.syncMicTrack();
+    else micStream(vad)?.getTracks().forEach((track) => track.stop());
   }
 
   isMuted(): boolean { return this.muted; }
@@ -199,18 +202,11 @@ export class VoiceClient {
     }
   }
 
-  // Toggles the VAD's input track; `_stream` is a private vad-web property, verified on the pinned dep.
-  private setMicTrackEnabled(enabled: boolean): void {
-    if (!this.vad) return;
-    const stream = (this.vad as unknown as { _stream?: MediaStream })._stream;
-    if (!stream) return;
-    try {
-      for (const track of stream.getAudioTracks()) {
-        track.enabled = enabled;
-      }
-    } catch (err) {
-      console.warn('[voice] failed to toggle mic track', err);
-    }
+  // The track is on unless the user muted it. Half-duplex on mobile: echoCancellation is not enough on phone
+  // loudspeakers, so there it is also off while the agent speaks.
+  private syncMicTrack(): void {
+    const enabled = !this.muted && !(this.state === 'speaking' && isMobileUserAgent());
+    if (this.vad) micStream(this.vad)?.getAudioTracks().forEach((track) => { track.enabled = enabled; });
   }
 
   isActive(): boolean { return this.state !== 'idle' && this.state !== 'error'; }
@@ -325,7 +321,7 @@ export class VoiceClient {
       this.vad = vad;
       // A mute pressed during startup holds: the library has the microphone open by now.
       if (this.muted) {
-        this.setMicTrackEnabled(false);
+        this.syncMicTrack();
         await vad.pause();
       } else {
         await vad.start();
@@ -367,6 +363,7 @@ export class VoiceClient {
     this.session += 1;
     try { this.vad?.destroy(); } catch { /* ignore */ }
     this.vad = null;
+    this.presses = Promise.resolve();
     this.cancelPlayback();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       try { this.ws.send(JSON.stringify({ type: 'close' })); } catch { /* ignore */ }

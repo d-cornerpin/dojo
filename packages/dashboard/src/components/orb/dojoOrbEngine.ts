@@ -1,7 +1,7 @@
 /* Structural port of the standalone prototype: shader source and state tables
    copied exactly; globals live in the closure so orbs coexist and tear down. */
 
-export type OrbStateName = 'idle' | 'listening' | 'thinking' | 'speaking';
+export type OrbStateName = 'idle' | 'muted' | 'listening' | 'thinking' | 'speaking';
 /** Render quality: 'full' is the default look; 'lite' is the same at fewer
  *  pixels and a lower idle rate for weak chips; 'static' is 'full' held still. */
 export type OrbQuality = 'full' | 'lite' | 'static';
@@ -37,6 +37,8 @@ export interface OrbTaskOpts {
 export type OrbEngine = {
   setState: (name: OrbStateName) => void;
   setEmotion: (name: OrbEmotionName | null | 'none') => void;
+  /** The mood every passing one falls back to while it holds; null = none. */
+  setRest: (name: OrbEmotionName | null) => void;
   pulse: () => void;
   startTask: (name: OrbTaskName, opts?: OrbTaskOpts) => void;
   endTask: (name?: OrbTaskName) => void;
@@ -179,6 +181,7 @@ uniform vec3  u_hi;          /* the theme's light, middle and deep tone, and the
 uniform vec3  u_mid;
 uniform vec3  u_deep;
 uniform vec3  u_dark;
+uniform vec3  u_ink;         /* the theme's ink: the sign in the glass */
 uniform float u_hueShift;    /* radians: rotates the whole orb toward the active agent's hue (0 = the theme's own) */
 uniform float u_alert;       /* 0 none .. 0.5 warning(amber) .. 1 error(red): a held alert tint over the whole orb, independent of hue */
 uniform float u_ring;        /* rim ring brightness */
@@ -689,36 +692,6 @@ void main(){
     alpha = mix(alpha, filmA, clearAmt);
   }
 
-  /* a task glyph living inside the glass: sampled from the atlas with
-     rotated coords so it spins, scaled to sit in the bead's middle,
-     lit warm and given a soft bloom so it reads as suspended in the
-     refracting medium rather than pasted on. */
-  if (u_taskIcon >= 0.0 && u_taskAmt > 0.0 && q < 1.0) {
-    vec2 gp = (r > 0.0) ? rel / r : vec2(0.0);   /* -1..1 within bubble */
-    float glyphScale = 1.7;                      /* glyph fills ~60% of bead */
-    vec2 sp = gp * glyphScale;
-    float ca = cos(u_taskSpin), sa2 = sin(u_taskSpin);
-    sp = mat2(ca, -sa2, sa2, ca) * sp;           /* spin */
-    /* slight lens magnification toward center so it feels embedded */
-    float gm = 1.0 - 0.12 * (1.0 - dot(gp, gp));
-    sp *= gm;
-    vec2 cell = sp * 0.5 + 0.5;                  /* 0..1 within one cell */
-    if (cell.x > 0.0 && cell.x < 1.0 && cell.y > 0.0 && cell.y < 1.0) {
-      float col_ = mod(u_taskIcon, u_atlasCols);
-      float row_ = floor(u_taskIcon / u_atlasCols);
-      vec2 uvI = (vec2(col_, row_) + cell) / vec2(u_atlasCols, u_atlasRows);
-      float glyph = texture2D(u_icons, uvI).a;
-      vec3 warmGlyph = mix(vec3(0.99), u_hi, u_warmth);
-      /* soft inner edge so the white line picks up the glass warmth */
-      vec3 glyphCol = mix(vec3(1.0), warmGlyph, 0.35);
-      float gA = glyph * u_taskAmt * (0.55 + 0.45 * (1.0 - dot(gp, gp)));
-      col = mix(col, glyphCol, gA);
-      alpha = max(alpha, gA * 0.9);
-      /* a faint bloom around the glyph so it glows within the bead */
-      col += warmGlyph * glyph * u_taskAmt * 0.18;
-    }
-  }
-
   /* Per-agent hue: rotate the whole orb (body, glow, refraction) around the
      luma axis toward the active agent's color. u_hueShift = 0 keeps the
      theme's own. Rotation preserves brightness, so the carefully-tuned
@@ -738,6 +711,29 @@ void main(){
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
     vec3 tinted = alertCol * (0.55 + 0.85 * luma);
     col = mix(col, tinted, clamp(u_alert, 0.0, 1.0) * 0.9);
+  }
+
+  /* a task glyph living inside the glass: sampled from the atlas with
+     rotated coords so it spins, scaled to sit in the bead's middle. Drawn last,
+     in the theme's ink, so no light, hue or alert wash hides it. */
+  if (u_taskIcon >= 0.0 && u_taskAmt > 0.0 && q < 1.0) {
+    vec2 gp = (r > 0.0) ? rel / r : vec2(0.0);   /* -1..1 within bubble */
+    float glyphScale = 1.7;                      /* glyph fills ~60% of bead */
+    vec2 sp = gp * glyphScale;
+    float ca = cos(u_taskSpin), sa2 = sin(u_taskSpin);
+    sp = mat2(ca, -sa2, sa2, ca) * sp;           /* spin */
+    /* slight lens magnification toward center so it feels embedded */
+    float gm = 1.0 - 0.12 * (1.0 - dot(gp, gp));
+    sp *= gm;
+    vec2 cell = sp * 0.5 + 0.5;                  /* 0..1 within one cell */
+    if (cell.x > 0.0 && cell.x < 1.0 && cell.y > 0.0 && cell.y < 1.0) {
+      float col_ = mod(u_taskIcon, u_atlasCols);
+      float row_ = floor(u_taskIcon / u_atlasCols);
+      vec2 uvI = (vec2(col_, row_) + cell) / vec2(u_atlasCols, u_atlasRows);
+      float gA = texture2D(u_icons, uvI).a * u_taskAmt;
+      col = mix(col, u_ink, gA);
+      alpha = max(alpha, gA);
+    }
   }
 
   /* premultiplied output: rgb carries alpha so the browser composites the
@@ -997,6 +993,7 @@ void main(){
       'u_mid',
       'u_deep',
       'u_dark',
+      'u_ink',
       'u_hueShift',
       'u_alert',
       'u_ring',
@@ -1145,6 +1142,7 @@ void main(){
     thinking: { wobble: 0.072, wobSpeed: 1.55, swirl: 0.95, squish: 0.075, warmth: 0.45, ring: 0.55, streak: 0.45, refr: 0.42, disp: 0.26, lens: 0.95, drift: 14.0, breath: 1, anger: 0, tempo: 1, envFloor: 0, desat: 0, seal: 0, scale: 1, envScale: 1 },
     speaking: { wobble: 0.042, wobSpeed: 0.95, swirl: 0.45, squish: 0.036, warmth: 0.85, ring: 0.70, streak: 1.0, refr: 0.38, disp: 0.16, lens: 0.90, drift: 6.0, breath: 1, anger: 0, tempo: 1, envFloor: 0, desat: 0, seal: 0, scale: 1, envScale: 1 },
   };
+  STATES.muted = { ...STATES.idle, seal: 1 };
 
   /* EMOTION LAYER: the engine owns the base state (what the orb is doing); the
      dashboard paints emotion on top as sustained parameter targets, plus motion. */
@@ -1171,7 +1169,7 @@ void main(){
     leanY?: number;
   };
   type EmotionDef = {
-    hold: number | null;
+    hold: number; /* seconds a passing mood lasts */
     attack: number;
     params: ParamTable;
     motion: (tE: number) => MotionOut;
@@ -1247,7 +1245,7 @@ void main(){
     },
 
     working: {
-      hold: null,
+      hold: 3.0,
       attack: 5,
       params: { swirl: 1.35, wobble: 0.050, wobSpeed: 2.3, refr: 0.45, disp: 0.20, ring: 0.40, warmth: 0.50, tempo: 1.15, envFloor: 0.50 },
       motion(tE) {
@@ -1291,7 +1289,7 @@ void main(){
     },
 
     sleepy: {
-      hold: null,
+      hold: 0, /* only a resting mood: it lasts as long as the rest does */
       attack: 2.5,
       params: { wobble: 0.012, warmth: 0.45, ring: 0.20, streak: 0.20, swirl: 0.10, tempo: 0.35, envFloor: 0.12, breath: 2.8, refr: 0.32 },
       motion(tE) {
@@ -1390,7 +1388,7 @@ void main(){
     },
 
     waiting: {
-      hold: null,
+      hold: 3.0,
       attack: 4,
       params: { swirl: 0.30, wobble: 0.025, tempo: 0.80, ring: 0.40, warmth: 0.50, envFloor: 0.30 },
       motion(tE) {
@@ -1434,10 +1432,16 @@ void main(){
 
   function setEmotion(name: OrbEmotionName | null | 'none'): void {
     if (name === null || name === 'none' || !EMOTIONS[name]) {
-      if (emotion) emotion.releasing = true;
+      if (emotion && emotion.name !== rest) emotion.releasing = true;
       return;
     }
     emotion = { name, t0: performance.now() / 1000, weight: 0, releasing: false };
+  }
+
+  let rest: OrbEmotionName | null = null;
+  function setRest(name: OrbEmotionName | null): void {
+    rest = name;
+    if (!emotion) setEmotion(name);
   }
 
   let cur: ParamTable = Object.assign({}, STATES.idle);
@@ -1519,8 +1523,11 @@ void main(){
     prevCy: number | null = null;
   const velS = { x: 0, y: 0 };
 
+  /* Asked for no motion: the sign stands upright, no heartbeat, no sweeping bar. */
+  const still = () => quality === 'static' || reduceMotionMq.matches;
+
   /* Task indicator: one task at a time. Jobs = spinning glyph + progress line;
-     dreamer/healer are ambient: glyph + emotion shift, no line. */
+     dreamer/healer are ambient: the glyph alone, no line. */
   const Task = {
     icon: -1 as number,
     amt: 0,
@@ -1529,35 +1536,25 @@ void main(){
     _active: null as string | null,
     _target: 0,
     _last: 0,
-    _progress: -1 /* -1 = indeterminate, 0..1 = determinate */,
     _isAgent: false,
     _beatT: 0,
     _pendingIcon: null as number | null,
 
     start(name: string, opts?: OrbTaskOpts) {
-      opts = opts || {};
       const idx = TASK_ORDER.indexOf(name);
       if (idx < 0) return;
       this._active = name;
       this._pendingIcon = idx;
       this._target = 1;
-      const isAgent = name === 'dreamer' || name === 'healer';
-      /* a memory task's mood goes with it */
-      if (this._isAgent && !isAgent) setEmotion(null);
-      this._isAgent = isAgent;
-      this._progress = typeof opts.progress === 'number' ? opts.progress : -1;
-      if (name === 'dreamer') setEmotion('sleepy');
-      if (name === 'healer') setEmotion('calm');
-      ProgressLine.show(!this._isAgent, this._progress);
+      this._isAgent = name === 'dreamer' || name === 'healer';
+      if (this._isAgent) ProgressLine.hide();
+      else ProgressLine.show(opts?.progress ?? -1);
     },
     end(name?: string) {
       if (name && name !== this._active) return; /* ignore stale end */
       this._active = null;
       this._target = 0;
-      this._progress = -1;
       ProgressLine.hide();
-      if (this._isAgent) setEmotion(null);
-      this._isAgent = false;
     },
     tick(now: number) {
       const dt = Math.min(now - (this._last || now), 0.05);
@@ -1573,16 +1570,16 @@ void main(){
         this._pendingIcon = null;
       }
       if (this.amt < 0.01 && this._target === 0) this.icon = -1;
-      /* The task glyph is an informational overlay, so it keeps spinning even in
-         static: only the orb BODY is frozen. Agents drift slower than jobs. */
+      /* Agents drift slower than jobs. */
       const rate = this._isAgent ? 0.7 : 2.1;
-      if (this.amt > 0.01) this.spin += dt * rate;
+      if (still()) this.spin = 0;
+      else if (this.amt > 0.01) this.spin += dt * rate;
 
       /* Healer heartbeat: a lub-dub envelope on the whole orb, eased in with
          the glyph fade and decayed out when the task ends. */
       const healerOn = this._active === 'healer';
       let target = 0;
-      if ((healerOn || this.heartbeat > 0.001) && quality !== 'static') {
+      if ((healerOn || this.heartbeat > 0.001) && !still()) {
         this._beatT += dt;
         const period = 0.92; /* ~65 bpm */
         const p = (this._beatT % period) / period;
@@ -1640,13 +1637,13 @@ void main(){
       this.el.style.top = top + dia + 16 + 'px';
       this.el.style.width = Math.round(dia * 1.15) + 'px';
     },
-    show(determinate: boolean, p: number) {
+    /** `p` below 0: no known progress, the bar sweeps. */
+    show(p: number) {
       this.ensure();
       this.position();
-      this._det = determinate && p >= 0;
-      this._p = this._det ? p : 0;
+      this._det = p >= 0;
+      this._p = p;
       this._vis = true;
-      this.el!.classList.add('is-on');
       this.el!.classList.toggle('is-indeterminate', !this._det);
     },
     hide() {
@@ -1655,6 +1652,7 @@ void main(){
     },
     tick(now: number) {
       if (!this.el || !this._vis || !this.fill) return;
+      this.el.classList.toggle('is-on', this._det || !still());
       if (this._det) {
         this.fill.style.left = '0%';
         this.fill.style.right = 100 - this._p * 100 + '%';
@@ -1702,9 +1700,7 @@ void main(){
     /* Full refresh while something is happening (stingers, indicators, recent
        poke), low idle rate otherwise; skipped frames reschedule without GPU work. */
     const active = staticMode
-      ? // BODY frozen, but keep rendering while a change settles or a
-        // task/notification indicator is up (its glyph spins, its bar moves).
-        now - lastPoke < ACTIVE_SETTLE || Task.amt > 0.01 || Note.amt > 0.01
+      ? now - lastPoke < ACTIVE_SETTLE
       : emotion !== null || pulseFx !== null ||
         extEnv >= 0 || Task.amt > 0.01 || Note.amt > 0.01 ||
         now - lastPoke < ACTIVE_SETTLE;
@@ -1726,11 +1722,12 @@ void main(){
     if (emotion) {
       const E = EMOTIONS[emotion.name];
       const tE = now - emotion.t0;
-      if (E.hold !== null && tE > E.hold) emotion.releasing = true;
+      if (emotion.name !== rest && tE > E.hold) emotion.releasing = true;
       const rate = emotion.releasing ? -3.0 : E.attack;
       emotion.weight = Math.max(0, Math.min(1, emotion.weight + rate * dt));
       if (emotion.releasing && emotion.weight <= 0.01) {
         emotion = null;
+        if (rest) setEmotion(rest);
       } else {
         /* static: clamp the emotion's motion clock so its shape settles once
            and then holds, instead of oscillating forever on sin(tE). */
@@ -1935,7 +1932,7 @@ void main(){
   };
 
   function paintTones(): void {
-    for (const [uniform, name] of [['u_hi', '--orb-hi'], ['u_mid', '--accent-hi'], ['u_deep', '--accent-lo'], ['u_dark', '--orb-core']])
+    for (const [uniform, name] of [['u_hi', '--orb-hi'], ['u_mid', '--accent-hi'], ['u_deep', '--accent-lo'], ['u_dark', '--orb-core'], ['u_ink', '--ink']])
       glc.uniform3fv(U[uniform], tone(name).slice(0, 3));
   }
   /* A change of theme repaints the glass and what it bends. */
@@ -1998,6 +1995,7 @@ void main(){
   return {
     setState: (n) => { poke(); setState(n); },
     setEmotion: (n) => { poke(); setEmotion(n); },
+    setRest: (n) => { poke(); setRest(n); },
     pulse: () => { poke(); pulse(); },
     startTask: (name, o) => { poke(); Task.start(name, o); },
     endTask: (name) => { poke(); Task.end(name); },

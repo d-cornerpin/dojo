@@ -5,6 +5,7 @@ import * as api from '../lib/api';
 import { useEscape } from '../lib/escape';
 import { stopAffordance } from '../lib/stop-affordance';
 import { resolveAgentHue } from '../lib/agent-hue';
+import { prefersReducedMotion } from '../lib/theme';
 import { useToast } from '../hooks/useToast';
 import { useNowDoing } from '../hooks/useNowDoing';
 import { useActiveAgent } from './ActiveAgentProvider';
@@ -79,7 +80,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ope
   useEscape(open, onToggle);
   // Opened low on the page, the card comes up from under the message box.
   const card = useRef<HTMLElement>(null);
-  useEffect(() => { if (open) card.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, [open]);
+  useEffect(() => { if (open) card.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); }, [open]);
 
   useEffect(() => {
     if (open && agent.classification === 'sensei') void senseiRoles().then((roles) => setRole(roles[agent.id]));

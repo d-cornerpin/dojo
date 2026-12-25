@@ -154,7 +154,7 @@ export function Dojo3Stage({
   }, [dock, dockWidth, dockHeight, dojoOrb]);
 
   /* Drive the orb's task glyph (image/audio/song/video/compaction/dreamer/
-     healer) from real engine work, and react to errors. */
+     healer) from real engine work. */
   // In a technique session the turn is the trainer's, so no project of the selected agent's is being worked.
   useOrbActivity(activeAgent.agentId, agentWorking && !techSession.active);
   const [fanOpen, setFanOpen] = useState(false);
@@ -168,7 +168,7 @@ export function Dojo3Stage({
      voice session can drive listening/speaking without fighting this effect.
      The stage still owns the presence emotion (sleepy when "out"). */
   useEffect(() => {
-    dojoOrb.setEmotion(isAway ? 'sleepy' : null);
+    dojoOrb.setRest(isAway ? 'sleepy' : null);
   }, [isAway, dojoOrb]);
 
   /* Per-agent hue: the orb takes on the active agent's colour, the same hue as

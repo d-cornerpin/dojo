@@ -2,7 +2,8 @@
 import { vi } from 'vitest';
 
 export const orb = {
-  setAlert: vi.fn(), setNoteGlyph: vi.fn(), setEmotion: vi.fn(), pulse: vi.fn(), resize: vi.fn(), setHue: vi.fn(),
+  setAlert: vi.fn(), setNoteGlyph: vi.fn(), setEmotion: vi.fn(), setRest: vi.fn(), pulse: vi.fn(), resize: vi.fn(), setHue: vi.fn(),
+  setState: vi.fn(), setEnv: vi.fn(), startTask: vi.fn(), endTask: vi.fn(),
 };
 export const socket = { useWebSocket: () => ({ subscribe: () => () => {} }) };
 export const orbProvider = { useDojoOrb: () => orb };

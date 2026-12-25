@@ -9,7 +9,7 @@ import type { OrbTaskName } from './dojoOrbEngine';
 
 // Drives the orb's task indicator from real engine work: one task at a time,
 // a spinning glyph plus a progress line for measured jobs. Media jobs outrank
-// engine sequences, which outrank the viewed agent's active project; chat:error nudges the orb to a "confused" demeanor.
+// engine sequences, which outrank the viewed agent's active project.
 // Jobs: refetch on generation_job:update / video_job:update (events are rare,
 // the list is authoritative). Sequences: engine:activity + agent:status.
 
@@ -43,7 +43,7 @@ export function useOrbActivity(viewedAgentId?: string, agentWorking?: boolean): 
     const eng = engineRef.current.find((it) => shownFor(it, viewedRef.current));
     const proj = workingRef.current ? projectRef.current : null;
     // GenJobDto carries no percentage, so jobs run as an indeterminate sweep;
-    // dreamer/healer ignore the progress line by design (ambient demeanor).
+    // dreamer/healer show no progress line by design (ambient demeanor).
     const next = job ? { name: jobToTask(job.kind), progress: -1 }
       : eng ? { name: eng.kind, progress: -1 }
       : proj ? { name: 'project' as const, progress: proj.progress } : null;
@@ -135,8 +135,6 @@ export function useOrbActivity(viewedAgentId?: string, agentWorking?: boolean): 
       sync();
     });
 
-    const unsubErr = subscribe('chat:error', () => { dojoOrb.setEmotion('confused'); });
-
-    return () => { unsubGen(); unsubVideo(); unsubTask(); unsubProject(); unsubEngine(); unsubStatus(); unsubErr(); };
-  }, [subscribe, refetch, loadProject, sync, dojoOrb]);
+    return () => { unsubGen(); unsubVideo(); unsubTask(); unsubProject(); unsubEngine(); unsubStatus(); };
+  }, [subscribe, refetch, loadProject, sync]);
 }

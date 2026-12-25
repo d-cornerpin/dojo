@@ -19,6 +19,7 @@ import { VoiceTab } from '../components/settings/VoiceTab';
 import { PanelHead } from '../components/PanelHead';
 import { SETTINGS_TABS, isTab, type Tab } from '../lib/settings-tabs';
 import { Cards, Note, openCard, Tabs } from '../components/ui';
+import { prefersReducedMotion } from '../lib/theme';
 
 export const Settings = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -53,7 +54,7 @@ export const Settings = () => {
       if (!match) return false;
       openCard(match);
       (match.closest('.row, .card, section') ?? match).scrollIntoView({
-        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start',
       });
       return true;
     };

@@ -23,6 +23,7 @@ import { composerStopControl } from '../lib/stop-affordance';
 import { useAgentState } from '../hooks/useAgentScopedState';
 import { FileTag, formatFileSize, truncateName, useRestoredDraft, FILES_ONLY, type RefusedDraft } from './composer-restore';
 import { isPlainEnter } from '../lib/enter-key';
+import { prefersReducedMotion } from '../lib/theme';
 
 const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.gif,.webp,.heic,.heif,.pdf,.txt,.md,.csv,.json,.xml,.doc,.docx,.xls,.xlsx,.pptx,.js,.ts,.tsx,.jsx,.py,.html,.css,.sh,.yaml,.yml,.toml,.env,.sql,.rs,.go,.java,.rb,.php,.swift,.kt,.c,.cpp,.h,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm,.mp4,.mov,.mkv,.avi';
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
@@ -51,10 +52,6 @@ interface Dojo3ComposerProps {
 }
 
 const WAVE_BARS = 18;
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function Dojo3Composer({
   agentId,
@@ -214,18 +211,18 @@ export function Dojo3Composer({
     }
     const s =
       voice.state === 'speaking' ? 'speaking'
-      : voice.state === 'listening' || voice.state === 'capturing' ? 'listening'
+      : voice.state === 'listening' || voice.state === 'capturing' ? (voice.muted ? 'muted' : 'listening')
       : voice.state === 'connecting' || voice.state === 'transcribing' || voice.state === 'waiting' ? 'thinking'
       : 'idle'; // idle / passive / error
     dojoOrb.setState(s);
-  }, [voice.enabled, voice.state, isWorking, dojoOrb]);
+  }, [voice.enabled, voice.state, voice.muted, isWorking, dojoOrb]);
 
   /* Live reactivity: while you're actually speaking, drive the orb's pulse from
      the real mic level instead of the canned envelope; otherwise release it. */
   useEffect(() => {
-    const live = voice.enabled && (voice.state === 'listening' || voice.state === 'capturing');
+    const live = voice.enabled && !voice.muted && (voice.state === 'listening' || voice.state === 'capturing');
     dojoOrb.setEnv(live ? voice.audioLevel : null);
-  }, [voice.enabled, voice.state, voice.audioLevel, dojoOrb]);
+  }, [voice.enabled, voice.state, voice.muted, voice.audioLevel, dojoOrb]);
 
   /* Surface voice failures (mic blocked, no mic, connection lost, ...) as a
      notification instead of a silent console error. The hook formats errors as

@@ -13,6 +13,8 @@ import type {
 export interface DojoOrbApi {
   setState: (name: OrbStateName) => void;
   setEmotion: (name: OrbEmotionName | null | 'none') => void;
+  /** The mood every passing one falls back to; null = none. */
+  setRest: (name: OrbEmotionName | null) => void;
   pulse: () => void;
   startTask: (name: OrbTaskName, opts?: OrbTaskOpts) => void;
   endTask: (name?: OrbTaskName) => void;
@@ -48,6 +50,7 @@ export function OrbProvider({ children }: { children: ReactNode }) {
     () => ({
       setState: (name) => engineRef.current?.setState(name),
       setEmotion: (name) => engineRef.current?.setEmotion(name),
+      setRest: (name) => engineRef.current?.setRest(name),
       pulse: () => engineRef.current?.pulse(),
       startTask: (name, opts) => engineRef.current?.startTask(name, opts),
       endTask: (name) => engineRef.current?.endTask(name),
@@ -85,6 +88,7 @@ export function useDojoOrb(): DojoOrbApi {
 const NOOP_ORB: DojoOrbApi = {
   setState: () => {},
   setEmotion: () => {},
+  setRest: () => {},
   pulse: () => {},
   startTask: () => {},
   endTask: () => {},
