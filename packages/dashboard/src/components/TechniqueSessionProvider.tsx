@@ -265,7 +265,9 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
       contextSentRef.current = true;
     } else if (result.ok) {
       // Fresh start through Reset's door: the earlier conversation is archived behind the boundary, never deleted.
-      await api.request(`/chat/${trainerId}/new-session`, { method: 'POST' }); // best effort
+      const reset = await api.request(`/chat/${trainerId}/new-session`, { method: 'POST' });
+      if (!startGuard.isCurrent(token)) return;
+      if (!reset.ok) setError((e) => e ?? `This goes on in the Trainer's earlier conversation. ${reset.error}`);
       contextSentRef.current = false;
     } else {
       // The history could not be read: that is not evidence the thread is stale, so the session is kept.

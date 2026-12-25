@@ -60,15 +60,35 @@ vi.mock('../../../config/platform.js', async () => {
   };
 });
 
+// Every transport a send tool ends in, recorded and never run.
+const reached = vi.hoisted((): string[] => []);
+
+vi.mock('../../../google/tools-write.js', async (actual) => ({
+  ...(await actual<typeof import('../../../google/tools-write.js')>()),
+  executeGoogleWriteTool: async (name: string) => { reached.push(name); return 'ok'; },
+}));
+vi.mock('../../../microsoft/tools-write.js', async (actual) => ({
+  ...(await actual<typeof import('../../../microsoft/tools-write.js')>()),
+  executeMicrosoftWriteTool: async (name: string) => { reached.push(name); return 'ok'; },
+}));
+vi.mock('../../../twilio/sms-outbound.js', async (actual) => ({
+  ...(await actual<typeof import('../../../twilio/sms-outbound.js')>()),
+  executeSmsSend: async () => { reached.push('sms'); return { ok: false, message: 'stub' }; },
+}));
+vi.mock('../../../twilio/voice-outbound.js', () => ({
+  executeVoiceCall: async () => { reached.push('call'); return { ok: false, message: 'stub' }; },
+  executeVoiceCallEnd: () => { reached.push('hang up'); return { ok: false, message: 'stub' }; },
+  executeVoiceCallStatus: () => { reached.push('status'); return { ok: true, message: 'stub' }; },
+}));
+
 import { runMigrations } from '../../../db/migrations.js';
+import { executeTool } from '../../tools/index.js';
 import { getFilteredTools } from '../../tools/surface.js';
 import { generateToolsGuidance_v2 } from '../../../prompt/assembler.js';
 import { forgetAccessGrants, mayUseChannel } from '../read.js';
 import { channelForTool } from '../channels.js';
 import { deriveLegacyGrants } from '../derive.js';
 import { SEND_TO_PEOPLE } from '../../sensei-policy.js';
-import { gatesForCall } from '../../tools/gates.js';
-import { evaluateGate } from '../../tools/gate-eval.js';
 import type { AccessGrants } from '@dojo/shared';
 
 const db = (): Database.Database => mockDb.current!;
@@ -161,36 +181,34 @@ describe('the channel tools leave the advertised surface', () => {
 // ════════════════════════════════════════════════════════════════════════════════
 
 describe('the strip removes advertisement and never capability', () => {
-  it('⚠ EVERY SEND_TO_PEOPLE TOOL THIS FILTER CAN REMOVE IS ALREADY REFUSED AT A DOOR', () => {
-    // The claim that makes A4's surface change inert rather than a narrowing,
-    // and it is walked rather than asserted about six remembered names. For each
-    // tool on the build-checked send surface: if the filter would remove it, the
-    // agent must already be unable to use it — which for the ladder-gated names
-    // is a DRIVEN refusal, and for the rest is `mayUseChannel` being the same
-    // predicate the handler wall and the account door (`accountRefusal`) ask.
-    agent('nogrant', { grants: (g) => { g.channels.master = false; } });
-    const removable = SEND_TO_PEOPLE.filter((t) => {
-      const ch = channelForTool(t);
-      return ch !== null && !mayUseChannel('nogrant', ch);
-    });
-    expect(removable.length, 'the filter has real work to do').toBeGreaterThan(0);
-    for (const tool of removable) {
-      const channel = channelForTool(tool)!;
-      expect(mayUseChannel('nogrant', channel), `${tool}: the door says no`).toBe(false);
-    }
-  });
+  // Arguments every send tool can get as far as its transport with.
+  const ARGS = {
+    recipient: '+15555550100', to: 'a@example.com', message: 'hi', body: 'hi', subject: 's',
+    message_id: 'm1', chat_id: 'c1', team_id: 't1', channel_id: 'ch1', content: 'hi', call_id: 'k1',
+  };
+  const holder = (id: string, channels: boolean): void => agent(id, { grants: (g) => {
+    g.integrations.google = { agent: 'full', user: 'full' };
+    g.integrations.microsoft = { agent: 'full', user: 'full' };
+    g.channels = channels
+      ? { master: true, imessage: 'all', sms: 'all', voice: 'all', email: 'all', teams: 'all' }
+      : { ...g.channels, master: false };
+  } });
 
-  it('the two ladder-gated names are DRIVEN to a refusal, not merely asserted about', async () => {
-    agent('nogrant', { grants: (g) => { g.channels.master = false; } });
-    for (const tool of ['imessage_send', 'imessage_list_contacts']) {
-      const args = { to: 'Householder', message: 'hi' };
-      const channelGate = gatesForCall(tool, args).find((g) => g.kind === 'channel');
-      expect(channelGate, `${tool} carries a channel gate`).toBeDefined();
-      const outcome = await evaluateGate(channelGate!, {
-        agentId: 'nogrant', name: tool, args, resolveRef: () => null,
-      });
-      expect(outcome.verdict.allowed, `${tool} is refused at the executor`).toBe(false);
-      expect(outcome.errorCode, `${tool} refusal is a settled no`).toBe('PERMISSION_DENIED');
+  it('⚠ EVERY SEND_TO_PEOPLE TOOL IS REFUSED BEFORE ITS TRANSPORT, AND RUNS ONCE GRANTED', async () => {
+    // Spied, not mocked: the bridge sits in an import cycle with the handlers, and a mock factory misses them.
+    vi.spyOn(await import('../../../services/imessage-bridge.js'), 'getSafeSenders')
+      .mockImplementation(() => { reached.push('safe senders'); return []; });
+    holder('nogrant', false);
+    holder('granted', true);
+    for (const name of SEND_TO_PEOPLE) {
+      reached.length = 0;
+      const refused = await executeTool('nogrant', { id: `no-${name}`, name, arguments: { ...ARGS } });
+      expect(refused.result.isError, `${name} is refused`).toBe(true);
+      expect(refused.result.content, `${name} is refused for the channel`).toMatch(/grant|not have permission|Permission denied/i);
+      expect(reached, `${name}: nothing left the box`).toEqual([]);
+
+      await executeTool('granted', { id: `yes-${name}`, name, arguments: { ...ARGS } });
+      expect(reached.length, `${name}: the control reaches its transport`).toBeGreaterThan(0);
     }
   });
 });

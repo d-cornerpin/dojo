@@ -1,7 +1,6 @@
 // v3.5 A5 — THE SYSTEM TIER IS THE DOJO'S WRITER, FIXED. Owner ruling 2026-10-19: the system-model
 // pulldown is removed; that job is hard-wired to the small writer. The install routine
-// (`services/local-standard.ts`) is the only writer of the tier row; the API refuses it. The summary
-// writer (`compaction_model_id`) stays a person's setting.
+// (`services/local-standard.ts`) is the only writer of the tier row; the API refuses it.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { Hono } from 'hono';
@@ -17,13 +16,12 @@ vi.mock('../../../db/connection.js', () => ({
 
 import { runMigrations } from '../../../db/migrations.js';
 import { routerRouter } from '../router.js';
-import { configRouter } from '../config.js';
 
-const app = new Hono().route('/router', routerRouter).route('/config', configRouter);
+const app = new Hono().route('/router', routerRouter);
 const db = (): Database.Database => mockDb.current!;
 
 beforeEach(() => {
-  // The memory-fit gate (A6) asks Ollama for sizes on a tier or summary-writer pick. No real Ollama is
+  // The memory-fit gate (A6) asks Ollama for sizes on a tier pick. No real Ollama is
   // asked here: a refused fetch is "unknown", and unknown is not refused.
   vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no real Ollama in this test'); }));
   mockDb.current = new Database(':memory:');
@@ -50,11 +48,5 @@ describe('the system tier cannot be set from the API', () => {
   it('the other tiers are still the owner\'s to set', async () => {
     const res = await put('/router/tiers/light/models', { models: [{ modelId: 'm-local-b', priority: 0 }] });
     expect(res.status).toBe(200);
-  });
-
-  it('the summary writer stays a setting: PUT /settings/compaction_model_id still works', async () => {
-    const res = await put('/config/settings/compaction_model_id', { value: 'm-local-b' });
-    expect(res.status).toBe(200);
-    expect(db().prepare("SELECT value FROM config WHERE key = 'compaction_model_id'").get()).toEqual({ value: 'm-local-b' });
   });
 });

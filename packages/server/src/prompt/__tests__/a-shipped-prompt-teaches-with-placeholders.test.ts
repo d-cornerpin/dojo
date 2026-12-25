@@ -10,6 +10,7 @@
 // word happens to be a real agent or a real contact it is worse than invented.
 //
 // ── WHAT THIS SCANS, AND WHY IT IS ANCHORED RATHER THAN WHOLESALE ──
+// The shipped template and the text the two prompt builders produce, as the model gets them.
 // The whole shipped prompt corpus is tens of thousands of words of English, and English is full
 // of capitalised words. So the clause does not sweep prose: it walks the EXAMPLE SLOTS — the
 // lines whose entire job is to show a shape — and holds those to the rule that a party, a
@@ -36,45 +37,22 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import { buildDreamerCycleMessage } from '../../vault/dream-batches.js';
+import { getDepthPrompt } from '../../memory/summarize.js';
 
-/**
- * THE EXAMPLE SLOTS, each named by what it teaches.
- *
- * `anchor` selects the lines; `what` is what a reader should understand it covers. A new shipped
- * prompt that teaches a party shape belongs here — that is a deliberate, visible addition, and
- * the census clause below reports the corpus size so a silent shrink is visible too.
- */
-const EXAMPLE_SLOTS: ReadonlyArray<{ file: string; anchor: RegExp; what: string; roles: number }> = [
-  {
-    file: 'templates/DREAMER-SOUL.md',
-    anchor: /^\| `(?:fact|preference|relationship|decision|event|note|procedure)` \|/,
-    what: 'the Dreamer\'s per-type format table — its Example column is a shape, not a story',
-    roles: 4,
-  },
-  {
-    file: 'templates/DREAMER-SOUL.md',
-    anchor: /Person-as-entity observations/,
-    what: 'the contact_remember routing bullet, which shows three person-fact shapes',
-    roles: 4,
-  },
-  {
-    file: 'packages/server/src/vault/dream-batches.ts',
-    anchor: /^Conversation attribution:/,
-    what: 'the Dreamer cycle message\'s party-tag examples — the line the 2026-09-26 audit found',
-    roles: 6,
-  },
-  {
-    file: 'packages/server/src/memory/summarize.ts',
-    anchor: /^\[USER · <name>\] = an inbound message/,
-    what: 'the compaction prompt\'s INPUT FORMAT party tags',
-    roles: 2,
-  },
-  {
-    file: 'packages/server/src/memory/summarize.ts',
-    anchor: /MUST state which party\/conversation it belongs to/,
-    what: 'the compaction prompt\'s attribution rule and its two worked examples',
-    roles: 1,
-  },
+const dreamerSoul = (): string => fs.readFileSync(new URL('../../../../../templates/DREAMER-SOUL.md', import.meta.url), 'utf-8');
+const cycleMessage = (): string =>
+  buildDreamerCycleMessage('', 0, 1, { totalEntries: 0, pinnedCount: 0, permanentCount: 0 } as never, []);
+const compactionPrompt = (): string => getDepthPrompt(0, 500);
+
+/** THE EXAMPLE SLOTS. A new shipped prompt that teaches a party shape belongs here. */
+const EXAMPLE_SLOTS: ReadonlyArray<{ what: string; text: () => string; anchor: RegExp }> = [
+  { what: "the Dreamer's per-type format table", text: dreamerSoul, anchor: /^\| `(?:fact|preference|relationship|decision|event|note|procedure)` \|/ },
+  { what: 'the contact_remember routing bullet', text: dreamerSoul, anchor: /Person-as-entity observations/ },
+  { what: "the Dreamer cycle message's party tags", text: cycleMessage, anchor: /^Conversation attribution:/ },
+  { what: "the compaction prompt's INPUT FORMAT party tags", text: compactionPrompt, anchor: /^\[USER · <name>\] = an inbound message/ },
+  { what: "the compaction prompt's attribution rule", text: compactionPrompt, anchor: /MUST state which party\/conversation it belongs to/ },
 ];
 
 /**
@@ -117,14 +95,11 @@ function personShapedTokens(line: string): string[] {
 }
 
 describe('owner ruling #5 — example people in shipped prompts are role placeholders', () => {
-  it('every anchor still finds its lines — a scan that matched nothing would report a clean sweep', () => {
-    expect(EXAMPLE_SLOTS.length).toBeGreaterThanOrEqual(5);
-  });
-
-  it('⚠ and each slot still names its ROLES — the examples were anonymised, not deleted', () => {
-    // And the corpus total, said once, so a slot losing examples to a sibling gaining them is
-    // not a wash.
-    expect(EXAMPLE_SLOTS.reduce((n, s2) => n + s2.roles, 0)).toBe(17);
+  it.each(EXAMPLE_SLOTS)('$what: found, shown with role placeholders, and naming nobody', ({ text, anchor }) => {
+    const lines = text().split('\n').filter((line) => anchor.test(line));
+    expect(lines, 'a scan that matched nothing would report a clean sweep').not.toEqual([]);
+    expect(ROLE_PLACEHOLDERS.some((r) => lines.join('\n').includes(r)), 'anonymised, not deleted').toBe(true);
+    expect(lines.flatMap(personShapedTokens)).toEqual([]);
   });
 
   it('⚠ CONTROLS — the detector refuses a planted name and accepts the placeholder it replaced', () => {

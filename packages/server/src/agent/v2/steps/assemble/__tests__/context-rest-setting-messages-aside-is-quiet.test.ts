@@ -7,7 +7,8 @@
 // operator-facing log line stays.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { advance, initState, type AgentTurnState } from '../../../state.js';
+import { advance, type AgentTurnState } from '../../../state.js';
+import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import { runAssemble, ASSEMBLE_PHASE, type AssembleContext } from '../index.js';
 
 const assembleContextSpy = vi.fn();
@@ -51,7 +52,7 @@ function ctxFor(): AssembleContext {
     engineStartAckDeliveredThisTurn: false, startAckRepliedNow: () => false,
   };
 }
-const state = (): AgentTurnState => advance(initState('courier', 'test-model'), { phase: ASSEMBLE_PHASE, loopCount: 2 });
+const state = (): AgentTurnState => advance(turnState('courier', 'test-model', { turnNumber: 7 }), { phase: ASSEMBLE_PHASE, loopCount: 2 });
 
 beforeEach(() => {
   vi.clearAllMocks();

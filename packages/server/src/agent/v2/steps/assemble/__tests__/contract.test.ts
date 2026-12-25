@@ -38,7 +38,8 @@
 // ════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { advance, initState, type AgentTurnState } from '../../../state.js';
+import { advance, type AgentTurnState } from '../../../state.js';
+import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import { emptySteerQueue, enqueueSteer } from '../../../steer-queue.js';
 import {
   runAssemble,
@@ -125,7 +126,7 @@ function ctxFor(overrides: Partial<AssembleContext> = {}): AssembleContext {
  *  context-gap, multistep) are gated on `loopCount === 1`, and a clause that wants
  *  them says so. */
 function freshState(loopCount = 2): AgentTurnState {
-  return advance(initState('courier', 'test-model'), { phase: ASSEMBLE_PHASE, loopCount });
+  return advance(turnState('courier', 'test-model', { turnNumber: 7 }), { phase: ASSEMBLE_PHASE, loopCount });
 }
 
 const ASSEMBLED = (over: Record<string, unknown> = {}): Record<string, unknown> => ({

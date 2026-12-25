@@ -30,7 +30,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ToolCall } from '@dojo/shared';
-import { advance, initState, type AgentTurnState } from '../../../state.js';
+import { advance, type AgentTurnState } from '../../../state.js';
+import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import {
   runExecute,
   EXECUTE_PHASE,
@@ -123,7 +124,7 @@ function ctxFor(over: Partial<ExecuteContext> = {}): ExecuteContext {
 }
 
 function freshState(over: Partial<AgentTurnState> = {}): AgentTurnState {
-  return advance(initState('courier', 'test-model'), { phase: EXECUTE_PHASE, loopCount: 2, ...over });
+  return advance(turnState('courier', 'test-model', { turnNumber: 7 }), { phase: EXECUTE_PHASE, loopCount: 2, ...over });
 }
 
 const call = (name: string, args: Record<string, unknown> = {}, id = `tc-${name}-${Math.random()}`): ToolCall =>

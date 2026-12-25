@@ -7,7 +7,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ToolCall } from '@dojo/shared';
-import { advance, initState, type AgentTurnState } from '../../../state.js';
+import { advance, type AgentTurnState } from '../../../state.js';
+import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import { runExecute, EXECUTE_PHASE, type ExecuteContext } from '../index.js';
 
 const executeToolSpy = vi.fn();
@@ -75,7 +76,7 @@ function ctxFor(toolCalls: ToolCall[], toolPhaseEnded = false): ExecuteContext {
 }
 
 const stateWith = (over: Partial<AgentTurnState> = {}): AgentTurnState =>
-  advance(initState(AGENT, 'test-model'), { phase: EXECUTE_PHASE, loopCount: 2, ...over });
+  advance(turnState(AGENT, 'test-model', { turnNumber: 6560 }), { phase: EXECUTE_PHASE, loopCount: 2, ...over });
 
 const send = (id = 'tc-send'): ToolCall =>
   ({ id, name: 'send_to_agent', arguments: { agent: 'pm', intent: 'INFO', message: 'steps 2-4 are done' } } as ToolCall);

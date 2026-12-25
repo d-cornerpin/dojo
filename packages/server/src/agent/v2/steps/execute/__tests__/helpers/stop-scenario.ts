@@ -11,7 +11,8 @@
 import { vi } from 'vitest';
 import type { ToolCall } from '@dojo/shared';
 import { classifyToolResult } from '../../../../../tool-outcome.js';
-import { advance, initState, type AgentTurnState } from '../../../../state.js';
+import { advance, type AgentTurnState } from '../../../../state.js';
+import { turnState } from '../../../../__tests__/helpers/turn-state.js';
 import type { ExecuteContext, ExecuteOutcome } from '../../index.js';
 import * as shared from '../../../../../shared-state.js';
 
@@ -67,7 +68,7 @@ export function ctxFor(agentId: string, toolCalls: ToolCall[], refusedOnceSigs =
 
 /** The phase name is written out: the execute step must not be imported at the top (its mocked tool door imports this file). */
 export const freshState = (agentId: string): AgentTurnState =>
-  advance(initState(agentId, 'test-model'), { phase: 'execute', loopCount: 2 });
+  advance(turnState(agentId, 'test-model', { turnNumber: 7 }), { phase: 'execute', loopCount: 2 });
 
 export const call = (name: string, args: Record<string, unknown> = {}, id = `tc-${name}-${Math.random()}`): ToolCall =>
   ({ id, name, arguments: args } as ToolCall);

@@ -19,7 +19,8 @@ vi.mock('../connection.js', async () => {
   };
 });
 
-import { runMigrations } from '../migrations.js';
+import { readMigrationFile, runMigrations } from '../migrations.js';
+import { applyChainUpTo } from './helpers/apply-chain.js';
 
 const AGENT = 'courier';
 
@@ -111,14 +112,14 @@ describe('the delivery-evidence guard: a done row cannot silently lose its recei
     // A BEFORE DELETE trigger checks nothing at insert time, so rows already orphaned still take the chain.
     const db = new Database(':memory:');
     mockDb.current = db;
-    runMigrations();
-    db.pragma('foreign_keys = OFF');
+    applyChainUpTo(db, '150_token_count_canonical.sql');
     db.prepare(
       `INSERT INTO agents (id, name, status, session_started_at)
        VALUES (?, 'Courier', 'idle', '1970-01-01')`,
     ).run(AGENT);
     expect(() => seedWork('w-orphan', 'done', 'gone-delivery')).not.toThrow();
-    expect(() => runMigrations()).not.toThrow();
+    expect(() => db.exec(readMigrationFile('151_delivery_evidence_guard.sql'))).not.toThrow();
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'deliveries_done_evidence_no_delete'").get()).toBeDefined();
     expect(
       (db.prepare(
         `SELECT count(*) AS n FROM work w WHERE w.state = 'done' AND w.result_delivery_id IS NOT NULL

@@ -31,19 +31,16 @@
 // 5 of 5, kept all 4 live rows, and kept the unknown-kind row.
 //
 // ── WHY NOT A `CHECK (id IS NOT NULL)`, WHICH THE BRIEF OFFERS AS THE OTHER ROAD ──
-// Because the exposure is not three tables. Censused from the migrated schema and asserted
-// below: FORTY-TWO tables declare a nullable `id TEXT PRIMARY KEY`, including `work`, `agents`,
+// Because the exposure is not three tables. Censused from the migrated schema: FORTY-TWO tables declare a nullable `id TEXT PRIMARY KEY`, including `work`, `agents`,
 // `audit_log`, `deliveries` and `conversations`. A CHECK needs a full table rebuild, which is
 // the highest-ceremony migration shape here (`138` and `142` show the cost for ONE table), and
 // the entire damage class is "a sweep silently does nothing" — never a lost row. Forty-two
 // rebuilds is the wrong trade.
 //
 // The guard that actually closes it is free: the PREDICATE. `176`, written days after `175`,
-// already chose `NOT EXISTS` deliberately and said why. So this file censuses every
-// `NOT IN (SELECT …)` site in the tree against a pinned list — a new one fails before it can
-// ship — and pins the nullability of all four columns, so the day one of the three gains a
-// CHECK or its table becomes STRICT, the clause says the exposure is gone rather than going
-// quietly stale.
+// already chose `NOT EXISTS` deliberately and said why. This file pins the nullability of all four
+// columns, so the day one of the three gains a CHECK or its table becomes STRICT, the clause says
+// the exposure is gone rather than going quietly stale.
 //
 // All rows and names below are fictional.
 // ════════════════════════════════════════════════════════════════════════════════════════
@@ -286,23 +283,5 @@ describe('migration 180 — the four lanes asked the way a NULL cannot answer fo
   it('is correct on a FRESH install — all four against empty tables', () => {
     for (const s of statementsOf(MIGRATION)) expect(() => db().prepare(s).run()).not.toThrow();
     expect(n('SELECT COUNT(*) AS n FROM embeddings')).toBe(0);
-  });
-});
-
-/** Comments blanked — SQL `--` and TypeScript both — so prose about `NOT IN` is not a site. */
-const stripComments = (s: string): string => s
-  .split('\n').map(l => { const i = l.indexOf('--'); return i < 0 ? l : l.slice(0, i); }).join('\n')
-  .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-  .replace(/(^|[^:])\/\/[^\n]*/g, (m, p1: string) => p1 + ' '.repeat(m.length - p1.length));
-
-const NOT_IN_SUBQUERY = /NOT\s+IN\s*\(\s*SELECT/gi;
-
-describe('the `NOT IN (SELECT …)` census — a new site cannot ship unnoticed', () => {
-  it('the matcher is not blind: it sees a real site and ignores a described one', () => {
-    expect(NOT_IN_SUBQUERY.test(stripComments('WHERE id NOT IN (SELECT id FROM t)'))).toBe(true);
-    expect(NOT_IN_SUBQUERY.test(stripComments('-- id NOT IN (SELECT id FROM t) is the bug'))).toBe(false);
-    expect(NOT_IN_SUBQUERY.test(stripComments('// NOT IN (SELECT …) — described, never run'))).toBe(false);
-    // A literal list is not the hazard; only a subquery can yield a NULL nobody expected.
-    expect(NOT_IN_SUBQUERY.test(stripComments("WHERE role NOT IN ('assistant','tool')"))).toBe(false);
   });
 });

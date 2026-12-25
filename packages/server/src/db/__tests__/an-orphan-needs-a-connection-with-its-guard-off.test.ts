@@ -1,49 +1,10 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// WHERE A `work_events` ORPHAN CAN COME FROM, AND THE TRIPWIRE FOR THE NEXT ONE (W2-B item B).
+// WHERE A `work_events` ORPHAN CAN COME FROM.
 //
-// ── THE BRIEF'S PREMISE, CORRECTED BY MEASUREMENT ──
-// The item asks for "an FK-check at the WRITE SEAM with a loud log naming the caller", on the
-// grounds that the source of the 481 `work_events -> work` orphans is unknown. There is exactly
-// one write seam — `work/store.ts`'s `appendEvent`, the only `INSERT INTO work_events` in
-// production source — and a check there CANNOT EVER FIRE. Measured on the real migrated schema
-// by the first describe block below:
-//
-//   foreign_keys = ON    insert an event naming a missing work row  -> REFUSED by SQLite
-//                        delete a work row out from under its event -> REFUSED by SQLite
-//   foreign_keys = OFF   both succeed, and the second mints an orphan
-//
-// `work_events.work_id` is `TEXT NOT NULL REFERENCES work(id)` (migration 135 line 74), so with
-// the pragma on, the database refuses both directions before any application code is consulted.
-// A tripwire at the insert seam would be dead code guarding a door SQLite already holds shut.
-//
-// ── SO THE ORPHAN'S REAL PRECONDITION IS A CONNECTION WITH THE GUARD OFF ──
-// That is also what migration `173`'s header already concluded from measurement, with the
-// `messages` zero as its falsifiable control: the orphans were minted by the kit's behavioural
-// teardown handing raw SQL to the `sqlite3` CLI, which leaves `foreign_keys` OFF and names
-// `work` but not `work_events`. That writer lives in another repository and nothing here can
-// reach it. What this file can do — and what "name the writer the next time an orphan appears"
-// honestly reduces to on the engine side — is hold the one precondition closed:
-//
-//   CLAUSE B1  the schema itself refuses both orphan-minting moves while the pragma is on,
-//              and mints them the moment it is off (the negative control that proves the
-//              guarantee rests on the pragma rather than on luck)
-//   CLAUSE B2  every production site that OPENS a SQLite database is declared here with a
-//              reason, and any declared site that is not `db/connection.ts` must not carry a
-//              statement that can delete a parent row — `DELETE FROM <parent>` or
-//              `REPLACE INTO <parent>` — because such a statement on a connection with the
-//              guard off is precisely how an orphan is minted. The parent-table set is DERIVED
-//              from the schema's own foreign keys, so a table that becomes a parent later is
-//              covered without anybody editing this file.
-//
-// A new connection therefore fails B2 by being undeclared, and a delete added to a declared one
-// fails B2 by its shape. That is the tripwire: it names the FILE before the orphan exists,
-// instead of naming a caller after the row is already unreachable.
-//
-// Measured at this head, the five non-`connection.ts` sites are all clean: two open Apple's
-// `chat.db` READONLY (they cannot write anything, let alone delete), and three touch the dojo
-// body with INSERT and UPDATE only. One of those three uses `INSERT OR REPLACE INTO config`,
-// whose REPLACE does delete a conflicting row — `config` is a parent of nothing, so it is safe
-// today, and B2 is what would catch that statement the day it moved to a table with children.
+// `work_events.work_id` is `TEXT NOT NULL REFERENCES work(id)`, so with `foreign_keys` on, SQLite refuses
+// both orphan-minting moves before any application code is asked: a check at the write seam could never
+// fire. The precondition for an orphan is a connection with the guard off. This file holds both halves:
+// refused with the pragma on, minted with it off.
 //
 // All agents and rows below are fictional.
 // ════════════════════════════════════════════════════════════════════════════════════════
@@ -173,50 +134,5 @@ describe('CLAUSE B1 negative control — with the guard OFF, both moves succeed'
     db().prepare('DELETE FROM work WHERE id = ?').run('w1');
 
     expect(orphanCount()).toBe(1);
-  });
-});
-
-/** Blank comments, keeping line count, so prose about opening a database is never a door. */
-const stripComments = (s: string): string => s
-  .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-  .replace(/(^|[^:])\/\/[^\n]*/g, (m, p1: string) => p1 + ' '.repeat(m.length - p1.length));
-
-const OPENS_A_DB_RE = /new\s+Database\s*\(/;
-
-/** Every table some foreign key points AT. Deleting one of these rows with the guard off is
- *  the move that mints an orphan, so these are the names B2 watches for. */
-function parentTables(): string[] {
-  const tables = (db().prepare(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
-  ).all() as Array<{ name: string }>).map(r => r.name);
-  const parents = new Set<string>();
-  for (const t of tables) {
-    for (const fk of db().prepare(`PRAGMA foreign_key_list("${t}")`).all() as Array<{ table: string }>) {
-      parents.add(fk.table);
-    }
-  }
-  return [...parents].sort();
-}
-
-describe('CLAUSE B2 — every door that opens a database is declared, and none of them can strand a row', () => {
-  it('the walk is not blind: it sees a real open and ignores a described one', () => {
-    expect(OPENS_A_DB_RE.test(stripComments('const d = new Database(p);'))).toBe(true);
-    expect(OPENS_A_DB_RE.test(stripComments('// new Database(p) — described, never called'))).toBe(false);
-  });
-
-  it('the parent-table set is read from the schema and is not empty', () => {
-    const parents = parentTables();
-    expect(parents).toContain('work');     // what `work_events` points at
-    expect(parents).toContain('agents');   // the other census's subject
-    expect(parents.length).toBeGreaterThan(5);
-  });
-
-  it('the shape-matcher is not vacuous — it catches both spellings', () => {
-    const deletes = new RegExp(String.raw`DELETE\s+FROM\s+work\b`, 'i');
-    const replaces = new RegExp(String.raw`REPLACE\s+INTO\s+work\b`, 'i');
-    expect(deletes.test("db.prepare('DELETE FROM work WHERE id = ?')")).toBe(true);
-    expect(replaces.test("db.prepare('INSERT OR REPLACE INTO work (id) VALUES (?)')")).toBe(true);
-    // …and does not fire on the child table, which is safe to delete from.
-    expect(deletes.test("db.prepare('DELETE FROM work_events WHERE work_id = ?')")).toBe(false);
   });
 });

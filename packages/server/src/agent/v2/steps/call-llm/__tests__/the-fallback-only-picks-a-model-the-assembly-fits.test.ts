@@ -20,7 +20,8 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { advance, initState, type AgentTurnState } from '../../../state.js';
+import { advance, type AgentTurnState } from '../../../state.js';
+import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import { stoppedAgents, preemptedAgents } from '../../../../shared-state.js';
 
 const mockDb: { current: Database.Database | null } = { current: null };
@@ -121,7 +122,7 @@ function ctxFor(overrides: Partial<ModelCallInputs> = {}): ModelCallInputs {
 }
 
 function freshState(): AgentTurnState {
-  return advance(initState(AGENT, CLOUD_MODEL), { loopCount: 1 });
+  return advance(turnState(AGENT, CLOUD_MODEL, { isAutoRouted: true }), { loopCount: 1 });
 }
 
 const OK_RESULT = {

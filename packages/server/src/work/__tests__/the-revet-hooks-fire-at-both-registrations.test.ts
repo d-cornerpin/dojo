@@ -62,7 +62,8 @@ import { runMigrations } from '../../db/migrations.js';
 import { openAsk, askIdForMessage } from '../store.js';
 import { forgetHandedCredentialValues } from '../../credentials/secret-values.js';
 import { callWithRetryAndFallback, type ModelCallInputs } from '../../agent/v2/steps/call-llm/model-call.js';
-import { advance, initState, type AgentTurnState } from '../../agent/v2/state.js';
+import { advance, type AgentTurnState } from '../../agent/v2/state.js';
+import { turnState } from '../../agent/v2/__tests__/helpers/turn-state.js';
 // STATIC on purpose (t119): the READ-side hook reaches this module through a DYNAMIC import,
 // so keeping it in the registry makes that hook's import resolve from cache instead of a cold
 // transform — which is both what makes the flush below deterministic and the exposure that
@@ -129,7 +130,7 @@ function ctxFor(): ModelCallInputs {
   };
 }
 
-const freshState = (): AgentTurnState => advance(initState(AGENT, CLOUD_MODEL), { loopCount: 1 });
+const freshState = (): AgentTurnState => advance(turnState(AGENT, CLOUD_MODEL, { isAutoRouted: true }), { loopCount: 1 });
 
 /** A model result that DECLARES a secret field, which is what makes it a registration. */
 const RESULT_DECLARING_A_SECRET = {

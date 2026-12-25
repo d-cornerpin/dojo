@@ -76,7 +76,8 @@ vi.mock('../../../router/decide.js', async (importOriginal) => ({
 
 import { runMigrations } from '../../../db/migrations.js';
 import { insertMessage } from '../../../memory/message-store.js';
-import { advance, initState } from '../state.js';
+import { advance } from '../state.js';
+import { turnState } from './helpers/turn-state.js';
 import { runAssemble, ASSEMBLE_PHASE } from '../steps/assemble/index.js';
 import { runCallLLM, CALL_LLM_PHASE, type CallLLMContext } from '../steps/call-llm/index.js';
 import type { AssembleContext } from '../steps/assemble/index.js';
@@ -133,7 +134,7 @@ async function oneTurn(configured: string, tier: 'light' | 'standard' | 'heavy')
   const isAutoRouted = configured === 'auto';
   const contextModelId = isAutoRouted ? '__auto__' : configured;
   const tc = turnCtx();
-  let state = advance(initState(AGENT, configured), { phase: ASSEMBLE_PHASE, loopCount: 1 });
+  let state = advance(turnState(AGENT, configured, { turnNumber: 31, contextWindow: getContextWindow(contextModelId) }), { phase: ASSEMBLE_PHASE, loopCount: 1 });
   const assembled = await runAssemble(state, {
     agentId: AGENT, turnCtx: tc, turnNumber: 31, db: db(), contextModelId, contextWindow: getContextWindow(contextModelId),
     counterparty: OWNER, chosenConvKey: null, hasUnansweredUser: true,

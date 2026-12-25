@@ -71,6 +71,7 @@ import { runMigrations } from '../../../../../db/migrations.js';
 import { insertMessage } from '../../../../../memory/message-store.js';
 import { assembleContext } from '../../../../../memory/assembler.js';
 import { advance, initState } from '../../../state.js';
+import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import { runCallLLM, CALL_LLM_PHASE, type CallLLMContext } from '../index.js';
 import { selectModel } from '../model-selection.js';
 import type { PromptTurnContext } from '../../../../../prompt/assembler.js';
@@ -113,7 +114,7 @@ function seed(roomyOverBudget: boolean, opts: { tinyOnRouter?: boolean } = {}): 
 
 async function callStep(): Promise<Awaited<ReturnType<typeof runCallLLM>>> {
   const turnCtx = undefined as unknown as PromptTurnContext;
-  const routed = await selectModel(advance(initState(AGENT, 'auto'), { phase: CALL_LLM_PHASE, loopCount: 1 }), {
+  const routed = await selectModel(advance(turnState(AGENT, 'auto', { turnNumber: 21 }), { phase: CALL_LLM_PHASE, loopCount: 1 }), {
     agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', asked: 'Is the north dock open?',
     conversationId: null, turnNumber: 21, turnContext: turnCtx, revertTriggerStampOnAbort: () => {},
   });

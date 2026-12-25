@@ -23,7 +23,8 @@
 // iteration's tail, a declared ceiling) and for every fallback pick.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { advance, initState, type AgentTurnState } from '../../../state.js';
+import { advance, type AgentTurnState } from '../../../state.js';
+import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import { stoppedAgents, preemptedAgents } from '../../../../shared-state.js';
 import {
   runCallLLM,
@@ -107,7 +108,7 @@ function ctxFor(overrides: Partial<CallLLMContext> = {}): CallLLMContext {
 }
 
 function freshState(): AgentTurnState {
-  return advance(initState('courier', 'test-model'), { phase: CALL_LLM_PHASE, loopCount: 1 });
+  return advance(turnState('courier', 'test-model', { turnNumber: 7 }), { phase: CALL_LLM_PHASE, loopCount: 1 });
 }
 
 const OK_RESULT = {

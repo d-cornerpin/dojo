@@ -9,7 +9,8 @@
 // ════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { advance, initState, type AgentTurnState } from '../../../state.js';
+import { advance, type AgentTurnState } from '../../../state.js';
+import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import {
   runAssemble,
   ASSEMBLE_PHASE,
@@ -100,7 +101,7 @@ function ctxFor(overrides: Partial<AssembleContext> = {}): AssembleContext {
 
 /** Loop 1: the turn's first round, where the judgment and the verdict live. */
 function freshState(): AgentTurnState {
-  return advance(initState('courier', 'test-model'), { phase: ASSEMBLE_PHASE, loopCount: 1 });
+  return advance(turnState('courier', 'test-model', { turnNumber: 7 }), { phase: ASSEMBLE_PHASE, loopCount: 1 });
 }
 
 const ASSEMBLED = (over: Record<string, unknown> = {}): Record<string, unknown> => ({

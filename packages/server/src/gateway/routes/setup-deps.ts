@@ -425,7 +425,7 @@ setupDepsRouter.post('/provision-agent', async (c) => {
   if (refused) return c.json({ ok: false, error: refused }, 400);
 
   if (existing) {
-    db.prepare("UPDATE agents SET name = ?, updated_at = datetime('now') WHERE id = ?").run(name, id);
+    db.prepare("UPDATE agents SET name = ?, status = CASE status WHEN 'terminated' THEN 'idle' ELSE status END, updated_at = datetime('now') WHERE id = ?").run(name, id);
     if (modelId) await setAgentModel(id, modelId);
     logger.info('Agent updated during OOBE', { id, name });
     return c.json({ ok: true, data: { id, name, action: 'updated' } });

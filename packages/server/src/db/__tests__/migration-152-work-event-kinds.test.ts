@@ -28,7 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORK_EVENT_KINDS } from '../../work/event-kinds.js';
-import { createBaseSchema } from '../migrations.js';
+import { applyChainUpTo } from './helpers/apply-chain.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(HERE, '..', 'migrations');
@@ -57,21 +57,6 @@ function checkListIn(file: string): string[] {
 const LIVE_CHECK = FILES.filter((f) => {
   try { checkListIn(f); return true; } catch { return false; }
 }).slice(-1)[0];
-
-function applyChainUpTo(db: Database.Database, upTo: string): void {
-  db.pragma('foreign_keys = OFF');
-  createBaseSchema(db);
-  db.exec(`CREATE TABLE IF NOT EXISTS _migrations (
-    name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`);
-  for (const f of FILES) {
-    if (f > upTo) break;
-    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf-8');
-    db.transaction(() => {
-      if (f !== '019_agent_sdk_auth.sql') db.exec(sql);
-      db.prepare('INSERT INTO _migrations (name) VALUES (?)').run(f);
-    })();
-  }
-}
 
 /** Applied the way `db/migrations.ts` applies it: `db.exec` of the whole file INSIDE one
  *  transaction, so a failure anywhere rolls the whole file back and leaves the body exactly
@@ -245,10 +230,13 @@ describe("BODY B' — the ADVERSARIAL body: off-list rows already there when 152
   });
 
   it('THE NEGATIVE CONTROL: the same rebuild WITHOUT the quarantine ABORTS, and takes nothing with it', () => {
-    // The transaction rolled the whole file back: the rows are all still there, unmodified,
-    // the column has NO CHECK, and the chain would stop at 151 on this box forever.
-    expect(db.prepare(`SELECT count(*) AS c FROM work_events WHERE ${OFF_LIST}`).get())
-      .toEqual({ c: PLANTS.length });
+    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, SUBJECT), 'utf-8');
+    const rebuildOnly = sql.slice(sql.indexOf('CREATE TABLE work_events_new'));
+    const before = db.prepare('SELECT * FROM work_events ORDER BY id').all();
+    expect(applyOne(db, SUBJECT, rebuildOnly)).toMatch(/CHECK constraint failed/);
+
+    // The transaction rolled the whole file back: the rows are unmodified and the column has no CHECK.
+    expect(db.prepare('SELECT * FROM work_events ORDER BY id').all()).toEqual(before);
     expect((db.prepare(`SELECT sql FROM sqlite_master WHERE name='work_events'`)
       .get() as { sql: string }).sql).not.toMatch(/CHECK/i);
     expect(db.prepare(`SELECT count(*) AS c FROM sqlite_master WHERE name='work_events_new'`).get())

@@ -27,7 +27,8 @@
 // which is a defect on its own terms and is what these clauses close.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { advance, initState, type AgentTurnState } from '../../../state.js';
+import { advance, type AgentTurnState } from '../../../state.js';
+import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import { injectAndRecord, type PreCallInjectionInputs } from '../pre-call-injections.js';
 
 const OPEN_WORK = 'OPEN WORK (still owed; close each one when it is delivered):\n1. [cmt:abc123] you promised: send the summary (Owner, just now)';
@@ -74,7 +75,7 @@ function inputsFor(messages: Msg[]): PreCallInjectionInputs {
   };
 }
 
-const freshState = (): AgentTurnState => advance(initState('courier', 'test-model'), { loopCount: 1 });
+const freshState = (): AgentTurnState => advance(turnState('courier', 'test-model', { turnNumber: 2 }), { loopCount: 1 });
 
 /** The injected texts, in array order. */
 const texts = (messages: Msg[]): string[] => messages.map((m) => String(m.content));

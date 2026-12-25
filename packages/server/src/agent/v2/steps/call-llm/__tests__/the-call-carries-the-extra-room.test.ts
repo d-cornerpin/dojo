@@ -6,7 +6,8 @@
 // call of the turn is back at the everyday budget (extra room is for the one retry).
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { advance, initState, type AgentTurnState } from '../../../state.js';
+import { advance, type AgentTurnState } from '../../../state.js';
+import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import { stoppedAgents, preemptedAgents, stopFencedRuns, activeRuns } from '../../../../shared-state.js';
 import { runCallLLM, CALL_LLM_PHASE, type CallLLMContext } from '../index.js';
 
@@ -62,7 +63,7 @@ function ctxFor(): CallLLMContext {
   };
 }
 const stateWith = (escalated: number): AgentTurnState =>
-  advance(initState(AGENT, 'test-model'), { phase: CALL_LLM_PHASE, loopCount: 1, outputTokensEscalated: escalated });
+  advance(turnState(AGENT, 'test-model'), { phase: CALL_LLM_PHASE, loopCount: 1, outputTokensEscalated: escalated });
 
 const CLEAN = { content: 'done', toolCalls: [], inputTokens: 10, outputTokens: 3, stopReason: 'end_turn' };
 const CUT = { content: '', toolCalls: [], inputTokens: 10, outputTokens: 32_768, stopReason: 'length' };

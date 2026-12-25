@@ -1,6 +1,6 @@
 // A slide added to a deck on OneDrive leaves a slide list PowerPoint can read, and the outline names each
 // slide by its title, or by its first line when it has no title box.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import JSZip from 'jszip';
 
 vi.mock('../auth.js', () => ({ getValidAccessTokenForAccount: vi.fn(async () => 'token') }));
@@ -19,8 +19,9 @@ import { generatePptxBuffer } from '../office-pptx.js';
 const run = (name: string, args: Record<string, unknown> = {}) => executeOfficeTool(name, { file_id: 'f1', ...args }, 'agent-main', 'Main');
 
 describe('a slide added to a deck', () => {
+  beforeEach(async () => { deck = await generatePptxBuffer([{ title: 'R&D plan', body: ['one', 'two'] }, { title: 'Second' }]); });
+
   it('goes where asked in one well-formed list, and every slide is named', async () => {
-    deck = await generatePptxBuffer([{ title: 'R&D plan', body: ['one', 'two'] }, { title: 'Second' }]);
     for (const position of [0, 2]) expect(await run('office_insert_slide', { position, title: `Added ${position}` })).toContain('Inserted slide');
 
     const xml = await (await JSZip.loadAsync(deck)).file('ppt/presentation.xml')!.async('string');

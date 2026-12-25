@@ -1,13 +1,21 @@
 // error-handling-spec Phase 3 — Healer hardening tests.
 //
-// Pure-function tests for the cap math + backoff ladder spec contract.
+// The collector's cap math, and the backoff ladder driven through the injury door.
 // Integration-level testing of compileDiagnosticReport and the cycle-
 // message budget is verified via the dev server (the diagnostic
 // collectors query many DB columns and seeding them all is more
 // apparatus than the spec contract requires).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import Database from 'better-sqlite3';
+
+const mockDb: { current: Database.Database | null } = { current: null };
+vi.mock('../../db/connection.js', () => ({ getDb: () => mockDb.current, closeDb: vi.fn() }));
+vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
+
+import { runMigrations } from '../../db/migrations.js';
 import { capItemsByText, type DiagnosticItem } from '../diagnostic.js';
+import { onAgentInjured } from '../injury-recovery.js';
 
 function mkItem(
   severity: DiagnosticItem['severity'],
@@ -76,19 +84,24 @@ describe('capItemsByText (Dreamer-pattern collector cap)', () => {
   });
 });
 
-describe('HEALER_BACKOFF_LADDER_MS — per-agent backoff ladder', () => {
-  // The ladder is module-private to injury-recovery.ts. This is a spec-
-  // contract test against the documented shape: 10min → 1hr → 6hr →
-  // 24hr cap, monotonically increasing.
-  it('ladder shape matches spec', () => {
-    const expectedMinutes = [10, 60, 360, 1440];
-    expect(expectedMinutes[0]).toBe(10);
-    expect(expectedMinutes[1]).toBe(60);
-    expect(expectedMinutes[2]).toBe(360);
-    expect(expectedMinutes[3]).toBe(1440);
-    for (let i = 1; i < expectedMinutes.length; i++) {
-      expect(expectedMinutes[i]).toBeGreaterThan(expectedMinutes[i - 1]);
-    }
-    expect(expectedMinutes[expectedMinutes.length - 1]).toBeLessThanOrEqual(24 * 60);
+describe('the per-agent Healer backoff', () => {
+  it('waits 10 minutes, 1 hour, 6 hours, then 24 hours at most', () => {
+    mockDb.current = new Database(':memory:');
+    runMigrations();
+    mockDb.current.prepare("INSERT INTO agents (id, name, status) VALUES ('ag', 'Helper', 'error')").run();
+    vi.useFakeTimers({ now: 1_000_000_000_000 });
+
+    const waits = [3, 4, 5, 6, 9].map((attempts) => {
+      mockDb.current!.prepare('UPDATE agents SET recovery_attempts = ? WHERE id = ?').run(attempts, 'ag');
+      mockDb.current!.prepare('DELETE FROM healer_state').run();
+      onAgentInjured('ag', 'boom');
+      const row = mockDb.current!.prepare("SELECT at_ms FROM healer_state WHERE scope = 'agent_suppression' AND key = 'ag'").get() as { at_ms: number };
+      return (row.at_ms - Date.now()) / 60_000;
+    });
+
+    expect(waits).toEqual([10, 60, 360, 1440, 1440]);
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    mockDb.current.close();
   });
 });

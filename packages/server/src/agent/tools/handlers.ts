@@ -76,7 +76,3 @@ function table(): ReadonlyMap<string, ToolHandler> {
 export function handlerFor(dispatchKey: string): ToolHandler | undefined {
   return table().get(dispatchKey);
 }
-
-export function handledDispatchKeys(): readonly string[] {
-  return [...table().keys()];
-}

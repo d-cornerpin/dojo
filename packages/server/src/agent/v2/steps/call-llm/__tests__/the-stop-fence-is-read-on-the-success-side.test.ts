@@ -35,7 +35,8 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { advance, initState, type AgentTurnState } from '../../../state.js';
+import { advance, type AgentTurnState } from '../../../state.js';
+import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import { stoppedAgents, preemptedAgents, stopFencedRuns, activeRuns } from '../../../../shared-state.js';
 import { runCallLLM, CALL_LLM_PHASE, type CallLLMContext } from '../index.js';
 const AGENT = 'courier';
@@ -118,7 +119,7 @@ function ctxFor(overrides: Partial<CallLLMContext> = {}): CallLLMContext {
 }
 
 const freshState = (): AgentTurnState =>
-  advance(initState(AGENT, 'test-model'), { phase: CALL_LLM_PHASE, loopCount: 1 });
+  advance(turnState(AGENT, 'test-model', { turnNumber: 6169 }), { phase: CALL_LLM_PHASE, loopCount: 1 });
 
 /** THE PRESS, delivered at the instant the provider call settles — and the call SUCCEEDS.
  *  This is the window all three old checkpoints were blind to, expressed as a side effect

@@ -32,7 +32,7 @@ import { runMigrations } from '../../db/migrations.js';
 import * as coldImport1 from '../manifest.js';
 import * as coldImport2 from '../checks.js';
 
-const spawned = vi.hoisted(() => ({ commands: [] as string[] }));
+const spawned = vi.hoisted(() => ({ commands: [] as string[], ollamaOnPath: true }));
 
 // Records every child process the code under test starts, refuses the one shape
 // this file exists to forbid, and otherwise behaves exactly like the real thing.
@@ -43,9 +43,12 @@ vi.mock('node:child_process', async (importOriginal) => {
     if (/^\s*ollama\b/.test(cmd)) {
       throw new Error(`TEST GUARD: the ollama BINARY was invoked (\`${cmd}\`) — that is the auto-launch this probe must never do`);
     }
-    // `which ollama` is answered here rather than from the box, so the wizard's
-    // "installed" branch is exercised on a machine with or without Ollama.
-    if (/^\s*which\s+ollama\s*$/.test(cmd)) return '/usr/local/bin/ollama\n';
+    // The PATH lookup is answered here rather than from the box, so both branches of the wizard run
+    // on a machine with or without Ollama.
+    if (/^\s*command -v ollama\s*$/.test(cmd)) {
+      if (!spawned.ollamaOnPath) throw new Error('not found');
+      return '/usr/local/bin/ollama\n';
+    }
     return actual.execSync(cmd, opts as never);
   };
   return { ...actual, default: actual, execSync: guarded };
@@ -101,7 +104,7 @@ beforeAll(async () => {
   ({ runPostMigrationChecks } = coldImport2);
 });
 
-beforeEach(() => { spawned.commands.length = 0; });
+beforeEach(() => { spawned.commands.length = 0; spawned.ollamaOnPath = true; });
 afterEach(() => { globalThis.fetch = realFetch; });
 
 describe('the export manifest reads the model list over HTTP', () => {
@@ -148,5 +151,14 @@ describe('the post-migration wizard reads the model list over HTTP', () => {
 
     expect(checks.find(c => c.id === 'ollama-model-nomic-embed-text:latest')?.status).toBe('action_needed');
     expect(spawned.commands.filter(c => /^\s*ollama\b/.test(c))).toEqual([]);
+  });
+
+  it('with no ollama command on this Mac no model row is offered', async () => {
+    spawned.ollamaOnPath = false;
+    globalThis.fetch = tagsResponder(INSTALLED) as unknown as typeof fetch;
+
+    const checks = await runPostMigrationChecks(baseManifest({ ollama_models: ['nomic-embed-text:latest'] }));
+
+    expect(checks.filter(c => c.id.startsWith('ollama-model-'))).toEqual([]);
   });
 });

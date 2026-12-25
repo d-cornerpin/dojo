@@ -60,7 +60,7 @@ setupRouter.post('/complete', async (c) => {
   // first run complete: a refused box is still in OOBE and can provision and return, a completed one has shut
   // that window.
   const primaryId = getPrimaryAgentId();
-  if (!getDb().prepare('SELECT id FROM agents WHERE id = ?').get(primaryId)) {
+  if (!getDb().prepare("SELECT id FROM agents WHERE id = ? AND status IS NOT 'terminated'").get(primaryId)) {
     logger.warn('Refused to complete setup: no primary agent exists yet', { primaryId });
     return c.json({
       ok: false,

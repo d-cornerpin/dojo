@@ -1,57 +1,41 @@
-// Finding #195 — preempted-flag cleanup regression test.
-//
-// Pre-spec: when a preempt aborted an in-flight model call but the call
-// returned "successfully" with partial content (race: abort landed mid-
-// stream, SDK returned what it had instead of throwing), the v2 loop
-// took the natural "no tool calls — exit" path and never hit the
-// preempt check at the top of the next outer iteration. The flag stayed
-// set across the handleMessage boundary. The next queued-wakeup run
-// exited immediately on entering the loop — stalling the queued user
-// message. Discovered live in chaos batch 3, scenario 30.
-//
-// Fix: clear preemptedAgents in handleMessage's finally block as a hard
-// guarantee that every new run starts with a clean preempt slate.
-//
-// This test directly exercises the shared-state guarantee: after a
-// simulated handleMessage finally fires, preemptedAgents must be empty.
+// A run can end normally with its preempt flag still up (the abort landed mid-stream and the call returned).
+// The queued run that follows must not find it.
 
-import { describe, it, expect, beforeEach } from 'vitest';
-import { preemptedAgents } from '../shared-state.js';
+import { describe, it, expect, vi } from 'vitest';
+import Database from 'better-sqlite3';
+import { runMigrations } from '../../db/migrations.js';
+import { pendingWakeups, preemptedAgents } from '../shared-state.js';
+import { getAgentRuntime } from '../runtime.js';
 
-describe('preempt flag cleanup (finding #195)', () => {
-  beforeEach(() => {
-    preemptedAgents.clear();
-  });
+const mockDb: { current: Database.Database | null } = { current: null };
 
-  it('clearing the flag at run-end means the next run sees no stale preempt', () => {
-    // Simulate the scenario: a preempt fires mid-run.
-    preemptedAgents.add('primary');
-    expect(preemptedAgents.has('primary')).toBe(true);
+vi.mock('../../db/connection.js', () => ({ getDb: () => mockDb.current }));
+vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 
-    // The run exits via the natural "no tool calls" path WITHOUT hitting
-    // the preempt check. Then handleMessage's finally block runs and
-    // clears the flag (this is the fix).
-    preemptedAgents.delete('primary');
+const flagAtStart: boolean[] = [];
+vi.mock('../v2/loop.js', () => ({
+  runV2Turn: async () => {
+    flagAtStart.push(preemptedAgents.has(AGENT));
+    if (flagAtStart.length > 1) return;
+    preemptedAgents.add(AGENT);
+    pendingWakeups.add(AGENT);
+  },
+}));
 
-    // A queued-wakeup run starts fresh. The preempt check at the top of
-    // its first outer iteration should NOT see a stale flag.
-    expect(preemptedAgents.has('primary')).toBe(false);
-  });
+const AGENT = 'preempted-agent';
 
-  it('multiple agents have independent preempt flags', () => {
-    preemptedAgents.add('primary');
-    preemptedAgents.add('healer');
+describe('preempt flag cleanup', () => {
+  it('the queued run starts with no preempt flag left from the run before', async () => {
+    mockDb.current = new Database(':memory:');
+    runMigrations();
+    mockDb.current.prepare("INSERT INTO agents (id, name, status) VALUES (?, 'Fixture', 'idle')").run(AGENT);
+    vi.useFakeTimers();
 
-    preemptedAgents.delete('primary');
+    await getAgentRuntime().handleMessage(AGENT, 'hello');
+    await vi.advanceTimersByTimeAsync(600); // past the queued-wakeup delay
 
-    expect(preemptedAgents.has('primary')).toBe(false);
-    expect(preemptedAgents.has('healer')).toBe(true);
-  });
-
-  it('clear() resets all flags (used between tests)', () => {
-    preemptedAgents.add('a');
-    preemptedAgents.add('b');
-    preemptedAgents.clear();
-    expect(preemptedAgents.size).toBe(0);
+    expect(flagAtStart).toEqual([false, false]);
+    vi.useRealTimers();
+    mockDb.current.close();
   });
 });

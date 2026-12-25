@@ -413,7 +413,7 @@ describe('t140 round 4, re-aimed round 7 — the gate\'s background fold runs to
     generateSummarySpy.mockImplementation(async (args: { abortSignal?: AbortSignal }) => {
       seen.push(args.abortSignal);
       await new Promise((r) => setTimeout(r, 50));
-      return { ok: true, content: 'The dock opens at nine; the crane is booked.' };
+      return { ok: true, text: 'The dock opens at nine; the crane is booked.', tokenCount: 12 };
     });
     seedHeavyHistory(160);   // the view is full (t207: the row ceiling is gone): the gate starts a background fold
     await runPreCallGates(freshState(), makeCtx());
@@ -422,5 +422,7 @@ describe('t140 round 4, re-aimed round 7 — the gate\'s background fold runs to
     expect(seen.length, 'the fold dialled its writer').toBeGreaterThan(0);
     expect(seen.every((sig) => sig === undefined), 'no abort a turn could pull').toBe(true);
     expect(backgroundDrains.has(AGENT), 'it ran to its end').toBe(false);
+    const stored = db().prepare("SELECT COUNT(*) AS n FROM summaries WHERE agent_id = ? AND content LIKE '%the crane is booked%'").get(AGENT) as { n: number };
+    expect(stored.n, "the slow writer's sentence is stored").toBeGreaterThan(0);
   });
 });

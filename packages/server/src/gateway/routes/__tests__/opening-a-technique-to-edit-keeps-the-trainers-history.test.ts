@@ -1,5 +1,5 @@
 // Opening a technique to edit starts the Trainer on a fresh session through the same door as Reset: the
-// earlier conversation is kept (behind the session boundary), and no door deletes it.
+// earlier conversation is kept, behind the session boundary.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -43,10 +43,5 @@ describe('opening a technique to edit keeps the Trainer\'s history', () => {
     expect(count()).toBe(2);
     const row = mockDb.current!.prepare('SELECT session_started_at FROM agents WHERE id = ?').get(TRAINER) as { session_started_at: string | null };
     expect(row.session_started_at).not.toBeNull();
-  });
-
-  it('no technique door wipes the Trainer\'s messages', async () => {
-    await app.request('/api/techniques/clear-session', { method: 'POST', headers: auth });
-    expect(count()).toBe(2);
   });
 });

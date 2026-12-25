@@ -16,10 +16,10 @@ import { resolveChildScope, validateManifest, scopeExcesses, artifactPathFor } f
 import { PRIMARY_AGENT_PERMISSIONS } from '../manifest.js';
 import { DEFAULT_SUBAGENT_PERMISSIONS } from '@dojo/shared';
 import { grantForManifest } from '../brokers/grants.js';
-import { authorizeProc } from '../brokers/proc.js';
+import { authorizeArgv, authorizeProc } from '../brokers/proc.js';
 import { authorizeAppleScript } from '../brokers/applescript.js';
 import { authorizeSystemControl } from '../brokers/index.js';
-import { resolveCommandArg } from '../brokers/resolve.js';
+import { resolveArgvArg, resolveCommandArg } from '../brokers/resolve.js';
 import type { PermissionManifest } from '@dojo/shared';
 import { gatesForCall } from '../tools/gates.js';
 
@@ -76,7 +76,8 @@ describe('A: the one default, a helper of the main agent starts small', () => {
     expect(DEFAULT_SUBAGENT_PERMISSIONS.exec_allow).toHaveLength(17);
     const grant = grantForManifest(CHILD, child());
     for (const name of ['mv', 'cp', 'sort', 'jq', 'tee']) {
-      expect(authorizeProc(grant, cmd(`${name} a b`)).allowed, `${name} by argv`).toBe(true);
+      const argv = resolveArgvArg([name, 'a', 'b']);
+      expect(argv.ok && authorizeArgv(grant, argv.value).allowed, `${name} by argv`).toBe(true);
       expect(authorizeProc(grant, cmd(`${name} a b`)).allowed, `${name} by shell`).toBe(true);
     }
   });

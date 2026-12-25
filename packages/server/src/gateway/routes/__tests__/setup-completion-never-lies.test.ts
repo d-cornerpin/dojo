@@ -79,6 +79,7 @@ vi.mock('../../../vault/dreamer-agent.js', () => ({
 vi.mock('../../../agent/groups.js', () => ({ ensureSystemGroup: () => {} }));
 
 import { setupRouter } from '../setup.js';
+import { setupDepsRouter } from '../setup-deps.js';
 
 const complete = (): Promise<Response> =>
   setupRouter.request('/complete', {
@@ -94,7 +95,7 @@ const seedPrimary = (): void => {
 beforeEach(() => {
   mockDb.current = new Database(':memory:');
   mockDb.current.exec(`
-    CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL);
+    CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL, model_id TEXT, updated_at TEXT, created_at TEXT);
     CREATE TABLE config (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT);
   `);
   logLines.length = 0; ensured.length = 0; markSpy.impl = null;
@@ -208,16 +209,19 @@ describe('with a primary agent, completion proceeds and reports what it MEASURED
     expect(logLines.filter(l => /agent spawned during setup completion/i.test(l.msg))).toEqual([]);
   });
 
-  it('NEGATIVE CONTROL — a terminated primary does not count as a primary', async () => {
-    mockDb.current!.prepare(
-      "INSERT INTO agents (id, name, status) VALUES ('other','Other','idle')",
-    ).run();
+  it('a terminated primary does not count, and provisioning it again brings it back', async () => {
+    mockDb.current!.prepare("INSERT INTO agents (id, name, status) VALUES ('primary-1','Main','terminated')").run();
+    mockDb.current!.prepare("INSERT INTO config (key, value) VALUES ('primary_agent_id','primary-1')").run();
 
-    const res = await complete();
-
-    // `other` exists but is not the primary id, so the gate must still refuse.
-    expect(res.status).toBe(400);
+    expect((await complete()).status).toBe(400);
     expect(ensured).toEqual([]);
+
+    const provisioned = await setupDepsRouter.request('/provision-agent', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 'primary-1', name: 'Main', primary: true }),
+    });
+    expect(provisioned.status).toBe(200);
+    expect((await complete()).status).toBe(200);
   });
 
   it('NEGATIVE CONTROL — an already-complete box is still 403, not 400', async () => {

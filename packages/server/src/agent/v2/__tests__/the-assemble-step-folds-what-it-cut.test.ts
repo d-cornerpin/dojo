@@ -62,7 +62,8 @@ vi.mock('../../../prompt/registry/assembler.js', async (importOriginal) => ({
   injectRegistryMessage: (_id: string, _messages: unknown[]) => false,
 }));
 
-import { advance, initState, type AgentTurnState } from '../state.js';
+import { advance, type AgentTurnState } from '../state.js';
+import { turnState } from './helpers/turn-state.js';
 import { runAssemble, ASSEMBLE_PHASE, type AssembleContext } from '../steps/assemble/index.js';
 import { runMigrations } from '../../../db/migrations.js';
 
@@ -146,7 +147,7 @@ const OWNER_ON_DASHBOARD = {
 };
 
 function freshState(loopCount = 2): AgentTurnState {
-  return advance(initState(AGENT, MODEL), { phase: ASSEMBLE_PHASE, loopCount });
+  return advance(turnState(AGENT, MODEL, { turnNumber: 2, contextWindow: CONTEXT_WINDOW }), { phase: ASSEMBLE_PHASE, loopCount });
 }
 
 function assembleCtxFor(overrides: Partial<AssembleContext>): AssembleContext {

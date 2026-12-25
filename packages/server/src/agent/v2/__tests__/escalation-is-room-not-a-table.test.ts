@@ -9,7 +9,8 @@
 import { describe, it, expect } from 'vitest';
 import { outputTruncationClassifier } from '../classifiers/output.js';
 import * as stateModule from '../state.js';
-import { advance, validate, initState } from '../state.js';
+import { advance, validate } from '../state.js';
+import { turnState } from './helpers/turn-state.js';
 
 const cut = { stopReason: 'length', contentLength: 0 };
 
@@ -51,7 +52,7 @@ describe('t195 — the fixed chain and its 64,000 wall are gone', () => {
   });
 
   it('state validation no longer refuses an escalated budget above 64,000', () => {
-    const s = advance(initState('test-agent', 'test-model'), { outputTokensEscalated: 384_000 });
+    const s = advance(turnState('test-agent', 'test-model'), { outputTokensEscalated: 384_000 });
     expect(() => validate(s)).not.toThrow();
   });
 });

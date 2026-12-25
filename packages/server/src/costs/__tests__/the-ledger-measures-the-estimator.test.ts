@@ -297,15 +297,13 @@ describe('LANE-3 — recordCost\'s one door folds the row into the reading', () 
   });
 
   it('the rescan reads the window through the SAME guards, not a second copy of them in SQL', () => {
-    // A window full of rows written under a different divisor supports no reading, so a stale
-    // reading is left in hand rather than cleared on a technicality.
     recalibrateFromLedgerRow('local', { inputTokens: 20_000, latencyMs: 1_000, estimatedInputTokens: 10_000, divisorUsed: CHARS_PER_TOKEN });
     ageTheReading(2);
-    mockDb.current!.prepare(
-      "UPDATE cost_records SET estimator_chars_per_token = 3.5 WHERE provider_id = 'local'",
-    ).run();
+    seedCostRow('row-valid', 10_000, 13_333, 1);   // ratio 3.0
+    seedCostRow('row-tiny', 10, 16, 1);            // ratio 2.5, under the size floor: it must not count
+    expect(mockDb.current!.prepare('SELECT COUNT(*) AS n FROM cost_records').get()).toEqual({ n: 2 });
     recalibrateFromLedgerRow('local', { inputTokens: 20_000, latencyMs: 1_000, estimatedInputTokens: 10_000, divisorUsed: CHARS_PER_TOKEN });
-    expect(reading().divisor).toBeCloseTo(2, 10);
+    expect(reading().divisor, 'the accepted row alone decides').toBeCloseTo(3, 3);
   });
 
   it('THE POISONED ROW ON THE LIVE PATH: the column is left alone, and the exclusion is LOGGED', () => {
