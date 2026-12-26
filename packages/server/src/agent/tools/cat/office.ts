@@ -49,15 +49,14 @@ const officeBody: ToolHandler = async ({ agentId, name, args }) => {
     if (!isError && OFFICE_CANVAS_TOOLS.has(name)) {
       const localPath = localOfficePathFromResult(content);
       const shownPath = localPath ?? await oneDriveCopy(agentId, args, content);
+      if (shownPath === false) content += '\n\nThe change is made, but the canvas may still show this document as it was before.';
       if (shownPath && openFileInCanvas(agentId, shownPath).opened) {
-        const created = name === 'office_create_word_document' || name === 'office_create_spreadsheet';
-        const verb = created ? 'is now open' : 'has been updated';
-        const onedrive = !created && /\.xls[xm]?$/i.test(shownPath)
-          ? 'A copy of this OneDrive workbook is in the canvas. Excel can take a minute or two to save an edit; the canvas then updates by itself, so do not say the change is already visible there. Until then it shows the content from before; the file on OneDrive has the change.'
-          : `A copy of this OneDrive document ${verb} in the canvas, the user can see it as a formatted preview.`;
-        content += localPath
-          ? `\n\nThis document ${verb} in the canvas, the user can see it as a formatted preview. No need to call canvas_render, show_to_user, or share_file; just tell them it is on the canvas (share the download link only if they ask to save it).`
-          : `\n\n${onedrive} Make further edits to the File ID, never to the copy. No need to call canvas_render, show_to_user, or share_file.`;
+        const seen = !localPath && !OFFICE_CREATE_TOOLS.has(name) && /\.xls[xm]?$/i.test(shownPath)
+          ? 'The change is made; do not make it again. Excel can take a minute or two to save it: until then the canvas, which shows a copy of this workbook, and a download or a mail of the file may still have the earlier content. The canvas then updates by itself, so do not say the change is already visible there.'
+          : `${localPath ? 'This document' : 'A copy of this OneDrive document'} ${OFFICE_CREATE_TOOLS.has(name) ? 'is now open' : 'has been updated'} in the canvas, the user can see it as a formatted preview.`;
+        content += `\n\n${seen} ${localPath
+          ? 'No need to call canvas_render, show_to_user, or share_file; just tell them it is on the canvas (share the download link only if they ask to save it).'
+          : 'Make further edits to the File ID, never to the copy. No need to call canvas_render, show_to_user, or share_file.'}`;
       }
     }
     return { content, isError };

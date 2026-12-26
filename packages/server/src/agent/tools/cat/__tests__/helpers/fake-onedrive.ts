@@ -9,6 +9,9 @@ export const drive = {
   savesAtOnce: false,
   refusesDownload: false,
   downloads: 0,
+  /** How many more downloads, and questions about a file, are answered before they are refused. */
+  downloadsLeft: Infinity,
+  looksLeft: Infinity,
   held: null as Promise<void> | null,
   events: [] as Array<{ type: string; data: { path?: string; title?: string } }>,
   put(id: string, name: string, text: string | Buffer): void {
@@ -44,13 +47,14 @@ export const mocks = {
         if (drive.savesAtOnce) drive.save(id);
         return answer({});
       }
+      if (drive.looksLeft-- <= 0) return { ok: false, status: 429, json: async () => ({}), text: async () => '' };
       return answer({ name: file.name, eTag: `e${file.version}`, cTag: `c${file.version}` });
     },
   },
   chunk: {
     downloadDriveFile: async (_agentId: string, _token: string, _prefix: string, id: string) => {
       drive.downloads++;
-      if (drive.refusesDownload) return { ok: false, status: 503 };
+      if (drive.refusesDownload || drive.downloadsLeft-- <= 0) return { ok: false, status: 503 };
       const { bytes } = drive.files.get(id)!;
       const held = drive.held;
       drive.held = null;

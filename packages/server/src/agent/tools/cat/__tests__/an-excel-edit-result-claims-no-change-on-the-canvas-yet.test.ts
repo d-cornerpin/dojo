@@ -22,6 +22,8 @@ describe('the result of an Excel edit on OneDrive', () => {
     drive.put('book', 'Budget.xlsx', 'old');
     const out = await write('book', 'new');
     expect(out).toContain('do not say the change is already visible there');
+    expect(out).toContain('The change is made');
     expect(out).not.toContain('has been updated');
+    expect(out).toContain('a download or a mail of the file may still have the earlier content');
   });
 });

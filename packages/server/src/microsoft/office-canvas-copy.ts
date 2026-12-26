@@ -6,37 +6,38 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as effectFs from '../agent/effects/fs.js';
 import { broadcastCanvasUpdate } from '../agent/tools/util.js';
+import { getCurrentCanvas } from '../agent/canvas-state.js';
 import { homeDir } from '../home.js';
 import { officeLocalPath } from './office-local-path.js';
 import { officeAccount, getFileMeta, downloadFileBytes } from './tools-office.js';
 
 // Excel saves a Workbook API edit into the file some time after it answers, so the file is looked at again.
 const LOOKS_MS = [2_000, 4_000, 8_000, 16_000, 30_000, 60_000];
-/** The newest call on each file: an older one writes nothing more. */
+/** The newest follower or write on each file: an older one writes nothing more. */
 const newest = new Map<string, symbol>();
 
-/** Call with the tool's result: the path of the file's copy on this Mac, or null. */
-export async function oneDriveCopy(agentId: string, args: Record<string, unknown>, result: string): Promise<string | null> {
+/** Call with the tool's result: the path of the file's copy on this Mac; false when the canvas is left on an older one. */
+export async function oneDriveCopy(agentId: string, args: Record<string, unknown>, result: string): Promise<string | false | null> {
   const account = officeAccount(args);
   if ('error' in account || !account.id || officeLocalPath(args)) return null;
   const given = typeof args.file_id === 'string' ? args.file_id.trim() : '';
   const id = given || result.match(/^File ID: (\S+)$/m)?.[1];
   if (!id || !result.includes(id)) return null;
   const mine = Symbol();
-  newest.set(id, mine);
+  const dir = path.join(homeDir(), '.dojo', 'uploads', agentId, 'onedrive', createHash('sha256').update(id).digest('hex').slice(0, 16));
   const look = () => getFileMeta(id, account.id, agentId, account.drive);
   const read = () => downloadFileBytes(id, account.id, agentId, account.drive);
   try {
     const now = await look();
-    const folder = createHash('sha256').update(id).digest('hex').slice(0, 16);
-    const copy = path.join(homeDir(), '.dojo', 'uploads', agentId, 'onedrive', folder, path.basename(now.name));
+    const copy = path.join(dir, path.basename(now.name));
     const excelEdit = given !== '' && /\.xls[xm]?$/i.test(copy);
     const held = excelEdit && effectFs.existsSync(copy);
     if (!held) {
       const bytes = await read();
-      effectFs.mkdirSync(path.dirname(copy), { recursive: true });
+      effectFs.mkdirSync(dir, { recursive: true });
       effectFs.writeFileSync(copy, bytes);
     }
+    newest.set(id, mine);
     if (excelEdit) void follow(held ? null : now.cTag);
     return copy;
 
@@ -55,7 +56,7 @@ export async function oneDriveCopy(agentId: string, args: Record<string, unknown
         } catch { /* the next look tries again */ }
       }
     }
-  } catch {
-    return null; // the document is made all the same, and nothing is claimed for the canvas
+  } catch { // the document is made all the same
+    return getCurrentCanvas(agentId)?.path?.startsWith(dir + path.sep) ? false : null;
   }
 }
