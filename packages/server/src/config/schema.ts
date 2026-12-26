@@ -110,6 +110,7 @@ export const ChangePasswordSchema = z.object({
 export const SendMessageSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9-]{16,64}$/).optional(),
   content: z.string().min(1),
+  replyTo: z.string().min(1).optional(),
   attachments: z.array(z.object({
     fileId: z.string().min(1),
     filename: z.string().min(1),

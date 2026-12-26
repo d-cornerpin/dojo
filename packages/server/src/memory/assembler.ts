@@ -14,6 +14,7 @@ import { getRecentMessages, getMessagesByIds, inKeptView, shownOnlyAsGist } from
 import {
   eventAddressee, labelRows, labelText, lastViewedTriggerSeq, renderRowLabel, withSubjectKinds,
 } from './row-label.js';
+import { replyLine } from './reply-reference.js';
 import { LabelFacts } from './summary-subject.js';
 import { renderSummariesLane, truncateSummariesLane, type SummariesPayload } from './summaries-lane.js';
 import { freshTailHorizon, groupTail, groupsToDropForBudget, maxTrimUnits, tailTrimBlockGroups } from './tail-horizon.js';
@@ -94,7 +95,7 @@ export function labelContent(
   label: string | null,
 ): string | Anthropic.ContentBlockParam[] {
   if (!label) return content;
-  if (typeof content === 'string') return content.length === 0 ? content : `${label} ${content}`;
+  if (typeof content === 'string') return content.length === 0 ? content : `${label}${label.endsWith('\n') ? '' : ' '}${content}`;
   if (content.length === 0 || content.some((b) => (b as { type?: string }).type === 'tool_result')) return content;
   return [{ type: 'text', text: label }, ...content];
 }
@@ -545,7 +546,7 @@ function tailRender(payload: TailPayload): LaneRender<TailPayload> {
   if (served.length > 0) {
     const facts = new LabelFacts(payload.agentId);
     for (const msg of withSubjectKinds(payload.agentId, served)) {
-      const label = `${renderRowLabel(msg, facts)} (the message this work is answering)`;
+      const label = `${renderRowLabel(msg, facts)} (the message this work is answering)${replyLine(msg.inboundMeta)}`;
       messages.push({ role: 'user', content: labelContent(parseMessageContent(msg), label), ...attachmentRowsOf(msg) });
     }
   }
@@ -864,7 +865,7 @@ async function assembleMessageContext(
         // unlabelled message. Applied after the markers below are prepended, so the label stays at the start.
         const [row] = withSubjectKinds(agentId, getMessagesByIds([lastUserMsg.id]));
         const msg = tagMessageLane({ role: 'user' as const, content: row ? overRoomRowView(row, contentBudget).content : lastUserMsg.content, attachmentRows: [lastUserMsg.id] }, 'lane.empty-context-fallback');   // never whole over the room
-        fallbackLabel = { msg, label: row ? `${renderRowLabel(row, new LabelFacts(agentId))} (recovered: the last message sent to you)` : null };
+        fallbackLabel = { msg, label: row ? `${renderRowLabel(row, new LabelFacts(agentId))} (recovered: the last message sent to you)${replyLine(row.inboundMeta)}` : null };
         merged.push(msg);
       } else if (sessionBoundary) {
         logger.info('Context assembly: post-reset with no user message after boundary, returning empty for clean idle', {

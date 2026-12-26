@@ -196,10 +196,14 @@ export interface InboundChannelMatch {
   sender: string | null;
 }
 
+/** The message the owner's message answers, as it stood when he sent it; `from` names an ended agent. */
+export interface ReplyReference { id: string; at: number; text: string; from: string | null }
+
 // Structured inbound routing record, stamped by the channel producer onto messages.inbound_meta. The engine
 // routes the reply off this, not the [SOURCE: ...] prose, so rewording a notification cannot break routing.
 // accountKind 'user' is monitored only, never auto-replied; authorized is the producer's auto-reply verdict.
 export interface InboundMeta {
+  replyTo?: ReplyReference;
   channel: ChannelKind | 'dashboard' | 'voice';
   accountKind?: 'agent' | 'user';
   authorized?: boolean;

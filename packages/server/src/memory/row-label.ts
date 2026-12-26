@@ -9,6 +9,7 @@ import { standing, type Standing } from '../agent/v2/work-lineage.js';
 import { turnContext as liveTurnContext } from '../agent/turn-context.js';
 import { renderInstant, renderMessageTimeStamp } from './message-stamp.js';
 import { subjectKindsBySeq, type SubjectKind } from './message-store.js';
+import { replyLine } from './reply-reference.js';
 import { readRelayReceipt, delegatedPiece, readCounterparty } from './relay-facts.js';
 
 export type LabelledMessage = Message & { subjectKind?: SubjectKind | null };
@@ -263,7 +264,7 @@ export function labelRows(agentId: string, rows: Message[]): Map<string, string>
     const subject = rowSubject(m, facts);
     const isToolCall = m.role === 'assistant' && typeof m.content === 'string' && m.content.trimStart().startsWith('[{');
     // A person's message whose request ended says so on every view, so no later turn takes it as work.
-    const mark = (label: string): string => { const w = facts.mark(m); return w ? label.slice(0, -1) + w + ']' : label; };
+    const mark = (label: string): string => { const w = facts.mark(m); return (w ? label.slice(0, -1) + w + ']' : label) + replyLine(m.inboundMeta); };
     if (subject !== current) {
       out.set(m.id, mark(renderRowLabel(m, facts)));
       current = subject;

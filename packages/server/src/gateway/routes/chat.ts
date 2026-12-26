@@ -18,6 +18,7 @@ import { buildContentWithAttachments, type UploadedFile } from '../upload-store.
 import type { Message } from '@dojo/shared';
 import { deriveOrigin, legacyOriginInputs, parseInboundChannel, stripAttachmentTags, stripMoodMarker, stripSourceEnvelope, unfenceExternal } from '@dojo/shared';
 import { redactText } from '../../inspect/redact.js';
+import { replyReference } from '../../memory/reply-reference.js';
 import { invalidBody } from './route-failure.js';
 
 const logger = createLogger('chat-routes');
@@ -38,6 +39,7 @@ export async function submitUserMessage(
   attachments?: UploadedFile[],
   source?: 'voice' | null,
   clientId?: string,   // the sender's own id for this send: a resend of it is answered, not stored or run again
+  replyTo?: string,    // the message this one answers
 ): Promise<SubmitUserMessageResult> {
   if (!content || typeof content !== 'string' || content.trim().length === 0) {
     return { ok: false, error: 'Message content is required', status: 400 };
@@ -69,6 +71,9 @@ export async function submitUserMessage(
   }
   if (agent.status === 'terminated') return { ok: false, error: 'Agent is terminated', status: 400 };
 
+  const reply = replyTo ? replyReference(agentId, replyTo) : undefined;
+  if (reply === null) return { ok: false, error: 'The message you are replying to cannot be answered in this chat.', status: 400 };
+
   let modelContent = content;
   if (attachments && attachments.length > 0) {
     modelContent = buildContentWithAttachments(content, attachments);
@@ -76,9 +81,9 @@ export async function submitUserMessage(
 
   // Stamp structured origin on dashboard (non-voice) owner messages, so a pasted marker (`[A2A:...]`,
   // `[SOURCE: SCHEDULER]`) cannot make deriveOrigin reclassify the message and hide it. Voice has its own path.
-  const dashMeta = source === 'voice'
+  const dashMeta = source === 'voice' && !reply
     ? null
-    : JSON.stringify({ channel: 'dashboard', accountKind: 'agent', authorized: true, relation: 'owner' });
+    : JSON.stringify({ channel: source === 'voice' ? 'voice' : 'dashboard', accountKind: 'agent', authorized: true, relation: 'owner', replyTo: reply });
   // The one channel this ingest is on, used for both the conversation identity and the row's `channel` stamp.
   const inboundChannel = source === 'voice' ? 'voice' : 'dashboard';
   const conversationId = resolveOrCreateConversation(agentId, {
@@ -118,6 +123,7 @@ export async function submitUserMessage(
       latencyMs: null,
       createdAt: createdAtRow?.created_at ?? new Date().toISOString().replace('T', ' ').replace(/\.\d+Z$/, ''),
       source: source ?? null,   // the ?source= query param of THIS request, not a column read
+      inboundMeta: dashMeta,
       // The same binding the insert used: the live feed builds its row from this frame, and the dashboard
       // reads the column to tell a person's question from an engine trigger.
       conversationId,
@@ -153,7 +159,7 @@ chatRouter.post('/:agentId/messages', async (c) => {
     return c.json(invalidBody(parsed.error), 400);
   }
 
-  const result = await submitUserMessage(agentId, parsed.data.content, parsed.data.attachments, null, parsed.data.id);
+  const result = await submitUserMessage(agentId, parsed.data.content, parsed.data.attachments, null, parsed.data.id, parsed.data.replyTo);
   if (!result.ok) {
     return c.json({ ok: false, error: result.error }, (result.status ?? 400) as 400 | 404);
   }
