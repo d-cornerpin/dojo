@@ -1,3 +1,4 @@
+import { useBeforeHim } from '../hooks/useBeforeHim';
 import { useFollowGrowth } from '../hooks/useFollowGrowth';
 import { Icon, Button, Dots, Loading, LoadFailed, type IconName } from '../components/ui';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
@@ -231,7 +232,7 @@ const AssistantBubble = ({
   const [reasoningOpen, setReasoningOpen] = useState(false);
 
   return (
-    <div className="flex justify-start">
+    <div className="flex justify-start" data-said={msg.isStreaming ? undefined : msg.id}>
       <div className="w-full min-w-0">
         {/* Outbound channel routing badge, left-aligned mirror of the
             inbound "from X via iMessage" badge on user bubbles. Set when
@@ -468,6 +469,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     return stored === 'true';
   });
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  useBeforeHim(messagesContainerRef, AGENT_ID);
   // "Stick to bottom": pinned follows new content; scrolling up unpins (no yanking) and shows a
   // jump-to-latest button. The ref mirrors it so once-set-up WS handlers read the live value.
   const [pinnedToBottom, setPinnedToBottom] = useAgentState(AGENT_ID, true);

@@ -14,3 +14,10 @@ it('opens a file in the canvas and offers nothing to press for a missing one', a
   expect(screen.queryByRole('button', { name: /Old\.csv/ })).toBeNull();
   expect(screen.getByText('This file is no longer available.')).toBeTruthy();
 });
+
+it('names a message without words by its file', async () => {
+  serve(item(1, { text: '', files: [{ name: 'Harbor.mp4', url: '/x', path: '/files/Harbor.mp4', missing: false }] }));
+  await show();
+  await press(row('Harbor.mp4'));
+  expect(screen.getByRole('button', { name: 'Open Harbor.mp4' })).toBeTruthy();
+});
