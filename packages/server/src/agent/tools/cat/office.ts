@@ -8,6 +8,7 @@ import { getDb } from '../../../db/connection.js';
 import { isPrimaryAgent } from '../../../config/platform.js';
 import { isMicrosoftConnected } from '../../../microsoft/auth.js';
 import { executeOfficeTool } from '../../../microsoft/tools-office.js';
+import { oneDriveCopy } from '../../../microsoft/office-canvas-copy.js';
 import { auditLog, openFileInCanvas, localOfficePathFromResult } from '../util.js';
 import type { ToolHandler, ToolHandlerMap } from '../handler.js';
 
@@ -35,22 +36,28 @@ const officeBody: ToolHandler = async ({ agentId, name, args }) => {
       return { content: 'Permission denied: only the primary agent can create or edit Office documents on the connected Microsoft account.', isError: true };
     }
     const agentRow = getDb().prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;
-    content = await executeOfficeTool(name, args, agentId, agentRow?.name ?? agentId);
-    isError = content.startsWith('Error');
-    // Canvas auto-open for Word & Excel LOCAL writes (creates and in-place
-    // edits); the appended line stops `share_file` on a doc the user can see.
-    const OFFICE_LOCAL_CANVAS_TOOLS = new Set([
+    // Word & Excel writes open in the canvas; the appended line stops `share_file` on a doc the user can see.
+    const OFFICE_CANVAS_TOOLS = new Set([
       'office_create_word_document', 'office_append_to_word_document',
       'office_replace_in_word_document', 'office_insert_in_word_document',
       'office_delete_block_in_word_document', 'office_create_spreadsheet',
       'office_write_spreadsheet_range', 'office_append_spreadsheet_rows',
       'office_add_sheet', 'office_delete_sheet',
     ]);
-    if (!isError && OFFICE_LOCAL_CANVAS_TOOLS.has(name)) {
+    content = await executeOfficeTool(name, args, agentId, agentRow?.name ?? agentId);
+    isError = content.startsWith('Error');
+    if (!isError && OFFICE_CANVAS_TOOLS.has(name)) {
       const localPath = localOfficePathFromResult(content);
-      if (localPath && openFileInCanvas(agentId, localPath).opened) {
-        const verb = name === 'office_create_word_document' || name === 'office_create_spreadsheet' ? 'is now open' : 'has been updated';
-        content += `\n\nThis document ${verb} in the canvas, the user can see it as a formatted preview. No need to call canvas_render, show_to_user, or share_file; just tell them it is on the canvas (share the download link only if they ask to save it).`;
+      const shownPath = localPath ?? await oneDriveCopy(agentId, args, content);
+      if (shownPath && openFileInCanvas(agentId, shownPath).opened) {
+        const created = name === 'office_create_word_document' || name === 'office_create_spreadsheet';
+        const verb = created ? 'is now open' : 'has been updated';
+        const onedrive = !created && /\.xls[xm]?$/i.test(shownPath)
+          ? 'A copy of this OneDrive workbook is in the canvas. Excel can take a minute or two to save an edit; the canvas then updates by itself, so do not say the change is already visible there. Until then it shows the content from before; the file on OneDrive has the change.'
+          : `A copy of this OneDrive document ${verb} in the canvas, the user can see it as a formatted preview.`;
+        content += localPath
+          ? `\n\nThis document ${verb} in the canvas, the user can see it as a formatted preview. No need to call canvas_render, show_to_user, or share_file; just tell them it is on the canvas (share the download link only if they ask to save it).`
+          : `\n\n${onedrive} Make further edits to the File ID, never to the copy. No need to call canvas_render, show_to_user, or share_file.`;
       }
     }
     return { content, isError };

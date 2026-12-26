@@ -32,7 +32,7 @@ import { BARE_NAME_IN_UPLOADS } from '../agent/pdf-tools.js';
 
 /** The Microsoft account an Office call works on (the one `account` names, either kind, else the agent's
  *  first connected one) and the drive its files live on: `drive_id`'s drive, else the account's own OneDrive. */
-function officeAccount(args: Record<string, unknown>): { id: string | null; drive: string } | { error: string } {
+export function officeAccount(args: Record<string, unknown>): { id: string | null; drive: string } | { error: string } {
   const connected = listMicrosoftAccounts().filter((a) => a.connected);
   const named = typeof args.account === 'string' ? args.account.trim() : '';
   const drive = drivePrefix((typeof args.drive_id === 'string' ? args.drive_id.trim() : '') || undefined);
@@ -49,7 +49,7 @@ async function officeToken(accountId: string | null): Promise<string | null> {
   return accountId ? getValidAccessTokenForAccount(accountId) : null;
 }
 
-async function downloadFileBytes(fileId: string, accountId: string | null, agentId: string, drive: string): Promise<Buffer> {
+export async function downloadFileBytes(fileId: string, accountId: string | null, agentId: string, drive: string): Promise<Buffer> {
   const token = await officeToken(accountId);
   if (!token) throw new Error('Not authenticated with Microsoft');
   // The response size is unknown here, so the download keeps the base deadline of the one OneDrive GET.
@@ -58,14 +58,14 @@ async function downloadFileBytes(fileId: string, accountId: string | null, agent
   return got.bytes;
 }
 
-async function getFileMeta(fileId: string, accountId: string | null, agentId: string, drive: string): Promise<{ name: string; eTag?: string }> {
+export async function getFileMeta(fileId: string, accountId: string | null, agentId: string, drive: string): Promise<{ name: string; eTag?: string; cTag?: string }> {
   const token = await officeToken(accountId);
   if (!token) throw new Error('Not authenticated with Microsoft');
-  const resp = await graphFetch(agentId, `${GRAPH_BASE}/${drive}items/${encodeURIComponent(fileId)}?$select=name,eTag`, {
+  const resp = await graphFetch(agentId, `${GRAPH_BASE}/${drive}items/${encodeURIComponent(fileId)}?$select=name,eTag,cTag`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!resp.ok) throw new Error(`Meta fetch failed: HTTP ${resp.status}`);
-  return await resp.json() as { name: string; eTag?: string };
+  return await resp.json() as { name: string; eTag?: string; cTag?: string };
 }
 
 /** The named worksheet, else the workbook's first one. */
@@ -212,6 +212,9 @@ export function columnIndexToLetter(idx: number): string {
 
 /** One block of a list whose schema is `content`'s; `path` is listed because a picture is read from it. */
 const blockItems = () => ({ type: 'object', properties: { path: { type: 'string', description: 'Image block: the picture file on this Mac.' } } });
+
+/** A OneDrive edit leaves its canvas copy here (office-canvas-copy.ts). */
+const CLOUD_COPY = { kind: 'fs_write', from: 'derived:the canvas copy of a OneDrive file', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>/onedrive' } } as const;
 
 export const officeToolDefinitions: ToolDefinition[] = [
   {
@@ -386,7 +389,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
     description: 'Append content to the END of an existing Word document: a LOCAL .docx (pass path="...") or one on OneDrive (pass file_id). The original content is preserved. For inserting at a specific position, use office_insert_in_word_document instead.\n\n**This is the natural continuation tool for long documents.** Because every block you pass to office_create_word_document counts against your model\'s per-call output token budget, multi-page docs (anything past ~3-5 dense pages of content) reliably overflow a single tool call. The shipping pattern: open the doc with office_create_word_document carrying the first chunk (title, intro, opening section), then call this tool once per subsequent chunk until the doc is complete. Each append is an independent tool call with its own output budget, so a 30-page report becomes ~5-10 sequential append calls, each well within budget. No content limit per call from us, only the model\'s output cap, which resets per call.',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
-      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
+      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' }, CLOUD_COPY,
       { kind: 'fs_read', from: 'args.content[].path', leaves: true },
     ],
     input_schema: {
@@ -440,7 +443,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
     description: 'Find and replace text throughout an existing Word document. Preserves formatting. Limitation: the find string must be contained within a single formatted run: works for unformatted text or text in one consistent style; cannot match text that spans bold/italic boundaries.',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
-      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
+      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' }, CLOUD_COPY,
     ],
     input_schema: {
       type: 'object',
@@ -458,7 +461,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
     description: 'Insert content blocks at a specific position in an existing Word document. The position is a zero-based index: call office_get_word_document_outline first to know which index to target. To insert at the very beginning use position 0; to insert before the third block use position 2.',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
-      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
+      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' }, CLOUD_COPY,
       { kind: 'fs_read', from: 'args.content[].path', leaves: true },
     ],
     input_schema: {
@@ -481,7 +484,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
     description: 'Delete one or more blocks from an existing Word document by zero-based index. Use office_get_word_document_outline first to know which indexes to target. Can delete a single block or a range. Indexes refer to the document BEFORE the delete: to delete blocks 5, 6, and 7, pass start=5, count=3.',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
-      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
+      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' }, CLOUD_COPY,
     ],
     input_schema: {
       type: 'object',
@@ -515,7 +518,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
     description: 'Write values to a specific range in an existing Excel spreadsheet: true in-place edit. Works on a LOCAL .xlsx (pass path="...") or one on OneDrive (pass file_id). Do NOT recreate the whole workbook to change a few cells.',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
-      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
+      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' }, CLOUD_COPY,
     ],
     input_schema: {
       type: 'object',
@@ -534,7 +537,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
     description: 'Append rows to the end of an existing worksheet (after the last used row). True in-place edit. Works on a LOCAL .xlsx (pass path="...") or one on OneDrive (pass file_id).',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
-      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
+      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' }, CLOUD_COPY,
     ],
     input_schema: {
       type: 'object',
@@ -552,7 +555,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
     description: 'Add a new worksheet to an existing Excel workbook. True in-place edit. Works on a LOCAL .xlsx (pass path="...") or one on OneDrive (pass file_id).',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
-      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
+      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' }, CLOUD_COPY,
     ],
     input_schema: {
       type: 'object',
@@ -569,7 +572,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
     description: 'Delete a worksheet from an existing Excel workbook. Cannot delete the only sheet. Works on a LOCAL .xlsx (pass path="...") or one on OneDrive (pass file_id).',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
-      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
+      { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' }, CLOUD_COPY,
     ],
     input_schema: {
       type: 'object',

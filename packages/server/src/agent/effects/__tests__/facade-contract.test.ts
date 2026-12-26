@@ -843,8 +843,10 @@ describe('the capability cannot be forged, and the facade holds no judgement', (
         const canWrite = WRITERS.includes(tool);
         expect(grantsCover(grants, { op: 'fs_write', path: doc, real: doc }), `${tool} write via ${named}`).toBe(canWrite);
       }
-      // …and a genuine OneDrive id authorizes NO file at all.
-      expect(grantsForCall(AGENT, effectsFor(tool), { file_id: '01ABCDEF23456789' }), `${tool} on a cloud id`).toEqual([]);
+      // …and a genuine OneDrive id names no file: an edit may only write its canvas copy.
+      const copies = path.join(homeDir(), '.dojo', 'uploads', AGENT, 'onedrive');
+      expect(grantsForCall(AGENT, effectsFor(tool), { file_id: '01ABCDEF23456789' }), `${tool} on a cloud id`)
+        .toEqual(WRITERS.includes(tool) ? [{ kind: 'fs_write', at: 'tree', root: copies }] : []);
     }
   });
 
