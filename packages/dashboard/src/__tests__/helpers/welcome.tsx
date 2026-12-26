@@ -26,3 +26,4 @@ export const welcome = () => screen.queryByRole('region', { name: 'While you wer
 export const box = () => screen.getByRole('textbox', { name: /^Message/ });
 export const later = (minutes: number) => { const now = Date.now(); vi.spyOn(Date, 'now').mockReturnValue(now + minutes * 60_000); };
 export const sign = () => act(async () => { fireEvent.keyDown(window, { key: 'Shift' }); });
+export const go = (to: string) => act(async () => { fireEvent.click(screen.getByText(`go ${to}`)); });
