@@ -327,8 +327,8 @@
 .row + .row { border-top: 1px solid var(--hair); }
 .row__line { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; }
 /* A card's title stands at one height: its row is the title's line, and a control beside it takes no more. */
-.card > .row:first-child > .row__line:has(.row__name .t-title) { min-height: 0; padding: 0; }
-.card > .row:first-child > .row__line:has(.row__name .t-title) > :not(.row__name) { margin-block: -8px; }
+.card > .row:first-child > .row__line--title { min-height: 0; padding: 0; }
+.card > .row:first-child > .row__line--title > :not(.row__name) { margin-block: -8px; }
 .row__name { flex: 1; min-width: 0; }
 .row__name > :is(div, button) { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
 .row__name > button { cursor: pointer; }
@@ -1425,7 +1425,8 @@ button.arrival__file .icon { color: var(--accent-ink); }
 .welcome { display: grid; align-items: center; scroll-margin-top: 66px; padding: 20px 3px 22px; border-top: 1px solid var(--hair); }
 .room .dojo3-chat .dojo3-chat-scroll .welcome { margin-top: 12px; }
 .room .dojo3-chat-scroll:has(.welcome) { padding-bottom: 0; }
-.dojo3-agent-enter:has(~ .welcome) > :last-child { opacity: .8; }
+/* By a class: one `:has(…) > :last-child` or `> :not(…)` makes the browser restyle the whole room at every key. */
+.is-earlier > :last-child { opacity: .8; }
 .welcome__inner { min-width: 0; }
 .welcome .t-label { margin-bottom: 8px; letter-spacing: .13em; color: var(--accent-ink); }
 .welcome__list { margin: 17px 0 16px; }
@@ -1470,7 +1471,7 @@ button.arrival__file .icon { color: var(--accent-ink); }
   .room .dojo3-chat .dojo3-chat-scroll .welcome { margin-top: 7px; }
   .welcome__inner { display: grid; grid-template-columns: 1fr auto; align-items: center; }
   .welcome__inner > .btn { grid-area: 1 / 2; margin-block: -4px; }
-  .dojo3-agent-enter:has(~ .welcome) > :last-child .message-time { display: none; }
+  .is-earlier > :last-child .message-time { display: none; }
   .welcome__list { grid-area: 2 / 1 / 3 / 3; margin: 4px 0 0; }
   .welcome__row { display: flex; gap: 12px; min-height: 44px; padding: 6px 0; }
   .welcome__from { flex: none; width: 46px; }
@@ -1593,7 +1594,7 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   .dojo3-stage .swatches { grid-template-columns: repeat(5,44px); gap: 4px; }
   .dojo3-stage :is(button.agent-card__avatar,.popup .swatches button[type],.kcard__title,button.agent-card__name,button.squad__name) { min-width: 44px; min-height: 44px; }
   .fold > .row > .row__line > .row__name > button::after { inset-block: 0; }
-  .card > .row:first-child > .row__line:has(.row__name .t-title) > :not(.row__name) { margin: 0; }
+  .card > .row:first-child > .row__line--title > :not(.row__name) { margin: 0; }
   .btn--round { min-width: 44px; }
   /* Many entries stand in even columns. */
   .choice:not(.choice--line):has(> button:nth-child(5)) { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }

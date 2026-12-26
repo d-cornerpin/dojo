@@ -1297,7 +1297,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
 
         <div ref={messagesContentRef} className="space-y-2 sm:space-y-4">
         {!loading && (
-        <div key={AGENT_ID} className="dojo3-agent-enter space-y-2 sm:space-y-4">
+        <div key={AGENT_ID} className={`dojo3-agent-enter space-y-2 sm:space-y-4 ${welcome.items.length ? 'is-earlier' : ''}`}>
         {messages.map((msg, msgIndex) => {
           // Group-render: subsequent members of a tool-pill group are
           // skipped here; the group renders at the first member below.

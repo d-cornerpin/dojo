@@ -20,7 +20,7 @@ export const Row = ({ name, title, help, control, risk, open, onToggle, keep, ch
   );
   return (
     <div className="row">
-      <div className="row__line">
+      <div className={title ? 'row__line row__line--title' : 'row__line'}>
         <div className="row__name" {...(title && { role: 'heading', 'aria-level': 3 })}>
           {onToggle ? <button type="button" aria-expanded={open} onClick={onToggle}>{words}</button> : <div>{words}</div>}
           {help && <p className="t-desc">{help}</p>}
