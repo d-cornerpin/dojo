@@ -612,6 +612,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dojo3-dock-resizer--bottom { display: none; }
 
 .room-size.btn { display: none; }
+.dock-open { --beside: min(var(--dock-w),100vw - 340px); }
 .dock-open .dojo3-dock { max-width: calc(100% - 340px); }
 .dock-open .dojo3-dock__inner { min-width: 0; width: 100%; }
 .dock-open .dojo3-dock-resizer { right: min(var(--dock-w),100% - 340px); }
@@ -961,9 +962,12 @@ details[open] > summary::after { transform: rotate(45deg); }
 }
 @keyframes room-in { from { opacity: 0; translate: 0 9px; } }
 .room:has(.dojo3-notes) .dojo3-panel { bottom: calc(var(--foot) + var(--reserve) + 10px); }
+/* Solid over the page that scrolls under it: its ground is the stage's own, cut out where the row stands. */
 .room-trail {
   position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px;
-  backdrop-filter: blur(16px); color: var(--ink-3); font: var(--t-desc); margin-bottom: 6px;
+  background-image: var(--ground); background-size: 100vw 100dvh;
+  background-position: calc(50% + var(--beside,0px) / 2) calc(-1px - var(--room-top) - var(--split,0px));
+  color: var(--ink-3); font: var(--t-desc); margin-bottom: 6px;
 }
 .room-trail .btn--word { margin-left: -8px; font: inherit; color: inherit; }
 .dojo3-panel:has(.settings-rail) .room-trail { max-width: 896px; margin-inline: auto; }
@@ -1393,6 +1397,11 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
 @media (max-width: 768px), (max-width: 950px) and (max-height: 535px) {
   input, select, textarea { font-size: 16px !important; }
   .dock-open .dojo3-dock { max-width: none; }
+  /* The header names the agent: the picker here is its icon and arrow. */
+  .room-tools .agent-chip { flex: none; width: 44px; padding-inline: 0; }
+  .room-tools .agent-chip > span { display: none; }
+  .room .composer .agent-chip .icon:first-child { width: 16px; }
+  .room .composer .agent-chip .icon:last-child { width: 11px; }
   .vlog__when, .vlog__level, .vlog__source { width: auto; }
   :is(button, a, input:not([type="hidden"]), select, summary):not(.link,.switch,[type="checkbox"],[type="radio"]) {
     min-height: 44px; min-width: var(--least,44px);
@@ -1417,7 +1426,7 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   .dojo3-dock__shot-wrap:has(.note) { bottom: 24px; display: flex; align-items: center; overflow-y: auto; }
   .dojo3-dock__shot-wrap .dojo3-dock__shot:has(.note) { padding: 4px 8px; flex: 1; min-width: 0; scroll-padding: 0; }
   .dojo3-dock__shot-wrap:has(.note) .dojo3-dock__shot-open { position: static; margin-right: 8px; white-space: normal; max-width: 36%; height: auto; }
-  .dock-open { --split: clamp(110px, var(--dock-h), 100dvh - 230px); }
+  .dock-open { --beside: 0px; --split: clamp(110px, var(--dock-h), 100dvh - 230px); }
   .dock-open:has(.dojo3-notes) { --split: clamp(96px, var(--dock-h), 100dvh - 290px); }
   .dock-open .room { align-self: flex-end; height: calc(100% - var(--split)); }
   .dock-open.dock-full { --split: 100dvh; }
@@ -1486,10 +1495,16 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
     --foot: calc(10px + env(safe-area-inset-bottom,0px));
   }
   .room[data-compact="true"] { --dia: 28px; --shift: 37px; --read: var(--room-top); }
+  /* The canvas button comes in last in the header, and the shade button slides aside for it. */
+  .room { --recall: 0px; }
+  .room:has(.room-head .recall) { --recall: 47px; }
+  .room-head { padding-right: var(--recall); transition: padding-right var(--turn); }
+  .room-head .recall { position: absolute; right: 0; animation: room-in var(--turn); }
   .room[data-compact="true"] .room-agent {
-    left: 145px; max-width: calc(100% - 207px); flex-direction: row; align-items: center; gap: 4px;
+    left: 145px; max-width: calc(100% - 207px - var(--recall)); flex-flow: row wrap; align-items: center; gap: 0 4px;
   }
   .room[data-compact="true"] .room-activity { position: absolute; top: calc(100% + 2px); }
+  .room[data-compact="true"]:has(.room-leave) .room-agent { flex-wrap: nowrap; }
   .room[data-compact="true"]:has(.dojo3-orb-glass-wrap:not([data-task=""])) .room-agent { margin-top: -8px; }
   .room[data-compact="true"]:has(.room-leave) .room-activity { top: calc(100% - 13px); }
   .dojo3-gauge { flex: none; }
@@ -1537,7 +1552,7 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
     .room .composer { min-height: 54px; padding-block: 4px; }
     .room:has(.room-leave) { --low: 0px; }
     .room[data-compact="false"] .room-agent { display: flex; flex-direction: row; max-width: 58%; }
-    .room[data-compact="true"]:has(.room-leave) .room-agent { max-width: calc(100% - 297px); }
+    .room[data-compact="true"]:has(.room-leave) .room-agent { max-width: calc(100% - 297px - var(--recall)); }
     .room[data-compact="false"] .room-activity { order: 2; }
     .room[data-compact="false"] .dojo3-chat { top: calc(var(--cy) + var(--dia) / 2 + 44px); }
     .room-recent { display: none; }

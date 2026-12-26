@@ -10,7 +10,7 @@ it('fetches only on demand, excludes retired helpers and keeps a deliberate hue 
   ] });
   show();
   expect(stub.roster).not.toHaveBeenCalled();
-  fireEvent.click(button('Choose agent'));
+  fireEvent.click(button('Agent: Helper, choose agent'));
   const other = await screen.findByRole('menuitemradio', { name: 'Workshop coordinator' });
   expect(screen.getAllByRole('menuitemradio')).toHaveLength(2);
   fireEvent.click(other);

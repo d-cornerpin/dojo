@@ -6,6 +6,8 @@ import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { withoutFence } from '../lib/channel-display';
+import { parseMessageContent, type ContentBlock } from '../lib/message-content';
+import { ToolChipRow, toolChips, toolResultsOf, type ToolChipData, type ToolResultInfo } from '../components/ToolBadge';
 import { LoadFailed, Loading, When } from '../components/ui';
 
 // What the viewed agent received from other agents and the engine, apart from the owner's chat.
@@ -20,14 +22,32 @@ function cleanContent(content: string): string {
   return stripped.length > 0 ? stripped : content.trim();
 }
 
+/** What a row says to a person: its text, and each message it sent to another agent, which is stored as a tool call. */
+function wordsOf(row: InterAgentMessage, results: Map<string, ToolResultInfo>): string {
+  if (row.role === 'tool') return '';
+  const { text, blocks } = parseMessageContent(row.content);
+  if (!blocks) return cleanContent(text);
+  const sent = (b: ContentBlock): string => {
+    const { agent, payload, message = payload } = (b.input ?? {}) as Record<string, string | undefined>;
+    if (!message || results.get(b.id ?? '')?.isError) return '';
+    if (b.name === 'broadcast_to_group') return `To the group: ${message}`;
+    return !agent || /^[0-9a-f-]{8,}$/i.test(agent) ? message : `To ${agent}: ${message}`;
+  };
+  return blocks.map((b) => b.type === 'text' ? cleanContent(b.text ?? '')
+    : b.name === 'send_to_agent' || b.name === 'broadcast_to_group' ? sent(b) : '').filter(Boolean).join('\n\n');
+}
+
 const LOADED_MESSAGES = 200;
 const ENGINE_GROUP_KEY = '__engine__';
+
+/** A stored row as a person reads it: what was said, and its calls as chat's short line. A result row says nothing. */
+interface LaneMessage extends InterAgentMessage { body: string; chips: ToolChipData[] }
 
 interface ThreadGroup {
   key: string;
   isEngine: boolean;
   label: string;
-  messages: InterAgentMessage[];
+  messages: LaneMessage[];
   lastAt: string;
 }
 
@@ -37,27 +57,29 @@ const IntentChip = ({ intent, engine }: { intent: string | null; engine: boolean
 };
 
 /** `thread` is what the thread is called: a sender the heading already names is not named again. */
-const MessageRow = ({ msg, thread, recipientFallback }: { msg: InterAgentMessage; thread: string; recipientFallback: string }) => {
+const MessageRow = ({ msg, thread, agentName }: { msg: LaneMessage; thread: string; agentName: string }) => {
   const engine = msg.originKind === 'engine';
-  const sender = msg.senderName ?? msg.sourceAgentId ?? (engine ? 'The Dojo' : 'an agent');
-  const recipient = msg.recipientName ?? recipientFallback;
-  const body = cleanContent(msg.content);
+  // A row that did not arrive is the viewed agent's own, and names no recipient.
+  const own = !engine && msg.role !== 'user';
+  const sender = own ? agentName : msg.senderName ?? msg.sourceAgentId ?? (engine ? 'The Dojo' : 'an agent');
+  const recipient = own ? null : msg.recipientName ?? agentName;
   return (
     <div className="py-2 border-t border-hair first:border-t-0">
       <div className="flex flex-wrap items-center gap-1.5 mb-1">
         {sender !== thread && <span className="t-field text-ink">{sender}</span>}
-        <span className="text-ink-4 t-desc">to {recipient}</span>
+        {recipient && <span className="text-ink-4 t-desc">to {recipient}</span>}
         <IntentChip intent={msg.intent} engine={engine} />
         {msg.requiresResponse && (
           <span className="badge">Reply needed</span>
         )}
         <span className="text-ink-4 t-desc ml-auto"><When at={msg.createdAt} /></span>
       </div>
-      {body && (
+      {msg.body && (
         <pre className="whitespace-pre-wrap t-talk break-words text-ink">
-          {body}
+          {msg.body}
         </pre>
       )}
+      <ToolChipRow chips={msg.chips} />
     </div>
   );
 };
@@ -138,7 +160,14 @@ export function InterAgentLane() {
   // chronological.
   const groups = useMemo<ThreadGroup[]>(() => {
     const byKey = new Map<string, ThreadGroup>();
-    for (const m of messages) {
+    const results = toolResultsOf(messages);
+    for (const row of messages) {
+      const m: LaneMessage = {
+        ...row,
+        body: wordsOf(row, results),
+        chips: toolChips([row], results, false),
+      };
+      if (!m.body && !m.chips.length && !m.attachments?.length) continue;
       // Group by thread when the row carries one (engine-origin A2A requests do);
       // threadless rows (agent notices, threadless FYIs) collect in one bucket.
       const key = m.threadId ?? ENGINE_GROUP_KEY;
@@ -207,7 +236,7 @@ export function InterAgentLane() {
                 </span>
               </div>
               {group.messages.map((m) => (
-                <MessageRow key={m.id} msg={m} thread={group.label} recipientFallback={agentName} />
+                <MessageRow key={m.id} msg={m} thread={group.label} agentName={agentName} />
               ))}
             </div>
           ))}

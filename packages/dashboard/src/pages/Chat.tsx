@@ -4,12 +4,12 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, typ
 import type { ChatChunkEvent, ChatReasoningChunkEvent, ChatMessageEvent, ChatErrorEvent, ChatWorkingNoteEvent, WsEvent } from '@dojo/shared';
 import { classifyMessageForDisplay, classifyTool, parseInboundChannel, stripInboundChannelMarker, parseOutboundRouting, channelOfSendTool, parseDivider, parseMoodMarker, parseWorkingNote, isOwnerAlertSystemNote, stripSourceEnvelope, stripAttachmentTags, OWNER_ALERT_PROJECT_ATTENTION_PREFIX, WORKING_NOTE_PREFIX, INTERNAL_WORKING_NOTE_PREFIX, NO_REPLY_CLOSED_MARKER } from '@dojo/shared';
 import type { DisplayKind, MessageOrigin } from '@dojo/shared';
-import { summarizeToolTurn, deriveChipLabel } from '../lib/tool-display';
+import { summarizeToolTurn } from '../lib/tool-display';
 import { toolResultText } from '../lib/tool-result-text';
-import { parseMessageContent, isBackgroundTurnRow, type ContentBlock } from '../lib/message-content';
+import { parseMessageContent, type ContentBlock } from '../lib/message-content';
 import { turnEnds } from '../lib/turn-ends';
 import { inboundBadge, inboundSenderName, outboundBadge, withoutFence, type ChannelBadge } from '../lib/channel-display';
-import { ToolChipRow, type ToolChipData } from '../components/ToolBadge';
+import { ToolChipRow, toolChips, toolResultsOf, type ToolResultInfo } from '../components/ToolBadge';
 import * as api from '../lib/api';
 import type { AttachmentInfo } from '../lib/api';
 import { fullDate, parseUtc, shortDay, clockTime } from '../lib/dates';
@@ -324,41 +324,6 @@ const NoteAsAnswer = ({ msg, stamp, text, wordyMode, modelNames }: {
     wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null}
   />
 );
-
-// dojo3: tool-only turns become one chip pill per visible tool (input + result); bookkeeping tools drop.
-interface ToolResultInfo { content: string; isError: boolean }
-
-// A tool call whose result errored: the engine self-recovers, so a failed chip is noise outside Wordy mode.
-const isErroredToolResult = (info?: ToolResultInfo): boolean => !!info?.isError;
-
-const toolChips = (
-  msgs: ChatMessage[],
-  resultById: Map<string, ToolResultInfo>,
-  wordyMode: boolean,
-  // Mid-run cutoff: the stamp lands at teardown; rows at/after the current trigger stay, then it governs.
-  liveCutoff: string | null = null,
-): ToolChipData[] =>
-  msgs.flatMap((m) =>
-    (!wordyMode && isBackgroundTurnRow(m) && !(liveCutoff && m.createdAt >= liveCutoff))
-      ? []
-    : (parseMessageContent(m.content).blocks ?? [])
-      // Args are passed too; the @dojo/shared row-tier fold must pass them as well, or the row drops first.
-      .filter((b) => b.type === 'tool_use' && b.name && classifyTool(b.name, b.input) !== 'bookkeeping')
-      .filter((b) => wordyMode || !isErroredToolResult(b.id ? resultById.get(b.id) : undefined))
-      .map((b, i): ToolChipData => {
-        const res = b.id ? resultById.get(b.id) : undefined;
-        const input = (b.input as Record<string, unknown>) ?? {};
-        return {
-          key: `${m.id}-${b.id ?? i}`,
-          name: b.name ?? '',
-          label: deriveChipLabel(b.name ?? '', input),
-          input,
-          result: res?.content,
-          isError: res?.isError,
-          running: !res && liveCutoff !== null && m.createdAt >= liveCutoff,
-        };
-      }),
-  );
 
 // Derived, not hand-listed: any real human-channel send except bodiless voice_call (forwards included).
 const isChannelSendBubbleTool = (name: string): boolean =>
@@ -1102,21 +1067,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
   // tool_use_id → { content, isError }: the chip expansion shows the text, and a refused
   // channel send hides its bubble. MUST sit above any early return: hook order must be
   // identical across renders, and a hook below the exit throws React error #310 on flip.
-  const toolResultById = useMemo(() => {
-    const m = new Map<string, ToolResultInfo>();
-    for (const msg of messages) {
-      if (msg.role !== 'tool') continue;
-      try {
-        const parsed = JSON.parse(msg.content);
-        if (!Array.isArray(parsed)) continue;
-        for (const block of parsed) {
-          if (block?.type !== 'tool_result' || typeof block.tool_use_id !== 'string') continue;
-          m.set(block.tool_use_id, { content: toolResultText(block.content), isError: block.is_error === true });
-        }
-      } catch { /* not JSON */ }
-    }
-    return m;
-  }, [messages]);
+  const toolResultById = useMemo(() => toolResultsOf(messages), [messages]);
 
   // One walk names each turn's last answer and the calls it made; the footer slot reads that map.
   const ends = useMemo(() => turnEnds(messages, toolResultById), [messages, toolResultById]);

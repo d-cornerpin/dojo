@@ -5,7 +5,7 @@ import { button, show, stub } from './helpers/room';
 it('keeps the agent on a failed read and returns to the primary by clearing the selection', async () => {
   stub.roster.mockResolvedValueOnce({ ok: false }).mockResolvedValue({ ok: true, data: [] });
   show();
-  fireEvent.click(button('Choose agent'));
+  fireEvent.click(button(/choose agent/i));
   fireEvent.click(await screen.findByRole('menuitem', { name: /Retry/ }));
   expect(stub.select).not.toHaveBeenCalled();
   expect(stub.roster).toHaveBeenCalledTimes(2);

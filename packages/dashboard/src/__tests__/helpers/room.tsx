@@ -43,7 +43,7 @@ function show(path = '/') {
     <OrbProvider><Fixture /></OrbProvider>
   </ToastProvider></MemoryRouter>);
 }
-const button = (name: string) => screen.getByRole('button', { name });
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const menu = () => screen.getByRole('navigation', { name: 'Dojo controls' });
 
 beforeEach(() => {

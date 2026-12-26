@@ -1,7 +1,10 @@
 // One tool call as a small button; opening it shows the call's arguments and its result.
 import { useState } from 'react';
+import { classifyTool } from '@dojo/shared';
+import { isBackgroundTurnRow, parseMessageContent } from '../lib/message-content';
+import { toolResultText } from '../lib/tool-result-text';
 import { Button } from './ui';
-import { toolFriendlyLabel } from '../lib/tool-display';
+import { deriveChipLabel, toolFriendlyLabel } from '../lib/tool-display';
 import { ToolCallCard, ToolResultBlock } from './ToolCallBlock';
 
 export interface ToolChipData {
@@ -96,3 +99,51 @@ export const ToolChipRow = ({ chips }: { chips: ToolChipData[] }) => chips.lengt
     )}
   </div>
 );
+
+// dojo3: tool-only turns become one chip pill per visible tool (input + result); bookkeeping tools drop.
+export interface ToolResultInfo { content: string; isError: boolean }
+
+// A tool call whose result errored: the engine self-recovers, so a failed chip is noise outside Wordy mode.
+const isErroredToolResult = (info?: ToolResultInfo): boolean => !!info?.isError;
+
+export const toolChips = (
+  msgs: Array<{ id: string; content: string; createdAt: string; conversationId?: string | null }>,
+  resultById: Map<string, ToolResultInfo>,
+  wordyMode: boolean,
+  // Mid-run cutoff: the stamp lands at teardown; rows at/after the current trigger stay, then it governs.
+  liveCutoff: string | null = null,
+): ToolChipData[] =>
+  msgs.flatMap((m) =>
+    (!wordyMode && isBackgroundTurnRow(m) && !(liveCutoff && m.createdAt >= liveCutoff))
+      ? []
+    : (parseMessageContent(m.content).blocks ?? [])
+      // Args are passed too; the @dojo/shared row-tier fold must pass them as well, or the row drops first.
+      .filter((b) => b.type === 'tool_use' && b.name && classifyTool(b.name, b.input) !== 'bookkeeping')
+      .filter((b) => wordyMode || !isErroredToolResult(b.id ? resultById.get(b.id) : undefined))
+      .map((b, i): ToolChipData => {
+        const res = b.id ? resultById.get(b.id) : undefined;
+        const input = (b.input as Record<string, unknown>) ?? {};
+        return {
+          key: `${m.id}-${b.id ?? i}`,
+          name: b.name ?? '',
+          label: deriveChipLabel(b.name ?? '', input),
+          input,
+          result: res?.content,
+          isError: res?.isError,
+          running: !res && liveCutoff !== null && m.createdAt >= liveCutoff,
+        };
+      }),
+  );
+
+/** Each call's result, by the call's id, out of the tool rows. */
+export const toolResultsOf = (messages: Array<{ role: string; content: string }>): Map<string, ToolResultInfo> => {
+  const m = new Map<string, ToolResultInfo>();
+  for (const msg of messages) {
+    if (msg.role !== 'tool') continue;
+    for (const block of parseMessageContent(msg.content).blocks ?? []) {
+      if (block.type !== 'tool_result' || typeof block.tool_use_id !== 'string') continue;
+      m.set(block.tool_use_id, { content: toolResultText(block.content), isError: block.is_error === true });
+    }
+  }
+  return m;
+};

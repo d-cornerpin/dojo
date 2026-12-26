@@ -127,7 +127,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
       setCollapsed(null);
       const forAgent = agentIdRef.current;
       void setCanvasStatus(forAgent, 'open').then((res) => {
-        // A failed reopen leaves the canvas available beside the message box.
+        // A failed reopen leaves the canvas's button in place.
         if (res.ok || agentIdRef.current !== forAgent) return;
         setDock(null);
         setCollapsed(c);

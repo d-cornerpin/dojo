@@ -241,7 +241,7 @@ const CanvasOpenChip = ({ att }: { att: Attachment }) => {
         })
       }
     >
-      <Icon name="external" small />
+      <Icon name="canvas" small />
       Open in canvas
       <span className="t-desc truncate max-w-[150px]">{att.filename}</span>
     </Button>

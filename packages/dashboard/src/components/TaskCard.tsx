@@ -3,7 +3,7 @@ import type { AgentDetail, Task } from '@dojo/shared';
 import { DORMANT_MS } from '@dojo/shared';
 import { useEscape } from '../lib/escape';
 import { formatDateShort, formatTimeSince, formatWhen, parseUtc } from '../lib/dates';
-import { HOLD_WORDS, terminalOutcomeLabel } from '../lib/task-status';
+import { holdLine, terminalOutcomeLabel } from '../lib/task-status';
 import { TaskOpened } from './TaskOpened';
 import { Icon } from './ui';
 
@@ -22,7 +22,7 @@ interface TaskCardProps {
 const alertsOf = (task: Task): Array<{ words: string; red?: boolean }> => {
   const alerts: Array<{ words: string; red?: boolean }> = [];
   const until = task.pausedUntil ? ` until ${formatWhen(task.pausedUntil)}` : '';
-  if (task.hold) alerts.push({ red: task.hold === 'blocked', words: `${HOLD_WORDS[task.hold]}${task.hold === 'paused' ? until : ''}${task.holdReason ? `: ${task.holdReason}` : ''}` });
+  if (task.hold) alerts.push({ red: task.hold === 'blocked', words: holdLine(task.hold, task.hold === 'paused' ? until : '', task.holdReason) });
   // A finished schedule also carries the pause flag.
   if (!task.hold && task.isPaused && task.scheduleStatus !== 'completed') alerts.push({ words: `Schedule paused${until}` });
   if (task.assigneeGone) alerts.push({ words: 'Agent no longer exists' });

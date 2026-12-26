@@ -63,6 +63,7 @@ describe('a failed read leaves no editor and no write', () => {
     fns.getHealerConfig.mockResolvedValue(FAIL);
     render(<HealerCard models={[]} />);
     await screen.findByText('Retry');
+    expect(screen.getByText('Healing')).toBeTruthy();
     expect(screen.queryByText('Save')).toBeNull();
     expect(writes()).toBe(0);
   });

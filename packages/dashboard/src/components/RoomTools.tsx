@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { getAgents } from '../lib/api';
 import { isRestorable, type RememberedAgent } from '../lib/active-agent-memory';
 import { resolveAgentHue } from '../lib/agent-hue';
+import { usePhone } from '../hooks/useViewport';
 import { useActiveAgent } from './ActiveAgentProvider';
 import { useRightDock } from './RightDockProvider';
 import { useTechniqueSession } from './TechniqueSessionProvider';
@@ -44,12 +45,13 @@ function Roster({ anchor, close }: { anchor: HTMLElement; close: () => void }) {
   );
 }
 
-/** Brings a folded canvas back: beside the message box, and in the header of an open page. */
-export function RecallCanvas() {
+/** Brings a folded canvas back: on a phone from the header, elsewhere from beside the message box and an open page. */
+export function RecallCanvas({ header = false }) {
+  const phone = usePhone();
   const { dock, collapsed, reopen } = useRightDock();
-  if (dock || !collapsed) return null;
+  if (phone !== header || dock || !collapsed) return null;
   const title = collapsed.title ? 'Re-open canvas: ' + collapsed.title : 'Re-open canvas';
-  return <Button kind="icon" tip={title} onClick={reopen}><Icon name="screen" /></Button>;
+  return <Button kind="icon" className="recall" tip={title} onClick={reopen}><Icon name="canvas" /></Button>;
 }
 
 export function RoomTools() {
@@ -59,7 +61,7 @@ export function RoomTools() {
   if (active) return null;
   return (
     <div className="room-tools">
-      <Button className="agent-chip" aria-label="Choose agent" tip={agentName || 'Choose agent'} aria-haspopup="menu" aria-expanded={!!anchor}
+      <Button className="agent-chip" aria-label={`Agent: ${agentName || 'Main agent'}, choose agent`} tip={agentName || 'Choose agent'} aria-haspopup="menu" aria-expanded={!!anchor}
         onClick={e => setAnchor(anchor ? null : e.currentTarget)}>
         <Icon name="person" /><span className="truncate">{agentName || 'Main agent'}</span><Icon name="down" small />
       </Button>

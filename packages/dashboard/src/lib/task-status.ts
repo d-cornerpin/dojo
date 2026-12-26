@@ -17,6 +17,16 @@ export const STATUS_WORDS: Record<TaskStatus, string> = {
 
 export const HOLD_WORDS: Record<NonNullable<Task['hold']>, string> = { paused: 'Paused', blocked: 'Blocked' };
 
+/** A hold in one line, said once: a reason that itself says the state ("Paused by you.") stands on its own, one that
+ *  only begins alike ("Blocked drain in the kitchen") does not. */
+export const holdLine = (hold: NonNullable<Task['hold']>, until: string, reason?: string | null): string => {
+  const word = HOLD_WORDS[hold];
+  const said = new RegExp(`^${word}(?:[:;,.]\\s*|$|\\s+(?=(?:by|before|because|since|until|while|on|for|pending)\\b))`, 'i');
+  const why = reason?.replace(said, '');
+  if (!reason || !why) return word + until;
+  return why === reason || until ? `${word}${until}: ${why}` : word + reason.slice(word.length);
+};
+
 /** The board's columns: the work still going on, and what is finished, shown on its own.
  *  `cancelled` has no column, it stands in Closed. */
 export const LIVE_COLUMNS = ['on_deck', 'in_progress', 'handed_in', 'sent_back'] as const;

@@ -60,8 +60,8 @@ function Recents({ visit }: Pick<Navigation, 'visit'>) {
   );
 }
 
-export function RoomHeader({ visit, expanded, toggle, leave, label }: Navigation & {
-  toggle: () => void; leave: () => void; label: string;
+export function RoomHeader({ visit, expanded, toggle, leave, label, children }: Navigation & {
+  toggle: () => void; leave: () => void; label: string; children?: ReactNode;
 }) {
   const { chosen, choose } = useShade();
   const dark = chosen === 'midnight';
@@ -74,6 +74,7 @@ export function RoomHeader({ visit, expanded, toggle, leave, label }: Navigation
       {label && <Button kind="word" className="room-leave" tip={label} onClick={leave}><span>{label}</span></Button>}
       <Button kind="icon" tip={dark ? 'Switch to Daylight' : 'Switch to Midnight'}
         onClick={() => void choose(dark ? 'daylight' : 'midnight')}><Icon name={dark ? 'sun' : 'moon'} /></Button>
+      {children}
     </header>
   );
 }

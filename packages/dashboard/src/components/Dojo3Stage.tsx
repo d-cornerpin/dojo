@@ -216,7 +216,9 @@ export function Dojo3Stage({
           {!compact && menu && <Icon name="x" />}
         </Button>
         <RoomHeader expanded={!!menu} toggle={() => toggle('list')} visit={visit} label={leave}
-          leave={() => { setMenu(null); if (techSession.active) visit('/'); else activeAgent.selectAgent(null); }} />
+          leave={() => { setMenu(null); if (techSession.active) visit('/'); else activeAgent.selectAgent(null); }}>
+          {!techSession.active && <RecallCanvas header />}
+        </RoomHeader>
         <div className="room-agent">
           <span key={agent} className="room-name" data-tip={agent}>{agent}</span>
           <span className="room-activity" aria-hidden="true" data-idle={activity === 'Ready'}>{activity}</span>

@@ -129,7 +129,7 @@ export const ProfileTab = () => {
       </div>}
       <FoldCard
         name="About you"
-        needs={profileLoad.status === 'failed' ? <LoadFailed what="your profile and your mailboxes, so they can't be changed right now. Nothing has been changed" onRetry={profileLoad.reload} /> : saveError && (
+        needs={profileLoad.status === 'failed' ? <LoadFailed what="your profile and your mailboxes, so your profile can't be changed right now. Nothing has been changed" onRetry={profileLoad.reload} /> : saveError && (
           <Note kind="error">
             {saveError}{' '}
             {savedMeanwhile === null && (
