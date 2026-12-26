@@ -4,6 +4,8 @@ import { VoiceClient, type VoiceState } from '../lib/voice/voice-client';
 
 interface UseVoiceModeOptions {
   agentId: string | null;
+  /** The reference above the box: spoken words answer it, and `sent` takes it down. */
+  reply?: { id: string; sent: () => void };
 }
 
 export interface UseVoiceModeResult {
@@ -86,7 +88,7 @@ export async function loadSavedVoiceSettings(): Promise<SavedVoiceSettings> {
   return savedPromise;
 }
 
-export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResult {
+export function useVoiceMode({ agentId, reply }: UseVoiceModeOptions): UseVoiceModeResult {
   const [state, setState] = useState<VoiceState>('idle');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<UseVoiceModeResult['notice']>(null);
@@ -104,6 +106,8 @@ export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResu
   const clientRef = useRef<VoiceClient | null>(null);
   const agentRef = useRef(agentId);
   agentRef.current = agentId;
+  const replyRef = useRef(reply);
+  replyRef.current = reply;
 
   // Tear down when the component unmounts.
   const mountedRef = useRef(true);
@@ -173,6 +177,9 @@ export function useVoiceMode({ agentId }: UseVoiceModeOptions): UseVoiceModeResu
         setPartialTranscript(null);
       });
       client.on('audio-level', (level) => setAudioLevel(level));
+      client.replyTo = () => replyRef.current?.id;
+      // A reference picked while those words were on their way stays up.
+      client.on('replied', (id) => { if (replyRef.current?.id === id) replyRef.current.sent(); });
       client.on('muted-change', (m) => setMutedState(m));
       clientRef.current = client;
     }

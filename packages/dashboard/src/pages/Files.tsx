@@ -48,7 +48,7 @@ export function Files() {
               control={
                 <span className="flex items-center gap-1">
                   <Button kind="word" small aria-label={`Open ${f.filename}`} onClick={() =>
-                    open({ kind: 'canvas', title: f.filename, url: `/api/upload/download/${f.id}?inline=1`, path: f.path })
+                    open({ kind: 'canvas', title: f.filename, url: `/api/upload/download/${f.id}?inline=1`, path: f.path, borrowed: true })
                   }>Open</Button>
                   <a className="btn btn--icon btn--s" href={`/api/upload/download/${f.id}`} download aria-label={`Download ${f.filename}`} data-tip="Download">
                     <Icon name="download" />

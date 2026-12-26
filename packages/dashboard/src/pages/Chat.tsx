@@ -24,6 +24,8 @@ import type { OrbEmotionName } from '../components/orb/types';
 import { parseMailboxEvent } from '../lib/mailbox-event';
 import { Markdown } from '../components/Markdown';
 import { Dojo3Composer } from '../components/Dojo3Composer';
+import { ReplyQuote } from '../components/ReplyReference';
+import type { ReplyReference } from '@dojo/shared';
 import type { RefusedDraft } from '../components/composer-restore';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { useTechniqueSession, stripBuilderContext } from '../components/TechniqueSessionProvider';
@@ -175,6 +177,7 @@ const UserBubble = ({ msg, stamp, wordyMode = false, waiting = false, onTakeBack
       {badge && !mailbox && <Origin icon={badge.icon} label={badge.label} className="mb-1 mr-1" />}
       {fromVoice && !badge && <Origin icon="mic" label="via voice" className="mb-1 mr-1" />}
       <div className="bubble-user max-w-[92%] sm:max-w-[75%] px-3 py-2 sm:px-4 sm:py-3 text-ink">
+        <ReplyQuote meta={msg.inboundMeta} />
         {mailbox ? (
           <div className="t-talk break-words space-y-1">
             <div className="flex items-center gap-1.5 t-desc text-ink-4 mb-0.5">
@@ -1001,7 +1004,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
 
   const echoedRef = useRef(new Set<string>());   // user message ids the server has echoed
 
-  const handleSend = async (content: string, attachments?: AttachmentInfo[]) => {
+  const handleSend = async (content: string, attachments?: AttachmentInfo[], reply?: ReplyReference) => {
     const wasWorking = isWorking; // a send made behind a running turn is the one that can be taken back
     const wasAwaiting = awaitingUserReply;
     const framesAtSend = statusFrameSeqRef.current;
@@ -1025,10 +1028,11 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       content,
       createdAt: new Date().toISOString(),
       attachments,
+      inboundMeta: reply && JSON.stringify({ replyTo: reply }),
     };
     setMessages((prev) => [...prev, userMsg]);
 
-    const send = () => api.sendMessage(AGENT_ID, outgoing, attachments, userMsg.id);
+    const send = () => api.sendMessage(AGENT_ID, outgoing, attachments, userMsg.id, reply?.id);
     let result = await send();
     // Only a 4xx is the server's refusal. Anything else may have lost the answer after storing the message;
     // the same id again cannot start the work twice.
@@ -1043,7 +1047,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       }
       // Take the bubble back out and hand the text (and attachments) to the composer.
       setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
-      setRefused((list) => [...list, { agentId: AGENT_ID, text: content, attachments }]);
+      setRefused((list) => [...list, { agentId: AGENT_ID, text: content, attachments, reply }]);
       toast.error(refusedByServer()
         ? `${result.error} Your message was not sent. It goes back in the box for the agent you sent it to, so you can edit and resend.`
         : `${result.error} Your message may or may not have arrived. It goes back in the box for the agent you sent it to: look in the chat before you send it again.`);

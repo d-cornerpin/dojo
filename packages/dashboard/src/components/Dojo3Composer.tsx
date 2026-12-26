@@ -14,7 +14,9 @@ import { usePhone } from '../hooks/useViewport';
 import { RoomTools } from './RoomTools';
 import { Button, Icon } from './ui';
 import { createPortal } from 'react-dom';
-import { UPLOAD_FILE_CAP_BYTES, UPLOAD_MESSAGE_CAP_BYTES } from '@dojo/shared';
+import { UPLOAD_FILE_CAP_BYTES, UPLOAD_MESSAGE_CAP_BYTES, type ReplyReference } from '@dojo/shared';
+import { useActiveAgent } from './ActiveAgentProvider';
+import { ReplyTag } from './ReplyReference';
 import * as api from '../lib/api';
 import type { AttachmentInfo } from '../lib/api';
 import { useVoiceMode } from '../hooks/useVoiceMode';
@@ -38,7 +40,7 @@ interface PendingFile {
 
 interface Dojo3ComposerProps {
   agentId: string;
-  onSend: (content: string, attachments?: AttachmentInfo[]) => void;
+  onSend: (content: string, attachments?: AttachmentInfo[], reply?: ReplyReference) => void;
   isWorking?: boolean;
   /** Something is stoppable though no turn runs. Separate from `isWorking` on
    *  purpose: this adds a stop BESIDE send instead of taking its seat, because
@@ -88,7 +90,9 @@ export function Dojo3Composer({
   const pendingRef = useRef(pendingFiles);
   pendingRef.current = pendingFiles;
 
-  const voice = useVoiceMode({ agentId });
+  const { agentName, replies, setReply } = useActiveAgent();
+  const reply = replies?.[agentId];
+  const voice = useVoiceMode({ agentId, reply: reply && { id: reply.id, sent: () => setReply(agentId, undefined) } });
   const dojoOrb = useDojoOrb();
   const { warning: toastWarning, info: toastInfo } = useToast();
   const { presence, isAway, toggle: togglePresence } = usePresence();
@@ -339,6 +343,17 @@ export function Dojo3Composer({
     else if (hadCaretRef.current && document.activeElement === document.body) inputRef.current?.focus();
   }, [mode]);
 
+  const answering = useRef<ReplyReference>();
+  // A new reference puts him in the box, after whatever he had already written there.
+  useEffect(() => {
+    const field = inputRef.current;
+    if (!field || !reply || answering.current === reply) return;
+    answering.current = reply;
+    setMode('text');
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(field.value.length, field.value.length);
+  }, [reply, setMode]);
+
   /* What stands above the box takes its room from its real height, so a tall draft covers nothing. */
   useEffect(() => {
     const box = composerRef.current;
@@ -447,8 +462,9 @@ export function Dojo3Composer({
     setMode('text');
     launchMote();
     dojoOrb.setState('thinking');
-    onSend(content || FILES_ONLY, attachments);
-  }, [input, pendingFiles, restored.kept, uploading, agentId, launchMote, dojoOrb, onSend]);
+    if (reply) setReply(agentId, undefined);
+    onSend(content || FILES_ONLY, attachments, reply);
+  }, [input, pendingFiles, restored.kept, uploading, agentId, reply, setReply, launchMote, dojoOrb, onSend]);
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (isPlainEnter(e)) {
@@ -552,6 +568,7 @@ export function Dojo3Composer({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        {reply && <ReplyTag reply={reply} to={agentName} onRemove={() => setReply(agentId, undefined)} />}
         <RoomTools />
         {/* ATTACH: toggles the in-box drop zone */}
         <Button

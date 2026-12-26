@@ -7,7 +7,7 @@ import { ActivityProvider } from '../../components/ActivityProvider';
 import { ToastProvider } from '../../hooks/useToast';
 
 const stub = vi.hoisted(() => ({
-  list: vi.fn(), one: vi.fn(), seen: vi.fn(), history: vi.fn(), select: vi.fn(), dock: vi.fn(),
+  list: vi.fn(), one: vi.fn(), seen: vi.fn(), history: vi.fn(), select: vi.fn(), reply: vi.fn(), dock: vi.fn(),
   all: [] as unknown[], heard: {} as Record<string, () => void>,
 }));
 vi.mock('../../hooks/useWebSocket', () => {
@@ -19,7 +19,7 @@ vi.mock('../../lib/api', () => ({
   getActivitySummary: async () => ({ ok: true, data: { unread: (stub.all as ActivityItem[]).filter((i) => !i.seen).length, welcome: [], through: null } }),
   getAgents: async () => ({ ok: true, data: [] }),
 }));
-vi.mock('../../components/ActiveAgentProvider', () => ({ useActiveAgent: () => ({ primaryId: 'main', primaryName: 'Desk', selectAgent: stub.select }) }));
+vi.mock('../../components/ActiveAgentProvider', () => ({ useActiveAgent: () => ({ primaryId: 'main', primaryName: 'Desk', selectAgent: stub.select, setReply: stub.reply }) }));
 vi.mock('../../components/RightDockProvider', () => ({ useRightDock: () => ({ open: stub.dock }) }));
 
 /** A message by its place in time: a higher number is newer. */

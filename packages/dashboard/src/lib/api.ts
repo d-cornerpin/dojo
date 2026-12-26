@@ -519,10 +519,11 @@ export const sendMessage = async (
   content: string,
   attachments?: AttachmentInfo[],
   id?: string,   // the new message's id: the server answers a resend of it without running it again
+  replyTo?: string,   // the message this one answers
 ): Promise<ApiResponse<SendMessageResponse>> => {
   return request<SendMessageResponse>(`/chat/${agentId}/messages`, {
     method: 'POST',
-    body: JSON.stringify({ id, content, attachments: attachments?.length ? attachments : undefined }),
+    body: JSON.stringify({ id, content, attachments: attachments?.length ? attachments : undefined, replyTo }),
   });
 };
 

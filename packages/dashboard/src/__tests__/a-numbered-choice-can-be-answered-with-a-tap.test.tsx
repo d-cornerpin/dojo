@@ -89,7 +89,7 @@ describe('a numbered choice can be answered with a tap', () => {
     expect(screen.queryByRole('button', { name: 'B' }), 'the option B is not a button').not.toBeNull();
     expect(choiceButtons(), 'exactly the two options show').toHaveLength(2);
     await act(async () => { fireEvent.click(tapA!); });
-    expect(api.sendMessage).toHaveBeenCalledWith(AGENT, 'A', undefined, expect.any(String));
+    expect(api.sendMessage).toHaveBeenCalledWith(AGENT, 'A', undefined, expect.any(String), undefined);
   });
 
   it('shows no buttons under a numbered how-to that asks nothing', async () => {

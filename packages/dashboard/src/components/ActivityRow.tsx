@@ -16,7 +16,7 @@ function FileButton({ file }: { file: ActivityFile }) {
   if (file.missing) return <div className="arrival__file"><Icon name="file" /><span>{file.name}<small>This file is no longer available.</small></span></div>;
   return (
     <button type="button" className="arrival__file" aria-label={`Open ${file.name}`}
-      onClick={() => open({ kind: 'canvas', title: file.name, url: `${file.url}?inline=1`, path: file.path })}>
+      onClick={() => open({ kind: 'canvas', title: file.name, url: `${file.url}?inline=1`, path: file.path, borrowed: true })}>
       <Icon name="file" /><span>{file.name}</span><Icon name="external" />
     </button>
   );

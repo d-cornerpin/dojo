@@ -40,7 +40,7 @@ export function Activity() {
   const panel = () => root.current?.closest('.dojo3-panel');
   const { page, arrived, error, busy, load, unread, markSeen, markAll } = useActivityList(filter, query, openId,
     () => !openId && !typed && !panel()?.scrollTop);
-  const { primaryId, primaryName, selectAgent } = useActiveAgent();
+  const { primaryId, primaryName, selectAgent, setReply } = useActiveAgent();
   const hueOf = useAgentHues();
   const navigate = useNavigate();
   const toast = useToast();
@@ -85,6 +85,9 @@ export function Activity() {
   };
   const showAll = () => { show('all', ''); root.current?.querySelector('input')?.focus({ preventScroll: true }); };
   const reply = (item: ActivityItem) => {
+    // An ended agent's message is asked about in the main agent's chat.
+    setReply(item.agentEnded ? primaryId ?? 'primary' : item.agentId,
+      { id: item.id, at: item.at, text: item.text.replace(/\s+/g, ' ').slice(0, 200), from: item.agentEnded ? item.agentName : null });
     selectAgent(item.agentEnded || item.agentId === primaryId ? null : { id: item.agentId, name: item.agentName, hue: hueOf(item.agentId) ?? undefined });
     navigate('/');
   };

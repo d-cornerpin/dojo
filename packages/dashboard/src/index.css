@@ -804,7 +804,8 @@ details[open] > summary::after { transform: rotate(45deg); }
   container-type: inline-size;
   --inset: env(safe-area-inset-top,0px);
   --foot: calc(24px + env(safe-area-inset-bottom,0px));
-  --footer: calc(var(--foot) + var(--composer-h,64px) + 12px);
+  --tag: 0px;
+  --footer: calc(var(--foot) + var(--composer-h,64px) + var(--tag) + 12px);
   --read: var(--room-top);
   --reserve: 0px;
   --floor: calc(var(--footer) + var(--reserve));
@@ -818,7 +819,8 @@ details[open] > summary::after { transform: rotate(45deg); }
   --cy: max(calc(var(--room-top) + var(--dia) / 2),min(44%,100% - var(--footer) - var(--dia) / 2 - var(--under)));
   --shift: 0px;
 }
-.room:has(.voice-capsule.is-open) { --footer: calc(var(--foot) + var(--composer-h,64px) + 96px); }
+.room:has(.voice-capsule.is-open) { --footer: calc(var(--foot) + var(--composer-h,64px) + var(--tag) + 96px); }
+.room:has(.reply-tag) { --tag: 52px; }
 .room:has(.dojo3-notes) { --reserve: min(var(--notes-h,78px),212px,36dvh); }
 .room[data-compact="false"] .dojo3-notes {
   font: var(--t-desc); height: min(var(--reserve),max(54px,100% - var(--footer) - var(--cy) - var(--dia) / 2 - 87px));
@@ -1013,6 +1015,20 @@ details[open] > summary::after { transform: rotate(45deg); }
   transition: border-color var(--move), box-shadow var(--turn), scale var(--press);
 }
 .composer:focus-within { border-color: var(--focus); box-shadow: 0 0 0 4px var(--accent-soft), 0 0 28px -10px var(--accent-glow); }
+/* The message a send answers stands above the box; the room counts its height into --footer. */
+.reply-tag {
+  position: absolute; bottom: calc(100% + 8px); left: 12px; max-width: calc(100% - 24px); height: 44px;
+  display: flex; align-items: center; gap: 10px; padding: 0 4px 0 14px; border-radius: var(--r-l);
+  background: var(--raised); border: 1px solid var(--accent-line); color: var(--ink-2); font: var(--t-desc);
+}
+.reply-tag > .icon, .reply-tag strong { color: var(--accent-ink); flex: none; }
+.reply-tag__words { display: flex; gap: 10px; min-width: 0; }
+.reply-tag span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.reply-quote {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 6px; padding-left: 8px; min-width: 0;
+  border-left: 2px solid var(--accent-line); color: var(--ink-2); font: var(--t-desc);
+}
+.reply-quote span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .room-tools { display: flex; align-items: center; min-width: 0; gap: 4px; }
 .room-tools .agent-chip { max-width: 144px; white-space: nowrap; min-width: 44px; flex: 0 1 auto; height: 44px; gap: 5px; padding-inline: 10px; box-shadow: none; }
 .room-tools .agent-chip .icon:last-child { width: 14px; }
@@ -1062,7 +1078,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dojo3-stage .composer__chips:empty { display: none; }
 .dojo3-stage .voice-capsule {
   position: absolute;
-  bottom: calc(var(--foot) + var(--composer-h,64px) + 10px);
+  bottom: calc(var(--foot) + var(--composer-h,64px) + var(--tag, 0px) + 10px);
   left: 50%;
   transform: translateX(-50%) translateY(-8px);
   width: min(360px, 100% - 24px);
@@ -1185,6 +1201,9 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dock-open .composer { width: min(640px,100% - 24px); }
 @container (max-width: 660px) {
   .room .composer { width: calc(100% - 24px); gap: 2px; padding: 2px 6px 4px; flex-wrap: wrap; }
+  .reply-tag { left: 4px; right: 4px; max-width: none; height: 48px; padding-left: 12px; }
+  .reply-tag__words { flex: 1; flex-direction: column; gap: 0; }
+  .room:has(.reply-tag) { --tag: 56px; }
   .composer__bar { display: contents; }
   .room-tools .agent-chip { max-width: clamp(76px,100cqw - 294px,130px); padding-inline: 6px; gap: 2px; font: var(--t-desc); }
   .composer:has(.room-tools):has(.composer__bar > .btn) { --row: 1 0 100%; --place: -1; --clear: 12px; }
@@ -1628,6 +1647,10 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
     .room { --room-top: calc(53px + var(--inset)); --dia: clamp(54px,15svh,72px); }
     .room:has(.dojo3-notes) { --reserve: 84px; }
     .room .composer { min-height: 54px; padding-block: 4px; }
+    .reply-tag { height: 36px; bottom: calc(100% + 4px); }
+    .reply-tag .btn { height: 32px; width: 32px; }
+    .reply-tag__words { flex-direction: row; gap: 8px; }
+    .room:has(.reply-tag) { --tag: 40px; }
     .room:has(.room-leave) { --low: 0px; }
     .room[data-compact="false"] .room-agent { display: flex; flex-direction: row; max-width: 58%; }
     .room[data-compact="true"]:has(.room-leave) .room-agent { max-width: calc(100% - 297px - var(--recall)); }

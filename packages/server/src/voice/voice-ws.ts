@@ -74,6 +74,8 @@ interface VoiceSession {
   cloudFallbackNotified: boolean;
   /** Ids of the messages this session sent: a turn serving one is read aloud here, not on another device. */
   sentIds: Set<string>;
+  /** The message the next spoken prompt answers: what the page had above its box when the words ended. */
+  replyTo?: string;
 }
 
 // Mark an assistant message as voice-delivered and broadcast chat:source_updated so dashboards update
@@ -484,6 +486,7 @@ export async function handleVoiceMessage(ws: WSContext, data: string | ArrayBuff
         return;
       }
       session.lastUtteranceEndAt = nowMs;
+      session.replyTo = typeof msg.replyTo === 'string' ? msg.replyTo : undefined;
       await handleUtteranceEnd(session);
       releaseStretchedHold(session);
       return;
@@ -836,7 +839,10 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
 async function submitTranscriptAndStartTts(session: VoiceSession, transcript: string): Promise<void> {
   if (!sessions.has(session.ws)) return;
   // source='voice' so the dashboard shows a mic icon on this user bubble.
-  const submit = await submitUserMessage(session.agentId, transcript, undefined, 'voice');
+  const replyTo = session.replyTo;
+  let submit = await submitUserMessage(session.agentId, transcript, undefined, 'voice', undefined, replyTo);
+  // A reference that cannot be taken never costs him his words: they go without it.
+  if (!submit.ok && replyTo) submit = await submitUserMessage(session.agentId, transcript, undefined, 'voice');
   // The session was closed meanwhile: nobody is there to hear a reply.
   if (!sessions.has(session.ws)) return;
   if (!submit.ok) {
@@ -847,7 +853,7 @@ async function submitTranscriptAndStartTts(session: VoiceSession, transcript: st
   session.sentIds.add(submit.messageId!);
 
   // Tells the client the prompt was submitted (not dropped as a backchannel or wake-only utterance).
-  sendJson(session.ws, { type: 'voice:prompt_submitted', agentId: session.agentId });
+  sendJson(session.ws, { type: 'voice:prompt_submitted', agentId: session.agentId, replyTo });
 
   startTtsForAgent(session);
 }

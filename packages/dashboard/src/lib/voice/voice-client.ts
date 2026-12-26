@@ -53,6 +53,8 @@ export interface VoiceClientEvents {
   /** Sleep phrase heard; session is back to passive. */
   'sleep': (info: { phrase: string }) => void;
   'muted-change': (muted: boolean) => void;
+  /** Spoken words went as the answer to this message. */
+  replied: (messageId: string) => void;
   /** Non-fatal server notice (e.g. the cloud voice hiccupped and this reply
    *  plays in the local voice). Unlike `error` this never touches state; the
    *  consumer renders an info toast. */
@@ -101,6 +103,8 @@ export class VoiceClient {
   sleepPhrase: string;
   bargeInEnabled: boolean;
   soundEffectsEnabled: boolean;
+  /** The message the spoken words answer, asked as they end. */
+  replyTo: () => string | undefined = () => undefined;
   private wsUrl: string;
 
   state: VoiceState = 'idle';
@@ -471,6 +475,7 @@ export class VoiceClient {
       case 'voice:prompt_submitted':
         // The chime marks a real submission, not a silently dropped backchannel.
         this.playChime('/prompt-sent.wav');
+        if (typeof msg.replyTo === 'string') this.emit('replied', msg.replyTo);
         break;
       case 'voice:stt_final':
         if (typeof msg.text === 'string') this.emit('final-transcript', msg.text);
@@ -538,7 +543,7 @@ export class VoiceClient {
       const copy = new Float32Array(audio.length);
       copy.set(audio);
       this.ws.send(copy.buffer);
-      this.ws.send(JSON.stringify({ type: 'utterance_end' }));
+      this.ws.send(JSON.stringify({ type: 'utterance_end', replyTo: this.replyTo() }));
     } catch (err) {
       this.fail('send_utterance_failed', err);
       return;

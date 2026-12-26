@@ -54,6 +54,8 @@ export function useActivityList(filter: ActivityFilter, query: string, first: st
       total = r.data.total;
       before = r.data.next ?? 0;
     }
+    // Only an answer that lands counts the change as heard: a load that overtakes this one leaves it to be asked again.
+    known.current = activity;
     const fresh = new Map(now.map((i) => [i.id, i]));
     const news = now.filter((i) => i.seq > (shown.items[0]?.seq ?? 0));
     const joins = !shown.items.length || settled();
@@ -65,8 +67,9 @@ export function useActivityList(filter: ActivityFilter, query: string, first: st
   const known = useRef(activity);
   useEffect(() => {
     if (busy || known.current === activity) return;
+    if (page) { void update(page); return; }
     known.current = activity;
-    void (page ? update(page) : load());
+    void load();
   }, [activity, busy]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const mark = async (what: { ids: string[] } | { through: number }) => {

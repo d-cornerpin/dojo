@@ -45,6 +45,7 @@ describe('the Files page', () => {
       kind: 'canvas',
       title: 'one.pdf',
       url: '/api/upload/download/f1?inline=1',
+      borrowed: true,   // so a change of agent leaves it on screen
     }));
   });
 

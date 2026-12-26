@@ -46,7 +46,7 @@ describe('files kept from a refused send', () => {
     fireEvent.change(box(), { target: { value: 'hello B' } });
     await sendBox();
     await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(api).sendMessage.mock.calls[1]).toEqual(['agent-two', 'hello B', undefined, expect.any(String)]);
+    expect(vi.mocked(api).sendMessage.mock.calls[1]).toEqual(['agent-two', 'hello B', undefined, expect.any(String), undefined]);
   });
 
   it('a refusal heard on another agent is back whole in its own box after switching back', async () => {

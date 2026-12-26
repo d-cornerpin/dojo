@@ -3,7 +3,7 @@
 // `onnxruntime-web` and `lib/api` itself.
 import { vi } from 'vitest';
 
-type Callbacks = { onSpeechStart: () => void; onVADMisfire: () => void };
+type Callbacks = { onSpeechStart: () => void; onSpeechEnd: (audio: Float32Array) => void; onVADMisfire: () => void };
 
 export const fake = {
   options: null as Callbacks | null,
@@ -20,6 +20,8 @@ export class FakeSocket {
   static OPEN = 1;
   readyState = 0;
   sent: string[] = [];
+  /** The same control frames, whole. */
+  frames: unknown[] = [];
   binaryType = '';
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
@@ -28,7 +30,12 @@ export class FakeSocket {
     fake.sockets.push(this);
     queueMicrotask(() => { this.readyState = 1; this.onopen?.(); });
   }
-  send(data: unknown) { if (typeof data === 'string') this.sent.push((JSON.parse(data) as { type: string }).type); }
+  send(data: unknown) {
+    if (typeof data !== 'string') return;
+    const frame = JSON.parse(data) as { type: string };
+    this.sent.push(frame.type);
+    this.frames.push(frame);
+  }
   close() { this.readyState = 3; }
   /** A frame from the server. */
   says(type: string, more: object = {}) { this.onmessage?.({ data: JSON.stringify({ type, ...more }) }); }

@@ -104,7 +104,7 @@ describe('a purpose pick sends its sentence to the main agent', () => {
     expect(research, 'there is no Research helper starter').toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Research helper' })); });
     expect(api.sendMessage).toHaveBeenCalledTimes(1);
-    expect(api.sendMessage).toHaveBeenCalledWith(AGENT, research!.sentence, undefined, expect.any(String));
+    expect(api.sendMessage).toHaveBeenCalledWith(AGENT, research!.sentence, undefined, expect.any(String), undefined);
   });
 
   it('a scheduled starter sends its words with its time', async () => {
@@ -117,6 +117,7 @@ describe('a purpose pick sends its sentence to the main agent', () => {
       'Write my morning brief and send it to me. Set it up as a scheduled job that runs every weekday at 7:30 am.',
       undefined,
       expect.any(String),
+      undefined,
     );
   });
 

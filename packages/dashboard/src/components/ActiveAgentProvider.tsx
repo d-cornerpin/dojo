@@ -1,5 +1,6 @@
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import type { ReplyReference } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { resolveAgentHue } from '../lib/agent-hue';
@@ -26,6 +27,9 @@ export interface ActiveAgentApi {
   isPrimary: boolean;
   activeHue: number | null;
   selectAgent: (agent: SelectedAgent | null) => void;
+  /** The message each agent's next send answers; it waits beside that agent's draft. */
+  replies: Record<string, ReplyReference | undefined>;
+  setReply: (agentId: string, reply: ReplyReference | undefined) => void;
 }
 
 const ActiveAgentContext = createContext<ActiveAgentApi | null>(null);
@@ -38,6 +42,8 @@ const FALLBACK: ActiveAgentApi = {
   isPrimary: true,
   activeHue: null,
   selectAgent: () => {},
+  replies: {},
+  setReply: () => {},
 };
 
 export function ActiveAgentProvider({ children }: { children: ReactNode }) {
@@ -143,6 +149,10 @@ export function ActiveAgentProvider({ children }: { children: ReactNode }) {
     navigate({ pathname: location.pathname, search: withAgentParam(location.search, want) }, { replace: true });
   }, [location.pathname, location.search, selected, primaryId, primaryKnown, navigate, verify]);
 
+  const [replies, setReplies] = useState<ActiveAgentApi['replies']>({});
+  const setReply = useCallback<ActiveAgentApi['setReply']>(
+    (agentId, reply) => startTransition(() => setReplies((all) => ({ ...all, [agentId]: reply }))), []);
+
   const value = useMemo<ActiveAgentApi>(() => {
     const isPrimary = !selected || (primaryId != null && selected.id === primaryId);
     return {
@@ -154,8 +164,10 @@ export function ActiveAgentProvider({ children }: { children: ReactNode }) {
       activeHue: isPrimary ? null : (selected?.hue ?? null),
       // The router applies navigate() as a transition: the choice must land with it, not before it.
       selectAgent: (agent) => startTransition(() => setSelected(agent)),
+      replies,
+      setReply,
     };
-  }, [selected, primaryId, primaryName]);
+  }, [selected, primaryId, primaryName, replies, setReply]);
 
   return <ActiveAgentContext.Provider value={value}>{children}</ActiveAgentContext.Provider>;
 }

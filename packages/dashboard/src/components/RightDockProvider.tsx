@@ -5,8 +5,9 @@ import { useActiveAgent } from './ActiveAgentProvider';
 import { useToast } from '../hooks/useToast';
 import { useWebSocket } from '../hooks/useWebSocket';
 
-// Which docks collapse + persist (canvas, iframe, screenshot); the rest just close.
+// Which docks collapse + persist (canvas, iframe, screenshot); the rest, a borrowed document among them, just close.
 function isCollapsibleDock(d: DockSpec | null): boolean {
+  if (d?.kind === 'canvas' && d.borrowed) return false;
   return d?.kind === 'canvas' || d?.kind === 'iframe' || d?.kind === 'screenshot';
 }
 
@@ -21,7 +22,8 @@ declare global {
 // It lives in the persistent shell so the dock survives panel navigation.
 // Dock kinds: canvas (agent docs/HTML), iframe (a live site), screen, screenshot, panel (React, own chrome).
 export type DockSpec =
-  | { kind: 'canvas'; title?: string; html?: string; url?: string; path?: string }
+  // `borrowed`: a file he opened from a message, not the viewed agent's canvas, so no switch of agent replaces it.
+  | { kind: 'canvas'; title?: string; html?: string; url?: string; path?: string; borrowed?: boolean }
   | { kind: 'iframe'; title?: string; url: string }
   | { kind: 'screenshot'; title?: string; url: string; sourceUrl: string }
   | { kind: 'screen'; title?: string }
