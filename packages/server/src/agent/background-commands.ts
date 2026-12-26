@@ -1,6 +1,6 @@
 // Commands handed to the background are on record in `background_commands` while they run,
 // removed only after the result is saved. A Dojo restart ends every toolbox command, so
-// whatever is still on record at boot was cut by it, and its agent is told on its next turn.
+// whatever is still on record at boot was cut by it: told on the next turn, or at once if a request started it.
 import fs from 'node:fs';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
@@ -101,30 +101,43 @@ export async function tellAgentsOfCommandsCutByRestart(): Promise<number> {
     return 0;
   }
   const { postAgentNotice } = await import('./agent-notice.js');
-  const { liftAfterCommand } = await import('../work/ask-settlement.js');
-  const tell = db.transaction((r: HandedOff & { id?: string; exitStatus?: string | null; resultSaved?: number }) => {
+  const { tellAgentAndWake, requesterReachSentence } = await import('./wake-with-notice.js');
+  const { liftAfterCommand, requestBehindCommand } = await import('../work/ask-settlement.js');
+  const tell = db.transaction((r: HandedOff & { id?: string; exitStatus?: string | null; resultSaved?: number }, asked: boolean, reach: string) => {
     // Ended before the restart and its result saved: only a ledger write was still to come. Nothing to tell.
     const ended = r.exitStatus !== null && r.exitStatus !== undefined;
+    if (r.id && !ended) settleHandOff(r.id, ENDED_BY_RESTART);
+    else if (r.callId && !ended) settleLedgerCommandByCall(db, r.callId, ENDED_BY_RESTART);
+    if (r.id) liftAfterCommand(r.id);
     if (!(ended && r.resultSaved)) {
       const brief = ended
         ? `Dojo: the command you handed to the background, ${r.what}, ended (${r.exitStatus}) just before a Dojo restart, and its result could not be handed to you. Do not run it again before you have checked what it did.`
         : cutByRestartText(r);
-      if (!postAgentNotice({ toAgentId: r.agentId, fromName: 'Dojo restart', brief, selfIntro: false })) throw new Error('the notice was not saved');
+      // A request that is served again tells its person in its own turn; for any other the agent is woken (the event is saved before this returns).
+      if (asked && r.id && requestBehindCommand(r.id)?.state !== 'open') void tellAgentAndWake({ agentId: r.agentId, from: 'Dojo restart', intent: 'background_command_done', inFailureTurn: false,
+        brief: `${brief} A person asked for this and is still waiting to hear: tell them. ${reach}` });
+      else if (!postAgentNotice({ toAgentId: r.agentId, fromName: 'Dojo restart', brief, selfIntro: false })) throw new Error('the notice was not saved');
     }
-    if (r.id && !ended) settleHandOff(r.id, ENDED_BY_RESTART);
-    else if (r.callId && !ended) settleLedgerCommandByCall(db, r.callId, ENDED_BY_RESTART);
-    if (r.id) liftAfterCommand(r.id);
     if (r.id) db.prepare('DELETE FROM background_commands WHERE id = ?').run(r.id);   // cleared only with its notice saved
   });
+  // One wake for each request, with its last command; the others are in view then.
+  const wakes = new Map(rows.filter((r) => r.exitStatus === null || !r.resultSaved).map((r) => [requestBehindCommand(r.id)?.id, r.id]));
   let told = 0;
   let legacyAllTold = true;
   for (const r of rows) {
-    try { tell(r); if (!(r.exitStatus !== null && r.resultSaved)) told++; } catch (err) {
+    try {
+      const by = requestBehindCommand(r.id);
+      const reach = by?.channel === 'imessage' && by.address ? await requesterReachSentence(by.address)
+        : !by?.channel || by.channel === 'dashboard' ? 'They asked in the dashboard: write it as your reply.'
+          : `They asked by ${by.channel}: your written reply does NOT reach them there, so send it with the tool for that.`;
+      tell(r, !!by && wakes.get(by.id) === r.id, reach);
+      if (!(r.exitStatus !== null && r.resultSaved)) told++;
+    } catch (err) {
       logger.warn('could not tell an agent its background command was cut', { agentId: r.agentId, error: err instanceof Error ? err.message : String(err) });
     }
   }
   for (const r of legacy.rows) {
-    try { tell(r); told++; } catch (err) {
+    try { tell(r, false, ''); told++; } catch (err) {
       legacyAllTold = false;
       logger.warn('could not tell an agent its background command was cut', { agentId: r.agentId, error: err instanceof Error ? err.message : String(err) });
     }

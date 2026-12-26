@@ -496,6 +496,12 @@ export function liftAfterCommand(commandId: string): void {
   for (const { id } of held) serveHeldAgain(id, RESULT_REASON);
 }
 
+/** The request whose turn started this command, unless it was called off: its person waits to hear how the command went. */
+export const requestBehindCommand = (commandId: string): { id: string; state: string; channel: string | null; address: string | null } | undefined =>
+  getDb().prepare(`SELECT a.id AS id, a.state AS state, c.channel AS channel, c.counterparty_id AS address FROM background_commands b
+    JOIN work a ON a.agent_id = b.agent_id AND a.kind = 'ask' AND a.state <> 'abandoned' LEFT JOIN conversations c ON c.id = a.conversation_id
+    WHERE b.id = ? AND ${commandOfSql('b', 'a')} ORDER BY a.opened_at DESC`).get(commandId) as { id: string; state: string; channel: string | null; address: string | null } | undefined;
+
 function serveHeldAgain(id: string, reason: string): void {
   const ask = readAsk(id);
   if (!ask || joinOutstanding(ask) || replyInFlight(id) || waitsOnAPart(id) || takenUpByLiveTurn(ask) || inheritedParkedAt(id)) return;
