@@ -98,7 +98,8 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
 
   const open = useCallback((spec: DockSpec) => {
     // A dock that is no canvas (the Technique Mat, the screen) only stands before the canvas, which stays to come back to.
-    setCollapsed((kept) => isCollapsibleDock(spec) ? null : isCollapsibleDock(dockRef.current) ? dockRef.current : kept);
+    const before = dockRef.current;   // read here: the updater may run after the ref has moved on
+    setCollapsed((kept) => isCollapsibleDock(spec) ? null : isCollapsibleDock(before) ? before : kept);
     setDock(spec);
   }, []);
 
@@ -156,22 +157,23 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
     const failed = () => {
       if (isCancelled()) return;
       failedLoadFor.current = agentId;
+      setCollapsed(null);
       if (dockRef.current && !isCollapsibleDock(dockRef.current)) return;
       setDock(null);
-      setCollapsed(null);
       toastErrorRef.current?.("Could not load this agent's canvas.");
     };
     getCanvas(agentId)
       .then((res) => {
         if (isCancelled()) return;
-        if (dockRef.current && !isCollapsibleDock(dockRef.current)) return;
         if (!res.ok) { failed(); return; }
         failedLoadFor.current = null;
         const data = res.data;
-        if (!data) { setDock(null); setCollapsed(null); return; }
-        const spec = persistedToDockSpec(data.state);
-        if (data.status === 'open') { setDock(spec); setCollapsed(null); }
-        else { setCollapsed(spec); setDock(null); }
+        const spec = data && persistedToDockSpec(data.state);
+        // A dock that is no canvas stays; this agent's canvas then stands behind it, folded.
+        const covered = !!dockRef.current && !isCollapsibleDock(dockRef.current);
+        const shown = data?.status === 'open' && !covered;
+        setCollapsed(shown ? null : spec);
+        if (!covered) setDock(shown ? spec : null);
       })
       .catch(failed);
   };
