@@ -122,7 +122,7 @@ export function Activity() {
       <div className="activity__arrived" role="status">
         {arrived.n > 0 && (arrived.waits ? <Button onClick={bringIn}>{newWords}</Button> : <span className="sr-only">{newWords}</span>)}
       </div>
-      <div aria-busy={busy}>
+      <div className="activity__days" aria-busy={busy}>
         {days.map((day) => (
           <section key={day.name} aria-label={day.name}>
             <h3 className="t-label activity__day">{day.name}</h3>

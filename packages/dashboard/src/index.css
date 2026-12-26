@@ -1375,6 +1375,12 @@ details[open] > summary::after { transform: rotate(45deg); }
 .activity__arrived { position: sticky; top: 60px; z-index: 1; }
 .activity__arrived .btn { position: absolute; left: 50%; translate: -50% -12px; background: var(--solid); animation: enter var(--turn); }
 .activity__day { margin: 20px 0 10px; }
+/* One name column for the whole list: 107px with the row's own inset, wider only for a longer name. The last holds the chevron and the inset. */
+.activity__days { display: grid; grid-template-columns: minmax(107px,max-content) minmax(0,1fr) auto 38px; column-gap: 14px; }
+.activity__days > section, .activity__group, .arrival, .arrival__head { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.activity__days > *, .activity__day { grid-column: 1 / -1; }
+/* In a grid the first day's margin no longer folds into the bar's: this is what was left of it. */
+.activity__days > :first-child > .activity__day { margin-top: 2px; }
 .activity__group { border: 1px solid var(--hair); border-radius: var(--r-l); background: var(--card); }
 .activity__older { display: grid; justify-items: center; padding-top: 24px; }
 .activity__nothing { display: grid; justify-items: center; gap: 14px; max-width: 365px; margin: clamp(50px,14vh,200px) auto 0; text-align: center; color: var(--ink-3); }
@@ -1389,14 +1395,14 @@ details[open] > summary::after { transform: rotate(45deg); }
 .arrival + .arrival { border-top: 1px solid var(--hair); }
 .arrival:hover { background: var(--well); }
 .arrival.arrival--open { background: var(--expanded); box-shadow: 0 0 0 1px var(--active-line); }
-.arrival__head { display: grid; grid-template-columns: 90px minmax(0,1fr) auto 17px; align-items: center; gap: 14px; width: 100%; min-height: 67px; padding: 18px 21px 18px 17px; border: 0; border-radius: inherit; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.arrival__head { align-items: center; width: 100%; min-height: 67px; padding: 18px 21px 18px 17px; border: 0; border-radius: inherit; background: none; color: var(--ink); text-align: left; cursor: pointer; }
 .arrival__head > .icon, .arrival__when { color: var(--ink-3); }
 .arrival__from { position: relative; display: flex; align-items: center; min-width: 0; padding-left: 16px; font: var(--t-field); }
 .arrival__from .newdot { position: absolute; left: 0; }
 .arrival__line, .arrival__before p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .arrival__line { font: var(--t-field); }
 .arrival__when, .arrival__clip, .arrival__replied, .arrival__answer { display: flex; align-items: center; }
-.arrival__when { gap: 13px; font: var(--t-desc); }
+.arrival__when { justify-content: flex-end; gap: 13px; font: var(--t-desc); }
 .arrival__when time { min-width: 60px; text-align: right; }
 .arrival__clip { gap: 4px; }
 .arrival__replied { gap: 8px; font: var(--t-desc); color: var(--good-ink); }
@@ -1404,7 +1410,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 .arrival--open .arrival__head { min-height: 0; padding-bottom: 8px; outline: none; }
 .arrival--open:has(> .arrival__head:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* What led to it stands beside the name; a press on the empty room around it still folds the row. */
-.arrival__more { padding: 0 70px 22px 121px; pointer-events: none; }
+.arrival__more { grid-column: 2 / -1; padding: 0 70px 22px 0; pointer-events: none; }
 .arrival__more > * { pointer-events: auto; }
 .arrival__more:has(> .arrival__before) { margin-top: -29px; }
 .arrival__before { margin-right: 108px; padding-left: 12px; border-left: 2px solid var(--hair); font: var(--t-desc); color: var(--ink-4); pointer-events: none; animation: enter var(--turn); }
@@ -1436,7 +1442,7 @@ button.arrival__file .icon { color: var(--accent-ink); }
 .welcome__row:is(:hover,:hover > .icon) { color: var(--accent-ink); }
 .welcome__row:hover > .icon { translate: 2px 0; }
 .welcome__from { display: flex; align-items: center; gap: 8px; min-width: 0; font: var(--t-desc); color: var(--ink-3); }
-:is(.arrival__from,.welcome__from) .agent-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(.arrival__from,.welcome__from) .agent-name { max-width: 12em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .welcome__from time { flex: none; }
 .welcome__from .icon { width: 14px; height: 14px; flex: none; }
 .welcome__line { font: var(--t-talk); line-height: 1.4; letter-spacing: -.005em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
@@ -1473,11 +1479,11 @@ button.arrival__file .icon { color: var(--accent-ink); }
   .welcome__inner { display: grid; grid-template-columns: 1fr auto; align-items: center; }
   .welcome__inner > .btn { grid-area: 1 / 2; margin-block: -4px; }
   .is-earlier > :last-child .message-time { display: none; }
-  .welcome__list { grid-area: 2 / 1 / 3 / 3; margin: 4px 0 0; }
-  .welcome__row { display: flex; gap: 12px; min-height: 44px; padding: 6px 0; }
-  .welcome__from { flex: none; width: 46px; }
+  .welcome__list { display: grid; grid-template-columns: minmax(46px,max-content) minmax(0,1fr) auto; column-gap: 12px; grid-area: 2 / 1 / 3 / 3; margin: 4px 0 0; }
+  .welcome__row { grid-column: 1 / -1; grid-template-columns: subgrid; min-height: 44px; padding: 6px 0; }
+  .welcome__row > .icon { grid-area: auto; }
   .welcome__from :is(time,.icon) { display: none; }
-  .welcome__line { flex: 1; min-width: 0; -webkit-line-clamp: 1; }
+  .welcome__line { min-width: 0; -webkit-line-clamp: 1; }
 }
 
 /* tracker / kanban */
@@ -1754,13 +1760,15 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   .activity__bar { flex-direction: column; align-items: stretch; gap: 8px; margin: 10px 0 18px; }
   .activity__bar .search { width: 100%; }
   .activity__day { margin-top: 16px; }
-  .arrival__head { grid-template-columns: minmax(0,1fr) auto 16px; gap: 6px 11px; padding: 14px; }
+  .activity__days > :first-child > .activity__day { margin-top: 0; }
+  .activity__days { grid-template-columns: minmax(0,1fr) auto 30px; column-gap: 11px; }
+  .arrival__head { row-gap: 6px; padding: 14px; }
   .arrival__from { gap: 7px; padding-left: 0; font: var(--t-desc); }
   .arrival__from .newdot { position: static; }
   .arrival__when { gap: 6px; }
   .arrival__copy { grid-area: 2 / 1 / 3 / -1; }
   .arrival--open .arrival__copy { display: none; }
-  .arrival__more { padding: 4px 14px 16px; }
+  .arrival__more { grid-column: 1 / -1; padding: 4px 14px 16px; }
   .arrival__more:has(> .arrival__before) { margin-top: 0; }
   .arrival__before { margin-right: 0; }
   .arrival__full { margin: 12px 0; }
