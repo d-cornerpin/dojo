@@ -399,7 +399,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 
 @keyframes enter { from { opacity: 0; } }
 @keyframes leave { to { opacity: 0; } }
-.popup, .tip, .dialog__panel, .toast, .room-name, .dojo3-agent-enter, .dojo3-setup__layout h1,
+.popup, .tip, .dialog__panel, .toast, .room-name, .dojo3-agent-enter, .welcome, .dojo3-setup__layout h1,
 .dojo3-setup__scroll > :not([hidden]), .dojo3-panel .anim, .dojo3-panel .agent-card {
   animation: enter var(--turn) backwards;
 }
@@ -1399,6 +1399,61 @@ button.arrival__file .icon { color: var(--accent-ink); }
 .arrival__file small { display: block; margin-top: 3px; font: var(--t-desc); color: var(--warn-ink); }
 .arrival__ended { margin-bottom: 12px; font: var(--t-desc); color: var(--ink-3); }
 .arrival__answer { flex-wrap: wrap; gap: 10px 16px; }
+
+/* while you were away: the last block of the chat; its scroll margin is the strip of conversation above it */
+.welcome { display: grid; align-items: center; scroll-margin-top: 66px; padding: 20px 3px 22px; border-top: 1px solid var(--hair); }
+.room .dojo3-chat .dojo3-chat-scroll .welcome { margin-top: 12px; }
+.room .dojo3-chat-scroll:has(.welcome) { padding-bottom: 0; }
+.dojo3-agent-enter:has(~ .welcome) > :last-child { opacity: .8; }
+.welcome__inner { min-width: 0; }
+.welcome .t-label { margin-bottom: 8px; letter-spacing: .13em; color: var(--accent-ink); }
+.welcome__list { margin: 17px 0 16px; }
+.welcome__row { display: grid; grid-template-columns: minmax(0,1fr) 24px; gap: 3px 12px; align-items: center; width: 100%; padding: 14px 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; transition: color var(--turn); }
+.welcome__row + .welcome__row { border-top: 1px solid var(--hair); }
+.welcome__row > .icon { grid-area: 1 / 2 / 3 / 3; justify-self: center; color: var(--ink-3); transition: color var(--turn), translate var(--turn); }
+.welcome__row:is(:hover,:hover > .icon) { color: var(--accent-ink); }
+.welcome__row:hover > .icon { translate: 2px 0; }
+.welcome__from { display: flex; align-items: center; gap: 8px; min-width: 0; font: var(--t-desc); color: var(--ink-3); }
+.welcome__from .agent-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.welcome__from time { flex: none; }
+.welcome__from .icon { width: 14px; height: 14px; flex: none; }
+.welcome__line { font: var(--t-talk); line-height: 1.4; letter-spacing: -.005em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+@media (max-width: 650px) { .welcome__row { grid-template-columns: minmax(0,1fr) 18px; gap: 3px; padding-block: 13px; } }
+@media (max-height: 680px) {
+  .welcome { padding-block: 14px 19px; }
+  .welcome .t-label { margin-bottom: 4px; }
+  .welcome__list { margin-block: 10px; }
+  .welcome__row { padding-block: 8px; }
+  .welcome__line { -webkit-line-clamp: 2; }
+}
+/* No height for all of it: the day goes, and a message is its first sentence. */
+@media (max-width: 420px) and (max-height: 675px), (max-width: 950px) and (max-height: 535px) and (orientation: landscape) {
+  .welcome .t-label, .welcome__line > span { display: none; }
+  .welcome__line { font: var(--t-field); letter-spacing: -.01em; }
+}
+@media (max-width: 420px) and (max-height: 675px) {
+  .welcome { padding-block: 10px 14px; }
+  .welcome__list { margin-block: 6px; }
+  .welcome__row { gap: 1px 3px; padding-block: 7px; }
+  .room:has(.dojo3-notes) .welcome__row { padding-block: 3px; }
+}
+@media (max-width: 359px) {
+  .welcome { scroll-margin-top: 30px; padding-block: 6px; }
+  .welcome__list { margin-block: 3px; }
+  .welcome__row { padding-block: 4px; }
+}
+@media (max-width: 950px) and (max-height: 535px) and (orientation: landscape) {
+  .welcome { scroll-margin-top: 32px; padding-block: 7px 14px; }
+  .room .dojo3-chat .dojo3-chat-scroll .welcome { margin-top: 7px; }
+  .welcome__inner { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .welcome__inner > .btn { grid-area: 1 / 2; margin-block: -4px; }
+  .dojo3-agent-enter:has(~ .welcome) > :last-child .message-time { display: none; }
+  .welcome__list { grid-area: 2 / 1 / 3 / 3; margin: 4px 0 0; }
+  .welcome__row { display: flex; gap: 12px; min-height: 44px; padding: 6px 0; }
+  .welcome__from { flex: none; width: 46px; }
+  .welcome__from :is(time,.icon) { display: none; }
+  .welcome__line { flex: 1; min-width: 0; -webkit-line-clamp: 1; }
+}
 
 /* tracker / kanban */
 .dojo3-stage .kanban { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 24px 14px; margin-top: 8px; }

@@ -29,7 +29,7 @@ describe('a notice over an open page', () => {
           <Where />
           <Dojo3Stage
             composer={null} agentName="Desk" isWorking={false} agentWorking={false} wordyMode={false}
-            onToggleWordyMode={() => {}} onNewSession={() => {}} panel={{ content: <Fail /> }}
+            onToggleWordyMode={() => {}} onNewSession={() => {}} onVisit={() => {}} panel={{ content: <Fail /> }}
           >
             chat
           </Dojo3Stage>

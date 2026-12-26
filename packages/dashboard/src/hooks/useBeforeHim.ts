@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import type { ChatMessageEvent } from '@dojo/shared';
 import { markActivitySeen } from '../lib/api';
 import { useWebSocket } from './useWebSocket';
+import type { useWelcome } from './useWelcome';
 
 /** This long without a sign of the owner, and he was away. */
 export const AWAY_MS = 10 * 60_000;
@@ -19,9 +20,10 @@ function inView(bubble: Element, box: Element): boolean {
 }
 
 /** Tells the server which messages were before the owner: the finished bubble in view, and a sign of him while it is.
- *  Live is what came while he was at its chat. Of the rest only the chat's newest is told, and again after a change in
- *  Activity: the server takes it as an answer only once its turn has ended. */
-export function useBeforeHim(chat: RefObject<HTMLElement>, agentId: string | null): void {
+ *  Live is what came while he was at its chat. Of the rest only the chat's newest is told, with no welcome up, and again
+ *  after a change in Activity: the server takes it as an answer only once its turn has ended. */
+export function useBeforeHim(chat: RefObject<HTMLElement>, agentId: string | null, welcome: Pick<ReturnType<typeof useWelcome>, 'up' | 'ask'>): void {
+  const { up, ask } = welcome;
   const { subscribe, reconnectCount } = useWebSocket();
   const lastSign = useRef(Date.now());
   const live = useRef(new Set<string>());
@@ -44,7 +46,11 @@ export function useBeforeHim(chat: RefObject<HTMLElement>, agentId: string | nul
       if (!box || document.visibilityState !== 'visible') return;
       const away = Date.now() - lastSign.current >= AWAY_MS;
       lastSign.current = Date.now();
-      if (away) return live.current.clear();
+      if (away) {
+        live.current.clear();
+        void ask();
+        return;
+      }
       const bubbles = [...box.querySelectorAll<HTMLElement>('[data-said]')];
       const seen = bubbles.filter(({ dataset: { said } }) => live.current.has(said!) && !told.current.has(said!)).filter((b) => inView(b, box)).map((b) => b.dataset.said!);
       if (seen.length) {
@@ -53,12 +59,12 @@ export function useBeforeHim(chat: RefObject<HTMLElement>, agentId: string | nul
       }
       const last = bubbles.at(-1);
       const id = last?.dataset.said;
-      if (last && id && id !== newest.current && !live.current.has(id) && inView(last, box)) {
+      if (!up.current && last && id && id !== newest.current && !live.current.has(id) && inView(last, box)) {
         newest.current = id;
         void markActivitySeen({ onScreen: [id], live: false });
       }
     };
     for (const type of SIGNS) window.addEventListener(type, sign, { capture: true, passive: true });
     return () => { for (const type of SIGNS) window.removeEventListener(type, sign, { capture: true }); };
-  }, [chat]);
+  }, [chat, up, ask]);
 }

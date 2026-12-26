@@ -563,6 +563,7 @@ export function Dojo3Composer({
         ref={composerRef}
         className="composer"
         aria-busy={uploading}
+        data-unsaved={!!input.trim() || pendingFiles.length > 0 || restored.kept.length > 0 || !!reply}
         data-mode={mode}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}

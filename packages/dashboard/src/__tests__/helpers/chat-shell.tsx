@@ -1,7 +1,8 @@
 // The Chat page inside App.tsx's own providers, with a hand on the agent selector.
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { AuthProvider } from '../../hooks/useAuth';
 import { Chat } from '../../pages/Chat';
+import { ActivityProvider } from '../../components/ActivityProvider';
 import { ActiveAgentProvider, useActiveAgent } from '../../components/ActiveAgentProvider';
 import { RightDockProvider } from '../../components/RightDockProvider';
 import { TechniqueSessionProvider } from '../../components/TechniqueSessionProvider';
@@ -17,10 +18,12 @@ function SwitchAgent() {
   );
 }
 
+const Where = () => { const { pathname, search } = useLocation(); return <output data-testid="where">{pathname + search}</output>; };
+
 export const chatPage = (
   <MemoryRouter>
-    <AuthProvider><OrbProvider><ActiveAgentProvider>
-      <RightDockProvider><TechniqueSessionProvider><Chat /><SwitchAgent /></TechniqueSessionProvider></RightDockProvider>
-    </ActiveAgentProvider></OrbProvider></AuthProvider>
+    <AuthProvider><OrbProvider><ActivityProvider><ActiveAgentProvider>
+      <RightDockProvider><TechniqueSessionProvider><Chat /><SwitchAgent /><Where /></TechniqueSessionProvider></RightDockProvider>
+    </ActiveAgentProvider></ActivityProvider></OrbProvider></AuthProvider>
   </MemoryRouter>
 );

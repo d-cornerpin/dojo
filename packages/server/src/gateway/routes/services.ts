@@ -13,7 +13,6 @@ import { getOllamaLock, getActiveOllamaModelsByProvider } from '../../services/o
 import { getPresence, setPresence, isImessageConfigured, type PresenceStatus } from '../../services/presence.js';
 import { getTunnelStatus, enableTunnel, disableTunnel, setTunnelToken, setNamedTunnelUrl, type TunnelMode } from '../../services/tunnel.js';
 import { restartDojo } from './system.js';
-import { cardsWaiting } from '../../work/recap.js';
 import type { LogEntry } from '@dojo/shared';
 
 // In-memory provider health tracking, updated by model.ts after successful calls
@@ -390,9 +389,6 @@ servicesRouter.get('/logs', (c) => {
 
   return c.json({ ok: true, data: entries });
 });
-
-// GET /recap: what waits for the owner, said when the dashboard is opened.
-servicesRouter.get('/recap', (c) => c.json({ ok: true, data: { words: cardsWaiting() } }));
 
 // GET /watchers: status of the Gmail, Outlook and Teams watchers, so a stale OAuth token or a broken
 // poll is visible on the Health page.

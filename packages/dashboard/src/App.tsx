@@ -24,7 +24,6 @@ import { Costs } from './pages/Costs';
 import * as api from './lib/api';
 import { PostMigrationBanner } from './components/PostMigrationBanner';
 import { ReportPreviewCard } from './components/ReportPreviewCard';
-import { ReturnRecap } from './components/ReturnRecap';
 import { OrbProvider } from './components/orb/OrbProvider';
 import { ActiveAgentProvider } from './components/ActiveAgentProvider';
 import { ActivityProvider } from './components/ActivityProvider';
@@ -179,7 +178,6 @@ const Dojo3Shell = () => {
           <RightDockProvider>
             <TechniqueSessionProvider>
               <GlobalAlerts />
-              <ReturnRecap />
               <NavigationHandler />
               {/* A card above the stage takes its room from the stage, so the message box never leaves the window. */}
               <div className="h-dvh flex flex-col">

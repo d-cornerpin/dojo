@@ -5,7 +5,7 @@ import { standingOwnerNotices } from '../healer/owner-notice-kinds.js';
 import { renderClockTime } from '../memory/message-stamp.js';
 
 /** How many cards wait for the owner's action, in words; null when none. */
-export function cardsWaiting(): string | null {
+function cardsWaiting(): string | null {
   const cards = standingOwnerNotices().filter((n) => n.cardClass === 'action').length;
   if (cards === 0) return null;
   return `${cards === 1 ? '1 card is' : `${cards} cards are`} waiting for you.`;

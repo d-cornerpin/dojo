@@ -28,6 +28,8 @@ interface Dojo3StageProps {
   wordyMode: boolean;
   onToggleWordyMode: () => void;
   onNewSession: () => void | Promise<void>;
+  /** He chose a section, Chat among them. */
+  onVisit: () => void;
   panel?: { content: ReactNode } | null;
 }
 
@@ -63,13 +65,14 @@ function useRoomFocus(pageOpen: boolean, menu: Menu, path: string) {
   return { chatRef, pageRef, stageRef };
 }
 
-function useRoomNavigation(pageOpen: boolean) {
+function useRoomNavigation(pageOpen: boolean, onVisit: () => void) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [menu, setMenu] = useState<Menu>(null);
   const refs = useRoomFocus(pageOpen, menu, pathname);
   const visit = (path: string) => {
     setMenu(null);
+    onVisit();
     if (pathname !== path) navigate(path);
   };
   useEscape(pageOpen || !!menu, () => menu ? setMenu(null) : navigate('/'), true);
@@ -153,9 +156,10 @@ export function Dojo3Stage({
   wordyMode,
   onToggleWordyMode,
   onNewSession,
+  onVisit,
   panel,
 }: Dojo3StageProps) {
-  const { menu, setMenu, visit, stageRef, chatRef, pageRef } = useRoomNavigation(!!panel);
+  const { menu, setMenu, visit, stageRef, chatRef, pageRef } = useRoomNavigation(!!panel, onVisit);
   const { resizing, startResize } = useGrabber();
   useCanvasEvents();
   const dojoOrb = useDojoOrb();

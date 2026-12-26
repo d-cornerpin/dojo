@@ -13,6 +13,7 @@ const PATHS = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   down: 'M6 9l6 6 6-6',
   right: 'M9 6l6 6-6 6',
+  arrow: 'M4 12h15M13 6l6 6-6 6',
   back: 'M15 6l-6 6 6 6',
   up: 'M6 15l6-6 6 6',
   more: 'M5.5 12h.01M12 12h.01M18.5 12h.01',

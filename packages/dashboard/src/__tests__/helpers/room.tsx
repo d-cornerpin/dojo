@@ -33,7 +33,7 @@ vi.mock('../../components/RightDockProvider', () => ({
 function Fixture() {
   const { pathname, search } = useLocation();
   return <Dojo3Stage agentName="Helper" agentWorking={false} isWorking={false}
-    wordyMode={false} onToggleWordyMode={stub.toggle} onNewSession={stub.reset}
+    wordyMode={false} onToggleWordyMode={stub.toggle} onNewSession={stub.reset} onVisit={() => {}}
     panel={pathname === '/' || stub.training ? null : { content: <span>{pathname + search}</span> }}
     composer={<Dojo3Composer agentId="helper" onSend={stub.send} />}>
     <div className="dojo3-chat-scroll">History {pathname}</div>

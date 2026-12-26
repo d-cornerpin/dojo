@@ -4,25 +4,27 @@ import { getActivitySummary } from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 
 // What the agents brought the owner, counted once for the tab, the menu, the page and the welcome.
-export type ActivityState = ActivitySummary & { refresh: () => void };
+export type ActivityState = ActivitySummary & { refresh: () => Promise<ActivitySummary | null> };
 
 const NONE: ActivitySummary = { unread: 0, welcome: [], through: null };
-const ActivityContext = createContext<ActivityState>({ ...NONE, refresh: () => {} });
+const ActivityContext = createContext<ActivityState>({ ...NONE, refresh: async () => null });
 
 export function ActivityProvider({ children }: { children: ReactNode }) {
   const { subscribe, reconnectCount } = useWebSocket();
   const [summary, setSummary] = useState(NONE);
   const asked = useRef(0);
-  const refresh = useCallback(() => {
+  const refresh = useCallback(async () => {
     const ask = ++asked.current;
+    const res = await getActivitySummary();
     // Only the last question's answer counts; a failed one keeps what is shown.
-    void getActivitySummary().then(res => { if (res.ok && ask === asked.current) setSummary(res.data); });
+    if (res.ok && ask === asked.current) setSummary(res.data);
+    return res.ok ? res.data : null;
   }, []);
 
-  useEffect(refresh, [refresh, reconnectCount]);
-  useEffect(() => subscribe('activity:changed', refresh), [subscribe, refresh]);
+  useEffect(() => { void refresh(); }, [refresh, reconnectCount]);
+  useEffect(() => subscribe('activity:changed', () => void refresh()), [subscribe, refresh]);
   useEffect(() => {
-    const back = () => { if (document.visibilityState === 'visible') refresh(); };
+    const back = () => { if (document.visibilityState === 'visible') void refresh(); };
     document.addEventListener('visibilitychange', back);
     window.addEventListener('pageshow', back);
     return () => {

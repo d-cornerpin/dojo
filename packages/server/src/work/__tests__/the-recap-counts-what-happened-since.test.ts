@@ -1,5 +1,4 @@
-// The dream report's recap words what was spent since T and how many action cards wait; the visit
-// message (GET /recap) says only the cards that wait, whatever was spent.
+// The dream report's recap words what was spent since T and how many action cards wait.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -12,7 +11,6 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined, stampPersist
 import { runMigrations } from '../../db/migrations.js';
 import { recapSince } from '../recap.js';
 import { tellOwner, tipOnce } from '../../healer/owner-notices.js';
-import { servicesRouter } from '../../gateway/routes/services.js';
 import { T0, at, sqlTime } from '../../inspect/__tests__/seed.js';
 
 const WORKER = 'agent-worker';
@@ -60,23 +58,5 @@ describe('recapSince, the quiet recap of what happened since', () => {
     const recap = recapSince(at(0));
     expect(recap).toContain('$0.30 spent');
     expect(recap).not.toContain('waiting for you');
-  });
-});
-
-describe('the recap route says only the cards waiting', () => {
-  const words = async (): Promise<unknown> => (await servicesRouter.request('/recap')).json();
-
-  it('names a waiting card with nothing spent', async () => {
-    tellOwner(`stuck:${WORKER}`, 'an agent is stuck');
-    expect(await words()).toEqual({ ok: true, data: { words: '1 card is waiting for you.' } });
-    db.prepare("INSERT INTO agents (id, name, classification) VALUES ('agent-other', 'other', 'apprentice')").run();
-    tellOwner('stuck:agent-other', 'another agent is stuck');
-    expect(await words()).toEqual({ ok: true, data: { words: '2 cards are waiting for you.' } });
-  });
-
-  it('says nothing for money spent or a card that only informs', async () => {
-    costRecord('c-1', 0.30, at(1));
-    tipOnce('schedule', 'Morning digest');
-    expect(await words()).toEqual({ ok: true, data: { words: null } });
   });
 });

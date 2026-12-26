@@ -23,7 +23,7 @@ const Shell = () => {
   return (
     <Dojo3Stage
       composer={<textarea aria-label="Message" />} agentName="Desk" isWorking={false} agentWorking={false} wordyMode={false}
-      onToggleWordyMode={() => {}} onNewSession={() => {}} panel={open ? { content: <PanelHead title="Settings" /> } : null}
+      onToggleWordyMode={() => {}} onNewSession={() => {}} onVisit={() => {}} panel={open ? { content: <PanelHead title="Settings" /> } : null}
     >
       <button type="button">Copy</button>
     </Dojo3Stage>

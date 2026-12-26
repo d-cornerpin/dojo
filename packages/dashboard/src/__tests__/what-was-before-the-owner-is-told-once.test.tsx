@@ -89,6 +89,9 @@ it('takes ten minutes without a sign for an absence: his first sign tells nothin
   sign();
   expect(told()).toHaveLength(1);
   sign();
+  expect(told(), 'the welcome is asked first').toHaveLength(1);
+  await act(async () => {});
+  sign();
   expect(told()[1]).toEqual({ onScreen: ['night'], live: false });
 });
 

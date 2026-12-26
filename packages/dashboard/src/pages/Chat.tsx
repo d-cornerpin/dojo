@@ -1,4 +1,6 @@
 import { useBeforeHim } from '../hooks/useBeforeHim';
+import { useWelcome } from '../hooks/useWelcome';
+import { restingTop, Welcome } from '../components/Welcome';
 import { useFollowGrowth } from '../hooks/useFollowGrowth';
 import { Icon, Button, Dots, Loading, LoadFailed, type IconName } from '../components/ui';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
@@ -469,11 +471,13 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     return stored === 'true';
   });
   const messagesContainerRef = useRef<HTMLDivElement>(null);
-  useBeforeHim(messagesContainerRef, AGENT_ID);
   // "Stick to bottom": pinned follows new content; scrolling up unpins (no yanking) and shows a
   // jump-to-latest button. The ref mirrors it so once-set-up WS handlers read the live value.
   const [pinnedToBottom, setPinnedToBottom] = useAgentState(AGENT_ID, true);
   const pinnedToBottomRef = useRef(true);
+  // The main agent's id is known a moment after the page: that is no change of agent.
+  const { leave: leaveWelcome, ...welcome } = useWelcome(pinnedToBottomRef, isPrimary ? null : AGENT_ID);
+  useBeforeHim(messagesContainerRef, AGENT_ID, welcome);
   // Where our own last scroll landed: an event reporting exactly that is an echo, not the owner scrolling up.
   const programmaticTopRef = useRef<number | null>(null);
   const NEAR_BOTTOM_PX = 80; // within this of the bottom counts as "at the bottom"
@@ -546,7 +550,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
   const scrollToBottom = useCallback(() => {
     const container = messagesContainerRef.current;
     if (!container) return;
-    container.scrollTop = container.scrollHeight;
+    container.scrollTop = restingTop(container);
     programmaticTopRef.current = container.scrollTop; // read back: the browser clamps it
   }, []);
 
@@ -653,7 +657,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
           // Once laid out; later growth is followed by useFollowGrowth while pinned.
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
-              scrollToBottom();
+              jumpToBottom();
             });
           });
         }
@@ -697,8 +701,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
 
     const handleScroll = () => {
       // Track pin state: near-bottom pins, scrolling up unpins; React state commits only on a flip.
-      const nearBottom =
-        container.scrollHeight - container.scrollTop - container.clientHeight < NEAR_BOTTOM_PX;
+      const nearBottom = Math.abs(restingTop(container) - container.scrollTop) < NEAR_BOTTOM_PX;
       const ownEcho = programmaticTopRef.current !== null
         && Math.abs(container.scrollTop - programmaticTopRef.current) <= 1;
       programmaticTopRef.current = null; // one scroll, one event: whatever this was, it is spent
@@ -872,6 +875,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       const e = event as ChatMessageEvent;
       if (e.message.role === 'user') echoedRef.current.add(e.message.id);   // for any agent: a send can outlive the switch
       if (e.agentId !== agentIdRef.current) return;
+      if (e.message.role === 'user' && e.message.source === 'voice') leaveWelcome();
 
       // Orb mood from the canonical message: non-streamed replies, markers the stream parse missed.
       if (e.message.role === 'assistant') applyMood(e.message.id, e.message.content);
@@ -999,7 +1003,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       unsubTerminated();
       unsubSource();
     };
-  }, [subscribe, AGENT_ID, applyMood]);
+  }, [subscribe, AGENT_ID, applyMood, leaveWelcome]);
 
   const [refused, setRefused] = useState<RefusedDraft[]>([]);
   const onRestored = useCallback((back: RefusedDraft[]) => setRefused((list) => list.filter((r) => !back.includes(r))), []);
@@ -1011,6 +1015,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     const wasAwaiting = awaitingUserReply;
     const framesAtSend = statusFrameSeqRef.current;
     setIsWorking(true);
+    leaveWelcome();
     setAwaitingUserReply(true); // user is now waiting on a reply, keep the working UI up through any a2a sub-work
     // Sending re-pins: the user wants to see their message and the reply.
     pinnedToBottomRef.current = true;
@@ -1263,6 +1268,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       wordyMode={wordyMode}
       onToggleWordyMode={toggleWordyMode}
       onNewSession={startNewSession}
+      onVisit={leaveWelcome}
       panel={panel}
     >
       {/* Messages */}
@@ -1296,6 +1302,8 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
           // Group-render: subsequent members of a tool-pill group are
           // skipped here; the group renders at the first member below.
           if (toolPillGrouping.skipIds.has(msg.id)) return null;
+          // The welcome below shows it.
+          if (welcome.items.some((i) => i.id === msg.id)) return null;
           // Hide inter-agent / coordination / engine content in regular mode via the
           // canonical classifier (classifyMessageForDisplay, @dojo/shared) so every chat
           // surface agrees and the prefix list cannot drift. Channel-sourced inbound stays
@@ -1445,6 +1453,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
         </div>
         )}
         {showWorkingUi && !messages.some(m => m.isStreaming) && <ThinkingBubble step={nowDoing} />}
+        {!loading && welcome.items.length > 0 && <Welcome items={welcome.items} />}
         {report}
         </div>
       </div>

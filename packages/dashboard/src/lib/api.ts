@@ -913,9 +913,6 @@ export const getLogs = async (
   return request<LogsResponse>(`/system/logs${query ? `?${query}` : ''}`);
 };
 
-export const getRecap = async (): Promise<ApiResponse<{ words: string | null }>> =>
-  request<{ words: string | null }>('/system/recap');
-
 // ── Setup actions (password set during setup) ──
 
 
@@ -2343,3 +2340,6 @@ export const getActivityItem = (id: string): Promise<ApiResponse<ActivityItem>> 
 
 export const markActivitySeen = (what: ActivitySeen): Promise<ApiResponse<unknown>> =>
   request('/activity/seen', { method: 'POST', body: JSON.stringify(what) });
+
+export const markGreeted = (through: number): Promise<ApiResponse<unknown>> =>
+  request('/activity/greeted', { method: 'POST', body: JSON.stringify({ through }) });

@@ -11,6 +11,14 @@ import { Button, Icon, NewDot, When } from './ui';
 const Replied = ({ at }: { at: number | null }) => at === null ? null
   : <span className="arrival__replied"><Icon name="reply" /><span>You replied · <When at={new Date(at).toISOString()} /></span></span>;
 
+/** The sender in its own color: null is the main agent's accent, undefined not known yet. */
+export const AgentName = ({ name, hue }: { name: string; hue: number | null | undefined }) => (
+  <b className="agent-name" data-tip={name} style={{ color: hue === undefined ? undefined : hue === null ? 'var(--accent-ink)' : `hsl(${hue}, var(--av-ink))` }}>{name}</b>
+);
+
+/** A message as one line of a list: its words, or the names of its files. */
+export const lineOf = (item: ActivityItem) => plainWords(item.text) || item.files.map((f) => f.name).join(', ');
+
 function FileButton({ file }: { file: ActivityFile }) {
   const { open } = useRightDock();
   if (file.missing) return <div className="arrival__file"><Icon name="file" /><span>{file.name}<small>This file is no longer available.</small></span></div>;
@@ -50,10 +58,10 @@ export function ActivityRow({ item, hue, open, onToggle, mainAgent, onReply }: {
       <button type="button" className="arrival__head" aria-expanded={open} onClick={onToggle}>
         <span className="arrival__from">
           {!item.seen && <NewDot />}
-          <b className="agent-name" data-tip={item.agentName} style={{ color: hue === undefined ? undefined : hue === null ? 'var(--accent-ink)' : `hsl(${hue}, var(--av-ink))` }}>{item.agentName}</b>
+          <AgentName name={item.agentName} hue={hue} />
         </span>
         <span className="arrival__copy">
-          {!open && <><span className="arrival__line">{plainWords(item.text) || item.files.map((f) => f.name).join(', ')}</span><Replied at={item.repliedAt} /></>}
+          {!open && <><span className="arrival__line">{lineOf(item)}</span><Replied at={item.repliedAt} /></>}
         </span>
         <span className="arrival__when">
           {item.files.length > 0 && <span className="arrival__clip" role="img" aria-label={item.files.length > 1 ? `${item.files.length} files` : 'A file'}>
