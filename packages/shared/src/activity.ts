@@ -1,0 +1,61 @@
+// Activity: what the agents brought the owner. A question put to the stored messages; nothing is stored for it but
+// `messages.seen_at` and how far the welcome has greeted.
+
+export type ActivityFilter = 'all' | 'new' | 'files';
+
+export interface ActivityFile {
+  name: string;
+  /** Opens or downloads the file; a shared file's is `/api/upload/download/<file id>`. */
+  url: string;
+  path: string;
+  /** The file is no longer on disk. */
+  missing: boolean;
+}
+
+export interface ActivityItem {
+  /** The message's own id. */
+  id: string;
+  /** The order of the list, and its paging cursor. */
+  seq: number;
+  agentId: string;
+  agentName: string;
+  /** The agent has ended: it can no longer be written to. */
+  agentEnded: boolean;
+  /** The message as written, markdown included, mood marker removed. */
+  text: string;
+  /** When it was said, epoch ms. */
+  at: number;
+  seen: boolean;
+  /** The first message the owner linked to it, epoch ms; null when there is none. */
+  repliedAt: number | null;
+  files: ActivityFile[];
+}
+
+/** GET /api/activity?filter=&q=&before=<seq>: newest first. */
+export interface ActivityPage {
+  items: ActivityItem[];
+  /** The `before` of the next page; null at the end. */
+  next: number | null;
+  /** All messages of Activity, whatever the filter or search. */
+  total: number;
+  unread: number;
+}
+
+/** GET /api/activity/summary */
+export interface ActivitySummary {
+  unread: number;
+  /** Up to three new messages the welcome has not covered yet, newest first; empty means no welcome. */
+  welcome: ActivityItem[];
+  /** The newest seq `welcome` covers, for POST /api/activity/greeted; null when it is empty. */
+  through: number | null;
+}
+
+/** POST /api/activity/seen: he opened them, he marked all up to a seq, or they were before him on screen.
+ *  `live`: they arrived while the page was open; otherwise the newest message of a chat he came back to. */
+export type ActivitySeen =
+  | { ids: string[] }
+  | { through: number }
+  | { onScreen: string[]; live: boolean };
+
+/** POST /api/activity/greeted: the mark only rises. */
+export interface ActivityGreeted { through: number }

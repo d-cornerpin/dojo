@@ -19,6 +19,7 @@ import type { Message } from '@dojo/shared';
 import { deriveOrigin, legacyOriginInputs, parseInboundChannel, stripAttachmentTags, stripMoodMarker, stripSourceEnvelope, unfenceExternal } from '@dojo/shared';
 import { redactText } from '../../inspect/redact.js';
 import { replyReference } from '../../memory/reply-reference.js';
+import { activityChanged } from '../../services/activity.js';
 import { invalidBody } from './route-failure.js';
 
 const logger = createLogger('chat-routes');
@@ -129,6 +130,8 @@ export async function submitUserMessage(
       conversationId,
     },
   });
+
+  if (reply) activityChanged();
 
   queueEmbedding('message', messageId, agentId, content);
 

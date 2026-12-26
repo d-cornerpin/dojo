@@ -328,7 +328,11 @@ export interface ReportResolvedEvent {
   data: { id: string; status: 'posted' | 'cancelled' };
 }
 
+/** Something in Activity changed: a hint to ask again, with no content. */
+export interface ActivityChangedEvent { type: 'activity:changed' }
+
 export type WsEvent =
+  | ActivityChangedEvent
   | AgentStatusEvent
   | AgentJobsEvent
   | HealerProposalEvent

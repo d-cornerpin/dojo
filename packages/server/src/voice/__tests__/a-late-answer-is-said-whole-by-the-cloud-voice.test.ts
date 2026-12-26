@@ -22,7 +22,7 @@ afterEach(() => { closeVoiceSession(ws as never); });
 describe('a late answer in the cloud voice', () => {
   it('is said whole and ends', async () => {
     await spokenTurn(runMigrations);
-    speakLateAnswer('agent-1', 'The shop opens at nine. It closes at five.', 'm1');
+    speakLateAnswer('agent-1', 'The shop opens at nine. It closes at five.', 'm1', 'r1');
     await vi.waitFor(() => expect(sent.some((m) => m.type === 'voice:tts_end')).toBe(true));
     expect(cloud.pushed.join(' ')).toBe('The shop opens at nine. It closes at five.');
   });

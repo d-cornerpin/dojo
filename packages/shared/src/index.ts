@@ -7,6 +7,7 @@ export * from './origin.js';
 export * from './markers.js';
 export * from './outcome.js';
 export * from './access.js';
+export * from './activity.js';
 export * from './tool-docs-health.js';
 export * from './full-disk-access.js';
 export * from './external-content.js';

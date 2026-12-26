@@ -23,6 +23,7 @@ import { getPresence } from '../presence.js';
 import { initiativeOn, LEDGER_CHANNEL, ownerDoors, replyGoesElsewhere, sendReachedOwner, unpromptedSendsToOwner, type Door } from '../owner-now.js';
 import { sharingFor } from '../channel-safe-senders.js';
 import { isOwnerOn } from '../owner-on.js';
+import { activityChanged } from '../activity.js';
 
 /** A ref that already names its kind stands; a bare id becomes the row it names on one read; anything else stays as written. */
 function refOf(word: string): string {
@@ -150,6 +151,7 @@ function postOnDashboard(agentId: string, words: string): void {
     type: 'chat:message', agentId,
     message: { id, agentId, role: 'assistant' as const, content: words, conversationId, tokenCount: null, modelId: null, cost: null, latencyMs: null, createdAt: new Date().toISOString() },
   });
+  activityChanged();
 }
 
 export async function checkRaise(agentId: string, args: Record<string, unknown>): Promise<{ content: string; isError: boolean }> {

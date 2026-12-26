@@ -65,6 +65,7 @@ import { cosineSimilarity } from '../vault/bounded-reads.js';
 import { servedRequestThreadFrom } from './a2a-own-turn.js';
 import { agentUploadDir, copyUpload, storedUpload, buildContentWithAttachments, type UploadedFile } from '../gateway/upload-store.js';
 import { guessMimeType } from '../services/email-attachments.js';
+import { activityChanged } from '../services/activity.js';
 
 
 // Only FYI and STATUS are ambient no-wake. COMPLETE and FAIL must wake: the assigner has a next
@@ -782,7 +783,8 @@ function relayToAsker(
       type: 'chat:message', agentId: join.agentId,
       message: { id: copyId, agentId: join.agentId, role, content: text, tokenCount: null, modelId: null, cost: null, latencyMs: null, createdAt: new Date().toISOString(), attachments },
     }));
-    if (!address && meta.channel === 'voice') afterCommit(() => void import('../voice/voice-ws.js').then((m) => m.speakLateAnswer(join.agentId, text, join.rootId)));
+    if (r.answer) afterCommit(activityChanged);
+    if (!address && meta.channel === 'voice') afterCommit(() => void import('../voice/voice-ws.js').then((m) => m.speakLateAnswer(join.agentId, text, join.rootId, copyId)));
     if (!address) return `The Dojo (not you) posted this in the dashboard chat for ${asker}: "${text}"`;
     const queued = queueReply({ agentId: join.agentId, turnNumber: null, root, text, address,
       relay: { tool: r.tool, answer: r.answer, joinId: join.id, reports: r.reports }, files: r.files.map((f) => f.path) });

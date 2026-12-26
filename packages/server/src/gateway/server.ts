@@ -13,6 +13,7 @@ import { setupRouter } from './routes/setup.js';
 import { chatRouter } from './routes/chat.js';
 import { interAgentRouter } from './routes/interagent.js';
 import { filesRouter } from './routes/files.js';
+import { activityRouter } from './routes/activity.js';
 import { uploadRouter, fileResponse } from './routes/upload.js';
 import { agentsRouter } from './routes/agents.js';
 import { accessRouter } from './routes/access.js';
@@ -249,6 +250,7 @@ export function createServer() {
   app.route('/api/chat', chatRouter);     // /api/chat/:agentId/messages
   app.route('/api/interagent', interAgentRouter); // /api/interagent/:agentId, inter-agent lane history
   app.route('/api/upload', uploadRouter); // /api/upload/:agentId, /api/upload/file/:agentId/:filename
+  app.route('/api/activity', activityRouter); // /api/activity, /summary, /seen, /greeted
   app.route('/api/files', filesRouter); // /api/files/:agentId, the files the agent made
   app.route('/api/agents', agentsRouter); // /api/agents, /api/agents/:id
   app.route('/api/access', accessRouter); // /api/access/catalog: the Access panel's tool groups + presets

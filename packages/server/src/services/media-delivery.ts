@@ -15,6 +15,7 @@ import { engineMayRouteTo } from '../agent/access/engine-route.js';
 import { replyAddressFor, type ReplyAddress } from '../agent/v2/channel-sender.js';
 import { queueReply } from '../agent/v2/deliveries.js';
 import { createPublicShare } from './public-share.js';
+import { activityChanged } from './activity.js';
 import { registerSharedFile, sharedFileIdOf, channelLine, opensOnlyOnThisMac, MIME_BY_EXT } from '../agent/tools/util.js';
 import { getDb } from '../db/connection.js';
 
@@ -84,6 +85,7 @@ export async function deliverMedia(m: FinishedMedia): Promise<void> {
     },
   });
   broadcast({ type: 'chat:chunk', agentId: m.agentId, messageId: id, content: '', done: true, modelId: null });
+  activityChanged();
   settleAskOnAsyncResult({ agentId: m.agentId, askMessageId: m.requestMessageId, resultMessageId: id });
   const phone = await queueForPhone(m, files.map((f) => f.filePath));
   const saved = files.map((f) => `${f.filePath} (${SAVED_AS[f.mimeType] ?? f.mimeType})`).join(', ');

@@ -18,12 +18,13 @@ import { transcribeBuffer, pcmFloatToWav, ensureSttReady } from './stt-service.j
 import { loadVoiceSettings, HOLD_RANGES, type VoiceSettings } from './voice-settings.js';
 import { synthesizeClauseStream, createClauseQueue, loadPhonon } from './tts-service.js';
 import { recordAtDoor, recordedId } from '../agent/v2/outbound.js';
-import { StreamingSpeechBuffer } from './text-sanitize.js';
+import { sanitizeForSpeech, StreamingSpeechBuffer } from './text-sanitize.js';
 import { asTurn, turnStamp, type TurnStamp } from '../agent/turn-context.js';
 import { HumeStreamSession } from './hume-engine.js';
 import { createCueExtractor } from './cue-parser.js';
 import { getDb } from '../db/connection.js';
 import { markSpokenAloud } from '../memory/message-store.js';
+import { markBeforeHim } from '../services/activity.js';
 import { predictTurnComplete, TURN_COMPLETE_THRESHOLD, warmUpSmartTurn } from './smart-turn.js';
 import { isBackchannel, isPhantom, endsWithQuestion } from './backchannel.js';
 import type { WsEvent } from '@dojo/shared';
@@ -38,7 +39,7 @@ interface VoiceSession {
   pcmChunks: Float32Array[];
   pcmSampleRate: number;
   unsubscribeChunk: (() => void) | null;
-  activeTts: { abort: AbortController; messageId: string; bubble: string } | null;   // `bubble`: the chat message it speaks now
+  activeTts: { abort: AbortController; messageId: string; bubble: string; sounded?: boolean } | null;   // `bubble`: the chat message it speaks now; `sounded`: some of it went out
   splitter: ReturnType<typeof createClauseQueue> | null;
   // Live partials: whisper runs on the in-flight buffer about every second of new audio.
   partialInFlight: boolean;
@@ -215,9 +216,10 @@ function hears(session: VoiceSession, served = () => servedOwnerMessageIds(sessi
   return sent(session) || !others.some(sent);
 }
 
-/** A late answer to the spoken request `askId` is spoken where it was asked, unless a burst runs there. */
-export function speakLateAnswer(agentId: string, text: string, askId: string): void {
-  for (const s of sessions.values()) if (s.agentId === agentId && !s.activeTts && hears(s, () => [askId])) startTtsForAgent(s, text, { replayEvents: [{ type: 'agent:status', agentId, status: 'idle' }] });
+/** A late answer, the message `messageId`, to the spoken request `askId` is spoken where it was asked, unless a burst runs there. */
+export function speakLateAnswer(agentId: string, text: string, askId: string, messageId: string): void {
+  for (const s of sessions.values()) if (s.agentId === agentId && !s.activeTts && hears(s, () => [askId])) startTtsForAgent(s, text, { replayEvents: [
+    { type: 'chat:chunk', agentId, messageId, content: '', done: false }, { type: 'agent:status', agentId, status: 'idle' }] });
 }
 
 // Only a turn answering a spoken request is read aloud, and only where it is heard: other chunks never reach speech.
@@ -247,11 +249,22 @@ function speechSender(session: VoiceSession, messageId: string, engine: 'local' 
   return (wav) => {
     if (!sendBinary(session.ws, wav) || recorded) return;
     recorded = true;
+    if (session.activeTts?.messageId === messageId) session.activeTts.sounded = true;
     recordedId(asTurn(session.agentId, turn(), () => recordAtDoor({
       outcome: 'delivered', channel: 'voice', tool: 'speech-out',
       agentId: session.agentId, recipientId: 'owner', messageId, detail: engine,
     })), `voice: ${engine} TTS spoke`, { agentId: session.agentId, messageId });
   };
+}
+
+/** The message this burst ends on was before the owner when all of it was heard: one cut short, code, or one with
+ *  nothing to say aloud stays new. */
+function markHeard(tts: VoiceSession['activeTts']): void {
+  if (!tts?.sounded) return;
+  try {
+    const row = getDb().prepare('SELECT content FROM messages WHERE id = ?').get(tts.bubble) as { content: string } | undefined;
+    if (row && !row.content.includes('```') && sanitizeForSpeech(row.content).trim()) markBeforeHim([tts.bubble], true);
+  } catch { /* still new; the reply itself was spoken */ }
 }
 
 // Release a voice client when a reply is finished or cannot be spoken: sends the terminal tts_end +
@@ -265,6 +278,7 @@ function releaseVoiceClient(session: VoiceSession, messageId: string, signal?: A
       if (!signal?.aborted) sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId });
     }, i * 120);
   }
+  if (session.activeTts?.messageId === messageId) markHeard(session.activeTts);
 }
 
 // Frees a finished burst's slots on the session and re-arms the proactive watcher it had paused. A burst
