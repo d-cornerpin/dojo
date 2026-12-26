@@ -537,14 +537,12 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     lastEmotionKeyRef.current = null;
     dojoOrb.setEmotion(null);
     streamTextRef.current.clear();
-    lastMessageIdRef.current = null;
     lastMessageSigRef.current = null;
     pinnedToBottomRef.current = true;
     programmaticTopRef.current = null;
   }, [AGENT_ID, dojoOrb]);
 
   // Auto-scroll on a new message or a growing last message, only while pinned to the bottom.
-  const lastMessageIdRef = useRef<string | null>(null);
   const lastMessageSigRef = useRef<string | null>(null);
   // Follows are instant: smooth `scrollIntoView` reports each step and lands where the bottom was.
   const scrollToBottom = useCallback(() => {
@@ -581,16 +579,9 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     // Signature combines id + content length: a streaming bubble with a stable id still re-scrolls.
     const sig = `${last.id}:${last.content?.length ?? 0}`;
     if (sig === lastMessageSigRef.current) return;
-    const isNewMessage = last.id !== lastMessageIdRef.current;
-    lastMessageIdRef.current = last.id;
     lastMessageSigRef.current = sig;
-    if (isNewMessage) {
-      if (pinnedToBottomRef.current) scrollToBottom();
-    } else {
-      // Same message growing: follow while pinned; a second distance test would miss big chunks.
-      if (pinnedToBottomRef.current) scrollToBottom();
-    }
-  }, [messages, scrollToBottom]);
+    followIfPinned();
+  }, [messages, followIfPinned]);
 
   const messagesContentRef = useRef<HTMLDivElement>(null);
   useFollowGrowth(messagesContentRef, !loading, () => pinnedToBottomRef.current, scrollToBottom, AGENT_ID);
@@ -1064,6 +1055,9 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     }
   };
 
+  const sendRef = useRef(handleSend); // a row drawn earlier sends as the page stands now
+  sendRef.current = handleSend;
+
   /** The one place that decides whether a waiting send can still be taken back: ask the server. */
   const takeBackMessage = async (id: string) => {
     const res = await api.takeBackMessage(AGENT_ID, id);
@@ -1075,13 +1069,21 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, calledOff: true } : m)));
   };
 
+  // The pieces of an answer being written leave this list as it was: what is drawn from it is not drawn again.
+  const listRef = useRef(messages);
+  if (messages.length !== listRef.current.length || messages.some((m, i) => {
+    const was = listRef.current[i];
+    return m !== was && !(m.isStreaming && was.isStreaming && m.id === was.id && !m.content.trim() === !was.content.trim());
+  })) listRef.current = messages;
+  const list = listRef.current;
+
   // tool_use_id → { content, isError }: the chip expansion shows the text, and a refused
   // channel send hides its bubble. MUST sit above any early return: hook order must be
   // identical across renders, and a hook below the exit throws React error #310 on flip.
-  const toolResultById = useMemo(() => toolResultsOf(messages), [messages]);
+  const toolResultById = useMemo(() => toolResultsOf(list), [list]);
 
   // One walk names each turn's last answer and the calls it made; the footer slot reads that map.
-  const ends = useMemo(() => turnEnds(messages, toolResultById), [messages, toolResultById]);
+  const ends = useMemo(() => turnEnds(list, toolResultById), [list, toolResultById]);
 
   // Group adjacent tool-only assistant messages so their pills share one horizontal
   // row. Invisible rows (role='tool' in non-wordy mode) don't break a run; anything
@@ -1120,7 +1122,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       }
       currentGroup = [];
     };
-    for (const msg of messages) {
+    for (const msg of list) {
       if (msg.role === 'tool') continue;
       const kind = toolOnlyKind(msg);
       if (kind === 'visible') currentGroup.push(msg);
@@ -1129,7 +1131,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     }
     closeGroup();
     return { groupByFirstId, skipIds };
-  }, [messages, wordyMode, toolResultById]);
+  }, [list, wordyMode, toolResultById]);
 
   // Channel routing markers arrive as standalone system messages AFTER the assistant
   // reply they describe. Walk once: attach each marker to its preceding assistant
@@ -1140,8 +1142,8 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     const hidden = new Set<string>();
     // Replies still sending, per recipient, oldest first: a later verdict row is that reply's newest state.
     const sending = new Map<string, string[]>();
-    for (let i = 0; i < messages.length; i++) {
-      const m = messages[i];
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
       if (m.role !== 'system') continue;
       // Route markers parsed by the canonical helper, so iMessage / phone / Teams /
       // email all resolve recipient + badge consistently.
@@ -1152,7 +1154,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       // through any interleaved tool / system rows to find the assistant message this marker belongs to.
       let assistantId: string | null = routed.state?.kind === 'sending' ? null : sending.get(key)?.shift() ?? null;
       for (let j = i - 1; j >= 0 && !assistantId; j--) {
-        const prev = messages[j];
+        const prev = list[j];
         if (prev.role === 'assistant') { assistantId = prev.id; break; }
         if (prev.role !== 'tool' && prev.role !== 'system') break;
       }
@@ -1162,7 +1164,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       hidden.add(m.id);
     }
     return { outboundChannelByAssistantId: byAssistant, hiddenRoutingMarkerIds: hidden };
-  }, [messages]);
+  }, [list]);
 
   // NOTE: no early `if (loading) return` here. A bare loading div unmounts the whole
   // Dojo3Stage (orb, composer, background) on every agent switch, the jarring "cut".
@@ -1191,7 +1193,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
         wordyMode={wordyMode}
         calls={ends.get(m.id)!}
         threadIds={answerThreads.get(m.id) ?? []}
-        onPick={(s) => { void handleSend(s); }}
+        onPick={(s) => { void sendRef.current(s); }}
       />
     );
 
@@ -1257,6 +1259,161 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
   };
 
   const stamp = conversationTimes(activeAgentName || agentName || 'Agent');
+  const row = (msg: ChatMessage, msgIndex: number): ReactNode => {
+    // Group-render: subsequent members of a tool-pill group are
+    // skipped here; the group renders at the first member below.
+    if (toolPillGrouping.skipIds.has(msg.id)) return null;
+    // The welcome below shows it.
+    if (welcome.items.some((i) => i.id === msg.id)) return null;
+    // Hide inter-agent / coordination / engine content in regular mode via the
+    // canonical classifier (classifyMessageForDisplay, @dojo/shared) so every chat
+    // surface agrees and the prefix list cannot drift. Channel-sourced inbound stays
+    // user-visible (badged by UserBubble); system rows keep their own handling below.
+    if (!wordyMode && (msg.role === 'user' || msg.role === 'assistant')
+        && classifyMessageForDisplay(msg).tier !== 'user-visible') {
+      return null;
+    }
+    // ── Drafts are not answers ──
+    // An assistant row re-classified at the turn boundary: the turn's answer key
+    // named another bubble, so this is the agent drafting; it renders as a dimmed
+    // expandable note (keyed on the stored kind, the text is byte-unchanged). The
+    // visibility lane makes an already-on-screen duplicate wordy-only.
+    if (msg.role === 'assistant' && msg.displayKind === 'working-note') {
+      const how = renderWorkingNote(messages, msgIndex, wordyMode);
+      if (how === 'hide') return null;
+      const { text: noteText } = parseMessageContent(msg.content);
+      if (how === 'answer') return <NoteAsAnswer stamp={stamp(msg)} key={msg.id} msg={msg} text={noteText || msg.content} wordyMode={wordyMode} modelNames={modelNames} />;
+      return <WorkingNoteBubble key={msg.id} text={noteText || msg.content} />;
+    }
+    if (msg.role === 'user') return (
+      <UserBubble
+        stamp={stamp(msg)}
+        key={msg.id}
+        msg={msg}
+        wordyMode={wordyMode}
+        waiting={waitingIds.has(msg.id)}
+        onTakeBack={() => void takeBackMessage(msg.id)}
+      />
+    );
+    if (msg.role === 'tool') {
+      if (!wordyMode) return null; // Hide tool results in non-wordy mode
+      return <ToolResultBubble key={msg.id} msg={msg} />;
+    }
+    if (msg.role === 'system') {
+      const trimmedSys = msg.content.trim();
+      // The no-reply marker persists only so the next turn knows this one ended
+      // silently; showing it as a bubble has no value. Hidden in both modes.
+      if (trimmedSys === NO_REPLY_CLOSED_MARKER) {
+        return null;
+      }
+      // Demoted working note: a plain note renders in BOTH modes. An internal note
+      // (routed-channel turn, never delivered there) hides while a real answer sits
+      // on screen beside it; when it is the only thing said, hiding would make the
+      // turn silent, so it stays dimmed. The verdict lives in `working-note-visibility.ts`.
+      const note = parseWorkingNote(trimmedSys);
+      if (note) {
+        const how = renderWorkingNote(messages, msgIndex, wordyMode);
+        if (how === 'hide') return null;
+        if (how === 'answer') return <NoteAsAnswer stamp={stamp(msg)} key={msg.id} msg={msg} text={note.text} wordyMode={wordyMode} modelNames={modelNames} />;
+        return <WorkingNoteBubble key={msg.id} text={note.text} />;
+      }
+      // Divider-style markers: any system message shaped "── label ──" renders as a
+      // divider with the label centered. "Memory Compacted" is diagnostic chrome,
+      // wordy-only; "New Session" and the like stay always-visible.
+      const divider = parseDivider(trimmedSys);
+      if (divider) {
+        if (divider.isMemoryCompaction && !wordyMode) return null;
+        return (
+          <div key={msg.id} className="dojo3-divider flex items-center gap-3 my-4 px-4">
+            <div className="dojo3-divider__rule dojo3-divider__rule--l flex-1 h-px bg-tint-2" />
+            <span className="dojo3-divider__label t-desc text-ink-3 shrink-0">{divider.label}</span>
+            <div className="dojo3-divider__rule dojo3-divider__rule--r flex-1 h-px bg-tint-2" />
+          </div>
+        );
+      }
+      // Routing markers were attached to their assistant bubble earlier; skip the
+      // standalone row when attached, show it when not, so no channel info is lost.
+      if (hiddenRoutingMarkerIds.has(msg.id)) return null;
+      // Unattached routing marker: render its own badge. Same canonical parser +
+      // badge as the attached path, so phone / Teams / email resolve correctly.
+      const routed = parseOutboundRouting(msg.content);
+      if (routed) {
+        const badge = outboundBadge(routed.channel, routed.recipient, routed.state);
+        return (
+          <div key={msg.id} className="flex justify-start my-1 px-1">
+            <Origin icon={badge.icon} label={badge.label} />
+          </div>
+        );
+      }
+      // Owner-alert system notes are the one class of system rows that render in
+      // default mode: a muted bubble so the owner sees the heads-up; wordy mode
+      // falls through to the standard system rendering.
+      if (!wordyMode && isOwnerAlertSystemNote(trimmedSys)) {
+        return (
+          <div key={msg.id} className="flex justify-start my-1">
+            <div className="max-w-[92%] sm:max-w-[75%] well px-3 py-2 t-desc text-ink-2 whitespace-pre-wrap break-words">
+              {ownerAlertDisplayText(trimmedSys)}
+            </div>
+          </div>
+        );
+      }
+      if (!wordyMode) return null; // Hide other system messages in non-wordy mode
+    }
+    // Replace tool-only assistant turns with a compact pill in non-wordy mode: the
+    // pill keeps the feed honest without dumping the full tool-call cards.
+    if (msg.role === 'assistant' && !wordyMode) {
+      const { text, blocks } = parseMessageContent(msg.content);
+      const hasToolUse = blocks?.some((b) => b.type === 'tool_use');
+      // Render channel-send tool calls as outbound bubbles: the user sees what
+      // was sent, not just a "⚙ imessage_send" gear.
+      const channelSend = blocks?.find(
+        (b) => b.type === 'tool_use' && b.name && isChannelSendBubbleTool(b.name),
+      );
+      // Hide the outbound bubble when the underlying tool call was refused;
+      // `toolResultById` above carries that verdict.
+      const channelSendErrored = channelSend?.id
+        ? toolResultById.get(channelSend.id)?.isError === true
+        : false;
+      // Every send that was not refused gets its own bubble, carrying only its own files.
+      const sends = (blocks ?? []).filter((b) => b.type === 'tool_use' && b.name && isChannelSendBubbleTool(b.name) && !(b.id && toolResultById.get(b.id)?.isError));
+      if (sends.length > 0) {
+        // The badge describes the SEND, so it rides on the ChannelSendBubble only:
+        // passing it to the text too would double-label (it stays outboundChannel=null).
+        const sendBadge = outboundChannelByAssistantId.get(msg.id) ?? null;
+        const sent = sends.flatMap((b) => sendFiles(msg, b));
+        return (
+          <div key={msg.id} className="flex flex-col gap-2">
+            {text && (
+              <AssistantBubble stamp={stamp(msg)} msg={{ ...msg, content: text, attachments: msg.attachments?.filter((a) => !sent.includes(a)) }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} under={underOf(msg)} />
+            )}
+            {sends.map((b, i) => <ChannelSendBubble stamp={stamp(msg)} key={b.id ?? i} msg={msg} toolUse={b} serverBadge={i === 0 ? sendBadge : null} sending={!toolResultById.has(b.id ?? '')} />)}
+          </div>
+        );
+      }
+      // Errored send with nothing else in this message: render nothing, so the
+      // user doesn't see a blocked attempt; recovery text renders separately.
+      if (channelSendErrored && !text) {
+        const otherToolUses = (blocks ?? []).filter(
+          (b) => b.type === 'tool_use' && b !== channelSend,
+        );
+        if (otherToolUses.length === 0) return null;
+      }
+      // Tool-only turn with no attachments: compact class-aware badge (or grouped
+      // row). One that carries attachments is a deliverable: fall through to
+      // AssistantBubble so the image/file chips render in regular mode.
+      if (!text && hasToolUse && !(msg.attachments && msg.attachments.length > 0)) {
+        const group = toolPillGrouping.groupByFirstId.get(msg.id);
+        const members = group ?? [msg];
+        return (
+          <ToolChipRow key={msg.id} chips={toolChips(members, toolResultById, wordyMode, liveTurnCutoff)} />
+        );
+      }
+    }
+    return <AssistantBubble stamp={stamp(msg)} key={msg.id} msg={msg} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={outboundChannelByAssistantId.get(msg.id) ?? null} under={underOf(msg)} />;
+  };
+  const rows = useMemo(() => list.map(row), [ // eslint-disable-line react-hooks/exhaustive-deps -- all that row reads
+    list, wordyMode, modelNames, activeAgentName, agentName, welcome.items, waitingIds, answerThreads, showWorkingUi, liveTurnCutoff,
+  ]);
   return (
     <PresenceProvider>
     <Dojo3Stage
@@ -1298,158 +1455,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
         <div ref={messagesContentRef} className="space-y-2 sm:space-y-4">
         {!loading && (
         <div key={AGENT_ID} className={`dojo3-agent-enter space-y-2 sm:space-y-4 ${welcome.items.length ? 'is-earlier' : ''}`}>
-        {messages.map((msg, msgIndex) => {
-          // Group-render: subsequent members of a tool-pill group are
-          // skipped here; the group renders at the first member below.
-          if (toolPillGrouping.skipIds.has(msg.id)) return null;
-          // The welcome below shows it.
-          if (welcome.items.some((i) => i.id === msg.id)) return null;
-          // Hide inter-agent / coordination / engine content in regular mode via the
-          // canonical classifier (classifyMessageForDisplay, @dojo/shared) so every chat
-          // surface agrees and the prefix list cannot drift. Channel-sourced inbound stays
-          // user-visible (badged by UserBubble); system rows keep their own handling below.
-          if (!wordyMode && (msg.role === 'user' || msg.role === 'assistant')
-              && classifyMessageForDisplay(msg).tier !== 'user-visible') {
-            return null;
-          }
-          // ── Drafts are not answers ──
-          // An assistant row re-classified at the turn boundary: the turn's answer key
-          // named another bubble, so this is the agent drafting; it renders as a dimmed
-          // expandable note (keyed on the stored kind, the text is byte-unchanged). The
-          // visibility lane makes an already-on-screen duplicate wordy-only.
-          if (msg.role === 'assistant' && msg.displayKind === 'working-note') {
-            const how = renderWorkingNote(messages, msgIndex, wordyMode);
-            if (how === 'hide') return null;
-            const { text: noteText } = parseMessageContent(msg.content);
-            if (how === 'answer') return <NoteAsAnswer stamp={stamp(msg)} key={msg.id} msg={msg} text={noteText || msg.content} wordyMode={wordyMode} modelNames={modelNames} />;
-            return <WorkingNoteBubble key={msg.id} text={noteText || msg.content} />;
-          }
-          if (msg.role === 'user') return (
-            <UserBubble
-              stamp={stamp(msg)}
-              key={msg.id}
-              msg={msg}
-              wordyMode={wordyMode}
-              waiting={waitingIds.has(msg.id)}
-              onTakeBack={() => void takeBackMessage(msg.id)}
-            />
-          );
-          if (msg.role === 'tool') {
-            if (!wordyMode) return null; // Hide tool results in non-wordy mode
-            return <ToolResultBubble key={msg.id} msg={msg} />;
-          }
-          if (msg.role === 'system') {
-            const trimmedSys = msg.content.trim();
-            // The no-reply marker persists only so the next turn knows this one ended
-            // silently; showing it as a bubble has no value. Hidden in both modes.
-            if (trimmedSys === NO_REPLY_CLOSED_MARKER) {
-              return null;
-            }
-            // Demoted working note: a plain note renders in BOTH modes. An internal note
-            // (routed-channel turn, never delivered there) hides while a real answer sits
-            // on screen beside it; when it is the only thing said, hiding would make the
-            // turn silent, so it stays dimmed. The verdict lives in `working-note-visibility.ts`.
-            const note = parseWorkingNote(trimmedSys);
-            if (note) {
-              const how = renderWorkingNote(messages, msgIndex, wordyMode);
-              if (how === 'hide') return null;
-              if (how === 'answer') return <NoteAsAnswer stamp={stamp(msg)} key={msg.id} msg={msg} text={note.text} wordyMode={wordyMode} modelNames={modelNames} />;
-              return <WorkingNoteBubble key={msg.id} text={note.text} />;
-            }
-            // Divider-style markers: any system message shaped "── label ──" renders as a
-            // divider with the label centered. "Memory Compacted" is diagnostic chrome,
-            // wordy-only; "New Session" and the like stay always-visible.
-            const divider = parseDivider(trimmedSys);
-            if (divider) {
-              if (divider.isMemoryCompaction && !wordyMode) return null;
-              return (
-                <div key={msg.id} className="dojo3-divider flex items-center gap-3 my-4 px-4">
-                  <div className="dojo3-divider__rule dojo3-divider__rule--l flex-1 h-px bg-tint-2" />
-                  <span className="dojo3-divider__label t-desc text-ink-3 shrink-0">{divider.label}</span>
-                  <div className="dojo3-divider__rule dojo3-divider__rule--r flex-1 h-px bg-tint-2" />
-                </div>
-              );
-            }
-            // Routing markers were attached to their assistant bubble earlier; skip the
-            // standalone row when attached, show it when not, so no channel info is lost.
-            if (hiddenRoutingMarkerIds.has(msg.id)) return null;
-            // Unattached routing marker: render its own badge. Same canonical parser +
-            // badge as the attached path, so phone / Teams / email resolve correctly.
-            const routed = parseOutboundRouting(msg.content);
-            if (routed) {
-              const badge = outboundBadge(routed.channel, routed.recipient, routed.state);
-              return (
-                <div key={msg.id} className="flex justify-start my-1 px-1">
-                  <Origin icon={badge.icon} label={badge.label} />
-                </div>
-              );
-            }
-            // Owner-alert system notes are the one class of system rows that render in
-            // default mode: a muted bubble so the owner sees the heads-up; wordy mode
-            // falls through to the standard system rendering.
-            if (!wordyMode && isOwnerAlertSystemNote(trimmedSys)) {
-              return (
-                <div key={msg.id} className="flex justify-start my-1">
-                  <div className="max-w-[92%] sm:max-w-[75%] well px-3 py-2 t-desc text-ink-2 whitespace-pre-wrap break-words">
-                    {ownerAlertDisplayText(trimmedSys)}
-                  </div>
-                </div>
-              );
-            }
-            if (!wordyMode) return null; // Hide other system messages in non-wordy mode
-          }
-          // Replace tool-only assistant turns with a compact pill in non-wordy mode: the
-          // pill keeps the feed honest without dumping the full tool-call cards.
-          if (msg.role === 'assistant' && !wordyMode) {
-            const { text, blocks } = parseMessageContent(msg.content);
-            const hasToolUse = blocks?.some((b) => b.type === 'tool_use');
-            // Render channel-send tool calls as outbound bubbles: the user sees what
-            // was sent, not just a "⚙ imessage_send" gear.
-            const channelSend = blocks?.find(
-              (b) => b.type === 'tool_use' && b.name && isChannelSendBubbleTool(b.name),
-            );
-            // Hide the outbound bubble when the underlying tool call was refused;
-            // `toolResultById` above carries that verdict.
-            const channelSendErrored = channelSend?.id
-              ? toolResultById.get(channelSend.id)?.isError === true
-              : false;
-            // Every send that was not refused gets its own bubble, carrying only its own files.
-            const sends = (blocks ?? []).filter((b) => b.type === 'tool_use' && b.name && isChannelSendBubbleTool(b.name) && !(b.id && toolResultById.get(b.id)?.isError));
-            if (sends.length > 0) {
-              // The badge describes the SEND, so it rides on the ChannelSendBubble only:
-              // passing it to the text too would double-label (it stays outboundChannel=null).
-              const sendBadge = outboundChannelByAssistantId.get(msg.id) ?? null;
-              const sent = sends.flatMap((b) => sendFiles(msg, b));
-              return (
-                <div key={msg.id} className="flex flex-col gap-2">
-                  {text && (
-                    <AssistantBubble stamp={stamp(msg)} msg={{ ...msg, content: text, attachments: msg.attachments?.filter((a) => !sent.includes(a)) }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} under={underOf(msg)} />
-                  )}
-                  {sends.map((b, i) => <ChannelSendBubble stamp={stamp(msg)} key={b.id ?? i} msg={msg} toolUse={b} serverBadge={i === 0 ? sendBadge : null} sending={!toolResultById.has(b.id ?? '')} />)}
-                </div>
-              );
-            }
-            // Errored send with nothing else in this message: render nothing, so the
-            // user doesn't see a blocked attempt; recovery text renders separately.
-            if (channelSendErrored && !text) {
-              const otherToolUses = (blocks ?? []).filter(
-                (b) => b.type === 'tool_use' && b !== channelSend,
-              );
-              if (otherToolUses.length === 0) return null;
-            }
-            // Tool-only turn with no attachments: compact class-aware badge (or grouped
-            // row). One that carries attachments is a deliverable: fall through to
-            // AssistantBubble so the image/file chips render in regular mode.
-            if (!text && hasToolUse && !(msg.attachments && msg.attachments.length > 0)) {
-              const group = toolPillGrouping.groupByFirstId.get(msg.id);
-              const members = group ?? [msg];
-              return (
-                <ToolChipRow key={msg.id} chips={toolChips(members, toolResultById, wordyMode, liveTurnCutoff)} />
-              );
-            }
-          }
-          return <AssistantBubble stamp={stamp(msg)} key={msg.id} msg={msg} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={outboundChannelByAssistantId.get(msg.id) ?? null} under={underOf(msg)} />;
-        })}
+        {messages.map((msg, i) => (msg.isStreaming ? row(msg, i) : rows[i]))}
         </div>
         )}
         {showWorkingUi && !messages.some(m => m.isStreaming) && <ThinkingBubble step={nowDoing} />}
