@@ -1,373 +1,149 @@
-import { useState } from 'react';
+import { Fragment, memo, type ReactNode } from 'react';
+import { CodeBlock, InlineMarkdown, previewUrls, SourceBlock } from './InlineMarkdown';
 import { LinkPreview } from './LinkPreview';
-import {
-  splitCredentialPlaceholders,
-  credentialChipTitle,
-  CREDENTIAL_CHIP_LABEL,
-} from '../lib/credential-placeholder';
-import { copyTextToClipboard } from '../lib/clipboard';
 
-/** Chat markdown: fenced code, inline code, bold, italic, links with OG previews. No deps. Lines are kept apart by the
- *  line breaks in the text, so the root shows them. */
-export const Markdown = ({ content }: { content: string }) => {
-  const elements = parseMarkdown(content);
-  return <div className="t-talk whitespace-pre-wrap break-words">{elements}</div>;
+const FENCE = '```';
+const HEADING = /^(#{1,6})\s+(\S.*)$/;
+const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
+const ITEM = /^(\s*)([-*+]|\d{1,3}[.)])\s+(\S.*)$/;
+const QUOTE = /^>(?:\s(.*))?$/;
+/** A name under a message, unless more lines make it a list. */
+const SIGNED = /^- \S+\s*$/;
+const ROW = /^\s*\|.*\|\s*$/;
+const UNDER_HEADER = /^(?=.*\|)\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
+/** The start of a line that may still become a mark, a list item or a row. */
+const BEGUN = /^\s*(?:#{1,6}|[-*+_]{1,3}|>|\d{1,3}[.)]?|`{1,2}|\|.*)\s*$/;
+
+const depth = (line: string) => line.search(/\S/);   // -1: a blank line
+const cells = (row: string) => row.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim().replaceAll('\\|', '|'));
+
+/** While a message streams in: the words from here on cannot be told yet, so they wait for the next ones. */
+const undecided = (lines: string[], i: number) => {
+  const last = lines.length - 1;
+  return (i === last && (BEGUN.test(lines[i]) || SIGNED.test(lines[i]))) || (i === last - 1 && /^\s*\|/.test(lines[i]) && /^[\s|:-]*$/.test(lines[last]));
 };
 
-// URL detection is split so clickable can be told from previewable.
-// Clickable: http(s), ftp(s), sftp, smb, ssh, file (scheme://...) AND mailto:, tel:, sms:.
-// Previewable: only http(s); other schemes have no OG metadata the preview endpoint can fetch.
-const SCHEME_WITH_AUTHORITY = '(?:https?|ftps?|sftp|smb|ssh|file):\\/\\/[^\\s<>"\')\\]]+';
-const SCHEME_NO_AUTHORITY = '(?:mailto|tel|sms):[^\\s<>"\')\\]]+';
-const ANY_URL_RE = new RegExp(`${SCHEME_WITH_AUTHORITY}|${SCHEME_NO_AUTHORITY}`, 'g');
-function isPreviewableUrl(url: string): boolean {
-  return /^https?:\/\//i.test(url);
+/** The lines of the list that begins at `from`, by item and without the item's own indent, and where the list ends. */
+function readList(lines: string[], from: number): { items: string[][]; end: number } {
+  const [, indent, mark] = ITEM.exec(lines[from])!;
+  const items: string[][] = [];
+  const first = parseInt(mark, 10);
+  let before = first;
+  /** A number that does not go on ends the list, so each is drawn as it was said; a list of ones counts by itself. */
+  const sibling = (line: string) => {
+    const item = depth(line) < indent.length + 2 ? ITEM.exec(line) : null;
+    if (!item) return null;
+    const number = parseInt(item[2], 10);
+    const goesOn = Number.isNaN(first) ? Number.isNaN(number) : number === first + items.length || (number === 1 && before === 1);
+    if (goesOn) before = number;
+    return goesOn ? item[3] : null;
+  };
+  let i = from;
+  for (let blank = 0; i < lines.length; i++) {
+    const next = sibling(lines[i]);
+    if (depth(lines[i]) < 0) { blank++; continue; }
+    if (next !== null) items.push([next]);
+    else if (depth(lines[i]) > indent.length) items.at(-1)!.push(...Array<string>(blank).fill(''), lines[i]);
+    else { i -= blank; break; }
+    blank = 0;
+  }
+  return { end: i, items: items.map(([head, ...rest]) => {
+    const inner = Math.max(0, depth(rest.find((l) => l) ?? ''));
+    return [head, ...rest.map((l) => l.slice(Math.min(inner, Math.max(0, depth(l)))))];
+  }) };
 }
-// Cap previews per message: 5 cards, before chat becomes more cards than text.
-// Deduped so the same URL doesn't render twice.
-const MAX_PREVIEWS_PER_MESSAGE = 5;
 
-// ── Parser ──
+/** The one reader of markdown blocks. A `page` has paragraphs and large headings; elsewhere text keeps its own line
+ *  breaks: in `talk`, and `inside` an item or a quote. */
+function blocks(lines: string[], where: 'page' | 'talk' | 'inside', streaming: boolean): ReactNode[] {
+  const page = where === 'page';
+  const quoted = page ? /^>\s?(.*)$/ : QUOTE;
+  const Text = where === 'talk' ? 'span' : Fragment;
+  const out: ReactNode[] = [];
+  let text: string[] = [];
+  let spaced = false;   // a block that brings its own space stands above
+  let counted = 0;      // where the last numbered list stopped
+  const endText = (below: boolean) => {
+    let words = text.join('\n');
+    if (spaced) words = words.replace(/^(\s*\n)+/, '').replace(/^\s+$/, '');
+    if (below) words = words.replace(/\s+$/, '');
+    text = [];
+    spaced = below;
+    for (const part of page ? words.split(/\n\s*\n/).filter((p) => p.trim()) : words ? [words] : []) {
+      const drawn = part.split('\n').map((line, n) => <Fragment key={n}>{n > 0 && '\n'}<InlineMarkdown text={line} /></Fragment>);
+      out.push(page ? <p key={out.length} className="whitespace-pre-line">{drawn}</p> : <Text key={out.length}>{drawn}</Text>);
+    }
+  };
 
-function parseMarkdown(text: string): React.ReactNode[] {
-  const lines = text.split('\n');
-  const result: React.ReactNode[] = [];
   let i = 0;
-  let key = 0;
-
-  // URLs inside fenced blocks are example snippets, not links: only non-code text is scanned.
-  const nonCodeText: string[] = [];
-
-  while (i < lines.length) {
-    // Fenced block: ```lang. `lang === 'source'` (optional /subtype, e.g. `source/transcript`)
-    // routes to the word-wrapped SourceBlock; everything else is a normal CodeBlock.
-    if (lines[i].startsWith('```')) {
-      const lang = lines[i].slice(3).trim();
-      const codeLines: string[] = [];
+  while (i < lines.length && !(streaming && undecided(lines, i))) {
+    const line = lines[i];
+    const heading = HEADING.exec(line);
+    const number = parseInt(ITEM.exec(line)?.[2] ?? '', 10);
+    if (line.startsWith(FENCE)) {
+      endText(false);
+      const lang = line.slice(FENCE.length).trim();
+      const from = ++i;
+      while (i < lines.length && !lines[i].startsWith(FENCE)) i++;
+      const code = lines.slice(from, i++).join('\n');
+      const source = /^source(?:$|\/(.*))/i.exec(lang);
+      out.push(source ? <SourceBlock key={out.length} body={code} label={source[1]} /> : <CodeBlock key={out.length} code={code} language={lang} />);
+    } else if (heading) {
+      endText(true);
+      // A message is no page of its own: its headings stand below the room's.
+      const Tag = `h${Math.min(6, heading[1].length + (page ? 0 : 2))}` as 'h1';
+      out.push(<Tag key={out.length}><InlineMarkdown text={heading[2]} /></Tag>);
       i++;
-      while (i < lines.length && !lines[i].startsWith('```')) {
-        codeLines.push(lines[i]);
-        i++;
-      }
-      if (i < lines.length) i++; // skip closing ```
-
-      const langLower = lang.toLowerCase();
-      const isSource = langLower === 'source' || langLower.startsWith('source/');
-      if (isSource) {
-        const subtype = langLower.startsWith('source/') ? lang.slice('source/'.length) : null;
-        result.push(
-          <SourceBlock
-            key={key++}
-            body={codeLines.join('\n')}
-            label={subtype || 'source'}
-          />,
-        );
-      } else {
-        result.push(
-          <CodeBlock key={key++} code={codeLines.join('\n')} language={lang} />,
-        );
-      }
+    } else if (RULE.test(line)) {
+      endText(true);
+      out.push(<hr key={out.length} />);
+      i++;
+    } else if (ROW.test(line) && UNDER_HEADER.test(lines[i + 1] ?? '')) {
+      endText(true);
+      const rows: string[][] = [];
+      // The row that is still being written waits.
+      for (i += 2; i < lines.length - (streaming ? 1 : 0) && ROW.test(lines[i]); i++) rows.push(cells(lines[i]));
+      out.push(
+        <div key={out.length} className="md-table">
+          <table>
+            <thead><tr>{cells(line).map((c, n) => <th key={n}><InlineMarkdown text={c} /></th>)}</tr></thead>
+            <tbody>{rows.map((r, n) => <tr key={n}>{r.map((c, m) => <td key={m}><InlineMarkdown text={c} /></td>)}</tr>)}</tbody>
+          </table>
+        </div>);
+    } else if (quoted.test(line)) {
+      endText(true);
+      const quote: string[] = [];
+      for (; i < lines.length && quoted.test(lines[i]); i++) quote.push(quoted.exec(lines[i])![1] ?? '');
+      out.push(<blockquote key={out.length} className="whitespace-pre-line">{blocks(quote, 'inside', streaming && i === lines.length)}</blockquote>);
+    } else if (ITEM.test(line) && (Number.isNaN(number) || number === 1 || number === counted + 1)
+      && !(where === 'talk' && SIGNED.test(line) && text.some((l) => l.trim()) && !lines.slice(i + 1).some((l) => l.trim()))) {
+      endText(true);
+      const { items, end } = readList(lines, i);
+      i = end;
+      const List = Number.isNaN(number) ? 'ul' : 'ol';
+      if (List === 'ol') counted = number + items.length - 1;
+      out.push(
+        <List key={out.length} start={List === 'ol' ? number : undefined}>
+          {items.map((item, n) => <li key={n} className="whitespace-pre-line">{blocks(item, 'inside', streaming && end === lines.length && n === items.length - 1)}</li>)}
+        </List>);
     } else {
-      // Regular line: collect consecutive non-code lines into a paragraph
-      const paraLines: string[] = [];
-      while (i < lines.length && !lines[i].startsWith('```')) {
-        paraLines.push(lines[i]);
-        i++;
-      }
-      nonCodeText.push(paraLines.join('\n'));
-
-      result.push(
-        <span key={key++}>
-          {paraLines.map((line, li) => (
-            <span key={li}>
-              {li > 0 && '\n'}
-              <InlineMarkdown text={line} />
-            </span>
-          ))}
-        </span>,
-      );
+      text.push(line);
+      i++;
     }
   }
-
-  // Every previewable URL in non-code text gets a card, deduped and capped; fenced
-  // code is excluded on purpose, those are example snippets, not links to follow.
-  const seen = new Set<string>();
-  const previewUrls: string[] = [];
-  const haystack = nonCodeText.join('\n');
-  for (const match of haystack.matchAll(ANY_URL_RE)) {
-    const raw = match[0];
-    // Split first if the capture holds a duplicated scheme, so the preview fetches the
-    // FIRST URL alone rather than a concatenation that would 404.
-    // Then strip trailing junk (punct, backticks, brackets, quotes) agents smear on.
-    const { primary } = splitOnRepeatedScheme(raw);
-    const cleaned = primary.replace(HREF_TRAIL_JUNK_RE, '');
-    if (!isPreviewableUrl(cleaned)) continue;
-    if (seen.has(cleaned)) continue;
-    seen.add(cleaned);
-    previewUrls.push(cleaned);
-    if (previewUrls.length >= MAX_PREVIEWS_PER_MESSAGE) break;
-  }
-  for (const url of previewUrls) {
-    result.push(<LinkPreview key={`preview-${key++}`} url={url} />);
-  }
-
-  return result;
-}
-
-// ── Fenced Code Block ──
-
-export const CodeBlock = ({ code, language }: { code: string; language: string }) => {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    void copyTextToClipboard(code).then((ok) => {
-      if (!ok) return;
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
-
-  return (
-    <div className="my-2 round-s bg-transparent border border-hair overflow-hidden">
-      <div className="flex items-center justify-between px-3 py-1.5 bg-tint border-b border-hair">
-        <span className="t-value text-ink-3">{language || 'code'}</span>
-        <button
-          onClick={handleCopy}
-          className="link t-desc"
-        >
-          {copied ? 'Copied!' : 'Copy'}
-        </button>
-      </div>
-      <pre className="px-3 py-2 t-value text-ink-2 overflow-x-auto whitespace-pre">
-        {code}
-      </pre>
-    </div>
-  );
-};
-
-// ── Source Block ──
-// CodeBlock's shell (header + copy) with the body in the default sans font, word-wrapped:
-// content to read, not code, copied as one unit. Agents trigger it with ```source ... ```.
-const SourceBlock = ({ body, label }: { body: string; label?: string }) => {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () => {
-    void copyTextToClipboard(body).then((ok) => {
-      if (!ok) return;
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
-
-  return (
-    <div className="my-2 round-s bg-transparent border border-hair overflow-hidden">
-      <div className="flex items-center justify-between px-3 py-1.5 bg-tint border-b border-hair">
-        <span className="t-desc text-ink-3">{label || 'source'}</span>
-        <button
-          onClick={handleCopy}
-          className="link t-desc"
-        >
-          {copied ? 'Copied!' : 'Copy'}
-        </button>
-      </div>
-      <div className="px-3 py-2 t-talk text-ink whitespace-pre-wrap break-words">
-        {body}
-      </div>
-    </div>
-  );
-};
-
-// ── Inline Markdown (bold, italic, inline code, links) ──
-
-export function InlineMarkdown({ text }: { text: string }): React.ReactNode {
-  const parts: React.ReactNode[] = [];
-  let remaining = text;
-  let key = 0;
-
-  while (remaining.length > 0) {
-    // Inline code: `...`
-    const codeMatch = remaining.match(/^(.*?)`([^`]+)`/);
-    if (codeMatch) {
-      if (codeMatch[1]) parts.push(processInline(codeMatch[1], key++));
-      parts.push(
-        <code
-          key={key++}
-          className="px-1.5 py-0.5 bg-transparent border border-hair round-s t-value text-busy-ink"
-        >
-          {codeMatch[2]}
-        </code>,
-      );
-      remaining = remaining.slice(codeMatch[0].length);
-      continue;
-    }
-
-    // No more inline code: process the rest
-    parts.push(processInline(remaining, key++));
-    break;
-  }
-
-  return <>{parts}</>;
-}
-
-// Trailing junk LLMs frequently smear onto a URL that never belongs in an href: sentence
-// punctuation; backticks (a closing tick inside the href gets encoded by browsers as %60);
-// quote marks; unopened closers ] } > ); a stray backslash from failed escaping.
-const HREF_TRAIL_JUNK_RE = /[.,;:!?`"'’”\]\}>)\\]+$/;
-
-// Agents sometimes write one URL twice with no space, which captures as one 404 href: link the first,
-// leave the repeat as plain text. A different address nested inside a URL is part of that URL.
-function splitOnRepeatedScheme(url: string): { primary: string; rest: string } {
-  // Look for "http://" or "https://" AFTER position 8 (past the initial scheme).
-  const re = /https?:\/\//g;
-  const matches = Array.from(url.matchAll(re));
-  if (matches.length <= 1) return { primary: url, rest: '' };
-  const secondIdx = matches[1].index ?? -1;
-  if (secondIdx <= 8 || !url.slice(secondIdx).startsWith(url.slice(0, secondIdx))) return { primary: url, rest: '' };
-  return { primary: url.slice(0, secondIdx), rest: url.slice(secondIdx) };
-}
-
-// A clickable URL anchor: trailing junk splits off so "see https://example.com." links to the
-// URL and shows the period as text; a doubled URL renders first as anchor, rest as plain text.
-function renderUrl(url: string, key: number): React.ReactNode[] {
-  const { primary, rest } = splitOnRepeatedScheme(url);
-  let href = primary;
-  let trailing = '';
-  const trailMatch = href.match(HREF_TRAIL_JUNK_RE);
-  if (trailMatch) {
-    trailing = trailMatch[0];
-    href = href.slice(0, href.length - trailing.length);
-  }
-  const out: React.ReactNode[] = [
-    <a key={key} href={href} target="_blank" rel="noopener noreferrer"
-      className="text-busy-ink hover:underline break-all">
-      {href}
-    </a>,
-  ];
-  if (trailing) out.push(trailing);
-  if (rest) out.push(rest);
+  endText(false);
   return out;
 }
 
-// Render a markdown link [text](url) where visible text and href may differ; same junk rule.
-// A credential the platform is holding, drawn where its value would have been. The engine
-// substitutes the placeholder on the wire (see `secret-values.ts`); the DECISION of what is
-// a placeholder lives in `lib/credential-placeholder.ts`, this component only draws. The
-// token's literal text is deliberately absent here so the pattern can't drift from the engine's.
-const CredentialChip = ({ tag }: { tag: string | null }) => (
-  <span className="badge" data-tip={credentialChipTitle(tag)}>{CREDENTIAL_CHIP_LABEL}
-  </span>
-);
+const read = (content: string, where: 'page' | 'talk', streaming = false) => blocks(content.replace(/\r\n/g, '\n').split('\n'), where, streaming);
 
-function renderMarkdownLink(text: string, url: string, key: number): React.ReactNode {
-  let href = url.trim();
-  const trailMatch = href.match(HREF_TRAIL_JUNK_RE);
-  if (trailMatch) href = href.slice(0, href.length - trailMatch[0].length);
-  return (
-    <a key={key} href={href} target="_blank" rel="noopener noreferrer"
-      className="text-busy-ink hover:underline break-all">
-      {text}
-    </a>
-  );
-}
+/** A document: the canvas and the release notes. */
+export const MarkdownPage = ({ content }: { content: string }) => <>{read(content, 'page')}</>;
 
-// Emphasis, markdown links, angle links, and bare URLs. URLs win ties with bold/italic, and
-// bold/italic content is processed recursively, so `**https://example.com**` stays clickable inside.
-// A credential placeholder is a SUBSTITUTION, not a formatting token, so it splits out BEFORE
-// the formatting pass: no formatting rule can reinterpret part of the span, and the decision
-// of what IS a placeholder stays in one pure, suite-driven function, not another regex here.
-function processInline(text: string, baseKey: number): React.ReactNode {
-  const segments = splitCredentialPlaceholders(text);
-
-  // FAST PATH ONLY, written in this direction deliberately: the segment walk is the DEFAULT,
-  // so a broken or disabled guard fails toward drawing chips rather than toward leaking the
-  // raw token back onto the page.
-  if (segments.length === 1 && segments[0].kind === 'text') {
-    return processInlineFormatting(text, baseKey);
-  }
-
-  return (
-    <span key={baseKey}>
-      {segments.map((s, i) => (s.kind === 'credential'
-        ? <CredentialChip key={`c${baseKey}-${i}`} tag={s.tag} />
-        : <span key={`t${baseKey}-${i}`}>{processInlineFormatting(s.text, baseKey * 100 + i)}</span>))}
-    </span>
-  );
-}
-
-function processInlineFormatting(text: string, baseKey: number): React.ReactNode {
-  const parts: React.ReactNode[] = [];
-  let remaining = text;
-  let key = baseKey * 1000;
-
-  // Pre-built regex for bare URLs (any scheme).
-  const URL_RE = new RegExp(`^(.*?)(${SCHEME_WITH_AUTHORITY}|${SCHEME_NO_AUTHORITY})`);
-
-  while (remaining.length > 0) {
-    // Each token type matches; push order into `candidates` decides precedence on ties
-    // (stable sort), so a URL at bold's index still wins and stays clickable inside the bold.
-    const mdLinkMatch = remaining.match(
-      // [text](url): text is anything but ], url is anything but ).
-      /^(.*?)\[([^\]]+)\]\((https?:\/\/[^\s)]+|(?:ftps?|sftp|smb|ssh|file):\/\/[^\s)]+|(?:mailto|tel|sms):[^\s)]+)\)/,
-    );
-    const angleMatch = remaining.match(
-      // <url>: a bare URL in angle brackets, LLMs use these to "protect" a link from formatting.
-      new RegExp(`^(.*?)<(${SCHEME_WITH_AUTHORITY}|${SCHEME_NO_AUTHORITY})>`),
-    );
-    const urlMatch = remaining.match(URL_RE);
-    const boldMatch = remaining.match(/^(.*?)\*\*(.+?)\*\*/);
-    const italicMatch = remaining.match(/^(.*?)\*(.+?)\*/);
-
-    const candidates: Array<{ type: string; index: number; match: RegExpMatchArray }> = [];
-    // Ties resolve in push order: explicit link forms, then bare URL, then formatting.
-    if (mdLinkMatch) candidates.push({ type: 'mdlink', index: mdLinkMatch[1].length, match: mdLinkMatch });
-    if (angleMatch) candidates.push({ type: 'angle', index: angleMatch[1].length, match: angleMatch });
-    if (urlMatch) candidates.push({ type: 'url', index: urlMatch[1].length, match: urlMatch });
-    if (boldMatch) candidates.push({ type: 'bold', index: boldMatch[1].length, match: boldMatch });
-    if (italicMatch) candidates.push({ type: 'italic', index: italicMatch[1].length, match: italicMatch });
-
-    if (candidates.length === 0) {
-      parts.push(remaining);
-      break;
-    }
-
-    candidates.sort((a, b) => a.index - b.index);
-    const winner = candidates[0];
-
-    if (winner.type === 'mdlink') {
-      const m = winner.match;
-      if (m[1]) parts.push(m[1]);
-      parts.push(renderMarkdownLink(m[2], m[3], key++));
-      remaining = remaining.slice(m[0].length);
-    } else if (winner.type === 'angle') {
-      const m = winner.match;
-      if (m[1]) parts.push(m[1]);
-      parts.push(...renderUrl(m[2], key++));
-      remaining = remaining.slice(m[0].length);
-    } else if (winner.type === 'url') {
-      const m = winner.match;
-      if (m[1]) parts.push(m[1]);
-      parts.push(...renderUrl(m[2], key++));
-      remaining = remaining.slice(m[0].length);
-    } else if (winner.type === 'bold') {
-      const m = winner.match;
-      if (m[1]) parts.push(m[1]);
-      parts.push(
-        <strong key={key++} className="font-medium text-ink">
-          {processInline(m[2], baseKey * 100 + key)}
-        </strong>,
-      );
-      remaining = remaining.slice(m[0].length);
-    } else if (winner.type === 'italic') {
-      const m = winner.match;
-      if (m[1]) parts.push(m[1]);
-      parts.push(
-        <em key={key++} className="italic">
-          {processInline(m[2], baseKey * 100 + key)}
-        </em>,
-      );
-      remaining = remaining.slice(m[0].length);
-    }
-  }
-
-  return parts.length === 1 && typeof parts[0] === 'string' ? parts[0] : <span key={baseKey}>{parts}</span>;
-}
+/** What an agent says, with a card for each address outside its code. */
+export const Markdown = memo(({ content, streaming }: { content: string; streaming?: boolean }) => (
+  <div className="talk t-talk whitespace-pre-wrap break-words">
+    {read(content, 'talk', streaming)}
+    {previewUrls(content.split(/^\s*```.*$/m).filter((_, n) => n % 2 === 0).join('\n')).map((url) => <LinkPreview key={url} url={url} />)}
+  </div>
+));

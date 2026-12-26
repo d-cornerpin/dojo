@@ -6,7 +6,7 @@ import { copyTextToClipboard } from '../lib/clipboard';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useRightDock, type DockSpec } from './RightDockProvider';
 import { useActiveAgent } from './ActiveAgentProvider';
-import { CanvasMarkdown } from './CanvasMarkdown';
+import { MarkdownPage } from './Markdown';
 import { CanvasCode } from './CanvasCode';
 
 /*
@@ -253,7 +253,7 @@ export function CanvasView({ dock, size }: { size?: ReactNode; dock: Extract<Doc
         if (MARKDOWN_EXTS.has(ext)) {
           body = (
             <div className="dojo3-canvas__doc dojo3-canvas__doc--md">
-              <CanvasMarkdown content={meta.text} />
+              <MarkdownPage content={meta.text} />
             </div>
           );
         } else if (ext === '.json') {

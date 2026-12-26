@@ -1,4 +1,4 @@
-// The lines of an answer are kept apart by the line breaks in its text, so what holds the text shows them.
+// An answer's list and table are drawn, and its other lines are kept apart by the line breaks in its text.
 import { expect, it, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 
@@ -23,6 +23,8 @@ it('shows a list, a table and an address line by line', async () => {
   ] } as never);
   const { container } = render(chatPage);
   await waitFor(() => expect(container.querySelector('.bubble-assistant')?.textContent).toContain('Springfield'));
-  const shown = [...container.querySelectorAll('.bubble-assistant .whitespace-pre-wrap, .bubble-assistant.whitespace-pre-wrap')];
-  expect(shown.map((part) => part.textContent)).toContain(answer);
+  const said = container.querySelector('.bubble-assistant .whitespace-pre-wrap')!;
+  expect([...said.querySelectorAll('li')].map((item) => item.textContent)).toEqual(['The hall', 'The barn']);
+  expect([...said.querySelectorAll('tr')].map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([['Place', 'Price'], ['Hall', '90']]);
+  expect(said.textContent).toContain('12 Lake Road\nSpringfield');
 });

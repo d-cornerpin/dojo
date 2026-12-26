@@ -1,7 +1,7 @@
 // An address inside an address is one link; the same address written twice links once.
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
-import { InlineMarkdown } from '../components/Markdown';
+import { InlineMarkdown } from '../components/InlineMarkdown';
 
 const hrefs = (text: string) =>
   [...render(<InlineMarkdown text={text} />).container.querySelectorAll('a')].map((a) => a.getAttribute('href'));

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import * as api from '../../lib/api';
 import { DataBackupNotice } from '../DataBackupNotice';
 import { DiskSpaceNotice } from '../DiskSpaceNotice';
-import { CanvasMarkdown } from '../CanvasMarkdown';
+import { MarkdownPage } from '../Markdown';
 import { formatDateShort } from '../../lib/dates';
 import { useRestartWait } from '../../lib/use-restart-wait';
 import { Button, Cards, Choice, FoldCard, LoadFailed, Loading, Note, Question, Row } from '../ui';
@@ -161,7 +161,7 @@ export const UpdateTab = () => {
           <div>
             <span className="t-label block mb-1.5">{updateInfo.updateAvailable ? 'Release notes' : `What's new in ${updateInfo.currentVersion}`}</span>
             <div className="mt-1 t-desc break-words max-h-60 overflow-y-auto">
-              <CanvasMarkdown content={updateInfo.releaseNotes} />
+              <MarkdownPage content={updateInfo.releaseNotes} />
             </div>
           </div>
         )}

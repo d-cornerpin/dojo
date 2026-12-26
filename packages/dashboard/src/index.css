@@ -15,6 +15,7 @@
     /* Text, by its job: nothing in the dashboard has another size. `talk` is the conversation, read and written. */
     --t-page: 500 clamp(27px,2.3vw,36px)/1.18 var(--f-ui);
     --t-title: 500 16px/1.35 var(--f-ui);
+    --t-head: 500 18px/1.35 var(--f-ui);
     --t-talk: 400 16px/1.6 var(--f-body);
     --t-body: 400 15px/1.54 var(--f-body);
     --t-field: 500 15px/1.45 var(--f-body);
@@ -553,6 +554,21 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dojo3-canvas__code--hl .tok-key  { color: var(--busy-ink); }
 .dojo3-canvas__code--hl .tok-punc { color: var(--ink-3); }
 
+/* Markdown: what a page and a message share. A wide table scrolls inside itself. */
+:is(.talk,.dojo3-canvas__doc--md) { & ul { list-style: disc; } & ol { list-style: decimal; } & li::marker { color: var(--ink-3); } & td { vertical-align: top; } & :is(th,td) { min-width: 72px; overflow-wrap: break-word; } }
+.md-table { overflow-x: auto; }
+/* Markdown in a message: calm, each block with its own space and none at the ends */
+.talk :is(h3,h4,h5,h6) { margin: 18px 0 6px; font: var(--t-title); color: var(--ink); }
+.talk :is(h3,h4) { font: var(--t-head); letter-spacing: -.018em; }
+.talk :is(ul,ol) { margin: 8px 0 12px; padding-left: 1.6em; }
+.talk li { margin: 4px 0; }
+.talk li > :is(ul,ol) { margin: 4px 0; }
+.talk .md-table { margin: 12px 0 14px; }
+.talk blockquote { margin: 12px 0; padding-left: 12px; border-left: 2px solid var(--hair); color: var(--ink-2); }
+.talk hr { margin: 16px 0; border: 0; border-top: 1px solid var(--hair); }
+.talk > :first-child { margin-top: 0; }
+.talk > :last-child { margin-bottom: 0; }
+
 /* Markdown prose inside the canvas */
 .dojo3-canvas__doc--md h1,
 .dojo3-canvas__doc--md h2,
@@ -582,7 +598,8 @@ details[open] > summary::after { transform: rotate(45deg); }
   border-left: 3px solid var(--accent-line);
   color: var(--ink-3);
 }
-.dojo3-canvas__doc--md table { border-collapse: collapse; margin: 1em 0; font-size: 0.92em; }
+.dojo3-canvas__doc--md .md-table { margin: 1em 0; }
+.dojo3-canvas__doc--md table { border-collapse: collapse; font-size: 0.92em; }
 .dojo3-canvas__doc--md th,
 .dojo3-canvas__doc--md td { border: 1px solid var(--hair); padding: 6px 10px; text-align: left; }
 .dojo3-canvas__doc--md img { max-width: 100%; border-radius: var(--r-s); }

@@ -15,7 +15,7 @@ export function stripVoiceMarkers(text: string): string {
   out = out.replace(DELIVER_CUE_RE, '');
   out = stripNoReplySentinel(out);
   out = out.replace(PAUSE_MARKER_RE, ' ');
-  out = out.replace(/ {2,}/g, ' ');
+  out = out.replace(/(?<=\S) {2,}/g, ' ');   // a line keeps its indent
   out = out.replace(/[ \t]+\n/g, '\n');
   out = out.replace(/\n{3,}/g, '\n\n');
   return out.trim();

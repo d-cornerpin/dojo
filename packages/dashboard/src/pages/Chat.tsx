@@ -277,7 +277,7 @@ const AssistantBubble = ({
             {wordyMode && msg.modelId && (
               <div className="t-desc text-ink-3 mb-1">{modelNames[msg.modelId] ?? msg.modelId}</div>
             )}
-            <Markdown content={displayText} />
+            <Markdown content={displayText} streaming={msg.isStreaming} />
             {msg.isStreaming && <span className="inline-flex ml-1 align-middle text-accent"><Dots /></span>}
           </div>
         )}
