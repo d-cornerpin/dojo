@@ -210,6 +210,12 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
     residual: 'a file an earlier tool call influenced is read when the platform acts, so it is gate-DECIDED and not facade-carried.',
   },
   {
+    file: 'microsoft/office-canvas-copy.ts',
+    klass: 'honest-label',
+    why: 'The canvas copy of a OneDrive workbook is brought up to date after Excel saves, when the tool call that asked for the edit has ended and the facade refuses every write.',
+    residual: 'one copy under the agent\'s own uploads/onedrive folder, in a folder named by a hash and under the document\'s base name; the write is not facade-carried.',
+  },
+  {
     file: 'tools/file-set-count.ts',
     klass: 'honest-label',
     why: 'The file-set measure is counted by the engine at the end of a turn and at a close, outside any tool call\'s capability. Before every count the measure is checked with file_list\'s own gates for the agent (agent/tools/cat/measure-door.ts refusalFor), so the walk only reads a tree the agent\'s read grant covers.',
