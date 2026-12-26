@@ -57,7 +57,7 @@ export function queuePendingAttachments(
   withUnit(() => attachments.forEach((att, i) => insertArtifact(agentId, 'attachment', att, i === 0 ? cap : null)));
 }
 
-const UNDELIVERED = "agent_id = @agentId AND delivered_at IS NULL AND kind != 'link'";
+const UNDELIVERED = "agent_id = @agentId AND delivered_at IS NULL AND kind NOT IN ('link', 'shown')";
 /** The row's turn worked a job or request `w` for which `which` holds, by that work's own record of its turns. */
 const TURN_WORKED = (which: string): string => `EXISTS (SELECT 1 FROM work w JOIN work_events e ON e.work_id = w.id AND e.kind = 'claim_turn'
   WHERE ${which} AND json_extract(e.payload, '$.turn_number') = turn_artifacts.turn_number)`;
@@ -173,13 +173,14 @@ export function drainAbandonedAttachments(agentId: string): QueuedFiles[] {
 }
 
 // Link artifacts: a written file (no url yet) or a shared one, recorded at the source so the
-// finalize backstop reads rows, not tool-result prose. kind='link' rows are excluded from the drains.
-export function queueLinkArtifact(agentId: string, filePath: string, link: { url: string } | { size: number }): void {
+// finalize backstop reads rows, not tool-result prose. kind='shown' is a file the owner saw in the canvas, or a
+// presentation made on this Mac, read only by Activity. Both kinds are excluded from the drains.
+export function queueLinkArtifact(agentId: string, filePath: string, link: { url: string } | { size: number }, kind: 'link' | 'shown' = 'link'): void {
   try {
     getDb().prepare(`
       INSERT INTO turn_artifacts (id, agent_id, turn_number, kind, path, caption, payload_json, queued_at, created_at, updated_at)
-      VALUES (?, ?, ?, 'link', ?, NULL, ?, datetime('now'), datetime('now'), datetime('now'))
-    `).run(uuidv4(), agentId, turnStamp(agentId).turnNumber, filePath, JSON.stringify(link));
+      VALUES (?, ?, ?, ?, ?, NULL, ?, datetime('now'), datetime('now'), datetime('now'))
+    `).run(uuidv4(), agentId, turnStamp(agentId).turnNumber, kind, filePath, JSON.stringify(link));
   } catch (err) {
     logger.warn('queueLinkArtifact failed (backstop will not see this file)', {
       agentId, path: filePath, error: err instanceof Error ? err.message : String(err),

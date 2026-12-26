@@ -12,6 +12,7 @@ vi.mock('../../../../gateway/ws.js', async () => (await import('./helpers/fake-o
 import { drive } from './helpers/fake-onedrive.js';
 import { scratchDojo, MAIN } from '../../__tests__/scratch-dojo.js';
 import { getCurrentCanvas } from '../../../canvas-state.js';
+import { getDb } from '../../../../db/connection.js';
 
 const { text } = await scratchDojo('onedrive-canvas');
 const run = (name: string, args: Record<string, unknown>) => text(MAIN, name, args);
@@ -24,6 +25,7 @@ describe('a new OneDrive document', () => {
     expect(out).toContain('File ID: new-1\nOpen: https://drive.test/new-1');
     expect(out).toContain('copy of this OneDrive document is now open in the canvas');
     expect(shown()!.title).toBe('Plan notes.docx');
+    expect(getDb().prepare("SELECT path FROM turn_artifacts WHERE kind = 'shown'").pluck().all(), 'and Activity can show it').toEqual([shown()!.path]);
     expect(fs.readFileSync(shown()!.path).equals(drive.files.get('new-1')!.bytes)).toBe(true);
   });
 });

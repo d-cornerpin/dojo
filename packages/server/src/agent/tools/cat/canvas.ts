@@ -12,7 +12,7 @@ import { broadcast } from '../../../gateway/ws.js';
 import { setCurrentCanvas } from '../../canvas-state.js';
 import { viewCanvas } from '../../canvas-view.js';
 import { isEmbeddable, captureSiteScreenshot, guardPageAddress } from '../../site-snapshot.js';
-import { queueScreenChip } from '../../pending-attachments.js';
+import { queueLinkArtifact, queueScreenChip } from '../../pending-attachments.js';
 import { resolvePath, sharePathGuard } from '../../path-guards.js';
 import { statOf } from '../../path-resolve.js';
 import { auditLog, permissionDeniedMessage, registerSharedFile, toDashboardPath, queueCanvasDocAttachment } from '../util.js';
@@ -75,6 +75,7 @@ export const canvasHandlers: ToolHandlerMap = {
     broadcast({ type: 'dock:open', agentId, data: { kind: 'canvas', html, url, title, path: canvasPath } });
     setCurrentCanvas(agentId, { kind: 'canvas', html, url, path: canvasPath, title });
     if (canvasPath) queueCanvasDocAttachment(agentId, canvasPath, url ?? null);
+    if (canvasPath && url) queueLinkArtifact(agentId, canvasPath, { url }, 'shown');
     content = `Canvas opened in the user's right dock${title ? ` ("${title}")` : ''}. The user can now see it.${canvasPath ? ' Edits you make to this file (file_write/file_patch/file_append) will refresh the canvas automatically.' : ''} Call canvas_read if you need to look at it yourself.`;
     return { content, isError };
   },

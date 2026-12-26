@@ -68,14 +68,14 @@ function forAContact(r: Row): boolean {
 function* found(where = '1', params: Record<string, unknown> = {}): Generator<Row> {
   const rows = getDb().prepare(`
     SELECT m.id, m.seq, m.agent_id AS agentId, a.name AS agentName, a.status, m.content AS text, m.created_at AS at,
-           m.seen_at AS seenAt, m.attachments, CASE WHEN ${LAST_WORD} THEN m.turn_number END AS turnNumber, ${MISSED} AS missed,
+           m.seen_at AS seenAt, m.attachments, CASE WHEN ${LAST_WORD} OR m.origin_intent IS '${RAISE_TO_OWNER_INTENT}' THEN m.turn_number END AS turnNumber, ${MISSED} AS missed,
            COALESCE(t.source_message_id, CASE WHEN m.root_kind = 'ask' THEN m.root_id END) AS askedBy
       FROM ${FROM}
      WHERE ${SAID} AND (${BROUGHT} OR ${MISSED}) AND ${where} ORDER BY m.seq DESC`).iterate({ main: getPrimaryAgentId(), system: JSON.stringify(getSystemServiceAgentIds()), ...params }) as IterableIterator<Row>;
   for (const row of rows) if (!forAContact(row)) yield row;
 }
 
-/** The files of a message and, for a turn's last word, of its turn, each once. The same path is the same file; so are
+/** The files of a message and, for a raise or a turn's last word, of its turn, each once. The same path is the same file; so are
  *  an upload copy and an original of one name and size. */
 function filesOf(r: Row): ActivityFile[] {
   const made = r.turnNumber === null ? [] : getDb().prepare(`SELECT json_set(payload_json, '$.path', path) FROM turn_artifacts

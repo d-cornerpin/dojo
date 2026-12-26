@@ -9,7 +9,8 @@ import { isPrimaryAgent } from '../../../config/platform.js';
 import { isMicrosoftConnected } from '../../../microsoft/auth.js';
 import { executeOfficeTool } from '../../../microsoft/tools-office.js';
 import { oneDriveCopy } from '../../../microsoft/office-canvas-copy.js';
-import { auditLog, openFileInCanvas, localOfficePathFromResult } from '../util.js';
+import { auditLog, openFileInCanvas, localOfficePathFromResult, registerSharedFile } from '../util.js';
+import { queueLinkArtifact } from '../../pending-attachments.js';
 import type { ToolHandler, ToolHandlerMap } from '../handler.js';
 
 const officeBody: ToolHandler = async ({ agentId, name, args }) => {
@@ -46,6 +47,10 @@ const officeBody: ToolHandler = async ({ agentId, name, args }) => {
     ]);
     content = await executeOfficeTool(name, args, agentId, agentRow?.name ?? agentId);
     isError = content.startsWith('Error');
+    // No canvas shows a presentation: one made on this Mac is offered as a file.
+    const deck = !isError && name === 'office_create_presentation' ? localOfficePathFromResult(content) : null;
+    const url = deck && registerSharedFile(agentId, deck);
+    if (deck && url) queueLinkArtifact(agentId, deck, { url }, 'shown');
     if (!isError && OFFICE_CANVAS_TOOLS.has(name)) {
       const localPath = localOfficePathFromResult(content);
       const shownPath = localPath ?? await oneDriveCopy(agentId, args, content);

@@ -41,6 +41,7 @@ vi.mock('../../../services/tunnel.js', () => ({
   outsideBase: (): string | null => null,
 }));
 vi.mock('../../pending-attachments.js', () => ({
+  queueLinkArtifact: (): void => {},
   queueCanvasDoc: (_agentId: string, doc: { fileId: string; path: string }): void => { chips.push(doc); },
 }));
 vi.mock('../../canvas-state.js', () => ({

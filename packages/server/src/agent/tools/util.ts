@@ -17,7 +17,7 @@ import { turnStamp } from '../turn-context.js';
 import { userWords, currentAddress, replyChannelWords } from '../v2/turn-address.js';
 import { redactText } from '../../inspect/redact.js';
 import { broadcast } from '../../gateway/ws.js';
-import { queueCanvasDoc } from '../pending-attachments.js';
+import { queueCanvasDoc, queueLinkArtifact } from '../pending-attachments.js';
 import { setCurrentCanvas, getCurrentCanvas } from '../canvas-state.js';
 
 /** Shared toolbox logger: log through this, so every line carries the `tools` label. */
@@ -256,6 +256,15 @@ export function queueCanvasDocAttachment(agentId: string, filePath: string, down
   } catch { /* best effort, never let a UI chip break a tool */ }
 }
 
+/** The canvas already shows this file: refresh it, and note that this turn showed it. */
+function refreshShown(agentId: string, filePath: string): boolean {
+  const cur = getCurrentCanvas(agentId);
+  if (cur?.kind !== 'canvas' || cur.path !== filePath) return false;
+  broadcastCanvasUpdate(agentId, filePath);
+  if (cur.url) queueLinkArtifact(agentId, filePath, { url: cur.url }, 'shown');
+  return true;
+}
+
 // Keep the canvas in sync after a write: a written page is checked first, and its problems go back
 // to the agent with no open; else already showing this exact file, refresh; else AUTO-OPEN.
 export async function syncCanvasAfterWrite(agentId: string, filePath: string): Promise<{ opened: boolean; problems?: string[] }> {
@@ -265,8 +274,8 @@ export async function syncCanvasAfterWrite(agentId: string, filePath: string): P
     const problems = await pageProblems(filePath);
     if (problems.length) return { opened: false, problems };
   }
-  const cur = getCurrentCanvas(agentId);
-  if ((cur?.kind === 'canvas' && cur.path === filePath) || !CANVAS_VIEWABLE_EXTS.has(ext)) {
+  if (refreshShown(agentId, filePath)) return { opened: false };
+  if (!CANVAS_VIEWABLE_EXTS.has(ext)) {
     broadcastCanvasUpdate(agentId, filePath);
     return { opened: false };
   }
@@ -279,11 +288,7 @@ export function openFileInCanvas(agentId: string, filePath: string): { opened: b
   try {
     if (!effectFs.existsSync(filePath)) return { opened: false };
     // Already showing this exact file (an in-place edit)? Refresh, don't re-open.
-    const cur = getCurrentCanvas(agentId);
-    if (cur?.kind === 'canvas' && cur.path === filePath) {
-      broadcastCanvasUpdate(agentId, filePath);
-      return { opened: true };
-    }
+    if (refreshShown(agentId, filePath)) return { opened: true };
     const registered = registerSharedFile(agentId, filePath);
     if (!registered) return { opened: false };
     let url = registered;
@@ -293,6 +298,7 @@ export function openFileInCanvas(agentId: string, filePath: string): { opened: b
     const title = path.basename(filePath);
     broadcast({ type: 'dock:open', agentId, data: { kind: 'canvas', url, title, path: filePath } });
     setCurrentCanvas(agentId, { kind: 'canvas', url, path: filePath, title });
+    queueLinkArtifact(agentId, filePath, { url }, 'shown');
     return { opened: true };
   } catch {
     return { opened: false };
@@ -302,7 +308,7 @@ export function openFileInCanvas(agentId: string, filePath: string): { opened: b
 // Pull the local save path out of an Office result (OneDrive has a file_id, no path) to
 // auto-open or refresh the canvas. Upload names have no spaces, so the \S+ patterns are safe.
 export function localOfficePathFromResult(result: string): string | null {
-  const created = result.match(/created locally at (\/\S+\.(?:docx|xlsx|xls|xlsm))\s*\(\d+\s*bytes\)/i);
+  const created = result.match(/created locally at (\/\S+\.(?:docx|xlsx|xls|xlsm|pptx))\s*\(\d+\s*bytes\)/i);
   if (created) return created[1];
   const saved = result.match(/\bSaved to (\/\S+\.(?:docx|xlsx|xls|xlsm))\./i);
   return saved ? saved[1] : null;
