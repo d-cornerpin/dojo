@@ -97,8 +97,9 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   collapsedRef.current = collapsed;
 
   const open = useCallback((spec: DockSpec) => {
+    // A dock that is no canvas (the Technique Mat, the screen) only stands before the canvas, which stays to come back to.
+    setCollapsed((kept) => isCollapsibleDock(spec) ? null : isCollapsibleDock(dockRef.current) ? dockRef.current : kept);
     setDock(spec);
-    setCollapsed(null);
   }, []);
 
   // User closed the dock: a canvas (the persistent surface) collapses for later and the

@@ -1167,13 +1167,12 @@ details[open] > summary::after { transform: rotate(45deg); }
   .room-tools .agent-chip { max-width: clamp(76px,100cqw - 294px,130px); padding-inline: 6px; gap: 2px; font: var(--t-desc); }
   .composer:has(.room-tools):has(.composer__bar > .btn) { --row: 1 0 100%; --place: -1; --clear: 12px; }
   .composer:has(.composer__bar > .btn) .room-tools { flex: 1 1 0; }
-  .composer:has(.room-tools > :nth-child(2),.composer__actions > :nth-child(3)) .room-tools { flex: none; }
+  .composer:has(.composer__actions > :nth-child(3)) .room-tools { flex: none; }
   .composer .agent-chip .icon:first-child { width: 16px; }
   .composer .agent-chip .icon:last-child { width: 11px; }
   .composer__body { flex: var(--row,1 1 0); order: var(--place,0); padding-inline: var(--clear,0px); }
   .composer__bar > .btn { padding-inline: 1px; gap: 4px; }
   .composer__actions { gap: 0; margin-left: auto; }
-  .composer:has(.room-tools > :nth-child(2)) { --row: 1 0 100%; --place: -1; --clear: 12px; }
   .room .composer__layer--text { flex-flow: column nowrap; align-items: stretch; }
   .room .composer__input { flex: none; width: 100%; }
   .room .composer__thumbs { max-width: 100%; margin-right: 0; }
@@ -1191,7 +1190,6 @@ details[open] > summary::after { transform: rotate(45deg); }
   .room .composer .agent-chip { font-size: 12px; }
   .room[data-compact="true"] .dojo3-gauge .bar { width: 20px; }
   .room[data-compact="true"] .dojo3-gauge { padding-inline: 0; }
-  .composer:has(.room-tools > :nth-child(2)) .composer__bar > .btn { order: 2; margin: auto; }
   .room-head { gap: 0; }
   .room[data-compact="true"] .room-leave { max-width: 29%; }
   .room .room-menu { padding: 5px; }

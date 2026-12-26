@@ -22,19 +22,30 @@ function cleanContent(content: string): string {
   return stripped.length > 0 ? stripped : content.trim();
 }
 
-/** What a row says to a person: its text, and each message it sent to another agent, which is stored as a tool call. */
+// A send that went nowhere reads so in its result: an error, or the transport's word for a drop.
+const DROPPED = /^(Message not (sent|delivered)|Not delivered|Thread \S+ has reached the maximum|No other active agents)/m;
+
+/** One call's words for another agent, or '': a send, the job given to a new helper, or a helper's final report. */
+function sentWords({ id = '', name, input }: ContentBlock, results: Map<string, ToolResultInfo>): string {
+  const arg = (input ?? {}) as Record<string, string | undefined>;
+  const to = (who: string | undefined, words: string | undefined) =>
+    !words ? '' : !who || /^[0-9a-f-]{8,}$/i.test(who) ? words : `To ${who}: ${words}`;
+  const said = name === 'send_to_agent' ? to(arg.agent, arg.payload || arg.message)
+    : name === 'broadcast_to_group' ? to('the group', arg.payload || arg.message)
+    : name === 'spawn_agent' ? to(arg.name, arg.initial_message || arg.system_prompt)
+    : name === 'complete_task' ? [arg.summary, arg.results].filter(Boolean).join('\n\n') : '';
+  const result = results.get(id);
+  if (!said || !result || !(result.isError || DROPPED.test(result.content))) return said;
+  return `Not sent. ${said}\n(${result.content.replace(/^\[A2A:\w+\] /, '')})`;
+}
+
+/** What a row says to a person: its text, and the words it sent to other agents, which are stored as tool calls. */
 function wordsOf(row: InterAgentMessage, results: Map<string, ToolResultInfo>): string {
   if (row.role === 'tool') return '';
   const { text, blocks } = parseMessageContent(row.content);
   if (!blocks) return cleanContent(text);
-  const sent = (b: ContentBlock): string => {
-    const { agent, payload, message = payload } = (b.input ?? {}) as Record<string, string | undefined>;
-    if (!message || results.get(b.id ?? '')?.isError) return '';
-    if (b.name === 'broadcast_to_group') return `To the group: ${message}`;
-    return !agent || /^[0-9a-f-]{8,}$/i.test(agent) ? message : `To ${agent}: ${message}`;
-  };
-  return blocks.map((b) => b.type === 'text' ? cleanContent(b.text ?? '')
-    : b.name === 'send_to_agent' || b.name === 'broadcast_to_group' ? sent(b) : '').filter(Boolean).join('\n\n');
+  return blocks.map((b) => b.type === 'text' ? cleanContent(b.text ?? '') : b.type === 'tool_use' ? sentWords(b, results) : '')
+    .filter(Boolean).join('\n\n');
 }
 
 const LOADED_MESSAGES = 200;

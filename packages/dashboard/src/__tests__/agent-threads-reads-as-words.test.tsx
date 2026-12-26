@@ -35,3 +35,25 @@ it('shows what was said, a call as its short line, and a result not at all', asy
   expect(screen.getByText('4 messages')).toBeTruthy();
   expect(screen.getByText('to Alpha')).toBeTruthy();
 });
+
+const call = (id: string, name: string, input: Record<string, unknown>, result?: string) => [
+  row(id, 'assistant', [{ type: 'tool_use', id, name, input }]),
+  ...(result ? [row(id + 'r', 'tool', [{ type: 'tool_result', tool_use_id: id, content: result }])] : []),
+];
+
+it.each([
+  ['the job given to a new helper', call('a', 'spawn_agent', { name: 'Beta', system_prompt: 'You cook.', initial_message: 'Plan supper.' }, 'Agent spawned successfully.'), 'To Beta: Plan supper.'],
+  ['a helper with a role and no first message', call('b', 'spawn_agent', { name: 'Beta', system_prompt: 'You cook.' }), 'To Beta: You cook.'],
+  ['a final report', call('c', 'complete_task', { status: 'complete', summary: 'Supper planned.', results: 'Soup.' }), 'Supper planned.\n\nSoup.'],
+  ['a payload beside an empty message', call('d', 'send_to_agent', { agent: 'Beta', message: '', payload: 'Soup it is.' }), 'To Beta: Soup it is.'],
+  ['a dropped send', call('e', 'send_to_agent', { agent: 'Beta', payload: 'Soup?' }, 'Message not sent, too similar.'), 'Not sent. To Beta: Soup?\n(Message not sent, too similar.)'],
+  ['a refused send', call('f', 'send_to_agent', { agent: 'Beta', payload: 'Soup?' }, 'Thread 1a2b has reached the maximum of 20 messages.'), 'Not sent. To Beta: Soup?\n(Thread 1a2b has reached the maximum of 20 messages.)'],
+  ['a job the engine dropped', call('g', 'spawn_agent', { name: 'Beta', initial_message: 'Plan supper.' }, 'Agent spawned successfully.\nMessage not delivered: SENDER_TERMINATED'), 'Not sent. To Beta: Plan supper.\n(Agent spawned successfully.\nMessage not delivered: SENDER_TERMINATED)'],
+  ['a reply the engine itself took', call('h', 'send_to_agent', { agent: 'system', payload: 'Done.' }, '[A2A:COMPLETE] The engine took your reply to its own request; the task on this thread is handed in. Nothing was sent to any agent.'), 'To system: Done.'],
+  ['a word to a group with nobody else in it', call('i', 'broadcast_to_group', { group_id: 'g', message: 'Soup?' }, 'No other active agents in this group.'), 'Not sent. To the group: Soup?\n(No other active agents in this group.)'],
+])('keeps %s', async (_what, rows, words) => {
+  getMsgs.mockResolvedValue({ ok: true, data: rows });
+  const { container } = render(<MemoryRouter><InterAgentLane /></MemoryRouter>);
+  await screen.findByText('1 message');
+  expect(container.querySelector('pre')?.textContent).toBe(words);
+});
