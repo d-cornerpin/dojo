@@ -310,6 +310,9 @@
 .tabs button { flex: none; height: 37px; padding: 0 12px; outline-offset: -2px; border: 0; border-radius: var(--r-s); background: none; font: var(--t-btn); letter-spacing: -.01em; color: var(--ink-3); white-space: nowrap; cursor: pointer; transition: color var(--move), background var(--move); }
 .tabs button[data-on="true"] { color: var(--accent-ink); background: linear-gradient(90deg,var(--accent-hi),var(--accent)) center bottom / calc(100% - 20px) 2px no-repeat; }
 .tabs button:hover { color: var(--ink); }
+.tabs--large { margin-left: -12px; gap: 5px; }
+.tabs--large button { display: flex; align-items: center; gap: 7px; height: 44px; letter-spacing: .02em; }
+.tabs--large button[data-on="true"] { color: var(--ink); background: linear-gradient(95deg,var(--accent-hi),var(--accent)) center bottom 4px / calc(100% - 24px) 2px no-repeat; }
 
 .card { padding: 16px; border: 1px solid var(--hair); border-radius: var(--r-l); background: var(--card); transition: border-color var(--move); }
 .card:is(:hover,:focus-within) { border-color: var(--card-hover); }
@@ -1180,10 +1183,12 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dock-open:not(.panel-open) .dojo3-notes { bottom: var(--footer); }
 .room:not([data-menu="closed"]) .dojo3-notes { visibility: hidden; }
 .dojo3-notes__cards { display: grid; grid-auto-rows: max-content; gap: 6px; overflow-y: auto; }
-.dojo3-notes .toast { box-shadow: none; align-items: flex-start; }
-.toast > .pick { font: inherit; color: inherit; overflow-wrap: anywhere; text-align: left; min-height: 0; padding: 0; }
+/* The words stand in the middle of their card, the icon and the button on their first line; a press opens them anywhere but around the button. */
+.dojo3-notes .toast { position: relative; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-content: center; align-items: start; box-shadow: none; }
+.dojo3-notes .toast > .pick { font: inherit; color: inherit; min-height: 0; padding: 0; }
+.toast > .pick::before { content: ""; position: absolute; inset: 0 60px 0 0; }
 .toast > .icon { margin-top: max(0px,.5lh - 8px); }
-.toast > .btn { margin-block: -4px; flex: none; }
+.toast > .btn { position: relative; margin-block: -4px; flex: none; }
 .room:has(.toast [aria-expanded="true"]) .dojo3-notes { height: auto; max-height: min(46dvh,100% - var(--footer) - var(--room-top)); }
 .room:has(.toast [aria-expanded="true"]) .dojo3-notes__cards { max-height: none; }
 
@@ -1345,11 +1350,9 @@ details[open] > summary::after { transform: rotate(45deg); }
 .room:not(:has(.dojo3-notes,.voice-capsule.is-open)) .dojo3-panel:has(.activity) { bottom: 0; }
 .dojo3-panel:has(.activity) .room-trail { max-width: 968px; margin-inline: auto; }
 .dojo3-stage .activity > .phead { min-height: 42px; padding: 0; flex-wrap: nowrap; }
-.activity > .phead .t-desc { margin-top: 5px; white-space: nowrap; }
+.activity > .phead .t-desc { margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity > .phead .phead__actions { flex: none; }
 .activity__bar { display: flex; align-items: center; gap: 16px; margin: 20px 0 18px; }
-.activity__bar .tabs { margin-left: -12px; gap: 5px; }
-.activity__bar .tabs button { display: flex; align-items: center; gap: 7px; height: 44px; letter-spacing: .02em; }
-.activity__bar .tabs button[data-on="true"] { color: var(--ink); background: linear-gradient(95deg,var(--accent-hi),var(--accent)) center bottom 4px / calc(100% - 24px) 2px no-repeat; }
 .activity__bar .search { width: min(42%,298px); margin-left: auto; }
 /* Lies over the list and takes no room of it, so what is being read stays where it is. */
 .activity__arrived { position: sticky; top: 60px; z-index: 1; }
@@ -1373,7 +1376,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 .arrival__head > .icon, .arrival__when { color: var(--ink-3); }
 .arrival__from { position: relative; display: flex; align-items: center; min-width: 0; padding-left: 16px; font: var(--t-field); }
 .arrival__from .newdot { position: absolute; left: 0; }
-.arrival__from .agent-name, .arrival__line, .arrival__before p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.arrival__line, .arrival__before p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .arrival__line { font: var(--t-field); }
 .arrival__when, .arrival__clip, .arrival__replied, .arrival__answer { display: flex; align-items: center; }
 .arrival__when { gap: 13px; font: var(--t-desc); }
@@ -1381,7 +1384,8 @@ details[open] > summary::after { transform: rotate(45deg); }
 .arrival__clip { gap: 4px; }
 .arrival__replied { gap: 8px; font: var(--t-desc); color: var(--good-ink); }
 .arrival__copy .arrival__replied { margin-top: 4px; }
-.arrival--open .arrival__head { min-height: 0; padding-bottom: 8px; }
+.arrival--open .arrival__head { min-height: 0; padding-bottom: 8px; outline: none; }
+.arrival--open:has(> .arrival__head:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* What led to it stands beside the name; a press on the empty room around it still folds the row. */
 .arrival__more { padding: 0 70px 22px 121px; pointer-events: none; }
 .arrival__more > * { pointer-events: auto; }
@@ -1414,7 +1418,7 @@ button.arrival__file .icon { color: var(--accent-ink); }
 .welcome__row:is(:hover,:hover > .icon) { color: var(--accent-ink); }
 .welcome__row:hover > .icon { translate: 2px 0; }
 .welcome__from { display: flex; align-items: center; gap: 8px; min-width: 0; font: var(--t-desc); color: var(--ink-3); }
-.welcome__from .agent-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(.arrival__from,.welcome__from) .agent-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .welcome__from time { flex: none; }
 .welcome__from .icon { width: 14px; height: 14px; flex: none; }
 .welcome__line { font: var(--t-talk); line-height: 1.4; letter-spacing: -.005em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
@@ -1437,6 +1441,8 @@ button.arrival__file .icon { color: var(--accent-ink); }
   .welcome__row { gap: 1px 3px; padding-block: 7px; }
   .room:has(.dojo3-notes) .welcome__row { padding-block: 3px; }
 }
+/* A notice takes its room from the third message, which stands in Activity. */
+@media (max-width: 420px) and (max-height: 650px) { .room:has(.dojo3-notes) .welcome__row:nth-child(3) { display: none; } }
 @media (max-width: 359px) {
   .welcome { scroll-margin-top: 30px; padding-block: 6px; }
   .welcome__list { margin-block: 3px; }
@@ -1682,8 +1688,7 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   .room[data-compact="false"] .dojo3-notes { width: calc(100% - 24px); }
 
   .room .toast { padding: 6px 8px; gap: 6px; font: var(--t-desc); }
-  .toast > .pick { display: flex; align-items: flex-start; min-height: 44px; }
-  .toast > .btn { margin-block: -6px; }
+  .toast > .btn { margin-block: -12px; }
   .room[data-compact="false"] .dojo3-notes { height: auto; flex-direction: column; align-items: stretch; }
   .room[data-compact="false"] .dojo3-notes__cards { flex: 0 1 auto; }
   .dock-open .room { --inset: 0px; --room-top: 58px; }
@@ -1727,7 +1732,6 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
 @container (max-width: 650px) {
   .dojo3-stage .activity > .phead { gap: 9px; }
   .activity > .phead .btn { padding: 0 12px; }
-  .activity > .phead .t-desc { white-space: normal; }
   .activity__bar { flex-direction: column; align-items: stretch; gap: 8px; margin: 10px 0 18px; }
   .activity__bar .search { width: 100%; }
   .activity__day { margin-top: 16px; }
@@ -1742,4 +1746,8 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   .arrival__before { margin-right: 0; }
   .arrival__full { margin: 12px 0; }
   .arrival__files { margin-bottom: 12px; }
+}
+@container (max-width: 345px) {
+  .dojo3-stage .activity > .phead { gap: 6px; }
+  .activity > .phead .btn { padding: 0 6px; }
 }

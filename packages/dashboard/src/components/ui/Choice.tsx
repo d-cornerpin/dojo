@@ -35,8 +35,10 @@ export const Choice = <T extends string>({ value, options, onChange, label, line
 };
 
 /** The parts of one page. */
-export const Tabs = <T extends string>({ value, options, onChange, label }: {
+export const Tabs = <T extends string>({ value, options, onChange, label, large }: {
   value: T; options: Options<T>; onChange: (v: T) => void; label?: string;
+  /** The filter of a whole page: its words begin at the page's own edge, and a count may stand beside one. */
+  large?: boolean;
 }) => {
   const rail = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -56,7 +58,7 @@ export const Tabs = <T extends string>({ value, options, onChange, label }: {
     return () => watch.disconnect();
   }, [value]);
   return (
-    <div ref={rail} className="tabs" role="tablist" aria-label={label} onKeyDown={walk}>
+    <div ref={rail} className={large ? 'tabs tabs--large' : 'tabs'} role="tablist" aria-label={label} onKeyDown={walk}>
       {options.map((o) => (
         <button key={o.v} type="button" role="tab" aria-selected={value === o.v} data-on={value === o.v}
           tabIndex={value === o.v ? 0 : -1} onClick={() => onChange(o.v)}>

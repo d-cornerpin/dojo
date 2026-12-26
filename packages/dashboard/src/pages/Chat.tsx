@@ -1235,9 +1235,9 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     />
   );
 
-  // Jump-to-latest: shown when scrolled up; rendered at stage level (above the
+  // Jump-to-latest: shown when scrolled up, never over the welcome; rendered at stage level (above the
   // composer's stacking context); clicking re-pins to the newest messages.
-  const jumpToLatest = !pinnedToBottom ? (
+  const jumpToLatest = !pinnedToBottom && !welcome.items.length ? (
     <Button className="dojo3-jump-latest" tip="Jump to latest" aria-label="Jump to latest messages" onClick={jumpToBottom}>
       <Icon name="down" />
     </Button>

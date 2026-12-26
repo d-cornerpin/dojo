@@ -50,7 +50,7 @@ function NoteCard({ toast: t, left, still, focus }: {
   return (
     <div ref={card} className="toast" data-leaving={t.closing} role={t.level === 'error' ? 'alert' : 'status'}>
       <Icon name={tier === 'info' ? 'check' : 'alert'} className={TINT[tier]} />
-      <Pick className="flex-1" aria-expanded={t.onOpen ? undefined : open} onClick={t.onOpen ?? (() => setOpen(!open))}>
+      <Pick aria-expanded={t.onOpen ? undefined : open} onClick={t.onOpen ?? (() => setOpen(!open))}>
         <span className={open ? 'block' : 'line-clamp-2'}>{t.message}</span>
       </Pick>
       <Button kind="icon" small aria-label="Dismiss notification" tip="Dismiss" onClick={() => { if (!t.closing) t.onDismiss?.(); closeToast(t.id); }}><Icon name="x" small /></Button>

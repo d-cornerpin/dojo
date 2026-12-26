@@ -114,7 +114,7 @@ export function Activity() {
       </PanelHead>
       {page?.total !== 0 && (
         <div className="activity__bar">
-          <Tabs label="Filter" value={filter} onChange={(f) => show(f)} options={[
+          <Tabs large label="Filter" value={filter} onChange={(f) => show(f)} options={[
             { v: 'all', l: 'All' }, { v: 'new', l: 'New', mark: <Count n={unread} /> }, { v: 'files', l: 'Files' }]} />
           <Search label="Search activity" value={typed} onChange={(words) => show(filter, words)} />
         </div>
