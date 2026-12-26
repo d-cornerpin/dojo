@@ -1726,8 +1726,8 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   .dojo3-notes { flex-direction: row; align-items: center; }
   .dojo3-notes__cards { flex: 1; max-height: var(--reserve,84px); }
   .room .toast { padding: 6px 4px 6px 8px; font: var(--t-desc); gap: 6px; }
-  .room[data-compact="false"] .dojo3-notes { flex-direction: row; align-items: center; }
-  .room[data-compact="false"] .dojo3-notes__cards { flex: 1; }
+  .room[data-compact="false"] .dojo3-notes { flex-direction: row; }
+  .room[data-compact="false"] .dojo3-notes__cards { flex: 1; align-content: safe center; }
 }
 @container (max-width: 650px) {
   .dojo3-stage .activity > .phead { gap: 9px; }
