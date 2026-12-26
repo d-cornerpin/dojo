@@ -1425,7 +1425,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       wordyMode={wordyMode}
       onToggleWordyMode={toggleWordyMode}
       onNewSession={startNewSession}
-      onVisit={leaveWelcome}
+      onVisit={welcome.hide}
       panel={panel}
     >
       {/* Messages */}

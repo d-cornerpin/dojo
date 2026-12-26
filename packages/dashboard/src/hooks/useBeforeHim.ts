@@ -48,7 +48,7 @@ export function useBeforeHim(chat: RefObject<HTMLElement>, agentId: string | nul
       lastSign.current = Date.now();
       if (away) {
         live.current.clear();
-        void ask();
+        ask();
         return;
       }
       const bubbles = [...box.querySelectorAll<HTMLElement>('[data-said]')];

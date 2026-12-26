@@ -25,6 +25,8 @@ export interface ActiveAgentApi {
   primaryName: string;
   primaryId: string | null;
   isPrimary: boolean;
+  /** The Dojo has answered who the main agent is, and that a remembered one still stands. */
+  agentKnown: boolean;
   activeHue: number | null;
   selectAgent: (agent: SelectedAgent | null) => void;
   /** The message each agent's next send answers; it waits beside that agent's draft. */
@@ -40,6 +42,7 @@ const FALLBACK: ActiveAgentApi = {
   primaryName: '',
   primaryId: null,
   isPrimary: true,
+  agentKnown: true,
   activeHue: null,
   selectAgent: () => {},
   replies: {},
@@ -57,6 +60,7 @@ export function ActiveAgentProvider({ children }: { children: ReactNode }) {
   const [selected, setSelected] = useState<SelectedAgent | null>(
     () => restoreCandidate(window.location.search, readRememberedAgent()),
   );
+  const [unchecked, setUnchecked] = useState(selected?.id);   // the remembered one, until the Dojo answers
   const verifying = useRef<string | null>(null);
   // A failed read is re-asked on the real signal (socket reconnect): no clock, no count.
   const { reconnectCount } = useWebSocket();
@@ -80,6 +84,7 @@ export function ActiveAgentProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (failedVerify.current === id) failedVerify.current = null;
+      setUnchecked(undefined);
       const agent = result.ok ? result.data : null;
       if (!isRestorable(agent) || !agent) {
         setSelected((cur) => (cur && cur.id === id ? null : cur));
@@ -161,13 +166,14 @@ export function ActiveAgentProvider({ children }: { children: ReactNode }) {
       primaryName,
       primaryId,
       isPrimary,
+      agentKnown: primaryKnown && (!selected || selected.id !== unchecked),
       activeHue: isPrimary ? null : (selected?.hue ?? null),
       // The router applies navigate() as a transition: the choice must land with it, not before it.
       selectAgent: (agent) => startTransition(() => setSelected(agent)),
       replies,
       setReply,
     };
-  }, [selected, primaryId, primaryName, replies, setReply]);
+  }, [selected, primaryId, primaryName, primaryKnown, unchecked, replies, setReply]);
 
   return <ActiveAgentContext.Provider value={value}>{children}</ActiveAgentContext.Provider>;
 }

@@ -1453,6 +1453,7 @@ button.arrival__file .icon { color: var(--accent-ink); }
   .welcome .t-label, .welcome__line > span { display: none; }
   .welcome__line { font: var(--t-field); letter-spacing: -.01em; }
 }
+@media (max-height: 750px) { .dock-open :is(.welcome .t-label,.welcome__line > span) { display: none; } }
 @media (max-width: 420px) and (max-height: 675px) {
   .welcome { padding-block: 10px 14px; }
   .welcome__list { margin-block: 6px; }

@@ -37,6 +37,8 @@ export function isMediaDock(d: DockSpec | null): boolean {
 export interface RightDockApi {
   dock: DockSpec | null;
   collapsed: DockSpec | null;
+  /** The Dojo has answered who the viewed agent is, and its canvas is read or could not be. */
+  known: boolean;
   width: number;
   height: number;
   open: (spec: DockSpec) => void;
@@ -62,6 +64,7 @@ const initialHeight = (): number =>
 const FALLBACK: RightDockApi = {
   dock: null,
   collapsed: null,
+  known: true,
   width: DEFAULT_WIDTH,
   height: 360,
   open: () => {},
@@ -76,6 +79,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   const [dock, setDock] = useState<DockSpec | null>(null);
   // The retained canvas spec while minimised for later (dock === null).
   const [collapsed, setCollapsed] = useState<DockSpec | null>(null);
+  const [knownFor, setKnownFor] = useState<string | null>(null);
   const [width, setWidthState] = useState(DEFAULT_WIDTH);
   const [height, setHeightState] = useState(initialHeight);
 
@@ -159,6 +163,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
     const failed = () => {
       if (isCancelled()) return;
       failedLoadFor.current = agentId;
+      setKnownFor(agentId);   // no canvas comes now; the next connection asks again
       setCollapsed(null);
       if (dockRef.current && !isCollapsibleDock(dockRef.current)) return;
       setDock(null);
@@ -169,6 +174,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
         if (isCancelled()) return;
         if (!res.ok) { failed(); return; }
         failedLoadFor.current = null;
+        setKnownFor(agentId);
         const data = res.data;
         const spec = data && persistedToDockSpec(data.state);
         // A dock that is no canvas stays; this agent's canvas then stands behind it, folded.
@@ -187,6 +193,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const id = failedLoadFor.current;
     if (!id || id !== agentIdRef.current) return;
+    setKnownFor(null);
     loadRef.current(id, () => agentIdRef.current !== id);
     // Only a reconnect re-asks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -202,9 +209,10 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
     setHeightState(Math.min(Math.max(h, MIN_HEIGHT), max));
   }, []);
 
+  const known = activeAgent.agentKnown && knownFor === activeAgent.agentId;
   const value = useMemo<RightDockApi>(
-    () => ({ dock, collapsed, width, height, open, close, reopen, collapseRemote, setWidth, setHeight }),
-    [dock, collapsed, width, height, open, close, reopen, collapseRemote, setWidth, setHeight],
+    () => ({ dock, collapsed, known, width, height, open, close, reopen, collapseRemote, setWidth, setHeight }),
+    [dock, collapsed, known, width, height, open, close, reopen, collapseRemote, setWidth, setHeight],
   );
 
   useEffect(() => {

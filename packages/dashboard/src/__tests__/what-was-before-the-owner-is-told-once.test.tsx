@@ -41,6 +41,7 @@ beforeEach(async () => {
   vi.mocked(api.getChatHistory).mockResolvedValue({ ok: true, data: [row('old', 'Said before'), row('newest', 'Said last')] } as never);
   page = render(chatPage);
   await screen.findByText('Said last');
+  await act(async () => {});   // the welcome has its answer
 });
 afterEach(() => { page.unmount(); vi.restoreAllMocks(); });
 
