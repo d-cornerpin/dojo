@@ -701,7 +701,7 @@ async function main(): Promise<void> {
   setTimeout(async () => {
     try {
       const { autoStartTunnel } = await import('./services/tunnel.js');
-      autoStartTunnel(PORT);
+      autoStartTunnel();
     } catch (err) {
       logger.warn('Failed to auto-start tunnel', { error: err instanceof Error ? err.message : String(err) });
     }

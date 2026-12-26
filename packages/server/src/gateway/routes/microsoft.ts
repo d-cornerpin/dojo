@@ -36,6 +36,7 @@ import {
 } from '../../microsoft/accounts.js';
 import { queryMicrosoftActivity, getTodayMsActivityCounts, getLastMsActivityTimestamp } from '../../microsoft/activity-log.js';
 import { getInstallStatus, installOfficePackages, checkAndUpdateStatus } from '../../microsoft/office-packages.js';
+import { pagePort } from '../../services/tunnel.js';
 import { routeFailure } from './route-failure.js';
 
 const logger = createLogger('ms-routes');
@@ -139,7 +140,7 @@ microsoftRouter.get('/callback', async (c) => {
   const errorDesc = c.req.query('error_description');
   const state = c.req.query('state');
 
-  const dashboardBase = process.env.NODE_ENV === 'production' ? 'http://localhost:3001' : 'http://localhost:3000';
+  const dashboardBase = `http://localhost:${pagePort()}`;
 
   if (error) {
     logger.error('Microsoft OAuth error', { error, errorDesc });

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { Switch } from './Switch';
 
@@ -35,7 +35,8 @@ export const Row = ({ name, title, help, control, risk, open, onToggle, keep, ch
 /** For a `Row`: folded until its name is pressed, or until something in it needs the person; a new `count` opens it again. */
 export const useFold = (needs = false, count = 0) => {
   const [open, setOpen] = useState(needs);
-  useEffect(() => { if (needs) setOpen(true); }, [needs, count]);
+  // Before the painting: a later effect would undo a press made in the first moment.
+  useLayoutEffect(() => { if (needs) setOpen(true); }, [needs, count]);
   return { fold: { open, onToggle: () => setOpen(!open) }, setOpen };
 };
 

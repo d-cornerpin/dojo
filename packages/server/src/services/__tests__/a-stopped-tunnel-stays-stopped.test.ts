@@ -22,7 +22,7 @@ const say = (child: number, line: string) => children[child].stderr.emit('data',
 
 describe('a stopped tunnel stays stopped', () => {
   it('a late address from a stopped child neither shows as active nor is texted', () => {
-    startTunnel('quick', 3999);
+    startTunnel('quick');
     stopTunnel();
     say(0, 'https://old-words-here.trycloudflare.com');
     expect(getTunnelStatus()).toMatchObject({ status: 'inactive', url: null });
@@ -30,7 +30,7 @@ describe('a stopped tunnel stays stopped', () => {
   });
 
   it('after a replacement only the new child gives the address', () => {
-    startTunnel('quick', 3999);
+    startTunnel('quick');
     say(0, 'https://old-words-here.trycloudflare.com');
     expect(getTunnelStatus()).toMatchObject({ status: 'starting', url: null });
     say(children.length - 1, 'https://new-words-here.trycloudflare.com');

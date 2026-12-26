@@ -368,7 +368,10 @@ export function outsideBase(): string | null {
   return status.status === 'active' && status.url ? status.url.replace(/\/+$/, '') : null;
 }
 
-export function startTunnel(mode?: TunnelMode, port?: number): { ok: boolean; error?: string } {
+/** The port the Dojo's page is on: an installed Dojo serves it itself, one run from source leaves it to Vite. */
+export const pagePort = (): number => (process.env.NODE_ENV === 'production' ? Number(process.env.DOJO_PORT ?? 3001) : 3000);
+
+export function startTunnel(mode?: TunnelMode): { ok: boolean; error?: string } {
   intentionalStopGeneration++;
   if (tunnelProcess) {
     return { ok: false, error: 'Tunnel already running' };
@@ -380,7 +383,6 @@ export function startTunnel(mode?: TunnelMode, port?: number): { ok: boolean; er
 
   const config = getConfig();
   const tunnelMode = mode ?? config.mode;
-  const dashboardPort = port ?? (process.env.NODE_ENV === 'production' ? 3001 : 3000);
 
   tunnelStatus = 'starting';
   tunnelError = null;
@@ -388,7 +390,7 @@ export function startTunnel(mode?: TunnelMode, port?: number): { ok: boolean; er
   retries = 0;
 
   if (tunnelMode === 'quick') {
-    return startQuickTunnel(dashboardPort);
+    return startQuickTunnel(pagePort());
   } else {
     return startNamedTunnel();
   }
@@ -576,10 +578,10 @@ export function killTunnelSync(): void {
   removeTunnelPidfile();
 }
 
-export function enableTunnel(mode: TunnelMode, port?: number): { ok: boolean; error?: string } {
+export function enableTunnel(mode: TunnelMode): { ok: boolean; error?: string } {
   setConfigValue('tunnel_enabled', 'true');
   setConfigValue('tunnel_mode', mode);
-  return startTunnel(mode, port);
+  return startTunnel(mode);
 }
 
 export function disableTunnel(): void {
@@ -596,7 +598,7 @@ export function setTunnelToken(token: string): void {
 
 // ── Auto-start on boot ──
 
-export function autoStartTunnel(port?: number): void {
+export function autoStartTunnel(): void {
   const config = getConfig();
   if (!config.enabled || !isCloudflaredInstalled()) return;
 
@@ -607,10 +609,10 @@ export function autoStartTunnel(port?: number): void {
   // backs off; a manual start bypasses it. Named tunnels do not use the throttled pool.
   const waitMs = config.mode === 'quick' ? quickTunnelBackoffRemainingMs() : 0;
   if (waitMs > 0) {
-    startAgainLater('Cloudflare throttled quick tunnels recently', () => startTunnel(config.mode, port), waitMs);
+    startAgainLater('Cloudflare throttled quick tunnels recently', () => startTunnel(config.mode), waitMs);
     return;
   }
 
   logger.info('Auto-starting tunnel on boot', { mode: config.mode });
-  startTunnel(config.mode, port);
+  startTunnel(config.mode);
 }
