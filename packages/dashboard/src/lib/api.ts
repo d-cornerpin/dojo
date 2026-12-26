@@ -36,6 +36,10 @@ import type {
   VoiceOption,
   InterAgentMessage,
   AccessGrants,
+  ActivityFilter,
+  ActivityItem,
+  ActivityPage,
+  ActivitySeen,
   ActivitySummary,
   ImportedFact,
   CostSummary,
@@ -2327,3 +2331,14 @@ export const cancelReport = async (id: string): Promise<ApiResponse<{ status: st
 // ── Activity ──
 
 export const getActivitySummary = (): Promise<ApiResponse<ActivitySummary>> => request<ActivitySummary>('/activity/summary');
+
+export const getActivity = (filter: ActivityFilter, q: string, before?: number): Promise<ApiResponse<ActivityPage>> => {
+  const params = new URLSearchParams({ filter, q });
+  if (before !== undefined) params.set('before', String(before));
+  return request<ActivityPage>(`/activity?${params}`);
+};
+
+export const getActivityItem = (id: string): Promise<ApiResponse<ActivityItem>> => request<ActivityItem>(`/activity/${encodeURIComponent(id)}`);
+
+export const markActivitySeen = (what: ActivitySeen): Promise<ApiResponse<unknown>> =>
+  request('/activity/seen', { method: 'POST', body: JSON.stringify(what) });

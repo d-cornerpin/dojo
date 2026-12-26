@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 
-type Options<T extends string> = ReadonlyArray<{ v: T; l: string; tip?: string; off?: boolean }>;
+type Options<T extends string> = ReadonlyArray<{ v: T; l: string; tip?: string; off?: boolean; mark?: ReactNode }>;
 
 /** Left and right walk along a row of choices. */
 const walk = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -60,7 +60,7 @@ export const Tabs = <T extends string>({ value, options, onChange, label }: {
       {options.map((o) => (
         <button key={o.v} type="button" role="tab" aria-selected={value === o.v} data-on={value === o.v}
           tabIndex={value === o.v ? 0 : -1} onClick={() => onChange(o.v)}>
-          {o.l}
+          {o.l}{o.mark}
         </button>
       ))}
     </div>

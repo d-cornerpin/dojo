@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import { createLogger } from '../logger.js';
 import { getTwilioCreds } from './auth.js';
-import { formatForPlainTextChannel } from '../services/plain-text-format.js';
+import { formatForPlainTextChannel } from '@dojo/shared';
 import { recordAtDoor, recordedId } from '../agent/v2/outbound.js';
 import { recipientKind } from '../services/safe-senders.js';
 

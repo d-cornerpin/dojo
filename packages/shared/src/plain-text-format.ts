@@ -1,5 +1,5 @@
-// Strips markdown to plain text for SMS; unchanged on plain input, so safe on every outbound
-// body. Kept separate from voice/text-sanitize.ts.
+// Strips markdown to plain text for SMS and for a line of a list; unchanged on plain input, so safe on every
+// outbound body. Kept separate from voice/text-sanitize.ts.
 
 export function formatForPlainTextChannel(input: string): string {
   if (!input) return input;

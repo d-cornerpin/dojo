@@ -21,6 +21,7 @@ const PATHS = {
   info: 'M12 11v6m0-9.2v.1M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
   copy: 'M9 9h10v11H9zM15 9V5H5v11h4',
   external: 'M14 5h5v5m0-5l-8 8M18 14v5H5V6h5',
+  reply: 'M10 5l-7 6 7 6v-4c6 0 9 2 11 6 0-8-3-11-11-11z',
   refresh: 'M20 12a8 8 0 11-2.3-5.6M20 4v4h-4',
   download: 'M12 4v11m-5-4l5 5 5-5M5 20h14',
   file: 'M7 3h7l4 4v14H7zM14 3v4h4',

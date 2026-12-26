@@ -30,10 +30,18 @@ export function formatDateShort(dateStr: string | null | undefined): string {
 }
 
 /** Keep short dates unambiguous across New Year. */
-export function shortDay(d: Date, locale?: string, weekday?: 'short') {
+export function shortDay(d: Date, locale?: string, weekday?: 'short' | 'long') {
   return d.toLocaleDateString(locale, {
     weekday, month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
   });
+}
+
+/** The day over a part of a list: "Today", "Yesterday", "Wednesday, Dec 23". */
+export function dayName(d: Date): string {
+  const day = new Date();
+  if (d.toDateString() === day.toDateString()) return 'Today';
+  day.setDate(day.getDate() - 1);
+  return d.toDateString() === day.toDateString() ? 'Yesterday' : shortDay(d, undefined, 'long');
 }
 
 /** When something is due, as short as it can be said: "7:00 PM" today, "Tomorrow 7:00 PM", "Sat 7:00 PM", "Aug 10". */

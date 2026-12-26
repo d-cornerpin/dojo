@@ -1,0 +1,79 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ActivityFile, ActivityItem } from '@dojo/shared';
+import { getChatHistory } from '../lib/api';
+import { lastWords, plainWords } from '../lib/chat-history';
+import { clockTime } from '../lib/dates';
+import { stripVoiceMarkers } from '../lib/voice-markers';
+import { Markdown } from './Markdown';
+import { useRightDock } from './RightDockProvider';
+import { Button, Icon, NewDot, When } from './ui';
+
+const Replied = ({ at }: { at: number | null }) => at === null ? null
+  : <span className="arrival__replied"><Icon name="reply" /><span>You replied · <When at={new Date(at).toISOString()} /></span></span>;
+
+function FileButton({ file }: { file: ActivityFile }) {
+  const { open } = useRightDock();
+  if (file.missing) return <div className="arrival__file"><Icon name="file" /><span>{file.name}<small>This file is no longer available.</small></span></div>;
+  return (
+    <button type="button" className="arrival__file" aria-label={`Open ${file.name}`}
+      onClick={() => open({ kind: 'canvas', title: file.name, url: `${file.url}?inline=1`, path: file.path })}>
+      <Icon name="file" /><span>{file.name}</span><Icon name="external" />
+    </button>
+  );
+}
+
+/** What was said just before the message, quietly. */
+function Before({ item }: { item: ActivityItem }) {
+  const [said, setSaid] = useState<ReturnType<typeof lastWords>>([]);
+  useEffect(() => {
+    let current = true;
+    void getChatHistory(item.agentId, 40, item.id).then((r) => { if (current && r.ok) setSaid(lastWords(r.data)); });
+    return () => { current = false; };
+  }, [item.agentId, item.id]);
+  if (!said.length) return null;
+  return (
+    <div className="arrival__before">
+      {said.map((m) => <p key={m.id}><strong>{m.mine ? 'You' : item.agentName}</strong> {m.words}</p>)}
+    </div>
+  );
+}
+
+/** One message an agent brought: closed its words in two lines, open all of it, what led to it, its files and the answer. */
+export function ActivityRow({ item, hue, open, onToggle, mainAgent, onReply }: {
+  item: ActivityItem; hue: number | null | undefined; open: boolean; onToggle: () => void; mainAgent: string; onReply: () => void;
+}) {
+  const row = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { if (open) row.current?.scrollIntoView?.({ block: 'nearest' }); }, [open]);
+  const at = new Date(item.at);
+  return (
+    <article ref={row} id={`activity-${item.id}`} className={open ? 'arrival arrival--open' : 'arrival'}>
+      <button type="button" className="arrival__head" aria-expanded={open} onClick={onToggle}>
+        <span className="arrival__from">
+          {!item.seen && <NewDot />}
+          <b className="agent-name" data-tip={item.agentName} style={{ color: hue === undefined ? undefined : hue === null ? 'var(--accent-ink)' : `hsl(${hue}, var(--av-ink))` }}>{item.agentName}</b>
+        </span>
+        <span className="arrival__copy">
+          {!open && <><span className="arrival__line">{plainWords(item.text) || item.files.map((f) => f.name).join(', ')}</span><Replied at={item.repliedAt} /></>}
+        </span>
+        <span className="arrival__when">
+          {item.files.length > 0 && <span className="arrival__clip" role="img" aria-label={item.files.length > 1 ? `${item.files.length} files` : 'A file'}>
+            <Icon name="clip" />{item.files.length > 1 && item.files.length}</span>}
+          <time dateTime={at.toISOString()} data-tip={at.toLocaleString()}>{clockTime(at)}</time>
+        </span>
+        <Icon name={open ? 'up' : 'down'} />
+      </button>
+      {open && (
+        <div className="arrival__more">
+          <Before item={item} />
+          <div className="arrival__full"><Markdown content={stripVoiceMarkers(item.text)} /></div>
+          {item.files.length > 0 && <div className="arrival__files">{item.files.map((f) => <FileButton key={f.path} file={f} />)}</div>}
+          {item.agentEnded && <p className="arrival__ended">{item.agentName} has finished and is gone</p>}
+          <div className="arrival__answer">
+            <Button kind="main" onClick={onReply}><Icon name="reply" />{item.agentEnded ? `Ask ${mainAgent} about this` : `Reply to ${item.agentName}`}</Button>
+            <Replied at={item.repliedAt} />
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}

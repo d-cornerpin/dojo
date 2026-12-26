@@ -16,7 +16,7 @@ vi.mock('../../agent/v2/outbound.js', () => ({
 }));
 
 const { sendSms, splitForSms } = await import('../client.js');
-const { formatForPlainTextChannel } = await import('../../services/plain-text-format.js');
+const { formatForPlainTextChannel } = await import('@dojo/shared');
 
 const TO = '+12025550198';
 const FROM = '+12025550119';

@@ -5,7 +5,7 @@
 // and arithmetic were eaten. These tests pin the markdown-flanked behavior.
 
 import { describe, it, expect } from 'vitest';
-import { formatForPlainTextChannel } from '../plain-text-format.js';
+import { formatForPlainTextChannel } from '@dojo/shared';
 
 describe('formatForPlainTextChannel — strikethrough keeps its inner text', () => {
   it('~~gone~~ leaves the word, not a literal "$2"', () => {

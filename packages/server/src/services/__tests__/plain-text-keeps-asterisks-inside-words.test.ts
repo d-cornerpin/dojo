@@ -4,7 +4,7 @@
 // before a letter, digit or another star, like the underscore passes do.
 
 import { describe, it, expect } from 'vitest';
-import { formatForPlainTextChannel as f } from '../plain-text-format.js';
+import { formatForPlainTextChannel as f } from '@dojo/shared';
 
 describe('formatForPlainTextChannel — asterisks inside words survive', () => {
   it('math without spaces keeps its operators', () => {

@@ -1,5 +1,8 @@
 import type { DisplayMessageInput, Message } from '@dojo/shared';
-import { classifyMessageForDisplay } from '@dojo/shared';
+import { classifyMessageForDisplay, formatForPlainTextChannel, stripAttachmentTags, stripInboundChannelMarker } from '@dojo/shared';
+import { withoutFence } from './channel-display';
+import { parseMessageContent } from './message-content';
+import { stripVoiceMarkers } from './voice-markers';
 
 /** One mapping from a stored message to what the chat draws. */
 export const toMessage = (m: Message) => ({
@@ -17,6 +20,24 @@ export const toMessage = (m: Message) => ({
   reasoningContent: m.reasoningContent ?? null,
   calledOff: m.calledOff,
 });
+
+/** A message as one run of plain words, for a line of a list; a link keeps its words only. */
+export const plainWords = (text: string): string =>
+  formatForPlainTextChannel(stripVoiceMarkers(text).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')).replace(/\s+/g, ' ');
+
+/** The last two things the owner and the agent said to each other in these rows; nothing said to or by anyone else. */
+export function lastWords(rows: Message[]): Array<{ id: string; mine: boolean; words: string }> {
+  const others = new Set(rows.filter((m) => m.origin?.kind === 'user' && m.origin.relation !== 'owner').map((m) => m.conversationId ?? m.id));
+  return rows
+    .filter((m) => {
+      const { tier, kind } = classifyMessageForDisplay(m);
+      return tier === 'user-visible' && (kind === 'user-text' || kind === 'agent-text') && !others.has(m.conversationId ?? m.id);
+    })
+    .map((m) => ({ id: m.id, mine: m.role === 'user', words: plainWords(m.role === 'user'
+      ? stripAttachmentTags(stripInboundChannelMarker(withoutFence(m.content))) : parseMessageContent(m.content).text) }))
+    .filter((m) => m.words)
+    .slice(-2);
+}
 
 interface Row { id: string; isStreaming?: boolean; pending?: boolean }
 const isLive = (m: Row) => !!m.isStreaming || !!m.pending;
