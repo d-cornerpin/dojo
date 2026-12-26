@@ -12,5 +12,6 @@ it('keeps Wordy and confirmed Reset as actions outside recent sections', () => {
   expect(stub.reset).not.toHaveBeenCalled();
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Reset conversation?' })).getByRole('button', { name: 'Reset' }));
   expect(stub.reset).toHaveBeenCalledOnce();
-  expect(screen.queryByLabelText('Recent sections')).toBeNull();
+  const row = within(screen.getByLabelText('Recent sections'));
+  expect(row.getAllByRole('button').map(b => b.textContent)).toEqual(['Chat', 'Activity']);
 });

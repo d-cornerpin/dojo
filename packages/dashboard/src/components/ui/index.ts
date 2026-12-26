@@ -1,6 +1,7 @@
 export * from './Button';
 export * from './Cards';
 export * from './Choice';
+export * from './Count';
 export * from './Dialog';
 export * from './Field';
 export * from './Icon';

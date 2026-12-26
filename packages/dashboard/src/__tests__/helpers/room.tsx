@@ -5,16 +5,17 @@ import { Dojo3Stage } from '../../components/Dojo3Stage';
 import { Dojo3Composer } from '../../components/Dojo3Composer';
 import { OrbProvider } from '../../components/orb/OrbProvider';
 import { ToastProvider } from '../../hooks/useToast';
+import { ActivityProvider } from '../../components/ActivityProvider';
 
 const stub = vi.hoisted(() => ({
   roster: vi.fn(), reopen: vi.fn(), collapsed: false,
-  select: vi.fn(), close: vi.fn(), reset: vi.fn(), toggle: vi.fn(), send: vi.fn(),
-  subscribe: () => () => {}, dock: false, training: false, save: vi.fn(),
+  select: vi.fn(), summary: vi.fn(), reconnects: 0, heard: {} as Record<string, () => void>, close: vi.fn(), reset: vi.fn(), toggle: vi.fn(), send: vi.fn(),
+  subscribe: (type: string, heard: () => void) => { stub.heard[type] = heard; return () => {}; }, dock: false, training: false, save: vi.fn(),
 }));
 vi.mock('../../hooks/useVoiceMode', () => ({ useVoiceMode: () => ({ enabled: false, state: 'idle' }) }));
-vi.mock('../../hooks/useWebSocket', () => ({ useWebSocket: () => ({ subscribe: stub.subscribe }) }));
+vi.mock('../../hooks/useWebSocket', () => ({ useWebSocket: () => ({ subscribe: stub.subscribe, reconnectCount: stub.reconnects }) }));
 vi.mock('../../lib/api', () => ({
-  getAgents: stub.roster, getSetting: async () => ({ ok: false }), setSetting: stub.save,
+  getAgents: stub.roster, getSetting: async () => ({ ok: false }), setSetting: stub.save, getActivitySummary: stub.summary,
 }));
 vi.mock('../../components/ActiveAgentProvider', () => ({ useActiveAgent: () => ({
   isPrimary: false, agentName: 'Helper', primaryId: 'main', primaryName: 'Desk', selectAgent: stub.select, agentId: 'helper', activeHue: 0,
@@ -40,7 +41,7 @@ function Fixture() {
 }
 function show(path = '/') {
   return render(<MemoryRouter initialEntries={[path]}><ToastProvider>
-    <OrbProvider><Fixture /></OrbProvider>
+    <OrbProvider><ActivityProvider><Fixture /></ActivityProvider></OrbProvider>
   </ToastProvider></MemoryRouter>);
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
@@ -52,6 +53,8 @@ beforeEach(() => {
   stub.dock = false;
   stub.collapsed = false;
   stub.training = false;
+  stub.reconnects = 0;
+  stub.summary.mockResolvedValue({ ok: false });
   stub.save.mockResolvedValue({ ok: true });
   document.documentElement.dataset.theme = 'midnight';
 });

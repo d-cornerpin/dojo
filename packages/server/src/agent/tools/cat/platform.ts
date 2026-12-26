@@ -68,7 +68,7 @@ export const platformHandlers: ToolHandlerMap = {
     const page = typeof args.page === 'string' ? args.page : '';
     const pagePaths: Record<string, string> = {
       chat: '/', agents: '/agents', techniques: '/techniques',
-      tracker: '/tracker', memory: '/memory', costs: '/costs', health: '/health', files: '/files',
+      tracker: '/tracker', memory: '/memory', costs: '/costs', health: '/health', files: '/files', activity: '/activity',
     };
     const navPath = pagePaths[page];
     if (!navPath) {

@@ -2,14 +2,14 @@ import { expect, it } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { button, menu, show, stub } from './helpers/room';
 
-it('reuses all ten controls and keeps the draft when returning to a helper', () => {
+it('reuses all eleven controls and keeps the draft when returning to a helper', () => {
   const { container } = show();
   const prompt = screen.getByRole('textbox') as HTMLTextAreaElement;
   fireEvent.change(prompt, { target: { value: 'Save this draft' } });
   fireEvent.click(button('Dojo menu'));
   const controls = within(menu()).getAllByRole('button');
   expect(controls.map(b => b.textContent)).toEqual([
-    'Agents', 'Vault', 'Techniques', 'Tracker', 'Files', 'Ledger', 'Vitals', 'Settings', 'Wordy', 'Reset',
+    'Activity', 'Agents', 'Vault', 'Techniques', 'Tracker', 'Files', 'Ledger', 'Vitals', 'Settings', 'Wordy', 'Reset',
   ]);
   expect(document.activeElement).toBe(controls[0]);
   fireEvent.click(button('Settings'));

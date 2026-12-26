@@ -865,8 +865,17 @@ details[open] > summary::after { transform: rotate(45deg); }
 .room-head .recall { position: absolute; right: 0; animation: room-in var(--turn); }
 .room-leave.btn { max-width: min(19%,180px); font: var(--t-desc); }
 .room-leave span, .room-agent > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.room-recent { position: absolute; left: 50%; translate: -50% 0; display: flex; gap: 4px; }
+.room-recent { position: absolute; left: 50%; translate: -50% 0; display: flex; gap: 4px; width: max-content; }
 .room-recent .btn { padding-inline: 12px; }
+.room-recent [hidden] { display: none; }
+.count, .newdot { flex: none; border-radius: 999px; background: var(--accent); color: var(--bg-c); }
+.count { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; font: var(--t-label); letter-spacing: 0; }
+.newdot { width: 7px; height: 7px; }
+/* When even Chat and Activity have no room, the menu button says there is something new. */
+.room-head[data-fold] .room-recent { visibility: hidden; }
+.room-menu-key { position: relative; }
+.room-menu-key .newdot { position: absolute; top: 8px; right: 6px; display: none; }
+.room-head[data-fold] .room-menu-key .newdot { display: block; }
 .room-agent {
   position: absolute; z-index: 4; left: var(--cx); top: calc(var(--cy) + var(--dia) / 2 + 12px);
   display: flex; flex-direction: column; align-items: center; max-width: 42%; translate: -50% 0;
@@ -900,8 +909,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 .room:has(.dojo3-gauge[aria-expanded="true"]) .room-agent { z-index: 9; }
 .room:not([data-menu="closed"]) .dojo3-chat { opacity: .26; }
 .room:not([data-menu="closed"]) .room-agent { opacity: 0; visibility: hidden; }
-@container (max-width: 900px) { .room-recent { display: none; } }
-/* Beside a side area the header has no sections in its middle, so the name has their room up to the way back. */
+/* Where the sections give way, the name has their room up to the way back. */
 .room:has(.room-leave) { --back: 220px; }
 @container (max-width: 900px) { .room[data-compact="true"] .room-agent { max-width: max(130px,100% - 230px - var(--back,0px) - var(--recall)); } }
 
@@ -916,6 +924,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 .room-menu[aria-hidden="true"] { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--fade), visibility var(--fade); }
 .room-menu .btn { justify-content: flex-start; height: 44px; letter-spacing: 0; }
 .room-menu .btn:last-child { color: var(--error-ink); }
+.room-menu .count { margin-left: auto; }
 
 @container stage (width > 950px) and (height > 620px) {
   /* A tall draft needs a list until there is room for the full circle. */
@@ -934,12 +943,16 @@ details[open] > summary::after { transform: rotate(45deg); }
   }
   .room[data-layout="ring"]:not([data-tall-draft]) .room-menu .btn {
     position: absolute; left: calc(var(--x) * var(--radius)); top: calc(var(--y) * var(--radius));
-    translate: -50% -50%; justify-content: center; width: min(112px,var(--radius) * .58); padding-inline: 3px;
+    translate: -50% -50%; justify-content: center; width: min(112px,var(--radius) * .53); min-width: max-content; padding-inline: 6px; gap: 4px;
     border: 1px solid var(--hair); background: var(--raised); transition: opacity var(--turn), color var(--move), border-color var(--move), scale var(--press);
   }
   .room[data-layout="ring"]:not([data-tall-draft]) .room-menu[aria-hidden="true"] .btn { opacity: 0; }
   .room[data-menu="ring"]:not([data-tall-draft]) .room-menu .btn { transition-delay: var(--delay),0s,0s,0s; }
   .room[data-menu="ring"]:not([data-tall-draft]) .room-menu .btn:is(:hover,:focus-visible,[aria-pressed="true"]) { border-color: var(--accent-line); }
+  .room[data-layout="ring"]:not([data-tall-draft]) .room-menu .count { margin-left: 0; }
+  /* The two beside the top one stand a little further out, so Activity and its count have room. */
+  .room[data-layout="ring"]:not([data-tall-draft]) .room-menu .btn:nth-child(2) { margin-left: 6px; }
+  .room[data-layout="ring"]:not([data-tall-draft]) .room-menu .btn:last-child { margin-left: -6px; }
   .room[data-menu="ring"]:not([data-tall-draft]) .dojo3-chat { translate: clamp(48px,170px - 10vw,76px) 0; }
 }
 
@@ -1554,7 +1567,6 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
     .room[data-compact="true"]:has(.room-leave) .room-agent { max-width: calc(100% - 297px - var(--recall)); }
     .room[data-compact="false"] .room-activity { order: 2; }
     .room[data-compact="false"] .dojo3-chat { top: calc(var(--cy) + var(--dia) / 2 + 44px); }
-    .room-recent { display: none; }
   }
 }
 @media (max-height: 535px) {

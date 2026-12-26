@@ -2685,14 +2685,14 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'dashboard_navigate',
-    description: 'Navigate the user\'s dashboard to a top-level page. Use when the user asks you to take them somewhere ("show me the Ledger", "open the tracker", "pull up my agents"). Only moves the UI for a user who has the dashboard open; changes nothing on its own. For the Settings page use open_settings instead. Pages: chat (main conversation), agents (agent roster), techniques (saved workflows), tracker (tasks + projects), memory (the Vault: memories), costs (the Ledger: spend), health (Vitals: system health), files (the Files page).',
+    description: 'Navigate the user\'s dashboard to a top-level page. Use when the user asks you to take them somewhere ("show me the Ledger", "open the tracker", "pull up my agents"). Only moves the UI for a user who has the dashboard open; changes nothing on its own. For the Settings page use open_settings instead. Pages: chat (main conversation), agents (agent roster), techniques (saved workflows), tracker (tasks + projects), memory (the Vault: memories), costs (the Ledger: spend), health (Vitals: system health), files (the Files page), activity (what the agents brought the user).',
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
         page: {
           type: 'string',
-          enum: ['chat', 'agents', 'techniques', 'tracker', 'memory', 'costs', 'health', 'files'],
+          enum: ['chat', 'agents', 'techniques', 'tracker', 'memory', 'costs', 'health', 'files', 'activity'],
           description: 'Which page to open.',
         },
       },

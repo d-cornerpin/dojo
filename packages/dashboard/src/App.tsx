@@ -13,6 +13,7 @@ import { Agents } from './pages/Agents';
 import { AgentConfigPanel } from './pages/AgentConfigPanel';
 import { Tracker } from './pages/Tracker';
 import { Files } from './pages/Files';
+import { Activity } from './pages/Activity';
 import { Techniques } from './pages/Techniques';
 import { TechniqueDetail } from './pages/TechniqueDetail';
 import { TechniqueSessionRoute } from './pages/TechniqueSessionRoute';
@@ -26,6 +27,7 @@ import { ReportPreviewCard } from './components/ReportPreviewCard';
 import { ReturnRecap } from './components/ReturnRecap';
 import { OrbProvider } from './components/orb/OrbProvider';
 import { ActiveAgentProvider } from './components/ActiveAgentProvider';
+import { ActivityProvider } from './components/ActivityProvider';
 import { RightDockProvider } from './components/RightDockProvider';
 import { TechniqueSessionProvider } from './components/TechniqueSessionProvider';
 import { Dots, Loading, Tip } from './components/ui';
@@ -172,23 +174,25 @@ const Dojo3Shell = () => {
   const showPanel = !isHome && !isTechniqueBuild;
   return (
     <OrbProvider>
-      <ActiveAgentProvider>
-        <RightDockProvider>
-          <TechniqueSessionProvider>
-            <GlobalAlerts />
-            <ReturnRecap />
-            <NavigationHandler />
-            {/* A card above the stage takes its room from the stage, so the message box never leaves the window. */}
-            <div className="h-dvh flex flex-col">
-              <PostMigrationBanner />
-              <div className="flex-1 min-h-0 w-full overflow-hidden relative z-[1]">
-                <Chat panel={showPanel ? { content: <Outlet /> } : null} report={<ReportPreviewCard openChat={() => navigate('/')} />} />
-                {isTechniqueBuild && <Outlet />}
+      <ActivityProvider>
+        <ActiveAgentProvider>
+          <RightDockProvider>
+            <TechniqueSessionProvider>
+              <GlobalAlerts />
+              <ReturnRecap />
+              <NavigationHandler />
+              {/* A card above the stage takes its room from the stage, so the message box never leaves the window. */}
+              <div className="h-dvh flex flex-col">
+                <PostMigrationBanner />
+                <div className="flex-1 min-h-0 w-full overflow-hidden relative z-[1]">
+                  <Chat panel={showPanel ? { content: <Outlet /> } : null} report={<ReportPreviewCard openChat={() => navigate('/')} />} />
+                  {isTechniqueBuild && <Outlet />}
+                </div>
               </div>
-            </div>
-          </TechniqueSessionProvider>
-        </RightDockProvider>
-      </ActiveAgentProvider>
+            </TechniqueSessionProvider>
+          </RightDockProvider>
+        </ActiveAgentProvider>
+      </ActivityProvider>
     </OrbProvider>
   );
 };
@@ -219,6 +223,7 @@ const AppRoutes = () => {
                 <Route path="techniques" element={<Techniques />} />
                 <Route path="tracker" element={<Tracker />} />
                 <Route path="files" element={<Files />} />
+                <Route path="activity" element={<Activity />} />
                 <Route path="memory" element={<Memory />} />
                 <Route path="costs" element={<Costs />} />
                 <Route path="health" element={<Health />} />

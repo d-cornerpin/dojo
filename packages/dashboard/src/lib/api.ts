@@ -36,6 +36,7 @@ import type {
   VoiceOption,
   InterAgentMessage,
   AccessGrants,
+  ActivitySummary,
   ImportedFact,
   CostSummary,
 } from '@dojo/shared';
@@ -2322,3 +2323,7 @@ export const approveReport = async (id: string, seen: ReportSeen, choice?: PostC
     { method: 'POST', body: JSON.stringify({ seen, ...choice }) });
 export const cancelReport = async (id: string): Promise<ApiResponse<{ status: string }>> =>
   request(`/reports/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+
+// ── Activity ──
+
+export const getActivitySummary = (): Promise<ApiResponse<ActivitySummary>> => request<ActivitySummary>('/activity/summary');
