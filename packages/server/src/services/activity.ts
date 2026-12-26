@@ -19,9 +19,13 @@ const GREETED = 'activity_greeted';
 const bubble = (m: string): string => `${m}.role = 'assistant' AND ${m}.lane = 'owner' AND ${m}.retired_at IS NULL
   AND ${m}.display_tier = 'user-visible' AND ${m}.display_kind IN ('agent-text', 'fallback')`;
 
-/** A turn on a task the owner made, moved or decided before its wake (message times are whole seconds). */
-const HIS_TASK = `(e.origin_intent IS 'tracker' AND EXISTS (SELECT 1 FROM work_events v
-  WHERE v.work_id = e.task_id AND v.actor = @owner AND v.created_at < e.created_at + 1000))`;
+/** The parked jobs that went on in a turn of their own, by the record each such turn makes on its task when it starts. */
+const JOB_TURNS = `(SELECT json_extract(j.payload, '$.agent_id') AS agent_id, json_extract(j.payload, '$.turn_number') AS turn_number, j.work_id
+  FROM work w JOIN work_events j ON j.work_id = w.id AND j.kind = 'claim_turn' AND json_extract(j.payload, '$.how') = 'job' WHERE w.kind = 'task')`;
+/** A turn started for a task, by a board wake or as its parked job, that the owner had made, moved or decided before
+ *  that turn (turn times are whole seconds). A task the turn only touched does not count. */
+const HIS_TASK = `(EXISTS (SELECT 1 FROM work_events v WHERE v.work_id = CASE WHEN e.origin_intent IS 'tracker' THEN e.task_id ELSE j.work_id END
+  AND v.actor = @owner AND v.created_at < (unixepoch(t.started_at) + 1) * 1000))`;
 /** A turn that answers the owner's own message, or goes on with it, or works a task of his. */
 const HIS_TURN = `(t.kind IS 'user' OR t.subject_kind IS 'continuation' OR ${HIS_TASK})`;
 /** The turn's last word: its recorded answer, else the last thing it said before it ended. */
@@ -32,16 +36,17 @@ const LAST_WORD = `m.id = COALESCE(t.answer_message_id, CASE WHEN t.ended_at IS 
 const FROM = `messages m CROSS JOIN agents a ON a.id = m.agent_id
   LEFT JOIN conversations c ON c.id = m.conversation_id
   LEFT JOIN turns t ON t.agent_id = m.agent_id AND t.turn_number = m.turn_number
-  LEFT JOIN messages e ON t.subject_kind = 'engine_event' AND e.id = t.subject_id`;
+  LEFT JOIN messages e ON t.subject_kind = 'engine_event' AND e.id = t.subject_id
+  LEFT JOIN ${JOB_TURNS} j ON t.kind IS NULL AND t.root_kind IS NOT 'occurrence' AND j.agent_id = t.agent_id AND j.turn_number = t.turn_number`;
 
 /** Said on the owner's dashboard; words that went to another channel reached him, or a contact, there. */
 const SAID = `${bubble('m')} AND (c.channel IS NULL OR c.channel IN ('dashboard', 'voice'))`;
 
 /** Brought to the owner unasked: finished media, a raise, or the last word of work he did not start. A helper's counts
- *  only for a schedule, a promise or a background command: the rest it reports to the agent that gave the work. */
+ *  only for a scheduled run, a promise or a background command: the rest it reports to the agent that gave the work. */
 const BROUGHT = `(m.origin_intent IS NOT 'look_work' AND m.origin_intent IS NOT '${START_ACK_ORIGIN_INTENT}' AND m.agent_id NOT IN (SELECT value FROM json_each(@system))
   AND (m.subject_kind IS 'delivered' OR m.origin_intent IS '${RAISE_TO_OWNER_INTENT}' OR (NOT ${HIS_TURN} AND ${LAST_WORD}
-    AND (m.agent_id = @main OR e.origin_intent IN ('scheduler', 'promise_due', 'background_command_done')))))`;
+    AND (m.agent_id = @main OR t.root_kind IS 'occurrence' OR e.origin_intent IN ('promise_due', 'background_command_done')))))`;
 
 /** The turn's answer: the recorded one, or, when the turn died with its process before it
  *  recorded one, the message that closed the request. */

@@ -35,7 +35,7 @@ export async function turn({ agent = MAIN, by, says, channel = 'dashboard', reco
       inboundMeta: JSON.stringify({ channel, accountKind: 'agent', authorized: true, relation: by === 'owner' ? 'owner' : 'known_contact' }) }).id : null;
   const event = person || by === 'nothing' ? null : store.insertEngineEvent({ agentId: agent, content: 'due', originIntent: by, work: null }).id;
   const n = startTurn({ agentId: agent, kind: person ? 'user' : event ? 'engine' : null, subjectKind: person ? 'conv' : event ? 'engine_event' : 'none',
-    subjectId: event, rootKind: null, rootId: null, sourceMessageId: asked, convKey: null });
+    subjectId: event, rootKind: by === 'scheduler' ? 'occurrence' : null, rootId: null, sourceMessageId: asked, convKey: null });
   const { id } = store.insertMessage({ agentId: agent, role: 'assistant', content: says, turnNumber: n, conversationId, attachments: files && JSON.stringify(files) });
   if (at) world.db!.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run(at, id);
   finalizeTurn(agent, n, 'answered', recorded, recorded ? id : null);
