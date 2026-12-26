@@ -858,6 +858,11 @@ details[open] > summary::after { transform: rotate(45deg); }
   color: var(--accent-ink); background: var(--accent-soft);
 }
 .room-menu-key { margin-right: auto; }
+/* The canvas button comes in last in the header, and the shade button slides aside for it. */
+.room { --recall: 0px; }
+.room:has(.room-head .recall) { --recall: 52px; }
+.room-head { padding-right: var(--recall); transition: padding-right var(--turn); }
+.room-head .recall { position: absolute; right: 0; animation: room-in var(--turn); }
 .room-leave.btn { max-width: min(19%,180px); font: var(--t-desc); }
 .room-leave span, .room-agent > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .room-recent { position: absolute; left: 50%; translate: -50% 0; display: flex; gap: 4px; }
@@ -898,7 +903,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 @container (max-width: 900px) { .room-recent { display: none; } }
 /* Beside a side area the header has no sections in its middle, so the name has their room up to the way back. */
 .room:has(.room-leave) { --back: 220px; }
-@container (max-width: 900px) { .room[data-compact="true"] .room-agent { max-width: max(130px,100% - 230px - var(--back,0px)); } }
+@container (max-width: 900px) { .room[data-compact="true"] .room-agent { max-width: max(130px,100% - 230px - var(--back,0px) - var(--recall)); } }
 
 /* The list is also the fallback for a short window or a wide draft. */
 .room-menu {
@@ -995,7 +1000,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 .room-tools .agent-chip { max-width: 144px; white-space: nowrap; min-width: 44px; flex: 0 1 auto; height: 44px; gap: 5px; padding-inline: 10px; box-shadow: none; }
 .room-tools .agent-chip .icon:last-child { width: 14px; }
 .composer:active:not(:has(.room-tools:active)) { scale: .98; }
-.composer .room-tools .btn--round, .composer .composer__actions .btn, .composer > .btn { width: 44px; height: 44px; }
+.composer .composer__actions .btn, .composer > .btn { width: 44px; height: 44px; }
 .composer__body { flex: 1; min-width: 0; }
 @container (min-width: 930px) {
   .room[data-compact="false"] .room-tools { position: absolute; right: calc(100% + 12px); max-width: calc((100cqw - 100%) / 2 - 22px); }
@@ -1493,11 +1498,7 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
     --foot: calc(10px + env(safe-area-inset-bottom,0px));
   }
   .room[data-compact="true"] { --dia: 28px; --shift: 37px; --read: var(--room-top); }
-  /* The canvas button comes in last in the header, and the shade button slides aside for it. */
-  .room { --recall: 0px; }
   .room:has(.room-head .recall) { --recall: 47px; }
-  .room-head { padding-right: var(--recall); transition: padding-right var(--turn); }
-  .room-head .recall { position: absolute; right: 0; animation: room-in var(--turn); }
   .room[data-compact="true"] .room-agent {
     left: 145px; max-width: calc(100% - 207px - var(--recall)); flex-flow: row wrap; align-items: center; gap: 0 4px;
   }

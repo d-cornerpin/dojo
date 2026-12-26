@@ -40,7 +40,7 @@ export interface RightDockApi {
   open: (spec: DockSpec) => void;
   /** User-initiated close: a canvas collapses for later; others close. */
   close: () => void;
-  /** Re-open beside the message box (restores the retained canvas). */
+  /** Re-open the folded canvas. */
   reopen: () => void;
   collapseRemote: () => void;
   setWidth: (w: number) => void;
@@ -121,7 +121,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
     setDock(null);
   }, []);
 
-  // Re-open beside the message box: POST so the server persists open and broadcasts to other devices.
+  // Re-open the folded canvas: POST so the server persists open and broadcasts to other devices.
   const reopen = useCallback(() => {
     const c = collapsedRef.current;
     if (c) {

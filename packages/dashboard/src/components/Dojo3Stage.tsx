@@ -217,7 +217,7 @@ export function Dojo3Stage({
         </Button>
         <RoomHeader expanded={!!menu} toggle={() => toggle('list')} visit={visit} label={leave}
           leave={() => { setMenu(null); if (techSession.active) visit('/'); else activeAgent.selectAgent(null); }}>
-          {!techSession.active && <RecallCanvas header />}
+          {!techSession.active && <RecallCanvas />}
         </RoomHeader>
         <div className="room-agent">
           <span key={agent} className="room-name" data-tip={agent}>{agent}</span>
@@ -241,7 +241,7 @@ export function Dojo3Stage({
         </main>
         {panel && (
           <section ref={pageRef} className="dojo3-panel" tabIndex={-1} aria-labelledby="page-title">
-            <PageTrail close={() => visit('/')}><RecallCanvas /></PageTrail>
+            <PageTrail close={() => visit('/')} />
             <div className="dojo3-panel__body dojo3-pbody">{panel.content}</div>
           </section>
         )}

@@ -79,13 +79,12 @@ export function RoomHeader({ visit, expanded, toggle, leave, label, children }: 
   );
 }
 
-export function PageTrail({ close, children }: { close: () => void; children?: ReactNode }) {
+export function PageTrail({ close }: { close: () => void }) {
   const section = useSection();
   return (
     <div className="room-trail">
       <Button kind="word" onClick={close}>Chat</Button>
       <span aria-hidden="true">/</span><span className="flex-1">{section?.label}</span>
-      {children}
       <Button kind="icon" tip="Close" onClick={close}><Icon name="x" /></Button>
     </div>
   );

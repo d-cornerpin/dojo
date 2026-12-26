@@ -2,7 +2,6 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { getAgents } from '../lib/api';
 import { isRestorable, type RememberedAgent } from '../lib/active-agent-memory';
 import { resolveAgentHue } from '../lib/agent-hue';
-import { usePhone } from '../hooks/useViewport';
 import { useActiveAgent } from './ActiveAgentProvider';
 import { useRightDock } from './RightDockProvider';
 import { useTechniqueSession } from './TechniqueSessionProvider';
@@ -45,11 +44,10 @@ function Roster({ anchor, close }: { anchor: HTMLElement; close: () => void }) {
   );
 }
 
-/** Brings a folded canvas back: on a phone from the header, elsewhere from beside the message box and an open page. */
-export function RecallCanvas({ header = false }) {
-  const phone = usePhone();
+/** Brings a folded canvas back, from the header. */
+export function RecallCanvas() {
   const { dock, collapsed, reopen } = useRightDock();
-  if (phone !== header || dock || !collapsed) return null;
+  if (dock || !collapsed) return null;
   const title = collapsed.title ? 'Re-open canvas: ' + collapsed.title : 'Re-open canvas';
   return <Button kind="icon" className="recall" tip={title} onClick={reopen}><Icon name="canvas" /></Button>;
 }
@@ -66,7 +64,6 @@ export function RoomTools() {
         <Icon name="person" /><span className="truncate">{agentName || 'Main agent'}</span><Icon name="down" small />
       </Button>
       {anchor && <Roster anchor={anchor} close={() => setAnchor(null)} />}
-      <RecallCanvas />
     </div>
   );
 }
