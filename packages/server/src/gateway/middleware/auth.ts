@@ -60,13 +60,10 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
 }
 
 /** True when the page is the one the browser addressed: the forwarded host (dev proxy, tunnel), else the Host. A
- *  socket through the dev proxy carries only the forwarded port, and a browser page cannot set these on a socket. */
+ *  browser page cannot set either on a socket. */
 function isOwnPage(c: Context, origin: string): boolean {
-  const forwardedHost = c.req.header('X-Forwarded-Host')?.split(',')[0].trim();
-  const host = (forwardedHost ?? c.req.header('Host') ?? '').toLowerCase();
-  const forwardedPort = c.req.header('X-Forwarded-Port')?.split(',')[0].trim();
-  const page = URL.canParse(origin) ? new URL(origin) : null;
-  return !!page && (page.host === host || (!forwardedHost && page.port === forwardedPort));
+  const host = c.req.header('X-Forwarded-Host')?.split(',')[0].trim() ?? c.req.header('Host') ?? '';
+  return URL.canParse(origin) && new URL(origin).host === host.toLowerCase();
 }
 
 /** The session token a request carries: the Bearer header, else the `token` cookie when no page or the Dojo's own

@@ -57,7 +57,9 @@ export default defineConfig({
           // Suppress http-proxy errors (ECONNREFUSED before server is up, EPIPE on disconnect)
           proxy.on('error', () => {});
           // Attach error handler to proxy-side WebSocket sockets
-          proxy.on('proxyReqWs', (_proxyReq, _req, socket) => {
+          proxy.on('proxyReqWs', (proxyReq, req, socket) => {
+            // xfwd sends no host with a socket, and the server knows its own page by it.
+            proxyReq.setHeader('X-Forwarded-Host', req.headers['x-forwarded-host'] ?? req.headers.host ?? '');
             if (!socket.listenerCount('error')) {
               (socket as Socket).on('error', () => {});
             }

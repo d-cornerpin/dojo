@@ -33,14 +33,15 @@ describe('a live connection signs in only from the Dojo\'s own pages', () => {
   it('reads the cookie through the dev proxy, on an HTTP call and on a socket upgrade', async () => {
     // HTTP: the proxy rewrites Host and forwards the original one.
     expect(await tokenOf({ ...cookie, Host: 'localhost:3001', 'X-Forwarded-Host': '192.168.1.20:3000', 'X-Forwarded-Port': '3000', Origin: 'http://192.168.1.20:3000' })).toBe('tok');
-    // Socket: the proxy rewrites Host and forwards only the port.
-    expect(await tokenOf({ ...cookie, Host: 'localhost:3001', 'X-Forwarded-Port': '3000', 'X-Forwarded-Proto': 'ws', Origin: 'http://localhost:3000' })).toBe('tok');
-    expect(await tokenOf({ ...cookie, Host: 'localhost:3001', 'X-Forwarded-Port': '3000', 'X-Forwarded-Proto': 'ws', Origin: 'http://192.168.1.20:3000' })).toBe('tok');
+    // Socket: the proxy rewrites Host and forwards the original one, here a tunnel's.
+    expect(await tokenOf({ ...cookie, Host: 'localhost:3001', 'X-Forwarded-Host': 'dojo.tunnel.example', 'X-Forwarded-Port': '80', 'X-Forwarded-Proto': 'ws', Origin: 'https://dojo.tunnel.example' })).toBe('tok');
   });
 
   it('does not read the cookie from another port or a neighbouring sub-domain', async () => {
     expect(await tokenOf({ ...cookie, Host: 'localhost:3001', Origin: 'http://localhost:8080' })).toBe('none');
     expect(await tokenOf({ ...cookie, Host: 'localhost:3001', 'X-Forwarded-Port': '3000', Origin: 'http://localhost:8080' })).toBe('none');
+    // A forwarded port alone names no page.
+    expect(await tokenOf({ ...cookie, Host: 'localhost:3001', 'X-Forwarded-Port': '3000', Origin: 'http://other.example:3000' })).toBe('none');
     expect(await tokenOf({ ...cookie, Host: 'dojo.tunnel.example', Origin: 'https://other.tunnel.example' })).toBe('none');
     expect(await tokenOf({ ...cookie, Host: 'localhost:3001', 'X-Forwarded-Host': 'dojo.tunnel.example', Origin: 'https://other.tunnel.example' })).toBe('none');
   });
