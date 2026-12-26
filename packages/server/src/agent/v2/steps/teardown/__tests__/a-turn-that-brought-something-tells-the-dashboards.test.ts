@@ -15,11 +15,11 @@ import { freshReplyDb, testDb, AGENT } from '../../../__tests__/helpers/reply-se
 
 beforeEach(() => { freshReplyDb(runMigrations); frames.length = 0; });
 
-it.each([['promise_due', true], ['tracker', false]])('after a %s turn: %s', async (originIntent, told) => {
-  testDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', ?)").run(AGENT);
+it.each([['the main agent', AGENT, true], ['a helper', 'another', false]])('after a board event to %s', async (_who, main, told) => {
+  testDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', ?)").run(main);
   const { clearPlatformConfigCache } = await import('../../../../../config/platform.js');
   clearPlatformConfigCache();
-  const event = insertEngineEvent({ agentId: AGENT, content: 'due', originIntent, work: null });
+  const event = insertEngineEvent({ agentId: AGENT, content: 'due', originIntent: 'tracker', work: null });
   const turnNumber = startTurn({ agentId: AGENT, kind: 'engine', subjectKind: 'engine_event', subjectId: event.id, rootKind: null, rootId: null, sourceMessageId: null, convKey: null });
   const { id } = insertMessage({ agentId: AGENT, role: 'assistant', content: 'The plumber is booked', turnNumber });
   await runTurnTeardown(initState({

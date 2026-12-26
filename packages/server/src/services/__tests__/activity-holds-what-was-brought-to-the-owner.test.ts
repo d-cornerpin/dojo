@@ -11,6 +11,7 @@ beforeEach(freshDojo);
 it.each([
   ['the main agent acting on its own', { by: 'nothing' }],
   ['a promise of the main agent', { by: 'promise_due' }],
+  ['what the main agent says on a board event', { by: 'tracker' }],
   ['a helper\'s scheduled run', { agent: HELPER, by: 'scheduler' }],
   ['a helper\'s finished background command', { agent: HELPER, by: 'background_command_done' }],
   ['a run that ended with no recorded answer', { agent: HELPER, by: 'scheduler', recorded: false }],
@@ -21,7 +22,7 @@ it.each([
 });
 
 it.each([
-  ['a reply to a tracker event', { by: 'tracker' }],
+  ['a helper\'s report on a task another agent gave it', { agent: HELPER, by: 'tracker' }],
   ['a helper\'s report to another agent', { agent: HELPER, by: 'completion_report' }],
   ['a helper\'s first turn, on its maker\'s brief', { agent: HELPER, by: 'nothing' }],
   ['the Healer\'s own work', { agent: HEALER, by: 'scheduler' }],

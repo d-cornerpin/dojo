@@ -11,6 +11,7 @@ import { PERSON_INBOUND, ROW_COLS, ownerWords } from '../tracker/owner-words.js'
 import { agentUploadDir } from '../gateway/upload-store.js';
 import { sharedFileIdOf } from '../agent/tools/util.js';
 import { broadcast } from '../gateway/ws.js';
+import { OWNER_ID } from '../work/done/record.js';
 
 const PAGE = 30;
 const GREETED = 'activity_greeted';
@@ -18,8 +19,11 @@ const GREETED = 'activity_greeted';
 const bubble = (m: string): string => `${m}.role = 'assistant' AND ${m}.lane = 'owner' AND ${m}.retired_at IS NULL
   AND ${m}.display_tier = 'user-visible' AND ${m}.display_kind IN ('agent-text', 'fallback')`;
 
-/** A turn that answers the owner's own message, or goes on with it. */
-const HIS_TURN = `(t.kind IS 'user' OR t.subject_kind IS 'continuation')`;
+/** A turn on a task the owner made, moved or decided before its wake (message times are whole seconds). */
+const HIS_TASK = `(e.origin_intent IS 'tracker' AND EXISTS (SELECT 1 FROM work_events v
+  WHERE v.work_id = e.task_id AND v.actor = @owner AND v.created_at < e.created_at + 1000))`;
+/** A turn that answers the owner's own message, or goes on with it, or works a task of his. */
+const HIS_TURN = `(t.kind IS 'user' OR t.subject_kind IS 'continuation' OR ${HIS_TASK})`;
 /** The turn's last word: its recorded answer, else the last thing it said before it ended. */
 const LAST_WORD = `m.id = COALESCE(t.answer_message_id, CASE WHEN t.ended_at IS NOT NULL THEN (SELECT l.id FROM messages l
   WHERE l.agent_id = t.agent_id AND l.turn_number = t.turn_number AND ${bubble('l')} ORDER BY l.seq DESC LIMIT 1) END)`;
@@ -34,11 +38,10 @@ const FROM = `messages m CROSS JOIN agents a ON a.id = m.agent_id
 const SAID = `${bubble('m')} AND (c.channel IS NULL OR c.channel IN ('dashboard', 'voice'))`;
 
 /** Brought to the owner unasked: finished media, a raise, or the last word of work he did not start. A helper's counts
- *  only for a schedule, a promise or a background command; the main agent's for all but tracker events. */
+ *  only for a schedule, a promise or a background command: the rest it reports to the agent that gave the work. */
 const BROUGHT = `(m.origin_intent IS NOT 'look_work' AND m.origin_intent IS NOT '${START_ACK_ORIGIN_INTENT}' AND m.agent_id NOT IN (SELECT value FROM json_each(@system))
   AND (m.subject_kind IS 'delivered' OR m.origin_intent IS '${RAISE_TO_OWNER_INTENT}' OR (NOT ${HIS_TURN} AND ${LAST_WORD}
-    AND CASE WHEN m.agent_id = @main THEN e.origin_intent IS NOT 'tracker'
-             ELSE e.origin_intent IN ('scheduler', 'promise_due', 'background_command_done') END)))`;
+    AND (m.agent_id = @main OR e.origin_intent IN ('scheduler', 'promise_due', 'background_command_done')))))`;
 
 /** The turn's answer: the recorded one, or, when the turn died with its process before it
  *  recorded one, the message that closed the request. */
@@ -71,7 +74,7 @@ function* found(where = '1', params: Record<string, unknown> = {}): Generator<Ro
            m.seen_at AS seenAt, m.attachments, CASE WHEN ${LAST_WORD} OR m.origin_intent IS '${RAISE_TO_OWNER_INTENT}' THEN m.turn_number END AS turnNumber, ${MISSED} AS missed,
            COALESCE(t.source_message_id, CASE WHEN m.root_kind = 'ask' THEN m.root_id END) AS askedBy
       FROM ${FROM}
-     WHERE ${SAID} AND (${BROUGHT} OR ${MISSED}) AND ${where} ORDER BY m.seq DESC`).iterate({ main: getPrimaryAgentId(), system: JSON.stringify(getSystemServiceAgentIds()), ...params }) as IterableIterator<Row>;
+     WHERE ${SAID} AND (${BROUGHT} OR ${MISSED}) AND ${where} ORDER BY m.seq DESC`).iterate({ main: getPrimaryAgentId(), owner: OWNER_ID, system: JSON.stringify(getSystemServiceAgentIds()), ...params }) as IterableIterator<Row>;
   for (const row of rows) if (!forAContact(row)) yield row;
 }
 
