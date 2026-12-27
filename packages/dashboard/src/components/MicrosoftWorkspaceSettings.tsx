@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { MicrosoftActivityLog } from './MicrosoftActivityLog';
-import { ChannelSafeSenders } from './ChannelSafeSenders';
+import { ChannelSafeSenders, mailListWords } from './ChannelSafeSenders';
 import { useAccountConnecting } from '../hooks/useAccountConnecting';
 import { formatDateShort } from '../lib/dates';
 import { Button, FoldCard, Icon, LoadFailed, Loading, Menu, Note, Question, Row, SwitchRow } from './ui';
@@ -72,9 +72,8 @@ export const MicrosoftWorkspaceSettings = () => {
     setError(null);
     setErrorKind(kind);
     const attempt = awaitNew(kind, status?.accounts ?? []);
-    const redirectUri = 'http://localhost:3001/api/microsoft/callback';
     const path = isFirst ? `/microsoft/connect?slot=${kind}` : `/microsoft/connect?add=true&kind=${kind}`;
-    const result = await api.request<{ authUrl: string }>(path, { method: 'POST', body: JSON.stringify({ redirectUri }) });
+    const result = await api.request<{ authUrl: string }>(path, { method: 'POST' });
     if (result.ok) { opened(attempt, result.data.authUrl); openOAuth(result.data.authUrl); }
     else { setError(result.error); end(attempt); }
   };
@@ -83,8 +82,7 @@ export const MicrosoftWorkspaceSettings = () => {
     setError(null);
     setErrorKind(acc.kind);
     const attempt = awaitAgain(acc);
-    const redirectUri = 'http://localhost:3001/api/microsoft/callback';
-    const result = await api.request<{ authUrl: string }>(`/microsoft/connect?accountId=${acc.id}`, { method: 'POST', body: JSON.stringify({ redirectUri }) });
+    const result = await api.request<{ authUrl: string }>(`/microsoft/connect?accountId=${acc.id}`, { method: 'POST' });
     if (result.ok) { opened(attempt, result.data.authUrl); openOAuth(result.data.authUrl); }
     else { setError(result.error); end(attempt); }
   };
@@ -180,11 +178,11 @@ export const MicrosoftWorkspaceSettings = () => {
                   );
                 })}
               </Row>
-              {acc.sendEmail && outlookOn && (
+              {(acc.kind === 'user' ? acc.watchEmail : acc.sendEmail) && outlookOn && (
                 <ChannelSafeSenders
                   configKey={`outlook_approved_senders_${acc.id}`}
                   channelLabel="Outlook"
-                  description="Your agent emails these people back on its own when they reply (Re:). Each account has its own list."
+                  {...mailListWords(acc.kind)}
                   addressPlaceholder="name@example.com"
                 />
               )}

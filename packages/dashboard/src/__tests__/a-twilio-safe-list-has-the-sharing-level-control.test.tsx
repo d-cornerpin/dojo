@@ -29,10 +29,10 @@ describe('the Twilio safe lists', () => {
       render(<TwilioSettings />);
       fireEvent.click(await screen.findByRole('button', { name: /twilio/i, expanded: false }));
       fireEvent.click(await screen.findByText(name));
-      fireEvent.change(screen.getByRole('combobox', { name: `Sharing level for ${name}` }), { target: { value: 'project_only' } });
+      fireEvent.change(screen.getByRole('combobox', { name: `Sharing level for ${name}` }), { target: { value: 'open_book' } });
       await waitFor(() => expect(setSetting).toHaveBeenCalled());
       expect(setSetting.mock.calls[0][0]).toBe(key);
-      expect(JSON.parse(setSetting.mock.calls[0][1])[0].sharing_level).toBe('project_only');
+      expect(JSON.parse(setSetting.mock.calls[0][1])[0].sharing_level).toBe('open_book');
     },
   );
 });

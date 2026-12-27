@@ -305,8 +305,8 @@ export const commsHandlers: ToolHandlerMap = {
         isError = false;
         auditLog(agentId, 'add_safe_sender', `teams:${address}`, 'success', `level=${sharingLevel}; quote: "${auditQuote}"`);
       } else {
-        // gmail / outlook are per-slot: require the slot arg and that the slot can
-        // send, since a safe sender on a send-disabled slot could never auto-reply.
+        // gmail / outlook are per-slot. On the agent's mailbox a safe sender is answered, so it must be able to
+        // send; on the owner's the list only decides whose mail wakes the agent.
         const slot = args.slot as string | undefined;
         if (slot !== 'agent' && slot !== 'user') {
           content = `Error: \`slot\` is required for ${channelArg} (must be "agent" or "user"). The slot identifies which mailbox\'s list to add to, the agent\'s own ${channelArg} account or the user\'s personal ${channelArg} account.`;
@@ -314,22 +314,21 @@ export const commsHandlers: ToolHandlerMap = {
           auditLog(agentId, 'add_safe_sender', `${channelArg}:${address}`, 'error', `missing slot arg; quote: "${auditQuote}"`);
           return { content, isError };
         }
-        // The named mailbox, else the slot's first: its sending switch, its address below, and its id for the list.
-        const mailboxes = channelArg === 'gmail' ? listGoogleAccounts(slot) : listMicrosoftAccounts(slot);
+        // The named mailbox, else the slot's first connected one: its switches, its address, and its id for the list.
+        const mailboxes = (channelArg === 'gmail' ? listGoogleAccounts(slot) : listMicrosoftAccounts(slot)).filter(a => a.connected);
         const asked = typeof args.account === 'string' ? args.account.trim().toLowerCase() : '';
         const account = asked ? mailboxes.find(a => a.email?.toLowerCase() === asked) : mailboxes[0];
-        if (asked && !account) {
-          const connected = mailboxes.filter(a => a.connected && a.email).map(a => a.email).join(', ');
-          content = `Error: no ${channelArg} mailbox "${asked}" on the ${slot} slot. Connected: ${connected || 'none'}. Nothing was added.`;
-          auditLog(agentId, 'add_safe_sender', `${channelArg}/${slot}:${address}`, 'error', `unknown account; quote: "${auditQuote}"`);
+        if (!account) {
+          const connected = mailboxes.map(a => a.email).filter(Boolean).join(', ');
+          content = `Error: no connected ${channelArg} mailbox ${asked ? `"${asked}" ` : ''}on the ${slot} slot. Connected: ${connected || 'none'}. Nothing was added.`;
+          auditLog(agentId, 'add_safe_sender', `${channelArg}/${slot}:${address}`, 'error', `no such mailbox; quote: "${auditQuote}"`);
           return { content, isError: true };
         }
-        const sendingEnabled = account?.sendEmail ?? slot === 'agent';
-        const accountEmail = account?.email ?? null;
-        if (!sendingEnabled) {
+        const accountEmail = account.email;
+        if (slot === 'agent' && !account.sendEmail) {
           const acctLabel = accountEmail ? `${accountEmail} (the ${slot} slot)` : `the ${slot} slot`;
           const channelLabel = channelArg === 'gmail' ? 'Gmail' : 'Outlook';
-          const switchName = slot === 'user' ? 'The agent may send as me' : 'The agent may send from this account';
+          const switchName = 'The agent may send from this account';
           content =
             `Refused: ${acctLabel} has "${switchName}" turned OFF on the ${channelLabel} integration. ` +
             `Safe senders are only useful on a slot that can actually auto-reply, so adding them here would be misleading. ` +
@@ -339,7 +338,7 @@ export const commsHandlers: ToolHandlerMap = {
           auditLog(agentId, 'add_safe_sender', `${channelArg}:${address}`, 'denied', `slot=${slot} sendEmail=off; quote: "${auditQuote}"`);
           return { content, isError };
         }
-        const result = appendMailSafeSender(channelArg as 'gmail' | 'outlook', account?.id ?? slot, sender);
+        const result = appendMailSafeSender(channelArg as 'gmail' | 'outlook', account.id, sender);
         const channelHumanLabel = channelArg === 'gmail' ? 'Gmail' : 'Outlook';
         const slotLabel = accountEmail ? `${accountEmail} (${slot} slot)` : `${slot} slot`;
         if (!result.added) {
@@ -350,8 +349,13 @@ export const commsHandlers: ToolHandlerMap = {
         }
         content =
           `Added ${name} (${address}) to the ${channelHumanLabel} safe-sender list for ${slotLabel} ` +
-          `(sharing level: ${sharingLevel}). When they reply on this mailbox, the engine will auto-route ` +
-          `your response back. ${result.totalSenders} safe sender(s) total on this slot.`;
+          `(sharing level: ${sharingLevel}). ` +
+          (!account.watchEmail
+            ? 'Their mail wakes nobody until the owner turns on "Monitor incoming email" for this mailbox in Settings → Channels. '
+            : slot === 'agent'
+            ? 'When they write to this mailbox, the engine will auto-route your response back. '
+            : 'Their mail to this mailbox wakes you; the engine never sends your response to them on its own. ') +
+          `${result.totalSenders} safe sender(s) total on this slot.`;
         isError = false;
         auditLog(agentId, 'add_safe_sender', `${channelArg}/${slot}:${address}`, 'success', `level=${sharingLevel}; quote: "${auditQuote}"`);
       }

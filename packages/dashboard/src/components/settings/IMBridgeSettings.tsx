@@ -6,7 +6,7 @@ import { fullDiskAccessInstructions, fullDiskAccessWhy, FULL_DISK_ACCESS_VERIFY 
 import * as api from '../../lib/api';
 import { ownerChanged, removeOwnerQuestion } from '../../lib/owner-star';
 import { isEnterNotComposing } from '../../lib/enter-key';
-import { SharingLevelSelect, isSharingLevel, SHARING_LEVEL_HINTS, SHARING_LEVEL_LABELS, type SharingLevel } from '../ChannelSafeSenders';
+import { SharingLevelSelect, isSharingLevel, SHARING_LEVEL_HINTS, SHARING_LEVEL_LABELS, type SharingLevel, lacksProject, lacksProjectError } from '../ChannelSafeSenders';
 import { AddForm } from '../AddForm';
 import { Button, Check, Field, FoldCard, Icon, Loading, LoadFailed, Note, Question, Row, Saved, Switch } from '../ui';
 
@@ -58,7 +58,7 @@ const parseSenders = (raw: string | undefined): SafeSender[] => {
           description: typeof item.description === 'string' && item.description.trim() ? item.description.trim() : undefined,
           is_primary: isPrimary,
           sharing_level: isSharingLevel(item.sharing_level) ? item.sharing_level : (isPrimary ? 'open_book' : 'dont_overshare'),
-          is_agent: item.is_agent === true,
+          is_agent: typeof item.is_agent === 'boolean' ? item.is_agent : undefined,
         }];
       }
       return [];
@@ -181,9 +181,9 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
     }
     // A Project-Only sender needs a description: the policy text uses it as the project
     // scope, so without one the agent has nothing to enforce against.
-    const badProjectOnly = normalized.find(s => !s.is_primary && s.sharing_level === 'project_only' && !s.description);
+    const badProjectOnly = normalized.find(lacksProject);
     if (badProjectOnly) {
-      setError(`"${badProjectOnly.name || badProjectOnly.address}" is Project Only but has no description. Name the project, or change the sharing level.`);
+      setError(lacksProjectError(badProjectOnly));
       setSaving(false);
       return false;
     }
@@ -336,12 +336,12 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
       {enabled && (
         <div className="flex flex-col gap-2">
           <span className="t-label">Approved senders</span>
-          <p className="t-desc">Only these people and agents can message your Dojo. Star yourself.</p>
+          <p className="t-desc">Your agent answers these people and agents on its own. Others only show as notices. Star yourself.</p>
 
           <div className="[overflow-wrap:anywhere]">
             {senders.map((sender, i) => {
               const named = sender.name !== sender.address;
-              const scopeMissing = !sender.is_primary && sender.sharing_level === 'project_only' && !sender.description;
+              const scopeMissing = lacksProject(sender);
               // An entry the save would refuse stays open.
               const open = openSender === sender.address || scopeMissing || removing === sender.address;
               const level = sender.is_primary ? 'open_book' : sender.sharing_level;

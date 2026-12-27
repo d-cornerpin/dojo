@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { GoogleActivityLog } from './GoogleActivityLog';
-import { ChannelSafeSenders } from './ChannelSafeSenders';
+import { ChannelSafeSenders, mailListWords } from './ChannelSafeSenders';
 import { useAccountConnecting } from '../hooks/useAccountConnecting';
 import { formatDateShort } from '../lib/dates';
 import { Button, FoldCard, Icon, LoadFailed, Loading, Menu, Note, Question, Row, SwitchRow } from './ui';
@@ -182,11 +182,11 @@ export const GoogleWorkspaceSettings = () => {
                     onChange={(on) => handleToggle('services', acc, { [svc.key]: on })} />
                 ))}
               </Row>
-              {acc.sendEmail && gmailOn && (
+              {(acc.kind === 'user' ? acc.watchEmail : acc.sendEmail) && gmailOn && (
                 <ChannelSafeSenders
                   configKey={`gmail_approved_senders_${acc.id}`}
                   channelLabel="Gmail"
-                  description="Your agent emails these people back on its own when they reply (Re:). Each account has its own list."
+                  {...mailListWords(acc.kind)}
                   addressPlaceholder="name@example.com"
                 />
               )}

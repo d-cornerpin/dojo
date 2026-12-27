@@ -104,8 +104,7 @@ microsoftRouter.get('/status', (c) => {
 //   ?accountId=<id>             reconnect a specific existing account
 microsoftRouter.post('/connect', async (c) => {
   try {
-    const body = await c.req.json().catch(() => ({})) as { redirectUri?: string };
-    const redirectUri = body.redirectUri?.trim() || 'http://localhost:3001/api/microsoft/callback';
+    const redirectUri = `http://localhost:${process.env.DOJO_PORT ?? '3001'}/api/microsoft/callback`;
 
     let target: OAuthTarget;
     const accountIdQ = c.req.query('accountId');

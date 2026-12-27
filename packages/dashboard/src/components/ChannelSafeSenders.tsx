@@ -35,6 +35,20 @@ export const SHARING_LEVEL_HINTS: Record<SharingLevel, string> = {
 export const isSharingLevel = (v: unknown): v is SharingLevel =>
   v === 'open_book' || v === 'dont_overshare' || v === 'cautious' || v === 'project_only';
 
+/** A mail list's words by mailbox kind: the agent answers on its own mailbox, and is only woken on the owner's. */
+export const mailListWords = (kind: 'agent' | 'user'): { description: string; emptyNote?: string } => kind === 'agent'
+  ? { description: 'Your agent answers these people on its own. Each account has its own list.' }
+  : {
+    description: 'Mail from these people wakes your agent. It never answers them on its own. Each account has its own list.',
+    emptyNote: 'Nobody is on the list, so only mail from you wakes your agent.',
+  };
+
+// The note is the project's name, so Project Only without one leaves the agent no project to hold to.
+export const lacksProject = (s: { is_primary: boolean; sharing_level: SharingLevel; description?: string }): boolean =>
+  !s.is_primary && s.sharing_level === 'project_only' && !s.description;
+export const lacksProjectError = (s: { name: string; address: string }): string =>
+  `"${s.name || s.address}" is Project Only but has no description. Name the project, or change the sharing level.`;
+
 // Returns null when a stored value exists but cannot be read as a list, so the caller never
 // mistakes "unreadable" for "empty" and saves over it.
 function parseSenders(raw: string | undefined): SafeSender[] | null {
@@ -121,6 +135,9 @@ export const ChannelSafeSenders = ({
   const persist = async (edit: (current: SafeSender[]) => SafeSender[]): Promise<boolean> => {
     if (busy.current || !load.canSave(configKey) || !load.data) return false;
     const next = edit(load.data.list);
+    // Only the entry being added or changed: one already stored without a note does not block other edits.
+    const unnamed = next.find((s) => lacksProject(s) && !load.data?.list.includes(s));
+    if (unnamed) { setError(lacksProjectError(unnamed)); return false; }
     busy.current = true;
     setSaving(true);
     setError(null);
@@ -172,10 +189,8 @@ export const ChannelSafeSenders = ({
     await persist((current) => current.filter((s) => s.address !== address));
   };
 
-  const handleChangeSharing = async (address: string, level: SharingLevel) => {
-    await persist((current) => current.map((s) =>
-      s.address === address ? { ...s, sharing_level: level } : s,
-    ));
+  const change = async (address: string, patch: Partial<SafeSender>) => {
+    await persist((current) => current.map((s) => s.address === address ? { ...s, ...patch } : s));
   };
 
   if (loading) return <Loading />;
@@ -221,11 +236,18 @@ export const ChannelSafeSenders = ({
                   onClick={() => (s.is_primary ? setRemoving(s) : void remove(s.address))}><Icon name="x" small /></Button>
               }
             >
+              <Field label="Note">
+                <input type="text" defaultValue={s.description ?? ''} placeholder="e.g. spouse, or the project"
+                  onBlur={(e) => {
+                    const description = e.target.value.trim() || undefined;
+                    if (description !== s.description) void change(s.address, { description });
+                  }} />
+              </Field>
               <Field label="Sharing level" help={SHARING_LEVEL_HINTS[s.sharing_level]}>
                 <SharingLevelSelect
                   label={`Sharing level for ${s.name}`}
                   value={s.sharing_level}
-                  onChange={(level) => handleChangeSharing(s.address, level)}
+                  onChange={(level) => void change(s.address, { sharing_level: level })}
                   disabled={saving}
                 />
               </Field>

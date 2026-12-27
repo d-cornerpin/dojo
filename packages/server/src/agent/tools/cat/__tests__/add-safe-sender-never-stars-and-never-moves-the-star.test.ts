@@ -62,6 +62,14 @@ describe('add_safe_sender', () => {
     expect(unknown.isError).toBe(true);
     expect(unknown.content).toContain('first@example.com, second@example.com');
   });
+  it.each([['no mailbox', false], ['only a disconnected mailbox', true]])('writes no mail list with %s on the slot', async (_name, row) => {
+    if (row) insertGoogleAccount({ kind: 'user', email: null, connected: false, sendEmail: false });
+    const out = await commsHandlers['add_safe_sender']!(
+      { agentId: AGENT, args: { channel: 'gmail', slot: 'user', address: 'friend@example.com', user_quote: 'add my friend' } } as never);
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain('Nothing was added');
+    expect(mockDb.current!.prepare("SELECT key FROM config WHERE key LIKE '%approved_senders%'").all()).toEqual([]);
+  });
   it('the Teams list is the same', async () => {
     setList('teams_approved_senders', [rec('a@x.test', true)]);
     await add('teams', 'b@x.test');
