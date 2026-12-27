@@ -107,7 +107,7 @@ async function keep(reason: UpkeepReason, need: Need): Promise<UpgradeResult> {
     const { tag } = MODEL[which];
     if (!listed.has(tag)) {
       if (!current.ok && MODEL[which].minOllama) { unregisterStandardRow(local.id, tag); continue; }   // it waits for a newer Ollama
-      const short = downloadRoomRefusal(MODEL[which].bytes);
+      const short = downloadRoomRefusal(MODEL[which].bytes, 'this model');
       if (short !== null) { logger.warn('Model download refused for disk space', { tag, why: short }); noRoom = true; say(which, short); unregisterStandardRow(local.id, tag); continue; }
       const error = await pull(which, local.baseUrl, say);
       if (error !== null && isVersionRefusal(error) && !upgradedOnRefusal) {

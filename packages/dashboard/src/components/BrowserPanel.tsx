@@ -182,6 +182,7 @@ export function BrowserPanel({
             </div>
           </div>
         )}
+        {state?.signInProblem && <p className="t-desc" role="status">{state.signInProblem}</p>}
         {link?.take && state?.tabs && state.tabs.length > 1 && (
           <Field label="Open tab">
             <Select disabled={busy} value={state.current} onChange={(e) => void connect(true, e.target.value)}>

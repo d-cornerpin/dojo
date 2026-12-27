@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { setTimeout as after } from 'node:timers/promises';
 import { homeDir } from '../home.js';
 import { execFile, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -10,6 +11,7 @@ import { chromium } from 'playwright';
 import { attachIdleBound } from '../child-idle-bound.js';
 import { childFailureText } from '../update/child-failure.js';
 import { downloadRoomRefusal } from '../update/disk-preflight.js';
+import { BrowserFault } from '../agent/browser/observe.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('chromium');
@@ -34,8 +36,8 @@ export const chromiumReady = () => !!binary(false) && !!binary(true);
 export function fetchChromium(): Promise<void> {
   if (chromiumReady()) return Promise.resolve();
   return fetching ??= (async () => {
-    const short = downloadRoomRefusal(DOWNLOAD_AND_UNPACKED_BYTES);
-    if (short) throw new Error(short);
+    const short = downloadRoomRefusal(DOWNLOAD_AND_UNPACKED_BYTES, 'the Dojo’s Chromium');
+    if (short) throw new BrowserFault(short);
     const cli = path.join(path.dirname(createRequire(import.meta.url).resolve('playwright/package.json')), 'cli.js');
     const child = spawn(process.execPath, [cli, 'install', 'chromium'], { env: { ...process.env, PLAYWRIGHT_SKIP_BROWSER_GC: '1' } });
     await attachIdleBound(child, { idleMs: 120_000 }).catch((err: unknown) => { throw new Error(childFailureText(err)); });
@@ -70,9 +72,13 @@ export async function launchOptions(shell: boolean) {
   if (!chromium.executablePath) return { args };
   const executablePath = binary(shell) ?? binary(shell, true) ?? binary(false) ?? binary(false, true);
   if (!chromiumReady() && mayFetch()) {
-    const download = fetchChromium();
-    if (!executablePath) await download;
-    else void download.catch(e => logger.warn('Chromium download failed. Using available build.', { error: String(e) }));
+    const download = fetchChromium().then(() => '', (e: unknown) => {
+      logger.warn('Chromium download failed', { error: String(e), using: executablePath });
+      return e instanceof BrowserFault ? e.message : 'The download failed: check the internet connection, then try again.';
+    });
+    // Long enough to catch a refusal; the download goes on behind it.
+    const why = !executablePath && await Promise.race([download, after(5000, 'It is still being downloaded: try again in a few minutes.', { ref: false })]);
+    if (why) throw new BrowserFault('The Dojo’s Chromium is not on this Mac yet, so no site was opened. ' + why);
   }
   return { args, executablePath, channel: !executablePath && !shell ? 'chromium' : undefined };
 }

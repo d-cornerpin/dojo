@@ -250,6 +250,7 @@ const CanvasOpenChip = ({ att }: { att: Attachment }) => {
           title: att.filename,
           url: `/api/upload/download/${att.fileId}?inline=1`,
           path: att.path,
+          borrowed: true,
         })
       }
     >

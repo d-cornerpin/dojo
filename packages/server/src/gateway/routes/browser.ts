@@ -77,6 +77,7 @@ browserRouter.get('/status', (c) => {
       visible: s?.visible ?? false,
       site: tab ? origin(tab.page.url()) : '',
       paused: s?.control.paused ?? false,
+      signInProblem: s?.signInProblem,
       ...accounts(agent),
     },
   });

@@ -580,7 +580,7 @@ async function main(): Promise<void> {
     })();
   }
 
-  void import('./services/chromium.js').then(m=>m.prepareBrowser()).catch(err=>logger.warn('Browser preparation failed. Retry in Setup.',{error:String(err)}));
+  void import('./services/chromium.js').then(m=>m.prepareBrowser()).catch(err=>logger.warn('Browser preparation failed. The next browse tries again.',{error:String(err)}));
   // 4j-1. The decision seam, Ollama upkeep (current version, model limit, standard models; a download must not
   // hold what follows) and RAM-aware num_ctx recommendations.
   {

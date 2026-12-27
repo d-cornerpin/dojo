@@ -148,14 +148,14 @@ export function updateDiskRefusal(
   ].join('\n');
 }
 
-/** The refusal when downloading `bytes` would leave less free than the watchdog's floor (1 GB, or a
+/** The refusal when downloading `what` (`bytes`) would leave less free than the watchdog's floor (1 GB, or a
  *  database backup's need when larger); null when there is room or the disk cannot be read. */
-export function downloadRoomRefusal(bytes: number): string | null {
+export function downloadRoomRefusal(bytes: number, what: string): string | null {
   const dbPath = path.join(homeDir(), '.dojo', 'data', 'dojo.db');
   const free = freeBytesAt(path.dirname(dbPath));
   const floor = Math.max(DISK_FLOOR_BYTES, liveDbBytes(dbPath) * MIGRATION_BACKUP_FREE_DISK_MULTIPLE);
   if (free === null || free - bytes >= floor) return null;
-  return `Not enough free disk space to download this model (${readableBytes(bytes)}): this disk has `
+  return `Not enough free disk space to download ${what} (${readableBytes(bytes)}): this disk has `
     + `${readableBytes(free)} free and the Dojo keeps at least ${readableBytes(floor)} free. Nothing was downloaded; `
     + 'the Dojo tries again by itself once there is room.';
 }

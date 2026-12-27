@@ -3,6 +3,8 @@ import type { Page, Dialog, ElementHandle } from 'playwright';
 import { z } from 'zod';
 import { BrowserFault, origin } from './observe.js';
 
+// Playwright's own switch: a picture does not wait for a web font that may never arrive.
+process.env.PW_TEST_SCREENSHOT_NO_FONTS_READY = '1';
 export function bounded<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   return Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(Error('Timed out')), ms); })]).finally(() => clearTimeout(timer));
@@ -37,6 +39,7 @@ export class Control {
   dialog?: { token: string; message: string; type: string; };
   field?: { id: string; type: string; choices?: string[]; };
   private focus?: ElementHandle;
+  private paint?: () => void;
   private waiting = new Set<() => void>();
   private notify() {
     for (const fn of [...this.waiting]) fn();
@@ -66,6 +69,7 @@ export class Control {
     if (yes) await q.accept(text);
     else await q.dismiss();
     this.notify();
+    this.paint?.();
   }
   private async captureFocus(p: Page) {
     this.forgetField();
@@ -157,7 +161,7 @@ export class Control {
     this.width = take ? width : undefined;
     if (take && !this.dialog) {
       const size = width ? { width, height: Math.min(850, Math.round(width * 1.45)) } : { width: 1280, height: 800 };
-      await page.setViewportSize(size);
+      await bounded(page.setViewportSize(size), 4500);
       this.resetGeometry();
       await bounded(this.captureFocus(page), 1000);
     }
@@ -167,18 +171,18 @@ export class Control {
     try {
       // A window screencast may be shorter than the emulated page. Use it only as a paint signal.
       let reading = false, again = false;
-      const capture = async () => {
+      const capture = this.paint = async () => {
         if (this.viewer !== viewer || this.dialog) return;
         if (reading) { again = true; return; }
         reading = true;
         const size = page.viewportSize(), epoch = this.epoch;
         const jpeg = await page.screenshot({ type: 'jpeg', quality: 65, timeout: 1800 }).catch(() => null);
-        if (size && jpeg && viewer === this.viewer && epoch === this.epoch) {
+        if (size && jpeg && viewer === this.viewer && epoch === this.epoch && !this.frame?.jpeg.equals(jpeg)) {
           this.frame = { ...size, epoch, site: origin(page.url()), jpeg, seq: ++this.seq };
           this.notify();
         }
-        reading = false;
-        if (again) { again = false; void capture(); }
+        // Taking a picture is itself a paint signal, so the next one waits.
+        setTimeout(() => { reading = false; if (again) { again = false; void capture(); } }, 200).unref();
       };
       await capture();
       await bounded(page.screencast.start({ quality: 15, fps: 5, size: { width: 160, height: 100 }, onFrame: () => { void capture(); } }), 2000);
@@ -201,7 +205,7 @@ export class Control {
     const viewer = this.valid(owner, id);
     await this.detach();
     if (!this.dialog && this.width && !viewer.page.isClosed())
-      await viewer.page.setViewportSize({ width: 1280, height: 800 }).catch(() => { });
+      await bounded(viewer.page.setViewportSize({ width: 1280, height: 800 }), 1500).catch(() => { });
     if (resume) this.paused = false;
   }
   input(owner: string, id: string, epoch: number, seq: number, event: Input) {
@@ -228,7 +232,10 @@ export class Control {
           if (this.viewer !== viewer || epoch !== this.epoch || target !== origin(p.url())) throw new BrowserFault('Page changed.');
           if (!this.focus || !await this.focus.evaluate(e => e.isConnected && e.matches(':focus')).catch(() => false)) await this.captureFocus(p);
           if (!this.focus || this.field?.type === 'select' || this.viewer !== viewer || epoch !== this.epoch) throw new BrowserFault('Select the field again.');
+          const box = this.focus, single = await box.evaluate(e => (e as unknown as { maxLength: number; }).maxLength === 1);
           await p.keyboard.insertText(ch);
+          // A one-digit box hands the cursor on in its own time.
+          for (let i = 0; single && i < 10 && await box.evaluate(e => e.matches(':focus')).catch(() => false); i++) await p.waitForTimeout(20);
         }
       } else if (event.kind === 'choose') {
         const h = this.focus;
@@ -243,7 +250,8 @@ export class Control {
         if (!this.dialog) await this.captureFocus(p);
       }
     };
-    const deliver = () => bounded(send(), 5000);
+    // A tap that opened a site question is made; the question waits for its answer.
+    const deliver = () => bounded(send(), 5000).catch(e => { if (e instanceof BrowserFault || !this.dialog) throw e; });
     this.pending = this.pending.then(deliver, deliver);
     return this.pending;
   }

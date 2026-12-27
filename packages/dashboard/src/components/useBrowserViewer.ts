@@ -13,6 +13,7 @@ export type BrowserStatus = {
   paused: boolean;
   accounts: { id: string; label: string; }[];
   selected: string | null;
+  signInProblem?: string;
 };
 type Link = { id: string; take: boolean; };
 type Display = { site?: string | null; src: string; epoch: number; seq: number; };

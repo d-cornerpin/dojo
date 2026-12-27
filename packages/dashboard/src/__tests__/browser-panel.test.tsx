@@ -56,6 +56,12 @@ it('only returns control on explicit request', async () => {
   await screen.findByText(/Control returned/);
   expect(calls).toContainEqual({ op: 'leave', id: 'owner', resume: true });
 });
+it('tells the owner when sign-ins could not be saved', async () => {
+  const signInProblem = 'Sign-ins could not be saved. Check disk space and the Dojo key.';
+  vi.mocked(api.request).mockResolvedValue({ ok: true, data: { ...state, signInProblem } });
+  render(<BrowserPanel agentId="main" />);
+  expect((await screen.findByText(signInProblem)).getAttribute('role')).toBe('status');
+});
 it('finishes queued input in order before returning control', async () => {
   const seen: string[] = [];
   let finish!: () => void;
