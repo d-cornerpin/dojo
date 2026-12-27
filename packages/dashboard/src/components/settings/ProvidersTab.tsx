@@ -529,21 +529,22 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
     }
 
     // The server writes over a provider with the same id: a taken name is refused, a taken id is numbered.
+    const called = name.trim();
     const list = await api.getProviders();
     const others = list.ok ? list.data.filter((p) => !created.current.has(p.id)) : [];
     const refused = !list.ok ? list.error
-      : others.some((p) => p.name.toLowerCase() === name.toLowerCase()) ? 'That name is already used. Pick another name.' : null;
+      : others.some((p) => p.name.toLowerCase() === called.toLowerCase()) ? 'That name is already used. Pick another name.' : null;
     if (refused) {
       setError(refused);
       setStatus('idle');
       return null;
     }
-    const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '-');
+    const slug = called.toLowerCase().replace(/[^a-z0-9]/g, '-');
     let id = slug;
     for (let n = 2; others.some((p) => p.id === id); n++) id = `${slug}-${n}`;
     const result = await api.createProvider({
       id,
-      name,
+      name: called,
       type: presetConfig.backendType,
       baseUrl: url || presetConfig.defaultBaseUrl,
       authType: isManual ? manualAuthType : signIn,

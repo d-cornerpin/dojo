@@ -66,8 +66,15 @@ it('keeps an escaped bar in its cell, and a spaced rule is a rule', () => {
   expect(draw('a\n* * *\nb').querySelectorAll('hr')).toHaveLength(1);
 });
 
+it('draws bold italics, a line break and an escaped sign, and leaves code as it is', () => {
+  const said = draw('***Now*** and **both *of them***<br>for \\$5, 2 \\* 3, `a\\$b<br>`');
+  expect(said.textContent).toBe('Now and both of themfor $5, 2 * 3, a\\$b<br>');
+  expect([...said.querySelectorAll('strong em')].map((e) => e.textContent)).toEqual(['Now', 'of them']);
+  expect(said.querySelectorAll('br')).toHaveLength(1);
+});
+
 describe('ordinary words', () => {
-  it.each(['Yes - the 8:10 one', 'It is #1, in C# too', '#1 choice', 'ls | grep fare', '| a | b |', '2026. A good year.', '7. That is my answer.', '-5 degrees', 'one\ntwo\n\nthree', '5 > 3', 'All done.\n- Kai'])(
+  it.each(['Yes - the 8:10 one', 'It is #1, in C# too', '#1 choice', 'ls | grep fare', '| a | b |', '2026. A good year.', '7. That is my answer.', '-5 degrees', 'one\ntwo\n\nthree', '5 > 3', '\\\\nas\\media', 'C:\\Users\\kai', 'All done.\n- Kai'])(
     'stay as they are: %s', (text) => {
       const said = draw(text);
       expect(said.textContent).toBe(text);

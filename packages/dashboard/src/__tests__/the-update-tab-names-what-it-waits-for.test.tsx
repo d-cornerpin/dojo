@@ -86,7 +86,7 @@ describe('Settings > Update waiting for a quiet moment', () => {
   });
 
   describe('opened while an update waits', () => {
-    const waiting = { ok: true, data: { version: '3.3.3', waiting: { target: '3.4.0', since: '2026-12-11T12:00:00.000Z', waitingFor: ['Main'] } } } as never;
+    const waiting = { ok: true, data: { version: '3.3.3', onTheWay: { target: '3.4.0' }, waiting: { target: '3.4.0', since: '2026-12-11T12:00:00.000Z', waitingFor: ['Main'] } } } as never;
     const reload = vi.fn();
     beforeEach(async () => {
       reload.mockClear();
@@ -110,6 +110,15 @@ describe('Settings > Update waiting for a quiet moment', () => {
       expect(screen.getByText(/disk is full/)).toBeTruthy();
       expect(screen.queryByText('Update now')).toBeNull();
     });
+  });
+
+  it('opened while an update downloads, it shows the install and offers no second one', async () => {
+    mocked().getVersion.mockResolvedValue({ ok: true, data: { version: '3.3.3', waiting: null, onTheWay: { target: '3.4.0' } } } as never);
+    render(<UpdateTab /> as ReactElement);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(screen.getByText(/Downloading and installing/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Install update' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText('Update now')).toBeNull();
   });
 
   it('the reload wait names who the install is waiting for', async () => {

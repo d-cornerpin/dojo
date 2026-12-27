@@ -2018,7 +2018,7 @@ export const setUpdateChannel = async (channel: UpdateChannel): Promise<ApiRespo
 export interface UpdateEpisode { phase: string; targetVersion: string | null; previousVersion: string | null; failedReason: string | null }
 /** What an install is waiting for before it takes effect: who is mid-turn, and since when. */
 export interface UpdateWait { target: string; since: string; waitingFor: string[] }
-type VersionInfo = { version: string; startedAt?: number; episode: UpdateEpisode | null; waiting?: UpdateWait | null; waitFailed?: { target: string; message: string } | null };
+type VersionInfo = { version: string; startedAt?: number; episode: UpdateEpisode | null; waiting?: UpdateWait | null; onTheWay?: { target?: string } | null; waitFailed?: { target: string; message: string } | null };
 export const getVersion = async (): Promise<ApiResponse<VersionInfo>> => request<VersionInfo>('/update/version');
 
 /**

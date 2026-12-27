@@ -177,7 +177,11 @@ const MARKS = [
   // <url>: a bare URL in angle brackets, LLMs use these to "protect" a link from formatting.
   ['url', new RegExp(`^(.*?)<(${BARE_URL})>`)],
   ['url', new RegExp(`^(.*?)(${BARE_URL})`)],
-  ['strong', new RegExp(`^(.*?)\\*\\*(${SIGN}+?)\\*\\*`)],
+  // A sign the writer escaped is that sign; two backslashes stay, they begin a network path.
+  ['sign', /^(.*?)\\([!-/:-@[\]-`{-~])/],
+  ['br', /^(.*?)<br\s*\/?>/i],
+  // Of three closing stars the last two are bold's, the first ends the italics inside it.
+  ['strong', new RegExp(`^(.*?)\\*\\*(${SIGN}+?)\\*\\*(?!\\*(?!\\*))`)],
   // No blank just inside the stars: "2 * 3 * 4" keeps them.
   ['em', new RegExp(`^(.*?)\\*((?=\\S)${SIGN}+?(?<=\\S))\\*`)],
 ] as const;
@@ -207,6 +211,10 @@ export function InlineMarkdown({ text, linked = false }: { text: string; linked?
           <Words text={m[2]} />
         </code>,
       );
+    } else if (mark === 'sign') {
+      parts.push(m[2]);
+    } else if (mark === 'br') {
+      parts.push(<br key={key++} />);
     } else if (mark === 'link') {
       parts.push(renderMarkdownLink(m[2], m[3], key++));
     } else if (mark === 'url') {

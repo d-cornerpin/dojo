@@ -31,6 +31,14 @@ afterAll(() => {
 beforeEach(() => { box.setUp({ npm: 'sleep 2; exit 1' }); });
 afterEach(async () => { await box.tearDown(); });
 
+it('a page opened while an update downloads is told which one is coming', async () => {
+  const onTheWay = async () => (await (await updateRouter.request('/version')).json() as { data: { onTheWay: unknown } }).data.onTheWay;
+  expect(await onTheWay()).toBeNull();
+  await updateRouter.request('/apply', { method: 'POST' });
+  expect(await onTheWay()).toEqual({ target: '3.4.0' });
+  await vi.waitFor(async () => expect(await onTheWay()).toBeNull(), { timeout: 10_000 });
+}, 30_000);
+
 interface Answer { ok: boolean; data: { message: string; newVersion: string; waiting?: string[] } }
 const waitFailed = async (): Promise<{ target: string; message: string } | null> =>
   ((await updateRouter.request('/version')).json() as Promise<{ data: { waitFailed: { target: string; message: string } | null } }>)

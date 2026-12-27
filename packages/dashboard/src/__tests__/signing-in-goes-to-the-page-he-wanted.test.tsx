@@ -40,9 +40,9 @@ describe('signing in', () => {
     expect(screen.queryByLabelText('Password')).toBeNull();
   });
 
-  it('never leaves this dashboard', async () => {
+  it.each(['//example.com/steal', '/\\example.com', '/\t/example.com', '//', 'https://example.com'])('never leaves this dashboard: %j', async (next) => {
     await signIn(
-      `/login?next=${encodeURIComponent('//example.com/steal')}`,
+      `/login?next=${encodeURIComponent(next)}`,
       <AuthProvider><Routes><Route path="/login" element={<Login />} /><Route path="*" element={<Where />} /></Routes></AuthProvider>,
     );
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('/'));

@@ -33,7 +33,7 @@ export const LooksSettings = () => {
     </>}>
       {error && <Note kind="error">{error}</Note>}
       {failed ? <LoadFailed what="this right now" onRetry={() => { void load(); }} /> : <>
-        <p className="t-desc">On: your agent keeps promises when it said it would, and looks over what changed (mail, messages, calendar, tasks, its memory) at most every 45 minutes, less often while you are away. Each look is a short, paid turn of its model.</p>
+        <p className="t-desc">On: your agent keeps promises when it said it would, and looks over what changed (mail, messages, calendar, tasks, its memory) at most every 45 minutes, less often while you are away. Each look is a short turn on your agent&apos;s own model: a paid model charges for it, a free local one does not.</p>
         <p className="t-desc">Off: it starts nothing on its own. Either way, it still texts or calls you when someone else&apos;s conversation needs you.</p>
         {data && <p className="t-desc">{`Last 7 days: ${data.count === 1 ? '1 look or follow-up' : `${data.count} looks and follow-ups`}, ${tokensRead(data.inputTokens)} tokens read.`}</p>}
       </>}

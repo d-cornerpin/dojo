@@ -4,7 +4,7 @@
  */
 
 import type { MicVAD } from '@ricky0123/vad-web';
-import { fetchUrl, getToken } from '../api';
+import { fetchUrl } from '../api';
 
 export type VoiceState =
   | 'idle'
@@ -378,11 +378,6 @@ export class VoiceClient {
 
   private openWebSocket(): Promise<WebSocket> {
     return new Promise((resolve, reject) => {
-      const token = getToken();
-      if (!token) {
-        reject(new Error('not authenticated'));
-        return;
-      }
       const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
       const url = `${proto}://${window.location.host}${this.wsUrl}?agentId=${encodeURIComponent(this.agentId)}`;
       const ws = new WebSocket(url);

@@ -22,7 +22,7 @@ export const Login = () => {
 
 /** `next` if it is an address of this dashboard, else the chat. */
 const ownPage = (next: string | null): string =>
-  next?.startsWith('/') && new URL(next, window.location.origin).origin === window.location.origin ? next : '/';
+  next && /^\/(?![/\\\s])/.test(next) ? next : '/';
 
 function LoginStage() {
   const [password, setPassword] = useState('');

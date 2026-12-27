@@ -9,7 +9,8 @@ interface AuthContextValue {
   isLoading: boolean;
   isWaiting: boolean;   // the Dojo has not answered yet
   login: (password: string) => Promise<string | null>;
-  logout: () => Promise<void>;
+  /** Why he is still signed in, or null once he is out. */
+  logout: () => Promise<string | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -48,11 +49,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const logout = useCallback(async () => {
-    await api.logout();
+    const result = await api.logout();
+    // A session that had ended already is a sign-out too.
+    if (!result.ok && result.error !== 'Unauthorized') return result.error;
     api.clearToken();
     forgetDrafts();
     forgetKeptText();
     setIsAuthenticated(false);
+    return null;
   }, []);
 
   return React.createElement(

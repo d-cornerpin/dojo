@@ -844,7 +844,7 @@ updateRouter.post('/channel', async (c) => {
 });
 
 
-updateRouter.get('/version', (c) => c.json({ ok: true, data: { version: getCurrentVersion(), startedAt: PROCESS_STARTED_MS, episode: updateOnTheWay() ? null : episodeSummary(), waiting: updateWaiting(), waitFailed: waitFailed() } }));
+updateRouter.get('/version', (c) => c.json({ ok: true, data: { version: getCurrentVersion(), startedAt: PROCESS_STARTED_MS, episode: updateOnTheWay() ? null : episodeSummary(), waiting: updateWaiting(), onTheWay: updateOnTheWay(), waitFailed: waitFailed() } }));
 
 // The DATA backup: did the last update leave a way back? Unlike `/backups` (copies of the APP, which restore
 // old code and leave the database alone), the pre-migration snapshot is what undoes the migrations' changes

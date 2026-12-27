@@ -19,6 +19,11 @@ export const SecurityTab = () => {
   const exits = useGuardedLoad<api.DataExit[]>('data-exits', () => api.getDataExits());
   const items = exits.data ?? [];
 
+  const signOut = async () => {
+    const refused = await logout();
+    if (refused) setError(`You are still signed in. ${refused}`);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (newPassword !== confirmPassword) {
@@ -74,7 +79,7 @@ export const SecurityTab = () => {
     <SudoCard />
     <FoldCard
       name="Change password"
-      control={<Button small onClick={() => void logout()}>Sign out</Button>}
+      control={<Button small onClick={() => void signOut()}>Sign out</Button>}
       needs={error ? <Note kind="error">{error}</Note> : success && <Note kind="good">Password changed.</Note>}
     >
     <form onSubmit={handleSubmit} className="space-y-4" data-unsaved={!!(currentPassword || newPassword || confirmPassword)}>

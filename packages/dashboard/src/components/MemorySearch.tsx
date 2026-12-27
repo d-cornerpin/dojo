@@ -115,8 +115,9 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
 
 
   const highlightMatch = (text: string, q: string) => {
-    const words = q.match(/[\p{L}\p{N}_]{3,}/gu);   // the words the search looks for
-    if (!words) return text;
+    // The words the search looks for; with none of three letters it looks for the whole of what was typed.
+    const words = q.match(/[\p{L}\p{N}_]{3,}/gu) ?? [q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')];
+    if (!q.trim()) return text;
     const parts = text.split(new RegExp(`(${words.join('|')})`, 'giu'));
     return parts.map((part, i) => (i % 2 ? <mark key={i} className="bg-warn-soft text-ink round-s px-0.5">{part}</mark> : part));
   };

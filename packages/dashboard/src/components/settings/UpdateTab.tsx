@@ -52,7 +52,7 @@ export const UpdateTab = () => {
     const startedAt = latestCheck.current;
     api.getUpdateChannel().then(r => { if (r.ok && startedAt === latestCheck.current) setChannel(r.data.channel); });
     api.getDbBackupStatus().then(r => { if (r.ok) setDbBackup(r.data.backup); });
-    api.getVersion().then(r => { if (r.ok && r.data.waiting) void followInstall(r.data.waiting.target, r.data.version, true); });
+    api.getVersion().then(r => { if (r.ok && r.data.onTheWay?.target) void followInstall(r.data.onTheWay.target, r.data.version, !!r.data.waiting); });
   }, []);
 
   // Switching the channel only changes which release the updater targets; it never

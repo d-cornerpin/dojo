@@ -34,6 +34,7 @@ vi.mock('../hooks/useToast', async () => {
 import * as api from '../lib/api';
 import * as toastMod from '../hooks/useToast';
 import { VoiceTab } from '../components/settings/VoiceTab';
+import { loadSavedVoiceSettings } from '../hooks/useVoiceMode';
 
 const sfxSwitch = async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Conversation' }));
@@ -72,6 +73,22 @@ describe('Voice settings and refused saves', () => {
     fireEvent.click(screen.getByRole('radio', { name: /patient/i }));
     await waitFor(() => expect(api.setSetting).toHaveBeenCalled());
     await waitFor(() => expect(picked()).toBe('false'));
+  });
+
+  it('a voice chat opened while a phrase is being saved leaves the old one behind', async () => {
+    let stored: string | null = null;
+    let answer = (): void => {};
+    vi.mocked(api.getSetting).mockImplementation(async (key: string) => ({ ok: true, data: { key, value: key === 'voice.wake_phrase' ? stored : key === 'voice.wake_word_enabled' ? 'true' : null } }) as never);
+    vi.mocked(api.setSetting).mockImplementation((_key, value) => new Promise((resolve) => { answer = () => { stored = value; resolve({ ok: true, data: {} } as never); }; }));
+    render(<VoiceTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Conversation' }));
+    const phrase = screen.getAllByRole('textbox')[0];
+    fireEvent.change(phrase, { target: { value: 'good morning' } });
+    fireEvent.blur(phrase);
+    await loadSavedVoiceSettings();   // the chat opens before the save has answered
+    answer();
+    await screen.findAllByText('Saved');
+    expect((await loadSavedVoiceSettings()).wakePhrase).toBe('good morning');
   });
 
   it('a saved toggle shows no error and keeps its new state', async () => {

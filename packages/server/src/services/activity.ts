@@ -136,7 +136,9 @@ function toItems(rows: Array<{ row: Row; files: ActivityFile[] }>): ActivityItem
 
 const count = (where?: string): number => { let n = 0; for (const _ of found(where)) n++; return n; };
 
+/** One page; what waits on the owner always comes whole. */
 export function listActivity(p: { filter: ActivityFilter; q: string; before: number | null }): ActivityPage {
+  const size = p.filter === 'yours' ? Infinity : PAGE;
   const words = p.q.toLowerCase().split(/\s+/).filter(Boolean);
   const kept: Array<{ row: Row; files: ActivityFile[] }> = [];
   const folders = new Map<string, string>();
@@ -147,10 +149,10 @@ export function listActivity(p: { filter: ActivityFilter; q: string; before: num
     const said = [row.text, row.agentName, ...files.map((f) => f.name)].join('\n').toLowerCase();
     if (!words.every((w) => said.includes(w))) continue;
     kept.push({ row, files });
-    if (kept.length > PAGE) break;
+    if (kept.length > size) break;
   }
-  const items = toItems(kept.slice(0, PAGE));
-  return { items, next: kept.length > PAGE ? items[PAGE - 1].seq : null, total: count(), unread: count('m.seen_at IS NULL') };
+  const items = toItems(kept.slice(0, size));
+  return { items, next: kept.length > size ? items[size - 1].seq : null, total: count(), unread: count('m.seen_at IS NULL') };
 }
 
 export function activityItem(id: string): ActivityItem | null {

@@ -31,6 +31,15 @@ describe('a provider name that is taken', () => {
     expect(api.createProvider).not.toHaveBeenCalled();
   });
 
+  it('is refused with a blank at its end too', async () => {
+    server.ids = ['anthropic'];
+    const { container } = render(<AddProviderForm onAdded={() => {}} />);
+    fireEvent.change(container.querySelector('input[type="text"]')!, { target: { value: 'Anthropic ' } });
+    addWithKey(container);
+    await screen.findByText('That name is already used. Pick another name.');
+    expect(api.createProvider).not.toHaveBeenCalled();
+  });
+
   it('a different name that makes the same id is added under a numbered one', async () => {
     server.ids = ['--'];
     const { container } = render(<AddProviderForm onAdded={() => {}} />);

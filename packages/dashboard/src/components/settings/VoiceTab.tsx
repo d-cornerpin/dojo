@@ -276,6 +276,7 @@ export const VoiceTab = () => {
 
   const saveSetting = async (key: string, value: string, uiKey: string) => {
     const res = await api.setSetting(key, value);
+    invalidateSavedVoiceSettings();   // a voice chat opened before the answer may have read the old value
     const stored = res.ok;
     if (!res.ok) toast.error(voiceSaveRefusal(uiKey, res.error));
     if (stored) flashSaved(uiKey);
@@ -316,7 +317,6 @@ export const VoiceTab = () => {
 
   const toggle = (key: string, settingKey: string, set: (v: boolean) => void) => (next: boolean) => {
     pick(settingKey, key, !next, next, set);
-    invalidateSavedVoiceSettings();
   };
 
   // The local voice has a narrower range than the cloud one; a saved speed below it shows as its slowest.
@@ -353,7 +353,6 @@ export const VoiceTab = () => {
           const own = value.trim().toLowerCase() === fallback ? '' : value.trim();
           if (own !== value) set(own);
           void saveSetting(key, own, 'wake');
-          invalidateSavedVoiceSettings();
         }}
         placeholder={fallback}
       />
