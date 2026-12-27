@@ -17,7 +17,7 @@ export const channelsApi = (actual: Record<string, unknown>): Record<string, unk
   request: vi.fn(async (path: string) => ({
     ok: true,
     data: path === '/google/status' ? { ...none, accounts: [account], slots: { agent: {}, user: {} } }
-      : path === '/microsoft/status' ? { ...none, officeTools: { status: 'installed', error: null } }
+      : path === '/microsoft/status' ? { ...none }
         : { full_disk: 'granted' },
   })),
 });

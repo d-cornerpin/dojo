@@ -2,7 +2,7 @@
 // breakpoint, REPLACES the role default, and builds the API head, so it is capped and checked here.
 
 import { PRIMARY_AGENT_ALWAYS_LOADED } from '../tools/tool-docs.js';
-import { resolveToolAlias } from '../tools/aliases.js';
+import { currentToolName } from '../tools/aliases.js';
 
 // A registry parameter, not an import: importing it drags the tool graph into spawner's imports.
 export interface KnownTools { has(name: string): boolean }
@@ -16,12 +16,6 @@ export function alwaysLoadedMax(): number {
 export type AlwaysLoadedVerdict =
   | { ok: true; names: string[] }
   | { ok: false; error: string };
-
-// The same alias door load_tool_docs uses; a tombstone resolves to itself, not to nothing.
-function canonical(name: string): string {
-  const resolved = resolveToolAlias(name, {});
-  return resolved.tombstone ? name : resolved.name;
-}
 
 // undefined/null = no declaration: ok with an empty list, so the role default applies.
 export function validateAlwaysLoadedTools(names: unknown, known?: KnownTools): AlwaysLoadedVerdict {
@@ -49,7 +43,7 @@ export function validateAlwaysLoadedTools(names: unknown, known?: KnownTools): A
 
   const canonicalNames: string[] = [];
   for (const raw of names as string[]) {
-    const name = canonical(raw.trim());
+    const name = currentToolName(raw.trim());
     if (!canonicalNames.includes(name)) canonicalNames.push(name);
   }
 

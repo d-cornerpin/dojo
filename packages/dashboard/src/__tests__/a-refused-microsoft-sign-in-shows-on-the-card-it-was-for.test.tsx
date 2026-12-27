@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
-  const status = { accounts: [], maxPerKind: 3, lastActivity: null, todayActivity: { reads: 0, writes: 0 }, officeTools: { status: 'installed', error: null } };
+  const status = { accounts: [], maxPerKind: 3, lastActivity: null, todayActivity: { reads: 0, writes: 0 } };
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
     request: vi.fn(async () => ({ ok: true, data: status })),
   });

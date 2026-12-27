@@ -5,7 +5,6 @@ import * as w from './mail-world.js';
 
 vi.mock('../../db/connection.js', async () => (await import('./mail-world.js')).dbModule());
 vi.mock('../../gateway/ws.js', async () => (await import('./mail-world.js')).wsModule());
-vi.mock('../../microsoft/office-packages.js', () => ({ installOfficePackages: vi.fn() }));
 
 import '../../db/migrations.js';
 import * as google from '../../google/auth.js';

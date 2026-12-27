@@ -4,7 +4,7 @@ import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { getPrimaryAgentId, isDreamerAgent } from '../config/platform.js';
 import { readToolDoc } from './tool-doc-read.js';
-import { resolveToolAlias } from './aliases.js';
+import { currentToolName } from './aliases.js';
 import {
   LOAD_TOOL_DOCS_MAX_PER_CALL, evictionNote, forgetSessionLoadedTools, getRequestLoadedTools,
   loadToolDocsOverflowRefusal, markToolsLoaded,
@@ -13,12 +13,6 @@ import type { ToolDefinition } from '../agent/tools/types.js';
 import { withSessionBoundary } from '../memory/session-boundary.js';
 
 const logger = createLogger('tool-docs');
-
-/** The name a recorded call resolves to today (requested names are canonicalized, so a replay must be). */
-function canonicalToolName(name: string): string {
-  const resolved = resolveToolAlias(name, {});
-  return resolved.tombstone ? name : resolved.name;
-}
 
 
 export const DEFAULT_ALWAYS_LOADED_TOOLS = [
@@ -208,11 +202,11 @@ export function rehydrateSessionToolsFromHistory(agentId: string, recentLimit = 
       if (!Array.isArray(parsed)) continue;
       for (const block of parsed as Array<Record<string, unknown>>) {
         if (block?.type !== 'tool_use' || typeof block.name !== 'string') continue;
-        if (canonicalToolName(block.name) !== 'load_tool_docs') continue;
+        if (currentToolName(block.name) !== 'load_tool_docs') continue;
         const requested = (block.input as { tools?: unknown } | undefined)?.tools;
         // A call over the per-call limit was refused and loaded nothing.
         if (!Array.isArray(requested) || requested.length > LOAD_TOOL_DOCS_MAX_PER_CALL) continue;
-        for (const raw of requested) if (typeof raw === 'string') place(canonicalToolName(raw));
+        for (const raw of requested) if (typeof raw === 'string') place(currentToolName(raw));
       }
     }
     const fromLoads = ordered.length;
@@ -229,7 +223,7 @@ export function rehydrateSessionToolsFromHistory(agentId: string, recentLimit = 
         const parsed = JSON.parse(r.content);
         if (!Array.isArray(parsed)) continue;
         for (const block of parsed) {
-          if (block?.type === 'tool_use' && typeof block.name === 'string') place(canonicalToolName(block.name));
+          if (block?.type === 'tool_use' && typeof block.name === 'string') place(currentToolName(block.name));
         }
       } catch { /* skip */ }
     }

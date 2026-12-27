@@ -1,7 +1,7 @@
 // The strip and the executor's deny re-check must read the SAME allow/deny: copies drift wide.
 
 import type { AccessGrants } from '@dojo/shared';
-import { resolveToolAlias } from '../../tools/aliases.js';
+import { currentToolName } from '../../tools/aliases.js';
 import { TOOL_CATEGORIES } from '../../tools/categories.js';
 
 export interface ToolsPolicy {
@@ -21,24 +21,19 @@ export function parseToolsPolicyText(raw: string | null | undefined): ToolsPolic
       if (Array.isArray(parsed.deny)) deny = parsed.deny;
     } catch { /* ignore malformed policy */ }
   }
-  return { allow: allow.map(canonical), deny: deny.map(canonical) };
+  return { allow: allow.map(currentToolName), deny: deny.map(currentToolName) };
 }
 
 /** Same canonicalization for an already-parsed pair: stored canonical, but it may be hand-edited. */
 export function canonicalizeToolsPolicy(policy: ToolsPolicy): ToolsPolicy {
-  return { allow: policy.allow.map(canonical), deny: policy.deny.map(canonical) };
-}
-
-function canonical(name: string): string {
-  const r = resolveToolAlias(name, {});
-  return r.tombstone ? name : r.name;
+  return { allow: policy.allow.map(currentToolName), deny: policy.deny.map(currentToolName) };
 }
 
 /** An empty allow is UNRESTRICTED, so appending would narrow it: it is returned unchanged. */
 export function appendTools(allow: readonly string[], add: readonly string[]): string[] {
   if (allow.length === 0) return [];
-  const held = new Set(allow.map(canonical));
-  return [...allow, ...add.map(canonical).filter((t) => !held.has(t) && held.add(t))];
+  const held = new Set(allow.map(currentToolName));
+  return [...allow, ...add.map(currentToolName).filter((t) => !held.has(t) && held.add(t))];
 }
 
 const WEB = TOOL_CATEGORIES.find((c) => c.label === 'Web')!;

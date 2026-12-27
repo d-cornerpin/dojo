@@ -5,7 +5,8 @@ import {
   parseA1Range,
 } from '../tools-office.js';
 import { contentWidthDxa, smartenQuotes } from '../office-word.js';
-import { splitDocumentXml, xmlEscape } from '../office-xml-edit.js';
+import { splitDocumentXml } from '../office-xml-edit.js';
+import { xmlEscape } from '../../services/escape-html.js';
 
 describe('colLettersToIndex — A1 column letters to a 1-based index', () => {
   it('maps single and multi-letter columns', () => {

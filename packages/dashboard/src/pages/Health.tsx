@@ -13,17 +13,11 @@ import { WatcherCards } from '../components/WatcherCards';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { PanelHead } from '../components/PanelHead';
 import { Button, FoldCard, LoadFailed, Loading, Note, Row, Select, When } from '../components/ui';
+import { formatFileSize } from '../components/composer-restore';
 
 // There is no server-push health feed, so a mount-time snapshot would go stale; we poll on this cadence.
 
 const HEALTH_POLL_INTERVAL_MS = 20_000;
-
-const formatBytes = (bytes: number): string => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-};
 
 const formatUptime = (seconds: number): string => {
   const days = Math.floor(seconds / 86400);
@@ -358,7 +352,7 @@ export const Health = () => {
         <Row name="Agents" control={value(health ? String(health.agents) : '--')} />
         <Row name="Database" control={value(health?.db === 'ok' ? 'OK' : health ? 'Error' : '--', health?.db === 'error' ? 'text-error-ink' : '')} />
         <Row name="Memory" control={value(memUsedMb != null && memTotalMb != null
-          ? `${formatBytes(memUsedMb * 1024 * 1024)} / ${formatBytes(memTotalMb * 1024 * 1024)}${memPct != null ? ` · ${memPct.toFixed(0)}%` : ''}`
+          ? `${formatFileSize(memUsedMb * 1024 * 1024)} / ${formatFileSize(memTotalMb * 1024 * 1024)}${memPct != null ? ` · ${memPct.toFixed(0)}%` : ''}`
           : '--')}>
           {memPct != null && bar(memPct)}
         </Row>

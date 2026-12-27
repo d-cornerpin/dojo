@@ -55,7 +55,7 @@ const Z_LESS = '2026-08-11 02:00:00';
 const WITH_Z = '2026-08-11T02:00:00.000Z';
 const SAME_INSTANT_MS = Date.parse('2026-08-11T02:00:00Z');
 
-describe('T9 — parseUtc is the single authority for server datetime text', () => {
+describe('T9, parseUtc is the single authority for server datetime text', () => {
   it('reads Z-less SQLite text as UTC, not local', () => {
     expect(parseUtc(Z_LESS)!.getTime()).toBe(SAME_INSTANT_MS);
   });
@@ -88,7 +88,7 @@ describe('T9 — parseUtc is the single authority for server datetime text', () 
 // THE OWNER'S DEFECT, pinned. This is the RED that opened T9.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-describe("T9 — the kanban card's Next:/Paused-until line (formatDate)", () => {
+describe("T9, the kanban card's Next:/Paused-until line (formatDate)", () => {
   // A day of the same year, so the words carry no year.
   beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-12-01T12:00:00Z') }); });
   afterEach(() => { vi.useRealTimers(); });
@@ -167,7 +167,7 @@ describe("T9: the Tracker card's time (formatTimeSince)", () => {
   });
 });
 
-describe('T9 — folded duplicate: ContactsPanel fmtDate -> fullDate', () => {
+describe('T9, folded duplicate: ContactsPanel fmtDate -> fullDate', () => {
   it('is byte-identical to the original on both wire shapes', () => {
     for (const tz of ['America/Los_Angeles', 'Asia/Tokyo', 'UTC']) {
       inZone(tz, () => {
@@ -178,7 +178,7 @@ describe('T9 — folded duplicate: ContactsPanel fmtDate -> fullDate', () => {
   });
 });
 
-describe('T9 — folded duplicate: TaskScheduleForm inline utcStr parse -> parseUtc', () => {
+describe('T9, folded duplicate: TaskScheduleForm inline utcStr parse -> parseUtc', () => {
   it('is byte-identical to the original on every shape anchor_time/scheduled_start can hold', () => {
     for (const s of [Z_LESS, WITH_Z, '2026-08-11T02:00:00+02:00', '2026-08-11T02:00:00']) {
       expect(parseUtc(s)!.getTime(), s).toBe(ORIGINAL_scheduleFormParse(s).getTime());

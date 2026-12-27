@@ -18,7 +18,7 @@ describe('the Microsoft card when its load fails', () => {
     render(<MicrosoftWorkspaceSettings />);
     await screen.findByText(/Could not load your Microsoft accounts: box down/);
     expect(screen.queryByText('Loading...')).toBeNull();
-    status.answer = { ok: true, data: { clientId: 'x', accounts: [], maxPerKind: 5, lastActivity: null, todayActivity: { reads: 0, writes: 0 }, officeTools: { status: 'not_installed', error: null } } };
+    status.answer = { ok: true, data: { clientId: 'x', accounts: [], maxPerKind: 5, lastActivity: null, todayActivity: { reads: 0, writes: 0 } } };
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText("Agent's Microsoft Accounts")).toBeTruthy();
   });

@@ -37,7 +37,7 @@ describe('T81b-red-1: the bounds this task is bounded by', () => {
   });
 });
 
-describe('resolveDoomCeiling — a provider that declares nothing has no ceiling', () => {
+describe('resolveDoomCeiling, a provider that declares nothing has no ceiling', () => {
   it('null throughput resolves to null (feature off)', () => {
     expect(resolveDoomCeiling(600_000, null)).toBeNull();
   });
@@ -47,7 +47,7 @@ describe('resolveDoomCeiling — a provider that declares nothing has no ceiling
   });
 });
 
-describe('resolveDoomCeiling — a stored value that is not coherent is not a declaration', () => {
+describe('resolveDoomCeiling, a stored value that is not coherent is not a declaration', () => {
   // Same asymmetry 163's `isCoherent` and 164's `isCoherentMinutes` document: the write door
   // refuses these shapes outright, but the reader must survive a row the door never approved
   // (a hand-edited database, a restored backup, a writer that does not exist yet) by falling
@@ -70,7 +70,7 @@ describe('resolveDoomCeiling — a stored value that is not coherent is not a de
   }
 });
 
-describe('resolveDoomCeiling — R-FIXTURE: the incident\'s own numbers (test values, never code constants)', () => {
+describe('resolveDoomCeiling, R-FIXTURE: the incident\'s own numbers (test values, never code constants)', () => {
   // 600s declared patience, 180 tok/s declared prefill throughput. The brief's own arithmetic:
   // "ceiling ≈108K ⇒ a 110K estimate refuses, an 80K estimate dials". The margin this module
   // reuses (`TRANSPORT_MARGIN_MS`, 30s) is spent off the TIME side before the multiplication —
@@ -91,14 +91,14 @@ describe('resolveDoomCeiling — R-FIXTURE: the incident\'s own numbers (test va
   });
 });
 
-describe('resolveDoomCeiling — a short wait keeps most of itself', () => {
+describe('resolveDoomCeiling, a short wait keeps most of itself', () => {
   it('a wait no longer than the transport margin still leaves three quarters of it for the prompt', () => {
     expect(resolveDoomCeiling(TRANSPORT_MARGIN_MS, 180)).toBe(4_050);
     expect(resolveDoomCeiling(20_000, 180)).toBe(2_700);
   });
 });
 
-describe('resolveDoomCeiling — scales with both declared facts independently', () => {
+describe('resolveDoomCeiling, scales with both declared facts independently', () => {
   it('doubling the declared throughput roughly doubles the ceiling', () => {
     const slow = resolveDoomCeiling(600_000, 90) as number;
     const fast = resolveDoomCeiling(600_000, 180) as number;

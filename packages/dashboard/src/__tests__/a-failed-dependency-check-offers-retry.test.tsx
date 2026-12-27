@@ -4,7 +4,7 @@
 // The first-run check can fail while the server is still starting. The rows must
 // not stay on "checking" with nothing to press: the failure lands as 'failed'
 // with the server's message once and one Retry; no tool is called broken and no
-// row offers to install. The second answer is the good one — the same door, one round later.
+// row offers to install. The second answer is the good one, the same door, one round later.
 // ════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';

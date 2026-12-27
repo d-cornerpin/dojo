@@ -13,6 +13,10 @@ export function noSuchWorkDetail(workId: string): string {
   return `No work row ${workId}. It may be from an earlier session; list the open work and use a current id.`;
 }
 
+export function refuseNoSuchWork(id: string): OutcomeRefused<'no-such-work'> & { workId: string } {
+  return { kind: 'refused', workId: id, reason: 'no-such-work', detail: noSuchWorkDetail(id) };
+}
+
 export type TransitionGate =
   | 'no-such-work'
   | 'reason-required'

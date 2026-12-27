@@ -28,7 +28,6 @@ interface MsStatus {
   maxPerKind: number;
   lastActivity: string | null;
   todayActivity: { reads: number; writes: number };
-  officeTools: { status: 'not_installed' | 'installing' | 'installed' | 'failed'; error: string | null };
 }
 
 const serviceList = [
@@ -103,14 +102,6 @@ export const MicrosoftWorkspaceSettings = () => {
     const result = await api.request(`/microsoft/${path}?accountId=${acc.id}`, { method: 'PUT', body: JSON.stringify(body) });
     if (!result.ok) setError(result.error);
     await loadStatus();
-  };
-
-  const handleInstallOffice = async () => {
-    setError(null);
-    setErrorKind('agent');
-    const result = await api.request('/microsoft/install-office-tools', { method: 'POST' });
-    if (!result.ok) { setError(result.error); return; }
-    setTimeout(loadStatus, 5000);
   };
 
   // A failed load says so and offers Retry; only a load still in flight shows Loading.
@@ -217,17 +208,15 @@ export const MicrosoftWorkspaceSettings = () => {
         const adding = connecting?.key === `add:${kind}`;
         const refused = error && kind === errorKind;
         const signIn = signInLine(kind);
-        const officeFailed = kind === 'agent' && hasRows && status.officeTools.status === 'failed';
         const addAccount = (
           <Button small busy={adding} aria-label={atCap ? undefined : `Add account, ${TITLES[kind]}`} onClick={() => handleAdd(kind, full)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : 'Add account'}</Button>
         );
 
         return (
           <FoldCard key={kind} name={TITLES[kind]}
-            needs={refused || signIn || officeFailed ? <>
+            needs={refused || signIn ? <>
               {refused && <Note kind="error">{error}</Note>}
               {signIn}
-              {officeFailed && <Note kind="error">Office documents could not be installed{status.officeTools.error && `: ${status.officeTools.error}`}</Note>}
             </> : connectedCount < accounts.length}
             control={!hasRows && <Button small busy={adding} aria-label={`Sign in, ${TITLES[kind]}`} onClick={() => handleAdd(kind, true)}>Sign in</Button>}
             closed={hasRows && <>
@@ -265,19 +254,6 @@ export const MicrosoftWorkspaceSettings = () => {
             {hasRows && (
               <div>
                 {accounts.map(renderAccount)}
-
-                {/* Office Document Tools: machine-level install, shown once under the agent kind. */}
-                {kind === 'agent' && (
-                  <div className="border-t border-hair">
-                    <Row
-                      name="Office documents"
-                      help="Creates Word, Excel and PowerPoint files."
-                      control={status.officeTools.status === 'installed' ? <span className="badge badge--good">Ready</span>
-                        : status.officeTools.status === 'installing' ? <Loading inline label="Installing..." />
-                        : <Button small onClick={handleInstallOffice}>{status.officeTools.status === 'failed' ? 'Retry' : 'Install'}</Button>}
-                    />
-                  </div>
-                )}
               </div>
             )}
 

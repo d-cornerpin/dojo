@@ -7,7 +7,7 @@ import { DiskSpaceNotice } from '../DiskSpaceNotice';
 import { MarkdownPage } from '../Markdown';
 import { formatDateShort } from '../../lib/dates';
 import { useRestartWait } from '../../lib/use-restart-wait';
-import { formatBytes } from './voice-options';
+import { formatFileSize } from '../composer-restore';
 import { Button, Cards, Choice, FoldCard, LoadFailed, Loading, Note, Question, Row } from '../ui';
 
 
@@ -158,7 +158,7 @@ export const UpdateTab = () => {
             Update available: {updateInfo.latestVersion}
             {updateInfo.downloadSize && (
               <span className="t-desc ml-2">
-                ({formatBytes(updateInfo.downloadSize)})
+                ({formatFileSize(updateInfo.downloadSize)})
               </span>
             )}
           </Note>

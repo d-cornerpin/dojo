@@ -32,7 +32,6 @@ const account = (kind: 'agent' | 'user', extra: Record<string, unknown> = {}) =>
 const base = (accounts: unknown[]) => ({
   clientId: 'x', slots: { agent: {}, user: {} }, accounts, maxPerKind: 5,
   lastActivity: null, todayActivity: { reads: 0, writes: 0 },
-  officeTools: { status: 'not_installed', error: null },
 });
 
 beforeEach(() => {

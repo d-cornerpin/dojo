@@ -10,7 +10,7 @@ import { withUnit } from '../db/unit.js';
 import { createLogger } from '../logger.js';
 import { turnContext } from '../agent/turn-context.js';
 import { redactHandedCredentials } from '../credentials/secret-values.js';
-import { noSuchWorkDetail, type WorkPatchOutcome } from './outcome.js';
+import { refuseNoSuchWork, type WorkPatchOutcome } from './outcome.js';
 import { transition, appendWorkEvent, isTerminal, type Actor, type WorkOutcome, type WorkState } from './store.js';
 import { statusToState, TRACKER_ROOT_KIND, SERVICE_ROOT_KIND, WORK_EVENT, type TrackerStatus } from './tracker-view.js';
 import { takeoverRefusal, rowFacts, rehome, workerOfRecord } from './row-authority.js';
@@ -259,11 +259,6 @@ export function patchWork(id: string, patch: WorkPatch, opts?: { touch?: boolean
   const changes = getDb()
     .prepare(`UPDATE work SET ${sets.join(', ')} WHERE id = ?`).run(...values).changes;
   return changes === 0 ? refuseNoSuchWork(id) : { kind: 'applied', value: changes };
-}
-
-/** The attribute door's stale-id refusal, built once so its two branches cannot drift. */
-function refuseNoSuchWork(id: string): OutcomeRefused<'no-such-work'> & { workId: string } {
-  return { kind: 'refused', workId: id, reason: 'no-such-work', detail: noSuchWorkDetail(id) };
 }
 
 /** The same patch for every row matching ONE column; kept narrow so it never becomes a SQL door. */

@@ -99,3 +99,9 @@ export function resolveToolAlias(name: string, args: Record<string, unknown>): R
   const note = `[Engine note: "${name}" is now "${entry.to}". Use the new name next time.]`;
   return { name: entry.to, args: nextArgs, note };
 }
+
+/** The name a written-down tool name resolves to today; a tombstoned name stays itself. */
+export function currentToolName(name: string): string {
+  const resolved = resolveToolAlias(name, {});
+  return resolved.tombstone ? name : resolved.name;
+}

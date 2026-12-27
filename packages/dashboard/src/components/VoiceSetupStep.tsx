@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { formatBytes } from './settings/voice-options';
+import { formatFileSize } from './composer-restore';
 import { DownloadBar, useClip, VoicePicker } from './VoicePicker';
 import { Button, Note, Row } from './ui';
 
@@ -152,7 +152,7 @@ export const VoiceSetupStep = () => {
             <div key={`${item.kind}/${item.id}`} className="t-desc space-y-1">
               <div className="flex justify-between gap-2">
                 <span className="text-ink min-w-0 break-words">{item.label}</span>
-                <span className="shrink-0">{dl ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : `about ${formatBytes(item.approxBytes)}`}</span>
+                <span className="shrink-0">{dl ? `${formatFileSize(dl.downloaded)} / ${formatFileSize(dl.total)}` : `about ${formatFileSize(item.approxBytes)}`}</span>
               </div>
               {dl && <DownloadBar {...dl} />}
             </div>

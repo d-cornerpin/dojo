@@ -22,7 +22,6 @@ vi.mock('../accounts.js', () => ({
   insertMicrosoftAccount: vi.fn(),
   updateMicrosoftAccount: vi.fn((id: string, patch: Record<string, unknown>) => { Object.assign(accounts[id], patch); }),
 }));
-vi.mock('../office-packages.js', () => ({ installOfficePackages: vi.fn() }));
 
 import { exchangeCodeForTokens } from '../auth.js';
 

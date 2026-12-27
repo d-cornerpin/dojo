@@ -95,7 +95,7 @@ describe('K33 — the fence', () => {
 
   it('a fence written before the head took a colon still parses', () => {
     const now = fenceExternal('web page', 'https://example.com/a', 'Hello.');
-    const before = now.replace('https://example.com/a: read', 'https://example.com/a — read');
+    const before = now.replace('https://example.com/a: read', 'https://example.com/a \u2014 read');
     expect(before).not.toBe(now);
     expect(unfenceExternal(before)).toBe('Hello.');
   });

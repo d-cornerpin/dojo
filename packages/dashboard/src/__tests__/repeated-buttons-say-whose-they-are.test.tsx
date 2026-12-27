@@ -7,7 +7,7 @@ import type { AgentDetail } from '@dojo/shared';
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
   const account = { id: 'acc-1', kind: 'user', position: 1, email: 'mine@example.test', connected: false, services: {}, watchEmail: false, sendEmail: false, lastVerified: null };
-  const status = { slots: { agent: {}, user: {} }, accounts: [account], maxPerKind: 5, lastActivity: null, todayActivity: { reads: 0, writes: 0 }, officeTools: { status: 'installed', error: null } };
+  const status = { slots: { agent: {}, user: {} }, accounts: [account], maxPerKind: 5, lastActivity: null, todayActivity: { reads: 0, writes: 0 } };
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
     request: vi.fn(async () => ({ ok: true, data: status })),
   });

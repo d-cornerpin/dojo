@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { formatBytes } from './settings/voice-options';
+import { formatFileSize } from './composer-restore';
 import { Button, Dialog, Icon, LoadFailed, Loading, Note, stageRoot } from './ui';
 
 interface VoiceFirstRunModalProps {
@@ -165,7 +165,7 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
               <div className="flex justify-between items-baseline gap-3 t-desc">
                 <span className="text-ink min-w-0 break-words">{m.label}</span>
                 <span className="shrink-0 tabular-nums">
-                  {dl ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : (m.approxBytes ? `~${formatBytes(m.approxBytes)}` : 'unknown')}
+                  {dl ? `${formatFileSize(dl.downloaded)} / ${formatFileSize(dl.total)}` : (m.approxBytes ? `~${formatFileSize(m.approxBytes)}` : 'unknown')}
                 </span>
               </div>
               {installing && <div className="bar"><i style={{ width: `${pct}%` }} /></div>}
@@ -174,7 +174,7 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
         })}
         <div className="row flex justify-between py-2 t-desc">
           <span>Total</span>
-          <span className="text-ink tabular-nums">~{formatBytes(totalBytes)}</span>
+          <span className="text-ink tabular-nums">~{formatFileSize(totalBytes)}</span>
         </div>
         {freeGb !== null && (
           <div className="row flex justify-between py-2 t-desc">

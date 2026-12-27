@@ -2,71 +2,13 @@
 
 import { useDraft } from '../../hooks/useDraft';
 import { useState, useEffect, useRef, useCallback, type MutableRefObject } from 'react';
-import { fullDiskAccessInstructions, fullDiskAccessWhy, FULL_DISK_ACCESS_VERIFY } from '@dojo/shared';
+import { addressesMatch, fullDiskAccessInstructions, fullDiskAccessWhy, FULL_DISK_ACCESS_VERIFY } from '@dojo/shared';
 import * as api from '../../lib/api';
 import { ownerChanged, removeOwnerQuestion } from '../../lib/owner-star';
 import { isEnterNotComposing } from '../../lib/enter-key';
-import { SharingLevelSelect, isSharingLevel, SHARING_LEVEL_HINTS, SHARING_LEVEL_LABELS, type SharingLevel, lacksProject, lacksProjectError } from '../ChannelSafeSenders';
+import { SharingLevelSelect, SHARING_LEVEL_HINTS, SHARING_LEVEL_LABELS, type SharingLevel, type SafeSender, parseSenders, isListed, lacksProject, lacksProjectError } from '../ChannelSafeSenders';
 import { AddForm } from '../AddForm';
 import { Button, Check, Field, FoldCard, Icon, Loading, LoadFailed, Note, Question, Row, Saved, Switch } from '../ui';
-
-// Shape matches packages/server/src/services/imessage-bridge.ts SafeSender.
-// Duplicated rather than imported to keep the dashboard build standalone.
-interface SafeSender {
-  address: string;
-  name: string;
-  description?: string;
-  is_primary: boolean;
-  sharing_level: SharingLevel;
-  /** This contact is another AI agent, not a person. The engine skips
-   *  work-acks and damps content-free courtesy volleys toward it. */
-  is_agent?: boolean;
-}
-
-// A stored value that is not a JSON list cannot be told apart from "empty" by `parseSenders`, so
-// the load checks it here first: an unreadable list is never edited or saved over.
-const isReadableList = (raw: string | null | undefined): boolean => {
-  if (!raw) return true;
-  try { return Array.isArray(JSON.parse(raw)); } catch { return false; }
-};
-
-// Accept both the legacy string[] shape (older installs) and the new object
-// shape so reading an unmigrated config doesn't lose data.
-const parseSenders = (raw: string | undefined): SafeSender[] => {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((item, idx): SafeSender[] => {
-      if (typeof item === 'string') {
-        const addr = item.trim();
-        if (!addr) return [];
-        const isPrimary = idx === 0;
-        return [{
-          address: addr,
-          name: addr,
-          description: undefined,
-          is_primary: isPrimary,
-          sharing_level: isPrimary ? 'open_book' : 'dont_overshare',
-        }];
-      }
-      if (item && typeof item === 'object' && typeof item.address === 'string' && item.address.trim()) {
-        const isPrimary = item.is_primary === true;
-        return [{
-          address: item.address.trim(),
-          name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : item.address.trim(),
-          description: typeof item.description === 'string' && item.description.trim() ? item.description.trim() : undefined,
-          is_primary: isPrimary,
-          sharing_level: isSharingLevel(item.sharing_level) ? item.sharing_level : (isPrimary ? 'open_book' : 'dont_overshare'),
-          is_agent: typeof item.is_agent === 'boolean' ? item.is_agent : undefined,
-        }];
-      }
-      return [];
-    });
-  } catch {
-    return [];
-  }
-};
 
 export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = () => 'Save', sending = false }: {
   onSaved?: (enabled: boolean, primaryAddress: string) => void;
@@ -115,7 +57,8 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
       ]);
 
       // A failed or unreadable read must not look like an empty list: nothing is offered to edit.
-      if (!enabledResult.ok || !sendersResult.ok || !isReadableList(sendersResult.data.value)) {
+      const stored = sendersResult.ok ? parseSenders(sendersResult.data.value) : null;
+      if (!enabledResult.ok || !sendersResult.ok || !stored) {
         setLoadFailed(true);
         setLoading(false);
         return;
@@ -129,14 +72,12 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
 
       // Only saved safe-sender records load: the legacy `imessage_recipient` field usually
       // holds the AGENT's own address, and promoting it would label the agent as the owner.
-      const loaded: SafeSender[] = sendersResult.ok && sendersResult.data.value
-        ? parseSenders(sendersResult.data.value)
-        : [];
+      const loaded = stored;
 
       // With no starred record, the legacy default key's matching record takes the star, best-effort.
       if (loaded.length > 0 && !loaded.some(s => s.is_primary)) {
         const legacyDefault = defaultResult.ok ? defaultResult.data.value : '';
-        const idx = legacyDefault ? loaded.findIndex(s => s.address === legacyDefault) : -1;
+        const idx = legacyDefault ? loaded.findIndex(s => addressesMatch(s.address, legacyDefault)) : -1;
         if (idx >= 0) loaded[idx].is_primary = true;
         // Otherwise the list has no owner and stays that way: the star never lands on the first entry on its own.
       }
@@ -144,9 +85,9 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
       const owned = loaded.some(s => s.is_primary);
       // Typed on an earlier visit: the whole list if the stored one stands, else the senders it added.
       const kept = typedRef.current;
-      const had = kept?.base ? parseSenders(kept.base) : [];
-      const mine = added.length > 0 ? added : (kept?.senders ?? []).filter(a => !had.some(s => s.address === a.address));
-      setSenders(kept && added.length === 0 && kept.base === baseRaw.current ? kept.senders : [...loaded, ...mine.filter(a => !loaded.some(s => s.address === a.address))
+      const had = parseSenders(kept?.base) ?? [];
+      const mine = added.length > 0 ? added : (kept?.senders ?? []).filter(a => !isListed(had, a.address));
+      setSenders(kept && added.length === 0 && kept.base === baseRaw.current ? kept.senders : [...loaded, ...mine.filter(a => !isListed(loaded, a.address))
         .map(a => (owned && a.is_primary ? { ...a, is_primary: false, sharing_level: 'dont_overshare' as const } : a))]);
       cleanSnapshot.current = JSON.stringify({ enabled: enabledResult.data.value === 'true', senders: loaded });
       setLoading(false);
@@ -235,7 +176,7 @@ export const IMBridgeSettings = ({ onSaved, onDirtyChange, saveRef, saveLabel = 
   const addSender = (): boolean => {
     const address = newAddress.trim();
     if (!address) return false;
-    if (senders.some(s => s.address === address)) {
+    if (isListed(senders, address)) {
       setError(`"${address}" is already in the list`);
       return false;
     }

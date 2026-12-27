@@ -1,14 +1,8 @@
 // Canonical recipient identity: resolve through the stores first (contacts, then iMessage
 // safe-sender records) and compare by resolved ID, so one person in three formats agrees.
 // An uncertain compare returns false: a possible duplicate reply, never a silent drop.
+import { normRecipientId } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
-
-// Strip formatting only for phone-like ids: a-b@example.com and ab@example.com are two people. A number pasted
-// from Contacts carries invisible direction marks.
-export function normRecipientId(s: unknown): string {
-  const raw = String(s ?? '').replace(/\p{Cf}/gu, '').trim().toLowerCase();
-  return /^[\d\s()+./\p{Pd}]+$/u.test(raw) ? raw.replace(/\D/g, '') : raw;
-}
 
 function digitTail(s: string): string | null {
   if (s.includes('@')) return null;

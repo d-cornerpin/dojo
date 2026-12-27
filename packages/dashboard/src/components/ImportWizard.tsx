@@ -6,6 +6,7 @@ import { waitForRestart } from '../lib/wait-for-restart';
 import { useUnmountSignal } from '../lib/use-unmount-signal';
 import { StepDots } from './SetupFrame';
 import { Button, Check, Dialog, Field, Icon, Note, Question, Row, Loading } from './ui';
+import { formatFileSize } from './composer-restore';
 
 type WizardStep = 'upload' | 'scan' | 'restore' | 'deps' | 'setup';
 const STEP_ORDER: WizardStep[] = ['upload', 'scan', 'restore', 'deps', 'setup'];
@@ -34,14 +35,6 @@ interface Preflight {
   needBytes: number;
   freeBytes: number | null;
 }
-
-const fmtBytes = (n: number | null | undefined): string => {
-  if (!n && n !== 0) return '-';
-  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let v = n, i = 0;
-  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return `${v.toFixed(v < 10 && i > 0 ? 1 : 0)} ${u[i]}`;
-};
 
 const MARKS = { ok: ['check', 'text-good', 'Done'], bad: ['x', 'text-error', 'Not right'], todo: ['alert', 'text-warn', 'Needs you'] } as const;
 const Mark = ({ state }: { state: keyof typeof MARKS | 'busy' }) => {
@@ -385,7 +378,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
             Drop the dojo-export.zip from your other Mac here, or click to choose it
           </button>
         ) : (
-          <Row name={file.name} help={`${fmtBytes(file.size)}${manifest ? ` · from ${manifest.exported_from.hostname}` : ''}`}
+          <Row name={file.name} help={`${formatFileSize(file.size)}${manifest ? ` · from ${manifest.exported_from.hostname}` : ''}`}
             control={<>{!manifest && <Loading inline label="Reading the file..." />}<Button kind="word" small onClick={() => { setFile(null); setManifest(null); }}>Change</Button></>} />
         )}
         <input ref={fileInputRef} type="file" accept=".zip" className="hidden"
@@ -404,11 +397,11 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
           <div>
             <Row name="File check" help={preflight.integrityOk ? 'Complete and undamaged' : 'Damaged, export it again'} control={<Mark state={preflight.integrityOk ? 'ok' : 'bad'} />} />
             {preflight.passwordOk && <Row name="Password" help="Correct" control={<Mark state="ok" />} />}
-            <Row name="Disk space" help={`${fmtBytes(preflight.freeBytes)} free · needs ~${fmtBytes(preflight.needBytes)}`} control={<Mark state={preflight.diskOk ? 'ok' : 'bad'} />} />
+            <Row name="Disk space" help={`${preflight.freeBytes === null ? '-' : formatFileSize(preflight.freeBytes)} free · needs ~${formatFileSize(preflight.needBytes)}`} control={<Mark state={preflight.diskOk ? 'ok' : 'bad'} />} />
             <Row name="This export contains">
               <div className="t-desc break-words">
                 <p>{has.agents_count} agents · {has.techniques_count} techniques · {has.vault_entries_count} vault entries</p>
-                <p>Database {fmtBytes(has.database_size_bytes)} · Providers: {has.providers.join(', ') || 'none'}</p>
+                <p>Database {formatFileSize(has.database_size_bytes)} · Providers: {has.providers.join(', ') || 'none'}</p>
                 {has.google_workspace_connected && <p>Google Workspace: {has.google_workspace_email}</p>}
                 {has.ollama_models.length > 0 && <p>Ollama models: {has.ollama_models.join(', ')}</p>}
               </div>
@@ -493,7 +486,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
               const active = pullingModel === name;
               const { completed = 0, total = 0 } = (active && modelProgress) || {};
               return (
-                <Row key={id} name={name} help={active ? `${fmtBytes(completed)}${total > 0 ? ` of ${fmtBytes(total)}` : ''}` : undefined}
+                <Row key={id} name={name} help={active ? `${formatFileSize(completed)}${total > 0 ? ` of ${formatFileSize(total)}` : ''}` : undefined}
                   control={done ? <Mark state="ok" /> : active ? <Mark state="busy" />
                     : <Button small onClick={() => pullModel(name)} disabled={!!pullingModel}>{modelErr[name] ? 'Retry' : 'Download'}</Button>}>
                   {active ? <div className="bar"><i style={{ width: `${total > 0 ? Math.max(3, (100 * completed) / total) : 3}%` }} /></div>
@@ -505,7 +498,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
         )}
 
         {oldCopy && (
-          <Row name="Your old Dojo folder is still on this Mac" help={`${fmtBytes(oldCopy.bytes)} · ${oldCopy.path}`}
+          <Row name="Your old Dojo folder is still on this Mac" help={`${formatFileSize(oldCopy.bytes)} · ${oldCopy.path}`}
             control={<Button kind="danger" small onClick={() => setAskOldCopy(true)}>Delete the old copy</Button>}>
             {askOldCopy && (
               <Question ask="Delete this folder for good?" yes="Delete" busy={busyCta === 'old-copy'} onYes={() => { void deleteOldCopy(); }} onCancel={() => setAskOldCopy(false)} />

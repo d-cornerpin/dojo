@@ -2,6 +2,7 @@
 // unzipped with JSZip, modified and re-zipped. The tool handlers that serve the calls stay in tools-office.ts.
 
 import JSZip from 'jszip';
+import { xmlEscape } from '../services/escape-html.js';
 
 /**
  * Split a Word document.xml into prefix (before the body open), body inner XML, and suffix (closing tag,
@@ -220,11 +221,6 @@ export async function adoptBody(target: JSZip, rendered: Buffer): Promise<string
   target.file(relsName, rels);
   target.file('[Content_Types].xml', types);
   return xml;
-}
-
-/** Escape a string for safe insertion into XML attribute or text content. */
-export function xmlEscape(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
 /**

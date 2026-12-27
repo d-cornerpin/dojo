@@ -35,7 +35,6 @@ import {
   MAX_MS_ACCOUNTS_PER_KIND,
 } from '../../microsoft/accounts.js';
 import { queryMicrosoftActivity, getTodayMsActivityCounts, getLastMsActivityTimestamp } from '../../microsoft/activity-log.js';
-import { getInstallStatus, installOfficePackages, checkAndUpdateStatus } from '../../microsoft/office-packages.js';
 import { pagePort } from '../../services/tunnel.js';
 import { routeFailure } from './route-failure.js';
 
@@ -67,9 +66,6 @@ microsoftRouter.get('/status', (c) => {
   const todayCounts = getTodayMsActivityCounts();
   const lastActivity = getLastMsActivityTimestamp();
 
-  checkAndUpdateStatus();
-  const officeStatus = getInstallStatus();
-
   const slots: Record<AccountSlot, ReturnType<typeof buildSlotPayload>> = {
     agent: buildSlotPayload('agent'),
     user: buildSlotPayload('user'),
@@ -86,7 +82,6 @@ microsoftRouter.get('/status', (c) => {
       maxPerKind: MAX_MS_ACCOUNTS_PER_KIND,
       lastActivity,
       todayActivity: todayCounts,
-      officeTools: officeStatus,
       // Legacy single-account fields (= agent slot)
       enabled: slots.agent.enabled,
       connected: slots.agent.connected,
@@ -272,12 +267,6 @@ microsoftRouter.put('/send-email', async (c) => {
   } catch (err) {
     return routeFailure(c, logger, err, { status: 400, message: 'Invalid request body' });
   }
-});
-
-// POST /api/microsoft/install-office-tools: retry Office package installation
-microsoftRouter.post('/install-office-tools', (c) => {
-  installOfficePackages();
-  return c.json({ ok: true, data: { message: 'Installation started' } });
 });
 
 // GET /api/microsoft/activity

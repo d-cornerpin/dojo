@@ -6,7 +6,7 @@ import type { AgentDetail } from '@dojo/shared';
 
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
-  const status = { slots: { agent: {}, user: {} }, accounts: [], maxPerKind: 5, lastActivity: null, todayActivity: { reads: 0, writes: 0 }, officeTools: { status: 'installed', error: null } };
+  const status = { slots: { agent: {}, user: {} }, accounts: [], maxPerKind: 5, lastActivity: null, todayActivity: { reads: 0, writes: 0 } };
   const files = [{ id: 'f1', filename: 'one.pdf', mimeType: 'application/pdf', size: 1, path: '/tmp/one.pdf', createdAt: '2026-01-01T00:00:00Z' }];
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
     request: vi.fn(async () => ({ ok: true, data: status })),

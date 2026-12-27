@@ -12,7 +12,7 @@ vi.mock('../lib/api', async () => {
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
     request: vi.fn(async (path: string) => {
       calls.push(path);
-      const status = { slots: { agent: {}, user: {} }, accounts, maxPerKind: 2, lastActivity: null, todayActivity: { reads: 0, writes: 0 }, officeTools: { status: 'installed', error: null } };
+      const status = { slots: { agent: {}, user: {} }, accounts, maxPerKind: 2, lastActivity: null, todayActivity: { reads: 0, writes: 0 } };
       return path.endsWith('/status') ? { ok: true, data: status } : { ok: false, error: 'sign-in refused' };
     }),
   });

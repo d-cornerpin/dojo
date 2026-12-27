@@ -7,7 +7,7 @@ import { getDb } from '../db/connection.js';
 import { patchAssignments } from '../db/patch.js';
 import { createLogger } from '../logger.js';
 import { isTerminalName } from './terminal-states.js';
-import { noSuchWorkDetail, type WorkPatchOutcome } from './outcome.js';
+import { refuseNoSuchWork, type WorkPatchOutcome } from './outcome.js';
 import type { WorkPatch } from './tracker-store.js';
 
 const logger = createLogger('next-run');
@@ -22,10 +22,6 @@ export interface NextRunWrite {
   readonly reason: string;
   /** `false` keeps `updated_at`; only the dependency defer passes it (PM ladder reads it as last moved). */
   readonly touch?: boolean;
-}
-
-function refuseNoSuchWork(id: string): WorkPatchOutcome {
-  return { kind: 'refused', workId: id, reason: 'no-such-work', detail: noSuchWorkDetail(id) };
 }
 
 export function setNextRun(workId: string, w: NextRunWrite): WorkPatchOutcome {

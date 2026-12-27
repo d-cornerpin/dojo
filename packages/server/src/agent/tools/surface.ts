@@ -27,7 +27,6 @@ import { microsoftReadToolDefinitions } from '../../microsoft/tools-read.js';
 import { microsoftWriteToolDefinitions } from '../../microsoft/tools-write.js';
 import { officeCreateToolDefinitions, officeWordEditToolDefinitions, officeExcelEditToolDefinitions, officeEditToolDefinitions } from '../../microsoft/tools-office.js';
 import { getAgentMicrosoftAccessLevel, isAnyMicrosoftAccountConnected, isMsServiceEnabledForKind, getMsServiceFlagsForKind } from '../../microsoft/auth.js';
-import { areOfficePackagesInstalled } from '../../microsoft/office-packages.js';
 import { plaudReadToolDefinitions } from '../../plaud/tools-read.js';
 import { isPlaudConnected } from '../../plaud/auth.js';
 import { credentialsToolDefinitions } from '../../credentials/tools.js';
@@ -344,12 +343,10 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
 
   // Office CREATE + LOCAL Word/Excel edit tools write under the agent's uploads dir (npm only, like
   // pdf_create), so a local-only box edits what it makes; slide ops need Graph: 'full' only.
-  if (areOfficePackagesInstalled()) {
-    filtered.push(...officeCreateToolDefinitions);
-    filtered.push(...officeWordEditToolDefinitions);
-    filtered.push(...officeExcelEditToolDefinitions);
-  }
-  if (msAccess === 'full' && areOfficePackagesInstalled()) {
+  filtered.push(...officeCreateToolDefinitions);
+  filtered.push(...officeWordEditToolDefinitions);
+  filtered.push(...officeExcelEditToolDefinitions);
+  if (msAccess === 'full') {
     filtered.push(...officeEditToolDefinitions);
   }
 

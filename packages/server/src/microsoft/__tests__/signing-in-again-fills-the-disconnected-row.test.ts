@@ -9,7 +9,6 @@ vi.mock('../../db/connection.js', () => ({
   getDbPath: () => ':memory:',
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined, stampPersistedRow: (e: unknown) => e }));
-vi.mock('../office-packages.js', () => ({ installOfficePackages: vi.fn() }));
 
 import { runMigrations } from '../../db/migrations.js';
 import * as ms from '../auth.js';

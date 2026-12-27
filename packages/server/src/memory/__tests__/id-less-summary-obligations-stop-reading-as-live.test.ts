@@ -143,23 +143,23 @@ describe('an id-less obligation line is resolved against the spine it never cite
     expect(after).toMatch(/matched by name to \d+ commitment row\(s\), newest cmt:[0-9a-f]+\]/);
   });
 
-  it('CONTROL — one still-open row anywhere in the match set leaves the line as written', async () => {
+  it('CONTROL, one still-open row anywhere in the match set leaves the line as written', async () => {
     seedCommitment('open', COUSIN_ROOF);
     const line = STORED_BOB_LINES[4];
     expect(await annotateSummaryObligations(line, AGENT)).toBe(line);
   });
 
-  it('CONTROL — the same line against ANOTHER agent\'s spine is untouched', async () => {
+  it('CONTROL, the same line against ANOTHER agent\'s spine is untouched', async () => {
     const line = STORED_BOB_LINES[4];
     expect(await annotateSummaryObligations(line, OTHER)).toBe(line);
   });
 
-  it('CONTROL — with no agent named, the call is T20\'s, byte for byte', async () => {
+  it('CONTROL, with no agent named, the call is T20\'s, byte for byte', async () => {
     const line = STORED_BOB_LINES[4];
     expect(await annotateSummaryObligations(line)).toBe(line);
   });
 
-  it('it is IDEMPOTENT — the hygiene pass and the write path cannot double-stamp', async () => {
+  it('it is IDEMPOTENT, the hygiene pass and the write path cannot double-stamp', async () => {
     const once = await annotateSummaryObligations(STORED_BOB_LINES[4], AGENT);
     expect(await annotateSummaryObligations(once, AGENT)).toBe(once);
   });
@@ -196,7 +196,7 @@ describe('resemblance is not a join', () => {
     expect(await annotateSummaryObligations(line, AGENT)).toBe(line);
   });
 
-  it('the name plus one common noun is NOT enough — the phrase must be shared', async () => {
+  it('the name plus one common noun is NOT enough, the phrase must be shared', async () => {
     // The measured false positive, verbatim in shape: this joined on "Householder" + "final".
     seedCommitment('abandoned',
       `When BehavWorker delivers their codeword, send Householder ONE final message containing the `

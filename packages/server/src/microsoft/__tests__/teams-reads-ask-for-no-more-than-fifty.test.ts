@@ -34,7 +34,7 @@ const TOOLS: Array<[string, Record<string, unknown>]> = [
   ['teams_read_channel_messages', { team_id: 'team-1', channel_id: '19:chan@thread.tacv2' }],
 ];
 
-describe('Teams message reads — $top stays inside what Graph allows', () => {
+describe('Teams message reads, $top stays inside what Graph allows', () => {
   for (const [tool, required] of TOOLS) {
     it(`${tool}: max_results above 50 is clamped to 50`, async () => {
       await executeMicrosoftReadTool(tool, { ...required, max_results: 100 }, 'agent-1', 'Agent One');
@@ -60,7 +60,7 @@ describe('Teams message reads — $top stays inside what Graph allows', () => {
 });
 
 // C6 (R25: no hard limits): an ask above 50 is paged to the requested count with the existing nextLink loop, not cut to 50.
-describe('Teams message reads — a bigger ask is paged, not cut', () => {
+describe('Teams message reads, a bigger ask is paged, not cut', () => {
   const msg = (n: number) => ({ id: `m${n}`, from: { user: { displayName: 'Tutor' } }, body: { content: `text${n}`, contentType: 'text' }, createdDateTime: '2026-01-01T00:00:00Z' });
   const pages = (counts: number[]) => {
     let n = 0;
@@ -86,7 +86,7 @@ describe('Teams message reads — a bigger ask is paged, not cut', () => {
 });
 
 // P7 (R6): a body cut at 500 characters says so.
-describe('Teams message reads — a cut body is marked', () => {
+describe('Teams message reads, a cut body is marked', () => {
   const one = (content: string) => vi.mocked(msGraphRead).mockImplementation((async () => ({ ok: true, data: { value: [{ id: 'm', from: { user: { displayName: 'Tutor' } }, body: { content, contentType: 'text' }, createdDateTime: '2026-01-01T00:00:00Z' }] }, error: null })) as never);
   for (const [tool, required] of TOOLS) {
     it(`${tool}: a 700-character body is cut at 500 with a marker giving the full length`, async () => {
@@ -103,7 +103,7 @@ describe('Teams message reads — a cut body is marked', () => {
   }
 });
 
-describe('teams_read_messages — each row names the message the attachment tools ask for', () => {
+describe('teams_read_messages, each row names the message the attachment tools ask for', () => {
   it('prints the message id, and says which message holds a file', async () => {
     const msg = (id: string, attachments: Array<{ contentType: string }>) => ({ id, attachments, from: { user: { displayName: 'Tutor' } }, body: { content: `words of ${id}`, contentType: 'text' }, createdDateTime: '2026-01-01T00:00:00Z' });
     vi.mocked(msGraphRead).mockResolvedValue({ ok: true, data: { value: [msg('m1', [{ contentType: 'reference' }]), msg('m2', [{ contentType: 'messageReference' }])] } } as never);

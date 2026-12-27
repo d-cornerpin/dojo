@@ -461,8 +461,6 @@ for (const def of formsToolDefinitions) {
   }
 }
 
-export const formsToolNames: string[] = formsToolDefinitions.map((t) => t.name);
-
 
 // ─────────────────────────────────────────
 // Executor

@@ -6,6 +6,7 @@
 
 import crypto from 'node:crypto';
 import { getDb } from '../db/connection.js';
+import { getConfigValue } from '../config/config-value.js';
 import { patchAssignments } from '../db/patch.js';
 import { openSecretColumn, sealSecretColumn } from '../credentials/at-rest.js';
 import { createLogger } from '../logger.js';
@@ -286,41 +287,36 @@ export function deleteMicrosoftAccount(id: string): void {
 
 // ── One-time seed from legacy config keys ──
 
-function cfg(key: string): string | null {
-  const row = getDb().prepare('SELECT value FROM config WHERE key = ?').get(key) as { value: string } | undefined;
-  return row?.value ?? null;
-}
-
 export function seedMicrosoftAccountsFromConfig(): void {
   for (const kind of ['agent', 'user'] as const) {
     if (getPrimaryMicrosoftAccount(kind)) continue;
     const p = kind === 'agent' ? 'ms_' : 'ms_user_';
-    const accessToken = cfg(`${p}access_token`);
-    const refreshToken = cfg(`${p}refresh_token`);
-    const connected = cfg(`${p}connected`) === 'true';
-    const email = cfg(`${p}account_email`);
+    const accessToken = getConfigValue(`${p}access_token`);
+    const refreshToken = getConfigValue(`${p}refresh_token`);
+    const connected = getConfigValue(`${p}connected`) === 'true';
+    const email = getConfigValue(`${p}account_email`);
     if (!accessToken && !refreshToken && !connected && !email) continue;
 
-    const watchRaw = cfg(`${p}watch_email`);
-    const sendRaw = cfg(`${p}send_email`);
-    const expRaw = cfg(`${p}token_expires_at`);
+    const watchRaw = getConfigValue(`${p}watch_email`);
+    const sendRaw = getConfigValue(`${p}send_email`);
+    const expRaw = getConfigValue(`${p}token_expires_at`);
 
     insertMicrosoftAccount({
       id: kind,
       kind,
       position: 1,
       email,
-      accountType: (cfg(`${p}account_type`) as MicrosoftAccountType | null) ?? null,
-      enabled: cfg(`${p}enabled`) === 'true',
+      accountType: (getConfigValue(`${p}account_type`) as MicrosoftAccountType | null) ?? null,
+      enabled: getConfigValue(`${p}enabled`) === 'true',
       connected,
       accessToken,
       refreshToken,
       tokenExpiresAt: expRaw ? parseInt(expRaw, 10) : null,
-      grantedScopes: cfg(`${p}granted_scopes`),
-      enabledServices: cfg(`${p}enabled_services`),
+      grantedScopes: getConfigValue(`${p}granted_scopes`),
+      enabledServices: getConfigValue(`${p}enabled_services`),
       watchEmail: watchRaw !== null ? watchRaw === 'true' : kind === 'agent',
       sendEmail: sendRaw !== null ? sendRaw === 'true' : kind === 'agent',
-      lastVerifiedAt: cfg(`${p}last_verified_at`),
+      lastVerifiedAt: getConfigValue(`${p}last_verified_at`),
     });
     logger.info('Seeded Microsoft account from legacy config', { kind, email: email ?? null, connected });
   }

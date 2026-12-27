@@ -1,13 +1,6 @@
 // TwiML response helpers: tiny serializers (TwiML is XML with a fixed root element).
 
-function xmlEscape(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
+import { xmlEscape } from '../services/escape-html.js';
 
 /** Reject the call immediately. */
 export function twimlReject(reason = 'rejected'): string {

@@ -1181,9 +1181,6 @@ for (const def of slidesToolDefinitions) {
   }
 }
 
-// Exported list of tool names, used by the tool registrar
-export const slidesToolNames: string[] = slidesToolDefinitions.map(t => t.name);
-
 // ─────────────────────────────────────────
 // Tool execution
 // ─────────────────────────────────────────

@@ -1,4 +1,4 @@
-// ── Settings → The Voice tab. VAD options, STT labels and `formatBytes` come from voice-options.ts.
+// ── Settings → The Voice tab. VAD options and STT labels come from voice-options.ts.
 
 import { useState, useEffect, useRef } from 'react';
 import { useUnmountSignal } from '../../lib/use-unmount-signal';
@@ -7,7 +7,8 @@ import { useWebSocket } from '../../hooks/useWebSocket';
 import { invalidateSavedVoiceSettings } from '../../hooks/useVoiceMode';
 import { useToast } from '../../hooks/useToast';
 import { voiceSaveRefusal } from './voice-save-error';
-import { VAD_OPTIONS, STT_LABELS, formatBytes, movesSlider } from './voice-options';
+import { VAD_OPTIONS, STT_LABELS, movesSlider } from './voice-options';
+import { formatFileSize } from '../composer-restore';
 import { DownloadBar, useClip, VoicePicker } from '../VoicePicker';
 import { Button, Cards, Choice, Field, FoldCard, Icon, LoadFailed, Loading, Note, Question, Row, Select, SwitchRow, Saved } from '../ui';
 
@@ -362,7 +363,7 @@ export const VoiceTab = () => {
   const progress = (dl: { downloaded: number; total: number }) => (
     <>
       <div className="flex justify-between gap-2 t-desc">
-        <span>{dl.total > 0 ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : ''}</span>
+        <span>{dl.total > 0 ? `${formatFileSize(dl.downloaded)} / ${formatFileSize(dl.total)}` : ''}</span>
         <span>{dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100).toFixed(0) : 0}%</span>
       </div>
       <DownloadBar {...dl} />
@@ -384,8 +385,8 @@ export const VoiceTab = () => {
     const isActive = m.id === sttModel;
     const [name, ...about] = (STT_LABELS[m.id] ?? m.id).split(' · ');
     const size = m.installed
-      ? `${formatBytes(m.bytes)} on disk`
-      : m.approxBytes ? `~${formatBytes(m.approxBytes)} to download` : kind === 'moonshine' ? '~65 MB to download' : 'Not installed';
+      ? `${formatFileSize(m.bytes)} on disk`
+      : m.approxBytes ? `~${formatFileSize(m.approxBytes)} to download` : kind === 'moonshine' ? '~65 MB to download' : 'Not installed';
     const download = () => startDownload(kind, m.id, m.approxBytes ?? 0);
     const use = () => {
       pick('voice.stt_model', 'stt', sttModel, m.id, setSttModel);
@@ -569,7 +570,7 @@ export const VoiceTab = () => {
           <Row
             name="Phonon"
             help={local.installed
-              ? `${formatBytes(local.bytes)} on disk${models?.phononLoaded ? ' · in memory' : ''}`
+              ? `${formatFileSize(local.bytes)} on disk${models?.phononLoaded ? ' · in memory' : ''}`
               : 'About 72 MB · downloads at your first voice session'}
             control={!local.installed && (
               <Button small busy={installing === localKey} onClick={() => startDownload('phonon', local.id, 0)}>Download</Button>
@@ -582,7 +583,7 @@ export const VoiceTab = () => {
           </Row>
           <p className="t-desc">
             Phonon by Gradium, built on Kyutai&apos;s <a href="https://kyutai.org" target="_blank" rel="noopener noreferrer" className="link">Mimi and Pocket TTS</a>.
-            {models && models.totalDiskBytes > 0 && ` All voice models: ${formatBytes(models.totalDiskBytes)}.`}
+            {models && models.totalDiskBytes > 0 && ` All voice models: ${formatFileSize(models.totalDiskBytes)}.`}
           </p>
         </div>
       )}

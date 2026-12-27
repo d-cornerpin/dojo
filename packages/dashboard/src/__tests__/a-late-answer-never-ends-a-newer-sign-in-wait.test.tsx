@@ -7,7 +7,7 @@ const net = vi.hoisted(() => ({ asked: 0, hold: false, release: [] as Array<() =
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
   const account = (id: string, position: number, lastVerified: string | null) => ({ id, kind: 'agent', position, email: `${id}@example.test`, connected: false, services: {}, watchEmail: false, sendEmail: false, lastVerified });
-  const status = (first: ReturnType<typeof account>) => ({ slots: { agent: {}, user: {} }, accounts: [first, account('second', 2, null)], maxPerKind: 5, lastActivity: null, todayActivity: { reads: 0, writes: 0 }, officeTools: { status: 'installed', error: null } });
+  const status = (first: ReturnType<typeof account>) => ({ slots: { agent: {}, user: {} }, accounts: [first, account('second', 2, null)], maxPerKind: 5, lastActivity: null, todayActivity: { reads: 0, writes: 0 } });
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
     request: vi.fn(async (path: string) => {
       if (!path.endsWith('/status')) return { ok: true, data: { authUrl: 'https://sign-in.example.test' } };

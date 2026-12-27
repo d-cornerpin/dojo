@@ -3,11 +3,13 @@
 // recipient comparison lets a reader the bridge's graph would cycle with share it. "Which address do I send
 // to?" (`ownerIMessageRecord`) is the starred record, else the legacy key. "Is this address the owner?"
 // (`isOwnerIMessageRecipient`) is EVERY flagged record, and the legacy key only when no records are saved.
+import { addressesMatch } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
-import { normRecipientId, recipientIdsMatch } from '../agent/recipient-identity.js';
+import { recipientIdsMatch } from '../agent/recipient-identity.js';
 
 const logger = createLogger('imessage');
+export { addressesMatch };
 
 // `imessage_approved_senders` holds a JSON array of records; `parseSafeSenders` also accepts the legacy bare
 // string[] (first entry becomes primary), and every read goes through it.
@@ -157,13 +159,6 @@ export function readLegacyDefaultSender(): string | null {
   } catch {
     return null;
   }
-}
-
-/** The one address comparison: the same address, or two phone numbers of which one is the ending of the other (a
- *  missing country code). An ending under 7 digits is a short service number, never a person's. */
-export function addressesMatch(a: string, b: string): boolean {
-  const [short, long] = [normRecipientId(a), normRecipientId(b)].sort((x, y) => x.length - y.length);
-  return short !== '' && (short === long || (/^\d{7,}$/.test(short) && /^\d+$/.test(long) && long.endsWith(short)));
 }
 
 export function findSafeSenderByAddress(records: readonly SafeSender[], query: string): SafeSender | null {

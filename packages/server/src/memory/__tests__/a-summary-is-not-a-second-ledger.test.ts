@@ -89,7 +89,7 @@ describe('the summarizer contract implements its own sentence', () => {
     expect(p).toContain('OPEN WORK');
   });
 
-  it('depths 1 and 2 carry the obligation rule too — a dead line condensed upward is the same lie', () => {
+  it('depths 1 and 2 carry the obligation rule too, a dead line condensed upward is the same lie', () => {
     for (const depth of [1, 2]) {
       const p = getDepthPrompt(depth, 1200);
       expect(p, `depth ${depth}`).toContain('OPEN WORK');
@@ -143,7 +143,7 @@ describe('a cited work id is resolved against the spine before the summary is st
     expect(after).not.toContain('abandoned');
   });
 
-  it('NON-obligation content is byte-identical — the summary is still a summary', async () => {
+  it('NON-obligation content is byte-identical, the summary is still a summary', async () => {
     const text = [
       '[2026-08-10 09:00–11:30] The owner runs Acme Corp (advertising and video production).',
       "The owner's favorite movie is Meet Grocer Black.",
@@ -157,7 +157,7 @@ describe('a cited work id is resolved against the spine before the summary is st
     expect(await annotateSummaryObligations(text)).toBe(text);
   });
 
-  it('it is IDEMPOTENT — the hygiene pass and the write path cannot double-stamp a line', async () => {
+  it('it is IDEMPOTENT, the hygiene pass and the write path cannot double-stamp a line', async () => {
     const once = await annotateSummaryObligations(`- still owed: roof quote [${DEAD}].`);
     expect(await annotateSummaryObligations(once)).toBe(once);
   });

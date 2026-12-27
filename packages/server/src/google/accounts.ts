@@ -5,6 +5,7 @@
 
 import crypto from 'node:crypto';
 import { getDb } from '../db/connection.js';
+import { getConfigValue } from '../config/config-value.js';
 import { patchAssignments } from '../db/patch.js';
 import { openSecretColumn, sealSecretColumn } from '../credentials/at-rest.js';
 import { createLogger } from '../logger.js';
@@ -280,12 +281,6 @@ export function deleteGoogleAccount(id: string): void {
 }
 
 
-/** Read a legacy config value (raw string) or null. */
-function cfg(key: string): string | null {
-  const row = getDb().prepare('SELECT value FROM config WHERE key = ?').get(key) as { value: string } | undefined;
-  return row?.value ?? null;
-}
-
 /**
  * Idempotently copy the legacy gws_* (agent) and gws_user_* (user) keys into
  * position-1 rows. Runs at startup. Only seeds a kind that has NO rows yet AND
@@ -296,33 +291,33 @@ export function seedGoogleAccountsFromConfig(): void {
   for (const kind of ['agent', 'user'] as const) {
     if (getPrimaryGoogleAccount(kind)) continue; // already seeded
     const p = kind === 'agent' ? 'gws_' : 'gws_user_';
-    const accessToken = cfg(`${p}access_token`);
-    const refreshToken = cfg(`${p}refresh_token`);
-    const connected = cfg(`${p}connected`) === 'true';
-    const email = cfg(`${p}account_email`);
+    const accessToken = getConfigValue(`${p}access_token`);
+    const refreshToken = getConfigValue(`${p}refresh_token`);
+    const connected = getConfigValue(`${p}connected`) === 'true';
+    const email = getConfigValue(`${p}account_email`);
     // Evidence of a prior connection, otherwise skip (nothing to migrate).
     if (!accessToken && !refreshToken && !connected && !email) continue;
 
-    const watchRaw = cfg(`${p}watch_email`);
-    const sendRaw = cfg(`${p}send_email`);
-    const expRaw = cfg(`${p}token_expires_at`);
+    const watchRaw = getConfigValue(`${p}watch_email`);
+    const sendRaw = getConfigValue(`${p}send_email`);
+    const expRaw = getConfigValue(`${p}token_expires_at`);
 
     insertGoogleAccount({
       id: kind,            // position-1 row id == kind, so legacy slot maps by identity
       kind,
       position: 1,
       email,
-      enabled: cfg(`${p}enabled`) === 'true',
+      enabled: getConfigValue(`${p}enabled`) === 'true',
       connected,
       accessToken,
       refreshToken,
       tokenExpiresAt: expRaw ? parseInt(expRaw, 10) : null,
-      grantedScopes: cfg(`${p}granted_scopes`),
-      enabledServices: cfg(`${p}enabled_services`), // null => provider defaults
+      grantedScopes: getConfigValue(`${p}granted_scopes`),
+      enabledServices: getConfigValue(`${p}enabled_services`), // null => provider defaults
       // Preserve the old getter defaults: agent watch/send default ON, user OFF.
       watchEmail: watchRaw !== null ? watchRaw === 'true' : kind === 'agent',
       sendEmail: sendRaw !== null ? sendRaw === 'true' : kind === 'agent',
-      lastVerifiedAt: cfg(`${p}last_verified_at`),
+      lastVerifiedAt: getConfigValue(`${p}last_verified_at`),
     });
     logger.info('Seeded Google account from legacy config', { kind, email: email ?? null, connected });
   }

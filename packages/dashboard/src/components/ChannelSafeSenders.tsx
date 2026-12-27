@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { addressesMatch } from '@dojo/shared';
 import { useDraft } from '../hooks/useDraft';
 import { AddForm } from './AddForm';
 import * as api from '../lib/api';
@@ -10,12 +11,15 @@ import { Button, Field, Icon, Loading, Note, Question, Row, Select, Saved, LoadF
 
 export type SharingLevel = 'open_book' | 'dont_overshare' | 'cautious' | 'project_only';
 
-interface SafeSender {
+// Shape matches packages/server/src/services/safe-senders.ts SafeSender.
+export interface SafeSender {
   address: string;
   name: string;
   description?: string;
   is_primary: boolean;
   sharing_level: SharingLevel;
+  /** This contact is another AI agent, not a person. */
+  is_agent?: boolean;
 }
 
 export const SHARING_LEVEL_LABELS: Record<SharingLevel, string> = {
@@ -49,29 +53,35 @@ export const lacksProject = (s: { is_primary: boolean; sharing_level: SharingLev
 export const lacksProjectError = (s: { name: string; address: string }): string =>
   `"${s.name || s.address}" is Project Only but has no description. Name the project, or change the sharing level.`;
 
-// Returns null when a stored value exists but cannot be read as a list, so the caller never
-// mistakes "unreadable" for "empty" and saves over it.
-function parseSenders(raw: string | undefined): SafeSender[] | null {
+// Reads the stored list, object or legacy bare-address entries (the first bare one is the owner). Null when
+// a stored value cannot be read as a list, so "unreadable" is never mistaken for "empty" and saved over.
+export function parseSenders(raw: string | null | undefined): SafeSender[] | null {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return null;
-    return parsed.flatMap((item): SafeSender[] => {
-      if (item && typeof item === 'object' && typeof item.address === 'string' && item.address.trim()) {
-        return [{
-          address: item.address.trim(),
-          name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : item.address.trim(),
-          description: typeof item.description === 'string' && item.description.trim() ? item.description.trim() : undefined,
-          is_primary: item.is_primary === true,
-          sharing_level: isSharingLevel(item.sharing_level) ? item.sharing_level : 'dont_overshare',
-        }];
-      }
-      return [];
+    return parsed.flatMap((item, idx): SafeSender[] => {
+      const bare = typeof item === 'string';
+      const address = bare ? item.trim() : typeof item?.address === 'string' ? item.address.trim() : '';
+      if (!address) return [];
+      const is_primary = bare ? idx === 0 : item.is_primary === true;
+      return [{
+        address,
+        name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : address,
+        description: typeof item.description === 'string' && item.description.trim() ? item.description.trim() : undefined,
+        is_primary,
+        sharing_level: isSharingLevel(item.sharing_level) ? item.sharing_level : (is_primary ? 'open_book' : 'dont_overshare'),
+        is_agent: typeof item.is_agent === 'boolean' ? item.is_agent : undefined,
+      }];
     });
   } catch {
     return null;
   }
 }
+
+/** Whether the list already holds this contact, however the address is written. */
+export const isListed = (list: ReadonlyArray<{ address: string }>, address: string): boolean =>
+  list.some((s) => addressesMatch(s.address, address));
 
 export const SharingLevelSelect = ({ value, onChange, disabled, label = 'Sharing level' }: {
   value: SharingLevel; onChange: (level: SharingLevel) => void; disabled?: boolean; label?: string;
@@ -124,7 +134,7 @@ export const ChannelSafeSenders = ({
     const res = await api.getSetting(key);
     if (!res.ok) return res;
     const raw = res.data.value ?? null;
-    const parsed = parseSenders(raw ?? undefined);
+    const parsed = parseSenders(raw);
     return parsed === null ? { ok: false as const, error: 'The saved list could not be read.' } : { ok: true as const, data: { list: parsed, raw } };
   });
   const loading = load.status === 'loading';
@@ -168,7 +178,7 @@ export const ChannelSafeSenders = ({
 
   const handleAdd = async (): Promise<boolean> => {
     const address = newAddress.trim();
-    if (senders.some((s) => s.address.toLowerCase() === address.toLowerCase())) {
+    if (isListed(senders, address)) {
       setError(`"${address}" is already on the list`);
       return false;
     }
