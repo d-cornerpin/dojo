@@ -1,8 +1,8 @@
 // Activity: what the agents brought the owner. A question put to the stored messages; nothing is stored for it but
 // `messages.seen_at` and how far the welcome has greeted.
 
-/** `yours`: what waits on him alone. */
-export type ActivityFilter = 'all' | 'new' | 'files' | 'yours';
+/** `open`: not seen yet, or waiting on him; `yours`: what waits on him alone. */
+export type ActivityFilter = 'open' | 'all' | 'files' | 'yours';
 
 export interface ActivityFile {
   name: string;
@@ -43,7 +43,8 @@ export interface ActivityPage {
   next: number | null;
   /** All messages of Activity, whatever the filter or search. */
   total: number;
-  unread: number;
+  /** All that `open` lists. */
+  open: number;
 }
 
 /** GET /api/activity/summary */

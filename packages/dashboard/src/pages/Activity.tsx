@@ -33,7 +33,7 @@ function Older({ busy, load }: { busy: boolean; load: () => void }) {
 
 export function Activity() {
   const [params] = useSearchParams();
-  const [filter, setFilter] = useState<ActivityFilter>('all');
+  const [filter, setFilter] = useState<ActivityFilter>('open');
   const [typed, setTyped] = useState('');
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState(params.get('open'));
@@ -52,10 +52,11 @@ export function Activity() {
     return () => clearTimeout(wait);
   }, [typed]);
 
-  // Under New a message stays while it is open, and goes when he moves on.
-  const rows = (page?.items ?? []).filter((i) => filter !== 'new' || !i.seen || i.id === openId);
+  // Under Open a message he has seen stays while he reads it or it waits on him, and goes when he moves on.
+  const rows = (page?.items ?? []).filter((i) => filter !== 'open' || !i.seen || i.asks || i.id === openId);
   const opened = rows.find((i) => i.id === openId);
-  useEffect(() => { if (opened && !opened.seen) void markSeen(opened); }, [opened?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const seen = (item: ActivityItem) => { if (!item.seen) void markSeen(item); };
+  useEffect(() => { if (opened) seen(opened); }, [opened?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Closing a row that then leaves the list hands the keyboard to the next one, or to the filters.
   const heir = useRef<string | null>(null);
@@ -65,7 +66,7 @@ export function Activity() {
     heir.current = null;
   }, [openId]);
   const close = () => {
-    if (filter === 'new' && opened?.seen) {
+    if (filter === 'open' && opened?.seen && !opened.asks) {
       const at = rows.indexOf(opened);
       const next = rows[at + 1] ?? rows[at - 1];
       heir.current = next ? `[id="activity-${next.id}"] button` : '[role="tab"][aria-selected="true"]';
@@ -84,8 +85,9 @@ export function Activity() {
     show(filter);
     root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
   };
-  const showAll = () => { show('all', ''); root.current?.querySelector('input')?.focus({ preventScroll: true }); };
+  const showAll = (words = '') => { show('all', words); root.current?.querySelector('input')?.focus({ preventScroll: true }); };
   const reply = (item: ActivityItem) => {
+    seen(item);
     // An ended agent's message is asked about in the main agent's chat.
     setReply(item.agentEnded ? primaryId ?? 'primary' : item.agentId,
       { id: item.id, at: item.at, text: item.text.replace(/\s+/g, ' ').slice(0, 200), from: item.agentEnded ? item.agentName : null });
@@ -94,12 +96,12 @@ export function Activity() {
   };
   const done = async (item: ActivityItem) => {
     const r = await markAskDone(item.id);
-    if (!r.ok) toast.error(r.error);
+    if (r.ok) seen(item); else toast.error(r.error);
   };
   const seeAll = async () => {
     const r = await markAll();
     if (!r.ok) { toast.error(r.error); return; }
-    if (filter === 'new') setOpenId(null);
+    if (filter === 'open') setOpenId(null);
     toast.success('All messages marked seen');
     void load();
   };
@@ -120,7 +122,7 @@ export function Activity() {
       {page?.total !== 0 && (
         <div className="activity__bar">
           <Tabs large label="Filter" value={filter} onChange={(f) => show(f)} options={[
-            { v: 'all', l: 'All' }, { v: 'new', l: 'New', mark: <Count n={unread} /> }, { v: 'files', l: 'Files' }]} />
+            { v: 'open', l: 'Open', mark: <Count n={page?.open ?? 0} what="open" /> }, { v: 'all', l: 'All' }, { v: 'files', l: 'Files' }]} />
           <Search label="Search activity" value={typed} onChange={(words) => show(filter, words)} />
         </div>
       )}
@@ -134,7 +136,7 @@ export function Activity() {
             <div className="activity__group">
               {day.items.map((item) => (
                 <ActivityRow key={item.id} item={item} hue={hueOf(item.agentId)} mainAgent={primaryName}
-                  open={item.id === openId} onToggle={() => (item.id === openId ? close() : setOpenId(item.id))} onReply={() => reply(item)} onDone={() => void done(item)} />
+                  open={item.id === openId} onToggle={() => (item.id === openId ? close() : setOpenId(item.id))} onSeen={() => seen(item)} onReply={() => reply(item)} onDone={() => void done(item)} />
               ))}
             </div>
           </section>
@@ -145,9 +147,9 @@ export function Activity() {
           : page?.next != null && <Older busy={busy} load={older} />}
         {page && page.next === null && rows.length === 0 && !error && (page.total === 0
           ? <Nothing icon="history" title="No activity yet" hint="When an agent leaves you a message or a file, you’ll find it here." action="Back to chat" onAction={() => navigate('/')} />
-          : query ? <Nothing icon="search" title="No matches" hint="Try an agent’s name, a word from the message or a filename." action="Show all activity" onAction={showAll} />
-          : filter === 'files' ? <Nothing icon="file" title="No files yet" hint="Every other message is still in All." action="Show all activity" onAction={showAll} />
-          : <Nothing icon="history" title="You’re all caught up" hint="Earlier messages are still in All." action="Show all activity" onAction={showAll} />)}
+          : query ? <Nothing icon="search" title="No matches" hint="Try an agent’s name, a word from the message or a filename." action={filter === 'all' ? 'Show all activity' : 'Search all activity'} onAction={() => showAll(filter === 'all' ? '' : typed)} />
+          : filter === 'files' ? <Nothing icon="file" title="No files yet" hint="Every other message is still in All." action="Show all activity" onAction={() => showAll()} />
+          : <Nothing icon="history" title="You’re all caught up" hint="Earlier messages are still in All." action="Show all activity" onAction={() => showAll()} />)}
       </div>
     </div>
   );

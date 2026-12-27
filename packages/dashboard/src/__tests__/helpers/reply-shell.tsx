@@ -15,7 +15,7 @@ import { OrbProvider } from '../../components/orb/OrbProvider';
 
 const asked: ActivityItem = {
   id: 'm1', seq: 1, agentId: 'helper', agentName: 'Helper', agentEnded: false, text: 'Which **train**?',
-  at: new Date(2026, 5, 1, 9, 0).getTime(), seen: true, repliedAt: null, files: [],
+  at: new Date(2026, 5, 1, 9, 0).getTime(), seen: false, repliedAt: null, files: [],
 };
 
 function Controls() {
@@ -35,7 +35,7 @@ function Shell() {
 /** The server: one message from a helper (or a gone one), the helper itself alive. */
 function serveMessage(more: Partial<ActivityItem> = {}) {
   const item = { ...asked, ...more };
-  vi.mocked(api.getActivity).mockResolvedValue({ ok: true, data: { items: [item], next: null, total: 1, unread: 0 } });
+  vi.mocked(api.getActivity).mockResolvedValue({ ok: true, data: { items: [item], next: null, total: 1, open: 1 } });
   vi.mocked(api.getActivitySummary).mockResolvedValue({ ok: true, data: { unread: 0, welcome: [], through: null } });
   vi.mocked(api.getSetting).mockImplementation(async (key: string) => ({ ok: true, data: { key, value: key === 'primary_agent_id' ? 'main' : 'Desk' } }));
   vi.mocked(api.getAgent).mockImplementation(async (id: string) => ({ ok: true, data: { id, name: 'Helper', status: 'idle' } }) as never);

@@ -16,6 +16,6 @@ it('leaves later arrivals new and every other record as it was', async () => {
   const others = () => ['healer_state', 'work', 'work_events', 'deliveries', 'turns', 'config'].map((t) => db.prepare(`SELECT * FROM ${t}`).all());
   const before = others();
   expect(await post('seen', { through: shown })).toBe(200);
-  expect((await list('?filter=new')).items.map((i) => i.text)).toEqual(['Arrived meanwhile']);
+  expect((await list('?filter=open')).items.map((i) => i.text)).toEqual(['Arrived meanwhile']);
   expect(others()).toEqual(before);
 });

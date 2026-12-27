@@ -15,7 +15,7 @@ const SeenSchema = z.union([
 ]);
 const GreetedSchema = z.object({ through: Seq }).strict();
 const ListSchema = z.object({
-  filter: z.enum(['all', 'new', 'files', 'yours']).default('all'), q: z.string().default(''), before: z.coerce.number().int().positive().nullable().default(null),
+  filter: z.enum(['open', 'all', 'files', 'yours']).default('all'), q: z.string().default(''), before: z.coerce.number().int().positive().nullable().default(null),
 });
 
 activityRouter.get('/', (c) => {

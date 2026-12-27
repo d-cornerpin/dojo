@@ -57,6 +57,8 @@ const MISSED = `(${HIS_TURN} AND ${ANSWER} AND (m.seen_at IS NULL OR m.seen_at >
 
 /** What an agent waits on him for (`work/owner-task.ts`), whatever channel it was asked on. */
 const ASKS_HIM = 'm.id IN (SELECT value FROM json_each(@asked))';
+/** Still open: not seen yet, or waiting on him. */
+const OPEN = `(m.seen_at IS NULL OR ${ASKS_HIM})`;
 
 type Asked = Parameters<typeof ownerWords>[0];
 interface Row {
@@ -142,7 +144,7 @@ export function listActivity(p: { filter: ActivityFilter; q: string; before: num
   const words = p.q.toLowerCase().split(/\s+/).filter(Boolean);
   const kept: Array<{ row: Row; files: ActivityFile[] }> = [];
   const folders = new Map<string, string>();
-  const where = `(@before IS NULL OR m.seq < @before)${p.filter === 'new' ? ' AND m.seen_at IS NULL' : p.filter === 'yours' ? ` AND ${ASKS_HIM}` : ''}`;
+  const where = `(@before IS NULL OR m.seq < @before)${p.filter === 'open' ? ` AND ${OPEN}` : p.filter === 'yours' ? ` AND ${ASKS_HIM}` : ''}`;
   for (const row of found(where, { before: p.before })) {
     const files = filesOf(row, folders);
     if (p.filter === 'files' && files.length === 0) continue;
@@ -152,7 +154,7 @@ export function listActivity(p: { filter: ActivityFilter; q: string; before: num
     if (kept.length > size) break;
   }
   const items = toItems(kept.slice(0, size));
-  return { items, next: kept.length > size ? items[size - 1].seq : null, total: count(), unread: count('m.seen_at IS NULL') };
+  return { items, next: kept.length > size ? items[size - 1].seq : null, total: count(), open: count(OPEN) };
 }
 
 export function activityItem(id: string): ActivityItem | null {

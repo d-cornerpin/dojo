@@ -46,12 +46,12 @@ export function useActivityList(filter: ActivityFilter, query: string, first: st
     const linked = shown.items.find((i) => i.seq < end);
     const one = linked && await api.getActivityItem(linked.id);
     const now: ActivityItem[] = one?.ok ? [one.data] : [];
-    let total = 0;
+    let counts = { total: 0, open: 0 };
     for (let before: number | undefined; before === undefined || before > end;) {
       const r = await api.getActivity(filter, query, before);
       if (!r.ok || mine !== ticket.current) return;
       now.push(...r.data.items);
-      total = r.data.total;
+      counts = { total: r.data.total, open: r.data.open };
       before = r.data.next ?? 0;
     }
     // Only an answer that lands counts the change as heard: a load that overtakes this one leaves it to be asked again.
@@ -61,8 +61,8 @@ export function useActivityList(filter: ActivityFilter, query: string, first: st
     const joins = !shown.items.length || settled();
     if (joins && news.length) newest.current = Math.max(newest.current, news[0].seq);
     setArrived({ n: news.length, waits: !joins });
-    // A row that is no longer answered has been seen, under New; elsewhere it has left, as a question does once it is dealt with.
-    setPage((p) => p && { ...p, total, items: merge(joins ? news : [], p.items.flatMap((i) => fresh.get(i.id) ?? (i.seq < end ? i : filter === 'new' ? { ...i, seen: true } : []))) });
+    // A row that is no longer answered is dealt with, under Open; elsewhere it has left, as a question does once it is dealt with.
+    setPage((p) => p && { ...p, ...counts, items: merge(joins ? news : [], p.items.flatMap((i) => fresh.get(i.id) ?? (i.seq < end ? i : filter === 'open' ? { ...i, seen: true, asks: undefined, browser: undefined } : []))) });
   };
   const known = useRef(activity);
   useEffect(() => {

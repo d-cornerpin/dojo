@@ -28,7 +28,7 @@ it('coming back to a chat counts only for its newest message', async () => {
 it('coming back to a chat never marks what the agent brought unasked', async () => {
   const brought = await turn({ by: 'nothing', says: 'A document' });
   await post('seen', { onScreen: [brought], live: false });
-  expect((await list()).unread).toBe(1);
+  expect((await list()).open).toBe(1);
   await post('seen', { onScreen: [brought], live: true });
-  expect(await list()).toMatchObject({ unread: 0, total: 1 });
+  expect(await list()).toMatchObject({ open: 0, total: 1 });
 });

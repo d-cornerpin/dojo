@@ -8,12 +8,13 @@ const marked = () => screen.getAllByRole('article').filter((a) => !a.querySelect
 it('shows what was seen and answered on another device on the older rows too', async () => {
   serve(...four());
   await show();
+  await press(screen.getByRole('tab', { name: 'All' }));
   await press(screen.getByRole('button', { name: 'Older messages' }));
   serve(...four({ seen: true, repliedAt: Date.now() }));
   await changed();
   expect(marked()).toEqual(['activity-m2', 'activity-m1']);
   expect(screen.getAllByText(/You replied/)).toHaveLength(2);
-  await press(screen.getByRole('tab', { name: /New/ }));
+  await press(screen.getByRole('tab', { name: /Open/ }));
   serve(item(4), item(3, { seen: true }));
   await changed();
   expect(rows()).toEqual(['m4']);
@@ -22,7 +23,7 @@ it('shows what was seen and answered on another device on the older rows too', a
 it('reaches a linked row beyond the loaded page, which keeps its place when the older ones load', async () => {
   serve(...four(), item(0));
   await show('/activity?open=m1');
-  serve(...four({ seen: true, repliedAt: Date.now() }), item(0));
+  serve(...four({ repliedAt: Date.now() }), item(0));
   await changed();
   expect(screen.getAllByText(/You replied/)).toHaveLength(1);
   await press(screen.getByRole('button', { name: 'Older messages' }));

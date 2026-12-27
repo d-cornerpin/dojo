@@ -5,10 +5,11 @@ import { item, press, rows, serve, show, stub } from './helpers/activity';
 it('tells nothing yet, all caught up, no match, failed and offline apart', async () => {
   serve(item(1, { seen: true }));
   await show();
-  await press(screen.getByRole('tab', { name: 'New' }));
   expect(screen.getByText('You’re all caught up')).toBeTruthy();
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'catamaran' } });
   expect(await screen.findByText('No matches')).toBeTruthy();
+  await press(screen.getByRole('button', { name: 'Search all activity' }));
+  expect(await screen.findByRole('button', { name: 'Show all activity' })).toBeTruthy();
   await press(screen.getByRole('button', { name: 'Show all activity' }));
   await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
   expect(rows()).toEqual(['m1']);

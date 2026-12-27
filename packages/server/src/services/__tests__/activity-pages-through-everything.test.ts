@@ -13,7 +13,7 @@ it('gives every message once, thirty at a time', async () => {
   const pages: string[][] = [];
   for (let before: number | null = null, first = true; first || before; first = false) {
     const page = await list(before ? `?before=${before}` : '');
-    expect(page).toMatchObject({ total: 215, unread: 215 });
+    expect(page).toMatchObject({ total: 215, open: 215 });
     pages.push(page.items.map((i) => i.text));
     before = page.next;
   }

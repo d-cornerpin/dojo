@@ -13,5 +13,5 @@ it('keeps an ended one and drops a deleted one', async () => {
   world.db!.prepare("UPDATE agents SET status = 'terminated' WHERE id = ?").run(HELPER);
   expect((await list()).items).toMatchObject([{ agentName: 'Travel Desk', agentEnded: true }]);
   purgeAgentRows(HELPER);
-  expect(await list()).toMatchObject({ items: [], total: 0, unread: 0 });
+  expect(await list()).toMatchObject({ items: [], total: 0, open: 0 });
 });

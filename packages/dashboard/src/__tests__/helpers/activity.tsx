@@ -35,10 +35,11 @@ beforeEach(() => {
   serve();
   const all = () => stub.all as ActivityItem[];
   stub.list.mockImplementation(async (filter: string, q: string, before = Infinity) => {
-    const fit = all().filter((i) => (filter !== 'new' || !i.seen) && (filter !== 'files' || i.files.length) && i.text.includes(q))
+    const open = (i: ActivityItem) => !i.seen || !!i.asks;
+    const fit = all().filter((i) => (filter !== 'open' || open(i)) && (filter !== 'files' || i.files.length) && i.text.includes(q))
       .sort((a, b) => b.seq - a.seq).filter((i) => i.seq < before);
     const items = fit.slice(0, 2);
-    return { ok: true, data: { items, next: fit.length > 2 ? items[1].seq : null, total: all().length, unread: all().filter((i) => !i.seen).length } };
+    return { ok: true, data: { items, next: fit.length > 2 ? items[1].seq : null, total: all().length, open: all().filter(open).length } };
   });
   stub.one.mockImplementation(async (id: string) => ({ ok: true, data: all().find((i) => i.id === id) }));
   stub.seen.mockImplementation(async (what: { ids?: string[]; through?: number }) => {

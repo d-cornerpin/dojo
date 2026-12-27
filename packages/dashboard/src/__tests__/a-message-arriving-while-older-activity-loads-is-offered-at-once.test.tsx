@@ -12,7 +12,7 @@ it('offers it as soon as the older rows are in, without waiting for another chan
   stub.list.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
   await changed();
   await press(screen.getByRole('button', { name: 'Older messages' }));
-  await act(async () => { answer({ ok: true, data: { items: [item(5), item(4)], next: 4, total: 5, unread: 5 } }); });
+  await act(async () => { answer({ ok: true, data: { items: [item(5), item(4)], next: 4, total: 5, open: 5 } }); });
   expect(screen.getByRole('button', { name: /1 new message/ })).toBeTruthy();
   expect(rows()).toEqual(['m4', 'm3', 'm2', 'm1']);
 });

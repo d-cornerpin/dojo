@@ -47,8 +47,8 @@ function Before({ item }: { item: ActivityItem }) {
 }
 
 /** One message an agent brought: closed its words in two lines, open all of it, what led to it, its files and the answer. */
-export function ActivityRow({ item, hue, open, onToggle, mainAgent, onReply, onDone }: {
-  item: ActivityItem; hue: number | null | undefined; open: boolean; onToggle: () => void; mainAgent: string; onReply: () => void; onDone: () => void;
+export function ActivityRow({ item, hue, open, onToggle, mainAgent, onSeen, onReply, onDone }: {
+  item: ActivityItem; hue: number | null | undefined; open: boolean; onToggle: () => void; mainAgent: string; onSeen: () => void; onReply: () => void; onDone: () => void;
 }) {
   const dock=useRightDock();
   const row = useRef<HTMLElement>(null);
@@ -57,7 +57,7 @@ export function ActivityRow({ item, hue, open, onToggle, mainAgent, onReply, onD
   const { asks, browser } = item;
   const untold = asks?.questions.filter((q) => !plainWords(item.text).includes(q)).join(' · ');
   const waits = asks && <div className="browser-invitation">
-    {browser && <Button small kind="main" onClick={()=>dock.open({kind:'browser',agentId:item.agentId,request:browser.id})}>
+    {browser && <Button small kind="main" onClick={()=>{onSeen();dock.open({kind:'browser',agentId:item.agentId,request:browser.id});}}>
       <Icon name="globe" small/>Continue in browser
     </Button>}
     {asks.questions.length > (browser ? 1 : 0) && <>{!open && <Button small kind={browser ? 'quiet' : 'main'} onClick={onReply}>Reply</Button>}<Button small onClick={onDone}>Done</Button></>}

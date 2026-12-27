@@ -14,7 +14,7 @@ it('waits behind one button while a message is open, and Mark all seen leaves it
   expect(rows()).toEqual(['m2', 'm1']);
   expect(news()!.closest('[role="status"]')!.textContent).toBe('1 new message');
   await press(news()!);
-  expect(rows()).toEqual(['m3', 'm2']);
+  expect(rows()).toEqual(['m3', 'm1']);
   expect(news()).toBeNull();
   serve(item(4), ...(stub.all as ReturnType<typeof item>[]));
   await press(row('Message 3'));
