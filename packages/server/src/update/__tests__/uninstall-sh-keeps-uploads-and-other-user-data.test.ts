@@ -33,6 +33,7 @@ beforeEach(() => {
   put('data/dojo.sqlite', 'legacy-db');
   put('data/sub/deep.json', '{}');
   put('voice/imports/other.mp3', 'mp3');
+  put('browser-profiles/agent/account.sealed', 'sealed');
   put('platform/package.json', '{}');
   put('platform.backup-3.1.17/package.json', '{}');
   put('platform.partial-3.1.18-123/package.json', '{}');
@@ -66,7 +67,7 @@ describe('the uninstaller keeps the person\'s uploads and other data', () => {
     expect(has('secrets.yaml')).toBe(true);
   });
 
-  it('keeps ALL owner data: the whole data folder, every voice file but re-downloadable models, whole tools folder', () => {
+  it('keeps ALL owner data: the whole data folder, every voice file but re-downloadable models, whole tools folder, remembered sign-ins', () => {
     const { backup } = runBlock();
     const has = (rel: string): boolean => fs.existsSync(path.join(backup!, rel));
     expect(has('data/dojo.sqlite')).toBe(true);
@@ -74,6 +75,7 @@ describe('the uninstaller keeps the person\'s uploads and other data', () => {
     expect(has('voice/imports/other.mp3')).toBe(true);
     expect(has('tools/mine/helper.py')).toBe(true);
     expect(has('tools/doc.md')).toBe(true);
+    expect(has('browser-profiles/agent/account.sealed')).toBe(true);
   });
 
   it('does not copy app code, update backups, logs, re-downloadable models or regenerated docs', () => {
