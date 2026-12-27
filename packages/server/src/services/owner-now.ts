@@ -219,7 +219,8 @@ export async function refreshOwnerSnapshot(): Promise<void> {
     title: it.title, startISO: it.startISO, endISO: it.endISO, allDay: it.allDay,
   }));
   const readAt = Date.now();
-  setConfigValue('owner_calendar', JSON.stringify({ readAt, until: readAt + CALENDAR_READ_DAYS * 86_400_000, connected: r.sources.length > 0, failed: r.failures.length > 0, items }));
+  const accounts = r.sources.map((s) => `${s.labelKey} ${s.email}`).sort().join();
+  setConfigValue('owner_calendar', JSON.stringify({ readAt, until: readAt + CALENDAR_READ_DAYS * 86_400_000, connected: r.sources.length > 0, failed: r.failures.length > 0, accounts, items }));
 }
 
 /** The one answer to "does the owner's block take its when-and-where form": this turn serves a contact saved
@@ -239,6 +240,8 @@ interface StoredSnapshot {
   failed?: boolean;
   /** How far ahead the read reaches; a row stored before this field has none. */
   until?: number;
+  /** Which connected accounts the read covers. */
+  accounts?: string;
   items: Array<{ key: string; title: string; startISO: string; endISO?: string; allDay: boolean }>;
 }
 
@@ -253,16 +256,18 @@ export function storedSnapshot(now: number): StoredSnapshot | null {
   } catch { /* no row, or a row that is not a stored snapshot */ return null; }
 }
 
+/** When a stored event starts or ends: a bare date is all day, from that day's local midnight. */
+export const eventStart = (iso: string): number => Date.parse(iso.length === 10 ? `${iso}T00:00:00` : iso);
+
 /** What is on now and what comes next, from the stored read alone. A limited block names no title: it says that
  *  he is busy and when, never what for. */
 function calendarLine(now: number, lim: boolean): string {
   const snap = storedSnapshot(now);
   if (snap === null) return 'Calendar: not read.';
   if (!snap.connected) return 'Calendar: not connected.';
-  // An all-day entry names a date, not an instant: it runs from that day's local midnight and is shown with no clock time.
-  const midnight = (iso: string | undefined): number => Date.parse(`${(iso ?? '').slice(0, 10)}T00:00:00`);
+  // An all-day entry names a date, not an instant: it is shown with no clock time.
   const items = (Array.isArray(snap.items) ? snap.items : []).map((it) => {
-    const at = it.allDay ? midnight : (iso: string | undefined): number => Date.parse(iso ?? '');
+    const at = (iso = ''): number => eventStart(it.allDay ? iso.slice(0, 10) : iso);
     return { title: it.title, allDay: it.allDay, date: it.startISO.slice(0, 10), start: at(it.startISO), end: at(it.endISO) };
   });
   const current = items.filter((it) => it.start <= now && now < it.end);

@@ -10,7 +10,7 @@ import { normalizeCreatedAtUtc, renderInstant } from '../../memory/message-stamp
 import { conversationLabel } from '../../memory/party-label.js';
 import { personWords, ownerWroteAfter } from '../../tracker/owner-words.js';
 import { getPrimaryAgentId, getOwnerName } from '../../config/platform.js';
-import { initiativeOn, ownerNow, saidAboutBeingTold, storedSnapshot } from '../owner-now.js';
+import { eventStart, initiativeOn, ownerNow, saidAboutBeingTold, storedSnapshot } from '../owner-now.js';
 import { dueOf, armOwedClock } from '../../agent/v2/owed.js';
 import { LIVE_ENGINE_EVENT_WHERE } from '../../agent/v2/counterparty.js';
 import { sweepByRowid, insertEngineEventIfAbsent } from '../../memory/message-store.js';
@@ -215,7 +215,7 @@ function upcomingCalendarTitles(now: number): string[] {
   if (snap === null) return [];
   const until = now + 3 * 86_400_000;
   return (Array.isArray(snap.items) ? snap.items : []).flatMap((it) => {
-    const start = Date.parse(it.startISO);
+    const start = eventStart(it.startISO);
     return it.title !== '' && start >= now && start < until ? [it.title] : [];
   });
 }
@@ -292,9 +292,9 @@ export function settleLook(agentId: string, turnNumber: number, triggerId: strin
     { seq: number; origin_intent: string | null } | undefined;
   if (!trigger || trigger.origin_intent !== 'look') return;
   const turn = db.prepare(
-    `SELECT exit_reason, answer_message_id FROM turns WHERE agent_id = ? AND turn_number = ?`,
-  ).get(agentId, turnNumber) as { exit_reason: string | null; answer_message_id: string | null } | undefined;
-  const finished = LOOK_FINISHED.includes(turn?.exit_reason ?? '');
+    `SELECT exit_reason, answer_message_id, started_at, ended_at FROM turns WHERE agent_id = ? AND turn_number = ?`,
+  ).get(agentId, turnNumber) as { exit_reason: string | null; answer_message_id: string | null; started_at: string; ended_at: string } | undefined;
+  const finished = turn !== undefined && LOOK_FINISHED.includes(turn.exit_reason ?? '');
   // The answer row is what the owner was told with: it stays in the main view only when the tell was on the dashboard.
   const keepAnswer = turn?.answer_message_id != null && toldOnDashboard(agentId, turnNumber) ? 1 : 0;
   db.prepare(
@@ -313,9 +313,10 @@ export function settleLook(agentId: string, turnNumber: number, triggerId: strin
   if (rereads.length > 0) {
     db.prepare(`UPDATE vault_entries SET looked_at = datetime('now') WHERE id IN (${rereads.map(() => '?').join(',')})`).run(...rereads);
   }
+  const cursors = finished && state.inFlight ? state.inFlight.cursors : state.cursors;
   saveLookState({
     ...state,
-    cursors: finished && state.inFlight ? state.inFlight.cursors : state.cursors,
+    cursors: finished ? { ...cursors, lookTurn: { from: turn.started_at, to: turn.ended_at } } : cursors,
     inFlight: null,
   });
 }

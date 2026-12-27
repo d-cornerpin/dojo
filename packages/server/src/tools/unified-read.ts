@@ -466,7 +466,7 @@ export async function calendarItems(
     }
     for (const it of res.items) {
       const when = itemWhen(formatTimeRangeForAgent, it, tz);
-      const startISO = it.start ? it.start.toISOString() : it.rawStart;
+      const startISO = it.allDay ? it.rawStart.slice(0, 10) : it.start ? it.start.toISOString() : it.rawStart;
       const sortKey = it.start ? it.start.getTime() : Number.MAX_SAFE_INTEGER;
       collected.push({
         title: it.title,

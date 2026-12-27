@@ -12,7 +12,7 @@ import { getDb } from '../../db/connection.js';
 import { getOwnerName, getPrimaryAgentId } from '../../config/platform.js';
 import { personWords } from '../../tracker/owner-words.js';
 import { neverCovering } from '../raise/raises.js';
-import { sendReachedOwner, storedSnapshot } from '../owner-now.js';
+import { eventStart, sendReachedOwner, storedSnapshot } from '../owner-now.js';
 import { renderInstant } from '../../memory/message-stamp.js';
 import type { Cursors } from './state.js';
 
@@ -70,11 +70,12 @@ interface MemoryRow { id: string; type: string; content: string; created_at: str
 type MemoryReadRow = Omit<MemoryRow, 'id'> & { id: string | null; superseded_by: string | null; window_at: string | null; window_id: string | null };
 
 /** The window: the next `WINDOW_ROWS` memories past the pair (time, id), by creation order alone, then the ones
- *  that live and the ones replaced later, oldest first. A memory hidden for another reason is examined once and
- *  passed, never shown. The window's end is joined in, so it is reported even when no row in it qualifies. */
+ *  that live and the ones replaced later, oldest first. A memory hidden for another reason, or saved while the
+ *  last look's own turn ran (the nightly keeper's apart), is examined once and passed, never shown. The window's
+ *  end is joined in, so it is reported even when no row in it qualifies. */
 const MEMORIES_SQL = `
   WITH w AS (
-    SELECT id, type, content, is_obsolete, superseded_by, created_at
+    SELECT id, type, content, is_obsolete, superseded_by, source, created_at
     FROM vault_entries
     WHERE agent_id = @agent AND created_at >= @vaultAt AND (created_at > @vaultAt OR (created_at = @vaultAt AND id > @vaultId))
     ORDER BY created_at, id LIMIT ${WINDOW_ROWS}
@@ -83,6 +84,7 @@ const MEMORIES_SQL = `
   FROM (SELECT (SELECT created_at FROM w ORDER BY created_at DESC, id DESC LIMIT 1) AS window_at,
                (SELECT id FROM w ORDER BY created_at DESC, id DESC LIMIT 1) AS window_id) ends
   LEFT JOIN w ON (w.is_obsolete = 0 OR w.superseded_by IS NOT NULL)
+       AND (w.source IS 'dreamer' OR w.created_at NOT BETWEEN @lookFrom AND @lookTo)
   ORDER BY w.created_at, w.id
   LIMIT @free`;
 
@@ -92,7 +94,10 @@ const MEMORIES_SQL = `
 function memoryChanges(free: number, cursors: Cursors): { rows: Array<MemoryRow & { old: string | null }>; vaultAt: string; vaultId: string } {
   if (free === 0) return { rows: [], vaultAt: cursors.vaultAt, vaultId: cursors.vaultId };
   const read = getDb().prepare(MEMORIES_SQL)
-    .all({ agent: getPrimaryAgentId(), vaultAt: cursors.vaultAt, vaultId: cursors.vaultId, free }) as MemoryReadRow[];
+    .all({
+      agent: getPrimaryAgentId(), vaultAt: cursors.vaultAt, vaultId: cursors.vaultId, free,
+      lookFrom: cursors.lookTurn?.from ?? '', lookTo: cursors.lookTurn?.to ?? '',
+    }) as MemoryReadRow[];
   const rows = read.filter((r): r is MemoryReadRow & { id: string } => r.id !== null);
   const ids = new Set(rows.map((r) => r.id));
   const oldWords = new Map<string, string>();
@@ -116,7 +121,7 @@ interface CalItem { key: string; title: string; startISO: string }
 /** The owner's calendar read from its stored row alone. No row, a row that is no snapshot, a read too old to be
  *  about now, nothing connected, or an account that could not be read this pass: null, because an incomplete
  *  read must never be taken for a cancelled event. `until` is how far ahead the read reaches. */
-function storedCalendar(now: number): { items: CalItem[]; until?: number } | null {
+function storedCalendar(now: number): { items: CalItem[]; until?: number; accounts?: string } | null {
   const snap = storedSnapshot(now);
   if (snap === null || snap.connected !== true || snap.failed === true || !Array.isArray(snap.items)) return null;
   const items = snap.items.flatMap((it) => (
@@ -124,28 +129,34 @@ function storedCalendar(now: number): { items: CalItem[]; until?: number } | nul
       ? [{ key: it.key, title: it.title, startISO: it.startISO }]
       : []
   ));
-  return { items, until: snap.until };
+  return { items, until: snap.until, accounts: snap.accounts };
 }
 
-/** When the event a key names starts: the instant written behind its last `|`. */
-const keyStart = (key: string): number => Date.parse(key.slice(key.lastIndexOf('|') + 1));
+/** The start written behind a key's last `|`, and that start as a line shows it. */
+const keyISO = (key: string): string => key.slice(key.lastIndexOf('|') + 1);
+const keyStart = (key: string): number => eventStart(keyISO(key));
+const shownStart = (iso: string): string | null => (iso.length === 10 ? `${iso}, all day` : renderInstant(iso));
 
 /** What the read holds that the recorded keys do not, then what the recorded keys hold that the read no longer
- *  does while the event is still ahead, as many as are free; the first read records the calendar, showing nothing.
+ *  does while the event is still ahead, as many as are free; the first read, and the first of another set of
+ *  accounts, records the calendar, showing nothing.
  *  The keys handed on keep what the read still holds and everything else still ahead, give up what was shown as
  *  gone and take what was shown as new, so a change that found no room waits for the next look instead of being
  *  lost. An unrecorded event starting at or past the reach the keys were last compared with was out of sight of
  *  the last look, not added: its key is recorded without a line. */
-function calendarChanges(free: number, calendarKeys: string[] | null, calendarUntil: number | undefined): { changes: Change[]; calendarKeys: string[] | null; calendarUntil: number | undefined } {
+function calendarChanges(free: number, cursors: Cursors): { changes: Change[]; moved: Partial<Cursors> } {
   const now = Date.now();
   const read = free === 0 ? null : storedCalendar(now);
-  if (read === null) return { changes: [], calendarKeys, calendarUntil };
-  const { items, until } = read;
-  if (calendarKeys === null) return { changes: [], calendarKeys: items.map((it) => it.key), calendarUntil: until };
+  if (read === null) return { changes: [], moved: {} };
+  const { items, until, accounts } = read;
+  const { calendarKeys, calendarUntil } = cursors;
+  if (calendarKeys === null || cursors.calendarAccounts !== accounts) {
+    return { changes: [], moved: { calendarKeys: items.map((it) => it.key), calendarUntil: until, calendarAccounts: accounts } };
+  }
   const inRead = new Set(items.map((it) => it.key));
   const seen = new Set(calendarKeys);
   const unseen = items.filter((it) => !seen.has(it.key));
-  const isNew = (it: CalItem): boolean => calendarUntil === undefined || Date.parse(it.startISO) < calendarUntil;
+  const isNew = (it: CalItem): boolean => calendarUntil === undefined || eventStart(it.startISO) < calendarUntil;
   const joined = unseen.filter(isNew).slice(0, free);
   const beyond = unseen.filter((it) => !isNew(it));
   const gone = calendarKeys.filter((k) => !inRead.has(k) && keyStart(k) > now).slice(0, free - joined.length);
@@ -154,19 +165,20 @@ function calendarChanges(free: number, calendarKeys: string[] | null, calendarUn
     changes: [
       ...joined.map((it) => ({
         label: '', ref: `cal:${it.key}`, query: it.title,
-        line: `${renderInstant(it.startISO)} new on the calendar: ${it.title}`,
+        line: `${shownStart(it.startISO)} new on the calendar: ${it.title}`,
       })),
       ...gone.map((key) => {
         const title = key.slice(0, key.lastIndexOf('|'));
-        const at = keyStart(key);
         return {
           label: '', ref: `cal:${key}`, query: title,
-          line: `gone from the calendar at that time, cancelled or moved (a new time far ahead does not show yet): ${title} (was ${renderInstant(at)})`,
+          line: `gone from the calendar at that time, cancelled or moved (a new time far ahead does not show yet): ${title} (was ${shownStart(keyISO(key))})`,
         };
       }),
     ],
-    calendarKeys: [...calendarKeys.filter((k) => inRead.has(k) || (keyStart(k) > now && !shownGone.has(k))), ...[...joined, ...beyond].map((it) => it.key)],
-    calendarUntil: until,
+    moved: {
+      calendarKeys: [...calendarKeys.filter((k) => inRead.has(k) || (keyStart(k) > now && !shownGone.has(k))), ...[...joined, ...beyond].map((it) => it.key)],
+      calendarUntil: until,
+    },
   };
 }
 
@@ -256,7 +268,7 @@ export async function changesSince(cursors: Cursors): Promise<{ changes: Change[
   });
   const memories = memoryChanges(MAX_CHANGES - pending.length, cursors);
   const afterMemories = MAX_CHANGES - pending.length - memories.rows.length;
-  const calendar = calendarChanges(afterMemories, cursors.calendarKeys, cursors.calendarUntil);
+  const calendar = calendarChanges(afterMemories, cursors);
   const afterCalendar = afterMemories - calendar.changes.length;
   const work = workChanges(afterCalendar, cursors);
   const contacts = contactChanges(afterCalendar - work.rows.length, cursors);
@@ -292,7 +304,7 @@ export async function changesSince(cursors: Cursors): Promise<{ changes: Change[
   return {
     changes,
     cursors: {
-      ...cursors, msgSeq: lastSeq, vaultAt: memories.vaultAt, vaultId: memories.vaultId, calendarKeys: calendar.calendarKeys, calendarUntil: calendar.calendarUntil,
+      ...cursors, ...calendar.moved, msgSeq: lastSeq, vaultAt: memories.vaultAt, vaultId: memories.vaultId,
       workClosedAt: work.workClosedAt, workId: work.workId, contactAt: contacts.contactAt, contactId: contacts.contactId,
     },
     leftOut,
