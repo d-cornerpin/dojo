@@ -17,10 +17,11 @@ import { classifyRecoverableProviderError, classifyPlatformError, isEngineAssemb
 import type { Capability } from '../../services/capabilities.js';
 import { classifyProviderError, neverConnected, type ProviderErrorFacts } from '../provider-error.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../stream-patience.js';
-import { compactionBrakeMsLeft } from '../../memory/compaction-brakes.js';
+import { compactionBrakeMsLeft, progressed } from '../../memory/compaction-brakes.js';
+import type { CompactionResult } from '../../memory/compaction.js';
+import { parkJob } from '../../work/job-continuation.js';
 import { parkAfterForcedPass, parkUntilCompactionLands } from './full-context-wait.js';
 import {
-  queueSelfWake,
   recoveryRunStreak,
   MAX_INLOOP_RECOVERIES_SAME_INPUTS,
   doomedPrefillCompactionSpent,
@@ -42,13 +43,15 @@ const logger = createLogger('v2-recovery');
 
 // A bare system row is hidden in default chat; OWNER_ALERT_DOJO_PREFIX makes it visible with no later
 // turn to relay it. Callers post it only on turns a person is waiting on.
-export function declaredPatienceStatusLine(): string {
-  return `${OWNER_ALERT_DOJO_PREFIX} the agent hit its model's size limit, so it is trimming its context and retrying now.`;
+export function declaredPatienceStatusLine(trimmed: boolean): string {
+  return `${OWNER_ALERT_DOJO_PREFIX} ${trimmed ? "the agent hit its model's size limit, so it is trimming its context and retrying now."
+    : "the agent's model did not answer in time. The message is kept and is tried again in a minute."}`;
 }
 
-// The ask named briefly, the cause shape-agnostic, no jargon or error codes; didCompact keeps the
-// trim clause honest. Strip the trigger's inbound marker first or the engine-only tag leaks.
-export function declaredPatienceHonestFailNote(triggerContent: string | null, didCompact: boolean): string {
+// The ask named briefly, no jargon or error codes. The size is the cause only of a refusal before the dial
+// (`tooBig`), and didCompact keeps its trim clause honest; else the model was too slow. Strip the trigger's
+// inbound marker first or the engine-only tag leaks.
+export function declaredPatienceHonestFailNote(triggerContent: string | null, tooBig: boolean, didCompact: boolean): string {
   const stripped = stripInboundChannelMarker(triggerContent ?? '');
   const trimmed = stripped.replace(/\s+/g, ' ').trim();
   const preview = trimmed.length > 160 ? `${trimmed.slice(0, 160)}…` : trimmed;
@@ -56,10 +59,8 @@ export function declaredPatienceHonestFailNote(triggerContent: string | null, di
   const trimClause = didCompact
     ? 'even after it was trimmed once and tried again'
     : "and it couldn't be trimmed down enough to try again";
-  return (
-    `${OWNER_ALERT_DOJO_PREFIX} the agent couldn't finish answering${askClause}: its model couldn't process ` +
-    `this much context in time, ${trimClause}. The Healer is looking into it.`
-  );
+  return `${OWNER_ALERT_DOJO_PREFIX} the agent couldn't finish answering${askClause}: its model `
+    + (tooBig ? `couldn't process this much context in time, ${trimClause}.` : 'did not answer in time.');
 }
 
 /** A turn with a person on the other end: the same predicate steps/teardown/finalize-record.ts uses,
@@ -101,13 +102,14 @@ export async function recoverFromError(
   const retried = doomedPrefillCompactionSpent.delete(doomedPrefillKey(agentId));
   let declaredPatienceDidCompact = false;
   if (error instanceof AgentError && error.code === DECLARED_PATIENCE_EXCEEDED_CODE) {
-    const compactAttempt = await tryDeclaredPatienceCompactOnceRecovery(state, retried);
+    const compactAttempt = await tryDeclaredPatienceCompactOnceRecovery(state, retried, error.preDialRefusal);
     declaredPatienceDidCompact = compactAttempt.didCompact;
     if (compactAttempt.recovered) {
       // Fires once per doomed chain, so this status line is deduped for free; the answer follows.
       if (turnFacing.isUserFacingTurn) {
-        persistAndBroadcastSystemNote(agentId, declaredPatienceStatusLine());
-        tellAgentWhatDojoSent({ agentId, recipient: 'the person who asked (on the dashboard)', text: declaredPatienceStatusLine(), why: 'because your model hit its size limit' });
+        const line = declaredPatienceStatusLine(compactAttempt.didCompact);
+        persistAndBroadcastSystemNote(agentId, line);
+        tellAgentWhatDojoSent({ agentId, recipient: 'the person who asked (on the dashboard)', text: line, why: compactAttempt.didCompact ? 'because your model hit its size limit' : 'because your model did not answer in time' });
       }
       return;
     }
@@ -142,7 +144,7 @@ export async function recoverFromError(
   }
 
   // 5. Unclassified: persist the plain note FIRST (context for the next turn), then record the wound.
-  await recordInjury(state, message, cause, code, turnFacing, declaredPatienceDidCompact);
+  await recordInjury(state, message, cause, code, turnFacing, { tooBig: error instanceof AgentError && error.preDialRefusal, didCompact: declaredPatienceDidCompact });
 }
 
 function waitOutProviderFailure(agentId: string, turnFacing: RecoveryTurnFacing, message: string): void {
@@ -175,18 +177,22 @@ export function computeInputsFingerprint(state: AgentTurnState): string {
 
 // Both run it through the one door the context gate's surrenders use (`parkAfterForcedPass`): the wake is
 // queued when the pass reclaimed, or set for the compaction brake's expiry when the brake binds.
-// `brakedBefore` is read before the pass is asked, as the gate reads it; `afterPass` runs only after the
-// pass returned without throwing, before the park.
-async function forcedPassThenPark(state: AgentTurnState, reason: string, afterPass?: () => void): Promise<void> {
+// `brakedBefore` is read before the pass is asked, as the gate reads it; `afterPass` runs before the park,
+// never after a throw that goes on. With `slowDial` a pass that freed nothing, or threw, means a slow model
+// and no full context: the job is tried again in a minute, and the answer is false.
+async function forcedPassThenPark(state: AgentTurnState, reason: string, slowDial = false, afterPass?: () => void): Promise<boolean> {
   const { agentId } = state;
   const { checkAndCompact } = await import('../../memory/compaction.js');
   const { agentTurnWindow } = await import('../../router/router-window.js');
   const contextWindow = state.lockedModelId ? agentTurnWindow(agentId, state.lockedModelId) : state.contextWindow;
   const brakedBefore = compactionBrakeMsLeft(agentId) !== null;
-  const ran = await checkAndCompact(agentId, state.configuredModelId, contextWindow, { force: true, inTurn: true, dialedModelId: state.lockedModelId ?? state.configuredModelId });
-  if (ran.lockBusy) { parkUntilCompactionLands(agentId, reason); return; }   // Never wait on its lock
+  const ran = await checkAndCompact(agentId, state.configuredModelId, contextWindow, { force: true, inTurn: true, dialedModelId: state.lockedModelId ?? state.configuredModelId })
+    .catch((err: unknown): CompactionResult => { if (slowDial) return { leafCreated: 0, tokensReclaimed: 0 }; throw err; });   // its door logged the throw
+  if (ran.lockBusy) { parkUntilCompactionLands(agentId, reason); return true; }   // Never wait on its lock
   afterPass?.();
+  if (slowDial && !progressed(ran)) { parkJob(agentId, reason, Date.now() + 60_000); return false; }
   parkAfterForcedPass(agentId, reason, brakedBefore);
+  return true;
 }
 
 async function tryContextOverflowRecovery(
@@ -235,8 +241,8 @@ async function tryContextOverflowRecovery(
 // STRUCTURAL `error.code`; sharing a function would let either edit widen what the other one fires on.
 // Capped at ONE attempt per doomed request, unlike overflow: a repeat after one forced compaction asks the
 // same question twice, while another request earns its own try.
-/** Two facts: `recovered` = compacted and queued a retry (caller returns early); `didCompact` = a
- *  compaction completed for this request, now or on its earlier try. `recovered` implies it. */
+/** Two facts: `recovered` = the retry is set (caller returns early); `didCompact` = a forced pass ran for this
+ *  request, now or on its earlier try, and it was not a slow model's pass that freed nothing. */
 interface DeclaredPatienceCompactAttempt {
   recovered: boolean;
   didCompact: boolean;
@@ -248,15 +254,16 @@ export const doomedPrefillKey = (agentId: string): string => `${agentId}:${rootK
 async function tryDeclaredPatienceCompactOnceRecovery(
   state: AgentTurnState,
   retried: boolean,
+  preDialRefusal: boolean,
 ): Promise<DeclaredPatienceCompactAttempt> {
   const agentId = state.agentId;
   const turnNumber = state.turnNumber;
   if (retried) return { recovered: false, didCompact: true };
 
   try {
-    await forcedPassThenPark(state, 'recovery-doomed-prefill-compaction', () => doomedPrefillCompactionSpent.add(doomedPrefillKey(agentId)));
+    const didCompact = await forcedPassThenPark(state, 'recovery-doomed-prefill-compaction', !preDialRefusal, () => doomedPrefillCompactionSpent.add(doomedPrefillKey(agentId)));
     logger.warn('v2: forced compaction after a declared-patience exhaustion', { agentId, turnNumber }, agentId);
-    return { recovered: true, didCompact: true };
+    return { recovered: true, didCompact };
   } catch (recovErr) {
     logger.warn('v2: declared-patience compact-once recovery attempt failed', {
       agentId,
@@ -285,7 +292,7 @@ async function tryOutputTruncationRecovery(
   }, agentId);
 
   noteForRetry(agentId, `[System: ${formatTierBNoteForAgent('output_truncated')}]`);
-  queueSelfWake(agentId, 'recovery-output-cap-note');
+  tryAgainAtOnce(agentId);
   return true;
 }
 
@@ -364,8 +371,8 @@ async function tryProviderRecovery(
   const systemNote = `[System: ${tierBBody}]`;
   noteForRetry(agentId, systemNote);
 
-  // Tier B: NO status change; queue a wakeup so the agent retries with the note in context.
-  queueSelfWake(agentId, 'recovery-tier-b-retry');
+  // Tier B: NO status change; the agent retries with the note in context.
+  tryAgainAtOnce(agentId);
   return true;
 }
 
@@ -452,9 +459,8 @@ async function recordInjury(
   cause: string | undefined,
   code: string | undefined,
   turnFacing: RecoveryTurnFacing,
-  /** True iff a compaction genuinely completed for this doomed chain; only read under
-   *  `DECLARED_PATIENCE_EXCEEDED_CODE`. Default `false`: never consulted for other classes. */
-  declaredPatienceDidCompact = false,
+  /** What the last line may say of the size; only read under `DECLARED_PATIENCE_EXCEEDED_CODE`. */
+  size: { tooBig: boolean; didCompact: boolean },
 ): Promise<void> {
   const agentId = state.agentId;
   // BOUNDED, same reason and 200 as the sibling above: the first line a reader sees when a turn died.
@@ -478,7 +484,7 @@ async function recordInjury(
     // A job turn has no fresh trigger: the line names the request its job started from.
     const root = turnContext(agentId)?.root?.sourceMessageId;
     const asked = state.lastUserMessageContent ?? (root ? getMessagesByIds([root])[0]?.content : null) ?? null;
-    const honestFail = declaredPatienceHonestFailNote(asked, declaredPatienceDidCompact);
+    const honestFail = declaredPatienceHonestFailNote(asked, size.tooBig, size.didCompact);
     persistAndBroadcastSystemNote(agentId, honestFail);
     tellAgentWhatDojoSent({ agentId, recipient: 'the person who asked (on the dashboard)', text: honestFail, why: 'because your model could not finish this answer' });
   } else {
@@ -519,18 +525,21 @@ async function recordInjury(
   // record and this toast the ephemeral signal.
   const userMsg = paused
     ? pausedWords(agentId) // the owner card's words: on this chat the two fold into one
-    : `Agent hit an error and the Healer is looking into it.${turnFacing.isUserFacingTurn ? ` ${messageKeptWords(willRetry ? 'retried' : 'next-message')}` : ''}`;
+    : `Agent hit an error.${turnFacing.isUserFacingTurn ? ` ${messageKeptWords(willRetry ? 'retried' : 'next-message')}` : ''}`;
   broadcast({
     type: 'chat:error',
     agentId,
     error: userMsg,
     code: paused ? 'ERROR_LOOP' : 'MODEL_FAILED',
-    // "the Healer is looking into it" asks nothing of the user: only a paused agent is his.
+    // An error alone asks nothing of the user: only a paused agent is his.
     severity: paused ? 'error' : 'warning',
     cardClass: paused ? 'action' : 'informational',
     retryable: false,
   });
 }
+
+/** What this turn served is served again now, with the note in view (`finalize-record.ts` reads it). */
+const tryAgainAtOnce = (agentId: string): void => { const bag = turnContext(agentId); if (bag) bag.againAtOnce = true; };
 
 /** A note to the agent itself rides its next turn's view (a system row is never shown to the model). */
 const noteForRetry = (agentId: string, brief: string): void => { postAgentNotice({ toAgentId: agentId, fromName: 'Recovery', brief, selfIntro: false }); };

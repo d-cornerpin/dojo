@@ -333,7 +333,7 @@ describe('ruling 3: the clearing is noticed on the existing clocks', () => {
     db().prepare("UPDATE agents SET status = 'terminated' WHERE id = 'hl'").run();
     db().prepare("UPDATE agents SET status = 'error' WHERE id = 'ag'").run();
     m.healer.onAgentInjured('ag', 'provider down');
-    await vi.advanceTimersByTimeAsync(10 * 60_000); // auto-wake, grace, the Healer is looked for
+    await vi.advanceTimersByTimeAsync(10 * 60_000); // grace, the Healer is looked for
     const words = (await m.cards()).find((c) => c.words.includes('Healer agent is missing'))?.words;
     expect(words).toBeDefined();
     db().prepare("UPDATE agents SET status = 'idle' WHERE id = 'hl'").run(); // restored

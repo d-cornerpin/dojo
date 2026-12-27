@@ -95,11 +95,11 @@ const MODEL_GONE = '404 The model `old-model` does not exist or you do not have 
 const NETWORK_DOWN = 'getaddrinfo ENOTFOUND api.example.com';
 
 describe('a person waiting: every failure line says his message was kept', () => {
-  it('an error nothing could classify: the toast names the Healer and promises his message back', async () => {
+  it('an error nothing could classify: the toast promises his message back', async () => {
     const id = freshAgent();
     await failedCall(id, UNCLASSIFIED, true);
     expect(lastToast(id)).toBe(
-      'Agent hit an error and the Healer is looking into it. Your message is kept and will be tried again by itself; there is no need to send it again.',
+      'Agent hit an error. Your message is kept and will be tried again by itself; there is no need to send it again.',
     );
   });
 

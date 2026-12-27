@@ -93,9 +93,12 @@ import { claimAsk, askIdForMessage } from '../../../work/store.js';
 
 // ── Test helpers ──
 
-/** The backoff a failed turn set on its request has passed: the next run serves it again. */
+/** The request is owed again, and due at once. */
+const servedAgainNow = (): boolean => !!mockDb.current!.prepare("SELECT 1 FROM work WHERE agent_id = 'primary' AND kind = 'ask' AND state = 'open' AND COALESCE(next_attempt_at, 0) <= ?").get(Date.now());
+
+/** A wait on the request, or on its parked job, passes. */
 function backoffPasses(): void {
-  mockDb.current!.prepare("UPDATE work SET next_attempt_at = ? WHERE kind = 'ask' AND next_attempt_at IS NOT NULL").run(Date.now() - 1);
+  mockDb.current!.prepare("UPDATE work SET next_attempt_at = ? WHERE next_attempt_at IS NOT NULL").run(Date.now() - 1);
 }
 
 function setupTestDb(): Database.Database {
@@ -978,7 +981,7 @@ describe('runV2Turn integration', () => {
     expect(onAgentInjuredSpy).not.toHaveBeenCalled();
 
     // Wakeup was queued so the agent retries.
-    expect(pendingWakeups.has('primary')).toBe(true);
+    expect(servedAgainNow()).toBe(true);
 
     // System note persisted, sourced from formatTierBNoteForAgent (spec
     // table). For vision_mismatch the body explains the model can't see
@@ -1011,7 +1014,7 @@ describe('runV2Turn integration', () => {
 
     expect(recordErrorMock).not.toHaveBeenCalled();
     expect(onAgentInjuredSpy).not.toHaveBeenCalled();
-    expect(pendingWakeups.has('primary')).toBe(true);
+    expect(servedAgainNow()).toBe(true);
 
     const sysMsgs = mockDb.current!
       .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid DESC LIMIT 1")
@@ -1287,6 +1290,7 @@ describe('runV2Turn integration', () => {
       checkAndCompactSpy.mockClear();
       onAgentInjuredSpy.mockClear();
       callModelSpy.mockRejectedValue(liveTimeout()); // the retried dial ALSO dies at patience
+      backoffPasses();
       await runV2Turn('primary'); // turn N+1: the retry itself times out again
 
       expect(checkAndCompactSpy).not.toHaveBeenCalled(); // marker already spent — no second compaction
@@ -1382,6 +1386,7 @@ describe('runV2Turn integration', () => {
       expect(declaredPatienceHonestFailTurn.has('primary')).toBe(false);
 
       callModelSpy.mockRejectedValue(midFlightTimeout());
+      backoffPasses();
       await runV2Turn('primary'); // the retry ALSO dies at patience — the one attempt is spent
 
       expect(onAgentInjuredSpy).toHaveBeenCalled(); // NOW this is the honest-fail path
@@ -1415,6 +1420,7 @@ describe('runV2Turn integration', () => {
       expect(declaredPatienceHonestFailTurn.has('primary')).toBe(false);
 
       callModelSpy.mockRejectedValue(agentSdkShape());
+      backoffPasses();
       await runV2Turn('primary');
 
       expect(onAgentInjuredSpy).toHaveBeenCalled();
@@ -1448,6 +1454,7 @@ describe('runV2Turn integration', () => {
       expect(declaredPatienceHonestFailTurn.has('primary')).toBe(false);
 
       callModelSpy.mockRejectedValue(ollamaShape());
+      backoffPasses();
       await runV2Turn('primary');
 
       expect(onAgentInjuredSpy).toHaveBeenCalled();
@@ -1495,7 +1502,7 @@ describe('runV2Turn integration', () => {
       await runV2Turn('primary');
 
       expect(recordErrorMock).not.toHaveBeenCalled();
-      expect(pendingWakeups.has('primary')).toBe(true);
+      expect(servedAgainNow()).toBe(true);
       expect(declaredPatienceHonestFailTurn.has('primary')).toBe(false);
     });
 
@@ -1550,7 +1557,8 @@ describe('runV2Turn integration', () => {
     // `headsUpMessages()` is file-scoped (see its own definition, near `getBroadcastEventsByType`)
     // so the pre-existing T81c "unrelated injury" control above can pin against it too.
 
-    it('CASE 1: the first live patience death posts exactly one plain-voice status line to the channel', async () => {
+    it('CASE 1: the first live patience death that trimmed something posts exactly one plain-voice status line to the channel', async () => {
+      checkAndCompactSpy.mockResolvedValueOnce({ leafCreated: 2, tokensReclaimed: 30_000 });
       callModelSpy.mockRejectedValue(midFlightTimeout());
 
       await runV2Turn('primary'); // turn N: dies at patience, T82b compacts + self-wakes
@@ -1608,8 +1616,7 @@ describe('runV2Turn integration', () => {
       const failureLine = allHeadsUp[1];
       expect(failureLine).toMatch(/couldn't finish answering/i);
       expect(failureLine).toContain('hello primary'); // names the triggering ask, briefly
-      expect(failureLine).toMatch(/couldn't process this much context/i); // the plain cause
-      expect(failureLine).toMatch(/healer/i); // what happens next
+      expect(failureLine).toMatch(/did not answer in time/i); // the plain cause
       expect(onAgentInjuredSpy).toHaveBeenCalled(); // internal reporting is unchanged
     });
 
@@ -1886,7 +1893,7 @@ describe('runV2Turn integration', () => {
 
     expect(recordErrorMock).not.toHaveBeenCalled();
     expect(onAgentInjuredSpy).not.toHaveBeenCalled();
-    expect(pendingWakeups.has('primary')).toBe(true);
+    expect(servedAgainNow()).toBe(true);
     expect(recoveryRunStreak.get('primary')?.kind).toBe('unsupported_modality');
   });
 
@@ -1899,7 +1906,7 @@ describe('runV2Turn integration', () => {
 
     expect(recordErrorMock).not.toHaveBeenCalled();
     expect(onAgentInjuredSpy).not.toHaveBeenCalled();
-    expect(pendingWakeups.has('primary')).toBe(true);
+    expect(servedAgainNow()).toBe(true);
     expect(recoveryRunStreak.get('primary')?.kind).toBe('malformed_request');
   });
 
@@ -1912,7 +1919,7 @@ describe('runV2Turn integration', () => {
 
     expect(recordErrorMock).not.toHaveBeenCalled();
     expect(onAgentInjuredSpy).not.toHaveBeenCalled();
-    expect(pendingWakeups.has('primary')).toBe(true);
+    expect(servedAgainNow()).toBe(true);
     expect(recoveryRunStreak.get('primary')?.kind).toBe('unsupported_input');
   });
 
@@ -1927,7 +1934,7 @@ describe('runV2Turn integration', () => {
 
     expect(recordErrorMock).not.toHaveBeenCalled();
     expect(onAgentInjuredSpy).not.toHaveBeenCalled();
-    expect(pendingWakeups.has('primary')).toBe(true);
+    expect(servedAgainNow()).toBe(true);
 
     // System note explains output budget exhaustion.
     const sysMsgs = mockDb.current!

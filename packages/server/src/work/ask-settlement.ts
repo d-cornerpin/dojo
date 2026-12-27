@@ -120,10 +120,10 @@ export interface SettlementContext extends TurnEnd {
   askedNothing?: boolean;
 }
 
-/** How the turn ended, beyond its exit word: the provider's reset it met, paid calls before it, the task it parked its job on,
+/** How the turn ended, beyond its exit word: the provider's reset it met, whether a cut is served again at once, paid calls before it, the task it parked its job on,
  *  whether a parked job started it, whether its required reply came back empty, whether silence answers it, whether a Dojo box asked. */
 export interface TurnEnd {
-  retryAt?: number | null; paidBeforeLimit?: boolean; parkedTask?: string | null; jobTurn?: boolean; forcedEmpty?: boolean;
+  retryAt?: number | null; againAtOnce?: boolean; paidBeforeLimit?: boolean; parkedTask?: string | null; jobTurn?: boolean; forcedEmpty?: boolean;
   silenceAllowed?: boolean; peerBox?: boolean;
 }
 
@@ -468,7 +468,7 @@ export function handBackAsk(workId: string, p: TurnEnd & { agentId: string; turn
   const backoff = Date.now() + Math.min(WAIT_FIRST_MS * 2 ** Math.max(0, spent - (p.cause === 'crash' ? 1 : 0)), 3_600_000);
   const at = p.cause === 'wait' ? (p.retryAt ?? Date.now() + WAIT_FIRST_MS)
     : p.cause === 'silence' || p.cause === 'free' ? null
-    : p.cause === 'crash' && spent === 0 ? Date.now()
+    : p.againAtOnce || (p.cause === 'crash' && spent === 0) ? Date.now()
     : dueAfterCut(backoff, p.retryAt);
   if (at !== null) serveLater({ kind: 'ask', id: workId }, at, p.reason);
   if (p.cause === 'wait' && p.retryAt && p.retryAt - (firstServedAt(workId) ?? Date.now()) >= 120_000) {
@@ -653,7 +653,7 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     if (undo.kind === 'applied') {
       const handed = handBackAsk(workId, {
         agentId: ask.agent_id, turnNumber: ctx.turnNumber, cause: handBackCauseOf(turnExitReason(ask.agent_id, ctx.turnNumber), ctx),
-        retryAt: ctx.retryAt, actorId, reason: 'the turn acked and then finished without answering',
+        retryAt: ctx.retryAt, againAtOnce: ctx.againAtOnce, actorId, reason: 'the turn acked and then finished without answering',
       });
       if (handed.verdict === 'held') return handed;
       logger.warn('ask handed back at the turn boundary: it was closed on a start-ack that nothing followed', {

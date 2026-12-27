@@ -187,7 +187,7 @@ describe('the Healer is missing', () => {
     const injure = async (): Promise<void> => {
       db().prepare("UPDATE agents SET status = 'error', recovery_attempts = 0 WHERE id = 'ag'").run();
       healer.onAgentInjured('ag', 'provider down');
-      await vi.runAllTimersAsync(); // auto-wake, grace period, then the Healer is looked for
+      await vi.runAllTimersAsync(); // grace period, then the Healer is looked for
     };
     await injure();
     await injure();

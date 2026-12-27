@@ -71,6 +71,15 @@ describe('BROKEN: a provider refuses the agent in a way only the owner can fix',
     expect(cards()).toHaveLength(1);
   });
 
+  it('the Healer on the same dead key (401): its card says to check the key, never to press Reset', () => {
+    db().prepare("INSERT INTO agents (id, name, status, model_id) VALUES ('mender', 'Mender', 'error', 'm-a')").run();
+    db().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('healer_agent_id', 'mender')").run();
+    onAgentInjured('mender', '[auth_invalid] the key was refused');
+    const card = broadcasts.filter((b) => b.type === 'chat:error' && b.agentId === 'mender').map((b) => String(b.error)).join(' ');
+    expect(card).toMatch(/key/i);
+    expect(card).not.toMatch(/Reset/);
+  });
+
   it('a key that stopped working (401): the owner gets ONE text naming the agent', async () => {
     await failedCall('API error 401: {"error":{"message":"invalid x-api-key"}}');
     expect((db().prepare("SELECT last_error FROM agents WHERE id = 'helper'").get() as { last_error: string }).last_error)

@@ -12,6 +12,7 @@ import { joinState } from '../../../../work/store.js';
 import { settleAsksAtTurnFinalize, type TurnEnd } from '../../../../work/ask-settlement.js';
 import { assembledContextAsks, recordEngineEventDeliveryFailure } from '../../counterparty.js';
 import { serveLater } from '../../serve-later.js';
+import { queueSelfWake } from '../../../shared-state.js';
 import { handBackCauseOf, turnExitReason } from '../../../../work/exit-attribution.js';
 import { askedAndNotAnswered, inboundAsksNothing } from '../../classifiers/inbound-routing.js';
 import { silenceIsAnAnswer } from '../../forced-reply.js';
@@ -83,7 +84,7 @@ export async function finalizeTurnRecord(
     const startLineOnly = turnCtx.inboundClassifiedAsWork && state.nonIdempotentCallsThisTurn === 0;
     // How the turn ended, as the exit table reads it (`work/exit-attribution.ts`); the asks and the event share it.
     const turnEnd: TurnEnd = {
-      retryAt: turnCtx.retryAt, paidBeforeLimit: turnCtx.retryAt !== null && state.loopCount > 1,
+      retryAt: turnCtx.retryAt, againAtOnce: turnCtx.againAtOnce && exitReason !== 'stop', paidBeforeLimit: turnCtx.retryAt !== null && state.loopCount > 1,
       parkedTask: turnParkedTheJob(agentId) ? turnCtx.jobParked : null, jobTurn: turnCtx.servedJob !== null,
       // The required call returned (a throw or a Stop leaves it pending), nothing cut the turn after it, no answer.
       forcedEmpty: turnCtx.forcedReplySpent && !turnCtx.startLineWasAnswer && !turnCtx.forceReplyPending && state.engineCutExit === null && !answerRow,
@@ -91,9 +92,9 @@ export async function finalizeTurnRecord(
     };
     const cause = handBackCauseOf(exitReason, turnEnd);
     // A job turn the engine cut: a job that moved resumes at the provider's reset or in a minute, as does one whose
-    // first call met the limit; one that moved nothing stops, and the PM's ladder takes it.
-    if (turnCtx.servedJob && !turnEnd.parkedTask && (cause === 'wait' || (cause === 'cut' && exitReason !== 'iteration_cap' && exitReason !== 'park'))) {
-      const at = cause === 'wait' ? turnCtx.retryAt : stretchMoved(state, agentId) ? (turnCtx.retryAt ?? Date.now() + 60_000) : null;
+    // first call met the limit; one that moved nothing stops, and the PM's ladder takes it. One recovery corrected goes on now.
+    if (turnCtx.servedJob && !turnEnd.parkedTask && (turnEnd.againAtOnce || cause === 'wait' || (cause === 'cut' && exitReason !== 'iteration_cap' && exitReason !== 'park'))) {
+      const at = turnEnd.againAtOnce ? Date.now() : cause === 'wait' ? turnCtx.retryAt : stretchMoved(state, agentId) ? (turnCtx.retryAt ?? Date.now() + 60_000) : null;
       try { if (at !== null) serveLater({ kind: 'task', id: turnCtx.servedJob }, at, 'the job turn was cut; it resumes'); } catch (err) {
         logger.warn('v2: a cut job turn could not re-park its task', { agentId, turnNumber, error: String(err) }, agentId);
       }
@@ -121,14 +122,17 @@ export async function finalizeTurnRecord(
     const nothingServed = cause === 'wait' || (cause === 'free' && exitReason !== 'stop' && !turnEnd.parkedTask);
     try {
       if (request && nothingServed) serveLater({ kind: 'row', agentId, rowid: request.rowid, attempts: request.attempts }, turnCtx.retryAt ?? Date.now(), 'nothing was served; the request is owed again');
-      else if (request) markServedByRowid(request.rowid, turnNumber);
+      else if (request) {
+        markServedByRowid(request.rowid, turnNumber);
+        if (turnEnd.againAtOnce) serveLater({ kind: 'row', agentId, rowid: request.rowid }, Date.now(), 'its failed call is tried again at once');
+      }
     } catch (err) {
       logger.warn('v2: another agent\'s request was not marked at finalize; it stays unserved', { agentId, turnNumber, error: String(err) }, agentId);
     }
     // The engine event or helper's result this turn took: swept on Stop; released after an abort or a counted cut
     // that made no side effect, to wait for the provider's reset when the limit met the first call; else it stays served.
+    let released = false;
     if (claimedWake) {
-      let released = false;
       try {
         const { rowid } = claimedWake;
         if (exitReason === 'stop') {
@@ -139,7 +143,7 @@ export async function finalizeTurnRecord(
             && releaseEngineEventByRowid({ rowid, agentId, turnNumber: claimedWake.turnNumber }) > 0) {
           released = true;
           if (cause === 'wait') serveLater({ kind: 'row', agentId, rowid }, turnCtx.retryAt, 'the provider asked to wait; the event is served at its reset');
-          else recordEngineEventDeliveryFailure(agentId, rowid, turnCtx.retryAt);
+          else recordEngineEventDeliveryFailure(agentId, rowid, turnCtx.retryAt, turnEnd.againAtOnce);
         }
         // A promise's time ends with its due turn served on its own record or having acted, or with the owner's Stop.
         if (!released && (state.nonIdempotentCallsThisTurn > 0
@@ -152,6 +156,8 @@ export async function finalizeTurnRecord(
         }, agentId);
       }
     }
+    // Nothing this turn served is owed again (its event stays served after a side effect): the agent goes on by itself.
+    if (turnEnd.againAtOnce && !released && !request && !triggerWorkId && !turnCtx.servedJob) queueSelfWake(agentId, 'recovery-goes-on');
     // Closeout: warn when an unanswered turn leaves work claimed, and hand work back to the owner when a
     // user turn talked but did not act. Records only, no prose; the rules live in answered-edge.ts.
     try {

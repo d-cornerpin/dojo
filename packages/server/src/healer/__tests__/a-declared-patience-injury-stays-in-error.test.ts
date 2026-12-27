@@ -1,17 +1,6 @@
-// T81a — a declared-patience exhaustion earns injury-recovery's OWN treatment.
-//
-// The GPU livelock incident (2026-09-18/19): a first-chunk timeout on a provider that DECLARED
-// its patience fell through `provider-error.ts`'s generic 'network' bucket and reached
-// `onAgentInjured` indistinguishable from a dropped TCP connection. The blind 5-second
-// auto-wake at :440-469 then cold-re-dialed the identical un-finishable 110K-token prompt,
-// over and over, ~1s apart once the fast preempt/wakeup loop (`runtime.ts`) piled on top.
-//
-// This file drives `onAgentInjured` directly — the seam every recovery path funnels into — and
-// asserts the OBSERVABLE difference: the engine-level auto-wake never fires for a
-// declared-patience-exceeded injury (the same treatment `isKnownPermanent` already gets), the
-// Healer is still notified, and the note the Healer reads names the prompt size and the
-// declared patience. A genuine transient (ECONNRESET) keeps its free auto-wake retry —
-// P3's carve-out is for THIS class, not for every injury.
+// An agent whose provider could not serve it inside its declared patience stays in error: the engine does not send the
+// same request again. The Healer is told, with the prompt size and the patience. After a fault that may pass, the agent
+// goes back to idle once the injury was told, and the engine wakes nothing by itself: the request's own waits do.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -31,8 +20,6 @@ vi.mock('../../db/connection.js', async () => {
   };
 });
 
-// The Healer's grace-period timer eventually reaches the runtime through a dynamic import.
-// Stubbed so the clause under test is the SCHEDULE (did the auto-wake fire), not the engine.
 const handleMessage = vi.fn(async () => undefined);
 vi.mock('../../agent/runtime.js', () => ({
   getAgentRuntime: () => ({
@@ -45,7 +32,7 @@ const { deliverA2AMessage } = vi.hoisted(() => ({ deliverA2AMessage: vi.fn(async
 vi.mock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { onAgentInjured } from '../injury-recovery.js';
+import { onAgentInjured, onAgentRecovered } from '../injury-recovery.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../../agent/stream-patience.js';
 
 const AGENT = 'courier';
@@ -71,6 +58,7 @@ beforeEach(() => {
   mockDb.current = db;
   runMigrations();
   seed(db);
+  onAgentRecovered(AGENT);   // what was told of an earlier case
   handleMessage.mockClear();
   deliverA2AMessage.mockClear();
 });
@@ -81,11 +69,14 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-describe('T81a — a declared-patience exhaustion skips the blind auto-wake', () => {
-  it('RED: the engine auto-wake never fires when the injury carries the declared-patience code', async () => {
+const status = (): string => (mockDb.current!.prepare('SELECT status FROM agents WHERE id = ?').get(AGENT) as { status: string }).status;
+
+describe('a declared-patience exhaustion stays in error', () => {
+  it('the agent stays in error when the injury carries the declared-patience code', async () => {
     vi.useFakeTimers();
     onAgentInjured(AGENT, PATIENCE_MSG, DECLARED_PATIENCE_EXCEEDED_CODE);
-    await vi.advanceTimersByTimeAsync(6_000); // past the 5s AUTO_WAKE_DELAY_MS
+    await vi.advanceTimersByTimeAsync(6_000);   // past the grace period
+    expect(status()).toBe('error');
     expect(handleMessage).not.toHaveBeenCalled();
   });
 
@@ -96,10 +87,11 @@ describe('T81a — a declared-patience exhaustion skips the blind auto-wake', ()
     vi.useFakeTimers();
     onAgentInjured(AGENT, PATIENCE_MSG);
     await vi.advanceTimersByTimeAsync(6_000);
+    expect(status()).toBe('error');
     expect(handleMessage).not.toHaveBeenCalled();
   });
 
-  it('RED (T81 fix wave, Minor M1): a pre-dial refusal phrase alone (no code) ALSO classifies to the honest-fail class on a restart', async () => {
+  it('a pre-dial refusal phrase alone (no code) ALSO classifies to the honest-fail class on a restart', async () => {
     // `refuseIfDoomed` (`agent/model.ts`) throws an `AgentError` carrying
     // `PRE_DIAL_REFUSAL_PHRASE` ('refused before any network dial') in its message and
     // `DECLARED_PATIENCE_EXCEEDED_CODE` as its code — but `rehydrateInjuredAgents` only has the
@@ -114,6 +106,7 @@ describe('T81a — a declared-patience exhaustion skips the blind auto-wake', ()
     vi.useFakeTimers();
     onAgentInjured(AGENT, REFUSAL_MSG);
     await vi.advanceTimersByTimeAsync(6_000);
+    expect(status()).toBe('error');
     expect(handleMessage).not.toHaveBeenCalled();
   });
 
@@ -135,25 +128,17 @@ describe('T81a — a declared-patience exhaustion skips the blind auto-wake', ()
     expect(payload).toContain('300000ms first-chunk patience');
   });
 
-  it('CONTROL: a genuine transient (ECONNRESET) still gets its free auto-wake retry', async () => {
-    // P3's carve-out is for a declared-patience exhaustion specifically — a dropped connection
-    // is exactly the case the auto-wake exists for, and it must be untouched by this task.
-    vi.useFakeTimers();
-    onAgentInjured(AGENT, 'fetch failed: ECONNRESET');
-    await vi.advanceTimersByTimeAsync(6_000);
-    expect(handleMessage).toHaveBeenCalledTimes(1);
-  });
-
-  it('CONTROL: a plain mid-stream idle timeout (no declared-patience marker) also still auto-wakes', async () => {
-    // The other half of the same scope line: T81a must not widen the skip beyond the
-    // first-chunk/declared-patience case into the genuinely-idle one.
-    vi.useFakeTimers();
-    onAgentInjured(
-      AGENT,
-      'model stream idle timeout: no data from provider for too long (elapsed 300ms)',
-      'stream_idle_timeout',
-    );
-    await vi.advanceTimersByTimeAsync(6_000);
-    expect(handleMessage).toHaveBeenCalledTimes(1);
-  });
+  for (const [what, message, code] of [
+    ['a dropped connection', 'fetch failed: ECONNRESET', undefined],
+    ['a stream that went idle', 'model stream idle timeout: no data from provider for too long (elapsed 300ms)', 'stream_idle_timeout'],
+  ] as const) {
+    it(`${what}: back to idle after the grace period, and the engine wakes nothing`, async () => {
+      vi.useFakeTimers();
+      onAgentInjured(AGENT, message, code);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(deliverA2AMessage).toHaveBeenCalledTimes(1);
+      expect(status()).toBe('idle');
+      expect(handleMessage).not.toHaveBeenCalled();
+    });
+  }
 });

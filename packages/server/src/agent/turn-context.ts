@@ -108,6 +108,8 @@ export interface TurnContext {
 
   // The provider's reset the last model call met (cleared before each call), and a no-answer abort: finalize reads both.
   retryAt: number | null;
+  // Recovery changed what the next call will see: what this turn served is served again at once, not after its wait.
+  againAtOnce: boolean;
   // The model this turn's own call really dialled (a budget redirect included); null before the first dial.
   dialledModelId: string | null;
   abortHandBack: boolean;
@@ -188,6 +190,7 @@ export function openTurnContext(agentId: string): TurnContext {
     voiceFillerFired: false,
     goingIdleDetectorRanThisTurn: false,
     retryAt: null,
+    againAtOnce: false,
     dialledModelId: null,
     abortHandBack: false,
     servedRequest: null,

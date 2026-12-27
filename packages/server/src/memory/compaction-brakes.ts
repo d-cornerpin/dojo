@@ -42,7 +42,8 @@ const recordOf = (agentId: string): PassRecord => {
   return r;
 };
 
-const progressed = (r: PassResult): boolean => r.leafCreated > 0 || r.tokensReclaimed >= FORCED_YIELD_FLOOR_TOKENS;
+/** Did the pass win anything? */
+export const progressed = (r: PassResult): boolean => r.leafCreated > 0 || r.tokensReclaimed >= FORCED_YIELD_FLOOR_TOKENS;
 
 function brakeFacts(agentId: string): { seq: number; session: string | null; model: string | null } {
   try {

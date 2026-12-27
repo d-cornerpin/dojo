@@ -20,7 +20,7 @@ describe('engine texts to people carry no first person', () => {
   });
   it('the honest-fail note starts "Dojo:" in both variants', () => {
     for (const compacted of [true, false]) {
-      const t = declaredPatienceHonestFailNote('pull the Q3 deck together', compacted);
+      const t = declaredPatienceHonestFailNote('pull the Q3 deck together', true, compacted);
       expect(t).toMatch(/^Dojo: the agent couldn't finish answering/);
       expect(t.replace(/"[^"]*"/g, '')).not.toMatch(FIRST_PERSON);
     }

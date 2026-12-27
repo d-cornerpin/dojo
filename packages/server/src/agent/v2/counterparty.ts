@@ -360,10 +360,10 @@ export function expireExhaustedEngineEvents(agentId: string): number {
 }
 
 /** Record one failed/aborted delivery: a spent serve, next due at the later of the backoff and a provider's reset
- *  (`retryAt`); if it exhausts the lifecycle the event expires loudly here. */
-export function recordEngineEventDeliveryFailure(agentId: string, rowid: number, retryAt: number | null = null): void {
+ *  (`retryAt`), or `atOnce`; if it exhausts the lifecycle the event expires loudly here. */
+export function recordEngineEventDeliveryFailure(agentId: string, rowid: number, retryAt: number | null = null, atOnce = false): void {
   try {
-    if (spendServe(agentId, rowid, ENGINE_EVENT_MAX_ATTEMPTS, { minutes: ENGINE_EVENT_BACKOFF_MINUTES, retryAt })) expireExhaustedEngineEvents(agentId);
+    if (spendServe(agentId, rowid, ENGINE_EVENT_MAX_ATTEMPTS, atOnce ? undefined : { minutes: ENGINE_EVENT_BACKOFF_MINUTES, retryAt })) expireExhaustedEngineEvents(agentId);
   } catch { /* best effort, failure bookkeeping must never mask the original abort */ }
 }
 

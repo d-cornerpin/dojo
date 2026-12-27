@@ -18,21 +18,21 @@ import { declaredPatienceStatusLine, declaredPatienceHonestFailNote } from '../.
 
 describe('T82d: the declared-patience Heads-up lines are chat-visible but never fossilize into a summary', () => {
   it('CASE 1\'s status line is platform noise (must not enter a compaction summary)', () => {
-    expect(isPlatformNoise(declaredPatienceStatusLine())).toBe(true);
+    for (const trimmed of [true, false]) expect(isPlatformNoise(declaredPatienceStatusLine(trimmed))).toBe(true);
   });
 
   it('CASE 3\'s honest-fail line is platform noise, with no triggering ask on record', () => {
-    expect(isPlatformNoise(declaredPatienceHonestFailNote(null, true))).toBe(true);
+    expect(isPlatformNoise(declaredPatienceHonestFailNote(null, true, true))).toBe(true);
   });
 
   it('CASE 3\'s honest-fail line is platform noise WITH a triggering ask quoted in the variable middle', () => {
-    const note = declaredPatienceHonestFailNote('can you pull together the Q3 board deck by tomorrow?', true);
+    const note = declaredPatienceHonestFailNote('can you pull together the Q3 board deck by tomorrow?', true, true);
     expect(note).toContain('Q3 board deck'); // sanity: the fixture actually exercises the variable tail
     expect(isPlatformNoise(note)).toBe(true);
   });
 
   it('CASE 3\'s honest-fail line is STILL platform noise once the inbound channel marker is stripped (CRITICAL 1\'s fix)', () => {
-    const note = declaredPatienceHonestFailNote('[SOURCE: IMESSAGE FROM Farmer Example] how did the presentation go?', true);
+    const note = declaredPatienceHonestFailNote('[SOURCE: IMESSAGE FROM Farmer Example] how did the presentation go?', true, true);
     expect(note).not.toContain('[SOURCE:'); // CRITICAL 1's own fix, re-asserted here as a precondition
     expect(isPlatformNoise(note)).toBe(true);
   });
@@ -42,10 +42,17 @@ describe('T82d: the declared-patience Heads-up lines are chat-visible but never 
   // platform noise. `platform-noise.ts`'s anchor is an alternation over both templates; this is
   // the fixture that proves the second branch of that alternation, not just the first.
   it('CASE 3 (I2, didCompact=false): the "never got to trim" variant is ALSO platform noise', () => {
-    const note = declaredPatienceHonestFailNote('can you pull together the Q3 board deck by tomorrow?', false);
+    const note = declaredPatienceHonestFailNote('can you pull together the Q3 board deck by tomorrow?', true, false);
     expect(note).toContain("couldn't be trimmed down enough to try again");
     expect(note).not.toContain('even after it was trimmed once and tried again');
     expect(isPlatformNoise(note)).toBe(true);
+  });
+
+  it('the line of a model that was only too slow is platform noise, and so is the older line that named the Healer', () => {
+    const note = declaredPatienceHonestFailNote('can you pull together the Q3 board deck by tomorrow?', false, false);
+    expect(note).toContain('did not answer in time');
+    expect(isPlatformNoise(note)).toBe(true);
+    expect(isPlatformNoise(`${declaredPatienceHonestFailNote('the deck', true, true)} The Healer is looking into it.`)).toBe(true);
   });
 
   it('CONTROL: a genuine human message that happens to start "Heads up:" is NOT platform noise', () => {

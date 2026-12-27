@@ -8,7 +8,7 @@ import { sendAlert } from '../services/imessage-bridge.js';
 import { classifyProviderErrorText } from '../agent/provider-error.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../agent/stream-patience.js';
 import { broadcast } from '../gateway/ws.js';
-import { clearAgentLastError } from '../agent/agent-status.js';
+import { clearAgentLastError, setAgentStatus } from '../agent/agent-status.js';
 import { isDeclaredPatienceText, isTransientProviderError } from './diagnostic.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
 import { workingExpr } from '../work/terminal-states.js';
@@ -54,8 +54,6 @@ function broadcastInjuryEvent(agentId: string, severity: 'info' | 'warning' | 'e
     });
   } catch { /* best effort */ }
 }
-
-const AUTO_WAKE_DELAY_MS = 5 * 1000; // 5s, enough for DB writes to settle
 
 // Grace period before the Healer is notified; transient errors (rate limit, network) wait longer because
 // they may need an upstream window to tick over.
@@ -229,10 +227,17 @@ function maybeRecordProviderPattern(agentId: string): string | null {
 // Pending Healer-notification timers by agent ID; cancelled if the agent recovers within the grace period.
 const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-const autoWakeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+// What the main agent and the Healer were each told of an injured agent.
+const injuryTold = new Map<string, 'injured' | 'paused'>();
 
-// What the main agent was told of each injured agent: it hears once, and again only when the injury becomes a pause.
-const primaryTold = new Map<string, 'injured' | 'paused'>();
+/** Each hears of an injury once, and again only when it becomes a pause. Asking marks it told. */
+function isNews(hearer: 'main' | 'healer', agentId: string, paused: boolean): boolean {
+  const key = `${hearer}:${agentId}`;
+  const prior = injuryTold.get(key);
+  if (prior === 'paused' || (prior && !paused)) return false;
+  injuryTold.set(key, paused ? 'paused' : 'injured');
+  return true;
+}
 
 // Classifies a persisted error string for the Healer's diagnostic. It holds only the string (the originating status
 // is gone), so it reuses classifyProviderErrorText; the corruption and config buckets are dojo-specific.
@@ -274,7 +279,8 @@ function classifyError(error: string | null, code?: string): string {
 /**
  * Called when an agent enters 'error' or 'paused'. Starts the grace-period timer; if the agent is still injured
  * when it fires, the Healer is notified. `code` is the AgentError.code when the caller has one; rehydrateInjuredAgents
- * has only the persisted string, which classifyError still recognises. Returns true when the engine auto-wake was set.
+ * has only the persisted string, which classifyError still recognises. Returns true when the agent goes back to idle by itself
+ * after the grace period, so what it owes is tried again on its own waits.
  */
 export function onAgentInjured(agentId: string, errorMessage: string, code?: string): boolean {
   // The Healer cannot heal itself (infinite loop): alert the owner directly by iMessage and on the dashboard.
@@ -284,7 +290,7 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
     if (healerRow && agentId === healerRow.value) {
       logger.warn('Healer agent is injured, alerting user directly (cannot self-heal)', { agentId });
       // iMessage and dashboard share one plain-English wording; the raw provider error stays in logs.
-      const userMsg = told.HEALER_BROKEN_WORDS;
+      const userMsg = brokenWords(agentId, errorMessage) ?? told.HEALER_BROKEN_WORDS;
       if (told.tellOwner('healer-broken', userMsg)) void sendAlert(userMsg, 'critical', { kind: 'broken-agent', agentId }); // until it recovers
       broadcastInjuryEvent(agentId, 'error', userMsg, 'HEALER_SELF_INJURED');
       return false;
@@ -292,6 +298,20 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
   } catch { /* config not available */ }
   const broken = brokenWords(agentId, errorMessage); // only the owner can fix it: told at once, once per incident
   if (broken && noteNoticeOnce(agentId, 'broken_notice', broken)) void sendAlert(broken, 'notice', { kind: 'broken-agent', agentId });
+
+  // Transient errors (rate_limit, network) get the longer grace because they often resolve on their own; others
+  // should engage the Healer almost immediately.
+  const errorClass = classifyError(errorMessage, code);
+  const isTransient = errorClass === 'rate_limit' || errorClass === 'network';
+  const gracePeriodMs = isTransient ? GRACE_PERIOD_MS_TRANSIENT : GRACE_PERIOD_MS_NON_TRANSIENT;
+
+  // After a known-permanent error (auth, config) or a declared-patience exhaustion the agent stays in error: a retry only
+  // repeats paid calls with broken credentials, or re-sends the same un-finishable prompt to the same slow provider.
+  const isKnownPermanent =
+    errorClass === 'auth' ||
+    errorClass === 'config' ||
+    errorClass === 'declared_patience_exceeded' ||
+    /\[auth_invalid\]|\[access_denied\]|\[quota_exhausted\]|invalid_api_key|\bunauthorized\b|api key/i.test(errorMessage);
 
   // Once attempts hit MAX the Healer backs off and may fire again after the window elapses. The owner is told once,
   // on first entry into backoff; injuries inside the window stay silent.
@@ -301,14 +321,15 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
     const suppressedUntil = healerSuppressedUntil.get(agentId) ?? 0;
 
     if (suppressedUntil > now) {
-      // In the backoff window: stay silent; the Healer gets a fresh shot when it elapses.
+      // In the backoff window: nobody is told; the Healer gets a fresh shot when it elapses.
       logger.info('Healer in backoff for agent, skipping this injury', {
         agentId,
         attempts,
         suppressedUntilIso: new Date(suppressedUntil).toISOString(),
         remainingMs: suppressedUntil - now,
       });
-      return false;
+      if (!isKnownPermanent) backToIdle(agentId);
+      return !isKnownPermanent;
     }
 
     // Backoff has elapsed (or this is the first entry): schedule the next window now so a re-injury during this
@@ -338,14 +359,6 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
 
   const existingHealer = pendingTimers.get(agentId);
   if (existingHealer) clearTimeout(existingHealer);
-  const existingWake = autoWakeTimers.get(agentId);
-  if (existingWake) clearTimeout(existingWake);
-
-  // Transient errors (rate_limit, network) get the longer grace because they often resolve on their own; others
-  // should engage the Healer almost immediately.
-  const errorClass = classifyError(errorMessage, code);
-  const isTransient = errorClass === 'rate_limit' || errorClass === 'network';
-  const gracePeriodMs = isTransient ? GRACE_PERIOD_MS_TRANSIENT : GRACE_PERIOD_MS_NON_TRANSIENT;
 
   // Counted only when the live path passes `code`: rehydrateInjuredAgents and tryPlatformErrorRecovery pass none, so a
   // restart replaying a persisted declared-patience string never adds a row. One row per genuinely new failed chain.
@@ -353,61 +366,15 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
     recordDeclaredPatienceHonestFail(agentId);
   }
 
-  // Known-permanent errors (auth, config) and declared-patience exhaustion skip the engine auto-wake: a retry only
-  // repeats paid calls with broken credentials, or re-sends the same un-finishable prompt to the same slow provider.
-  const isKnownPermanent =
-    errorClass === 'auth' ||
-    errorClass === 'config' ||
-    errorClass === 'declared_patience_exceeded' ||
-    /\[auth_invalid\]|\[access_denied\]|\[quota_exhausted\]|\[no_models_available\]|invalid_api_key|\bunauthorized\b|api key/i.test(errorMessage);
-
-  logger.info('Agent injured, scheduling auto-wake + healer notification', {
+  logger.info('Agent injured, scheduling the healer notification', {
     agentId,
     errorClass,
     isTransient,
     isKnownPermanent,
-    autoWakeDelayMs: isKnownPermanent ? 0 : AUTO_WAKE_DELAY_MS,
     gracePeriodMs,
     attempt: attempts + 1,
     maxAttempts: MAX_RECOVERY_ATTEMPTS,
   });
-
-  if (isKnownPermanent) {
-    logger.info('Skipping auto-wake, error is known-permanent (will not self-clear)', {
-      agentId, errorClass,
-    });
-  } else {
-  const wakeTimer = setTimeout(async () => {
-    autoWakeTimers.delete(agentId);
-    try {
-      const db = getDb();
-      const stillInjured = db.prepare("SELECT status FROM agents WHERE id = ?").get(agentId) as { status: string } | undefined;
-      if (!stillInjured || (stillInjured.status !== 'error' && stillInjured.status !== 'paused')) {
-        logger.debug('Auto-wake skipped, agent already recovered', { agentId });
-        return;
-      }
-      // Don't auto-wake paused agents, that's the error-loop signal.
-      if (stillInjured.status === 'paused') {
-        logger.debug('Auto-wake skipped, agent is paused (error loop)', { agentId });
-        return;
-      }
-      const { getAgentRuntime } = await import('../agent/runtime.js');
-      logger.info('Auto-wake firing, engine re-running injured agent before Healer is involved', { agentId });
-      getAgentRuntime().handleMessage(agentId, '').catch(err => {
-        logger.warn('Auto-wake handleMessage threw', {
-          agentId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
-    } catch (err) {
-      logger.warn('Auto-wake step failed', {
-        agentId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }, AUTO_WAKE_DELAY_MS);
-  autoWakeTimers.set(agentId, wakeTimer);
-  } // end of "not known-permanent" auto-wake block
 
   // A transient injury under a provider-wide pattern already alerted does not wake the Healer: that cycle's report
   // sees them all. Otherwise record an emerging pattern now, so injuries during the grace period are deduped.
@@ -421,10 +388,11 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
     maybeRecordProviderPattern(agentId);
   }
 
-  const timer = setTimeout(() => {
+  const timer = setTimeout(async () => {
     pendingTimers.delete(agentId);
     setAttempts(agentId, attempts + 1);
-    notifyHealerOfInjury(agentId, errorMessage, providerHandled !== null);
+    await notifyHealerOfInjury(agentId, errorMessage, providerHandled !== null, attempts > MAX_RECOVERY_ATTEMPTS);
+    if (!isKnownPermanent) backToIdle(agentId);
   }, gracePeriodMs);
 
   pendingTimers.set(agentId, timer);
@@ -442,7 +410,8 @@ export function onAgentRecovered(agentId: string, basis: RecoveryBasis = 'eviden
   // honest-fail marker (it alone stops a second cold-redial chain) survive it.
   if (basis === 'evidence') {
     setAttempts(agentId, 0);
-    primaryTold.delete(agentId);
+    injuryTold.delete(`main:${agentId}`);
+    injuryTold.delete(`healer:${agentId}`);
     try { clearAgentLastError(agentId); } catch { /* best effort */ }
     told.ownerConditionsOnRecovery(agentId);
     clearDeclaredPatienceHonestFails(agentId);
@@ -457,11 +426,6 @@ export function onAgentRecovered(agentId: string, basis: RecoveryBasis = 'eviden
   }
 
   healerSuppressedUntil.delete(agentId);
-  const wakeTimer = autoWakeTimers.get(agentId);
-  if (wakeTimer) {
-    clearTimeout(wakeTimer);
-    autoWakeTimers.delete(agentId);
-  }
 
   const timer = pendingTimers.get(agentId);
   if (timer) {
@@ -490,7 +454,15 @@ export async function drainRecoveryNotices(): Promise<void> {
   }
 }
 
-async function notifyHealerOfInjury(agentId: string, errorMessage: string, providerHandled: boolean): Promise<void> {
+/** An agent in error, its injury told, may work again: the one clock serves what it owes when that is due. A pause stays. */
+function backToIdle(agentId: string): void {
+  try {
+    const row = getDb().prepare('SELECT status FROM agents WHERE id = ?').get(agentId) as { status: string } | undefined;
+    if (row?.status === 'error') setAgentStatus(agentId, 'idle', {});   // `last_error` stays until a healthy turn
+  } catch { /* best effort: the five-minute sweep frees it later */ }
+}
+
+async function notifyHealerOfInjury(agentId: string, errorMessage: string, providerHandled: boolean, windowPassed: boolean): Promise<void> {
   try {
     const db = getDb();
 
@@ -503,9 +475,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string, provi
 
     // Tell the primary agent here, after the grace period, so it hears only about agents that genuinely need help.
     const pausedByLoop = agent.status === 'paused';
-    const prior = primaryTold.get(agentId);
-    if (!prior || (prior === 'injured' && pausedByLoop)) try {
-      primaryTold.set(agentId, pausedByLoop ? 'paused' : 'injured');
+    if (isNews('main', agentId, pausedByLoop)) try {
       await notifyPrimaryOfInjury(agentId, agent.last_error ?? errorMessage, pausedByLoop);
     } catch (err) {
       logger.warn('Primary-agent injury notification failed', {
@@ -532,6 +502,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string, provi
       return;
     }
     told.ownerConditionsOnHealerSeen(healer.status);
+    if (!isNews('healer', agentId, pausedByLoop) && !windowPassed) return;   // after a backoff window it is told again
 
     const errorClass = classifyError(agent.last_error ?? errorMessage);
     const errorSnippet = (agent.last_error ?? errorMessage).slice(0, 400);

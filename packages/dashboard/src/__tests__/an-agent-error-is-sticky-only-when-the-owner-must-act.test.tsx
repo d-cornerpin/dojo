@@ -1,6 +1,6 @@
 // Rulings audit #7 (owner, M11): "It shouldn't be a persistent notification if it doesn't require the intervention
 // of the user. It also shouldn't be red." An agent's chat:error is a sticky red card only when it declares the owner
-// must act (`cardClass: 'action'`); "the Healer is looking into it" and every undeclared error read as a warning that
+// must act (`cardClass: 'action'`); "Agent hit an error" and every undeclared error read as a warning that
 // leaves by itself, and the turn's working state still ends.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -64,10 +64,10 @@ beforeEach(() => { resetFrames(); toastCalls.list.length = 0; });
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('an agent chat error is sticky and red only when the owner must act', () => {
-  it('"the Healer is looking into it" (error, informational) is a warning that leaves by itself', async () => {
+  it('"Agent hit an error" (error, informational) is a warning that leaves by itself', async () => {
     await arrive();
-    agentError('Agent hit an error and the Healer is looking into it.', { severity: 'error', cardClass: 'informational', code: 'MODEL_FAILED' });
-    expect(levelsFor('Agent hit an error and the Healer is looking into it.')).toEqual(new Set(['warning']));
+    agentError('Agent hit an error.', { severity: 'error', cardClass: 'informational', code: 'MODEL_FAILED' });
+    expect(levelsFor('Agent hit an error.')).toEqual(new Set(['warning']));
   });
 
   it('an error that declares no class reads as a warning too', async () => {

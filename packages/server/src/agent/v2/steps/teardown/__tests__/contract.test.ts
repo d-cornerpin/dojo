@@ -344,9 +344,9 @@ describe('T82d — the teardown boolean genuinely reaches recoverFromError, not 
     // Deliberately NOT pre-spending doomedPrefillCompactionSpent — this is the FIRST occurrence.
 
     const err = new AgentError(
-      'model first-chunk timeout: no data from provider for too long (elapsed 600000ms)',
+      'refused before any network dial: ~9999 estimated prompt tokens',
       AGENT,
-      { code: DECLARED_PATIENCE_EXCEEDED_CODE, retryable: false },
+      { code: DECLARED_PATIENCE_EXCEEDED_CODE, retryable: false, preDialRefusal: true },
     );
     await runTurnRecovery(stateInTeardown(), ctx(), err); // ctx()'s own default: user-facing
 

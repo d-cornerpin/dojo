@@ -14,9 +14,9 @@
 // `DECLARED_PATIENCE_EXCEEDED_CODE` — the live path (`v2/recovery.ts`'s `recordInjury`) always
 // passes it (see that file's own T81a comment); `rehydrateInjuredAgents` and the platform-error
 // caller (`v2/recovery.ts`'s `tryPlatformErrorRecovery`) never do — both hold only a persisted
-// STRING, and no code survives a restart. The auto-wake skip and grace-period selection are
+// STRING, and no code survives a restart. The stay in error and grace-period selection are
 // UNCHANGED — they still key on the phrase-matched `classifyError` result (T81a's own point),
-// and stay provably alive in `a-declared-patience-injury-skips-the-blind-auto-wake.test.ts`.
+// and stay provably alive in `a-declared-patience-injury-stays-in-error.test.ts`.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';

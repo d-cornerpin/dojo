@@ -11,7 +11,7 @@ const logger = createLogger('runtime');
 // When a sub-agent enters 'error'/'paused', make the primary AWARE via postAgentNotice, the
 // awareness lane (role='user'): a role='system' row is stripped by the model-message builder,
 // so it could not reach the model at all. The model may act or surface it, never forced to reply.
-// Called only after the auto-wake grace period: errors that self-resolve never alert the primary.
+// Called only after the grace period: errors that self-resolve never alert the primary.
 export async function notifyPrimaryOfInjury(
   injuredAgentId: string,
   errorMessage: string,
@@ -49,7 +49,7 @@ export async function notifyPrimaryOfInjury(
     postAgentNotice({
       toAgentId: primaryId,
       fromName: 'Healer',
-      brief: `${injured.name} got ${stateLabel}${errorHint} and auto-recovery couldn't unstick it.${stalledNote} Want me to reset it or hand its work to another agent?${healerRepairs() ? " I'm also on it in parallel." : ''}`,
+      brief: `${injured.name} got ${stateLabel}${errorHint}.${stalledNote} Want me to reset it or hand its work to another agent?${healerRepairs() ? " I'm also on it in parallel." : ''}`,
       intent: 'agent_health',
     });
 

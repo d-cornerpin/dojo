@@ -36,7 +36,8 @@ export const PLATFORM_NOISE_PATTERNS: RegExp[] = [
   // Transient status lines from `agent/v2/recovery.ts`, never a bare `Heads up:` (other owner alerts are memory).
   // Every spelling stays because stored rows carry them.
   /^(?:Heads up: I hit my model's size limit \u2014 trimming my context|Dojo: the agent hit its model's size limit \u2014 trimming its context|Dojo: the agent hit its model's size limit, so it is trimming its context) and retrying now\.$/,
-  /^(?:Heads up: I couldn't finish answering[\s\S]*my model couldn't process this much context in time, (?:even after I trimmed it once and tried again|and I couldn't trim it down enough to try again)|Dojo: the agent couldn't finish answering[\s\S]*its model couldn't process this much context in time, (?:even after it was trimmed once and tried again|and it couldn't be trimmed down enough to try again))\. The Healer is looking into it\.$/,
+  /^Dojo: the agent's model did not answer in time\. The message is kept and is tried again in a minute\.$/,
+  /^(?:Heads up: I couldn't finish answering[\s\S]*my model couldn't process this much context in time, (?:even after I trimmed it once and tried again|and I couldn't trim it down enough to try again)|Dojo: the agent couldn't finish answering[\s\S]*its model (?:did not answer in time|couldn't process this much context in time, (?:even after it was trimmed once and tried again|and it couldn't be trimmed down enough to try again)))\.(?: The Healer is looking into it\.)?$/,
 ];
 
 export function isPlatformNoise(content: string | null | undefined): boolean {

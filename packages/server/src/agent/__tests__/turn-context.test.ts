@@ -56,6 +56,7 @@ const THE_DRIVER_CARRIES = [
   'voiceFillerFired',
   'goingIdleDetectorRanThisTurn',
   'retryAt',
+  'againAtOnce',
   'abortHandBack',
   'servedRequest',
   'forcedReplySpent',
