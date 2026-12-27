@@ -337,6 +337,9 @@ function reServesSpent(workId: string, group: keyof typeof COUNTED_CAUSES): numb
   }
 }
 
+/** Is the turn serving this message its last try, so that one more cut stands the request down? */
+export const onLastTry = (messageId: string): boolean => reServesSpent(askIdForMessage(messageId), 'engine') >= MAX_ENGINE_HAND_BACKS;
+
 const handBackBound = (cause: HandBackCause | 'result'): number => (cause === 'silence' || cause === 'result' ? MAX_ASK_RE_SERVES : MAX_ENGINE_HAND_BACKS);
 
 function recordReServe(workId: string, attempt: number, cause: HandBackCause | 'result', why: string): void {

@@ -199,7 +199,7 @@ describe('B7 running out of space mid-update is not a generic error', () => {
   });
 
   it('the byte formatter scales — MB below a gigabyte, GB above', async () => {
-    const { readableBytes } = await import('../disk-preflight.js');
+    const { readableBytes } = await import('../../db/migration-backup.js');
     expect(readableBytes(31_346_688)).toBe('31 MB');
     expect(readableBytes(2_500_000_000)).toBe('2.50 GB');
   });

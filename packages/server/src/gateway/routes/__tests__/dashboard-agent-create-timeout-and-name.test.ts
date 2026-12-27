@@ -103,6 +103,15 @@ describe('POST /agents — the timeout form and the blank-name door', () => {
     expect(db().prepare("SELECT max_runtime, timeout_at FROM agents WHERE name = 'Scout'").get()).toEqual({ max_runtime: null, timeout_at: null });
   });
 
+  it('a timed helper made a lasting agent loses its time limit', async () => {
+    const made = await agentsRouter.request('/', json('POST', { name: 'Scout', systemPrompt: 'x', timeout: 3600 }));
+    const { id } = ((await made.json()) as { data: { id: string } }).data;
+    db().prepare('UPDATE agents SET timeout_decision_pending = 1 WHERE id = ?').run(id);
+    expect((await agentsRouter.request(`/${id}`, json('PUT', { classification: 'ronin' }))).status).toBe(200);
+    expect(db().prepare('SELECT max_runtime, timeout_at, timeout_decision_pending FROM agents WHERE id = ?').get(id))
+      .toEqual({ max_runtime: null, timeout_at: null, timeout_decision_pending: 0 });
+  });
+
   it('a negative timeout is refused and creates no agent', async () => {
     const before = agentCount();
     const res = await agentsRouter.request('/', json('POST', { name: 'Runner', systemPrompt: 'x', timeout: -5 }));

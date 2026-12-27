@@ -108,6 +108,8 @@ describe('a refused ability is learned on the model that refused', () => {
     ['a plain server fault', Object.assign(new Error('500 Internal Server Error'), { status: 500 }), 'm'],
     ['a refused sound part', new Error('400 unknown variant `input_audio`, expected one of `text`, `image_url`'), 'm'],
     ['a refusal that names neither ability', new Error('400 unrecognized request argument: foo'), 'm'],
+    ['a refused picture format', new Error('400 You uploaded an unsupported image. Please make sure your image has of one the following formats: png, jpeg, gif, webp'), 'm'],
+    ['a refused picture format told as a server fault', Object.assign(new Error('500 unsupported image format'), { status: 500 }), 'm'],
     ['a refused tool_choice', new Error('400 tool_choice is not supported by this model'), 'm'],
     ['no open bag', TOOLS_REFUSED, null],
   ])('%s changes no model', async (_name, err, dialled) => {

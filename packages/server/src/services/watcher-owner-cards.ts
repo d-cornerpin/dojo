@@ -60,7 +60,8 @@ export function watchedForMail(
   return v.enabled && v.watchEmail && v.services[service] !== false;
 }
 
-function subjectStands(name: Name, account: string): boolean {
+/** Is this account (Teams: the agent's own) watched as its switches stand now? */
+export function subjectStands(name: Name, account: string): boolean {
   const db = getDb();
   if (name !== 'teams') {
     const row = db.prepare(name === 'gmail'

@@ -20,6 +20,7 @@ import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../stream-patience.js';
 import { compactionBrakeMsLeft, progressed } from '../../memory/compaction-brakes.js';
 import type { CompactionResult } from '../../memory/compaction.js';
 import { parkJob } from '../../work/job-continuation.js';
+import { onLastTry } from '../../work/ask-settlement.js';
 import { parkAfterForcedPass, parkUntilCompactionLands } from './full-context-wait.js';
 import {
   recoveryRunStreak,
@@ -516,7 +517,8 @@ async function recordInjury(
   let willRetry = false;
   try {
     const { onAgentInjured } = await import('../../healer/injury-recovery.js');
-    willRetry = onAgentInjured(agentId, message, code);
+    const root = turnContext(agentId)?.root;
+    willRetry = onAgentInjured(agentId, message, code) && !(root?.kind === 'ask' && onLastTry(root.id));
   } catch {
     /* module may not be available */
   }

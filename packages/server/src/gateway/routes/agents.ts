@@ -345,6 +345,7 @@ agentsRouter.put('/:id', async (c) => {
   if (body.classification !== undefined && ['ronin', 'apprentice'].includes(body.classification)) {
     updates.push('classification = ?');
     params.push(body.classification);
+    if (body.classification === 'ronin') updates.push('max_runtime = NULL', 'timeout_at = NULL', 'timeout_decision_pending = 0');   // a ronin has no time limit
   }
 
   if (body.config !== undefined && typeof body.config === 'object') {

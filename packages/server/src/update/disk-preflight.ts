@@ -14,7 +14,7 @@ import path from 'node:path';
 import { createLogger } from '../logger.js';
 import {
   MIGRATION_BACKUP_FREE_DISK_MULTIPLE, MIGRATION_BACKUP_OVERRIDE_FILE,
-  migrationBackupOverridePresent,
+  migrationBackupOverridePresent, readableBytes,
 } from '../db/migration-backup.js';
 import { homeDir } from '../home.js';
 import { childFailureEvidence } from './child-failure.js';
@@ -62,11 +62,6 @@ export function treeSize(dir: string): number {
     }
   }
   return total;
-}
-
-/** GB for disk-sized numbers, MB for file-sized ones, so a 31 MB database never reads as "0.03 GB". */
-export function readableBytes(bytes: number): string {
-  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${Math.round(bytes / 1e6)} MB`;
 }
 
 /** Free bytes on the volume holding `dir`; null when it cannot be read. */

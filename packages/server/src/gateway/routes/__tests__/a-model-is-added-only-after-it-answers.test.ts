@@ -1,4 +1,4 @@
-// A model added on a plain OpenAI-compatible server gets one short test call: a reply call shows it can use tools,
+// A model added on a plain OpenAI-compatible server gets one short test call: an answer adds it,
 // words with the forced form accepted show it is text only (the one verdict that is stored), no answer refuses it. Other providers are never called.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -58,10 +58,10 @@ beforeEach(() => {
 });
 afterEach(() => { stoppedAgents.clear(); mockDb.current?.close(); mockDb.current = null; });
 
-describe('the test call says whether a new model answers, and whether it can call a tool', () => {
-  it('a reply call shows tools, from one plain call that outlives the turn', async () => {
+describe('the test call says whether a new model answers, and whether it writes only text', () => {
+  it('a reply call finds nothing against it, from one plain call that outlives the turn', async () => {
     callModel.mockResolvedValue({ content: 'READY', toolCalls: [], replyCall: true });
-    expect(await probeByCall(seed())).toBe('tools');
+    expect(await probeByCall(seed())).toBeNull();
     expect(callModel).toHaveBeenCalledTimes(1);
     expect(callModel.mock.calls[0][0]).toMatchObject({ modelId: 'm-plain', tools: false, forceReply: true, abortScope: 'background', purpose: 'model_probe' });
   });
@@ -100,7 +100,7 @@ describe('the test call says whether a new model answers, and whether it can cal
   it('a first-run Dojo with no agent row still gets an answer', async () => {
     db().prepare('DELETE FROM agents').run();
     callModel.mockResolvedValue({ content: 'READY', toolCalls: [], replyCall: true });
-    expect(await probeByCall(seed())).toBe('tools');
+    expect(await probeByCall(seed())).toBeNull();
   });
 });
 

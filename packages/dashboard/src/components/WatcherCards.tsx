@@ -22,7 +22,6 @@ function relativeTime(iso: string | null): string {
 type PillVariant = 'badge--good' | 'badge--error' | 'badge--warn';
 
 function statusInfo(status: api.WatcherStatusDto): { variant: PillVariant; label: string } {
-  if (!status.enabled) return { variant: 'badge--warn', label: 'Off' };
   if (!status.connected) return { variant: 'badge--error', label: 'Not connected' };
   if (!status.running) return { variant: 'badge--error', label: 'Stopped' };
   if (status.consecutiveFailures >= 3) return { variant: 'badge--error', label: 'Failing' };

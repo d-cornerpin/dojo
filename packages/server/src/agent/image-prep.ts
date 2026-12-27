@@ -216,9 +216,10 @@ function normalizeMediaType(mt: string): ModelSafeMediaType | null {
   return null;
 }
 
-/** Format byte sizes for user-visible resize notes (e.g. "8.2 MB" / "780 KB"). */
+/** A file's size in words ("8.2 MB", "780 KB"). */
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }

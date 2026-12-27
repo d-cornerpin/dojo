@@ -92,10 +92,10 @@ export async function runCallLLM(stateIn: AgentTurnState, ctxIn: CallLLMContext)
   }
 
   // Captions or strips images the pick cannot see, on a copy: the array keeps its pictures for a model that can see
-  // them. A picture the waiting person just sent, or the agent just opened, gets a new try.
+  // them. A picture the waiting person just sent, or the agent just opened, gets a new try; the retry of an empty answer shows the same ones.
   const seen = [...messages];
   const nudgeAt = await enforceModelCapabilities(agentId, pick, seen, {
-    retryFailed: state.loopCount > 1 || (counterparty.kind === 'user' && turnCtx.root?.kind === 'ask'),
+    retryFailed: !state.retriedEmptyResponse && (state.loopCount > 1 || (counterparty.kind === 'user' && turnCtx.root?.kind === 'ask')),
   });
   const seenFrom = nudgeAt !== undefined && volatileFrom !== undefined && nudgeAt < volatileFrom ? volatileFrom + 1 : volatileFrom;
   const tailFrom = seen.length;

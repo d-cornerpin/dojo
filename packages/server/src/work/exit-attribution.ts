@@ -1,9 +1,9 @@
 import { getDb } from '../db/connection.js';
 import type { HandBackCause, TurnEnd } from './ask-settlement.js';
 
-// Model choices (`answered`, `handoff`, `no_reply_intended`, and a death nobody could place) are silence.
+// Model choices (`answered`, `handoff`, `no_reply_intended`) are silence; an error of no known class (`unknown`) is a cut.
 const PROVIDER_EXITS: ReadonlySet<string> = new Set(['provider_error', 'stream_idle', 'abort']);
-const CUT_EXITS: ReadonlySet<string> = new Set([...PROVIDER_EXITS, 'brake', 'identical_call', 'terminated', 'iteration_cap', 'park']);
+const CUT_EXITS: ReadonlySet<string> = new Set([...PROVIDER_EXITS, 'brake', 'identical_call', 'terminated', 'iteration_cap', 'park', 'unknown']);
 const FREE_EXITS: ReadonlySet<string> = new Set(['preempt', 'budget', 'stop']);
 
 // Reads the turn's record, which `finalizeTurn` writes earlier in the same teardown (keep that order). No

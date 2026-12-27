@@ -93,7 +93,8 @@ export function classifyRecoverableProviderError(
       /unknown variant \W?image/.test(lower))
   ) {
     return {
-      kind: 'vision_mismatch',
+      // A refused file format says nothing about the model's sight.
+      kind: /(?:image|picture|file)s?[ _](?:format|type)|following formats|\bmime\b|media[ _]type/.test(lower) ? 'unsupported_input' : 'vision_mismatch',
     };
   }
 

@@ -48,7 +48,9 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
   let modelId = configuredModelId;
   let routerTier: string | null = null;
   const excludedModels: string[] = [];
-  let withPicture = false;
+  let withPicture: boolean | undefined;
+  const readView = async () => (await import('../../../../router/routing-view.js'))
+    .routingView(agentId, { conversationId: input.conversationId, query: input.asked, servedIds: servedIds(agentId) });
   let logDecision: (() => void) | undefined;   // the Router tab's row, written once the pick that holds is known
 
   if (isAutoRouted && state.lockedModelId && state.loopCount > 1) {
@@ -56,11 +58,10 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
     routerTier = state.lockedTier;
     logger.info('v2 auto-router: using locked model (mid-task)', { modelId, tier: routerTier }, agentId);
   } else if (isAutoRouted) {
-    const [{ decideTier }, selector, { routingView }] = await Promise.all([
-      import('../../../../router/decide.js'), import('../../../../router/selector.js'), import('../../../../router/routing-view.js'),
+    const [{ decideTier }, selector, view] = await Promise.all([
+      import('../../../../router/decide.js'), import('../../../../router/selector.js'), readView(),
     ]);
     // Layered decision (structural rules -> semantic classifier -> keyword fallback), on the newest rows.
-    const view = routingView(agentId, { conversationId: input.conversationId, query: input.asked, servedIds: servedIds(agentId) });
     const decision = await decideTier(view, agentId, input.asked);
     routerTier = decision.tier;
     withPicture = view.some((m) => holdsPicture(m.content));
@@ -91,6 +92,7 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
     for (let refusal = await refusalFor(agentId, modelId, toolPayloadTokens, turnContext); refusal;
       refusal = await refusalFor(agentId, modelId, toolPayloadTokens, turnContext)) {
       excludedModels.push(modelId);
+      withPicture ??= (await readView()).some((m) => holdsPicture(m.content));
       const next = selector.selectModel(routerTier, agentId, excludedModels, ['tools'], undefined, undefined, undefined, withPicture);
       if (!next) {
         const { tellOwnerNoPickHolds } = await import('./no-pick-holds.js');

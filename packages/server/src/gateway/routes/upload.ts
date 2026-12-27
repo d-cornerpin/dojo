@@ -11,7 +11,6 @@ import { renderOfficeToHtml, isOfficeRenderable } from '../../services/office-re
 import { routeFailure } from './route-failure.js';
 import { insideFolder } from '../../techniques/technique-folder.js';
 import { UPLOAD_DIR, agentUploadDir, storeUnder, saveUpload, storedUpload, type UploadedFile } from '../upload-store.js';
-import { isHeic } from '../../agent/image-prep.js';
 
 const logger = createLogger('upload');
 
@@ -36,12 +35,6 @@ export async function fileResponse(request: Request, filePath: string, headers: 
     await file.close();
   }
   return new Response(body, { status: outside ? 416 : asked ? 206 : 200, headers: out });
-}
-
-/** A photo still in HEIC is one whose conversion failed; the dashboard answers it as an image so the
- *  runtime can say it was not processed. Every other stored upload comes back as it is. */
-function asStoredUpload(saved: UploadedFile): UploadedFile {
-  return isHeic(saved.mimeType, saved.filename) ? { ...saved, category: 'image' } : saved;
 }
 
 // Hono's formData() buffers the whole body in memory before our handler runs (a 1 GB upload stages 1 GB of
@@ -106,7 +99,7 @@ uploadRouter.post('/:agentId', async (c) => {
     for (const file of files) {
       const saved = await saveUpload(agentId, file.name, file.type || 'application/octet-stream', Buffer.from(await file.arrayBuffer()));
       if (!saved) return c.json({ ok: false, error: 'invalid path' }, 400);
-      uploaded.push(asStoredUpload(saved));
+      uploaded.push(saved);
 
       logger.info('File uploaded', { agentId, fileId: saved.fileId, filename: file.name, size: saved.size, category: saved.category });
     }
@@ -275,7 +268,7 @@ uploadRouter.post('/finish/:agentId/:uploadId', async (c) => {
 
   chunkSessions.delete(uploadId);
 
-  const uploaded = asStoredUpload({ fileId: uuidv4(), ...storedUpload(finalPath, session.filename, session.mimeType) });
+  const uploaded = { fileId: uuidv4(), ...storedUpload(finalPath, session.filename, session.mimeType) };
 
   logger.info('Chunked upload finished', {
     uploadId, agentId, filename: session.filename, size: uploaded.size, category: uploaded.category,

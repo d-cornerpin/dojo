@@ -51,15 +51,15 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); mockDb.current?.close(); mockDb.current = null; });
 
 describe('the test call on a fresh Dojo answers although no agent row exists yet', () => {
-  it('the probe answers with text or tools, and the model row survives', async () => {
+  it('the probe answers that the model writes text, and the model row survives', async () => {
     expect(db().prepare('SELECT COUNT(*) AS n FROM agents').get()).toEqual({ n: 0 });
-    expect(['text', 'tools']).toContain(await probeByCall('m-plain'));
+    expect(await probeByCall('m-plain')).toBe('text');
     expect(db().prepare('SELECT id FROM models WHERE id = ?').get('m-plain')).toEqual({ id: 'm-plain' });
   });
 
   it('with the agent row present, the same call still writes its audit row', async () => {
     db().prepare("INSERT INTO agents (id, name, status) VALUES (?, 'Main', 'idle')").run(getPrimaryAgentId());
-    expect(['text', 'tools']).toContain(await probeByCall('m-plain'));
+    expect(await probeByCall('m-plain')).toBe('text');
     expect(db().prepare("SELECT agent_id FROM audit_log WHERE action_type = 'model_call' AND result = 'success'").get())
       .toEqual({ agent_id: getPrimaryAgentId() });
   });

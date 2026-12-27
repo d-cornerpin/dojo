@@ -3,6 +3,7 @@
 // keyword heuristic (scorer.ts) when the embedder is unavailable.
 
 import { createLogger } from '../logger.js';
+import { holdsPicture } from '../agent/budget-redirect.js';
 import { scoreQuery } from './scorer.js';
 import { classifyTierSemantic } from './semantic.js';
 import type { DimensionScore } from './types.js';
@@ -83,19 +84,6 @@ function priorSubstantiveUserText(messages: Msg[], currentQuery: string): string
   return '';
 }
 
-function hasVision(messages: Msg[]): boolean {
-  for (const m of messages) {
-    if (!Array.isArray(m.content)) continue;
-    for (const b of m.content) {
-      if (typeof b === 'object' && b !== null) {
-        const t = (b as Record<string, unknown>).type;
-        if (t === 'image' || t === 'image_url') return true;
-      }
-    }
-  }
-  return false;
-}
-
 /** `messages` is the routing view (`routing-view.ts`): the newest rows, read before assembly. */
 export async function decideTier(
   messages: Msg[],
@@ -109,7 +97,7 @@ export async function decideTier(
   const queryPreview = query.slice(0, 120);
 
   // 1. Structural: vision/multimodal always needs a capable model.
-  if (hasVision(messages)) {
+  if (messages.some((m) => holdsPicture(m.content))) {
     return {
       tier: 'heavy', method: 'structural', confidence: 1,
       scores: [], rawScore: 0, latencyMs: performance.now() - start,

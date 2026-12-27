@@ -14,14 +14,14 @@ import { insertMessage } from '../../../../../memory/message-store.js';
 import { holdModelAfterFailure, clearRateLimits } from '../../../../../router/rate-limits.js';
 import { openTurnContext, endTurnContext } from '../../../../turn-context.js';
 import type { ProviderErrorFacts } from '../../../../provider-error.js';
-import { advance, initState } from '../../../state.js';
+import { advance, initState, type AgentTurnState } from '../../../state.js';
 import { selectModel } from '../model-selection.js';
 import type { PromptTurnContext } from '../../../../../prompt/assembler.js';
 
 const AGENT = 'a1';
 const db = () => mockDb.current!;
-const picked = async (): Promise<string | undefined> => {
-  const out = await selectModel(advance(initState(AGENT, 'auto'), { loopCount: 1 }), {
+const picked = async (over: Partial<AgentTurnState> = {}): Promise<string | undefined> => {
+  const out = await selectModel(advance(initState(AGENT, 'auto'), { loopCount: 1, ...over }), {
     agentId: AGENT, isAutoRouted: true, configuredModelId: 'auto', asked: 'What is on this photo?', conversationId: null, turnNumber: 1,
     turnContext: undefined as unknown as PromptTurnContext, revertTriggerStampOnAbort: () => {},
   });
@@ -61,6 +61,13 @@ describe('a routed picture', () => {
     tooSmall.add('sees');
     sendPicture();
     expect(await picked()).toBe('sees-too');
+  });
+
+  it('goes to a seeing model when the one locked for the job no longer holds the agent', async () => {
+    heavy('sees', 'blind', 'sees-too');
+    tooSmall.add('sees');
+    sendPicture();
+    expect(await picked({ loopCount: 2, lockedModelId: 'sees', lockedTier: 'heavy' })).toBe('sees-too');
   });
 
   it('goes to the blind model when the seeing one just failed', async () => {

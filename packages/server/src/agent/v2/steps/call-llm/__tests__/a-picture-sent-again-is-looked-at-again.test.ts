@@ -34,8 +34,8 @@ const sentToTheAgent = (): string => JSON.stringify(callModelSpy.mock.calls.map(
 
 const notes = () => mockDb.current!.prepare("SELECT content FROM messages WHERE role = 'system'").all();
 
-async function call(messages: unknown[], opts: { loopCount?: number; root?: string } = {}): Promise<void> {
-  await runCallLLM(advance(initState({ agentId: AGENT } as unknown as Parameters<typeof initState>[0]), { phase: CALL_LLM_PHASE, loopCount: opts.loopCount ?? 1 }), {
+async function call(messages: unknown[], opts: { loopCount?: number; root?: string; retriedEmptyResponse?: boolean } = {}): Promise<void> {
+  await runCallLLM(advance(initState({ agentId: AGENT } as unknown as Parameters<typeof initState>[0]), { phase: CALL_LLM_PHASE, loopCount: opts.loopCount ?? 1, retriedEmptyResponse: opts.retriedEmptyResponse ?? false }), {
     agentId: AGENT, turnCtx: { agentId: AGENT, conversationId: null, root: { kind: opts.root ?? 'ask', id: 'm1', conversationId: null } }, turnNumber: 2,
     counterparty: { kind: 'user', name: 'the owner', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null },
     isA2ATurn: false, isAutoRouted: false, selection: { modelId: 'blind', routerTier: null, excludedModels: [] },
@@ -89,6 +89,7 @@ describe('a picture sent again is looked at again', () => {
   it.each([
     ['an older picture', [shown('look'), { role: 'assistant', content: 'I could not see it' }, { role: 'user', content: 'what is 15% of 240?' }], {}],
     ['a later call of the turn', [shown('look'), { role: 'assistant', content: 'one moment' }, { role: 'user', content: 'the tool result' }], { loopCount: 2 }],
+    ['the same picture after an empty answer', [shown('look')], { loopCount: 2, retriedEmptyResponse: true }],
     ['a turn no person asked for', [shown('look')], { root: 'engine' }],
   ])('%s is not tried again', async (_name, messages, opts) => {
     await call(messages, opts);

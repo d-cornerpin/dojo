@@ -15,7 +15,8 @@ import { broadcast } from '../gateway/ws.js';
 import { createLogger } from '../logger.js';
 import { homeDir } from '../home.js';
 import { TOOLBOX_LEDGER_FILE } from '../agent/effects/toolbox-ledger.js';
-import { freeBytesAt, readableBytes, treeSize } from '../update/disk-preflight.js';
+import { readableBytes } from '../db/migration-backup.js';
+import { freeBytesAt, treeSize } from '../update/disk-preflight.js';
 
 const logger = createLogger('migration-export');
 

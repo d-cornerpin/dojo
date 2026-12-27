@@ -80,7 +80,7 @@ function fileBlocks(att: AttachmentInput, fence: AttachmentFence | null, refused
   if (att.category !== 'image' && att.category !== 'pdf') return [];
   const isImage = att.category === 'image';
   const dropped = (reason: string): Anthropic.ContentBlockParam[] => [droppedAttachmentNote(fence, isImage ? 'image' : 'PDF', att.filename, reason)];
-  if (isImage && refused) return dropped('was refused by the model (too large, or too many at once)');
+  if (isImage && refused) return dropped('was refused by the model (too large, too many at once, or of a format it does not take)');
   try {
     if (!fs.existsSync(att.path)) return dropped('is missing on disk');
     if (!isImage) {

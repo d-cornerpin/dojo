@@ -61,8 +61,9 @@ function fileSize(p: string): number {
   try { return fs.statSync(p).size; } catch { return 0; }
 }
 
-function gb(bytes: number): string {
-  return `${(bytes / 1e9).toFixed(2)} GB`;
+/** GB for disk-sized numbers, MB for file-sized ones, so a 31 MB database never reads as "0.03 GB". */
+export function readableBytes(bytes: number): string {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${Math.round(bytes / 1e6)} MB`;
 }
 
 /** Store the outcome where a surface can read it. Never allowed to break a boot. */
@@ -205,8 +206,8 @@ function refusalMessage(outcome: MigrationBackupOutcome, dataDir: string): strin
   const n = outcome.pendingMigrations;
   const what = outcome.status === 'skipped-low-disk'
     ? `There is not enough free disk space to write it safely. `
-      + `Writing the snapshot needs ${gb(outcome.neededBytes ?? 0)} free; this disk has `
-      + `${gb(outcome.freeBytes ?? 0)} free. Your database is ${gb(outcome.dbBytes ?? 0)}.`
+      + `Writing the snapshot needs ${readableBytes(outcome.neededBytes ?? 0)} free; this disk has `
+      + `${readableBytes(outcome.freeBytes ?? 0)} free. Your database is ${readableBytes(outcome.dbBytes ?? 0)}.`
     : `Writing the snapshot failed: ${outcome.error ?? 'unknown error'}`;
 
   return [
@@ -220,7 +221,7 @@ function refusalMessage(outcome: MigrationBackupOutcome, dataDir: string): strin
     '',
     'What to do:',
     outcome.status === 'skipped-low-disk'
-      ? `  1. Free up disk space (about ${gb(Math.max(0, (outcome.neededBytes ?? 0) - (outcome.freeBytes ?? 0)))} more), then start Dojo again.`
+      ? `  1. Free up disk space (about ${readableBytes(Math.max(0, (outcome.neededBytes ?? 0) - (outcome.freeBytes ?? 0)))} more), then start Dojo again.`
       : `  1. Fix the problem above in ${path.join(dataDir, 'backups')}, then start Dojo again.`,
     '     Dojo will make the backup itself and carry on.',
     '',

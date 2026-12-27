@@ -298,6 +298,7 @@ configRouter.post('/search/validate', async (c) => {
     const errorText = await response.text().catch(() => '');
     logger.warn('Search key validation failed', { status: response.status, body: errorText.slice(0, 200) });
     if ([401, 403, 422].includes(response.status)) return c.json({ ok: false, error: 'That key did not work. Check it and try again.' }, 400);
+    if (response.status === 429) return c.json({ ok: false, error: 'Brave is getting too many requests, so the key was not checked. Try again in a minute.' }, 400);
   } catch (err) {
     logger.error('Search key validation error', { error: err instanceof Error ? err.message : String(err) });
   }

@@ -3,7 +3,6 @@
 // `adjudications` lives under `work/`.
 
 import { v4 as uuidv4 } from 'uuid';
-import type { OutcomeRefused } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { patchAssignments } from '../db/patch.js';
 import { withUnit } from '../db/unit.js';

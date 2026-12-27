@@ -451,9 +451,9 @@ export async function probeAndStoreCapabilities(modelId: string): Promise<Capabi
   return caps;
 }
 
-/** One short test call to a newly added model on a plain OpenAI-compatible server. `null` means "not asked" (or no
- *  verdict) and the stored abilities stay as they are. */
-export async function probeByCall(modelId: string): Promise<'tools' | 'text' | 'none' | null> {
+/** One short test call to a newly added model on a plain OpenAI-compatible server. 'text' is one that wrote where it
+ *  should have called a tool; `null` means "not asked", or nothing found against it, and the stored abilities stay as they are. */
+export async function probeByCall(modelId: string): Promise<'text' | 'none' | null> {
   const p = getDb().prepare(`
     SELECT p.type, p.base_url, p.behaves_like FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?
   `).get(modelId) as { type: string; base_url: string | null; behaves_like: string | null } | undefined;
@@ -471,7 +471,7 @@ export async function probeByCall(modelId: string): Promise<'tools' | 'text' | '
       messages: [{ role: 'user', content: 'Use the reply tool to answer with the single word READY.' }],
     });
     if (!r.content.toUpperCase().includes('READY')) return 'none';
-    return r.replyCall === undefined ? null : r.replyCall ? 'tools' : 'text';
+    return r.replyCall === false ? 'text' : null;
   } catch {
     return isStopFenced(main) ? null : 'none';
   }

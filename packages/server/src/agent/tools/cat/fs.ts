@@ -15,6 +15,7 @@ import { noteSeen, changedSinceSeen } from '../../read-record.js';
 import { NOTHING_RAN } from '../../engine-lines.js';
 import { isPrimaryAgent } from '../../../config/platform.js';
 import path from 'node:path';
+import { formatBytes } from '../../image-prep.js';
 import { isUtf8 } from 'node:buffer';
 import { getDb } from '../../../db/connection.js';
 import { numberArg } from '../pagination.js';
@@ -709,15 +710,6 @@ async function executeFileList(agentId: string, args: Record<string, unknown>): 
     return `Error listing directory: ${msg}`;
   }
 }
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}K`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)}M`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)}G`;
-}
-
-
 
 export const fsHandlers: ToolHandlerMap = {
   async "exec"({ agentId, args, toolCall }) {

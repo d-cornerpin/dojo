@@ -55,6 +55,14 @@ describe('a mail safe sender with sending off', () => {
     expect(r.content).not.toContain('wakes you');
   });
 
+  it('is added while Gmail is off for the mailbox, and the answer names Gmail', async () => {
+    connection.getDb().prepare(`UPDATE google_accounts SET watch_email = 1, enabled_services = '{"gmail":false}' WHERE id = 'g-user'`).run();
+    const r = await add('user', 'third@example.com');
+    expect(r.isError).toBe(false);
+    expect(r.content).toContain('until the owner turns on Gmail for this mailbox');
+    expect(r.content).not.toContain('wakes you');
+  });
+
   it('is refused on the agent\'s mailbox, naming the switch', async () => {
     const r = await add('agent');
     expect(r.isError).toBe(true);

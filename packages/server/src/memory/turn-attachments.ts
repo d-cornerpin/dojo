@@ -66,5 +66,5 @@ export function attachmentRowsOf(m: Message & { attachmentTokens?: number }): { 
 /** The provider refused this agent's last request for its pictures: the next try goes without them. */
 export function picturesRefused(agentId: string): boolean {
   const kind = recoveryRunStreak.get(agentId)?.kind;
-  return kind === 'image_too_large_post_sips' || kind === 'image_too_many';
+  return kind === 'image_too_large_post_sips' || kind === 'image_too_many' || kind === 'unsupported_input';
 }

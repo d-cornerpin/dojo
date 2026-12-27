@@ -155,7 +155,7 @@ describe('§2 an engine-cut turn hands the ask back without spending a silence r
   });
 
   it('every engine cut is counted on the engine group; a stop, a barge-in or a budget stop is nobody\'s failure', () => {
-    for (const reason of ['iteration_cap', 'park', 'brake', 'abort', 'provider_error', 'stream_idle', 'terminated', 'identical_call']) {
+    for (const reason of ['iteration_cap', 'park', 'brake', 'abort', 'provider_error', 'stream_idle', 'terminated', 'identical_call', 'unknown']) {
       claimedAsk(`m-${reason}`, 1);
       seedTurn(1, reason);
       expect(finalize(`m-${reason}`, 1), reason).toBe('reopened');
@@ -271,12 +271,6 @@ describe('§3 a genuine silence is charged exactly as it was', () => {
     expect(turnExitReason(AGENT, 1), 'unreadable ⇒ no exit, read as silence, so the bound stays armed').toBeNull();
   });
 
-  it('`unknown` is not read as a cut', () => {
-    claimedAsk('m-1', 1);
-    seedTurn(1, 'unknown');
-    expect(finalize('m-1', 1)).toBe('reopened');
-    expect(rungsFor('m-1'), 'an unclassified exit keeps the bound armed').toBe(1);
-  });
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════

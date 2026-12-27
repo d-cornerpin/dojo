@@ -83,7 +83,7 @@ const SetupGate = () => {
   return <Outlet />;
 };
 
-// Mounts only after authentication (so the token exists) and persists across
+// Mounts only after authentication and persists across
 // navigation, so one WebSocket connection serves every page.
 
 const WebSocketShell = () => {

@@ -29,13 +29,10 @@ vi.mock('../../../memory/embeddings.js', async () => (await import('./helpers/sc
 vi.mock('../../../router/selector.js', () => ({ selectModel: () => null, logRouterDecision: () => {}, getSystemModel: () => null }));
 vi.mock('../../../logger.js', async () => (await import('./helpers/scripted-turn.js')).loggerMock());
 vi.mock('../../../services/imessage-bridge.js', async (orig) => ({ ...(await orig<object>()), sendAlert: vi.fn() }));
-vi.mock('../../../gateway/ws.js', async (orig) => {
-  const real = await orig<{ broadcast: (e: never) => void }>();
-  return { ...real, broadcast: (e: never) => { sent.push(e); real.broadcast(e); } };
-});
 
 import { AGENT, db, freshDesk, toolsRun } from './helpers/scripted-turn.js';
 import { runMigrations } from '../../../db/migrations.js';
+import { onBroadcast } from '../../../gateway/ws.js';
 import { insertMessage, insertEngineEventIfAbsent } from '../../../memory/message-store.js';
 import { getAgentRuntime } from '../../runtime.js';
 import { AgentError } from '../../errors.js';
@@ -55,7 +52,7 @@ function scripted(agentId: string, script: Next[], then: Next = { content: 'Done
     (dials[id] ??= []).push(Math.round((Date.now() - start) / 1000));
     const next = script.shift() ?? then;
     if (next.slow) throw new AgentError('model first-chunk timeout: no data from provider for too long (elapsed 10000ms; ~4673 estimated prompt tokens against a declared 10000ms first-chunk patience)', id, { code: DECLARED_PATIENCE_EXCEEDED_CODE });
-    if (next.status) throw new AgentError(next.says!, id, { code: 'MODEL_CALL_FAILED', provider: classifyProviderError({ status: next.status, message: next.says }) });
+    if (next.status !== undefined) throw new AgentError(next.says!, id, { code: 'MODEL_CALL_FAILED', provider: classifyProviderError({ status: next.status, message: next.says }) });
     return next;
   };
 }
@@ -88,6 +85,7 @@ const wait = (id = AGENT, n = 1): number => dials[id]![n]! - dials[id]![n - 1]!;
 const said = (id = AGENT): string[] => (db().prepare("SELECT content FROM messages WHERE agent_id = ? AND role = 'assistant' AND content NOT LIKE '[{%' ORDER BY seq").all(id) as Array<{ content: string }>).map((r) => r.content);
 const toasts = (id = AGENT): string[] => sent.filter((e) => e.type === 'chat:error' && e.agentId === id).map((e) => e.error!);
 
+onBroadcast((e) => { sent.push(e as (typeof sent)[number]); });
 beforeEach(() => {
   freshDesk(runMigrations);
   db().prepare(`INSERT INTO agents (id, name, model_id, status, config, classification) VALUES (?, 'Yard Desk', 'm', 'idle', '{}', 'ronin'), ('healer', 'Healer', 'm', 'idle', '{}', 'sensei')`).run(HELPER);
@@ -171,6 +169,19 @@ describe('a lasting fault', () => {
     expect(ask(HELPER).state).toBe('blocked');
     const gaveUp = db().prepare("SELECT COUNT(*) AS n FROM messages WHERE role = 'system' AND content LIKE '%stopped trying%'").get() as { n: number };
     expect(gaveUp.n).toBe(1);
+  });
+
+  it('of no known kind waits the same way; no line calls it silence, and the last one promises no further try', async () => {
+    scripted(HELPER, [], { status: 0, says: 'something odd happened in the model call' });
+    asks(HELPER);
+    await seconds(2000);
+    expect(dials[HELPER]!.map((s) => Math.round(s / 60))).toEqual([0, 1, 3, 7, 15, 31]);
+    const { line } = db().prepare("SELECT content AS line FROM messages WHERE role = 'system' AND content LIKE '%stopped trying%'").get() as { line: string };
+    expect(line).toContain('was cut short or failed each time');
+    const failed = toasts(HELPER).filter((t) => t.startsWith('Agent hit an error.'));
+    expect(failed).toHaveLength(6);
+    expect(failed.slice(0, 5).every((t) => t.includes('tried again by itself'))).toBe(true);
+    expect(failed[5]).not.toContain('by itself');
   });
 });
 

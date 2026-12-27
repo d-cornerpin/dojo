@@ -34,6 +34,7 @@ import { sanitizeForIMessage } from '../../../services/imessage-sanitize.js';
 import { getSmsReachability } from '../../../services/capability-registry.js';
 import { checkRaise } from '../../../services/raise/raises.js';
 import { queuePendingAttachments, queueLinkArtifact, type PendingAttachment } from '../../pending-attachments.js';
+import { subjectStands } from '../../../services/watcher-owner-cards.js';
 import { syncSafeSenderToContacts } from '../../../contacts/from-safe-senders.js';
 import type { ToolHandlerMap } from '../handler.js';
 import { homeDir } from '../../../home.js';
@@ -350,8 +351,8 @@ export const commsHandlers: ToolHandlerMap = {
         content =
           `Added ${name} (${address}) to the ${channelHumanLabel} safe-sender list for ${slotLabel} ` +
           `(sharing level: ${sharingLevel}). ` +
-          (!account.watchEmail
-            ? 'Their mail wakes nobody until the owner turns on "Monitor incoming email" for this mailbox in Settings → Channels. '
+          (!subjectStands(channelArg as 'gmail' | 'outlook', account.id)
+            ? `Their mail wakes nobody until the owner turns on ${account.watchEmail ? channelHumanLabel : '"Monitor incoming email"'} for this mailbox in Settings → Channels. `
             : slot === 'agent'
             ? 'When they write to this mailbox, the engine will auto-route your response back. '
             : 'Their mail to this mailbox wakes you; the engine never sends your response to them on its own. ') +

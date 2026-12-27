@@ -820,7 +820,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'spawn_timeout_decision',
-    description: 'Decide what happens to a sub-agent that reached its timeout: one you created, or any sub-agent if you are the main agent. When a sub-agent hits its timeout the engine does NOT kill it, it notifies you (its creator) and keeps the sub-agent running until you decide here. Its creator or the main agent may call this; the owner decides from the dashboard. Two actions:\n  - action="extend": give the sub-agent more time. Pass extend_minutes (a positive number). The timeout is reset and you will be asked again if it runs out.\n  - action="terminate": let the sub-agent stop. It is torn down cleanly and any in-progress tasks it held are auto-paused for reassignment.',
+    description: 'Decide what happens to a sub-agent that reached its timeout: one you created, or any sub-agent if you are the main agent. When a sub-agent hits its timeout the engine does NOT kill it, it notifies you (its creator) and keeps the sub-agent running until you decide here. Its creator or the main agent may call this; the owner decides from the dashboard. Two actions:\n  - action="extend": give the sub-agent more time. Pass extend_minutes (a positive number). The timeout is reset and you will be asked again if it runs out.\n  - action="terminate": let the sub-agent stop. It is torn down cleanly and any open tasks it had go, paused, to the agent that made it (the main agent if that one has ended).',
     effects: [],
     input_schema: {
       type: 'object',
