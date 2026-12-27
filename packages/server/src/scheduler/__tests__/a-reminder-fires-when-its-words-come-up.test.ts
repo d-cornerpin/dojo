@@ -45,6 +45,15 @@ describe('a reminder fires when its words come up', () => {
     expect(asked.content).toMatch(/^ASK_USER:/);
   });
 
+  it('an edit names a time only when it gave one', async () => {
+    const id = await cue('gardener');
+    const ended = await box.call('work_update', { action: 'edit', task_id: id, repeat_end_type: 'on_date', repeat_end_value: '2026-06-01' });
+    expect(ended.content).toContain('[OK]');
+    expect(ended.content).not.toMatch(/\(local\)|local time/);
+    const timed = await box.call('work_update', { action: 'edit', task_id: id, scheduled_start: '2026-03-04T09:00' });
+    expect(timed.content).toContain('Scheduled (local)');
+  });
+
   it('a mail with the words arms the reminder once, and its run quotes the mail fenced and names the sender', async () => {
     const id = await cue('landlord');
     await mail('landlord@example.com', 'Hi, the rent is due on Friday.');

@@ -44,6 +44,7 @@ import { requestOnThreadForAnotherTurn } from '../../a2a-own-turn.js';
 // Every send door goes through this ONE delivery-ledger writer, see the call sites below.
 import { recordAtDoor } from '../../v2/outbound.js';
 import { recordedId } from '../../v2/delivery-outcome.js';
+import { parkedCauseOf } from '../../v2/honest-stop-lock.js';
 import { getAgentPermissions } from '../../permissions.js';
 import { validateManifest } from '../../scope.js';
 import { isNoWakeIntent, deliverA2AMessage, type A2AIntent } from '../../a2a-transport.js';
@@ -286,6 +287,9 @@ function a2aDropOutcome(reason: string | undefined): 'suppressed' | 'failed' {
   return reason !== undefined && A2A_DROPS_THAT_ARE_POLICY.has(reason) ? 'suppressed' : 'failed';
 }
 
+/** An agent stopped by a limit or its models, in the words the owner was told; a reset does not lift it. */
+const parkedLabel = (cause: string): string => `PAUSED (the owner was told: "${cause}")`;
+
 /** The one door out to another agent: target checks, delivery, the ledger rows and the result text. The
  *  `send_to_agent` handler passes only its declared arguments; `taskId` comes from engine state alone. */
 export async function sendToAgent(agentId: string, input: {
@@ -333,8 +337,11 @@ export async function sendToAgent(agentId: string, input: {
   }
   if (targetCheck && (targetCheck.status === 'error' || targetCheck.status === 'paused')
     && !isHealerAgent(agentId) && !isPrimaryAgent(agentId)) {
-    const stateLabel = targetCheck.status === 'error' ? 'INJURED' : 'PAUSED';
-    content = `Agent "${targetCheck.name}" is ${stateLabel}. Message NOT delivered. Only the main agent or the Healer can reach it now: tell the main agent, which can heal it with reset_session(agent_id="${targetCheck.id}"), or do the work another way.`;
+    const { last_error } = sendDb.prepare('SELECT last_error FROM agents WHERE id = ?').get(targetCheck.id) as { last_error: string | null };
+    const parked = parkedCauseOf(targetCheck.status, last_error);
+    const stateLabel = targetCheck.status === 'error' ? 'INJURED' : parked ? parkedLabel(parked) : 'PAUSED';
+    const heal = parked ? 'a reset does not lift this' : `which can heal it with reset_session(agent_id="${targetCheck.id}")`;
+    content = `Agent "${targetCheck.name}" is ${stateLabel}. Message NOT delivered. Only the main agent or the Healer can reach it now: tell the main agent, ${heal}, or do the work another way.`;
     isError = true;
     return { content, isError };
   }
@@ -451,7 +458,7 @@ export async function sendToAgent(agentId: string, input: {
     });
     switch (result.reason) {
       case 'HOP_LIMIT_EXCEEDED':
-        content = `Thread ${result.threadId.slice(0, 8)} has reached the maximum of ${THREAD_HOP_CAP} messages. This exchange has gone on long enough: stop, or bring it to the person you work for.`;
+        content = `Message not sent: thread ${result.threadId.slice(0, 8)} has reached the maximum of ${THREAD_HOP_CAP} messages. This exchange has gone on long enough: stop, or bring it to the person you work for.`;
         break;
       case 'SEMANTIC_DUPLICATE':
         content = 'Message not sent, your last few messages on this thread are too similar to this one. The platform thinks you are repeating yourself. Options: (a) if you are reporting work completion, use intent="ANSWER" or intent="DELIVERABLE", those bypass dedup because completion notices need to land regardless of phrasing; (b) rephrase substantively (not just word swaps); (c) start a fresh thread by omitting thread_id.';
@@ -1265,16 +1272,20 @@ export const agentsHandlers: ToolHandlerMap = {
       ORDER BY a.name ASC
     `).all() as Array<Record<string, unknown>>;
 
+    const parkedOf = (a: Record<string, unknown>): string | null => parkedCauseOf(a.status, a.last_error);
+    const needsHealing = (a: Record<string, unknown>): boolean => (a.status === 'error' || a.status === 'paused') && !parkedOf(a);
     // INJURED / PAUSED stay ALL-CAPS in both modes: a caller that misses them keeps
     // waiting on a dead peer. Operational signal, not decoration.
-    const labelForStatus = (s: string, brief: boolean): string => {
-      switch (s) {
+    const labelForStatus = (a: Record<string, unknown>, brief: boolean): string => {
+      const parked = parkedOf(a);
+      if (parked) return parkedLabel(parked);
+      switch (a.status) {
         case 'idle': return 'ready';
         case 'working': return 'working';
         case 'paused': return brief ? 'PAUSED' : 'PAUSED (hit error loop, needs reset_session to recover)';
         case 'error': return brief ? 'INJURED' : 'INJURED (runtime error, needs reset_session to recover, or will retry on next message but may re-fail)';
         case 'terminated': return 'terminated';
-        default: return s;
+        default: return String(a.status);
       }
     };
 
@@ -1312,8 +1323,8 @@ export const agentsHandlers: ToolHandlerMap = {
           dormant = true;
         }
         const caps = capabilityClause(a.id as string);
-        let line = `- ${a.name} (ID: ${a.id}), ${labelForStatus(a.status as string, false)}, ${a.classification}${a.group_name ? `, group: ${a.group_name}` : ''}${activityStr}${caps ? `, ${caps}` : ''}`;
-        if ((a.status === 'error' || a.status === 'paused') && a.last_error) {
+        let line = `- ${a.name} (ID: ${a.id}), ${labelForStatus(a, false)}, ${a.classification}${a.group_name ? `, group: ${a.group_name}` : ''}${activityStr}${caps ? `, ${caps}` : ''}`;
+        if (needsHealing(a) && a.last_error) {
           const errorSnippet = (a.last_error as string).slice(0, 150);
           line += `\n    Last error: ${errorSnippet}`;
         }
@@ -1330,12 +1341,12 @@ export const agentsHandlers: ToolHandlerMap = {
         const groupSuffix = a.group_name ? `, group: ${a.group_name}` : '';
         // Capability truth in BOTH modes: compact is what an agent reads before delegating.
         const caps = capabilityClause(a.id as string);
-        return `- ${a.name} (${a.id}), ${labelForStatus(a.status as string, true)}, ${a.classification}${groupSuffix}${caps ? `, ${caps}` : ''}`;
+        return `- ${a.name} (${a.id}), ${labelForStatus(a, true)}, ${a.classification}${groupSuffix}${caps ? `, ${caps}` : ''}`;
       });
     }
 
     // The injured/paused warning fires in BOTH modes: it is a safety signal.
-    const injuredCount = agentRows.filter(a => a.status === 'error' || a.status === 'paused').length;
+    const injuredCount = agentRows.filter(needsHealing).length;
     if (injuredCount > 0) {
       lines.push('');
       lines.push(`⚠️ ${injuredCount} agent(s) injured/paused. Use reset_session(agent_id=...) to heal, or reassign work. Don't wait on an injured agent.`);

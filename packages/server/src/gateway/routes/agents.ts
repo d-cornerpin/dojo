@@ -172,12 +172,11 @@ agentsRouter.post('/', async (c) => {
         return c.json({ ok: false, error: 'timeout must be a positive number of seconds' }, 400);
       }
     }
-    const timeoutSeconds = body.timeout ? Number(body.timeout) : null;
+    const classification = body.classification === 'ronin' ? 'ronin' : 'apprentice';
+    const timeoutSeconds = body.timeout && classification !== 'ronin' ? Number(body.timeout) : null;   // a ronin has no time limit
     // The space form the spawner writes and the reaper's `datetime('now')` compares against; a bare
     // `toISOString()` 'T' sorts after the space and delays the reap.
     const timeoutAt = timeoutSeconds ? new Date(Date.now() + timeoutSeconds * 1000).toISOString().replace('T', ' ').replace('Z', '') : null;
-
-    const classification = body.classification === 'ronin' ? 'ronin' : 'apprentice';
 
     const groupId = body.groupId ?? null;
 

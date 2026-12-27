@@ -30,7 +30,7 @@ import { declareDeliverableOnSchedule, declaredDeliverableShape, findLiveRecurri
 import { calculateNextRun, scheduledTaskFromRow, normalizeDbTimestamp, parseDaysOfWeek, wallToInstant, instantToWall, getBoxTimeZone, scheduleEnded, endInstantMs, type ScheduledTask } from '../scheduler/engine.js';
 import { broadcast } from '../gateway/ws.js';
 import { isPMAgent, isPrimaryAgent } from '../config/platform.js';
-import { taskWriteRefusal, standardEditRefusal, escalationPointer } from '../work/row-authority.js';
+import { taskWriteRefusal, standardEditRefusal, escalationPointer, isLiveAgent } from '../work/row-authority.js';
 import { turnContext, getWorkOriginForAgent } from '../agent/turn-context.js';
 import { WORK_EDITABLE_TASK_FIELDS } from '../agent/work-verb-schema.js';
 import { formatTimeForAgent } from '../services/format-time.js';
@@ -44,8 +44,14 @@ import { requestOfTurn } from '../work/job-continuation.js';
 
 const logger = createLogger('tracker-tools');
 
-import { resolveAgentRef as resolveAgentName, compactCountNote } from '../agent/tool-helpers.js';
+import { resolveAgentRef, compactCountNote, type ResolveResult } from '../agent/tool-helpers.js';
 
+/** The live agent a new task goes to, by name or id; an ended one is refused, since nobody would work the task. */
+function resolveAssignee(ref: string): ResolveResult {
+  const r = resolveAgentRef(ref);
+  if (!r.ok) return { ok: false, error: `Error: ${r.error.replace(/^Error: /, '')}` };
+  return isLiveAgent(r.id) ? r : { ok: false, error: `Error: agent "${nameOf(r.id)}" has ended, so nothing was opened. Give the work to a live agent, or spawn one with spawn_agent.` };
+}
 
 // The tracker read surfaces render the engine's stamp line from these columns; the live delivery-evidence
 // join backfills rows that have no stamps.
@@ -222,7 +228,7 @@ export function trackerCreateProject(agentId: string, args: Record<string, unkno
       const ref = (typeof raw.assignedTo === 'string' && raw.assignedTo) ||
                   (typeof raw.assigned_to === 'string' && raw.assigned_to) || '';
       if (ref.trim().length > 0) {
-        const r = resolveAgentName(ref);
+        const r = resolveAssignee(ref);
         if (!r.ok) return r.error;
         t.assignedTo = r.id;
       }
@@ -327,7 +333,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     // Default assigned_to to the calling agent; an agent name is resolved to its id.
     let assignedTo = (args.assignedTo as string | undefined) ?? agentId;
     if (assignedTo) {
-      const r = resolveAgentName(assignedTo);
+      const r = resolveAssignee(assignedTo);
       if (!r.ok) return r.error;
       assignedTo = r.id;
     }
@@ -557,7 +563,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     ];
     if (measureSet) parts.push(measureSet);
     if (projectId) parts.push(`Project: ${projectId}`);
-    if (assignedTo) parts.push(`Assigned to: ${assignedTo}${args.assigned_to_group ? ` (picked from group ${String(args.assigned_to_group)})` : ''}`);
+    if (assignedTo) parts.push(`Assigned to: ${nameOf(assignedTo)}${args.assigned_to_group ? ` (picked from group ${String(args.assigned_to_group)})` : ''}`);
     if (priority) parts.push(`Priority: ${priority}`);
     if (waitsForStep) parts.push('It waits for the task it depends on and starts when that one is approved.');
     // A watch with no time asked for, or run by events, has no time to check: the start on its row is the engine's.
@@ -1142,8 +1148,9 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
     if (scheduleChanged) {
       const fresh = getTask(taskId);
       const paused = fresh?.scheduleStatus === 'paused';
-      for (const line of scheduleEchoLines(fresh?.scheduledStart ?? null, paused ? null : fresh?.nextRunAt ?? null)) {
-        editParts.push(line);
+      // The start on a watching row is the engine's unless this edit gave a time.
+      if (!fresh?.watch || isSet(scheduledStart) || isSet(anchorTime)) {
+        editParts.push(...scheduleEchoLines(fresh?.scheduledStart ?? null, paused ? null : fresh?.nextRunAt ?? null));
       }
       if (paused) editParts.push('The schedule is paused: nothing runs until it is resumed (work_schedule action="resume").');
     }

@@ -18,6 +18,7 @@ import { inheritedCreatorKind } from './created-by-kind.js';
 import { validateAlwaysLoadedTools } from './always-loaded-tools.js';
 import { isPrimaryAgent, getPrimaryAgentId } from '../config/platform.js';
 import { postAgentNotice } from './agent-notice.js';
+import { nameOf } from '../healer/owner-notices.js';
 import { engineMayWake, writeAgentStatus } from './agent-status.js';
 import { notifyHelperEnded } from '../work/task-ended.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
@@ -505,15 +506,19 @@ export async function completeAgent(
   // resolves ONLY when unambiguous (exactly one candidate): several must not guess the wrong task.
   const resolvedTaskId = resolveAgentTaskId(agentId, agent.task_id);   // `agent/agent-task.ts`
 
-  // The task was handed in by complete_task before this ran (`completeTaskHandIn`); a block holds it.
-  if (resolvedTaskId) {
-    if (status === 'blocked') {
-      const held = setHold(resolvedTaskId, 'blocked', summary.split('\n')[0] || `apprentice "${agent.name}" is blocked`, agentId);
-      if (!held.ok) logger.warn('completeAgent: block refused', { agentId, taskId: resolvedTaskId, why: held.why }, agentId);
+  // The task was handed in by complete_task before this ran (`completeTaskHandIn`); a block holds it and
+  // every other working task; a task already on hold keeps its own reason.
+  if (status === 'blocked') {
+    const line = summary.trim().split(/[\r\n]/)[0] || `apprentice "${agent.name}" is blocked`;
+    const unheld = db.prepare(`SELECT w.id AS id FROM work w
+      WHERE ${taskScope('w')} AND w.agent_id = ? AND (${workingExpr('w')} OR w.id = ?) AND NOT ${heldExpr('w')}`).all(agentId, resolvedTaskId) as Array<{ id: string }>;
+    for (const { id } of unheld) {
+      const held = setHold(id, 'blocked', line, agentId);
+      if (!held.ok) logger.warn('completeAgent: block refused', { agentId, taskId: id, why: held.why }, agentId);
     }
   }
 
-  // The ending agent's other working tasks cannot progress ("complete" is refused while any is open):
+  // The other working tasks of an agent that gave up cannot progress ("complete" is refused while any is open):
   // each is handed in as can't be done on the termination record. Held tasks go back to its creator.
   try {
     const { engineHandIn } = await import('../work/done/hand-in.js');
@@ -524,12 +529,13 @@ export async function completeAgent(
       SELECT w.id AS id, w.parent_id AS project_id, w.source_message_id AS source_message_id FROM work w
       WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w')} AND NOT ${heldExpr('w')} AND w.id != COALESCE(?, '')
     `).all(agentId, resolvedTaskId ?? null) as Array<{ id: string; project_id: string | null; source_message_id: string | null }>;
+    const how = `agent "${agent.name}" ${isPersistent ? 'stopped work' : 'ended'} (complete_task ${status})`;
     for (const dt of danglers) {
       const sameWork = !!primary && ((dt.project_id !== null && dt.project_id === primary.project_id)
         || (dt.source_message_id !== null && dt.source_message_id === primary.source_message_id));
       engineHandIn(dt.id, sameWork
-        ? `agent "${agent.name}" ended (complete_task ${status}); this task shares its work order`
-        : `agent "${agent.name}" ended (complete_task ${status}) and this task is not part of its work`,
+        ? `${how}; this task shares its work order`
+        : `${how} and this task is not part of its work`,
       { outcome: 'cant_be_done' });
     }
     if (!isPersistent) handBackToMaker(agentId, `helper ended (complete_task ${status})`);
@@ -573,7 +579,7 @@ export async function completeAgent(
     agentId,
     status: isPersistent ? 'idle' : 'terminated',
   });
-
+  if (!isPersistent) broadcast({ type: 'agent:terminated', agentId, reason: `complete_task ${status}` });
 }
 
 // ── Extend a held agent's timeout ──
@@ -777,7 +783,7 @@ export async function applySpawnTimeoutDecision(opts: {
     db.prepare(`UPDATE agents SET timeout_decision_pending = 0, updated_at = datetime('now') WHERE id = ?`).run(agentId);
     terminateAgent(agentId, `Timeout decision: creator chose terminate`);
     await recordTimeoutDecision(agent.task_id, callerAgentId, agentId, agent.name, 'terminate', null);
-    return { ok: true, message: `Sub-agent "${agent.name}" (${agentId.slice(0, 8)}) stopped, as you decided. Any in-progress tasks it held were auto-paused for reassignment.` };
+    return { ok: true, message: `Sub-agent "${agent.name}" (${agentId.slice(0, 8)}) stopped, as you decided. Any open tasks it had went, paused, to the agent that made it, or to the main agent if that one has ended.` };
   }
 
   const minutes = typeof extendMinutes === 'number' && Number.isFinite(extendMinutes) ? Math.round(extendMinutes) : 0;
@@ -882,7 +888,7 @@ function handBackToMaker(agentId: string, door: string): void {
   const tasks = getDb().prepare(`SELECT w.id AS id, w.hold_kind AS hold, w.assigned_to_group AS grp FROM work w
     WHERE ${taskScope('w')} AND COALESCE(w.assignee_agent, w.agent_id) = ? AND ${workingExpr('w', true)}`).all(agentId) as Array<{ id: string; hold: string | null; grp: string | null }>;
   for (const { id, hold, grp } of tasks) {
-    if (!hold) setHold(id, 'paused', `its agent ended (${door}); resume or close it from the dashboard`, 'engine');
+    if (!hold) setHold(id, 'paused', `its helper "${nameOf(agentId)}" ended`, 'engine');
     if (grp) continue;
     const moved = moveAssignee({ taskId: id, by: 'engine', actorId: agentId, cause: 'assignee_gone', to: { agentId: to }, door });
     if (!moved.ok) logger.warn('a task stays with its ended agent', { agentId, taskId: id, why: moved.text }, agentId);

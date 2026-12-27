@@ -97,6 +97,12 @@ describe('POST /agents — the timeout form and the blank-name door', () => {
     expect(at).not.toContain('Z');
   });
 
+  it('a ronin has no time limit, so one typed for it is not stored', async () => {
+    const res = await agentsRouter.request('/', json('POST', { name: 'Scout', systemPrompt: 'x', timeout: 3600, classification: 'ronin' }));
+    expect(res.status).toBe(201);
+    expect(db().prepare("SELECT max_runtime, timeout_at FROM agents WHERE name = 'Scout'").get()).toEqual({ max_runtime: null, timeout_at: null });
+  });
+
   it('a negative timeout is refused and creates no agent', async () => {
     const before = agentCount();
     const res = await agentsRouter.request('/', json('POST', { name: 'Runner', systemPrompt: 'x', timeout: -5 }));
