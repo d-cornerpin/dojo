@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import type { Page, ElementHandle } from 'playwright';
+import type { Page, Frame, ElementHandle } from 'playwright';
 import { outsideSpan } from '../../tools/external-content.js';
 
 export class BrowserFault extends Error { }
@@ -44,11 +44,11 @@ const prose = new Set(
 );
 const groups = new Set('row listitem dialog group region form iframe article alertdialog'.split(' '));
 const fields = new Set('textbox searchbox spinbutton combobox'.split(' '));
-type Row = { text: string; key: string; role: string; name: string; ref?: string; disabled: boolean; urgent: boolean; near?: string; };
+type Row = { text: string; key: string; role: string; name: string; ref?: string; disabled: boolean; urgent: boolean; near?: string; listed?: boolean; };
 type Tree = Record<string, unknown>;
 const asNode = (n: unknown): Tree => (n && typeof n === 'object' ? (n as Tree) : {});
 const kids = (n: Tree) => (Array.isArray(n.children) ? n.children : []);
-const wordsIn = (n: Tree): string => label([n.name ?? n.text, ...kids(n).map((c) => (typeof c === 'string' ? c : wordsIn(asNode(c))))].filter(Boolean).join(' '));
+const wordsIn = (n: Tree): string => fields.has(String(n.role)) ? label(n.name) : label([n.name ?? n.text, ...kids(n).map((c) => (typeof c === 'string' ? c : wordsIn(asNode(c))))].filter(Boolean).join(' '));
 const holdsControl = (n: Tree): boolean => kids(n).map(asNode).some((c) => interactive.has(String(c.role)) || holdsControl(c));
 function rows(tree: unknown, scrub: (s: string) => string): Row[] {
   if (!Array.isArray(tree)) throw new BrowserFault('Page structure unavailable. Use extract with a goal.');
@@ -60,7 +60,7 @@ function rows(tree: unknown, scrub: (s: string) => string): Row[] {
   };
   let count = 0;
   let heading = '';
-  const visit = (v: unknown, scope: string[], depth: number, modal: boolean) => {
+  const visit = (v: unknown, scope: string[], depth: number, modal: boolean, listed: boolean) => {
     if (++count > 16000 || depth > 60) return;
     if (typeof v === 'string') {
       addText(v, modal);
@@ -68,8 +68,9 @@ function rows(tree: unknown, scrub: (s: string) => string): Row[] {
     }
     const n = asNode(v);
     const role = String(n.role ?? '');
-    const clickable = !interactive.has(role) && n.cursor === 'pointer';
-    const raw = typeof n.name === 'string' && n.name ? n.name : clickable ? wordsIn(n) : '';
+    // A named box with nothing inside is the line that folds a section open.
+    const clickable = !interactive.has(role) && (n.cursor === 'pointer' || (role === 'generic' && !!n.name && !n.text && !kids(n).length));
+    const raw = typeof n.name === 'string' && n.name ? n.name : clickable || (interactive.has(role) && !fields.has(role)) ? wordsIn(n) : '';
     if (role === 'heading') heading = raw || label(n.text);
     const name = label(scrub(raw));
     const urgent = modal || ['dialog', 'alertdialog', 'alert', 'status'].includes(role);
@@ -114,9 +115,9 @@ function rows(tree: unknown, scrub: (s: string) => string): Row[] {
       ]
         .filter(Boolean)
         .join(' ');
-      out.push({ near: scrub((scope.length ? scope : [heading]).join(' ')), ref, key, text, role, name, disabled: n.disabled === true, urgent });
+      out.push({ near: scrub((scope.length ? scope : [heading]).join(' ')), listed, ref, key, text, role, name, disabled: n.disabled === true, urgent });
       if (clickable || fields.has(role) || ['button', 'link', 'option'].includes(role)) return;
-    } else if (raw && role !== 'generic') addText(raw, urgent);
+    } else if (raw && role !== 'generic') addText(['checkbox', 'radio', 'switch'].includes(role) ? role + ' ' + JSON.stringify(raw) + ' no ref, click its label with selector' : raw, urgent);
     if (fields.has(role)) return;
     if (!isAction && !fields.has(role) && role !== 'option' && n.text !== raw) addText(n.text, urgent);
     // A changed amount alongside an otherwise identical action must invalidate that action.
@@ -129,9 +130,9 @@ function rows(tree: unknown, scrub: (s: string) => string): Row[] {
         .join(' ')
       : '';
     const next = groups.has(role) ? [...scope, [raw, nearby].filter(Boolean).join(' ') || role] : scope;
-    for (const c of children) visit(c, next, depth + 1, urgent);
+    for (const c of children) visit(c, next, depth + 1, urgent, listed || role === 'listitem' || role === 'row');
   };
-  for (const n of tree) visit(n, [], 0, false);
+  for (const n of tree) visit(n, [], 0, false, false);
   // A ref stays bound to its native element. The visible ordinal also becomes part of the stale check.
   const byText = new Map<string, Row[]>();
   for (const row of out)
@@ -150,20 +151,27 @@ function rows(tree: unknown, scrub: (s: string) => string): Row[] {
 }
 
 let serial = randomInt(10000, 900000);
-const stale = () => new BrowserFault('STALE. Page or target changed. Use state and choose again.');
+const stale = () => new BrowserFault('STALE. Page or target changed. Use state and choose again. If it keeps changing, use a selector such as text=Buy now.');
 export type Picked = { handle: ElementHandle; role: string; name: string; validate: () => void; };
 export class Observation {
   private generation = 0;
   private shown = new Map<string, Row>();
-  private continuation?: { id: string; query: string; offset: number; rotation: number; signature: string; };
+  private continuation?: { id: string; query: string; offset: number; rotation: number; };
   private prior = new Set<string>();
   private warned = new Set<string>();
+  private reloaded = new Set<Frame>();
   constructor(
     readonly page: Page,
     readonly scrub: (s: string) => string,
   ) {
-    page.on('framenavigated', this.invalidate);
-    page.on('framedetached', this.invalidate);
+    // A new document retires the controls of its own frame. An address that moves inside the same document retires none.
+    const loading = new Set<Frame>();
+    page.on('request', (r) => { if (r.isNavigationRequest()) loading.add(r.frame()); });
+    page.on('framenavigated', (f) => {
+      if (!loading.delete(f) && /^https?:/.test(f.url())) return;
+      if (f === page.mainFrame()) this.invalidate();
+      else this.reloaded.add(f);
+    });
     page.on('close', this.invalidate);
   }
   invalidate = () => {
@@ -177,11 +185,11 @@ export class Observation {
   async read(query = '', cursor?: string): Promise<string> {
     const saved = this.continuation;
     this.invalidate();
+    this.reloaded.clear();
     const gen = this.generation;
     const all = await this.capture();
     if (this.generation !== gen) throw stale();
-    const signature = JSON.stringify(all.map((r) => r.key));
-    if (cursor && (!saved || saved.id !== cursor || saved.signature !== signature)) throw stale();
+    if (cursor && saved?.id !== cursor) throw stale();
     const term = (cursor ? saved!.query : query).toLowerCase();
     const offset = cursor ? saved!.offset : 0;
     const version = String(++serial);
@@ -192,9 +200,9 @@ export class Observation {
     let rotation = cursor ? saved!.rotation : 0;
     if (rotation) ordered.push(...ordered.splice(0, rotation));
     if (!cursor && !query && ordered.length > 15 && !ordered[0].urgent) {
-      const anchor = await this.page.evaluate(`(()=>{if(!scrollY)return '';for(let i=1;i<8;i++){
-        const e=document.elementFromPoint(innerWidth/3,innerHeight*i/9);
-        const t=e?.innerText?.trim().split('\\n')[0];if(t&&t.length<100)return t;
+      const anchor = await this.page.evaluate(`(()=>{if(!scrollY)return '';for(let i=1;i<22;i++){
+        const e=document.elementFromPoint(innerWidth/3,innerHeight*i/22);
+        const t=e&&e.getBoundingClientRect().top>=0&&e.innerText?.trim().split('\\n')[0];if(t&&t.length<100)return t;
       }return ''})()`).catch(() => null);
       const at = anchor ? ordered.findIndex(r => r.text.includes(String(anchor))) : -1;
       if (at > 0) rotation = at;
@@ -213,7 +221,7 @@ export class Observation {
     }
     this.prior = new Set(all.map((r) => r.key));
     const next = offset + lines.length;
-    if (next < ordered.length) this.continuation = { id: 'p' + version, query: term, offset: next, rotation, signature };
+    if (next < ordered.length) this.continuation = { id: 'p' + version, query: term, offset: next, rotation };
     const header =
       label(this.scrub(publicAddress(this.page.url())), 1200) + ' · ' + label(this.scrub(await this.page.title()));
     if (this.generation !== gen) throw stale();
@@ -229,21 +237,28 @@ export class Observation {
       if (gen !== this.generation || this.page.isClosed()) throw stale();
     };
     if (!expected && !selector) throw stale();
-    const loc = expected ? this.page.getByRef(expected.ref!) : this.page.locator(selector!);
+    const fresh = expected ? await this.capture() : [];
+    // The page may have built the control anew: the only one with this role, name and link in a row that reads the same.
+    const kind = (r?: Row) => r?.key.slice(r.key.indexOf(','));
+    const now = expected && (fresh.find((r) => r.key === expected.key) ??
+      (/ \(item \d+ of \d+\)$/.test(expected.text) ? undefined : fresh.find((r) => r.listed && r.text === expected.text && r.near === expected.near && kind(r) === kind(expected))));
+    if (expected && !now) throw stale();
+    const loc = now ? this.page.getByRef(now.ref!) : this.page.locator(selector!);
     const count = await loc.count();
     if (count !== 1) throw selector ? new BrowserFault('Selector matched ' + count + ' elements. Use state and choose one ref.') : stale();
     const handle = await loc.elementHandle({ timeout: 1500 });
     try {
-      if (expected) {
-        const fresh = await this.capture();
-        const now = fresh.find((r) => r.key === expected.key);
-        if (!now) throw stale();
-        if (now.near !== expected.near && !this.warned.has(now.key)) {
+      if (expected && now) {
+        const frame = await handle.ownerFrame();
+        if (frame && this.reloaded.has(frame)) throw stale();
+        // A second try passes beside words that merely tick, never when the row itself moved.
+        const another = (list: Row[], near?: string) => list.some((r) => r.ref && r.key !== now.key && r.near === near);
+        if (now.near !== expected.near && (!this.warned.has(now.key) || another(fresh, expected.near) || another([...this.shown.values()], now.near))) {
           this.warned.add(now.key);
           throw new BrowserFault('CHANGED. Text beside this control changed from ' + outsideSpan(label(expected.near)) + ' to ' + outsideSpan(label(now.near)) + ' Use state; if you still want it, choose it again.');
         }
         if (!readOnly) this.warned.delete(now.key);
-        if (expected.disabled) throw new BrowserFault('BLOCKED. This control is disabled.');
+        if (now.disabled) throw new BrowserFault('BLOCKED. This control is disabled. Fill what is missing, press Tab in the last field, then look again.');
       }
       validate();
       if (!readOnly) { this.shown.clear(); this.continuation = undefined; }

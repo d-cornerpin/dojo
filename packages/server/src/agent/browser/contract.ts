@@ -8,53 +8,50 @@ export function normalizeBrowserArgs(raw: Record<string, unknown>) {
   }
   if (a.action === 'navigate' && typeof a.url === 'string') {
     a.url = a.url.trim();
-    if (typeof a.url === 'string' && /^[\w.-]+\.[\w-]+(?::\d+)?(?:[/?#]|$)/.test(a.url)) a.url = 'https://' + a.url;
+    if (/^(?:localhost|\d+(?:\.\d+){3})(?::\d+)?(?:[/?#]|$)/.test(String(a.url))) a.url = 'http://' + a.url;
+    else if (/^[\w.-]+\.[\w-]+(?::\d+)?(?:[/?#]|$)/.test(String(a.url))) a.url = 'https://' + a.url;
   }
-  if (typeof a.ref === 'string') a.ref = a.ref.replace(/^\[(r\d+)\]$/, '$1');
-  if (a.action === 'navigate' && typeof a.url === 'string' && /^localhost(:\d+)?(\/|$)/.test(a.url)) a.url = 'http://' + a.url;
+  const ref = /^\[?r?(\d+)\]?$/.exec(String(a.ref ?? '').trim());
+  if (ref) { a.ref = 'r' + ref[1]; delete a.selector; }
   return a;
 }
 const id = z.string().min(1).max(80);
 const target = { ref: id.optional(), selector: z.string().trim().min(1).max(512).optional() };
 const keys = ['Enter', 'Escape', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const;
 const actions = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('navigate'), url: z.string().url().max(8192) }).strict(),
+  z.object({ action: z.literal('navigate'), url: z.string().url().max(8192) }),
   z
-    .object({ action: z.literal('state'), query: z.string().trim().min(1).max(150).optional(), cursor: id.optional() })
-    .strict(),
-  z.object({ action: z.literal('click'), accept: z.boolean().optional(), ...target }).strict(),
-  z.object({ action: z.literal('type'), ...target, text: z.string().max(16000) }).strict(),
-  z.object({ action: z.literal('check'), ref: id, checked: z.boolean() }).strict(),
-  z.object({ action: z.literal('select'), ref: id, option: z.string().min(1).max(500) }).strict(),
-  z.object({ action: z.literal('press'), ref: id, key: z.enum(keys) }).strict(),
+    .object({ action: z.literal('state'), query: z.string().trim().min(1).max(150).optional(), cursor: id.optional() }),
+  z.object({ action: z.literal('click'), accept: z.boolean().optional(), ...target }),
+  z.object({ action: z.literal('type'), ...target, text: z.string().max(16000) }),
+  z.object({ action: z.literal('check'), ref: id, checked: z.boolean() }),
+  z.object({ action: z.literal('select'), ref: id, option: z.string().min(1).max(500) }),
+  z.object({ action: z.literal('press'), ref: id, key: z.enum(keys) }),
   z
     .object({
       action: z.literal('scroll'),
       scroll_direction: z.enum(['up', 'down']).default('down'),
       scroll_amount: z.number().int().min(1).max(8000).default(500),
-    })
-    .strict(),
-  z.object({ action: z.literal('extract'), goal: z.string().trim().min(1).max(1000) }).strict(),
-  z.object({ action: z.literal('screenshot') }).strict(),
+    }),
+  z.object({ action: z.literal('extract'), goal: z.string().trim().min(1).max(1000) }),
+  z.object({ action: z.literal('screenshot') }),
   z
     .object({
       action: z.literal('hand_over'),
       reason: z.string().trim().min(1).max(240).optional(),
       mode: z.enum(['dashboard', 'mac']).optional(),
-    })
-    .strict(),
-  z.object({ action: z.literal('close') }).strict(),
-  z.object({ action: z.literal('tabs') }).strict(),
-  z.object({ action: z.literal('switch_tab'), tab: id }).strict(),
-  z.object({ action: z.literal('close_tab'), tab: id }).strict(),
-  z.object({ action: z.literal('back') }).strict(),
-  z.object({ action: z.literal('upload'), ref: id, path: z.string().startsWith('/').max(4096) }).strict(),
-  z.object({ action: z.literal('downloads') }).strict(),
+    }),
+  z.object({ action: z.literal('close') }),
+  z.object({ action: z.literal('tabs') }),
+  z.object({ action: z.literal('switch_tab'), tab: id }),
+  z.object({ action: z.literal('close_tab'), tab: id }),
+  z.object({ action: z.literal('back') }),
+  z.object({ action: z.literal('upload'), ref: id, path: z.string().startsWith('/').max(4096) }),
+  z.object({ action: z.literal('downloads') }),
   z
-    .object({ action: z.literal('save_download'), download_id: id, destination: z.string().startsWith('/').max(4096) })
-    .strict(),
-  z.object({ action: z.literal('deliver_download'), download_id: id }).strict(),
-  z.object({ action: z.literal('link'), ref: id }).strict(),
+    .object({ action: z.literal('save_download'), download_id: id, destination: z.string().startsWith('/').max(4096) }),
+  z.object({ action: z.literal('deliver_download'), download_id: id }),
+  z.object({ action: z.literal('link'), ref: id }),
 ]);
 export type BrowserAction = z.output<typeof actions>;
 export const browserArgs = actions

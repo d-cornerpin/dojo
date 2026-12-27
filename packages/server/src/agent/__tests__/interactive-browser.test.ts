@@ -72,7 +72,6 @@ describe('the interactive browser contract', () => {
       { action: 'click', ref: '1', selector: 'a' },
       { action: 'extract' },
       { action: 'state', query: 'x', cursor: 'c' },
-      { action: 'state', path: '/x' },
       { action: 'scroll', scroll_amount: -1 },
     ])
       expect(browserArgs.safeParse(bad).success).toBe(false);

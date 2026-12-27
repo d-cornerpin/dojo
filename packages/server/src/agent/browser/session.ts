@@ -3,7 +3,7 @@ import { waitForOwner, endRequest, type OpenRequest } from './handoff.js';
 import { createLogger } from '../../logger.js';
 import type { BrowserAction } from './contract.js';
 import { outsideSpan } from '../../tools/external-content.js';
-import { BrowserFault, Observation, settle, origin, publicAddress } from './observe.js';
+import { BrowserFault, Observation, label, settle, origin, publicAddress } from './observe.js';
 import { Transfers, uploadPayload } from './transfers.js';
 import { Control, bounded } from './control.js';
 import { turnContext } from '../turn-context.js';
@@ -180,13 +180,14 @@ export class AgentBrowser {
     }
     page.on('domcontentloaded', () => { void this.persist(false); void page.title().then(title => { tab.title = title; }).catch(() => { }); });
     page.on('dialog', (d) => {
+      const alert = d.type() === 'alert';
+      const accept = (this.yes && !alert) || d.type() === 'beforeunload';
+      if (!alert) this.yes = false;
       if (this.control.paused && this.current === tab) {
         this.control.question(d);
         return;
       }
-      const accept = this.yes || d.type() === 'beforeunload';
-      this.yes = false;
-      this.note('Site ' + d.type() + ' ' + outsideSpan(this.scrub(d.message())) + (accept ? ' Accepted.' : ' Dismissed. To confirm, repeat click with accept:true. For text use hand_over.'));
+      this.note('Site ' + d.type() + ' ' + outsideSpan(this.scrub(d.message())) + (accept ? ' Accepted.' : alert ? ' Closed.' : ' Dismissed. To confirm, repeat click with accept:true. For text use hand_over.'));
       void (accept ? d.accept() : d.dismiss()).catch(() => { });
     });
     // A tab opened by a link arrives after its first navigation.
@@ -443,6 +444,8 @@ export class AgentBrowser {
     if (a.action === 'switch_tab') {
       await this.control.detach();
       this.current = chosen;
+      const pdf = await this.pdf(chosen.page);
+      if (pdf) return chosen.id + pdf;
     } else await chosen.page.close();
     return this.current ? this.view(this.current) : 'Tab closed. Use tabs or navigate.';
   }
@@ -454,6 +457,8 @@ export class AgentBrowser {
   private async perform(a: Exclude<BrowserAction, { action: 'close'; }>, signal: AbortSignal, expectedSite?: string): Promise<string> {
     const timeout = { timeout: 4000, signal };
     signal.throwIfAborted();
+    // The yes waits for a question the site asks late, until the agent does something else.
+    if (a.action !== 'state') this.yes = false;
     if (a.action === 'tabs') return this.listing();
     if (a.action === 'downloads') return this.files.summary();
     if (a.action === 'save_download' || a.action === 'deliver_download')
@@ -526,10 +531,8 @@ export class AgentBrowser {
       if (a.action === 'navigate' && !/^https?:\/\//i.test(a.url))
         throw new BrowserFault('Use an HTTP or HTTPS address.');
       this.invalidate();
-      this.inFlight = true;
       const nav = { waitUntil: 'domcontentloaded' as const, timeout: 18000, signal };
       const response = a.action === 'navigate' ? await page.goto(a.url, nav) : await page.goBack(nav);
-      this.inFlight = false;
       receipt = 'Navigation observed' + (response ? ' · HTTP ' + response.status() : '') + '.';
     } else if (a.action === 'scroll') {
       const point = await page.evaluate(`(()=>{
@@ -542,7 +545,8 @@ export class AgentBrowser {
       await page.mouse.wheel(0, (a.scroll_direction === 'up' ? -1 : 1) * a.scroll_amount);
       receipt = 'Scrolled.';
     } else {
-      const choice = await tab.view.pick(a.ref, 'selector' in a ? a.selector : undefined);
+      // A select that names the choices keeps its ref for the second try.
+      const choice = await tab.view.pick(a.ref, 'selector' in a ? a.selector : undefined, a.action === 'select');
       const h = choice.handle;
       try {
         const data = a.action === 'upload' ? await uploadPayload(a.path) : undefined;
@@ -559,18 +563,27 @@ export class AgentBrowser {
           const options = await h.evaluate((element) =>
             Array.from((element as unknown as { options: { label: string; }[]; }).options ?? [], (o) => o.label),
           );
-          if (options.filter((o) => o === a.option).length !== 1)
-            throw new BrowserFault('No unique option. Open the list and choose an item.');
+          if (options.filter((o) => o === a.option).length !== 1) {
+            const near = options.filter((o) => a.option.toLowerCase().split(/\s+/).every((w) => o.toLowerCase().includes(w)));
+            throw new BrowserFault('No single option has that exact label. Options: ' + outsideSpan(label(this.scrub((near.length ? near : options).join(' | ')), 1600)));
+          }
         }
+        // A change that sends the form takes its page away: then nothing is left to read back.
+        const verified = async (read: Promise<boolean>, words: string) => {
+          const kept = await read.catch(() => undefined);
+          if (kept === false) throw new Error();
+          return kept ? words : 'The page changed. Check the result.';
+        };
+        const press = { ...timeout, noWaitAfter: true };
         choice.validate();
         guard();
         this.inFlight = true;
         if (a.action === 'click') {
           this.yes = a.accept === true;
-          await h.click({ ...timeout, noWaitAfter: true });
+          await h.click(press);
           receipt = 'Clicked. Check the result.';
         } else if (a.action === 'press') {
-          await h.press(a.key, timeout);
+          await h.press(a.key, press);
           receipt = 'Key sent. Check the result.';
         } else if (a.action === 'type') {
           const editable = await h.evaluate((e) => ({
@@ -592,21 +605,17 @@ export class AgentBrowser {
             const label = await h.evaluateHandle(e => (e as unknown as { labels?: Element[]; }).labels?.[0]);
             try {
               const target = label.asElement();
-              if (target && await target.isVisible() && !await h.click({ ...timeout, trial: true, timeout: 500 }).then(() => true, () => false)) await target.click(timeout);
-              else await h.setChecked(a.checked, timeout);
+              const covered = target && await target.isVisible() && !await h.click({ ...timeout, trial: true, timeout: 500 }).then(() => true, () => false);
+              await (covered ? target : h).click(press);
             } finally { await label.dispose(); }
           }
-          if ((await h.isChecked()) !== a.checked) throw new Error();
-          receipt = 'Checked state verified.';
+          receipt = await verified(h.isChecked().then((now) => now === a.checked), 'Checked state verified.');
         } else if (a.action === 'select') {
           await h.selectOption({ label: a.option }, timeout);
-          if (
-            (await h.evaluate(
-              (e) => (e as unknown as { selectedOptions: { label: string; }[]; }).selectedOptions[0]?.label,
-            )) !== a.option
-          )
-            throw new Error();
-          receipt = 'Selection verified.';
+          receipt = await verified(
+            h.evaluate((e, option) => (e as unknown as { selectedOptions: { label: string; }[]; }).selectedOptions[0]?.label === option, a.option),
+            'Selection verified.',
+          );
         } else {
           let input = h;
           if (!(await h.evaluate((e) => (e as unknown as { type: string; }).type === 'file'))) {
@@ -614,12 +623,11 @@ export class AgentBrowser {
             input = picker.element();
             await picker.setFiles(data!.real, timeout);
           } else await h.setInputFiles(data!.real, timeout);
-          if ((await input.evaluate((e) => (e as unknown as { files: { size: number; }[]; }).files[0]?.size)) !== data!.size)
-            throw new Error();
-          receipt = 'File attached. Check the site for delivery.';
+          receipt = await verified(
+            input.evaluate((e, size) => (e as unknown as { files: { size: number; }[]; }).files[0]?.size === size, data!.size),
+            'File attached. Check the site for delivery.',
+          );
         }
-        this.inFlight = false;
-
       } finally {
         await h.dispose().catch(() => { });
       }
@@ -628,11 +636,8 @@ export class AgentBrowser {
     signal.throwIfAborted();
     if (page.isClosed() && this.current) return receipt + ' That tab closed itself.\n' + (await this.view(this.current));
     guard();
-    if ((await page.evaluate('document.contentType').catch(() => '')) === 'application/pdf') {
-      await page.evaluate('{const a=document.createElement("a");a.href=location.href;a.download="";document.body.append(a);a.click()}');
-      await new Promise((done) => setTimeout(done, 300));
-      return receipt + ' This is a PDF file. ' + this.events.splice(0).join(' ');
-    }
+    const pdf = await this.pdf(page);
+    if (pdf) return receipt + pdf;
     return (
       receipt +
       ' ' +
@@ -640,6 +645,12 @@ export class AgentBrowser {
       '\n' +
       (await this.view(tab).catch(() => 'View changed. Use state. Do not repeat the action.'))
     );
+  }
+  private async pdf(page: Page) {
+    if ((await page.evaluate('document.contentType').catch(() => '')) !== 'application/pdf') return '';
+    await page.evaluate('{const a=document.createElement("a");a.href=location.href;a.download="";document.body.append(a);a.click()}');
+    await new Promise((done) => setTimeout(done, 300));
+    return ' This is a PDF file. ' + this.events.splice(0).join(' ');
   }
   private async recover() {
     const tab = this.current;
@@ -665,7 +676,7 @@ export class AgentBrowser {
   async run(a: BrowserAction, outer: AbortSignal, expectedSite?: string) {
     if (a.action === 'close') { await this.close(); return 'Browser closed.'; }
     const interrupt = this.interrupt = new AbortController();
-    const timer = AbortSignal.timeout(a.action === 'navigate' || a.action === 'hand_over' ? 21000 : a.action === 'extract' || a.action === 'screenshot' || a.action.endsWith('_download') ? 60000 : 8500);
+    const timer = AbortSignal.timeout(a.action === 'navigate' || a.action === 'hand_over' ? 21000 : a.action === 'extract' || a.action === 'screenshot' || a.action.endsWith('_download') ? 60000 : 25000);
     const signal = AbortSignal.any([outer, timer, interrupt.signal]);
     signal.throwIfAborted();
     const before = this.current;
@@ -679,15 +690,15 @@ export class AgentBrowser {
       const msg = String(err);
       if (/download is starting/i.test(msg)) return 'Download started. Check downloads.';
       const reason = timer.aborted || (/timeout/i.test(msg) && !/intercepts pointer|not visible|not enabled|not editable|outside of the viewport/i.test(msg)) ? 'Timed out' : signal.aborted ? 'Stopped' :
-        msg.match(/net::ERR_[A-Z_]+/)?.[0] ?? (/intercepts pointer|not visible|not enabled|not editable|outside of the viewport/i.test(msg) ? 'BLOCKED by a banner or disabled control' :
-          /malformed value|cannot type text/i.test(msg) ? 'Invalid value. Use YYYY-MM-DD for dates or digits for numbers' :
+        msg.match(/net::ERR_[A-Z_]+/)?.[0] ?? (/intercepts pointer|not visible|not enabled|not editable|outside of the viewport/i.test(msg) ? 'BLOCKED by a banner or disabled control. Close the banner or fill what is missing first' :
+          /malformed value|cannot type text/i.test(msg) ? 'Invalid value. Use YYYY-MM-DD for a date, HH:MM for a time, YYYY-MM for a month, YYYY-MM-DDTHH:MM for both, digits for a number' :
             /executable|launch|chromium/i.test(msg) ? 'Cannot launch Chromium. Check Setup and disk space' : 'Browser operation failed');
-      log.warn('Browser operation interrupted', { action: a.action, reason }, this.agentId);
+      log.warn('Browser operation interrupted', { action: a.action, reason, error: this.scrub(msg.split('\n')[0].replace(/[?#]\S*/g, '')) }, this.agentId);
       this.invalidate();
       const lost = !this.disposed && (signal.aborted || reason === 'Timed out' || reason.startsWith('net::')) ? await this.recover() : '';
       throw new BrowserFault(reason + '.' + (lost || ' Inspect state or navigate to a new address.') + (this.inFlight ? ' Check for confirmation before repeating.' : ''));
     } finally {
-      this.inFlight = this.yes = false;
+      this.inFlight = false;
       signal.removeEventListener('abort', stop);
       this.interrupt = undefined;
     }
