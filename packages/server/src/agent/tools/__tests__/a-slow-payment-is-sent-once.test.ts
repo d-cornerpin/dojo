@@ -13,7 +13,7 @@ const { act, open, ref } = await browserPages({
     orders++;
     setTimeout(() => res.end('<title>Done</title><p>Payment received</p>'), Number(req.url!.split('=')[1]) * 1000);
   },
-  '/framed': '<iframe srcdoc="<form method=post action=/pay?seconds=8><button>Pay 60 euro</button></form>"></iframe>',
+  '/framed': '<button>Help</button><iframe srcdoc="<form method=post action=/pay?seconds=8><button>Pay 60 euro</button></form>"></iframe>',
   '/never': '<form method="post" action="/hang"><button>Pay 50 euro</button></form>',
   '/hang': () => { orders++; },
 });
@@ -34,11 +34,15 @@ it.each([
   expect(orders).toBe(1);
 }, 40_000);
 
-it('says that a payment inside a frame is still being sent', async () => {
+it('says that a payment inside a frame is still being sent, and does not offer it again', async () => {
   orders = 0;
   const view = await act({ action: 'click', ref: ref(await open('/framed'), 'Pay 60') });
-  expect(view).toContain('still sending');
-  expect(await act({ action: 'state' }), 'and the next look says it too').toContain('still sending');
+  const next = await act({ action: 'state' });
+  for (const look of [view, next]) {
+    expect(look).toContain('still sending');
+    expect(() => ref(look, 'Pay 60'), 'no reference to press again').toThrow('No control');
+    expect(ref(look, 'Help'), 'the rest of the page stays usable').toMatch(/^r\d+$/);
+  }
   await expect.poll(() => act({ action: 'state' }), { timeout: 15_000 }).toContain('Payment received');
   expect(await act({ action: 'scroll', scroll_amount: 10 })).not.toContain('still sending');
   expect(orders).toBe(1);

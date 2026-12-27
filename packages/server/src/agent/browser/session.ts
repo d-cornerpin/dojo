@@ -436,7 +436,7 @@ export class AgentBrowser {
   private async view(tab: Tab, query?: string, cursor?: string) {
     const result = await tab.view.read(query, cursor);
     const events = this.events.splice(0);
-    if (tab.view.sending()) events.push('A frame of the page is still sending. Check for confirmation before repeating.');
+    if (tab.view.sending().length) events.push('A frame of the page is still sending. Check for confirmation before repeating.');
     return [tab.id, ...events, result].join('\n');
   }
   private async changeTab(a: Extract<BrowserAction, { action: 'switch_tab' | 'close_tab'; }>) {

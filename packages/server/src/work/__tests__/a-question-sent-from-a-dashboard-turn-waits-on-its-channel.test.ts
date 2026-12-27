@@ -91,6 +91,7 @@ async function asksBy(way: Way, title = ASK, closing = `I asked you there: ${ASK
 it.each(Object.keys(WAYS) as Way[])('a question sent by %s waits there until he answers there', async (way) => {
   await asksBy(way);
   expect(asked()).toEqual([[ASK, way]]);
+  expect(listActivity({ filter: 'yours', q: '', before: null }).items.map((i) => i.text), 'the row is the question, without a subject').toEqual([ASK]);
   await says('What is two plus two?');
   expect(asked(), 'words in the chat leave it').toEqual([[ASK, way]]);
   later();

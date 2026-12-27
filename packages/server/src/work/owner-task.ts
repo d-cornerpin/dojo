@@ -147,13 +147,13 @@ export async function settleOwnerTasks(agentId: string): Promise<boolean> {
 async function broughtBy(agentId: string, turn: number | null, question: string): Promise<string> {
   const { sendReachedOwner } = await import('../services/owner-now.js');
   const toHim = sendReachedOwner(), db = getDb();
-  const sent = (db.prepare(`SELECT d.channel, d.recipient_id AS recipient, d.conversation_id AS conversationId, unixepoch(d.created_at) * 1000 + 999 AS at, m.id AS messageId,
+  const sent = (db.prepare(`SELECT d.tool, d.channel, d.recipient_id AS recipient, d.conversation_id AS conversationId, unixepoch(d.created_at) * 1000 + 999 AS at, m.id AS messageId,
       COALESCE(m.content, CASE WHEN json_valid(d.payload_json) THEN json_extract(d.payload_json, '$.text') END, '') AS words
     FROM deliveries d LEFT JOIN turns t ON t.agent_id = d.agent_id AND t.turn_number = d.turn_number
     LEFT JOIN messages m ON m.id = CASE WHEN d.tool = 'auto-route' THEN t.answer_message_id ELSE d.message_id END
     WHERE d.agent_id = ? AND d.turn_number = ? AND d.outcome IN ('delivered', 'pending') AND d.channel <> 'voice' AND d.tool <> 'engine-ack'
       AND (m.id IS NOT NULL OR d.channel <> 'dashboard') AND (m.id IS NULL OR (${bubble('m')})) ORDER BY d.rowid DESC`)
-    .all(agentId, turn) as Array<{ channel: DeliveryInput['channel']; recipient: string | null; conversationId: string | null; at: number; messageId: string | null; words: string }>)
+    .all(agentId, turn) as Array<{ tool: string; channel: DeliveryInput['channel']; recipient: string | null; conversationId: string | null; at: number; messageId: string | null; words: string }>)
     .filter((d) => toHim(d.channel, d.recipient));
   const holds = sent.filter((d) => normalizeQuote(plainWords(d.words)).includes(normalizeQuote(plainWords(question))));
   const from = holds.length ? holds : sent, by = from.find((d) => d.channel !== 'dashboard') ?? from[0];
@@ -163,7 +163,8 @@ async function broughtBy(agentId: string, turn: number | null, question: string)
   const { conversationFor } = await import('../agent/v2/deliveries.js');
   const where = conversationFor({ agentId, tool: '', channel: by.channel, recipientId: by.recipient, outcome: 'delivered',
     conversationId: channelOfConversation(by.conversationId) === by.channel ? by.conversationId : null });
-  const { id } = insertMessage({ agentId, role: 'assistant', content: by.words || question, ...deliveredResult(where, null) });
+  const said = /mail_send$|outlook_send$/.test(by.tool) ? by.words.replace(/^.*\n/, '') : by.words;   // a new mail's words begin with its subject
+  const { id } = insertMessage({ agentId, role: 'assistant', content: said || question, ...deliveredResult(where, null) });
   db.prepare('UPDATE messages SET created_at = ?, sent_at = ? WHERE id = ?').run(by.at, by.at, id);   // the second it was sent: he may have answered since
   return id;
 }

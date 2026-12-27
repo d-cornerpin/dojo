@@ -180,8 +180,8 @@ const MARKS = [
   // A sign the writer escaped is that sign; two backslashes stay, they begin a network path.
   ['sign', /^(.*?)\\([!-/:-@[\]-`{-~])/],
   ['br', /^(.*?)<br\s*\/?>/i],
-  // Of three closing stars the last two are bold's, the first ends the italics inside it.
-  ['strong', new RegExp(`^(.*?)\\*\\*(${SIGN}+?)\\*\\*(?!\\*(?!\\*))`)],
+  // Of three closing stars the last two are bold's, the first ends the italics inside it, unless the third opens new ones.
+  ['strong', new RegExp(`^(.*?)\\*\\*(${SIGN}+?)\\*\\*(?!\\*(?!\\*|[^\\s\\p{P}\\p{S}][^*]*(?<=\\S)\\*))`, 'u')],
   // No blank just inside the stars: "2 * 3 * 4" keeps them.
   ['em', new RegExp(`^(.*?)\\*((?=\\S)${SIGN}+?(?<=\\S))\\*`)],
 ] as const;

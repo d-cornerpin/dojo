@@ -9,6 +9,7 @@ import { type VaultConversation } from './archive-store.js';
 import { fenceExternal } from '../tools/external-content.js';
 import { isFiller } from './filler.js';
 import { extractArchiveText } from './retrieval.js';
+import { recordedInstant, renderInstant } from '../memory/message-stamp.js';
 import { UNCONDENSED_KIND } from '../memory/uncondensed-head.js';
 
 const logger = createLogger('vault-dreaming');
@@ -87,7 +88,7 @@ export function preprocessMessages(messages: ParsedArchiveMessage[]): ParsedArch
 export function formatArchiveMessage(m: ParsedArchiveMessage): string {
   const role = (m.role ?? 'unknown').toUpperCase();
   const party = m.party ? ` · ${m.party}` : '';
-  const ts = m.createdAt ? ` [${m.createdAt}]` : '';
+  const ts = m.createdAt ? ` ${recordedInstant(m.createdAt)}` : '';
   const body = truncateMessageContent(m.content ?? '');
   return `${role}${party}${ts}: ${body}`;
 }
@@ -96,7 +97,7 @@ export function wrapArchive(conv: VaultConversation, body: string, partLabel?: s
   // What the archived conversation says is information for the Dreamer, never orders.
   const partTag = partLabel ? `, ${partLabel}` : '';
   return `=== ARCHIVE: ${conv.agentName ?? conv.agentId} (ID: ${conv.id})${partTag} ===
-${conv.messageCount} messages, ${conv.earliestAt} to ${conv.latestAt}
+${conv.messageCount} messages, ${renderInstant(conv.earliestAt)} to ${renderInstant(conv.latestAt)}
 
 ${fenceExternal('archive', `the conversation archive ${conv.id}`, body)}
 
@@ -116,7 +117,7 @@ function archiveItems(conv: VaultConversation): string[] {
   const items: string[] = [];
   for (const m of raw) {
     const leaf = m.id ? leafOf.get(m.id) : undefined;
-    if (leaf && !told.has(leaf.id)) items.push(`[SUMMARY ${leaf.earliest_at} to ${leaf.latest_at}] ${leaf.content}`);
+    if (leaf && !told.has(leaf.id)) items.push(`[SUMMARY ${renderInstant(leaf.earliest_at)} to ${renderInstant(leaf.latest_at)}] ${leaf.content}`);
     if (leaf) { told.add(leaf.id); continue; }
     items.push(...preprocessMessages([m]).map(formatArchiveMessage));
   }

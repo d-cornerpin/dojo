@@ -71,6 +71,8 @@ it('draws bold italics, a line break and an escaped sign, and leaves code as it 
   expect(said.textContent).toBe('Now and both of themfor $5, 2 * 3, a\\$b<br>');
   expect([...said.querySelectorAll('strong em')].map((e) => e.textContent)).toEqual(['Now', 'of them']);
   expect(said.querySelectorAll('br')).toHaveLength(1);
+  expect(draw('**a***b* c').innerHTML, 'italics may begin where bold ends').toMatch(/<strong[^>]*>a<\/strong><em[^>]*>b<\/em> c/);
+  expect(draw('***Now***, *then*').textContent).toBe('Now, then');
 });
 
 describe('ordinary words', () => {

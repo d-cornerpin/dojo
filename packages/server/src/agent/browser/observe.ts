@@ -177,8 +177,15 @@ export class Observation {
     });
     page.on('close', this.invalidate);
   }
-  /** A form that a frame sent has no answer yet. */
-  sending = () => [...this.loading.values()].some((r) => r.method() === 'POST' && !r.failure() && r.timing().responseStart < 0);
+  /** The frames that sent a form and have no answer yet. */
+  sending = () => [...this.loading].filter(([, r]) => r.method() === 'POST' && !r.failure() && r.timing().responseStart < 0).map(([f]) => f);
+  private async isSending(ref: string) {
+    const frames = this.sending();
+    const h = frames.length ? await this.page.getByRef(ref).elementHandle({ timeout: 500 }).catch(() => null) : null;
+    const frame = await h?.ownerFrame();
+    await h?.dispose();
+    return !!frame && frames.includes(frame);
+  }
   invalidate = () => {
     this.generation++;
     this.shown.clear();
@@ -225,11 +232,13 @@ export class Observation {
     for (const row of ordered.slice(offset)) {
       const k = 'r' + ++serial;
       const changed = !!this.prior.size && !this.prior.has(row.key);
-      const line = (row.ref ? '[' + k + '] ' : '') + (changed ? '* ' : '') + row.text;
+      // What a frame is still sending is shown without a ref: a second press would send it twice.
+      const offered = !!row.ref && !(await this.isSending(row.ref));
+      const line = (offered ? '[' + k + '] ' : '') + (changed ? '* ' : '') + row.text;
       if (lines.length && used + line.length > (query || cursor ? 2600 : 1550)) break;
       used += line.length + 1;
       lines.push(line);
-      if (row.ref) this.shown.set(k, row);
+      if (offered) this.shown.set(k, row);
     }
     this.prior = new Set(all.map((r) => r.key));
     const next = offset + lines.length;
