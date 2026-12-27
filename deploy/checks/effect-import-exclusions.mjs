@@ -41,6 +41,11 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
     klass: 'platform-internal',
     why: 'Browser sign-ins have a dashboard-only selection and sealed state. The browser writes only within that store, never to an agent-supplied location.',
   },
+  {
+    file: 'services/activity.ts',
+    klass: 'platform-internal',
+    why: 'Only asks the size and the presence of files a stored message names, for the dashboard\'s own Activity routes. No tool path reaches it, and nothing is read or written.',
+  },
   // ── THE CARRYING MACHINERY: the layer the surface is funnelled INTO ──────
   {
     file: 'agent/effects/fs.ts',
