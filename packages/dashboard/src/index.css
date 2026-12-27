@@ -879,11 +879,15 @@ details[open] > summary::after { transform: rotate(45deg); }
   color: var(--accent-ink); background: var(--accent-soft);
 }
 .room-menu-key { margin-right: auto; }
-/* The canvas button comes in last in the header, and the shade button slides aside for it. */
-.room { --recall: 0px; }
-.room:has(.room-head .recall) { --recall: 52px; }
+/* The browser and canvas buttons come and go at the header's end, and the shade button slides aside for them. */
+.room { --recall: 0px; --key: 50px; --canvas: 52px; --browser: 64px; }
+.room:has(.room-head .recall) { --recall: var(--canvas); }
+.room:has(.room-head .browser-key) { --recall: var(--browser); }
+.room:has(.room-head .browser-key):has(.room-head .recall) { --recall: calc(var(--canvas) + var(--browser)); }
 .room-head { padding-right: var(--recall); transition: padding-right var(--turn); }
-.room-head .recall { position: absolute; right: 0; animation: room-in var(--turn); }
+.room-head :is(.recall,.browser-key) { position: absolute; right: 0; }
+.room-head .recall { animation: room-in var(--turn); }
+.room-head:has(.recall) .browser-key { right: var(--key); }
 .room-leave.btn { max-width: min(19%,180px); font: var(--t-desc); }
 .room-leave span, .room-agent > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .room-recent { position: absolute; left: 50%; translate: -50% 0; display: flex; gap: 4px; width: max-content; }
@@ -1250,6 +1254,9 @@ details[open] > summary::after { transform: rotate(45deg); }
   .room[data-compact="true"] .dojo3-gauge .bar { width: 20px; }
   .room[data-compact="true"] .dojo3-gauge { padding-inline: 0; }
   .room-head { gap: 0; }
+  /* Three full buttons are wider than the space beside the orb. */
+  .room:has(.room-head .browser-key):has(.room-head .recall) { --key: 36px; }
+  .room-head:has(.browser-key):has(.recall) .room-menu-key ~ .btn--round { --least: var(--key); width: var(--key); }
   .room[data-compact="true"] .room-leave { max-width: 29%; }
   .room .room-menu { padding: 5px; }
   .room:has(.dojo3-notes__more) { --reserve: 112px; }
@@ -1676,9 +1683,9 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
     --read: max(var(--room-top),var(--inset) + .92 * var(--dia) + 64px);
     --measure: min(580px,100% - 14px); --side: calc((100% - var(--measure)) / 2);
     --foot: calc(10px + env(safe-area-inset-bottom,0px));
+    --key: 44px; --canvas: var(--key); --browser: var(--key);
   }
   .room[data-compact="true"] { --dia: 28px; --shift: 37px; --read: var(--room-top); }
-  .room:has(.room-head .recall) { --recall: 47px; }
   .room[data-compact="true"] .room-agent {
     left: 145px; max-width: calc(100% - 207px - var(--recall)); flex-flow: row wrap; align-items: center; gap: 0 4px;
   }
@@ -1699,7 +1706,8 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   .room[data-compact="false"]:has(.orb-progress.is-on) .room-agent { margin-top: 0; }
   .room[data-compact="false"]:has(.room-activity[data-idle="false"]) { --read: calc(var(--inset) + .92 * var(--dia) + 80px); }
   .dojo3-gauge .bar { width: 36px; }
-  .room-head { gap: 3px; }
+  /* The last icon, not the empty edge of its button, ends at the gutter: the buttons keep clear of the orb. */
+  .room-head { gap: 3px; right: calc(var(--room-gutter) - 12px); }
   .room[data-compact="false"] .room-leave { position: absolute; left: 0; top: 80%; max-width: 25%; }
   .room:has(.room-leave) { --low: calc(var(--room-top) + 21px); }
   .room-head .room-leave span { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -1813,11 +1821,6 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
 .browser-preview[data-image=true] img {height:auto;object-fit:contain}
 .browser-pane .dojo3-dock__bar {flex:none}
 .browser-pane .dojo3-dock__actions {display:flex; align-items:center; gap:6px}
-.room:has(.room-head .browser-key) {--browser-space:64px}
-.room:has(.room-head .browser-key):not(:has(.recall)) {--recall:var(--browser-space)}
-.room:has(.room-head .browser-key):has(.room-head .recall) {--recall:calc(52px + var(--browser-space))}
-.room-head .browser-key {position:absolute;right:0}
-.room-head:has(.recall) .browser-key {right:50px}
 @media(min-width:769px){.arrival > .browser-invitation {grid-column:2/-1;padding:0 12px 12px}}
 .arrival__more > .browser-invitation {padding:0}
 .browser-question {display:grid;gap:16px;overflow-wrap:anywhere}
