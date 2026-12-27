@@ -10,6 +10,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { canonicalizeAgentPath, resolveRealPathHardened } from '../path-resolve.js';
 import { requireAuthorized, type EffectRequest } from './capability.js';
@@ -156,6 +157,34 @@ async function readdirAsync(
 ): Promise<string[] | fs.Dirent[]> {
   check('fs_read', target);
   return options === undefined ? fs.promises.readdir(target) : fs.promises.readdir(target, options);
+}
+
+/** Validate the file before giving Playwright its path. No upload buffer in the agent process. */
+export function checkedUpload(target:string) {
+  const {real}=check('fs_read',target);
+  const stat=fs.statSync(real);
+  if (!stat.isFile()) throw Error('Expected a file');
+  return {real,size:stat.size};
+}
+
+/** Publish complete bytes to a new name without replacing an existing destination. */
+export async function createCompleteFile(target:string, data:AsyncIterable<Uint8Array>, signal:AbortSignal):Promise<void> {
+  const file=check('fs_write',target);
+  const temp=path.join(path.dirname(file.real),'.transfer-'+randomUUID());
+  if (fs.lstatSync(file.path, { throwIfNoEntry: false })) throw new Error('Destination already exists');
+  const handle=await fs.promises.open(temp,'wx',0o600);
+  try {
+    try {
+      for await (const chunk of data) {
+        signal.throwIfAborted();
+        await handle.writeFile(chunk, { signal });
+      }
+    } finally { await handle.close(); }
+    signal.throwIfAborted();
+    const current=check('fs_write',target);
+    if (current.real !== file.real || fs.lstatSync(file.path, { throwIfNoEntry: false })) throw new Error('Destination changed');
+    await fs.promises.link(temp,file.real);
+  } finally { await fs.promises.unlink(temp).catch(()=>{}); }
 }
 
 export const promises = {

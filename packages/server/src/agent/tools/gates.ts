@@ -78,7 +78,11 @@ export function gatesForCall(name: string, args: Record<string, unknown>): ToolG
   const gates: ToolGate[] = [];
 
   for (const [effect, row] of FS_ROWS) {
-    const effects = callerEffects(name, effect);
+    // Browser file access belongs to transfers. Check every supplied path even on a malformed call.
+    const declared = callerEffects(name, effect);
+    const effects = name === 'web_browse'
+      ? declared.filter((e) => argValues(args, e.from).some((v) => v != null))
+      : declared;
     if (effects.length > 0) gates.push({ kind: 'fs', effect, effects, row });
   }
   if (name === 'exec') gates.push({ kind: 'proc', row: '3' });

@@ -267,11 +267,12 @@ function refreshShown(agentId: string, filePath: string): boolean {
 
 // Keep the canvas in sync after a write: a written page is checked first, and its problems go back
 // to the agent with no open; else already showing this exact file, refresh; else AUTO-OPEN.
-export async function syncCanvasAfterWrite(agentId: string, filePath: string): Promise<{ opened: boolean; problems?: string[] }> {
+export async function syncCanvasAfterWrite(agentId: string, filePath: string): Promise<{ opened: boolean; problems?: string[]; warning?:string }> {
   const ext = path.extname(filePath).toLowerCase();
   if (ext === '.html' || ext === '.htm') {
     const { pageProblems } = await import('../canvas-view.js');
     const problems = await pageProblems(filePath);
+    if(problems[0]?.startsWith('Page check unavailable'))return {...openFileInCanvas(agentId,filePath),warning:problems[0]};
     if (problems.length) return { opened: false, problems };
   }
   if (refreshShown(agentId, filePath)) return { opened: false };

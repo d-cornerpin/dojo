@@ -1778,3 +1778,65 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
   .dojo3-stage .activity > .phead { gap: 6px; }
   .activity > .phead .btn { padding: 0 6px; }
 }
+
+/* Live browser in the room and Activity. */
+.browser-key[data-active='true']::after, .browser-lamp {
+  display:block; width:8px; height:8px; border-radius:50%; background:var(--accent-ink); transition:background var(--turn);
+}
+.browser-key[data-active='true']::after { content:''; position:absolute; top:7px; right:7px; }
+.browser-key[data-paused='true']::after, .browser-lamp[data-mode='paused'] { background:var(--warn); }
+.browser-lamp[data-mode='idle'] { background:var(--ink-3); }
+.browser-pane { height:100%; min-height:0; display:flex; flex-direction:column; color:var(--ink); container-type:inline-size; }
+.browser-pad {
+  display:flex; flex-direction:column; gap:16px; padding:20px;
+  overflow:auto; overscroll-behavior:contain; font:var(--t-body);
+}
+.browser-pad p { margin:0; }
+.browser-pad [role='alert'] { color:var(--warn-ink); }
+.browser-info, .browser-actions, .browser-keys { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.browser-info > div { flex:1; min-width:0; overflow-wrap:anywhere; }
+.browser-actions input, .browser-keys input { min-width:100px; flex:1; }
+.browser-keys { gap:6px; }
+.browser-pad > .btn--word { align-self:flex-start; }
+.browser-preview {
+  flex:none; display:grid; place-items:center; background:var(--well); border:1px solid var(--hair);
+  aspect-ratio:8/5; border-radius:16px; overflow:hidden;
+}
+.browser-preview img { display:block; width:100%; max-width:100%; user-select:none; }
+.browser-interactive { cursor:crosshair; touch-action:manipulation; }
+.browser-empty { display:grid; place-items:center; gap:12px; font:var(--t-desc); color:var(--ink-3); padding-inline:16px; text-align:center; }
+.browser-empty .icon { width:32px; height:32px; color:var(--accent-ink); }
+@container (max-width:540px) {
+  .browser-pad { padding:12px; gap:12px; }
+  .browser-keys input { flex-basis:100%; font-size:16px; }
+}
+.browser-invitation {display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:16px; overflow-wrap:anywhere}
+.browser-invitation > div, .browser-invitation > span {flex:1 1 150px; min-width:0}
+.browser-preview[data-image=true] {aspect-ratio:auto;display:block}
+.browser-preview[data-image=true] img {height:auto;object-fit:contain}
+.browser-pane .dojo3-dock__bar {flex:none}
+.browser-pane .dojo3-dock__actions {display:flex; align-items:center; gap:6px}
+.room:has(.room-head .browser-key) {--browser-space:64px}
+.room:has(.room-head .browser-key):not(:has(.recall)) {--recall:var(--browser-space)}
+.room:has(.room-head .browser-key):has(.room-head .recall) {--recall:calc(52px + var(--browser-space))}
+.room-head .browser-key {position:absolute;right:0}
+.room-head:has(.recall) .browser-key {right:50px}
+@media(min-width:769px){.arrival > .browser-invitation {grid-column:2/-1;padding:0 12px 12px}}
+.arrival__more > .browser-invitation {padding:0}
+.browser-question {display:grid;gap:16px;overflow-wrap:anywhere}
+@media(max-width:768px),(max-width:950px) and (max-height:535px){
+ .dojo3-stage .dojo3-dock:has(.browser-pane) {position:fixed;inset:0;max-width:none;width:100vw;height:100dvh;z-index:45;background:var(--solid);padding-top:env(safe-area-inset-top)}
+ .dojo3-stage:has(.browser-pane) :is(.room-size,.dojo3-dock-resizer,.dojo3-dock-resizer--bottom) {display:none}
+ .browser-pane .browser-pad {gap:10px;padding:10px 10px calc(18px + env(safe-area-inset-bottom))}
+ .browser-pane .dojo3-dock__bar {padding-inline:12px}
+ .browser-pane .browser-info > div {display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}
+ .browser-pane .browser-keys {position:sticky;bottom:0;background:var(--solid);padding-block:4px}
+ .browser-pane .browser-preview img {touch-action:pan-y pinch-zoom}
+}
+@media(min-width:640px) and (max-width:950px) and (max-height:535px){
+  .browser-pane .browser-pad:has([data-image=true]) {display:grid;grid-template-columns:48% 1fr;align-content:start}
+  .browser-pane .browser-pad:has([data-image=true]) > * {grid-column:2;min-width:0}
+  .browser-pane .browser-pad .browser-preview[data-image=true] {grid-column:1;grid-row:1 / span 8;position:sticky;top:0;align-self:start}
+  .browser-preview[data-image=true] img {width:auto;max-height:calc(100dvh - 96px);margin:auto}
+  .browser-pane .browser-keys {position:static}
+}

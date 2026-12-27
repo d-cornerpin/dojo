@@ -30,6 +30,7 @@ import { Dojo3Composer } from '../components/Dojo3Composer';
 import { ReplyQuote } from '../components/ReplyReference';
 import type { ReplyReference } from '@dojo/shared';
 import type { RefusedDraft } from '../components/composer-restore';
+import {BrowserRequest} from '../components/BrowserPanel';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { useTechniqueSession, stripBuilderContext } from '../components/TechniqueSessionProvider';
 import { useToast } from '../hooks/useToast';
@@ -1460,6 +1461,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
         )}
         {showWorkingUi && !messages.some(m => m.isStreaming) && <ThinkingBubble step={nowDoing} />}
         {!loading && welcome.items.length > 0 && <Welcome items={welcome.items} />}
+        {!loading && isPrimary && !techSession.active && <BrowserRequest agentId={AGENT_ID}/>}
         {report}
         </div>
       </div>

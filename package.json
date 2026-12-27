@@ -32,6 +32,6 @@
     "typescript-eslint": "^8.65.0"
   },
   "dependencies": {
-    "playwright": "^1.58.2"
+    "playwright": "1.64.0"
   }
 }

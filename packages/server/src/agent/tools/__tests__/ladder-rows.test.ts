@@ -149,6 +149,8 @@ describe('the rows, one clause each', () => {
     expect(b.kind).toBe('net');
     expect(b.kind === 'net' && b.subAgentsOnly).toBe(true);
 
+    expect(effectRows('web_browse', { action: 'upload', path: '/tmp/sample' })).toEqual(['1','14a']);
+    expect(effectRows('web_browse', { action: 'save_download', destination:'/tmp/new' })).toEqual(['2','14a']);
     expect(effectRows('web_browse', { action: 'click' })).toEqual(['14a']);
     expect(effectRows('web_browse', { action: 'navigate' })).toEqual(['14a']);
   });

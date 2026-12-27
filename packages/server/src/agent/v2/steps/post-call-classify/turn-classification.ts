@@ -11,7 +11,7 @@ import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 const logger = createLogger('v2-loop');
 
 /** Engine-event intents whose wake is meant for the owner to see, whatever the counterparty says. */
-const SURFACED_INTENTS = new Set(['scheduler', 'completion_report', 'promise_due', 'owner_should_know']);
+const SURFACED_INTENTS = new Set(['scheduler', 'completion_report', 'promise_due', 'owner_should_know', 'browser_return']);
 
 /** Classify the turn; writes `interAgentTurn` and `deliberateSurfaceTurn` onto the scratch. */
 export function runTurnClassification(

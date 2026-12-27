@@ -5,6 +5,7 @@ import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { deleteAllForAgent, deleteAgentBusRowsFor } from '../memory/message-store.js';
 import { deleteAllWorkForAgent, releaseWorkPointersIntoAgent, deleteAgentDeliveries } from '../work/purge-sweep.js';
+import { requestKey } from './browser/handoff.js';
 import { canvasConfigKey } from './canvas-state.js';
 import { agentPurgedForOwner } from './agent-owner-cards.js';
 import { endBudgetCard } from '../costs/budget-cards.js';
@@ -73,7 +74,7 @@ export function purgeAgentRows(agentId: string): PurgeCounts {
     endBudgetCard(budgetId);
     ownerConditionCleared(budgetStopKey(budgetId));
     db.prepare('DELETE FROM budgets WHERE id = ?').run(budgetId);
-    db.prepare('DELETE FROM config WHERE key = ?').run(canvasConfigKey(agentId));
+    db.prepare('DELETE FROM config WHERE key IN (?,?)').run(canvasConfigKey(agentId),requestKey(agentId));
 
     db.prepare('DELETE FROM agents WHERE id = ?').run(agentId);
 

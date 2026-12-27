@@ -260,6 +260,10 @@ async function main(): Promise<void> {
   // 3b. One-shot cleanup: dangling model pointers and held-call cards nothing waits on. After the port bind
   // (a duplicate instance must not rewrite the running box's rows) and after the migrations.
   try {
+    const {recoverBrowserRequests}=await import('./agent/browser/handoff.js');
+    recoverBrowserRequests();
+  } catch (err) { logger.warn('Browser request recovery failed', { error: String(err) }); }
+  try {
     const { runStartupRecoverySweep } = await import('./agent/runtime.js');
     runStartupRecoverySweep();
     (await import('./report/store.js')).releaseStrandedApprovals();
@@ -576,6 +580,7 @@ async function main(): Promise<void> {
     })();
   }
 
+  void import('./services/chromium.js').then(m=>m.prepareBrowser()).catch(err=>logger.warn('Browser preparation failed. Retry in Setup.',{error:String(err)}));
   // 4j-1. The decision seam, Ollama upkeep (current version, model limit, standard models; a download must not
   // hold what follows) and RAM-aware num_ctx recommendations.
   {

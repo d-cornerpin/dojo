@@ -1,5 +1,7 @@
 // Setup routes for the OOBE wizard: dependencies, Ollama models, macOS permissions and agent provisioning.
 
+import {chromiumReady,fetchChromium} from '../../services/chromium.js';
+import { chromium } from 'playwright';
 import { Hono } from 'hono';
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -72,14 +74,8 @@ setupDepsRouter.get('/deps/check', async (c) => {
   } catch { /* not running */ }
 
   // Check Playwright Chromium
-  const pwCacheDirs = [
-    path.join(homeDir(), 'Library', 'Caches', 'ms-playwright'),
-    path.join(homeDir(), '.cache', 'ms-playwright'),
-  ];
-  const hasPlaywright = pwCacheDirs.some(d => {
-    try { return fs.existsSync(d) && fs.readdirSync(d).some(f => f.includes('chromium')); }
-    catch { return false; }
-  });
+  // Playwright knows the executable for this package version and custom browser path.
+  const hasPlaywright = chromiumReady();
 
   // Check nomic-embed-text
   let hasNomic = false;
@@ -146,7 +142,12 @@ setupDepsRouter.post('/deps/install/:dep', async (c) => {
         return c.json({ ok: true, data: { installed: true } });
       }
       case 'playwright': {
-        await installIdleBounded('npx playwright install chromium', { cwd: process.cwd() });
+        await fetchChromium();
+        const probe = await chromium.launch({headless:true,channel:'chromium',timeout:15000});
+        try {
+          const page = await probe.newPage();
+          await page.ariaSnapshotJSON({mode:'ai', timeout:3000});
+        } finally { await probe.close(); }
         return c.json({ ok: true, data: { installed: true } });
       }
       default:

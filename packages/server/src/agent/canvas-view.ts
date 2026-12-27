@@ -56,7 +56,7 @@ async function renderToPng(opts: { html?: string; url?: string }): Promise<Buffe
 }
 
 // Does this page load cleanly, checked as the canvas shows it (assets inlined)? Script errors and a
-// blank page come back as problems; a page that could not be checked at all comes back clean.
+// blank page come back as problems; a failed check must not be mistaken for a clean result.
 export async function pageProblems(filePath: string): Promise<string[]> {
   const problems: string[] = [];
   let context: BrowserContext | undefined;
@@ -74,7 +74,7 @@ export async function pageProblems(filePath: string): Promise<string[]> {
     ) as boolean;
     if (blank) problems.push('the page is blank');
   } catch {
-    return [];
+    return ['Page check unavailable. The file was saved, but Chromium could not verify it. Check the browser installation before claiming it works.'];
   } finally {
     await context?.close().catch(() => {});
   }

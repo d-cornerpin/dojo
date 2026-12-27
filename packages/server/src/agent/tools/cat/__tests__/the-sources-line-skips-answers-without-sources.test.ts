@@ -13,8 +13,8 @@ vi.mock('../../../web-tools.js', () => ({
   webFetch: (agentId: string, p: Record<string, unknown>) => pageFetch(agentId, p),
 }));
 
-vi.mock('../../../browser.js', () => ({
-  executeWebBrowse: async () => 'browsed',
+vi.mock('../../../browser/live.js', () => ({
+  executeLive: async () => ({content:'browsed',isError:false}),
 }));
 
 import { webHandlers, WEB_RESULT_SOURCE_BOUND } from '../web.js';

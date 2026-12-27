@@ -87,6 +87,16 @@ async function dispatchResolved(
 }
 
 async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<ToolResult> {
+  if(toolCall.name==='web_browse') {
+    const {normalizeBrowserArgs}=await import('../browser/contract.js');
+    toolCall={...toolCall,arguments:normalizeBrowserArgs(toolCall.arguments??{})};
+    const {withBrowserCall}=await import('../browser/live.js');
+    return withBrowserCall(agentId,toolCall.id,()=>dispatchToolCall(agentId,toolCall),toolCall.arguments?.action);
+  }
+  return dispatchToolCall(agentId,toolCall);
+}
+
+async function dispatchToolCall(agentId:string,toolCall:ToolCall):Promise<ToolResult>{
   const { id, name } = toolCall;
   const unread: string[] = [];
   const args = repairArgTypes(toolDefinitionsByName().get(name), toolCall.arguments ?? {}, unread);

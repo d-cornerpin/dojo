@@ -21,7 +21,8 @@ vi.mock('../../services/vision-model.js', () => ({}));
 vi.mock('../../db/connection.js', () => ({}));
 
 import { chromium, type BrowserContextOptions, type LaunchOptions } from 'playwright';
-import { executeWebBrowse, closeSession } from '../browser.js';
+import { executeWebBrowse, closeSession,liveBrowser } from './exercise-browser.js';
+vi.mock('../../inspect/redact.js',()=>({redactText:(s:string)=>s}));
 import { getAllToolDefinitions } from '../tools/definitions.js';
 
 // Every launch's and every context's options, in order: the hand-over is the second launch and asks for a visible window.
@@ -69,10 +70,10 @@ afterAll(async () => {
 describe('the hidden browser can be handed to the owner', () => {
   it('hand_over opens the page as a window on this Mac', async () => {
     const nav = await executeWebBrowse(AGENT, { action: 'navigate', url: baseUrl });
-    expect(nav).toContain('Navigated to');
+    expect(nav).toContain('Navigation observed');
 
-    const out = await executeWebBrowse(AGENT, { action: 'hand_over' });
-    expect(out.startsWith('The page http://127.0.0.1:')).toBe(true);
+    const out = await executeWebBrowse(AGENT, { action: 'hand_over',mode:'mac' });
+    expect(out).toContain('Mac window');
     expect(launches[1]?.headless).toBe(false);
   });
 
@@ -85,6 +86,10 @@ describe('the hidden browser can be handed to the owner', () => {
   });
 
   it('the next action continues in the carried-over signed-in page', async () => {
+    const s=liveBrowser(AGENT)!;
+    expect(s.control.paused).toBe(true);
+    const id=await s.connect('owner',true);
+    await s.release('owner',id,true);
     const out = await executeWebBrowse(AGENT, { action: 'extract', goal: 'the page text' });
     expect(out).toContain('cookie: signed-in');
   });
@@ -105,16 +110,16 @@ describe('the hidden browser can be handed to the owner', () => {
   });
 
   it('hand_over with no browser session asks for navigate first', async () => {
-    const out = await executeWebBrowse('agent-no-browser', { action: 'hand_over' });
-    expect(out).toBe('Error: No browser session. Use action "navigate" first.');
+    const out = await executeWebBrowse('agent-no-browser', { action: 'hand_over',mode:'mac' });
+    expect(out).toBe('Error: No browser session. Use navigate.');
   });
 
   it('a window that cannot start leaves the hidden page open, and says so', async () => {
     await executeWebBrowse('agent-no-window', { action: 'navigate', url: baseUrl });
     vi.mocked(chromium.launch).mockRejectedValueOnce(new Error('no display'));
     try {
-      const out = await executeWebBrowse('agent-no-window', { action: 'hand_over' });
-      expect(out).toContain('still open in your hidden browser');
+      const out = await executeWebBrowse('agent-no-window', { action: 'hand_over',mode:'mac' });
+      expect(out).toContain('original tab is still available');
       expect(await executeWebBrowse('agent-no-window', { action: 'extract', goal: 'the page text' })).toContain('cookie');
     } finally {
       await closeSession('agent-no-window');

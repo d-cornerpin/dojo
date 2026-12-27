@@ -26,12 +26,13 @@ export type DockSpec =
   | { kind: 'canvas'; title?: string; html?: string; url?: string; path?: string; borrowed?: boolean }
   | { kind: 'iframe'; title?: string; url: string }
   | { kind: 'screenshot'; title?: string; url: string; sourceUrl: string }
+  | { kind: 'browser'; agentId: string; request?:string; title?: string }
   | { kind: 'screen'; title?: string }
   | { kind: 'panel'; title?: string; content: ReactNode };
 
 // Media docks (everything but 'panel') get the resize grabber and the refresh/close header.
 export function isMediaDock(d: DockSpec | null): boolean {
-  return d?.kind === 'canvas' || d?.kind === 'iframe' || d?.kind === 'screenshot' || d?.kind === 'screen';
+  return d?.kind === 'canvas' || d?.kind === 'iframe' || d?.kind === 'screenshot' || d?.kind === 'screen' || d?.kind === 'browser';
 }
 
 export interface RightDockApi {
@@ -105,6 +106,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   const open = useCallback((spec: DockSpec) => {
     // A dock that is no canvas (the Technique Mat, the screen) only stands before the canvas, which stays to come back to.
     const before = dockRef.current;   // read here: the updater may run after the ref has moved on
+    if(before?.kind==='browser' && isCollapsibleDock(spec)){setCollapsed(spec);return;}
     setCollapsed((kept) => isCollapsibleDock(spec) ? null : isCollapsibleDock(before) ? before : kept);
     setDock(spec);
   }, []);
@@ -187,6 +189,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   };
   useEffect(() => {
     let cancelled = false;
+    if (dockRef.current?.kind === 'browser' && dockRef.current.agentId !== activeAgent.agentId) setDock(null);
     loadRef.current(activeAgent.agentId, () => cancelled);
     return () => { cancelled = true; };
   }, [activeAgent.agentId]);

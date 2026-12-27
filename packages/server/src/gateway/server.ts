@@ -7,6 +7,7 @@ import path from 'node:path';
 import { insideFolder } from '../techniques/technique-folder.js';
 import { DISPLAY_CSP } from '../services/canvas-html.js';
 import { authMiddleware, requestToken } from './middleware/auth.js';
+import { browserRouter } from './routes/browser.js';
 import { authRouter } from './routes/auth.js';
 import { configRouter } from './routes/config.js';
 import { setupRouter } from './routes/setup.js';
@@ -244,6 +245,7 @@ export function createServer() {
 
   // Mount route groups
   app.route('/api/auth', authRouter);
+  app.route('/api/browser', browserRouter);
   app.route('/api/setup', setupRouter);     // /api/setup/status, /api/setup/complete
   app.route('/api/setup', setupDepsRouter); // /api/setup/deps/*, /api/setup/ollama/*, /api/setup/permissions/*
   app.route('/api/config', configRouter); // /api/config/providers/*, /api/config/models/*, /api/config/identity/*

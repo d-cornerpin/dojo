@@ -27,7 +27,7 @@ const CLOUDFLARED_DIR = path.join(homeDir(), '.cloudflared');
 
 // Logs, kept file versions, backup.sh's copies, set-aside builds (update backups, failed, partial and staged
 // trees) and the rollback lock travel nowhere.
-const SET_ASIDE = /^(logs$|kept$|backups$|platform\.|watchdog\.|rollback\.lock)/;
+const SET_ASIDE = /^(browser-profiles$|logs$|kept$|backups$|platform\.|watchdog\.|rollback\.lock)/;
 // voice/ is mostly re-downloadable model weights; only the custom subdir migrates.
 const VOICE_KEEP_SUBDIR = 'custom';
 // Skipped in data/: the DB is snapshotted via the backup API (a raw copy of an open WAL database is

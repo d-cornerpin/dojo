@@ -8,9 +8,12 @@ const page = vi.hoisted(() => ({ address: null as string | null, typed: [] as st
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../agent/browser.js', () => ({
   openPageAddress: () => page.address,
-  executeWebBrowse: async (_agentId: string, args: { action: string; text?: string }) => {
+}));
+vi.mock('../../agent/browser/live.js',async original=>({
+  ...await original<typeof import('../../agent/browser/live.js')>(),
+  executeLive: async (_agentId: string, args: { action: string; text?: string }) => {
     if (args.action === 'type') page.typed.push(args.text ?? '');
-    return 'ok';
+    return {content:'ok',isError:false};
   },
 }));
 

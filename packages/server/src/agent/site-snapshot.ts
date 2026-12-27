@@ -83,7 +83,8 @@ async function openBrowser(): Promise<Browser> {
   launching = (async () => {
     try {
       logger.info('Launching snapshot browser');
-      const b = await chromium.launch({ headless: true, args: ['--disable-gpu', '--no-sandbox'] });
+      const opts=await (await import('../services/chromium.js')).launchOptions(true);
+      const b = await chromium.launch({ ...opts,headless: true, args: [...opts.args,'--disable-gpu', '--no-sandbox'] });
       // Only THIS browser leaving may blank `shared`; a stale exit must not orphan the newer one.
       b.on('disconnected', () => { if (shared === b) shared = null; });
       shared = b;

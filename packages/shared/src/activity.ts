@@ -29,6 +29,8 @@ export interface ActivityItem {
   /** The first message the owner linked to it, epoch ms; null when there is none. */
   repliedAt: number | null;
   files: ActivityFile[];
+  /** The browser waits for the owner at this message. */
+  browser?: { id: string; reason: string };
 }
 
 /** GET /api/activity?filter=&q=&before=<seq>: newest first. */

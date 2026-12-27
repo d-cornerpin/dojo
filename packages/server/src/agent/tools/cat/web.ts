@@ -5,7 +5,6 @@
 // `web_search`'s has no argument to key on. Neither lives in a handler body.
 
 import { webSearch, webFetch } from '../../web-tools.js';
-import { executeWebBrowse } from '../../browser.js';
 import { STOPPED_BY_USER } from '../../abortable-call.js';
 import type { ToolHandlerMap } from '../handler.js';
 
@@ -64,20 +63,9 @@ export const webHandlers: ToolHandlerMap = {
     return { content, isError };
   },
 
-  async "web_browse"({ agentId, args }) {
-    let content = '';
-    let isError = false;
-    content = await executeWebBrowse(agentId, {
-      action: args.action as string,
-      url: args.url as string | undefined,
-      selector: args.selector as string | undefined,
-      text: args.text as string | undefined,
-      scroll_direction: args.scroll_direction as string | undefined,
-      scroll_amount: args.scroll_amount as number | undefined,
-      goal: args.goal as string | undefined,
-    });
-    isError = content.startsWith('Error');
-    return { content, isError };
+  async "web_browse"({ agentId, args, toolCall }) {
+    const { executeLive } = await import('../../browser/live.js');
+    return executeLive(agentId,args,args.action==='type' && args.text!==toolCall.arguments?.text);
   },
 
 };

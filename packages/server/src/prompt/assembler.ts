@@ -421,7 +421,7 @@ export function generateToolsGuidance_v2(agentId: string): string {
   // The prompt/goal idiom and the expand-on-demand pairs; a tool's note goes only to an agent that holds the tool.
   const returnNotes: ReadonlyArray<readonly [string, string]> = [
     ['web_fetch', `- **\`web_fetch\`** requires a \`prompt\` parameter, the tool fetches the URL, runs a fast model with your prompt, returns ~1-2K tokens of focused extract. Be specific in the prompt.\n`],
-    ['web_browse', `- **\`web_browse\`** with \`extract\` action accepts an optional \`goal\` for the same focused-extract pattern. Use it when the page is large.\n`],
+    ['web_browse', '- **`web_browse`** with `extract` action requires a `goal`. Navigate once, use refs from the latest state. Never retry a possible submission. After hand_over, tell the owner what is needed in one reply and wait. After Return to agent or an owner reply of "done", inspect state before continuing. OWNER_ACTIVE means wait.\n'],
     ['file_read', `- **\`file_read\`** returns up to ~15K tokens with line numbers. If the file is bigger you get a clear pagination trailer with the exact \`offset\`/\`limit\` to call next.\n`],
     ['tool_result_read', `- **A result too long to show whole is kept whole**: you see its start, its end and a note; \`tool_result_read\` reads or searches the rest.\n`],
   ];

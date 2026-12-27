@@ -114,10 +114,14 @@ export function runsReadyToCloseOnDelivery(): RunReadyToClose[] {
   const rows = getDb().prepare(`
     SELECT w.id AS occurrence_id, w.parent_id AS task_id, p.task_kind AS kind, p.state = 'handed_in' AND EXISTS (SELECT 1 FROM work_events h WHERE h.work_id = p.id
         AND h.kind = 'handed_in' AND h.created_at >= w.opened_at AND json_extract(h.payload, '$.waits') = 1) AS handed FROM work w JOIN work p ON p.id = w.parent_id
-     WHERE w.kind = ? AND w.state IN ('open','claimed') AND p.task_kind IS NOT NULL
+     WHERE w.kind = ? AND w.state IN ('open','claimed') AND p.task_kind IS NOT NULL AND p.hold_kind IS NULL
   `).all(OCCURRENCE_KIND) as Array<{ occurrence_id: string; task_id: string; kind: string; handed: number }>;
   return rows.filter((row) => !runServedByOpenTurn(row.occurrence_id)).flatMap((row) => {
     const deliveryId = owedRunDelivery(row.occurrence_id);
+    // A request to sign in is a delivery, but never the result of the run.
+    if(deliveryId&&getDb().prepare(`SELECT 1 FROM messages m JOIN deliveries d ON d.id=?
+        WHERE m.run_id=? AND m.origin_intent='browser_return' AND m.swept_at IS NULL
+        AND (m.served_by_turn IS NULL OR d.turn_number<m.served_by_turn)`).get(deliveryId,row.occurrence_id))return [];
     if (!deliveryId && runHasCall(row.occurrence_id, 'pending')) return [];   // nobody knows yet whether it reached anyone
     // A reminder is never handed in, so a call that ended without proof leaves nothing else to close it.
     return deliveryId || row.handed || (row.kind === 'reminder' && runHasCall(row.occurrence_id, 'over')) ? [{ occurrenceId: row.occurrence_id, taskId: row.task_id, deliveryId, handedIn: !!row.handed }] : [];

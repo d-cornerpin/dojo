@@ -394,7 +394,8 @@ function hhmm(at: Date): string {
 }
 
 /** The canvas sentence on a write answer: opened, held back with its page problems, or nothing. */
-function canvasNote(canvas: { opened: boolean; problems?: string[] }): string {
+function canvasNote(canvas: { opened: boolean; problems?: string[];warning?:string }): string {
+  if(canvas.warning)return '\n'+(canvas.opened?'Canvas opened. ':'')+canvas.warning;
   if (canvas.opened) return '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.';
   if (canvas.problems?.length) return `\nThe page was written but not shown: it has these errors: ${canvas.problems.join('; ')}. Fix them and write it again; it opens by itself once it loads cleanly.`;
   return '';

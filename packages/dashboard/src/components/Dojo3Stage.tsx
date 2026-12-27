@@ -14,6 +14,7 @@ import { Dojo3Notifications } from './Dojo3Notifications';
 import { RecallCanvas } from './RoomTools';
 import { ContextGauge } from './ContextGauge';
 import { usePresence } from './PresenceProvider';
+import { BrowserButton } from './BrowserPanel';
 import { PageTrail, RoomHeader, RoomMenu } from './ui/RoomMenu';
 import { Button, Dialog, Icon } from './ui';
 
@@ -96,6 +97,7 @@ function useCanvasEvents() {
   const activeAgent = useActiveAgent();
   const { subscribe } = useWebSocket();
   const { open: openDock, collapseRemote } = useRightDock();
+  useEffect(()=>subscribe('activity:changed',()=>window.dispatchEvent(new Event('dojo-browser'))),[subscribe]);
   // The agent opens a canvas/iframe in the dock by emitting `dock:open`. Canvas
   // is per-agent: only open the dock when the event is for the agent the user is
   // currently viewing, so a BACKGROUND agent's auto-open never replaces the
@@ -221,6 +223,7 @@ export function Dojo3Stage({
         </Button>
         <RoomHeader expanded={!!menu} toggle={() => toggle('list')} visit={visit} label={leave}
           leave={() => { setMenu(null); if (techSession.active) visit('/'); else activeAgent.selectAgent(null); }}>
+          {!techSession.active && activeAgent.isPrimary && <BrowserButton agentId={activeAgent.agentId} />}
           {!techSession.active && <RecallCanvas />}
         </RoomHeader>
         <div className="room-agent">

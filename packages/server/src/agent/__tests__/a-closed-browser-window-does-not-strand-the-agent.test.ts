@@ -21,7 +21,8 @@ vi.mock('../../services/vision-model.js', () => ({}));
 vi.mock('../../db/connection.js', () => ({}));
 
 import { chromium, type LaunchOptions } from 'playwright';
-import { executeWebBrowse, closeSession } from '../browser.js';
+import { executeWebBrowse, closeSession } from './exercise-browser.js';
+vi.mock('../../inspect/redact.js',()=>({redactText:(s:string)=>s}));
 
 // Every launch's options, in order, and every page the session opened, in order.
 const launches: LaunchOptions[] = [];
@@ -74,25 +75,25 @@ afterAll(async () => {
 describe('a closed browser window does not strand the agent', () => {
   it('a page the session opened closes, the next navigate opens a fresh browser', async () => {
     const nav = await executeWebBrowse(AGENT, { action: 'navigate', url: baseUrl });
-    expect(nav).toContain('Navigated to');
+    expect(nav).toContain('Navigation observed');
     const first = pages[pages.length - 1]!;
     await first.close();
 
     const again = await executeWebBrowse(AGENT, { action: 'navigate', url: baseUrl });
     expect(again.startsWith('Error')).toBe(false);
-    expect(first.context().browser()?.isConnected()).toBe(false);
+    await expect.poll(()=>first.context().browser()?.isConnected(),{timeout:4000}).toBe(false);
   });
 
   it('the owner closes the handed-over window, the next navigate opens a hidden browser', async () => {
     await executeWebBrowse(AGENT, { action: 'navigate', url: baseUrl });
-    const handOver = await executeWebBrowse(AGENT, { action: 'hand_over' });
-    expect(handOver.startsWith('The page http://127.0.0.1:')).toBe(true);
+    const handOver = await executeWebBrowse(AGENT, { action: 'hand_over',mode:'mac' });
+    expect(handOver).toContain('Mac window');
     const window_ = pages[pages.length - 1]!;
     await window_.close();
 
     const again = await executeWebBrowse(AGENT, { action: 'navigate', url: baseUrl });
     expect(again.startsWith('Error')).toBe(false);
-    expect(window_.context().browser()?.isConnected()).toBe(false);
+    await expect.poll(()=>window_.context().browser()?.isConnected(),{timeout:4000}).toBe(false);
     expect(launches[launches.length - 1]?.headless).toBe(true);
   });
 });

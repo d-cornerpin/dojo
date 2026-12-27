@@ -245,7 +245,7 @@ async function runImport(
     fs.rmSync(STAGED_DIR, { recursive: true, force: true }); // what a cut-off import left
     fs.mkdirSync(path.join(STAGED_DIR, 'logs'), { recursive: true });
     for (const entry of fs.readdirSync(extractRoot, { withFileTypes: true })) {
-      if (entry.name === 'gws' || entry.name === 'cloudflared') continue;
+      if (entry.name === 'browser-profiles' || entry.name === 'gws' || entry.name === 'cloudflared') continue;
       copyTree(path.join(extractRoot, entry.name), path.join(STAGED_DIR, entry.name));
     }
 
@@ -316,6 +316,8 @@ async function runImport(
 
     // Post-migration checks (manifest cached first for later re-checks). The import is committed: a failure
     // here is logged, never rolled back.
+    if(ownBackup)try{fs.rmSync(path.join(ownBackup,'browser-profiles'),{force:true,recursive:true});}
+    catch{logger.warn('Remove old browser sign-ins from the import backup');}
     let checks: PostMigrationCheck[] = [];
     try {
       setLastManifest(manifest);

@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { Button, Icon, LoadFailed } from './ui';
 import { useRightDock, isMediaDock, type DockSpec } from './RightDockProvider';
+import { BrowserPanel } from './BrowserPanel';
 import { CanvasView } from './CanvasView';
 import { ScreenShareViewer } from './ScreenShareViewer';
 
@@ -14,6 +15,7 @@ export function RightDock({ dock, size }: { dock: DockSpec; size?: ReactNode }) 
 
   // The canvas is content-aware (renders HTML / Markdown / text / images, with
   // a download button + auto-refresh); it owns its own header + body.
+  if (dock.kind === 'browser') return <BrowserPanel key={dock.request??dock.agentId} invitation={dock.request} agentId={dock.agentId} size={size} />;
   if (dock.kind === 'canvas') {
     // One view per file: nothing loaded for the last one may stand under this one's name.
     return <CanvasView key={dock.url ?? dock.path} dock={dock} size={size} />;

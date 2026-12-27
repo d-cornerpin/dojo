@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import bcrypt from 'bcrypt';
 import { getDashboardPasswordHash, setDashboardPassword } from '../../config/loader.js';
 import { LoginSchema, ChangePasswordSchema } from '../../config/schema.js';
+import { disconnectBrowser } from './browser.js';
 import { issueSession } from '../middleware/auth.js';
 import { createLogger } from '../../logger.js';
 import { closeDashboardSockets } from '../ws.js';
@@ -48,6 +49,7 @@ authRouter.post('/login', async (c) => {
 
 // POST /logout: the browser drops its session cookies.
 authRouter.post('/logout', (c) => {
+  disconnectBrowser(c);
   c.header('Set-Cookie', 'token=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0', { append: true });
   c.header('Set-Cookie', 'csrf=; Path=/; SameSite=Strict; Max-Age=0', { append: true });
   return c.json({ ok: true, data: null });
@@ -78,6 +80,7 @@ authRouter.post('/change-password', async (c) => {
     return c.json({ ok: false, error: 'The password was changed while this was being saved. Try again.' }, 409);
   }
   setDashboardPassword(hash);
+  disconnectBrowser();
   // Every earlier session is now void: this browser gets a new one, and the open sockets are made to ask again.
   c.header('X-Dojo-Token', issueSession(c).token);
   c.header('Cache-Control', 'no-store');

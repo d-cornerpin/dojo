@@ -10,6 +10,7 @@
 // silently stop covering a tool somebody adds here.
 // ════════════════════════════════════════════════════════════════════════════
 
+import { interactiveTool } from '../browser/contract.js';
 import type { ToolDefinition } from './types.js';
 import { workProp, WORK_PRIORITY_ENUM, WORK_FIELD_TEXT, WORK_MEASURE_PROP, WORK_MEASURE_REF_PROP } from '../work-verb-schema.js';
 import { WORK_PLAN_PROP } from '../work-plan-schema.js';
@@ -2068,19 +2069,13 @@ export const toolDefinitions: ToolDefinition[] = [
     maxResultTokens: 4000,
   },
   // ── Headless Browser Tool ──
-  {
+  interactiveTool({
     name: 'web_browse',
-    description:
-      'Open a headless browser to interact with web pages. Can navigate, take screenshots, click elements, fill forms, and extract content. Use for pages that require JavaScript rendering or interaction. The browser session persists across calls, navigate first, then interact. `hand_over` opens your current page as a visible window on the Mac so the owner can finish a sign-in, a code or a puzzle; carry on after they say they are done.\n\nFor the `extract` action, ALWAYS pass a `goal` describing what you\'re looking for, the tool returns a focused extract (~1-2K tokens) instead of the raw page (often 30K+).',
+    description: 'Interactive browser',
     effects: [{ kind: 'net', from: 'args.url' }],
     input_schema: {
       type: 'object',
       properties: {
-        action: {
-          type: 'string',
-          enum: ['navigate', 'screenshot', 'click', 'type', 'scroll', 'extract', 'hand_over', 'close'],
-          description: 'The browser action to perform',
-        },
         url: { type: 'string', description: 'URL to navigate to (for "navigate" action)' },
         selector: { type: 'string', description: 'CSS selector for click/type targets' },
         text: { type: 'string', description: 'Text to type (for "type" action)' },
@@ -2096,7 +2091,7 @@ export const toolDefinitions: ToolDefinition[] = [
     },
     concurrency: 'special',
     maxResultTokens: 3000,
-  },
+  }),
   // ── Technique Tools ──
   {
     name: 'save_technique',
@@ -2856,6 +2851,7 @@ export const toolDefinitions: ToolDefinition[] = [
     maxResultTokens: 1000,
   },
 ];
+
 
 // Module-load registration of per-tool concurrency and maxResultTokens for the concurrency classifier;
 // a tool omitting `concurrency` runs one call at a time.

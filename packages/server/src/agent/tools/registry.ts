@@ -76,6 +76,7 @@ const CHANGES: ReadonlySet<EffectKind> = new Set(['fs_write', 'fs_delete', 'send
  *  (memory, the board) are no, except a reminder, which reaches the owner; a preview is no. */
 export function changesSomething(name: string, args?: Record<string, unknown>): boolean {
   if (isPreview(name, args)) return false;
+  if (name === 'web_browse') return ['click','check','select','press','type','upload','save_download','deliver_download','back','navigate'].includes(String(args?.action));
   const entry = getToolRegistry().get(name);
   return entry?.def.writes === true || entry?.effects.some((e) => CHANGES.has(e.kind) && !e.aside) === true
     || workOperation(name, args) === 'work_open:reminder';

@@ -26,17 +26,21 @@ vi.mock('../model.js', () => ({}));
 vi.mock('../../services/vision-model.js', () => ({}));
 vi.mock('../../db/connection.js', () => ({}));
 
-import { BrowserSession } from '../browser.js';
+import {executeWebBrowse} from './exercise-browser.js';
+vi.mock('../../config/platform.js',()=>({isPrimaryAgent:()=>true}));
+vi.mock('../../inspect/redact.js',()=>({redactText:(s:string)=>s}));
+vi.mock('../browser/observe.js',async original=>({...await original<typeof import('../browser/observe.js')>(),settle:async()=>'ready'}));
 
 // Fake data only: a browser whose context and page come up cleanly.
 function workingBrowser() {
   return {
-    isConnected: () => true,
+    version:()=> '123.0',isConnected: () => true,
     on: vi.fn(),
     close: vi.fn().mockResolvedValue(undefined),
     newContext: vi.fn().mockResolvedValue({
-      newPage: vi.fn().mockResolvedValue({
-        goto: vi.fn().mockResolvedValue(undefined),
+      pages:()=>[],close:async()=>{},on:vi.fn(),once:vi.fn(),newPage: vi.fn().mockResolvedValue({
+        evaluate:async()=> 'text/html',ariaSnapshotJSON:async()=>({role:'document',children:[]}),
+        on:vi.fn(),setDefaultTimeout:vi.fn(),isClosed:()=>false,goto: vi.fn().mockResolvedValue(undefined),
         title: vi.fn().mockResolvedValue('Example Domain'),
         url: () => 'https://example.com/',
       }),
@@ -60,8 +64,8 @@ describe('web_browse never orphans a Chromium', () => {
     };
     launch.mockResolvedValue(browser);
 
-    const session = new BrowserSession('a1');
-    await expect(session.navigate('https://example.com/')).rejects.toThrow('browser closed');
+    const navigate=(url:string)=>executeWebBrowse('a1',{action:'navigate',url});
+    await expect(navigate('https://example.com/')).resolves.toContain('Error:');
     expect(browser.close).toHaveBeenCalledTimes(1);
   });
 
@@ -71,16 +75,16 @@ describe('web_browse never orphans a Chromium', () => {
     const resolvers: Array<(browser: ReturnType<typeof workingBrowser>) => void> = [];
     launch.mockImplementation(() => new Promise((resolve) => { resolvers.push(resolve); }));
 
-    const session = new BrowserSession('a2');
-    const first = session.navigate('https://example.com/');
-    const second = session.navigate('https://example.com/');
+    const navigate=(url:string)=>executeWebBrowse('a2',{action:'navigate',url});
+    const first = navigate('https://example.com/');
+    const second = navigate('https://example.com/');
     // One macrotask so both navigates have reached the pending launch.
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(launch).toHaveBeenCalledTimes(1);
 
     for (const resolveLaunch of resolvers) resolveLaunch(workingBrowser());
-    await expect(first).resolves.toContain('Navigated to');
-    await expect(second).resolves.toContain('Navigated to');
+    await expect(first).resolves.toContain('Navigation observed');
+    await expect(second).resolves.toContain('Navigation observed');
   });
 
   it('a failed launch leaves the session usable: the next navigate launches again and works', async () => {
@@ -92,11 +96,11 @@ describe('web_browse never orphans a Chromium', () => {
     };
     launch.mockResolvedValueOnce(dead).mockResolvedValueOnce(workingBrowser());
 
-    const session = new BrowserSession('a1');
-    await expect(session.navigate('https://example.com/')).rejects.toThrow('browser closed');
+    const navigate=(url:string)=>executeWebBrowse('a1',{action:'navigate',url});
+    await expect(navigate('https://example.com/')).resolves.toContain('Error:');
     expect(dead.close).toHaveBeenCalledTimes(1);
 
-    await expect(session.navigate('https://example.com/')).resolves.toContain('Navigated to');
+    await expect(navigate('https://example.com/')).resolves.toContain('Navigation observed');
     expect(launch).toHaveBeenCalledTimes(2);
   });
 });

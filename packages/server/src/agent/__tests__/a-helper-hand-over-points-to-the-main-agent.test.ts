@@ -16,6 +16,7 @@ vi.hoisted(() => {
 // Only 'agent-main' is the main agent: a helper gets the helper wording and the address check.
 vi.mock('../../config/platform.js', () => ({ isPrimaryAgent: (id: string) => id === 'agent-main' }));
 // The test server lives on loopback, so the helper's check resolves it by hand.
+vi.mock('../tools/call-checks.js',()=>({firstRefusal:async()=>({})}));
 vi.mock('../net-guard.js', () => ({ assertPublicHttpTarget: async () => ({ address: '127.0.0.1' }) }));
 vi.mock('../../router/selector.js', () => ({ selectModel: () => null }));
 // Empty stubs so importing browser.ts stays light; the actions under test reach none of them.
@@ -24,7 +25,8 @@ vi.mock('../../services/vision-model.js', () => ({}));
 vi.mock('../../db/connection.js', () => ({}));
 
 import { chromium, type LaunchOptions } from 'playwright';
-import { executeWebBrowse, closeSession } from '../browser.js';
+import { executeWebBrowse, closeSession } from './exercise-browser.js';
+vi.mock('../../inspect/redact.js',()=>({redactText:(s:string)=>s}));
 
 // Every launch's options, in order; kept for the headless override below.
 const launches: LaunchOptions[] = [];
@@ -63,19 +65,19 @@ afterAll(async () => {
 describe('a helper hand_over points to the main agent', () => {
   it('the helper answer sends the sign-in word to the main agent, never to the owner', async () => {
     const nav = await executeWebBrowse('agent-helper', { action: 'navigate', url: baseUrl });
-    expect(nav).toContain('Navigated to');
+    expect(nav).toContain('Navigation observed');
 
     const out = await executeWebBrowse('agent-helper', { action: 'hand_over' });
     expect(out).toContain('main agent');
-    expect(out).not.toContain('Ask the owner');
+    expect(out).not.toContain('Tell the owner');
     expect(out).not.toContain('screen_broadcast');
   });
 
   it('the main agent answer still asks the owner itself', async () => {
     const nav = await executeWebBrowse('agent-main', { action: 'navigate', url: baseUrl });
-    expect(nav).toContain('Navigated to');
+    expect(nav).toContain('Navigation observed');
 
     const out = await executeWebBrowse('agent-main', { action: 'hand_over' });
-    expect(out).toContain('Ask the owner');
+    expect(out).toContain('Tell the owner');
   });
 });

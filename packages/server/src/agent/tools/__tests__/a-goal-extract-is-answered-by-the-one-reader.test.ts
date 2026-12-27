@@ -11,22 +11,15 @@ vi.mock('../../../services/vision-model.js', () => ({}));
 vi.mock('../../net-guard.js', () => ({}));
 vi.mock('../../../db/connection.js', () => ({}));
 
-import { executeWebBrowse, getOrCreateSession } from '../../browser.js';
+import {extractPage} from '../../browser/live.js';
 import { stripOutsideMarks } from '../../../tools/external-content.js';
-
-function openPage(text: string): void {
-  const page = { evaluate: async () => text, title: async () => 'Example', url: () => 'https://example.com/' };
-  Object.assign(getOrCreateSession('agent-a') as unknown as Record<string, unknown>, { page, browser: { isConnected: () => true, close: async () => {} } });
-}
-
-const extract = async (): Promise<string> => stripOutsideMarks(await executeWebBrowse('agent-a', { action: 'extract', goal: 'the headline' }));
-
+const extract=async()=>stripOutsideMarks(await extractPage('agent-a','the page body','the headline','https://example.com'));
 beforeEach(() => {
   selectModel.mockReset();
   selectModel.mockReturnValue({ modelId: 'light-model' });
   callModel.mockReset();
   callModel.mockResolvedValue({ content: 'Headline: Hello' });
-  openPage('the page body');
+
 });
 
 describe('a goal extract', () => {

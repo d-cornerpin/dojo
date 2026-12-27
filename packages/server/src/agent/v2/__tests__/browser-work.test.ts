@@ -1,0 +1,276 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+vi.hoisted(() => {
+  const home = (globalThis as { __dojoRealHomedir?: () => string }).__dojoRealHomedir;
+  if (home && !process.env.PLAYWRIGHT_BROWSERS_PATH)
+    process.env.PLAYWRIGHT_BROWSERS_PATH = home() + '/Library/Caches/ms-playwright';
+});
+import Database from 'better-sqlite3';
+
+const mockDb = { current: null as Database.Database | null };
+const callModelSpy = vi.fn();
+
+vi.mock('../../../db/connection.js', async () => {
+  const os = await import('node:os');
+  const path = await import('node:path');
+  return {
+    getDb: () => {
+      if (!mockDb.current) throw new Error('test DB not initialized');
+      return mockDb.current;
+    },
+    closeDb: vi.fn(),
+    getDbPath: () => path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-read-of-read', 'dojo.db'),
+  };
+});
+vi.mock('../../model.js', async () => {
+  const actual = await vi.importActual<typeof import('../../model.js')>('../../model.js');
+  return { ...actual, callModel: (...a: unknown[]) => callModelSpy(...a), getContextWindow: () => 200000 };
+});
+vi.mock('../../runtime.js', () => ({
+  getAgentRuntime: () => ({ handleMessage: async () => undefined }),
+}));
+vi.mock('../../../memory/assembler.js', () => ({
+  assembleContext: async () => ({ systemPrompt: '<system prompt>', messages: [{ role: 'user', content: 'hello' }] }),
+}));
+vi.mock('../../../costs/tracker.js', async () => ({
+  ...(await vi.importActual<typeof import('../../../costs/tracker.js')>('../../../costs/tracker.js')),
+  recordCost: vi.fn(),
+}));
+vi.mock('../../../memory/embeddings.js', () => ({
+  queueEmbedding: vi.fn(),
+  generateEmbedding: async () => new Float32Array([1, 0, 0, 0]),
+  storeEmbedding: async () => {
+    /* not exercised */
+  },
+  refreshEmbedding: () => {
+    /* not exercised */
+  },
+}));
+vi.mock('../../../router/scorer.js', () => ({
+  scoreQuery: () => ({ tier: 'standard', scores: [], rawScore: 0, confidence: 0.5, latencyMs: 0 }),
+}));
+vi.mock('../../../router/selector.js', () => ({
+  selectModel: vi.fn(),
+  logRouterDecision: vi.fn(),
+  getSystemModel: () => null,
+}));
+vi.mock('../../../logger.js', () => ({
+  createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+  setLogBroadcast: vi.fn(),
+  readLogEntries: () => [],
+}));
+import { runV2Turn } from '../loop.js';
+import { runMigrations } from '../../../db/migrations.js';
+import { submitUserMessage } from '../../../gateway/routes/chat.js';
+
+// A fresh agent per case: the rule's window lives in the process, keyed by agent and turn.
+let MAIN = '';
+let run = 0;
+let calls = 0;
+beforeEach(() => {
+  MAIN = `agent-main-${++run}`;
+  calls = 0;
+  const db = new Database(':memory:');
+  mockDb.current = db;
+  runMigrations();
+  db.pragma('foreign_keys = ON');
+  db.prepare(`INSERT INTO providers (id, name, type, auth_type) VALUES ('p', 'P', 'anthropic', 'api_key')`).run();
+  db.prepare(
+    `INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled)
+              VALUES ('m', 'p', 'M', 'm-1', '["tools"]', 200000, 1)`,
+  ).run();
+  db.prepare(
+    `INSERT INTO agents (id, name, model_id, status, config, classification) VALUES (?, ?, 'm', 'idle', '{}', 'sensei')`,
+  ).run(MAIN, MAIN);
+  db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', ?)").run(MAIN);
+  callModelSpy.mockReset();
+  clearPlatformConfigCache();
+});
+
+import { createServer } from 'node:http';
+import { clearPlatformConfigCache } from '../../../config/platform.js';
+import { closeLive, liveBrowser } from '../../browser/live.js';
+import { recoverBrowserRequests, openRequest } from '../../browser/handoff.js';
+import { listActivity } from '../../../services/activity.js';
+const server = createServer((req, res) => {
+  if (req.url === '/statement') {
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="statement.pdf"');
+    res.end('%PDF-1.4\\nstatement');
+    return;
+  }
+  res.setHeader('Content-Type', 'text/html');
+  res.end('<title>Report</title><button>Invoices</button><a href="/statement" download>Download statement</a>');
+});
+let url = '';
+beforeEach(async () => {
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  url = 'http://127.0.0.1:' + (server.address() as { port: number }).port;
+});
+afterEach(async () => {
+  await closeLive(MAIN);
+  server.closeAllConnections();
+  server.close();
+  mockDb.current?.close();
+  mockDb.current = null;
+});
+async function play(...steps: Array<Record<string, unknown> | string>) {
+  callModelSpy.mockImplementation(async () => {
+    const s = steps.shift() ?? 'Final report ready.';
+    if (typeof s !== 'string' && s.action === 'deliver_download') {
+      const last = mockDb
+        .current!.prepare("SELECT content FROM messages WHERE role='tool' ORDER BY rowid DESC LIMIT 1")
+        .pluck()
+        .get() as string;
+      s.download_id = last?.match(/d[0-9a-f]{8}/)?.[0] ?? 'missing';
+    }
+    const toolCalls = typeof s === 'string' ? [] : [{ id: 'call-' + ++calls, name: 'web_browse', arguments: s }];
+    return {
+      content: typeof s === 'string' ? s : '',
+      toolCalls,
+      inputTokens: 1,
+      outputTokens: 1,
+      stopReason: toolCalls.length ? 'tool_use' : 'end_turn',
+    };
+  });
+  await runV2Turn(MAIN);
+}
+const items = () => listActivity({ filter: 'all', q: '', before: null }).items;
+async function begin() {
+  expect((await submitUserMessage(MAIN, 'Get the statement.')).ok).toBe(true);
+  await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in here' }, 'Please sign in.');
+  expect(openRequest(MAIN)?.reason).toBe('Sign in here');
+  expect(items().some((i) => i.browser)).toBe(true);
+}
+async function giveBack() {
+  const s = liveBrowser(MAIN)!;
+  const id = await s.connect('phone', true);
+  expect(await s.release('phone', id, true)).toBe(true);
+  expect(openRequest(MAIN)).toBeNull();
+}
+it('a silent return gets a second opportunity and a real Activity result', async () => {
+  await begin();
+  await giveBack();
+  await play('', 'Statement complete.');
+  expect(items().some((i) => i.text.includes('Statement complete.'))).toBe(true);
+});
+it('the next owner turn resumes without a keyword', async () => {
+  await begin();
+  expect((await submitUserMessage(MAIN, "OK, I'm in")).ok).toBe(true);
+  await play({ action: 'state' }, 'Got it.');
+  expect(openRequest(MAIN)).toBeNull();
+  expect(mockDb.current!.prepare("select id from messages where origin_intent='browser_return'").all()).toHaveLength(0);
+});
+it.each(['before', 'during', 'after', 'delivered'])('restart %s return', async (phase) => {
+  await begin();
+  if (phase !== 'before') await giveBack();
+  const db = mockDb.current!;
+  if (phase === 'during') {
+    const { startTurn } = await import('../turn-record.js');
+    const id = db.prepare("SELECT id FROM messages WHERE origin_intent='browser_return'").pluck().get() as string;
+    const n = startTurn({
+      agentId: MAIN,
+      kind: 'engine',
+      subjectKind: 'engine_event',
+      subjectId: id,
+      rootKind: null,
+      rootId: null,
+      sourceMessageId: null,
+      convKey: null,
+    });
+    db.prepare('update messages set served_by_turn=? where id=?').run(n, id);
+    db.prepare("update turns set ended_at=datetime('now'),exit_reason='terminated' where turn_number=?").run(n);
+  }
+  if (phase === 'delivered') await play('Delivered before restart.');
+  recoverBrowserRequests();
+  await closeLive(MAIN);
+  recoverBrowserRequests();
+  expect(openRequest(MAIN)).toBeNull();
+  expect(items().some((i) => i.browser)).toBe(false);
+  const pending = db
+    .prepare("select content from messages where origin_intent='browser_return' and served_by_turn is null")
+    .pluck()
+    .all();
+  if (phase === 'delivered') {
+    expect(pending).toHaveLength(0);
+    return;
+  }
+  expect(pending).toHaveLength(1);
+  expect(pending[0]).toContain('gone');
+  await play('I checked the earlier receipt.');
+  expect(items().some((i) => i.text.includes('earlier receipt'))).toBe(true);
+});
+import { seedTrackerTask } from '../../../work/__tests__/work-fixture.js';
+import { claimOccurrence, runsReadyToCloseOnDelivery } from '../../../work/occurrences.js';
+import { insertEngineEventIfAbsent } from '../../../memory/message-store.js';
+import { holdOf } from '../../../work/done/hold.js';
+it.each([false, true])('continues a multi-turn task, scheduled=%s', async (scheduled) => {
+  const db = mockDb.current!,
+    now = Date.now(),
+    taskId = 'check-task';
+  seedTrackerTask(db, {
+    id: taskId,
+    title: 'Produce invoices',
+    status: scheduled ? 'on_deck' : 'in_progress',
+    agentId: MAIN,
+    ...(scheduled
+      ? {
+          task_kind: 'notify',
+          next_run_at: now,
+          schedule_status: 'waiting',
+          is_paused: 0,
+          repeat_interval: 1,
+          repeat_unit: 'days',
+          attempts: 0,
+        }
+      : {}),
+  });
+  const runId = scheduled
+    ? claimOccurrence({
+        workId: taskId,
+        sequence: 1,
+        occurrenceMs: now,
+        nowMs: now,
+        nextRunMs: now + 86400000,
+        agentId: MAIN,
+      })
+    : null;
+  if (scheduled) expect(runId).toBeTruthy();
+  const work = { taskId, runId, rootKind: runId ? 'occurrence' : 'tracker', rootId: runId ?? taskId };
+  insertEngineEventIfAbsent({
+    id: 'job',
+    agentId: MAIN,
+    originIntent: scheduled ? 'scheduler' : 'task',
+    work,
+    content: 'Prepare invoices',
+  });
+  await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in' }, '', 'Sign in to finish the job.');
+  expect(items().some((i) => i.browser)).toBe(true);
+  expect(openRequest(MAIN)?.work).toMatchObject({ taskId, runId });
+  expect(holdOf(taskId)?.kind).toBe('paused');
+  expect(runsReadyToCloseOnDelivery()).toHaveLength(0);
+  await giveBack();
+  expect(holdOf(taskId)).toBeNull();
+  expect(db.prepare("select task_id,run_id from messages where origin_intent='browser_return'").get()).toEqual({
+    task_id: taskId,
+    run_id: runId,
+  });
+  expect(runsReadyToCloseOnDelivery()).toHaveLength(0);
+  await play({ action: 'state' }, 'I retrieved the invoice.');
+  expect(items().some((i) => i.text.includes('retrieved the invoice'))).toBe(true);
+  if (scheduled) expect(runsReadyToCloseOnDelivery()).toHaveLength(1);
+  expect(
+    db.prepare("select served_by_turn from messages where origin_intent='browser_return'").pluck().get(),
+  ).toBeTruthy();
+});
+it('delivers the returned job’s PDF to Activity as a private attachment', async () => {
+  await begin();
+  await giveBack();
+  await play(
+    { action: 'state' },
+    { action: 'click', selector: 'a' },
+    { action: 'downloads' },
+    { action: 'deliver_download' },
+    'Your statement is ready.',
+  );
+  expect(items().flatMap((i) => i.files.map((f) => f.name))).toContain('statement.pdf');
+});

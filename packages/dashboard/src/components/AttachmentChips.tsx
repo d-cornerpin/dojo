@@ -1,3 +1,5 @@
+import { saveBlobAs } from '../lib/save-file';
+import { requestRaw } from '../lib/api';
 import { useEscape } from '../lib/escape';
 import { Button, Icon, type IconName } from './ui';
 import { useState, useEffect, useCallback } from 'react';
@@ -126,14 +128,24 @@ const ImageLightbox = ({
   );
 };
 
-// A file the dock cannot preview: its name and size.
-const FileChip = ({ att }: { att: Attachment }) => (
-  <div className="flex items-center gap-1.5 px-2 py-1 well t-desc max-w-full">
-    <Icon name={fileIcon(att.category)} />
-    <span className="text-ink-2 min-w-0 break-all">{att.filename}</span>
-    <span className="text-ink-3 shrink-0">{formatFileSize(att.size)}</span>
-  </div>
-);
+// A file the dock cannot preview. Keep the owner-only download behind the ordinary upload route.
+export function FileChip({att}:{att:Attachment}){
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const label=<><Icon name={fileIcon(att.category)}/><span className="text-ink-2 min-w-0 break-all">{att.filename}</span>
+    <span className="text-ink-3 shrink-0">{formatFileSize(att.size)}</span></>;
+  if(!/\/uploads\/[\w.-]+\/[^/]+$/.test(att.path))return <div className="flex items-center gap-1.5 px-2 py-1 well t-desc max-w-full">{label}</div>;
+  async function download(){
+    setBusy(true);setFailed(false);
+    try{
+      const r=await requestRaw(getImageUrl(att).slice(4),{cache:'no-store'});
+      if(!r.ok||!r.response.ok)throw new Error();
+      saveBlobAs(await r.response.blob(),att.filename);
+    }catch{setFailed(true);}finally{setBusy(false);}
+  }
+  return <><Button small busy={busy} aria-label={'Download '+att.filename} onClick={()=>void download()}>{label}<Icon name="download"/></Button>
+    {failed&&<span role="alert" className="t-desc">This file could not be downloaded.</span>}</>;
+}
 
 // Inline audio chip. Compact filename + size header above a native
 // <audio controls> element. The /api/upload/file route streams with

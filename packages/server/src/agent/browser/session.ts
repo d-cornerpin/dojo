@@ -1,0 +1,644 @@
+import { chromium, type Page, type BrowserContext, type CDPSession, type Browser } from 'playwright';
+import { waitForOwner, endRequest, type OpenRequest } from './handoff.js';
+import { createLogger } from '../../logger.js';
+import type { BrowserAction } from './contract.js';
+import { outsideSpan } from '../../tools/external-content.js';
+import { BrowserFault, Observation, settle, origin, publicAddress } from './observe.js';
+import { Transfers, uploadPayload } from './transfers.js';
+import { Control, bounded } from './control.js';
+import { turnContext } from '../turn-context.js';
+import { launchOptions } from '../../services/chromium.js';
+import { loadState, saveState, accounts, configureAccount } from './profiles.js';
+
+export type Tab = { id: string; page: Page; view: Observation; opener?: string; title?: string; rescue?: Promise<CDPSession | null>; };
+type Dependencies = {
+  helper?: boolean; parallel?: boolean;
+  lost?: (reason: string) => void;
+  allowed?: (url: string, top?: boolean) => Promise<void>;
+  scrub: (text: string) => string;
+  extract: (text: string, goal: string, site: string) => Promise<string>;
+  describe: (page: Page) => Promise<string>;
+  directory?: () => string | undefined;
+};
+function userAgent(b: Browser) {
+  return (
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' +
+    b.version().split('.')[0] + '.0.0.0' +
+    ' Safari/537.36'
+  );
+}
+const noPage = () => new BrowserFault('No browser session. Use navigate.');
+const log = createLogger('agent-browser');
+
+export class AgentBrowser {
+  readonly control = new Control();
+  private readonly files = new Transfers();
+  private readonly tabs = new Map<string, Tab>();
+  private current?: Tab;
+  private context?: BrowserContext;
+  private browser?: Browser;
+  private serial = 0;
+  private events: string[] = [];
+  private disposed = false;
+  request?: OpenRequest;
+  visible = false;
+  private account?: string;
+  private interrupt?: AbortController;
+  private yes = false;
+  private sensitive = new Set<string>();
+  private inFlight = false;
+  private work: Promise<unknown> = Promise.resolve();
+  private generation = 0;
+  private pending = 0;
+  get busy() {
+    return this.pending > 0;
+  }
+  get active() {
+    return this.current;
+  }
+  get ownerTabs() {
+    return this.control.paused ? Array.from(this.tabs.values(), (t) => ({ id: t.id, site: origin(t.page.url()), title: t.title, opener: t.opener })) : [];
+  }
+  get closed() {
+    return this.disposed;
+  }
+
+  constructor(
+    readonly agentId: string,
+    private readonly deps: Dependencies,
+  ) { }
+  private scrub = (value: string) => {
+    let text = this.deps.scrub(value);
+    for (const secret of this.sensitive) text = text.replaceAll(secret, '•••');
+    return text;
+  };
+  private note(text: string) {
+    this.events = this.events.slice(-5).concat(text);
+  }
+  private invalidate() {
+    for (const tab of this.tabs.values()) tab.view.invalidate();
+    this.control.resetGeometry();
+  }
+  async exclusive<T>(fn: () => Promise<T>, agent = false): Promise<T> {
+    const gen = this.generation;
+    const run = async () => {
+      if (this.disposed) throw noPage();
+      if (agent && (gen !== this.generation || this.control.paused || (this.request && turnContext(this.agentId)?.turnNumber === this.request.turn)))
+        throw new BrowserFault('OWNER_ACTIVE. Wait for the owner to return control.');
+      return fn();
+    };
+    this.pending++;
+    const result = this.work.then(run, run);
+    this.work = result.catch(() => { });
+    try {
+      return await result;
+    } finally {
+      this.pending--;
+    }
+  }
+  async connect(owner: string, take: boolean, width?: number, recover?: string, request?: string) {
+    if (take) { this.generation++; this.interrupt?.abort(); }
+    return this.exclusive(async () => {
+      if (recover && !this.control.canRecover(owner, recover))
+        throw new BrowserFault('Control moved to another device.');
+      if (request && request !== this.request?.id) throw new BrowserFault('The request has ended.');
+      const tab = this.current;
+      if (!tab) throw noPage();
+      let id;
+      try { id = await bounded(this.control.attach(tab.page, owner, take, width), 5000); }
+      catch (e) { if (!(e instanceof BrowserFault)) { this.control.revoke(); await this.recover(); } throw e; }
+      if (take) tab.view.invalidate();
+      return id;
+    });
+  }
+  async switchOwnerTab(owner: string, id: string, target: string) {
+    return this.exclusive(async () => {
+      // A tab request must come from the current controller. Switching rotates its viewer id.
+      this.control.read(owner, id);
+      const next = this.tabs.get(target);
+      if (!this.control.paused || !next || next.page.isClosed()) throw noPage();
+      this.invalidate();
+      this.current = next;
+      return this.control.attach(next.page, owner, true, this.control.width);
+    });
+  }
+  resume() {
+    this.generation++;
+    this.invalidate();
+    this.control.paused = false;
+    if (this.request) endRequest(this.agentId);
+    this.request = undefined;
+  }
+  async release(owner: string, id: string, resume: boolean) {
+    return this.exclusive(async () => {
+      if (resume && !this.control.paused) throw new BrowserFault('Take control before returning it.');
+      if (resume && this.control.dialog) throw new BrowserFault('Answer the site question first.');
+      this.control.read(owner, id);
+      if (resume) await this.persist();
+      await this.control.end(owner, id, false);
+      if (!resume) return false;
+      const continued = !!this.request && endRequest(this.agentId, 'returned');
+      this.request = undefined;
+      this.resume();
+      return continued;
+    });
+  }
+  private bind = (page: Page) => {
+    const existing = [...this.tabs.values()].find((t) => t.page === page);
+    if (existing) return existing;
+    if (this.disposed || this.tabs.size >= 8) {
+      if (!this.disposed) this.note('Tab limit (8). New tab closed. Use close_tab before reopening it.');
+      void page.close().catch(() => { });
+      return;
+    }
+    const id = 't' + ++this.serial;
+    const tab: Tab = { id, page, view: new Observation(page, this.scrub) };
+    // Attaching to an already wedged renderer can itself wait forever.
+    if (!this.deps.helper && page.context) tab.rescue = page.context().newCDPSession(page).catch(() => null);
+    page.setDefaultTimeout(4500);
+    this.tabs.set(id, tab);
+    if (!this.current) this.current = tab;
+    else {
+      this.note('New tab ' + id + '. Use tabs.');
+      void page
+        .opener()
+        .then((opener) => {
+          tab.opener = [...this.tabs.values()].find((t) => t.page === opener)?.id;
+        })
+        .catch(() => { });
+    }
+    page.on('domcontentloaded', () => { void page.title().then(title => { tab.title = title; }).catch(() => { }); });
+    page.on('dialog', (d) => {
+      if (this.control.paused && this.current === tab) {
+        this.control.question(d);
+        return;
+      }
+      const accept = this.yes || d.type() === 'beforeunload';
+      this.yes = false;
+      this.note('Site ' + d.type() + ' ' + outsideSpan(this.scrub(d.message())) + (accept ? ' Accepted.' : ' Dismissed. To confirm, repeat click with accept:true. For text use hand_over.'));
+      void (accept ? d.accept() : d.dismiss()).catch(() => { });
+    });
+    let last = origin(page.url());
+    page.on('framenavigated', (frame) => {
+      if (this.current !== tab || frame !== page.mainFrame()) return;
+      const site = origin(page.url());
+      if (last !== site) this.control.resetGeometry();
+      last = site;
+    });
+    page.on('download', (download) => this.note(this.files.receive(download, id)));
+    let crashed = false;
+    page.on('crash', () => {
+      crashed = true;
+      void page.close().catch(() => { });
+    });
+    page.on('close', () => {
+      this.tabs.delete(id);
+      if (this.current !== tab) return;
+      this.control.dismiss();
+      this.control.revoke();
+      this.current = this.tabs.get(tab.opener ?? '') ?? (this.tabs.size === 1 ? [...this.tabs.values()][0] : undefined);
+      this.invalidate();
+      if (!this.current && !this.tabs.size && !this.disposed) {
+        this.deps.lost?.(
+          (crashed ? 'The tab crashed' : 'The last tab closed') +
+          (this.request ? ' while waiting for the owner' : '') +
+          '. Last site: ' +
+          outsideSpan(origin(page.url())) +
+          '. Check for an earlier submission before retrying.',
+        );
+        void this.close();
+      }
+    });
+    return tab;
+  };
+  async sites() {
+    if (!this.context) throw noPage();
+    const { cookies, origins } = await bounded(this.context.storageState({ indexedDB: true }), 3000);
+    return [...new Set([...cookies.map(c => c.domain), ...origins.map(o => o.origin), ...[...this.tabs.values()].map(t => origin(t.page.url()))])];
+  }
+  private async persist() {
+    if (!this.account || !this.context) return;
+    try { saveState(this.agentId, this.account, await bounded(this.context.storageState({ indexedDB: true }), 3500)); }
+    catch { throw new BrowserFault('Could not save sign-ins. Check disk space and the Dojo key, then try again.'); }
+  }
+  async remember(name: string) {
+    if (!this.context || this.deps.helper || this.deps.parallel || accounts(this.agentId).selected) throw new BrowserFault('Choose an unused account.');
+    this.account = configureAccount(this.agentId, 'create', name).selected!;
+    try { await this.persist(); } catch (error) { configureAccount(this.agentId, 'forget', this.account); this.account = undefined; throw error; }
+  }
+  async forgetSite(site: string) {
+    const page = this.current?.page;
+    if (!this.context || !page || !/^https?:\/\//.test(site) || origin(page.url()) !== site || this.deps.helper)
+      throw new BrowserFault('The site changed.');
+    const clear = async (ctx: BrowserContext) => {
+      const host = new URL(site).hostname;
+      const cookies = await ctx.cookies();
+      for (const { name, domain, path } of cookies) {
+        if (domain === host || (domain.startsWith('.') && ('.' + host).endsWith(domain)))
+          await ctx.clearCookies({ name, domain, path });
+      }
+      const tab = ctx === this.context ? page : (ctx.pages()[0] ?? (await ctx.newPage()));
+      const session = await ctx.newCDPSession(tab);
+      try {
+        await session.send('Storage.clearDataForOrigin', { origin: site, storageTypes: 'all' });
+      } finally {
+        await session.detach();
+      }
+    };
+    await clear(this.context);
+    if (origin(page.url()) === site) await page.goto('about:blank', { timeout: 4500 });
+    await this.persist();
+    this.invalidate();
+  }
+  private async guardContext(context: BrowserContext) {
+    const allowed = this.deps.allowed;
+    if (!allowed) return;
+    await context.routeWebSocket('**/*', async socket => {
+      try { await allowed(socket.url().replace(/^ws/, 'http'), false); socket.connectToServer(); }
+      catch { await socket.close().catch(() => { }); }
+    });
+    // Chromium's Fetch domain pauses every hop including redirects. Do not also route
+    // these via Playwright, which would leave two interceptors waiting for each other.
+    context.on('page', page => { void this.guardPage(page).catch(() => page.close().catch(() => { })); });
+  }
+  private guards = new WeakMap<Page, Promise<void>>();
+  private guardPage(page: Page) {
+    const allowed = this.deps.allowed;
+    if (!allowed) return Promise.resolve();
+    let pending = this.guards.get(page);
+    if (!pending) {
+      pending = (async () => {
+        const c = await page.context().newCDPSession(page);
+        const { frameTree } = await c.send('Page.getFrameTree');
+        c.on('Fetch.requestPaused', async e => {
+          try {
+            if (/^https?:/.test(e.request.url)) await allowed(e.request.url, e.resourceType === 'Document' && e.frameId === frameTree.frame.id);
+            await c.send('Fetch.continueRequest', { requestId: e.requestId });
+          } catch { this.note('A request was blocked by the helper network or site rules. Ask the main agent if content is missing.'); await c.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'BlockedByClient' }).catch(() => { }); }
+        });
+        await c.send('Fetch.enable');
+      })();
+      this.guards.set(page, pending);
+    }
+    return pending;
+  }
+  // Explicit local fallback. Storage is passed in memory; never replace the original page on launch failure.
+  async openWindow(signal: AbortSignal) {
+    const original = this.current?.page;
+    if (!original || !this.context) throw noPage();
+    const url = original.url();
+    await this.deps.allowed?.(url);
+    const storageState = await this.context.storageState({ indexedDB: true });
+    const visible = await chromium.launch({ ...await launchOptions(false), headless: false, timeout: 15000 }).catch(() => {
+      throw new BrowserFault('The Mac window could not open. The original tab is still available.');
+    });
+    try {
+      const ctx = await visible.newContext({
+        storageState,
+        userAgent: userAgent(visible),
+        serviceWorkers: this.deps.helper ? 'block' : 'allow',
+      });
+      await this.guardContext(ctx);
+      const p = await ctx.newPage();
+      await this.guardPage(p);
+      await p.goto(url, { waitUntil: 'domcontentloaded', timeout: 18000, signal });
+      signal.throwIfAborted();
+      if (this.disposed || this.current?.page !== original) throw noPage();
+      const old = this.context,
+        oldBrowser = this.browser;
+      this.context = ctx;
+      this.browser = visible;
+      this.visible = true;
+      this.current = undefined;
+      this.tabs.clear();
+      this.generation++;
+      this.adopt(ctx);
+      await old.close().catch(() => { });
+      await oldBrowser?.close().catch(() => { });
+    } catch {
+      await visible.close().catch(() => { });
+      throw new BrowserFault('The Mac window could not open. The original tab is still available.');
+    }
+  }
+  private adopt(context: BrowserContext) {
+    context.on('page', this.bind);
+    context.once('close', () => {
+      if (this.context === context && !this.disposed) {
+        this.deps.lost?.('The browser disconnected. Check the result before repeating a submission.');
+        void this.close();
+      }
+    });
+    for (const p of context.pages()) this.bind(p);
+  }
+  private async open(signal: AbortSignal) {
+    if (this.current) return this.current;
+    if (!this.context) {
+      this.account = this.deps.directory || this.deps.helper || this.deps.parallel ? undefined : accounts(this.agentId).selected ?? undefined;
+      let storageState;
+      try { storageState = this.account ? loadState(this.agentId, this.account) : undefined; }
+      catch { throw new BrowserFault('Cannot open saved sign-ins. Restore the account key or choose Temporary.'); }
+      const options = await launchOptions(!!this.deps.helper);
+      signal.throwIfAborted();
+      const browser = await chromium.launch({ ...options, headless: true, timeout: 15000 });
+      try {
+        const ctx = await browser.newContext({
+          storageState, viewport: { width: 1280, height: 800 }, acceptDownloads: true,
+          userAgent: userAgent(browser), serviceWorkers: this.deps.helper ? 'block' : 'allow'
+        });
+        await this.guardContext(ctx);
+        signal.throwIfAborted();
+        if (this.disposed) throw noPage();
+        this.adopt(ctx);
+        this.browser = browser;
+        this.context = ctx;
+      } catch (err) {
+        await browser.close().catch(() => { });
+        throw err;
+      }
+    }
+    signal.throwIfAborted();
+    if (this.current) return this.current as Tab;
+    const page = await this.context.newPage();
+    await this.guardPage(page);
+    const tab = this.bind(page);
+    if (!tab) throw noPage();
+    return tab;
+  }
+  async close() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.generation++;
+    this.files.clear();
+    this.sensitive.clear();
+    this.interrupt?.abort();
+    if (this.request) endRequest(this.agentId, 'closed');
+    this.request = undefined;
+    this.control.dismiss();
+    this.invalidate();
+    await bounded(this.control.detach(), 800).catch(() => { });
+    const saved = await this.persist().then(() => true, () => false);
+    await bounded(this.browser?.close() ?? Promise.resolve(), 2500).catch(() => { });
+    if (!saved) log.warn('Unable to save final sign-ins', {}, this.agentId);
+    this.tabs.clear();
+    this.current = undefined;
+  }
+  private async view(tab: Tab, query?: string, cursor?: string) {
+    const result = await tab.view.read(query, cursor);
+    const events = this.events.splice(0);
+    return [tab.id, ...events, result].join('\n');
+  }
+  private async changeTab(a: Extract<BrowserAction, { action: 'switch_tab' | 'close_tab'; }>) {
+    const chosen = this.tabs.get(a.tab);
+    if (!chosen) throw new BrowserFault('Unknown tab. Use tabs.');
+    this.invalidate();
+    if (a.action === 'switch_tab') {
+      await this.control.detach();
+      this.current = chosen;
+    } else await chosen.page.close();
+    return this.current ? this.view(this.current) : 'Tab closed. Use tabs or navigate.';
+  }
+  private async listing() {
+    const lines = await Promise.all([...this.tabs.values()].map(async t =>
+      (this.current === t ? '* ' : '') + t.id + (t.opener ? ' from ' + t.opener : '') + ' ' + outsideSpan(this.scrub((await t.page.title().catch(() => '')) + ' ' + publicAddress(t.page.url())))));
+    return lines.join('\n') || 'No open tabs. Use navigate.';
+  }
+  private async perform(a: Exclude<BrowserAction, { action: 'close'; }>, signal: AbortSignal, expectedSite?: string): Promise<string> {
+    const timeout = { timeout: 4000, signal };
+    signal.throwIfAborted();
+    if (a.action === 'tabs') return this.listing();
+    if (a.action === 'downloads') return this.files.summary();
+    if (a.action === 'save_download' || a.action === 'deliver_download')
+      return this.files.finish(
+        this.agentId,
+        a.download_id,
+        signal,
+        a.action === 'save_download' ? a.destination : undefined,
+      );
+    if (a.action === 'switch_tab' || a.action === 'close_tab') return this.changeTab(a);
+    if (a.action === 'navigate' && this.deps.allowed) {
+      try {
+        await this.deps.allowed(a.url);
+      } catch (err) {
+        if (err instanceof BrowserFault) throw err;
+        throw new BrowserFault('Address outside the helper’s permissions or not public. Check the address or ask the main agent.');
+      }
+    }
+    const tab = a.action === 'navigate' ? await this.open(signal) : this.current;
+    if (!tab) throw noPage();
+    const { page } = tab;
+    const guard = () => {
+      signal.throwIfAborted();
+      if (this.disposed || this.current !== tab || page.isClosed()) throw noPage();
+    };
+    guard();
+    if (a.action === 'hand_over') {
+      const address = turnContext(this.agentId)?.address;
+      if (address?.kind === 'person' && !address.isOwner) throw new BrowserFault('Only the owner can take over. Ask the owner to open the dashboard.');
+      if (this.deps.parallel || this.request) throw new BrowserFault('An owner request already waits. Continue other work or ask the owner in chat.');
+      const mac = a.mode === 'mac' || this.deps.helper;
+      if (mac) {
+        await this.control.detach();
+        await this.openWindow(signal);
+        signal.throwIfAborted();
+        if (this.deps.helper)
+          return 'The site is open on the Mac. Tell the main agent to have the owner finish there. Wait until they confirm.';
+      }
+      this.request = waitForOwner(this, this.scrub(a.reason || 'Please finish this step in the browser.'));
+      this.generation++;
+      this.invalidate();
+      this.control.paused = !this.request;
+      await this.control.detach();
+      return (
+        'Browser paused. ' +
+        (mac ? 'A new Mac window was opened with cookies, not an unsaved form. ' : '') +
+        'Tell the owner what to finish. Wait for Return to agent or their confirmation in chat.'
+      );
+    }
+    if (a.action === 'state') return this.view(tab, a.query, a.cursor);
+    if (a.action === 'link') {
+      const { handle } = await tab.view.pick(a.ref, undefined, true);
+      try {
+        const href = await handle.getAttribute('href');
+        return href ? outsideSpan(this.scrub(publicAddress(href, page.url()))) : 'This control has no link address.';
+      } finally {
+        await handle.dispose().catch(() => { });
+      }
+    }
+    if (a.action === 'screenshot') return this.deps.describe(page);
+    if (a.action === 'extract') {
+      const content = this.scrub(await page.locator('body').innerText(timeout));
+      guard();
+      return this.deps.extract(content, a.goal, origin(page.url()));
+    }
+    let receipt: string;
+    if (a.action === 'navigate' || a.action === 'back') {
+      if (a.action === 'navigate' && !/^https?:\/\//i.test(a.url))
+        throw new BrowserFault('Use an HTTP or HTTPS address.');
+      this.invalidate();
+      this.inFlight = true;
+      const nav = { waitUntil: 'domcontentloaded' as const, timeout: 18000, signal };
+      const response = a.action === 'navigate' ? await page.goto(a.url, nav) : await page.goBack(nav);
+      this.inFlight = false;
+      receipt = 'Navigation observed' + (response ? ' · HTTP ' + response.status() : '') + '.';
+    } else if (a.action === 'scroll') {
+      const point = await page.evaluate(`(()=>{
+        const regions=[...document.querySelectorAll('*')].filter(e=>e.clientHeight>90&&e.scrollHeight>e.clientHeight&&/auto|scroll/.test(getComputedStyle(e).overflowY))
+          .map(e=>e.getBoundingClientRect()).filter(r=>r.width>100&&r.top>=0&&r.bottom<=innerHeight).sort((a,b)=>b.width*b.height-a.width*a.height);
+        const r=regions[0];return r?[r.x+r.width/2,r.y+r.height/2]:[innerWidth/2,innerHeight/2];
+      })()`) as number[];
+      guard();
+      await page.mouse.move(point[0], point[1]);
+      await page.mouse.wheel(0, (a.scroll_direction === 'up' ? -1 : 1) * a.scroll_amount);
+      receipt = 'Scrolled.';
+    } else {
+      const choice = await tab.view.pick(a.ref, 'selector' in a ? a.selector : undefined);
+      const h = choice.handle;
+      try {
+        const data = a.action === 'upload' ? await uploadPayload(a.path) : undefined;
+        if (expectedSite) {
+          await this.control.detach();
+          if (await h.ownerFrame() !== page.mainFrame()) throw new BrowserFault('Saved login is inside a frame. Use hand_over so the owner can fill it directly.');
+          if (
+            !(await h.evaluate((e) => e.isConnected)) ||
+            page.url() !== expectedSite
+          )
+            throw new BrowserFault('The login target changed. Ask the owner to take over.');
+        }
+        if (a.action === 'select') {
+          const options = await h.evaluate((element) =>
+            Array.from((element as unknown as { options: { label: string; }[]; }).options ?? [], (o) => o.label),
+          );
+          if (options.filter((o) => o === a.option).length !== 1)
+            throw new BrowserFault('No unique option. Open the list and choose an item.');
+        }
+        choice.validate();
+        guard();
+        this.inFlight = true;
+        if (a.action === 'click') {
+          this.yes = a.accept === true;
+          await h.click({ ...timeout, noWaitAfter: true });
+          receipt = 'Clicked. Check the result.';
+        } else if (a.action === 'press') {
+          await h.press(a.key, timeout);
+          receipt = 'Key sent. Check the result.';
+        } else if (a.action === 'type') {
+          const editable = await h.evaluate((e) => ({
+            type: e.getAttribute('type'),
+            rich: (e as { isContentEditable?: boolean; }).isContentEditable,
+            password: e.getAttribute('type') === 'password',
+          }));
+          if (a.text && editable.type === 'date' && !/^\d{4}-\d\d-\d\d$/.test(a.text)) throw new BrowserFault('Use YYYY-MM-DD for a date.');
+          if (a.text && editable.type === 'number' && !Number.isFinite(Number(a.text))) throw new BrowserFault('Use digits for a number.');
+          if (a.text.length >= 6 && (expectedSite || editable.password)) this.sensitive.add(a.text);
+          await h.fill(a.text, timeout);
+          const value = editable.rich ? await h.textContent() : await h.inputValue(timeout);
+          receipt =
+            value === a.text
+              ? 'Field filled and verified.'
+              : 'The site reformatted the field. Check the result before proceeding.';
+        } else if (a.action === 'check') {
+          if (await h.isChecked() !== a.checked) {
+            const label = await h.evaluateHandle(e => (e as unknown as { labels?: Element[]; }).labels?.[0]);
+            try {
+              const target = label.asElement();
+              if (target && await target.isVisible() && !await h.click({ ...timeout, trial: true, timeout: 500 }).then(() => true, () => false)) await target.click(timeout);
+              else await h.setChecked(a.checked, timeout);
+            } finally { await label.dispose(); }
+          }
+          if ((await h.isChecked()) !== a.checked) throw new Error();
+          receipt = 'Checked state verified.';
+        } else if (a.action === 'select') {
+          await h.selectOption({ label: a.option }, timeout);
+          if (
+            (await h.evaluate(
+              (e) => (e as unknown as { selectedOptions: { label: string; }[]; }).selectedOptions[0]?.label,
+            )) !== a.option
+          )
+            throw new Error();
+          receipt = 'Selection verified.';
+        } else {
+          let input = h;
+          if (!(await h.evaluate((e) => (e as unknown as { type: string; }).type === 'file'))) {
+            const [picker] = await Promise.all([page.waitForEvent('filechooser', timeout), h.click(timeout)]);
+            input = picker.element();
+            await picker.setFiles(data!.real, timeout);
+          } else await h.setInputFiles(data!.real, timeout);
+          if ((await input.evaluate((e) => (e as unknown as { files: { size: number; }[]; }).files[0]?.size)) !== data!.size)
+            throw new Error();
+          receipt = 'File attached. Check the site for delivery.';
+        }
+        this.inFlight = false;
+
+      } finally {
+        await h.dispose().catch(() => { });
+      }
+    }
+    const state = page.isClosed() ? '' : await settle(page, signal);
+    signal.throwIfAborted();
+    if (page.isClosed() && this.current) return receipt + ' That tab closed itself.\n' + (await this.view(this.current));
+    guard();
+    if ((await page.evaluate('document.contentType').catch(() => '')) === 'application/pdf') {
+      await page.evaluate('{const a=document.createElement("a");a.href=location.href;a.download="";document.body.append(a);a.click()}');
+      await new Promise((done) => setTimeout(done, 300));
+      return receipt + ' This is a PDF file. ' + this.events.splice(0).join(' ');
+    }
+    return (
+      receipt +
+      ' ' +
+      state +
+      '\n' +
+      (await this.view(tab).catch(() => 'View changed. Use state. Do not repeat the action.'))
+    );
+  }
+  private async recover() {
+    const tab = this.current;
+    if (!tab || tab.page.isClosed()) return '';
+    const { page } = tab;
+    try {
+      await bounded((async () => {
+        const c = await tab.rescue ?? await page.context().newCDPSession(page);
+        try {
+          await bounded(c.send('Page.stopLoading').then(() => page.evaluate('1')), 220).catch(async () => {
+            await c.send('Runtime.terminateExecution');
+            await c.send('Page.stopLoading');
+            await page.evaluate('1');
+          });
+        } finally { if (!tab.rescue) await c.detach(); }
+      })(), 1150);
+      return '';
+    } catch {
+      await bounded(page.close(), 700).catch(() => { });
+      return ' The unresponsive tab was closed. Use navigate.';
+    }
+  }
+  async run(a: BrowserAction, outer: AbortSignal, expectedSite?: string) {
+    if (a.action === 'close') { await this.close(); return 'Browser closed.'; }
+    const interrupt = this.interrupt = new AbortController();
+    const timer = AbortSignal.timeout(a.action === 'navigate' || a.action === 'hand_over' ? 21000 : a.action === 'extract' || a.action === 'screenshot' || a.action.endsWith('_download') ? 60000 : 8500);
+    const signal = AbortSignal.any([outer, timer, interrupt.signal]);
+    signal.throwIfAborted();
+    const before = this.current;
+    let stop!: () => void;
+    const stopped = new Promise<never>((_, reject) => { stop = () => reject(signal.reason); signal.addEventListener('abort', stop, { once: true }); });
+    try {
+      return await Promise.race([this.perform(a, signal, expectedSite), stopped]);
+    } catch (err) {
+      if (err instanceof BrowserFault) throw err;
+      if (before?.page.isClosed() && this.current && !signal.aborted) return 'That tab closed itself.\n' + await bounded(this.view(this.current), 1500).catch(() => 'Use state.');
+      const msg = String(err);
+      if (/download is starting/i.test(msg)) return 'Download started. Check downloads.';
+      const reason = timer.aborted || (/timeout/i.test(msg) && !/intercepts pointer|not visible|not enabled|not editable|outside of the viewport/i.test(msg)) ? 'Timed out' : signal.aborted ? 'Stopped' :
+        msg.match(/net::ERR_[A-Z_]+/)?.[0] ?? (/intercepts pointer|not visible|not enabled|not editable|outside of the viewport/i.test(msg) ? 'BLOCKED by a banner or disabled control' :
+          /malformed value|cannot type text/i.test(msg) ? 'Invalid value. Use YYYY-MM-DD for dates or digits for numbers' :
+            /executable|launch|chromium/i.test(msg) ? 'Cannot launch Chromium. Check Setup and disk space' : 'Browser operation failed');
+      log.warn('Browser operation interrupted', { action: a.action, reason }, this.agentId);
+      this.invalidate();
+      const lost = !this.disposed && (signal.aborted || reason === 'Timed out' || reason.startsWith('net::')) ? await this.recover() : '';
+      throw new BrowserFault(reason + '.' + (lost || ' Inspect state or navigate to a new address.') + (this.inFlight ? ' Check for confirmation before repeating.' : ''));
+    } finally {
+      this.inFlight = this.yes = false;
+      signal.removeEventListener('abort', stop);
+      this.interrupt = undefined;
+    }
+  }
+}

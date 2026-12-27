@@ -25,6 +25,7 @@ import { taskMovedAtSql, stallSinceSql, cardedSinceStallSql, LADDER_ANCHOR_SQL }
 import { appendAuditEntry, AUDIT_KIND } from '../audit-trail.js';
 import { recordValidationEscalation } from '../tracker-store.js';
 import { heldExpr } from './hold.js';
+import { openRequest } from '../../agent/browser/handoff.js';
 import { WORKING_STATES } from '../terminal-states.js';
 import { latestHandIn, workerOf } from './record.js';
 import { whoDecides, sendBacks, questionsHoldUntil, REVIEW_MISS_ENTRY, SEND_BACKS_BEFORE_ESCALATION } from './who-decides.js';
@@ -215,7 +216,9 @@ async function wake(agentId: string, steps: Due[], now: number, room: number): P
 /** THE SWEEP: per row, at most one step; the wakes are grouped by the agent they wake and bounded (header). */
 export async function runLadder(now = Date.now()): Promise<void> {
   const byAgent = new Map<string, Due[]>();
+  const waits = openRequest(getPrimaryAgentId())?.work.taskId;   // its request in Activity is the owner's notice
   for (const { id } of candidates(now)) {
+    if (id === waits) continue;
     try {
       const { due, thread } = ladderStep(id, now);
       if (due === 'owner') tellOwner(id, thread);

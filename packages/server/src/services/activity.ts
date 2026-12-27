@@ -12,6 +12,7 @@ import { agentUploadDir } from '../gateway/upload-store.js';
 import { sharedFileIdOf } from '../agent/tools/util.js';
 import { broadcast } from '../gateway/ws.js';
 import { OWNER_ID } from '../work/done/record.js';
+import { openRequest } from '../agent/browser/handoff.js';
 
 const PAGE = 30;
 const GREETED = 'activity_greeted';
@@ -57,6 +58,9 @@ const ANSWER = `(m.id = t.answer_message_id OR (t.answer_message_id IS NULL AND 
 /** An answer to the owner in the dashboard that was not before him when it came. */
 const MISSED = `(${HIS_TURN} AND ${ANSWER} AND (m.seen_at IS NULL OR m.seen_at > m.created_at))`;
 
+/** What the agent said as it handed him the browser, while it waits for him there. */
+const ASKS_HIM = `(m.agent_id = @main AND m.turn_number = @asked AND ${LAST_WORD})`;
+
 type Asked = Parameters<typeof ownerWords>[0];
 interface Row {
   id: string; seq: number; agentId: string; agentName: string; status: string; text: string; at: number; seenAt: number | null;
@@ -79,7 +83,7 @@ function* found(where = '1', params: Record<string, unknown> = {}): Generator<Ro
            m.seen_at AS seenAt, m.attachments, CASE WHEN ${LAST_WORD} OR m.origin_intent IS '${RAISE_TO_OWNER_INTENT}' THEN m.turn_number END AS turnNumber, ${MISSED} AS missed,
            COALESCE(t.source_message_id, CASE WHEN m.root_kind = 'ask' THEN m.root_id END) AS askedBy
       FROM ${FROM}
-     WHERE ${SAID} AND (${BROUGHT} OR ${MISSED}) AND ${where} ORDER BY m.seq DESC`).iterate({ main: getPrimaryAgentId(), owner: OWNER_ID, system: JSON.stringify(getSystemServiceAgentIds()), ...params }) as IterableIterator<Row>;
+     WHERE ${SAID} AND (${BROUGHT} OR ${MISSED} OR ${ASKS_HIM}) AND ${where} ORDER BY m.seq DESC`).iterate({ main: getPrimaryAgentId(), asked: openRequest(getPrimaryAgentId())?.turn ?? null, owner: OWNER_ID, system: JSON.stringify(getSystemServiceAgentIds()), ...params }) as IterableIterator<Row>;
   for (const row of rows) if (!forAContact(row)) yield row;
 }
 
@@ -119,9 +123,11 @@ function repliesSince(oldest: number): Map<string, number> {
 function toItems(rows: Array<{ row: Row; files: ActivityFile[] }>): ActivityItem[] {
   if (rows.length === 0) return [];
   const replied = repliesSince(rows[rows.length - 1].row.seq);
+  const asks = openRequest(getPrimaryAgentId());
   return rows.map(({ row: r, files }) => ({
     id: r.id, seq: r.seq, agentId: r.agentId, agentName: r.agentName, agentEnded: r.status === 'terminated',
     text: r.text, at: r.at, seen: r.seenAt !== null, repliedAt: replied.get(r.id) ?? null, files,
+    ...(asks && r.agentId === asks.agentId && r.turnNumber === asks.turn && { browser: { id: asks.id, reason: asks.reason } }),
   }));
 }
 
