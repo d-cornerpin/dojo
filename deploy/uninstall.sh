@@ -15,7 +15,7 @@ echo "🥋 Agent D.O.J.O. Uninstaller"
 echo ""
 echo "This will:"
 echo "  • Stop all DOJO services"
-echo "  • Back up ALL your data (database, uploaded files, the whole data folder, imported voice files, prompts, techniques, secrets) to ~/dojo-backup-{timestamp}"
+echo "  • Back up your data (database, uploaded files, the whole data folder, imported voice files, prompts, techniques, secrets) to ~/dojo-backup-{timestamp}; remembered browser sign-ins are not kept"
 echo "  • Remove only the DOJO app from your system; nothing is removed unless every copy succeeded"
 echo ""
 read -p "Are you sure? (y/N) " -n 1 -r

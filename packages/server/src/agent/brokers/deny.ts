@@ -78,7 +78,7 @@ function isDojoDbFile(folded: string, home: string): boolean {
 export const DOJO_BACKUP_DIRS: readonly string[] = ['data/backups', 'backups'];
 
 export const DENY_RULES: readonly DenyRule[] = [
-  { id:'browser-sign-ins',tiers:['sensitive','global_read'],reason:'Browser account state is private. Manage it in the browser panel.',
+  { id:'browser-sign-ins',tiers:['sensitive','global_read'],namesOpen:true,reason:'Browser account state is private. Manage it in the browser panel.',
     test:({folded,home})=>(folded+path.sep).startsWith(path.join(home,'.dojo','browser-profiles')+path.sep) },
   {
     id: 'dojo-secrets-store',

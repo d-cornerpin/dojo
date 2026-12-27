@@ -8,7 +8,7 @@ import { Transfers, uploadPayload } from './transfers.js';
 import { Control, bounded } from './control.js';
 import { turnContext } from '../turn-context.js';
 import { launchOptions } from '../../services/chromium.js';
-import { loadState, saveState, accounts, configureAccount } from './profiles.js';
+import { type State, loadState, saveState, accounts, configureAccount } from './profiles.js';
 
 export type Tab = { id: string; page: Page; view: Observation; opener?: string; title?: string; rescue?: Promise<CDPSession | null>; };
 type Dependencies = {
@@ -42,9 +42,12 @@ export class AgentBrowser {
   private disposed = false;
   request?: OpenRequest;
   visible = false;
+  /** Why saved sign-ins are not kept right now, for the owner. */
+  signInProblem?: string;
   private account?: string;
   private interrupt?: AbortController;
   private yes = false;
+  private visited = new Set<string>();
   private sensitive = new Set<string>();
   private inFlight = false;
   private work: Promise<unknown> = Promise.resolve();
@@ -73,7 +76,7 @@ export class AgentBrowser {
     return text;
   };
   private note(text: string) {
-    this.events = this.events.slice(-5).concat(text);
+    if (!this.events.includes(text)) this.events = this.events.slice(-5).concat(text);
   }
   private invalidate() {
     for (const tab of this.tabs.values()) tab.view.invalidate();
@@ -167,7 +170,7 @@ export class AgentBrowser {
         })
         .catch(() => { });
     }
-    page.on('domcontentloaded', () => { void page.title().then(title => { tab.title = title; }).catch(() => { }); });
+    page.on('domcontentloaded', () => { void this.persist(false); void page.title().then(title => { tab.title = title; }).catch(() => { }); });
     page.on('dialog', (d) => {
       if (this.control.paused && this.current === tab) {
         this.control.question(d);
@@ -178,8 +181,12 @@ export class AgentBrowser {
       this.note('Site ' + d.type() + ' ' + outsideSpan(this.scrub(d.message())) + (accept ? ' Accepted.' : ' Dismissed. To confirm, repeat click with accept:true. For text use hand_over.'));
       void (accept ? d.accept() : d.dismiss()).catch(() => { });
     });
+    // A tab opened by a link arrives after its first navigation.
+    const visit = () => { if (/^http/.test(page.url())) this.visited.add(origin(page.url())); };
+    visit();
     let last = origin(page.url());
     page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) visit();
       if (this.current !== tab || frame !== page.mainFrame()) return;
       const site = origin(page.url());
       if (last !== site) this.control.resetGeometry();
@@ -213,18 +220,41 @@ export class AgentBrowser {
   };
   async sites() {
     if (!this.context) throw noPage();
-    const { cookies, origins } = await bounded(this.context.storageState({ indexedDB: true }), 3000);
-    return [...new Set([...cookies.map(c => c.domain), ...origins.map(o => o.origin), ...[...this.tabs.values()].map(t => origin(t.page.url()))])];
+    return [...new Set([...this.visited].map((site) => new URL(site).hostname))];
   }
-  private async persist() {
-    if (!this.account || !this.context) return;
-    try { saveState(this.agentId, this.account, await bounded(this.context.storageState({ indexedDB: true }), 3500)); }
-    catch { throw new BrowserFault('Could not save sign-ins. Check disk space and the Dojo key, then try again.'); }
+  private signInsFailed(text: string) {
+    if (this.signInProblem === text) return;
+    this.signInProblem = text;
+    this.note(text);
+    log.warn(text, {}, this.agentId);
+  }
+  // At each page load only the cookies, which need no page. A full save that takes too long falls back to the open
+  // tabs' local storage and what was saved before. Embedded frames are left out: they would grow the account for ever.
+  private async persist(full = true, forget?: string) {
+    const ctx = this.context, id = this.account;
+    if (!id || !ctx) return;
+    try {
+      const read = full ? await bounded(ctx.storageState({ indexedDB: true }), 3500).catch(() => undefined) : undefined;
+      const open = !full || read ? [] : await Promise.all(ctx.pages().map((p) => bounded(p.evaluate(
+        '({origin:location.origin,localStorage:Object.entries(localStorage).map(([name,value])=>({name,value}))})',
+      ) as Promise<State['origins'][number]>, 400).catch(() => undefined)));
+      const cookies = await bounded(ctx.cookies(), 1000);
+      const kept = new Map((loadState(this.agentId, id)?.origins ?? []).filter((o) => o.origin !== forget).map((o) => [o.origin, o]));
+      const own = new Set([...this.visited, ...kept.keys()]);
+      for (const o of open) if (o) kept.set(o.origin, { ...kept.get(o.origin), ...o });
+      saveState(this.agentId, id, { cookies, origins: (read?.origins ?? [...kept.values()]).filter((o) => own.has(o.origin)) });
+      this.signInProblem = undefined;
+    } catch { this.signInsFailed('Sign-ins could not be saved. Check disk space and the Dojo key.'); }
   }
   async remember(name: string) {
     if (!this.context || this.deps.helper || this.deps.parallel || accounts(this.agentId).selected) throw new BrowserFault('Choose an unused account.');
     this.account = configureAccount(this.agentId, 'create', name).selected!;
-    try { await this.persist(); } catch (error) { configureAccount(this.agentId, 'forget', this.account); this.account = undefined; throw error; }
+    await this.persist();
+    const problem = this.signInProblem;
+    if (!problem) return;
+    configureAccount(this.agentId, 'forget', this.account);
+    this.account = this.signInProblem = undefined;
+    throw new BrowserFault(problem);
   }
   async forgetSite(site: string) {
     const page = this.current?.page;
@@ -247,8 +277,10 @@ export class AgentBrowser {
     };
     await clear(this.context);
     if (origin(page.url()) === site) await page.goto('about:blank', { timeout: 4500 });
-    await this.persist();
+    this.visited.delete(site);
+    await this.persist(true, site);
     this.invalidate();
+    if (this.signInProblem) throw new BrowserFault(this.signInProblem);
   }
   private async guardContext(context: BrowserContext) {
     const allowed = this.deps.allowed;
@@ -259,7 +291,12 @@ export class AgentBrowser {
     });
     // Chromium's Fetch domain pauses every hop including redirects. Do not also route
     // these via Playwright, which would leave two interceptors waiting for each other.
-    context.on('page', page => { void this.guardPage(page).catch(() => page.close().catch(() => { })); });
+    context.on('page', page => {
+      void this.guardPage(page).then(() => /^http/.test(page.url()) ? allowed(page.url()) : undefined).catch(() => {
+        if (!page.isClosed()) this.note('A new tab outside the allowed sites was closed.');
+        return page.close().catch(() => { });
+      });
+    });
   }
   private guards = new WeakMap<Page, Promise<void>>();
   private guardPage(page: Page) {
@@ -333,10 +370,15 @@ export class AgentBrowser {
   private async open(signal: AbortSignal) {
     if (this.current) return this.current;
     if (!this.context) {
-      this.account = this.deps.directory || this.deps.helper || this.deps.parallel ? undefined : accounts(this.agentId).selected ?? undefined;
       let storageState;
-      try { storageState = this.account ? loadState(this.agentId, this.account) : undefined; }
-      catch { throw new BrowserFault('Cannot open saved sign-ins. Restore the account key or choose Temporary.'); }
+      try {
+        this.account = this.deps.directory || this.deps.helper || this.deps.parallel ? undefined : accounts(this.agentId).selected ?? undefined;
+        storageState = this.account ? loadState(this.agentId, this.account) : undefined;
+      } catch {
+        // Without an account nothing is written over the file.
+        this.account = undefined;
+        this.signInsFailed('Saved sign-ins could not be opened, so this session is signed out. Restore the Dojo key, or forget the account and sign in again.');
+      }
       const options = await launchOptions(!!this.deps.helper);
       signal.throwIfAborted();
       const browser = await chromium.launch({ ...options, headless: true, timeout: 15000 });
@@ -376,9 +418,8 @@ export class AgentBrowser {
     this.control.dismiss();
     this.invalidate();
     await bounded(this.control.detach(), 800).catch(() => { });
-    const saved = await this.persist().then(() => true, () => false);
+    await this.persist();
     await bounded(this.browser?.close() ?? Promise.resolve(), 2500).catch(() => { });
-    if (!saved) log.warn('Unable to save final sign-ins', {}, this.agentId);
     this.tabs.clear();
     this.current = undefined;
   }

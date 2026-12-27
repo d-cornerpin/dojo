@@ -1,4 +1,4 @@
-// The main agent lists the names in both backup folders with file_list; reading a file inside either stays refused.
+// The main agent lists the names in the backup folders and in the browser sign-ins folder with file_list; reading a file inside stays refused.
 import { describe, it, expect, vi } from 'vitest';
 import path from 'node:path';
 
@@ -7,12 +7,13 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRo
 const { scratchDojo, MAIN, HELPER } = await import('./scratch-dojo.js');
 const { home, run, blocked } = await scratchDojo('backup-list', {
   '.dojo/backups/dojo-old.db': 'not a real database',
+  '.dojo/browser-profiles/account.sealed': 'not a real sign-in',
   '.dojo/data/backups/dojo-pre-1-to-2.db': 'not a real database',
   '.dojo/backups/20261201-101500/dojo.db': 'not a real database',
   '.dojo/backups/20261201-101500/prompts/backup-note.md': 'not a real prompt',
 });
 
-describe.each([['.dojo/backups', 'dojo-old.db'], ['.dojo/data/backups', 'dojo-pre-1-to-2.db']])('%s', (dir, file) => {
+describe.each([['.dojo/backups', 'dojo-old.db'], ['.dojo/data/backups', 'dojo-pre-1-to-2.db'], ['.dojo/browser-profiles', 'account.sealed']])('%s', (dir, file) => {
   it('the main agent\'s file_list shows the file name', async () => {
     const out = await run(MAIN, 'file_list', { path: path.join(home, dir) });
     expect(blocked(out)).toBe(false);
