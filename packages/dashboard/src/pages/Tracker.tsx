@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import type { Project, ProjectDetail, Task, AgentDetail } from '@dojo/shared';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import type { ActivityItem, Project, ProjectDetail, Task, AgentDetail } from '@dojo/shared';
 import type { WsEvent, TrackerTaskUpdatedEvent, TrackerProjectUpdatedEvent, TrackerRowDeletedEvent } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
+import { useActivity } from '../components/ActivityProvider';
+import { askedBy } from '../lib/channel-display';
 import { cardMover } from './tracker-card-move';
 import { DropPlace, KanbanBoard } from '../components/KanbanBoard';
 import { doneOfTotal } from '../lib/project-progress';
@@ -13,9 +15,25 @@ import { PanelHead } from '../components/PanelHead';
 import { TaskDetailPanel } from '../components/TaskDetails';
 import { CreateProjectModal, CloseProjectModal } from '../components/ProjectDialogs';
 import { CreateTaskModal } from '../components/NewTask';
-import { Button, LoadFailed, Loading, Menu, Question, Icon } from '../components/ui';
+import { Button, LoadFailed, Loading, Menu, Question, Icon, Row } from '../components/ui';
 
 const isFinished = (t: Task): boolean => (FINISHED_COLUMNS as readonly (KanbanColumnKey | null)[]).includes(columnKeyForStatus(t.status));
+/** What waits on the owner, from Activity's own list; nothing when nothing does. */
+function Yours() {
+  const activity = useActivity();
+  const navigate = useNavigate();
+  const [items, setItems] = useState<ActivityItem[]>([]);
+  useEffect(() => { void api.getActivity('yours', '').then((r) => { if (r.ok) setItems(r.data.items); }); }, [activity]);
+  if (!items.length) return null;
+  return (
+    <section aria-label="Yours" className="mb-6">
+      <h3 className="t-label">Yours</h3>
+      {items.flatMap((i) => i.asks!.questions.map((q, n) => <Row key={`${i.id}-${n}`} name={q} help={`${i.agentName} · ${askedBy(i.asks!.channel)}`}
+        control={<Button small aria-label={`Open ${q}`} onClick={() => navigate(`/activity?open=${encodeURIComponent(i.id)}`)}>Open</Button>} />))}
+    </section>
+  );
+}
+
 const ENDED: readonly Project['status'][] = ['complete', 'cancelled', 'fallen'];
 
 export const Tracker = () => {
@@ -256,6 +274,7 @@ export const Tracker = () => {
         </div>
       )}
 
+      <Yours />
       <KanbanBoard
         columns={showFinished ? FINISHED_COLUMNS : LIVE_COLUMNS}
         tasks={tasks}

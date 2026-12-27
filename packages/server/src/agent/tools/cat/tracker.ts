@@ -29,6 +29,7 @@ import { announceReassignment } from '../../agent-notice.js';
 import { openCommitment, resolveCommitment, dismissCommitment, findObligationByTypedId } from '../../../work/store.js';
 import { markKeptOnDelivery } from '../../../work/ask-settlement.js';
 import { callOff } from '../../../work/call-off.js';
+import { ASK_HIM, assignToOwner, isOwnerRef } from '../../../work/owner-task.js';
 import { moveAssignee } from '../../../work/row-authority.js';
 import { inheritedAskDoor } from '../../../work/inherited-backlog.js';
 import { initiativeOn } from '../../../services/owner-now.js';
@@ -187,6 +188,10 @@ const tableOfHandlers: ToolHandlerMap = {
       { name: 'title', value: args.title, type: 'string' },
     ]);
     if (taskErr) { content = taskErr; isError = true; return { content, isError }; }
+    if (isOwnerRef(args.assigned_to)) {
+      content = assignToOwner(agentId, args);
+      return { content, isError: !content.startsWith('[OK]') };
+    }
 
     // Day names/ints/CSV become the canonical CSV-of-ints the scheduler stores.
     const normalizedDays = normalizeRepeatDaysOfWeek(args.repeat_days_of_week);
@@ -663,6 +668,7 @@ const tableOfHandlers: ToolHandlerMap = {
       return { content: 'Error: Provide either assigned_to (agent ID) or assigned_to_group (group ID)', isError: true };
     }
     if (newAgent) {
+      if (isOwnerRef(newAgent)) return { content: ASK_HIM, isError: true };
       const ref = resolveAgentRef(newAgent, 'reassign');   // two helpers of one name are asked for by id
       if (!ref.ok) return { content: ref.error, isError: true };
       newAgent = ref.id;

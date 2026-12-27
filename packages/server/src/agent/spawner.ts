@@ -23,6 +23,7 @@ import { engineMayWake, writeAgentStatus } from './agent-status.js';
 import { notifyHelperEnded } from '../work/task-ended.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
 import { setHold, heldExpr } from '../work/done/hold.js';
+import { endOwnerTasksOf } from '../work/owner-task.js';
 import { workingExpr } from '../work/terminal-states.js';
 import { moveAssignee, workerOfRecord } from '../work/row-authority.js';
 import { memoryGrep } from '../memory/retrieval.js';
@@ -885,6 +886,7 @@ export function checkTimeouts(): void {
 function handBackToMaker(agentId: string, door: string): void {
   const to = workerOfRecord(agentId);
   getDb().prepare("UPDATE vault_entries SET agent_id = ? WHERE agent_id = ?").run(to, agentId);
+  endOwnerTasksOf(agentId, 'its agent ended');
   const tasks = getDb().prepare(`SELECT w.id AS id, w.hold_kind AS hold, w.assigned_to_group AS grp FROM work w
     WHERE ${taskScope('w')} AND COALESCE(w.assignee_agent, w.agent_id) = ? AND ${workingExpr('w', true)}`).all(agentId) as Array<{ id: string; hold: string | null; grp: string | null }>;
   for (const { id, hold, grp } of tasks) {

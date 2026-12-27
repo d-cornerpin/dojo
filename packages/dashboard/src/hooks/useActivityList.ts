@@ -61,8 +61,8 @@ export function useActivityList(filter: ActivityFilter, query: string, first: st
     const joins = !shown.items.length || settled();
     if (joins && news.length) newest.current = Math.max(newest.current, news[0].seq);
     setArrived({ n: news.length, waits: !joins });
-    // Under New a row that is no longer answered has been seen.
-    setPage((p) => p && { ...p, total, items: merge(joins ? news : [], p.items.map((i) => fresh.get(i.id) ?? (filter === 'new' && i.seq >= end ? { ...i, seen: true } : i))) });
+    // A row that is no longer answered has been seen, under New; elsewhere it has left, as a question does once it is dealt with.
+    setPage((p) => p && { ...p, total, items: merge(joins ? news : [], p.items.flatMap((i) => fresh.get(i.id) ?? (i.seq < end ? i : filter === 'new' ? { ...i, seen: true } : []))) });
   };
   const known = useRef(activity);
   useEffect(() => {

@@ -59,6 +59,7 @@ import {
 import { abandonUnservableAsks, openAsk, transition } from '../../../work/store.js';
 import { insertMessage } from '../../../memory/message-store.js';
 import { listTaskLog } from '../../../tracker/task-log.js';
+import { waitsOnOwner } from '../../../work/owner-task.js';
 import { seedTrackerTask } from '../../../work/__tests__/work-fixture.js';
 
 const AGENT = 'courier';
@@ -439,6 +440,16 @@ describe('t139 round 2 — the engine pause fires only on work linked to the req
     seedLegacyTask('t-1', { source_message_id: 'msg-x', origin_turn: 2 });
     expect(pauseDriveWorkWaitingOnOwner(AGENT, 6, { servedSourceMessageId: 'msg-x' }).paused).toBe(1);
     expect(stateOf('t-1')).toBe('claimed');
+  });
+
+  it('work that waits on the owner is a question of his, not a bare pause', () => {
+    seedInbound('msg-x');
+    insertMessage({ id: 'a-6', agentId: AGENT, role: 'assistant', content: 'Which roof do you mean?', conversationId: CONV, turnNumber: 6 } as never);
+    seedTurn(6, { ended_at: new Date().toISOString(), exit_reason: 'answered', answered: 1, effectful_calls: 0, answer_message_id: 'a-6' });
+    seedDelivery('d1', { turn_number: 6, message_id: 'a-6' });
+    seedLegacyTask('t-1', { source_message_id: 'msg-x', origin_turn: 2 });
+    expect(pauseDriveWorkWaitingOnOwner(AGENT, 6, { servedSourceMessageId: 'msg-x' }).paused).toBe(1);
+    expect(waitsOnOwner().map((q) => [q.taskId, q.question])).toEqual([['t-1', 'Which roof do you mean?']]);
   });
 
   it('work linked to a DIFFERENT request is not paused (a status question never parks the job)', () => {

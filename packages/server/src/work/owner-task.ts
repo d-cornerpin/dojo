@@ -1,0 +1,160 @@
+// A TASK OF THE OWNER: what an agent waits on him for, and the only record of it. A `work` row with `root_kind` 'owner',
+// outside the board (`taskScope`): who asked (`agent_id`), the question (`title`), the task it holds (`parent_id`, none
+// when it stands alone) and the message it was asked with (`root_id`, empty until the asking turn ends).
+import { randomUUID } from 'node:crypto';
+import { getDb } from '../db/connection.js';
+import { withUnit } from '../db/unit.js';
+import { getOwnerName, isPrimaryAgent } from '../config/platform.js';
+import { redactHandedCredentials } from '../credentials/secret-values.js';
+import { turnContext, turnStamp } from '../agent/turn-context.js';
+import { normalizeQuote, ownerWords, PERSON_INBOUND, ROW_COLS } from '../tracker/owner-words.js';
+import { appendWorkEvent, OWNER_TASK, ownerHoldStands, transition } from './store.js';
+import { clearHold, holdOf, setHold } from './done/hold.js';
+import { OWNER_ID } from './done/record.js';
+import { tasksServedBy } from './task-turns.js';
+import { taskScope } from './tracker-view.js';
+import { workingExpr } from './terminal-states.js';
+
+/** SQL: message `m` is a bubble of an agent that the owner sees. */
+export const bubble = (m: string): string => `${m}.role = 'assistant' AND ${m}.lane = 'owner' AND ${m}.retired_at IS NULL
+  AND ${m}.display_tier = 'user-visible' AND ${m}.display_kind IN ('agent-text', 'fallback')`;
+
+export const isOwnerRef = (ref: unknown): boolean => typeof ref === 'string'
+  && ['user', 'the user', 'owner', 'the owner', getOwnerName().toLowerCase()].includes(ref.trim().toLowerCase());
+/** Any other door that is given the owner as the assignee. */
+export const ASK_HIM = 'Error: the owner is asked when the work gets there, one question at a time: work_open(kind="task", assigned_to="user", title="<the question, word for word>"). Nothing was assigned.';
+
+const WAITS = 'Waiting for the owner:';
+/** Opens the question and holds its task. The same words asked again take the place of the question before, but never of
+ *  the browser's request: that one `stands`. Those two are one also when only one of them knows the task. */
+export function openOwnerTask(p: { agentId: string; question: string; taskId: string | null; turn?: number | null; messageId?: string | null; browser?: boolean }): { id: string; stands: boolean } {
+  const { agentId } = p;
+  const title = redactHandedCredentials(agentId, p.question.replace(/\s+/g, ' ').trim());
+  return withUnit(() => {
+    const db = getDb(), at = Date.now();
+    const open = db.prepare(`SELECT id, title, intent, parent_id AS task FROM work WHERE root_kind = '${OWNER_TASK}' AND state = 'open' AND agent_id = ?`)
+      .all(agentId) as Array<{ id: string; title: string; intent: string; task: string | null }>;
+    const before = open.find((q) => normalizeQuote(q.title) === normalizeQuote(title)
+      && (q.task === p.taskId || ((p.browser || q.intent === 'browser') && (!q.task || !p.taskId))));
+    const taskId = p.taskId ?? before?.task ?? null;
+    const stands = !p.browser && before?.intent === 'browser';
+    const id = stands ? before.id : `owner:${randomUUID()}`;
+    if (stands) db.prepare('UPDATE work SET parent_id = ? WHERE id = ?').run(taskId, id);
+    else {
+      db.prepare(`INSERT INTO work (id, kind, parent_id, agent_id, assignee_agent, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, origin_turn, opened_at, updated_at)
+        VALUES (?, 'task', ?, ?, ?, 'agent', '${OWNER_TASK}', ?, 'open', ?, 0, 0, ?, ?, ?, ?)`)
+        .run(id, taskId, agentId, OWNER_ID, p.messageId ?? '', p.browser ? 'browser' : 'question', title, p.turn ?? turnStamp(agentId).turnNumber, at, at);
+      appendWorkEvent(id, 'opened', agentId, { parent_id: taskId });
+      if (before) endOwnerTask(before.id, 'agent', agentId, 'asked again');
+    }
+    if (taskId && !holdOf(taskId)) setHold(taskId, 'paused', `${WAITS} ${title}`, 'engine');
+    return { id, stands };
+  });
+}
+
+/** Ends the question, and with the last one the pause it brought to its task. */
+export function endOwnerTask(id: string, by: 'agent' | 'owner', actorId: string, reason: string): void {
+  withUnit(() => {
+    const q = getDb().prepare('SELECT parent_id AS task FROM work WHERE id = ?').get(id) as { task: string | null } | undefined;
+    if (transition(id, { to: 'abandoned', by, actorId, reason }).kind !== 'applied' || !q?.task) return;
+    const more = getDb().prepare(`SELECT 1 FROM work WHERE parent_id = ? AND root_kind = '${OWNER_TASK}' AND state = 'open'`).get(q.task);
+    if (!more && holdOf(q.task)?.reason.startsWith(WAITS)) clearHold(q.task, actorId);   // a pause set for anything else stays
+  });
+}
+
+export function endOwnerTasksOf(agentId: string, reason: string): void {
+  for (const id of getDb().prepare(`SELECT id FROM work WHERE agent_id = ? AND root_kind = '${OWNER_TASK}' AND state = 'open'`).pluck().all(agentId) as string[]) endOwnerTask(id, 'agent', agentId, reason);
+}
+
+export interface OwnerTask {
+  id: string; agentId: string; question: string; taskId: string | null; browser: number;
+  messageId: string; seq: number; conversationId: string | null; channel: string; at: number;
+}
+/** The open questions that reached him, newest first. */
+const askedTasks = (): OwnerTask[] => getDb().prepare(`SELECT w.id, w.agent_id AS agentId, w.title AS question, w.parent_id AS taskId, w.intent = 'browser' AS browser,
+    m.id AS messageId, m.seq, m.conversation_id AS conversationId, COALESCE(c.channel, 'dashboard') AS channel, m.sent_at AS at
+  FROM work w JOIN messages m ON m.id = w.root_id LEFT JOIN conversations c ON c.id = m.conversation_id
+  WHERE w.root_kind = '${OWNER_TASK}' AND w.state = 'open' AND ${bubble('m')} ORDER BY m.seq DESC, w.rowid`).all() as OwnerTask[];
+
+const HERE = ['dashboard', 'voice'];
+/** His first message after the question, in its conversation or as a reply to it. The browser waits for Return alone. */
+export function wroteSince(q: OwnerTask): { at: number; served: number | null } | null {
+  if (q.browser) return null;
+  const rows = getDb().prepare(`SELECT sent_at AS at, served_by_turn AS served, ${ROW_COLS} FROM messages WHERE agent_id = ? AND created_at >= ? AND sent_at > ? AND ${PERSON_INBOUND}
+    AND (conversation_id IS ? OR (? AND channel IN ('dashboard', 'voice')) OR (inbound_meta LIKE '%"replyTo"%' AND json_extract(inbound_meta, '$.replyTo.id') = ?)) ORDER BY seq`)
+    .iterate(q.agentId, q.at - 1000, q.at, q.conversationId, HERE.includes(q.channel) ? 1 : 0, q.messageId) as IterableIterator<Parameters<typeof ownerWords>[0] & { at: number; served: number | null }>;
+  for (const r of rows) if (ownerWords(r, 0) !== null) return { at: r.at, served: r.served };
+  return null;
+}
+
+/** THE ONE ANSWER to "what waits on the owner": asked, not ended, and he has not written there since. */
+export const waitsOnOwner = (): OwnerTask[] => askedTasks().filter((q) => !wroteSince(q));
+
+/** The question an agent's paused task waits on, when it reached him. */
+export const questionOf = (taskId: string): OwnerTask | undefined => askedTasks().find((q) => q.taskId === taskId);
+
+/** `work_open(kind="task", assigned_to="user")`. An agent whose words do not reach the owner is sent to its own asker. */
+export function assignToOwner(agentId: string, args: Record<string, unknown>): string {
+  const question = typeof args.title === 'string' ? args.title.trim() : '';
+  if (!question) return 'Error: title is required: the question for the owner, word for word.';
+  if (args.scheduled_start || args.repeat_unit) return 'Error: something to tell the owner at a set time is a reminder: work_open(kind="reminder", what, when). Nothing was opened.';
+  const turn = turnContext(agentId);
+  if (!isPrimaryAgent(agentId) && !turn?.address?.isOwner && turn?.root?.kind !== 'occurrence') {
+    return 'Refused: your words on this work do not reach the owner. Ask the agent that gave it to you, with send_to_agent; it can ask the owner.';
+  }
+  const task = tasksServedBy(agentId).map((id) => getDb().prepare(`SELECT w.id, w.title, w.repeat_interval AS repeats FROM work w WHERE w.id = ? AND ${taskScope('w')} AND ${workingExpr('w', true)}`)
+    .get(id) as { id: string; title: string; repeats: number | null } | undefined).find(Boolean);
+  const held = task && task.repeats === null ? task : null;   // a routine's run goes on: its question stands alone
+  if (openOwnerTask({ agentId, question, taskId: held?.id ?? null }).stands) {
+    return '[OK] This stands in their Activity already, as your browser request; nothing new was opened. You are called when they return the page: end your turn.';
+  }
+  return `[OK] The owner's task: "${question}". It stands in their Activity until it is answered. If your words this turn do not ask it yet, ask it now, then go on or end your turn.`
+    + (held ? `\n"${held.title}" waits for it. Once you have the answer: work_update(action="status", task_id="${held.id.slice(0, 8)}", status="in_progress").` : '');
+}
+
+/** He pressed Done on the message: its questions end, and the agent goes on with what they held. */
+export async function doneByOwner(messageId: string): Promise<boolean> {
+  const asked = waitsOnOwner().filter((q) => q.messageId === messageId && !q.browser);
+  for (const q of asked) endOwnerTask(q.id, 'owner', OWNER_ID, 'the owner pressed Done');
+  for (const taskId of new Set(asked.map((q) => q.taskId))) {
+    if (!taskId || ownerHoldStands(taskId, false)) continue;
+    const words = asked.filter((q) => q.taskId === taskId).map((q) => `"${q.question}"`).join(' and ');
+    await (await import('../agent/agent-notice.js')).redriveWithoutReply({ toAgentId: asked[0].agentId, fromAgentId: null, taskId,
+      content: `[Engine hint: the owner pressed Done on what you asked, ${words}: they have dealt with it. Go on with the task; ask again only if you still lack the answer. [${taskId}]]` });
+  }
+  return asked.length > 0;
+}
+
+/** The end of an agent's turn: each new question is tied to the message that brought it to him, and one standing alone ends
+ *  once the turn that took his message is over. True when the agent had a question open. */
+export async function settleOwnerTasks(agentId: string): Promise<boolean> {
+  const db = getDb();
+  const open = db.prepare(`SELECT id, title, root_id AS asked, origin_turn AS turn FROM work WHERE agent_id = ? AND root_kind = '${OWNER_TASK}' AND state = 'open'`)
+    .all(agentId) as Array<{ id: string; title: string; asked: string; turn: number | null }>;
+  for (const q of open) if (!q.asked) db.prepare('UPDATE work SET root_id = ? WHERE id = ?').run(await broughtBy(agentId, q.turn, q.title), q.id);
+  for (const q of askedTasks()) if (q.agentId === agentId && !q.taskId && wroteSince(q)?.served) endOwnerTask(q.id, 'agent', agentId, 'the owner wrote there');
+  return open.length > 0;
+}
+
+/** The message that brought the question to him: of the turn's words that reached him those that hold it, else the newest.
+ *  Words sent by a tool have no message yet and get one in their conversation; a question that reached him nowhere is
+ *  posted on his dashboard, as `raise` does. */
+async function broughtBy(agentId: string, turn: number | null, question: string): Promise<string> {
+  const { sendReachedOwner } = await import('../services/owner-now.js');
+  const toHim = sendReachedOwner(), db = getDb();
+  const sent = (db.prepare(`SELECT d.channel, d.recipient_id AS recipient, d.conversation_id AS conversationId, unixepoch(d.created_at) * 1000 + 999 AS at, m.id AS messageId,
+      COALESCE(m.content, CASE WHEN json_valid(d.payload_json) THEN json_extract(d.payload_json, '$.text') END, '') AS words
+    FROM deliveries d LEFT JOIN turns t ON t.agent_id = d.agent_id AND t.turn_number = d.turn_number
+    LEFT JOIN messages m ON m.id = CASE WHEN d.tool = 'auto-route' THEN t.answer_message_id ELSE d.message_id END
+    WHERE d.agent_id = ? AND d.turn_number = ? AND d.outcome IN ('delivered', 'pending') AND d.channel <> 'voice' AND d.tool <> 'engine-ack'
+      AND (m.id IS NOT NULL OR d.channel <> 'dashboard') AND (m.id IS NULL OR (${bubble('m')})) ORDER BY d.rowid DESC`)
+    .all(agentId, turn) as Array<{ channel: string; recipient: string | null; conversationId: string | null; at: number; messageId: string | null; words: string }>)
+    .filter((d) => toHim(d.channel, d.recipient));
+  const by = sent.find((d) => normalizeQuote(d.words).includes(normalizeQuote(question))) ?? sent[0];
+  if (by?.messageId) return by.messageId;
+  if (!by) return (await import('../services/raise/raises.js')).postOnDashboard(agentId, question);
+  const { deliveredResult, insertMessage } = await import('../memory/message-store.js');
+  const { id } = insertMessage({ agentId, role: 'assistant', content: by.words || question, ...deliveredResult(by.conversationId, null) });
+  db.prepare('UPDATE messages SET created_at = ?, sent_at = ? WHERE id = ?').run(by.at, by.at, id);   // the second it was sent: he may have answered since
+  return id;
+}

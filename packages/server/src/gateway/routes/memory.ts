@@ -9,6 +9,7 @@ import { searchMemoryRows, snippetAround } from '../../memory/retrieval.js';
 import { getEmbeddingStatus } from '../../memory/embeddings.js';
 import { vectorSearch } from '../../memory/vector-search.js';
 import { taskScope, projectScope, msToText } from '../../work/tracker-view.js';
+import { OWNER_TASK } from '../../work/store.js';
 import { detachChildren } from '../../work/tracker-store.js';
 import { deleteTrackerRow } from '../../work/call-off.js';
 import { broadcastTaskSettled } from '../../tracker/schema.js';
@@ -448,7 +449,7 @@ memoryRouter.get('/forensic-search', (c) => {
     `SELECT w.id AS id, w.title AS title, w.agent_id AS assigned_to, ${msToText('w.opened_at')} AS created_at,
             ${TASK_SHOWN} AS shown
        FROM work w
-      WHERE ${taskScope('w')} AND shown LIKE ? ESCAPE '\\'
+      WHERE (${taskScope('w')} OR w.root_kind = '${OWNER_TASK}') AND shown LIKE ? ESCAPE '\\'
       ORDER BY w.opened_at DESC LIMIT ?`,
   ).all(like, limit) as Array<{ id: string; title: string; shown: string; assigned_to: string | null; created_at: string }>;
   for (const r of taskRows) {

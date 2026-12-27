@@ -11,6 +11,7 @@ import { FINAL_REPLY_SQL, fenceExternal } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { getOwnerName, getPrimaryAgentId } from '../../config/platform.js';
 import { personWords } from '../../tracker/owner-words.js';
+import { OWNER_TASK } from '../../work/store.js';
 import { neverCovering } from '../raise/raises.js';
 import { eventStart, sendReachedOwner, storedSnapshot } from '../owner-now.js';
 import { renderInstant } from '../../memory/message-stamp.js';
@@ -193,11 +194,11 @@ type WorkReadRow = Omit<WorkRow, 'id'> & { id: string | null; window_at: number 
 
 /** The window: the main agent's next `WINDOW_ROWS` closed rows past the pair (closed_at, id), where the leading
  *  `>=` is what gives the closed_at index its starting point; then the task and project rows among them, in
- *  that order, each joined to the delivery it closed on. The window's end is joined in, so it is reported even
+ *  that order, each joined to the delivery it closed on; a question to the owner is no work closed. The window's end is joined in, so it is reported even
  *  when no row of the window is shown. */
 const WORK_SQL = `
   WITH w AS (
-    SELECT id, kind, state, title, closed_at, result_delivery_id
+    SELECT id, kind, root_kind, state, title, closed_at, result_delivery_id
     FROM work
     WHERE agent_id = @agent AND closed_at >= @workClosedAt
           AND (closed_at > @workClosedAt OR (closed_at = @workClosedAt AND id > @workId))
@@ -207,7 +208,7 @@ const WORK_SQL = `
          ends.window_at, ends.window_id
   FROM (SELECT (SELECT closed_at FROM w ORDER BY closed_at DESC, id DESC LIMIT 1) AS window_at,
                (SELECT id FROM w ORDER BY closed_at DESC, id DESC LIMIT 1) AS window_id) ends
-  LEFT JOIN w ON w.kind IN ('task', 'project')
+  LEFT JOIN w ON w.kind IN ('task', 'project') AND w.root_kind <> '${OWNER_TASK}'
   LEFT JOIN deliveries d ON d.id = w.result_delivery_id
   ORDER BY w.closed_at, w.id
   LIMIT @free`;

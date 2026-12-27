@@ -21,6 +21,10 @@ const CHANNEL_NAME: Record<ChannelKind, string> = {
   email: 'email',
 };
 
+/** "Asked by iMessage"; a question put in the chat itself names no channel. */
+export const askedBy = (channel: string): string =>
+  channel in CHANNEL_NAME ? `Asked by ${CHANNEL_NAME[channel as ChannelKind]}` : 'Waits for you';
+
 export interface ChannelBadge {
   icon: IconName;
   label: string;

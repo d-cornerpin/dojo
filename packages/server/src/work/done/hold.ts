@@ -6,7 +6,7 @@ import { getDb } from '../../db/connection.js';
 import { withUnit } from '../../db/unit.js';
 import { appendAuditEntry } from '../audit-trail.js';
 import { patchWork } from '../tracker-store.js';
-import { noteUnsettled, ownerHoldStands, OWNER_HOLD_REFUSAL } from '../store.js';
+import { endQuestionsUnder, noteUnsettled, ownerHoldStands, OWNER_HOLD_REFUSAL } from '../store.js';
 import { taskScope } from '../tracker-view.js';
 import { workingExpr } from '../terminal-states.js';
 import { isPrimaryAgent } from '../../config/platform.js';
@@ -70,6 +70,7 @@ export function clearHold(workId: string, by: string, ownerQuote?: unknown): boo
     announceTaskLiveWork(workId);
     const note = ownerAsked ? `the owner asked: "${String(ownerQuote)}"` : null;
     appendAuditEntry(workId, by, { entryKind: 'hold_cleared', fromStatus: was.kind, reason: was.reason, note });
+    endQuestionsUnder(workId, byOwner(by), by);
     return true;
   });
 }

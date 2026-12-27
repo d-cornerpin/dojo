@@ -41,6 +41,7 @@ import { ownerHoldRefusal } from '../work/done/decide.js';
 import { workingExpr } from '../work/terminal-states.js';
 import { delegatedTaskOf } from '../work/done/who-decides.js';
 import { requestOfTurn } from '../work/job-continuation.js';
+import { ASK_HIM, isOwnerRef } from '../work/owner-task.js';
 
 const logger = createLogger('tracker-tools');
 
@@ -48,6 +49,7 @@ import { resolveAgentRef, compactCountNote, type ResolveResult } from '../agent/
 
 /** The live agent a new task goes to, by name or id; an ended one is refused, since nobody would work the task. */
 function resolveAssignee(ref: string): ResolveResult {
+  if (isOwnerRef(ref)) return { ok: false, error: ASK_HIM };
   const r = resolveAgentRef(ref);
   if (!r.ok) return { ok: false, error: `Error: ${r.error.replace(/^Error: /, '')}` };
   return isLiveAgent(r.id) ? r : { ok: false, error: `Error: agent "${nameOf(r.id)}" has ended, so nothing was opened. Give the work to a live agent, or spawn one with spawn_agent.` };
@@ -741,8 +743,8 @@ export function trackerUpdateStatus(agentId: string, args: Record<string, unknow
           `(or a recurring schedule). This task has no future schedule, so it belongs in ` +
           `"in_progress" until you actively work it. If you want to park it for later, ` +
           `set a scheduled_start with work_update(action="edit") first, then move to on_deck. ` +
-          `If you're done, hand it in with work_update(action="hand_in"). If you're waiting on the user, use ` +
-          `status="paused" with notes naming what you're waiting for.`
+          `If you're done, hand it in with work_update(action="hand_in"). If you're waiting on the user, assign ` +
+          `them the question: work_open(kind="task", assigned_to="user", title).`
         );
       }
     }

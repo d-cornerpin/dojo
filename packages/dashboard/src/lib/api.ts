@@ -2341,5 +2341,9 @@ export const getActivityItem = (id: string): Promise<ApiResponse<ActivityItem>> 
 export const markActivitySeen = (what: ActivitySeen): Promise<ApiResponse<unknown>> =>
   request('/activity/seen', { method: 'POST', body: JSON.stringify(what) });
 
+/** He has dealt with what the agent asked at this message. */
+export const markAskDone = (id: string): Promise<ApiResponse<unknown>> =>
+  request(`/activity/${encodeURIComponent(id)}/done`, { method: 'POST' });
+
 export const markGreeted = (through: number): Promise<ApiResponse<unknown>> =>
   request('/activity/greeted', { method: 'POST', body: JSON.stringify({ through }) });

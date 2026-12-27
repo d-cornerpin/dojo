@@ -141,6 +141,8 @@ it('ties an authenticated Return and a second independent browser to the right t
   const { startTurn, finalizeTurn } = await import('../../v2/turn-record.js');
   const { insertMessage } = await import('../../../memory/message-store.js');
   const { listActivity, activitySummary } = await import('../../../services/activity.js');
+  const { recordDelivery } = await import('../../v2/deliveries.js');
+  const { settleOwnerTasks } = await import('../../../work/owner-task.js');
   const start = (id: string | null) =>
     startTurn({
       agentId: MAIN,
@@ -161,6 +163,8 @@ it('ties an authenticated Return and a second independent browser to the right t
     content: 'Sign in to retrieve the statement.',
   });
   finalizeTurn(MAIN, turn.turnNumber, 'answered', true, msg.id);
+  recordDelivery({ agentId: MAIN, tool: 'dashboard', channel: 'dashboard', messageId: msg.id, outcome: 'delivered' });
+  await settleOwnerTasks(MAIN);
   expect(activitySummary().welcome[0]).toMatchObject({
     id: msg.id,
     browser: { reason: 'Please sign in.' },
@@ -171,7 +175,7 @@ it('ties an authenticated Return and a second independent browser to the right t
   }
   expect(turned()[0].browser!.id).toBe(liveBrowser(MAIN)!.request!.id);
   expect(paused).toContain('paused');
-  expect(paused).toContain('in the chat, press Continue in browser');   // he wrote by text: Activity does not show it
+  expect(paused).toContain('under Activity, press Continue in browser');   // he wrote by text: Activity shows it all the same
   expect(await run({ action: 'state' })).toContain('OWNER_ACTIVE');
   expect(liveBrowser(MAIN)?.control.paused).toBe(false);
   const { token } = await (await app.request('/test-session')).json();

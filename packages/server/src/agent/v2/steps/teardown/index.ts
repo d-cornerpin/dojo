@@ -16,6 +16,7 @@ import { finalizeTurnRecord } from './finalize-record.js';
 import { reclassifyTurnDrafts } from './draft-reclassify.js';
 import { flushStrandedAttachments } from './attachment-flush.js';
 import { activityChanged, turnIsActivity } from '../../../../services/activity.js';
+import { settleOwnerTasks } from '../../../../work/owner-task.js';
 
 const logger = createLogger('v2-loop');
 
@@ -141,7 +142,7 @@ export async function runTurnTeardown(
   }
   await flushStrandedAttachments(ctx);
   try {
-    if (turnIsActivity(ctx.agentId, ctx.turnNumber)) activityChanged();
+    if (await settleOwnerTasks(ctx.agentId) || turnIsActivity(ctx.agentId, ctx.turnNumber)) activityChanged();
   } catch { /* a hint only: the next question finds it */ }
 
   return proceed(advance(state, { phase: TEARDOWN_PHASE }));

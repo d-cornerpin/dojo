@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../server.js';
 import { activityItem, activitySummary, listActivity, markAllSeen, markBeforeHim, markGreeted, markOpened } from '../../services/activity.js';
+import { doneByOwner } from '../../work/owner-task.js';
 import { invalidBody } from './route-failure.js';
 
 export const activityRouter = new Hono<AppEnv>();
@@ -14,7 +15,7 @@ const SeenSchema = z.union([
 ]);
 const GreetedSchema = z.object({ through: Seq }).strict();
 const ListSchema = z.object({
-  filter: z.enum(['all', 'new', 'files']).default('all'), q: z.string().default(''), before: z.coerce.number().int().positive().nullable().default(null),
+  filter: z.enum(['all', 'new', 'files', 'yours']).default('all'), q: z.string().default(''), before: z.coerce.number().int().positive().nullable().default(null),
 });
 
 activityRouter.get('/', (c) => {
@@ -37,6 +38,9 @@ activityRouter.post('/seen', async (c) => {
   else markBeforeHim(body.data.onScreen, body.data.live);
   return c.json({ ok: true, data: null });
 });
+
+activityRouter.post('/:id/done', async (c) => (await doneByOwner(c.req.param('id'))
+  ? c.json({ ok: true, data: null }) : c.json({ ok: false, error: 'Nothing waits on you at this message any more.' }, 404)));
 
 activityRouter.post('/greeted', async (c) => {
   const body = GreetedSchema.safeParse(await c.req.json().catch(() => null));

@@ -49,6 +49,7 @@ The task board: projects, tasks and schedules.
 - "New task" adds work for the agents. The project picker beside the title chooses a project, and holds "New project", "Close this project" and "Delete this project".
 - Click a card to open it: change its status, priority or agent, approve handed-in work or send it back, run a routine now, resume a paused one, or delete it.
 - "All details" on an opened card has its schedule, past runs, activity and notes.
+- "Yours" above the board lists what an agent waits on you for, asked in the chat or by text, mail or call. Open one to reply, or press "Done" when you have dealt with it.
 - Drag a card between columns to change its state. Done and Closed are behind "Finished"; while you drag, both appear beside "New task" to drop on.
 - "New task" has a "Start from" row: each button fills in a starter routine.
 - "Assign to" starts on your main agent, which gets a new task when you pick nobody else.

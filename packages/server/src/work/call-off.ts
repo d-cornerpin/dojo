@@ -4,7 +4,7 @@ import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { broadcast } from '../gateway/ws.js';
 import { resolveCompletedJoin } from '../agent/a2a-transport.js';
-import { abandonedBySql, askIdForMessage, isTerminal, jobOfPieceSql, settlePieceWithoutResult, transition, type Actor, type PieceSettleResult } from './store.js';
+import { abandonedBySql, askIdForMessage, isTerminal, jobOfPieceSql, OWNER_TASK, settlePieceWithoutResult, transition, type Actor, type PieceSettleResult } from './store.js';
 import { decide, endCardsOf, refused, type DecideResult } from './done/decide.js';
 import { cardOfSql, requestParts } from './ask-settlement.js';
 import { clearReferencesToWork } from './work-refs.js';
@@ -94,7 +94,7 @@ export function deleteTrackerRow(id: string): number {
   const db = getDb();
   let changes = 0;
   withUnit(() => {
-    const open = db.prepare(`SELECT id FROM work WHERE kind = 'task' AND root_kind <> 'a2a_thread' AND (id = ? OR parent_id = ?)
+    const open = db.prepare(`SELECT id FROM work WHERE kind = 'task' AND root_kind NOT IN ('a2a_thread', '${OWNER_TASK}') AND (id = ? OR parent_id = ?)
       AND state NOT IN ('done', 'failed', 'abandoned')`).all(id, id) as Array<{ id: string }>;
     for (const t of open) callOff(t.id, OWNER, 'the owner deleted it on the dashboard');
     const children = (db.prepare("SELECT id FROM work WHERE parent_id = ? AND root_kind <> 'a2a_thread'").all(id) as

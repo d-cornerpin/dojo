@@ -505,9 +505,7 @@ export class AgentBrowser {
       return (
         'Browser paused. ' +
         (mac ? 'A new Mac window was opened with cookies, not an unsaved form. ' : '') +
-        'Tell the owner in one reply what to finish: in the dashboard, ' +
-        ((address?.deliveryChannel ?? 'dashboard') === 'dashboard' ? 'under Activity' : 'in the chat') +
-        ', press Continue in browser, then Return to agent. Then end your turn.' + (this.request ? ' You are called when they return it.' : '')
+        'Tell the owner in one reply what to finish: in the dashboard, under Activity, press Continue in browser, then Return to agent. Then end your turn.' + (this.request ? ' The request stands there already, so open no task for it. You are called when they return it.' : '')
       );
     }
     if (a.action === 'state') return this.view(tab, a.query, a.cursor);

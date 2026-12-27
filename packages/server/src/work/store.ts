@@ -66,10 +66,22 @@ export function ownerHoldStands(workId: string, ownerActing: boolean): boolean {
 /** Who may reopen settled work, besides the main agent (checked by id). Anyone else is a confused model acting on a stale id. */
 const REOPENERS: readonly Actor[] = ['owner', 'pm', 'engine'];
 
-/** Board work: tasks and projects, never a join piece; the scope of the `board_done_needs_decision`
- *  trigger. */
+/** `root_kind` of a task of the owner (`work/owner-task.ts`). */
+export const OWNER_TASK = 'owner';
+
+/** Board work: tasks and projects, never a join piece nor a task of the owner. */
 const isBoardWork = (row: Pick<WorkRow, 'kind' | 'root_kind'>): boolean =>
-  (row.kind === 'task' || row.kind === 'project') && row.root_kind !== 'a2a_thread';
+  (row.kind === 'task' || row.kind === 'project') && row.root_kind !== 'a2a_thread' && row.root_kind !== OWNER_TASK;
+
+/** Task `workId` moved on, so the questions to the owner under it end: at once when it ended or he moved it, else unless
+ *  the turn that asked is still running. The browser's own ends with its page. */
+export function endQuestionsUnder(workId: string, atOnce: boolean, actorId: string): void {
+  const open = getDb().prepare(`SELECT id, agent_id AS agentId, origin_turn AS turn FROM work WHERE parent_id = ? AND root_kind = '${OWNER_TASK}'
+    AND state = 'open' AND intent = 'question'`).all(workId) as Array<{ id: string; agentId: string; turn: number | null }>;
+  for (const q of open) {
+    if (atOnce || (turnStamp(q.agentId).turnNumber ?? -1) !== q.turn) transition(q.id, { to: 'abandoned', by: 'agent', actorId, reason: 'its task went on' });
+  }
+}
 
 /** An engine move names its evidence in the call (`null` when it has none, which G6 refuses), so one that forgets fails to compile. */
 export type TransitionInput = TransitionFields & ({ by: Exclude<Actor, 'engine'> } | { by: 'engine'; evidenceRef: string | null | undefined });
@@ -293,9 +305,10 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
     }, at);
     // EFFECT: a row that moved here announces itself once the outer unit commits, so the dashboard reads the
     // committed row.
-    afterCommit(() => void import('../tracker/schema.js')
-      .then((m) => m.broadcastTaskSettled(workId, null))
+    afterCommit(() => void (row.root_kind === OWNER_TASK ? import('../services/activity.js').then((m) => m.activityChanged())
+      : import('../tracker/schema.js').then((m) => m.broadcastTaskSettled(workId, null)))
       .catch((err: unknown) => logger.warn('a settled work row was not announced', { workId, error: String(err) })));
+    if (isBoardWork(row)) endQuestionsUnder(workId, terminal || input.by === 'owner', actorId);
     // A piece called off takes its helper's job with it, in this unit (`work/done/decide.ts`).
     if (calledOff && row.root_kind === 'a2a_thread') notifyPieceEnded(workId, input.by === 'owner');
     // A request answered ends the engine's own records made for it, in this unit (`work/done/decide.ts`).

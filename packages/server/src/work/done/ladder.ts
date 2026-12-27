@@ -13,8 +13,8 @@
 // agent per sweep naming all its due rows, and at most 3 box-wide per 10 minutes; the rest wait for a later sweep.
 // Each wake marks one of its entries; the PM is not armed again until a PM turn finishes after its last arm.
 // Left alone: a hold the owner set (its clock restarts when it lifts), a hold already on the row at the upgrade
-// (until the row moves), a Working row whose worker no longer exists, and a Working row already idle 14 days when
-// this box first ran the ladder. A pause its worker set waits on the owner: his card only. Every other hold is a stall.
+// (until the row moves), a row whose question stands before the owner (`work/owner-task.ts`), a Working row whose
+// worker no longer exists, and a Working row already idle 14 days when this box first ran the ladder. A pause its worker set waits on the owner: his card only. Every other hold is a stall.
 import { DORMANT_MS } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
@@ -25,8 +25,7 @@ import { taskMovedAtSql, stallSinceSql, cardedSinceStallSql, LADDER_ANCHOR_SQL }
 import { appendAuditEntry, AUDIT_KIND } from '../audit-trail.js';
 import { recordValidationEscalation } from '../tracker-store.js';
 import { heldExpr } from './hold.js';
-import { openRequest } from '../../agent/browser/handoff.js';
-import { turnIsActivity } from '../../services/activity.js';
+import { waitsOnOwner } from '../owner-task.js';
 import { WORKING_STATES } from '../terminal-states.js';
 import { latestHandIn, workerOf } from './record.js';
 import { whoDecides, sendBacks, questionsHoldUntil, REVIEW_MISS_ENTRY, SEND_BACKS_BEFORE_ESCALATION } from './who-decides.js';
@@ -53,7 +52,7 @@ const UNDELIVERED_SAID = 'Reminded the worker that this run\'s result was not de
 
 /** Every engine hint the ladder sends, in one table. */
 export const LADDER_HINT = {
-  stalled: (t: string, since: string) => `"${t}" has not moved since ${since}. If you are still on it, take the next step now. If it is finished, hand it in with work_update(action="hand_in") and its proof; if it cannot be done, hand it in as can't be done with the proof of why.`,
+  stalled: (t: string, since: string) => `"${t}" has not moved since ${since}. If you are still on it, take the next step now. If it is finished, hand it in with work_update(action="hand_in") and its proof; if it cannot be done, hand it in as can't be done with the proof of why. If you asked the owner something, assign them the question: work_open(kind="task", assigned_to="user", title).`,
   held: (t: string, since: string, hold: string) => `"${t}" has been held since ${since}: ${hold}. If that will not change, hand it in as can't be done with the proof of why; once it clears, lift the hold and go on.`,
   undelivered: (t: string) => `a run of "${t}" ended and nothing reached the person it was for. If the message still matters, send it now.`,
   decide: (t: string, worker: string, why: string) => `"${t}" was handed in by ${worker} and is yours to decide: ${why}. Open its proof with work_validate(action="open_proof", task_id, item=N), then work_validate(action="decide", task_id, verdict="approve" or "send_back", reason="<one line>").`,
@@ -217,10 +216,9 @@ async function wake(agentId: string, steps: Due[], now: number, room: number): P
 /** THE SWEEP: per row, at most one step; the wakes are grouped by the agent they wake and bounded (header). */
 export async function runLadder(now = Date.now()): Promise<void> {
   const byAgent = new Map<string, Due[]>();
-  const asks = openRequest(getPrimaryAgentId());
-  const waits = asks && turnIsActivity(asks.agentId, asks.turn) ? asks.work.taskId : null;   // its request in Activity is the owner's notice
+  const waits = new Set(waitsOnOwner().map((q) => q.taskId));   // the question in Activity is the owner's notice
   for (const { id } of candidates(now)) {
-    if (id === waits) continue;
+    if (waits.has(id)) continue;
     try {
       const { due, thread } = ladderStep(id, now);
       if (due === 'owner') tellOwner(id, thread);

@@ -12,13 +12,10 @@ import { agentUploadDir } from '../gateway/upload-store.js';
 import { sharedFileIdOf } from '../agent/tools/util.js';
 import { broadcast } from '../gateway/ws.js';
 import { OWNER_ID } from '../work/done/record.js';
-import { openRequest } from '../agent/browser/handoff.js';
+import { bubble, waitsOnOwner, type OwnerTask } from '../work/owner-task.js';
 
 const PAGE = 30;
 const GREETED = 'activity_greeted';
-
-const bubble = (m: string): string => `${m}.role = 'assistant' AND ${m}.lane = 'owner' AND ${m}.retired_at IS NULL
-  AND ${m}.display_tier = 'user-visible' AND ${m}.display_kind IN ('agent-text', 'fallback')`;
 
 /** The parked jobs that went on in a turn of their own, by the record each such turn makes on its task when it starts. */
 const JOB_TURNS = `(SELECT json_extract(j.payload, '$.agent_id') AS agent_id, json_extract(j.payload, '$.turn_number') AS turn_number, j.work_id
@@ -41,7 +38,7 @@ const FROM = `messages m CROSS JOIN agents a ON a.id = m.agent_id
   LEFT JOIN ${JOB_TURNS} j ON t.kind IS NULL AND t.root_kind IS NOT 'occurrence' AND j.agent_id = t.agent_id AND j.turn_number = t.turn_number`;
 
 /** Said on the owner's dashboard; words that went to another channel reached him, or a contact, there. */
-const SAID = `${bubble('m')} AND (c.channel IS NULL OR c.channel IN ('dashboard', 'voice'))`;
+const SAID = `(c.channel IS NULL OR c.channel IN ('dashboard', 'voice'))`;
 
 /** Brought to the owner unasked: finished media, a raise, or the last word of work he did not start. A helper's counts
  *  only for a scheduled run, a promise or a background command: the rest it reports to the agent that gave the work. */
@@ -58,13 +55,13 @@ const ANSWER = `(m.id = t.answer_message_id OR (t.answer_message_id IS NULL AND 
 /** An answer to the owner in the dashboard that was not before him when it came. */
 const MISSED = `(${HIS_TURN} AND ${ANSWER} AND (m.seen_at IS NULL OR m.seen_at > m.created_at))`;
 
-/** What the agent said as it handed him the browser, while it waits for him there. */
-const ASKS_HIM = `(m.agent_id = @main AND m.turn_number = @asked AND ${LAST_WORD})`;
+/** What an agent waits on him for (`work/owner-task.ts`), whatever channel it was asked on. */
+const ASKS_HIM = 'm.id IN (SELECT value FROM json_each(@asked))';
 
 type Asked = Parameters<typeof ownerWords>[0];
 interface Row {
   id: string; seq: number; agentId: string; agentName: string; status: string; text: string; at: number; seenAt: number | null;
-  attachments: string | null; turnNumber: number | null; missed: number; askedBy: string | null;
+  attachments: string | null; turnNumber: number | null; missed: number; askedBy: string | null; asks?: OwnerTask[];
 }
 
 /** Said to a contact, not to the owner: what it answers is a trusted sender's message that is not his own. */
@@ -78,13 +75,18 @@ function forAContact(r: Row): boolean {
 
 /** THE RULE: the messages of Activity, newest first, narrowed by `where` on the message row `m`. */
 function* found(where = '1', params: Record<string, unknown> = {}): Generator<Row> {
+  const asks = new Map<string, OwnerTask[]>();
+  for (const q of waitsOnOwner()) asks.set(q.messageId, [...(asks.get(q.messageId) ?? []), q]);
   const rows = getDb().prepare(`
     SELECT m.id, m.seq, m.agent_id AS agentId, a.name AS agentName, a.status, m.content AS text, m.created_at AS at,
            m.seen_at AS seenAt, m.attachments, CASE WHEN ${LAST_WORD} OR m.origin_intent IS '${RAISE_TO_OWNER_INTENT}' THEN m.turn_number END AS turnNumber, ${MISSED} AS missed,
            COALESCE(t.source_message_id, CASE WHEN m.root_kind = 'ask' THEN m.root_id END) AS askedBy
       FROM ${FROM}
-     WHERE ${SAID} AND (${BROUGHT} OR ${MISSED} OR ${ASKS_HIM}) AND ${where} ORDER BY m.seq DESC`).iterate({ main: getPrimaryAgentId(), asked: openRequest(getPrimaryAgentId())?.turn ?? null, owner: OWNER_ID, system: JSON.stringify(getSystemServiceAgentIds()), ...params }) as IterableIterator<Row>;
-  for (const row of rows) if (!forAContact(row)) yield row;
+     WHERE ${bubble('m')} AND ((${SAID} AND (${BROUGHT} OR ${MISSED})) OR ${ASKS_HIM}) AND ${where} ORDER BY m.seq DESC`).iterate({ main: getPrimaryAgentId(), asked: JSON.stringify([...asks.keys()]), owner: OWNER_ID, system: JSON.stringify(getSystemServiceAgentIds()), ...params }) as IterableIterator<Row>;
+  for (const row of rows) {
+    row.asks = asks.get(row.id);
+    if (row.asks || !forAContact(row)) yield row;
+  }
 }
 
 /** The files of a message and, for a raise or a turn's last word, of its turn, each once. The same path is the same file; so are
@@ -123,11 +125,11 @@ function repliesSince(oldest: number): Map<string, number> {
 function toItems(rows: Array<{ row: Row; files: ActivityFile[] }>): ActivityItem[] {
   if (rows.length === 0) return [];
   const replied = repliesSince(rows[rows.length - 1].row.seq);
-  const asks = openRequest(getPrimaryAgentId());
   return rows.map(({ row: r, files }) => ({
     id: r.id, seq: r.seq, agentId: r.agentId, agentName: r.agentName, agentEnded: r.status === 'terminated',
     text: r.text, at: r.at, seen: r.seenAt !== null, repliedAt: replied.get(r.id) ?? null, files,
-    ...(asks && r.agentId === asks.agentId && r.turnNumber === asks.turn && { browser: { id: asks.id, reason: asks.reason } }),
+    ...(r.asks && { asks: { questions: r.asks.map((q) => q.question), channel: r.asks[0].channel } }),
+    ...r.asks?.filter((q) => q.browser).map((q) => ({ browser: { id: q.id, reason: q.question } }))[0],
   }));
 }
 
@@ -136,7 +138,7 @@ const count = (where?: string): number => { let n = 0; for (const _ of found(whe
 export function listActivity(p: { filter: ActivityFilter; q: string; before: number | null }): ActivityPage {
   const words = p.q.toLowerCase().split(/\s+/).filter(Boolean);
   const kept: Array<{ row: Row; files: ActivityFile[] }> = [];
-  const where = `(@before IS NULL OR m.seq < @before)${p.filter === 'new' ? ' AND m.seen_at IS NULL' : ''}`;
+  const where = `(@before IS NULL OR m.seq < @before)${p.filter === 'new' ? ' AND m.seen_at IS NULL' : p.filter === 'yours' ? ` AND ${ASKS_HIM}` : ''}`;
   for (const row of found(where, { before: p.before })) {
     const files = filesOf(row);
     if (p.filter === 'files' && files.length === 0) continue;

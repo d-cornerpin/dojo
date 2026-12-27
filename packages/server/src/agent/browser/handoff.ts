@@ -1,17 +1,16 @@
-// The one open request for the owner's hand in the browser: one row per agent, there only while it waits. Activity marks
-// the message of its turn. When it ends the agent is told once, in the work it stopped in.
-import { randomUUID } from 'node:crypto';
+// The one open request for the owner's hand in the browser: a task of his (`work/owner-task.ts`) and, under the same id,
+// what the page needs, there only while it waits. When it ends the agent is told once, in the work it stopped in.
 import { getDb } from '../../db/connection.js';
 import { withUnit } from '../../db/unit.js';
 import { getConfigValue, setConfigValue } from '../../config/config-value.js';
 import { insertEngineEventIfAbsent, type EngineEventWork } from '../../memory/message-store.js';
 import { outsideSpan } from '../../tools/external-content.js';
 import { turnContext } from '../turn-context.js';
-import { clearHold, setHold, holdOf } from '../../work/done/hold.js';
+import { endOwnerTask, openOwnerTask } from '../../work/owner-task.js';
 import type { AgentBrowser } from './session.js';
 import { label, origin } from './observe.js';
 
-export interface OpenRequest { hold?: string; id: string; agentId: string; turn: number; reason: string; site: string; work: EngineEventWork; }
+export interface OpenRequest { id: string; agentId: string; turn: number; reason: string; site: string; work: EngineEventWork; }
 export const requestKey = (agentId: string): string => `browser-request:${agentId}`;
 export const openRequest = (agentId: string): OpenRequest | null => JSON.parse(getConfigValue(requestKey(agentId)) ?? 'null') as OpenRequest | null;
 
@@ -20,16 +19,14 @@ export function waitForOwner(s: AgentBrowser, reason: string): OpenRequest | und
   if (!ctx?.turnNumber) return;
   const taskId = ctx.servedWork?.taskId ?? null;
 
-  const req: OpenRequest = {
-    id: randomUUID(), agentId: s.agentId, turn: ctx.turnNumber, reason: label(reason, 240), site: origin(s.active?.page.url() ?? ''),
-    work: { taskId, runId: ctx.servedWork?.runId ?? null, rootKind: ctx.root?.kind ?? null, rootId: ctx.root?.id ?? null }
-  };
-  withUnit(() => {
-    if (taskId && !holdOf(taskId)) {
-      const reason = 'The browser waits for the owner: ' + req.reason;
-      if (setHold(taskId, 'paused', reason, s.agentId).ok) req.hold = reason;
-    }
-    setConfigValue(requestKey(s.agentId), JSON.stringify(req));
+  const question = label(reason, 240);
+  const req = withUnit((): OpenRequest => {
+    const r = {
+      id: openOwnerTask({ agentId: s.agentId, question, taskId, browser: true }).id, agentId: s.agentId, turn: ctx.turnNumber!, reason: question, site: origin(s.active?.page.url() ?? ''),
+      work: { taskId, runId: ctx.servedWork?.runId ?? null, rootKind: ctx.root?.kind ?? null, rootId: ctx.root?.id ?? null }
+    };
+    setConfigValue(requestKey(s.agentId), JSON.stringify(r));
+    return r;
   });
   changed();
   return req;
@@ -57,7 +54,7 @@ export function endRequest(agentId: string, how?: keyof typeof ENDED): boolean {
   if (!r) return false;
   withUnit(() => {
     getDb().prepare('DELETE FROM config WHERE key = ?').run(requestKey(agentId));
-    if (r.work.taskId && r.hold && holdOf(r.work.taskId)?.reason === r.hold) clearHold(r.work.taskId, agentId);
+    endOwnerTask(r.id, 'agent', agentId, 'the browser request ended');
     if (how) insertEngineEventIfAbsent({
       id: `browser-return:${r.id}`, agentId, originIntent: 'browser_return', work: r.work,
       content: `[SOURCE: AGENT NOTICE from Dojo browser] ${ENDED[how]} You had asked for: ${outsideSpan(r.reason)} (${outsideSpan(r.site)}).`

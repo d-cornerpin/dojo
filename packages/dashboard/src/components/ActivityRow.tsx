@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ActivityFile, ActivityItem } from '@dojo/shared';
 import { getChatHistory } from '../lib/api';
+import { askedBy } from '../lib/channel-display';
 import { lastWords, plainWords } from '../lib/chat-history';
 import { clockTime } from '../lib/dates';
 import { stripVoiceMarkers } from '../lib/voice-markers';
@@ -47,17 +48,21 @@ function Before({ item }: { item: ActivityItem }) {
 }
 
 /** One message an agent brought: closed its words in two lines, open all of it, what led to it, its files and the answer. */
-export function ActivityRow({ item, hue, open, onToggle, mainAgent, onReply }: {
-  item: ActivityItem; hue: number | null | undefined; open: boolean; onToggle: () => void; mainAgent: string; onReply: () => void;
+export function ActivityRow({ item, hue, open, onToggle, mainAgent, onReply, onDone }: {
+  item: ActivityItem; hue: number | null | undefined; open: boolean; onToggle: () => void; mainAgent: string; onReply: () => void; onDone: () => void;
 }) {
   const dock=useRightDock();
   const row = useRef<HTMLElement>(null);
   useLayoutEffect(() => { if (open) row.current?.scrollIntoView?.({ block: 'nearest' }); }, [open]);
   const at = new Date(item.at);
-  const invitation=item.browser && <div className="browser-invitation">
-    <Button small kind="main" onClick={()=>dock.open({kind:'browser',agentId:item.agentId,request:item.browser!.id})}>
+  const { asks, browser } = item;
+  const untold = asks?.questions.filter((q) => !plainWords(item.text).includes(q)).join(' · ');
+  const waits = asks && <div className="browser-invitation">
+    {browser && <Button small kind="main" onClick={()=>dock.open({kind:'browser',agentId:item.agentId,request:browser.id})}>
       <Icon name="globe" small/>Continue in browser
-    </Button>
+    </Button>}
+    {asks.questions.length > (browser ? 1 : 0) && <>{!open && <Button small kind={browser ? 'quiet' : 'main'} onClick={onReply}>Reply</Button>}<Button small onClick={onDone}>Done</Button></>}
+    <span className="t-desc">{askedBy(asks.channel)}{untold && `: ${untold}`}</span>
   </div>;
   return (
     <article ref={row} id={`activity-${item.id}`} className={open ? 'arrival arrival--open' : 'arrival'}>
@@ -76,11 +81,11 @@ export function ActivityRow({ item, hue, open, onToggle, mainAgent, onReply }: {
         </span>
         <Icon name={open ? 'up' : 'down'} />
       </button>
-      {!open && invitation}
+      {!open && waits}
       {open && (
         <div className="arrival__more">
           <Before item={item} />
-          {invitation}
+          {waits}
           <div className="arrival__full"><Markdown content={stripVoiceMarkers(item.text)} /></div>
           {item.files.length > 0 && <div className="arrival__files">{item.files.map((f) => <FileButton key={f.path} file={f} />)}</div>}
           {item.agentEnded && <p className="arrival__ended">{item.agentName} has finished and is gone</p>}

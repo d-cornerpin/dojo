@@ -1,0 +1,34 @@
+import { expect, it } from 'vitest';
+import { screen } from '@testing-library/react';
+import { changed, item, press, serve, show, stub } from './helpers/activity';
+
+it('says where it was asked, and leaves with Done', async () => {
+  serve(item(2, { asks: { questions: ['Does Tuesday suit you?'], channel: 'imessage' } }), item(1));
+  stub.done.mockImplementation(async () => { serve(item(1)); return { ok: true, data: null }; });
+  await show();
+  expect(screen.getByText('Asked by iMessage: Does Tuesday suit you?')).toBeTruthy();
+  await press(screen.getByRole('button', { name: 'Done' }));
+  expect(stub.done).toHaveBeenCalledWith('m2');
+  await changed();
+  expect(screen.queryByText(/Message 2/)).toBeNull();
+  expect(screen.getByText('Message 1')).toBeTruthy();
+});
+
+it('answers from the closed row', async () => {
+  serve(item(1, { asks: { questions: ['Message 1'], channel: 'dashboard' } }));
+  await show();
+  expect(screen.getByText('Waits for you')).toBeTruthy();
+  await press(screen.getByRole('button', { name: 'Reply' }));
+  expect(stub.reply).toHaveBeenCalledWith('helper', expect.objectContaining({ id: 'm1' }));
+});
+
+it('a question beside a browser request has its own Done, and all the words are told', async () => {
+  serve(item(1, { asks: { questions: ['Please sign in.', 'Which bank?'], channel: 'dashboard' }, browser: { id: 'r1', reason: 'Please sign in.' } }));
+  await show();
+  expect(screen.getByText('Waits for you: Please sign in. · Which bank?')).toBeTruthy();
+  stub.done.mockResolvedValue({ ok: true, data: null });
+  await press(screen.getByRole('button', { name: 'Continue in browser' }));
+  expect(stub.dock).toHaveBeenCalledWith({ kind: 'browser', agentId: 'helper', request: 'r1' });
+  await press(screen.getByRole('button', { name: 'Done' }));
+  expect(stub.done).toHaveBeenCalledWith('m1');
+});

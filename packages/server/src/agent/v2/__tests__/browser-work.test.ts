@@ -124,7 +124,7 @@ async function play(...steps: Array<Record<string, unknown> | string>) {
         .get() as string;
       s.download_id = last?.match(/d[0-9a-f]{8}/)?.[0] ?? 'missing';
     }
-    const toolCalls = typeof s === 'string' ? [] : [{ id: 'call-' + ++calls, name: 'web_browse', arguments: s }];
+    const toolCalls = typeof s === 'string' ? [] : [{ id: 'call-' + ++calls, name: s.kind ? 'work_open' : 'web_browse', arguments: s }];
     return {
       content: typeof s === 'string' ? s : '',
       toolCalls,
@@ -148,6 +148,25 @@ async function giveBack() {
   expect(await s.release('phone', id, true)).toBe(true);
   expect(openRequest(MAIN)).toBeNull();
 }
+const ask = (title: string, more = {}) => ({ kind: 'task', assigned_to: 'user', title, ...more });
+const signIn = { action: 'hand_over', reason: 'Please sign in.' };
+const waiting = () => listActivity({ filter: 'yours', q: '', before: null }).items.map((i) => [i.asks!.questions, i.browser?.reason]);
+it.each([['before', [ask('Which bank?'), signIn]], ['after', [signIn, ask('Which bank?')]]])('a question %s a browser request leaves its button', async (_when, steps) => {
+  await submitUserMessage(MAIN, 'Get the statement.');
+  await play({ action: 'navigate', url }, ...steps, 'I need two things from you.');
+  expect(waiting()).toEqual([[expect.arrayContaining(['Which bank?', 'Please sign in.']), 'Please sign in.']]);
+  await giveBack();
+  expect(waiting()).toEqual([[['Which bank?'], undefined]]);
+});
+it.each([['before', [ask('Please sign in'), signIn]], ['after', [signIn, ask('Please sign in')]]])('the same words %s the browser request are that request', async (_when, steps) => {
+  await submitUserMessage(MAIN, 'Get the statement.');
+  await play({ kind: 'task', title: 'Fetch the statement', goal: 'The PDF is saved' }, { action: 'navigate', url }, ...steps, 'Please sign in.');
+  const id = mockDb.current!.prepare("SELECT id FROM work WHERE title = 'Fetch the statement'").pluck().get() as string;
+  expect(waiting()).toEqual([[['Please sign in.'], 'Please sign in.']]);
+  expect(holdOf(id)?.reason).toMatch(/^Waiting for the owner: Please sign in/);
+  await giveBack();
+  expect([waiting(), holdOf(id)]).toEqual([[], null]);
+});
 it('a silent return gets a second opportunity and a real Activity result', async () => {
   await begin();
   await giveBack();
@@ -373,13 +392,13 @@ it('a run whose page came back is not closed before the agent has looked, though
   expect(db.prepare('SELECT state FROM work WHERE id = ?').pluck().get(runId)).toMatch(/open|claimed/);
   expect(db.prepare("SELECT swept_at FROM messages WHERE origin_intent='browser_return'").pluck().get()).toBeNull();
 });
-it.each([[['Please sign in.'], 0], [['', ''], 1]])('the owner gets a card for a waiting task only when Activity shows no request (%j)', async (words, cards) => {
+it.each([[['Please sign in.']], [['', '']]])('a waiting request stands in Activity whether or not the agent spoke, so the owner gets no card (%j)', async (words) => {
   const { db, taskId } = startJob(false);
-  await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in' }, ...(words as string[]), '');
-  expect(items().filter((i) => i.browser)).toHaveLength(1 - (cards as number));
+  await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in' }, ...words, '');
+  expect(items().filter((i) => i.browser)).toHaveLength(1);
   const { runLadder } = await import('../../../work/done/ladder.js');
   await runLadder(Date.now() + 25 * 3600_000);
-  expect(db.prepare("SELECT count(*) FROM work_events WHERE work_id = ? AND kind = 'validation_escalated'").pluck().get(taskId)).toBe(cards);
+  expect(db.prepare("SELECT count(*) FROM work_events WHERE work_id = ? AND kind = 'validation_escalated'").pluck().get(taskId)).toBe(0);
 });
 it('a restart long after Return still brings the agent back', async () => {
   await begin();

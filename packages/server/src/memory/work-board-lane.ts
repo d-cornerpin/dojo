@@ -9,6 +9,7 @@ import { attemptLedgerFrom, attemptLedgerWorstCaseTokens } from './attempt-ledge
 import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
 import { REPLY_HOLD_REASON } from '../agent/v2/answered-edge.js';
+import { questionOf } from '../work/owner-task.js';
 import { taskScope, stampColumns } from '../work/tracker-view.js';
 import { renderTaskStamps, renderStepFacts, type TaskStampFields } from '../tracker/task-stamps.js';
 import { listTaskLog } from '../tracker/task-log.js';
@@ -59,7 +60,7 @@ interface TaskView {
   steps: string | null;
   origin: TaskOrigin;
   /** A paused/blocked task: since when, and who put it there (the words are chosen at render). */
-  waiting: { since: number | string | null; by: WaitingBy } | null;
+  waiting: { since: number | string | null; by: WaitingBy; channel?: string } | null;
   edited: boolean;
   newer: { count: number; newestAt: number | string | null };
   /** Later owner messages linked to this task (recorded links, oldest first); empty for a waiting task. */
@@ -71,7 +72,7 @@ interface TaskView {
   lastNote?: string | null;   // a held task's reason, else the newest note of its history; the notes field is the fallback
 }
 
-type WaitingBy = 'blocked' | 'engine' | 'owner' | 'other' | 'later';
+type WaitingBy = 'blocked' | 'question' | 'engine' | 'owner' | 'other' | 'later';
 
 /** `WHOLE` when the view holds everything; the declared `LANE_LIMITS` widths when it cannot. */
 const WHOLE: TermCaps = { title: Infinity, label: Infinity, note: Infinity };
@@ -126,7 +127,7 @@ function taskLine(v: TaskView, req: string, edited: string, caps: TermCaps): str
   let line = `• ${title} (ID: ${t.id.slice(0, 8)}, priority: ${t.priority})`;
   if (v.waiting) {
     line += `\n  Status: ${t.hold ?? t.status} since ${recordedInstant(v.waiting.since)}: ${waitingOn(v, caps)}. Not current work: `
-      + (v.waiting.by !== 'engine' ? 'do not resume it unless asked.'   // the reply pause is the agent's to lift, when the answer comes
+      + (v.waiting.by !== 'engine' && v.waiting.by !== 'question' ? 'do not resume it unless asked.'   // a wait for an answer is the agent's to lift, when it comes
         : `resume it with work_update(action="status", task_id="${t.id.slice(0, 8)}", status="in_progress") only when a message from them is about this task.`);
   }
   if (v.stamp) line += `\n  State: ${v.stamp}${v.steps ? ` | ${v.steps}` : ''}`;
@@ -138,10 +139,11 @@ function taskLine(v: TaskView, req: string, edited: string, caps: TermCaps): str
   return line;
 }
 
-/** `engine` is the reply hold alone: it says whose answer is awaited. */
+/** `question` is a task of the owner under it, `engine` the reply hold: whose answer is awaited. */
 function waitingOn(v: TaskView, caps: TermCaps): string {
   switch (v.waiting?.by) {
     case 'blocked': return 'waiting on what blocked it (its last note says what)';
+    case 'question': return `waiting on the owner to answer what its last note says, asked by ${v.waiting.channel}`;
     case 'engine': return `waiting on ${capLabel(v.origin.party, 'the person who asked', caps)} to answer`;
     case 'owner': return 'paused by the owner';
     case 'later': return 'set aside for later with no time set: resume it when asked';
@@ -422,18 +424,20 @@ function activeTasksFrom(tasks: BoardTask[], roomTokens: number, inView: (o: Tas
       const { origin, conversationId, seq } = readOrigin(originStmt, t.id);
       const isWaiting = !!t.hold || t.status === 'on_deck';
       let waiting: TaskView['waiting'] = null;
+      const asked = t.hold === 'paused' ? questionOf(t.id) : undefined;
       if (isWaiting) {
         const held = t.hold ? 1 : 0;
         const into = sinceStmt.get(t.id, held, held) as { created_at: number | string; by: string | null } | undefined;
         const since = into?.created_at ?? null;
-        const by: WaitingBy = t.hold === 'blocked' ? 'blocked' : !t.hold ? 'later'
+        const by: WaitingBy = t.hold === 'blocked' ? 'blocked' : !t.hold ? 'later' : asked && into?.by === 'engine' ? 'question'
           : into?.by === 'engine' && t.holdReason === REPLY_HOLD_REASON ? 'engine' : into?.by === 'owner' ? 'owner' : 'other';
-        waiting = { since, by };
+        waiting = { since, by, channel: asked?.channel };
       }
       const edited = !isWaiting && !!editedStmt.get(t.id);
       let newer: TaskView['newer'] = { count: 0, newestAt: null };
-      if ((!isWaiting || waiting?.by === 'engine') && conversationId && seq !== null) {
-        const r = newerStmt.get(conversationId, seq) as { n: number; newest: number | null } | undefined;
+      const from = waiting?.by === 'question' ? asked! : { conversationId, seq };
+      if ((!isWaiting || waiting?.by === 'engine' || waiting?.by === 'question') && from.conversationId && from.seq !== null) {
+        const r = newerStmt.get(from.conversationId, from.seq) as { n: number; newest: number | null } | undefined;
         if (r) newer = { count: r.n, newestAt: r.newest };
       }
       const laters = isWaiting ? [] : readLaterMessages(t.id).map((m) => ({ ...m, inView: inView(m) }));
@@ -517,8 +521,8 @@ export function activeTasksWorstCaseTokens(): number {
     { measure: null, initial: null, remaining: null, at: null, touched: longest },
   ] as MeasureFacts[]).sort((a, b) => formatMeasureLine(b, titleCap).length - formatMeasureLine(a, titleCap).length)[0];
   const caps = declaredCaps();
-  const widestWaitingBy = (['blocked', 'engine', 'owner', 'other', 'later'] as const)
-    .map((by) => ({ by, len: waitingOn({ origin: { party }, waiting: { since: null, by } } as TaskView, caps).length }))
+  const widestWaitingBy = (['blocked', 'question', 'engine', 'owner', 'other', 'later'] as const)
+    .map((by) => ({ by, len: waitingOn({ origin: { party }, waiting: { since: null, by, channel: 'dashboard' } } as TaskView, caps).length }))
     .sort((a, b) => b.len - a.len)[0].by;
   const widestWaitingStatus = [...BOARD_STATUSES.filter((st) => st !== 'in_progress'), 'on_deck'].sort((a, b) => b.length - a.length)[0];
   const view = (shape: 'current' | 'waiting' | 'inView', newestLen = wordsCap + 1): TaskView => ({
@@ -535,7 +539,7 @@ export function activeTasksWorstCaseTokens(): number {
       messageId: 'm'.repeat(36), words: 'w'.repeat(wordsCap + 1),
       createdAt: widestInstant, label: party, party,
     },
-    waiting: shape === 'waiting' ? { since: widestInstant, by: widestWaitingBy } : null,
+    waiting: shape === 'waiting' ? { since: widestInstant, by: widestWaitingBy, channel: 'dashboard' } : null,
     edited: true,
     newer: { count: longest, newestAt: widestInstant },
     // Two later messages, the newest paid first: a long one drains the pool and the older collapses to one

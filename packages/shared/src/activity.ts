@@ -1,7 +1,8 @@
 // Activity: what the agents brought the owner. A question put to the stored messages; nothing is stored for it but
 // `messages.seen_at` and how far the welcome has greeted.
 
-export type ActivityFilter = 'all' | 'new' | 'files';
+/** `yours`: what waits on him alone. */
+export type ActivityFilter = 'all' | 'new' | 'files' | 'yours';
 
 export interface ActivityFile {
   name: string;
@@ -29,7 +30,9 @@ export interface ActivityItem {
   /** The first message the owner linked to it, epoch ms; null when there is none. */
   repliedAt: number | null;
   files: ActivityFile[];
-  /** The browser waits for the owner at this message. */
+  /** The agent waits on the owner here: all it asked with this message, and the channel. */
+  asks?: { questions: string[]; channel: string };
+  /** One of them is the browser's, which waits for his Return. */
   browser?: { id: string; reason: string };
 }
 

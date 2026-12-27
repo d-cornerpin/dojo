@@ -5,6 +5,8 @@ import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import type { TurnExitReason } from './turn-record.js';
 import { askIdForMessage } from '../../work/store.js';
+import { openOwnerTask } from '../../work/owner-task.js';
+import { ownerWords, ROW_COLS } from '../../tracker/owner-words.js';
 // The declared not-an-answer bubbles: one owner, three readers; import it, never retype it.
 import { NON_ANSWERING_DELIVERY_TOOLS, NON_ANSWERING_DISPLAY_KINDS, NOT_A_START_ACK } from '../../work/ask-settlement.js';
 import { taskScope, tsToMs } from '../../work/tracker-view.js';
@@ -272,7 +274,7 @@ export function turnOutcome(agentId: string, turnNumber: number | null | undefin
 
 export interface PauseResult { paused: number; ids: string[] }
 
-/** The reason on the engine's reply hold, the one pause that waits on a person's answer. */
+/** The reason on the engine's reply hold for anyone but the owner, whose answer is a task of his (`work/owner-task.ts`). */
 export const REPLY_HOLD_REASON = 'Waiting for a reply to its last message.';
 
 /** The request a continuation chain serves: a continuation's turn record carries no root, so
@@ -356,7 +358,12 @@ export function pauseDriveWorkWaitingOnOwner(
       ORDER BY w.updated_at DESC LIMIT 10`,
   ).all(...params) as Array<{ id: string }>;
 
-  const ids = rows.map((t) => t.id).filter((id) => setHold(id, 'paused', REPLY_HOLD_REASON, 'engine').ok);
+  const asker = servedId === undefined ? undefined : db.prepare(`SELECT ${ROW_COLS} FROM messages WHERE id = ?`).get(servedId) as Parameters<typeof ownerWords>[0] | undefined;
+  const asked = asker && ownerWords(asker, 0) !== null
+    ? db.prepare('SELECT id, content FROM messages WHERE id = ?').get(outcome.answerMessageId) as { id: string; content: string } | undefined : undefined;
+  const ids = rows.map((t) => t.id).filter((id) => (asked
+    ? !!openOwnerTask({ agentId, question: asked.content.slice(0, 240), taskId: id, turn: turnNumber, messageId: asked.id })
+    : setHold(id, 'paused', REPLY_HOLD_REASON, 'engine').ok));
   if (ids.length > 0) {
     logger.info('turn-end disposition: drive work held paused (waiting on the owner)', {
       agentId, turnNumber, count: ids.length, ids,

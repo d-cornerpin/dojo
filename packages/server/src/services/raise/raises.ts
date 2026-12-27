@@ -143,7 +143,7 @@ async function earlierTell(agentId: string, topic: string, refs: string[], vecto
 /** The agent's words for the owner become his dashboard row, its ledger row, and then the live card, in that order:
  *  the card runs the dashboard seam, which writes a delivery of its own, and closes the request of the person this
  *  turn answers unless a `dashboard` row already names this post. */
-function postOnDashboard(agentId: string, words: string): void {
+export function postOnDashboard(agentId: string, words: string): string {
   const conversationId = conversationFor({ agentId, tool: 'raise', channel: 'dashboard', outcome: 'delivered' });
   const id = insertMessage({ agentId, role: 'assistant', content: words, conversationId, turnNumber: turnContext(agentId)?.turnNumber ?? null, originIntent: RAISE_TO_OWNER_INTENT }).id;
   recordDelivery({ agentId, tool: 'raise', channel: 'dashboard', outcome: 'delivered', messageId: id, conversationId });
@@ -152,6 +152,7 @@ function postOnDashboard(agentId: string, words: string): void {
     message: { id, agentId, role: 'assistant' as const, content: words, conversationId, tokenCount: null, modelId: null, cost: null, latencyMs: null, createdAt: new Date().toISOString() },
   });
   activityChanged();
+  return id;
 }
 
 export async function checkRaise(agentId: string, args: Record<string, unknown>): Promise<{ content: string; isError: boolean }> {
