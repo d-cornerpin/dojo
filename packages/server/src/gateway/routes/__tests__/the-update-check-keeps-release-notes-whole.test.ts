@@ -9,12 +9,14 @@ vi.stubEnv('DOJO_HOME', home);
 const connection = await import('../../../db/connection.js');
 const migrations = await import('../../../db/migrations.js');
 const { updateRouter } = await import('../update.js');
-const { platformHandlers } = await import('../../../agent/tools/cat/platform.js');
+const { executeTool, toolResultOf } = await import('../../../agent/tools/index.js');
 
-const BODY = `## Notes\n${'x'.repeat(2990)}\nEND`;
+const BODY = `## Notes\n${'x'.repeat(7990)}\nEND`;
 
 beforeAll(() => {
   migrations.runMigrations();
+  connection.getDb().prepare("INSERT INTO agents (id, name, status, config, classification) VALUES ('a1', 'main', 'idle', '{}', 'sensei')").run();
+  connection.getDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', 'a1')").run();
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
     tag_name: 'v999.0.0', name: 'Big', published_at: '2026-01-01T00:00:00Z', body: BODY, assets: [],
   }), { status: 200 })));
@@ -33,7 +35,7 @@ describe('the update check keeps release notes whole', () => {
     const json = await res.json() as { data: { releaseNotes: string } };
     expect(json.data.releaseNotes).toBe(BODY);
 
-    const out = await platformHandlers.check_for_update({ agentId: 'a1', name: 'check_for_update', args: {}, callId: 'c', toolCall: {} as never });
+    const out = toolResultOf(await executeTool('a1', { id: 'c', name: 'check_for_update', arguments: {} }));
     expect(out.content).toContain(BODY);
   });
 });

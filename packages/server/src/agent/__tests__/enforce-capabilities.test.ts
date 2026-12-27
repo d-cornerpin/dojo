@@ -27,7 +27,7 @@ vi.mock('../../services/capabilities.js', () => ({
 // call. Returning null = "no fallback configured" → the strip path runs,
 // which is exactly the semantics these tests pin.
 vi.mock('../../services/vision-model.js', () => ({
-  getEffectiveVisionModel: () => null,
+  getFallbackVisionModel: () => null,
 }));
 
 // UX-REPAIR ROUND 6 T27: the gate now asks a STORE whether it has already decided about an

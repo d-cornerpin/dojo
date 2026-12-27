@@ -61,6 +61,3 @@ export type ActivitySeen =
   | { ids: string[] }
   | { through: number }
   | { onScreen: string[]; live: boolean };
-
-/** POST /api/activity/greeted: the mark only rises. */
-export interface ActivityGreeted { through: number }

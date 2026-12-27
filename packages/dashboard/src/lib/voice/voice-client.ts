@@ -3,8 +3,7 @@
  * scheduled TTS playback. Barge-in: speech while speaking cancels the reply.
  */
 
-import { MicVAD } from '@ricky0123/vad-web';
-import * as ortEnv from 'onnxruntime-web';
+import type { MicVAD } from '@ricky0123/vad-web';
 import { fetchUrl, getToken } from '../api';
 
 export type VoiceState =
@@ -83,18 +82,6 @@ function isMobileUserAgent(): boolean {
 // `_stream` is a private vad-web property, verified on the pinned dep.
 function micStream(vad: MicVAD): MediaStream | null | undefined {
   return (vad as unknown as { _stream?: MediaStream | null })._stream;
-}
-
-function configureOrt() {
-  try {
-    const env = (ortEnv as { env?: { wasm?: { wasmPaths?: string; numThreads?: number } } }).env;
-    if (env?.wasm) {
-      env.wasm.wasmPaths = ORT_ASSET_BASE;
-      // One thread avoids the COOP/COEP headers we don't serve; the silero
-      // model is tiny, so single-thread throughput is fine.
-      env.wasm.numThreads = 1;
-    }
-  } catch { /* ignore */ }
 }
 
 export class VoiceClient {
@@ -234,8 +221,6 @@ export class VoiceClient {
       return;
     }
 
-    configureOrt();
-
     // No sampleRate hint: Safari rejects non-native rates, and vad-web and
     // decodeAudioData resample on their own, so let the browser pick.
     try {
@@ -278,7 +263,7 @@ export class VoiceClient {
     this.ws = ws;
 
     try {
-      const vad = await MicVAD.new({
+      const vad = await (await import('@ricky0123/vad-web')).MicVAD.new({
         model: 'v5',
         baseAssetPath: VAD_ASSET_BASE,
         onnxWASMBasePath: ORT_ASSET_BASE,

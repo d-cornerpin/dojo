@@ -533,6 +533,7 @@ details[open] > summary::after { transform: rotate(45deg); }
   box-sizing: border-box;
   background: var(--glass-hi);
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .dojo3-canvas__code {
   margin: 0;
@@ -587,12 +588,6 @@ details[open] > summary::after { transform: rotate(45deg); }
   background: var(--tint-2);
   padding: 0.12em 0.4em; border-radius: var(--r-s);
 }
-.dojo3-canvas__doc--md pre {
-  background: var(--tint);
-  border: 1px solid var(--hair);
-  border-radius: var(--r-s); padding: 14px 16px; overflow: auto; margin: 1em 0;
-}
-.dojo3-canvas__doc--md pre code { background: none; padding: 0; }
 .dojo3-canvas__doc--md blockquote {
   margin: 1em 0; padding: 0.2em 1em;
   border-left: 3px solid var(--accent-line);
@@ -1003,6 +998,7 @@ details[open] > summary::after { transform: rotate(45deg); }
   position: absolute; z-index: 2; inset: var(--room-top) 0 calc(var(--foot) + var(--reserve));
   max-width: 1540px; margin-inline: auto; overflow-y: auto; scrollbar-gutter: stable; outline: none;
   padding-inline: var(--room-gutter); border-top: 1px solid var(--hair); animation: room-in var(--glide);
+  border-image: linear-gradient(var(--hair), var(--hair)) 1 / 1px 0 0 / 0 100vw; /* the line alone spans the window */
 }
 @keyframes room-in { from { opacity: 0; translate: 0 9px; } }
 .room:has(.dojo3-notes) .dojo3-panel { bottom: calc(var(--foot) + var(--reserve) + 10px); }
@@ -1294,7 +1290,7 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dojo3-stage .agent-card__more { display: grid; gap: 10px; margin-top: 12px; cursor: default; }
 
 /* panel chrome: header, buttons, toolbar, tabs, fields */
-.dojo3-stage .phead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 0 2px 16px; }
+.dojo3-stage .phead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 0 0 16px; }
 .dojo3-stage .phead__back { flex-basis: 100%; display: flex; align-items: center; gap: 4px; font: var(--t-btn); color: var(--accent-ink); }
 .dojo3-stage .phead__back:hover { color: var(--ink); }
 .dojo3-stage .phead__actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 100%; }
@@ -1303,7 +1299,6 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dojo3-stage .toolbar__spacer { margin-left: auto; }
 
 .settings-rail { width: min(100%,896px); margin-inline: auto; }
-.settings-rail > .phead { padding-inline: 0; }
 .dojo3-stage .settings-rail > .toolbar { margin-inline: 0; padding: 0; border-bottom: 1px solid var(--hair); }
 .settings-rail > .toolbar .tabs { width: 100%; }
 .settings-rail > .toolbar .tabs button { flex: 1 0 auto; padding-inline: 9px; }
@@ -1356,6 +1351,8 @@ details[open] > summary::after { transform: rotate(45deg); }
 .vlog__source { width: 120px; }
 .vlog__text { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
 .vlog__meta { max-height: 192px; margin: 0; padding: 0 16px 12px; overflow-y: auto; font: var(--t-value); color: var(--ink-3); white-space: pre-wrap; word-break: break-all; }
+/* Signs as they were written: the mono face joins => and !== by default, and `font` sets that back each time. */
+:is(.t-value, .dojo3-canvas__code, .dojo3-canvas__doc--md code, .vlog__meta) { font-variant-ligatures: none; }
 
 .healer-entry { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 0 8px; align-items: baseline; }
 .healer-entry .pick { text-align: left; padding: 4px; font: inherit; }

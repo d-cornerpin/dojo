@@ -90,14 +90,15 @@ function* found(where = '1', params: Record<string, unknown> = {}): Generator<Ro
 }
 
 /** The files of a message and, for a raise or a turn's last word, of its turn, each once. The same path is the same file; so are
- *  an upload copy and an original of one name and size. */
-function filesOf(r: Row): ActivityFile[] {
+ *  an upload copy and an original of one name and size. `folders` keeps each agent's upload folder for a list of rows. */
+function filesOf(r: Row, folders = new Map<string, string>()): ActivityFile[] {
   const made = r.turnNumber === null ? [] : getDb().prepare(`SELECT json_set(payload_json, '$.path', path) FROM turn_artifacts
     WHERE agent_id = ? AND turn_number = ? AND kind <> 'screen' AND json_valid(payload_json) AND (kind <> 'link' OR json_extract(payload_json, '$.url') IS NOT NULL)
     ORDER BY rowid`).pluck().all(r.agentId, r.turnNumber) as string[];
   const files: ActivityFile[] = [];
   const seen: Array<{ path: string; name: string; size?: number }> = [];
-  const uploads = agentUploadDir(r.agentId) ?? '';
+  if (!folders.has(r.agentId)) folders.set(r.agentId, agentUploadDir(r.agentId) ?? '');
+  const uploads = folders.get(r.agentId)!;
   const copied = (p: string): boolean => path.dirname(p) === uploads;
   for (const f of [...JSON.parse(r.attachments ?? '[]'), ...made.map((p) => JSON.parse(p))] as Array<{ fileId?: string; filename?: string; path: string; url?: string; size?: number; screenShare?: boolean }>) {
     if (f.screenShare) continue;
@@ -138,9 +139,10 @@ const count = (where?: string): number => { let n = 0; for (const _ of found(whe
 export function listActivity(p: { filter: ActivityFilter; q: string; before: number | null }): ActivityPage {
   const words = p.q.toLowerCase().split(/\s+/).filter(Boolean);
   const kept: Array<{ row: Row; files: ActivityFile[] }> = [];
+  const folders = new Map<string, string>();
   const where = `(@before IS NULL OR m.seq < @before)${p.filter === 'new' ? ' AND m.seen_at IS NULL' : p.filter === 'yours' ? ` AND ${ASKS_HIM}` : ''}`;
   for (const row of found(where, { before: p.before })) {
-    const files = filesOf(row);
+    const files = filesOf(row, folders);
     if (p.filter === 'files' && files.length === 0) continue;
     const said = [row.text, row.agentName, ...files.map((f) => f.name)].join('\n').toLowerCase();
     if (!words.every((w) => said.includes(w))) continue;

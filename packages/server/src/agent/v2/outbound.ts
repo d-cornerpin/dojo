@@ -271,6 +271,14 @@ export function noteReceiptForOutbound(receiptId: string): void {
   if (scope) scope.receiptId = receiptId;
 }
 
+/** Why the open send that ended in the error `answer` did not go; null while no door was crossed, so nothing was tried.
+ *  One that every door saw go, or that says it may have gone, is only unconfirmed. */
+export function triedAtDoor(answer: string): string | null {
+  const scope = outboundContext.getStore();
+  if (!scope || scope.outcome === null) return null;
+  return !scope.failed || /may (already )?have gone/.test(answer) ? 'it may already have gone' : scope.details.join('; ');
+}
+
 /** True when a send is in flight under a declared identity. Read by the provider-API doors,
  *  which carry both person-reaching sends and ordinary data writes down the same function. */
 export function inOutboundScope(): boolean {

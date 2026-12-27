@@ -240,12 +240,12 @@ async function runImport(
 
     // Build the whole new home beside the live one, which keeps its program until the swap. The payload mirrors
     // ~/.dojo (minus tools/ and logs/, with a consistent DB snapshot at data/dojo.db). cloudflared/ belongs
-    // outside ~/.dojo and waits for the commit; an older export's gws/ is left behind.
+    // outside ~/.dojo and waits for the commit; an older export's gws/ and the other Mac's update record are left behind.
     broadcastProgress('database', 60, 'Restoring your Dojo...');
     fs.rmSync(STAGED_DIR, { recursive: true, force: true }); // what a cut-off import left
     fs.mkdirSync(path.join(STAGED_DIR, 'logs'), { recursive: true });
     for (const entry of fs.readdirSync(extractRoot, { withFileTypes: true })) {
-      if (entry.name === 'browser-profiles' || entry.name === 'gws' || entry.name === 'cloudflared') continue;
+      if (entry.name === 'browser-profiles' || entry.name === 'gws' || entry.name === 'cloudflared' || entry.name === 'update-state.json') continue;
       copyTree(path.join(extractRoot, entry.name), path.join(STAGED_DIR, entry.name));
     }
 

@@ -31,7 +31,7 @@ import { latestHandIn, workerOf } from './record.js';
 import { whoDecides, sendBacks, questionsHoldUntil, REVIEW_MISS_ENTRY, SEND_BACKS_BEFORE_ESCALATION } from './who-decides.js';
 import { workerBusy } from '../../tracker/liveness.js';
 import { patienceBoundMs } from '../../tracker/assignee-patience.js';
-import { ownerToldOf, stallKey, tellOwnerUntilHeWrites, wordsOf } from '../../healer/owner-notices.js';
+import { nameOf, ownerToldOf, stallKey, tellOwnerUntilHeWrites, wordsOf } from '../../healer/owner-notices.js';
 import { selfWakeStandDown } from '../work-reaper.js';
 
 const logger = createLogger('ladder');
@@ -196,7 +196,7 @@ function hintText({ id, due }: Due): string {
     return row.hold ? LADDER_HINT.held(title, since, holdWords(row)) : LADDER_HINT.stalled(title, since);
   }
   const reasons = sendBacks(id).map((b) => b.reason);
-  return LADDER_HINT.decide(title, latestHandIn(id)?.filedBy ?? workerOf(id), reasons.length >= SEND_BACKS_BEFORE_ESCALATION ? `it has been sent back ${reasons.length} times (${reasons.join('; ')})` : 'the project manager gave no verdict after two reviews');
+  return LADDER_HINT.decide(title, nameOf(latestHandIn(id)?.filedBy ?? workerOf(id)), reasons.length >= SEND_BACKS_BEFORE_ESCALATION ? `it has been sent back ${reasons.length} times (${reasons.join('; ')})` : 'the project manager gave no verdict after two reviews');
 }
 
 /** One wake of `agentId` for its due steps, within `room`: the PM's next report and one hint naming every row. Returns

@@ -39,7 +39,6 @@ vi.mock('@ricky0123/vad-web', () => ({
     },
   },
 }));
-vi.mock('onnxruntime-web', () => ({ env: { wasm: {} } }));
 vi.mock('../lib/api', () => ({ fetchUrl: vi.fn(), getToken: () => 'token' }));
 
 class FakeSocket {

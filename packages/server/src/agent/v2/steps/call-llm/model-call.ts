@@ -221,6 +221,7 @@ export async function callWithRetryAndFallback(
               agentId,
               messageId,
               content: chunk,
+              at: streamed.length - chunk.length,
               done: false,
             });
           }

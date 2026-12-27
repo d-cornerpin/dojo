@@ -6,7 +6,6 @@ const sent = vi.hoisted(() => [] as string[]);
 vi.mock('@ricky0123/vad-web', () => ({
   MicVAD: { new: async () => ({ destroy() {}, start: async () => {}, pause: async () => {} }) },
 }));
-vi.mock('onnxruntime-web', () => ({ env: { wasm: {} } }));
 vi.mock('../lib/api', () => ({ fetchUrl: vi.fn(), getToken: () => localStorage.getItem('dojo_token') }));
 
 class FakeSocket {

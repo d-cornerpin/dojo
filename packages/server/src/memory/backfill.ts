@@ -5,6 +5,7 @@ import { createLogger } from '../logger.js';
 import { PURGED_SUMMARY_TEXT } from './dag.js';
 import { storeEmbedding } from './embeddings.js';
 import { embeddingModelKey } from './embedding-model.js';
+import { reembedNullVaultEntries } from '../vault/embedding-refresh.js';
 import { EMBEDDING_SOURCE_TABLES, type EmbeddingSourceType } from './embedding-sources.js';
 
 const logger = createLogger('backfill');
@@ -124,6 +125,7 @@ export async function runBackfill(): Promise<{ completed: number; failed: number
     }
 
     logger.info(`Backfill completed: ${backfillProgress.completed} embedded, ${backfillProgress.failed} failed, ${backfillProgress.total} total`);
+    await reembedNullVaultEntries();   // a memory keeps its vector on its own row
 
     return { ...backfillProgress };
   } finally {

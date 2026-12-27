@@ -1,6 +1,6 @@
 // A browser stand-in for the voice client: a detector whose callbacks the test fires, a socket that records what
-// was sent, and an audio context that records which sounds were stopped. The test file mocks `vad-web`,
-// `onnxruntime-web` and `lib/api` itself.
+// was sent, and an audio context that records which sounds were stopped. The test file mocks `vad-web`
+// and `lib/api` itself.
 import { vi } from 'vitest';
 
 type Callbacks = { onSpeechStart: () => void; onSpeechEnd: (audio: Float32Array) => void; onVADMisfire: () => void };

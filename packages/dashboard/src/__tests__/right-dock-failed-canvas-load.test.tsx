@@ -76,6 +76,22 @@ describe('right dock and failed canvas calls', () => {
     expect(dockApi.dock?.kind).toBe('screen');
   });
 
+  it('(a4) a reconnect brings the canvas made while the page slept, and a failed one leaves what is there', async () => {
+    vi.mocked(api.getCanvas).mockResolvedValue(persisted('open'));
+    const view = render(tree());
+    await waitFor(() => expect(dockApi.dock).toMatchObject({ title: 'Doc' }));
+    vi.mocked(api.getCanvas).mockResolvedValue({ ok: false, error: 'blip' } as never);
+    reconnectCount = 1;
+    view.rerender(tree());
+    await flush();
+    expect(dockApi.dock).toMatchObject({ title: 'Doc' });
+    vi.mocked(api.getCanvas).mockResolvedValue({ ok: true, data: { status: 'open', state: { kind: 'canvas', html: '<p>new</p>', title: 'Newer' } } } as never);
+    reconnectCount = 2;
+    view.rerender(tree());
+    await waitFor(() => expect(dockApi.dock).toMatchObject({ title: 'Newer' }));
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
   it('(b) close() whose status post fails puts the canvas back', async () => {
     vi.mocked(api.getCanvas).mockResolvedValue(persisted('open'));
     vi.mocked(api.setCanvasStatus).mockResolvedValue({ ok: false, error: 'blip' } as never);

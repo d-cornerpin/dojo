@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fake, installFakeVoice, makeVad } from './helpers/fake-voice';
 
 vi.mock('@ricky0123/vad-web', () => ({ MicVAD: { new: (opts: unknown) => makeVad(opts) } }));
-vi.mock('onnxruntime-web', () => ({ env: { wasm: {} } }));
 vi.mock('../lib/api', () => ({ fetchUrl: vi.fn(), getToken: () => 'token' }));
 
 import { VoiceClient } from '../lib/voice/voice-client';

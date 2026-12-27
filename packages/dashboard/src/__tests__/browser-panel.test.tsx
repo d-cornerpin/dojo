@@ -186,8 +186,7 @@ it('resumes the same takeover after both visibility and page hide events', async
     hidden.mockRestore();
   }
 });
-it('uses the authenticated file endpoint and makes missing attachments explicit', async () => {
-  vi.mocked(api.requestRaw).mockResolvedValue({ ok: false, error: 'Missing' });
+it('an attached file is a download link that keeps its name', () => {
   render(
     <FileChip
       att={{
@@ -200,7 +199,7 @@ it('uses the authenticated file endpoint and makes missing attachments explicit'
       }}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Download trip.pdf' }));
-  expect(await screen.findByRole('alert')).toBeTruthy();
-  expect(api.requestRaw).toHaveBeenCalledWith('/upload/file/main/123_trip.pdf', { cache: 'no-store' });
+  const link = screen.getByRole('link', { name: 'Download trip.pdf' });
+  expect(link.getAttribute('href')).toBe('/api/upload/file/main/123_trip.pdf');
+  expect(link.getAttribute('download')).toBe('trip.pdf');
 });

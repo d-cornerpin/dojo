@@ -67,7 +67,6 @@ export function setConfiguredFallbackVisionModelId(modelId: string | null): void
 
 /** The vision model for a calling agent, or null when neither its own model nor a valid fallback can see. */
 export function getEffectiveVisionModel(agentId: string | null): VisionModelChoice | null {
-  // Step 1: the agent's own model.
   if (agentId) {
     try {
       const ownId = storedModelOf(agentId) ?? null;
@@ -89,7 +88,11 @@ export function getEffectiveVisionModel(agentId: string | null): VisionModelChoi
     }
   }
 
-  // Step 2: the configured fallback.
+  return getFallbackVisionModel();
+}
+
+/** The configured fallback vision model while it can still see, or null. */
+export function getFallbackVisionModel(): VisionModelChoice | null {
   const fallbackId = getConfiguredFallbackVisionModelId();
   if (fallbackId) {
     const fallbackModel = loadEnabledModel(fallbackId);
@@ -108,8 +111,6 @@ export function getEffectiveVisionModel(agentId: string | null): VisionModelChoi
       hasVision: rowHasVision(fallbackModel),
     });
   }
-
-  // Step 3: no usable path.
   return null;
 }
 

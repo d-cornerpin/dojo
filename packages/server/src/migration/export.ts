@@ -96,7 +96,7 @@ export async function createExport(password: string): Promise<{ filePath: string
     throw new Error(`Not enough free disk space to export: it needs about ${readableBytes(need)} and this disk has ${readableBytes(free)} free. Nothing was exported.`);
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-export-'));
-  const outputPath = exportOutputPath(new Date().toISOString().split('T')[0]);
+  const outputPath = exportOutputPath(new Date().toLocaleDateString('en-CA'));
 
   try {
     // Database snapshot using the better-sqlite3 backup API.

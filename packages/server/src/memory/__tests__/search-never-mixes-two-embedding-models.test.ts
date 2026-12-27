@@ -104,7 +104,7 @@ describe('search never mixes two models', () => {
 });
 
 describe('the scheduled drain', () => {
-  it('re-makes a vector another model made, and leaves a current one alone', async () => {
+  it('re-makes a vector another model made, a saved memory\'s too, and leaves a current one alone', async () => {
     seedOldMemories(1);
     db().prepare("UPDATE config SET value = ? WHERE key = 'embedding_config'")
       .run(JSON.stringify({ provider: 'ollama', model: 'new-embedder' }));
@@ -114,7 +114,8 @@ describe('the scheduled drain', () => {
                   VALUES ('emb-current', 'message', 'msg-current', ?, 'p', ?, 4, 'ollama:new-embedder', datetime('now'))`)
       .run(AGENT, Buffer.from(new Float32Array(VEC).buffer));
     await runBackfill();
-    expect(fetchedModels).toEqual(['new-embedder']);
+    expect(fetchedModels).toEqual(['new-embedder', 'new-embedder']);
+    expect(modelsOf('vault_entries')).toEqual(['ollama:new-embedder']);
     expect(modelsOf('embeddings')).toEqual(['ollama:new-embedder']);
     expect(db().prepare("SELECT COUNT(*) AS c FROM embeddings WHERE source_id = 'msg-0'").get()).toEqual({ c: 1 });
     expect(db().prepare("SELECT id FROM embeddings WHERE source_id = 'msg-current'").get()).toEqual({ id: 'emb-current' });

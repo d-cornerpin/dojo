@@ -37,6 +37,8 @@ export interface ChatChunkEvent {
   agentId: string;
   messageId: string;
   content: string;
+  /** How many characters of the answer came before this piece. */
+  at?: number;
   done: boolean;
   modelId?: string | null;
   turnKind?: 'user' | 'a2a';

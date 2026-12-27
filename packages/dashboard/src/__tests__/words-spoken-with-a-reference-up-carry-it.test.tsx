@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router-dom';
 import { fake, installFakeVoice, makeVad } from './helpers/fake-voice';
 
 vi.mock('@ricky0123/vad-web', () => ({ MicVAD: { new: (opts: unknown) => makeVad(opts) } }));
-vi.mock('onnxruntime-web', () => ({ env: { wasm: {} } }));
 vi.mock('../lib/api', () => ({
   getToken: () => 't', fetchUrl: vi.fn(async () => ({ ok: false })), getSetting: async () => ({ ok: true, data: { value: '' } }),
   getVoiceModelsStatus: async () => ({ ok: true, data: { allReady: true } }),

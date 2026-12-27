@@ -738,21 +738,6 @@ async function main(): Promise<void> {
 
   // Delegated-question TTL expiry is `REAPER_KINDS['join-ttl']` in `work/work-reaper.ts`, not a timer here.
 
-  // One-time re-embed of vault entries with a NULL embedding (they match only an exact LIKE); delayed,
-  // best-effort.
-  setTimeout(() => {
-    void (async () => {
-      try {
-        const { reembedNullVaultEntries } = await import('./vault/embedding-refresh.js');
-        await reembedNullVaultEntries();
-      } catch (err) {
-        logger.debug('reembedNullVaultEntries failed (non-fatal)', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    })();
-  }, 90_000);
-
   // One-shot: if exactly one enabled vision-capable model exists and no fallback is configured, set it as
   // the fallback; multi-vision installs stay unset so Settings -> Models can prompt for a choice.
   try {

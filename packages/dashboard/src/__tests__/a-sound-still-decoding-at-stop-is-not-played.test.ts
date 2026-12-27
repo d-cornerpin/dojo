@@ -2,7 +2,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@ricky0123/vad-web', () => ({ MicVAD: { new: async () => ({ destroy() {}, start: async () => {}, pause: async () => {} }) } }));
-vi.mock('onnxruntime-web', () => ({ env: { wasm: {} } }));
 vi.mock('../lib/api', () => ({ fetchUrl: vi.fn(), getToken: () => 'token' }));
 
 const sockets: Array<{ onopen: (() => void) | null; onmessage: ((e: unknown) => void) | null }> = [];

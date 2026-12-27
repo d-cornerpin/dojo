@@ -25,7 +25,7 @@ vi.mock('../../tools/unified-read.js', async (importOriginal) => ({ ...(await im
 vi.mock('../../plaud/client.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), runPlaudCommand: runPlaud }));
 vi.mock('../../services/pdf-extract.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), extractPdfText: extractPdf }));
 vi.mock('../net-guard.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), assertPublicHttpTarget: async () => ({ address: '93.184.216.34' }) }));
-vi.mock('../../services/vision-model.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), getEffectiveVisionModel: () => null }));
+vi.mock('../../services/vision-model.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), getEffectiveVisionModel: () => null, getFallbackVisionModel: () => null }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';

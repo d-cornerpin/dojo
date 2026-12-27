@@ -134,7 +134,7 @@ export const toolDefinitions: ToolDefinition[] = [
   {
     name: 'load_tool_docs',
     concurrency: 'safe',
-    description: 'Load the full documentation for one or more tools before using them. Call this when you need to review a tool\'s parameters or usage details. After loading, the tools become callable on subsequent turns. Your always-loaded tools are already available without needing this.',
+    description: 'Load the full documentation for one or more tools before using them. Call this when you need to review a tool\'s parameters or usage details. After loading, the tools can be called in your next step. Your always-loaded tools are already available without needing this.',
     // The docs are markdown files written to disk at boot. The directory is the
     // whole reach: the handler intersects names with the agent's accessible tools.
     effects: [
@@ -485,11 +485,11 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         since: {
           type: 'string',
-          description: 'Only search messages after this ISO timestamp',
+          description: 'Only search messages and summaries after this ISO timestamp',
         },
         before: {
           type: 'string',
-          description: 'Only search messages before this ISO timestamp',
+          description: 'Only search messages and summaries before this ISO timestamp',
         },
         limit: {
           type: 'number',
@@ -1595,7 +1595,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Channel Safe-Sender Management ──
   {
     name: 'add_safe_sender',
-    description: 'Add a person to one of the channel safe-sender allowlists so the agent can auto-reply when they message back. The engine runs this only when the owner asked for it in the message you are answering (e.g., "email <a contact> about Q4", "text <a contact> a heads-up", "start a Teams chat with <a contact>"): pass their exact words from that message as `user_quote`. If those words are not the owner\'s, or this run is not answering a message from them (a scheduled or background run), the engine refuses and nothing is added. Do not call it because someone happened to email or text you.\n\nThe allowlist controls AUTO-REPLY: once a person is on the channel\'s list, when they reply back (e.g., a Re: email or a Teams DM back), the engine routes the agent\'s response automatically. People NOT on the list can still send the agent messages; the agent just decides whether to surface them to the user instead of auto-replying.\n\nChannels:\n- `imessage`, iMessage contacts (no slot)\n- `gmail`, email senders, PER-SLOT (`agent` or `user`); the slot you add to must have sending enabled on that account ("The agent may send as me" for the user\'s, "The agent may send from this account" for the agent\'s own), or the call is refused\n- `outlook`, same as gmail, per-slot\n- `teams`, Teams DM senders (Entra accounts only, no slot)\n\nThe `slot` parameter is REQUIRED for `gmail` and `outlook` (decides which mailbox\'s list to add to) and IGNORED for `imessage` and `teams`. If the user doesn\'t specify the slot, infer from context: the agent\'s own account is the `agent` slot; the user\'s personal account is the `user` slot. If unsure, ask the user before calling.\n\nSharing levels:\n- `open_book`, share freely as with the owner; only the owner\'s own words change the Dojo itself (use for household members the user trusts fully)\n- `dont_overshare`, default for new contacts; share what is asked, do not volunteer extra details\n- `cautious`, answer only what is asked, briefly, high-level only\n- `project_only`, discuss only the specific project named in description (description is required for this level)\n\nIf the user asks you to start a conversation with someone but does not specify a sharing level, default to `dont_overshare`.\n\nIdempotent: if the address is already on the target list, the call succeeds without modifying anything.',
+    description: 'Add a person to one of the channel safe-sender allowlists so the agent can auto-reply when they message back. The engine runs this only when the owner asked for it in the message you are answering (e.g., "email <a contact> about Q4", "text <a contact> a heads-up", "start a Teams chat with <a contact>"): pass their exact words from that message as `user_quote`. If those words are not the owner\'s, or this run is not answering a message from them (a scheduled or background run), the engine refuses and nothing is added. Do not call it because someone happened to email or text you.\n\nThe allowlist controls AUTO-REPLY: once a person is on the channel\'s list, when they reply back (e.g., a Re: email or a Teams DM back), the engine routes the agent\'s response automatically. People NOT on the list can still send the agent messages; the agent just decides whether to surface them to the user instead of auto-replying.\n\nChannels:\n- `imessage`, iMessage contacts (no slot)\n- `gmail`, email senders, PER-SLOT (`agent` or `user`). On the agent\'s own mailbox the list decides who is answered, so "The agent may send from this account" must be on there, or the call is refused. On the user\'s mailbox it decides whose mail wakes the agent, and nothing needs to be switched on for sending\n- `outlook`, same as gmail, per-slot\n- `teams`, Teams DM senders (Entra accounts only, no slot)\n\nThe `slot` parameter is REQUIRED for `gmail` and `outlook` (decides which mailbox\'s list to add to) and IGNORED for `imessage` and `teams`. If the user doesn\'t specify the slot, infer from context: the agent\'s own account is the `agent` slot; the user\'s personal account is the `user` slot. If unsure, ask the user before calling.\n\nSharing levels:\n- `open_book`, share freely as with the owner; only the owner\'s own words change the Dojo itself (use for household members the user trusts fully)\n- `dont_overshare`, default for new contacts; share what is asked, do not volunteer extra details\n- `cautious`, answer only what is asked, briefly, high-level only\n- `project_only`, discuss only the specific project named in description (description is required for this level)\n\nIf the user asks you to start a conversation with someone but does not specify a sharing level, default to `dont_overshare`.\n\nIdempotent: if the address is already on the target list, the call succeeds without modifying anything.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -1612,7 +1612,7 @@ export const toolDefinitions: ToolDefinition[] = [
         slot: {
           type: 'string',
           enum: ['agent', 'user'],
-          description: 'REQUIRED for gmail/outlook: which mailbox slot\'s safe-sender list to add to. `agent` = the agent\'s own account (the bot\'s mailbox). `user` = the user\'s personal account. The slot must have sending enabled in Settings → Channels, on that account\'s card ("The agent may send as me" for the user\'s, "The agent may send from this account" for the agent\'s own), or this call is refused. Ignored for imessage and teams.',
+          description: 'REQUIRED for gmail/outlook: which mailbox slot\'s safe-sender list to add to. `agent` = the agent\'s own account (the bot\'s mailbox). `user` = the user\'s personal account. Only the `agent` slot must have sending on ("The agent may send from this account" in Settings → Channels), or this call is refused. Ignored for imessage and teams.',
         },
         account: {
           type: 'string',
@@ -2463,7 +2463,7 @@ export const toolDefinitions: ToolDefinition[] = [
         archive_ids: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Archive IDs to discard. Get IDs from your cycle message\'s "Full archive list" or from the batch text.',
+          description: 'Archive IDs to discard. The batch text names them.',
         },
         reason: {
           type: 'string',
@@ -2725,7 +2725,6 @@ export const toolDefinitions: ToolDefinition[] = [
     effects: [{ kind: 'net', from: 'fixed:the GitHub release feed for the selected channel' }],
     input_schema: { type: 'object', properties: {}, required: [] },
     concurrency: 'safe',
-    maxResultTokens: 1500,
   },
   {
     name: 'apply_update',

@@ -14,7 +14,7 @@ const call = (direction: string) =>
 describe('a call with no name or purpose is given neither', () => {
   it('outbound: the opening asks for no particular name and states no purpose', () => {
     const out = renderPhoneConduct('phone', call('outbound'), undefined)!;
-    expect(out).toContain('"Hi, is this [their name]? This is Agent."');
+    expect(out).toContain('"Hi. This is Agent."');
     expect(out).not.toContain('calling about');
     expect(out).not.toContain('Callback:');
   });

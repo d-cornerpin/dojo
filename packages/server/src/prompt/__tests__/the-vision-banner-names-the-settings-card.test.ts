@@ -40,4 +40,11 @@ describe('the vision banner names the settings card', () => {
     expect(banner).toContain('(Settings → Models → Fallback vision model)');
     expect(banner).toContain('(Settings → Models)');
   });
+
+  it('counts the fallback for a call that went to a blind model, though the agent has one that sees', () => {
+    mockDb.current!.exec(`INSERT INTO providers VALUES ('p1', 'none');
+      INSERT INTO models (id, provider_id, api_model_id, capabilities) VALUES ('sees', 'p1', 'sees-api', '["vision"]'), ('looks', 'p1', 'looks-api', '["vision"]');
+      UPDATE agents SET model_id = 'sees'; INSERT INTO config VALUES ('dojo_fallback_vision_model_id', 'looks')`);
+    expect(renderVisionCapBanner('bot', 'text-only')).toContain('routes it through the fallback vision model');
+  });
 });

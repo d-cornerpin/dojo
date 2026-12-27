@@ -23,7 +23,7 @@ export { toolResultOf, toolWasBlocked, type ToolOutcome } from '../tool-outcome.
 import { createLogger } from '../../logger.js';
 import { resolveToolAlias } from '../../tools/aliases.js';
 import { workOperation } from '../../tools/work-verbs.js';
-import { withOutboundAsyncIfAbsent, outboundIntentForTool } from '../v2/outbound.js';
+import { withOutboundAsyncIfAbsent, outboundIntentForTool, triedAtDoor } from '../v2/outbound.js';
 import { firstRefusal } from './call-checks.js';
 import { isPrimaryAgent } from '../../config/platform.js';
 import { fillCredentialNames, redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
@@ -68,7 +68,11 @@ async function executeToolInCallContext(agentId: string, toolCall: ToolCall): Pr
   const conversationId = sendsToAnotherPerson(agentId, resolved.name, resolved.args) ? null : turnContext(agentId)?.root?.conversationId ?? null;
   const intent = outboundIntentForTool(agentId, resolved.name, resolved.args as Record<string, unknown>, conversationId);
   if (intent !== null) {
-    return withOutboundAsyncIfAbsent(intent, () => dispatchResolved(agentId, toolCall, resolved));
+    return withOutboundAsyncIfAbsent(intent, async () => {
+      const result = await dispatchResolved(agentId, toolCall, resolved);
+      const tried = result.isError ? triedAtDoor(result.content) : null;
+      return tried === null ? result : { ...result, tried: redactText(tried, [agentId]) };
+    });
   }
   return dispatchResolved(agentId, toolCall, resolved);
 }

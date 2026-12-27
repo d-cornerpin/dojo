@@ -3,7 +3,7 @@
 // None of it can run before the result or decides whether the call runs.
 
 import path from 'node:path';
-import type { ToolCall } from '@dojo/shared';
+import { withRoutingState, type ToolCall } from '@dojo/shared';
 import { isTrainerAgent } from '../../../../config/platform.js';
 import { resolveRecipientDisplay } from '../../../../contacts/resolve-recipient.js';
 import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.js';
@@ -18,7 +18,7 @@ import { canonicalToolSignature } from '../../classifiers/loop.js';
 import { permissionAlternativeFinder } from '../../classifiers/permission.js';
 import { sendsToAnotherPerson } from '../../send-recipient.js';
 import { toolSentTo } from '../../deliveries.js';
-import { outboundWordsForTool } from '../../outbound.js';
+import { outboundChannelForTool, outboundWordsForTool } from '../../outbound.js';
 import { turnContext } from '../../../turn-context.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { bumpEffectfulCalls } from '../../turn-record.js';
@@ -148,7 +148,9 @@ export async function recordToolResultEffects(
 
   // Badge an explicit send with the recipient's resolved name via the same persisted routing marker
   // the auto-route writes, identical live and on refetch. Replies and Teams have no resolvable name.
-  if (!toolResult.isError) {
+  // A send that was tried and failed, or was not confirmed, says so and why; one refused before it was tried has no badge.
+  const { tried } = toolResult;
+  if (!toolResult.isError || (tried !== undefined && tc.name !== 'voice_call')) {
     try {
       // The send's delivery row is written at the transport door; this list only decides the badge.
       let sendMarkerLabel: string | null = null;
@@ -164,6 +166,7 @@ export async function recordToolResultEffects(
         const to = String(tc.arguments?.to ?? '').trim();
         if (to) sendMarkerLabel = `email to ${resolveRecipientDisplay('email', to)}`;
       }
+      if (tried !== undefined) sendMarkerLabel = withRoutingState(sendMarkerLabel ?? String(outboundChannelForTool(tc.name)), 'not delivered', tried);
       if (sendMarkerLabel) persistRoutingMarker(sendMarkerLabel);
     } catch { /* outbound labeling is best-effort; never block a send */ }
   }

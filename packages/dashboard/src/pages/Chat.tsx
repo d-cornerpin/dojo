@@ -29,7 +29,7 @@ import { Markdown } from '../components/Markdown';
 import { Dojo3Composer } from '../components/Dojo3Composer';
 import { ReplyQuote } from '../components/ReplyReference';
 import type { ReplyReference } from '@dojo/shared';
-import type { RefusedDraft } from '../components/composer-restore';
+import { FILES_ONLY, type RefusedDraft } from '../components/composer-restore';
 import {BrowserRequest} from '../components/BrowserPanel';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { useTechniqueSession, stripBuilderContext } from '../components/TechniqueSessionProvider';
@@ -170,6 +170,7 @@ const UserBubble = ({ msg, stamp, wordyMode = false, waiting = false, onTakeBack
     if (inbound) displayContent = stripInboundChannelMarker(displayContent);
     // Strip the engine attachment-pointer blocks (chips render the files).
     if (msg.attachments?.length) displayContent = stripAttachmentTags(displayContent);
+    if (displayContent.trim() === FILES_ONLY) displayContent = '';
   }
 
   // Engine inbox-watcher notifications become a clean email card in non-wordy mode: raw
@@ -335,6 +336,9 @@ const NoteAsAnswer = ({ msg, stamp, text, wordyMode, modelNames }: {
 // Derived, not hand-listed: any real human-channel send except bodiless voice_call (forwards included).
 const isChannelSendBubbleTool = (name: string): boolean =>
   channelOfSendTool(name) !== null && name !== 'voice_call';
+
+const channelSendsOf = (blocks: ContentBlock[] | null | undefined): ContentBlock[] =>
+  (blocks ?? []).filter((b) => b.type === 'tool_use' && !!b.name && isChannelSendBubbleTool(b.name));
 
 // The recipient the send targeted, from the tool's arguments; replies (no explicit one) return null.
 const sendToolRecipient = (name: string, input: Record<string, unknown>): string | null => {
@@ -756,7 +760,11 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       // Inter-agent turn (wordy off): no bubble; with no origin the filter would flash a2a text.
       if (hiddenStreamFrame(e)) return;
 
-      const accum = (streamTextRef.current.get(e.messageId) ?? '') + e.content;
+      // A piece that does not follow what is here (the page opened, or lost its connection, in mid-answer) is left
+      // out: the finished message brings the whole text.
+      const before = streamTextRef.current.get(e.messageId) ?? '';
+      if (e.at !== undefined && e.at !== before.length) return;
+      const accum = before + e.content;
       streamTextRef.current.set(e.messageId, accum);
       applyMood(e.messageId, accum);
       if (e.done) streamTextRef.current.delete(e.messageId);
@@ -793,7 +801,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
             {
               id: e.messageId,
               role: 'assistant' as const,
-              content: e.content,
+              content: accum,
               createdAt: new Date().toISOString(),
               modelId: e.modelId ?? null,
               isStreaming: !e.done,
@@ -1086,6 +1094,52 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
   // One walk names each turn's last answer and the calls it made; the footer slot reads that map.
   const ends = useMemo(() => turnEnds(list, toolResultById), [list, toolResultById]);
 
+  // Channel routing markers arrive as standalone system messages AFTER the assistant
+  // reply they describe. Walk once: attach each marker to its preceding assistant
+  // message and hide the standalone row, so the badge renders left-aligned above the
+  // bubble, symmetric with the inbound "from X via iMessage" badge on user bubbles.
+  // A send that was tried and failed has its own marker, right after its message: its badge is kept by the call.
+  const { outboundChannelByAssistantId, hiddenRoutingMarkerIds, failedSendBadges } = useMemo(() => {
+    const byAssistant = new Map<string, ChannelBadge>();
+    const failedSends = new Map<string, ChannelBadge>();
+    const hidden = new Set<string>();
+    // Replies still sending, per recipient, oldest first: a later verdict row is that reply's newest state.
+    const sending = new Map<string, string[]>();
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
+      if (m.role !== 'system') continue;
+      // Route markers parsed by the canonical helper, so iMessage / phone / Teams /
+      // email all resolve recipient + badge consistently.
+      const routed = parseOutboundRouting(m.content);
+      if (!routed) continue;
+      const key = `${routed.channel}|${routed.recipient}`;
+      const badge = outboundBadge(routed.channel, routed.recipient, routed.state);
+      // Backwards through any interleaved tool / system rows to the assistant message this marker follows.
+      let at = i - 1;
+      while (at >= 0 && (list[at].role === 'tool' || list[at].role === 'system')) at--;
+      const said = list[at]?.role === 'assistant' ? list[at] : null;
+      const failed = said && routed.state?.kind === 'not delivered'
+        ? channelSendsOf(parseMessageContent(said.content).blocks).find((b) => b.id && toolResultById.get(b.id)?.isError && !failedSends.has(b.id))
+        : undefined;
+      if (failed) {
+        failedSends.set(failed.id!, badge);
+        hidden.add(m.id);
+        continue;
+      }
+      // A verdict belongs to the oldest reply still sending to that recipient, else to the message it follows.
+      const assistantId = (routed.state?.kind === 'sending' ? null : sending.get(key)?.shift()) ?? said?.id;
+      if (!assistantId) continue;
+      if (routed.state?.kind === 'sending') sending.set(key, [...(sending.get(key) ?? []), assistantId]);
+      byAssistant.set(assistantId, badge);
+      hidden.add(m.id);
+    }
+    return { outboundChannelByAssistantId: byAssistant, hiddenRoutingMarkerIds: hidden, failedSendBadges: failedSends };
+  }, [list, toolResultById]);
+
+  // A send the engine refused before it was tried shows no bubble.
+  const wasRefused = useCallback((b: ContentBlock) =>
+    !!b.id && toolResultById.get(b.id)?.isError === true && !failedSendBadges.has(b.id), [toolResultById, failedSendBadges]);
+
   // Group adjacent tool-only assistant messages so their pills share one horizontal
   // row. Invisible rows (role='tool' in non-wordy mode) don't break a run; anything
   // that renders visibly (user/response bubble, divider, routing marker) closes a group.
@@ -1096,7 +1150,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     // Classify for the walk: 'visible' = tool-only with a non-bookkeeping tool
     // (renders a badge, group it); 'hidden' = all-bookkeeping (skip without breaking
     // the run); null = anything rendering real content, which closes the group.
-    // A non-errored channel-send renders a bubble, so it is null and breaks the group.
+    // A channel send that was not refused renders a bubble, so it is null and breaks the group.
     const toolOnlyKind = (msg: ChatMessage): 'visible' | 'hidden' | null => {
       if (msg.role !== 'assistant') return null;
       // A turn carrying delivered files/images is a deliverable bubble, not a tool
@@ -1106,11 +1160,8 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       if (text) return null;
       const toolUses = (blocks ?? []).filter(b => b.type === 'tool_use');
       if (toolUses.length === 0) return null;
-      const channelSend = toolUses.find(b => b.name && isChannelSendBubbleTool(b.name));
-      const channelSendErrored = channelSend?.id
-        ? toolResultById.get(channelSend.id)?.isError === true
-        : false;
-      if (channelSend && !channelSendErrored) return null;
+      const channelSend = channelSendsOf(toolUses)[0];
+      if (channelSend && !wasRefused(channelSend)) return null;
       return summarizeToolTurn(toolUses.map(b => ({ name: b.name ?? '', input: b.input }))) ? 'visible' : 'hidden';
     };
     let currentGroup: ChatMessage[] = [];
@@ -1132,40 +1183,7 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
     }
     closeGroup();
     return { groupByFirstId, skipIds };
-  }, [list, wordyMode, toolResultById]);
-
-  // Channel routing markers arrive as standalone system messages AFTER the assistant
-  // reply they describe. Walk once: attach each marker to its preceding assistant
-  // message and hide the standalone row, so the badge renders left-aligned above the
-  // bubble, symmetric with the inbound "from X via iMessage" badge on user bubbles.
-  const { outboundChannelByAssistantId, hiddenRoutingMarkerIds } = useMemo(() => {
-    const byAssistant = new Map<string, ChannelBadge>();
-    const hidden = new Set<string>();
-    // Replies still sending, per recipient, oldest first: a later verdict row is that reply's newest state.
-    const sending = new Map<string, string[]>();
-    for (let i = 0; i < list.length; i++) {
-      const m = list[i];
-      if (m.role !== 'system') continue;
-      // Route markers parsed by the canonical helper, so iMessage / phone / Teams /
-      // email all resolve recipient + badge consistently.
-      const routed = parseOutboundRouting(m.content);
-      if (!routed) continue;
-      const key = `${routed.channel}|${routed.recipient}`;
-      // A verdict belongs to the oldest reply still sending to that recipient; otherwise walk backwards
-      // through any interleaved tool / system rows to find the assistant message this marker belongs to.
-      let assistantId: string | null = routed.state?.kind === 'sending' ? null : sending.get(key)?.shift() ?? null;
-      for (let j = i - 1; j >= 0 && !assistantId; j--) {
-        const prev = list[j];
-        if (prev.role === 'assistant') { assistantId = prev.id; break; }
-        if (prev.role !== 'tool' && prev.role !== 'system') break;
-      }
-      if (!assistantId) continue;
-      if (routed.state?.kind === 'sending') sending.set(key, [...(sending.get(key) ?? []), assistantId]);
-      byAssistant.set(assistantId, outboundBadge(routed.channel, routed.recipient, routed.state));
-      hidden.add(m.id);
-    }
-    return { outboundChannelByAssistantId: byAssistant, hiddenRoutingMarkerIds: hidden };
-  }, [list]);
+  }, [list, wordyMode, wasRefused]);
 
   // NOTE: no early `if (loading) return` here. A bare loading div unmounts the whole
   // Dojo3Stage (orb, composer, background) on every agent switch, the jarring "cut".
@@ -1367,33 +1385,27 @@ export const Chat = ({ panel = null, report }: ChatProps) => {
       const hasToolUse = blocks?.some((b) => b.type === 'tool_use');
       // Render channel-send tool calls as outbound bubbles: the user sees what
       // was sent, not just a "⚙ imessage_send" gear.
-      const channelSend = blocks?.find(
-        (b) => b.type === 'tool_use' && b.name && isChannelSendBubbleTool(b.name),
-      );
-      // Hide the outbound bubble when the underlying tool call was refused;
-      // `toolResultById` above carries that verdict.
-      const channelSendErrored = channelSend?.id
-        ? toolResultById.get(channelSend.id)?.isError === true
-        : false;
+      const channelSend = channelSendsOf(blocks)[0];
       // Every send that was not refused gets its own bubble, carrying only its own files.
-      const sends = (blocks ?? []).filter((b) => b.type === 'tool_use' && b.name && isChannelSendBubbleTool(b.name) && !(b.id && toolResultById.get(b.id)?.isError));
+      const sends = channelSendsOf(blocks).filter((b) => !wasRefused(b));
       if (sends.length > 0) {
         // The badge describes the SEND, so it rides on the ChannelSendBubble only:
         // passing it to the text too would double-label (it stays outboundChannel=null).
         const sendBadge = outboundChannelByAssistantId.get(msg.id) ?? null;
+        const badged = sends.find((b) => !failedSendBadges.has(b.id ?? ''));
         const sent = sends.flatMap((b) => sendFiles(msg, b));
         return (
           <div key={msg.id} className="flex flex-col gap-2">
             {text && (
               <AssistantBubble stamp={stamp(msg)} msg={{ ...msg, content: text, attachments: msg.attachments?.filter((a) => !sent.includes(a)) }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} under={underOf(msg)} />
             )}
-            {sends.map((b, i) => <ChannelSendBubble stamp={stamp(msg)} key={b.id ?? i} msg={msg} toolUse={b} serverBadge={i === 0 ? sendBadge : null} sending={!toolResultById.has(b.id ?? '')} />)}
+            {sends.map((b, i) => <ChannelSendBubble stamp={stamp(msg)} key={b.id ?? i} msg={msg} toolUse={b} serverBadge={failedSendBadges.get(b.id ?? '') ?? (b === badged ? sendBadge : null)} sending={!toolResultById.has(b.id ?? '')} />)}
           </div>
         );
       }
-      // Errored send with nothing else in this message: render nothing, so the
+      // Refused send with nothing else in this message: render nothing, so the
       // user doesn't see a blocked attempt; recovery text renders separately.
-      if (channelSendErrored && !text) {
+      if (channelSend && !text) {
         const otherToolUses = (blocks ?? []).filter(
           (b) => b.type === 'tool_use' && b !== channelSend,
         );

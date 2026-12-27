@@ -158,13 +158,13 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   // and a move between devices. Re-runs when the viewed agent changes, so switching swaps to that
   // agent's canvas or clears the dock; a transient dock is not per-agent, so it is left alone. A
   // failed read says nothing about the agent being viewed and what is on screen belongs to the agent
-  // before it: clear it, toast, open nothing. A reconnect (the "server is back" signal) asks again.
+  // before it: clear it, toast, open nothing. A reconnect asks again, for what changed while the page slept;
+  // when that read fails, what is on screen is this agent's own and stays.
   const loadRef = useRef<(agentId: string, isCancelled: () => boolean) => void>(() => {});
-  const failedLoadFor = useRef<string | null>(null);
   loadRef.current = (agentId, isCancelled) => {
     const failed = () => {
       if (isCancelled()) return;
-      failedLoadFor.current = agentId;
+      if (knownFor === agentId) return;
       setKnownFor(agentId);   // no canvas comes now; the next connection asks again
       setCollapsed(null);
       if (dockRef.current && !isCollapsibleDock(dockRef.current)) return;
@@ -175,7 +175,6 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
       .then((res) => {
         if (isCancelled()) return;
         if (!res.ok) { failed(); return; }
-        failedLoadFor.current = null;
         setKnownFor(agentId);
         const data = res.data;
         const spec = data && persistedToDockSpec(data.state);
@@ -192,15 +191,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
     if (dockRef.current?.kind === 'browser' && dockRef.current.agentId !== activeAgent.agentId) setDock(null);
     loadRef.current(activeAgent.agentId, () => cancelled);
     return () => { cancelled = true; };
-  }, [activeAgent.agentId]);
-  useEffect(() => {
-    const id = failedLoadFor.current;
-    if (!id || id !== agentIdRef.current) return;
-    setKnownFor(null);
-    loadRef.current(id, () => agentIdRef.current !== id);
-    // Only a reconnect re-asks.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reconnectCount]);
+  }, [activeAgent.agentId, reconnectCount]);
 
   const setWidth = useCallback((w: number) => {
     const max = Math.max(MIN_WIDTH, window.innerWidth * 0.72);

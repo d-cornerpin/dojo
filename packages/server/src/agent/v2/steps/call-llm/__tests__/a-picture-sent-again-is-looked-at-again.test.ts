@@ -12,7 +12,7 @@ vi.mock('../../../../model.js', { spy: true });
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => undefined, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../../../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 0 }));
 vi.mock('../../../../../services/vision-model.js', () => ({
-  getEffectiveVisionModel: () => ({ modelId: 'describer', providerId: 'p', apiModelId: 'describer', source: 'fallback' }),
+  getFallbackVisionModel: () => ({ modelId: 'describer', providerId: 'p', apiModelId: 'describer', source: 'fallback' }),
 }));
 
 import { runMigrations } from '../../../../../db/migrations.js';

@@ -242,6 +242,7 @@ export interface ToolResult {
   errorCode?: ToolErrorCode;
   missedFile?: true;
   goneFiles?: string[];
+  tried?: string;   // a send that reached its channel and failed or was not confirmed: the reason its mark gives
   // Rich blocks (file_read images, PDFs) that replace `content` in the model's tool_result; `content` keeps the text.
   contentBlocks?: Array<{ type: string; [key: string]: unknown }>;
 }

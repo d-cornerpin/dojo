@@ -48,7 +48,7 @@ vi.mock('../../services/capabilities.js', () => ({
   getModelCapabilities: (m: string) => capabilitiesMock(m),
 }));
 vi.mock('../../services/vision-model.js', () => ({
-  getEffectiveVisionModel: () => ({
+  getFallbackVisionModel: () => ({
     modelId: 'vision-1', providerId: 'p', apiModelId: 'gemini-flash-image', source: 'fallback',
   }),
 }));

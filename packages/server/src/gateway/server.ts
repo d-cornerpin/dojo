@@ -1,4 +1,5 @@
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
+import { compress } from 'hono/compress';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createNodeWebSocket } from '@hono/node-ws';
 import { ZodError } from 'zod';
@@ -286,9 +287,15 @@ export function createServer() {
   if (process.env.NODE_ENV === 'production') {
     const dashboardDist = path.resolve(process.cwd(), 'packages/dashboard/dist');
     if (fs.existsSync(dashboardDist)) {
-      // Serve static assets (relative to cwd)
-      app.use('/assets/*', serveStatic({ root: './packages/dashboard/dist' }));
-      app.use('/fonts/*', serveStatic({ root: './packages/dashboard/dist' }));
+      // Relative to cwd. Only a file that was found is kept by the browser: a missing one answers with the page below.
+      const files = serveStatic({ root: './packages/dashboard/dist' });
+      const keptFor = (cache: string): MiddlewareHandler => async (c, next) => {
+        const found = await files(c, next);
+        if (found instanceof Response) found.headers.set('Cache-Control', cache);
+        return found;
+      };
+      app.use('/assets/*', compress(), keptFor('public, max-age=31536000, immutable'));
+      app.use('/fonts/*', keptFor('public, max-age=604800'));
       app.use('/favicon.png', serveStatic({ root: './packages/dashboard/dist', path: '/favicon.png' }));
       app.use('/dojologo.svg', serveStatic({ root: './packages/dashboard/dist', path: '/dojologo.svg' }));
       // Voice mode chimes. Without these explicit handlers, /wake-chime.wav etc. fall through to

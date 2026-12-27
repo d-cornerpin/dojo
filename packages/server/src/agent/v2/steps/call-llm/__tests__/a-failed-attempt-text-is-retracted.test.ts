@@ -9,7 +9,7 @@ vi.mock('@anthropic-ai/sdk', async () => (await import('../../../../__tests__/fi
 vi.mock('../../../../tools/surface.js', async () => (await import('../../../../__tests__/fixtures/provider-wire.js')).surfaceModule());
 vi.mock('../../../../../db/connection.js', async () => (await import('../../../../__tests__/fixtures/provider-wire.js')).connectionModule());
 /** Every event the turn broadcast, in order. */
-const sent = vi.hoisted(() => [] as Array<{ type: string; messageId?: string; content?: string; done?: boolean }>);
+const sent = vi.hoisted(() => [] as Array<{ type: string; messageId?: string; content?: string; done?: boolean; at?: number }>);
 vi.mock('../../../../../gateway/ws.js', () => ({
   broadcast: (e: { type: string; messageId?: string; content?: string; done?: boolean }) => { sent.push(e); },
   stampPersistedRow: (e: unknown) => e,
@@ -107,6 +107,12 @@ describe('a failed attempt leaves no half answer in the chat bubble', () => {
     const retractAt = sent.findIndex((e) => e.type === 'chat:retract');
     expect(retractAt).toBeGreaterThanOrEqual(0);
     expect(sent.slice(retractAt + 1).some((e) => e.type === 'chat:chunk' && e.content === ANSWER)).toBe(true);
+  });
+
+  it('each piece says where it begins, counted anew after a retraction', async () => {
+    dialQueue.push({ text: 'a'.repeat(30) + 'b'.repeat(40), err: new AgentError('ended', AGENT, { code: STREAM_NO_FINISH_CODE, retryable: true }) }, { text: ANSWER });
+    await callWithRetryAndFallback(stateFor(), MODEL, inputs());
+    expect(sent.filter((e) => e.type === 'chat:chunk' && !e.done).map((e) => e.at)).toEqual([0, 60, 0]);
   });
 
   it('a 500 after text was streamed retracts once before the throw', async () => {

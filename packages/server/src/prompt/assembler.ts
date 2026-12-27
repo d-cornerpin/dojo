@@ -17,7 +17,7 @@ import { listMicrosoftAccounts } from '../microsoft/accounts.js';
 import { listIntegrationStatuses } from '../services/capability-registry.js';
 import { mayUseTechnique } from '../agent/access/read.js';
 import { getModelCapabilities } from '../services/capabilities.js';
-import { getEffectiveVisionModel } from '../services/vision-model.js';
+import { getFallbackVisionModel } from '../services/vision-model.js';
 import type { ReplyDestination } from '../agent/v2/reply-destination.js';
 import { resolveInbound } from '../agent/v2/inbound-channel.js';
 import { turnContext as liveTurn } from '../agent/turn-context.js';
@@ -728,8 +728,7 @@ export function renderVisionCapBanner(agentId: string, modelId: string): string 
   try {
     const caps = getModelCapabilities(modelId);
     if (caps.length > 0 && !caps.includes('vision')) {
-      const fallback = getEffectiveVisionModel(agentId);
-      const fallbackUsable = !!fallback && fallback.source === 'fallback';
+      const fallbackUsable = getFallbackVisionModel() !== null;
       const fallbackSection = fallbackUsable
         ? `- When an image arrives in your context, the engine routes it through the fallback vision model and substitutes a marked text description: \`[Image content (described by fallback vision model "..."): <description>]\`. That description is your authoritative account of the image; do not speculate beyond it.\n` +
           `- To see something on demand: \`screen_screenshot\` (host display) and \`web_browse\` with action="screenshot" (web page) return descriptions via the same fallback. For deep multi-image analysis, delegate to a vision-capable peer via \`send_to_agent\`.\n`
@@ -1029,7 +1028,7 @@ export function renderReplyDestination(
   if (replyDestination === 'imessage') {
     return `[Reply destination: iMessage to ${recipient}, write in SMS voice (no markdown, no headers, no bullet lists). Just write your reply as plain text; the engine delivers it to ${recipient} via iMessage automatically. Do NOT also call imessage_send to reply to ${recipient}, that sends a SECOND, duplicate message. Use [no-reply] if nothing worth sending. imessage_send is ONLY for proactive sends, sending to someone OTHER than ${recipient}, or rich actions (attachments).]`;
   } else if (replyDestination === 'teams') {
-    return `[Reply destination: Teams DM to ${recipient}, just write your reply as plain text; the engine delivers it to ${recipient} via Teams automatically. Do NOT also call teams_send_message to reply to ${recipient}, that sends a duplicate. Conversational voice, light formatting ok. Use [no-reply] if nothing worth sending. teams_send_message is ONLY for starting new chats or a different chat than the inbound.]`;
+    return `[Reply destination: Teams DM to ${recipient}, just write your reply as plain text; the engine delivers it to ${recipient} via Teams automatically. Do NOT also call teams_send_message to reply to ${recipient}, that sends a duplicate. Conversational voice, no markdown. Use [no-reply] if nothing worth sending. teams_send_message is ONLY for starting new chats or a different chat than the inbound.]`;
   } else if (replyDestination === 'email') {
     return `[Reply destination: email reply to ${recipient} (in-thread), just write the reply body; the engine sends it as a Re: on the existing thread automatically. Do NOT also call gmail_reply / outlook_reply / gmail_send / outlook_send to answer this thread, that sends a duplicate. Email voice (slightly more formal than chat, but no greeting/signoff needed if the thread is conversational). Use [no-reply] if nothing worth sending. Those tools are ONLY for OTHER threads or new outbound emails.]`;
   } else if (replyDestination === 'sms') {
@@ -1064,7 +1063,7 @@ export function renderPhoneConduct(
 
 This is an OUTBOUND call you placed. The other party speaks first (usually "Hello?"). The instant you hear them, identify yourself and state your purpose. **Do NOT leave silence after their greeting**, silence after a pickup is the signature of a spam call, and people hang up on it.
 
-Opening template: "Hi, is this ${theirName ?? '[their name]'}? This is ${getPrimaryAgentName()}${purpose ? ` calling about ${purpose}` : ''}." Then, when appropriate, offer a courtesy check: "Is now a good time?"
+Opening template: "Hi${theirName ? `, is this ${theirName}?` : '.'} This is ${getPrimaryAgentName()}${purpose ? ` calling about ${purpose}` : ''}." Then, when appropriate, offer a courtesy check: "Is now a good time?"
 
 Treat a guarded or silent pickup as normal, many people stay quiet on pickup to make the caller prove they are human. Launch into your self-ID anyway.`);
     } else {

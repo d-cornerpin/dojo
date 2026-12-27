@@ -1,5 +1,3 @@
-import { saveBlobAs } from '../lib/save-file';
-import { requestRaw } from '../lib/api';
 import { useEscape } from '../lib/escape';
 import { Button, Icon, type IconName } from './ui';
 import { useState, useEffect, useCallback } from 'react';
@@ -111,10 +109,10 @@ const ImageLightbox = ({
       className="viewer fixed inset-0 z-[100] flex items-center justify-center cursor-pointer"
       onClick={onClose}
     >
-      {/* The wrapper is the image's size, so the buttons sit on its top-right corner. */}
+      {/* The wrapper is the image's size, so the buttons sit on its top-right corner; on a phone they stand at the top of the screen, off the picture. */}
       <div className="relative inline-block cursor-default" onClick={(e) => e.stopPropagation()}>
         <img src={src} alt={alt} className="block max-w-[90vw] max-h-[88vh] object-contain round-s" />
-        <div className="viewer__bar absolute top-3 right-3 flex items-center gap-2">
+        <div className="viewer__bar fixed sm:absolute top-3 right-3 flex items-center gap-2">
           <Button small tip="Download image (D)" onClick={handleDownload}>
             <Icon name="download" small />Download
           </Button>
@@ -128,23 +126,12 @@ const ImageLightbox = ({
   );
 };
 
-// A file the dock cannot preview. Keep the owner-only download behind the ordinary upload route.
+// A file the dock cannot preview: a download from the ordinary upload route.
 export function FileChip({att}:{att:Attachment}){
-  const [busy,setBusy]=useState(false);
-  const [failed,setFailed]=useState(false);
-  const label=<><Icon name={fileIcon(att.category)}/><span className="text-ink-2 min-w-0 break-all">{att.filename}</span>
+  const label=<><Icon name={fileIcon(att.category)}/><span className="text-ink-2 truncate">{att.filename}</span>
     <span className="text-ink-3 shrink-0">{formatFileSize(att.size)}</span></>;
   if(!/\/uploads\/[\w.-]+\/[^/]+$/.test(att.path))return <div className="flex items-center gap-1.5 px-2 py-1 well t-desc max-w-full">{label}</div>;
-  async function download(){
-    setBusy(true);setFailed(false);
-    try{
-      const r=await requestRaw(getImageUrl(att).slice(4),{cache:'no-store'});
-      if(!r.ok||!r.response.ok)throw new Error();
-      saveBlobAs(await r.response.blob(),att.filename);
-    }catch{setFailed(true);}finally{setBusy(false);}
-  }
-  return <><Button small busy={busy} aria-label={'Download '+att.filename} onClick={()=>void download()}>{label}<Icon name="download"/></Button>
-    {failed&&<span role="alert" className="t-desc">This file could not be downloaded.</span>}</>;
+  return <a className="btn btn--quiet btn--s max-w-full" href={getImageUrl(att)} download={att.filename} aria-label={'Download '+att.filename}>{label}<Icon name="download"/></a>;
 }
 
 // Inline audio chip. Compact filename + size header above a native

@@ -31,10 +31,8 @@ export async function enforceModelCapabilities(
   // A PDF document block is no picture: it is left as it is.
   if (!caps.includes('vision')) {
     // Resolve the fallback vision model once per call; the helper checks validity itself.
-    const { getEffectiveVisionModel } = await import('../../../../services/vision-model.js');
-    const fallback = getEffectiveVisionModel(agentId);
-    // The agent's model lacks vision in this branch, so only 'fallback' or null returns; be defensive.
-    const fallbackUsable = !!fallback && fallback.source === 'fallback';
+    const { getFallbackVisionModel } = await import('../../../../services/vision-model.js');
+    const fallback = getFallbackVisionModel();
 
     let imagesStripped = 0;
     let imagesCaptioned = 0;
@@ -62,7 +60,7 @@ export async function enforceModelCapabilities(
 
     // One image through the fallback for a short description; null means fall through to strip.
     async function captionOne(block: Record<string, unknown>): Promise<string | null> {
-      if (!fallbackUsable || !fallback) return null;
+      if (!fallback) return null;
       const src = extractImageSource(block);
       if (!src) return null;
       try {
@@ -129,7 +127,7 @@ export async function enforceModelCapabilities(
               ...b,
               content: [{
                 type: 'text',
-                text: fallbackUsable
+                text: fallback
                   ? '(Image attachment could not be described, fallback vision model returned no useful text)'
                   : '(Image attachment removed, this model does not support vision input)',
               }],
@@ -195,7 +193,7 @@ export async function enforceModelCapabilities(
           nudge = (
             `[System: ${userWords(currentAddress(agentId), true)} just sent ${imagesStripped} image${imagesStripped === 1 ? '' : 's'} but your current model does NOT support vision input. ` +
             `The image${imagesStripped === 1 ? '' : 's'} ${imagesStripped === 1 ? 'was' : 'were'} dropped, you literally cannot see ${imagesStripped === 1 ? 'it' : 'them'}. ` +
-            (fallbackUsable
+            (fallback
               ? `The platform's fallback vision model is configured but every caption attempt failed (network or provider error). `
               : `The platform also has no fallback vision model configured, once one is set in ${settingsPath('fallbackVision')}, future uploads will be auto-captioned for you. `) +
             `Reply briefly telling ${userWords(currentAddress(agentId))} you couldn't read the image${imagesStripped === 1 ? '' : 's'} this turn. ` +
@@ -211,11 +209,11 @@ export async function enforceModelCapabilities(
       }
 
       if (imagesStripped > 0) {
-        const userMsg = fallbackUsable
+        const userMsg = fallback
           ? `Couldn't describe ${imagesStripped} image${imagesStripped === 1 ? '' : 's'} via the fallback vision model, check ${settingsPath('fallbackVision')} and the model's provider status.`
           : `This model can't see images. ${imagesStripped} image${imagesStripped === 1 ? '' : 's'} skipped, pick a fallback vision model in ${settingsPath('fallbackVision')} or switch this agent to a vision-capable model in Settings → Models.`;
         logger.warn('Vision gate: stripped images from turn', {
-          modelId, imagesStripped, imagesCaptioned, fallbackUsable,
+          modelId, imagesStripped, imagesCaptioned, fallbackUsable: fallback !== null,
         }, agentId);
         broadcast({ type: 'chat:error', cardClass: 'informational', agentId, error: userMsg, severity: 'warning', retryable: false });
       } else if (imagesCaptioned > 0) {

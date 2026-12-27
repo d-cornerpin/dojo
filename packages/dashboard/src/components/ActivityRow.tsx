@@ -90,7 +90,7 @@ export function ActivityRow({ item, hue, open, onToggle, mainAgent, onReply, onD
           {item.files.length > 0 && <div className="arrival__files">{item.files.map((f) => <FileButton key={f.path} file={f} />)}</div>}
           {item.agentEnded && <p className="arrival__ended">{item.agentName} has finished and is gone</p>}
           <div className="arrival__answer">
-            <Button kind="main" onClick={onReply}><Icon name="reply" />{item.agentEnded ? `Ask ${mainAgent} about this` : `Reply to ${item.agentName}`}</Button>
+            <Button kind="main" className="max-w-full" onClick={onReply}><Icon name="reply" /><span className="truncate">{item.agentEnded ? `Ask ${mainAgent} about this` : `Reply to ${item.agentName}`}</span></Button>
             <Replied at={item.repliedAt} />
           </div>
         </div>

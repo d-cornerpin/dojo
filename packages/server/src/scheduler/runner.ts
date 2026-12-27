@@ -291,7 +291,7 @@ async function fireOccurrence(taskRow: Record<string, unknown>, nowMs: number, m
   const taskTitle = taskRow.title as string;
   const taskDesc = taskRow.description as string | null;
   const taskKind = taskRow.kind as string | null;
-  const totalRuns = taskRow.repeat_end_value ? ` of ${taskRow.repeat_end_value}` : '';
+  const totalRuns = taskRow.repeat_end_value && taskRow.repeat_end_type !== 'on_date' ? ` of ${taskRow.repeat_end_value}` : '';
   // A run firing well after its time (the Mac was asleep or off) says so, so it is not passed off as on time.
   const late = missed ? `, late: a catch-up of the run due ${formatTimeForAgent(missed.recentMs!)}`
     : claimedOccurrenceMs !== null && nowMs - claimedOccurrenceMs > LATE_MS ? `, late: it was due ${formatTimeForAgent(claimedOccurrenceMs)}` : '';
@@ -310,7 +310,7 @@ async function fireOccurrence(taskRow: Record<string, unknown>, nowMs: number, m
   // Reminders get a lighter prompt: one conversational delivery in the agent's normal voice and no tool call; the
   // engine closes a run that delivered.
   const message = taskKind === 'reminder'
-    ? `[Reminder due${late}] ${taskDesc ?? taskTitle}${saw ? '\n\n' + saw : ''}\n\n${note}Task ID: ${taskId}\nRun ID: ${runId}\n\nDeliver this reminder to the owner now as a single short chat message in your normal voice. Do NOT prefix with "Reminder:" or "Here's your reminder", just say the thing naturally (e.g. the owner asked to be reminded to "go get coffee" → "Hey, time to go get coffee.").${repeats ? ` ${HOW_TO_END}` : ''}`
+    ? `[Reminder due${late}] ${taskDesc ?? taskTitle}${saw ? '\n\n' + saw : ''}\n\n${note}Task ID: ${taskId}\nRun ID: ${runId}\n\nDeliver this reminder now to the person who asked for it (the owner, unless this turn serves someone else's request), as a single short chat message in your normal voice. Do NOT prefix with "Reminder:" or "Here's your reminder", just say the thing naturally (e.g. they asked to be reminded to "go get coffee" → "Hey, time to go get coffee.").${repeats ? ` ${HOW_TO_END}` : ''}`
     : `[Scheduled Task, Run #${runNumber}${totalRuns}${late}] ${taskTitle}${taskDesc ? '\n' + taskDesc : ''}${saw ? '\n\n' + saw : ''}\n\n${note}Task ID: ${taskId}\nRun ID: ${runId}\n\nIf the owner must finish a browser step, use web_browse hand_over, tell them what is needed and leave the run open until Return. Otherwise proceed on your own. Nobody is watching this run, and nobody can answer a question before it ends. Do not stop to ask: where something is unclear, make the most reasonable choice and keep going, and if one part cannot be done, finish every other part. If you made a choice the task did not settle, end your output with one line starting "Assumed:" that names each choice.\n\n${repeats && occurrenceOwesDeliverable(runId).owes ? `${HOW_TO_END}\n\n` : ''}When this run is finished, hand it in: work_update(action="hand_in") with task_id="${taskId}" and its proof. That call is internal bookkeeping; do NOT write any owner-facing message about marking the task complete (e.g. "Task closed", "All done", "Marked complete"). The owner already received your reminder/output above; an extra "task closed" line is just noise.`;
 
   // Inject as an engine event on the EVENTS lane, outside the assignee's `messages` chat table.
