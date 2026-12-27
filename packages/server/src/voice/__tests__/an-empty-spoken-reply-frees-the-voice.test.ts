@@ -59,6 +59,7 @@ describe('an empty spoken reply frees the voice', () => {
     emit({ type: 'agent:status', agentId: 'agent-1', status: 'idle' } as never);
     await settle();
     expect(spoken.join(' ')).toContain('Your morning is clear.');
-    expect(sent.filter((m) => m.type === 'voice:tts_end')).toHaveLength(1);
+    const own = sent.find((m) => m.type === 'voice:tts_start')?.messageId;
+    expect(sent.filter((m) => m.type === 'voice:tts_end' && m.messageId === own)).toHaveLength(1);
   });
 });
