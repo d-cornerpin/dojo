@@ -198,11 +198,11 @@ const changedAfter = (ctx: ProofContext, rid: number): string | null => (getDb()
 ).all(ctx.workerId, rid) as Array<{ target: string | null; turn_number: number | null }>)
   .find((w) => w.turn_number === null || turnServedTask(ctx, ctx.workerId, w.turn_number))?.target ?? null;
 
-/** An argv is recorded joined by spaces, so the quotes a worker writes around a `-c` script are not on record. */
-const scriptUnquoted = (ref: string): string => ref.trim().replace(/^([^'"]*?\s-[a-z]*c)\s+(["'])([\s\S]*)\2$/,
+/** An argv is recorded joined by spaces, so the quotes a worker writes around an inline script are not on record. */
+const scriptUnquoted = (ref: string): string => ref.trim().replace(/^([^'"]*?(?:\s-[a-z]*c|\b(?:node|perl|ruby)\b[^'"]*?\s-[a-z]*e))\s+(["'])([\s\S]*)\2$/,
   (_, head: string, quote: string, script: string) => `${head} ${quote === '"' ? script.replace(/\\(["\\$`])/g, '$1') : script}`);
 
-/** The worker's newest run of the command: the shell script, or the exec argv joined by spaces. As named, else with its `-c` script unquoted. */
+/** The worker's newest run of the command: the shell script, or the exec argv joined by spaces. As named, else with its inline script unquoted. */
 function command(ctx: ProofContext, ref: string): Facts | string {
   const newest = (target: string) => getDb().prepare(
     `SELECT rowid AS rid, target, result, detail, created_at, turn_number FROM audit_log a
