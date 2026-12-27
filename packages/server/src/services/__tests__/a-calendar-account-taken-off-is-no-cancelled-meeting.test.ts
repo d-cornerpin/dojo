@@ -1,4 +1,5 @@
-// A calendar account taken off or put back is no news; an event that then really leaves the calendar is.
+// A calendar account taken off or put back is no news, nor is a calendar unticked in Google; an event that then really
+// leaves the calendar is.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -14,8 +15,8 @@ vi.mock('../../db/connection.js', async () => {
   };
 });
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
-/** The connected Google accounts and what every one of them holds. */
-const google = vi.hoisted(() => ({ accounts: [] as string[], events: {} as Record<string, unknown[]> }));
+/** The connected Google accounts, what the main calendar of each holds, and a second one, `club`, ticked or not. */
+const google = vi.hoisted(() => ({ accounts: [] as string[], events: {} as Record<string, unknown[]>, clubTicked: false }));
 vi.mock('../../google/accounts.js', () => ({
   listGoogleAccounts: (kind: string) => (kind === 'user'
     ? google.accounts.map((id) => ({ id, email: `${id}@example.com`, connected: true, enabledServices: null }))
@@ -23,8 +24,14 @@ vi.mock('../../google/accounts.js', () => ({
 }));
 vi.mock('../../microsoft/accounts.js', () => ({ listMicrosoftAccounts: () => [] }));
 vi.mock('../../agent/access/workspace.js', () => ({ accountRefusal: () => null, serviceEnabled: () => true }));
-vi.mock('../../google/tools-read.js', () => ({
-  fetchAgendaItemsForAccount: async (id: string) => ({ ok: true, unread: [], items: google.events[id] ?? [] }),
+vi.mock('../../google/client.js', async (orig) => ({
+  ...(await orig<object>()),
+  googleRead: async (url: string, ...[, , , , account]: string[]) => ({
+    ok: true,
+    data: { items: url.includes('/calendarList')
+      ? [{ id: 'main', primary: true }, { id: 'club', selected: google.clubTicked }]
+      : google.events[url.includes('/club/') ? 'club' : account] ?? [] },
+  }),
 }));
 
 import { runMigrations } from '../../db/migrations.js';
@@ -59,9 +66,9 @@ afterEach(() => {
   clearPlatformConfigCache();
 });
 
-const meeting = (title: string) => {
-  const start = '2026-12-14T15:00:00Z';
-  return { id: title, title, start: new Date(start), end: new Date(start), rawStart: start, rawEnd: start, allDay: false };
+const meeting = (summary: string) => {
+  const at = { dateTime: '2026-12-14T15:00:00Z' };
+  return { id: summary, summary, start: at, end: at };
 };
 
 describe('another set of calendar accounts', () => {
@@ -78,5 +85,21 @@ describe('another set of calendar accounts', () => {
     expect(on.changes).toEqual([]);
     google.events = { ...google.events, home: [] };
     expect((await look(on.cursors)).changes.map((c) => c.line)).toEqual([expect.stringContaining('dentist')]);
+  });
+});
+
+describe('a calendar unticked in Google', () => {
+  it('is recorded without a word, and a later cancellation is still told', async () => {
+    vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
+    google.accounts = ['home'];
+    google.clubTicked = true;
+    google.events = { home: [meeting('Dentist')], club: [meeting('Match')] };
+    const armed = await look(FRESH);
+    expect(armed.cursors.calendarKeys).toHaveLength(2);
+    google.clubTicked = false;
+    const off = await look(armed.cursors);
+    expect(off.changes).toEqual([]);
+    google.events = { ...google.events, home: [] };
+    expect((await look(off.cursors)).changes.map((c) => c.line)).toEqual([expect.stringContaining('dentist')]);
   });
 });

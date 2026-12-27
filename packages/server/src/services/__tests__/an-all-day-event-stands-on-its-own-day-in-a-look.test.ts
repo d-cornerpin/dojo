@@ -24,7 +24,7 @@ vi.mock('../../google/accounts.js', () => ({
 vi.mock('../../microsoft/accounts.js', () => ({ listMicrosoftAccounts: () => [] }));
 vi.mock('../../agent/access/workspace.js', () => ({ accountRefusal: () => null, serviceEnabled: () => true }));
 vi.mock('../../google/tools-read.js', () => ({
-  fetchAgendaItemsForAccount: async (id: string) => ({ ok: true, unread: [], items: google.events[id] ?? [] }),
+  fetchAgendaItemsForAccount: async (id: string) => ({ ok: true, calendars: ['Home'], unread: [], items: google.events[id] ?? [] }),
 }));
 
 import { runMigrations } from '../../db/migrations.js';
@@ -78,7 +78,7 @@ describe('an all-day event on a look', () => {
     const armed = await look(FRESH);
     google.events = { home: [day('School closed', '2026-12-14', '2026-12-15')] };
     const added = await look(armed.cursors);
-    expect(added.changes.map((c) => c.line)).toEqual(['[c1] 2026-12-14, all day new on the calendar: School closed']);
+    expect(added.changes.map((c) => c.line)).toEqual(['[c1] 2026-12-14, all day, new on the calendar: School closed']);
     vi.setSystemTime(new Date('2026-12-13T18:00:00'));
     google.events = { home: [] };
     const cancelled = await look(added.cursors);

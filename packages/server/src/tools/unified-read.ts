@@ -420,7 +420,7 @@ export async function calendarItems(
   agentId: string,
   agentName: string,
   opts: { days: number; tz?: string; startDate?: string },
-): Promise<{ items: MergedCalendarItem[]; failures: AccountFailure[]; sources: UnifiedSource[]; emptySurfaces: UnifiedSource[] }> {
+): Promise<{ items: MergedCalendarItem[]; calendars: string[]; failures: AccountFailure[]; sources: UnifiedSource[]; emptySurfaces: UnifiedSource[] }> {
   const { days } = opts;
   const tz = opts.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -428,7 +428,7 @@ export async function calendarItems(
   const window = computeCalendarWindow({ days, timezone: opts.tz, start_date: opts.startDate });
 
   const accounts = await enumerateAccounts('calendar', agentId);
-  if (accounts.length === 0) return { items: [], failures: [], sources: [], emptySurfaces: [] };
+  if (accounts.length === 0) return { items: [], calendars: [], failures: [], sources: [], emptySurfaces: [] };
 
   const { fetchAgendaItemsForAccount } = await import('../google/tools-read.js');
   const { fetchAgendaItemsForAccountMs } = await import('../microsoft/tools-read.js');
@@ -438,6 +438,7 @@ export async function calendarItems(
   const failures: AccountFailure[] = [];
   const emptySurfaces: UnifiedSource[] = [];
   const collected: UnifiedCalendarItem[] = [];
+  const calendars: string[] = [];
 
   // Fetch in parallel but classify in a second pass in enumeration order, so the empty-surface list is stable.
   const results = await Promise.all(
@@ -459,6 +460,7 @@ export async function calendarItems(
       failures.push({ label: acc.label, error: res.error });
       continue;
     }
+    calendars.push(...res.calendars.map((name) => `${acc.label} "${name}"`));
     for (const u of res.unread) failures.push({ label: `${acc.label} "${u.name}"`, error: u.error, partial: true });
     if (res.items.length === 0) {
       if (res.unread.length === 0) emptySurfaces.push(acc.source); // checked, nothing in this window
@@ -482,7 +484,7 @@ export async function calendarItems(
   }
 
   const items = dedupCalendarItems(mergeCalendarChronologically(collected));
-  return { items, failures, sources: accounts.map((a) => a.source), emptySurfaces };
+  return { items, calendars, failures, sources: accounts.map((a) => a.source), emptySurfaces };
 }
 
 /** A mail that was sent and its conversation, as a watch keeps it. */

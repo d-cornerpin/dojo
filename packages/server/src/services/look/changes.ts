@@ -4,14 +4,16 @@
 // contact touched. A message the owner said never to raise is left out and counted. Everything else is
 // examined once and passed, because a row the engine already answered is not news. Each source gets one
 // statement and one window: at most `WINDOW_ROWS` rows are read there and at most `MAX_CHANGES` are handed on,
-// so the cursor can always catch up. Beside the rows, the owner's stored calendar read is compared with the
-// read the last look saw, so a plan that came or went is a change too.
+// so the cursor can always catch up, and what the last look's own turn did is no change. Beside the rows, the
+// owner's stored calendar read is compared with the read the last look saw, so a plan that came or went is a
+// change too.
 
 import { FINAL_REPLY_SQL, fenceExternal } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { getOwnerName, getPrimaryAgentId } from '../../config/platform.js';
 import { personWords } from '../../tracker/owner-words.js';
 import { OWNER_TASK } from '../../work/store.js';
+import { ENGINE_ID } from '../../work/done/record.js';
 import { neverCovering } from '../raise/raises.js';
 import { eventStart, sendReachedOwner, storedSnapshot } from '../owner-now.js';
 import { renderInstant } from '../../memory/message-stamp.js';
@@ -64,6 +66,9 @@ function messageChanges(fromSeq: number, limit: number): { rows: ChangeRow[]; la
   return { rows, lastSeq: rows.length === limit ? rows[rows.length - 1].seq : read[0].window_last };
 }
 
+/** When the last finished look's own turn ran, as the statements below take it. */
+const lookTimes = ({ lookTurn }: Cursors): { lookFrom: string; lookTo: string } => ({ lookFrom: lookTurn?.from ?? '', lookTo: lookTurn?.to ?? '' });
+
 interface MemoryRow { id: string; type: string; content: string; created_at: string }
 
 /** What the memory statement hands back: the memories past the pair-cursor that live or were replaced, each
@@ -95,10 +100,7 @@ const MEMORIES_SQL = `
 function memoryChanges(free: number, cursors: Cursors): { rows: Array<MemoryRow & { old: string | null }>; vaultAt: string; vaultId: string } {
   if (free === 0) return { rows: [], vaultAt: cursors.vaultAt, vaultId: cursors.vaultId };
   const read = getDb().prepare(MEMORIES_SQL)
-    .all({
-      agent: getPrimaryAgentId(), vaultAt: cursors.vaultAt, vaultId: cursors.vaultId, free,
-      lookFrom: cursors.lookTurn?.from ?? '', lookTo: cursors.lookTurn?.to ?? '',
-    }) as MemoryReadRow[];
+    .all({ agent: getPrimaryAgentId(), vaultAt: cursors.vaultAt, vaultId: cursors.vaultId, free, ...lookTimes(cursors) }) as MemoryReadRow[];
   const rows = read.filter((r): r is MemoryReadRow & { id: string } => r.id !== null);
   const ids = new Set(rows.map((r) => r.id));
   const oldWords = new Map<string, string>();
@@ -122,7 +124,7 @@ interface CalItem { key: string; title: string; startISO: string }
 /** The owner's calendar read from its stored row alone. No row, a row that is no snapshot, a read too old to be
  *  about now, nothing connected, or an account that could not be read this pass: null, because an incomplete
  *  read must never be taken for a cancelled event. `until` is how far ahead the read reaches. */
-function storedCalendar(now: number): { items: CalItem[]; until?: number; accounts?: string } | null {
+function storedCalendar(now: number): { items: CalItem[]; until?: number; calendars?: string } | null {
   const snap = storedSnapshot(now);
   if (snap === null || snap.connected !== true || snap.failed === true || !Array.isArray(snap.items)) return null;
   const items = snap.items.flatMap((it) => (
@@ -130,7 +132,7 @@ function storedCalendar(now: number): { items: CalItem[]; until?: number; accoun
       ? [{ key: it.key, title: it.title, startISO: it.startISO }]
       : []
   ));
-  return { items, until: snap.until, accounts: snap.accounts };
+  return { items, until: snap.until, calendars: snap.calendars };
 }
 
 /** The start written behind a key's last `|`, and that start as a line shows it. */
@@ -140,7 +142,7 @@ const shownStart = (iso: string): string | null => (iso.length === 10 ? `${iso},
 
 /** What the read holds that the recorded keys do not, then what the recorded keys hold that the read no longer
  *  does while the event is still ahead, as many as are free; the first read, and the first of another set of
- *  accounts, records the calendar, showing nothing.
+ *  calendars, records the calendar, showing nothing.
  *  The keys handed on keep what the read still holds and everything else still ahead, give up what was shown as
  *  gone and take what was shown as new, so a change that found no room waits for the next look instead of being
  *  lost. An unrecorded event starting at or past the reach the keys were last compared with was out of sight of
@@ -149,10 +151,10 @@ function calendarChanges(free: number, cursors: Cursors): { changes: Change[]; m
   const now = Date.now();
   const read = free === 0 ? null : storedCalendar(now);
   if (read === null) return { changes: [], moved: {} };
-  const { items, until, accounts } = read;
+  const { items, until, calendars } = read;
   const { calendarKeys, calendarUntil } = cursors;
-  if (calendarKeys === null || cursors.calendarAccounts !== accounts) {
-    return { changes: [], moved: { calendarKeys: items.map((it) => it.key), calendarUntil: until, calendarAccounts: accounts } };
+  if (calendarKeys === null || cursors.calendarSet !== calendars) {
+    return { changes: [], moved: { calendarKeys: items.map((it) => it.key), calendarUntil: until, calendarSet: calendars } };
   }
   const inRead = new Set(items.map((it) => it.key));
   const seen = new Set(calendarKeys);
@@ -166,7 +168,7 @@ function calendarChanges(free: number, cursors: Cursors): { changes: Change[]; m
     changes: [
       ...joined.map((it) => ({
         label: '', ref: `cal:${it.key}`, query: it.title,
-        line: `${shownStart(it.startISO)} new on the calendar: ${it.title}`,
+        line: `${shownStart(it.startISO)}, new on the calendar: ${it.title}`,
       })),
       ...gone.map((key) => {
         const title = key.slice(0, key.lastIndexOf('|'));
@@ -194,7 +196,8 @@ type WorkReadRow = Omit<WorkRow, 'id'> & { id: string | null; window_at: number 
 
 /** The window: the main agent's next `WINDOW_ROWS` closed rows past the pair (closed_at, id), where the leading
  *  `>=` is what gives the closed_at index its starting point; then the task and project rows among them, in
- *  that order, each joined to the delivery it closed on; a question to the owner is no work closed. The window's end is joined in, so it is reported even
+ *  that order, each joined to the delivery it closed on; a question to the owner is no work closed, and what the
+ *  agent, or the engine on its doing, closed in the last look's turn is not shown. The window's end is joined in, so it is reported even
  *  when no row of the window is shown. */
 const WORK_SQL = `
   WITH w AS (
@@ -209,6 +212,8 @@ const WORK_SQL = `
   FROM (SELECT (SELECT closed_at FROM w ORDER BY closed_at DESC, id DESC LIMIT 1) AS window_at,
                (SELECT id FROM w ORDER BY closed_at DESC, id DESC LIMIT 1) AS window_id) ends
   LEFT JOIN w ON w.kind IN ('task', 'project') AND w.root_kind <> '${OWNER_TASK}'
+       AND NOT (datetime(w.closed_at / 1000, 'unixepoch') BETWEEN @lookFrom AND @lookTo AND EXISTS (SELECT 1 FROM work_events e
+                 WHERE e.work_id = w.id AND e.kind = 'transition' AND e.created_at = w.closed_at AND e.actor IN (@agent, @engine)))
   LEFT JOIN deliveries d ON d.id = w.result_delivery_id
   ORDER BY w.closed_at, w.id
   LIMIT @free`;
@@ -218,7 +223,7 @@ const WORK_SQL = `
 function workChanges(free: number, cursors: Cursors): { rows: WorkRow[]; workClosedAt: number; workId: string } {
   if (free === 0) return { rows: [], workClosedAt: cursors.workClosedAt, workId: cursors.workId };
   const read = getDb().prepare(WORK_SQL)
-    .all({ agent: getPrimaryAgentId(), workClosedAt: cursors.workClosedAt, workId: cursors.workId, free }) as WorkReadRow[];
+    .all({ agent: getPrimaryAgentId(), workClosedAt: cursors.workClosedAt, workId: cursors.workId, free, engine: ENGINE_ID, ...lookTimes(cursors) }) as WorkReadRow[];
   const rows = read.filter((r): r is WorkReadRow & { id: string } => r.id !== null);
   const last = rows.length === free ? rows[rows.length - 1] : null;
   return {
@@ -234,22 +239,24 @@ interface ContactRow {
 }
 
 /** The statement for the contacts touched since the pair (updated_at, id), oldest touch first; the leading `>=`
- *  lets the updated_at index start at the cursor. A touch the creation stamp agrees with made the contact. */
+ *  lets the updated_at index start at the cursor. A touch the creation stamp agrees with made the contact; `own` is
+ *  the agent's own touch in the last look's turn. */
 const CONTACTS_SQL = `
-  SELECT id, display_name, company, role, created_at, updated_at
+  SELECT id, display_name, company, role, created_at, updated_at,
+         (last_updated_by_agent_id IS @agent AND datetime(updated_at) BETWEEN @lookFrom AND @lookTo) AS own
   FROM contacts
   WHERE updated_at >= @contactAt AND (updated_at > @contactAt OR (updated_at = @contactAt AND id > @contactId))
   ORDER BY updated_at, id
   LIMIT @free`;
 
-/** The touched contacts and the cursor the next look starts from: the pair of the last row read, unchanged
- *  when none. */
+/** The touched contacts, the look's own touches left out, and the cursor the next look starts from: the pair of
+ *  the last row read, unchanged when none. */
 function contactChanges(free: number, cursors: Cursors): { rows: ContactRow[]; contactAt: string; contactId: string } {
   if (free === 0) return { rows: [], contactAt: cursors.contactAt, contactId: cursors.contactId };
   const rows = getDb().prepare(CONTACTS_SQL)
-    .all({ contactAt: cursors.contactAt, contactId: cursors.contactId, free }) as ContactRow[];
+    .all({ agent: getPrimaryAgentId(), contactAt: cursors.contactAt, contactId: cursors.contactId, free, ...lookTimes(cursors) }) as Array<ContactRow & { own: number }>;
   const last = rows[rows.length - 1];
-  return { rows, contactAt: last?.updated_at ?? cursors.contactAt, contactId: last?.id ?? cursors.contactId };
+  return { rows: rows.filter((r) => r.own === 0), contactAt: last?.updated_at ?? cursors.contactAt, contactId: last?.id ?? cursors.contactId };
 }
 
 /** Messages first, then the memories, the calendar, the closed work and the touched contacts in what the 25

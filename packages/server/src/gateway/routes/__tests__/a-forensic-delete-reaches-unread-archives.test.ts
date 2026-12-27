@@ -101,6 +101,12 @@ describe('the owner\'s forensic delete reaches the copies in unread archives', (
     expect(found[0].messageId).toBe('a-m1');
   });
 
+  it('the limit cuts the oldest messages of a long conversation, not the newest', () => {
+    db().prepare('UPDATE vault_conversations SET messages = ? WHERE id = ?')
+      .run(JSON.stringify([1, 2, 3].map((n) => ({ id: `a-m${n}`, role: 'user', content: `${GATE} (${n})`, tokenCount: 10 }))), A);
+    expect(findUnreadArchiveMessages('gate code', 2).map((m) => m.messageId)).toEqual(['a-m3', 'a-m2']);
+  });
+
   it('a read archive is never touched: removal into it is refused and leaves it unchanged', () => {
     const before = archiveRow(B);
     expect(removeArchiveMessage(B, 'b-m1')).toBe(false);

@@ -385,7 +385,7 @@ export async function fetchAgendaItemsForAccount(
   agentId: string,
   agentName: string,
   opts?: { calendarId?: string; days?: number; query?: string },
-): Promise<{ ok: true; items: GoogleAgendaFetchItem[]; unread: Array<{ name: string; error: string }> } | { ok: false; error: string }> {
+): Promise<{ ok: true; items: GoogleAgendaFetchItem[]; calendars: string[]; unread: Array<{ name: string; error: string }> } | { ok: false; error: string }> {
   const params = new URLSearchParams({
     timeMin: window.startISO,
     timeMax: window.endISO,

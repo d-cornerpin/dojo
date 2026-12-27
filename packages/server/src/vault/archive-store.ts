@@ -255,7 +255,7 @@ export function findUnreadArchiveMessages(
     let messages: Array<{ id?: string; content?: string; createdAt?: string }>;
     try { messages = JSON.parse(row.messages); } catch { continue; } // A row whose JSON cannot be parsed is skipped.
     if (!Array.isArray(messages)) continue;
-    for (const m of messages) {
+    for (const m of messages.reverse()) {   // newest first, as the conversations are: the limit cuts the oldest
       if (!m || typeof m.content !== 'string' || !m.content.toLowerCase().includes(want)) continue;
       out.push({ archiveId: row.id, agentId: row.agent_id, messageId: m.id ?? '', content: m.content, createdAt: m.createdAt ?? '' });
     }

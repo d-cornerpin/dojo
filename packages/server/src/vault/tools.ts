@@ -6,6 +6,7 @@ import { createLogger } from '../logger.js';
 import { isPrimaryAgent, isDreamerAgent } from '../config/platform.js';
 import { createEntry, recordVaultUse, semanticSearch, findNearDuplicateEntry, markObsolete, getEntry, updateEntry, isOverEntryLimit, AGENT_ENTRY_CUT_NOTE, listEntriesBounded, lastSemanticSearchWindow, formatCitationSuffix, resolveRecallScope, OWNER_VAULT_AGENT_ID, refuseCredentialContent, CredentialContentError, type VaultEntry } from './store.js';
 import { searchUnfiledArchives, UNFILED_ARCHIVE_LABEL, type UnfiledArchiveSnippet } from './retrieval.js';
+import { recordedInstant, renderInstant, renderLocalDay } from '../memory/message-stamp.js';
 import { isObligationNote, obligationTags } from '../work/obligation-memory.js';
 import { ownerWroteWords } from '../tracker/owner-words.js';
 import { entrySourceFor, formatSourceNote, isStandingInstruction } from './entry-source.js';
@@ -225,8 +226,7 @@ export async function executeVaultRemember(
 
   // Prepend today's date unless present (non-verbatim only), after the cap gate so it is never counted.
   if (!verbatim && !/^\[?\d{4}-\d{2}/.test(content)) {
-    const dateStr = new Date().toLocaleDateString('en-CA');
-    content = `[${dateStr}] ${content}`;
+    content = `[${renderLocalDay(Date.now())}] ${content}`;
   }
 
   // Source citation, built from content-free params so it never affects the cap gate above.
@@ -315,7 +315,7 @@ export async function executeVaultRemember(
 // Formats snippets from the just-archived, unfiled session for a vault_search result, under the same label as
 // context injection. No entry IDs: there is nothing to vault_get yet.
 function formatUnfiledBridgeForSearch(snippets: UnfiledArchiveSnippet[]): string {
-  const lines = snippets.map((s, i) => `${i + 1}. [${s.latestAt}] ${s.text}`);
+  const lines = snippets.map((s, i) => `${i + 1}. ${recordedInstant(s.latestAt)} ${s.text}`);
   return `${UNFILED_ARCHIVE_LABEL}\n\n${lines.join('\n\n')}`;
 }
 
@@ -387,7 +387,7 @@ export async function executeVaultSearch(
         snippet = r.content.length > SNIPPET_CHARS ? `${r.content.slice(0, SNIPPET_CHARS)}…` : r.content;
       }
       const simStr = h.similarity === undefined ? '' : ` | Similarity: ${h.similarity.toFixed(2)}`;
-      return `${i + 1}. [${r.type}${formatSourceNote(r.source)}]${flagStr}${conf} ${snippet}${formatCitationSuffix(r.citation)}\n   ID: ${r.id}${simStr} | Created: ${r.createdAt}`;
+      return `${i + 1}. [${r.type}${formatSourceNote(r.source)}]${flagStr}${conf} ${snippet}${formatCitationSuffix(r.citation)}\n   ID: ${r.id}${simStr} | Created: ${renderInstant(r.createdAt)}`;
     });
 
     const bridgeSection = bridge.length > 0 ? `\n\n${formatUnfiledBridgeForSearch(bridge)}` : '';
@@ -491,7 +491,7 @@ export function executeVaultExpand(
   return (
     `[${entry.type}${formatSourceNote(entry.source)}]${flagStr}\n` +
     `ID: ${entry.id}\n` +
-    `Created: ${entry.createdAt}\n` +
+    `Created: ${renderInstant(entry.createdAt)}\n` +
     (entry.tags && entry.tags.length > 0 ? `Tags: ${entry.tags.join(', ')}\n` : '') +
     sourceLine +
     `\n${entry.content}`

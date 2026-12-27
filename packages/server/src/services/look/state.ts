@@ -13,9 +13,9 @@ export interface Cursors {
   calendarKeys: string[] | null;
   // How far ahead the read reached that those keys were compared with; unbounded while unknown.
   calendarUntil?: number;
-  // The accounts that read covered.
-  calendarAccounts?: string;
-  // When the last finished look's own turn ran: what it saved then is not news to the next one.
+  // The calendars that read covered.
+  calendarSet?: string;
+  // When the last finished look's own turn ran: what the agent itself did then is not news to the next one.
   lookTurn?: { from: string; to: string };
   workClosedAt: number; workId: string;
   contactAt: string; contactId: string;

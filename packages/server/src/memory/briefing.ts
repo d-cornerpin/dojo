@@ -4,6 +4,7 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { callModel } from '../agent/model.js';
 import { estimateTokens } from './budget.js';
+import { renderLocalDay } from './message-stamp.js';
 import { getContextSummaries, PURGED_SUMMARY_TEXT } from './dag.js';
 import { UNCONDENSED_KIND } from './uncondensed-head.js';
 import { buildAgedWorkBriefSection } from '../work/obligations.js';
@@ -111,9 +112,8 @@ export function todaysBriefing(agentId: string, nowMs = Date.now()): { content: 
     'SELECT content, generated_at FROM briefings WHERE agent_id = ? ORDER BY generated_at DESC LIMIT 1',
   ).get(agentId) as { content: string; generated_at: string | null } | undefined;
   if (!row?.generated_at) return null;
-  const made = new Date(row.generated_at.includes('T') ? row.generated_at : `${row.generated_at.replace(' ', 'T')}Z`);
-  const day = made.toLocaleDateString('en-CA');
-  return day === new Date(nowMs).toLocaleDateString('en-CA') ? { content: row.content, day } : null;
+  const day = renderLocalDay(row.generated_at);
+  return day !== null && day === renderLocalDay(nowMs) ? { content: row.content, day } : null;
 }
 
 // ── Update Briefing ──

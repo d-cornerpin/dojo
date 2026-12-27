@@ -613,7 +613,7 @@ export async function fetchAgendaItemsForAccountMs(
   agentId: string,
   agentName: string,
   opts?: { calendarId?: string; days?: number; query?: string },
-): Promise<{ ok: true; items: MsAgendaFetchItem[]; unread: Array<{ name: string; error: string }> } | { ok: false; error: string }> {
+): Promise<{ ok: true; items: MsAgendaFetchItem[]; calendars: string[]; unread: Array<{ name: string; error: string }> } | { ok: false; error: string }> {
   let calendars: Array<{ id?: string; name: string }>;
   if (opts?.calendarId) {
     calendars = [{ id: opts.calendarId, name: opts.calendarId }];

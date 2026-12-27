@@ -219,8 +219,7 @@ export async function refreshOwnerSnapshot(): Promise<void> {
     title: it.title, startISO: it.startISO, endISO: it.endISO, allDay: it.allDay,
   }));
   const readAt = Date.now();
-  const accounts = r.sources.map((s) => `${s.labelKey} ${s.email}`).sort().join();
-  setConfigValue('owner_calendar', JSON.stringify({ readAt, until: readAt + CALENDAR_READ_DAYS * 86_400_000, connected: r.sources.length > 0, failed: r.failures.length > 0, accounts, items }));
+  setConfigValue('owner_calendar', JSON.stringify({ readAt, until: readAt + CALENDAR_READ_DAYS * 86_400_000, connected: r.sources.length > 0, failed: r.failures.length > 0, calendars: r.calendars.sort().join(), items }));
 }
 
 /** The one answer to "does the owner's block take its when-and-where form": this turn serves a contact saved
@@ -240,8 +239,8 @@ interface StoredSnapshot {
   failed?: boolean;
   /** How far ahead the read reaches; a row stored before this field has none. */
   until?: number;
-  /** Which connected accounts the read covers. */
-  accounts?: string;
+  /** Which calendars of which accounts the read covers. */
+  calendars?: string;
   items: Array<{ key: string; title: string; startISO: string; endISO?: string; allDay: boolean }>;
 }
 

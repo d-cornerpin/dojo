@@ -103,11 +103,11 @@ export function computeCalendarWindow(input: CalendarWindowInput): CalendarWindo
   return { startISO: now.toISOString(), endISO: end.toISOString(), timezone, anchored: false };
 }
 
-/** Every calendar's events in one list in time order. A calendar that cannot be read is named in `unread`; the
- *  read fails only when none could be read. */
+/** Every calendar's events in one list in time order, with the names of the calendars asked. A calendar that cannot
+ *  be read is named in `unread`; the read fails only when none could be read. */
 export async function readEachCalendar<T extends { start: Date | null }>(
   calendars: Array<{ name: string; read: () => Promise<{ ok: true; items: T[] } | { ok: false; error: string }> }>,
-): Promise<{ ok: true; items: T[]; unread: Array<{ name: string; error: string }> } | { ok: false; error: string }> {
+): Promise<{ ok: true; items: T[]; calendars: string[]; unread: Array<{ name: string; error: string }> } | { ok: false; error: string }> {
   const items: T[] = [];
   const unread: Array<{ name: string; error: string }> = [];
   // One at a time: Microsoft refuses more than a few reads of one mailbox at once.
@@ -118,7 +118,7 @@ export async function readEachCalendar<T extends { start: Date | null }>(
   }
   if (unread.length > 0 && unread.length === calendars.length) return { ok: false, error: unread[0].error };
   items.sort((a, b) => (a.start?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.start?.getTime() ?? Number.MAX_SAFE_INTEGER));
-  return { ok: true, items, unread };
+  return { ok: true, items, calendars: calendars.map((c) => c.name), unread };
 }
 
 /** What an agenda line says so the event can be changed: its id, and its calendar when that is not the main one. */

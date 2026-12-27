@@ -19,7 +19,7 @@ vi.mock('../tunnel.js', async (orig) => ({ ...(await orig<Record<string, unknown
 vi.mock('../../twilio/auth.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getTwilioConfig: () => live.twilio }));
 
 const cal = vi.hoisted(() => ({ items: [] as unknown[], sources: [] as unknown[], failures: [] as unknown[] }));
-vi.mock('../../tools/unified-read.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), calendarItems: async () => ({ items: cal.items, failures: cal.failures, sources: cal.sources, emptySurfaces: [] }) }));
+vi.mock('../../tools/unified-read.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), calendarItems: async () => ({ items: cal.items, calendars: [], failures: cal.failures, sources: cal.sources, emptySurfaces: [] }) }));
 
 const wishes = vi.hoisted(() => ({ hits: [] as unknown[], hang: false, calls: 0 }));
 vi.mock('../../vault/store.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), semanticSearch: async () => { wishes.calls++; return wishes.hang ? new Promise(() => {}) : wishes.hits; } }));

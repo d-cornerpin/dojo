@@ -2,6 +2,7 @@
 import { contentBlocksOf } from '@dojo/shared';
 import { createLogger } from '../logger.js';
 import { estimateTokens } from '../memory/budget.js';
+import { recordedInstant, renderLocalDay } from '../memory/message-stamp.js';
 import { getDreamerAgentId } from '../config/platform.js';
 import {
   getPinnedEntries,
@@ -23,12 +24,12 @@ function formatEntryForPrompt(entry: VaultEntry): string {
   let label = entry.type;
   if (entry.isPinned) label = 'pinned';
   if (entry.isPermanent) label = 'permanent';
-  const dateStr = entry.createdAt ? entry.createdAt.split('T')[0]?.split(' ')[0] ?? '' : '';
+  const day = renderLocalDay(entry.createdAt);
   // Source suffix lets the agent cite the entry in-context; empty when there is no citation.
   const cite = formatCitationSuffix(entry.citation);
   // The bracket carries the source words where the entry has any ('agent' adds none).
   const note = formatSourceNote(entry.source);
-  return dateStr ? `- [${label}, ${dateStr}${note}] ${entry.content}${cite}` : `- [${label}${note}] ${entry.content}${cite}`;
+  return `- [${label}${day === null ? '' : `, ${day}`}${note}] ${entry.content}${cite}`;
 }
 
 // Significant tokens (5+ chars, lowercased, stopwords removed) for cheap Jaccard-style topic overlap.
@@ -241,7 +242,7 @@ export function unfiledArchiveBridgeLines(
   const kept: string[] = [];
   let bridgeTokens = estimateTokens(UNFILED_ARCHIVE_LABEL);
   for (const snip of snippets) {
-    const line = `- [${snip.latestAt}] ${snip.text}`;
+    const line = `- ${recordedInstant(snip.latestAt)} ${snip.text}`;
     const t = estimateTokens(line);
     if (bridgeTokens + t > cap) break;
     kept.push(line);
@@ -251,10 +252,10 @@ export function unfiledArchiveBridgeLines(
 }
 
 /** The bridge's worst case as the lines it would emit, derived from its caps: UNFILED_MAX_SNIPPETS
- *  snippets of UNFILED_SNIPPET_CHARS in their `- [<stamp>] ` frame. `memory/recall-lane.ts` feeds them
+ *  snippets of UNFILED_SNIPPET_CHARS in their `- <stamp> ` frame. `memory/recall-lane.ts` feeds them
  *  through the real renderer to size its reserve. The 200-token cap binds first at runtime; deriving
  *  from the shape means loosening that cap cannot overflow the reserve. */
 export function unfiledArchiveWorstCaseLines(): string[] {
-  const stampFrame = '- [2026-08-31T12:00:00.000Z] ';
+  const stampFrame = `- ${recordedInstant('2026-08-31T12:00:00.000Z')} `;
   return Array.from({ length: UNFILED_MAX_SNIPPETS }, () => stampFrame + 'x'.repeat(UNFILED_SNIPPET_CHARS));
 }

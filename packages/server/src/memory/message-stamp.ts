@@ -51,6 +51,13 @@ export function renderInstant(createdAt: string | number | null | undefined): st
   return `${f.local.format(d)} ${utcOffset(d, f.offset)}`;
 }
 
+/** The local day of a recorded instant, `YYYY-MM-DD`: the one form in which a memory or a briefing carries its day.
+ *  Null when unparseable, as `renderInstant`. */
+export function renderLocalDay(createdAt: string | number): string | null {
+  const d = new Date(normalizeCreatedAtUtc(createdAt) ?? Number.NaN);
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('en-CA');
+}
+
 /** How a person reads a time: the local clock with no offset ("1:57 PM"), the month and day only when the day is
  *  not today's, the year too only when it differs from now's. Null when unparseable, as `renderInstant`. */
 export function renderClockTime(createdAt: string | number | null | undefined, now: number = Date.now()): string | null {
