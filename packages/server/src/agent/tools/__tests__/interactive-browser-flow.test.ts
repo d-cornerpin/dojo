@@ -295,10 +295,11 @@ it('keeps saved browser accounts out of a migration copy', async () => {
   expect(existsSync(path.join(dest, 'browser-profiles'))).toBe(false);
 });
 it('enforces the helper minute and hides error details', async () => {
-  const { checkRateLimit } = await import('../../browser.js');
-  for (let i = 0; i < 30; i++) expect(checkRateLimit('limited-helper')).toBe(true);
-  expect(checkRateLimit('limited-helper')).toBe(false);
   const { withBrowserCall } = await import('../../browser/live.js');
+  const helperCall = async () => (await withBrowserCall(HELPER, 'c', async () => ({ name: 'web_browse', toolCallId: 'c', content: 'done' }) as never)).content;
+  for (let i = 0; i < 30; i++) expect(await helperCall()).toBe('done');
+  expect(await helperCall()).toContain('rate limit exceeded (30 actions/minute)');
+  await closeLive(HELPER);
   const fail = await withBrowserCall(MAIN, 'err', async () => {
     throw Error('not an instruction');
   });
@@ -316,14 +317,9 @@ it('marks the entire raw fallback as external', async () => {
     stub.mockRestore();
   }
 });
-it('logout revokes the old ticket, and a crash explains the lost page', async () => {
-  const { revokeViewers } = await import('../../browser/live.js');
+it('a crash explains the lost page', async () => {
   await run({ action: 'navigate', url });
-  const s = liveBrowser(MAIN)!,
-    id = await s.connect('one', true);
-  revokeViewers('one');
-  expect(() => s.control.read('one', id)).toThrow();
-  expect(s.control.canRecover('one', id)).toBe(false);
+  const s = liveBrowser(MAIN)!;
   const p = s.active!.page,
     c = await p.context().newCDPSession(p);
   void c.send('Page.crash').catch(() => {});

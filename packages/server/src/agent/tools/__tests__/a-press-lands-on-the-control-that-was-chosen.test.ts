@@ -85,3 +85,9 @@ it('keeps the other controls while an advert reloads and the address moves', asy
   await act({ action: 'click', ref: ref(next, 'Delete') });
   expect(await pressed()).toBe('pressed file 1');
 });
+
+it('says how many controls a selector fits, and presses none of them', async () => {
+  await open('/boxes');
+  expect(await act({ action: 'click', selector: 'button' })).toContain('Selector matched 3 elements');
+  expect(await pressed()).toBe('nothing pressed');
+});

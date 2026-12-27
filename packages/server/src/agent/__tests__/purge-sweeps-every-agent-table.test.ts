@@ -29,6 +29,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: (f: { severity?: string; card
 
 import { runMigrations } from '../../db/migrations.js';
 import { purgeAgentRows, PURGE_KEEPS } from '../purge.js';
+import { requestKey } from '../browser/handoff.js';
 import { tellOwner } from '../../healer/owner-notices.js';
 
 const DOOMED = 'agent-doomed';
@@ -167,6 +168,12 @@ describe('t189 B4: the purge sweeps every table with an agent_id column', () => 
     const ids = (db().prepare('SELECT id FROM budgets ORDER BY id').all() as Array<{ id: string }>).map((r) => r.id);
     expect(ids).toEqual(['agent_' + SURVIVOR, 'global_daily'].sort());
     expect(m.endedCards).toContain(`budget:agent_${DOOMED}`);
+  });
+
+  it('its open browser request goes, another agent\'s stays', () => {
+    for (const id of [DOOMED, SURVIVOR]) db().prepare("INSERT INTO config (key, value) VALUES (?, '{}')").run(requestKey(id));
+    purgeAgentRows(DOOMED);
+    expect(db().prepare("SELECT key FROM config WHERE key GLOB 'browser-request:*'").pluck().all()).toEqual([requestKey(SURVIVOR)]);
   });
 
   it('a purge is never blocked by ANOTHER agent\'s work that points at this agent\'s conversation or delivery', () => {

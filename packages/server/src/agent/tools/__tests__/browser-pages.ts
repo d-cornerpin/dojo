@@ -30,6 +30,7 @@ export async function browserPages(pages: Record<string, string | ((req: Incomin
   const act = async (args: Record<string, unknown>) => stripOutsideMarks(await text(MAIN, 'web_browse', args));
   return {
     act,
+    address: (path: string) => site + path,
     open: (path: string) => act({ action: 'navigate', url: site + path }),
     page: () => liveBrowser(MAIN)!.active!.page,
     /** The reference on the one line of a view that holds these words. */

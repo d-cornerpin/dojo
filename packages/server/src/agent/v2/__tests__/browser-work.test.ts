@@ -222,7 +222,7 @@ it.each(['before', 'during', 'after', 'delivered'])('restart %s return', async (
 import { seedTrackerTask } from '../../../work/__tests__/work-fixture.js';
 import { claimOccurrence, runsReadyToCloseOnDelivery } from '../../../work/occurrences.js';
 import { insertEngineEventIfAbsent } from '../../../memory/message-store.js';
-import { holdOf } from '../../../work/done/hold.js';
+import { holdOf, setHold } from '../../../work/done/hold.js';
 function startJob(scheduled: boolean) {
   const db = mockDb.current!,
     now = Date.now(),
@@ -392,13 +392,15 @@ it('a run whose page came back is not closed before the agent has looked, though
   expect(db.prepare('SELECT state FROM work WHERE id = ?').pluck().get(runId)).toMatch(/open|claimed/);
   expect(db.prepare("SELECT swept_at FROM messages WHERE origin_intent='browser_return'").pluck().get()).toBeNull();
 });
-it.each([[['Please sign in.']], [['', '']]])('a waiting request stands in Activity whether or not the agent spoke, so the owner gets no card (%j)', async (words) => {
+it.each([[['Please sign in.']], [['', '']]])('a waiting request stands in Activity whether or not the agent spoke, so the ladder leaves its task alone (%j)', async (words) => {
   const { db, taskId } = startJob(false);
   await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in' }, ...words, '');
   expect(items().filter((i) => i.browser)).toHaveLength(1);
   const { runLadder } = await import('../../../work/done/ladder.js');
-  await runLadder(Date.now() + 25 * 3600_000);
-  expect(db.prepare("SELECT count(*) FROM work_events WHERE work_id = ? AND kind = 'validation_escalated'").pluck().get(taskId)).toBe(0);
+  const steps = () => db.prepare('SELECT count(*) FROM work_events WHERE work_id = ?').pluck().get(taskId);
+  const before = steps();
+  for (const day of [1, 2, 3]) await runLadder(Date.now() + day * 25 * 3600_000);
+  expect(steps()).toBe(before);   // no hint, no review, no card
 });
 it('a restart long after Return still brings the agent back', async () => {
   await begin();
@@ -421,4 +423,37 @@ it('a restart while the agent works on the restart notice hands the notice back'
   db.prepare('UPDATE messages SET served_by_turn = ? WHERE id = ?').run(n, id);
   recoverBrowserRequests();
   expect(db.prepare('SELECT served_by_turn FROM messages WHERE id = ?').pluck().get(id)).toBeNull();
+});
+it('the owner ends the browser while it waits: the work is told the page is gone', async () => {
+  await begin();
+  await closeLive(MAIN);
+  expect(openRequest(MAIN)).toBeNull();
+  expect(events()).toEqual([expect.stringContaining('closed before Return')]);
+});
+it('a restart does not hand out a Return again that was answered', async () => {
+  startJob(false);
+  await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in' }, 'Please sign in.');
+  await giveBack();
+  await play('Here is the result.');
+  const db = mockDb.current!;
+  const served = () => db.prepare("SELECT served_by_turn FROM messages WHERE origin_intent='browser_return'").pluck().get();
+  const turn = served();
+  expect(turn).toBeTruthy();
+  db.prepare("UPDATE turns SET exit_reason = 'terminated' WHERE turn_number = ?").run(turn);
+  recoverBrowserRequests();
+  expect(served()).toBe(turn);
+});
+it('a hold the owner set while the page waited stays after Return', async () => {
+  const { taskId } = startJob(false);
+  await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in' }, 'Please sign in.');
+  expect(setHold(taskId, 'paused', 'Not this week', 'owner').ok).toBe(true);
+  await giveBack();
+  expect(holdOf(taskId)?.reason).toBe('Not this week');
+});
+it('a job that says nothing after Return is asked for its result', async () => {
+  startJob(false);
+  await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in' }, 'Please sign in.');
+  await giveBack();
+  await play({ action: 'state' }, '', 'The invoice is here.');
+  expect(items().some((i) => i.text.includes('The invoice is here.'))).toBe(true);
 });
