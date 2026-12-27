@@ -1744,7 +1744,7 @@ describe('runV2Turn integration', () => {
     const errors = (getBroadcastEventsByType('chat:error') as Array<{ code?: string; error?: string }>);
     const denied = errors.find((e) => e.code === 'ACCESS_DENIED');
     expect(denied).toBeDefined();
-    expect(denied!.error).toMatch(/access|Settings/i);
+    expect(denied!.error).toMatch(/not available.*Agents page/);
     expect(denied!.error).not.toMatch(/403|Forbidden/);
   });
 

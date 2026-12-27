@@ -35,21 +35,9 @@ describe('formatErrorForHuman (Tier D — user-facing)', () => {
     expect(out).not.toMatch(/for the day|until reset/i);
   });
 
-  it('all_providers_down reassures user that retries continue', () => {
-    const out = formatErrorForHuman('all_providers_down');
-    expect(out).toMatch(/retry|trying|every \d+/i);
-  });
-
-  it('disk_full names the concrete next action', () => {
-    const out = formatErrorForHuman('disk_full');
-    expect(out).toMatch(/Free up|space/);
-  });
-
   it('NEVER contains JSON or curly braces for any Tier D kind', () => {
     const kinds = [
       'auth_invalid', 'access_denied', 'quota_exhausted',
-      'no_models_available', 'all_providers_down',
-      'db_write_fail', 'disk_full', 'oom_restart',
     ] as const;
     for (const kind of kinds) {
       const out = formatErrorForHuman(kind, { providerName: 'TestProvider' });
@@ -97,9 +85,9 @@ describe('formatTierBNoteForAgent (agent-facing system note bodies)', () => {
       const note = formatTierBNoteForAgent(kind);
       // Heuristic: every Tier B template should imply an action the agent
       // can take or a message to send the user. Most contain "Tell"/"Re-"/
-      // "Try"/"Apologize"/"Continue"/"Adjust".
+      // "Try"/"Answer"/"Continue"/"Adjust".
       expect(note, `${kind} should be actionable`).toMatch(
-        /Tell|Re-|Try|Apologize|Continue|Adjust|Rephrase|Mention|Suggest|Use list|End|Update/i,
+        /Tell|Re-|Try|Answer|Continue|Adjust|Rephrase|Mention|Suggest|Use list|End|Update/i,
       );
     }
   });

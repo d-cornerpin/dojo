@@ -82,7 +82,7 @@ function cardText(providerId: string, reason: PermanentReason, modelId?: string)
         + 'The key is missing, expired or revoked: paste a fresh one in Settings → Providers. '
         + 'Until you do, the router uses it only when an agent has no other provider.';
     case 'access_refused':
-      return `Provider "${providerId}" refused access to ${modelNamed(modelId)} (HTTP 403). `
+      return `Provider "${providerId}" refused access to ${modelNamed(modelId)}. `
         + 'Enable that model on the account and press Sync Models and Pricing in Settings → Providers, or pick another model. '
         + 'Until you do, the router uses that model only when nothing else is left.';
   }

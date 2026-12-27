@@ -1,5 +1,5 @@
 // A model added on a plain OpenAI-compatible server gets one short test call: a reply call shows it can use tools,
-// words with the forced form accepted show it is text only, no answer refuses it. Other providers are never called.
+// words with the forced form accepted show it is text only (the one verdict that is stored), no answer refuses it. Other providers are never called.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
@@ -27,6 +27,7 @@ import { clearSecretsCache } from '../../../config/loader.js';
 import { getPrimaryAgentId } from '../../../config/platform.js';
 import { stoppedAgents } from '../../../agent/shared-state.js';
 import { probeByCall, backfillEmptyCapabilities } from '../../../services/capabilities.js';
+import { enforceModelCapabilities } from '../../../agent/v2/steps/call-llm/vision-gate.js';
 import { configRouter } from '../config.js';
 
 const db = (): Database.Database => mockDb.current!;
@@ -107,13 +108,23 @@ describe('adding a model from a plain server stores what the test call showed, o
   beforeEach(() => { seed(); });
 
   it.each([
-    [{ content: 'READY', replyCall: true }, ['text', 'tools']],
+    [{ content: 'READY', replyCall: true }, []],
     [{ content: 'Ready.', replyCall: false }, ['text']],
     [{ content: 'READY' }, []],
   ])('the answer %j stores %j', async (answer, caps) => {
     callModel.mockResolvedValue({ toolCalls: [], ...answer });
     expect((await add()).status).toBe(201);
     expect(capsOf('new-model')).toEqual(caps);
+  });
+
+  it('a model that passed is sent its first picture as it is', async () => {
+    callModel.mockResolvedValue({ content: 'READY', toolCalls: [], replyCall: true });
+    await add();
+    const { id } = db().prepare("SELECT id FROM models WHERE api_model_id = 'new-model'").get() as { id: string };
+    const picture = { type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/png' as const, data: 'aGk=' } };
+    const messages = [{ role: 'user' as const, content: [picture] }];
+    await enforceModelCapabilities(getPrimaryAgentId(), id, messages);
+    expect(messages[0].content).toEqual([picture]);
   });
 
   it('a model that did not answer is not added, and the owner is told why in plain words', async () => {

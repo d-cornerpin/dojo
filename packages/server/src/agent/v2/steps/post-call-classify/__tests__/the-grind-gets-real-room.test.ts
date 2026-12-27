@@ -77,11 +77,13 @@ describe('t195 — a grind retries once with MORE room', () => {
     const first = runEmptyResponse(freshState(), ctxFor(grind()));
     if (first.directive !== 'continue') throw new Error('unreachable');
     vi.clearAllMocks();
-    const second = runEmptyResponse(advance(first.state, { phase: 'postCallClassify' }), ctxFor(grind({ sent: 32_768, ceiling: 384_000 })));
+    const second = runEmptyResponse(advance(first.state, { phase: 'postCallClassify' }), { ...ctxFor(grind({ sent: 32_768, ceiling: 384_000 })), hasUnansweredUser: true });
     expect(second.directive).toBe('exit');
     const errs = broadcastSpy.mock.calls.map((c) => c[0] as { type: string; error?: string }).filter((e) => e.type === 'chat:error');
     expect(errs).toHaveLength(1);
     expect(errs[0].error).toMatch(/ran out of room/);
+    // The required reply still runs after this line, so it asks for nothing.
+    expect(errs[0].error).not.toMatch(/send this agent/);
     expect(reArmSpy).toHaveBeenCalledTimes(1);
   });
 });

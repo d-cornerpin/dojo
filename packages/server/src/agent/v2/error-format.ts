@@ -2,6 +2,7 @@
 // formatErrorForHuman: plain English for iMessage, dashboard, toast, Vitals proposals;
 // formatTierBNoteForAgent: a `[System: ...]` note persisted into history so the agent reads it next turn.
 
+import { settingsPath } from '@dojo/shared';
 import { fileHandoverWords, type TurnAddress } from './turn-address.js';
 
 export type ErrorKind =
@@ -24,12 +25,7 @@ export type ErrorKind =
   // Tier D (platform lock)
   | 'auth_invalid'
   | 'access_denied'
-  | 'quota_exhausted'
-  | 'no_models_available'
-  | 'all_providers_down'
-  | 'db_write_fail'
-  | 'disk_full'
-  | 'oom_restart';
+  | 'quota_exhausted';
 
 export interface ErrorContext {
   agentName?: string;
@@ -49,7 +45,7 @@ export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {})
       return `The model refused your last request because it held too many images. Tell the person you are talking to, and take the images in smaller groups.`;
 
     case 'vision_mismatch':
-      return `This model can't see images. Describe what you can from the filename and surrounding context, or suggest the owner switch to a vision-capable model in Settings.`;
+      return `This model can't see images. The picture was not seen. If a description of it now stands in its place, answer from that; if not, say you could not see it, and that a fallback vision model can be set in ${settingsPath('fallbackVision')}.`;
 
     case 'tools_unsupported':
       return "The model's server does not accept tool definitions; the Dojo has noted it. Try the same step again: your tools will reach you in a form this model takes, or another model will take the step.";
@@ -82,7 +78,7 @@ export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {})
       return `The model does not support what was sent. Try the same request without the unsupported attachment or tool, or take a different approach.`;
 
     case 'provider_garbage':
-      return `The provider sent a malformed response. Apologize to the person you are talking to and ask them to try again.`;
+      return `The provider sent a malformed response. Answer the request again.`;
 
     case 'repeated_text':
       return `Your last answer repeated the same words over and over and was cut off; none of it was sent. Answer again in your own words and keep it short; if the answer must be long, write it to a file and ${fileHandoverWords(ctx.address).trimEnd()}`;
@@ -91,11 +87,6 @@ export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {})
     case 'auth_invalid':
     case 'access_denied':
     case 'quota_exhausted':
-    case 'no_models_available':
-    case 'all_providers_down':
-    case 'db_write_fail':
-    case 'disk_full':
-    case 'oom_restart':
       return `A platform-level error occurred. The owner is being notified directly. End this turn.`;
   }
 }
@@ -113,27 +104,12 @@ export function formatErrorForHuman(kind: ErrorKind, ctx: ErrorContext = {}): st
         : `${agent}'s API key stopped working. Open Settings → Providers and check the key for whichever service ${agent} is using.`;
 
     case 'access_denied':
-      return `Your account doesn't have access to that model. Pick a different model in Settings.`;
+      return `${agent}'s model is not available${provider ? ` from ${provider}` : ''} any more. Pick another model for it on the Agents page.`;
 
     case 'quota_exhausted':
       return provider
         ? `${agent} is stopped: ${provider} says the account is out of credit or quota. Add credit with ${provider} or switch providers in Settings.`
         : `${agent} is stopped: its AI provider says the account is out of credit or quota. Add credit or switch providers in Settings.`;
-
-    case 'no_models_available':
-      return `No working model was found for ${agent}'s task. Check provider status in Settings → Providers.`;
-
-    case 'all_providers_down':
-      return `None of your AI providers are responding. Looks like an internet issue. The Dojo will keep trying every 5 minutes.`;
-
-    case 'db_write_fail':
-      return `The platform's storage is having a problem. Open the dashboard for recovery options.`;
-
-    case 'disk_full':
-      return `Your Mac's hard drive is full. Free up some space and the platform will resume.`;
-
-    case 'oom_restart':
-      return `The platform restarted because it ran out of memory.`;
 
     // Tier B kinds must not reach this surface: the caller routes them via formatTierBNoteForAgent.
     default:
@@ -179,7 +155,7 @@ export function honestStopWords(kind: HonestStopKind, ctx: HonestStopContext = {
   if (ctx.freeDown) return `${whose} is reached${money}, and none of the free models it can still use answered, so this agent's turn was not run. `
     + 'Your message is kept. It is tried again when you send this agent another message, and answered when the limit resets or is raised, or its models change.';
   return `${whose} is reached${money}, so this agent's turn was not run. `
-    + 'Your message is kept. It will be answered when the limit resets, or as soon as you raise the limit in Settings.';
+    + 'Your message is kept. It will be answered when the limit resets, or as soon as you raise the limit on the Ledger page.';
 }
 
 /** What becomes of the message a failed turn was answering: retried by itself, answered after a fix, or on the next message.

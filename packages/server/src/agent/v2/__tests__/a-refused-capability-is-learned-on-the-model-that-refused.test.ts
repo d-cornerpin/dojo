@@ -95,7 +95,18 @@ describe('a refused ability is learned on the model that refused', () => {
     expect(capsOf('routed-1')).not.toContain('vision');
   });
 
+  it.each([400, 500].flatMap((status) => [
+    [status, 'image input is not supported - hint: if this is unexpected, you may need to provide the mmproj'],
+    [status, 'messages[1]: unknown variant `image_url`, expected `text`'],
+  ] as const))('a refused picture told as HTTP %i "%s" is learned, and the agent is not in error', async (status, words) => {
+    await refuse(Object.assign(new Error(`${status} ${words}`), { status }), 'm', 'm');
+    expect(capsOf('m')).toEqual(['text', 'tools']);
+    expect((db().prepare('SELECT status FROM agents WHERE id = ?').get(AGENT) as { status: string }).status).not.toBe('error');
+  });
+
   it.each([
+    ['a plain server fault', Object.assign(new Error('500 Internal Server Error'), { status: 500 }), 'm'],
+    ['a refused sound part', new Error('400 unknown variant `input_audio`, expected one of `text`, `image_url`'), 'm'],
     ['a refusal that names neither ability', new Error('400 unrecognized request argument: foo'), 'm'],
     ['a refused tool_choice', new Error('400 tool_choice is not supported by this model'), 'm'],
     ['no open bag', TOOLS_REFUSED, null],

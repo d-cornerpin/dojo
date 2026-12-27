@@ -19,11 +19,6 @@ const ALL_TIER_D_KINDS: ErrorKind[] = [
   'auth_invalid',
   'access_denied',
   'quota_exhausted',
-  'no_models_available',
-  'all_providers_down',
-  'db_write_fail',
-  'disk_full',
-  'oom_restart',
 ];
 
 const ALL_TIER_B_KINDS: ErrorKind[] = [
@@ -72,9 +67,9 @@ describe('Tier D user-facing strings (formatErrorForHuman)', () => {
     it(`${kind}: ends with or contains a concrete next action`, () => {
       const out = formatErrorForHuman(kind, { providerName: 'Anthropic', agentName: 'Nephew' });
       // Heuristic: every Tier D template should point the user toward an
-      // action — Settings, dashboard, free up space, retry, etc.
+      // action: Settings, a page, etc.
       expect(out, `${kind} has no next-action language`).toMatch(
-        /Settings|dashboard|Free up|wait|retry|trying|restart|reauth|Open|Switch/i,
+        /Settings|Open|Pick/,
       );
     });
   }

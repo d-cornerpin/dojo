@@ -35,7 +35,7 @@ vi.mock('../../services/imessage-bridge.js', () => ({
 }));
 
 const AGENT = 'parked-desk';
-const CAUSE = 'Today\'s spending limit is reached ($2.00 of $1.00), so this agent\'s turn was not run. Your message is kept. It will be answered when the limit resets, or as soon as you raise the limit in Settings.';
+const CAUSE = 'Today\'s spending limit is reached ($2.00 of $1.00), so this agent\'s turn was not run. Your message is kept. It will be answered when the limit resets, or as soon as you raise the limit on the Ledger page.';
 
 beforeEach(async () => {
   for (const s of [runV2TurnSpy, broadcastSpy, sendAlertSpy, imessageSpy]) s.mockClear();

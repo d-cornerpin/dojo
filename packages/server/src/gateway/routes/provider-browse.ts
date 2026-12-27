@@ -183,16 +183,16 @@ providerBrowseRouter.post('/providers/:id/add-model', async (c) => {
         error: err instanceof Error ? err.message : String(err),
       });
     }
-    // A plain server's model gets one test call: what it showed is stored, and a model that did not answer is not added.
+    // A plain server's model gets one test call: one that takes text only is stored so, one that did not
+    // answer is not added, and any other stays unknown: the call shows nothing about pictures.
     const verdict = await probeByCall(modelId);
     if (verdict === 'none') {
       db.prepare('DELETE FROM models WHERE id = ?').run(modelId);
       const name = body.name ?? body.apiModelId;
       return c.json({ ok: false, error: `${name} did not answer a test call. Check that the server is running and the model name is right, then add it again.` }, 422);
     }
-    if (verdict) {
-      db.prepare("UPDATE models SET capabilities = ?, updated_at = datetime('now') WHERE id = ?")
-        .run(JSON.stringify(verdict === 'tools' ? ['text', 'tools'] : ['text']), modelId);
+    if (verdict === 'text') {
+      db.prepare(`UPDATE models SET capabilities = '["text"]', updated_at = datetime('now') WHERE id = ?`).run(modelId);
     }
   }
 

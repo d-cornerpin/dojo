@@ -24,7 +24,7 @@ const LEAD = 'This agent\'s turn was not run';
 type Cause = Exclude<RoutedSkip, 'excluded'>;   // no model is excluded when the owner is told
 // The words of each cause, for this agent; too_small names this agent's own floor.
 const CAUSE: Record<Cause, (agentId: string) => string> = {
-  budget: () => 'today\'s spending limit is reached for the models it could use. It runs again when the limit resets, or after you raise it in Settings',
+  budget: () => 'today\'s spending limit is reached for the models it could use. It runs again when the limit resets, or after you raise it on the Ledger page',
   rate_limit: () => 'the models it could use are rate-limited by their provider right now. The message waits and is answered when the limit clears',
   provider_down: () => 'the provider of the models it could use is not answering (check it in Settings → Providers)',
   capability: () => 'the only models it could use cannot use tools',

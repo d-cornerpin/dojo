@@ -54,7 +54,7 @@ export function classifyRecoverableProviderError(
   // when it did not, and only then its words, every status matched as a
   // token (digits inside "204015" are not a 401).
   const f = facts ?? classifyProviderErrorText(err);
-  if (f.class !== 'bad_request' && f.class !== 'unknown') return null;
+  if (f.class !== 'bad_request' && f.class !== 'unknown' && f.class !== 'server') return null;
   // An unrecognised string that names a credential is still not this classifier's business;
   // `api key` carries no status and no provider type, so the text classifier cannot see it.
   if (lower.includes('api key')) return null;
@@ -79,6 +79,26 @@ export function classifyRecoverableProviderError(
       kind: 'image_too_many',
     };
   }
+
+  // Ahead of the word rules below: a refused picture may also say "unexpected", "missing" or "input".
+  if (
+    (lower.includes('image') || lower.includes('vision')) &&
+    (lower.includes('not support') ||
+      lower.includes("don't support") ||
+      lower.includes('unsupported') ||
+      lower.includes('endpoints found that support') ||
+      lower.includes('no endpoints found') ||
+      lower.includes("can't handle") ||
+      lower.includes('cannot handle') ||
+      /unknown variant \W?image/.test(lower))
+  ) {
+    return {
+      kind: 'vision_mismatch',
+    };
+  }
+
+  // Some servers refuse a picture with a 500; every other server fault is the provider's own.
+  if (f.class === 'server') return null;
 
   if (
     (lower.includes('tool') || lower.includes('function')) &&
@@ -131,23 +151,6 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'provider_garbage',
-    };
-  }
-
-
-  if (
-    (lower.includes('image') || lower.includes('vision') || lower.includes('image_url')) &&
-    (lower.includes('not support') ||
-      lower.includes("don't support") ||
-      lower.includes('does not support') ||
-      lower.includes('unsupported') ||
-      lower.includes('endpoints found that support') ||
-      lower.includes('no endpoints found') ||
-      lower.includes("can't handle") ||
-      lower.includes('cannot handle'))
-  ) {
-    return {
-      kind: 'vision_mismatch',
     };
   }
 
@@ -212,8 +215,6 @@ export type PlatformErrorKind =
   | 'auth_invalid'
   | 'access_denied'
   | 'quota_exhausted';
-  // db_write_fail, disk_full, oom_restart, no_models_available and
-  // all_providers_down are detected elsewhere, not from an error string.
 
 export interface PlatformError {
   kind: PlatformErrorKind;

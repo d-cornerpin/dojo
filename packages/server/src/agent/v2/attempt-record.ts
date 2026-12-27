@@ -55,7 +55,7 @@ export function crossTurnFailureNote(toolName: string, hitCount: number): string
   if (hitCount < CROSS_TURN_FAILURE_NOTE_THRESHOLD) return null;
   return (
     `\n\n[Engine note: this exact ${toolName} call (same arguments) has now failed ` +
-    `${hitCount} times across separate turns. Do not retry it as-is. Change the ` +
+    `${hitCount} times. Do not retry it as-is. Change the ` +
     `approach, or mark the task blocked and state exactly what is missing.]`
   );
 }

@@ -86,8 +86,8 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
       }, { broadcast });
       return continueLoop(state);
     }
-    // A second grind after the steer: the person is told to send any message to try again, a claimed
-    // engine event is put back, and the turn exits with the reason.
+    // A second grind after the steer: the person is told, a claimed engine event is put back, and the turn
+    // exits with the reason; the required reply may still follow.
     logger.warn('v2: the output budget was spent grinding a SECOND time after the steer: giving up on this turn', {
       loopCount: state.loopCount, stopReason: result.stopReason,
     }, agentId);
@@ -95,7 +95,7 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
     broadcast({
       type: 'chat:error', cardClass: 'informational',
       agentId,
-      error: `${words ? 'Agent ran out of room twice without finishing its answer.' : 'Agent kept thinking until it ran out of room, twice, without answering.'}${draft ? ` What it wrote last is saved in ${draft.path}.` : ''}${ctx.hasUnansweredUser ? ` ${messageKeptWords('next-message')}` : ''}`,
+      error: `${words ? 'Agent ran out of room twice without finishing its answer.' : 'Agent kept thinking until it ran out of room, twice, without answering.'}${draft ? ` What it wrote last is saved in ${draft.path}.` : ''}`,
       code: 'MODEL_FAILED',
       severity: 'warning',
       retryable: true,

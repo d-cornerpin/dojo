@@ -106,6 +106,11 @@ export function namesMoney(lower: string): boolean {
     && !/per (second|minute|hour|day)|resource_exhausted/.test(lower);
 }
 
+/** A 404 that names the model: it is gone from this provider, or was never there. */
+function namesMissingModel(lower: string): boolean {
+  return lower.includes('model') && /not[ _]found|does not exist/.test(lower);
+}
+
 function statusToClass(status: number, providerType: string | null): ProviderErrorClass {
   const t = (providerType ?? '').toLowerCase();
   if (status === 401) return 'auth';
@@ -235,6 +240,7 @@ export function classifyProviderErrorText(text: string): ProviderErrorFacts {
     || /stream ended (without|before)|request ended without sending any chunks/.test(lower)) {
     return decided('network');
   }
+  if (hasStatusToken(lower, 404) && namesMissingModel(lower)) return decided('access_denied', 404);
   if (hasStatusToken(lower, 400) || hasStatusToken(lower, 404) || hasStatusToken(lower, 413)
     || hasStatusToken(lower, 422) || lower.includes('invalid_request_error')) {
     return decided('bad_request');
@@ -260,6 +266,7 @@ export function classifyProviderError(err: unknown): ProviderErrorFacts {
     let cls = statusToClass(status, providerType);
     // A 400 naming the money is not our request's fault: Anthropic bills an empty account as a 400.
     if (cls === 'bad_request' && status === 400 && namesMoney(message.toLowerCase())) cls = 'quota';
+    if (status === 404 && namesMissingModel(`${message} ${String(e.code)}`.toLowerCase())) cls = 'access_denied';
     return {
       class: cls,
       status,

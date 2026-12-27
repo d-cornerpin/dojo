@@ -72,8 +72,7 @@ export function brokenWords(agentId: string, injury: string): string | null {
       .get(agentId) as { agent: string; provider: string | null } | undefined;
     if (r) names = r;
   } catch { /* the id is still a name the owner can find */ }
-  const words = formatErrorForHuman(kind, { agentName: names.agent, providerName: names.provider ?? undefined });
-  return words.includes(names.agent) ? words : `${names.agent} has stopped: ${words}`;
+  return formatErrorForHuman(kind, { agentName: names.agent, providerName: names.provider ?? undefined });
 }
 
 // The one status writer moved this agent: incidents whose status it left are over; terminated ends all.

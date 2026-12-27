@@ -3,6 +3,7 @@ import {
   classifyRecoverableProviderError,
   classifyPlatformError,
 } from '../classifiers/provider.js';
+import { classifyProviderError } from '../../provider-error.js';
 
 describe('classifyRecoverableProviderError', () => {
   it('returns null for empty string', () => {
@@ -175,6 +176,26 @@ describe('classifyPlatformError (Tier D)', () => {
 
   it('returns null for ordinary 4xx (those are Tier B recoverable errors)', () => {
     expect(classifyPlatformError('400 invalid_request_error: bad image')).toBeNull();
-    expect(classifyPlatformError('404 model not found')).toBeNull();
+    expect(classifyPlatformError('404 page not found')).toBeNull();
+  });
+
+  it.each([
+    ['OpenAI', { type: 'invalid_request_error', code: 'model_not_found' }, '404 The model `gpt-old` does not exist or you do not have access to it.'],
+    ['a code alone', { code: 'model_not_found' }, '404 Resource unavailable'],
+    ['Anthropic', {}, '404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-old"}}'],
+    ['Ollama', {}, '404 {"error":"model \'small-model\' not found"}'],
+  ])('a 404 for a missing model is the owner\'s to fix: %s', (_who, body, message) => {
+    expect(classifyPlatformError(message, classifyProviderError({ status: 404, message, ...body }))?.kind).toBe('access_denied');
+  });
+
+  it('a missing model read back from its words alone is the same fault', () => {
+    expect(classifyPlatformError('404 model not found')?.kind).toBe('access_denied');
+  });
+
+  it('OpenRouter\'s "no endpoints found" is about what was asked, not a missing model', () => {
+    const message = '404 No endpoints found that support image input for this model';
+    const facts = classifyProviderError({ status: 404, message });
+    expect(classifyPlatformError(message, facts)).toBeNull();
+    expect(classifyRecoverableProviderError(message, facts)?.kind).toBe('vision_mismatch');
   });
 });

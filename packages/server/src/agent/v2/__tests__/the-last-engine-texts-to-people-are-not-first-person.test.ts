@@ -9,11 +9,10 @@ const FIRST_PERSON = /\bI\b|\bI'll\b|\bI've\b|\bI'm\b|\bmy\b|\bme\b/i;
 
 describe('engine texts to people carry no first person', () => {
   it('formatErrorForHuman (owner cards)', () => {
-    for (const k of ['no_models_available', 'all_providers_down'] as const) {
+    for (const k of ['auth_invalid', 'access_denied', 'quota_exhausted'] as const) {
       const t = formatErrorForHuman(k, { agentName: 'Quill' });
       expect(t, k).not.toMatch(FIRST_PERSON);
     }
-    expect(formatErrorForHuman('all_providers_down')).toContain('The Dojo will keep trying every 5 minutes');
   });
   it('the engine relay preface (sent with the "Dojo:" label)', () => {
     expect(engineRelayPreface(2)).toBe('Both results are in as the helpers delivered them; they were not combined, so here they are in full:');

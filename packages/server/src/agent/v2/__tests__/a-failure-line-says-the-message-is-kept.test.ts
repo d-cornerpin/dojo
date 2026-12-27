@@ -91,6 +91,7 @@ function madePlatformCard(agentId: string): boolean {
 const UNCLASSIFIED = 'something odd happened in the model call';
 const OUT_OF_CREDIT = 'API error 402: {"error":{"message":"Insufficient Balance"}}';
 const KEY_STOPPED = 'API error 401: {"error":{"message":"invalid x-api-key"}}';
+const MODEL_GONE = '404 The model `old-model` does not exist or you do not have access to it.';
 const NETWORK_DOWN = 'getaddrinfo ENOTFOUND api.example.com';
 
 describe('a person waiting: every failure line says his message was kept', () => {
@@ -122,6 +123,14 @@ describe('a person waiting: every failure line says his message was kept', () =>
     await failedCall(id, KEY_STOPPED, true);
     expect(lastToast(id)).toContain(messageKeptWords('after-fix'));
     expect(lastSystemNote(id)).toContain(messageKeptWords('after-fix'));
+  });
+
+  it('a model gone from its provider (404): the line names the agent, the provider and the page', async () => {
+    const id = freshAgent();
+    await failedCall(id, MODEL_GONE, true);
+    const { name, provider } = db().prepare(`SELECT a.name, p.name AS provider FROM agents a JOIN models m ON m.id = a.model_id
+      JOIN providers p ON p.id = m.provider_id WHERE a.id = ?`).get(id) as { name: string; provider: string };
+    expect(lastToast(id)).toBe(`${name}'s model is not available from ${provider} any more. Pick another model for it on the Agents page. ${messageKeptWords('after-fix')}`);
   });
 
   it('no network: the failed name lookup makes no platform error card at all; its request waits', async () => {
