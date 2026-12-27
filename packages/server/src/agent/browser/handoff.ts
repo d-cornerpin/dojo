@@ -34,6 +34,9 @@ export function waitForOwner(s: AgentBrowser, reason: string): OpenRequest | und
   changed();
   return req;
 }
+/** The task waits on the browser: its request is open, or its page came back and the agent has not looked yet. */
+export const waitsOnBrowser = (agentId: string, taskId: string): boolean => openRequest(agentId)?.work.taskId === taskId || !!getDb().prepare(
+  "SELECT 1 FROM messages WHERE agent_id = ? AND task_id = ? AND origin_intent = 'browser_return' AND served_by_turn IS NULL AND swept_at IS NULL").get(agentId, taskId);
 function changed() {
   void import('../../gateway/ws.js').then(({ broadcast }) => broadcast({ type: 'activity:changed' })).catch(() => { });
 }
@@ -45,9 +48,10 @@ async function wake(agentId: string) {
 const ENDED = {
   closed: 'The browser closed before Return. Tell the owner the page is gone. Check earlier effects before starting again.',
   returned: 'The owner gave the browser back. Read web_browse state first, then go on with that work. Do not repeat a submission or assume the sign-in worked.',
+  chat: 'The owner wrote in chat and you took the browser back. Go on with that work if it is not finished; do not repeat a submission. If the owner is still needed, use hand_over again.',
   restarted: 'The Dojo restarted while the owner was asked, and the page is gone. Check whether it was submitted before you open it again.',
 };
-/** Ends the request; true when there was one. With `how`, the agent is told; his own chat message needs no second wake. */
+/** Ends the request; true when there was one. With `how`, the agent is told, in the work it stopped in. */
 export function endRequest(agentId: string, how?: keyof typeof ENDED): boolean {
   const r = openRequest(agentId);
   if (!r) return false;
@@ -67,9 +71,9 @@ export function endRequest(agentId: string, how?: keyof typeof ENDED): boolean {
 // Reclaim only interrupted, unanswered turns. An ordinary Stop or a delivered result stays final.
 export function recoverBrowserRequests() {
   const db = getDb();
-  const notice = '[SOURCE: AGENT NOTICE from Dojo browser] The Dojo restarted after Return. The old page is gone. Check earlier effects before reopening it. ';
+  const notice = '[SOURCE: AGENT NOTICE from Dojo browser] The Dojo restarted and the old page is gone. Check earlier effects before reopening it. ';
   db.prepare(`UPDATE messages SET served_by_turn=NULL,content=?||substr(content,instr(content,'You had asked for:'))
-     WHERE origin_intent='browser_return' AND swept_at IS NULL AND id LIKE 'browser-return:%' AND instr(content,'The Dojo restarted while the owner was asked')=0
+     WHERE origin_intent='browser_return' AND swept_at IS NULL AND id LIKE 'browser-return:%'
      AND (served_by_turn IS NULL OR EXISTS(SELECT 1 FROM turns t WHERE t.agent_id=messages.agent_id
        AND t.turn_number=messages.served_by_turn AND (t.ended_at IS NULL OR t.exit_reason='terminated')
        AND coalesce(t.answered,0)=0 AND t.answer_message_id IS NULL))`).run(notice);

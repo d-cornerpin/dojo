@@ -6,7 +6,7 @@ import { redactText } from '../../inspect/redact.js';
 import { openAgentCall } from '../abortable-call.js';
 import { AgentBrowser } from './session.js';
 import { turnContext } from '../turn-context.js';
-import { BrowserFault } from './observe.js';
+import { BrowserFault, origin } from './observe.js';
 import { browserArgs } from './contract.js';
 import type { ToolResult } from '@dojo/shared';
 
@@ -35,6 +35,8 @@ export function revokeViewers(owner?: string) {
   for (const s of all.values()) s.control.signOut(owner);
 }
 const spare = (id: string) => 'work:' + id;
+// The last turn of each agent that worked in the second browser.
+const aside = new Map<string, number | undefined>();
 export async function closeLive(id: string) {
   await Promise.all([closeKey(id), closeKey(spare(id))]);
 }
@@ -106,7 +108,7 @@ export function idle(s: AgentBrowser) {
 export async function withBrowserCall(
   agentId: string,
   callId: string,
-  dispatch: () => Promise<ToolResult>, action?: unknown,
+  dispatch: () => Promise<ToolResult>, args: Record<string, unknown> = {},
 ): Promise<ToolResult> {
   if (!isPrimaryAgent(agentId)) {
     const { checkRateLimit } = await import('../browser.js');
@@ -118,22 +120,40 @@ export async function withBrowserCall(
         content: 'Error: Browser action rate limit exceeded (30 actions/minute). Wait before trying again.',
       };
   }
+  const { action } = args, ctx = turnContext(agentId), turn = ctx?.turnNumber, his = !!ctx?.address?.isOwner;
+  const main = liveBrowser(agentId), other = liveBrowser(spare(agentId)), req = main?.request;
+  // While the owner has the page, other work uses a second browser, and a turn stays in the one it began in.
+  const taken = !!ctx && !!main && (req ? req.turn !== turn : main.control.paused);
+  const held = turn !== undefined && aside.get(agentId) === turn && (!!other || !his || action === 'close');
+  // In a turn of his, a look at the page or going to its site takes it back.
+  const takesBack = taken && his && !held && (!req ? action !== 'navigate' || !main.control.watching
+    : action === 'navigate' ? [req.site, origin(main.active?.page.url() ?? '')].includes(origin(String(args.url)))
+      : action === 'state' || (action === 'close' && !other));
+  const separate = held || (taken && !takesBack);
+  if (separate && !other && action !== 'navigate')
+    return {
+      name: 'web_browse', toolCallId: callId, isError: action !== 'close',
+      content: (action === 'close' ? '' : 'Error: ') + 'No page is open in the separate browser for this work. Use navigate; it has no remembered sign-ins.' +
+        (his && req ? ' The other page still waits for the owner: if they are done there, use state to take it back.' : ''),
+    };
   const slot = openAgentCall(agentId, 'turn');
-  const main = liveBrowser(agentId), ctx = turnContext(agentId);
-  const chat = ctx?.address?.isOwner && ctx.turnNumber !== main?.request?.turn;
-  const separate = !!main && !chat && (main.request || main.control.paused) && ctx && ctx.turnNumber !== main.request?.turn;
-  const key = separate && (action !== 'close' || liveBrowser(spare(agentId))) ? spare(agentId) : agentId;
+  const key = separate ? spare(agentId) : agentId;
   const s = getSession(agentId, key);
+  if (separate && aside.get(agentId) !== turn) {
+    aside.set(agentId, turn);
+    s.note('This is a separate browser without the remembered sign-ins. The owner’s page stays as it is.' +
+      (his && req ? ' It still waits for them: if they say they are done there, use close, then state.' : ''));
+  }
   stopIdleClock('web:' + key);
   try {
     return await s.exclusive(async () => {
       slot.signal.throwIfAborted();
-      if (chat && s.request && action !== 'close') {
-        if (s.control.watching) throw new BrowserFault('OWNER_ACTIVE. Wait for Return to agent.');
+      if (takesBack && action !== 'close' && (s.request || s.control.paused)) {
+        if (s.control.watching) throw s.ownerHas();
         s.resume();
       }
       return current.run({ session: s, signal: slot.signal, pageAddress: s.active?.page.url() }, dispatch);
-    }, action !== 'close' && !(chat && s.request && !s.control.watching));
+    }, action !== 'close' && !(takesBack && !s.control.watching));
   } catch (err) {
     return {
       name: 'web_browse',

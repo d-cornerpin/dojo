@@ -99,6 +99,7 @@ const server = createServer((req, res) => {
     return;
   }
   res.setHeader('Content-Type', 'text/html');
+  if (req.url === '/ask') return void res.end('<title>Form</title><input id="name" value="kept"><button onclick="confirm(1)">Send</button>');
   res.end('<title>Report</title><button>Invoices</button><a href="/statement" download>Download statement</a>');
 });
 let url = '';
@@ -203,7 +204,7 @@ import { seedTrackerTask } from '../../../work/__tests__/work-fixture.js';
 import { claimOccurrence, runsReadyToCloseOnDelivery } from '../../../work/occurrences.js';
 import { insertEngineEventIfAbsent } from '../../../memory/message-store.js';
 import { holdOf } from '../../../work/done/hold.js';
-it.each([false, true])('continues a multi-turn task, scheduled=%s', async (scheduled) => {
+function startJob(scheduled: boolean) {
   const db = mockDb.current!,
     now = Date.now(),
     taskId = 'check-task';
@@ -243,6 +244,10 @@ it.each([false, true])('continues a multi-turn task, scheduled=%s', async (sched
     work,
     content: 'Prepare invoices',
   });
+  return { db, taskId, runId };
+}
+it.each([false, true])('continues a multi-turn task, scheduled=%s', async (scheduled) => {
+  const { db, taskId, runId } = startJob(scheduled);
   await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in' }, '', 'Sign in to finish the job.');
   expect(items().some((i) => i.browser)).toBe(true);
   expect(openRequest(MAIN)?.work).toMatchObject({ taskId, runId });
@@ -273,4 +278,128 @@ it('delivers the returned job’s PDF to Activity as a private attachment', asyn
     'Your statement is ready.',
   );
   expect(items().flatMap((i) => i.files.map((f) => f.name))).toContain('statement.pdf');
+});
+// The same local pages under another name: another site to the browser.
+const elsewhere = () => url.replace('127.0.0.1', 'localhost');
+const lastResult = () =>
+  mockDb.current!.prepare("SELECT content FROM messages WHERE role='tool' ORDER BY rowid DESC LIMIT 1").pluck().get() as string;
+const says = async (words: string) => expect((await submitUserMessage(MAIN, words)).ok).toBe(true);
+const page = () => liveBrowser(MAIN)?.active?.page.url();
+const events = () =>
+  mockDb.current!.prepare("SELECT content FROM messages WHERE origin_intent='browser_return'").pluck().all() as string[];
+
+it('an unrelated question leaves the waiting page and its request alone', async () => {
+  await begin();
+  await says('How is the weather tomorrow?');
+  await play({ action: 'navigate', url: elsewhere() }, { action: 'click', selector: 'button' }, 'Sunny.');
+  expect(page()).toBe(url + '/');
+  await says('Press the first button on that page.');
+  await play({ action: 'click', selector: 'button' }, 'Pressed.');
+  expect(page()).toBe(url + '/');
+  expect(openRequest(MAIN)?.reason).toBe('Sign in here');
+  await says("OK, I'm in");
+  await play({ action: 'close' }, { action: 'state' }, 'Got it.');
+  expect(lastResult()).toContain('page that waited for the owner');
+  expect(page()).toBe(url + '/');
+  expect(openRequest(MAIN)).toBeNull();
+});
+it('a press without a second page open does not take the waiting page back', async () => {
+  await begin();
+  await says('Press it for me.');
+  await play({ action: 'click', selector: 'button' }, 'I cannot see it yet.');
+  expect(lastResult()).toContain('use state to take it back');
+  expect(openRequest(MAIN)).not.toBeNull();
+});
+it('other work stays in its own browser when the owner returns the page, and its close never ends his', async () => {
+  await begin();
+  insertEngineEventIfAbsent({ id: 'other', agentId: MAIN, originIntent: 'task', content: 'Check the news' });
+  const steps: Array<Record<string, unknown>> = [
+    { action: 'navigate', url: elsewhere() }, { action: 'close' }, { action: 'close' }, { action: 'navigate', url: elsewhere() + '/one' },
+    { action: 'state' }, { action: 'navigate', url: elsewhere() + '/two' },
+  ];
+  callModelSpy.mockImplementation(async () => {
+    if (steps.length === 2) {
+      expect(openRequest(MAIN)).not.toBeNull();
+      await giveBack();
+    }
+    const s = steps.shift();
+    return { content: s ? '' : 'News read.', toolCalls: s ? [{ id: 'call-' + ++calls, name: 'web_browse', arguments: s }] : [],
+      inputTokens: 1, outputTokens: 1, stopReason: s ? 'tool_use' : 'end_turn' };
+  });
+  await runV2Turn(MAIN);
+  expect(steps).toHaveLength(0);
+  expect(page()).toBe(url + '/');
+});
+it('control taken without a request and left does not keep the agent out, and an open site question costs no form', async () => {
+  await says('Open the form.');
+  await play({ action: 'navigate', url: url + '/ask' }, 'Open.');
+  const s = liveBrowser(MAIN)!;
+  await s.connect('phone', true);
+  await s.active!.page.fill('#name', 'typed by hand');
+  void s.active!.page.click('button').catch(() => {});
+  await expect.poll(() => !!s.control.dialog).toBe(true);
+  s.control.revoke('phone');
+  await says('Go on.');
+  await play({ action: 'state' }, 'Going on.');
+  expect(lastResult()).not.toContain('OWNER_ACTIVE');
+  expect(await s.active!.page.inputValue('#name')).toBe('typed by hand');
+  await s.connect('phone', true);
+  s.control.revoke('phone');
+  await says('Open the report.');
+  await play({ action: 'navigate', url }, 'Open.');
+  expect(page()).toBe(url + '/');
+});
+it('a routine answered in chat closes on its result, not on the invitation', async () => {
+  const { runId } = startJob(true);
+  await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in' }, 'Please sign in.');
+  await says("OK, I'm in");
+  await play({ action: 'state' }, 'Thanks, I am looking.');
+  expect(openRequest(MAIN)).toBeNull();
+  expect(events()).toHaveLength(1);
+  expect(runsReadyToCloseOnDelivery()).toHaveLength(0);
+  await play('The balance is 25.');
+  const [ready] = runsReadyToCloseOnDelivery();
+  expect(ready.occurrenceId).toBe(runId);
+  const line = mockDb.current!.prepare('SELECT m.content FROM deliveries d JOIN messages m ON m.id = d.message_id WHERE d.id = ?').pluck().get(ready.deliveryId);
+  expect(line).toBe('The balance is 25.');
+});
+it('a run whose page came back is not closed before the agent has looked, though the next run is due', async () => {
+  const { db, taskId, runId } = startJob(true);
+  await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in' }, 'Please sign in.');
+  await giveBack();
+  db.prepare("UPDATE work SET next_run_at = ?, schedule_status = 'running' WHERE id = ?").run(Date.now() - 1000, taskId);
+  const { checkScheduledTasks } = await import('../../../scheduler/runner.js');
+  await checkScheduledTasks();
+  expect(db.prepare('SELECT state FROM work WHERE id = ?').pluck().get(runId)).toMatch(/open|claimed/);
+  expect(db.prepare("SELECT swept_at FROM messages WHERE origin_intent='browser_return'").pluck().get()).toBeNull();
+});
+it.each([[['Please sign in.'], 0], [['', ''], 1]])('the owner gets a card for a waiting task only when Activity shows no request (%j)', async (words, cards) => {
+  const { db, taskId } = startJob(false);
+  await play({ action: 'navigate', url }, { action: 'hand_over', reason: 'Sign in' }, ...(words as string[]), '');
+  expect(items().filter((i) => i.browser)).toHaveLength(1 - (cards as number));
+  const { runLadder } = await import('../../../work/done/ladder.js');
+  await runLadder(Date.now() + 25 * 3600_000);
+  expect(db.prepare("SELECT count(*) FROM work_events WHERE work_id = ? AND kind = 'validation_escalated'").pluck().get(taskId)).toBe(cards);
+});
+it('a restart long after Return still brings the agent back', async () => {
+  await begin();
+  await giveBack();
+  const db = mockDb.current!;
+  const { sweepBootStaleness } = await import('../../../work/work-reaper.js');
+  db.prepare("UPDATE messages SET created_at = created_at - ? WHERE origin_intent='browser_return'").run(40 * 60_000);
+  recoverBrowserRequests();
+  sweepBootStaleness();
+  const pending = () => db.prepare("SELECT count(*) FROM messages WHERE origin_intent='browser_return' AND served_by_turn IS NULL AND swept_at IS NULL").pluck().get();
+  expect(pending()).toBe(1);
+});
+it('a restart while the agent works on the restart notice hands the notice back', async () => {
+  await begin();
+  recoverBrowserRequests();
+  const db = mockDb.current!;
+  const { startTurn } = await import('../turn-record.js');
+  const id = db.prepare("SELECT id FROM messages WHERE origin_intent='browser_return'").pluck().get() as string;
+  const n = startTurn({ agentId: MAIN, kind: 'engine', subjectKind: 'engine_event', subjectId: id, rootKind: null, rootId: null, sourceMessageId: null, convKey: null });
+  db.prepare('UPDATE messages SET served_by_turn = ? WHERE id = ?').run(n, id);
+  recoverBrowserRequests();
+  expect(db.prepare('SELECT served_by_turn FROM messages WHERE id = ?').pluck().get(id)).toBeNull();
 });

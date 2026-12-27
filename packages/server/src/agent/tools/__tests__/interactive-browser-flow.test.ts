@@ -171,6 +171,7 @@ it('ties an authenticated Return and a second independent browser to the right t
   }
   expect(turned()[0].browser!.id).toBe(liveBrowser(MAIN)!.request!.id);
   expect(paused).toContain('paused');
+  expect(paused).toContain('in the chat, press Continue in browser');   // he wrote by text: Activity does not show it
   expect(await run({ action: 'state' })).toContain('OWNER_ACTIVE');
   expect(liveBrowser(MAIN)?.control.paused).toBe(false);
   const { token } = await (await app.request('/test-session')).json();
@@ -239,7 +240,8 @@ it('ties an authenticated Return and a second independent browser to the right t
   db.prepare('UPDATE messages SET seen_at=created_at WHERE id=?').run(final.id);
   expect(turned().map((i) => i.id)).toContain(final.id);
   turn.turnNumber = start(null);
-  await run({ action: 'hand_over', reason: 'Confirm the second account.' });
+  turn.address = owner;
+  expect(await run({ action: 'hand_over', reason: 'Confirm the second account.' })).toContain('under Activity, press Continue in browser');
   const follow = insertMessage({
     agentId: MAIN,
     role: 'assistant',
@@ -251,9 +253,11 @@ it('ties an authenticated Return and a second independent browser to the right t
   turn.address = { ...owner, kind: 'engine', isOwner: false };
   const second = await run({ action: 'navigate', url: url + '?second' });
   expect(second).toContain('Billing');
+  expect(second).toContain('separate browser without the remembered sign-ins');
   expect(liveBrowser(MAIN)?.active?.page.url()).toBe(url);
   expect(liveBrowser(MAIN)?.request?.reason).toContain('Confirm');
   turn.address = owner;
+  turn.turnNumber = start(null);
   insertMessage({ agentId: MAIN, role: 'user', content: "OK, I'm in" });
   expect(await run({ action: 'state' })).toContain('Billing');
   expect(liveBrowser(MAIN)?.request).toBeUndefined();

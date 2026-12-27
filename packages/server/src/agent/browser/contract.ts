@@ -70,7 +70,7 @@ export function interactiveTool(original: ToolDefinition): ToolDefinition {
   return {
     ...original,
     description:
-      'Interactive browser. Navigate once, then pick a ref from the latest result, e.g. {"action":"click","ref":"r425"}. Copy the ref as a quoted string, never a number. For textboxes use type with text, dropdowns use select with option and checkboxes use check with checked=true or false. Use state to refresh or search. Each action reports what changed. Never retry an uncertain submission. Use extract with a goal for longer text. hand_over pauses for the dashboard owner. Give a short reason. Wait for the return notice. mode=mac reopens on this Mac when native controls are needed. Use link for a control address. close ends the session.',
+      'Interactive browser. Navigate once, then pick a ref from the latest result, e.g. {"action":"click","ref":"r425"}. Copy the ref as a quoted string, never a number. For textboxes use type with text, dropdowns use select with option and checkboxes use check with checked=true or false. Use state to refresh or search. Each action reports what changed. Never repeat a possible submission. Use extract with a goal for longer text. hand_over gives the page to the owner: give a short reason, tell them in one reply what to finish, then end your turn. You are called when they return it. mode=mac reopens on this Mac when native controls are needed. Use link for a control address. close ends the session.',
     effects: [
       ...(original.effects ?? []),
       { kind: 'fs_read', from: 'args.path', leaves: true },

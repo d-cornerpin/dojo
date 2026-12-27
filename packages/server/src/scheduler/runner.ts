@@ -137,7 +137,7 @@ export async function checkScheduledTasks(): Promise<void> {
   `).all(nowMs) as Array<{ id: string; holder: string | null }>;
   const ready = new Map(overdueOpen.length ? runsReadyToCloseOnDelivery().map((r) => [r.taskId, r] as const) : []);
   for (const row of overdueOpen) {
-    if(row.holder && (await import('../agent/browser/handoff.js')).openRequest(row.holder)?.work.taskId===row.id)continue;
+    if (row.holder && (await import('../agent/browser/handoff.js')).waitsOnBrowser(row.holder, row.id)) continue;
     if (row.holder && activeRuns.has(row.holder)) continue;   // in any turn, also one just starting
     const r = ready.get(row.id);
     const h = r?.handedIn ? latestHandIn(row.id) : null;

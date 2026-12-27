@@ -75,19 +75,23 @@ export class AgentBrowser {
     for (const secret of this.sensitive) text = text.replaceAll(secret, '•••');
     return text;
   };
-  private note(text: string) {
+  note(text: string) {
     if (!this.events.includes(text)) this.events = this.events.slice(-5).concat(text);
   }
   private invalidate() {
     for (const tab of this.tabs.values()) tab.view.invalidate();
     this.control.resetGeometry();
   }
+  ownerHas() {
+    return new BrowserFault('OWNER_ACTIVE. The owner has this page. Tell them in one reply what to finish and to press Return to agent, then end your turn.' +
+      (this.request ? ' You are called when they return it.' : ''));
+  }
   async exclusive<T>(fn: () => Promise<T>, agent = false): Promise<T> {
     const gen = this.generation;
     const run = async () => {
       if (this.disposed) throw noPage();
       if (agent && (gen !== this.generation || this.control.paused || (this.request && turnContext(this.agentId)?.turnNumber === this.request.turn)))
-        throw new BrowserFault('OWNER_ACTIVE. Wait for the owner to return control.');
+        throw this.ownerHas();
       return fn();
     };
     this.pending++;
@@ -129,7 +133,11 @@ export class AgentBrowser {
     this.generation++;
     this.invalidate();
     this.control.paused = false;
-    if (this.request) endRequest(this.agentId);
+    this.control.dismiss();
+    if (this.request) {
+      this.note('This is the page that waited for the owner (' + outsideSpan(this.request.reason) + '). That request is now closed. Go on with its work too.');
+      endRequest(this.agentId, this.request.work.taskId ? 'chat' : undefined);
+    }
     this.request = undefined;
   }
   async release(owner: string, id: string, resume: boolean) {
@@ -475,7 +483,7 @@ export class AgentBrowser {
     if (a.action === 'hand_over') {
       const address = turnContext(this.agentId)?.address;
       if (address?.kind === 'person' && !address.isOwner) throw new BrowserFault('Only the owner can take over. Ask the owner to open the dashboard.');
-      if (this.deps.parallel || this.request) throw new BrowserFault('An owner request already waits. Continue other work or ask the owner in chat.');
+      if (this.deps.parallel || this.request) throw new BrowserFault('The owner already has a page, and only one can wait. Go on with other work, or ask the owner in chat.');
       const mac = a.mode === 'mac' || this.deps.helper;
       if (mac) {
         await this.control.detach();
@@ -492,7 +500,9 @@ export class AgentBrowser {
       return (
         'Browser paused. ' +
         (mac ? 'A new Mac window was opened with cookies, not an unsaved form. ' : '') +
-        'Tell the owner what to finish. Wait for Return to agent or their confirmation in chat.'
+        'Tell the owner in one reply what to finish: in the dashboard, ' +
+        ((address?.deliveryChannel ?? 'dashboard') === 'dashboard' ? 'under Activity' : 'in the chat') +
+        ', press Continue in browser, then Return to agent. Then end your turn.' + (this.request ? ' You are called when they return it.' : '')
       );
     }
     if (a.action === 'state') return this.view(tab, a.query, a.cursor);

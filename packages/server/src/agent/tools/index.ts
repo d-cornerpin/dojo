@@ -91,7 +91,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
     const {normalizeBrowserArgs}=await import('../browser/contract.js');
     toolCall={...toolCall,arguments:normalizeBrowserArgs(toolCall.arguments??{})};
     const {withBrowserCall}=await import('../browser/live.js');
-    return withBrowserCall(agentId,toolCall.id,()=>dispatchToolCall(agentId,toolCall),toolCall.arguments?.action);
+    return withBrowserCall(agentId,toolCall.id,()=>dispatchToolCall(agentId,toolCall),toolCall.arguments);
   }
   return dispatchToolCall(agentId,toolCall);
 }

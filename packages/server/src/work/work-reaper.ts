@@ -203,7 +203,7 @@ export function sweepBootStaleness(): { suppressed: number; swept: number; heldT
 
   // Another agent's request never served is stale history too, closed silently, unless its asker still waits on it.
   // Engine events still inside their delivery lifecycle (a future retry backoff, or recorded attempts under
-  // the max) are excluded, and so is a reminder, which runs its own lifecycle; mass backlog is swept. Keeping them cannot storm: `getPendingEngineEvent`
+  // the max) are excluded, and so are a reminder and a returned browser, which run their own lifecycle; mass backlog is swept. Keeping them cannot storm: `getPendingEngineEvent`
   // (agent/v2/counterparty.ts) never wakes on a row past the expiry horizon or at max attempts.
   // The `IS NOT NULL` guard matters: a NULL `next_attempt_at` makes the whole NOT(...) NULL and would
   // shield all plain engine backlog. `sweepByRowid` does the disposal and re-applies its own guards per
@@ -211,7 +211,7 @@ export function sweepBootStaleness(): { suppressed: number; swept: number; heldT
   const staleRows = db.prepare(
     `SELECT m.seq AS rowid, m.agent_id AS agent_id FROM messages AS m
       WHERE m.role = 'user' AND (m.lane = 'events' OR (m.lane = 'a2a' AND m.a2a_intent IN (${REPLY_NEEDED_SQL})))
-        AND m.served_by_turn IS NULL AND m.swept_at IS NULL AND m.origin_intent IS NOT 'scheduler' AND NOT ${openPieceOnSql('m.a2a_thread_id')}
+        AND m.served_by_turn IS NULL AND m.swept_at IS NULL AND COALESCE(m.origin_intent, '') NOT IN ('scheduler', 'browser_return') AND NOT ${openPieceOnSql('m.a2a_thread_id')}
         AND m.created_at < (unixepoch('now', '-30 minutes') * 1000)
         AND NOT ((m.next_attempt_at IS NOT NULL AND m.next_attempt_at > (unixepoch('now') * 1000))
                  OR (m.delivery_attempts > 0 AND m.delivery_attempts < ${ENGINE_EVENT_MAX_ATTEMPTS}))`,
