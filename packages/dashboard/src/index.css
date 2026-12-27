@@ -879,11 +879,11 @@ details[open] > summary::after { transform: rotate(45deg); }
   color: var(--accent-ink); background: var(--accent-soft);
 }
 .room-menu-key { margin-right: auto; }
-/* The browser and canvas buttons come and go at the header's end, and the shade button slides aside for them. */
-.room { --recall: 0px; --key: 50px; --canvas: 52px; --browser: 64px; }
-.room:has(.room-head .recall) { --recall: var(--canvas); }
-.room:has(.room-head .browser-key) { --recall: var(--browser); }
-.room:has(.room-head .browser-key):has(.room-head .recall) { --recall: calc(var(--canvas) + var(--browser)); }
+/* The browser and canvas buttons come and go at the header's end, and the shade button slides aside for them,
+   each by one step: a button and the gap beside it. */
+.room { --recall: 0px; --key: 54px; }
+.room:has(.room-head :is(.recall,.browser-key)) { --recall: var(--key); }
+.room:has(.room-head .browser-key):has(.room-head .recall) { --recall: calc(2 * var(--key)); }
 .room-head { padding-right: var(--recall); transition: padding-right var(--turn); }
 .room-head :is(.recall,.browser-key) { position: absolute; right: 0; }
 .room-head .recall { animation: room-in var(--turn); }
@@ -1683,7 +1683,7 @@ th button { font: inherit; letter-spacing: inherit; text-transform: inherit; }
     --read: max(var(--room-top),var(--inset) + .92 * var(--dia) + 64px);
     --measure: min(580px,100% - 14px); --side: calc((100% - var(--measure)) / 2);
     --foot: calc(10px + env(safe-area-inset-bottom,0px));
-    --key: 44px; --canvas: var(--key); --browser: var(--key);
+    --key: 44px;
   }
   .room[data-compact="true"] { --dia: 28px; --shift: 37px; --read: var(--room-top); }
   .room[data-compact="true"] .room-agent {

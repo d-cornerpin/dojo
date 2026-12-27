@@ -1,4 +1,4 @@
-// The header's own markup and styles, laid out by a real browser at the widths of phones.
+// The header's own markup and styles, laid out by a real browser from phones to wide desktops.
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,7 +35,7 @@ beforeAll(async () => {
 });
 afterAll(() => browser?.close());
 
-it.each([320, 360, 375, 390, 414, 430])('at %i px one, two or three buttons stand evenly beside the orb', async width => {
+it.each([320, 360, 375, 390, 414, 430, 768, 769, 1024, 1440, 1920])('at %i px one, two or three buttons stand evenly beside the orb', async width => {
   const tab = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
   for (const which of shown) {
     await tab.setContent(`<style>${css}</style>${page(which)}`);
@@ -46,10 +46,10 @@ it.each([320, 360, 375, 390, 414, 430])('at %i px one, two or three buttons stan
     expect(buttons).toHaveLength(which.length + 1);
     expect(buttons[0].left).toBeGreaterThan(orb);
     expect(buttons.at(-1)!.right).toBeLessThanOrEqual(width);
-    // Neighbours touch without overlapping: one even step, as wide as a button.
+    // One even step: on a phone neighbours touch without overlapping, on a wider screen 10 px lie between them.
     for (const [i, b] of buttons.entries()) {
       expect(b.height).toBeGreaterThanOrEqual(44);
-      if (i) expect(b.left).toBeCloseTo(buttons[i - 1].right, 1);
+      if (i) expect(b.left).toBeCloseTo(buttons[i - 1].right + (width > 768 ? 10 : 0), 1);
     }
   }
   await tab.close();
