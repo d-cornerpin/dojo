@@ -54,4 +54,17 @@ describe('a refused router dimension save says so', () => {
     await waitFor(() => expect(api.updateDimension).toHaveBeenCalledWith('task-fit', { isEnabled: false }));
     await waitFor(() => expect(toasts.calls).toContainEqual({ level: 'error', message: REFUSAL }));
   });
+
+  it('a weight that was not saved gives way to the stored one', async () => {
+    mocked().updateDimension.mockResolvedValue({ ok: false, error: REFUSAL } as never);
+    render(<ToastProvider><RouterTab /></ToastProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Keyword backup weights' }));
+    const field = screen.getByRole('spinbutton', { name: 'Task fit weight' }) as HTMLInputElement;
+    for (const typed of ['1.5', '', '0.7']) {
+      fireEvent.change(field, { target: { value: typed } });
+      fireEvent.blur(field);
+      await waitFor(() => expect(field.value).toBe('0.5'));
+    }
+    expect(api.updateDimension).toHaveBeenCalledTimes(1);
+  });
 });

@@ -138,7 +138,7 @@ export const CapabilityModelCard = ({
       </div>
 
       {!hasAnyOption ? (
-        <Note kind="warn">No model for this is turned on. Turn one on above.</Note>
+        <p className="t-desc">No model for this is turned on.</p>
       ) : configuredButInvalid ? (
         <Note kind="warn">The saved model is gone. Pick another.</Note>
       ) : null}
@@ -359,8 +359,6 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
       )}
     >
       <div className="space-y-4" data-unsaved={unsaved}>
-      <p className="t-desc">Fixes small problems daily and asks before big ones, on the Vitals page.</p>
-
       <div>
         <Field label="Healer model">
           <Select value={healerModelId} onChange={(e) => setHealerModelId(e.target.value)}>

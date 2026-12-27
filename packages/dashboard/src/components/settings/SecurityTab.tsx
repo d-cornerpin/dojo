@@ -52,16 +52,14 @@ export const SecurityTab = () => {
       name="Where your data can leave this Mac"
       needs={exits.status === 'failed' && <LoadFailed what="the list" error={exits.error} onRetry={exits.reload} />}
       closed={exits.status === 'ready' && (
-        <p className="t-desc">{items.length === 0 ? 'Nothing leaves this Mac' : `${items.length} place${items.length === 1 ? '' : 's'}`}</p>
+        <p className="t-desc">{`${items.length} place${items.length === 1 ? '' : 's'}`}</p>
       )}
     >
       <div className="space-y-3">
         <div className="t-desc">Read-only. Change these under Providers, Channels, Integrations, Voice, Models or Dojo.</div>
         {exits.status === 'loading' ? (
           <Loading />
-        ) : exits.status === 'failed' ? null : items.length === 0 ? (
-          <div className="t-desc">Nothing leaves this Mac right now.</div>
-        ) : (
+        ) : exits.status === 'failed' ? null : (
           <ul className="space-y-2">
             {items.map((e, i) => (
               <li key={i} className="break-words">

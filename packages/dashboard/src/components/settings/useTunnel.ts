@@ -75,14 +75,14 @@ export const useTunnel = () => {
     setActing(true);
     setActionError(null);
     try {
-      if (mode === 'named' && token.trim()) {
-        const saved = await api.request('/system/tunnel/token', {
+      // A typed token carries the address with it. Without one, only a non-empty address is sent: the field
+      // starts empty after a time on Quick, and sending that would wipe the stored address.
+      const key = token.trim();
+      const url = namedUrl.trim();
+      if (mode === 'named' && (key || url)) {
+        const saved = await api.request(key ? '/system/tunnel/token' : '/system/tunnel/named-url', {
           method: 'POST',
-          body: JSON.stringify({
-            token: token.trim(),
-            // Send the URL alongside the token so it's persisted in the same call
-            url: namedUrl.trim() || null,
-          }),
+          body: JSON.stringify(key ? { token: key, url: url || null } : { url }),
         });
         if (!saved.ok) {
           setActionError(saved.error);

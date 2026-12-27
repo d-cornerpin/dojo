@@ -69,6 +69,7 @@ export const RouterTab = () => {
     const res = await api.updateDimension(dimensionId, updates);
     if (!res.ok) toast.error(res.error ?? 'The routing change could not be saved.');   // e.g. the weights-must-sum refusal
     await loadConfig();
+    return res.ok;
   };
 
   const handleTest = async (prompt: string) => {

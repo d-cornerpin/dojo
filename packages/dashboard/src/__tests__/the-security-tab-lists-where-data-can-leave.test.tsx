@@ -40,19 +40,12 @@ describe('The Security tab lists where data can leave this Mac', () => {
     expect(screen.getByText('Messages forwarded through your channel')).toBeTruthy();
   });
 
-  it('⚠ nothing leaving says so plainly', async () => {
-    mocked().getDataExits.mockResolvedValue({ ok: true, data: [] } as never);
-    render(<SecurityTab />);
-
-    expect(await screen.findByText('Nothing leaves this Mac right now.')).toBeTruthy();
-  });
-
   it('⚠ never says nothing leaves before the list has loaded', async () => {
     mocked().getDataExits.mockReturnValue(new Promise(() => undefined) as never);
     render(<SecurityTab />);
 
     await screen.findByText('Where your data can leave this Mac');
-    expect(screen.queryByText('Nothing leaves this Mac right now.')).toBeNull();
+    expect(screen.queryByText(/Nothing leaves/)).toBeNull();
   });
 
   it('⚠ a refused read says the list could not be loaded, not that nothing leaves', async () => {
@@ -61,6 +54,6 @@ describe('The Security tab lists where data can leave this Mac', () => {
 
     expect(await screen.findByText(/Could not load the list: Server error/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
-    expect(screen.queryByText('Nothing leaves this Mac right now.')).toBeNull();
+    expect(screen.queryByText(/Nothing leaves/)).toBeNull();
   });
 });

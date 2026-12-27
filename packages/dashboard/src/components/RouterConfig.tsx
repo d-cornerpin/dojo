@@ -41,7 +41,7 @@ interface AvailableModel {
 interface RouterConfigProps {
   config: RouterConfigData;
   onUpdateTierModels: (tierId: string, models: Array<{ modelId: string; priority: number }>) => Promise<void>;
-  onUpdateDimension: (dimensionId: string, updates: { weight?: number; isEnabled?: boolean }) => Promise<void>;
+  onUpdateDimension: (dimensionId: string, updates: { weight?: number; isEnabled?: boolean }) => Promise<boolean>;
 }
 
 export const RouterConfig = ({ config, onUpdateTierModels, onUpdateDimension }: RouterConfigProps) => {
@@ -209,16 +209,17 @@ const DimensionRow = ({
   onUpdate,
 }: {
   dimension: Dimension;
-  onUpdate: (updates: { weight?: number; isEnabled?: boolean }) => Promise<void>;
+  onUpdate: (updates: { weight?: number; isEnabled?: boolean }) => Promise<boolean>;
 }) => {
   const [weight, setWeight] = useState(dimension.weight.toString());
   const [saving, setSaving] = useState(false);
 
   const handleWeightSave = async () => {
     const val = parseFloat(weight);
-    if (isNaN(val) || val < 0 || val > 1) return;
     setSaving(true);
-    await onUpdate({ weight: val });
+    // A weight that was not saved gives way to the stored one.
+    const saved = val >= 0 && val <= 1 && await onUpdate({ weight: val });
+    if (!saved) setWeight(dimension.weight.toString());
     setSaving(false);
   };
 

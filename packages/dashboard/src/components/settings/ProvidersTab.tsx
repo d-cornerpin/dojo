@@ -120,6 +120,7 @@ export const ProvidersTab = () => {
               <ProviderEditForm
                 provider={provider}
                 onSaved={() => { loadProviders(); setEditingId(null); }}
+                onWritten={() => { loadProviders(); }}
                 onCancel={() => setEditingId(null)}
               />
             )}
@@ -223,8 +224,8 @@ const PatienceFields = ({
 // THE PER-PROVIDER EDITOR. `PATCH /providers/:id` writes only the fields it is given, and this
 // form only gives it the fields the user altered; patience keeps its own narrow door and the
 // identity fields have theirs, so neither rewrites the other and the user still sees one Save.
-const ProviderEditForm = ({ provider, onSaved, onCancel }: {
-  provider: Provider; onSaved: () => void; onCancel: () => void;
+const ProviderEditForm = ({ provider, onSaved, onWritten, onCancel }: {
+  provider: Provider; onSaved: () => void; onWritten: () => void; onCancel: () => void;
 }) => {
   // The pair is offered only where the stream watchdog actually arms: Ollama bounds its call
   // with a single 5-minute fetch timeout and the Agent SDK transport has no watchdog at all.
@@ -296,33 +297,38 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
     // is "do not call this door"; a `null` key is "call it and clear the number".
     const speedMoved = 'prefillTokensPerSec' in numbers.edits;
 
-    if (Object.keys(edit).length === 0 && !patienceMoved && !speedMoved) {
+    // While the last check failed, Save tries the connection again even with nothing to write.
+    const retry = status === 'invalid';
+    if (Object.keys(edit).length === 0 && !patienceMoved && !speedMoved && !retry) {
       onCancel(); return;
     }
+    // An earlier write of this Save may have been accepted, so a refusal reloads the list too.
+    const refused = (message: string): void => { setError(message); setStatus(retry ? 'invalid' : 'idle'); onWritten(); };
 
     setStatus('saving');
     if (patienceMoved) {
       const p = await api.updateProviderResponsePatience(provider.id, {
         firstChunkTimeoutMs: first.ms, streamIdleTimeoutMs: idle.ms,
       });
-      if (!p.ok) { setError(p.error); setStatus('idle'); return; }
+      if (!p.ok) { refused(p.error); return; }
     }
     if (speedMoved) {
       const s = await api.updateProviderPrefillThroughput(provider.id, numbers.edits.prefillTokensPerSec ?? null);
-      if (!s.ok) { setError(s.error); setStatus('idle'); return; }
+      if (!s.ok) { refused(s.error); return; }
     }
 
-    let revalidationRequired = false;
+    let revalidationRequired = retry;
     if (Object.keys(edit).length > 0) {
       const result = await api.updateProvider(provider.id, edit);
-      if (!result.ok) { setError(result.error); setStatus('idle'); return; }
-      revalidationRequired = result.revalidationRequired === true;
+      if (!result.ok) { refused(result.error); return; }
+      revalidationRequired ||= result.revalidationRequired === true;
     }
 
     // The badge the server cleared is a claim about a connection nobody has tried yet, so save,
     // then run the EXISTING validate route as a separate call: a write door that reached out to
     // a local box would hold the user's Save open for as long as that box takes to time out.
     if (!revalidationRequired) { onSaved(); return; }
+    onWritten();
     setStatus('validating');
     const valResult = await api.validateProvider(provider.id);
     if (valResult.ok && valResult.data.valid) {
@@ -522,16 +528,19 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel, pen
       return null;
     }
 
-    const id = name.toLowerCase().replace(/[^a-z0-9]/g, '-');
-    // The server writes over a provider with the same id, so a name that is taken is refused here.
+    // The server writes over a provider with the same id: a taken name is refused, a taken id is numbered.
     const list = await api.getProviders();
+    const others = list.ok ? list.data.filter((p) => !created.current.has(p.id)) : [];
     const refused = !list.ok ? list.error
-      : !created.current.has(id) && list.data.some((p) => p.id === id) ? 'That name is already used. Pick another name.' : null;
+      : others.some((p) => p.name.toLowerCase() === name.toLowerCase()) ? 'That name is already used. Pick another name.' : null;
     if (refused) {
       setError(refused);
       setStatus('idle');
       return null;
     }
+    const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '-');
+    let id = slug;
+    for (let n = 2; others.some((p) => p.id === id); n++) id = `${slug}-${n}`;
     const result = await api.createProvider({
       id,
       name,

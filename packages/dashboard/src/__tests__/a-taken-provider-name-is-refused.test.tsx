@@ -1,4 +1,4 @@
-// Adding a provider under a name another one holds is refused; the form's own provider may be tried again.
+// Adding a provider under a name another one holds is refused; a taken id alone is numbered; the form's own provider may be tried again.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -29,6 +29,17 @@ describe('a provider name that is taken', () => {
     addWithKey(container);
     await screen.findByText('That name is already used. Pick another name.');
     expect(api.createProvider).not.toHaveBeenCalled();
+  });
+
+  it('a different name that makes the same id is added under a numbered one', async () => {
+    server.ids = ['--'];
+    const { container } = render(<AddProviderForm onAdded={() => {}} />);
+    fireEvent.change(container.querySelector('input[type="text"]')!, { target: { value: '会社' } });
+    addWithKey(container);
+    await screen.findByText(/Provider added but validation failed/);
+    addWithKey(container);
+    await waitFor(() => expect(api.createProvider).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.createProvider).mock.calls.map(([body]) => body.id)).toEqual(['---2', '---2']);
   });
 
   it('a second try of the form\'s own provider goes through', async () => {

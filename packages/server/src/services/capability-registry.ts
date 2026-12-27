@@ -217,7 +217,7 @@ export function whereDataLeaves(): DataExit[] {
     const c = getChannelCapabilities();
     const out: DataExit[] = c.mailboxes.map((m) => {
       const brand = m.provider === 'gmail' ? 'Google' : 'Microsoft';
-      return { what: 'Mail read and sent', where: m.address ? `${m.address} (${brand})` : brand };
+      return { what: 'Mail, calendar and files', where: m.address ? `${m.address} (${brand})` : brand };
     });
     if (c.teams.available) out.push({ what: 'Teams messages read and sent', where: 'Microsoft Teams' });
     if (c.imessage.configured) out.push({ what: 'Texts sent and received', where: 'Apple (iMessage)' });
@@ -230,7 +230,7 @@ export function whereDataLeaves(): DataExit[] {
   read(() => { const g = githubStatus(); return g.connected ? [{ what: 'Problem reports you choose to post', where: g.login ? `GitHub (${g.login})` : 'GitHub' }] : []; });
 
   read(() => {
-    return getTunnelStatus().enabled ? [{ what: 'Your dashboard, reachable from outside', where: outsideBase() ?? 'Cloudflare' }] : [];
+    return getTunnelStatus().enabled ? [{ what: 'Your dashboard and the links your agents share', where: outsideBase() ?? 'Cloudflare' }] : [];
   });
 
   read(() => (getSearchApiKey() ? [{ what: 'Search words', where: 'Brave Search' }] : []));
@@ -243,5 +243,6 @@ export function whereDataLeaves(): DataExit[] {
     return [{ what: 'Your memories, to index them for search', where: new URL(baseUrl).hostname }];
   });
 
+  exits.push({ what: 'Web pages your agents open, and update checks', where: 'The internet' });
   return exits;
 }

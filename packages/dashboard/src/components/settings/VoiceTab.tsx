@@ -348,9 +348,10 @@ export const VoiceTab = () => {
         value={value}
         onChange={(e) => set(e.target.value)}
         onBlur={() => {
-          const trimmed = value.trim() || fallback;
-          if (trimmed !== value) set(trimmed);
-          void saveSetting(key, trimmed, 'wake');
+          // The default is stored as empty, so it goes on following the agent's name.
+          const own = value.trim().toLowerCase() === fallback ? '' : value.trim();
+          if (own !== value) set(own);
+          void saveSetting(key, own, 'wake');
           invalidateSavedVoiceSettings();
         }}
         placeholder={fallback}

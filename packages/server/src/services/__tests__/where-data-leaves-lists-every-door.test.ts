@@ -40,6 +40,7 @@ afterAll(() => {
 });
 
 const db = () => connection.getDb();
+const INTERNET = { what: 'Web pages your agents open, and update checks', where: 'The internet' };
 const addProvider = (id: string, name: string, type: string, baseUrl: string | null): void => {
   db().prepare('INSERT INTO providers (id, name, type, base_url, auth_type) VALUES (?, ?, ?, ?, ?)')
     .run(id, name, type, baseUrl, 'api_key');
@@ -68,8 +69,8 @@ const openDashboardSearchAndVoice = (): void => {
 };
 
 describe('where data leaves this Mac', () => {
-  it('gives an empty list when nothing is set up', () => {
-    expect(whereDataLeaves()).toEqual([]);
+  it('names the web pages and update checks even when nothing is set up', () => {
+    expect(whereDataLeaves()).toEqual([INTERNET]);
   });
 
   it('lists a provider whose models leave this Mac, and not one that stays or has no enabled model', () => {
@@ -81,6 +82,7 @@ describe('where data leaves this Mac', () => {
 
     expect(whereDataLeaves()).toEqual([
       { what: 'Your conversations with agents on its models', where: 'Cloud' },
+      INTERNET,
     ]);
   });
 
@@ -96,7 +98,7 @@ describe('where data leaves this Mac', () => {
     openDashboardSearchAndVoice();
 
     const exits = whereDataLeaves();
-    expect(exits).toContainEqual({ what: 'Your dashboard, reachable from outside', where: 'Cloudflare' });
+    expect(exits).toContainEqual({ what: 'Your dashboard and the links your agents share', where: 'Cloudflare' });
     expect(exits).toContainEqual({ what: 'Search words', where: 'Brave Search' });
     expect(exits).toContainEqual({ what: 'Spoken replies', where: 'Hume' });
   });
@@ -110,13 +112,14 @@ describe('where data leaves this Mac', () => {
 
     expect(whereDataLeaves()).toEqual([
       { what: 'Your conversations with agents on its models', where: 'Cloud' },
-      { what: 'Mail read and sent', where: 'owner@example.com (Google)' },
-      { what: 'Mail read and sent', where: 'work@example.com (Microsoft)' },
+      { what: 'Mail, calendar and files', where: 'owner@example.com (Google)' },
+      { what: 'Mail, calendar and files', where: 'work@example.com (Microsoft)' },
       { what: 'Teams messages read and sent', where: 'Microsoft Teams' },
-      { what: 'Your dashboard, reachable from outside', where: 'Cloudflare' },
+      { what: 'Your dashboard and the links your agents share', where: 'Cloudflare' },
       { what: 'Search words', where: 'Brave Search' },
       { what: 'Spoken replies', where: 'Hume' },
       { what: 'Your memories, to index them for search', where: '192.168.1.50' },
+      INTERNET,
     ]);
   });
 
@@ -150,6 +153,6 @@ describe('where data leaves this Mac', () => {
     setConfigValue('tunnel_enabled', 'true');
     outside.base = 'https://dojo.example.com';
 
-    expect(whereDataLeaves()).toContainEqual({ what: 'Your dashboard, reachable from outside', where: 'https://dojo.example.com' });
+    expect(whereDataLeaves()).toContainEqual({ what: 'Your dashboard and the links your agents share', where: 'https://dojo.example.com' });
   });
 });
