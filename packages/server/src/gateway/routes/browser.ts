@@ -25,7 +25,7 @@ const command = z.discriminatedUnion('op', [
     op: z.literal('connect'),
     take: z.boolean(),
     width: z.number().int().min(320).max(760).optional(),
-    request: z.string().uuid().optional(),
+    request: z.string().max(80).optional(),
     recover: z.string().uuid().optional(),
   }),
   z.object({ op: z.literal('switch'), id, tab: z.string().regex(/^t[0-9]+$/) }),

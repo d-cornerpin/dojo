@@ -80,7 +80,8 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   const [dock, setDock] = useState<DockSpec | null>(null);
   // The retained canvas spec while minimised for later (dock === null).
   const [collapsed, setCollapsed] = useState<DockSpec | null>(null);
-  const [knownFor, setKnownFor] = useState<string | null>(null);
+  // The agent whose canvas was asked for and answered; `read` is false when the read failed.
+  const [knownFor, setKnownFor] = useState<{ agentId: string; read: boolean } | null>(null);
   const [width, setWidthState] = useState(DEFAULT_WIDTH);
   const [height, setHeightState] = useState(initialHeight);
 
@@ -164,8 +165,8 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   loadRef.current = (agentId, isCancelled) => {
     const failed = () => {
       if (isCancelled()) return;
-      if (knownFor === agentId) return;
-      setKnownFor(agentId);   // no canvas comes now; the next connection asks again
+      if (knownFor?.read && knownFor.agentId === agentId) return;
+      setKnownFor({ agentId, read: false });   // no canvas comes now; the next connection asks again
       setCollapsed(null);
       if (dockRef.current && !isCollapsibleDock(dockRef.current)) return;
       setDock(null);
@@ -175,7 +176,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
       .then((res) => {
         if (isCancelled()) return;
         if (!res.ok) { failed(); return; }
-        setKnownFor(agentId);
+        setKnownFor({ agentId, read: true });
         const data = res.data;
         const spec = data && persistedToDockSpec(data.state);
         // A dock that is no canvas stays; this agent's canvas then stands behind it, folded.
@@ -189,6 +190,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     if (dockRef.current?.kind === 'browser' && dockRef.current.agentId !== activeAgent.agentId) setDock(null);
+    setKnownFor((was) => was?.read ? was : null);   // after a failed read nothing is known until this one answers
     loadRef.current(activeAgent.agentId, () => cancelled);
     return () => { cancelled = true; };
   }, [activeAgent.agentId, reconnectCount]);
@@ -203,7 +205,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
     setHeightState(Math.min(Math.max(h, MIN_HEIGHT), max));
   }, []);
 
-  const known = activeAgent.agentKnown && knownFor === activeAgent.agentId;
+  const known = activeAgent.agentKnown && knownFor?.agentId === activeAgent.agentId;
   const value = useMemo<RightDockApi>(
     () => ({ dock, collapsed, known, width, height, open, close, reopen, collapseRemote, setWidth, setHeight }),
     [dock, collapsed, known, width, height, open, close, reopen, collapseRemote, setWidth, setHeight],

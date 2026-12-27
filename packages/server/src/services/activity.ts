@@ -7,12 +7,12 @@ import { getDb } from '../db/connection.js';
 import { getPrimaryAgentId, getSystemServiceAgentIds } from '../config/platform.js';
 import { getConfigValue, setConfigValue } from '../config/config-value.js';
 import { RAISE_TO_OWNER_INTENT, START_ACK_ORIGIN_INTENT } from '../memory/origin-intents.js';
-import { PERSON_INBOUND, ROW_COLS, ownerWords } from '../tracker/owner-words.js';
+import { bubble, PERSON_INBOUND, ROW_COLS, ownerWords } from '../tracker/owner-words.js';
 import { agentUploadDir } from '../gateway/upload-store.js';
 import { sharedFileIdOf } from '../agent/tools/util.js';
 import { broadcast } from '../gateway/ws.js';
 import { OWNER_ID } from '../work/done/record.js';
-import { bubble, waitsOnOwner, type OwnerTask } from '../work/owner-task.js';
+import { waitsOnOwner, type OwnerTask } from '../work/owner-task.js';
 
 const PAGE = 30;
 const GREETED = 'activity_greeted';

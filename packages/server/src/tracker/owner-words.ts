@@ -60,6 +60,9 @@ const quotableUnits = (words: string, whole: boolean): string[] => {
 export const ROW_COLS = `content, lane, channel, source_agent_id, a2a_thread_id, a2a_intent, a2a_requires_response,
             inbound_meta, origin_intent, sender_id`;
 export const PERSON_INBOUND = "role = 'user' AND channel IS NOT NULL AND source_agent_id IS NULL";
+/** SQL: message `m` is a bubble of an agent that the owner sees. */
+export const bubble = (m: string): string => `${m}.role = 'assistant' AND ${m}.lane = 'owner' AND ${m}.retired_at IS NULL
+  AND ${m}.display_tier = 'user-visible' AND ${m}.display_kind IN ('agent-text', 'fallback')`;
 
 /** A contact's own words in a row: the text inside its fences, never the platform's lines around them. */
 export const fencedWords = (content: string): string | null =>

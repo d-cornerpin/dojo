@@ -640,6 +640,7 @@ export class AgentBrowser {
       receipt +
       ' ' +
       state +
+      (tab.view.sending() ? '. A frame of the page is still sending. Check for confirmation before repeating.' : '') +
       '\n' +
       (await this.view(tab).catch(() => 'View changed. Use state. Do not repeat the action.'))
     );
@@ -690,7 +691,7 @@ export class AgentBrowser {
       const reason = timer.aborted || (/timeout/i.test(msg) && !/intercepts pointer|not visible|not enabled|not editable|outside of the viewport/i.test(msg)) ? 'Timed out' : signal.aborted ? 'Stopped' :
         msg.match(/net::ERR_[A-Z_]+/)?.[0] ?? (/intercepts pointer|not visible|not enabled|not editable|outside of the viewport/i.test(msg) ? 'BLOCKED by a banner or disabled control. Close the banner or fill what is missing first' :
           /malformed value|cannot type text/i.test(msg) ? 'Invalid value. Use YYYY-MM-DD for a date, HH:MM for a time, YYYY-MM for a month, YYYY-MM-DDTHH:MM for both, digits for a number' :
-            /executable|launch|chromium/i.test(msg) ? 'Cannot launch Chromium. Check Setup and disk space' : 'Browser operation failed');
+            /executable|launch|chromium/i.test(msg) ? 'Cannot launch Chromium. The Dojo tries again at the next browse. Check disk space' : 'Browser operation failed');
       log.warn('Browser operation interrupted', { action: a.action, reason, error: this.scrub(msg.split('\n')[0].replace(/[?#]\S*/g, '')) }, this.agentId);
       this.invalidate();
       const lost = !this.disposed && (signal.aborted || reason === 'Timed out' || reason.startsWith('net::')) ? await this.recover() : '';

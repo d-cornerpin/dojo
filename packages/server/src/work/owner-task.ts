@@ -2,23 +2,20 @@
 // outside the board (`taskScope`): who asked (`agent_id`), the question (`title`), the task it holds (`parent_id`, none
 // when it stands alone) and the message it was asked with (`root_id`, empty until the asking turn ends).
 import { randomUUID } from 'node:crypto';
+import { plainWords } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { getOwnerName, isPrimaryAgent } from '../config/platform.js';
 import { redactHandedCredentials } from '../credentials/secret-values.js';
 import { turnContext, turnStamp } from '../agent/turn-context.js';
 import { REPLY_HOLD_REASON } from '../agent/v2/answered-edge.js';
-import { normalizeQuote, ownerWords, PERSON_INBOUND, ROW_COLS } from '../tracker/owner-words.js';
+import { bubble, normalizeQuote, ownerWords, PERSON_INBOUND, ROW_COLS } from '../tracker/owner-words.js';
 import { appendWorkEvent, OWNER_TASK, ownerHoldStands, transition } from './store.js';
 import { clearHold, holdOf, setHold } from './done/hold.js';
 import { OWNER_ID } from './done/record.js';
 import { tasksServedBy } from './task-turns.js';
 import { taskScope } from './tracker-view.js';
 import { workingExpr } from './terminal-states.js';
-
-/** SQL: message `m` is a bubble of an agent that the owner sees. */
-export const bubble = (m: string): string => `${m}.role = 'assistant' AND ${m}.lane = 'owner' AND ${m}.retired_at IS NULL
-  AND ${m}.display_tier = 'user-visible' AND ${m}.display_kind IN ('agent-text', 'fallback')`;
 
 export const isOwnerRef = (ref: unknown): boolean => typeof ref === 'string'
   && ['user', 'the user', 'owner', 'the owner', getOwnerName().toLowerCase()].includes(ref.trim().toLowerCase());
@@ -30,7 +27,7 @@ const WAITS = 'Waiting for the owner:';
  *  the browser's request: that one `stands`. Those two are one also when only one of them knows the task. */
 export function openOwnerTask(p: { agentId: string; question: string; taskId: string | null; browser?: boolean }): { id: string; stands: boolean } {
   const { agentId } = p;
-  const title = redactHandedCredentials(agentId, p.question.replace(/\s+/g, ' ').trim());
+  const title = plainWords(redactHandedCredentials(agentId, p.question)).trim();
   return withUnit(() => {
     const db = getDb(), at = Date.now();
     const open = db.prepare(`SELECT id, title, intent, parent_id AS task FROM work WHERE root_kind = '${OWNER_TASK}' AND state = 'open' AND agent_id = ?`)
@@ -152,7 +149,7 @@ async function broughtBy(agentId: string, turn: number | null, question: string)
       AND (m.id IS NOT NULL OR d.channel <> 'dashboard') AND (m.id IS NULL OR (${bubble('m')})) ORDER BY d.rowid DESC`)
     .all(agentId, turn) as Array<{ channel: string; recipient: string | null; conversationId: string | null; at: number; messageId: string | null; words: string }>)
     .filter((d) => toHim(d.channel, d.recipient));
-  const by = sent.find((d) => normalizeQuote(d.words).includes(normalizeQuote(question))) ?? sent[0];
+  const by = sent.find((d) => normalizeQuote(plainWords(d.words)).includes(normalizeQuote(question))) ?? sent[0];
   if (by?.messageId) return by.messageId;
   if (!by) return (await import('../services/raise/raises.js')).postOnDashboard(agentId, question);
   const { deliveredResult, insertMessage } = await import('../memory/message-store.js');

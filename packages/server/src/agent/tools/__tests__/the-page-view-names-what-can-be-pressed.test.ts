@@ -9,6 +9,9 @@ const { act, open, page, ref } = await browserPages({
     '<ul><li>Note <input value="typed-by-owner"><button>Save</button></li></ul>' +
     '<label><input type="checkbox" style="pointer-events:none"> Accept terms</label>',
   '/long': '<p id="c">0</p><script>setInterval(()=>{c.textContent=Date.now()},50)</script>' + lines,
+  '/cards': '<div id="f"></div><script>for(let n=0;n<60;n++)f.innerHTML+="<div style=height:150px><div>Lamp "+n+"</div><div>"+(n+500)+".00</div><button>Save</button></div>"</script>',
+  '/shop': '<div id="f"></div><script>for(let n=0;n<60;n++)f.innerHTML+="<div style=height:150px><a href=/x>Lamp "+n+"</a><div>"+(n+500)+".00</div><button>Save</button></div>"</script>',
+  '/repeats': '<div id="f"></div><script>for(let n=0;n<60;n++)f.innerHTML+="<div style=height:150px><a href=/x>Lamp "+n+"</a><div>"+(n%3+20)+".00</div><div>In stock</div><button>Save</button></div>"</script>',
   '/select': '<label>Country<select>' + countries + '</select></label>',
   '/late': '<input type="time" aria-label="Start"><button disabled>Send</button>',
 });
@@ -34,6 +37,27 @@ it('shows the part of the page that was scrolled to', async () => {
   for (let i = 0; i < 4; i++) {
     const view = await act({ action: 'scroll', scroll_amount: 1500 + i * 13 });
     expect(Number(view.match(/Paragraph (\d+)/)![1])).toBeGreaterThan(10);
+  }
+});
+
+it.each(['/cards', '/shop'])('starts a scrolled view with a whole card, never with a price that has lost its name: %s', async (path) => {
+  await open(path);
+  for (let i = 0; i < 4; i++) {
+    const view = await act({ action: 'scroll', scroll_amount: 1450 + i * 37 });
+    const [, name, price] = view.match(/· Page\n(?:.*link ")?Lamp (\d+)"?\n(\d+)\.00\n/) ?? [, view];
+    expect(Number(name)).toBeGreaterThan(5);
+    expect(Number(price)).toBe(Number(name) + 500);
+  }
+});
+
+it('starts with the card in sight when its price stands on other cards too', async () => {
+  await open('/repeats');
+  for (let i = 0; i < 7; i++) {
+    const view = await act({ action: 'scroll', scroll_amount: 900 + i * 37 });
+    const [, name] = view.match(/· Page\n.*link "Lamp (\d+)"\n2\d\.00\nIn stock\n/) ?? [, view];
+    const top = await page().evaluate(() => scrollY / 150);
+    expect(Number(name)).toBeGreaterThanOrEqual(Math.floor(top));
+    expect(Number(name)).toBeLessThanOrEqual(Math.ceil(top) + 1);
   }
 });
 

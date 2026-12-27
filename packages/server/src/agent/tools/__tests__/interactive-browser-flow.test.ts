@@ -222,7 +222,11 @@ it('ties an authenticated Return and a second independent browser to the right t
       })
     ).status,
   ).toBe(403);
-  const { data } = await (await post({ op: 'connect', take: true }, 'http://localhost')).json();
+  // The id Activity's row carries and the one the chat card reads: either opens the page the agent handed over.
+  const status = await (await app.request('/api/browser/status', { headers: { Cookie: 'csrf=test; token=' + token } })).json();
+  const row = await post({ op: 'connect', take: true, request: turned()[0].browser!.id }, 'http://localhost');
+  expect(await row.json()).toMatchObject({ ok: true });
+  const { data } = await (await post({ op: 'connect', take: true, request: status.data.request.id }, 'http://localhost')).json();
   expect(data.id).toBeTruthy();
   const frame = await post({ op: 'frame', id: data.id, after: 0 }, 'http://localhost');
   expect(frame.headers.get('content-type')).toBe('image/jpeg');

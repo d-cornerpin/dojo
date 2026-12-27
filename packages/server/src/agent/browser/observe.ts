@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import type { Page, Frame, ElementHandle } from 'playwright';
+import type { Page, Frame, ElementHandle, Request } from 'playwright';
 import { outsideSpan } from '../../tools/external-content.js';
 
 export class BrowserFault extends Error { }
@@ -160,13 +160,14 @@ export class Observation {
   private prior = new Set<string>();
   private warned = new Set<string>();
   private reloaded = new Set<Frame>();
+  private loading = new Map<Frame, Request>();
   constructor(
     readonly page: Page,
     readonly scrub: (s: string) => string,
   ) {
     // A new document retires the controls of its own frame. An address that moves inside the same document retires none.
-    const loading = new Set<Frame>();
-    page.on('request', (r) => { if (r.isNavigationRequest()) loading.add(r.frame()); });
+    const loading = this.loading;
+    page.on('request', (r) => { if (r.isNavigationRequest()) loading.set(r.frame(), r); });
     page.on('framenavigated', (f) => {
       if (!loading.delete(f) && /^https?:/.test(f.url())) return;
       if (f === page.mainFrame()) this.invalidate();
@@ -174,6 +175,8 @@ export class Observation {
     });
     page.on('close', this.invalidate);
   }
+  /** A form that a frame sent has no answer yet. */
+  sending = () => [...this.loading.values()].some((r) => r.method() === 'POST' && !r.failure() && r.timing().responseStart < 0);
   invalidate = () => {
     this.generation++;
     this.shown.clear();
@@ -200,13 +203,20 @@ export class Observation {
     let rotation = cursor ? saved!.rotation : 0;
     if (rotation) ordered.push(...ordered.splice(0, rotation));
     if (!cursor && !query && ordered.length > 15 && !ordered[0].urgent) {
-      const anchor = await this.page.evaluate(`(()=>{if(!scrollY)return '';for(let i=1;i<22;i++){
-        const e=document.elementFromPoint(innerWidth/3,innerHeight*i/22);
-        const t=e&&e.getBoundingClientRect().top>=0&&e.innerText?.trim().split('\\n')[0];if(t&&t.length<100)return t;
-      }return ''})()`).catch(() => null);
-      const at = anchor ? ordered.findIndex(r => r.text.includes(String(anchor))) : -1;
-      if (at > 0) rotation = at;
-      if (at > 0) ordered.push(...ordered.splice(0, at));
+      const [anchor, top] = await this.page.evaluate(`(()=>{const line=e=>e.innerText?.trim().split('\\n')[0];if(scrollY)for(let i=1;i<22;i++){
+        let e=document.elementFromPoint(innerWidth/3,innerHeight*i/22);
+        const t=e&&e.getBoundingClientRect().top>=0&&line(e);if(!t||t.length>=100)continue;
+        while(e.parentElement?.offsetHeight<innerHeight/2)e=e.parentElement;
+        return [t,line(e)];
+      }return []})()`).catch(() => []) as string[];
+      // The card is where its first line and the anchor stand closest: a price or a button may be on every card.
+      let start = anchor ? ordered.findIndex(r => r.text.includes(anchor)) : -1, first = -1, gap = Infinity;
+      if (anchor) ordered.forEach((r, i) => {
+        if ((r.name || r.text).includes(top)) first = i;
+        if (first >= 0 && r.text.includes(anchor) && i - first < gap) [start, gap] = [first, i - first];
+      });
+      rotation = Math.max(start, 0);
+      ordered.push(...ordered.splice(0, rotation));
     }
     const lines: string[] = [];
     let used = 0;

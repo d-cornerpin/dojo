@@ -13,6 +13,7 @@ const { act, open, ref } = await browserPages({
     orders++;
     setTimeout(() => res.end('<title>Done</title><p>Payment received</p>'), Number(req.url!.split('=')[1]) * 1000);
   },
+  '/framed': '<iframe srcdoc="<form method=post action=/pay?seconds=8><button>Pay 60 euro</button></form>"></iframe>',
   '/never': '<form method="post" action="/hang"><button>Pay 50 euro</button></form>',
   '/hang': () => { orders++; },
 });
@@ -30,6 +31,15 @@ it.each([
   orders = 0;
   const view = await act({ ...action, ref: ref(await open(path), words) });
   expect(view).toContain('Payment received');
+  expect(orders).toBe(1);
+}, 40_000);
+
+it('says that a payment inside a frame is still being sent', async () => {
+  orders = 0;
+  const view = await act({ action: 'click', ref: ref(await open('/framed'), 'Pay 60') });
+  expect(view).toContain('still sending');
+  await expect.poll(() => act({ action: 'state' }), { timeout: 15_000 }).toContain('Payment received');
+  expect(await act({ action: 'scroll', scroll_amount: 10 })).not.toContain('still sending');
   expect(orders).toBe(1);
 }, 40_000);
 

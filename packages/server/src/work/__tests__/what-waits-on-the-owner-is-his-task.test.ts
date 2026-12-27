@@ -33,6 +33,7 @@ import { activityRouter } from '../../gateway/routes/activity.js';
 import { submitUserMessage } from '../../gateway/routes/chat.js';
 import { memoryRouter } from '../../gateway/routes/memory.js';
 import { trackerRouter } from '../../gateway/routes/tracker.js';
+import { noteHandedCredentialValues } from '../../credentials/secret-values.js';
 import { resolveOrCreateConversation } from '../../memory/conversations.js';
 import { buildWorkBoardLane } from '../../memory/work-board-lane.js';
 import { terminateAgent } from '../../agent/spawner.js';
@@ -85,6 +86,19 @@ it('a question sent by text is in Activity with its channel until he writes ther
     await turn({ content: 'Booked.' });
     expect(open()).toBe(0);
   } finally { back(); }
+});
+
+it('a question with marks is kept in plain words and finds the message that asks it', async () => {
+  texts('Make me a dentist appointment', 'in-1');
+  await turn(assign('Does **Tuesday at 10** suit you?'), call('imessage_send', { message: 'Does **Tuesday at 10** suit you?' }), call('imessage_send', { message: 'I also found the number.' }), {});
+  expect(asked()).toEqual([[ASK, 'imessage']]);
+  expect(yours()[0].text).toContain('Tuesday');
+});
+
+it('a handed password with marks in it is blanked in the question', async () => {
+  noteHandedCredentialValues(AGENT, ['_Ab12cd_']);
+  await turn(assign('Is _Ab12cd_ still **right**?'), {});
+  expect(db().prepare("SELECT title FROM work WHERE root_kind = 'owner'").pluck().get()).toBe('Is <redacted-credential> still right?');
 });
 
 it('words on another subject elsewhere leave a question sent by text standing', async () => {

@@ -119,6 +119,7 @@ export class Transfers {
       } finally {
         source.destroy();
       }
+      (await import('../tools/util.js')).auditLog(agentId, 'file_write', destination, 'success', `${e.size} bytes saved from the browser`);
       return 'Saved a new file (' + e.size + ' bytes).';
     }
     const { turnContext } = await import('../turn-context.js');
