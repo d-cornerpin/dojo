@@ -1,15 +1,16 @@
 // The one way a platform tree becomes live: the new tree is built and checked beside the live one,
-// then switched in by two renames (live -> platform.backup-<old>, staged -> live), so the box is wholly
-// old or wholly new. The swap is recorded first (`markPendingUpdate`) so `rollback.sh --heal` (run by
-// the watchdog when the folder is missing) and the boot sentinel (`settlePendingInstall`) can finish
-// it. The old tree is the backup: no `cp -R`. Callers: the in-app update, the rollback route and
-// `deploy/install.sh` (via `install-tree-cli.ts`, run from the unpacked release, so Node built-ins only).
+// then switched in by two renames (live -> platform.backup-<old>, or platform.failed-<old>-<time> for an
+// update that never ran well; staged -> live), so the box is wholly old or wholly new. The swap is
+// recorded first (`markPendingUpdate`) so `rollback.sh --heal` (run by the watchdog when the folder is
+// missing) and the boot sentinel (`settlePendingInstall`) can finish it. The old tree is the backup: no
+// `cp -R`. Callers: the in-app update, the rollback route and `deploy/install.sh`
+// (via `install-tree-cli.ts`, run from the unpacked release, so Node built-ins only).
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createLogger } from '../logger.js';
-import { markPendingUpdate, readMarker, updateMarker, type UpdatePhase } from '../update-state.js';
+import { markPendingUpdate, readMarker, updateMarker, wayBackOfUnprovenUpdate, type UpdatePhase } from '../update-state.js';
 import { attachIdleBound } from '../child-idle-bound.js';
 import { cloneTree } from './copy-tree.js';
 import { isOutOfSpaceError, outOfSpaceFailureMessage } from './disk-preflight.js';
@@ -244,14 +245,21 @@ export async function installPlatformTree(a: InstallTreeArgs): Promise<InstallTr
   const release = acquireSwapLock(a.dojoDir);
   if (typeof release !== 'function') return fail(`The update could not start: ${release.busy}. ${kept}`);
   let marked = false;
+  let aside: string | null = null; // where the live tree goes; null when there is none
   try {
     const now = treeVersion(platformDir);
     if (now !== live) return fail(`The update to ${a.targetVersion} was not installed: Dojo was changed to ${now ?? 'another version'} while it was being prepared. Run the update again.`);
-    const liveExists = fs.existsSync(platformDir);
-    const aside = path.join(a.dojoDir, `platform.backup-${live}`); // used only when a live tree exists, and then its version is known
-    if (liveExists && fs.existsSync(aside)) await execFileAsync('rm', ['-rf', aside]);
+    let backupDir: string | null = null;
     if (live) {
-      markPendingUpdate({ targetVersion: a.targetVersion, previousVersion: a.previousVersion ?? live, backupDir: aside, stagingDir: a.stagedDir });
+      // An unproven update is set aside as a failed build, under rollback.sh's name for one, and its way back is kept.
+      // Going to an older version is a restore, which comes back to the build it left.
+      const unproven = compareVersions(a.targetVersion, live) >= 0 ? wayBackOfUnprovenUpdate(live) : null;
+      const stamp = new Date().toISOString().replace(/\D/g, '').replace(/^(\d{8})(\d{6}).*/, '$1-$2');
+      aside = path.join(a.dojoDir, unproven ? `platform.failed-${live}-${stamp}` : `platform.backup-${live}`);
+      if (fs.existsSync(aside)) await execFileAsync('rm', ['-rf', aside]);
+      const wayBack = unproven ?? { previousVersion: a.previousVersion ?? live, backupDir: aside };
+      backupDir = wayBack.backupDir;
+      markPendingUpdate({ targetVersion: a.targetVersion, stagingDir: a.stagedDir, ...wayBack });
       const written = readMarker();
       if (written?.phase !== 'pending-update' || written.stagingDir !== a.stagedDir) {
         return fail(`The update could not be recorded (is the disk full?), so it was not installed. ${kept}`);
@@ -259,7 +267,7 @@ export async function installPlatformTree(a: InstallTreeArgs): Promise<InstallTr
       marked = true;
     }
     step('marked');
-    if (liveExists) fs.renameSync(platformDir, aside);
+    if (aside) fs.renameSync(platformDir, aside);
     step('aside');
     try {
       fs.renameSync(a.stagedDir, platformDir);
@@ -268,12 +276,11 @@ export async function installPlatformTree(a: InstallTreeArgs): Promise<InstallTr
       if (treeVersion(platformDir) !== a.targetVersion) throw err;
     }
     step('swapped');
-    return { ok: true, backupDir: live ? aside : null };
+    return { ok: true, backupDir };
   } catch (err) {
     // Only a rename can land here. Put the old tree back if the folder is missing, and let
     // the record say truthfully what is live.
     const platformMissing = !fs.existsSync(path.join(platformDir, 'package.json'));
-    const aside = live ? path.join(a.dojoDir, `platform.backup-${live}`) : null;
     if (platformMissing && aside && fs.existsSync(aside)) {
       try { fs.rmSync(platformDir, { recursive: true, force: true }); fs.renameSync(aside, platformDir); } catch { /* the watchdog repairs it */ }
     }

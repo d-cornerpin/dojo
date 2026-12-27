@@ -209,18 +209,28 @@ export function updateMarker(mutate: (current: UpdateMarker | null) => UpdateMar
 
 // Writer helpers: each marks one phase of the episode.
 
+/** What undoing an update puts back: the version, its folder, and the data copy once the data was changed. */
+export type WayBack = Pick<UpdateMarker, 'previousVersion' | 'backupDir'> & Partial<Pick<UpdateMarker, 'dataBackup' | 'migrationsRanDuringEpisode'>>;
+
+/** The way back of an update that is live but was never confirmed healthy, or null. A build that never ran well
+ *  is not a previous version, so the next install keeps this record instead of naming that build. */
+export function wayBackOfUnprovenUpdate(liveVersion: string): WayBack | null {
+  const m = readMarker();
+  if (m?.targetVersion !== liveVersion || m.confirmedHealthyAt || !m.backupDir || !fs.existsSync(m.backupDir)) return null;
+  if (m.phase !== 'pending-update' && (m.phase === 'booting-restore' || !awaitsHealthConfirm(m))) return null;
+  const { previousVersion, backupDir, dataBackup, migrationsRanDuringEpisode } = m;
+  return { previousVersion, backupDir, dataBackup, migrationsRanDuringEpisode };
+}
+
 // The installer (update/install-tree.ts): written right before the two renames; opens a fresh episode.
-export function markPendingUpdate(args: { targetVersion: string; previousVersion: string; backupDir: string; stagingDir: string }): void {
-  // A new episode resets every field except writeSeq (rewinding it would let a straggling write pass the CAS),
-  // and an earlier episode's rollback outcome (rollback.sh --auto) is not this one's.
+export function markPendingUpdate(args: { targetVersion: string; stagingDir: string } & WayBack): void {
+  // A new episode resets every field not given except writeSeq (rewinding it would let a straggling write pass
+  // the CAS), and an earlier episode's rollback outcome (rollback.sh --auto) is not this one's.
   fs.rmSync(path.join(DOJO_DIR, 'rollback-result'), { force: true });
   updateMarker((prev) => ({
     ...emptyMarker(),
+    ...args,
     phase: 'pending-update',
-    targetVersion: args.targetVersion,
-    previousVersion: args.previousVersion,
-    backupDir: args.backupDir,
-    stagingDir: args.stagingDir,
     writeSeq: prev?.writeSeq ?? 0,
   }));
 }
@@ -282,14 +292,19 @@ export function markMigrationsRan(dataBackup: string | null): void {
   }
 }
 
-// Health-confirm (index.ts, ~90s after server.listen). A new build ends 'healthy'; a restored build stays
-// 'rolled-back' as the durable record, and confirmedHealthyAt stops the watchdog treating it as failing.
+/** The live build of this episode has not yet been seen to run well. */
+export function awaitsHealthConfirm(m: UpdateMarker): boolean {
+  return !m.confirmedHealthyAt && ['booting-new', 'booting-restore', 'rolled-back', 'failed-permanently'].includes(m.phase);
+}
+
+// Health-confirm (index.ts, ~90s after server.listen). A new build ends 'healthy'; 'rolled-back' and
+// 'failed-permanently' stay as the durable record, and confirmedHealthyAt stops the watchdog treating it as failing.
 export function confirmHealthy(): boolean {
   let acted = false;
   updateMarker((m) => {
-    if (!m || (m.phase !== 'booting-new' && m.phase !== 'booting-restore' && m.phase !== 'rolled-back') || m.confirmedHealthyAt) return null;
+    if (!m || !awaitsHealthConfirm(m)) return null;
     acted = true;
-    return { ...m, phase: m.phase === 'rolled-back' ? 'rolled-back' : 'healthy', confirmedHealthyAt: nowIso() };
+    return { ...m, phase: m.phase === 'rolled-back' || m.phase === 'failed-permanently' ? m.phase : 'healthy', confirmedHealthyAt: nowIso() };
   });
   return acted;
 }

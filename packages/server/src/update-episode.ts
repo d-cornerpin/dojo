@@ -3,7 +3,7 @@ import { getDb } from './db/connection.js';
 import { takeOverride } from './db/migration-backup.js';
 import { homeDir } from './home.js';
 import { createLogger } from './logger.js';
-import { confirmHealthy, readMarker, type UpdateMarker } from './update-state.js';
+import { awaitsHealthConfirm, confirmHealthy, readMarker, type UpdateMarker } from './update-state.js';
 
 const logger = createLogger('update-episode');
 
@@ -19,9 +19,7 @@ export function episodeSummary(): Pick<UpdateMarker, 'phase' | 'targetVersion' |
 // before then leaves it to the watchdog.
 export function scheduleUpdateHealthConfirm(): void {
   const marker = readMarker();
-  if (!marker) return;
-  if (marker.phase !== 'booting-new' && marker.phase !== 'booting-restore' && marker.phase !== 'rolled-back') return;
-  if (marker.confirmedHealthyAt) return;
+  if (!marker || !awaitsHealthConfirm(marker)) return;
   setTimeout(() => {
     try {
       getDb().prepare('SELECT 1').get();
