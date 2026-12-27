@@ -107,13 +107,13 @@ export const platformHandlers: ToolHandlerMap = {
     }
     if (info.updateAvailable) {
       return {
-        content: `An update is available${asOf}.${chanNote}\nInstalled: ${info.currentVersion}\nLatest: ${info.latestVersion}${info.releaseName ? ` (${info.releaseName})` : ''}\n\nRelease notes:\n${info.releaseNotes?.slice(0, 1000) ?? '(none provided)'}\n\nIf the user wants it, call apply_update to install and restart.`,
+        content: `An update is available${asOf}.${chanNote}\nInstalled: ${info.currentVersion}\nLatest: ${info.latestVersion}${info.releaseName ? ` (${info.releaseName})` : ''}\n\nRelease notes:\n${info.releaseNotes ?? '(none provided)'}\n\nIf the user wants it, call apply_update to install and restart.`,
         isError: false,
       };
     }
     // On the newest release, name what changed in this very version, from the notes the cache holds.
     const latestNote = info.latestVersion === info.currentVersion && info.releaseNotes
-      ? `\n\nWhat changed in this version:\n${info.releaseNotes.slice(0, 1000)}`
+      ? `\n\nWhat changed in this version:\n${info.releaseNotes}`
       : '';
     return { content: `The DOJO is on the latest version (${info.currentVersion})${asOf}.${chanNote}${latestNote}`, isError: false };
   },

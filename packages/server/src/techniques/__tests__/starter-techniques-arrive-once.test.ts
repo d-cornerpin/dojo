@@ -76,6 +76,29 @@ describe('the starter techniques', () => {
     expect(getTechniqueDetail('daily-brief')!.instructions).toBe('# Mine\n1. My step.\n');
   });
 
+  // A rollback puts the older database back and leaves the technique folders as they are.
+  const rolledBackDatabase = (): void => { db().close(); env.db = new Database(':memory:'); runMigrations(); };
+  const folder = path.join(env.home, '.dojo', 'techniques', 'daily-brief');
+
+  it('after a rollback and a new update, the untouched starters come back', () => {
+    installStarterTechniquesOnce();
+    rolledBackDatabase();
+    installStarterTechniquesOnce();
+    for (const starter of STARTER_TECHNIQUES) expect(getTechnique(starter.id)?.state, starter.id).toBe('published');
+  });
+
+  it.each([
+    ['edited steps', 'TECHNIQUE.md', '# Steps\n1. My own step.\n'],
+    ['an added file', 'notes.txt', 'mine'],
+    ['edited dependencies', 'dependencies.json', '{"manual_steps":["mine"]}'],
+  ])('a folder with %s is left alone', (_what, file, content) => {
+    installStarterTechniquesOnce();
+    fs.writeFileSync(path.join(folder, file), content);
+    rolledBackDatabase();
+    installStarterTechniquesOnce();
+    expect(fs.readFileSync(path.join(folder, file), 'utf-8')).toBe(content);
+  });
+
   it('when every file is missing, nothing is made and no starter_technique. key is set', () => {
     vi.mocked(readPlatformTemplate).mockImplementation(() => null);
     installStarterTechniquesOnce();

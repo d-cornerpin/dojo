@@ -79,10 +79,37 @@ describe('Settings > Update waiting for a quiet moment', () => {
 
   it('a wait that begins after a slow download was answered still offers the button', async () => {
     mocked().applyUpdate.mockResolvedValue({ ok: true, data: { message: '3.4.0 is on its way.', newVersion: '3.4.0', previousVersion: '3.3.3' } } as never);
-    mocked().getVersion.mockResolvedValue({ ok: true, data: { version: '3.3.3', waiting: { target: '3.4.0', since: '2026-12-11T12:00:00.000Z', waitingFor: ['Main'] } } } as never);
     await pressUpdate();
+    mocked().getVersion.mockResolvedValue({ ok: true, data: { version: '3.3.3', waiting: { target: '3.4.0', since: '2026-12-11T12:00:00.000Z', waitingFor: ['Main'] } } } as never);
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(screen.getByText('Update now')).toBeTruthy();
+  });
+
+  describe('opened while an update waits', () => {
+    const waiting = { ok: true, data: { version: '3.3.3', waiting: { target: '3.4.0', since: '2026-12-11T12:00:00.000Z', waitingFor: ['Main'] } } } as never;
+    const reload = vi.fn();
+    beforeEach(async () => {
+      reload.mockClear();
+      vi.stubGlobal('location', { ...window.location, reload });
+      mocked().getVersion.mockResolvedValue(waiting);
+      render(<UpdateTab /> as ReactElement);
+      await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    });
+
+    it('offers "Update now" and reloads when the new version is up', async () => {
+      expect(screen.getByText('Update now')).toBeTruthy();
+      expect(mocked().applyUpdate).not.toHaveBeenCalled();
+      mocked().getVersion.mockResolvedValue({ ok: true, data: { version: '3.4.0' } } as never);
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(reload).toHaveBeenCalled();
+    });
+
+    it('says so when the install fails', async () => {
+      mocked().getVersion.mockResolvedValue({ ok: true, data: { version: '3.3.3', waitFailed: { target: '3.4.0', message: 'disk is full' } } } as never);
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(screen.getByText(/disk is full/)).toBeTruthy();
+      expect(screen.queryByText('Update now')).toBeNull();
+    });
   });
 
   it('the reload wait names who the install is waiting for', async () => {

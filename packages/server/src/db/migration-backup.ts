@@ -79,13 +79,14 @@ function recordOutcome(db: Database.Database, outcome: MigrationBackupOutcome): 
   }
 }
 
-/** The last thing this box did about a pre-migration restore point, or null if never. */
+/** The last thing this box did about a pre-migration restore point; null if never, or when its copy is no longer on disk. */
 export function readLastMigrationBackup(db: Database.Database): MigrationBackupOutcome | null {
   try {
     const row = db.prepare('SELECT value FROM config WHERE key = ?')
       .get(MIGRATION_BACKUP_CONFIG_KEY) as { value: string } | undefined;
     if (!row) return null;
-    return JSON.parse(row.value) as MigrationBackupOutcome;
+    const outcome = JSON.parse(row.value) as MigrationBackupOutcome;
+    return outcome.status === 'written' && !fs.existsSync(outcome.path ?? '') ? null : outcome;
   } catch {
     return null;
   }

@@ -1,5 +1,4 @@
-// The update check carries the release notes whole for the update screen; only the agent's
-// check_for_update tool result cuts them, at 1,000 characters.
+// The update check carries the release notes whole, for the update screen and for the agent's check_for_update.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,13 +28,12 @@ afterAll(() => {
 });
 
 describe('the update check keeps release notes whole', () => {
-  it('the check route returns every character; the agent tool result carries the first 1,000', async () => {
+  it('the check route and the agent tool both give every character', async () => {
     const res = await updateRouter.request('/check');
     const json = await res.json() as { data: { releaseNotes: string } };
     expect(json.data.releaseNotes).toBe(BODY);
 
     const out = await platformHandlers.check_for_update({ agentId: 'a1', name: 'check_for_update', args: {}, callId: 'c', toolCall: {} as never });
-    expect(out.content).toContain(BODY.slice(0, 1000));
-    expect(out.content).not.toContain(BODY.slice(0, 1001));
+    expect(out.content).toContain(BODY);
   });
 });

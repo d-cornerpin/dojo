@@ -10,7 +10,7 @@ export interface UpdateWait { target: string; since: string; waitingFor: string[
 let waiting: { info: UpdateWait; go: () => void } | null = null;
 let failed: { target: string; message: string } | null = null;
 
-/** The last install that failed after its press was answered (cleared when a new one starts); null when none. */
+/** The last install that failed (cleared when a new one starts); null when none. */
 export const waitFailed = (): { target: string; message: string } | null => failed;
 export function setWaitFailed(target: string, message: string): void { failed = { target, message }; }
 export function clearWaitFailed(): void { failed = null; }
@@ -31,11 +31,12 @@ export function updateNow(): boolean {
   return true;
 }
 
-/** One update on its way at a time: `beginUpdate` takes the flag when the owner presses Update; `endUpdate` gives it back when that update ends, however it ends. */
-let onTheWay = false;
-export const beginUpdate = (): boolean => !onTheWay && (clearWaitFailed(), onTheWay = true);
-export const updateOnTheWay = (): boolean => onTheWay;
-export const endUpdate = (): void => { onTheWay = false; };
+/** One update on its way at a time: `beginUpdate` takes the flag when the owner presses Update; `endUpdate` gives it back when that update ends, however it ends. Its `target` is known once the release is found. */
+let onTheWay: { target?: string } | null = null;
+export const beginUpdate = (): boolean => !onTheWay && (clearWaitFailed(), onTheWay = {}, true);
+export const nameUpdate = (target: string): void => { onTheWay = { target }; };
+export const updateOnTheWay = (): { target?: string } | null => onTheWay;
+export const endUpdate = (): void => { onTheWay = null; };
 
 /** Resolves at once when nothing is busy; otherwise waits until `busyWith()` is empty or `updateNow()` is called. */
 export async function waitForQuietMoment(target: string, onWaiting: (busy: string[]) => void): Promise<void> {

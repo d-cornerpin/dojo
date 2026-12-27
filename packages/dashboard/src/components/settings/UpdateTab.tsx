@@ -7,6 +7,7 @@ import { DiskSpaceNotice } from '../DiskSpaceNotice';
 import { MarkdownPage } from '../Markdown';
 import { formatDateShort } from '../../lib/dates';
 import { useRestartWait } from '../../lib/use-restart-wait';
+import { formatBytes } from './voice-options';
 import { Button, Cards, Choice, FoldCard, LoadFailed, Loading, Note, Question, Row } from '../ui';
 
 
@@ -51,6 +52,7 @@ export const UpdateTab = () => {
     const startedAt = latestCheck.current;
     api.getUpdateChannel().then(r => { if (r.ok && startedAt === latestCheck.current) setChannel(r.data.channel); });
     api.getDbBackupStatus().then(r => { if (r.ok) setDbBackup(r.data.backup); });
+    api.getVersion().then(r => { if (r.ok && r.data.waiting) void followInstall(r.data.waiting.target, r.data.version, true); });
   }, []);
 
   // Switching the channel only changes which release the updater targets; it never
@@ -73,6 +75,15 @@ export const UpdateTab = () => {
     setSwitchingChannel(false);
   };
 
+  // Stays with an install under way until the page reloads on the new version or the install fails.
+  const followInstall = async (target: string | null, from: string | null, waits: boolean) => {
+    setUpdating(true);
+    setApplyWaits(waits);
+    // The wait for a quiet moment can begin after a slow download answered: the server is asked each time.
+    const failure = await restart.follow(target, from, 'update', setApplyWaits);
+    if (failure) { setError(failure); setUpdateResult(null); setApplyWaits(false); setUpdating(false); }
+  };
+
   const handleUpdate = async () => {
     setAsking(false);
     setUpdating(true);
@@ -81,11 +92,8 @@ export const UpdateTab = () => {
     setApplyWaits(false);
     const result = await api.applyUpdate();
     if (result.ok) {
-      setApplyWaits(!!result.data.waiting);
       setUpdateResult(result.data.message);
-      // The wait for a quiet moment can begin after a slow download answered: the server is asked each time.
-      const failure = await restart.follow(result.data.newVersion ?? null, result.data.previousVersion ?? updateInfo?.currentVersion ?? null, 'update', setApplyWaits);
-      if (failure) { setError(failure); setUpdateResult(null); setApplyWaits(false); setUpdating(false); }
+      await followInstall(result.data.newVersion ?? null, result.data.previousVersion ?? updateInfo?.currentVersion ?? null, !!result.data.waiting);
     } else {
       setError(result.error);
       setUpdating(false);
@@ -150,7 +158,7 @@ export const UpdateTab = () => {
             Update available: {updateInfo.latestVersion}
             {updateInfo.downloadSize && (
               <span className="t-desc ml-2">
-                ({(updateInfo.downloadSize / 1024).toFixed(0)} KB)
+                ({formatBytes(updateInfo.downloadSize)})
               </span>
             )}
           </Note>

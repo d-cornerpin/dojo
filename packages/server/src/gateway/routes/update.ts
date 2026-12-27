@@ -20,7 +20,7 @@ import { installPlatformTree, newInstallWorkDir, discardWorkDir, runNpmInstall, 
 import { tellOwner } from '../../healer/owner-notices.js';
 import {
   updateWaiting, updateNow, waitForQuietMoment, waitingWords, waitFailed, setWaitFailed, clearWaitFailed,
-  beginUpdate, endUpdate, updateOnTheWay, ANSWER_WITHIN_MS,
+  beginUpdate, nameUpdate, endUpdate, updateOnTheWay, ANSWER_WITHIN_MS,
 } from '../../update/quiet-moment.js';
 import { episodeSummary } from '../../update-episode.js';
 import { refreshMenuBarApp } from '../../update/menu-bar-app.js';
@@ -700,22 +700,23 @@ async function finishAndRestart(kind: 'update' | 'rollback', from: string, to: s
 
 /**
  * The install's own result when it comes soon; otherwise who it waits for (nobody, when it is only slow), so the
- * press is answered now. A failure after that answer is kept for the version route and told to the owner.
+ * press is answered now. A failure is kept for the version route, so every open page hears it; one that comes after
+ * that answer is also told to the owner.
  */
 async function answerInTime<R extends { ok: boolean; message?: string }>(
   run: Promise<R>, target: string, failedWords: (why: string) => string, waits?: Promise<string[]>,
 ): Promise<R | string[]> {
   let timer: NodeJS.Timeout | undefined;
   const slow = new Promise<string[]>((resolve) => { timer = setTimeout(() => resolve([]), ANSWER_WITHIN_MS); });
+  let answered = false;
+  const fail = (message: string): void => {
+    logger.error('Install failed', { message, answered });
+    setWaitFailed(target, message);
+    if (answered) tellOwner(`update-failed:${target}`, failedWords(message));
+  };
+  run.then((r) => { if (!r.ok) fail(r.message ?? ''); }).catch((err: unknown) => fail(childFailureText(err)));
   const winner = await Promise.race([run, slow, ...(waits ? [waits] : [])]).finally(() => clearTimeout(timer));
-  if (Array.isArray(winner)) {
-    const fail = (message: string): void => {
-      logger.error('Install failed after its press was answered', { message });
-      setWaitFailed(target, message);
-      tellOwner(`update-failed:${target}`, failedWords(message));
-    };
-    run.then((r) => { if (!r.ok) fail(r.message ?? ''); }).catch((err: unknown) => fail(childFailureText(err)));
-  }
+  answered = Array.isArray(winner);
   return winner;
 }
 
@@ -738,7 +739,7 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
     const w = updateWaiting();
     return w
       ? { ok: true, message: waitingWords(w.target, w.waitingFor), waiting: w.waitingFor, newVersion: w.target, previousVersion: currentVersion }
-      : { ok: true, message: 'An update is already downloading; it installs on its own.', previousVersion: currentVersion };
+      : { ok: true, message: 'An update is already downloading; it installs on its own.', newVersion: updateOnTheWay()?.target, previousVersion: currentVersion };
   }
 
   try {
@@ -773,6 +774,7 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
       return { ok: true, message: 'Already up to date', newVersion: currentVersion };
     }
 
+    nameUpdate(latestVersion);
     logger.info('Starting update', { channel: ch, from: currentVersion, to: latestVersion, url: zipAsset.browser_download_url });
     // The download and the preparation run at once; the swap holds for a quiet moment. `started` settling means an
     // agent is mid-turn: the answer says so, and the install continues on its own once they go quiet.

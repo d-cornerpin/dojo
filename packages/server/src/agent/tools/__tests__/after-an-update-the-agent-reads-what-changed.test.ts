@@ -46,7 +46,7 @@ describe('after an update the agent reads what changed', () => {
     const out = await call();
     expect(fetchStub).toHaveBeenCalled();
     expect(out.content).toContain('What changed in this version');
-    expect(out.content).toContain(NOTES.slice(0, 1000));
+    expect(out.content).toContain(NOTES);
     expect(out.content).toContain(`The DOJO is on the latest version (${RUNNING})`);
     expect(out.content).not.toContain('0.0.1');
   });
@@ -60,7 +60,7 @@ describe('after an update the agent reads what changed', () => {
     const out = await call();
     expect(fetchStub).not.toHaveBeenCalled();
     expect(out.content).toContain('What changed in this version');
-    expect(out.content).toContain(NOTES.slice(0, 1000));
+    expect(out.content).toContain(NOTES);
   });
 
   it('a cache by the running version whose latest is lower names no changes', async () => {

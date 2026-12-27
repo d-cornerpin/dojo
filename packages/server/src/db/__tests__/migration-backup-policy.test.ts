@@ -114,6 +114,13 @@ describe('pre-migration backup: what it says, and what it refuses', () => {
     expect(outcome!.at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
+  it('a recorded copy that is no longer on disk is not named', () => {
+    const db = openDb();
+    ensurePreChainBackup(db, FILES_WITH_HISTORY, PENDING_WITH_HISTORY);
+    fs.rmSync(readLastMigrationBackup(db)!.path!);
+    expect(readLastMigrationBackup(db)).toBeNull();
+  });
+
   it('through the real entry point, a FIRST RUN records why there is no restore point', () => {
     // The whole-chain path, driven end to end: a brand-new body applies 100+ migrations
     // and records `not-applicable` rather than snapshotting an empty database — which is

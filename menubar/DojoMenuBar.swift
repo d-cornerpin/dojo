@@ -137,7 +137,8 @@ class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func checkHealth() {
         guard let url = URL(string: "http://localhost:3001/api/health") else { return }
 
-        let task = URLSession.shared.dataTask(with: url) { [weak self] data, response, error in
+        // Shorter than the 10 seconds between checks, so a server that stopped answering shows at the next one.
+        let task = URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 8)) { [weak self] data, response, error in
             DispatchQueue.main.async {
                 guard let self = self else { return }
 
@@ -160,7 +161,10 @@ class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     }
                 } else {
                     self.isRunning = false
-                    self.statusMenuItem.title = "🔴 Server not running"
+                    // Only a refused connection means nothing is there: a server busy with a long start does not answer.
+                    self.statusMenuItem.title = (error as? URLError)?.code == .cannotConnectToHost
+                        ? "🔴 Server not running"
+                        : "🟡 Starting, or not answering"
 
                     if let button = self.statusItem.button {
                         button.appearsDisabled = true
@@ -208,37 +212,46 @@ class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func startServer() {
-        let scriptPath = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".dojo/scripts/start.sh").path
-
-        if FileManager.default.fileExists(atPath: scriptPath) {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/bash")
-            process.arguments = [scriptPath]
-            try? process.run()
-
-            statusMenuItem.title = "🟡 Starting..."
-            // Recheck after a few seconds
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-                self?.checkHealth()
-            }
-        }
+        runServerScript("start.sh", status: "🟡 Starting...", failed: "Dojo did not start", recheckAfter: 5)
     }
 
     @objc func stopServer() {
-        let scriptPath = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".dojo/scripts/stop.sh").path
+        runServerScript("stop.sh", status: "🔴 Stopping...", failed: "Dojo did not stop", recheckAfter: 3)
+    }
 
-        if FileManager.default.fileExists(atPath: scriptPath) {
+    func runServerScript(_ name: String, status: String, failed: String, recheckAfter seconds: Double) {
+        let scriptPath = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".dojo/scripts/\(name)").path
+        guard FileManager.default.fileExists(atPath: scriptPath) else { return }
+
+        statusMenuItem.title = status
+        runScript(scriptPath) { [weak self] succeeded, output in
+            if !succeeded { self?.showResult(title: failed, text: output) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { self?.checkHealth() }
+        }
+    }
+
+    // Runs one maintenance script in the background; `done` gets its result and everything it printed, on the main thread.
+    func runScript(_ path: String, done: @escaping (Bool, String) -> Void) {
+        DispatchQueue.global().async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/bash")
-            process.arguments = [scriptPath]
-            try? process.run()
+            process.arguments = [path]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
 
-            statusMenuItem.title = "🔴 Stopping..."
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                self?.checkHealth()
+            var succeeded = false
+            var output: String
+            do {
+                try process.run()
+                output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                process.waitUntilExit()
+                succeeded = process.terminationStatus == 0
+            } catch {
+                output = "Failed to launch \((path as NSString).lastPathComponent): \(error.localizedDescription)"
             }
+            DispatchQueue.main.async { done(succeeded, output.isEmpty ? "(no output)" : output) }
         }
     }
 
@@ -310,32 +323,10 @@ class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         statusMenuItem.title = "🟡 Rolling back to \(backup.version)..."
 
-        DispatchQueue.global().async { [weak self] in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/bash")
-            process.arguments = [scriptPath]
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = pipe
-
-            var output = ""
-            do {
-                try process.run()
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                output = String(data: data, encoding: .utf8) ?? ""
-            } catch {
-                output = "Failed to launch rollback.sh: \(error.localizedDescription)"
-            }
-
-            let succeeded = process.terminationStatus == 0
-            DispatchQueue.main.async {
-                self?.showResult(
-                    title: succeeded ? "Rolled back to \(backup.version)" : "Rollback failed",
-                    text: output.isEmpty ? "(no output)" : output)
-                // Give launchd a few seconds to bring the restored build up.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self?.checkHealth() }
-            }
+        runScript(scriptPath) { [weak self] succeeded, output in
+            self?.showResult(title: succeeded ? "Rolled back to \(backup.version)" : "Rollback failed", text: output)
+            // Give launchd a few seconds to bring the restored build up.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self?.checkHealth() }
         }
     }
 

@@ -1,10 +1,13 @@
 // The starter techniques: the three shipped techniques offered once on every Dojo, each marked as offered
 // by one config key. Not the dashboard's starter routines (ready jobs to ask for).
+import path from 'node:path';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { setConfigValue } from '../config/config-value.js';
 import { readPlatformTemplate } from '../prompt/assembler.js';
-import { createTechnique, getTechnique } from './store.js';
+import { emptyDependencyManifest } from './dependencies.js';
+import { collectTechniqueFiles, removeFolder } from './share-disk.js';
+import { createTechnique, getTechnique, TECHNIQUES_DIR } from './store.js';
 
 const logger = createLogger('starter-techniques');
 
@@ -16,6 +19,13 @@ export const STARTER_TECHNIQUES: readonly Starter[] = [
   { id: 'spending-tracker', displayName: 'Spending tracker from a bank export', description: 'Sorts a bank or card export into categories and adds only new rows to one spending spreadsheet, then reports the totals.', tags: ['money', 'spreadsheet'], file: 'TECHNIQUE-spending-tracker.md' },
 ];
 
+/** True when the folder holds exactly what installing this text writes: nothing edited, nothing added. */
+function holdsOnlyShipped(folder: string, text: string): boolean {
+  const { entries, skippedLinks } = collectTechniqueFiles(folder);
+  const shipped = new Map([['TECHNIQUE.md', text], ['dependencies.json', JSON.stringify(emptyDependencyManifest(), null, 2) + '\n']]);
+  return skippedLinks.length === 0 && entries.length === shipped.size && entries.every((e) => e.content === shipped.get(e.relPath));
+}
+
 // The boot hook: never throws, so a bad starter cannot stop the boot. A missing shipped file sets no key
 // and is retried next boot; an id the owner already has is left untouched and never offered again.
 export function installStarterTechniquesOnce(): void {
@@ -26,6 +36,9 @@ export function installStarterTechniquesOnce(): void {
       const text = readPlatformTemplate(starter.file);
       if (text === null) continue;
       if (!getTechnique(starter.id)) {
+        // A rollback puts the older database back but leaves the folder; an untouched one is made anew.
+        const folder = path.join(TECHNIQUES_DIR, starter.id);
+        if (holdsOnlyShipped(folder, text)) removeFolder(folder);
         createTechnique({ name: starter.id, displayName: starter.displayName, description: starter.description, instructions: text, tags: starter.tags, publish: true, authorAgentName: 'Dojo' });
       }
       setConfigValue(key, new Date().toISOString());
