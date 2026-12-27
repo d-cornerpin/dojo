@@ -21,7 +21,7 @@ import { RUN_STATUS_INCOMPLETE } from '../work/measure-close-gate.js';
 import {
   claimOccurrence, settleOccurrence, occurrenceOf, inFlightOccurrence,
   assignOccurrence, skipOpenOccurrences, sweepOrphanedOccurrences,
-  sweepTerminatedAgentOccurrences, runsReadyToCloseOnDelivery, RUN_STATUS_UNDELIVERED,
+  sweepTerminatedAgentOccurrences, runsReadyToCloseOnDelivery, runServedByOpenTurn, RUN_STATUS_UNDELIVERED,
 } from '../work/occurrences.js';
 import { proofDelivery } from '../work/done/proof.js';
 import { hintOnce, LADDER_HINT } from '../work/done/ladder.js';
@@ -135,10 +135,12 @@ export async function checkScheduledTasks(): Promise<void> {
     WHERE ${taskScope('t')} AND t.repeat_interval IS NOT NULL AND t.schedule_status = 'running'
       AND t.next_run_at IS NOT NULL AND t.next_run_at <= ? AND t.is_paused = 0 AND NOT ${heldByOwnerSql('t')}
   `).all(nowMs) as Array<{ id: string; holder: string | null }>;
-  const ready = new Map(overdueOpen.length ? runsReadyToCloseOnDelivery().map((r) => [r.taskId, r] as const) : []);
+  const ready = new Map(overdueOpen.length ? [...sweepTerminatedAgentOccurrences().filter((r) => r.deliveryId), ...runsReadyToCloseOnDelivery()].map((r) => [r.taskId, r] as const) : []);
   for (const row of overdueOpen) {
     if (row.holder && (await import('../agent/browser/handoff.js')).waitsOnBrowser(row.holder, row.id)) continue;
     if (row.holder && activeRuns.has(row.holder)) continue;   // in any turn, also one just starting
+    const run = inFlightOccurrence(row.id);
+    if (run && runServedByOpenTurn(run.id)) continue;   // its own agent may no longer be the holder
     const r = ready.get(row.id);
     const h = r?.handedIn ? latestHandIn(row.id) : null;
     const [status, summary] = h ? [h.outcome === 'finished' ? 'complete' : 'failed', h.note]
@@ -579,7 +581,7 @@ export function terminateLiveScheduleOnFallen(
 }
 
 
-/** Auto-fail in-flight occurrences whose assigned agent is terminated, so the task can move on. */
+/** Close in-flight occurrences whose assigned agent is terminated, on their delivery or as failed, so the task can move on. */
 export function cleanupOrphanedRuns(): void {
   const orphans = sweepTerminatedAgentOccurrences();
 
@@ -589,8 +591,10 @@ export function cleanupOrphanedRuns(): void {
 
   for (const orphan of orphans) {
     // Do not settle the occurrence before this call: onTaskRunComplete finds the run by its open state. 'failed'
-    // because a dead run did not succeed: a one-shot takes the failedFinalRun branch, a recurring one advances.
-    onTaskRunComplete(orphan.taskId, 'failed', 'Auto-failed: assigned agent was terminated before the run completed').catch(err => {
+    // when it delivered nothing it owed: a one-shot takes the failedFinalRun branch, a recurring one advances.
+    const [status, summary] = orphan.deliveryId ? ['complete', closeNote(orphan)]
+      : ['failed', 'Auto-failed: assigned agent was terminated before the run completed'];
+    onTaskRunComplete(orphan.taskId, status, summary).catch(err => {
       logger.error('Scheduler: orphan cleanup failed for task', {
         taskId: orphan.taskId,
         error: err instanceof Error ? err.message : String(err),

@@ -23,8 +23,9 @@ export interface ProofItemInput { kind: ProofKind; ref: string; facts?: { reason
 export interface ResolvedItem { kind: ProofKind; ref: string; label: string; facts: Facts }
 
 /** `ask`: the request the task exists for, when it has one, with the delivery its settlement recorded (the
- *  engine's own reading of which line answered it). */
-export interface ProofTask { id: string; title: string | null; openedAt: number; ask: { id: string; receipt: string | null } | null }
+ *  engine's own reading of which line answered it). `runId`, `ranBy`: its newest run and that run's agent, whose
+ *  message to the asker counts though the task has moved since. */
+export interface ProofTask { id: string; title: string | null; openedAt: number; runId: string | null; ranBy: string; ask: { id: string; receipt: string | null } | null }
 /** `byEngine`: the engine files this hand-in for its worker. The delivery it cites may then go to whoever
  *  the work serves (a scheduled run's line to a third party), and may be the engine's own join relay of
  *  the work; every other engine line stays refused. */
@@ -144,7 +145,7 @@ function delivery(ctx: ProofContext, ref: string): Facts | string {
     return "is the engine's own line or acknowledgement, not the worker's message";
   }
   if ((NON_ANSWERING_DISPLAY_KINDS as readonly string[]).includes(d.display_kind ?? '')) return 'is a tool chip or working note, not a message';
-  const own = ownRow(ctx, d.agent_id, sqlTimeMs(d.created_at));
+  const own = ownRow(ctx, d.agent_id === ctx.task.ranBy ? ctx.workerId : d.agent_id, sqlTimeMs(d.created_at));
   if (own) return own;
   // The engine's own run close of the owner's task also counts a real send with an addressee on an outside channel.
   const forAnother = ctx.byEngine && ctx.asker.kind === 'person' && ctx.asker.owner && !!d.recipient_id
