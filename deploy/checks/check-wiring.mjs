@@ -151,6 +151,7 @@ function specifiers(src) {
   for (const m of clean.matchAll(/\bimport\s*\(\s*['"]([^'"\n]+)['"]\s*\)/g)) push(m[1]);
   for (const m of clean.matchAll(/\bimport\s+['"]([^'"\n]+)['"]/g)) push(m[1]);
   for (const m of clean.matchAll(/\brequire\s*\(\s*['"]([^'"\n]+)['"]\s*\)/g)) push(m[1]);
+  for (const m of clean.matchAll(/\bnew URL\s*\(\s*['"](\.[^'"\n]+)['"]\s*,\s*import\.meta\.url/g)) push(m[1]);
   return out;
 }
 
