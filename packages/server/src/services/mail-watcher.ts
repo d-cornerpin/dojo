@@ -179,7 +179,7 @@ export class MailWatcher<Ref extends { id: string }> {
     const nowIso = new Date().toISOString();
     Object.assign(s, { lastPollAt: nowIso, lastPollOk: false, lastPollError: msg, consecutiveFailures: s.consecutiveFailures + 1 });
     if (!s.firstFailureAt) s.firstFailureAt = nowIso;
-    s.alreadyAlerted = maybeAlertOnFailure({ name: this.p.name, accountId, consecutiveFailures: s.consecutiveFailures, firstFailureAt: s.firstFailureAt, lastError: msg, alreadyAlerted: s.alreadyAlerted });
+    s.alreadyAlerted = maybeAlertOnFailure({ name: this.p.name, accountId, consecutiveFailures: s.consecutiveFailures, firstFailureAt: s.firstFailureAt, alreadyAlerted: s.alreadyAlerted });
   }
 
   // Why an account is not polled, recorded as a non-error skip so the status can say why nothing happens.

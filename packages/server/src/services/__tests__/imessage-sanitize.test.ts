@@ -27,6 +27,8 @@ describe('sanitizeForIMessage', () => {
     ['a backslash-n in fenced code stays', '```js\nlines.join("\\n")\n```', 'lines.join("\\n")'],
     ['three or more newlines collapse to two', 'a\n\n\n\nb', 'a\n\nb'],
     ['outer whitespace trimmed', '  hi  ', 'hi'],
+    ['a table becomes its rows', '| Day | Plan |\n|---|---|\n| Mon | Gym |', 'Day, Plan\n\nMon, Gym'],
+    ['quote and strikethrough marks go', '> quoted\n__eggs__ and ~~jam~~', 'quoted\neggs and jam'],
     ['snake_case does not block a real italic', 'snake_case and *star at end*', 'snake_case and star at end'],
   ];
 

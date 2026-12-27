@@ -129,20 +129,17 @@ export const SMS_PART_CHARS = 1500;
 
 /**
  * Twilio refuses a Body over 1600 characters (error 21617), so a long answer goes out as several texts.
- * Cut at the last blank line, newline, sentence end or space before the cap (a hard cut only when none
- * exists); a hard cut backs off one unit rather than split a surrogate pair. Parts are trimmed and every
- * non-space character of the input survives, in order.
+ * Cut at the last blank line, newline, sentence end or space in the second half of the part, else at the latest
+ * one of any kind (a hard cut only when none exists); a hard cut backs off one unit rather than split a surrogate
+ * pair. Parts are trimmed and every non-space character of the input survives, in order.
  */
 export function splitForSms(text: string, maxLen = SMS_PART_CHARS): string[] {
   const parts: string[] = [];
   let rest = text;
   while (rest.length > maxLen) {
     const head = rest.slice(0, maxLen);
-    let cut = -1;
-    for (const sep of ['\n\n', '\n', '. ', '! ', '? ', ' ']) {
-      const idx = head.lastIndexOf(sep);
-      if (idx !== -1) { cut = idx + sep.length; break; }
-    }
+    const ends = ['\n\n', '\n', '. ', '! ', '? ', ' '].map((sep) => (head.includes(sep) ? head.lastIndexOf(sep) + sep.length : -1));
+    let cut = ends.find((end) => end > maxLen / 2) ?? Math.max(...ends);
     if (cut <= 0) cut = maxLen;
     // Back off one unit if the hard cut would fall between the halves of an emoji.
     const prev = rest.charCodeAt(cut - 1);

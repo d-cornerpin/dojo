@@ -2,6 +2,7 @@
 // Google Workspace WRITE Tools, Native REST API
 // ════════════════════════════════════════
 
+import { formatForPlainTextChannel } from '@dojo/shared';
 import { noteReplyTarget } from '../agent/v2/outbound.js';
 import type { ToolDefinition } from '../agent/tools/types.js';
 import { googleRead, googleWrite } from './client.js';
@@ -1182,6 +1183,9 @@ export async function executeGoogleWriteTool(
 
   // Whether a change or a cancellation is mailed to an event's guests follows the send switch.
   const guestMail = resolved.account.sendEmail ? 'all' : 'none';
+
+  // Mail goes as plain text, so the agent's own words lose their markdown; a forwarded mail is added later.
+  if (/^gmail_(send|reply|draft|forward)$/.test(canonicalName) && typeof args.body === 'string') args = { ...args, body: formatForPlainTextChannel(args.body) };
 
   switch (canonicalName) {
     case 'gmail_send': {

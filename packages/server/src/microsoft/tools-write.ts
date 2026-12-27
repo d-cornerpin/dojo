@@ -2,6 +2,7 @@
 // Microsoft 365 WRITE Tools
 // ════════════════════════════════════════
 
+import { formatForPlainTextChannel } from '@dojo/shared';
 import { noteReplyTarget } from '../agent/v2/outbound.js';
 import type { ToolDefinition } from '../agent/tools/types.js';
 import { msGraphRead, msGraphWrite, calendarPrefix, drivePrefix, graphFetch } from './client.js';
@@ -942,6 +943,10 @@ export async function executeMicrosoftWriteTool(
     if (!read.ok) return `Error: the event could not be read to see whether it has guests (${read.error}), and "${label}" is off for ${who}, so nothing was changed.`;
     return guests.length > 0 ? switchedOff(what) : guests;
   };
+
+  // Mail and Teams take plain text, so the agent's own words lose their markdown; quoted mail is added later.
+  const own = /^teams_send_/.test(canonicalName) ? 'message' : /^outlook_(send|reply|draft|forward)$/.test(canonicalName) ? 'body' : null;
+  if (own && typeof args[own] === 'string') args = { ...args, [own]: formatForPlainTextChannel(args[own]) };
 
   switch (canonicalName) {
     case 'outlook_send': {

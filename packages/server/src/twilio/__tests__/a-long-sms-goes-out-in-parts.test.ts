@@ -154,3 +154,18 @@ describe('sendSms', () => {
     expect(bodyOfCall(0)).toBe(body);
   });
 });
+
+describe('where a long text is cut', () => {
+  it('not after its first few words when a later break exists', () => {
+    const list = `Here is the list:\n\n${Array.from({ length: 60 }, (_, i) => `item ${i} is on the list for later`).join('\n')}`;
+    const [first] = splitForSms(list);
+    expect(first.length).toBeGreaterThan(750);
+    expect(first.endsWith('later')).toBe(true);
+  });
+
+  it('at an early break, not inside a word, when the second half has none', () => {
+    const [first, second] = splitForSms(`See below. ${'x'.repeat(2000)}`);
+    expect(first).toBe('See below.');
+    expect(second.startsWith('x')).toBe(true);
+  });
+});

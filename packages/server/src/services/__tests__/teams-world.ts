@@ -2,7 +2,7 @@
 // (newest first, in pages of `$top` with a next link), with the chat's newest message time on the chat list. Uses the Graph fake of `mail-world.ts`.
 import * as w from './mail-world.js';
 
-export interface TeamsMsg { id: string; email: string; text: string; at: string; files?: string[]; mine?: boolean; tenant?: string }
+export interface TeamsMsg { id: string; email: string; text: string; at: string; files?: string[]; mine?: boolean; tenant?: string; html?: boolean }
 export const chat = { type: 'oneOnOne' as 'oneOnOne' | 'group', messages: [] as TeamsMsg[], members: [] as string[], membersFail: false, messagesFail: false };
 const MEMBERS = ['colleague@example.com', 'stranger@example.com', 'owner@example.com'];
 
@@ -26,7 +26,7 @@ export function serveTeams(): void {
       const next = skip + top < chat.messages.length ? { '@odata.nextLink': `chats/chat-1/messages?skip=${skip + top}&$top=${top}` } : {};
       return { ok: true, data: { ...next, value: [...chat.messages].reverse().slice(skip, skip + top).map((m) => ({
         id: m.id, createdDateTime: m.at, from: { user: { id: m.mine ? 'me-1' : `u-${m.email}`, displayName: 'Someone', tenantId: m.tenant ?? 'tenant-1' } },
-        body: { content: m.text, contentType: 'text' }, messageType: 'message', attachments: (m.files ?? []).map((name) => ({ name })),
+        body: { content: m.text, contentType: m.html ? 'html' : 'text' }, messageType: 'message', attachments: (m.files ?? []).map((name) => ({ name })),
       })) } };
     }
     return { ok: false, error: 'unexpected Graph call' };

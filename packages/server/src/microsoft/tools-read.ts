@@ -7,7 +7,7 @@
 import type { ToolDefinition } from '../agent/tools/types.js';
 import { applyTextPagination } from '../agent/tools/pagination.js';
 import { stripHtmlTags } from '../agent/html-text.js';
-import { readAllPages, teamsBodyShown, type TeamsMessage } from './graph-pages.js';
+import { readAllPages, teamsBodyShown, teamsMessageText, type TeamsMessage } from './graph-pages.js';
 import { msGraphRead, calendarPrefix, drivePrefix, graphFetch } from './client.js';
 import { escapeGraphSearch, odataQuoted } from './odata.js';
 import { downloadDriveFile } from './onedrive-chunk.js';
@@ -1028,8 +1028,7 @@ export async function executeMicrosoftReadTool(
       const { formatTimeForAgent: fmtTime6 } = await import('../services/format-time.js');
       const messages = result.value.map(m => {
         const sender = m.from?.user?.displayName ?? 'Unknown';
-        let body = m.body?.content ?? '';
-        if (m.body?.contentType === 'html') body = stripHtmlTags(body);
+        const body = teamsMessageText(m.body);
         // A quoted reply is listed by Graph as an attachment; it is no file.
         const attached = m.attachments?.some((a) => a.contentType !== 'messageReference') ? ', has attachments' : '';
         return `[${fmtTime6(m.createdDateTime)}] ${sender} (message_id: ${m.id}${attached}): ${teamsBodyShown(body)}`;
@@ -1246,8 +1245,7 @@ export async function executeMicrosoftReadTool(
       const { formatTimeForAgent } = await import('../services/format-time.js');
       const messages = result.value.map(m => {
         const sender = m.from?.user?.displayName ?? 'Unknown';
-        let body = m.body?.content ?? '';
-        if (m.body?.contentType === 'html') body = stripHtmlTags(body);
+        const body = teamsMessageText(m.body);
         return `[${formatTimeForAgent(m.createdDateTime)}] ${sender}: ${teamsBodyShown(body)}`;
       });
 

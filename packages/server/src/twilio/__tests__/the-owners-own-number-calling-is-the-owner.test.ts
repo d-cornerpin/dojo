@@ -21,6 +21,7 @@ import '../../db/migrations.js';
 const { twilioRouter } = await import('../../gateway/routes/twilio.js');
 const { CallSession } = await import('../call-session.js');
 const { ownerSaidSince, normalizeQuote } = await import('../../tracker/owner-words.js');
+const { clearPlatformConfigCache } = await import('../../config/platform.js');
 
 const OWNER = '+14045550100';
 const APPROVED = '+19095550100';
@@ -60,6 +61,15 @@ describe('the owner calling from his own number', () => {
     expect(await call(OWNER)).toContain('<Stream');
     expect((await speak(OWNER)).relation).toBe('owner');
     expect(ownerSaidSince(0, normalizeQuote('I approve, close it'), 'primary')).toBe(true);
+  });
+
+  it('is named on the call, though only his iMessage record holds the number', async () => {
+    w.world.db!.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('owner_name', 'Alex Example')").run();
+    clearPlatformConfigCache();
+    await speak(OWNER);
+    const { content } = w.world.db!.prepare('SELECT content FROM messages WHERE external_message_id = ?').get(`CA-talk-${OWNER}:1`) as { content: string };
+    expect(content).toContain('[SOURCE: PHONE CALL FROM Alex Example]');
+    expect(content).toContain('Their Name: Alex Example');
   });
 
   it('an approved caller is still connected, as a known contact', async () => {

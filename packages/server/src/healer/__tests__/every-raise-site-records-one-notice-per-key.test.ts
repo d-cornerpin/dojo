@@ -41,7 +41,7 @@ afterEach(() => { clearImportCard(); mockDb.current?.close(); mockDb.current = n
 
 describe('every raise site records one notice per key', () => {
   it('each site leaves one row in its words, and the reload list is exactly those rows', async () => {
-    const failing = { name: 'gmail' as const, accountId: 'g-2', consecutiveFailures: 10, firstFailureAt: new Date(Date.now() - 3_600_000).toISOString(), lastError: 'boom', alreadyAlerted: false };
+    const failing = { name: 'gmail' as const, accountId: 'g-2', consecutiveFailures: 10, firstFailureAt: new Date(Date.now() - 3_600_000).toISOString(), alreadyAlerted: false };
     noteCriticalMemory(100);
     const acc = insertGoogleAccount({ kind: 'agent', email: 'helper@example.com', connected: true, accessToken: 'at-old', refreshToken: 'rt-1', tokenExpiresAt: Date.now() - 1000 });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })));

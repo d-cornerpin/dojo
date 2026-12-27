@@ -26,8 +26,8 @@ import {
   type BiquadState,
 } from './audio-codec.js';
 import { getTwilioConfig } from './auth.js';
-import { getTwilioVoiceSafeCallers, senderWakes } from '../services/channel-safe-senders.js';
-import { addressesMatch } from '../services/imessage-bridge.js';
+import { senderWakes } from '../services/channel-safe-senders.js';
+import { resolveRecipientDisplay } from '../contacts/resolve-recipient.js';
 import { callUtteranceText } from '../tools/inbound-fences.js';
 import { isOwnerIMessageRecipient } from '../services/safe-senders.js';
 import { recordInboundMeta } from '../agent/v2/inbound-channel.js';
@@ -35,7 +35,7 @@ import { insertInboundMessageIfAbsent } from '../work/ask-title.js';
 import { recordAtDoor, recordedId, recordHeld } from '../agent/v2/outbound.js';
 import { mayUseChannel } from '../agent/access/read.js';
 import { sanitizeForSpeech } from '../voice/text-sanitize.js';
-import { isBackchannel, isPhantom, isEchoOf, endsWithQuestion } from '../voice/backchannel.js';
+import { isBackchannel, isPhantom, isEchoOf, asksQuestion } from '../voice/backchannel.js';
 import { loadVoiceSettings, HOLD_RANGES, type VoiceSettings } from '../voice/voice-settings.js';
 import { pcmFloatToWav } from '../voice/wav.js';
 import { predictTurnComplete, TURN_COMPLETE_THRESHOLD, warmUpSmartTurn } from '../voice/smart-turn.js';
@@ -378,10 +378,14 @@ export class CallSession {
     return out;
   }
 
-  // Words a speakerphone echo could repeat: agent lines queued since the caller last spoke; "(not heard" lines were never played.
-  private agentLinesSinceCallerSpoke(): string[] {
-    const since = this.transcript.map((e) => e.speaker).lastIndexOf('caller') + 1;
-    return this.transcript.slice(since).filter((e) => !e.text.startsWith('(not heard')).map((e) => e.spoken ?? e.text);
+  // The agent's last run of lines, which a bare "yeah" may answer even after other words of the caller. An echo can
+  // only repeat them while the caller has said nothing since. "(not heard" lines were never played.
+  private agentsLastWords(onlySinceCallerSpoke = false): string[] {
+    const played = this.transcript.filter((e) => !e.text.startsWith('(not heard'));
+    const speakers = played.map((e) => e.speaker);
+    const end = speakers.lastIndexOf('agent') + 1;
+    if (onlySinceCallerSpoke && end < played.length) return [];
+    return played.slice(speakers.slice(0, end).lastIndexOf('caller') + 1, end).map((e) => e.spoken ?? e.text);
   }
 
   private async handleUtterance(pcm16k: Float32Array, spokeOver = false): Promise<void> {
@@ -410,7 +414,7 @@ export class CallSession {
     // The call may have ended while this was being transcribed: those words wake nothing.
     if (this.ended) return;
     // Only words heard over the agent's own audio can be its voice back from the speaker, cut off or not.
-    const dropWhy = isPhantom(text) ? 'phantom' : spokeOver && isEchoOf(text, this.agentLinesSinceCallerSpoke()) ? 'echo' : null;
+    const dropWhy = isPhantom(text) ? 'phantom' : spokeOver && isEchoOf(text, this.agentsLastWords(true)) ? 'echo' : null;
     if (dropWhy) {
       logger.debug('Call utterance dropped', { callSid: this.callSid, reason: dropWhy });
       this.resumeCancelledHangup();
@@ -428,8 +432,7 @@ export class CallSession {
       logger.info('Soft hangup cancelled by the caller\'s words', { callSid: this.callSid });
     }
     // A bare "ok" said while the agent was silent is not a request, unless the agent had just asked something.
-    const lastSaid = [...this.transcript].reverse().find((t) => t.speaker === 'agent' && !t.text.startsWith('(not heard'))?.text ?? '';
-    if (!spokeOver && isBackchannel(text) && !endsWithQuestion(lastSaid)) return;
+    if (!spokeOver && isBackchannel(text) && !asksQuestion(this.agentsLastWords().join(' '))) return;
 
     // Submit to the agent runtime as a user-role message.
     const primaryId = this.agentId ?? getPrimaryAgentId();
@@ -437,8 +440,8 @@ export class CallSession {
       logger.warn('No primary agent, dropping utterance', { callSid: this.callSid });
       return;
     }
-    const otherPartyName = resolveTwilioCallerName(this.otherParty);
-    const otherPartyDisplay = otherPartyName ?? this.otherParty;
+    const otherPartyDisplay = resolveRecipientDisplay('phone', this.otherParty);
+    const otherPartyName = otherPartyDisplay === this.otherParty ? null : otherPartyDisplay;
     const sourceTag = `[SOURCE: PHONE CALL FROM ${otherPartyDisplay}]`;
     // The trailer's `To:` is for engine diagnostics: the leg's technical destination, which is
     // the opposite side from the badge.
@@ -764,18 +767,6 @@ function rms(samples: Float32Array): number {
   let sum = 0;
   for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
   return Math.sqrt(sum / samples.length);
-}
-
-/** Friendly name from the Twilio voice safe-callers list, or null when not listed or the lookup fails. */
-export function resolveTwilioCallerName(fromNumber: string): string | null {
-  if (!fromNumber || fromNumber === '(unknown)') return null;
-  try {
-    const list = getTwilioVoiceSafeCallers();
-    const hit = list.find(s => addressesMatch(s.address, fromNumber));
-    return hit?.name?.trim() || null;
-  } catch {
-    return null;
-  }
 }
 
 // ── Per-process session registry (call_sid → session) ─────────────

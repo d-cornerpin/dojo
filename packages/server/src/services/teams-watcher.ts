@@ -19,7 +19,7 @@ import { broadcast } from '../gateway/ws.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { getAgentRuntime } from '../agent/runtime.js';
 import { msGraphRead } from '../microsoft/client.js';
-import { readAllPages } from '../microsoft/graph-pages.js';
+import { readAllPages, teamsMessageText } from '../microsoft/graph-pages.js';
 import { teamsInboundContent } from '../tools/inbound-fences.js';
 import { isMicrosoftEnabled, isMicrosoftConnected, getEnabledMsServices } from '../microsoft/auth.js';
 import { getPrimaryMicrosoftAccount } from '../microsoft/accounts.js';
@@ -82,7 +82,6 @@ function recordPollFailure(rawMsg: string): void {
     name: 'teams',
     consecutiveFailures: status.consecutiveFailures,
     firstFailureAt: status.firstFailureAt,
-    lastError: msg,
     alreadyAlerted,
   });
 }
@@ -286,10 +285,7 @@ async function pollForNewMessages(): Promise<void> {
         const senderEmail = senderId ? (userEmails.get(senderId) ?? null) : null;
         const senderLabel = senderEmail ? `${senderName} (${senderEmail})` : senderName;
 
-        let body = msg.body?.content ?? '';
-        if (msg.body?.contentType === 'html') {
-          body = body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-        }
+        let body = teamsMessageText(msg.body);
         // A long message says where it was cut, and attached files are named, so the agent knows what it has not seen.
         if (body.length > TEAMS_BODY_MAX) body = `${body.slice(0, TEAMS_BODY_MAX)}\n[The message is longer than 4,000 characters and was cut here.]`;
         const files = (msg.attachments ?? []).map((a) => a.name).filter((n): n is string => !!n);

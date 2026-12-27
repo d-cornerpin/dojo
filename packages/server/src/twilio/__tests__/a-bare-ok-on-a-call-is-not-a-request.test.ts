@@ -87,6 +87,39 @@ describe('a bare "ok" on a call is not a request', () => {
     expect(handleMessageMock).toHaveBeenCalledTimes(1);
   });
 
+  it('"sure" after a question that was not the last sentence is an answer', async () => {
+    const s = build();
+    agentSaid(s, 'I found a table for eight.');
+    agentSaid(s, 'Shall I book it?');
+    agentSaid(s, 'It is by the window.');
+    await callerSays(s, 'Sure.');
+    expect(handleMessageMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('"yeah" still answers the question when the caller said something else first', async () => {
+    const s = build();
+    agentSaid(s, 'Shall I book it?');
+    await callerSays(s, 'Let me check my calendar.');
+    await callerSays(s, 'Yeah.');
+    expect(handleMessageMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('a question the agent has since followed with a statement is no longer open', async () => {
+    const s = build();
+    agentSaid(s, 'Shall I book it?');
+    await callerSays(s, 'Yes, for eight please.');
+    agentSaid(s, 'I booked the table for eight.');
+    await callerSays(s, 'Yeah.');
+    expect(handleMessageMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('a "?" inside a web address is not a question', async () => {
+    const s = build();
+    agentSaid(s, 'The menu is at example.com/menu?day=friday for you.');
+    await callerSays(s, 'sure');
+    expect(handleMessageMock).not.toHaveBeenCalled();
+  });
+
   it('"yeah do that" is a request', async () => {
     const s = build();
     agentSaid(s, 'I booked the table for eight.');

@@ -1,15 +1,17 @@
 // Outbound recipient display resolver: the single server-side lookup every outbound label writer uses.
-// Contacts store, then the channel safe-sender registry, then the raw handle. Local reads only.
+// The owner's own number, then the contacts store, the channel safe-sender registry and the raw handle. Local reads only.
 
 import type { ChannelKind } from '@dojo/shared';
 import { findMatchingContact, type ContactRecord } from './store.js';
-import { getSafeSenders, findSafeSenderByAddress, type SafeSender } from '../services/imessage-bridge.js';
+import { getSafeSenders } from '../services/imessage-bridge.js';
 import {
   getTwilioSmsSafeSenders,
   getTwilioVoiceSafeCallers,
   mailboxesSafeSenders,
   getTeamsSafeSenders,
 } from '../services/channel-safe-senders.js';
+import { findSafeSenderByAddress, isOwnerIMessageRecipient, type SafeSender } from '../services/safe-senders.js';
+import { getOwnerName, ownerNameIsSet } from '../config/platform.js';
 
 // Contact field a handle lives in for this channel (iMessage handles have their own field).
 function contactByChannelHandle(channel: ChannelKind, handle: string): ContactRecord | null {
@@ -45,15 +47,15 @@ function safeSenderNameFor(channel: ChannelKind, handle: string): string | null 
         lists.push(getTeamsSafeSenders());
         break;
     }
+    for (const list of lists) {
+      const match = findSafeSenderByAddress(list, handle);
+      // Skip records whose name is just the address, which would echo the handle back.
+      if (match?.name && match.name.trim() && match.name.trim() !== match.address.trim()) {
+        return match.name.trim();
+      }
+    }
   } catch {
     return null;
-  }
-  for (const list of lists) {
-    const match = findSafeSenderByAddress(list, handle);
-// Skip records whose name is just the address, which would echo the handle back.
-    if (match?.name && match.name.trim() && match.name.trim() !== match.address.trim()) {
-      return match.name.trim();
-    }
   }
   return null;
 }
@@ -64,6 +66,7 @@ function safeSenderNameFor(channel: ChannelKind, handle: string): string | null 
 export function resolveRecipientDisplay(channel: ChannelKind, handle: string | null | undefined): string {
   const h = (handle ?? '').trim();
   if (!h) return handle ?? '';
+  if ((channel === 'sms' || channel === 'phone') && isOwnerIMessageRecipient(h) && ownerNameIsSet()) return getOwnerName();
 
   try {
     const contact = contactByChannelHandle(channel, h);

@@ -21,9 +21,10 @@ export function isBackchannel(transcript: string): boolean {
   return BACKCHANNELS.has(cleaned);
 }
 
-/** Does this text end with a question? A short "yeah" right after one is an answer, not an acknowledgment. */
-export function endsWithQuestion(text: string): boolean {
-  return text.trim().endsWith('?');
+/** Does this text ask anything? A short "yeah" after a question is an answer, not an acknowledgment. A "?" counts
+ *  before a space, a closing mark or the end, so one inside a web address does not. */
+export function asksQuestion(text: string): boolean {
+  return /\?(?=[\s"'*_)\]”’]|$)/.test(text);
 }
 
 // Phrases the speech model invents in silence. A bare "thank you" and "bye" are real closings, not here.

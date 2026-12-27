@@ -1,5 +1,5 @@
-// Strips markdown to plain text for SMS and for a line of a list; unchanged on plain input, so safe on every
-// outbound body. Kept separate from voice/text-sanitize.ts.
+// Strips markdown to plain text for a text message (SMS or iMessage), mail, Teams and a line of a list; unchanged on
+// plain input, so safe on every outbound body. Kept separate from voice/text-sanitize.ts.
 
 export function formatForPlainTextChannel(input: string): string {
   if (!input) return input;
@@ -12,7 +12,7 @@ export function formatForPlainTextChannel(input: string): string {
   s = s.replace(/```[a-zA-Z0-9_-]*\n?/g, '');
   s = s.replace(/`([^`\uE000]+)`/g, (_m, code: string) => hold(code));
   s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
-  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)');
+  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => (label.trim() === url.trim() ? url : `${label} (${url})`));
   // Closing marks and punctuation after an address are not part of it.
   s = s.replace(/https?:\/\/[^\s<>\uE000|]*[^\s<>\uE000|*_~.,;:!?)\]'"]/g, hold);
   // Emphasis: an open marker must be followed by a non-space and a close marker preceded by one, so `*` as an

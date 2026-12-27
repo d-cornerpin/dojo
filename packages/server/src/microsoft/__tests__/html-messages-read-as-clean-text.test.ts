@@ -85,6 +85,15 @@ describe('teams_read_messages — a chat message reads as clean text', () => {
   });
 });
 
+describe('teams_read_messages — what a chat message carries besides words', () => {
+  it('keeps a link, an emoji and a picture', async () => {
+    vi.mocked(msGraphRead).mockResolvedValue({ ok: true, data: { value: [{ ...CHAT_MESSAGE, body: { contentType: 'html',
+      content: '<p><emoji id="yes" alt="👍" title="Yes"></emoji> see <a href="https://example.com/report">this report</a><img src="x"></p>' } }] }, error: null } as never);
+    const out = await executeMicrosoftReadTool('teams_read_messages', { chat_id: 'chat1' }, 'agent-1', 'Agent One');
+    expect(out).toContain('👍 see this report (https://example.com/report)[picture]');
+  });
+});
+
 describe('teams_read_channel_messages — a channel message reads as clean text', () => {
   it('drops the style block, decodes &nbsp;, keeps the paragraph break', async () => {
     const out = await executeMicrosoftReadTool('teams_read_channel_messages', { team_id: 'team1', channel_id: 'chan1' }, 'agent-1', 'Agent One');

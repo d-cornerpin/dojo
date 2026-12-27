@@ -3,7 +3,6 @@
 
 import { broadcast } from '../gateway/ws.js';
 import { recordFailureTold, clearFailure, watcherFailingOnRecord, watchedForMail } from './watcher-owner-cards.js';
-import { settingsPath } from '@dojo/shared';
 export { watcherFailingOnRecord, watchedForMail };
 
 export interface RecentNotification {
@@ -65,7 +64,6 @@ export function maybeAlertOnFailure(params: {
   consecutiveFailures: number;
   firstFailureAt: string | null;   // ISO when this failure streak started
   minFailureDurationMs?: number;   // override; defaults to FAILURE_DURATION_MS_DEFAULT[name]
-  lastError: string;
   alreadyAlerted: boolean;
 }): boolean {
   const account = params.accountId ?? params.name;
@@ -81,7 +79,7 @@ export function maybeAlertOnFailure(params: {
   const label = watcherLabel(params.name);
   const elapsedMin = Math.round(elapsedMs / 60000);
   const itemType = params.name === 'teams' ? 'messages' : 'emails';
-  const message = `${label} has been failing for ${elapsedMin} minute${elapsedMin === 1 ? '' : 's'}. New ${itemType} aren't reaching your agents. Open ${settingsPath('channels')} to reconnect.`;
+  const message = `${label} has been failing for ${elapsedMin} minute${elapsedMin === 1 ? '' : 's'}. New ${itemType} aren't reaching your agents. The Dojo keeps trying by itself.`;
   recordFailureTold(params.name, account, message);   // no text: the lasting owner card is how it is heard
   return true;
 }

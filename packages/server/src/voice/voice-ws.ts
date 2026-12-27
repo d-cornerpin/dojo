@@ -26,7 +26,7 @@ import { getDb } from '../db/connection.js';
 import { markSpokenAloud } from '../memory/message-store.js';
 import { markBeforeHim } from '../services/activity.js';
 import { predictTurnComplete, TURN_COMPLETE_THRESHOLD, warmUpSmartTurn } from './smart-turn.js';
-import { isBackchannel, isPhantom, endsWithQuestion } from './backchannel.js';
+import { isBackchannel, isPhantom, asksQuestion } from './backchannel.js';
 import type { WsEvent } from '@dojo/shared';
 import { stripNoReplySentinel } from '@dojo/shared';
 
@@ -678,7 +678,7 @@ function lastAssistantWasQuestion(agentId: string): boolean {
         }
       } catch { /* not JSON, treat as text */ }
     }
-    return endsWithQuestion(text);
+    return asksQuestion(text);
   } catch {
     return false;
   }
