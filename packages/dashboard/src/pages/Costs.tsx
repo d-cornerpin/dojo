@@ -40,7 +40,7 @@ const Spend = ({ title, rows }: { title: string; rows: Array<{ label: string; va
         <div className="brow" key={r.label}>
           <span className="brow__label">{r.label}</span>
           <span className="brow__val">{formatUsd(r.value)}</span>
-          <span className="bar"><i style={{ width: `${Math.max((r.value / max) * 100, 1)}%` }} /></span>
+          <span className="bar"><i style={{ width: `${r.value > 0 ? Math.max((r.value / max) * 100, 1) : 0}%` }} /></span>
         </div>
       ))}
     </div>
@@ -466,7 +466,7 @@ export const Costs = () => {
     return () => { if (timer) clearTimeout(timer); unsub(); };
   }, [subscribe, loadData]);
 
-  if (loading) return <Loading />;
+  if (loading) return <div className="ledger"><PanelHead title="Ledger" /><Loading /></div>;
 
   const summary = read?.summary;
   const stale = read !== null && read.period !== period;

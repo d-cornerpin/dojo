@@ -1,6 +1,6 @@
 // One row for each provider: is it answering, when it last did, and how often it failed.
 
-import { formatTimestamp } from '../lib/dates';
+import { formatRelative } from '../lib/dates';
 import { Row } from './ui';
 
 interface ProviderStatus {
@@ -23,7 +23,7 @@ const getStatusInfo = (provider: ProviderStatus): { label: string; down: boolean
 
 // Successes are remembered only since the server started, so none yet does not mean never.
 const lastSuccess = (provider: ProviderStatus): string => {
-  if (provider.lastSuccess) return `Last success ${formatTimestamp(provider.lastSuccess)}`;
+  if (provider.lastSuccess) return `Last success ${formatRelative(provider.lastSuccess)}`;
   return `No ${provider.errorCount > 0 ? 'success' : 'calls'} since the last restart`;
 };
 

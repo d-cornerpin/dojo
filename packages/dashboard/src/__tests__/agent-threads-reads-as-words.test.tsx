@@ -51,6 +51,7 @@ it.each([
   ['a job the engine dropped', call('g', 'spawn_agent', { name: 'Beta', initial_message: 'Plan supper.' }, 'Agent spawned successfully.\nMessage not delivered: SENDER_TERMINATED'), 'Not sent. To Beta: Plan supper.\n(Agent spawned successfully.\nMessage not delivered: SENDER_TERMINATED)'],
   ['a reply the engine itself took', call('h', 'send_to_agent', { agent: 'system', payload: 'Done.' }, '[A2A:COMPLETE] The engine took your reply to its own request; the task on this thread is handed in. Nothing was sent to any agent.'), 'To system: Done.'],
   ['a word to a group with nobody else in it', call('i', 'broadcast_to_group', { group_id: 'g', message: 'Soup?' }, 'No other active agents in this group.'), 'Not sent. To the group: Soup?\n(No other active agents in this group.)'],
+  ['whom a broadcast missed', call('j', 'broadcast_to_group', { group_id: 'g', message: 'Soup?' }, 'Broadcast sent to 1 agent(s): Beta. Not reached: Gamma.'), 'To the group: Soup?\nNot reached: Gamma.'],
 ])('keeps %s', async (_what, rows, words) => {
   getMsgs.mockResolvedValue({ ok: true, data: rows });
   const { container } = render(<MemoryRouter><InterAgentLane /></MemoryRouter>);

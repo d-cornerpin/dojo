@@ -83,7 +83,7 @@ describe('the router tiers', () => {
 
 describe('the Vitals cards', () => {
   it('start closed with the readings and "All running"', async () => {
-    vi.mocked(api).request.mockImplementation(async (path) => (path === '/system/tunnel' ? ok({ enabled: false }) : { ok: false, error: 'x' } as never));
+    vi.mocked(api).request.mockResolvedValue(ok({ enabled: false }));
     render(<MemoryRouter><Health /></MemoryRouter>);
     const mac = await head('This Mac');
     expect(isOpen(mac)).toBe(false);

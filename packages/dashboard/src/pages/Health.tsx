@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useDraft } from '../hooks/useDraft';
-import { useRequestGuard } from '../lib/load-guard';
+import { useGuardedLoad, useRequestGuard, type GuardedLoad } from '../lib/load-guard';
 import type { HealthData, LogEntry } from '@dojo/shared';
 import type { LogEntryEvent, WsEvent } from '@dojo/shared';
 import { toolDocsShortfall } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { formatDate, formatTimestamp } from '../lib/dates';
+import { formatDate, formatRelative } from '../lib/dates';
 import { ProviderHealth } from '../components/ProviderHealth';
 import { HealerVitals } from '../components/HealerVitals';
 import { WatcherCards } from '../components/WatcherCards';
@@ -104,22 +104,19 @@ const RemoteAccessRow = ({ tunnel }: { tunnel: TunnelCardStatus | null }) => {
   );
 };
 
-const GoogleWorkspaceRow = () => {
-  const [status, setStatus] = useState<{
-    connected: boolean;
-    email: string | null;
-    services: Record<string, boolean>;
-    lastActivity: string | null;
-    todayActivity: { reads: number; writes: number };
-  } | null>(null);
+interface GoogleStatus {
+  connected: boolean;
+  email: string | null;
+  services: Record<string, boolean>;
+  lastActivity: string | null;
+  todayActivity: { reads: number; writes: number };
+}
 
-  useEffect(() => {
-    void api.request<NonNullable<typeof status>>('/google/status').then((r) => {
-      if (r.ok) setStatus(r.data);
-    });
-  }, []);
+const GoogleWorkspaceRow = ({ read }: { read: GuardedLoad<GoogleStatus> }) => {
+  const status = read.data;
 
-  if (!status || !status.connected) return null;
+  if (read.status === 'failed') return <LoadFailed what="the Google account" onRetry={() => void read.refresh()} />;
+  if (!status?.connected) return null;
 
   const enabledServices = Object.entries(status.services)
     .filter(([, v]) => v)
@@ -162,6 +159,7 @@ export const Health = () => {
   const [imBridge, setImBridge] = useState<IMBridgeStatus | null>(null);
   const [resources, setResources] = useState<api.ResourceData | null>(null);
   const [tunnel, setTunnel] = useState<TunnelCardStatus | null>(null);
+  const google = useGuardedLoad('/google/status', (path) => api.request<GoogleStatus>(path));
   const [typedTo, setTestTo] = useDraft<string | undefined>('health:test-to', undefined);
   const [testMsg, setTestMsg] = useDraft('health:test-message', '');
   // The owner's own address until something else is typed.
@@ -274,7 +272,7 @@ export const Health = () => {
     setSendingTest(false);
   };
 
-  if (loading) return <Loading />;
+  if (loading) return <div className="vitals"><PanelHead title="Vitals" /><Loading /></div>;
 
   // The Mac's memory comes only from the resources read; the health read's figure is the Dojo's own heap.
   const memUsedMb = resources ? resources.memory.used : null;
@@ -312,11 +310,12 @@ export const Health = () => {
     !watchdog ? 'Watchdog unavailable' : !watchdog.running && 'Watchdog stopped',
     !imBridge ? 'iMessage unavailable' : imDown && 'iMessage disconnected',
     !tunnel ? 'Remote access unavailable' : tunnelDown && `Remote access ${tunnelDown === 'starting' ? 'starting' : 'inactive'}`,
+    google.status === 'failed' && 'Google unavailable',
   ].filter(Boolean).join(', ');
   const serviceFailed = watchdog?.running === false || imDown
     || (tunnelDown !== null && tunnelDown !== 'starting') || testResult?.ok === false;
   // "All good" is said only when nothing is stopped and every read answered.
-  const needsALook = serviceFailed || ollamaStopped || checkFailed || watchersFailed || logsFailed;
+  const needsALook = serviceFailed || ollamaStopped || checkFailed || watchersFailed || logsFailed || google.status === 'failed';
   const overallLabel = overallDown
     ? (dbDown ? 'Database error' : anyProviderDown ? 'Provider issue' : 'Tool manuals incomplete')
     : unreachable ? "Can't reach the server" : needsALook ? 'Needs a look' : 'All good';
@@ -414,20 +413,20 @@ export const Health = () => {
       >
         <Row
           name="Watchdog"
-          help={watchdog ? `Last check ${formatTimestamp(watchdog.lastHeartbeat)}` : undefined}
+          help={watchdog ? `Last check ${formatRelative(watchdog.lastHeartbeat) || 'never'}` : undefined}
           control={watchdog
             ? <span className={`badge ${watchdog.running ? 'badge--good' : 'badge--error'}`}>{watchdog.running ? 'Running' : 'Stopped'}</span>
             : <span className="t-desc">Unavailable</span>}
         >
           {watchdog?.lastAlert && (
-            <p className="t-desc">Last alert: {watchdog.lastAlert.message} · {formatTimestamp(watchdog.lastAlert.at)}</p>
+            <p className="t-desc">Last alert: {watchdog.lastAlert.message} · {formatRelative(watchdog.lastAlert.at)}</p>
           )}
         </Row>
         {/* No "Last received" / "Last sent": getIMBridgeStatus() carries neither; the pill is the real status. */}
         <Row
           name="iMessage"
           control={imBridge
-            ? <span className={`badge ${imBridge.connected ? 'badge--good' : imBridge.enabled ? 'badge--warn' : 'badge--error'}`}>{imBridge.connected ? 'Connected' : imBridge.enabled ? 'Disconnected' : 'Off'}</span>
+            ? <span className={`badge ${imBridge.connected ? 'badge--good' : imBridge.enabled ? 'badge--warn' : ''}`}>{imBridge.connected ? 'Connected' : imBridge.enabled ? 'Disconnected' : 'Off'}</span>
             : <span className="t-desc">Unavailable</span>}
         >
           {imBridge?.enabled && (
@@ -454,7 +453,7 @@ export const Health = () => {
           )}
         </Row>
         <RemoteAccessRow tunnel={tunnel} />
-        <GoogleWorkspaceRow />
+        <GoogleWorkspaceRow read={google} />
       </FoldCard>
       </div>
 

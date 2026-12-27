@@ -34,6 +34,9 @@ const FRIENDLY_LABELS: Record<string, string> = {
   onedrive_share: 'shared a file',
   share_file: 'shared a file',
   show_to_user: 'shared something with you',
+  canvas_render: 'showed a file',
+  file_append: 'added to a file',
+  raise: 'noted something for you',
   // retrieval
   web_search: 'searched the web',
   web_fetch: 'fetched a page',
@@ -63,12 +66,13 @@ function humanize(name: string): string {
 // While a tool still runs its chip says what is going on: the label's first word in its "-ing" form.
 const DOING: Record<string, string> = {
   created: 'creating', generated: 'generating', wrote: 'writing', edited: 'editing', ran: 'running', opened: 'opening',
-  updated: 'updating', deleted: 'deleting', uploaded: 'uploading', shared: 'sharing', searched: 'searching',
+  showed: 'showing', added: 'adding', noted: 'noting', updated: 'updating', deleted: 'deleting', uploaded: 'uploading', shared: 'sharing', searched: 'searching',
   fetched: 'fetching', browsed: 'browsing', read: 'reading', listed: 'listing', checked: 'checking',
 };
 
 export function toolFriendlyLabel(name: string, running = false): string {
-  const done = FRIENDLY_LABELS[name] ?? humanize(name);
+  // A tool on the user's own account (`user_`) reads as its twin does.
+  const done = FRIENDLY_LABELS[name.replace(/^user_/, '')] ?? humanize(name);
   if (!running) return done;
   const [verb, ...rest] = done.split(' ');
   return DOING[verb] ? [DOING[verb], ...rest].join(' ') : `running ${done}`;

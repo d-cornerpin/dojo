@@ -35,7 +35,12 @@ function sentWords({ id = '', name, input }: ContentBlock, results: Map<string, 
     : name === 'spawn_agent' ? to(arg.name, arg.initial_message || arg.system_prompt)
     : name === 'complete_task' ? [arg.summary, arg.results].filter(Boolean).join('\n\n') : '';
   const result = results.get(id);
-  if (!said || !result || !(result.isError || DROPPED.test(result.content))) return said;
+  if (!said || !result) return said;
+  if (!(result.isError || DROPPED.test(result.content))) {
+    // A broadcast that went out can still have missed somebody, and its result names who.
+    const missed = name === 'broadcast_to_group' && result.content.match(/Not reached: .*/)?.[0];
+    return missed ? `${said}\n${missed}` : said;
+  }
   return `Not sent. ${said}\n(${result.content.replace(/^\[A2A:\w+\] /, '')})`;
 }
 

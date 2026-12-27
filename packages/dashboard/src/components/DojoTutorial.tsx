@@ -20,7 +20,7 @@ const CHAPTERS: Chapter[] = [
     title: 'The orb is your Dojo',
     body: [
       'Type or talk to your main agent here. It is the one you will use most.',
-      'Click the orb to open Agents, Vault, Techniques, Tracker, Files, Ledger, Vitals and Settings.',
+      'Click the orb to open Activity, Agents, Vault, Techniques, Tracker, Files, Ledger, Vitals and Settings.',
       'While a page or a canvas is open, the small orb brings you back to the chat, and the three lines beside it open the menu.',
     ],
   },

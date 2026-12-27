@@ -11,6 +11,11 @@ describe('basedOnLine', () => {
       .toBe('Based on: searched the web');
   });
 
+  it('says a lookup on the user\'s own account as its twin does', () => {
+    expect(basedOnLine([call('gmail_search'), call('user_gmail_search')]))
+      .toBe('Based on: searched email');
+  });
+
   it('never names an action, even alongside a lookup', () => {
     expect(basedOnLine([call('gmail_send'), call('web_search')]))
       .toBe('Based on: searched the web');

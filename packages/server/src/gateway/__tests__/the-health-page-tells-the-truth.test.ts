@@ -1,5 +1,5 @@
 // The watchdog route serves an alert as its message plus its own parseable `at`, nulling what is
-// only half there. The client's formatter renders these without "Invalid Date" and answers "Never".
+// only half there. The client's formatter renders these without "Invalid Date".
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import realOs from 'node:os';
@@ -25,7 +25,7 @@ const STATE = path.join(HOME, '.dojo', 'watchdog-state.json');
 
 import { servicesRouter } from '../routes/services.js';
 // The client's own formatter, imported, not re-implemented.
-import { formatTimestamp, parseUtc, shortDay } from '../../../../dashboard/src/lib/dates.js';
+import { formatRelative, parseUtc } from '../../../../dashboard/src/lib/dates.js';
 
 const ALERT_TEXT = `courier has been working for 47 minutes with no tool call`;
 
@@ -67,7 +67,7 @@ describe('the watchdog alert reaches the page as an alert AND an instant', () =>
 
     const alert = (await watchdogPayload()).lastAlert as { message: string; at: string };
     // Exactly what the card renders: the message verbatim, the instant through the formatter.
-    const rendered = `${alert.message} · ${formatTimestamp(alert.at)}`;
+    const rendered = `${alert.message} · ${formatRelative(alert.at)}`;
 
     expect(rendered).not.toContain('Invalid Date');
     expect(rendered).toContain(ALERT_TEXT);
@@ -78,7 +78,7 @@ describe('the watchdog alert reaches the page as an alert AND an instant', () =>
     writeState({ lastHeartbeat: new Date().toISOString() });
     const data = await watchdogPayload();
     expect(data.lastAlert).toBeNull();
-    expect(formatTimestamp(null)).toBe('Never');
+    expect(formatRelative(null)).toBe('');
   });
 
   it('a garbled state file cannot fabricate an alert (the route keeps its tolerate-and-null arm)', async () => {
@@ -95,40 +95,8 @@ describe('the watchdog alert reaches the page as an alert AND an instant', () =>
   });
 });
 
-// formatTimestamp matches the shipped reference on every branch, and guards values it cannot parse.
-
-describe('formatTimestamp is one function, and it refuses what it cannot parse', () => {
-  // Reference copy of the shipped formatter; the real one is compared against it value for value.
-  const ORIGINAL = (ts: string | null): string => {
-    if (!ts) return 'Never';
-    const d = parseUtc(ts);
-    if (!d) return 'Never';
-    const now = new Date();
-    const diffMs = now.getTime() - d.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins}m ago`;
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return `${diffHours}h ago`;
-    return shortDay(d);
-  };
-
-  it('byte-identical to the two copies it replaced, across every branch and both wire shapes', () => {
-    const ages = [0, 30_000, 59_000, 60_000, 5 * 60_000, 59 * 60_000, 60 * 60_000,
-      3 * 3600_000, 23 * 3600_000, 24 * 3600_000, 5 * 86_400_000, 400 * 86_400_000];
-    for (const age of ages) {
-      const iso = new Date(Date.now() - age).toISOString();
-      const sqlite = iso.slice(0, 19).replace('T', ' ');                       // Z-less SQLite text
-      for (const shape of [iso, sqlite]) {
-        expect(formatTimestamp(shape), `age ${age} shape ${shape}`).toBe(ORIGINAL(shape));
-      }
-    }
-    expect(formatTimestamp(null)).toBe(ORIGINAL(null));
-    expect(formatTimestamp('')).toBe(ORIGINAL(''));
-  });
-
-  it('THE ONE DELIBERATE CHANGE: an unparseable value reads "Never", not "Invalid Date"', () => {
-    expect(ORIGINAL(ALERT_TEXT), 'what the shipped copies did').toBe('Invalid Date');
-    expect(formatTimestamp(ALERT_TEXT), 'what one guarded formatter does').toBe('Never');
+describe('the Vitals times refuse what they cannot parse', () => {
+  it('gives no words for it, never "Invalid Date"', () => {
+    expect(formatRelative(ALERT_TEXT)).toBe('');
   });
 });

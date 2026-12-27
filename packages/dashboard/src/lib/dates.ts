@@ -68,19 +68,6 @@ export function formatTimeSince(dateStr: string | null | undefined): string {
   return `${Math.floor(seconds / 86400)}d`;
 }
 
-/** Coarse "when did this last happen" for the Health page's status rows:
- *  a row's honest answer to a value it cannot read is the same as its answer to no value at all. */
-export function formatTimestamp(dateStr: string | null | undefined): string {
-  const d = parseUtc(dateStr);
-  if (!d || isNaN(d.getTime())) return 'Never';
-  const diffMins = Math.floor((Date.now() - d.getTime()) / 60000);
-  if (diffMins < 1) return 'Just now';
-  if (diffMins < 60) return `${diffMins}m ago`;
-  const diffHours = Math.floor(diffMins / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  return shortDay(d);
-}
-
 /** Relative time ("3m ago", "2h ago", "5d ago"), then a plain date past 30 days. */
 export function formatRelative(dateStr: string | null | undefined): string {
   const d = parseUtc(dateStr);

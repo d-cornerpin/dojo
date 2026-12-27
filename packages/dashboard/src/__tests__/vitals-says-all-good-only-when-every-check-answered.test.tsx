@@ -59,6 +59,19 @@ describe('the Vitals badge', () => {
     expect(screen.queryByText('All running')).toBeNull();
   });
 
+  it('asks for a look when the Google account could not be read, until a Retry works', async () => {
+    mocked().request.mockImplementation(async (path) => (path === '/google/status' ? refused : answers([])));
+    page();
+    expect(await screen.findByText('Needs a look')).toBeTruthy();
+    expect(screen.getByText('Google unavailable')).toBeTruthy();
+    expect(screen.queryByText('All running')).toBeNull();
+
+    mocked().request.mockResolvedValue(answers([]));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry', hidden: true }));
+    expect(await screen.findByText('All good')).toBeTruthy();
+    expect(screen.getByText('All running')).toBeTruthy();
+  });
+
   it('says what could not be read, with a Retry, instead of showing it as empty', async () => {
     mocked().getProviderHealth.mockResolvedValue(refused);
     mocked().getLogs.mockResolvedValue(refused);

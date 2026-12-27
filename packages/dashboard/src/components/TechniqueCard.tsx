@@ -28,7 +28,7 @@ export const stateBadge: Record<string, { cls: string; label: string }> = {
   published: { cls: 'badge--good', label: 'Published' },
   draft: { cls: 'badge--warn', label: 'Draft' },
   review: { cls: '', label: 'Review' },
-  disabled: { cls: 'badge--error', label: 'Disabled' },
+  disabled: { cls: '', label: 'Disabled' },
   archived: { cls: '', label: 'Archived' },
   needs_setup: { cls: 'badge--warn', label: 'Needs setup' },
 };

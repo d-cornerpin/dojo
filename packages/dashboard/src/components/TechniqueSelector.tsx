@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
 import { request } from '../lib/api';
-import { Button, Icon, Loading, Select } from './ui';
+import { useGuardedLoad } from '../lib/load-guard';
+import { Button, Icon, LoadFailed, Loading, Select } from './ui';
 
 interface TechniqueOption {
   id: string;
@@ -21,21 +21,15 @@ interface TechniqueSelectorProps {
 }
 
 export const TechniqueSelector = ({ selected, onChange, only }: TechniqueSelectorProps) => {
-  const [techniques, setTechniques] = useState<TechniqueOption[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    void request<Array<{ id: string; name: string }>>('/techniques?state=published').then((result) => {
-      if (result.ok) setTechniques(result.data.map((t) => ({ id: t.id, name: t.name })));
-      setLoading(false);
-    });
-  }, []);
+  const read = useGuardedLoad('/techniques?state=published', (path) => request<TechniqueOption[]>(path));
+  const techniques = read.data ?? [];
 
   const grantable = only ? techniques.filter(t => only.includes(t.id)) : techniques;
   const available = grantable.filter(t => !selected.includes(t.id));
   const selectedTechniques = selected.map(id => grantable.find(t => t.id === id)).filter(Boolean) as TechniqueOption[];
 
-  if (loading) return <Loading />;
+  if (read.status === 'loading') return <Loading />;
+  if (read.status === 'failed') return <LoadFailed what="the techniques" onRetry={read.reload} />;
   if (grantable.length === 0) return null;
 
   return (
