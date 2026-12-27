@@ -46,9 +46,8 @@ import { utilityDial, utilityNumCtx, utilityOutputCap, utilityNumCtxExceedsConfi
 /** Smallest bindable stored "Max output"; below it ignored with a warn. 256: the smallest real answer. */
 export const MIN_BINDABLE_MAX_OUTPUT_TOKENS = 256;
 import type { ToolCall } from '@dojo/shared';
-import { attachmentBrackets, defangExternalMarkers } from '../tools/external-content.js';
-/** An attachment's text (an extracted PDF) inside the fence that brackets it, if any. */
-const withinFence = (fence: { head: string; end: string } | null | undefined, text: string): string => (fence ? `${fence.head}\n${defangExternalMarkers(text)}\n${fence.end}` : text);
+import { attachmentBrackets } from '../tools/external-content.js';
+import { droppedAttachmentNote, withinFence } from '../tools/inbound-fences.js';
 
 const logger = createLogger('model');
 
@@ -559,6 +558,36 @@ interface NativeOllamaMessage {
   tool_name?: string; // required on role:'tool' messages
 }
 
+/** Each PDF of a user message as a labeled section of its text, for a provider without a document type. One that
+ *  cannot be read gets the note that says so, and a card. */
+async function pdfSections(documentBlocks: Array<Record<string, unknown>>, fenceOf: Map<Record<string, unknown>, { head: string; end: string } | null>, agentId: string): Promise<string[]> {
+  if (documentBlocks.length === 0) return [];
+  const { extractPdfText } = await import('../services/pdf-extract.js');
+  const tell = (error: string): void => broadcast({ type: 'chat:error', cardClass: 'informational', agentId, error, severity: 'warning', retryable: false });
+  const sections: string[] = [];
+  for (const doc of documentBlocks) {
+    const source = doc.source as Record<string, unknown> | undefined;
+    const title = (typeof doc.title === 'string' && doc.title) ? doc.title : 'attached document';
+    const fence = fenceOf.get(doc) ?? null;
+    if (!source || source.type !== 'base64' || typeof source.data !== 'string') {
+      logger.warn('Document block has no base64 data, skipping', { title }, agentId);
+      continue;
+    }
+    try {
+      const { text, pageCount, truncated, pagesExtracted } = await extractPdfText(source.data);
+      const header = `[PDF attachment: ${title}, ${pageCount} page${pageCount === 1 ? '' : 's'}${truncated ? `, truncated to first ${pagesExtracted}` : ''}]`;
+      sections.push(withinFence(fence, `${header}\n${text}\n[end of ${title}]`));
+      if (truncated) tell(`"${title}" was too large, only the first ${pagesExtracted} of ${pageCount} pages reached the agent.`);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      logger.warn('PDF extraction failed, dropping attachment', { title, reason }, agentId);
+      sections.push(droppedAttachmentNote(fence, 'PDF', title, `could not be read (${reason})`).text);
+      tell(`Couldn't read "${title}", the agent will respond without it.`);
+    }
+  }
+  return sections;
+}
+
 // Anthropic-style messages → /api/chat shape: tool_use → assistant.tool_calls, tool_result →
 // role:'tool' (name from the prior tool_use id), images ride `images:`, PDFs inline as framed text.
 export async function buildNativeOllamaMessages(
@@ -634,57 +663,8 @@ export async function buildNativeOllamaMessages(
       const imageBlocks = blocks.filter(b => b.type === 'image');
       const documentBlocks = blocks.filter(b => b.type === 'document');
 
-      const textParts: string[] = [];
       const userText = textBlocks.map(b => (b.text as string) ?? '').join('\n');
-      if (userText) textParts.push(userText);
-
-      // Each PDF block's text is extracted via pdfjs and spliced into the message as a labeled
-      // section: local models get the document without a native document type; failures banner and drop.
-      if (documentBlocks.length > 0) {
-        const { extractPdfText, PdfExtractError } = await import('../services/pdf-extract.js');
-        for (const doc of documentBlocks) {
-          const source = doc.source as Record<string, unknown> | undefined;
-          const title = (typeof doc.title === 'string' && doc.title) ? doc.title : 'attached document';
-          if (!source || source.type !== 'base64' || typeof source.data !== 'string') {
-            logger.warn('Ollama translator: document block has no base64 data, skipping', {
-              title,
-            }, agentId);
-            continue;
-          }
-
-          try {
-            const extracted = await extractPdfText(source.data);
-            const header = `[PDF attachment: ${title}, ${extracted.pageCount} page${extracted.pageCount === 1 ? '' : 's'}${extracted.truncated ? `, truncated to first ${extracted.pagesExtracted}` : ''}]`;
-            const footer = `[end of ${title}]`;
-            textParts.push(withinFence(fenceOf.get(doc), `${header}\n${extracted.text}\n${footer}`));
-
-            if (extracted.truncated) {
-              broadcast({
-                type: 'chat:error', cardClass: 'informational',
-                agentId,
-                error: `"${title}" was too large, only the first ${extracted.pagesExtracted} of ${extracted.pageCount} pages reached the agent.`,
-                severity: 'warning',
-                retryable: false,
-              });
-            }
-          } catch (err) {
-            const reason = err instanceof PdfExtractError
-              ? err.message
-              : (err instanceof Error ? err.message : String(err));
-            logger.warn('Ollama translator: PDF extraction failed, dropping attachment', {
-              title,
-              reason,
-            }, agentId);
-            broadcast({
-              type: 'chat:error', cardClass: 'informational',
-              agentId,
-              error: `Couldn't read "${title}", the agent will respond without it.`,
-              severity: 'warning',
-              retryable: false,
-            });
-          }
-        }
-      }
+      const textParts = [userText, ...await pdfSections(documentBlocks, fenceOf, agentId)].filter(Boolean);
 
       const images: string[] = [];
       const fencedImages: NativeOllamaMessage[] = [];
@@ -1297,53 +1277,8 @@ export async function buildOpenAIMessages(
       const imageBlocks = blocks.filter(b => b.type === 'image');
       const documentBlocks = blocks.filter(b => b.type === 'document');
 
-      let textContent = textBlocks.map(b => (b.text as string) ?? '').join('\n');
-
-      // Inline PDF text: Chat Completions has no document type; the only way a PDF reaches the model.
-      if (documentBlocks.length > 0) {
-        const { extractPdfText, PdfExtractError } = await import('../services/pdf-extract.js');
-        for (const doc of documentBlocks) {
-          const source = doc.source as Record<string, unknown> | undefined;
-          const title = (typeof doc.title === 'string' && doc.title) ? doc.title : 'attached document';
-          if (!source || source.type !== 'base64' || typeof source.data !== 'string') {
-            logger.warn('OpenAI translator: document block has no base64 data, skipping', {
-              title,
-            }, agentId);
-            continue;
-          }
-          try {
-            const extracted = await extractPdfText(source.data);
-            const header = `[PDF attachment: ${title}, ${extracted.pageCount} page${extracted.pageCount === 1 ? '' : 's'}${extracted.truncated ? `, truncated to first ${extracted.pagesExtracted}` : ''}]`;
-            const footer = `[end of ${title}]`;
-            textContent = (textContent ? textContent + '\n\n' : '') + withinFence(fenceOf.get(doc), `${header}\n${extracted.text}\n${footer}`);
-
-            if (extracted.truncated) {
-              broadcast({
-                type: 'chat:error', cardClass: 'informational',
-                agentId,
-                error: `"${title}" was too large, only the first ${extracted.pagesExtracted} of ${extracted.pageCount} pages reached the agent.`,
-                severity: 'warning',
-                retryable: false,
-              });
-            }
-          } catch (err) {
-            const reason = err instanceof PdfExtractError
-              ? err.message
-              : (err instanceof Error ? err.message : String(err));
-            logger.warn('OpenAI translator: PDF extraction failed, dropping attachment', {
-              title,
-              reason,
-            }, agentId);
-            broadcast({
-              type: 'chat:error', cardClass: 'informational',
-              agentId,
-              error: `Couldn't read "${title}", the agent will respond without it.`,
-              severity: 'warning',
-              retryable: false,
-            });
-          }
-        }
-      }
+      const userText = textBlocks.map(b => (b.text as string) ?? '').join('\n');
+      const textContent = [userText, ...await pdfSections(documentBlocks, fenceOf, agentId)].filter(Boolean).join('\n\n');
 
       if (imageBlocks.length === 0) {
         openaiMessages.push({ role: 'user', content: textContent });
@@ -2129,8 +2064,18 @@ export function walledBudgetCheck(agentId: string, modelId: string): BudgetCheck
   return check.allowed ? null : check;
 }
 
+/** The value with every cut emoji in its strings healed: half a character is malformed, and a provider may refuse it.
+ *  An object is spread first, so the lane tag on its symbol key stays. */
+function wellFormed<T>(value: T): T {
+  if (typeof value === 'string') return value.toWellFormed() as T;
+  if (Array.isArray(value)) return value.map(wellFormed) as T;
+  if (value === null || typeof value !== 'object') return value;
+  return { ...value, ...Object.fromEntries(Object.entries(value).map(([key, v]) => [key, wellFormed(v)])) };
+}
+
 async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
-  const { agentId, modelId, messages, systemPrompt, tools = true, onChunk, routerTier, purpose } = params;
+  const { agentId, modelId, tools = true, onChunk, routerTier, purpose } = params;
+  let { messages, systemPrompt } = params;
 
   // Sanitize orphaned pairs before dispatch: provider-side trimming makes some the assembler missed.
   sanitizeOrphanToolBlocks(messages, agentId);
@@ -2161,6 +2106,11 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       agentId, error: err instanceof Error ? err.message : String(err),
     }, agentId);
   }
+
+  // After the last in-place repair and above every transport, so whatever was cut upstream goes out whole.
+  messages = wellFormed(messages);
+  systemPrompt = wellFormed(systemPrompt);
+  params = { ...params, messages, systemPrompt };
 
   // The 'auto' sentinel (provider '__system__') is a router pointer, not a callable model.
   // The router resolves it before callModel, so reaching here is a caller bug: named error, not opaque one.

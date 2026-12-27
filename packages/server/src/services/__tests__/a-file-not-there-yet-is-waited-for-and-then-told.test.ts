@@ -68,7 +68,8 @@ describe('a picture whose file is not there yet', () => {
     chat.prepare('INSERT INTO message_attachment_join VALUES (101, 1)').run();
     await polls(1);
     expect(stored()).toHaveLength(1);
-    expect(stored()[0].content).toContain('the porch');
+    const copy = /Path: (.+)/.exec(stored()[0].content)![1];
+    expect(fs.readFileSync(copy, 'utf8')).toBe('the porch');
   });
 
   it.each([['never named', 'porch.jpg', (): void => link(null)], ['never linked', 'a file', (): void => {}]])('%s: told after a minute as not arrived', async (name, words, arrive) => {

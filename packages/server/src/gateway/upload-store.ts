@@ -59,7 +59,7 @@ export function missingMimeType(category: 'audio' | 'video', filename: string): 
   return ext === '.mov' ? 'video/quicktime' : 'video/mp4';
 }
 
-/** A file as stored for the chat: an iPhone photo becomes a JPEG beside it; anything else is kept as it came. */
+/** A file as stored for the chat: an iPhone photo becomes a JPEG beside it (one that cannot be converted stays an image, so the model is told it could not be processed); anything else is kept as it came. */
 export function storedUpload(filePath: string, filename: string, mimeType: string): Omit<UploadedFile, 'fileId'> {
   if (isHeic(mimeType, filename)) {
     const jpg = `${filePath.replace(/\.(heic|heif)$/i, '')}.jpg`;
@@ -72,7 +72,7 @@ export function storedUpload(filePath: string, filename: string, mimeType: strin
       logger.warn('A phone photo could not be converted; it is kept as it came', { filePath, error: err instanceof Error ? err.message : String(err) });
     }
   }
-  return { path: filePath, filename, mimeType, category: getFileCategory(mimeType, filename), size: fs.statSync(filePath).size };
+  return { path: filePath, filename, mimeType, category: isHeic(mimeType, filename) ? 'image' : getFileCategory(mimeType, filename), size: fs.statSync(filePath).size };
 }
 
 /** What a model is told when a file came with its message: the path it came from and how to read it. */
@@ -101,6 +101,11 @@ export function buildContentWithAttachments(text: string, attachments: Array<Pic
   }
 
   return parts.join('\n');
+}
+
+/** The same for files that came by text. The pointers stand outside the sender's fence, so each carries the stored, cleaned name. */
+export function buildContentWithTextedFiles(text: string, files: UploadedFile[]): string {
+  return buildContentWithAttachments(text, files.map((f) => ({ ...f, filename: path.basename(f.path) })));
 }
 
 /** Places one incoming file under the agent's folder under a free name (a taken name takes the next number); null when `agentId` would escape the upload root. */

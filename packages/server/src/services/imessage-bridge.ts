@@ -299,17 +299,14 @@ async function pollMessages(): Promise<void> {
 
         const cleanedText = stripAttachmentPlaceholder(words);
 
-        // Each attachment is delivered as bytes (image, PDF, audio, video), inlined text, or mention-only metadata.
+        // Each attachment is copied to the agent's uploads, or only mentioned when that is not possible.
         const attachmentResult = approved ? fetchImessageAttachments(chatDb, msg.ROWID, primaryId)
-          : { uploadedFiles: [], inlinedTextBlocks: [], mentionedAttachments: describeUnreadyAttachments(chatDb, msg.ROWID, flagged, 'not opened: the sender is not on the approved list') };
+          : { uploadedFiles: [], mentionedAttachments: describeUnreadyAttachments(chatDb, msg.ROWID, flagged, 'not opened: the sender is not on the approved list') };
 
         // A file that is not on this Mac is still told, so the model asks for a resend instead of guessing.
         if (approved) attachmentResult.mentionedAttachments.push(...describeUnreadyAttachments(chatDb, msg.ROWID, flagged));
 
-        const totalAttachmentCount =
-          attachmentResult.uploadedFiles.length +
-          attachmentResult.inlinedTextBlocks.length +
-          attachmentResult.mentionedAttachments.length;
+        const totalAttachmentCount = attachmentResult.uploadedFiles.length + attachmentResult.mentionedAttachments.length;
 
         // Skip rows that are neither text nor any attachment (reactions, typing indicators).
         if (!cleanedText && totalAttachmentCount === 0) {
@@ -324,7 +321,6 @@ async function pollMessages(): Promise<void> {
           from: approved ? recipientKind(sender) : 'a sender not on the list',
           textLength: cleanedText.length,
           uploaded: attachmentResult.uploadedFiles.length,
-          inlined: attachmentResult.inlinedTextBlocks.length,
           mentioned: attachmentResult.mentionedAttachments.length,
         });
 

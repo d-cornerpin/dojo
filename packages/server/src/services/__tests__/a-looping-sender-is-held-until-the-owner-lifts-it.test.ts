@@ -161,6 +161,18 @@ describe('the hold in the inbound wake path', () => {
     expect(toldCards()).toBe(1);
   });
 
+  it('holds the fourth of the same words with a new copy of a file each time, but never files sent without words', async () => {
+    const send = async (words: string, n: number): Promise<boolean> => {
+      const file = { fileId: `file-${words.length}-${n}`, filename: 'note.amr', mimeType: 'audio/amr', size: 5, path: `/uploads/${n}_note.amr`, category: 'audio' as const };
+      const res = await processInboundIMessage({ sender: SHOP, cleanedText: words, attachmentResult: { uploadedFiles: [file], mentionedAttachments: [] }, advanceRowId: null, wakeAgent: true, externalMessageId: `GUID-file-${words.length}-${n}` });
+      answer(SHOP);
+      return res.outcome === 'dispatched' && res.wakes;
+    };
+    const woken = async (words: string): Promise<boolean[]> => [await send(words, 1), await send(words, 2), await send(words, 3), await send(words, 4)];
+    expect(await woken('')).toEqual([true, true, true, true]);
+    expect(await woken('Here is the parcel note')).toEqual([true, true, true, false]);
+  });
+
   it('holds none of eight texts that differ', async () => {
     woke = 0;
     const errands = ['milk', 'flour', 'salt', 'cooking oil', 'dish soap', 'tape', 'printer ink', 'rope'];

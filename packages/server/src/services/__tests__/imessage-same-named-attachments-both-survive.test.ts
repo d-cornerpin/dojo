@@ -53,19 +53,18 @@ describe('707 same-named attachments both survive', () => {
 
 describe('707 an agent id that would leave the uploads folder', () => {
   it('stores no file and lists every attachment as mentioned', () => {
-    const { uploadedFiles, inlinedTextBlocks, mentionedAttachments } = fetchImessageAttachments(chatDb, 1, '../escape');
+    const { uploadedFiles, mentionedAttachments } = fetchImessageAttachments(chatDb, 1, '../escape');
     expect(uploadedFiles).toHaveLength(0);
-    expect(inlinedTextBlocks).toHaveLength(0);
     expect(mentionedAttachments.map((m) => m.name)).toEqual(['image.jpg', 'image.jpg']);
     expect(fs.existsSync(path.join(homeDir(), '.dojo', 'escape'))).toBe(false);
   });
 });
 
 describe('an iPhone photo texted to the agent', () => {
-  it('whose conversion fails is told as not processed', () => {
+  it('whose conversion fails stays an image, so the model is told it could not be processed', () => {
     const { uploadedFiles, mentionedAttachments } = fetchImessageAttachments(chatDb, 2, 'agent-x');
-    expect(uploadedFiles).toHaveLength(0);
-    expect(mentionedAttachments).toEqual([expect.objectContaining({ name: 'photo.heic', reason: 'not processed' })]);
+    expect(uploadedFiles).toEqual([expect.objectContaining({ filename: 'photo.heic', category: 'image' })]);
+    expect(mentionedAttachments).toHaveLength(0);
     fs.rmSync(path.join(homeDir(), '.dojo', 'uploads', 'agent-x'), { recursive: true, force: true });
   });
 

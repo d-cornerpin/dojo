@@ -20,6 +20,7 @@ import { inboundIMessageText, strangerTextNotice } from '../tools/inbound-fences
 import { findSafeSenderByAddress, recipientKind } from './safe-senders.js';
 import { loopHold } from './channel-safe-senders.js';
 import { formatBytes } from '../agent/image-prep.js';
+import { buildContentWithTextedFiles } from '../gateway/upload-store.js';
 import type { ImessageAttachmentResult } from './imessage-attachments.js';
 import { sendIMessageText, toldOutcome, getSafeSenders } from './imessage-bridge.js';
 
@@ -48,14 +49,11 @@ export async function processInboundIMessage(
 ): Promise<InboundIMessageOutcome> {
   const { sender, cleanedText, advanceRowId, wakeAgent, externalMessageId } = input;
   const attachmentResult: ImessageAttachmentResult =
-    input.attachmentResult ?? { uploadedFiles: [], inlinedTextBlocks: [], mentionedAttachments: [] };
+    input.attachmentResult ?? { uploadedFiles: [], mentionedAttachments: [] };
   const primaryId = getPrimaryAgentId();
   const safeSenders = getSafeSenders();
 
-  const totalAttachmentCount =
-    attachmentResult.uploadedFiles.length +
-    attachmentResult.inlinedTextBlocks.length +
-    attachmentResult.mentionedAttachments.length;
+  const totalAttachmentCount = attachmentResult.uploadedFiles.length + attachmentResult.mentionedAttachments.length;
 
   // Command intercept on the text portion only: the reply goes to the SENDER and the agent stays asleep. Stale
   // replays skip it (a days-old "status" must not be answered on reconnect).
@@ -71,7 +69,7 @@ export async function processInboundIMessage(
   const db = getDb();
   const msgId = uuidv4();
 
-  // The forwarded body: the caption, inlined text files, and a footer listing attachments not delivered as bytes.
+  // The forwarded body: the caption, and a list of the attachments whose contents are not here.
   const bodyParts: string[] = [];
   if (cleanedText) {
     bodyParts.push(cleanedText);
@@ -81,35 +79,12 @@ export async function processInboundIMessage(
       : `(${totalAttachmentCount} files attached without a caption)`);
   }
 
-  if (attachmentResult.inlinedTextBlocks.length > 0) {
-    bodyParts.push(attachmentResult.inlinedTextBlocks.join('\n\n'));
-  }
-
-  // Audio / video need an inline pointer to the fileId so the agent can call transcribe_audio.
-  const audioOrVideoUploads = attachmentResult.uploadedFiles.filter(
-    (f) => f.category === 'audio' || f.category === 'video',
-  );
-  if (audioOrVideoUploads.length > 0) {
-    const lines = audioOrVideoUploads.map((f) => {
-      const label = f.category === 'audio' ? 'Audio' : 'Video';
-      return (
-        `[${label} attached: ${f.filename} (${f.size} bytes), fileId: ${f.fileId}]\n` +
-        `To transcribe what was said, call transcribe_audio with attachment_id="${f.fileId}".`
-      );
-    });
-    bodyParts.push(lines.join('\n\n'));
-  }
-
   const senderRecord = findSafeSenderByAddress(safeSenders, sender);
   const mentionLines = attachmentResult.mentionedAttachments.map(m =>
     `  • ${m.name} (${m.mimeType}, ${formatBytes(m.size)}): ${m.reason}`,
   );
-  // A stranger's file names are theirs, so they stay inside the fence with the rest of their text.
-  if (mentionLines.length > 0) {
-    bodyParts.push(senderRecord
-      ? `[Other attachments this model can't directly process; let the sender know if the format isn't supported]:\n${mentionLines.join('\n')}`
-      : `Attachments:\n${mentionLines.join('\n')}`);
-  }
+  // File names are the sender's own words, so they stay inside the fence with the rest of their text.
+  if (mentionLines.length > 0) bodyParts.push(`Attachments whose contents are not here:\n${mentionLines.join('\n')}`);
 
   const textForModel = bodyParts.join('\n\n');
 
@@ -131,7 +106,8 @@ export async function processInboundIMessage(
   // No delivery header: the engine auto-routes the model's terminal text back via iMessage (reply-destination.ts).
   // The SOURCE tag below carries policy and sender identity.
   const theirText = inboundIMessageText(senderRecord?.is_primary === true, senderLabel, textForModel);
-  const held = senderRecord && !senderRecord.is_primary ? loopHold(sender, senderRecord.name ?? sender, theirText) : null;
+  // A message of files alone repeats no words, so it is never taken for a loop.
+  const held = cleanedText && senderRecord && !senderRecord.is_primary ? loopHold(sender, senderRecord.name ?? sender, theirText) : null;
   let msgContent = senderRecord
     ? [`[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat.`, held ? '' : replyHint, updateDiscipline].filter(Boolean).join(' ') + `] ${held ? `${held} ` : ''}${theirText}`
     : strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, primaryName, sender, textForModel);
@@ -139,6 +115,9 @@ export async function processInboundIMessage(
     // The row keeps its real send time in-band (absolute, cache-safe) so the model reads it as history, not a fresh ask.
     msgContent = `[Delivered late: sent ${input.staleSentAtIso}, ingested when this Mac reconnected. Old context, not a fresh message; it was NOT answered at the time.] ${msgContent}`;
   }
+
+  // The file pointers stand last: the chat hides everything from the first one on.
+  msgContent = buildContentWithTextedFiles(msgContent, attachmentResult.uploadedFiles);
 
   // Structured inbound meta, so the origin projection can tell the owner from a friend (is_primary).
   const inboundMetaObj = {

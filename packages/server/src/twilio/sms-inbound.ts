@@ -8,7 +8,8 @@ import { recordInboundMeta } from '../agent/v2/inbound-channel.js';
 import { insertInboundMessageIfAbsent } from '../work/ask-title.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { saveUpload, type UploadedFile } from '../gateway/upload-store.js';
+import { buildContentWithTextedFiles, saveUpload, type UploadedFile } from '../gateway/upload-store.js';
+import { MIME_BY_EXT } from '../agent/tools/util.js';
 import { getPrimaryAgentId, getOwnerName } from '../config/platform.js';
 import { getAgentRuntime } from '../agent/runtime.js';
 import { senderWakes } from '../services/channel-safe-senders.js';
@@ -46,24 +47,8 @@ export interface MmsMediaResult {
   failedUrls: string[]; // listed in the body (degraded path)
 }
 
-const MIME_EXTENSIONS: Record<string, string> = {
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'image/gif': '.gif',
-  'image/webp': '.webp',
-  'application/pdf': '.pdf',
-  'audio/mpeg': '.mp3',
-  'audio/mp4': '.m4a',
-  'audio/ogg': '.ogg',
-  'audio/amr': '.amr',
-  'audio/wav': '.wav',
-  'video/mp4': '.mp4',
-  'video/3gpp': '.3gp',
-  'video/quicktime': '.mov',
-};
-
 function extensionForMime(mime: string): string {
-  const known = MIME_EXTENSIONS[mime];
+  const known = Object.keys(MIME_BY_EXT).find((ext) => MIME_BY_EXT[ext] === mime);
   if (known) return known;
   const subtype = mime.split('/')[1]?.replace(/[^a-z0-9]/gi, '');
   return subtype ? `.${subtype}` : '.bin';
@@ -156,29 +141,15 @@ export async function downloadMmsMedia(payload: InboundSmsPayload, agentId: stri
 }
 
 /**
- * The body section for this message's media: downloaded items get a short marker (the file rides in
- * messages.attachments, so the model SEES the photo); anything not downloaded keeps the URL listing.
- */
-function buildMediaSection(media: MmsMediaResult): string {
-  const parts: string[] = [];
-  const imageCount = media.files.filter(f => f.category === 'image').length;
-  if (imageCount === 1) parts.push('[photo attached]');
-  else if (imageCount > 1) parts.push(`[${imageCount} photos attached]`);
-  for (const f of media.files) {
-    if (f.category !== 'image') parts.push(`[media attached: ${f.filename} (${f.mimeType})]`);
-  }
-  if (media.failedUrls.length > 0) {
-    parts.push(`Attached media (${media.failedUrls.length}):\n${media.failedUrls.map((u, i) => `  ${i + 1}. ${u}`).join('\n')}`);
-  }
-  return parts.length > 0 ? `\n\n${parts.join('\n')}` : '';
-}
-
-/**
  * Agent-visible content tag for an inbound SMS. Safe-sender allowlist senders get `[SOURCE: SMS FROM
  * <number>]`, which the engine treats as authorized for auto-reply. Unknown senders get a notification-shaped
  * tag (like the email watchers') so the agent treats the SMS as third-party context, not a direct request.
  */
 export function buildContent(payload: InboundSmsPayload, knownSender: boolean, ownerName: string, media: MmsMediaResult): string {
+  // Only media that was not downloaded lists its link; the rest is stored and pointed to.
+  const links = media.failedUrls.length > 0
+    ? `\n\nAttached media (${media.failedUrls.length}):\n${media.failedUrls.map((u, i) => `  ${i + 1}. ${u}`).join('\n')}`
+    : '';
   if (knownSender) {
     // Show the saved name (contacts, then the SMS safe-sender registry) so the agent and the dashboard badge
     // know who texted; parseInboundChannel cuts the header at "(number)". Without a name it shows the bare
@@ -189,15 +160,11 @@ export function buildContent(payload: InboundSmsPayload, knownSender: boolean, o
       : `[SOURCE: SMS FROM ${payload.fromNumber}]`;
     const said = payload.body.trim() || (media.files.length > 0 ? '(sent without a caption)' : '(empty message)');
     const body = isOwnerIMessageRecipient(payload.fromNumber) ? said : fenceExternal('text message', senderName ?? payload.fromNumber, said, { addressedToAgent: true });   // a contact's text, never orders (the owner's is not fenced)
-    // Downloaded media rides in messages.attachments behind a marker; only failed items list their URLs.
-    const mediaSection = buildMediaSection(media);
-    return `${header}\n\n${body}${mediaSection}\n\nTo: ${payload.toNumber}\nMessage SID: ${payload.messageSid}`;
+    // The file pointers stand last: the chat hides everything from the first one on.
+    return buildContentWithTextedFiles(`${header}\n\n${body}${links}\n\nTo: ${payload.toNumber}\nMessage SID: ${payload.messageSid}`, media.files);
   }
-  const mediaBlock = payload.numMedia > 0
-    ? `\n\nAttached media (${payload.numMedia}):\n${payload.mediaUrls.map((u, i) => `  ${i + 1}. ${u}`).join('\n')}`
-    : '';
   return strangerTextNotice(`[SOURCE: SMS NOTIFICATION: ${payload.toNumber}]`, ownerName, payload.fromNumber, payload.body.trim(),
-    `${mediaBlock}\nMessage SID: ${payload.messageSid}`);
+    `${links}\nMessage SID: ${payload.messageSid}`);
 }
 
 /**

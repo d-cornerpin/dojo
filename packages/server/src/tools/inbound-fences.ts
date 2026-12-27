@@ -5,7 +5,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { InboundMeta } from '@dojo/shared';
-import { fenceExternal, fenceAttachment, fenceMarkedSpan, stripOutsideMarks, fenceRanges, type ExternalKind } from './external-content.js';
+import { fenceExternal, defangExternalMarkers, fenceAttachment, fenceMarkedSpan, stripOutsideMarks, fenceRanges, type ExternalKind } from './external-content.js';
 import { turnContext } from '../agent/turn-context.js';
 import { AGENT_MAILBOX_READ_TOOLS, USER_MAILBOX_READ_TOOLS } from '../agent/tools/provider/mailbox-banner.js';
 import { getDb } from '../db/connection.js';
@@ -211,14 +211,19 @@ export function bracketed(fence: AttachmentFence | null, block: Anthropic.Conten
   return [{ type: 'text', text: head }, block, { type: 'text', text: end }];
 }
 
+type DrawnFence = { readonly head: string; readonly end: string };
+/** An attachment's text (an extracted PDF) inside the fence that brackets it, if any. */
+export const withinFence = (fence: DrawnFence | null, text: string): string => (fence ? `${fence.head}\n${defangExternalMarkers(text)}\n${fence.end}` : text);
+
 // The persisted pointer text says an attachment exists, so an empty hole makes the model hallucinate
 // contents. The skip stays (a broken file must never kill the turn); this note makes it honest.
-export function droppedAttachmentNote(fence: AttachmentFence | null, kind: string, filename: string, reason: string): Anthropic.ContentBlockParam {
+export function droppedAttachmentNote(fence: AttachmentFence | DrawnFence | null, kind: string, filename: string, reason: string): Anthropic.TextBlockParam {
   const rest = `${reason}, so it is NOT shown to you. Do not describe or assume its contents. If the person you are talking to asks about it, say it failed to load and ask them to re-send it.]`;
+  const named = `File name: ${filename}`;
   return {
     type: 'text',
     text: fence
-      ? `[Engine note: the attached ${kind} named in the fence below ${rest}\n${fenceExternal(fence.kind, fence.from, `File name: ${filename}`, { code: codeOf(fence) })}`
+      ? `[Engine note: the attached ${kind} named in the fence below ${rest}\n${'head' in fence ? withinFence(fence, named) : fenceExternal(fence.kind, fence.from, named, { code: codeOf(fence) })}`
       : `[Engine note: the attached ${kind} "${filename}" ${rest}`,
   };
 }
