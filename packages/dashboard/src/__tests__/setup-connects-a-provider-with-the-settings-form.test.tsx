@@ -39,12 +39,11 @@ describe('the setup provider step', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(onCloud).not.toHaveBeenCalledWith(true);
   });
-  it('a stored validated manual server is not a cloud provider either', async () => {
-    vi.mocked(api.getProviders).mockResolvedValue({ ok: true, data: [stored({ type: 'openai-compatible', behavesLike: 'generic-openai-compatible' })] } as never);
-    const onCloud = vi.fn();
-    render(<ProviderStep onReady={onCloud} />);
-    await screen.findByText('Configured providers');
-    expect(onCloud).not.toHaveBeenCalledWith(true);
+  it.each([['generic-openai-compatible', true], ['gemini-api', false]])('a stored validated service that behaves like %s has a model to answer with: %s', async (behavesLike, has) => {
+    vi.mocked(api.getProviders).mockResolvedValue({ ok: true, data: [stored({ type: 'openai-compatible', behavesLike })] } as never);
+    const onReady = vi.fn();
+    render(<ProviderStep onReady={onReady} />);
+    await waitFor(() => expect(onReady).toHaveBeenCalledWith(has));
   });
   it('a stored validated cloud provider is', async () => {
     vi.mocked(api.getProviders).mockResolvedValue({ ok: true, data: [stored({})] } as never);

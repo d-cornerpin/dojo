@@ -18,7 +18,7 @@ export async function defaultRoleModel(models: readonly Model[]): Promise<string
   return '';
 }
 
-/** Save a role agent's model, name and id. The model goes first so a refusal writes nothing else;
+/** Save a role agent's model, name and id (the role itself, whatever the name). A refused model writes nothing else;
  *  returns the server's sentence when it refused and any later write that fails. */
 export async function saveRoleAgent(role: 'pm' | 'trainer', name: string, modelId: string): Promise<string | null> {
   const put = (key: string, value: string) => request(`/config/settings/${key}`, { method: 'PUT', body: JSON.stringify({ value }) });
@@ -29,7 +29,7 @@ export async function saveRoleAgent(role: 'pm' | 'trainer', name: string, modelI
   if (name.trim()) {
     const nm = await put(`${role}_agent_name`, name.trim());
     if (!nm.ok) return nm.error;
-    const id = await put(`${role}_agent_id`, name.trim().toLowerCase().replace(/[^a-z0-9]/g, '-'));
+    const id = await put(`${role}_agent_id`, role);
     if (!id.ok) return id.error;
   }
   return null;

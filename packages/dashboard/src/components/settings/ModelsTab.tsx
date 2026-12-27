@@ -22,40 +22,44 @@ export const useModelSearch = (providerId: string) => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<api.BrowseModelResult[]>([]);
   const [searching, setSearching] = useState(false);
-  const [searched, setSearched] = useState(false);
+  const [noMatch, setNoMatch] = useState<string | null>(null);   // the words the last search found nothing for
   const [searchError, setSearchError] = useState<string | null>(null);
   const latestSearch = useRef(0);
   const inFlightQuery = useRef('');
 
   const handleSearch = async () => {
+    const words = query.trim();
     // Same words already on their way: ignore Enter. Different words: the newer search takes over.
-    if (!query.trim() || (searching && inFlightQuery.current === query.trim())) return;
-    inFlightQuery.current = query.trim();
+    if (!words || (searching && inFlightQuery.current === words)) return;
+    inFlightQuery.current = words;
     const mine = ++latestSearch.current;
     setSearching(true);
-    setSearched(true);
+    setNoMatch(null);
     setSearchError(null);
     try {
-      const result = await api.browseProviderModels(providerId, query.trim());
+      const result = await api.browseProviderModels(providerId, words);
       if (mine !== latestSearch.current) return;
-      if (result.ok) setResults(result.data);
+      if (result.ok) { setResults(result.data); if (result.data.length === 0) setNoMatch(words); }
       else setSearchError(result.error ?? 'The search did not work.');
     } finally {
       if (mine === latestSearch.current) setSearching(false);
     }
   };
 
-  return { query, setQuery, results, setResults, searching, searched, searchError, handleSearch };
+  /** A model that was added leaves the list. */
+  const dropResult = (apiModelId: string) => setResults((prev) => prev.filter((r) => r.apiModelId !== apiModelId));
+
+  return { query, setQuery, results, dropResult, searching, noMatch, searchError, handleSearch };
 };
 
 export const BrowseModels = ({ providerId, providerName, onModelAdded }: { providerId: string; providerName: string; onModelAdded: () => void }) => {
-  const { query, setQuery, results, setResults, searching, searched, searchError, handleSearch } = useModelSearch(providerId);
+  const { query, setQuery, results, dropResult, searching, noMatch, searchError, handleSearch } = useModelSearch(providerId);
   // The model the user clicked "Add" on; drives the pricing modal. Adding
   // is confirmed from inside the modal so the user can pull/enter a price.
   const [pricingModalModel, setPricingModalModel] = useState<api.BrowseModelResult | null>(null);
 
   const handleAdded = (apiModelId: string) => {
-    setResults(prev => prev.filter(r => r.apiModelId !== apiModelId));
+    dropResult(apiModelId);
     setPricingModalModel(null);
     onModelAdded();
   };
@@ -106,9 +110,7 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
         </div>
       )}
 
-      {searched && results.length === 0 && !searching && !searchError && (
-        <p className="t-desc mt-1.5">No models match "{query}".</p>
-      )}
+      {noMatch && <p className="t-desc mt-1.5">No models match "{noMatch}".</p>}
 
       {pricingModalModel && (
         <AddModelPricingModal
@@ -430,8 +432,8 @@ export const ModelsTab = () => {
     setAsking(null);
     const result = await api.disableModels([id]);
     if (result.ok) {
-      setModels((prev) => prev.map((m) => (m.id === id ? { ...m, isEnabled: false } : m)));
       if (result.data.agentsMoved > 0) toast.info(`${result.data.agentsMoved} agent(s) moved to another model.`);
+      await loadData();   // the main agent may be one of them
     } else {
       toast.error(result.error ?? 'The change could not be saved.');
     }

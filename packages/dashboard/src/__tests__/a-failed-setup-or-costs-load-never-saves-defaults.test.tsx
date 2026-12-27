@@ -7,7 +7,7 @@ import type { ReactElement } from 'react';
 
 const fns = vi.hoisted(() => ({
   getSetting: vi.fn(), setSetting: vi.fn(), getModels: vi.fn(), getDreamingConfig: vi.fn(), updateDreamingConfig: vi.fn(),
-  request: vi.fn(), getAgent: vi.fn(),
+  request: vi.fn(), getAgent: vi.fn(), getProviders: vi.fn(),
 }));
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
@@ -20,7 +20,7 @@ vi.mock('../hooks/useToast', async () => {
   return { useToast: () => t.value, ToastProvider: ({ children }: { children: ReactElement }) => children };
 });
 
-import { PMAgentStep, DreamerStep, IMessageStep } from '../pages/Setup';
+import { PMAgentStep, DreamerStep, IMessageStep, ModelsStep } from '../pages/Setup';
 import { OpenRouterBudget, DeepSeekBudget } from '../pages/Costs';
 
 const FAIL = { ok: false, error: 'down' };
@@ -29,10 +29,26 @@ const ok = (data: unknown) => ({ ok: true, data });
 beforeEach(() => {
   for (const f of Object.values(fns)) f.mockReset();
   fns.getModels.mockResolvedValue(ok([]));
+  fns.getProviders.mockResolvedValue(ok([]));
   fns.request.mockResolvedValue(ok({}));
 });
 
 describe('setup steps', () => {
+  it('Models step: a failed read of the providers or the models offers Retry, and "none yet" is said only of a read that found none', async () => {
+    fns.getProviders.mockResolvedValueOnce(FAIL);
+    render(<ModelsStep />);
+    const retry = async () => fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await screen.findByText(/Could not load your models: down/);
+    expect(screen.queryByText(/No providers yet/)).toBeNull();
+    fns.getProviders.mockResolvedValueOnce(ok([{ id: 'p', name: 'P', type: 'anthropic' }]));
+    fns.getModels.mockResolvedValueOnce({ ok: false, error: 'busy' });
+    await retry();
+    await screen.findByText(/Could not load your models: busy/);
+    expect(screen.queryByText(/offers no models/)).toBeNull();
+    fns.getProviders.mockResolvedValueOnce(ok([]));
+    await retry();
+    await screen.findByText('No providers yet. Go back and add one.');
+  });
   it('PM step: a failed read of the saved name/model offers Retry and no Save', async () => {
     fns.getSetting.mockResolvedValue(FAIL);
     render(<PMAgentStep />);

@@ -108,25 +108,19 @@ const SearchEditor = ({ name, initial }: { name: string; initial: { provider?: s
   const [provider, setProvider] = useState(initial.provider ?? 'brave');
   const [apiKey, setApiKey] = useState('');
   const [hasKey, setHasKey] = useState(initial.hasKey);
-  const [busy, setBusy] = useState<'save' | 'check' | null>(null);
-  const [verdict, setVerdict] = useState<{ good: boolean; words: string } | null>(null);
-  const { saved, error, save } = useSave();
+  const [busy, setBusy] = useState(false);
+  const { saved, error, save, settle } = useSave();
   const { fold, setOpen } = useFold();
   const key = apiKey.trim();
 
   const store = async () => {
-    setBusy('save');
-    setVerdict(null);
-    if (await save(() => api.setSearchConfig(provider, key))) { setHasKey(true); setApiKey(''); }
-    setBusy(null);
-  };
-
-  const check = async () => {
-    setBusy('check');
-    const result = await api.validateSearchKey(provider, key);
-    const good = result.ok && result.data.valid;
-    setVerdict({ good, words: good ? 'The key works.' : result.ok ? 'Key is invalid' : result.error });
-    setBusy(null);
+    setBusy(true);
+    const stored = await save(async () => {
+      const checked = await api.validateSearchKey(provider, key);
+      return checked.ok ? api.setSearchConfig(provider, key) : checked;
+    });
+    if (stored) { setHasKey(true); setApiKey(''); }
+    setBusy(false);
   };
 
   return (
@@ -142,12 +136,10 @@ const SearchEditor = ({ name, initial }: { name: string; initial: { provider?: s
       <p className="t-desc">Lets your agents search the web.</p>
       <div className="flex items-center gap-2 flex-wrap">
         <input type="password" className="!w-auto flex-1 basis-full sm:basis-0 min-w-0" value={apiKey} aria-label="API key"
-          placeholder={hasKey ? 'Brave Search key, saved' : 'Brave Search key'} onChange={(e) => { setApiKey(e.target.value); setVerdict(null); }} />
-        <Button small busy={busy === 'check'} onClick={check} disabled={!key}>Validate</Button>
-        <Button small busy={busy === 'save'} onClick={store} disabled={!key}>Save</Button>
+          placeholder={hasKey ? 'Brave Search key, saved' : 'Brave Search key'} onChange={(e) => { setApiKey(e.target.value); settle(null); }} />
+        <Button small busy={busy} onClick={store} disabled={!key}>Save</Button>
       </div>
       {error && <Note kind="error">{error}</Note>}
-      {verdict && <Note kind={verdict.good ? 'good' : 'error'}>{verdict.words}</Note>}
       <div className="t-desc">
         Free for 2,000 searches a month.{' '}
         <a href="https://api-dashboard.search.brave.com/app/keys" target="_blank" rel="noopener noreferrer" className="link">Get a key</a>
@@ -173,7 +165,7 @@ export const AgentSdkSetup = () => {
     setVerifying(true);
     setAuthResult(null);
     const res = await api.request<{ authenticated: boolean; error?: string }>('/config/agent-sdk/verify', { method: 'POST' });
-    if (res.ok) setAuthResult(res.data);
+    setAuthResult(res.ok ? res.data : { authenticated: false, error: res.error });
     setVerifying(false);
   };
 

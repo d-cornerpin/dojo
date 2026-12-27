@@ -53,6 +53,17 @@ describe('turning a model off', () => {
     await waitFor(() => expect(toasts.calls).toContainEqual({ level: 'info', message: '2 agent(s) moved to another model.' }));
   });
 
+  it('shows the model the main agent was moved to', async () => {
+    const other = { ...(model as object), id: 'm2', name: 'm2', apiModelId: 'm2' };
+    vi.mocked(api.getModels).mockResolvedValue({ ok: true, data: [model, other] } as never);
+    const marked = () => screen.getByText(/Main agent's model/).textContent;
+    const off = await openAndFindSwitch();
+    expect(marked()).toContain('m1');
+    vi.mocked(api.getAgent).mockResolvedValue({ ok: true, data: { modelId: 'm2' } } as never);
+    fireEvent.click(off);
+    await waitFor(() => expect(marked()).toContain('m2'));
+  });
+
   it('shows the server sentence when the switch is refused', async () => {
     vi.mocked(api.disableModels).mockResolvedValue({ ok: false, error: 'locked' } as never);
     fireEvent.click(await openAndFindSwitch());

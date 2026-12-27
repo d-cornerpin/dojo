@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, useEffect, useCallback, useMemo, useRef, type ComponentType, type MutableRefObject } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { Model, Provider } from '@dojo/shared';
 import * as api from '../lib/api';
 import { isEnterNotComposing } from '../lib/enter-key';
@@ -62,13 +62,17 @@ export const Setup = () => (
 );
 
 const SetupWizard = () => {
-  const [at, setAt] = useState(0);
+  const [params, setParams] = useSearchParams();   // ?step=, counted from 1: a reload and the browser's Back keep the place
+  const at = Math.min(Math.max(Math.trunc(Number(params.get('step'))) || 1, 1), STEPS.length) - 1;
   const reached = useRef(0);   // a step stays mounted once visited, so Back and Next keep what was typed
   reached.current = Math.max(reached.current, at);
   const [ready, setReady] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);   // the step whose save runs
   const [importing, setImporting] = useState(false);
   const [asking, setAsking] = useState(false);   // no model to answer with: go on all the same?
+  const [shownAt, setShownAt] = useState(at);
+  // The question and the import belong to their page: they end when it changes, by a button or by the browser.
+  if (shownAt !== at) { setShownAt(at); setAsking(false); setImporting(false); }
   const here = useRef(at);   // the page on screen when a slow answer comes
   here.current = at;
   const stageRef = useRef<HTMLDivElement>(null);
@@ -136,7 +140,7 @@ const SetupWizard = () => {
     toasts.filter((t) => t.level === 'error' && !t.sticky).forEach((t) => removeToast(t.id));
   }, [page]);
 
-  const go = (to: number) => { setAsking(false); setAt(to); };
+  const go = (to: number) => setParams({ step: String(to + 1) });
   const noModel = step.id === 'provider' && !ready.provider;
   const waiting = !!step.waits && !ready[step.id];
 
@@ -173,7 +177,7 @@ const SetupWizard = () => {
             {STEPS.slice(0, reached.current + 1).map(({ id, Body }, i) => Body && (
               <div key={id} hidden={i !== at}>
                 <Body pendingRef={pendingProvider} formId={`setup-${id}`} shown={i === at} onReady={report[id]} onBusy={(is) => setBusy(is ? id : null)}
-                  onSaved={() => setAt((now) => (now === i ? i + 1 : now))} />
+                  onSaved={() => { if (here.current === i) go(i + 1); }} />
               </div>
             ))}
             {at === LAST && <CompleteStep />}
@@ -226,16 +230,18 @@ const WelcomeStep = ({ onBegin, onImport }: { onBegin: () => void; onImport: () 
 // ── Provider ──
 
 /** Is there a chat model of the owner's own to answer with (the Dojo's two are not), and is one in Ollama?
- *  A list that could not be read is not "none". */
+ *  A connected service whose models are only searched for on the next page counts. A list that could not be read is not "none". */
 const ownModels = async (): Promise<{ has: boolean; local: boolean }> => {
   const [models, providers, pair] = await Promise.all([
     api.getModels(), api.getProviders(), api.request<StandardModelsState>('/setup/ollama/standard'),
   ]);
   if (!models.ok || !providers.ok) return { has: true, local: false };
   const dojos: string[] = pair.ok ? Object.values(pair.data?.tags ?? {}) : [];
-  const ollama = new Set((providers.data as Provider[]).filter((p) => p.type === 'ollama').map((p) => p.id));
+  const services = providers.data as Provider[];
+  const searchable = services.some((p) => p.type === 'openai-compatible' && p.isValidated && p.behavesLike !== 'gemini-api');
+  const ollama = new Set(services.filter((p) => p.type === 'ollama').map((p) => p.id));
   const own = models.data.filter((m) => !m.notAChatModel && !m.notForAgents && !(ollama.has(m.providerId) && dojos.includes(m.apiModelId)));
-  return { has: own.length > 0, local: own.some((m) => ollama.has(m.providerId)) };
+  return { has: searchable || own.length > 0, local: own.some((m) => ollama.has(m.providerId)) };
 };
 
 export const ProviderStep = ({ onReady, pendingRef, shown = true }: {
@@ -294,7 +300,7 @@ export const ProviderStep = ({ onReady, pendingRef, shown = true }: {
 // ── Models ──
 
 export const SetupBrowseModels = ({ providerId, providerName, onModelsAdded }: { providerId: string; providerName: string; onModelsAdded: () => void }) => {
-  const { query, setQuery, results, setResults, searching, searched, searchError, handleSearch } = useModelSearch(providerId);
+  const { query, setQuery, results, dropResult, searching, noMatch, searchError, handleSearch } = useModelSearch(providerId);
   const [adding, setAdding] = useState<string | null>(null);
   const [addedCount, setAddedCount] = useState(0);
   const [addError, setAddError] = useState<string | null>(null);
@@ -310,7 +316,7 @@ export const SetupBrowseModels = ({ providerId, providerName, onModelsAdded }: {
       const enabled = addedId ? await api.enableModels([addedId]) : { ok: true as const };
       if (!enabled.ok) setAddError(`Added, but could not enable: ${enabled.error}`);
       else {
-        setResults(prev => prev.filter(r => r.apiModelId !== model.apiModelId));
+        dropResult(model.apiModelId);
         setAddedCount(prev => prev + 1);
       }
       onModelsAdded();
@@ -322,7 +328,7 @@ export const SetupBrowseModels = ({ providerId, providerName, onModelsAdded }: {
     <div className="card space-y-4">
       <div>
         <h2 className="t-title mb-1.5">{providerName}</h2>
-        <p className="t-desc">It has thousands of models. Search for the ones you want.</p>
+        <p className="t-desc">Search for the models you want.</p>
       </div>
       <div className="flex gap-2">
         <input
@@ -351,7 +357,7 @@ export const SetupBrowseModels = ({ providerId, providerName, onModelsAdded }: {
         </div>
       )}
 
-      {searched && results.length === 0 && !searching && !searchError && <p className="t-desc">No models match &ldquo;{query}&rdquo;.</p>}
+      {noMatch && <p className="t-desc">No models match &ldquo;{noMatch}&rdquo;.</p>}
       {addError && <Note kind="error">{addError}</Note>}
       {addedCount > 0 && <Note kind="good">{addedCount} model{addedCount !== 1 ? 's' : ''} added and enabled.</Note>}
     </div>
@@ -365,29 +371,28 @@ export const ModelsStep = ({ shown = true, ...step }: StepProps) => {
   const known = useRef<Set<string>>(new Set());   // the models listed so far: their ticks are the owner's
   const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState(true);   // false once a tick changed
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);   // why the lists could not be read
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const loadModels = useCallback(async () => {
     const r = await api.getModels();
-    if (!r.ok) return;
+    if (!r.ok) return r.error;
     const before = known.current;
     setModels(r.data);
     setSelected((prev) => new Set(r.data.filter((m) => (before.has(m.id) ? prev.has(m.id) : m.isEnabled)).map((m) => m.id)));
     known.current = new Set(r.data.map((m) => m.id));
+    return null;
   }, []);
 
+  const load = useCallback(async () => {
+    const r = await api.getProviders();
+    if (r.ok) setProviders(r.data);
+    setFailed(r.ok ? await loadModels() : r.error);
+    setLoading(false);
+  }, [loadModels]);
+
   // Each time the step is shown: a provider may have been added since.
-  useEffect(() => {
-    if (!shown) return;
-    void (async () => {
-      const r = await api.getProviders();
-      const none = !r.ok || r.data.length === 0;
-      setError(none ? 'No providers yet. Go back and add one.' : null);
-      if (!none) { setProviders(r.data); await loadModels(); }
-      setLoading(false);
-    })();
-  }, [shown, loadModels]);
+  useEffect(() => { if (shown) void load(); }, [shown, load]);
 
   const hasAggregatorProviders = providers.some(p => p.type === 'openai-compatible');
   const hasDirectProviders = providers.some(p => p.type !== 'openai-compatible');
@@ -417,7 +422,8 @@ export const ModelsStep = ({ shown = true, ...step }: StepProps) => {
   return (
     <div className="space-y-4">
       <StepForm {...step} ready={!loading} saved={saved} save={handleSave}>
-        {loading ? <Loading /> : error ? <Note kind="error">{error}</Note>
+        {loading ? <Loading /> : failed ? <LoadFailed what="your models" error={failed} onRetry={() => void load()} />
+          : providers.length === 0 ? <Note kind="error">No providers yet. Go back and add one.</Note>
           // Direct providers (Anthropic, OpenAI, Ollama): their models are ticked on a list.
           : hasDirectProviders && models.length > 0 && (
             <StepBody lead="Pick the models your agents may use. You can change this in Settings.">
@@ -432,11 +438,11 @@ export const ModelsStep = ({ shown = true, ...step }: StepProps) => {
       </StepForm>
 
       {/* Aggregator providers (OpenRouter): theirs are searched for */}
-      {!error && providers.filter(p => p.type === 'openai-compatible').map(p => (
+      {!failed && providers.filter(p => p.type === 'openai-compatible').map(p => (
         <SetupBrowseModels key={p.id} providerId={p.id} providerName={p.name} onModelsAdded={loadModels} />
       ))}
 
-      {!loading && !error && !hasAggregatorProviders && models.length === 0 && <p className="empty">This provider offers no models.</p>}
+      {!loading && !failed && hasDirectProviders && !hasAggregatorProviders && models.length === 0 && <p className="empty">This provider offers no models.</p>}
     </div>
   );
 };
@@ -541,17 +547,15 @@ export const PrimaryAgentStep = ({ shown = true, ...step }: StepProps) => {
   const handleSave = async () => {
     setError(null);
 
-    const primaryId = agentName.trim().toLowerCase().replace(/[^a-z0-9]/g, '-');
-
     // Provision first; settings are written only once the server accepted the agent. `primary`
     // lets the server find the stored primary by id (a renamed primary is renamed, never duplicated).
     const provisionResult = await api.request<{ id?: string }>('/setup/provision-agent', {
       method: 'POST',
-      body: JSON.stringify({ id: primaryId, name: agentName.trim(), modelId: model.picked || undefined, classification: 'sensei', primary: true }),
+      body: JSON.stringify({ id: 'primary', name: agentName.trim(), modelId: model.picked || undefined, classification: 'sensei', primary: true }),
     });
 
     if (!provisionResult.ok) { toast.error(provisionResult.error ?? 'The agent could not be created.'); return false; }
-    for (const [key, value] of [['primary_agent_name', agentName.trim()], ['primary_agent_id', provisionResult.data?.id || primaryId]]) {
+    for (const [key, value] of [['primary_agent_name', agentName.trim()], ['primary_agent_id', provisionResult.data?.id || 'primary']]) {
       const res = await api.setSetting(key, value);
       if (!res.ok) { setError(res.error ?? 'Failed to save the agent settings'); return false; }
     }
@@ -826,11 +830,10 @@ export const WebSearchStep = (step: StepProps) => {
   const handleSave = async () => {
     setError(null);
     const checked = await api.validateSearchKey(provider, apiKey.trim());
-    const stored = checked.ok && checked.data.valid ? await api.setSearchConfig(provider, apiKey.trim()) : null;
-    if (!stored) setError('That key did not work. Check it and try again.');
-    else if (!stored.ok) setError(`The key works but could not be saved: ${stored.error}`);
-    else { setHasKey(true); setApiKey(''); }
-    return !!stored?.ok;
+    const stored = checked.ok ? await api.setSearchConfig(provider, apiKey.trim()) : checked;
+    if (stored.ok) { setHasKey(true); setApiKey(''); }
+    else setError(checked.ok ? `The key works but could not be saved: ${stored.error}` : stored.error);
+    return stored.ok;
   };
 
   return (
