@@ -16,7 +16,8 @@ let calls = 0;
 
 /** A fresh database with turn 1 open; call it before each test. */
 export function freshLinkTurn(): void {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  // The clock runs on: checking a written page in a real browser waits on it.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
   vi.setSystemTime(new Date());
   freshReplyDb(runMigrations);
   endTurnContext(AGENT);

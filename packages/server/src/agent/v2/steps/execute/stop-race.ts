@@ -15,6 +15,7 @@ import { postAgentNotice } from '../../../agent-notice.js';
 import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.js';
 import { changesSomething } from '../../../tools/registry.js';
 import { identicalCallSignature } from '../../repeat-rule.js';
+import { exitStatusOf } from '../../../../work/command-status.js';
 
 const logger = createLogger('v2-loop');
 
@@ -97,7 +98,8 @@ function followAbandoned(agentId: string, tc: ToolCall, work: Promise<ToolOutcom
     (outcome) => {
       const r = toolResultOf(outcome);
       logger.info('v2: a call abandoned by the owner\'s stop settled', { tool: tc.name, isError: r.isError === true }, agentId);
-      settle(r.isError !== true);
+      // A command a signal ended is no tool error: its text says so.
+      settle(r.isError !== true && exitStatusOf(r.content) === 'exit 0');
     },
     (err: unknown) => {
       logger.info('v2: a call abandoned by the owner\'s stop threw', {

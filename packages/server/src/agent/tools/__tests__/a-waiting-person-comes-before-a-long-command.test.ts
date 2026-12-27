@@ -191,6 +191,14 @@ describe('a person\'s message arriving mid-command hands it back, and the comman
     forgetHandedCredentialValues(AGENT);
   });
 
+  it('a result that could not be saved for the agent keeps the command on record, so the next start tells it', async () => {
+    db().exec("CREATE TRIGGER refuse BEFORE INSERT ON messages WHEN NEW.origin_intent = 'background_command_done' BEGIN SELECT RAISE(ABORT, 'refused'); END");
+    await fsHandlers.shell({ agentId: AGENT, args: { script: 'echo built', background: true } } as never);
+    await waitFor(() => backgroundCommandsOf(AGENT).length === 0);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(db().prepare('SELECT exit_status AS s, result_saved AS saved FROM background_commands').all()).toEqual([{ s: 'exit 0', saved: 0 }]);
+  });
+
   it('a restart cut a handed-back command (a database row, migration 213): the agent is told which, and that its result will not come', async () => {
     recordHandOff({ agentId: AGENT, pid: 4242, what: 'shell script "npm run build"', startedAt: Date.now() });
     expect(await tellAgentsOfCommandsCutByRestart()).toBe(1);

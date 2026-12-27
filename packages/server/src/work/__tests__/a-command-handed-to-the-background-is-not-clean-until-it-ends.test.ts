@@ -28,8 +28,8 @@ vi.mock('../../db/connection.js', async () => {
   };
 });
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
-vi.mock('../../agent/effects/proc-tree.js', () => ({ handToBackground: () => true }));
-vi.mock('../../agent/wake-with-notice.js', () => ({ tellAgentAndWake: vi.fn(async () => {}), requesterReachSentence: vi.fn(async () => '') }));
+vi.mock('../../agent/effects/proc-tree.js', () => ({ handToBackground: () => true, backgroundCommandsOf: () => [] }));
+vi.mock('../../agent/wake-with-notice.js', () => ({ tellAgentAndWake: vi.fn(async () => true), saveWakingNotice: vi.fn(), wakeForNotice: vi.fn(async () => {}), requesterReachSentence: vi.fn(async () => '') }));
 vi.mock('../../services/imessage-bridge.js', () => ({ getTurnScopedImRecipient: () => null }));
 const noticeFails = { on: false };
 vi.mock('../../agent/agent-notice.js', async (orig) => {

@@ -4,6 +4,7 @@ import { newestMessageSeq } from '../../memory/store.js';
 import { onArrivalWhileBusy } from '../shared-state.js';
 import { personArrivedSince } from '../v2/counterparty.js';
 import { handToBackground } from '../effects/proc-tree.js';
+import { announceLiveWork } from '../live-work.js';
 import { recordHandOff, settleHandOff, endHandOff } from '../background-commands.js';
 import { getTurnScopedImRecipient } from '../../services/imessage-bridge.js';
 import { untilUserStop } from '../stop-waiters.js';
@@ -38,6 +39,7 @@ export function personFirstFor(agentId: string, command: string): PersonFirst {
       const recordId = backgrounded || callId
         ? recordHandOff({ agentId, pid: pid ?? 0, what, startedAt: Date.now(), callId })
         : null;
+      announceLiveWork(agentId);
       const releaseHeld = retainFilledValues(agentId);
       const stop = untilUserStop(agentId);
       let stoppedByOwner = false;
@@ -45,16 +47,17 @@ export function personFirstFor(agentId: string, command: string): PersonFirst {
       void (async () => {
         try {
           const text = redactText(await outcome.catch(() => NO_RESULT_FAILURE), [agentId]);
+          announceLiveWork(agentId);
           const reach = askedOnIMessage ? await requesterReachSentence(askedOnIMessage) : 'If the person who asked is on the dashboard, your written reply reaches them.';
           // In one step with the notice: a turn that ends sees the command running, or its result.
           if (recordId) settleHandOff(recordId, exitStatusOf(text));
           if (recordId && !stoppedByOwner) liftAfterCommand(recordId);
-          await tellAgentAndWake({
+          const saved = await tellAgentAndWake({
             agentId, from: 'Dojo: background command', intent: 'background_command_done', inFailureTurn: stoppedByOwner,
             brief: `${stoppedByOwner ? 'The owner pressed Stop, which ended this command; do not run it again unless the owner asks. ' : ''}The command you moved to the background${pid !== undefined ? ` (pid ${pid})` : ''}, ${what}, has ended. ${reach} Its result:\n${text}`,
           });
           // Off the record only once the result is saved for the agent.
-          if (recordId) endHandOff(recordId);
+          if (recordId && saved) endHandOff(recordId);
         } finally { stop.dispose(); releaseHeld(); }
       })().catch(() => { /* the record stays, so a restart still tells the agent */ });
     },

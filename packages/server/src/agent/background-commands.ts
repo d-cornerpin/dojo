@@ -101,24 +101,27 @@ export async function tellAgentsOfCommandsCutByRestart(): Promise<number> {
     return 0;
   }
   const { postAgentNotice } = await import('./agent-notice.js');
-  const { tellAgentAndWake, requesterReachSentence } = await import('./wake-with-notice.js');
+  const { saveWakingNotice, wakeForNotice, requesterReachSentence } = await import('./wake-with-notice.js');
   const { liftAfterCommand, requestBehindCommand } = await import('../work/ask-settlement.js');
-  const tell = db.transaction((r: HandedOff & { id?: string; exitStatus?: string | null; resultSaved?: number }, asked: boolean, reach: string) => {
+  const tell = db.transaction((r: HandedOff & { id?: string; exitStatus?: string | null; resultSaved?: number }, asked: boolean, reach: string): boolean => {
     // Ended before the restart and its result saved: only a ledger write was still to come. Nothing to tell.
     const ended = r.exitStatus !== null && r.exitStatus !== undefined;
     if (r.id && !ended) settleHandOff(r.id, ENDED_BY_RESTART);
     else if (r.callId && !ended) settleLedgerCommandByCall(db, r.callId, ENDED_BY_RESTART);
     if (r.id) liftAfterCommand(r.id);
+    let wake = false;
     if (!(ended && r.resultSaved)) {
       const brief = ended
         ? `Dojo: the command you handed to the background, ${r.what}, ended (${r.exitStatus}) just before a Dojo restart, and its result could not be handed to you. Do not run it again before you have checked what it did.`
         : cutByRestartText(r);
-      // A request that is served again tells its person in its own turn; for any other the agent is woken (the event is saved before this returns).
-      if (asked && r.id && requestBehindCommand(r.id)?.state !== 'open') void tellAgentAndWake({ agentId: r.agentId, from: 'Dojo restart', intent: 'background_command_done', inFailureTurn: false,
+      // A request that is served again tells its person in its own turn; for any other the agent is woken, once this is committed.
+      wake = !!(asked && r.id && requestBehindCommand(r.id)?.state !== 'open');
+      if (wake) saveWakingNotice({ agentId: r.agentId, from: 'Dojo restart', intent: 'background_command_done',
         brief: `${brief} A person asked for this and is still waiting to hear: tell them. ${reach}` });
       else if (!postAgentNotice({ toAgentId: r.agentId, fromName: 'Dojo restart', brief, selfIntro: false })) throw new Error('the notice was not saved');
     }
     if (r.id) db.prepare('DELETE FROM background_commands WHERE id = ?').run(r.id);   // cleared only with its notice saved
+    return wake;
   });
   // One wake for each request, with its last command; the others are in view then.
   const wakes = new Map(rows.filter((r) => r.exitStatus === null || !r.resultSaved).map((r) => [requestBehindCommand(r.id)?.id, r.id]));
@@ -130,7 +133,7 @@ export async function tellAgentsOfCommandsCutByRestart(): Promise<number> {
       const reach = by?.channel === 'imessage' && by.address ? await requesterReachSentence(by.address)
         : !by?.channel || by.channel === 'dashboard' ? 'They asked in the dashboard: write it as your reply.'
           : `They asked by ${by.channel}: your written reply does NOT reach them there, so send it with the tool for that.`;
-      tell(r, !!by && wakes.get(by.id) === r.id, reach);
+      if (tell(r, !!by && wakes.get(by.id) === r.id, reach)) await wakeForNotice(r.agentId);
       if (!(r.exitStatus !== null && r.resultSaved)) told++;
     } catch (err) {
       logger.warn('could not tell an agent its background command was cut', { agentId: r.agentId, error: err instanceof Error ? err.message : String(err) });

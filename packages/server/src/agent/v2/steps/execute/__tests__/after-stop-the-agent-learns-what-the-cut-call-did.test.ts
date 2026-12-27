@@ -63,6 +63,16 @@ describe('after Stop the agent learns what the cut call did', () => {
       + 'The owner was told: "After you pressed Stop: file_write had already finished, so what it did stands."']);
   });
 
+  it.each([
+    ['killed by the Stop', 'command_failed: killed by SIGTERM', 'was cut off and did not finish.'],
+    ['that ended just before it', '(command completed with no output)', 'had already finished, so what it did stands.'],
+  ])('a command %s: both are told which it was', async (_when, content, end) => {
+    const land = await cut(call('shell', { script: 'sleep 31' }));
+    await land({ content, isError: false });
+    expect(cards()).toEqual([`After you pressed Stop: shell ${end}`]);
+    expect(notices()[0]).toContain(`shell ${end}`);
+  });
+
   it('a cut read: nobody is told anything', async () => {
     const land = await cut(call('web_search', { query: 'q' }));
     await land({ content: 'results', isError: false });

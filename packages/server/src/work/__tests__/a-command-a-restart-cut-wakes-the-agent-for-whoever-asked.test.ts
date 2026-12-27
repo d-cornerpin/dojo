@@ -55,6 +55,14 @@ describe('a command a restart cut', () => {
     expect((await notices())[0].content).toContain('They asked by email: your written reply does NOT reach them there');
   });
 
+  it('stays on record, and wakes nobody, when its notice could not be saved; the next start tells it', async () => {
+    contactAsks('m-1'); servedBy('m-1', 1); turnLeavesCommands();
+    testDb().exec("CREATE TRIGGER refuse BEFORE INSERT ON messages WHEN NEW.origin_intent = 'background_command_done' BEGIN SELECT RAISE(ABORT, 'refused'); END");
+    expect([await notices(), woken]).toEqual([[], []]);
+    testDb().exec('DROP TRIGGER refuse');
+    expect([(await notices()).map((n) => n.intent), woken]).toEqual([['background_command_done'], [AGENT]]);
+  });
+
   it('waits for the next turn when nobody asked for it', async () => {
     turnLeavesCommands();
     expect([(await notices()).map((n) => n.intent), woken]).toEqual([['agent_notice'], []]);

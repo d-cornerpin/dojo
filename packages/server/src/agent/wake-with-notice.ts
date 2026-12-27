@@ -12,29 +12,38 @@ import { engineMayWake } from './agent-status.js';
 
 const logger = createLogger('wake-with-notice');
 
-/** Persist the notice as a deliverable engine event for `agentId` and start (or queue) its turn. Never throws. */
-export async function tellAgentAndWake(opts: { agentId: string; from: string; brief: string; inFailureTurn?: boolean; intent?: 'delivery_failure_owed' | 'background_command_done' }): Promise<void> {
+interface WakingNotice { agentId: string; from: string; brief: string; intent?: 'delivery_failure_owed' | 'background_command_done' }
+
+/** Save the notice as a deliverable engine event for `agentId`; throws when it is not saved. */
+export function saveWakingNotice({ agentId, from, brief, intent = 'delivery_failure_owed' }: WakingNotice): void {
+  // A background command's result keeps its lines (a listing, a build log); every other brief is one line.
+  const body = intent === 'background_command_done' ? brief.trim() : brief.replace(/\s+/g, ' ').trim();
+  insertEngineEventIfAbsent({ id: uuidv4(), agentId, content: `[SOURCE: AGENT NOTICE from ${from}] ${body}`, sourceAgentId: null, originIntent: intent, work: null });
+}
+
+/** Start (or queue) the turn that serves a saved notice. Never throws. */
+export async function wakeForNotice(agentId: string): Promise<void> {
+  const failed = (err: unknown): void => logger.warn('wake after a failure notice failed (the notice stays queued)', { error: err instanceof Error ? err.message : String(err) }, agentId);
   try {
-    // No wake loop: a failure inside a turn a failure notice itself woke goes to the agent as a rider instead.
-    if (opts.inFailureTurn ?? isFailureWokenTurn(opts.agentId)) {
-      postAgentNotice({ toAgentId: opts.agentId, fromName: opts.from, brief: opts.brief, selfIntro: false });
-      return;
-    }
-    // A background command's result keeps its lines (a listing, a build log); every other brief is one line.
-    const body = opts.intent === 'background_command_done' ? opts.brief.trim() : opts.brief.replace(/\s+/g, ' ').trim();
-    const content = `[SOURCE: AGENT NOTICE from ${opts.from}] ${body}`;
-    if (opts.intent === 'background_command_done') {
-      insertEngineEventIfAbsent({ id: uuidv4(), agentId: opts.agentId, content, sourceAgentId: null, originIntent: 'background_command_done', work: null });
-    } else {
-      insertEngineEventIfAbsent({ id: uuidv4(), agentId: opts.agentId, content, sourceAgentId: null, originIntent: 'delivery_failure_owed', work: null });
-    }
     const { getAgentRuntime } = await import('./runtime.js');
-    if (engineMayWake(opts.agentId)) getAgentRuntime().handleMessage(opts.agentId, '').catch((err) => {
-      logger.warn('wake after a failure notice failed (the notice stays queued)', { error: err instanceof Error ? err.message : String(err) }, opts.agentId);
-    });
+    if (engineMayWake(agentId)) getAgentRuntime().handleMessage(agentId, '').catch(failed);
+  } catch (err) { failed(err); }
+}
+
+/** Save the notice and wake its agent. Never throws; answers whether the notice was saved. */
+export async function tellAgentAndWake(opts: WakingNotice & { inFailureTurn?: boolean }): Promise<boolean> {
+  // No wake loop: a failure inside a turn a failure notice itself woke goes to the agent as a rider instead.
+  if (opts.inFailureTurn ?? isFailureWokenTurn(opts.agentId)) {
+    return postAgentNotice({ toAgentId: opts.agentId, fromName: opts.from, brief: opts.brief, selfIntro: false }) !== null;
+  }
+  try {
+    saveWakingNotice(opts);
   } catch (err) {
     logger.warn('failure notice could not be posted', { error: err instanceof Error ? err.message : String(err) }, opts.agentId);
+    return false;
   }
+  await wakeForNotice(opts.agentId);
+  return true;
 }
 
 /** An engine turn's reply does not reach an iMessage requester: name them and how to reach them. */
