@@ -1,25 +1,28 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../lib/api';
 import { OrbProvider, useDojoOrb } from '../components/orb/OrbProvider';
 import { DojoOrb } from '../components/orb/DojoOrb';
-import type { OrbEmotionName } from '../components/orb/types';
 import { Button, Field, Note } from '../components/ui';
-
-/* Expressive, transient moods the idle orb drifts through while it waits at
-   the gate (each eases back to rest after a few seconds). */
-const IDLE_MOODS: OrbEmotionName[] = [
-  'calm', 'curious', 'excited', 'joyous', 'mad', 'sympathetic', 'confused', 'success', 'sheepish',
-];
 
 /* The login gate: the living orb above a single password field. Login renders
    outside the signed-in room, so it brings its own OrbProvider. */
-export const Login = () => (
-  <OrbProvider>
-    <LoginStage />
-  </OrbProvider>
-);
+export const Login = () => {
+  const { isAuthenticated } = useAuth();
+  const [query] = useSearchParams();
+  // Signed in, now or already: on to the page he wanted, leaving no sign-in form behind Back.
+  if (isAuthenticated) return <Navigate to={ownPage(query.get('next'))} replace />;
+  return (
+    <OrbProvider>
+      <LoginStage />
+    </OrbProvider>
+  );
+};
+
+/** `next` if it is an address of this dashboard, else the chat. */
+const ownPage = (next: string | null): string =>
+  next?.startsWith('/') && new URL(next, window.location.origin).origin === window.location.origin ? next : '/';
 
 function LoginStage() {
   const [password, setPassword] = useState('');
@@ -27,7 +30,6 @@ function LoginStage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFirstRun, setIsFirstRun] = useState<boolean | null>(null);
   const { login } = useAuth();
-  const navigate = useNavigate();
   const dojoOrb = useDojoOrb();
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -39,42 +41,7 @@ function LoginStage() {
     check();
   }, []);
 
-  /* Let the greeting settle, then drift through a different mood every 15 seconds. */
-  useEffect(() => {
-    const timers = new Set<number>();
-    const after = (ms: number, fn: () => void) => {
-      const id = window.setTimeout(() => { timers.delete(id); fn(); }, ms);
-      timers.add(id);
-      return id;
-    };
-
-    dojoOrb.setEmotion('excited');
-
-    let last: OrbEmotionName = 'excited';
-    const pickMood = (): OrbEmotionName => {
-      let next = last;
-      while (next === last) next = IDLE_MOODS[Math.floor(Math.random() * IDLE_MOODS.length)];
-      last = next;
-      return next;
-    };
-    /* release whatever's showing (eases to rest), then ease the next mood in */
-    const transitionTo = (name: OrbEmotionName) => {
-      dojoOrb.setEmotion(null);
-      after(620, () => dojoOrb.setEmotion(name));
-      last = name;
-    };
-
-    let drift: number | undefined;
-    after(5000, () => {
-      transitionTo('calm');
-      drift = window.setInterval(() => transitionTo(pickMood()), 15000);
-    });
-
-    return () => {
-      for (const id of timers) window.clearTimeout(id);
-      if (drift) window.clearInterval(drift);
-    };
-  }, [dojoOrb]);
+  useEffect(() => { dojoOrb.setEmotion('excited'); }, [dojoOrb]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -87,12 +54,8 @@ function LoginStage() {
     if (loginError) {
       setError(loginError);
       setIsSubmitting(false);
-      dojoOrb.setEmotion('mad');
-      return;
+      dojoOrb.setEmotion('confused');
     }
-
-    const setupResult = await api.getSetupStatus();
-    navigate(setupResult.ok && setupResult.data.isFirstRun ? '/setup' : '/');
   };
 
   return (

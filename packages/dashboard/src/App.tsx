@@ -34,6 +34,7 @@ import { Dots, Loading, Tip } from './components/ui';
 
 const RequireAuth = () => {
   const { isAuthenticated, isLoading, isWaiting } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
     return (
@@ -47,7 +48,7 @@ const RequireAuth = () => {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={api.loginAddress(location)} replace />;
   }
 
   return <Outlet />;
@@ -106,13 +107,32 @@ const DashboardChrome = () => {
   );
 };
 
-// The server broadcasts system:restart just before it exits to restart. One
-// chrome-level overlay lets every connected device (not just the one that
-// triggered the restart) ride out the gap instead of raw reconnect noise, and
-// clears once the socket reports 'connected' again.
-const SystemRestartOverlay = () => {
+// What every connected device does about the server going away and coming back: a cover for an announced
+// restart, a notice for an outage nobody announced, and a reload for a page older than the server.
+export const SystemRestartOverlay = () => {
   const { subscribe, connectionStatus } = useWebSocket();
+  const { addActionToast, removeToastByKey } = useToast();
   const [restarting, setRestarting] = useState(false);
+  const pageVersion = useRef<string | null>(null);
+  const connected = connectionStatus === 'connected';
+
+  useEffect(() => {
+    if (!connected) return;
+    void api.getVersion().then((r) => {
+      if (!r.ok) return;
+      pageVersion.current ??= r.data.version;
+      if (r.data.version !== pageVersion.current) window.location.reload();
+    });
+  }, [connected]);
+
+  useEffect(() => {
+    if (connected || restarting) return;
+    const t = setTimeout(() => addActionToast({
+      message: 'The Dojo cannot be reached. This page reconnects by itself.', dedupeKey: 'unreachable', needsAction: false,
+    }), 10_000);
+    return () => { clearTimeout(t); removeToastByKey('unreachable'); };
+  }, [connected, restarting, addActionToast, removeToastByKey]);
+
   // We must not clear on the FIRST 'connected': the socket is still up when the marker arrives.
   // Only clear once the socket has dropped and come back.
   const sawDropRef = useRef(false);

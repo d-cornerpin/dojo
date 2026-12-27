@@ -16,6 +16,12 @@ export const clearToken = (): void => {
   localStorage.removeItem('dojo_token');
 };
 
+/** The sign-in address that brings him back to the page he is on. */
+export const loginAddress = (at: { pathname: string; search: string; hash?: string } = window.location): string => {
+  const page = at.pathname + at.search + (at.hash ?? '');
+  return page === '/' ? '/login' : `/login?next=${encodeURIComponent(page)}`;
+};
+
 // Read CSRF token from cookie (non-httpOnly, accessible to JS)
 function getCsrfToken(): string | null {
   const match = document.cookie.match(/(?:^|;\s*)csrf=([^;]+)/);
@@ -72,12 +78,13 @@ const throughTheDoor = async (url: string, init: RequestInit): Promise<RawResult
 
 /** An expired session bounces to /login, except when already there: the login orb's authed
  *  fetch 401s pre-login, and an unconditional redirect reloads, remounts and refetches forever.
- *  Suppressing it there lets pre-auth calls fail quietly to their cached default. */
+ *  Suppressing it there lets pre-auth calls fail quietly to their cached default.
+ *  The "am I signed in" question only answers: the router takes him to /login. */
 const isUnauthorized = (response: Response, path: string): boolean => {
   if (response.status !== 401 || path.startsWith('/auth/login')) return false;
-  if (window.location.pathname !== '/login') {
+  if (path !== '/auth/me' && window.location.pathname !== '/login') {
     clearToken();
-    window.location.href = '/login';
+    window.location.href = loginAddress();
   }
   return true;
 };

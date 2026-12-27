@@ -23,15 +23,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     let live = true;
     void (async () => {
-      let result = api.getToken() ? await api.checkAuth() : null;
-      while (live && result && !result.ok && result.error !== 'Unauthorized') {
+      // Asked even with no stored token: the session cookie may still be good.
+      let result = await api.checkAuth();
+      while (live && !result.ok && result.error !== 'Unauthorized') {
         setIsWaiting(true);
         await new Promise((r) => setTimeout(r, 1500));
         result = await api.checkAuth();
       }
       if (!live) return;
-      if (!result?.ok) api.clearToken();
-      setIsAuthenticated(!!result?.ok);
+      if (!result.ok) api.clearToken();
+      setIsAuthenticated(result.ok);
       setIsLoading(false);
     })();
     return () => { live = false; };

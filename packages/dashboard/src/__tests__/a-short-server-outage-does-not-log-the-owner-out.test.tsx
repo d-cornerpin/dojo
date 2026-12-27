@@ -76,14 +76,14 @@ const sitThroughOutage = () => {
 // passes and only an outage — never the token — could explain a logout.
 const FUTURE_TOKEN = `x.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }))}.y`;
 
-let locationStub: { href: string; protocol: string; host: string };
+let locationStub: { href: string; pathname: string; search: string; protocol: string; host: string };
 let realLocation: PropertyDescriptor | undefined;
 
 beforeEach(() => {
   // `window.location` becomes a writable object: a redirect is a field write,
   // and `connect()` still finds the `protocol`/`host` it needs for the URL.
   realLocation = Object.getOwnPropertyDescriptor(window, 'location');
-  locationStub = { href: 'http://localhost:3000/', protocol: 'http:', host: 'localhost:3000' };
+  locationStub = { href: 'http://localhost:3000/', pathname: '/', search: '', protocol: 'http:', host: 'localhost:3000' };
   Object.defineProperty(window, 'location', { configurable: true, writable: true, value: locationStub });
   localStorage.setItem('dojo_token', FUTURE_TOKEN);
   FakeWebSocket.instances = [];

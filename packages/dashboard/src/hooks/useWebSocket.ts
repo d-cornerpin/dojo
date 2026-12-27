@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useCallback, useState, type ReactNode } from 'react';
 import React from 'react';
 import type { WsEvent } from '@dojo/shared';
-import { getToken } from '../lib/api';
+import { getToken, clearToken, loginAddress } from '../lib/api';
 import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
 
 // ════════════════════════════════════════
@@ -65,23 +65,15 @@ export const WebSocketProvider = ({ children }: { children: ReactNode }) => {
   const connect = useCallback(() => {
     if (dismountedRef.current) return;
 
-    const token = getToken();
-    if (!token) {
-      // No token yet, retry in 2s (might be during OOBE)
-      reconnectTimeoutRef.current = setTimeout(connect, 2000);
-      return;
-    }
-
-    // Check if token is expired before connecting
+    // The session cookie signs the socket in; a stored token is only read for its expiry.
     try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
+      const payload = JSON.parse(atob(getToken()?.split('.')[1] ?? ''));
       if (payload.exp && payload.exp * 1000 < Date.now()) {
-        // Token expired: clear it and redirect to login
-        localStorage.removeItem('dojo_token');
-        window.location.href = '/login';
+        clearToken();
+        window.location.href = loginAddress();
         return;
       }
-    } catch { /* if we can't parse, try connecting anyway */ }
+    } catch { /* no token, or one that cannot be read: connect and let the server judge */ }
 
     // Clean up existing connection
     if (reconnectTimeoutRef.current) {
@@ -161,8 +153,8 @@ export const WebSocketProvider = ({ children }: { children: ReactNode }) => {
         // If server rejected due to invalid/expired token, redirect to login
         if (event.code === 1008) {
           setStatus('disconnected');
-          localStorage.removeItem('dojo_token');
-          window.location.href = '/login';
+          clearToken();
+          window.location.href = loginAddress();
           return;
         }
 
@@ -222,8 +214,19 @@ export const WebSocketProvider = ({ children }: { children: ReactNode }) => {
     dismountedRef.current = false;
     connect();
 
+    // Back on the network or back on screen: try now rather than at the end of a long wait.
+    const retryNow = () => {
+      if (document.hidden || wsRef.current?.readyState === WebSocket.OPEN) return;
+      reconnectDelayRef.current = INITIAL_RECONNECT_MS;
+      connect();
+    };
+    window.addEventListener('online', retryNow);
+    document.addEventListener('visibilitychange', retryNow);
+
     return () => {
       dismountedRef.current = true;
+      window.removeEventListener('online', retryNow);
+      document.removeEventListener('visibilitychange', retryNow);
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
         reconnectTimeoutRef.current = null;

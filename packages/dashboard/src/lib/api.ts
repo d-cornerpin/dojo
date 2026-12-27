@@ -55,7 +55,7 @@ import { setToken, request, requestRaw, requestForm } from './door';
 import { takeVoiceInstallFailure, clearVoiceInstallFailure, VOICE_INSTALL_RESTARTED } from './voice-install-failures';
 import { downloadFilename } from './save-file';
 
-export { request, requestRaw, requestForm, fetchUrl, getToken, clearToken } from './door';
+export { request, requestRaw, requestForm, fetchUrl, getToken, clearToken, loginAddress } from './door';
 export type { RawResult } from './door';
 
 // ── Auth ──
