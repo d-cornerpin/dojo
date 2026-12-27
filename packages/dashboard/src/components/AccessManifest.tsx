@@ -2,7 +2,7 @@
 // `editable` is false for the dojo's built-in agents, who get `note` instead of the switches.
 
 import { useState } from 'react';
-import { programsAreEmpty, type LegacyAccess } from '../lib/manifest-edits';
+import { openPages, programsAreEmpty, type LegacyAccess } from '../lib/manifest-edits';
 import { Scope } from './AccessControls';
 import { Note, Row, SwitchRow } from './ui';
 
@@ -35,7 +35,7 @@ export const ReachManifestItems = ({ state, onChange, editable, note }: Props) =
         name="Open web pages"
         help="Reads pages in a hidden browser."
         on={state.browseOn}
-        onChange={(v) => edit(v && !state.domainsAll && !state.domainsList.trim() ? { browseOn: v, domainsAll: true } : { browseOn: v })}
+        onChange={(v) => onChange(openPages(state, v))}
       >
         <Scope
           id="acx-domains"

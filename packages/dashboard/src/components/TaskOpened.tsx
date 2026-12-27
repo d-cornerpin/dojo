@@ -121,7 +121,7 @@ export const TaskOpened = ({ task, agents, onDetails, onChanged }: {
         <label><span className="t-desc">Agent</span>
           <Select plain aria-label="Agent" disabled={busy} value={now.assignedTo ?? ''} onChange={(e) => change({ assignedTo: e.target.value || null })}>
             <option value="">{task.assignedToGroup ? 'Squad' : 'Unassigned'}</option>
-            {task.assignedTo && !agents.some((a) => a.id === task.assignedTo) && <option value={task.assignedTo}>Ended agent</option>}
+            {task.assignedTo && !agents.some((a) => a.id === task.assignedTo) && <option value={task.assignedTo}>{task.assigneeGone ? 'Ended agent' : task.assignedToName}</option>}
             {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
         </label>

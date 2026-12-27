@@ -42,7 +42,7 @@ function NextRuns({ value, taskId }: { value: ScheduleConfig; taskId?: string })
 
 /** Convert a Date to "YYYY-MM-DDTHH:MM" in the browser's local timezone (for datetime-local inputs) */
 function toLocalIso(d: Date): string {
-  const year = d.getFullYear();
+  const year = String(d.getFullYear()).padStart(4, '0');
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   const hours = String(d.getHours()).padStart(2, '0');

@@ -65,6 +65,11 @@ describe('the card avatar face', () => {
     expect(avatar()?.textContent).toBe('K');
   });
 
+  it('a name that begins with an emoji shows the whole emoji', () => {
+    show(agent({ name: '\u{1F98A} Fox' }));
+    expect(avatar()?.textContent).toBe('\u{1F98A}');
+  });
+
   it('an agent with no stored face shows the letter', () => {
     show(agent({ config: { orbHue: 172 } }));
     expect(avatar()?.textContent).toBe('K');

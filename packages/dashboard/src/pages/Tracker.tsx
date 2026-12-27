@@ -160,6 +160,11 @@ export const Tracker = () => {
       refreshCountsRef.current();
     });
 
+    // A helper made while the page is open joins the list; only the agents are read again, so paged tasks stay.
+    const unsubAgentCreated = subscribe('agent:created', () => {
+      void api.getAgents().then((r) => { if (r.ok) setAgents(r.data); });
+    });
+
     // Track agent working status in real-time so task card animations
     // reflect whether the assigned agent is ACTUALLY working right now.
     const unsubAgentStatus = subscribe('agent:status', (event: WsEvent) => {
@@ -173,6 +178,7 @@ export const Tracker = () => {
       unsubTask();
       unsubProject();
       unsubDeleted();
+      unsubAgentCreated();
       unsubAgentStatus();
     };
   }, [subscribe]);
@@ -208,7 +214,7 @@ export const Tracker = () => {
   // The picker lists every project that has not ended; one that ends while it is chosen keeps its name.
   const liveProjects = projects.filter((p) => !ENDED.includes(p.status));
 
-  if (loading) return <Loading />;
+  if (loading) return <><PanelHead title="Tracker" /><Loading /></>;
 
   const project = projects.find((p) => p.id === selectedProjectId);
   const progress = projectCounts && doneOfTotal(projectCounts);
@@ -243,7 +249,7 @@ export const Tracker = () => {
         <Button kind="main" onClick={() => setShowCreateTask(true)}><Icon name="plus" small /> New task</Button>
       </PanelHead>
       {loadError && <div className="mb-4"><LoadFailed what="the tasks" error={loadError} onRetry={loadData} /></div>}
-      {!loadError && tasks.length === 0 && <p className="t-desc mb-4">No tasks yet. Create one to start.</p>}
+      {!loadError && !tasks.some((t) => isFinished(t) === showFinished) && <div className="empty mb-4">{showFinished ? 'Nothing finished yet.' : 'No open tasks.'}</div>}
       {askDelete && (
         <div className="mb-6">
           <Question ask={askDelete.ask} yes="Yes, delete" onYes={deleteProject} onCancel={() => setAskDelete(null)} />

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { AgentDetail, Model } from '@dojo/shared';
 import { DEFAULT_SUBAGENT_PERMISSIONS } from '@dojo/shared';
@@ -53,7 +53,7 @@ const CreateAgentModal = ({
       name: name.trim(),
       systemPrompt: systemPrompt.trim(),
       modelId: modelId || undefined,
-      timeout: timeout ? Number(timeout) : undefined,
+      timeout: classification === 'apprentice' && timeout ? Number(timeout) : undefined,
       ...createAgentAccess(initialAccess, access),
       classification,
       groupId: selectedGroupId || undefined,
@@ -87,20 +87,22 @@ const CreateAgentModal = ({
           </Field>
 
           <div className="flex flex-wrap gap-4">
-            <Field label="Model" className="flex-1 min-w-0">
+            <Field label="Model" className="flex-1 min-w-[12rem]">
               <AgentModelSelect value={modelId} onChange={(e) => setModelId(e.target.value)} models={models} providerNameById={providerNameById}>
                 <option value="">No model selected</option>
               </AgentModelSelect>
             </Field>
-            <Field label="Time limit (seconds)" className="w-40">
-              <input value={timeout} onChange={(e) => setTimeout_(e.target.value)} placeholder="None" type="number" min="0" />
-            </Field>
+            {classification === 'apprentice' && (
+              <Field label="Time limit (seconds)" className="w-40">
+                <input value={timeout} onChange={(e) => setTimeout_(e.target.value)} placeholder="None" type="number" min="0" />
+              </Field>
+            )}
           </div>
 
           <div>
             <span className="t-field block mb-1.5">Rank</span>
             <Choice label="Rank" value={classification} onChange={setClassification} options={[{ v: 'apprentice', l: 'Apprentice' }, { v: 'ronin', l: 'Ronin' }]} />
-            <p className="t-desc mt-1.5">{classification === 'apprentice' ? 'Dismisses itself, and can time out.' : 'Stays after restarts. Only you can dismiss it.'}</p>
+            <p className="t-desc mt-1.5">{classification === 'apprentice' ? 'Dismisses itself, and can time out.' : 'Stays after restarts. Ends when its job is done, or when you or the main agent end it.'}</p>
           </div>
 
           {availableGroups.length > 0 && (
@@ -178,8 +180,7 @@ export const Agents = () => {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [ollamaWarnings, setOllamaWarnings] = useState<api.OllamaLockWarning[]>([]);
   const [openAgentId, setOpenAgentId] = useState<string | null>(null);
-  const { subscribe, connectionStatus } = useWebSocket();
-  const prevConnectionRef = useRef<typeof connectionStatus>('disconnected');
+  const { subscribe, reconnectCount } = useWebSocket();
   const toast = useToast();
 
   const loadAgents = async () => {
@@ -219,7 +220,7 @@ export const Agents = () => {
       checkOllamaWarning();
     };
     load();
-  }, []);
+  }, [reconnectCount]); // a reconnect asks again: frames sent in the gap are gone
 
   useEffect(() => {
     const unsubCreated = subscribe('agent:created', () => { loadAgents(); });
@@ -243,16 +244,6 @@ export const Agents = () => {
     return () => { unsubCreated(); unsubStatus(); unsubTerminated(); };
   }, [subscribe]);
 
-  // Re-fetch on WS reconnect: statuses broadcast during a disconnect window are
-  // missed, and the grid would show stale state (an agent stuck on 'idle').
-  useEffect(() => {
-    const prev = prevConnectionRef.current;
-    prevConnectionRef.current = connectionStatus;
-    if (prev !== 'connected' && connectionStatus === 'connected') {
-      loadAgents().catch(() => { /* best effort */ });
-    }
-  }, [connectionStatus]);
-
   const activeAgents = agents.filter(
     (a) => a.status !== 'terminated' && a.agentType !== 'archived'
   );
@@ -271,7 +262,7 @@ export const Agents = () => {
     }
   };
 
-  if (loading) return <Loading />;
+  if (loading) return <><PanelHead title="Agents" /><Loading /></>;
 
   if (error && agents.length === 0) return <><PanelHead title="Agents" /><LoadFailed what="your agents" error={error} onRetry={() => void loadAgents()} /></>;
 

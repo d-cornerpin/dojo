@@ -21,7 +21,7 @@ export const AgentAvatar = ({ agent, hue, onHue, hasOwnHue, canPick }: {
   // undefined = the stored face; null = the letter.
   const [pickedFace, setPickedFace] = useState<string | null>();
   const button = useRef<HTMLButtonElement>(null);
-  const letter = agent.name.charAt(0).toUpperCase();
+  const letter = ([...agent.name][0] ?? '').toUpperCase();
   const face = pickedFace === undefined ? storedFace(agent.config?.face) : pickedFace;
 
   // The active agent's orb wears the same hue as its picture.

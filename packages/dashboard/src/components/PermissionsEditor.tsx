@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { LegacyAccess } from '../lib/manifest-edits';
+import { openPages, type LegacyAccess } from '../lib/manifest-edits';
 import { Scope } from './AccessControls';
 import { Field, Row, SwitchRow } from './ui';
 
@@ -44,7 +44,7 @@ export const PermissionsEditor = ({ state, onChange }: PermissionsEditorProps) =
 
       <div className="t-label mt-4 mb-1">The web</div>
       <SwitchRow name="Search the web" on={state.searchOn} onChange={on('searchOn')} />
-      <SwitchRow name="Open web pages" help="Reads pages in a hidden browser." on={state.browseOn} onChange={on('browseOn')}>
+      <SwitchRow name="Open web pages" help="Reads pages in a hidden browser." on={state.browseOn} onChange={(v) => onChange(openPages(state, v))}>
         <Scope id="new-domains" allLabel="Any website" someLabel="Only these" isAll={state.domainsAll} list={state.domainsList}
           onAll={on('domainsAll')} onList={(v) => set({ domainsList: v })} placeholder="github.com, docs.python.org" />
       </SwitchRow>

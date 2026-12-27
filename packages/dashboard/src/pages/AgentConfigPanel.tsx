@@ -21,7 +21,7 @@ import { Button, Cards, Choice, FoldCard, LoadFailed, Loading, Note, Row, Switch
 
 const RANK_MEANS: Record<string, string> = {
   sensei: 'Built in: it cannot be dismissed or deleted.',
-  ronin: 'Stays after restarts. Only you can dismiss it.',
+  ronin: 'Stays after restarts. Ends when its job is done, or when you or the main agent end it.',
   apprentice: 'Other agents can dismiss it, and it can time out.',
 };
 

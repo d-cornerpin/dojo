@@ -49,7 +49,7 @@ Need a research team? Form a squad. Need five agents hitting different APIs at o
 | Rank | What It Means |
 |------|--------------|
 | **Sensei** | Permanent. The masters. Can't be dismissed. They run the dojo. |
-| **Ronin** | Persistent warriors. Survive restarts. Only you can dismiss them. |
+| **Ronin** | Persistent warriors. Survive restarts. Stay until the job is done, or until you or the main agent end them. |
 | **Apprentice** | Temporary fighters. They come in, do the job, and vanish like smoke. |
 
 ## The Arsenal

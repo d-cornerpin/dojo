@@ -75,6 +75,10 @@ export function readLegacyAccess(
   };
 }
 
+/** "Open web pages" switched on with no website chosen means any website: the switch never goes on granting nothing. */
+export const openPages = (s: LegacyAccess, on: boolean): LegacyAccess =>
+  ({ ...s, browseOn: on, domainsAll: s.domainsAll || (on && !s.domainsList.trim()) });
+
 // ── Build ──
 
 /** The eight keys the editor writes, named so the identity is checkable. */
