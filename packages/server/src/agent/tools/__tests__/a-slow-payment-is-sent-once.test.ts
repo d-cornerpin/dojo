@@ -38,6 +38,7 @@ it('says that a payment inside a frame is still being sent', async () => {
   orders = 0;
   const view = await act({ action: 'click', ref: ref(await open('/framed'), 'Pay 60') });
   expect(view).toContain('still sending');
+  expect(await act({ action: 'state' }), 'and the next look says it too').toContain('still sending');
   await expect.poll(() => act({ action: 'state' }), { timeout: 15_000 }).toContain('Payment received');
   expect(await act({ action: 'scroll', scroll_amount: 10 })).not.toContain('still sending');
   expect(orders).toBe(1);

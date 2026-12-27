@@ -22,6 +22,7 @@ const pages: Record<string, string> = {
   // Each box hands the cursor on a moment after its digit.
   '/code': '<input maxlength=1>'.repeat(6) +
     '<script>const b=[...document.querySelectorAll("input")];b.forEach((e,i)=>e.oninput=()=>setTimeout(()=>b[i+1]?.focus(),60));b[0].focus()</script>',
+  '/stay': '<h1>Your order</h1><script>setTimeout(()=>confirm("Are you still there?"),1500)</script>',
   '/ask': '<button style="position:fixed;inset:0;width:100%" onclick="this.textContent=confirm(\'Pay now?\')">Pay</button>',
 };
 const server = createServer((req, res) => {
@@ -104,5 +105,16 @@ it('counts a tap that opens a site question as made, and shows the page again af
   const { data } = await (await post({ op: 'controls', id: again })).json() as { data: { dialog: { token: string } } };
   expect((await post({ op: 'answer', id: again, token: data.dialog.token, yes: true })).status).toBe(200);
   expect(await page().textContent('button')).toBe('true');
+  expect((await pictures(again, 3000)).count).toBeGreaterThan(0);
+}, 40_000);
+
+it('shows the page after the answer to a site question that changes nothing on it', async () => {
+  const id = await takeOver('/stay', 390);
+  await vi.waitFor(() => expect(liveBrowser(MAIN)!.control.dialog).toBeDefined(), 5000);
+  await post({ op: 'leave', id, resume: false });
+  const again = await connect({ width: 390, recover: id });
+  const { data } = await (await post({ op: 'controls', id: again })).json() as { data: { dialog: { token: string } } };
+  expect((await pictures(again, 1000)).count, 'he reads the question first').toBe(0);
+  expect((await post({ op: 'answer', id: again, token: data.dialog.token, yes: true })).status).toBe(200);
   expect((await pictures(again, 3000)).count).toBeGreaterThan(0);
 }, 40_000);

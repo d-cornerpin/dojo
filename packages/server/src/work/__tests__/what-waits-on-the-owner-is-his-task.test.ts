@@ -134,6 +134,13 @@ it('a question he was never told is said on his dashboard', async () => {
   expect(yours()).toHaveLength(1);
 });
 
+it('a question he was never told keeps its link in his message, and only its title is plain', async () => {
+  await says('Anything new?');
+  await turn(assign('Shall I order [the red **lamp**](https://example.com/lamp)?'), { content: '' });
+  expect(yours().map((i) => i.text)).toEqual(['Shall I order [the red **lamp**](https://example.com/lamp)?']);
+  expect(asked()).toEqual([['Shall I order the red lamp?', 'dashboard']]);
+});
+
 it('the same question asked again is one task', async () => {
   const id = await onTask(assign(), assign(), { content: ASK });
   expect([open(), holdOf(id)?.kind]).toEqual([1, 'paused']);

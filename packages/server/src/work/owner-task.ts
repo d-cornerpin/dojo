@@ -1,14 +1,17 @@
 // A TASK OF THE OWNER: what an agent waits on him for, and the only record of it. A `work` row with `root_kind` 'owner',
-// outside the board (`taskScope`): who asked (`agent_id`), the question (`title`), the task it holds (`parent_id`, none
-// when it stands alone) and the message it was asked with (`root_id`, empty until the asking turn ends).
+// outside the board (`taskScope`): who asked (`agent_id`), the question (`description` in the agent's own words,
+// `title` in plain ones), the task it holds (`parent_id`, none when it stands alone) and the message it was asked with
+// (`root_id`, empty until the asking turn ends).
 import { randomUUID } from 'node:crypto';
 import { plainWords } from '@dojo/shared';
+import type { DeliveryInput } from '../agent/v2/deliveries.js';
 import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { getOwnerName, isPrimaryAgent } from '../config/platform.js';
 import { redactHandedCredentials } from '../credentials/secret-values.js';
 import { turnContext, turnStamp } from '../agent/turn-context.js';
 import { REPLY_HOLD_REASON } from '../agent/v2/answered-edge.js';
+import { channelOfConversation } from '../memory/conversations.js';
 import { bubble, normalizeQuote, ownerWords, PERSON_INBOUND, ROW_COLS } from '../tracker/owner-words.js';
 import { appendWorkEvent, OWNER_TASK, ownerHoldStands, transition } from './store.js';
 import { clearHold, holdOf, setHold } from './done/hold.js';
@@ -27,7 +30,7 @@ const WAITS = 'Waiting for the owner:';
  *  the browser's request: that one `stands`. Those two are one also when only one of them knows the task. */
 export function openOwnerTask(p: { agentId: string; question: string; taskId: string | null; browser?: boolean }): { id: string; stands: boolean } {
   const { agentId } = p;
-  const title = plainWords(redactHandedCredentials(agentId, p.question)).trim();
+  const words = redactHandedCredentials(agentId, p.question).trim(), title = plainWords(words).trim();
   return withUnit(() => {
     const db = getDb(), at = Date.now();
     const open = db.prepare(`SELECT id, title, intent, parent_id AS task FROM work WHERE root_kind = '${OWNER_TASK}' AND state = 'open' AND agent_id = ?`)
@@ -39,9 +42,9 @@ export function openOwnerTask(p: { agentId: string; question: string; taskId: st
     const id = stands ? before.id : `owner:${randomUUID()}`;
     if (stands) db.prepare('UPDATE work SET parent_id = ? WHERE id = ?').run(taskId, id);
     else {
-      db.prepare(`INSERT INTO work (id, kind, parent_id, agent_id, assignee_agent, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, origin_turn, opened_at, updated_at)
-        VALUES (?, 'task', ?, ?, ?, 'agent', '${OWNER_TASK}', '', 'open', ?, 0, 0, ?, ?, ?, ?)`)
-        .run(id, taskId, agentId, OWNER_ID, p.browser ? 'browser' : 'question', title, turnStamp(agentId).turnNumber, at, at);
+      db.prepare(`INSERT INTO work (id, kind, parent_id, agent_id, assignee_agent, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, description, origin_turn, opened_at, updated_at)
+        VALUES (?, 'task', ?, ?, ?, 'agent', '${OWNER_TASK}', '', 'open', ?, 0, 0, ?, ?, ?, ?, ?)`)
+        .run(id, taskId, agentId, OWNER_ID, p.browser ? 'browser' : 'question', title, words, turnStamp(agentId).turnNumber, at, at);
       appendWorkEvent(id, 'opened', agentId, { parent_id: taskId });
       if (before) endOwnerTask(before.id, 'agent', agentId, 'asked again');
     }
@@ -67,21 +70,23 @@ export function endOwnerTasksOf(agentId: string, reason: string): void {
 
 export interface OwnerTask {
   id: string; agentId: string; question: string; taskId: string | null; browser: number;
-  messageId: string; seq: number; conversationId: string | null; channel: string; at: number;
+  messageId: string; seq: number; conversationId: string | null; thread: string | null; channel: string; at: number;
 }
 /** The open questions that reached him, newest first. */
 const askedTasks = (): OwnerTask[] => getDb().prepare(`SELECT w.id, w.agent_id AS agentId, w.title AS question, w.parent_id AS taskId, w.intent = 'browser' AS browser,
-    m.id AS messageId, m.seq, m.conversation_id AS conversationId, COALESCE(c.channel, 'dashboard') AS channel, m.sent_at AS at
+    m.id AS messageId, m.seq, m.conversation_id AS conversationId, c.thread_root AS thread, COALESCE(c.channel, 'dashboard') AS channel, m.sent_at AS at
   FROM work w JOIN messages m ON m.id = w.root_id LEFT JOIN conversations c ON c.id = m.conversation_id
   WHERE w.root_kind = '${OWNER_TASK}' AND w.state = 'open' AND ${bubble('m')} ORDER BY m.seq DESC, w.rowid`).all() as OwnerTask[];
 
 const HERE = ['dashboard', 'voice'];
-/** His first message after the question, in its conversation or as a reply to it. The browser waits for Return alone. */
+/** His first message after the question: in its thread, or anywhere on its channel when it stands in none, or as a reply
+ *  to it. The browser waits for Return alone. */
 export function wroteSince(q: OwnerTask): { at: number; served: number | null } | null {
   if (q.browser) return null;
+  const places = q.thread ? [] : HERE.includes(q.channel) ? HERE : [q.channel];
   const rows = getDb().prepare(`SELECT sent_at AS at, served_by_turn AS served, ${ROW_COLS} FROM messages WHERE agent_id = ? AND created_at >= ? AND sent_at > ? AND ${PERSON_INBOUND}
-    AND (conversation_id IS ? OR (? AND channel IN ('dashboard', 'voice')) OR (inbound_meta LIKE '%"replyTo"%' AND json_extract(inbound_meta, '$.replyTo.id') = ?)) ORDER BY seq`)
-    .iterate(q.agentId, q.at - 1000, q.at, q.conversationId, HERE.includes(q.channel) ? 1 : 0, q.messageId) as IterableIterator<Parameters<typeof ownerWords>[0] & { at: number; served: number | null }>;
+    AND (conversation_id IS ? OR channel IN (SELECT value FROM json_each(?)) OR (inbound_meta LIKE '%"replyTo"%' AND json_extract(inbound_meta, '$.replyTo.id') = ?)) ORDER BY seq`)
+    .iterate(q.agentId, q.at - 1000, q.at, q.conversationId, JSON.stringify(places), q.messageId) as IterableIterator<Parameters<typeof ownerWords>[0] & { at: number; served: number | null }>;
   for (const r of rows) if (ownerWords(r, 0) !== null) return { at: r.at, served: r.served };
   return null;
 }
@@ -128,16 +133,17 @@ export async function doneByOwner(messageId: string): Promise<boolean> {
  *  once the turn that took his message is over. True when the agent had a question open. */
 export async function settleOwnerTasks(agentId: string): Promise<boolean> {
   const db = getDb();
-  const open = db.prepare(`SELECT id, title, root_id AS asked, origin_turn AS turn FROM work WHERE agent_id = ? AND root_kind = '${OWNER_TASK}' AND state = 'open'`)
-    .all(agentId) as Array<{ id: string; title: string; asked: string; turn: number | null }>;
-  for (const q of open) if (!q.asked) db.prepare('UPDATE work SET root_id = ? WHERE id = ?').run(await broughtBy(agentId, q.turn, q.title), q.id);
+  const open = db.prepare(`SELECT id, description AS words, root_id AS asked, origin_turn AS turn FROM work WHERE agent_id = ? AND root_kind = '${OWNER_TASK}' AND state = 'open'`)
+    .all(agentId) as Array<{ id: string; words: string; asked: string; turn: number | null }>;
+  for (const q of open) if (!q.asked) db.prepare('UPDATE work SET root_id = ? WHERE id = ?').run(await broughtBy(agentId, q.turn, q.words), q.id);
   for (const q of askedTasks()) if (q.agentId === agentId && !q.taskId && wroteSince(q)?.served) endOwnerTask(q.id, 'agent', agentId, 'the owner wrote there');
   return open.length > 0;
 }
 
-/** The message that brought the question to him: of the turn's words that reached him those that hold it, else the newest.
- *  Words sent by a tool have no message yet and get one in their conversation; a question that reached him nowhere is
- *  posted on his dashboard, as `raise` does. */
+/** The message that brought the question to him: of the turn's words that reached him those that hold it, or all of them
+ *  when it was asked in other words; of these the newest sent elsewhere, else the newest. Words sent by a tool have no
+ *  message yet and get one in the conversation they went to: their row names the one the turn serves. A question that
+ *  reached him nowhere is posted on his dashboard, as `raise` does. */
 async function broughtBy(agentId: string, turn: number | null, question: string): Promise<string> {
   const { sendReachedOwner } = await import('../services/owner-now.js');
   const toHim = sendReachedOwner(), db = getDb();
@@ -147,13 +153,17 @@ async function broughtBy(agentId: string, turn: number | null, question: string)
     LEFT JOIN messages m ON m.id = CASE WHEN d.tool = 'auto-route' THEN t.answer_message_id ELSE d.message_id END
     WHERE d.agent_id = ? AND d.turn_number = ? AND d.outcome IN ('delivered', 'pending') AND d.channel <> 'voice' AND d.tool <> 'engine-ack'
       AND (m.id IS NOT NULL OR d.channel <> 'dashboard') AND (m.id IS NULL OR (${bubble('m')})) ORDER BY d.rowid DESC`)
-    .all(agentId, turn) as Array<{ channel: string; recipient: string | null; conversationId: string | null; at: number; messageId: string | null; words: string }>)
+    .all(agentId, turn) as Array<{ channel: DeliveryInput['channel']; recipient: string | null; conversationId: string | null; at: number; messageId: string | null; words: string }>)
     .filter((d) => toHim(d.channel, d.recipient));
-  const by = sent.find((d) => normalizeQuote(plainWords(d.words)).includes(normalizeQuote(question))) ?? sent[0];
+  const holds = sent.filter((d) => normalizeQuote(plainWords(d.words)).includes(normalizeQuote(plainWords(question))));
+  const from = holds.length ? holds : sent, by = from.find((d) => d.channel !== 'dashboard') ?? from[0];
   if (by?.messageId) return by.messageId;
   if (!by) return (await import('../services/raise/raises.js')).postOnDashboard(agentId, question);
   const { deliveredResult, insertMessage } = await import('../memory/message-store.js');
-  const { id } = insertMessage({ agentId, role: 'assistant', content: by.words || question, ...deliveredResult(by.conversationId, null) });
+  const { conversationFor } = await import('../agent/v2/deliveries.js');
+  const where = conversationFor({ agentId, tool: '', channel: by.channel, recipientId: by.recipient, outcome: 'delivered',
+    conversationId: channelOfConversation(by.conversationId) === by.channel ? by.conversationId : null });
+  const { id } = insertMessage({ agentId, role: 'assistant', content: by.words || question, ...deliveredResult(where, null) });
   db.prepare('UPDATE messages SET created_at = ?, sent_at = ? WHERE id = ?').run(by.at, by.at, id);   // the second it was sent: he may have answered since
   return id;
 }
