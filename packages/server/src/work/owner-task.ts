@@ -7,6 +7,7 @@ import { withUnit } from '../db/unit.js';
 import { getOwnerName, isPrimaryAgent } from '../config/platform.js';
 import { redactHandedCredentials } from '../credentials/secret-values.js';
 import { turnContext, turnStamp } from '../agent/turn-context.js';
+import { REPLY_HOLD_REASON } from '../agent/v2/answered-edge.js';
 import { normalizeQuote, ownerWords, PERSON_INBOUND, ROW_COLS } from '../tracker/owner-words.js';
 import { appendWorkEvent, OWNER_TASK, ownerHoldStands, transition } from './store.js';
 import { clearHold, holdOf, setHold } from './done/hold.js';
@@ -27,7 +28,7 @@ export const ASK_HIM = 'Error: the owner is asked when the work gets there, one 
 const WAITS = 'Waiting for the owner:';
 /** Opens the question and holds its task. The same words asked again take the place of the question before, but never of
  *  the browser's request: that one `stands`. Those two are one also when only one of them knows the task. */
-export function openOwnerTask(p: { agentId: string; question: string; taskId: string | null; turn?: number | null; messageId?: string | null; browser?: boolean }): { id: string; stands: boolean } {
+export function openOwnerTask(p: { agentId: string; question: string; taskId: string | null; browser?: boolean }): { id: string; stands: boolean } {
   const { agentId } = p;
   const title = redactHandedCredentials(agentId, p.question.replace(/\s+/g, ' ').trim());
   return withUnit(() => {
@@ -42,12 +43,13 @@ export function openOwnerTask(p: { agentId: string; question: string; taskId: st
     if (stands) db.prepare('UPDATE work SET parent_id = ? WHERE id = ?').run(taskId, id);
     else {
       db.prepare(`INSERT INTO work (id, kind, parent_id, agent_id, assignee_agent, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, origin_turn, opened_at, updated_at)
-        VALUES (?, 'task', ?, ?, ?, 'agent', '${OWNER_TASK}', ?, 'open', ?, 0, 0, ?, ?, ?, ?)`)
-        .run(id, taskId, agentId, OWNER_ID, p.messageId ?? '', p.browser ? 'browser' : 'question', title, p.turn ?? turnStamp(agentId).turnNumber, at, at);
+        VALUES (?, 'task', ?, ?, ?, 'agent', '${OWNER_TASK}', '', 'open', ?, 0, 0, ?, ?, ?, ?)`)
+        .run(id, taskId, agentId, OWNER_ID, p.browser ? 'browser' : 'question', title, turnStamp(agentId).turnNumber, at, at);
       appendWorkEvent(id, 'opened', agentId, { parent_id: taskId });
       if (before) endOwnerTask(before.id, 'agent', agentId, 'asked again');
     }
-    if (taskId && !holdOf(taskId)) setHold(taskId, 'paused', `${WAITS} ${title}`, 'engine');
+    // The agent's word on whom the task waits takes the place of the engine's bare reply hold, of no other.
+    if (taskId && (holdOf(taskId)?.reason ?? REPLY_HOLD_REASON) === REPLY_HOLD_REASON) setHold(taskId, 'paused', `${WAITS} ${title}`, 'engine');
     return { id, stands };
   });
 }

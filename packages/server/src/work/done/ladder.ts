@@ -50,10 +50,11 @@ const WAKE = '{"wake":1}';
 const SAID: Record<string, string> = { [LADDER_ENTRY.hint]: 'Reminded the worker.', [LADDER_ENTRY.pm]: 'Told the project manager.', [LADDER_ENTRY.decider]: 'Asked the main agent to decide.' };
 const UNDELIVERED_SAID = 'Reminded the worker that this run\'s result was not delivered.';
 
+const ASSIGN_OWNER = 'assign them the question: work_open(kind="task", assigned_to="user", title).';
 /** Every engine hint the ladder sends, in one table. */
 export const LADDER_HINT = {
-  stalled: (t: string, since: string) => `"${t}" has not moved since ${since}. If you are still on it, take the next step now. If it is finished, hand it in with work_update(action="hand_in") and its proof; if it cannot be done, hand it in as can't be done with the proof of why. If you asked the owner something, assign them the question: work_open(kind="task", assigned_to="user", title).`,
-  held: (t: string, since: string, hold: string) => `"${t}" has been held since ${since}: ${hold}. If that will not change, hand it in as can't be done with the proof of why; once it clears, lift the hold and go on.`,
+  stalled: (t: string, since: string) => `"${t}" has not moved since ${since}. If you are still on it, take the next step now. If it is finished, hand it in with work_update(action="hand_in") and its proof; if it cannot be done, hand it in as can't be done with the proof of why. If you asked the owner something, ${ASSIGN_OWNER}`,
+  held: (t: string, since: string, hold: string) => `"${t}" has been held since ${since}: ${hold}. If it is finished, hand it in with its proof. If it waits for the owner's answer, ${ASSIGN_OWNER} If the hold will not change, hand it in as can't be done with the proof of why; once it clears, lift the hold and go on.`,
   undelivered: (t: string) => `a run of "${t}" ended and nothing reached the person it was for. If the message still matters, send it now.`,
   decide: (t: string, worker: string, why: string) => `"${t}" was handed in by ${worker} and is yours to decide: ${why}. Open its proof with work_validate(action="open_proof", task_id, item=N), then work_validate(action="decide", task_id, verdict="approve" or "send_back", reason="<one line>").`,
 } as const;

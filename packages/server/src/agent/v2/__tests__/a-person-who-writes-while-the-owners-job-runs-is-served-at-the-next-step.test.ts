@@ -27,6 +27,9 @@ import { clearPlatformConfigCache } from '../../../config/platform.js';
 import { resolveOrCreateConversation } from '../../../memory/conversations.js';
 import { insertInboundMessageIfAbsent } from '../../../work/ask-title.js';
 import { insertEngineEventIfAbsent } from '../../../memory/message-store.js';
+import { listActivity } from '../../../services/activity.js';
+import { activityRouter } from '../../../gateway/routes/activity.js';
+import { runLadder } from '../../../work/done/ladder.js';
 import { AGENT, db, freshDesk, model, toolsRun } from './helpers/scripted-turn.js';
 
 const SAM = '+12025550142';
@@ -116,6 +119,22 @@ describe("a person who writes while the owner's job runs", () => {
       { content: 'The plumbers: A, B and C.' });
     expect(await runs()).toEqual(['person 1: web_search', 'person 1:', 'job 3:']);
     expect(lines()).toEqual(['owner: Two of three.', 'owner: The plumbers: A, B and C.']);
+  });
+
+  it('an answer waits on the owner only when the agent assigns him the question, and the reminder names that call', async () => {
+    const his = () => listActivity({ filter: 'yours', q: '', before: null }).items.map((i) => i.asks!.questions);
+    await submitUserMessage(AGENT, 'Find me three plumbers.');
+    model.script.push(opensTheJob(), looksUp('web_search', () => { void submitUserMessage(AGENT, 'How far are you?'); }), { content: 'Two of three.' },
+      { content: 'The plumbers: A, B and C.' });
+    await runs();
+    expect(his(), 'a finished answer').toEqual([]);
+    await runLadder(Date.now() + 3_600_000);
+    expect(db().prepare("SELECT content FROM messages WHERE content LIKE '%has been held since%'").pluck().all()).toEqual([expect.stringContaining('assigned_to="user"')]);
+    model.script.push({ toolCalls: [step('work_open', { kind: 'task', assigned_to: 'user', title: 'Which one shall I call?' })] }, { content: 'Which one shall I call?' });
+    await runs();
+    expect(his()).toEqual([['Which one shall I call?']]);
+    await activityRouter.request(`/${listActivity({ filter: 'yours', q: '', before: null }).items[0].id}/done`, { method: 'POST' });
+    expect(db().prepare("SELECT hold_kind FROM work WHERE title = 'Find three plumbers'").pluck().get(), 'Done lets the job go on').toBeNull();
   });
 
   it.each(['How far are you?', 'Never mind.'])('the owner (%s) and another person write in one step: both are answered, then the job goes on', async (words) => {
