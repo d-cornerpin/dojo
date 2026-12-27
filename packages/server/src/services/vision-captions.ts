@@ -1,6 +1,6 @@
 // The vision gate's memory: the gate walks the whole history every model call, so each image's decision is
 // stored against its own bytes and later sightings read it silently. A failed one is tried again only when a
-// person sends the image again.
+// person sends the image again or an agent opens it again.
 
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/connection.js';

@@ -1,7 +1,8 @@
 // Words an attempt streamed and then failed on must not stay in the owner's chat bubble. The pair a
 // loop-cut sends (close the open chunk, retract the bubble) goes out once per attempt that streamed
 // text and then failed, before any same-model retry, fallback or give-up. An attempt that streamed
-// nothing sends nothing, and a cut that already retracted does not retract twice.
+// nothing sends nothing, and a cut that already retracted does not retract twice. The person's Stop takes the
+// half answer off the same way, whether the transport throws or hands the half answer back.
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@anthropic-ai/sdk', async () => (await import('../../../../__tests__/fixtures/provider-wire.js')).fakeAnthropicModule());
@@ -16,7 +17,7 @@ vi.mock('../../../../../gateway/ws.js', () => ({
 vi.mock('../../../../../twilio/call-session.js', () => ({ getCallSession: () => null }));
 
 /** One queued step per dial: text the model streams, then the error it throws, if any. */
-const dialQueue = vi.hoisted(() => [] as Array<{ text?: string; err?: AgentError }>);
+const dialQueue = vi.hoisted(() => [] as Array<{ text?: string; err?: AgentError; stop?: boolean }>);
 const dials = vi.hoisted(() => [] as string[]);
 vi.mock('../../../../model.js', async (orig) => {
   const real = await orig<typeof import('../../../../model.js')>();
@@ -29,6 +30,7 @@ vi.mock('../../../../model.js', async (orig) => {
 import { useProviderWire } from '../../../../__tests__/fixtures/provider-wire.js';
 import { StreamingSpeechBuffer } from '../../../../../voice/text-sanitize.js';
 import { AgentError } from '../../../../errors.js';
+import { stoppedAgents } from '../../../../shared-state.js';
 import { classifyProviderError } from '../../../../provider-error.js';
 import { STREAM_NO_FINISH_CODE } from '../../../../stream-patience.js';
 import { initState, type AgentTurnState } from '../../../state.js';
@@ -53,6 +55,7 @@ async function scripted(p: ModelCallParams): Promise<ModelCallResult> {
   dials.push(p.modelId);
   const step = dialQueue.shift()!;
   for (const piece of step.text?.match(/[\s\S]{1,60}/g) ?? []) p.onChunk?.(piece);
+  if (step.stop) stoppedAgents.add(AGENT);
   if (step.err) throw step.err;
   return { content: step.text ?? '', toolCalls: [], inputTokens: 10, outputTokens: 3, stopReason: 'end_turn' };
 }
@@ -93,7 +96,7 @@ const inputs = (): ModelCallInputs => ({
 
 const retracts = (): number => sent.filter((e) => e.type === 'chat:retract' && e.messageId === 'msg-1').length;
 
-beforeEach(() => { sent.length = 0; dialQueue.length = 0; dials.length = 0; });
+beforeEach(() => { sent.length = 0; dialQueue.length = 0; dials.length = 0; stoppedAgents.clear(); });
 
 describe('a failed attempt leaves no half answer in the chat bubble', () => {
   it('a stream cut by a missing finish signal is retracted once, before the retry speaks again', async () => {
@@ -116,6 +119,22 @@ describe('a failed attempt leaves no half answer in the chat bubble', () => {
     dialQueue.push(providerStep(503), { text: ANSWER });
     const out = await callWithRetryAndFallback(stateFor(), MODEL, inputs());
     expect(out.abandoned === undefined && out.result.content).toBe(ANSWER);
+    expect(retracts()).toBe(0);
+  });
+
+  it.each([
+    ['throws', new AgentError('aborted', AGENT, { code: 'MODEL_CALL_FAILED', retryable: false })],
+    ['hands the half answer back', undefined],
+  ])('a Stop in mid-answer takes the words off when the transport %s', async (_how, err) => {
+    dialQueue.push({ text: PARTIAL, stop: true, err });
+    const out = await callWithRetryAndFallback(stateFor(), MODEL, inputs());
+    expect(out.abandoned).toBeDefined();
+    expect(retracts()).toBe(1);
+  });
+
+  it('a Stop before any word sends no retract', async () => {
+    dialQueue.push({ stop: true });
+    await callWithRetryAndFallback(stateFor(), MODEL, inputs());
     expect(retracts()).toBe(0);
   });
 

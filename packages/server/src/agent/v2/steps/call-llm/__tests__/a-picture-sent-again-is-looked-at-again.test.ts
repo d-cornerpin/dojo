@@ -1,5 +1,5 @@
-// A picture that could not be described is tried again when a person sends it again: on the first model call of
-// the turn that answers them, and on no later call and no turn of the engine's own.
+// A picture that could not be described is tried again when a person sends it again or the agent opens it again, and
+// on no later call. One the agent opens is never announced as sent by the person.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -24,8 +24,15 @@ import { callModel } from '../../../../model.js';
 const AGENT = 'courier';
 const PICTURE = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'BIKE' } };
 const shown = (words: string) => ({ role: 'user', content: [{ type: 'text', text: words }, PICTURE] });
+const opened = [
+  { role: 'user', content: 'sort my photos' },
+  { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'file_read', input: { path: 'a.png' } }] },
+  { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: [PICTURE] }] },
+];
 const described = (): number => callModelSpy.mock.calls.filter((c) => (c[0] as { modelId: string }).modelId === 'describer').length;
 const sentToTheAgent = (): string => JSON.stringify(callModelSpy.mock.calls.map((c) => c[0] as { modelId: string; messages: unknown }).find((c) => c.modelId === 'blind')!.messages);
+
+const notes = () => mockDb.current!.prepare("SELECT content FROM messages WHERE role = 'system'").all();
 
 async function call(messages: unknown[], opts: { loopCount?: number; root?: string } = {}): Promise<void> {
   await runCallLLM(advance(initState({ agentId: AGENT } as unknown as Parameters<typeof initState>[0]), { phase: CALL_LLM_PHASE, loopCount: opts.loopCount ?? 1 }), {
@@ -60,9 +67,28 @@ describe('a picture sent again is looked at again', () => {
     expect(lookupVisionCaption(imageFingerprint(PICTURE)!)).toMatchObject({ outcome: 'captioned', caption: 'a red bicycle' });
   });
 
+  it('a picture the agent opens again is described, and nobody is said to have sent it', async () => {
+    await call(opened, { loopCount: 2 });
+    expect(described()).toBe(1);
+    expect(sentToTheAgent()).toContain('a red bicycle');
+    expect(notes()).toEqual([]);
+  });
+
+  it('an opened picture nobody could describe leaves the agent on its job', async () => {
+    mockDb.current!.prepare('DELETE FROM vision_captions').run();
+    callModelSpy.mockImplementation(async (p: { modelId: string }) => {
+      if (p.modelId === 'describer') throw new Error('down');
+      return { content: 'ok', toolCalls: [], inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' };
+    });
+    await call(opened, { loopCount: 2 });
+    expect(sentToTheAgent()).toContain('you have NOT seen it');
+    expect(sentToTheAgent()).not.toContain('Do NOT continue any prior topic');
+    expect(notes()).toEqual([]);
+  });
+
   it.each([
     ['an older picture', [shown('look'), { role: 'assistant', content: 'I could not see it' }, { role: 'user', content: 'what is 15% of 240?' }], {}],
-    ['a later call of the turn', [shown('look')], { loopCount: 2 }],
+    ['a later call of the turn', [shown('look'), { role: 'assistant', content: 'one moment' }, { role: 'user', content: 'the tool result' }], { loopCount: 2 }],
     ['a turn no person asked for', [shown('look')], { root: 'engine' }],
   ])('%s is not tried again', async (_name, messages, opts) => {
     await call(messages, opts);

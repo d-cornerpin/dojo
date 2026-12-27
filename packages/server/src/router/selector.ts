@@ -3,7 +3,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { TIER_FALLBACK, getTierModels, type TierModelRow } from './tier-chain.js';
-import { standingSkip, requestPrice, type RoutedSkip } from './standing-filters.js';
+import { standingSkip, requestPrice, mayBeAbleToSee, type RoutedSkip } from './standing-filters.js';
 import { heldAfterFailure } from './rate-limits.js';
 import { turnContext } from '../agent/turn-context.js';
 import { createLogger } from '../logger.js';
@@ -119,6 +119,8 @@ export function selectModel(
   windowOf?: (modelId: string) => number,
   /** A retry after this model failed: a candidate priced above it is passed over. */
   failedModelId?: string,
+  /** The call holds a picture: a model that cannot see it is set aside for one that can. */
+  withPicture = false,
 ): SelectedModel | null {
   const excluded = new Set(excludeModels ?? []);
   const required = requireCapabilities ?? [];
@@ -139,6 +141,7 @@ export function selectModel(
   // answers with a model over the cap, over budget or too small, and takes a held one only when nothing else does.
   const held = heldAfterFailure(agentId);
   let heldPick: SelectedModel | null = null;
+  let blindPick: SelectedModel | null = null;
   // A model stopped for refusing calls is the last resort, once a turn: after a top-up it answers and is open again.
   // Not while a working one is only rate-limited or over the spending limit: the request then waits for that one.
   let stoppedPick: SelectedModel | null = null;
@@ -183,6 +186,7 @@ export function selectModel(
       };
       if (skip) { stoppedPick ??= pick; continue; }
       if (held.has(model.model_id)) { heldPick ??= pick; continue; }
+      if (withPicture && !mayBeAbleToSee(model.model_id)) { blindPick ??= pick; continue; }
       return pick;
     }
 
@@ -191,7 +195,7 @@ export function selectModel(
     }
   }
 
-  const lastResort = heldPick ?? (waitsForAnother ? null : stoppedPick);
+  const lastResort = blindPick ?? heldPick ?? (waitsForAnother ? null : stoppedPick);
   if (lastResort) return lastResort;
 
   logger.warn('No available model found', { tier, agentId, excludedCount: excluded.size }, agentId);

@@ -22,6 +22,12 @@ export function requestPrice(modelId: string, inTok = 2000, outTok = 1000): numb
   return !row || costsNothing(modelId) ? 0 : estimateRequestCost(row, inTok, outTok);
 }
 
+/** A model whose abilities are not known is taken to see. */
+export const mayBeAbleToSee = (modelId: string): boolean => {
+  const caps = getModelCapabilities(modelId);
+  return caps.length === 0 || caps.includes('vision');
+};
+
 export type RoutedSkip = 'provider_down' | 'capability' | 'rate_limit' | 'budget' | 'excluded' | 'too_small';
 
 /** Why the standing filters turn a candidate away; `null` when they do not. `provider_down` comes last, so it means

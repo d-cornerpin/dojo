@@ -2,7 +2,7 @@
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
-import { getDailySpend, agentPeriodSpend, exceededBudget } from './spend.js';   // spend readers live in a leaf module
+import { getDailySpend, agentPeriodSpend, exceededBudget, costsNothing } from './spend.js';   // spend readers live in a leaf module
 export { exceededBudget } from './spend.js';
 import { sendAlert } from '../services/imessage-bridge.js';
 import { windowOf, budgetKey, endBudgetCard, endBudgetCardOnChange, latestToldAt } from './budget-cards.js';
@@ -124,15 +124,13 @@ export interface BudgetCheckResult {
 export interface FreeModel { modelId: string; modelName: string; providerId: string }
 
 /**
- * Find a free model (input AND output cost an explicit 0) to fall back to when the budget is exceeded.
- * A NULL price ("unknown") is excluded, never COALESCEd to 0: the biller bills it $0, but offering it as the
- * free lifeline would cross the paid boundary without consent when a true rate merely failed to sync.
+ * The models that cost nothing (`costsNothing`), to fall back to when the budget is exceeded. A cloud model with no
+ * price is not one: its true rate may merely have failed to sync.
  */
 function findFreeModels(): FreeModel[] {
   const db = getDb();
   // The '__system__' provider is the 'auto' router pointer, not a callable model. Generation and embedding models
-  // can't hold a chat (empty capabilities pass). Media models list 0/0 token prices but bill per unit or
-  // megapixel, so the lifeline must be $0 on every axis (a NULL per-unit price is a chat model's normal state).
+  // can't hold a chat (empty capabilities pass).
   const rows = db.prepare(`
     SELECT m.id, m.name, m.provider_id
     FROM models m
@@ -142,14 +140,10 @@ function findFreeModels(): FreeModel[] {
       AND m.capabilities NOT LIKE '%generation%'
       AND m.capabilities NOT LIKE '%embedding%'
       AND m.capabilities NOT LIKE '%"decision"%'
-      AND m.input_cost_per_m = 0
-      AND m.output_cost_per_m = 0
-      AND (m.cost_per_unit IS NULL OR m.cost_per_unit = 0)
-      AND (m.cost_per_megapixel IS NULL OR m.cost_per_megapixel = 0)
     ORDER BY m.name ASC
   `).all() as Array<{ id: string; name: string; provider_id: string }>;
 
-  return rows.map((row) => ({ modelId: row.id, modelName: row.name, providerId: row.provider_id }));
+  return rows.filter((row) => costsNothing(row.id)).map((row) => ({ modelId: row.id, modelName: row.name, providerId: row.provider_id }));
 }
 
 export function checkBudget(agentId: string, estimatedCost: number, modelId?: string): BudgetCheckResult {

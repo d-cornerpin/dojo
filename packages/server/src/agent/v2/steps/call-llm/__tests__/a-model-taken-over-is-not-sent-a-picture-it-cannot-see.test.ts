@@ -53,17 +53,17 @@ beforeEach(() => {
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('a model taken over is not sent a picture it cannot see', () => {
-  it('the text-only fallback gets the note, and a seeing model after it gets the picture again', async () => {
+  it('the picture goes to the other seeing model first, and the text-only one after it gets the note', async () => {
     callModelSpy.mockRejectedValueOnce(new Error('first failed')).mockRejectedValueOnce(new Error('second failed')).mockResolvedValue(OK);
     await callWithRetryAndFallback(initState({ agentId: AGENT } as unknown as Parameters<typeof initState>[0]), 'seeing', inputs());
 
     const [first, second, third] = dials();
-    expect([first.modelId, second.modelId, third.modelId]).toEqual(['seeing', 'text-only', 'seeing-too']);
+    expect([first.modelId, second.modelId, third.modelId]).toEqual(['seeing', 'seeing-too', 'text-only']);
     expect(text(first)).toContain('RAWPICTURE');
-    expect(text(second)).not.toContain('RAWPICTURE');
-    expect(text(second)).toContain(UNCAPTIONED_IMAGE_STUB);
-    expect(second.messages[second.stableUntil!].content, 'the tail still starts at the tail').toBe('THE TAIL');
-    expect(text(third)).toContain('RAWPICTURE');
+    expect(text(second)).toContain('RAWPICTURE');
+    expect(text(third)).not.toContain('RAWPICTURE');
+    expect(text(third)).toContain(UNCAPTIONED_IMAGE_STUB);
+    expect(third.messages[third.stableUntil!].content, 'the tail still starts at the tail').toBe('THE TAIL');
   });
 
   it('the array handed to the budget redirect is checked for its model too', async () => {

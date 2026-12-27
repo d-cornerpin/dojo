@@ -11,8 +11,8 @@ import { userWords, currentAddress } from '../../turn-address.js';
 
 const logger = createLogger('runtime');
 
-/** Rewrites `messages` in place; returns the index of the note row it added, when it added one. `retryFailed`:
- *  a picture sent since the agent's last words is tried again though it could not be described before. */
+/** Rewrites `messages` in place; returns the index of the note row it added, when it added one. `retryFailed`: a picture
+ *  sent or opened since the agent's last words is tried again though it could not be described before. */
 export async function enforceModelCapabilities(
   agentId: string,
   modelId: string,
@@ -144,7 +144,8 @@ export async function enforceModelCapabilities(
       return kept;
     }
 
-    // Track the LAST user message with touched images: the nudge goes after it; weak models else invent.
+    // Track the LAST message whose own pictures were touched: the nudge goes after it; weak models else invent.
+    // A picture inside a tool result was opened by the agent, not sent: the text in its place says all.
     let lastTouchedUserIdx = -1;
     const newestFrom = opts.retryFailed ? messages.map((m) => m.role).lastIndexOf('assistant') + 1 : messages.length;
 
@@ -170,7 +171,7 @@ export async function enforceModelCapabilities(
       } else {
         messages[i] = { role: 'user', content: kept as unknown as Anthropic.ContentBlockParam[] };
       }
-      if (fresh) lastTouchedUserIdx = i;
+      if (fresh && blocks.some((b) => b.type === 'image')) lastTouchedUserIdx = i;
     }
 
     if (imagesStripped + imagesCaptioned > 0) {

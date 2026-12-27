@@ -1,5 +1,5 @@
 // At the daily limit a model that costs nothing keeps its calls: an explicit 0 price, or a server on the owner's
-// own network with no price set.
+// own network with no price set. It also stands in for a paid model the limit stops.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -17,6 +17,8 @@ vi.mock('../../services/imessage-bridge.js', async (orig) => ({
 import { runMigrations } from '../../db/migrations.js';
 import { walledBudgetCheck } from '../../agent/model.js';
 import { invalidateDailySpendCache } from '../spend.js';
+import { freeFallbackDown } from '../../agent/v2/steps/call-llm/free-fallback-down.js';
+import { FREE_FALLBACK_DOWN_CODE } from '../../agent/v2/honest-stop-lock.js';
 
 const model = (id: string, provider: string, price: number | null): void => {
   mockDb.current!.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, input_cost_per_m, output_cost_per_m, is_enabled)
@@ -50,5 +52,22 @@ describe('at the daily limit', () => {
     model('pictures', 'away', 0);
     mockDb.current!.prepare("UPDATE models SET pricing_unit = 'item', cost_per_unit = 0.04 WHERE id = 'pictures'").run();
     for (const id of ['away-blank', 'home-priced', 'pictures']) expect(walledBudgetCheck('a1', id)?.allowed).toBe(false);
+  });
+
+  it('a blank price at home stands in for a paid model, a blank price away does not', () => {
+    model('home-blank', 'home', null);
+    model('away-blank', 'away', null);
+    model('paid', 'away', 3);
+    expect(walledBudgetCheck('a1', 'paid')?.freeModelFallbacks?.map((m) => m.modelId)).toEqual(['home-blank']);
+  });
+
+  it('an auto agent whose free model at home failed is told of the limit', () => {
+    model('home-blank', 'home', null);
+    model('paid', 'away', 3);
+    mockDb.current!.exec(`INSERT INTO agents (id, name, model_id, status) VALUES ('a1', 'Desk', 'auto', 'idle');
+      INSERT INTO router_tier_models (tier_id, model_id, priority) VALUES ('standard', 'home-blank', 0), ('standard', 'paid', 1);`);
+    const failure = new Error('refused');
+    expect(freeFallbackDown(failure, 'a1', 'standard', ['home-blank'])).toMatchObject({ code: FREE_FALLBACK_DOWN_CODE });
+    expect(freeFallbackDown(failure, 'a1', 'standard', ['home-blank', 'paid'])).toBe(failure);
   });
 });

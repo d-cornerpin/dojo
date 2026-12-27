@@ -7,6 +7,7 @@ import { advance, type AgentTurnState } from '../../state.js';
 import { createLogger } from '../../../../logger.js';
 import { turnContext as turnCtxOf } from '../../../turn-context.js';
 import { latchEngineCut } from '../../engine-exit.js';
+import { holdsPicture } from '../../../budget-redirect.js';
 import { servedIds } from '../../../../memory/served-ask.js';
 import type { PromptTurnContext } from '../../../../prompt/assembler.js';
 
@@ -47,6 +48,7 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
   let modelId = configuredModelId;
   let routerTier: string | null = null;
   const excludedModels: string[] = [];
+  let withPicture = false;
   let logDecision: (() => void) | undefined;   // the Router tab's row, written once the pick that holds is known
 
   if (isAutoRouted && state.lockedModelId && state.loopCount > 1) {
@@ -61,10 +63,11 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
     const view = routingView(agentId, { conversationId: input.conversationId, query: input.asked, servedIds: servedIds(agentId) });
     const decision = await decideTier(view, agentId, input.asked);
     routerTier = decision.tier;
+    withPicture = view.some((m) => holdsPicture(m.content));
     // After an empty answer the retry goes to another model of the tier when one can take it.
     const emptyOn = state.retriedEmptyResponse ? turnCtxOf(agentId)?.dialledModelId ?? undefined : undefined;
-    const selected = (emptyOn && selector.selectModel(decision.tier, agentId, [emptyOn], ['tools'], undefined, undefined, emptyOn))
-      || selector.selectModel(decision.tier, agentId, undefined, ['tools']);
+    const selected = (emptyOn && selector.selectModel(decision.tier, agentId, [emptyOn], ['tools'], undefined, undefined, emptyOn, withPicture))
+      || selector.selectModel(decision.tier, agentId, undefined, ['tools'], undefined, undefined, undefined, withPicture);
     if (!selected) {
       const { tellOwnerNoPickHolds } = await import('./no-pick-holds.js');
       const said = await tellOwnerNoPickHolds({ agentId, turnNumber: input.turnNumber, tier: routerTier, turnContext, revertTrigger: input.revertTriggerStampOnAbort });
@@ -88,7 +91,7 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
     for (let refusal = await refusalFor(agentId, modelId, toolPayloadTokens, turnContext); refusal;
       refusal = await refusalFor(agentId, modelId, toolPayloadTokens, turnContext)) {
       excludedModels.push(modelId);
-      const next = selector.selectModel(routerTier, agentId, excludedModels, ['tools']);
+      const next = selector.selectModel(routerTier, agentId, excludedModels, ['tools'], undefined, undefined, undefined, withPicture);
       if (!next) {
         const { tellOwnerNoPickHolds } = await import('./no-pick-holds.js');
         const said = await tellOwnerNoPickHolds({ agentId, turnNumber: input.turnNumber, tier: routerTier, turnContext, refusal, revertTrigger: input.revertTriggerStampOnAbort });

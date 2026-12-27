@@ -18,6 +18,7 @@ import { isBareNoReplySentinel, stripMoodMarker, stripNoReplySentinel } from '@d
 import { noteDeclaredSecretsFromToolCalls, redactHandedCredentials } from '../../../../credentials/secret-fields.js';
 import { revetOpenAskTitles } from '../../../../work/ask-title.js';
 import { AgentError } from '../../../errors.js';
+import { holdsPicture } from '../../../budget-redirect.js';
 import type { TurnContext } from '../../../turn-context.js';
 import type { TurnCounterparty } from '../../counterparty.js';
 import type { PromptTurnContext } from '../../../../prompt/assembler.js';
@@ -241,6 +242,12 @@ export async function callWithRetryAndFallback(
         },
       });
       callSucceeded = true;
+      // The stop fence on the success path: a stop pressed after the stream ended keeps the reply from being
+      // persisted or broadcast. A stop after the row is persisted deletes nothing; the person keeps it.
+      if (isStopFenced(agentId)) {
+        if (streamed && !loopCut) retractTheText();
+        return abandonForStop('stopped-after-call');
+      }
       // Cut mid-stream, handed back whole and looped, or cut at the cap with a looped tool call: no answer either way.
       if (!loopCut && streamed && isLooped(result.content)) cutTheStream();
       const callArgumentText = result.toolCalls.map((call) => Object.values(call.arguments).filter((v) => typeof v === 'string').join('')).join('');
@@ -259,7 +266,10 @@ export async function callWithRetryAndFallback(
     } catch (err) {
 
       // Read the stop flag, never clear it (`runtime.ts` owns it); the preempt is consumed so the wakeup fires.
-      if (isStopFenced(agentId)) return abandonForStop('stopped-mid-call');
+      if (isStopFenced(agentId)) {
+        if (streamed && !loopCut) retractTheText();
+        return abandonForStop('stopped-mid-call');
+      }
       if (preemptedAgents.has(agentId)) {
         preemptedAgents.delete(agentId);
         logger.info('v2 run preempted, queued wakeup will fire', {}, agentId);
@@ -303,7 +313,7 @@ export async function callWithRetryAndFallback(
       // Every pick of this retry is judged on fit against the array in hand (unless `fit` is false), and never
       // takes a model priced above the one that failed.
       const pick = (fit = true): ReturnType<typeof selectModel> => selectModel(fallbackTier, agentId, excludedModels, ['tools'],
-        fit ? estimateAssembledArrayTokens(systemPrompt, messages) : undefined, fit ? getContextWindow : undefined, modelId);
+        fit ? estimateAssembledArrayTokens(systemPrompt, messages) : undefined, fit ? getContextWindow : undefined, modelId, messages.some((m) => holdsPicture(m.content)));
       const tooSmallToHold: string[] = [];
       let fallback = pick();
 
@@ -395,9 +405,6 @@ export async function callWithRetryAndFallback(
     throw new AgentError('Model call failed after all attempts', agentId, { code: 'MODEL_CALL_FAILED' });
   }
 
-  // The stop fence on the success path: a stop pressed after the stream ended keeps the reply from being
-  // persisted or broadcast. A stop after the row is persisted deletes nothing; the person keeps it.
-  if (isStopFenced(agentId)) return abandonForStop('stopped-after-call');
   // A required reply that wrote words ends the turn's work, so a call beside them never runs; with no words, its calls run.
   if (turnCtx.forceReplyPending && result.content.trim()) result = { ...result, toolCalls: [] };
   turnCtx.forceReplyPending = false;
