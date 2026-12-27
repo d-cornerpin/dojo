@@ -47,7 +47,7 @@ function waitingOn(o: Obligation): string {
   return who.length > 0 ? ` waiting on ${who.join(', ')}` : '';
 }
 
-const HEADER = 'OPEN WORK (still owed; close each one when it is delivered):';
+const HEADER = 'OPEN WORK (still owed; a request closes by itself on its answer; close only a promise, when it is delivered):';
 
 // When the budget binds, rows give way in a declared order (cross-conversation overflow, then the oldest
 // current rows) so the row the running turn just made survives. It rides the volatile tail

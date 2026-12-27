@@ -1151,12 +1151,12 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'work_close_request',
-    description: 'Closes an item from the OPEN WORK block when you deliver it, or drops it when it is no longer owed. Call it with the id in [brackets] exactly as shown. Use disposition "kept" when you deliver the thing: it closes on what is delivered to them this turn, your reply after this call included, and stays owed if nothing is delivered. Use disposition "dropped" when the person told you to forget it or it no longer applies. If you are unsure whether it is truly done, leave it open, an unfulfilled promise is meant to survive until it is actually fulfilled.',
+    description: 'Closes a promise from the OPEN WORK block when you deliver it, or drops an item that is no longer owed. A request closes by itself on its answer: call this for one only when it was called off, or when a notice tells you to. Call it with the id in [brackets] exactly as shown. Use disposition "kept" when you deliver the promise: it closes on what is delivered to them this turn, your reply after this call included, and stays owed if nothing is delivered. Use disposition "dropped" when the person told you to forget it or it no longer applies. If you are unsure whether it is truly done, leave it open, an unfulfilled promise is meant to survive until it is actually fulfilled.',
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['commitment'], description: 'The one action: close or drop an OPEN WORK item.' },
+        action: { type: 'string', enum: ['commitment'], description: 'The one action: close a promise or drop an OPEN WORK item.' },
         id: { type: 'string', description: 'The id shown in [brackets] in the OPEN WORK block, e.g. "cmt:1a2b3c4d5e6f".' },
         disposition: {
           type: 'string',

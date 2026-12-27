@@ -553,6 +553,22 @@ describe('the model is shown the conversation it is naming', () => {
     expect(sent).toBe(FIRST);
   }, SLOW);
 
+  it.each([
+    ['a piece of a sentence', 'garden gate real quick.', 'Title garden gate quickly', 'garden gate quickly'],
+    ['a message with the word in it', 'Make the title page blue.', 'Title page in blue', 'Title page in blue'],
+  ])('%s is stored under what it says, never under the instruction\'s own word', async (_what, said, answer, stored) => {
+    seedSystemTier();
+    callModel.mockResolvedValue(answered(answer));
+    insertInboundMessageIfAbsent(ownerInbound({ id: 'm-25', content: 'Please have a look at' }) as never);
+    await vi.waitFor(() => expect(callModel).toHaveBeenCalledTimes(1), WAIT);
+    insertInboundMessageIfAbsent(ownerInbound({ id: 'm-26', content: said }) as never);
+    await vi.waitFor(() => expect(workFor('m-26')!.title).toBe(stored), WAIT);
+
+    const asked = callModel.mock.calls[1][0] as { systemPrompt: string; messages: Array<{ content: string }> };
+    expect(asked.systemPrompt).toContain('A piece of a sentence is titled with what it says');
+    expect(asked.messages[0].content).toMatch(new RegExp(`\\nThe message:\\n${said}$`));
+  }, SLOW);
+
   it('CONTROL: context is scoped to this conversation and to the owner lane', async () => {
     seedSystemTier();
     mockDb.current!.prepare(

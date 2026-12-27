@@ -26,12 +26,13 @@ export const ASK_TITLE_INPUT_CHARS = 2000;
 
 /** The instruction sent to the model. Context-free, so it must name no subject to echo. */
 export const TITLE_INSTRUCTION = [
-  'Write a short title for the request below.',
+  'Write a short title for the message below.',
   'Rules:',
   '- 3 to 8 words, describing WHAT IS BEING ASKED.',
   '- Never copy values out of the message: no keys, tokens, passwords, account',
   '  numbers, addresses, phone numbers, or quoted text.',
   '- A message that only says thanks or acknowledges something is titled "Thanks".',
+  '- A piece of a sentence is titled with what it says, never with the word "Title".',
   '- Reply with the title only. No quotes, no punctuation at the end, no prose.',
 ].join('\n');
 
@@ -40,11 +41,12 @@ const ASK_TITLE_CONTEXT_MESSAGES = 2;
 const ASK_TITLE_CONTEXT_CHARS = 600;
 const ASK_TITLE_CONTEXT_PER_MESSAGE = 280;
 
-/** Turn the model's answer into a title, or `null` (the ask keeps its own id). */
-export function acceptModelTitle(agentId: string, raw: string | null | undefined): string | null {
+/** Turn the model's answer into a title, or `null` (the ask keeps its own id). `said` is what the person wrote:
+ *  a leading "Title" stays only when it is their own word. */
+export function acceptModelTitle(agentId: string, raw: string | null | undefined, said = ''): string | null {
   if (typeof raw !== 'string') return null;
   let t = raw.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? '';
-  t = t.replace(/^title\s*[:\-\u2014]\s*/i, '');
+  t = t.replace(/\btitle/i.test(said) ? /^title\s*[:\-\u2014]\s*/i : /^title\b\s*[:\-\u2014]?\s*/i, '');
   t = t.replace(/^["'`“”‘’]+/, '').replace(/["'`“”‘’]+$/, '');
   t = t.replace(/\s+/g, ' ').trim();
 
@@ -107,7 +109,7 @@ export function buildTitlePrompt(content: string, priorContext: readonly string[
   const block =
     'Earlier in this conversation, for context only, do NOT title these:\n'
     + priorContext.map((s) => `- ${s}`).join('\n')
-    + '\n\nThe request to title:\n';
+    + '\n\nThe message:\n';
   const room = Math.max(0, ASK_TITLE_INPUT_CHARS - block.length);
   return `${block}${unfenceExternal(stripInboundChannelMarker(content)).slice(0, room)}`;
 }
@@ -147,7 +149,7 @@ export async function resolveAskTitle(
       abortSignal: AbortSignal.timeout(utilityDial('ask_title')!.latencyBudgetMs!),
       bestEffort: true,
     });
-    return acceptModelTitle(agentId, r.content);
+    return acceptModelTitle(agentId, r.content, [...priorContext, content].join('\n'));
   } catch (err) {
     logger.warn('ask title: the system model did not answer (the ticket keeps its own identifier)', {
       error: err instanceof Error ? err.message : String(err), model: systemModel,

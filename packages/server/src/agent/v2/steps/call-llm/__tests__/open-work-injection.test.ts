@@ -31,7 +31,7 @@ import { advance, type AgentTurnState } from '../../../state.js';
 import { turnState } from '../../../__tests__/helpers/turn-state.js';
 import { injectAndRecord, type PreCallInjectionInputs } from '../pre-call-injections.js';
 
-const OPEN_WORK = 'OPEN WORK (still owed; close each one when it is delivered):\n1. [cmt:abc123] you promised: send the summary (Owner, just now)';
+const OPEN_WORK = 'OPEN WORK (still owed; a request closes by itself on its answer; close only a promise, when it is delivered):\n1. [cmt:abc123] you promised: send the summary (Owner, just now)';
 
 // ── The step's outside world. Every mock stands in for a door the span already went
 // through; only the two the clauses move are ever changed.
