@@ -40,7 +40,7 @@ describe('the turn knows the model its call dialled', () => {
     db.current!.prepare(`INSERT INTO cost_records (id, agent_id, model_id, provider_id, input_tokens, output_tokens, cost_usd, created_at)
       VALUES ('cr-1', 'a-openai', 'm-openai', 'p-openai', 0, 0, 1000, datetime('now'))`).run();
     db.current!.prepare(`UPDATE models SET input_cost_per_m = 0, output_cost_per_m = 0 WHERE id = 'm-ollama'`).run();
-    db.current!.prepare(`UPDATE models SET input_cost_per_m = 1, output_cost_per_m = 1 WHERE id = 'm-openai'`).run();   // a priced model: the wall applies
+    db.current!.prepare(`UPDATE models SET input_cost_per_m = 1, output_cost_per_m = 1 WHERE id <> 'm-ollama'`).run();   // the wall applies, and one model is free
     invalidateDailySpendCache();
     openTurnContext('a-openai');
     await dial('agent_turn', 'openai');

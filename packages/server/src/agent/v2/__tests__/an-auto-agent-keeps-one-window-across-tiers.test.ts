@@ -36,12 +36,12 @@ vi.mock('../../model.js', async (importOriginal) => ({
 }));
 
 /** Per turn: the window the assemble step sized the turn for, and what the assembler left out of view. */
-const turns = vi.hoisted(() => [] as Array<{ window: number; budget?: number; outOfView?: number }>);
+const turns = vi.hoisted(() => [] as Array<{ window: number; budget?: number; outOfView?: number; system: string }>);
 vi.mock('../../../memory/out-of-view.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../memory/out-of-view.js')>()),
-  assembleWithNothingOutOfViewUnsummarised: async (_a: string, window: number, build: () => Promise<{ allocation?: { budgetTokens: number }; outOfViewThroughSeq?: number }>) => {
+  assembleWithNothingOutOfViewUnsummarised: async (_a: string, window: number, build: () => Promise<{ systemPrompt: string; allocation?: { budgetTokens: number }; outOfViewThroughSeq?: number }>) => {
     const built = await build();
-    turns.push({ window, budget: built.allocation?.budgetTokens, outOfView: built.outOfViewThroughSeq ?? 0 });
+    turns.push({ window, budget: built.allocation?.budgetTokens, outOfView: built.outOfViewThroughSeq ?? 0, system: built.systemPrompt });
     return built;
   },
 }));
@@ -86,7 +86,8 @@ import { PRIMARY_AGENT_PERMISSIONS } from '../../manifest.js';
 import * as coldImport1 from '../../../router/rate-limits.js';
 
 const AGENT = 'agent-n42-dock-desk';
-const LIGHT = 'm-n42-light-32k';
+// The instructions name the picked model by its id: LIGHT and HEAVY are of one length, so that line costs both the same.
+const LIGHT = 'm-n42-light-064k';
 const STANDARD = 'm-n42-standard-128k';
 const HEAVY = 'm-n42-heavy-200k';
 const TINY = 'm-n42-light-16k';
@@ -172,6 +173,7 @@ describe('N42: an auto-routed agent keeps one window across tiers', () => {
     await oneTurn('auto', 'light');
     expect(dialed, 'the router still picks by tier (cheap picks stay cheap)').toEqual([HEAVY, LIGHT]);
     expect(turns.map((t) => t.window), 'every pick runs at the router window: the smallest tier model').toEqual([64_000, 64_000]);
+    expect(turns[1].system.replace(LIGHT, HEAVY), 'the instructions differ only in the model they name').toBe(turns[0].system);
     expect(turns[1].budget, 'the same budget on both turns').toBe(turns[0].budget);
     expect(turns[1].outOfView, 'the switch to the light pick takes nothing new out of view').toBe(turns[0].outOfView);
   });
