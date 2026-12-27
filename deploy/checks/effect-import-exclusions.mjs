@@ -31,6 +31,16 @@
 
 /** @type {readonly EffectImportExclusion[]} */
 export const EFFECT_IMPORT_EXCLUSIONS = [
+  {
+    file: 'services/chromium.ts',
+    klass: 'platform-internal',
+    why: 'Only resolves the installed Playwright cache, runs its own fixed dependency installer and retires orphaned browser processes for this home. No tool-supplied command or path.',
+  },
+  {
+    file: 'agent/browser/profiles.ts',
+    klass: 'platform-internal',
+    why: 'Browser sign-ins have a dashboard-only selection and sealed state. The browser writes only within that store, never to an agent-supplied location.',
+  },
   // ── THE CARRYING MACHINERY: the layer the surface is funnelled INTO ──────
   {
     file: 'agent/effects/fs.ts',
