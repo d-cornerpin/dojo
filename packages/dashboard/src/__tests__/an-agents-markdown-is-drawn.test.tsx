@@ -2,7 +2,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Markdown } from '../components/Markdown';
-import { stripVoiceMarkers } from '../lib/voice-markers';
+import { stripVoiceMarkers } from '@dojo/shared';
 
 afterEach(cleanup);
 const draw = (text: string, streaming = false) => render(<Markdown content={stripVoiceMarkers(text)} streaming={streaming} />).container.firstElementChild!;

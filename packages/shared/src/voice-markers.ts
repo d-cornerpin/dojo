@@ -1,4 +1,4 @@
-import { stripNoReplySentinel, MOOD_MARKER_SOURCE } from '@dojo/shared';
+import { stripNoReplySentinel, MOOD_MARKER_SOURCE } from './visibility.js';
 
 const DELIVER_CUE_RE = /^\s*\(\(\s*deliver\s*:\s*[^)]*?\s*\)\)\s*/i;
 const PAUSE_MARKER_RE = /\s*\[(?:long\s+)?pause\]\s*/gi;

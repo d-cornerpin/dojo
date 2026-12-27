@@ -13,7 +13,7 @@
 // agent per sweep naming all its due rows, and at most 3 box-wide per 10 minutes; the rest wait for a later sweep.
 // Each wake marks one of its entries; the PM is not armed again until a PM turn finishes after its last arm.
 // Left alone: a hold the owner set (its clock restarts when it lifts), a hold already on the row at the upgrade
-// (until the row moves), a row whose question stands before the owner (`work/owner-task.ts`), a Working row whose
+// (until the row moves), a row still being worked whose question stands before the owner (`work/owner-task.ts`), a Working row whose
 // worker no longer exists, and a Working row already idle 14 days when this box first ran the ladder. A pause its worker set waits on the owner: his card only. Every other hold is a stall.
 import { DORMANT_MS } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
@@ -127,16 +127,16 @@ function ladderStep(workId: string, now: number): LadderStep {
 }
 
 /** The rows the ladder looks at: board tasks Working, handed in or Open and delegated, and handed-in projects, minus the ones it leaves alone. */
-function candidates(now: number): Array<{ id: string }> {
+function candidates(now: number): Array<{ id: string; state: string }> {
   return getDb().prepare(
-    `SELECT w.id FROM work w LEFT JOIN agents a ON a.id = COALESCE(w.assignee_agent, w.agent_id)
+    `SELECT w.id, w.state FROM work w LEFT JOIN agents a ON a.id = COALESCE(w.assignee_agent, w.agent_id)
       WHERE ((${taskScope('w')}) OR (${projectScope('w')} AND w.state = 'handed_in')) AND (w.state IN (${LIVE.map((st) => `'${st}'`).join(', ')}) OR (w.state = 'open' AND w.a2a_thread_id IS NOT NULL))
         AND (w.state = 'handed_in' OR a.status != 'terminated')
         AND NOT ${heldByOwnerSql('w')}
         AND COALESCE(w.hold_at >= ${LADDER_ANCHOR_SQL}, 1)
         AND w.is_paused = 0 AND (w.state = 'handed_in' OR (${notWaitingForItsTimeSql('w')}))
         AND (w.state = 'handed_in' OR ${taskMovedAtSql('w')} >= ${LADDER_ANCHOR_SQL} - ?)`,
-  ).all(now, DORMANT_MS) as Array<{ id: string }>;
+  ).all(now, DORMANT_MS) as Array<{ id: string; state: string }>;
 }
 
 /** Ladder wakes since `from`, box-wide (or of these entry kinds): each wake marks exactly one of its entries. */
@@ -217,8 +217,8 @@ async function wake(agentId: string, steps: Due[], now: number, room: number): P
 export async function runLadder(now = Date.now()): Promise<void> {
   const byAgent = new Map<string, Due[]>();
   const waits = new Set(waitsOnOwner().map((q) => q.taskId));   // the question in Activity is the owner's notice
-  for (const { id } of candidates(now)) {
-    if (waits.has(id)) continue;
+  for (const { id, state } of candidates(now)) {
+    if (state !== 'handed_in' && waits.has(id)) continue;
     try {
       const { due, thread } = ladderStep(id, now);
       if (due === 'owner') tellOwner(id, thread);

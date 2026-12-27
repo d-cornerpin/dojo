@@ -17,4 +17,5 @@ export * from './context-threshold.js';
 export * from './upload-caps.js';
 export * from './offered-choices.js';
 export * from './plain-text-format.js';
+export * from './voice-markers.js';
 export * from './addresses.js';

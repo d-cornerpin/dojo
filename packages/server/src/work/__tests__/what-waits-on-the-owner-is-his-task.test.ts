@@ -31,6 +31,7 @@ import { clearPlatformConfigCache } from '../../config/platform.js';
 import { runMigrations } from '../../db/migrations.js';
 import { activityRouter } from '../../gateway/routes/activity.js';
 import { submitUserMessage } from '../../gateway/routes/chat.js';
+import { memoryRouter } from '../../gateway/routes/memory.js';
 import { trackerRouter } from '../../gateway/routes/tracker.js';
 import { resolveOrCreateConversation } from '../../memory/conversations.js';
 import { buildWorkBoardLane } from '../../memory/work-board-lane.js';
@@ -174,6 +175,24 @@ it.each([['his question stands', true, 0], ['nothing was asked', false, 1]])('th
   }
   await runLadder(Date.now() + 25 * 3600_000);
   expect(db().prepare("SELECT COUNT(*) FROM work_events WHERE work_id = ? AND kind = 'validation_escalated'").pluck().get(id)).toBe(cards);
+});
+
+it('a task handed in beside its question is still put before who decides it', async () => {
+  db().prepare("INSERT INTO agents (id, name, model_id, status, config, classification) VALUES ('pm', 'PM', 'm', 'idle', '{}', 'ronin')").run();
+  const proof = [{ kind: 'remainder', ref: 'the appointment', reason: 'The dentist did not pick up the phone today.' }];
+  const task = db().prepare("SELECT id FROM work WHERE title = 'Book the dentist'").pluck();
+  const handIn = call('work_update', { action: 'hand_in', outcome: 'cant_be_done', proof, note: 'Not reached' });
+  const id = await onTask({ ...assign(), during: () => { handIn.toolCalls[0].arguments.task_id = task.get(); } }, handIn, { content: ASK });
+  expect([db().prepare('SELECT state FROM work WHERE id = ?').pluck().get(id), asked()]).toEqual(['handed_in', [[ASK, 'dashboard']]]);
+  await runLadder(Date.now() + 25 * 3600_000);
+  expect(db().prepare("SELECT COUNT(*) FROM work_events WHERE work_id = ? AND json_extract(payload, '$.entry_kind') = 'ladder_pm'").pluck().get(id)).toBe(1);
+});
+
+it('deleting a question lifts the pause it brought', async () => {
+  const id = await onTask(assign(), { content: ASK });
+  const items = [{ kind: 'task', id: db().prepare("SELECT id FROM work WHERE root_kind = 'owner'").pluck().get() }];
+  await memoryRouter.request('/forensic-purge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q: 'Tuesday', items }) });
+  expect([asked(), holdOf(id)]).toEqual([[], null]);
 });
 
 it('a task called off or an agent that ends takes its questions along', async () => {

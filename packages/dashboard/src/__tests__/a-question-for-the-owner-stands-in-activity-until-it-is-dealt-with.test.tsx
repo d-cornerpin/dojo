@@ -17,9 +17,16 @@ it('says where it was asked, and leaves with Done', async () => {
 it('answers from the closed row', async () => {
   serve(item(1, { asks: { questions: ['Message 1'], channel: 'dashboard' } }));
   await show();
-  expect(screen.getByText('Waits for you')).toBeTruthy();
+  expect(screen.getByText('Waiting for your reply')).toBeTruthy();
   await press(screen.getByRole('button', { name: 'Reply' }));
   expect(stub.reply).toHaveBeenCalledWith('helper', expect.objectContaining({ id: 'm1' }));
+});
+
+it('shows an answer that became a question once', async () => {
+  serve(item(1, { text: '**Two roofs** fit:\n\n- the red one', asks: { questions: ['Two roofs fit: • the red one'], channel: 'imessage' } }));
+  await show();
+  expect(screen.getAllByText(/Two roofs/)).toHaveLength(1);
+  expect(screen.getByText('Waiting for your reply · iMessage')).toBeTruthy();
 });
 
 it('a question beside a browser request has its own Done, and all the words are told', async () => {

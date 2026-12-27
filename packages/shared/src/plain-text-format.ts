@@ -1,6 +1,12 @@
 // Strips markdown to plain text for a text message (SMS or iMessage), mail, Teams and a line of a list; unchanged on
 // plain input, so safe on every outbound body. Kept separate from voice/text-sanitize.ts.
 
+import { stripVoiceMarkers } from './voice-markers.js';
+
+/** A message as one run of plain words, for a line of a list; a link keeps its words only. */
+export const plainWords = (text: string): string =>
+  formatForPlainTextChannel(stripVoiceMarkers(text).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')).replace(/\s+/g, ' ');
+
 export function formatForPlainTextChannel(input: string): string {
   if (!input) return input;
   let s = input.replace(/\r\n/g, '\n');

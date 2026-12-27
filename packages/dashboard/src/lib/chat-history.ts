@@ -1,8 +1,7 @@
 import type { DisplayMessageInput, Message } from '@dojo/shared';
-import { classifyMessageForDisplay, formatForPlainTextChannel, stripAttachmentTags, stripInboundChannelMarker } from '@dojo/shared';
+import { classifyMessageForDisplay, plainWords, stripAttachmentTags, stripInboundChannelMarker } from '@dojo/shared';
 import { withoutFence } from './channel-display';
 import { parseMessageContent } from './message-content';
-import { stripVoiceMarkers } from './voice-markers';
 
 /** One mapping from a stored message to what the chat draws. */
 export const toMessage = (m: Message) => ({
@@ -20,10 +19,6 @@ export const toMessage = (m: Message) => ({
   reasoningContent: m.reasoningContent ?? null,
   calledOff: m.calledOff,
 });
-
-/** A message as one run of plain words, for a line of a list; a link keeps its words only. */
-export const plainWords = (text: string): string =>
-  formatForPlainTextChannel(stripVoiceMarkers(text).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')).replace(/\s+/g, ' ');
 
 /** The last two things the owner and the agent said to each other in these rows; nothing said to or by anyone else. */
 export function lastWords(rows: Message[]): Array<{ id: string; mine: boolean; words: string }> {

@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ActivityFile, ActivityItem } from '@dojo/shared';
+import { plainWords, stripVoiceMarkers, type ActivityFile, type ActivityItem } from '@dojo/shared';
 import { getChatHistory } from '../lib/api';
-import { askedBy } from '../lib/channel-display';
-import { lastWords, plainWords } from '../lib/chat-history';
+import { askedBy, waitingForReply } from '../lib/channel-display';
+import { lastWords } from '../lib/chat-history';
 import { clockTime } from '../lib/dates';
-import { stripVoiceMarkers } from '../lib/voice-markers';
 import { Markdown } from './Markdown';
 import { useRightDock } from './RightDockProvider';
 import { Button, Icon, NewDot, When } from './ui';
@@ -62,7 +61,7 @@ export function ActivityRow({ item, hue, open, onToggle, mainAgent, onReply, onD
       <Icon name="globe" small/>Continue in browser
     </Button>}
     {asks.questions.length > (browser ? 1 : 0) && <>{!open && <Button small kind={browser ? 'quiet' : 'main'} onClick={onReply}>Reply</Button>}<Button small onClick={onDone}>Done</Button></>}
-    <span className="t-desc">{askedBy(asks.channel)}{untold && `: ${untold}`}</span>
+    <span className="t-desc">{untold ? `${askedBy(asks.channel)}: ${untold}` : browser ? askedBy(asks.channel) : waitingForReply(asks.channel)}</span>
   </div>;
   return (
     <article ref={row} id={`activity-${item.id}`} className={open ? 'arrival arrival--open' : 'arrival'}>

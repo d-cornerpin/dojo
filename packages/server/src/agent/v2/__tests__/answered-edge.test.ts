@@ -59,6 +59,7 @@ import {
 import { abandonUnservableAsks, openAsk, transition } from '../../../work/store.js';
 import { insertMessage } from '../../../memory/message-store.js';
 import { listTaskLog } from '../../../tracker/task-log.js';
+import { plainWords } from '@dojo/shared';
 import { waitsOnOwner } from '../../../work/owner-task.js';
 import { seedTrackerTask } from '../../../work/__tests__/work-fixture.js';
 
@@ -450,6 +451,20 @@ describe('t139 round 2 — the engine pause fires only on work linked to the req
     seedLegacyTask('t-1', { source_message_id: 'msg-x', origin_turn: 2 });
     expect(pauseDriveWorkWaitingOnOwner(AGENT, 6, { servedSourceMessageId: 'msg-x' }).paused).toBe(1);
     expect(waitsOnOwner().map((q) => [q.taskId, q.question])).toEqual([['t-1', 'Which roof do you mean?']]);
+  });
+
+  it('an answer that becomes his question is named by its first words, without marks', () => {
+    const answer = `**Two roofs** fit, [pause] see [the offer](https://example.com/a):\n\n- the _red_ one\n- the grey one\n\n${'It is dearer. '.repeat(20)}`;
+    seedInbound('msg-x');
+    insertMessage({ id: 'a-6', agentId: AGENT, role: 'assistant', content: answer, conversationId: CONV, turnNumber: 6 } as never);
+    seedTurn(6, { ended_at: new Date().toISOString(), exit_reason: 'answered', answered: 1, effectful_calls: 0, answer_message_id: 'a-6' });
+    seedDelivery('d1', { turn_number: 6, message_id: 'a-6' });
+    seedLegacyTask('t-1', { source_message_id: 'msg-x', origin_turn: 2 });
+    pauseDriveWorkWaitingOnOwner(AGENT, 6, { servedSourceMessageId: 'msg-x' });
+    const [{ question }] = waitsOnOwner();
+    expect(question).toMatch(/^Two roofs fit, see the offer: • the red one • the grey one It is dearer\..* It is$/);
+    expect(question.length).toBeLessThanOrEqual(120);
+    expect(plainWords(answer), 'so Activity knows them in the message').toContain(question);
   });
 
   it('work linked to a DIFFERENT request is not paused (a status question never parks the job)', () => {

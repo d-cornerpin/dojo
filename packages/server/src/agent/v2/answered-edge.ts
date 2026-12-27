@@ -1,6 +1,7 @@
 // THE ANSWERED EDGE, the ONE place answering "has the person heard from us": the send door's
 // delivery row (`work.result_delivery_id`) proves an answer, the `answer_message_id` stamp covers more.
 
+import { plainWords } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import type { TurnExitReason } from './turn-record.js';
@@ -277,6 +278,9 @@ export interface PauseResult { paused: number; ids: string[] }
 /** The reason on the engine's reply hold for anyone but the owner, whose answer is a task of his (`work/owner-task.ts`). */
 export const REPLY_HOLD_REASON = 'Waiting for a reply to its last message.';
 
+/** An answer as the short plain line that names it, cut between words. */
+const firstWords = (text: string): string => /^.{1,120}(?!\S)|^.{1,120}/.exec(plainWords(text))?.[0] ?? '';
+
 /** The request a continuation chain serves: a continuation's turn record carries no root, so
  *  walk back over rootless same-conversation turns to the one that served a row. Bounded. */
 function servedRequestOfContinuation(agentId: string, turnNumber: number | null | undefined): string | null {
@@ -362,7 +366,7 @@ export function pauseDriveWorkWaitingOnOwner(
   const asked = asker && ownerWords(asker, 0) !== null
     ? db.prepare('SELECT id, content FROM messages WHERE id = ?').get(outcome.answerMessageId) as { id: string; content: string } | undefined : undefined;
   const ids = rows.map((t) => t.id).filter((id) => (asked
-    ? !!openOwnerTask({ agentId, question: asked.content.slice(0, 240), taskId: id, turn: turnNumber, messageId: asked.id })
+    ? !!openOwnerTask({ agentId, question: firstWords(asked.content), taskId: id, turn: turnNumber, messageId: asked.id })
     : setHold(id, 'paused', REPLY_HOLD_REASON, 'engine').ok));
   if (ids.length > 0) {
     logger.info('turn-end disposition: drive work held paused (waiting on the owner)', {

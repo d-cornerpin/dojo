@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { stripVoiceMarkers } from '../lib/voice-markers';
+import { stripVoiceMarkers } from '@dojo/shared';
 
 describe('the chat text with a control mark taken out', () => {
   it('keeps one space where a mark sat between two words, and none at an edge', () => {

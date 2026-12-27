@@ -10,6 +10,8 @@ import { getEmbeddingStatus } from '../../memory/embeddings.js';
 import { vectorSearch } from '../../memory/vector-search.js';
 import { taskScope, projectScope, msToText } from '../../work/tracker-view.js';
 import { OWNER_TASK } from '../../work/store.js';
+import { OWNER_ID } from '../../work/done/record.js';
+import { endOwnerTask } from '../../work/owner-task.js';
 import { detachChildren } from '../../work/tracker-store.js';
 import { deleteTrackerRow } from '../../work/call-off.js';
 import { broadcastTaskSettled } from '../../tracker/schema.js';
@@ -536,6 +538,7 @@ memoryRouter.post('/forensic-purge', async (c) => {
           break;
         }
         case 'task':
+          if (item.id.startsWith('owner:')) endOwnerTask(item.id, 'owner', OWNER_ID, 'deleted by the owner');
           deleteTrackerRow(item.id);
           break;
         case 'scratchpad': {

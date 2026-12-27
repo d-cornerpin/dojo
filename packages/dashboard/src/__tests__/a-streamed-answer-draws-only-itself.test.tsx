@@ -16,13 +16,13 @@ vi.mock('../hooks/useToast', async () => {
   return { useToast: () => stub.value, ToastProvider: ({ children }: { children: ReactElement }) => children };
 });
 // Every answer drawn in regular chat goes through this once per drawing.
-vi.mock('../lib/voice-markers', async () => {
-  const real = await vi.importActual<typeof import('../lib/voice-markers')>('../lib/voice-markers');
+vi.mock('@dojo/shared', async () => {
+  const real = await vi.importActual<typeof import('@dojo/shared')>('@dojo/shared');
   return { ...real, stripVoiceMarkers: vi.fn(real.stripVoiceMarkers) };
 });
 
 import * as api from '../lib/api';
-import { stripVoiceMarkers } from '../lib/voice-markers';
+import { stripVoiceMarkers } from '@dojo/shared';
 import { chatPage } from './helpers/chat-shell';
 import { emitFrame, resetFrames } from './helpers/frames';
 

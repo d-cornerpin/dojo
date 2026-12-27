@@ -1,5 +1,4 @@
-import type { InboundMeta, ReplyReference } from '@dojo/shared';
-import { plainWords } from '../lib/chat-history';
+import { plainWords, type InboundMeta, type ReplyReference } from '@dojo/shared';
 import { Button, Icon } from './ui';
 
 /** Above the box: the message the next send answers, and the way to drop it. */

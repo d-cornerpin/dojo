@@ -25,6 +25,10 @@ const CHANNEL_NAME: Record<ChannelKind, string> = {
 export const askedBy = (channel: string): string =>
   channel in CHANNEL_NAME ? `Asked by ${CHANNEL_NAME[channel as ChannelKind]}` : 'Waits for you';
 
+/** For a message that holds the question itself. */
+export const waitingForReply = (channel: string): string =>
+  `Waiting for your reply${channel in CHANNEL_NAME ? ` · ${CHANNEL_NAME[channel as ChannelKind]}` : ''}`;
+
 export interface ChannelBadge {
   icon: IconName;
   label: string;
