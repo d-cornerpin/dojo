@@ -51,8 +51,6 @@ import { buildRecallLaneMessage } from './recall-lane.js';
 // The work-board blocks live in their own module so a post-budget lane can derive its reserve by calling its
 // renderer.
 import { buildWorkBoardLane } from './work-board-lane.js';
-import { otherThreadsReserveExtra } from './other-threads-lane.js';
-import { otherThreadsRoomTokens } from './other-threads-room.js';
 import { buildIntegrationStatusLane } from './integration-status-lane.js';
 import { todaysBriefing } from './briefing.js';
 import { joinOrderFor } from '../agent/a2a-transport.js';
@@ -689,8 +687,7 @@ async function assembleMessageContext(
   if (assembling) assembling.keptTo = keptConversation(agentId);
   // Reservations taken off the top: the generated ack (slot 1000) and the post-budget lanes. A flat sum would
   // clamp a small window's content budget to zero, so `reserveLadderFor` holds the bound and floor.
-  const loopTailExtra = otherThreadsReserveExtra(agentId, liveTurnContext(agentId)?.conversationId ?? null, otherThreadsRoomTokens(maxTokens, systemPrompt))
-    + joinOrderTokens(agentId);
+  const loopTailExtra = joinOrderTokens(agentId);
   const ladder = reserveLadderFor(maxTokens - systemTokens, loopTailExtra);
   const offTheTop = ladder.offTheTop;
   // The board views (the PM's and a look's) are fitted to this too: the loop's appends need room.

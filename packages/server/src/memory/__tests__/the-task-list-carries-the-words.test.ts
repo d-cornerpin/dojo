@@ -59,9 +59,10 @@ import { updateTask, listTasks } from '../../tracker/schema.js';
 import { writeTaskLog } from '../../tracker/task-log.js';
 import { assembleContext } from '../assembler.js';
 import {
-  buildWorkBoardLane, activeTasksWorstCaseTokens, type TaskListView,
+  buildWorkBoardLane, activeTasksWorstCaseTokens,
 } from '../work-board-lane.js';
 import { POST_BUDGET_LANES } from '../lanes.js';
+import { roomOf } from './helpers/room-of.js';
 import { renderMessageTimeStamp } from '../message-stamp.js';
 import { estimateTokens } from '../budget.js';
 
@@ -102,14 +103,6 @@ function seed(): void {
 
 /** The list's room with no view passed: its declared reserve. */
 const reserveRoom = (): number => POST_BUDGET_LANES.find((l) => l.id === 'lane.active-tasks')!.reserveTokens;
-/** A room of exactly `tokens` for the list, in the shape the assembler passes (round 6): an
- *  empty array so far, and the loop's declared appends on top of the room. No technique is
- *  published in this file's fixture, so none is counted. */
-function roomOf(tokens: number): TaskListView {
-  const loop = ['lane.loop-tail', 'lane.deliveries']
-    .reduce((t, id) => t + POST_BUDGET_LANES.find((l) => l.id === id)!.reserveTokens, 0);
-  return { availableTokens: tokens + loop, emitted: [], blocks: [], liveRows: [] };
-}
 
 /** The owner's message, through the REAL writer (it opens the ask the message belongs to). */
 function ownerSays(id: string, content: string, at: number, conversationId = 'conv-dash', channel = 'dashboard'): void {

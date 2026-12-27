@@ -17,7 +17,6 @@ import { renderDeliveriesLaneMessage } from '../../../../memory/deliveries-lane.
 import { buildOpenWorkInjection } from '../../../../work/obligations.js';
 import { buildReportStateInjection } from '../../../../report/state-lane.js';
 import { buildOtherThreadsInjection } from '../../../../memory/other-threads-lane.js';
-import { otherThreadsRoomTokens } from '../../../../memory/other-threads-room.js';
 import { getRecentOutbound, renderRecentOutboundBlock } from '../../outbound-ledger.js';
 import {
   recentlyAnsweredAsks, renderRecentlyAnsweredBlock, RECENTLY_ANSWERED_LIMIT,
@@ -175,8 +174,8 @@ export async function injectAndRecord(
   // re-answers a settled one. It moves on every answered turn, so it sits with the per-ask blocks.
   if (counterparty.kind === 'user' && turnCtx.conversationId) {
     // Other threads: tells the model this thread is one of several. It moves only when another thread does,
-    // so it leads the answered block; laid out in the room the assembler reserved (`other-threads-room.ts`).
-    const otherThreads = buildOtherThreadsInjection(agentId, turnCtx.conversationId, otherThreadsRoomTokens((await dialedPolicy(agentId, modelId)).policy.assemblyBudgetTokens, systemPrompt));
+    // so it leads the answered block; one small fixed size on every window (`OTHER_THREADS_ROOM_TOKENS`).
+    const otherThreads = buildOtherThreadsInjection(agentId, turnCtx.conversationId);
     if (otherThreads) pushEngineMessage(messages, otherThreads, 'engine.other-threads'); // registry-exempt: per-turn cross-conversation state read mid-iteration, like engine.open-work
     try {
       const answeredBlock = renderRecentlyAnsweredBlock(

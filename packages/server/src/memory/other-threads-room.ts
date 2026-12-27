@@ -1,15 +1,6 @@
-// The other-threads block fits itself in a share of the budget left after the system prompt; rows that do not
-// fit are counted, not named. The assembler reserves and the loop lays out in this one room, so they agree.
+// Lays a list out in the room it is given; the rows that do not fit are counted, not named.
 
-import { estimateTokens } from './budget.js';
-import { renderTokens, LOOP_TAIL_OTHER_THREADS_COVERED_TOKENS } from './lanes.js';
-
-export const OTHER_THREADS_ROOM_SHARE = 0.05;
-
-export function otherThreadsRoomTokens(assemblyBudgetTokens: number, systemPrompt: string): number {
-  const available = Math.max(0, assemblyBudgetTokens - estimateTokens(systemPrompt));
-  return Math.max(LOOP_TAIL_OTHER_THREADS_COVERED_TOKENS, Math.floor(available * OTHER_THREADS_ROOM_SHARE));
-}
+import { renderTokens } from './lanes.js';
 
 export function unlistedThreadsLine(rest: ReadonlyArray<{ theySpokeLast: boolean }>): string {
   if (rest.length === 0) return '';

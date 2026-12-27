@@ -21,6 +21,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined, stampPersist
 import { runMigrations } from '../../db/migrations.js';
 import { buildWorkBoardLane, type TaskListView } from '../work-board-lane.js';
 import { LANE_LIMITS } from '../lanes.js';
+import { roomOf } from './helpers/room-of.js';
 import { estimateTokens } from '../budget.js';
 import { writeTaskLog } from '../../tracker/task-log.js';
 import { seedTrackerTask } from '../../work/__tests__/work-fixture.js';
@@ -65,8 +66,7 @@ describe('t207 — a roomy window shows the whole ledger', () => {
 
 describe('t207 — a small window gets what fits, newest first, and a count of the rest', () => {
   it('the ledger fits its room, lists every task, and counts what it left off', async () => {
-    // The loop's own appends (declared reserves) come off the available tokens first, so this leaves a small room.
-    const small: TaskListView = { availableTokens: 3_125, emitted: [], blocks: [], liveRows: [] };
+    const small = roomOf(819);
     const lane = await buildWorkBoardLane(AGENT, small);
     const ledger = lane.attemptLedger ?? '';
     expect(ledger.length).toBeGreaterThan(0);
@@ -77,7 +77,7 @@ describe('t207 — a small window gets what fits, newest first, and a count of t
     expect(ledger).not.toContain('T0-E00');
     // and the block plus the list together stay inside the room the array left
     const whole = estimateTokens(ledger) + estimateTokens(lane.activeTasks ?? '');
-    expect(whole).toBeLessThanOrEqual(3_125);
+    expect(whole).toBeLessThanOrEqual(small.availableTokens);
   });
 });
 

@@ -277,7 +277,7 @@ describe('§4 a recalled row carries whose it was', () => {
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════
-// §6 — THE BLOCK IS AS LONG AS THE SIGNAL (t207: no fixed caps), AND STILL CARRIES NO CONTENT.
+// §6 — THE BLOCK IS AS LONG AS THE SIGNAL, UP TO ITS FIXED ROOM, AND STILL CARRIES NO CONTENT.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 describe('§6 the block is as long as the signal, and still carries no content', () => {

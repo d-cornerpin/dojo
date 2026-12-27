@@ -8,8 +8,7 @@
 // conversation, and it started a forced condense: one condense per message, a failed condense,
 // a wrong answer. The t211 test above this one proved 400 people; 2,000 was never driven.
 //
-// The wanted shape: the block is laid out in the room it is given (a declared share of the
-// budget), waiting threads newest first, the rest COUNTED with the tool that reaches them. The
+// The wanted shape: the block is laid out in one small fixed room, waiting threads newest first, the rest COUNTED with the tool that reaches them. The
 // whole array fits and the live conversation keeps its room.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -42,7 +41,6 @@ import { insertMessage } from '../message-store.js';
 import { assembleContext } from '../assembler.js';
 import { buildOtherThreadsInjection } from '../other-threads-lane.js';
 import { contextWindowPolicy, estimateTokens } from '../budget.js';
-import { otherThreadsRoomTokens } from '../other-threads-room.js';
 import { assemblyTokens } from '../assembly-validation.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
 
@@ -112,7 +110,7 @@ describe('tracker #24 — thousands of waiting threads', () => {
     }
     const policy = contextWindowPolicy(WINDOW, { toolPayloadTokens: 1000, maxOutputTokens: 2048 });
     const budget = policy.assemblyBudgetTokens - estimateTokens(ctx.systemPrompt);
-    const block = buildOtherThreadsInjection(AGENT, SERVED, otherThreadsRoomTokens(policy.assemblyBudgetTokens, ctx.systemPrompt));
+    const block = buildOtherThreadsInjection(AGENT, SERVED);
     expect(block, 'the premise: the lane fires').toBeTruthy();
     expect(block!, 'the newest waiting person is named').toContain('contact 0 ');
     expect(block!, 'the ones it cannot name are counted, never dropped silently').toMatch(/and \d+ more threads? not listed/);
