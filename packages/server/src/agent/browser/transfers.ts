@@ -131,7 +131,7 @@ export class Transfers {
       !(address.isOwner || address.kind === 'engine') ||
       !['dashboard', 'voice'].includes(address.deliveryChannel)
     )
-      throw new BrowserFault('Private delivery requires an owner dashboard turn. Use the dashboard for this request.');
+      throw new BrowserFault('Private delivery requires an owner dashboard turn. Use save_download to keep the file on this Mac.');
     if (e.delivered) return 'Already queued for the owner.';
     const { copyUpload } = await import('../../gateway/upload-store.js');
     const { queuePendingAttachments } = await import('../pending-attachments.js');

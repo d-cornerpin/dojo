@@ -89,6 +89,15 @@ it('gives a frozen page back from a phone', async () => {
   expect(liveBrowser(MAIN)!.control.paused).toBe(false);
 }, 30_000);
 
+it('says that the Mac window could not open when the page is frozen, and holds nobody up', async () => {
+  const id = await takeOver('/still');
+  await page().evaluate('localStorage.setItem("kept","1");void setTimeout(()=>{for(;;);},20)');
+  await new Promise((done) => setTimeout(done, 200));
+  const res = await within(12000, post({ op: 'window', id }));
+  expect(res).not.toBe('still waiting');
+  expect(await (res as Response).json()).toMatchObject({ error: expect.stringContaining('The original tab is still available') });
+}, 25000);
+
 it('puts every digit of a code in its own box when the site moves the cursor late', async () => {
   const id = await takeOver('/code', 390);
   const epoch = await seenEpoch(id);

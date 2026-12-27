@@ -122,7 +122,7 @@ it('passes fenced results through the dispatcher, validates files and delivers p
   turn.address = { ...owner, isOwner: false };
   expect(await run({ action: 'deliver_download', download_id: id })).toContain('owner dashboard');
   turn.address = { ...owner, deliveryChannel: 'email' };
-  expect(await run({ action: 'deliver_download', download_id: id })).toContain('owner dashboard');
+  expect(await run({ action: 'deliver_download', download_id: id })).toContain('save_download');
   turn.address = owner;
   expect(await run({ action: 'deliver_download', download_id: id })).toContain('Private attachment');
   expect(await run({ action: 'deliver_download', download_id: id })).toContain('Already queued');

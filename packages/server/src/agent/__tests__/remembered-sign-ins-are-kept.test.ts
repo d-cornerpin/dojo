@@ -18,10 +18,13 @@ const server = createServer((req, res) => {
   if (req.url === '/frame') return void res.end('<script>localStorage.setItem("ad","1")</script>');
   if (req.url === '/login') return void res.end('<title>Login</title><script>localStorage.setItem("token","tab")</script>');
   const port = (server.address() as { port: number }).port;
+  if (req.url === '/embeds') return void res.end(['ads', 'api.shop'].map((h) => `<iframe src="http://${h}.localhost:${port}/cookie"></iframe>`).join(''));
+  if (req.url === '/cookie') return void res.end('<title>Cookie</title><script>document.cookie="from="+location.hostname+"; path=/; SameSite=None; Secure"</script>');
   if (req.url === '/link') return void res.end(`<a target="_blank" href="http://localhost:${port}/login">Sign in</a>`);
   res.end('<title>Shop</title><button>Buy</button>' + (req.url === '/ads' ? `<iframe src="http://localhost:${port}/frame"></iframe>` : ''));
 });
 let url: string, other: string, session: AgentBrowser;
+const at = (host: string) => other.replace('localhost', host + '.localhost');
 const act = (a: BrowserAction) => session.exclusive(() => session.run(a, new AbortController().signal), true);
 const start = (at = url) => {
   session = new AgentBrowser(AGENT, { scrub: (t) => t, extract: async (t) => t, describe: async () => '' });
@@ -97,6 +100,24 @@ it('a cookie is kept at the next page load, before any orderly close', async () 
   await expect.poll(() => saved()?.cookies.map((c) => c.value)).toContain('renewed');
 }, 20000);
 
+it('the cookies of the sites that were opened are kept, a sign-in provider among them, and not those of a site inside a page', async () => {
+  const hosts = () => saved()!.cookies.map((c) => c.domain).sort();
+  await start(at('login') + 'cookie');
+  await act({ action: 'navigate', url: at('www.shop') + 'embeds' });
+  await expect.poll(async () => (await session.active!.page.context().cookies()).length).toBe(3);
+  expect(await session.sites()).toEqual(['login.localhost', 'www.shop.localhost']);
+  const context = session.active!.page.context();
+  await context.route('http://www.shop.co.uk/', (r) => r.fulfill({ contentType: 'text/html', body: 'Shop' }));
+  await act({ action: 'navigate', url: 'http://www.shop.co.uk/' });
+  await context.addCookies(['api.shop.co.uk', 'ads.co.uk'].map((domain) => ({ name: 'from', value: domain, domain, path: '/' })));
+  await session.remember('Personal');
+  expect(hosts()).toEqual(['api.shop.co.uk', 'api.shop.localhost', 'login.localhost']);
+  await session.close();
+  await start(at('other') + 'cookie');
+  await session.close();
+  expect(hosts()).toEqual(['api.shop.co.uk', 'api.shop.localhost', 'login.localhost', 'other.localhost']);
+}, 30000);
+
 it('a damaged account file is left alone while browsing goes on signed out, and both are told', async () => {
   await start();
   await session.remember('Personal');
@@ -106,6 +127,7 @@ it('a damaged account file is left alone while browsing goes on signed out, and 
   expect(view).toContain('Shop');
   expect(view).toContain('could not be opened');
   expect(session.signInProblem).toContain('could not be opened');
+  await session.forgetSite(new URL(url).origin);
   await session.close();
   expect(fs.readFileSync(sealed(), 'utf8')).toBe('damaged');
 }, 20000);

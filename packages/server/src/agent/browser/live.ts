@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { startIdleClock, stopIdleClock } from '../idle-close.js';
 import { outsideSpan } from '../../tools/external-content.js';
 import { redactText } from '../../inspect/redact.js';
+import { createLogger } from '../../logger.js';
 import { openAgentCall } from '../abortable-call.js';
 import { AgentBrowser } from './session.js';
 import { turnContext } from '../turn-context.js';
@@ -18,6 +19,13 @@ export async function extractPage(agentId: string, text: string, goal: string, s
     : skipNote('goal', asked.skipped) +
     '\n\n' +
     outsideSpan(text);
+}
+const log = createLogger('agent-browser');
+/** The agent gets plain words; the log gets the cause. */
+function failure(agentId: string, err: unknown, words: string) {
+  if (err instanceof BrowserFault) return 'Error: ' + err.message;
+  log.warn(words, { error: String(err).split('\n')[0].replace(/[?#]\S*/g, '') }, agentId);
+  return 'Error: ' + words;
 }
 const all = new Map<string, AgentBrowser>();
 const ended = new Map<string, string>();
@@ -159,9 +167,7 @@ export async function withBrowserCall(
       name: 'web_browse',
       toolCallId: callId,
       isError: true,
-      content:
-        'Error: ' +
-        (err instanceof BrowserFault ? err.message : 'Browser call stopped. Inspect the page before continuing.'),
+      content: failure(agentId, err, 'Browser call stopped. Inspect the page before continuing.'),
     };
   } finally {
     slot.release();
@@ -205,7 +211,7 @@ export async function executeLive(agentId: string, args: Record<string, unknown>
   } catch (err) {
     return {
       isError: true,
-      content: 'Error: ' + (err instanceof BrowserFault ? err.message : 'Browser stopped. Check the current page.'),
+      content: failure(agentId, err, 'Browser stopped. Check the current page.'),
     };
   }
 }

@@ -10,6 +10,8 @@ export function origin(url: string): string {
     return 'unavailable';
   }
 }
+/** The site a host belongs to: its name and ending, where an ending such as co.uk counts as one. */
+export const siteOf = (host: string) => /^[\d.]+$/.test(host) ? host : host.match(/[^.]+\.(?:(?:com?|org|net|gov|edu|ac|or|ne)\.[a-z]{2}|[^.]+)$/)?.[0] ?? host;
 // Retain usable paths, query strings and routes. Mark an omitted credential.
 export function publicAddress(raw: string, base?: string) {
   try {

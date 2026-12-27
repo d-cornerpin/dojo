@@ -3,14 +3,14 @@ import { waitForOwner, endRequest, type OpenRequest } from './handoff.js';
 import { createLogger } from '../../logger.js';
 import type { BrowserAction } from './contract.js';
 import { outsideSpan } from '../../tools/external-content.js';
-import { BrowserFault, Observation, label, settle, origin, publicAddress } from './observe.js';
+import { BrowserFault, Observation, label, settle, origin, siteOf, publicAddress } from './observe.js';
 import { Transfers, uploadPayload } from './transfers.js';
 import { Control, bounded } from './control.js';
 import { turnContext } from '../turn-context.js';
 import { launchOptions } from '../../services/chromium.js';
 import { type State, loadState, saveState, accounts, configureAccount } from './profiles.js';
 
-export type Tab = { id: string; page: Page; view: Observation; opener?: string; title?: string; rescue?: Promise<CDPSession | null>; };
+export type Tab = { id: string; page: Page; view: Observation; opener?: string; title?: string; saved?: boolean; rescue?: Promise<CDPSession | null>; };
 type Dependencies = {
   helper?: boolean; parallel?: boolean;
   lost?: (reason: string) => void;
@@ -28,6 +28,7 @@ function userAgent(b: Browser) {
   );
 }
 const noPage = () => new BrowserFault('No browser session. Use navigate.');
+const noWindow = () => new BrowserFault('The Mac window could not open. The original tab is still available.');
 const log = createLogger('agent-browser');
 
 export class AgentBrowser {
@@ -195,7 +196,7 @@ export class AgentBrowser {
     visit();
     let last = origin(page.url());
     page.on('framenavigated', (frame) => {
-      if (frame === page.mainFrame()) visit();
+      if (frame === page.mainFrame()) { visit(); tab.saved = false; }
       if (this.current !== tab || frame !== page.mainFrame()) return;
       const site = origin(page.url());
       if (last !== site) this.control.resetGeometry();
@@ -238,7 +239,7 @@ export class AgentBrowser {
     log.warn(text, {}, this.agentId);
   }
   // At each page load only the cookies, which need no page. A full save that takes too long falls back to the open
-  // tabs' local storage and what was saved before. Embedded frames are left out: they would grow the account for ever.
+  // tabs' local storage and what was saved before. Sites that only stood in a frame of a page are left out.
   private async persist(full = true, forget?: string) {
     const ctx = this.context, id = this.account;
     if (!id || !ctx) return;
@@ -248,10 +249,12 @@ export class AgentBrowser {
         '({origin:location.origin,localStorage:Object.entries(localStorage).map(([name,value])=>({name,value}))})',
       ) as Promise<State['origins'][number]>, 400).catch(() => undefined)));
       const cookies = await bounded(ctx.cookies(), 1000);
-      const kept = new Map((loadState(this.agentId, id)?.origins ?? []).filter((o) => o.origin !== forget).map((o) => [o.origin, o]));
+      const before = loadState(this.agentId, id);
+      const kept = new Map((before?.origins ?? []).filter((o) => o.origin !== forget).map((o) => [o.origin, o]));
       const own = new Set([...this.visited, ...kept.keys()]);
+      const sites = new Set([...Array.from(own, (o) => new URL(o).hostname), ...(before?.cookies ?? []).map((c) => c.domain)].map(siteOf));
       for (const o of open) if (o) kept.set(o.origin, { ...kept.get(o.origin), ...o });
-      saveState(this.agentId, id, { cookies, origins: (read?.origins ?? [...kept.values()]).filter((o) => own.has(o.origin)) });
+      saveState(this.agentId, id, { cookies: cookies.filter((c) => sites.has(siteOf(c.domain))), origins: (read?.origins ?? [...kept.values()]).filter((o) => own.has(o.origin)) });
       this.signInProblem = undefined;
     } catch { this.signInsFailed('Sign-ins could not be saved. Check disk space and the Dojo key.'); }
   }
@@ -289,7 +292,7 @@ export class AgentBrowser {
     this.visited.delete(site);
     await this.persist(true, site);
     this.invalidate();
-    if (this.signInProblem) throw new BrowserFault(this.signInProblem);
+    if (this.account && this.signInProblem) throw new BrowserFault(this.signInProblem);
   }
   private async guardContext(context: BrowserContext) {
     const allowed = this.deps.allowed;
@@ -334,10 +337,8 @@ export class AgentBrowser {
     if (!original || !this.context) throw noPage();
     const url = original.url();
     await this.deps.allowed?.(url);
-    const storageState = await this.context.storageState({ indexedDB: true });
-    const visible = await chromium.launch({ ...await launchOptions(false), headless: false, timeout: 15000 }).catch(() => {
-      throw new BrowserFault('The Mac window could not open. The original tab is still available.');
-    });
+    const storageState = await bounded(this.context.storageState({ indexedDB: true }), 8000).catch(() => { throw noWindow(); });
+    const visible = await chromium.launch({ ...await launchOptions(false), headless: false, timeout: 15000 }).catch(() => { throw noWindow(); });
     try {
       const ctx = await visible.newContext({
         storageState,
@@ -363,7 +364,7 @@ export class AgentBrowser {
       await oldBrowser?.close().catch(() => { });
     } catch {
       await visible.close().catch(() => { });
-      throw new BrowserFault('The Mac window could not open. The original tab is still available.');
+      throw noWindow();
     }
   }
   private adopt(context: BrowserContext) {
@@ -445,7 +446,7 @@ export class AgentBrowser {
     if (a.action === 'switch_tab') {
       await this.control.detach();
       this.current = chosen;
-      const pdf = await this.pdf(chosen.page);
+      const pdf = await this.pdf(chosen);
       if (pdf) return chosen.id + pdf;
     } else await chosen.page.close();
     return this.current ? this.view(this.current) : 'Tab closed. Use tabs or navigate.';
@@ -568,10 +569,10 @@ export class AgentBrowser {
           }
         }
         // A change that sends the form takes its page away: then nothing is left to read back.
-        const verified = async (read: Promise<boolean>, words: string) => {
+        const verified = async (read: Promise<boolean>, words: string, otherwise?: string) => {
           const kept = await read.catch(() => undefined);
-          if (kept === false) throw new Error();
-          return kept ? words : 'The page changed. Check the result.';
+          if (kept === false && !otherwise) throw new Error();
+          return kept ? words : kept === false ? otherwise! : 'The page changed. Check the result.';
         };
         const press = { ...timeout, noWaitAfter: true };
         choice.validate();
@@ -594,11 +595,11 @@ export class AgentBrowser {
           if (a.text && editable.type === 'number' && !Number.isFinite(Number(a.text))) throw new BrowserFault('Use digits for a number.');
           if (a.text.length >= 6 && (expectedSite || editable.password)) this.sensitive.add(a.text);
           await h.fill(a.text, timeout);
-          const value = editable.rich ? await h.textContent() : await h.inputValue(timeout);
-          receipt =
-            value === a.text
-              ? 'Field filled and verified.'
-              : 'The site reformatted the field. Check the result before proceeding.';
+          receipt = await verified(
+            (editable.rich ? h.textContent() : h.inputValue(timeout)).then((value) => value === a.text),
+            'Field filled and verified.',
+            'The site reformatted the field. Check the result before proceeding.',
+          );
         } else if (a.action === 'check') {
           if (await h.isChecked() !== a.checked) {
             const label = await h.evaluateHandle(e => (e as unknown as { labels?: Element[]; }).labels?.[0]);
@@ -635,7 +636,7 @@ export class AgentBrowser {
     signal.throwIfAborted();
     if (page.isClosed() && this.current) return receipt + ' That tab closed itself.\n' + (await this.view(this.current));
     guard();
-    const pdf = await this.pdf(page);
+    const pdf = await this.pdf(tab);
     if (pdf) return receipt + pdf;
     return (
       receipt +
@@ -645,11 +646,15 @@ export class AgentBrowser {
       (await this.view(tab).catch(() => 'View changed. Use state. Do not repeat the action.'))
     );
   }
-  private async pdf(page: Page) {
+  private async pdf(tab: Tab) {
+    const { page } = tab;
     if ((await page.evaluate('document.contentType').catch(() => '')) !== 'application/pdf') return '';
-    await page.evaluate('{const a=document.createElement("a");a.href=location.href;a.download="";document.body.append(a);a.click()}');
-    await new Promise((done) => setTimeout(done, 300));
-    return ' This is a PDF file. ' + this.events.splice(0).join(' ');
+    if (!tab.saved) {
+      await page.evaluate('{const a=document.createElement("a");a.href=location.href;a.download="";document.body.append(a);a.click()}');
+      tab.saved = true;
+      await new Promise((done) => setTimeout(done, 300));
+    }
+    return ' This is a PDF file. ' + (this.events.splice(0).join(' ') || 'Check downloads.');
   }
   private async recover() {
     const tab = this.current;
