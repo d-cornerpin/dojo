@@ -12,7 +12,8 @@ import { agentUploadDir } from '../gateway/upload-store.js';
 import { sharedFileIdOf } from '../agent/tools/util.js';
 import { broadcast } from '../gateway/ws.js';
 import { OWNER_ID } from '../work/done/record.js';
-import { waitsOnOwner, type OwnerTask } from '../work/owner-task.js';
+import { answeredAt, doneAt, waitsOnOwner, type OwnerTask } from '../work/owner-task.js';
+import { OWNER_TASK } from '../work/store.js';
 
 const PAGE = 30;
 const GREETED = 'activity_greeted';
@@ -55,15 +56,19 @@ const ANSWER = `(m.id = t.answer_message_id OR (t.answer_message_id IS NULL AND 
 /** An answer to the owner in the dashboard that was not before him when it came. */
 const MISSED = `(${HIS_TURN} AND ${ANSWER} AND (m.seen_at IS NULL OR m.seen_at > m.created_at))`;
 
+/** In Activity for its own sake, not only for a question it asked him. */
+const OWN = `(${SAID} AND (${BROUGHT} OR ${MISSED}))`;
 /** What an agent waits on him for (`work/owner-task.ts`), whatever channel it was asked on. */
 const ASKS_HIM = 'm.id IN (SELECT value FROM json_each(@asked))';
+/** Not seen yet; a message that is here only for its question is not new once that is dealt with. */
+const NEW = `(m.seen_at IS NULL AND (${ASKS_HIM} OR ${OWN}))`;
 /** Still open: not seen yet, or waiting on him. */
-const OPEN = `(m.seen_at IS NULL OR ${ASKS_HIM})`;
+const OPEN = `(${NEW} OR ${ASKS_HIM})`;
 
 type Asked = Parameters<typeof ownerWords>[0];
 interface Row {
   id: string; seq: number; agentId: string; agentName: string; status: string; text: string; at: number; seenAt: number | null;
-  attachments: string | null; turnNumber: number | null; missed: number; askedBy: string | null; asks?: OwnerTask[];
+  attachments: string | null; turnNumber: number | null; own: number; asked: number; missed: number; askedBy: string | null; asks?: OwnerTask[];
 }
 
 /** Said to a contact, not to the owner: what it answers is a trusted sender's message that is not his own. */
@@ -79,15 +84,16 @@ function forAContact(r: Row): boolean {
 function* found(where = '1', params: Record<string, unknown> = {}): Generator<Row> {
   const asks = new Map<string, OwnerTask[]>();
   for (const q of waitsOnOwner()) asks.set(q.messageId, [...(asks.get(q.messageId) ?? []), q]);
+  const asked = `m.id IN (SELECT root_id FROM work WHERE root_kind = '${OWNER_TASK}')`;   // once, ended or not
   const rows = getDb().prepare(`
     SELECT m.id, m.seq, m.agent_id AS agentId, a.name AS agentName, a.status, m.content AS text, m.created_at AS at,
-           m.seen_at AS seenAt, m.attachments, CASE WHEN ${LAST_WORD} OR m.origin_intent IS '${RAISE_TO_OWNER_INTENT}' THEN m.turn_number END AS turnNumber, ${MISSED} AS missed,
+           m.seen_at AS seenAt, m.attachments, CASE WHEN ${LAST_WORD} OR m.origin_intent IS '${RAISE_TO_OWNER_INTENT}' THEN m.turn_number END AS turnNumber, ${OWN} AS own, ${asked} AS asked, ${MISSED} AS missed,
            COALESCE(t.source_message_id, CASE WHEN m.root_kind = 'ask' THEN m.root_id END) AS askedBy
       FROM ${FROM}
-     WHERE ${bubble('m')} AND ((${SAID} AND (${BROUGHT} OR ${MISSED})) OR ${ASKS_HIM}) AND ${where} ORDER BY m.seq DESC`).iterate({ main: getPrimaryAgentId(), asked: JSON.stringify([...asks.keys()]), owner: OWNER_ID, system: JSON.stringify(getSystemServiceAgentIds()), ...params }) as IterableIterator<Row>;
+     WHERE ${bubble('m')} AND (${OWN} OR ${asked}) AND ${where} ORDER BY m.seq DESC`).iterate({ main: getPrimaryAgentId(), asked: JSON.stringify([...asks.keys()]), owner: OWNER_ID, system: JSON.stringify(getSystemServiceAgentIds()), ...params }) as IterableIterator<Row>;
   for (const row of rows) {
     row.asks = asks.get(row.id);
-    if (row.asks || !forAContact(row)) yield row;
+    if (row.asked || !forAContact(row)) yield row;
   }
 }
 
@@ -130,7 +136,9 @@ function toItems(rows: Array<{ row: Row; files: ActivityFile[] }>): ActivityItem
   const replied = repliesSince(rows[rows.length - 1].row.seq);
   return rows.map(({ row: r, files }) => ({
     id: r.id, seq: r.seq, agentId: r.agentId, agentName: r.agentName, agentEnded: r.status === 'terminated',
-    text: r.text, at: r.at, seen: r.seenAt !== null, repliedAt: replied.get(r.id) ?? null, files,
+    text: r.text, at: r.at, seen: r.seenAt !== null || !(r.own || r.asks), files,
+    // Words that name no message are the reply only where the question alone brought it here.
+    repliedAt: replied.get(r.id) ?? (r.own ? null : answeredAt(r.id)), doneAt: doneAt(r.id),
     ...(r.asks && { asks: { questions: r.asks.map((q) => q.question), channel: r.asks[0].channel } }),
     ...r.asks?.filter((q) => q.browser).map((q) => ({ browser: { id: q.id, reason: q.question } }))[0],
   }));
@@ -162,7 +170,7 @@ export function activityItem(id: string): ActivityItem | null {
 }
 
 export function activitySummary(): ActivitySummary {
-  const unread = [...found('m.seen_at IS NULL')];
+  const unread = [...found(NEW)];
   const greeted = Number(getConfigValue(GREETED) ?? 0);
   const welcome = toItems(unread.filter((r) => r.seq > greeted).slice(0, 3).map((row) => ({ row, files: filesOf(row) })));
   return { unread: unread.length, welcome, through: welcome[0]?.seq ?? null };
@@ -185,7 +193,7 @@ function mark(ids: string[], at: string): void {
 export const markOpened = (ids: string[]): void => mark(ids, `MAX(created_at + 1, ${Date.now()})`);
 
 export const markAllSeen = (through: number): void =>
-  markOpened([...found('m.seen_at IS NULL AND m.seq <= @through', { through })].map((r) => r.id));
+  markOpened([...found(`${NEW} AND m.seq <= @through`, { through })].map((r) => r.id));
 
 /** These were before the owner. One that did not come in while the page was open counts only as an ordinary answer
  *  that is still the newest message of its chat: what an agent brought unasked stays new until he opens it. */

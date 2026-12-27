@@ -6,15 +6,15 @@ const asks = { questions: ['Which day?'], channel: 'dashboard' };
 const tab = (name: RegExp) => screen.getByRole('tab', { name });
 const close = () => press(document.querySelector<HTMLElement>('[aria-expanded="true"]')!);
 
-it('lists the new and the waiting ones; an answered one stands under All as replied', async () => {
-  serve(item(3), item(2, { seen: true, asks }), item(1, { seen: true, repliedAt: Date.now() }));
+it('lists the new and the waiting ones; an answered or closed one stands under All and says so', async () => {
+  serve(item(3), item(2, { seen: true, asks }), item(1, { seen: true, repliedAt: Date.now() }), item(0, { seen: true, doneAt: Date.now() }));
   await show();
   expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Open2', 'All', 'Files']);
   expect(rows()).toEqual(['m3', 'm2']);
   await press(tab(/All/));
   await press(screen.getByRole('button', { name: 'Older messages' }));
-  expect(rows()).toEqual(['m3', 'm2', 'm1']);
-  expect(screen.getAllByText(/You replied/)).toHaveLength(1);
+  expect(rows()).toEqual(['m3', 'm2', 'm1', 'm0']);
+  expect(screen.getAllByText(/^(You replied|Done) ·/).map((e) => e.textContent!.split(' · ')[0])).toEqual(['You replied', 'Done']);
 });
 
 it('keeps a waiting question that was read, until it is answered', async () => {

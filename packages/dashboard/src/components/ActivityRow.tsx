@@ -8,8 +8,9 @@ import { Markdown } from './Markdown';
 import { useRightDock } from './RightDockProvider';
 import { Button, Icon, NewDot, When } from './ui';
 
-const Replied = ({ at }: { at: number | null }) => at === null ? null
-  : <span className="arrival__replied"><Icon name="reply" /><span>You replied · <When at={new Date(at).toISOString()} /></span></span>;
+/** What the owner did with it, and when. */
+const Dealt = ({ item: { repliedAt, doneAt } }: { item: ActivityItem }) => !repliedAt && !doneAt ? null
+  : <span className="arrival__replied"><Icon name={repliedAt ? 'reply' : 'check'} /><span>{repliedAt ? 'You replied' : 'Done'} · <When at={new Date((repliedAt ?? doneAt)!).toISOString()} /></span></span>;
 
 /** The sender in its own color: null is the main agent's accent, undefined not known yet. */
 export const AgentName = ({ name, hue }: { name: string; hue: number | null | undefined }) => (
@@ -71,7 +72,7 @@ export function ActivityRow({ item, hue, open, onToggle, mainAgent, onSeen, onRe
           <AgentName name={item.agentName} hue={hue} />
         </span>
         <span className="arrival__copy">
-          {!open && <><span className="arrival__line">{lineOf(item)}</span><Replied at={item.repliedAt} /></>}
+          {!open && <><span className="arrival__line">{lineOf(item)}</span><Dealt item={item} /></>}
         </span>
         <span className="arrival__when">
           {item.files.length > 0 && <span className="arrival__clip" role="img" aria-label={item.files.length > 1 ? `${item.files.length} files` : 'A file'}>
@@ -90,7 +91,7 @@ export function ActivityRow({ item, hue, open, onToggle, mainAgent, onSeen, onRe
           {item.agentEnded && <p className="arrival__ended">{item.agentName} has finished and is gone</p>}
           <div className="arrival__answer">
             <Button kind="main" className="max-w-full" onClick={onReply}><Icon name="reply" /><span className="truncate">{item.agentEnded ? `Ask ${mainAgent} about this` : `Reply to ${item.agentName}`}</span></Button>
-            <Replied at={item.repliedAt} />
+            <Dealt item={item} />
           </div>
         </div>
       )}

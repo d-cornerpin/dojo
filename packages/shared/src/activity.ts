@@ -27,8 +27,10 @@ export interface ActivityItem {
   /** When it was said, epoch ms. */
   at: number;
   seen: boolean;
-  /** The first message the owner linked to it, epoch ms; null when there is none. */
+  /** The first message the owner linked to it, or that answered its question elsewhere, epoch ms; null when there is none. */
   repliedAt: number | null;
+  /** He pressed Done on its question, epoch ms. */
+  doneAt?: number;
   files: ActivityFile[];
   /** The agent waits on the owner here: all it asked with this message, and the channel. */
   asks?: { questions: string[]; channel: string };

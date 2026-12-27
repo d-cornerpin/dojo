@@ -13,7 +13,7 @@ import { turnContext, turnStamp } from '../agent/turn-context.js';
 import { REPLY_HOLD_REASON } from '../agent/v2/answered-edge.js';
 import { channelOfConversation } from '../memory/conversations.js';
 import { bubble, normalizeQuote, ownerWords, PERSON_INBOUND, ROW_COLS } from '../tracker/owner-words.js';
-import { appendWorkEvent, OWNER_TASK, ownerHoldStands, transition } from './store.js';
+import { abandonedBySql, appendWorkEvent, OWNER_TASK, ownerHoldStands, transition } from './store.js';
 import { clearHold, holdOf, setHold } from './done/hold.js';
 import { OWNER_ID } from './done/record.js';
 import { tasksServedBy } from './task-turns.js';
@@ -70,29 +70,34 @@ export function endOwnerTasksOf(agentId: string, reason: string): void {
 
 export interface OwnerTask {
   id: string; agentId: string; question: string; taskId: string | null; browser: number;
-  messageId: string; seq: number; conversationId: string | null; thread: string | null; channel: string; at: number;
+  messageId: string; seq: number; conversationId: string | null; thread: string | null; channel: string; at: number; endedAt: number | null; byHim: number;
 }
-/** The open questions that reached him, newest first. */
-const askedTasks = (): OwnerTask[] => getDb().prepare(`SELECT w.id, w.agent_id AS agentId, w.title AS question, w.parent_id AS taskId, w.intent = 'browser' AS browser,
-    m.id AS messageId, m.seq, m.conversation_id AS conversationId, c.thread_root AS thread, COALESCE(c.channel, 'dashboard') AS channel, m.sent_at AS at
+/** The questions that reached him, newest first: the open ones, or all that were asked with one message. */
+const askedTasks = (messageId?: string): OwnerTask[] => getDb().prepare(`SELECT w.id, w.agent_id AS agentId, w.title AS question, w.parent_id AS taskId, w.intent = 'browser' AS browser,
+    m.id AS messageId, m.seq, m.conversation_id AS conversationId, c.thread_root AS thread, COALESCE(c.channel, 'dashboard') AS channel, m.sent_at AS at,
+    w.closed_at AS endedAt, ${abandonedBySql('w', 'owner')} AS byHim
   FROM work w JOIN messages m ON m.id = w.root_id LEFT JOIN conversations c ON c.id = m.conversation_id
-  WHERE w.root_kind = '${OWNER_TASK}' AND w.state = 'open' AND ${bubble('m')} ORDER BY m.seq DESC, w.rowid`).all() as OwnerTask[];
+  WHERE w.root_kind = '${OWNER_TASK}' AND ${messageId ? 'm.id = ?' : "w.state = 'open'"} AND ${bubble('m')} ORDER BY m.seq DESC, w.rowid`).all(...(messageId ? [messageId] : [])) as OwnerTask[];
 
 const HERE = ['dashboard', 'voice'];
-/** His first message after the question: in its thread, or anywhere on its channel when it stands in none, or as a reply
- *  to it. The browser waits for Return alone. */
+/** His first message after the question and before its end: in its thread, or anywhere on its channel when it stands in
+ *  none, or as a reply to it. The browser waits for Return alone. */
 export function wroteSince(q: OwnerTask): { at: number; served: number | null } | null {
   if (q.browser) return null;
   const places = q.thread ? [] : HERE.includes(q.channel) ? HERE : [q.channel];
-  const rows = getDb().prepare(`SELECT sent_at AS at, served_by_turn AS served, ${ROW_COLS} FROM messages WHERE agent_id = ? AND created_at >= ? AND sent_at > ? AND ${PERSON_INBOUND}
+  const rows = getDb().prepare(`SELECT sent_at AS at, served_by_turn AS served, ${ROW_COLS} FROM messages WHERE agent_id = ? AND created_at >= ? AND sent_at > ? AND sent_at <= ? AND ${PERSON_INBOUND}
     AND (conversation_id IS ? OR channel IN (SELECT value FROM json_each(?)) OR (inbound_meta LIKE '%"replyTo"%' AND json_extract(inbound_meta, '$.replyTo.id') = ?)) ORDER BY seq`)
-    .iterate(q.agentId, q.at - 1000, q.at, q.conversationId, JSON.stringify(places), q.messageId) as IterableIterator<Parameters<typeof ownerWords>[0] & { at: number; served: number | null }>;
+    .iterate(q.agentId, q.at - 1000, q.at, q.endedAt ?? Number.MAX_SAFE_INTEGER, q.conversationId, JSON.stringify(places), q.messageId) as IterableIterator<Parameters<typeof ownerWords>[0] & { at: number; served: number | null }>;
   for (const r of rows) if (ownerWords(r, 0) !== null) return { at: r.at, served: r.served };
   return null;
 }
 
 /** THE ONE ANSWER to "what waits on the owner": asked, not ended, and he has not written there since. */
 export const waitsOnOwner = (): OwnerTask[] => askedTasks().filter((q) => !wroteSince(q));
+
+/** When he answered what was asked with a message, and when he pressed Done on it. */
+export const answeredAt = (messageId: string): number | null => askedTasks(messageId).map((q) => wroteSince(q)?.at).find(Boolean) ?? null;
+export const doneAt = (messageId: string): number | undefined => askedTasks(messageId).find((q) => q.byHim)?.endedAt ?? undefined;
 
 /** The question an agent's paused task waits on, when it reached him. */
 export const questionOf = (taskId: string): OwnerTask | undefined => askedTasks().find((q) => q.taskId === taskId);

@@ -1,6 +1,7 @@
 // The owner chats on the dashboard and the agent sends its question somewhere else, through the real send tool down to
 // the network call: the question waits on that channel, and only his answer there, Reply or Done ends it.
 import path from 'node:path';
+import type { ActivityPage } from '@dojo/shared';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const H = vi.hoisted(() => '../../agent/v2/__tests__/helpers/scripted-turn.js');
@@ -53,6 +54,11 @@ const writes = (way: Way, words: string) => insertInboundMessageIfAbsent({
 } as never);
 const says = async (words: string) => expect((await submitUserMessage(AGENT, words)).ok).toBe(true);
 const asked = () => listActivity({ filter: 'yours', q: '', before: null }).items.map((i) => [...i.asks!.questions, i.asks!.channel]);
+/** What the page is given for one of its lists: the words of each row and how he dealt with it. */
+const page = async (filter: string) => {
+  const { data } = await (await activityRouter.request(`/?filter=${filter}`)).json() as { data: ActivityPage };
+  return { rows: data.items.map((i) => [i.text, i.seen, i.repliedAt !== null, i.doneAt !== undefined]), open: data.open };
+};
 const later = () => vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 2000 });
 
 beforeEach(() => {
@@ -110,9 +116,42 @@ it.each(Object.keys(WAYS) as Way[])('a question sent by %s in other words than i
   expect(asked()).toEqual([]);
 });
 
-it('Done ends a question that was sent by text', async () => {
+it.each(Object.keys(WAYS) as Way[])('a question sent by %s and answered there stands under All as replied, and is not new', async (way) => {
+  await asksBy(way);
+  expect(await page('open')).toMatchObject({ rows: [[ASK, false, false, false], expect.anything()], open: 2 });
+  writes(way, 'Yes, that suits');
+  model.script.push({ content: '' });
+  await runV2Turn(AGENT);
+  expect(db().prepare("SELECT state FROM work WHERE root_kind = 'owner'").pluck().all(), 'it has ended').toEqual(['abandoned']);
+  expect((await page('all')).rows).toContainEqual([ASK, true, true, false]);
+  expect((await page('open')).rows.map(([text]) => text)).not.toContain(ASK);
+});
+
+it('Done ends a question that was sent by text: it stands under All as done, whatever he writes there later', async () => {
   await asksBy('sms');
   const [item] = listActivity({ filter: 'yours', q: '', before: null }).items;
   expect((await activityRouter.request(`/${item.id}/done`, { method: 'POST' })).status).toBe(200);
   expect(asked()).toEqual([]);
+  vi.setSystemTime(Date.now() + 2000);
+  writes('sms', 'What is two plus two?');
+  expect((await page('all')).rows).toContainEqual([ASK, true, false, true]);
+  expect((await page('open')).rows.map(([text]) => text)).not.toContain(ASK);
+});
+
+it('a question asked and answered in the chat before him stands under All as replied too', async () => {
+  await says('Plan the dentist');
+  model.script.push({ toolCalls: [{ id: `c${++calls}`, name: 'work_open', arguments: { kind: 'task', assigned_to: 'user', title: ASK } }] }, { content: ASK });
+  await runV2Turn(AGENT);
+  await activityRouter.request('/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ onScreen: [listActivity({ filter: 'yours', q: '', before: null }).items[0].id], live: true }) });
+  later();
+  await says('Yes, it does');
+  expect((await page('all')).rows).toEqual([[ASK, true, true, false]]);
+  expect((await page('open')).rows).toEqual([]);
+});
+
+it('a text that asked him nothing is not in Activity', async () => {
+  await says('Text me the address');
+  model.script.push({ toolCalls: [{ id: `c${++calls}`, name: 'sms_send', arguments: { to: NUMBER, body: 'Mill Lane 4' } }] }, { content: 'Sent.' });
+  await runV2Turn(AGENT);
+  expect((await page('all')).rows.map(([text]) => text)).not.toContain('Mill Lane 4');
 });

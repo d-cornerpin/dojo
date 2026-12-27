@@ -13,7 +13,7 @@ The home screen is your chat with an agent, under an animated orb. The orb shows
 ## Activity
 
 What your agents brought you: messages and files you did not ask for just then, answers that came while you were not looking, and what an agent waits on you for.
-- The page opens on Open: what you have not seen, and what waits on you. A message leaves Open once you have opened or answered it; a question stays until you answer it or press "Done". Everything stays under All, with "You replied" on what you answered. Files lists the messages with files.
+- The page opens on Open: what you have not seen, and what waits on you. A message leaves Open once you have opened or answered it; a question stays until you answer it or press "Done". Everything stays under All, with "You replied" on what you answered and "Done" on what you closed with "Done". Files lists the messages with files.
 - Click a message to read all of it, open its files or reply. "Mark all seen" clears the number beside Activity.
 - When you come back to the chat, "While you were away" shows up to three of the new messages. Click one to open it here.
 - A question an agent leaves for you stays here, whatever channel it was asked on, until you answer it or press "Done". The task it belongs to waits, unless it repeats. The agent leaves one with `work_open(kind="task", assigned_to="user")`.
