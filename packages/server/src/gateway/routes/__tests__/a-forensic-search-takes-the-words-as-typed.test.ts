@@ -59,4 +59,14 @@ describe('the forensic search', () => {
       expect(await find(words)).toMatchObject([{ kind: 'task', preview: expect.stringContaining(words) }]);
     }
   });
+
+  it('lists the newest of a kind up to the limit it gives, and names the agent', async () => {
+    const add = mockDb.current!.prepare("INSERT INTO vault_entries (id, agent_id, type, content) VALUES (?, ?, 'fact', 'the spare wheel')");
+    for (let i = 0; i < 80; i++) add.run(`wheel-${i}`, AGENT);
+    const res = await memoryRouter.request('/forensic-search?q=spare%20wheel');
+    const { data } = await res.json() as { data: { limit: number; hits: Array<{ agentName: string }> } };
+    expect(data.limit).toBe(50);
+    expect(data.hits).toHaveLength(50);
+    expect(data.hits[0].agentName).toBe('Forensic Desk');
+  });
 });

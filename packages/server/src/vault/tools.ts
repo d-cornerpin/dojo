@@ -225,7 +225,7 @@ export async function executeVaultRemember(
 
   // Prepend today's date unless present (non-verbatim only), after the cap gate so it is never counted.
   if (!verbatim && !/^\[?\d{4}-\d{2}/.test(content)) {
-    const dateStr = new Date().toISOString().split('T')[0];
+    const dateStr = new Date().toLocaleDateString('en-CA');
     content = `[${dateStr}] ${content}`;
   }
 
@@ -294,12 +294,16 @@ export async function executeVaultRemember(
     // Echo the captured source so the agent can confirm it stuck.
     const citationSuffix = formatCitationSuffix(entry.citation);
 
+    const replacedNote = entry.replaced
+      ? `\nThis replaced a near-identical memory, now hidden: "${entry.replaced}". If both are true, save THOSE words again with distinct: true.`
+      : '';
+
     // A new matter name shows the names that already exist, so the next save keeps one spelling.
     const matterNote = nearNames.length > 0
       ? `\nSaved under the matter "${matter}". These matter names exist already: ${nearNames.join(', ')}. If it belongs to one of them, use that name next time.`
       : '';
 
-    return `Remembered [${type}]${flagStr}: "${entry.content.slice(0, 120)}${entry.content.length > 120 ? '…' : ''}"${citationSuffix}\nEntry ID: ${entry.id}${compressionNote}${cutNote}${ownWordsNote}${matterNote}`;
+    return `Remembered [${type}]${flagStr}: "${entry.content.slice(0, 120)}${entry.content.length > 120 ? '…' : ''}"${citationSuffix}\nEntry ID: ${entry.id}${compressionNote}${cutNote}${replacedNote}${ownWordsNote}${matterNote}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('vault_remember failed', { error: msg }, agentId);
@@ -339,7 +343,10 @@ export async function executeVaultSearch(
     // Tell the agent when the recency cap cut the meaning leg short (as `memory/retrieval.ts` does for
     // messages): otherwise "I have no record of that" cannot be told from "I did not read that far".
     const window = lastSemanticSearchWindow();
-    const windowNotice = window.truncated
+    const byMeaning = window.cap > 0;   // 0: the query got no vector, so only words were compared
+    const windowNotice = !byMeaning
+      ? '\n\n[search by meaning is off right now: only entries holding every word of the query were found. Try one distinctive word.]'
+      : window.truncated
       ? `\n\n[searched the newest ${window.cap.toLocaleString('en-US')} vault entries only, nothing older`
         + ` than entry #${window.oldestRidConsidered} was scored by meaning. Narrow the query to reach older entries.]`
       : '';
@@ -359,7 +366,7 @@ export async function executeVaultSearch(
       if (bridge.length > 0) {
         return `No distilled vault entries matched "${query}" yet, but the just-archived previous session does:\n\n${formatUnfiledBridgeForSearch(bridge)}${windowNotice}`;
       }
-      return `No vault entry matched "${query}" by meaning or by its exact letters.${windowNotice}`;
+      return `No vault entry matched "${query}" by ${byMeaning ? 'meaning or by its exact letters' : 'its words'}.${windowNotice}`;
     }
 
     // One renderer. A letter hit centres its snippet on the match; a meaning hit opens with the head.
@@ -386,7 +393,7 @@ export async function executeVaultSearch(
     const bridgeSection = bridge.length > 0 ? `\n\n${formatUnfiledBridgeForSearch(bridge)}` : '';
     recordVaultUse(hits.map((h) => h.entry.id));
 
-    return `Found ${hits.length} vault entr${hits.length === 1 ? 'y' : 'ies'} for "${query}" (exact letters first, then by meaning):\n\n${lines.join('\n\n')}${bridgeSection}\n\nUse vault_get(entry_id="…") for the full content, vault_update to correct, vault_forget to mark obsolete.${windowNotice}`;
+    return `Found ${hits.length} vault entr${hits.length === 1 ? 'y' : 'ies'} for "${query}" (exact letters first, then by ${byMeaning ? 'meaning' : 'its words'}):\n\n${lines.join('\n\n')}${bridgeSection}\n\nUse vault_get(entry_id="…") for the full content, vault_update to correct, vault_forget to mark obsolete.${windowNotice}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('vault_search failed', { error: msg }, agentId);

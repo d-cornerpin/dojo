@@ -24,7 +24,7 @@ export const FORCED_YIELD_FLOOR_TOKENS = 1_000;
 
 interface PassResult { leafCreated: number; tokensReclaimed: number }
 /** What the door answers: the pass's counts, and when the lock was busy, which way that was settled. */
-export type DoorResult = PassResult & { lockBusy?: true; byRunningPass?: boolean };
+export type DoorResult = PassResult & { lockBusy?: true };
 
 /** One record per agent. `brake`: armed by a pass that won nothing, with the facts it was armed against (any of
  *  them moving lets it go); `threw` / `braked`: what the last forced pass did; `finished`: passes under the lock. */
@@ -203,8 +203,8 @@ export async function compactionDoor<T extends PassResult>(agentId: string, run:
     const borrowed = r.finished > queuedAfter && r.last && progressed(r.last) ? r.last as T : null;
     if (!borrowed) return own();
     const facts = await opts.measure().catch(() => undefined);
-    if (facts && facts.assembledTokens <= facts.budgetTokens) return { ...borrowed, byRunningPass: true };
-    return { ...(await own()), byRunningPass: false };
+    if (facts && facts.assembledTokens <= facts.budgetTokens) return borrowed;
+    return own();
   }, { ifBusy: 'wait' });
 }
 

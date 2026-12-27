@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { createLogger, readLogFiles } from '../logger.js';
 import { embeddingModelKey } from '../memory/embedding-model.js';
+import { searchWords } from '../memory/fts-query.js';
 import { generateEmbedding, isEmbeddingBackendUnavailable, warnEmbeddingBackendAbsentOnce } from '../memory/embeddings.js';
 import { capEntryContent } from './entry-limit.js';
 import { PATTERNS, secretOf } from '../techniques/scrub.js';
@@ -197,7 +198,7 @@ export async function createEntry(params: {
   namespace?: string | null;
   /** The writer says this fact differs from a near-identical older one: keep both, never supersede. */
   distinct?: boolean;
-}): Promise<VaultEntry> {
+}): Promise<VaultEntry & { replaced?: string }> {
   refuseCredentialContent(params.content);
   const db = getDb();
   const id = uuidv4();
@@ -276,7 +277,7 @@ export async function createEntry(params: {
   })();
 
   logger.info('Vault entry created', { id, type: params.type, source: params.source ?? 'agent' });
-  return rowToEntry(db.prepare('SELECT * FROM vault_entries WHERE id = ?').get(id) as VaultEntryRow);
+  return { ...rowToEntry(db.prepare('SELECT * FROM vault_entries WHERE id = ?').get(id) as VaultEntryRow), replaced: corrected?.content };
 }
 
 export function getEntry(id: string): VaultEntry | null {
@@ -337,7 +338,7 @@ export function updateEntry(id: string, updates: {
   })();
 
   if (updates.content !== undefined) embedInBackground(id, updates.content);
-  if (updates.isPinned) recordVaultUse([id]);   // setting a pin is a use, so the nightly clean-up leaves a new one
+  if (updates.isPinned || updates.source === 'owner') recordVaultUse([id]);   // a pin, a keep or the owner's own words are a use: the nightly clean-up leaves it
 
   return getEntry(id);
 }
@@ -386,7 +387,7 @@ export function restoreEntry(id: string): VaultEntry | null {
   } else if (db.prepare(
     `UPDATE vault_entries SET is_obsolete = 0, superseded_by = NULL, confidence = MAX(confidence, 0.5), updated_at = datetime('now') WHERE id = ? AND is_obsolete = 1`,
   ).run(id).changes === 0) return null;
-  recordVaultUse([id]);
+  if (pair?.hs !== 'owner') recordVaultUse([id]);   // updateEntry counted the owner's own words already
   const entry = getEntry(id);
   // The swap path re-embeds inside updateEntry; only the plain path can still be without a vector here.
   if (entry && !pair && !db.prepare('SELECT 1 FROM vault_entries WHERE id = ? AND embedding IS NOT NULL').get(id)) embedInBackground(id, entry.content);
@@ -427,7 +428,8 @@ export interface ListEntriesOptions {
   tag?: string;
   pinned?: boolean;
   permanent?: boolean;
-  search?: string;
+  /** Text an entry must hold; of a list, every one. */
+  search?: string | string[];
   limit?: number;
   includeObsolete?: boolean;
   /** Only memories hidden within that many days, newest change first. */
@@ -489,9 +491,9 @@ function buildListQuery(options?: ListEntriesOptions): VaultLikeScanQuery & { se
   if (options?.permanent) {
     conditions.push('is_permanent = 1');
   }
-  if (options?.search) {
+  for (const text of [options?.search ?? []].flat().filter(Boolean)) {
     match.push('content LIKE ?');
-    matchParams.push(`%${options.search}%`);
+    matchParams.push(`%${text}%`);
   }
   // Default to the personal vault; squad namespaces are opt-in.
   if (options && Object.prototype.hasOwnProperty.call(options, 'namespace')) {
@@ -574,7 +576,7 @@ export async function semanticSearch(query: string, options?: {
   signal?: AbortSignal;
   // Keeps only entries that also relate to this vector at least as closely as `line`.
   mustRelateTo?: { vector: Float32Array; line: number };
-}): Promise<Array<VaultEntry & { similarity: number }>> {
+}): Promise<Array<VaultEntry & { similarity?: number }>> {
   const limit = options?.limit ?? 10;
   const minSim = options?.minSimilarity ?? 0.3;
 
@@ -592,13 +594,14 @@ export async function semanticSearch(query: string, options?: {
       lastSemanticWindow = { truncated: false, oldestRidConsidered: 0, cap: 0 };
       // Without the question's vector no relatedness can be shown, so nothing is put forward.
       if (options?.mustRelateTo) return [];
-      // Fallback to text search (same recall scope as the semantic path), through the pooled door: this runs
-      // on every vault_search while the embedding backend is down, so it must not scan on the serving thread.
-      const entries = await listEntriesBounded(
-        { search: query, limit, agentId: options?.agentId, includeOwnerScope: true },
+      // Fallback: entries holding every word of the query (same recall scope and type), through the pooled door:
+      // this runs on every vault_search while the embedding backend is down, never on the serving thread.
+      const words = [...new Set(searchWords(query))];
+      if (words.length === 0) return [];
+      return listEntriesBounded(
+        { search: words, type: options?.type, limit, agentId: options?.agentId, includeOwnerScope: true },
         options?.signal,
       );
-      return entries.map(e => ({ ...e, similarity: 0.5 }));
     }
   }
 

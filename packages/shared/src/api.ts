@@ -138,8 +138,6 @@ export type SearchResultsResponse = SearchResult[];
 export type BriefingResponse = Briefing;
 export interface CompactionResponse {
   leafSummariesCreated: number;
-  /** True when a pass already running did it; the count is that pass's. */
-  byRunningPass: boolean;
 }
 
 export type ProjectsListResponse = Project[];

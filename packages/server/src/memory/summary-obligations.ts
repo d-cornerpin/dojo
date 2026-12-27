@@ -17,7 +17,7 @@ export const SUMMARY_OBLIGATION_MARK = '[work state as of ';
 export const SUMMARY_NO_MATCH_MARK = '[historical note: no live commitment matches]';
 
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Date().toLocaleDateString('en-CA');
 }
 
 function findingFor(line: string): string | null {

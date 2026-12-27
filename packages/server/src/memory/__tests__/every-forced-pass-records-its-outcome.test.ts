@@ -28,12 +28,12 @@ describe('the owner\'s compact-now waits for a running pass', () => {
     const still = compactionDoor(AGENT, async () => mine, { measure: over });
     await new Promise((r) => setImmediate(r));
     release(); await held;
-    expect(await still, 'the view still needs it: its own pass ran').toEqual({ ...mine, byRunningPass: false });
+    expect(await still, 'the view still needs it: its own pass ran').toEqual(mine);
     const held2 = compactionDoor(AGENT, () => new Promise<typeof won>((r) => { release = () => r(won); }));
     const fitting = compactionDoor(AGENT, async () => mine, { measure: fits });
     await new Promise((r) => setImmediate(r));
     release(); await held2;
-    expect(await fitting, 'the running pass left the view fitting: that is what it reports').toEqual({ ...won, byRunningPass: true });
+    expect(await fitting, 'the running pass left the view fitting: that is what it reports').toEqual(won);
   });
 
 });

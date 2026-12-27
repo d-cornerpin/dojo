@@ -5,7 +5,7 @@ import { getSummary, getSummariesByAgent, editSummary, purgeSummary, type Summar
 import { checkAndCompact } from '../../memory/compaction.js';
 import { agentTurnWindow } from '../../router/router-window.js';
 import { generateBriefing, updateBriefing } from '../../memory/briefing.js';
-import { searchMemoryRows } from '../../memory/retrieval.js';
+import { searchMemoryRows, snippetAround } from '../../memory/retrieval.js';
 import { getEmbeddingStatus } from '../../memory/embeddings.js';
 import { vectorSearch } from '../../memory/vector-search.js';
 import { taskScope, projectScope, msToText } from '../../work/tracker-view.js';
@@ -300,10 +300,7 @@ memoryRouter.post('/:agentId/compact', async (c) => {
 
     return c.json({
       ok: true,
-      data: {
-        leafSummariesCreated: result.leafCreated,
-        byRunningPass: result.byRunningPass === true,   // a pass already running did it (its counts)
-      },
+      data: { leafSummariesCreated: result.leafCreated },
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -469,16 +466,16 @@ memoryRouter.get('/forensic-search', (c) => {
   // json_extract returns NULL when missing or invalid, so the LIKE matches
   // only agents whose scratchpad actually contains the substring.
   const scratchRows = db.prepare(
-    `SELECT id, name, json_extract(config, '$.scratchpad') AS scratch
+    `SELECT id, json_extract(config, '$.scratchpad') AS scratch
      FROM agents
      WHERE json_extract(config, '$.scratchpad') LIKE ? ESCAPE '\\'`,
-  ).all(like) as Array<{ id: string; name: string; scratch: string }>;
+  ).all(like) as Array<{ id: string; scratch: string }>;
   for (const r of scratchRows) {
     hits.push({
       kind: 'scratchpad',
       id: r.id,
       agentId: r.id,
-      title: `${r.name} scratchpad`,
+      title: null,
       preview: snippetAround(r.scratch, q),
       createdAt: null,
     });
@@ -497,7 +494,8 @@ memoryRouter.get('/forensic-search', (c) => {
     });
   }
 
-  return c.json({ ok: true, data: { query: q, total: hits.length, hits } });
+  const names = new Map(db.prepare('SELECT id, name FROM agents').raw().all() as Array<[string | null, string]>);
+  return c.json({ ok: true, data: { query: q, limit, hits: hits.map((h) => ({ ...h, agentName: names.get(h.agentId) ?? null })) } });
 });
 
 // POST /memory/forensic-purge
@@ -572,19 +570,3 @@ memoryRouter.post('/forensic-purge', async (c) => {
   const deleted = results.filter(r => r.deleted).length;
   return c.json({ ok: true, data: { deleted, total: items.length, results } });
 });
-
-// Helper: return ~120 chars of content centered on the first match of `q`, with ellipses to mark
-// truncation. Falls back to the prefix when the query isn't found, ignoring case (defensive; the
-// caller used LIKE so it should be).
-function snippetAround(content: string, q: string, radius = 80): string {
-  const lower = content.toLowerCase();
-  const idx = lower.indexOf(q.toLowerCase());
-  if (idx === -1) {
-    return content.length > radius * 2 ? content.slice(0, radius * 2) + '…' : content;
-  }
-  const start = Math.max(0, idx - radius);
-  const end = Math.min(content.length, idx + q.length + radius);
-  const prefix = start > 0 ? '…' : '';
-  const suffix = end < content.length ? '…' : '';
-  return prefix + content.slice(start, end) + suffix;
-}

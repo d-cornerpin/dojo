@@ -196,8 +196,8 @@ export function subjectKindsBySeq(agentId: string, seqs: number[]): Map<number, 
   const out = new Map<number, SubjectKind | null>();
   if (seqs.length === 0) return out;
   const rows = getDb().prepare(
-    `SELECT seq, subject_kind FROM messages WHERE agent_id = ? AND seq IN (${seqs.map(() => '?').join(',')})`,
-  ).all(agentId, ...seqs) as Array<{ seq: number; subject_kind: SubjectKind | null }>;
+    `SELECT seq, subject_kind FROM messages WHERE agent_id = ? AND seq IN (SELECT value FROM json_each(?))`,
+  ).all(agentId, JSON.stringify(seqs)) as Array<{ seq: number; subject_kind: SubjectKind | null }>;
   for (const r of rows) out.set(r.seq, r.subject_kind);
   return out;
 }

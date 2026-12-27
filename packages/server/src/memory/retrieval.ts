@@ -5,7 +5,7 @@ import {
   agentMessagesFloor, boundedRecencyScan, boundedRecencyScanSync, ftsAgentCandidateFloor,
   logBoundedFallback, FTS_CANDIDATE_ROWS, LIKE_CHUNK_ROWS,
 } from './search-bounds.js';
-import { ftsSafeQuery } from './fts-query.js';
+import { ftsSafeQuery, searchWords } from './fts-query.js';
 import { searchKeptResults } from './kept-results.js';
 import { newestMessageSeq } from './store.js';
 import { normalizeCreatedAtUtc, renderInstant } from './message-stamp.js';
@@ -171,12 +171,34 @@ export async function searchMemoryRows(
   const { query, scope = 'both', limit = 20 } = params;
   const row = (type: SearchResult['type'], id: string, snippet: string, at: string, tokenCount: number): SearchResult =>
     ({ id, type, snippet: snippet.replace(/>>>|<<</g, ''), timestamp: normalizeCreatedAtUtc(at) ?? at, tokenCount });
-  const messages = scope === 'summaries' ? [] : (await findMessages(db, agentId, query, 'full_text', undefined, undefined, limit)).rows;
+  // Only what was said is shown: a tool's result is left out, and a message kept as blocks shows its text.
+  const said = (m: MessageHit): string => {
+    const blocks = contentBlocksOf(m.content);
+    if (!blocks) return m.snippet;
+    const text = blocks.flatMap((b) => (b.type === 'text' && typeof b.text === 'string' ? [b.text] : [])).join('\n');
+    return snippetAround(text, searchWords(query).find((w) => text.toLowerCase().includes(w.toLowerCase())) ?? query);
+  };
+  const messages = scope === 'summaries' ? [] : (await findMessages(db, agentId, query, 'full_text', undefined, undefined, limit, true)).rows
+    .map((m) => ({ ...m, snippet: said(m) })).filter((m) => m.snippet !== '');
   const summaries = scope === 'messages' ? [] : (await findSummaries(db, agentId, query, 'full_text', undefined, undefined, limit)).rows;
   return [
     ...messages.map((m) => row('message', m.id, m.snippet, m.created_at, m.token_count)),
     ...summaries.map((s) => row('summary', s.id, s.snippet, s.latest_at, s.token_count)),
   ];
+}
+
+/** The text around the first match of `q`, with ellipses where it is cut; the opening when `q` is not in it. */
+export function snippetAround(content: string, q: string, radius = 80): string {
+  const lower = content.toLowerCase();
+  const idx = lower.indexOf(q.toLowerCase());
+  if (idx === -1) {
+    return content.length > radius * 2 ? content.slice(0, radius * 2) + '…' : content;
+  }
+  const start = Math.max(0, idx - radius);
+  const end = Math.min(content.length, idx + q.length + radius);
+  const prefix = start > 0 ? '…' : '';
+  const suffix = end < content.length ? '…' : '';
+  return prefix + content.slice(start, end) + suffix;
 }
 
 /** A stored time as the agent reads every time: local, with its offset. */
@@ -204,10 +226,11 @@ async function findMessages(
   since: number | undefined,
   before: number | undefined,
   limit: number,
+  noToolRows = false,
 ): Promise<Found<MessageHit>> {
   if (mode === 'full_text') {
     // FTS5 MATCH, joined with messages to filter by agent_id
-    const conditions = ['m.agent_id = ?'];
+    const conditions = ['m.agent_id = ?', ...(noToolRows ? ["m.role <> 'tool'"] : [])];
     const params: unknown[] = [agentId];
 
     if (since !== undefined) {
@@ -278,7 +301,7 @@ async function findMessages(
     }
   }
   // Regex mode: use LIKE as SQLite doesn't have native REGEXP without extension
-  return likeMessages(db, agentId, pattern, since, before, limit);
+  return likeMessages(db, agentId, pattern, since, before, limit, noToolRows);
 }
 
 async function likeMessages(
@@ -288,8 +311,9 @@ async function likeMessages(
   since: number | undefined,
   before: number | undefined,
   limit: number,
+  noToolRows = false,
 ): Promise<Found<MessageHit>> {
-  const conditions = ['agent_id = ?', 'content LIKE ?'];
+  const conditions = ['agent_id = ?', 'content LIKE ?', ...(noToolRows ? ["role <> 'tool'"] : [])];
   const params: unknown[] = [agentId, `%${pattern}%`];
 
   if (since !== undefined) {

@@ -12,7 +12,7 @@ type Kind = 'vault' | 'summary' | 'archive' | 'project' | 'task' | 'scratchpad';
 interface ForensicHit {
   kind: Kind;
   id: string;
-  agentId: string | null;
+  agentName: string | null;
   title: string | null;
   preview: string;
   createdAt: string | null;
@@ -40,6 +40,7 @@ export const ForensicSearchPanel = () => {
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [hits, setHits] = useState<ForensicHit[]>([]);
+  const [limit, setLimit] = useState(0);   // the most one kind lists
   const [searchedFor, setSearchedFor] = useState<string | null>(null);   // the words the list was found by
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [purging, setPurging] = useState(false);
@@ -58,11 +59,12 @@ export const ForensicSearchPanel = () => {
     setSearching(true);
     if (again === undefined) setLastPurge(null);
     try {
-      const result = await api.request<{ query: string; total: number; hits: ForensicHit[] }>(
+      const result = await api.request<{ query: string; limit: number; hits: ForensicHit[] }>(
         `/memory/forensic-search?q=${encodeURIComponent(q)}`,
       );
       if (result.ok) {
         setHits(result.data.hits);
+        setLimit(result.data.limit);
         setSelected(new Set());
         setSearchedFor(q);
       } else {
@@ -157,7 +159,7 @@ export const ForensicSearchPanel = () => {
       {hits.length > 0 && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="t-desc">{hits.length} match{hits.length === 1 ? '' : 'es'} for "{searchedFor}"</span>
+            <span className="t-desc">{grouped.some(g => g.rows.length === limit) && 'At least '}{hits.length} match{hits.length === 1 ? '' : 'es'} for "{searchedFor}"</span>
             <button type="button" className="link" onClick={handleSelectAll}>Select all</button>
             <button type="button" className="link" onClick={handleSelectNone}>Clear</button>
             <Button kind="danger" small className="ml-auto" busy={purging} onClick={() => setAsking(true)} disabled={selected.size === 0}>{`Purge ${selected.size} selected`}</Button>
@@ -171,7 +173,7 @@ export const ForensicSearchPanel = () => {
 
           {grouped.map(group => (
             <div key={group.kind}>
-              <h4 className="t-label mb-2">{KIND_LABELS[group.kind]} ({group.rows.length})</h4>
+              <h4 className="t-label mb-2">{KIND_LABELS[group.kind]} ({group.rows.length === limit ? `newest ${limit}` : group.rows.length})</h4>
               <div className="card py-2 divide-y divide-hair">
                 {group.rows.map(hit => {
                   const key = `${hit.kind}:${hit.id}`;
@@ -179,7 +181,7 @@ export const ForensicSearchPanel = () => {
                     <div key={key} className="py-1 whitespace-pre-wrap break-words">
                       <Check
                         label={hit.preview}
-                        hint={[hit.title, hit.agentId, hit.createdAt && formatDate(hit.createdAt)].filter(Boolean).join(' · ')}
+                        hint={[hit.title, hit.agentName, hit.createdAt && formatDate(hit.createdAt)].filter(Boolean).join(' · ')}
                         checked={selected.has(key)}
                         onChange={() => handleToggle(key)}
                       />

@@ -227,7 +227,7 @@ export interface CheckAndCompactOptions {
   inTheBackground?: boolean;
 }
 
-export type CompactionResult = { leafCreated: number; tokensReclaimed: number; lockBusy?: true; byRunningPass?: boolean };
+export type CompactionResult = { leafCreated: number; tokensReclaimed: number; lockBusy?: true };
 
 const NO_COMPACTION: CompactionResult = { leafCreated: 0, tokensReclaimed: 0 };
 

@@ -8,7 +8,7 @@ type SearchMode = 'text' | 'semantic';
 
 interface MemorySearchProps {
   agentId: string;
-  onSelectResult: (id: string, type: 'message' | 'summary') => void;
+  onSelectResult: (summaryId: string) => void;
 }
 
 // Unified result type that handles both word and meaning results
@@ -115,8 +115,9 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
 
 
   const highlightMatch = (text: string, q: string) => {
-    if (!q.trim()) return text;
-    const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+    const words = q.match(/[\p{L}\p{N}_]{3,}/gu);   // the words the search looks for
+    if (!words) return text;
+    const parts = text.split(new RegExp(`(${words.join('|')})`, 'giu'));
     return parts.map((part, i) => (i % 2 ? <mark key={i} className="bg-warn-soft text-ink round-s px-0.5">{part}</mark> : part));
   };
 
@@ -134,7 +135,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
         <div className="flex flex-wrap items-center gap-3">
           <Choice label="How to search" value={mode} onChange={setMode} options={[
             { v: 'text', l: 'Text' },
-            { v: 'semantic', l: 'Meaning', off: !embeddingsAvailable, tip: embeddingsAvailable ? 'Search by meaning' : 'Not ready yet: your memories are still being indexed' },
+            { v: 'semantic', l: 'Meaning', off: !embeddingsAvailable, tip: embeddingsAvailable ? 'Search by meaning' : 'Not ready yet' },
           ]} />
           {mode === 'text' && (
             <Choice<SearchScope> label="Where to search" value={scope} onChange={setScope} options={[{ v: 'both', l: 'Both' }, { v: 'messages', l: 'Messages' }, { v: 'summaries', l: 'Summaries' }]} />
@@ -148,22 +149,25 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
         {!searched && !loading && <p className="p-4 text-center t-desc">Search messages and summaries.</p>}
         {error && !loading && <LoadFailed what="search results" error={error} onRetry={() => void doSearch(query)} />}
         {searched && !error && results.length === 0 && !loading && <p className="p-4 text-center t-desc">No matches.</p>}
-        {results.map((result, idx) => (
-          <Pick
-            key={`${result.id}-${idx}`}
-            onClick={() => onSelectResult(result.id, result.type)}
-          >
-            <div className="flex items-center gap-2 mb-1">
-              <span className="badge">{result.type}</span>
-              {result.similarity !== undefined && <span className="t-desc">{Math.round(result.similarity * 100)}% match</span>}
-              {result.timestamp && <span className="t-desc"><When at={result.timestamp} /></span>}
-            </div>
-            {/* Only a summary opens in full, so only a summary is clipped. */}
-            <div className={`t-desc text-ink-2 break-words${result.type === 'summary' ? ' line-clamp-2' : ''}`}>
-              {mode === 'text' ? highlightMatch(result.snippet, query) : result.snippet}
-            </div>
-          </Pick>
-        ))}
+        {results.map((result, idx) => {
+          const key = `${result.id}-${idx}`;
+          const shown = (
+            <>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="badge">{result.type}</span>
+                {result.similarity !== undefined && <span className="t-desc">{Math.round(result.similarity * 100)}% match</span>}
+                {result.timestamp && <span className="t-desc"><When at={result.timestamp} /></span>}
+              </div>
+              {/* Only a summary opens in full, so only a summary is clipped. */}
+              <div className={`t-desc text-ink-2 break-words${result.type === 'summary' ? ' line-clamp-2' : ''}`}>
+                {mode === 'text' ? highlightMatch(result.snippet, query) : result.snippet}
+              </div>
+            </>
+          );
+          return result.type === 'summary'
+            ? <Pick key={key} onClick={() => onSelectResult(result.id)}>{shown}</Pick>
+            : <div key={key} className="px-2.5 py-2">{shown}</div>;
+        })}
       </div>
     </div>
   );

@@ -48,7 +48,7 @@ migrationRouter.post('/export', async (c) => {
 
     const stat = fs.statSync(filePath);
     const stream = fs.createReadStream(filePath);
-    const fileName = `dojo-export-${new Date().toISOString().split('T')[0]}.zip`;
+    const fileName = `dojo-export-${new Date().toLocaleDateString('en-CA')}.zip`;
 
     const webStream = Readable.toWeb(stream) as ReadableStream;
 

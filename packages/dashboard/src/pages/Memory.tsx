@@ -198,13 +198,6 @@ export const Memory = () => {
     setRightPanel('detail');
   };
 
-  const handleSearchSelect = (id: string, type: 'message' | 'summary') => {
-    if (type === 'summary') {
-      setSelectedId(id);
-      setRightPanel('detail');
-    }
-  };
-
   const handleDeleted = () => {
     setSelectedId(null);
     setRightPanel('none');
@@ -219,7 +212,7 @@ export const Memory = () => {
     if (agentId !== shownAgent.current) return;
     if (result.ok) {
       const n = result.data.leafSummariesCreated;
-      setCompactResult({ ok: true, text: `Created ${n} summar${n === 1 ? 'y' : 'ies'}` });
+      setCompactResult({ ok: true, text: n === 0 ? 'No new summaries.' : `Created ${n} summar${n === 1 ? 'y' : 'ies'}` });
       loadDag();
     } else {
       setCompactResult({ ok: false, text: `Could not compact. ${result.error}` });
@@ -285,7 +278,7 @@ export const Memory = () => {
               <p>
                 {mainTab === 'hidden'
                   ? `Nothing was hidden in the last ${RECENTLY_HIDDEN_DAYS} days.`
-                  : 'No vault entries yet. Your agents add them as they learn.'}
+                  : vaultSearch || vaultTypeFilter ? 'No matches.' : 'No vault entries yet. Your agents add them as they learn.'}
               </p>
             </div>
           ) : (
@@ -332,7 +325,7 @@ export const Memory = () => {
                 onSelect={handleSelectSummary}
               />
             )}
-            {rightPanel === 'search' && <MemorySearch agentId={agentId} onSelectResult={handleSearchSelect} />}
+            {rightPanel === 'search' && <MemorySearch agentId={agentId} onSelectResult={handleSelectSummary} />}
             {rightPanel === 'briefing' && <BriefingView agentId={agentId} />}
             {rightPanel === 'none' && <p className="p-4 text-center t-desc">Pick a summary, or search.</p>}
           </div>

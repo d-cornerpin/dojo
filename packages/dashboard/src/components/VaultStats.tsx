@@ -35,7 +35,7 @@ export const VaultStats = ({ stats, onArchivesDiscarded }: VaultStatsProps) => {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3 t-desc">
       <StatItem label="Pinned" value={stats.pinnedCount} />
       <StatItem label="Permanent" value={stats.permanentCount} />
-      <StatItem label="Confidence" value={`${(stats.avgConfidence * 100).toFixed(0)}%`} />
+      {stats.totalEntries > 0 && <StatItem label="Confidence" value={`${(stats.avgConfidence * 100).toFixed(0)}%`} />}
       <StatItem label="Used today" value={stats.retrievedToday} />
       <span>
         Not yet dreamed <b className="t-value">{stats.unprocessedArchives}</b>
@@ -54,7 +54,7 @@ export const VaultStats = ({ stats, onArchivesDiscarded }: VaultStatsProps) => {
       )}
 
       {discarding && (
-        <Question ask={`Discard ${discarding.what}? They are deleted for good, and no memories are saved from them. Conversations already read are not affected.`}
+        <Question ask={`Discard ${discarding.what}? They are deleted for good, and no memories are saved from them. Your chat history is kept. Conversations already read are not affected.`}
           yes="Yes, discard" busy={busy} onYes={() => void discard()} onCancel={() => setDiscarding(null)} />
       )}
     </div>

@@ -56,7 +56,7 @@ describe('bringing back earlier words', () => {
     const res = await call('POST', `/entries/${copyId}/restore`);
     expect(res.status).toBe(200);
     expect(((await res.json()) as { data: { id: string } }).data.id).toBe(id);
-    expect(getEntry(id)).toMatchObject({ content: OLD_WORDS, isObsolete: false, retrievalCount: 1 });
+    expect(getEntry(id)).toMatchObject({ content: OLD_WORDS, isObsolete: false, retrievalCount: 2 });   // the owner's rewrite, then the bringing back
     expect(db().prepare('SELECT COUNT(*) AS n FROM vault_entries WHERE is_obsolete = 0').get()).toEqual({ n: 1 });
     const copies = rowsWith(0, NEW_WORDS);
     expect(copies.length).toBe(1);
