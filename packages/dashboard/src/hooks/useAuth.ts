@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, type React
 import React from 'react';
 import * as api from '../lib/api';
 import { forgetDrafts } from './useDraft';
+import { forgetKeptText } from './useAgentScopedState';
 
 interface AuthContextValue {
   isAuthenticated: boolean;
@@ -49,6 +50,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     await api.logout();
     api.clearToken();
     forgetDrafts();
+    forgetKeptText();
     setIsAuthenticated(false);
   }, []);
 

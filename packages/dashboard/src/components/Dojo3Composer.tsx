@@ -6,7 +6,6 @@ import {
   useEffect,
   useLayoutEffect,
   type KeyboardEvent,
-  type DragEvent,
   type ClipboardEvent,
   type ChangeEvent,
 } from 'react';
@@ -73,7 +72,7 @@ export function Dojo3Composer({
   onResize,
 }: Dojo3ComposerProps) {
   // Unsent work stays with the agent it was written for.
-  const [input, setInput] = useAgentState(agentId, '', true);
+  const [input, setInput] = useAgentState(agentId, '', 'reload');
   const [pendingFiles, setPendingFiles] = useAgentState<PendingFile[]>(agentId, [], true);
   const [uploading, setUploading] = useAgentState(agentId, false, true);
   const [mode, setMode] = useAgentState<'text' | 'file'>(agentId, 'text', true);
@@ -487,29 +486,33 @@ export function Dojo3Composer({
     }
   };
 
-  /* ---- drag and drop on the whole composer ---- */
-  const handleDragOver = (e: DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setMode('file');
-    setDragOver(true);
-  };
-  const handleDragLeave = (e: DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragOver(false);
-  };
-  const handleDrop = (e: DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragOver(false);
-    if (e.dataTransfer.files.length > 0) addFiles(e.dataTransfer.files);
-  };
+  /* ---- a file dragged over or dropped anywhere on the room's main column ---- */
+  useEffect(() => {
+    if (!stageEl) return;
+    const drag = (e: DragEvent) => {
+      // Words and cards dragged inside the Dojo are not ours to take.
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      if (e.type === 'dragleave') {
+        if (stageEl.contains(e.relatedTarget as Node | null)) return;
+        setDragOver(false);
+        setMode('text');
+        return;
+      }
+      e.preventDefault();
+      setMode('file');
+      setDragOver(e.type === 'dragover');
+      if (e.type === 'drop') addFiles(e.dataTransfer.files);
+    };
+    const kinds = ['dragover', 'dragleave', 'drop'] as const;
+    kinds.forEach((k) => stageEl.addEventListener(k, drag));
+    return () => kinds.forEach((k) => stageEl.removeEventListener(k, drag));
+  }, [stageEl, addFiles, setMode]);
 
   /* ---- paste-to-attach (images) ---- */
   const handlePaste = (e: ClipboardEvent) => {
     const items = e.clipboardData?.items;
-    if (!items) return;
+    // Copied cells come with a picture of themselves; the words are what he pastes.
+    if (!items || /<table/i.test(e.clipboardData.getData('text/html'))) return;
     const imageFiles: File[] = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
@@ -565,9 +568,6 @@ export function Dojo3Composer({
         aria-busy={uploading}
         data-unsaved={!!input.trim() || pendingFiles.length > 0 || restored.kept.length > 0 || !!reply}
         data-mode={mode}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
       >
         {reply && <ReplyTag reply={reply} to={agentName} onRemove={() => setReply(agentId, undefined)} />}
         <RoomTools />
@@ -596,7 +596,7 @@ export function Dojo3Composer({
                     name={pf.file.name}
                     detail={`${pf.file.name} (${formatFileSize(pf.file.size)})`}
                     preview={pf.previewUrl}
-                    label={pf.previewUrl ? undefined : (pf.file.name.split('.').pop() ?? '').slice(0, 4).toUpperCase()}
+                    label={pf.previewUrl ? undefined : truncateName(pf.file.name)}
                     onRemove={uploading ? undefined : () => removeFile(i)}
                   />
                 ))}

@@ -53,6 +53,15 @@ function indentedJson(raw: string): string {
  */
 const CANVAS_SANDBOX = 'allow-scripts allow-popups allow-forms';
 
+/* A srcDoc page takes the dashboard's address as its base, so a `#place` link would load the dashboard into the frame. */
+const JUMP_LINKS = `<script>addEventListener('click', (e) => {
+  const link = !e.defaultPrevented && e.target.closest && e.target.closest('a[href^="#"]');
+  if (!link) return;
+  e.preventDefault();
+  const id = decodeURIComponent(link.getAttribute('href').slice(1));
+  (document.getElementById(id) || document.getElementsByName(id)[0] || document.documentElement).scrollIntoView();
+});</script>`;
+
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico']);
 const MARKDOWN_EXTS = new Set(['.md', '.markdown']);
 const HTML_EXTS = new Set(['.html', '.htm']);
@@ -211,7 +220,7 @@ export function CanvasView({ dock, size }: { size?: ReactNode; dock: Extract<Doc
       body = (
         <iframe
           key={nonce}
-          srcDoc={dock.html}
+          srcDoc={dock.html + JUMP_LINKS}
           title={title}
           className="dojo3-dock__frame"
           sandbox={CANVAS_SANDBOX}
@@ -225,7 +234,7 @@ export function CanvasView({ dock, size }: { size?: ReactNode; dock: Extract<Doc
       body = (
         <iframe
           key={nonce}
-          srcDoc={renderedHtml}
+          srcDoc={renderedHtml + JUMP_LINKS}
           title={title}
           className="dojo3-dock__frame"
           sandbox={CANVAS_SANDBOX}
@@ -266,7 +275,7 @@ export function CanvasView({ dock, size }: { size?: ReactNode; dock: Extract<Doc
       } else {
         // Binary / unpreviewable type (e.g. .doc, .pptx, a zip): offer the download.
         body = (
-          <div className="p-6"><div className="empty">No preview for {ext || 'this file type'}. Download it to open it.</div></div>
+          <div className="p-6"><div className="empty">This file cannot be shown here. Download it to open it.</div></div>
         );
       }
     }

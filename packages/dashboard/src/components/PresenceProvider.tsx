@@ -25,6 +25,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   const [presence, setPresence] = useState<PresenceState | null>(null);
   const presenceRef = useRef<PresenceState | null>(null);
   presenceRef.current = presence;
+  const { subscribe, reconnectCount } = useWebSocket();
 
   useEffect(() => {
     let cancelled = false;
@@ -37,10 +38,9 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reconnectCount]);
 
   // A change made anywhere (his text to the agent, another tab) shows here at once.
-  const { subscribe } = useWebSocket();
   useEffect(() => subscribe('presence:changed', (event: WsEvent) => {
     const { status } = event as PresenceChangedEvent;
     setPresence((cur) => (cur ? { ...cur, status } : cur));

@@ -523,9 +523,10 @@ uploadRouter.get('/describe/:fileId', async (c) => {
       size: stat.size,
       path: row.file_path,
       text,
-      // Relative URLs: the dashboard resolves them against its own origin.
-      inlineUrl: `/api/upload/download/${fileId}?inline=1`,
-      downloadUrl: `/api/upload/download/${fileId}`,
+      // Relative URLs: the dashboard resolves them against its own origin. The file's time of change is
+      // part of them, so a changed file is a new address and never the browser's kept copy.
+      inlineUrl: `/api/upload/download/${fileId}?inline=1&v=${stat.mtimeMs}`,
+      downloadUrl: `/api/upload/download/${fileId}?v=${stat.mtimeMs}`,
       // Word/Excel render to HTML via /render; null for everything else.
       renderUrl: isOfficeRenderable(ext) ? `/api/upload/render/${fileId}` : null,
     },

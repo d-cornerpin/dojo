@@ -3,6 +3,7 @@ import * as api from '../lib/api';
 import type { AgentFileRow } from '../lib/api';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { useRightDock } from '../components/RightDockProvider';
+import { useWebSocket } from '../hooks/useWebSocket';
 import { formatFileSize } from '../components/composer-restore';
 import { PanelHead } from '../components/PanelHead';
 import { Button, Icon, LoadFailed, Loading, Row, When } from '../components/ui';
@@ -16,17 +17,28 @@ export function Files() {
 
   // The load ticket drops an answer that is no longer the latest ask (agent changed, retry).
   const loadTicket = useRef(0);
-  const load = useCallback(async () => {
+  // A quiet load keeps the list on screen while it asks, and when the ask fails.
+  const load = useCallback(async (quiet = false) => {
     const mine = ++loadTicket.current;
-    setLoading(true); setLoadError(null);
+    if (!quiet) { setLoading(true); setFiles([]); }
     const result = await api.getAgentFiles(agentId);
     if (mine !== loadTicket.current) return;
-    setFiles(result.ok ? result.data.files : []);
-    if (!result.ok) setLoadError(result.error || 'unknown error');
+    if (result.ok) setFiles(result.data.files);
+    setLoadError(result.ok ? null : result.error || 'unknown error');
     setLoading(false);
   }, [agentId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // A new file is made during a turn, or while the connection was down.
+  const { subscribe, reconnectCount } = useWebSocket();
+  useEffect(() => subscribe('agent:status', (e) => {
+    if (e.type === 'agent:status' && e.agentId === agentId && e.status !== 'working') void load(true);
+  }), [subscribe, agentId, load]);
+  useEffect(() => {
+    if (reconnectCount) void load(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reconnectCount]);
 
   return (
     <div className="files">

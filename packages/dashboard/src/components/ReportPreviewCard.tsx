@@ -51,10 +51,9 @@ export const ReportPreviewCard = ({ openChat }: { openChat?: () => void }) => {
     if (problem) issue.current?.scrollIntoView?.({ block: 'nearest' });
   }, [problem]);
   const [busy, setBusy] = useState(false);
-  const { subscribe } = useWebSocket();
+  const { subscribe, reconnectCount } = useWebSocket();
   const toast = useToast();
   const guard = useRequestGuard();
-  const loadedRef = useRef(false);
 
   // REFETCH ON EVENT, never a partial merge: the frame is a PING carrying {id,title} and no
   // brief at all, so the answer to "what is now true" comes from the door that owns it.
@@ -66,11 +65,7 @@ export const ReportPreviewCard = ({ openChat }: { openChat?: () => void }) => {
     if (gh.ok) setGithub(gh.data);
   };
 
-  useEffect(() => {
-    if (loadedRef.current) return;
-    loadedRef.current = true;
-    void load();
-  }, []);
+  useEffect(() => { void load(); }, [reconnectCount]);
 
   useEffect(() => {
     const unsubs = [
