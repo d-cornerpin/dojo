@@ -2,22 +2,8 @@
 // THE CHIP IS DRAWN, AND THE TOKEN NEVER REACHES THE PAGE
 // (BACKLOG-CAMPAIGN lane 4 item 2, residual MIGRATED OUT OF PROSE).
 //
-// The engine is right to substitute: `secret-values.ts` replaces a held value
-// with a redacted-credential placeholder rather than letting the secret ride in
-// chat. What was wrong was what the dashboard DREW — the literal token, angle
-// brackets and all, as body text, so the owner read gibberish exactly where a
-// value should be. Lane 4 fixed it with a chip and held the DECISION
-// (`lib/credential-placeholder.ts`) from the server's suite, then recorded this
-// residual:
-//
-//   | "Forcing the fast path unconditionally still survives, and will until
-//   | `packages/dashboard` has a test runner — **BACKLOG line 54, already open**."
-//
-// `Markdown.tsx`'s `processInline` guards only the PLAIN-TEXT fast path, on
-// purpose, so a broken guard fails toward drawing chips rather than toward
-// leaking the token. What no source-text clause can prove is that the branch is
-// REACHED. This file reaches it, and it is the mutant lane 4 named: force the
-// fast path unconditionally and the first clause below goes red.
+// The engine puts a redacted-credential placeholder where a held value stood; the page draws a chip for it,
+// in plain words and in code alike, and never the token.
 //
 // ── THE FIXTURE PROVES ITSELF ──
 // The placeholder's shape belongs to the engine. A test that typed a token which
@@ -71,6 +57,18 @@ describe('a credential the platform is holding draws a chip', () => {
     expect(container.textContent).toContain(CREDENTIAL_CHIP_LABEL);
     expect(container.textContent).not.toContain('redacted-credential');
     expect(container.querySelector('.badge')!.getAttribute('data-tip')).toBe(credentialChipTitle(null));
+  });
+
+  it('draws it inside code and bold too', () => {
+    const { container } = render(<Markdown content={`\`key=${TAGGED}\` and **${BARE}**`} />);
+    expect(container.querySelectorAll('code .badge, strong .badge')).toHaveLength(2);
+    expect(container.textContent).not.toContain('redacted-credential');
+  });
+
+  it('draws it where it stands in the address of a written link', () => {
+    const { container } = render(<Markdown content={`[Open](https://example.com/?key=${TAGGED})`} />);
+    expect(container.querySelectorAll('.badge')).toHaveLength(1);
+    expect(container.innerHTML).not.toContain('redacted-credential');
   });
 
   it('draws one chip per placeholder when a line carries several', () => {

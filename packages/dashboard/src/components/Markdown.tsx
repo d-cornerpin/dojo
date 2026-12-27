@@ -2,7 +2,9 @@ import { Fragment, memo, type ReactNode } from 'react';
 import { CodeBlock, InlineMarkdown, previewUrls, SourceBlock } from './InlineMarkdown';
 import { LinkPreview } from './LinkPreview';
 
-const FENCE = '```';
+/** A code block opens on three or more backticks or tildes and closes on a bare run at least as long. */
+const FENCE = /^(([`~])\2{2,})(.*)$/;
+const FENCED = /^\s*(([`~])\2{2,}).*$[\s\S]*?(?:^\s*\1\2*\s*$|(?![\s\S]))/gm;
 const HEADING = /^(#{1,6})\s+(\S.*)$/;
 const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
 const ITEM = /^(\s*)([-*+]|\d{1,3}[.)])\s+(\S.*)$/;
@@ -12,7 +14,7 @@ const SIGNED = /^- \S+\s*$/;
 const ROW = /^\s*\|.*\|\s*$/;
 const UNDER_HEADER = /^(?=.*\|)\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
 /** The start of a line that may still become a mark, a list item or a row. */
-const BEGUN = /^\s*(?:#{1,6}|[-*+_]{1,3}|>|\d{1,3}[.)]?|`{1,2}|\|.*)\s*$/;
+const BEGUN = /^\s*(?:#{1,6}|[-*+_]{1,3}|>|\d{1,3}[.)]?|[`~]{1,2}|\|.*)\s*$/;
 
 const depth = (line: string) => line.search(/\S/);   // -1: a blank line
 const cells = (row: string) => row.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim().replaceAll('\\|', '|'));
@@ -80,11 +82,13 @@ function blocks(lines: string[], where: 'page' | 'talk' | 'inside', streaming: b
     const line = lines[i];
     const heading = HEADING.exec(line);
     const number = parseInt(ITEM.exec(line)?.[2] ?? '', 10);
-    if (line.startsWith(FENCE)) {
+    const fence = FENCE.exec(line);
+    if (fence) {
       endText(false);
-      const lang = line.slice(FENCE.length).trim();
+      const lang = fence[3].trim();
+      const closes = new RegExp(`^${fence[1]}${fence[2]}*\\s*$`);
       const from = ++i;
-      while (i < lines.length && !lines[i].startsWith(FENCE)) i++;
+      while (i < lines.length && !closes.test(lines[i])) i++;
       const code = lines.slice(from, i++).join('\n');
       const source = /^source(?:$|\/(.*))/i.exec(lang);
       out.push(source ? <SourceBlock key={out.length} body={code} label={source[1]} /> : <CodeBlock key={out.length} code={code} language={lang} />);
@@ -144,6 +148,7 @@ export const MarkdownPage = ({ content }: { content: string }) => <>{read(conten
 export const Markdown = memo(({ content, streaming }: { content: string; streaming?: boolean }) => (
   <div className="talk t-talk whitespace-pre-wrap break-words">
     {read(content, 'talk', streaming)}
-    {previewUrls(content.split(/^\s*```.*$/m).filter((_, n) => n % 2 === 0).join('\n')).map((url) => <LinkPreview key={url} url={url} />)}
+    {/* A half-written address is another address, so the cards wait for the whole answer. */}
+    {!streaming && previewUrls(content.replace(FENCED, '')).map((url) => <LinkPreview key={url} url={url} />)}
   </div>
 ));

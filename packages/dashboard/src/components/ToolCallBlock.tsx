@@ -150,8 +150,8 @@ export const ToolResultBlock = ({ content: raw, isError }: ToolResultBlockProps)
         {displayContent}
       </pre>
       {content.length > TRUNCATE_LENGTH && (
-        <div className="px-3 py-1 border-t border-hair">
-          <button type="button" className="link t-desc" onClick={() => setExpanded(!expanded)}>
+        <div className="px-3 py-1 border-t border-hair t-desc">
+          <button type="button" className="link" onClick={() => setExpanded(!expanded)}>
             {expanded ? 'Show less' : 'Show all'}
           </button>
         </div>

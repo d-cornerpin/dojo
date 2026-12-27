@@ -11,6 +11,20 @@ interface OgData {
 
 // Cache previews so we don't re-fetch on every render
 const previewCache = new Map<string, OgData | null>();
+/** The requests on their way: messages that carry one address ask once. */
+const asked = new Map<string, Promise<OgData | null>>();
+
+// Goes through `lib/api` (never a bare `fetch`). A failed preview still
+// caches `null`: that is the point of the card, not an error to show.
+function ask(url: string): Promise<OgData | null> {
+  const answer = asked.get(url) ?? request<OgData>(`/og-preview?url=${encodeURIComponent(url)}`).then((res) => {
+    const ogData = res.ok ? res.data : null;
+    previewCache.set(url, ogData);
+    return ogData;
+  });
+  asked.set(url, answer);
+  return answer;
+}
 
 export const LinkPreview = ({ url }: { url: string }) => {
   const [data, setData] = useState<OgData | null>(previewCache.get(url) ?? null);
@@ -24,11 +38,7 @@ export const LinkPreview = ({ url }: { url: string }) => {
       return;
     }
 
-    // Goes through `lib/api` (never a bare `fetch`). A failed preview still
-    // caches `null`: that is the point of the card, not an error to show.
-    void request<OgData>(`/og-preview?url=${encodeURIComponent(url)}`).then((res) => {
-      const ogData = res.ok ? res.data : null;
-      previewCache.set(url, ogData);
+    void ask(url).then((ogData) => {
       setData(ogData);
       setLoading(false);
     });
