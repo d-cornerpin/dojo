@@ -6,9 +6,17 @@ A plain guide to every page and setting of your Dojo, in the names the menus sho
 
 The home screen is your chat with an agent, under an animated orb. The orb shows whether the agent is idle, listening, thinking or speaking. The chat stays behind every page you open.
 - Type, speak or drop a file into the message box to talk to the agent.
-- Click the orb to open the menu: Agents, Vault, Techniques, Tracker, Files, Ledger, Vitals, Settings.
+- Click the orb to open the menu: Activity, Agents, Vault, Techniques, Tracker, Files, Ledger, Vitals, Settings.
 - While a page or a canvas is open, the small orb at the top brings you back to the chat; the three lines beside it open the menu.
 - Use Reset to start a new session with the agent (it asks first), and Wordy to see the full detail of the agent's work.
+
+## Activity
+
+What your agents brought you: messages and files you did not ask for just then, answers that came while you were not looking, and what an agent waits on you for.
+- Click a message to read all of it, open its files or reply. All, New, Files and the search narrow the list. "Mark all seen" clears the number beside Activity.
+- When you come back to the chat, "While you were away" shows up to three of the new messages. Click one to open it here.
+- A question an agent leaves for you stays here, whatever channel it was asked on, until you answer it or press "Done". The task it belongs to waits, unless it repeats. The agent leaves one with `work_open(kind="task", assigned_to="user")`.
+- When a website needs you, for a password or a code, your main agent hands you the page with `web_browse(action="hand_over")`. Press "Continue in browser", here or in the chat, do your part, then press "Return to agent": it goes on by itself.
 
 ## Agents
 
@@ -49,7 +57,7 @@ The task board: projects, tasks and schedules.
 - "New task" adds work for the agents. The project picker beside the title chooses a project, and holds "New project", "Close this project" and "Delete this project".
 - Click a card to open it: change its status, priority or agent, approve handed-in work or send it back, run a routine now, resume a paused one, or delete it.
 - "All details" on an opened card has its schedule, past runs, activity and notes.
-- "Yours" above the board lists what an agent waits on you for, asked in the chat or by text, mail or call. Open one to reply, or press "Done" when you have dealt with it.
+- "Yours" above the board lists what an agent waits on you for, asked in the chat or by text, mail or call. "Open" shows it in Activity, where you reply or press "Done".
 - Drag a card between columns to change its state. Done and Closed are behind "Finished"; while you drag, both appear beside "New task" to drop on.
 - "New task" has a "Start from" row: each button fills in a starter routine.
 - "Assign to" starts on your main agent, which gets a new task when you pick nobody else.
