@@ -9,7 +9,6 @@ import { claimEngineEventByRowid, markServedByRowid } from '../../../../memory/m
 import { appendWorkEvent, askIdForMessage, firstServedAt, stampClaimingTurn } from '../../../../work/store.js';
 import { liftStandDowns } from '../../../../work/ask-settlement.js';
 import { originOfTasks } from '../../../../work/job-origin.js';
-import { turnBoundary } from '../../../turn-state.js';
 import type { TurnContext } from '../../../turn-context.js';
 import { initState } from '../../state.js';
 import type { ChannelInboundContext } from '../../state.js';
@@ -166,8 +165,6 @@ export async function runCounterpartyAndRecord(
     const { rehydrateSessionToolsFromHistory } = await import('../../../../tools/tool-docs.js');
     rehydrateSessionToolsFromHistory(agentId);
   } catch { /* best effort; never break a turn over a cache warm-up */ }
-
-  turnBoundary.set(agentId, turnCtx.pickupSeq ?? 0);   // context assembly excludes user rows written after pick-up
 
   turnCtx.state = initState({
     agentId,

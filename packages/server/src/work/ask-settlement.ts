@@ -27,8 +27,8 @@ import { announceAgentLiveWork, serveLater } from '../agent/v2/serve-later.js';
 import { recordFloorGhost } from '../agent/v2/floor-ghost.js';
 import { ownerWords, ROW_COLS } from '../tracker/owner-words.js';
 import {
-  abandonedBySql, appendWorkEvent, jobOfPieceSql, askIdForMessage, claimingTurnOf, failJoinClosed, firstServedAt, isTerminal, joinState,
-  resolveCommitment, SETTLED_BY_SILENCE, transition,
+  abandonedBySql, appendWorkEvent, jobOfPieceSql, askIdForMessage, claimAsk, claimingTurnOf, failJoinClosed, firstServedAt, isTerminal, joinState,
+  resolveCommitment, SETTLED_BY_SILENCE, stampClaimingTurn, transition,
   type WorkState,
 } from './store.js';
 
@@ -723,7 +723,15 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     return out('closed', `delivered via ${evidence.tool}`, evidence.id);
   }
 
-  // The reply is queued and the sender will try: the ask stays with its turn, neither owed nor served again.
+  // The reply is queued and the sender will try: the ask stays with its turn, neither owed nor served again. So does
+  // an open one the turn read beside it in the same conversation: it is claimed too, and that reply's verdict is its own.
+  if (ctx.at === 'finalize' && ask.state === 'open' && ctx.turnNumber != null && ask.conversation_id != null
+      && asksAnsweredBy(ask.agent_id, ctx.turnNumber, ask.conversation_id).some(replyInFlight)
+      && claimAsk(workId, ask.agent_id).kind === 'applied') {
+    stampClaimingTurn(workId, ctx.turnNumber);
+    if (ctx.rowid != null) recordServingTurnByRowid({ agentId: ask.agent_id, rowid: ctx.rowid, servedByTurn: ctx.turnNumber });
+    return out('held', 'the reply is on its way');
+  }
   if (ask.state === 'claimed' && replyInFlight(workId)) return out('held', 'the reply is on its way');
   const undelivered = ask.state === 'claimed' ? undeliveredReply(ask, ctx.turnNumber, ctx.at === 'delivery') : null;
   if (undelivered) {

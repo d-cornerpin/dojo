@@ -6,12 +6,12 @@ import { getDb } from '../../../../db/connection.js';
 import { AgentError } from '../../../errors.js';
 import { agentTurnWindow } from '../../../../router/router-window.js';
 import { stampConversationIdByRowid } from '../../../../memory/message-store.js';
-import { newestMessageSeq } from '../../../../memory/store.js';
 import { resolveOrCreateConversation } from '../../../../memory/conversations.js';
 import { withUnit } from '../../../../db/unit.js';
 import { claimAsk, isStateConflict } from '../../../../work/store.js';
 import { inFlightOccurrence } from '../../../../work/occurrences.js';
 import { serveLater } from '../../serve-later.js';
+import { takePickUpMark } from '../../turn-record.js';
 import { resolveServedWork } from '../../stale-work-ids.js';
 import { askRoot, getWaitingHumanConversations, type WaitingConversation } from '../../counterparty.js';
 import { nextOwed, type OwedItem } from '../../owed.js';
@@ -52,7 +52,7 @@ export function runTurnTrigger(
 ): PreflightOutcome<TurnTriggerOutputs> {
   const { agentId, setAgentStatus, startStatusHeartbeat } = ctx;
   const db = getDb();
-  turnCtx.pickupSeq = newestMessageSeq();
+  takePickUpMark(agentId, turnCtx);
   const turnStartedAt = new Date().toISOString().replace('T', ' ').replace(/\.\d+Z$/, '');
 
   const agent = db.prepare('SELECT * FROM agents WHERE id = ?').get(agentId) as

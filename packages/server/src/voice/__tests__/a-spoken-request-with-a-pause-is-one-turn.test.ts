@@ -107,6 +107,30 @@ describe('a spoken request with a pause is one turn', () => {
     recognitionMs = 0;
   });
 
+  it('a first part that sounds finished waits too when the person is already speaking again', async () => {
+    vi.useFakeTimers();
+    submitted.length = 0;
+    recognitionMs = 900;
+    verifyAndOpenVoiceSession(ws as never, jwt.sign({ userId: 'u1' }, 'secret'), 'agent-1');
+    heard.push('Water the plants.', 'The ones upstairs.');
+    doneness.push(0.95, 0.95);
+
+    await control('utterance_start'); await audio();
+    const first = control('utterance_end');
+    await vi.advanceTimersByTimeAsync(300);
+    await control('utterance_start');                                                  // before the words are in
+    await vi.advanceTimersByTimeAsync(5_000);
+    await first;
+    expect(submitted).toEqual([]);
+    await audio();
+    const second = control('utterance_end');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await second;
+
+    expect(submitted, 'sent at once: nobody is speaking').toEqual(['Water the plants. The ones upstairs.']);
+    recognitionMs = 0;
+  });
+
   it('a sound the page calls off lets the held words go after the usual wait', async () => {
     vi.useFakeTimers();
     submitted.length = 0;

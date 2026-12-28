@@ -811,9 +811,10 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
   // unless a continuation merges into it first.
   const threshold = TURN_COMPLETE_THRESHOLD;
   const turnComplete = await turnCompletePromise;
-  const holdForContinuation = turnComplete !== null
+  // Words that sound finished wait too while the person is already speaking again.
+  const holdForContinuation = session.openUtterance !== 0 || (turnComplete !== null
     ? turnComplete < threshold
-    : endsWithUnfinishedConjunction(transcript);
+    : endsWithUnfinishedConjunction(transcript));
   const holdMs = turnComplete !== null ? smartTurnHoldMs(turnComplete, threshold, settings.turnPatience) : TURN_EXTENSION_MS;
 
   logger.debug('Smart Turn decision', {

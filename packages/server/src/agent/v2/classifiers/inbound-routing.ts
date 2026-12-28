@@ -61,11 +61,12 @@ export function wordListSaysWork(message: string): boolean {
   return verbs >= 3 || (verbs >= 2 && joins >= 1);
 }
 
-/** Each turn is judged once, however many times it is assembled and whichever reader asks first. */
-const judged = new WeakMap<object, Promise<{ work: boolean | undefined; declined: boolean }>>();
+/** Each turn is judged once for each pick-up mark, however many times it is assembled and whichever reader asks first. */
+const judged = new WeakMap<object, { mark?: number | null; said: Promise<{ work: boolean | undefined; declined: boolean }> }>();
 
-export function inboundIsWork(turnCtx: { root?: TurnRoot | null }, agentId: string, message: string): Promise<boolean | undefined> {
-  let said = judged.get(turnCtx);
+export function inboundIsWork(turnCtx: { root?: TurnRoot | null; pickupSeq?: number | null }, agentId: string, message: string): Promise<boolean | undefined> {
+  const last = judged.get(turnCtx);
+  let said = last?.mark === turnCtx.pickupSeq ? last?.said : undefined;
   if (!said) {
     const previous = message.trim() ? previousAgentMessage(agentId, turnCtx.root) : null;
     const ask: Ask = previous === null
@@ -77,13 +78,13 @@ export function inboundIsWork(turnCtx: { root?: TurnRoot | null }, agentId: stri
         declined: v?.declined === true,
       }))
       : Promise.resolve({ work: undefined, declined: false });
-    judged.set(turnCtx, said);
+    judged.set(turnCtx, { mark: turnCtx.pickupSeq, said });
   }
   return said.then((v) => v.work);
 }
 
 /** The turn's message only declined or acknowledged the agent's last one, so it asks for nothing; unjudged reads no. */
-export const inboundAsksNothing = async (turnCtx: object): Promise<boolean> => (await judged.get(turnCtx))?.declined ?? false;
+export const inboundAsksNothing = async (turnCtx: object): Promise<boolean> => (await judged.get(turnCtx)?.said)?.declined ?? false;
 
 const ANSWERS: Question = { type: 'noul', instructions: 'Does `reply` answer or deal with `request`? Saying it will be done, or why not, counts. A `request` that asks for nothing by itself (a greeting, thanks, a remark, only a part of another message) is a yes. If in doubt, answer yes.',
   criteria: { true: 'Yes: the reply answers it, does it, declines it or speaks to it, alone or together with other things, or `request` asks for nothing by itself.', false: 'No: `request` asks for something and the reply leaves it out.' } };

@@ -19,6 +19,7 @@ import { createLogger } from '../../../../logger.js';
 import { injectTechniqueAndGapHints } from './technique-hints.js';
 import { techniqueRoomTokens } from '../../../../memory/technique-room.js';
 import { recordWorkVerdict } from './work-verdict.js';
+import { servedAskRows, takeUpArrivals, type AskRow } from './arrivals.js';
 import { injectAttachments } from './attachments.js';
 import { runSteerCheckpoint } from './steer-checkpoint.js';
 import { withHandBackFacts } from './hand-back-steer.js';
@@ -93,19 +94,20 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   } = ctxIn;
   let state = stateIn;
 
-  // What the person wrote, without the header, fence and notice the platform put around it.
-  const askRow = lastUserMessageContent === null ? null : {
-    content: lastUserMessageContent, channel: null, inbound_meta: null,
-    ...(db.prepare('SELECT channel, inbound_meta FROM messages WHERE id = ?').get(turnCtx.root?.sourceMessageId ?? null) as object | undefined),
-  };
-  const personSaid = askRow ? personWords(askRow) : '';
   // Intent companion: a quick conversational ask must not spin up a tracked task that then churns.
   // A live call waits for no small local model (the embedder law): on a call turn the word list
   // answers this one pre-model line at once, and the judgment's verdict is recorded unawaited below.
   const callTurn = onCall(agentId);
-  const conversationalTurn = counterparty.kind === 'user'
-    && (callTurn ? !wordListSaysWork(personSaid)
-      : await inboundIsWork(turnCtx, agentId, personSaid) === false);
+  // Before the first model call, what the person adds meanwhile joins the turn and is judged with the rest.
+  const pickedUpAt = turnCtx.pickupSeq ?? 0;
+  let askRows: AskRow[], personSaid: string, conversationalTurn: boolean;
+  do {
+    askRows = lastUserMessageContent === null ? [] : servedAskRows(agentId, lastUserMessageContent);
+    personSaid = askRows.map(personWords).join('\n');
+    conversationalTurn = counterparty.kind === 'user'
+      && (callTurn ? !wordListSaysWork(personSaid)
+        : await inboundIsWork(turnCtx, agentId, personSaid) === false);
+  } while (state.loopCount === 1 && askRows.length > 0 && takeUpArrivals(agentId, turnCtx, pickedUpAt));
   // Keep THIS turn's trigger row whole, by row identity, never a category (engine: `pendingEngineEvent`,
   // notification: `mostRecentInbound`): on a sparse tail gisting it empties the tail. Older notices still gist.
   let engineEventKeepFullId: string | null = null;
@@ -131,7 +133,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   }
   // Chosen before the build, so an auto-routed turn is built once, for its pick.
   const routed = await selectModel(state, {
-    agentId, isAutoRouted, configuredModelId: contextModelId, asked: askRow && typedWords(askRow), conversationId: turnCtx.conversationId ?? null,
+    agentId, isAutoRouted, configuredModelId: contextModelId, asked: askRows.length > 0 ? askRows.map(typedWords).join('\n') : null, conversationId: turnCtx.conversationId ?? null,
     turnNumber, turnContext: sharedTurnContext, revertTriggerStampOnAbort: ctxIn.revertTriggerStampOnAbort,
   });
   state = routed.state;

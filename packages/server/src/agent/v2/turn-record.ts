@@ -2,6 +2,9 @@
 // the census test eight-exit-reasons-get-their-writers.test.ts refuses a member with no writer.
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
+import { newestMessageSeq } from '../../memory/store.js';
+import type { TurnContext } from '../turn-context.js';
+import { turnBoundary } from '../turn-state.js';
 
 const logger = createLogger('turn-record');
 
@@ -48,6 +51,13 @@ export function startTurn(params: TurnStartParams): number {
 
   if (!row) throw new Error(`turn allocation returned no row for agent ${params.agentId}`);
   return row.turn_number;
+}
+
+/** THE ONE WRITER of the pick-up mark: the turn's answer, its view and its record all reach to the newest message now. */
+export function takePickUpMark(agentId: string, turnCtx: TurnContext): void {
+  turnCtx.pickupSeq = newestMessageSeq();
+  turnBoundary.set(agentId, turnCtx.pickupSeq ?? 0);
+  getDb().prepare('UPDATE turns SET pickup_seq = ? WHERE agent_id = ? AND turn_number = ?').run(turnCtx.pickupSeq, agentId, turnCtx.turnNumber ?? null);
 }
 
 /** The turn this agent is on: MAX of `turns`, not the open row (a killed process leaves its turn open). */
