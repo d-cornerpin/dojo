@@ -116,6 +116,13 @@ export interface ChatWorkingNoteEvent {
   reclassified?: boolean;
 }
 
+/** The running turn took up these messages of a person: they can no longer be taken back. */
+export interface ChatTakenUpEvent {
+  type: 'chat:taken_up';
+  agentId: string;
+  messageIds: string[];
+}
+
 export interface ChatSourceUpdatedEvent {
   type: 'chat:source_updated';
   agentId: string;
@@ -349,6 +356,7 @@ export type WsEvent =
   | ChatRetractEvent
   | ChatWorkingNoteEvent
   | ChatSourceUpdatedEvent
+  | ChatTakenUpEvent
   | InterAgentMessageEvent
   | ChatToolCallEvent
   | ChatToolResultEvent

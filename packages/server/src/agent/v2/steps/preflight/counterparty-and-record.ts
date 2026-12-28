@@ -19,6 +19,7 @@ import { resetProactiveSendStreak } from '../../proactive-budget.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
 import { startTurn } from '../../turn-record.js';
 import { declaredPatienceHonestFailTurn } from '../../../shared-state.js';
+import { recordTakenUp } from '../assemble/arrivals.js';
 import type { PreflightContext, PreflightScratch } from './index.js';
 
 const logger = createLogger('v2-loop');
@@ -136,6 +137,7 @@ export async function runCounterpartyAndRecord(
     if (turnCtx.servedJob) appendWorkEvent(turnCtx.servedJob, 'claim_turn', 'engine', { turn_number: turnNumber, agent_id: agentId, how: 'job' });
     const jobOrigin = turnCtx.servedJob ? originOfTasks(agentId, [turnCtx.servedJob]) : null;
     if (jobOrigin?.kind === 'ask') stampClaimingTurn(askIdForMessage(jobOrigin.messageId), turnNumber);
+    recordTakenUp(agentId, turnNumber);
     if (triggerRow) {
       markServedByRowid(triggerRow.rowid, turnNumber);
     }

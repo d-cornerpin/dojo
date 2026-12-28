@@ -956,7 +956,7 @@ export function linkedTaskOf(agentId: string, messageId: string | null, opts: { 
 }
 
 /** Did the turn running now (other than `ignoreTurn`) take this request up? */
-function takenUpByLiveTurn(ask: AskRow, ignoreTurn: number | null = null): boolean {
+export function takenUpByLiveTurn(ask: Pick<AskRow, 'id' | 'agent_id'>, ignoreTurn: number | null = null): boolean {
   const live = turnContext(ask.agent_id)?.turnNumber;
   return live !== undefined && live !== ignoreTurn && requestsTakenUpBy(ask.agent_id, live).includes(ask.id);
 }
@@ -1185,7 +1185,7 @@ export interface FinalizeSettlementInput extends TurnEnd {
 
 export interface FinalizeSettlementResult { closed: number; held: number; reopened: number }
 
-/** The turn is over: every ask it took up (`root`, `claimed`), closed or assembled gets its verdict; none stays
+/** The turn is over: every ask it claimed (`root`, `claimed`), closed or assembled gets its verdict; none stays
  *  `claimed` by a finalized turn unless its reply is on its way. */
 export function settleAsksAtTurnFinalize(p: FinalizeSettlementInput): FinalizeSettlementResult {
   const result: FinalizeSettlementResult = { closed: 0, held: 0, reopened: 0 };

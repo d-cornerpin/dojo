@@ -102,6 +102,26 @@ describe('a message sent while the agent works', () => {
     await waitFor(() => expect(takeBack()).toBeNull());
   });
 
+  it('a frame that says the running turn took it up takes the control away, also before the send is answered', async () => {
+    render(shell(<Chat />));
+    await screen.findByPlaceholderText('Message the Dojo');
+    await act(async () => { emitFrame('agent:status', { agentId: AGENT, status: 'working' }); });
+    await typeAndSend('one more thing');
+    await echo('one more thing');
+    await waitFor(() => expect(takeBack()).not.toBeNull());
+    await act(async () => { emitFrame('chat:taken_up', { agentId: AGENT, messageIds: [sent()] }); });
+    await waitFor(() => expect(takeBack()).toBeNull());
+
+    let answer = (_: unknown): void => {};
+    vi.mocked(api).sendMessage.mockReturnValue(new Promise((r) => { answer = r; }) as never);
+    await typeAndSend('and another');
+    await echo('and another');
+    await act(async () => { emitFrame('chat:taken_up', { agentId: AGENT, messageIds: [sent()] }); });
+    await act(async () => { answer({ ok: true, data: {} }); });
+    expect(screen.queryByText('and another')).not.toBeNull();
+    expect(takeBack()).toBeNull();
+  });
+
   it('a terminated frame takes the control away: the agent will not act on it', async () => {
     render(shell(<Chat />));
     await screen.findByPlaceholderText('Message the Dojo');

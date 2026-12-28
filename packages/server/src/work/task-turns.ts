@@ -10,7 +10,7 @@ import { turnContext } from '../agent/turn-context.js';
 
 const logger = createLogger('task-turns');
 
-export type ServedHow = 'root' | 'claimed' | 'job' | 'closed' | 'shown' | 'forwarded' | 'worked' | 'opened' | 'card' | 'run';
+export type ServedHow = 'root' | 'claimed' | 'beside' | 'job' | 'closed' | 'shown' | 'forwarded' | 'worked' | 'opened' | 'card' | 'run';
 /** One piece of work the turn served, how it served it, its row's kind and holder (null for a request's id with no row). */
 export interface Served { id: string; how: ServedHow; kind: string | null; holder: string | null }
 /** Every way but `shown` (the turn was only shown a request's answer) means the turn acted for the work. */
@@ -48,9 +48,9 @@ direct(id, how) AS (
        OR (json_extract(e.payload, '$.how') = 'job' AND json_extract(e.payload, '$.agent_id') = @a))
   UNION SELECT w.id, 'closed' FROM mine w WHERE w.kind = 'ask'
      AND w.result_delivery_id IN (SELECT d.id FROM deliveries d WHERE d.agent_id = @a AND d.turn_number = @n)
-  UNION SELECT e.work_id, 'shown' FROM t, mine w JOIN work_events e ON e.work_id = w.id AND e.kind = 'audit'
-     AND e.created_at >= t.s_ms
-     WHERE w.kind = 'ask' AND json_extract(e.payload, '$.marker') = 'pieces_shown' AND json_extract(e.payload, '$.turn') = @n
+  UNION SELECT e.work_id, CASE json_extract(e.payload, '$.marker') WHEN 'taken_up' THEN 'beside' ELSE 'shown' END
+     FROM t, mine w JOIN work_events e ON e.work_id = w.id AND e.kind = 'audit' AND e.created_at >= t.s_ms
+     WHERE w.kind = 'ask' AND json_extract(e.payload, '$.marker') IN ('pieces_shown', 'taken_up') AND json_extract(e.payload, '$.turn') = @n
   UNION SELECT p.parent_id, 'forwarded' FROM deliveries d JOIN messages m ON m.id = d.message_id
      JOIN work p ON p.root_kind = 'a2a_thread' AND p.root_id = m.a2a_thread_id AND p.agent_id = @a AND p.parent_id IS NOT NULL
       AND p.opened_at < unixepoch(d.created_at) * 1000 + 1000 AND (p.closed_at IS NULL OR p.closed_at >= unixepoch(d.created_at) * 1000)
@@ -80,10 +80,12 @@ export function servedBy(agentId: string, turnNumber: number, focus?: readonly s
 }
 const prepared = new WeakMap<object, { whole: Statement; focused: Statement }>();
 
-/** The requests (ask ids) the turn took up: its root and the ones it claimed. */
-export const takenUp = (served: readonly Served[]): string[] =>
-  [...new Set(served.filter((s) => s.id.startsWith('ask:') && (s.how === 'root' || s.how === 'claimed')).map((s) => s.id))];
+/** The requests (ask ids) the turn took up: its root, the ones it claimed, and those of the messages it answers beside its first. */
+export const takenUp = (served: readonly Served[], hows: readonly ServedHow[] = ['root', 'claimed', 'beside']): string[] =>
+  [...new Set(served.filter((s) => s.id.startsWith('ask:') && hows.includes(s.how)).map((s) => s.id))];
 export const requestsTakenUpBy = (agentId: string, turnNumber: number): string[] => takenUp(servedBy(agentId, turnNumber));
+/** Those it claimed at its start: messages beside the first are one thought with it, so what the turn opens hangs on the first. */
+export const requestsClaimedBy = (agentId: string, turnNumber: number): string[] => takenUp(servedBy(agentId, turnNumber), ['root', 'claimed']);
 
 /** The tasks the turn (by default the running one) served that the agent holds, the turn's root first. */
 export function tasksServedBy(agentId: string, turnNumber = turnContext(agentId)?.turnNumber): string[] {

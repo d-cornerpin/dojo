@@ -240,7 +240,7 @@ const REQUEST_ROW = `SELECT seq AS rowid, id AS messageId, a2a_thread_id AS thre
     ${PICKUP_MARK} AS pickupMark
   FROM messages m WHERE agent_id = ? AND role = 'user' AND a2a_intent IN (${REPLY_NEEDED_SQL}) AND swept_at IS NULL`;
 
-/** Which request a Stop ends: the live turn's (every ask it claimed); else every parked job's, every ask waiting on a helper, and the latest
+/** Which request a Stop ends: the live turn's (every ask it took up); else every parked job's, every ask waiting on a helper, and the latest
  *  turn's while still started (an ask claimed, held, or open with a due; another agent's request unanswered or its
  *  job parked); and their job tasks. */
 export function stoppedRequestsOf(agentId: string): StoppedRequests {
@@ -277,7 +277,7 @@ export function stoppedRequestsOf(agentId: string): StoppedRequests {
     AND ${helperWorksOnSql('a')}`).all(agentId) as Array<{ id: string }>).map((a) => a.id);
   const asks = [...new Set([...taken, ...parkedAsks, ...waiting])]
     .filter((id): id is string => !!id && !!one(`SELECT id FROM work WHERE id = ?
-      AND (state IN ('claimed', 'blocked') OR (state = 'open' AND next_attempt_at IS NOT NULL))`, id));
+      AND (state IN ('claimed', 'blocked') OR (state = 'open' AND (? OR next_attempt_at IS NOT NULL)))`, id, live ? 1 : 0));
   const candidates = [request,
     ...parked.map((j) => (j.origin?.kind === 'a2a' ? requestRow('a2a_thread_id = ?', j.origin.threadId) : undefined))];
   const requests = [...new Map(candidates
