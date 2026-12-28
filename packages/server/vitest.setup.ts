@@ -98,9 +98,9 @@ g.setTimeout = ((fn: (...a: unknown[]) => void, ms?: number, ...args: unknown[])
 }) as typeof setTimeout;
 g.setInterval = ((...a: Parameters<typeof setInterval>) => { const t = real.setInterval(...a); armed.add(t); return t; }) as typeof setInterval;
 afterAll(() => { for (const t of armed) real.clearTimeout(t); armed.clear(); });
-// One real turn of the event loop after every test, so the runner's messages are read between tests that never yield.
-const turn = g.setImmediate;
-afterEach(() => new Promise<void>((resolve) => { turn(resolve); }));
+// After every test, on the real clock: one turn of the event loop, so the runner's messages are read between tests that
+// never yield, and the end of every import still loading, so the next test's `vi.resetModules()` cannot cut one in half.
+afterEach(() => vi.dynamicImportSettled());
 
 // A test's stub server never closes an idle connection, so a client reusing the socket after a slow step cannot fail.
 const createServer = http.createServer;

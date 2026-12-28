@@ -56,7 +56,6 @@ beforeEach(() => {
   runMigrations();
   db.pragma('foreign_keys = ON');
   seed(db);
-  vi.resetModules();
 });
 
 afterEach(() => {
