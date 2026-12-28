@@ -761,7 +761,8 @@ export async function executeMicrosoftReadTool(
         return `-${unread} ${m.dateDisplay} | ${m.from}: ${m.subject}\n  ID: ${m.id}${conversationLine(m.conversationId, '\n  ')}`;
       });
 
-      const header = `${fetched.items.length} email(s) listed${inAcct}:\n\n${emails.map((item) => outsideSpan(item)).join(verbose ? '\n\n---\n\n' : '\n')}`;
+      const cut = fetched.items.length >= maxResults ? `, cut at max_results=${maxResults}; more may match (narrow the query or raise max_results)` : '';
+      const header = `${fetched.items.length} email(s) listed${inAcct}${cut}:\n\n${emails.map((item) => outsideSpan(item)).join(verbose ? '\n\n---\n\n' : '\n')}`;
       if (verbose) return header + others;
       return `${header}\n\n${compactCountNote(emails.length)}. For full body of one: ${v}outlook_read(message_id=<id>${accountArg}). For previews on every result: re-call ${name} with verbose=true.${others}`;
     }

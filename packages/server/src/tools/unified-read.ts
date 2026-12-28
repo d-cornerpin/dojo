@@ -207,12 +207,16 @@ export function renderEmailSearch(
   failures: AccountFailure[],
   // `emptySurfaces`: connected mailboxes searched with no match, listed so "across N mailboxes" is
   // verifiable and empty is distinguishable from never-checked.
-  opts: { query: string; accountCount: number; emptySurfaces?: UnifiedSource[] },
+  opts: { query: string; accountCount: number; emptySurfaces?: UnifiedSource[]; capped?: UnifiedSource[]; limit?: number },
 ): string {
   const lines: string[] = [];
   lines.push(
     `Merged email search for "${opts.query}" across ${opts.accountCount} connected mailbox${opts.accountCount === 1 ? '' : 'es'}:`,
   );
+  const capped = opts.capped ?? [];
+  if (capped.length > 0) {
+    lines.push(`More may match in ${capped.map(s => formatSourceLabel(s, ambiguous)).join(', ')}: this search reads at most ${opts.limit} per mailbox. To see the rest, narrow the query (a sender, a specific phrase) or search again with a higher limit.`);
+  }
   if (items.length > 0) {
     lines.push('');
     // The emails are outside text; the heading, coverage lines and failures are the platform's.
@@ -226,7 +230,7 @@ export function renderEmailSearch(
     }).join('\n'));
   } else {
     lines.push('');
-    lines.push(failures.length > 0 ? 'No readable matches.' : 'No matching email in any connected mailbox.');
+    lines.push(failures.length > 0 ? 'No readable matches.' : capped.length > 0 ? 'No match among the messages read.' : 'No matching email in any connected mailbox.');
   }
   const empty = opts.emptySurfaces ?? [];
   if (empty.length > 0) {
@@ -552,6 +556,7 @@ export async function unifiedEmailSearch(
   const failures: AccountFailure[] = [];
   const emptySurfaces: UnifiedSource[] = [];
   const collected: UnifiedMailItem[] = [];
+  const capped: UnifiedSource[] = [];
 
   // Fetch in parallel; classify in a second pass in enumeration order so the empty-surface list is stable.
   const results = await Promise.all(
@@ -561,11 +566,11 @@ export async function unifiedEmailSearch(
           // Gmail understands `newer_than:Nd` as a recency bound in the query.
           const gq = days > 0 ? `${query} newer_than:${days}d` : query;
           const res = await searchMailForAccount(acc.accountId, gq, limit, agentId, agentName);
-          return { acc, res: res.ok ? { ok: true as const, items: res.items, unfetched: res.unfetched } : res };
+          return { acc, res: res.ok ? { ok: true as const, items: res.items, unfetched: res.unfetched, more: !!res.nextPageToken } : res };
         }
         const res = await searchMailForAccountMs(acc.accountId, query, limit, agentId, agentName);
         // Outlook search takes no date bound: apply `days` here (0 = unparseable date, kept).
-        return { acc, res: res.ok ? { ok: true as const, items: withinDays(res.items, days) } : res };
+        return { acc, res: res.ok ? { ok: true as const, items: withinDays(res.items, days), more: res.items.length >= limit } : res };
       } catch (err) {
         return { acc, res: { ok: false as const, error: err instanceof Error ? err.message : String(err) } };
       }
@@ -578,9 +583,11 @@ export async function unifiedEmailSearch(
       continue;
     }
     const unread = 'unfetched' in res ? (res.unfetched?.length ?? 0) : 0;
+    // Gmail names a next page; for Outlook a full page, counted before the date filter, is the only sign.
+    if (res.more) capped.push(acc.source);
     if (unread > 0) failures.push({ label: acc.label, error: `${unread} of ${unread + res.items.length} matching messages could not be read (Gmail refused the detail fetch); results from this mailbox are incomplete` });
     else if (res.items.length === 0) {
-      emptySurfaces.push(acc.source); // searched, matched nothing
+      if (!res.more) emptySurfaces.push(acc.source); // searched, matched nothing
       continue;
     }
     for (const it of res.items) {
@@ -597,7 +604,7 @@ export async function unifiedEmailSearch(
     }
   }
 
-  return renderEmailSearch(mergeMailByRecency(collected), computeAmbiguousLabels(accounts.map(a => a.source)), failures, { query, accountCount: accounts.length, emptySurfaces });
+  return renderEmailSearch(mergeMailByRecency(collected), computeAmbiguousLabels(accounts.map(a => a.source)), failures, { query, accountCount: accounts.length, emptySurfaces, capped, limit });
 }
 
 // ── Narrow-tool DATA-floor orchestrators (impure; fan out over OTHER surfaces) ──
