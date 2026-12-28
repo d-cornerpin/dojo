@@ -5,7 +5,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
 vi.mock('../../../../../db/connection.js', () => ({ getDb: () => ({ prepare: () => emptyStmt }) }));
-vi.mock('../../../../../config/platform.js', () => ({ isPMAgent: () => false, isHealerAgent: () => false, isDreamerAgent: () => false }));
 const verdict = { work: false };
 vi.mock('../../../classifiers/inbound-routing.js', () => ({ inboundIsWork: async () => verdict.work }));
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => {} }));
