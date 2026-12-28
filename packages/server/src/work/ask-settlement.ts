@@ -215,18 +215,21 @@ export const ENGINE_SENT_TOOLS: ReadonlySet<string> = new Set([
 /** The `audit` marker the inherited-backlog park writes (`work/inherited-backlog.ts`); read here. */
 export const INHERITED_BACKLOG_MARKER = 'inherited_backlog';
 
-interface AnswerRow { id: string; tool: string; turn: number | null; request: string | null }
+/** `seq` is the place in the chat of the row that shows the answer, or of its turn's; null when neither has one. */
+interface AnswerRow { id: string; tool: string; turn: number | null; request: string | null; words: string | null; seq: number | null; at: string }
 
 /** A real answer the agent delivered in `conversationId` since `notBefore` (no turn match): never an
  *  engine-sent row, a chip or a start-ack; `isFor` narrows it to one request's (`request` is the one it is labelled with). */
 export function realAnswerInConversationSince(
   agentId: string, conversationId: string | null, notBefore: string, isFor: (d: AnswerRow) => boolean = () => true,
-): { id: string; tool: string } | null {
+): AnswerRow | null {
   if (conversationId == null) return null;
   const excluded = [...ENGINE_SENT_TOOLS];
   const newestFirst = getDb().prepare(
-    `SELECT d.id AS id, d.tool AS tool, d.turn_number AS turn,
-            COALESCE((SELECT m.root_id FROM messages m WHERE m.id = d.message_id AND m.root_kind = 'ask'), CASE WHEN d.root_kind = 'ask' THEN d.root_id END) AS request
+    `SELECT d.id AS id, d.tool AS tool, d.turn_number AS turn, d.created_at AS at,
+            COALESCE((SELECT m.root_id FROM messages m WHERE m.id = d.message_id AND m.root_kind = 'ask'), CASE WHEN d.root_kind = 'ask' THEN d.root_id END) AS request,
+            COALESCE(CASE WHEN json_valid(d.payload_json) THEN json_extract(d.payload_json, '$.text') END, (SELECT m.content FROM messages m WHERE m.id = d.message_id)) AS words,
+            (SELECT m.seq FROM messages m WHERE m.id = COALESCE(d.message_id, (SELECT t.answer_message_id FROM turns t WHERE t.agent_id = d.agent_id AND t.turn_number = d.turn_number))) AS seq
        FROM deliveries d
       WHERE d.agent_id = ? AND d.conversation_id = ? AND d.outcome = 'delivered'
         AND d.tool NOT IN (${excluded.map(() => '?').join(', ')})
@@ -390,15 +393,13 @@ const commandOfSql = (b: string, a: string): string => `EXISTS (SELECT 1 FROM tu
     AND (t.ended_at IS NULL OR ${b}.started_at < (unixepoch(t.ended_at) + 1) * 1000))`;
 
 /** Is a request that stood down with no part at work answered after all, or may it still be: by its helpers, a repeating
- *  task, a command one of its turns left running, or a newer message, which has it served again (`liftStandDowns`)? */
+ *  task, or a command one of its turns left running? */
 function answeredOrStillComing(ask: AskRow): boolean {
   return joinOutstanding(ask)
     || realAnswerInConversationSince(ask.agent_id, ask.conversation_id, sqlTime(firstServedAt(ask.id) ?? ask.opened_at)) !== null
     || getDb().prepare(`SELECT 1 FROM work a WHERE a.id = ? AND (
         EXISTS (SELECT 1 FROM background_commands b WHERE b.exit_status IS NULL AND ${commandOfSql('b', 'a')})
-        OR EXISTS (SELECT 1 FROM work c WHERE ${cardOfSql('c', 'a')} AND c.repeat_interval IS NOT NULL AND c.state NOT IN ('done', 'failed', 'abandoned'))
-        OR EXISTS (SELECT 1 FROM work n WHERE n.agent_id = a.agent_id AND n.kind = 'ask' AND n.state = 'open' AND n.conversation_id = a.conversation_id
-          AND n.opened_at >= a.opened_at AND NOT EXISTS (SELECT 1 FROM work_events e WHERE e.work_id = n.id AND e.kind = 'claim_turn')))`).get(ask.id) !== undefined;
+        OR EXISTS (SELECT 1 FROM work c WHERE ${cardOfSql('c', 'a')} AND c.repeat_interval IS NOT NULL AND c.state NOT IN ('done', 'failed', 'abandoned')))`).get(ask.id) !== undefined;
 }
 
 /** The agent stopped trying a request. The person who wrote hears it on their channel when no answer can come any more; the
@@ -482,12 +483,14 @@ export function handBackAsk(workId: string, p: TurnEnd & { agentId: string; turn
   return out('reopened', p.reason);
 }
 
-/** The person wrote again (`triggerWorkId`, never served before): each request of that conversation stood down
- *  with nothing outstanding is reopened for its own turn, never taken up by the new message's. An
- *  inherited ask stays parked; it closes only through its own door. */
-export function liftStandDowns(agentId: string, triggerWorkId: string): void {
-  const held = getDb().prepare(`SELECT h.id AS id FROM work h JOIN work t ON t.id = ? AND t.conversation_id = h.conversation_id
-    WHERE h.agent_id = ? AND h.kind = 'ask' AND h.state = 'blocked'`).all(triggerWorkId, agentId) as Array<{ id: string }>;
+/** Each request of the conversation stood down with nothing outstanding is reopened for its own turn when the person
+ *  wrote a message after the hold, never taken up by the new message's. An inherited ask stays parked; it closes only
+ *  through its own door. */
+export function liftStandDowns(agentId: string, conversationId: string | null | undefined): void {
+  const held = getDb().prepare(`SELECT h.id AS id FROM work h WHERE h.agent_id = @agentId AND h.kind = 'ask' AND h.state = 'blocked' AND h.conversation_id = @conversationId
+    AND (SELECT MAX(e.id) FROM work_events e WHERE e.work_id = h.id AND e.kind = 'transition')
+      < (SELECT MAX(o.id) FROM work n JOIN work_events o ON o.work_id = n.id AND o.kind = 'opened' WHERE n.agent_id = @agentId AND n.kind = 'ask' AND n.conversation_id = @conversationId)`)
+    .all({ agentId, conversationId: conversationId ?? null }) as Array<{ id: string }>;
   for (const { id } of held) serveHeldAgain(id, 'the person wrote again');
 }
 

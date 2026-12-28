@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../../../../logger.js';
 import { getDb } from '../../../../db/connection.js';
 import { claimEngineEventByRowid, markServedByRowid } from '../../../../memory/message-store.js';
-import { appendWorkEvent, askIdForMessage, firstServedAt, stampClaimingTurn } from '../../../../work/store.js';
+import { appendWorkEvent, askIdForMessage, stampClaimingTurn } from '../../../../work/store.js';
 import { liftStandDowns } from '../../../../work/ask-settlement.js';
 import { originOfTasks } from '../../../../work/job-origin.js';
 import type { TurnContext } from '../../../turn-context.js';
@@ -129,9 +129,8 @@ export async function runCounterpartyAndRecord(
   // no await since the number was published, so a Stop never sees the turn without what it took up.
   try {
     if (triggerWorkId) {
-      const wroteAgain = firstServedAt(triggerWorkId) === null;
       stampClaimingTurn(triggerWorkId, turnNumber);
-      if (wroteAgain) liftStandDowns(agentId, triggerWorkId);   // a request of theirs that stood down is served again on its own turn
+      liftStandDowns(agentId, turnCtx.conversationId);
     }
     // A turn serving a job marks the job's task, and holds the request its job started from, claimed at its pickup.
     if (turnCtx.servedJob) appendWorkEvent(turnCtx.servedJob, 'claim_turn', 'engine', { turn_number: turnNumber, agent_id: agentId, how: 'job' });

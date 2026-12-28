@@ -16,6 +16,7 @@ import { queueSelfWake } from '../../../shared-state.js';
 import { handBackCauseOf, turnExitReason } from '../../../../work/exit-attribution.js';
 import { askedAndNotAnswered, inboundAsksNothing } from '../../classifiers/inbound-routing.js';
 import { silenceIsAnAnswer } from '../../forced-reply.js';
+import { startLineHeard } from '../../person-shown-this-turn.js';
 import {
   pauseDriveWorkWaitingOnOwner, stillClaimedWork, terminalDeliveryForTurn,
 } from '../../answered-edge.js';
@@ -87,7 +88,7 @@ export async function finalizeTurnRecord(
       retryAt: turnCtx.retryAt, againAtOnce: turnCtx.againAtOnce && exitReason !== 'stop', paidBeforeLimit: turnCtx.retryAt !== null && state.loopCount > 1,
       parkedTask: turnParkedTheJob(agentId) ? turnCtx.jobParked : null, jobTurn: turnCtx.servedJob !== null,
       // The required call returned (a throw or a Stop leaves it pending), nothing cut the turn after it, no answer.
-      forcedEmpty: turnCtx.forcedReplySpent && !turnCtx.startLineWasAnswer && !turnCtx.forceReplyPending && state.engineCutExit === null && !answerRow,
+      forcedEmpty: turnCtx.forcedReplySpent && (!turnCtx.startLineWasAnswer || (turnCtx.startLineWasAnswer === 'asked' && startLineHeard(agentId, turnNumber) === null)) && !turnCtx.forceReplyPending && state.engineCutExit === null && !answerRow,
       silenceAllowed: silenceIsAnAnswer(turnCtx, ctx.counterpartyIsAgentSender) || turnCtx.startLineWasAnswer === 'yes', peerBox: ctx.counterpartyIsAgentSender,
     };
     const cause = handBackCauseOf(exitReason, turnEnd);

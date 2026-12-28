@@ -10,7 +10,7 @@ import { isRowLabelOnly } from '../../../../memory/message-stamp.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { turnDeliveredToPerson } from '../../answered-edge.js';
 import { wordsSentTo, wordsNotYetSent } from '../../deliveries.js';
-import { startLineHeard } from '../../person-shown-this-turn.js';
+import { answerHeardSince, startLineHeard } from '../../person-shown-this-turn.js';
 import { PROACTIVE_SEND_DEMOTE_THRESHOLD, bumpProactiveSendStreak, getProactiveSendStreak } from '../../proactive-budget.js';
 import { continueLoop, proceed, type StepOutcome } from '../step-outcome.js';
 import { steerFired, type SteerFloorId } from '../../steer-queue.js';
@@ -92,10 +92,13 @@ export function runCloseoutFloors(
   // Tasks this turn works that still owe their owner a delivery, read once and only when asked.
   let owedMemo: string[] | null = null;
   const owed = (): string[] => (owedMemo ??= tasksOwingADelivery(agentId, state.turnStartMs, jobTaskOf(agentId, db)?.id ?? null));
+  // Asked whether what the person has says it all: the start line, else the answer given since they wrote.
+  const startLine = turnCtx.startLineWasAnswer ? startLineHeard(agentId, turnNumber) : null;
+  const given = turnCtx.startLineWasAnswer && startLine === null ? answerHeardSince(agentId, turnCtx.root) : null;
   // Redundant closeout: hold once on a whole repeat of the words this turn already texted the person, a short closing
   // line after a delivered answer, or a reply on the channel one of this turn's send tools already reached them on.
   const wholeRepeat = persistedContent !== null
-    && wordsNotYetSent(persistedContent, turnCtx.startLineWasAnswer ? [startLineHeard(agentId, turnNumber) ?? ''] : wordsSentTo(agentId, turnNumber, turnCtx.root?.conversationId ?? null)) === '';
+    && wordsNotYetSent(persistedContent, turnCtx.startLineWasAnswer ? [startLine ?? given ?? ''] : wordsSentTo(agentId, turnNumber, turnCtx.root?.conversationId ?? null)) === '';
   const replyChannel = turnCtx.address?.deliveryChannel;
   const sendReachedPerson = !!replyChannel && !!state.repliedToCounterpartyThisTurn[replyChannel];
   if (
@@ -119,6 +122,7 @@ export function runCloseoutFloors(
         + 'a final reply of [no-reply] sends nothing, and anything new you write is sent.]',
     });
     if (held) {
+      if (wholeRepeat && given !== null) turnCtx.startLineWasAnswer = 'asked';   // the answer said again is no new one: the question stands
       logger.info('v2: held a redundant closeout and told the agent', {
         agentId, turnNumber, loopCount: state.loopCount,
       }, agentId);

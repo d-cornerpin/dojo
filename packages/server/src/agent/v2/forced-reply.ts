@@ -5,7 +5,8 @@ import { DELIVERABLE_OWING_TASK_KINDS } from '../../work/deliverable-declaration
 import type { TurnContext } from '../turn-context.js';
 import { turnDeliveredToPerson } from './answered-edge.js';
 import { inboundAsksNothing } from './classifiers/inbound-routing.js';
-import { heardBeside, personShownALineThisTurn, startLineHeard } from './person-shown-this-turn.js';
+import { quoteOf } from './steps/post-call-classify/closeout-floors.js';
+import { answerHeardSince, heardBeside, personShownALineThisTurn, startLineHeard } from './person-shown-this-turn.js';
 import { persistEngineSteer } from './engine-steer.js';
 import { turnParkedTheJob } from './engine-exit.js';
 import { advance } from './state.js';
@@ -26,17 +27,24 @@ export const onLiveCall = (latestUserSource: string | null, inboundChannel: stri
 
 interface AskAt { agentId: string; turnNumber: number; latestUserSource: string | null; counterpartyIsAgentSender: boolean }
 
-/** The start line that is all the person has; null when there is none, or a reply was written and held after it. */
-const lineAlone = (turnCtx: TurnContext, p: AskAt): string | null => (turnCtx.state?.replyHeld ? null : startLineHeard(p.agentId, p.turnNumber));
+/** The line that is all the person has: the start line, else the answer they were given since they wrote, unless an event
+ *  or another agent started this turn, words of it still wait to go or its silence needs no question. Null: none, or a reply is held. */
+function lineAlone(turnCtx: TurnContext, p: AskAt): string | null {
+  if (turnCtx.state?.replyHeld) return null;
+  const start = startLineHeard(p.agentId, p.turnNumber);
+  if (start !== null || turnCtx.triggerMessageId || turnCtx.deferredUserReplyWithTools || silenceIsAnAnswer(turnCtx, p.counterpartyIsAgentSender)) return start;
+  const answer = answerHeardSince(p.agentId, turnCtx.root);
+  return answer && quoteOf(answer);
+}
 
 /** Does a silent end get its one question: the required reply (never on a live call, nor where silence is an answer), or
- *  whether a start line, or on a phone call the words spoken beside a tool call, said it all. */
+ *  whether a start line, an answer given since they wrote, or on a phone call the words spoken beside a tool call, said it all. */
 export const silenceIsAsked = (turnCtx: TurnContext, p: AskAt, inboundChannel: string | null): boolean =>
   (!onLiveCall(p.latestUserSource, inboundChannel) && !silenceIsAnAnswer(turnCtx, p.counterpartyIsAgentSender)) || lineAlone(turnCtx, p) !== null
     || (turnCtx.phoneStreamFlushedAny && !!turnCtx.deferredUserReplyWithTools && !turnCtx.state?.replyHeld);
 
 /** The required reply: a turn ending silent with someone owed makes one more call, steered so the model writes the answer; after a
- *  start line it is asked with that line quoted, and may choose silence. Armed spent first, so it never arms twice; it re-enters past the gates. */
+ *  start line, or an answer given since the message was written, it is asked with those words quoted, and may choose silence. Armed spent first, so it never arms twice; it re-enters past the gates. */
 export async function forcedReplyDue(
   turnCtx: TurnContext,
   p: AskAt,
@@ -65,8 +73,8 @@ export async function forcedReplyDue(
   turnCtx.state = persistEngineSteer(advance(state, { phase: 'preCallGates' }), {
     agentId: p.agentId, turnNumber: p.turnNumber, floor: 'forced-reply', atLoop: state.loopCount,
     content: told === null ? `[Engine: ${owed}. Write it now.]`
-      : `[Engine: all ${userWords(turnCtx.address)} has from you on their message is this line: "${told}" If it only says you are starting or looking, they still have nothing: `
-        + 'write the answer or the result now. If it already confirms what they asked for, they need nothing more: reply [no-reply], do not confirm it again.]',
+      : `[Engine: all ${userWords(turnCtx.address)} has from you since their message is this: "${told}" If it only says you are starting or looking, or leaves out what that message asks, they still have nothing: `
+        + 'write the answer or the result now. If it already answers them or confirms what they asked for, they need nothing more: reply [no-reply], do not confirm it again.]',
   }, { broadcast });
   turnCtx.forceReplyPending = told === null;
   if (told !== null) { turnCtx.startLineWasAnswer = 'asked'; turnCtx.deferredDeliveredByAck = false; }

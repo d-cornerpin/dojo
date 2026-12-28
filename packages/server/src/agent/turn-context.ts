@@ -118,7 +118,7 @@ export interface TurnContext {
   // The required reply (v2/forced-reply.ts): armed at most once a turn, and pending until its call returns.
   forcedReplySpent: boolean;
   forceReplyPending: boolean;
-  // Its other form after a start line: the agent is asked whether that line said it all. Silence says yes; words say no, and are the answer.
+  // Its other form after a start line, or an answer given since the message was written: the agent is asked whether that said it all. Silence says yes; words say no, and are the answer.
   startLineWasAnswer?: 'asked' | 'yes' | 'no';
   // Why the reply's push to the person's channel is held (it still shows in chat); null when it is not.
   pushHeld: string | null;

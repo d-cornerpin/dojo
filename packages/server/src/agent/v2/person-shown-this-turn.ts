@@ -2,6 +2,9 @@ import { WORKING_NOTE_PREFIX, stripMoodMarker, stripNoReplySentinel } from '@doj
 import { redactHandedCredentials } from '../../credentials/secret-fields.js';
 import { getDb } from '../../db/connection.js';
 import { START_ACK_ORIGIN_INTENT } from '../../memory/origin-intents.js';
+import { realAnswerInConversationSince } from '../../work/ask-settlement.js';
+import { askIdForMessage, joinState } from '../../work/store.js';
+import { sqlTime } from '../../work/tracker-view.js';
 import type { TurnContext } from '../turn-context.js';
 
 /** Was the person shown a plain working note or the delivered start line this turn? Internal notes don't
@@ -28,6 +31,18 @@ export function startLineHeard(agentId: string, turnNumber: number): string | nu
     ORDER BY turn_number DESC, seq DESC LIMIT 1`)
     .get(agentId, START_ACK_ORIGIN_INTENT, turnNumber) as { content: string } | undefined;
   return row ? stripMoodMarker(row.content).trim() : null;
+}
+
+/** The newest real answer the person was given in this conversation after they wrote the request the turn serves, word for
+ *  word: one to another request, for this one's own turns did not answer it. Null when none, or when a helper's answer to it is owed. */
+export function answerHeardSince(agentId: string, root: TurnContext['root']): string | null {
+  if (root?.kind !== 'ask' || (joinState(askIdForMessage(root.id))?.landed ?? 0) > 0) return null;
+  const asked = getDb().prepare('SELECT seq, created_at AS at FROM messages WHERE id = ?').get(root.id) as { seq: number; at: number } | undefined;
+  if (!asked) return null;
+  const since = sqlTime(asked.at);
+  const answer = realAnswerInConversationSince(agentId, root.conversationId ?? null, since,
+    (d) => d.request !== root.id && !!d.words?.trim() && (d.seq === null ? d.at > since : d.seq > asked.seq));
+  return answer && stripMoodMarker(answer.words!).trim();
 }
 
 /** What a caller heard of this turn's words beside the start line `line`; empty off a call. */
