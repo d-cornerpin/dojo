@@ -137,13 +137,14 @@ export function sendsToAnotherPerson(agentId: string, toolName: string, args: Re
   if (channel === null || !raw) return false;
   if (addr?.kind === 'person') return !sameAsAddressee(addr, channel, raw);
   // A turn no person started (a due promise) still carries a person's conversation: a send to somebody else is not
-  // theirs. The owner is the owner at any of their addresses. A Teams chat is named by its id, never by its person.
+  // theirs. The owner is the owner at any of their addresses. A Teams chat is named by its id, which is its conversation's thread.
   const held = turnContext(agentId)?.root?.conversationId;
-  if (!held || channel === 'teams') return false;
-  const root = getDb().prepare('SELECT channel, counterparty_id AS id FROM conversations WHERE id = ?').get(held) as { channel: string; id: string | null } | undefined;
+  if (!held) return false;
+  const root = getDb().prepare('SELECT channel, counterparty_id AS id, thread_root AS thread FROM conversations WHERE id = ?').get(held) as { channel: string; id: string | null; thread: string | null } | undefined;
+  if (channel === 'teams' && root?.channel === 'teams' && (root.thread === null || root.thread === raw)) return false;
   if (!root?.id || addressesMatch(root.id, raw)) return false;
   const ownersRoot = root.id === 'owner' || isOwnerOn(root.channel, root.id);
-  return !(ownersRoot && isOwnerOn(channel, raw));
+  return !(ownersRoot && sendReachedOwner()(channel, raw));
 }
 
 // Rule 2: the note on a successful send. Empty when the call named no recipient argument:

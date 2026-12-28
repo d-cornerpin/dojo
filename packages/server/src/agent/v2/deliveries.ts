@@ -68,6 +68,12 @@ export function conversationFor(input: DeliveryInput): string | null {
   // The peer lane has no `conversations` row and must not mint one: conversation identity is a
   // HUMAN counterparty fact. `none` is here from the other direction: nothing crossed a door.
   if (input.channel === 'none' || input.channel === 'a2a' || !input.recipientId) return null;
+  // Teams addresses a send by chat id. The watcher stores that id as the thread, alongside the sender.
+  if (input.channel === 'teams' && !input.threadRoot) {
+    const chat = getDb().prepare(`SELECT id FROM conversations WHERE agent_id = ? AND channel = 'teams'
+      AND thread_root = ? ORDER BY last_message_at DESC, rowid DESC LIMIT 1`).pluck().get(input.agentId, input.recipientId);
+    if (typeof chat === 'string') return chat;
+  }
   const held = BY_ADDRESS.has(input.channel) ? conversationWith(input.agentId, input.channel, input.recipientId) : undefined;
   if (held) return resolveOrCreateConversation(input.agentId, { channel: input.channel, ...held, threadRoot: null });
   return resolveOrCreateConversation(input.agentId, {
