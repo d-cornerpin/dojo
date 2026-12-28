@@ -5,6 +5,7 @@
 import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
+import { OWED_ASK_SHOWN_MARKER } from '../work/delegated-relay-evidence.js';
 import { originOfTasks } from '../work/job-origin.js';
 import { getMessagesByIds } from './store.js';
 import { repliedOnThread } from './message-store.js';
@@ -36,6 +37,22 @@ export function servedOwnerMessageIds(agentId: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** The spoken message `id` while no model has begun to read it and the owner has sent nothing after it: its words so
+ *  far, and the conversation it stands in. */
+export function unreadSpokenMessage(agentId: string, id: string): { content: string; conversationId: string; inboundMeta: string | null } | undefined {
+  const bag = turnContext(agentId);
+  // The mark of a turn still gathering is not final: that turn reads the message whole.
+  const gathering = bag && !bag.readingBegan ? bag.turnNumber ?? null : null;
+  return getDb().prepare(
+    `SELECT m.content, m.conversation_id AS conversationId, m.inbound_meta AS inboundMeta
+       FROM messages m JOIN work w ON w.kind = 'ask' AND w.root_id = m.id AND w.state IN ('open', 'claimed')
+      WHERE m.id = @id AND m.agent_id = @agentId AND m.channel = 'voice'
+        AND NOT EXISTS (SELECT 1 FROM messages n WHERE n.agent_id = @agentId AND n.seq > m.seq AND n.role = 'user' AND n.lane = 'owner' AND n.sender_id = 'owner')
+        AND m.seq > COALESCE((SELECT t.pickup_seq FROM turns t WHERE t.agent_id = @agentId AND t.turn_number IS NOT @gathering ORDER BY t.turn_number DESC LIMIT 1), 0)
+        AND NOT EXISTS (SELECT 1 FROM work_events e WHERE e.work_id = w.id AND json_extract(e.payload, '$.marker') = '${OWED_ASK_SHOWN_MARKER}')`,
+  ).get({ agentId, id, gathering }) as ReturnType<typeof unreadSpokenMessage>;
 }
 
 const spokenByTurn = new WeakMap<object, boolean>();

@@ -11,7 +11,7 @@ vi.mock('../../gateway/ws.js', async () => (await import('./helpers/voice-world.
 vi.mock('../../config/loader.js', async (orig) => ({ ...(await orig<object>()), getJwtSecret: () => 'secret' }));
 vi.mock('../../db/connection.js', async () => (await import('./helpers/voice-world.js')).dbMock());
 vi.mock('../../agent/runtime.js', () => ({ preemptAgentForUrgentMessage: () => {} }));
-vi.mock('../../gateway/routes/chat.js', () => ({ submitUserMessage: async () => ({ ok: true, messageId: 'm2' }) }));
+vi.mock('../../gateway/routes/chat.js', () => ({ joinSpokenMessage: () => false, submitUserMessage: async () => ({ ok: true, messageId: 'm2' }) }));
 vi.mock('../../agent/v2/outbound.js', () => ({ recordAtDoor: () => ({}), recordedId: () => '' }));
 vi.mock('../../logger.js', () => ({ createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }) }));
 

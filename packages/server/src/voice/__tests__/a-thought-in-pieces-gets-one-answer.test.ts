@@ -1,5 +1,6 @@
-// One thought said with pauses, or typed in several quick messages: the pieces stored before the turn's first model
-// call are read and answered together; one that comes after that call has begun gets a turn of its own.
+// One thought said with pauses, or typed in several quick messages: the pieces that come before the turn's first model
+// call are read and answered together, and spoken ones stand in the chat as one message; one that comes after that call
+// has begun gets a turn of its own.
 // Through the real voice socket, chat route, text-message intake, runtime, reply sender and settlement; the models, the
 // recogniser, the detector and the Messages program are stand-ins.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,7 @@ let whileAnswering: (() => Promise<void>) | null = null;
 let isWork = (_words: string): boolean => false;
 const calls: string[] = [];
 let messagesWorks = true;
+let toolCalls: object[] = [];   // what the next model call asks for
 
 vi.mock('../../services/imessage-run.js', async (orig) => ({
   ...(await orig<object>()), getImsgPath: () => '/x/imsg',
@@ -30,7 +32,7 @@ vi.mock('../stt-service.js', async (orig) => ({
   ...(await orig<object>()), ensureSttReady: async () => {}, transcribeBuffer: async () => ({ text: heard.shift() ?? '', durationMs: 1 }),
 }));
 vi.mock('../smart-turn.js', () => ({ predictTurnComplete: async () => 0.95, TURN_COMPLETE_THRESHOLD: 0.8, warmUpSmartTurn: async () => {} }));
-vi.mock('../../memory/embeddings.js', async (orig) => ({ ...(await orig<object>()), queueEmbedding: () => {}, generateEmbedding: async () => new Float32Array([1, 0, 0, 0]) }));
+vi.mock('../../memory/embeddings.js', async (orig) => ({ ...(await orig<object>()), queueEmbedding: () => {}, refreshEmbedding: () => {}, generateEmbedding: async () => new Float32Array([1, 0, 0, 0]) }));
 vi.mock('../../agent/decision-provider.js', async (orig) => ({ ...(await orig<object>()), getDecisionProvider: () => ({ baseUrl: 'http://127.0.0.1:9', model: 'stand-in', modelId: 'm-decide', providerId: 'p' }) }));
 vi.mock('../../agent/decide.js', async (orig) => ({
   ...(await orig<object>()),
@@ -55,7 +57,7 @@ vi.mock('../../agent/model.js', async (orig) => ({
     await arrive?.();
     const content = `Sounds good, number ${calls.length}.`;
     p.onChunk?.(content);
-    return { ...base, content };
+    return { ...base, content, toolCalls: toolCalls.splice(0) };
   },
 }));
 
@@ -65,7 +67,8 @@ const { getJwtSecret } = await import('../../config/loader.js');
 const { verifyAndOpenVoiceSession, handleVoiceMessage, closeVoiceSession } = await import('../voice-ws.js');
 const { chatRouter } = await import('../../gateway/routes/chat.js');
 const { insertMessage } = await import('../../memory/message-store.js');
-const { getAgentRuntime } = await import('../../agent/runtime.js');
+const { getAgentRuntime, stopByOwner } = await import('../../agent/runtime.js');
+const { onBroadcast } = await import('../../gateway/ws.js');
 const { processInboundIMessage } = await import('../../services/imessage-inbound.js');
 const { deliverDueReplies } = await import('../../agent/v2/channel-sender.js');
 await import('../../agent/decision-ask.js');   // installed at boot
@@ -120,10 +123,85 @@ beforeEach(() => {
   from = { seq: Number(all('SELECT COALESCE(MAX(seq), 0) FROM messages')[0]), turn: Number(all('SELECT COALESCE(MAX(turn_number), 0) FROM turns')[0]) };
 });
 
-describe.each([['spoken', speak], ['typed', type]] as const)('%s pieces of one thought', (_door, say) => {
+/** What the chat lists of this test's pieces, oldest first. */
+const shown = async (): Promise<string[]> => {
+  const { data } = await (await chatRouter.request(`/${box.MAIN}/messages?limit=200`)).json() as { data: Array<{ role: string; content: string }> };
+  return data.filter((m) => m.role === 'user' && PIECES.some((p) => m.content.includes(p))).map((m) => m.content);
+};
+
+/** A request left for the owed clock is served by a turn after `quiet`. */
+const settled = async (states: string[]): Promise<void> => { await vi.waitFor(() => expect(requests()).toEqual(states), { timeout: 10_000 }); await quiet(); };
+
+describe('a spoken thought with two pauses', () => {
+  const goesOnAfter = async (): Promise<void> => {
+    whileJudging = async () => { await speak(PIECES[1]); whileJudging = () => speak(PIECES[2]); };
+    await speak(PIECES[0]);
+  };
+  const goesOnBefore = async (): Promise<void> => {
+    const ends: Array<Promise<void>> = [];
+    for (const p of PIECES) {
+      await wait(300);
+      heard.push(p);
+      await handleVoiceMessage(ws as never, Buffer.from(new Float32Array(8000).buffer));
+      ends.push(control('utterance_end'));
+      if (p !== PIECES[2]) await control('utterance_start');
+    }
+    await Promise.all(ends);
+  };
+
+  it.each([['after', goesOnAfter], ['before', goesOnBefore]])('is one message with one answer when the person goes on %s each piece is stored', async (_when, say) => {
+    await say();
+    await quiet();
+    expect(await shown()).toEqual([PIECES.join(' ')]);
+    expect(turns()).toEqual([PIECES.join(' ')]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain(PIECES.join(' '));
+    expect(judgedWords.at(-1)).toBe(PIECES.join(' '));
+    expect(said()).toEqual(['Sounds good, number 1.']);
+    expect(requests()).toEqual(['done']);
+  });
+
+  it('is sent to the page again under the same id, whole', async () => {
+    const frames: Array<{ id: string; content: string }> = [];
+    const off = onBroadcast((e) => { if (e.type === 'chat:message' && e.message.role === 'user') frames.push({ id: e.message.id, content: e.message.content }); });
+    await goesOnAfter();
+    await quiet();
+    off();
+    expect(new Set(frames.map((f) => f.id)).size).toBe(1);
+    expect(frames.map((f) => f.content)).toEqual([PIECES[0], `${PIECES[0]} ${PIECES[1]}`, PIECES.join(' ')]);
+  });
+
+  it('is three messages when something was typed between', async () => {
+    whileJudging = async () => { await type(PIECES[1]); await speak(PIECES[2]); };
+    await speak(PIECES[0]);
+    await quiet();
+    expect(await shown()).toEqual(PIECES);
+    await settled(['done', 'done', 'done']);
+  });
+
+  it('is two messages when a Stop came between', async () => {
+    whileJudging = async () => { stopByOwner(box.MAIN); await speak(PIECES[1]); };
+    await speak(PIECES[0]);
+    await quiet();
+    expect(await shown()).toEqual([PIECES[0], PIECES[1]]);
+    await settled(['abandoned', 'done']);
+  });
+
+  it('is not joined to a waiting message already quoted to the busy agent', async () => {
+    toolCalls = [{ id: 'c1', name: 'list_agents', arguments: {} }];
+    whileAnswering = async () => { await speak(PIECES[1]); whileAnswering = () => speak(PIECES[2]); };
+    await speak(PIECES[0]);
+    await quiet();
+    expect(calls[1]).toContain('While you are working');
+    expect(await shown()).toEqual(PIECES);
+    expect(requests()).toEqual(['done', 'done', 'done']);
+  });
+});
+
+describe('typed pieces of one thought', () => {
   it('stored before the first model call get one turn, one call and one answer', async () => {
-    whileJudging = async () => { await say(PIECES[1]); await say(PIECES[2]); };
-    await say(PIECES[0]);
+    whileJudging = async () => { await type(PIECES[1]); await type(PIECES[2]); };
+    await type(PIECES[0]);
     await quiet();
     expect(turns()).toEqual([PIECES[0]]);
     expect(calls).toHaveLength(1);
@@ -131,11 +209,14 @@ describe.each([['spoken', speak], ['typed', type]] as const)('%s pieces of one t
     expect(said()).toEqual(['Sounds good, number 1.']);
     expect(requests()).toEqual(['done', 'done', 'done']);
   });
+});
 
-  it('one that comes after the model call has begun gets its own turn', async () => {
+describe.each([['spoken', speak], ['typed', type]] as const)('a %s piece', (_door, say) => {
+  it('that comes after the model call has begun is a message with its own turn', async () => {
     whileAnswering = () => say(PIECES[1]);
     await say(PIECES[0]);
     await quiet();
+    expect(await shown()).toEqual([PIECES[0], PIECES[1]]);
     expect(turns()).toEqual([PIECES[0], PIECES[1]]);
     expect(calls[0]).not.toContain(PIECES[1]);
     expect(said()).toEqual(['Sounds good, number 1.', 'Sounds good, number 2.']);

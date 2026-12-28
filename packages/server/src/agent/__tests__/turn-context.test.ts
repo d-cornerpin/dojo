@@ -26,6 +26,7 @@ const THE_TURN_OWNS = [
   'turnNumber', 'root', 'servedWork', 'triggerMessageId',
   'keptTo',   // the one conversation this turn's view is kept to; null shows them all
   'pickupSeq',   // the sequence high-water at pickup, read by the delegate-reply link
+  'readingBegan',   // set as the turn's first model call is prepared, read by the join of a spoken piece
   'jobParked',   // the task `parkJob` parked the job on, read by `turnParkedTheJob` and finalize
   'servedJob',   // the task a job's turn starts from; the job's readers and finalize read it
 ];

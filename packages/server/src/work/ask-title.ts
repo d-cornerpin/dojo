@@ -15,7 +15,7 @@ import { withSessionBoundary } from '../memory/session-boundary.js';
 import { askIdForMessage } from './store.js';
 import { patchWork } from './tracker-store.js';
 import {
-  insertMessageIfAbsent, wouldOpenAsk, type NewMessage, type Persisted,
+  insertMessageIfAbsent, setInboundContent, wouldOpenAsk, type NewMessage, type Persisted,
 } from '../memory/message-store.js';
 
 const logger = createLogger('ask-title');
@@ -221,6 +221,8 @@ export async function replaceAskTitleFromModel(m: NewMessage, messageId: string)
     );
     // `null` is the designed outcome: the ask keeps the id it was filed with.
     if (title === null) return;
+    // Words were added while the model answered: the title asked for all of them names it.
+    if (getDb().prepare('SELECT 1 FROM messages WHERE id = ? AND content <> ?').get(messageId, m.content)) return;
     const workId = askIdForMessage(messageId);
     if (!retitleIfStillUnnamed(workId, title)) {
       logger.info('ask title: the ticket was renamed before the model answered, so the '
@@ -239,4 +241,12 @@ export function insertInboundMessageIfAbsent(m: NewMessage): Persisted | null {
     void replaceAskTitleFromModel(m, persisted.id);
   }
   return persisted;
+}
+
+/** The same door for words added to a stored message: the row takes the whole, and its title is asked for again. */
+export function extendInboundMessage(m: NewMessage & { id: string }): void {
+  setInboundContent(m.id, m.content);
+  const workId = askIdForMessage(m.id);
+  patchWork(workId, { title: workId });
+  void replaceAskTitleFromModel(m, m.id);
 }

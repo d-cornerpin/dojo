@@ -35,7 +35,7 @@ const MAIN = 'agent-main';
 const YES = 'Go ahead and publish the demo. Thanks.';
 
 beforeEach(() => {
-  fs.rmSync(path.join(env.home, '.dojo'), { recursive: true, force: true });
+  fs.rmSync(path.join(env.home, '.dojo'), { recursive: true, force: true, maxRetries: 5 });   // a turn started in the background may still be making its folder
   env.db = new Database(':memory:');
   runMigrations(env.db as Database.Database);
   const db = env.db as Database.Database;
@@ -46,7 +46,7 @@ beforeEach(() => {
   clearPlatformConfigCache();
 });
 afterEach(() => { endTurnContext(MAIN); (env.db as Database.Database).close(); });
-afterAll(() => { fs.rmSync(env.home, { recursive: true, force: true }); });
+afterAll(() => { fs.rmSync(env.home, { recursive: true, force: true, maxRetries: 5 }); });
 
 async function importDemo(): Promise<string> {
   const zip = new JSZip();

@@ -13,7 +13,7 @@ import { getJwtSecret } from '../config/loader.js';
 import { createLogger } from '../logger.js';
 import { broadcast, onBroadcast } from '../gateway/ws.js';
 import { turnAnswersSpokenRequest, servedOwnerMessageIds } from '../memory/served-ask.js';
-import { submitUserMessage } from '../gateway/routes/chat.js';
+import { joinSpokenMessage, submitUserMessage } from '../gateway/routes/chat.js';
 import { transcribeBuffer, pcmFloatToWav, ensureSttReady } from './stt-service.js';
 import { loadVoiceSettings, HOLD_RANGES, type VoiceSettings } from './voice-settings.js';
 import { synthesizeClauseStream, createClauseQueue, loadPhonon } from './tts-service.js';
@@ -841,7 +841,11 @@ async function submitTranscriptAndStartTts(session: VoiceSession, transcript: st
   if (!sessions.has(session.ws)) return;
   // source='voice' so the dashboard shows a mic icon on this user bubble.
   const replyTo = session.replyTo;
-  let submit = await submitUserMessage(session.agentId, transcript, undefined, 'voice', undefined, replyTo);
+  // A piece of the thought the agent has not begun to read joins the message sent before it.
+  const last = replyTo ? undefined : [...session.sentIds].at(-1);
+  let submit = last && joinSpokenMessage(session.agentId, last, (soFar) => mergeHeldTranscript(soFar, transcript))
+    ? { ok: true, messageId: last }
+    : await submitUserMessage(session.agentId, transcript, undefined, 'voice', undefined, replyTo);
   // A reference that cannot be taken never costs him his words: they go without it.
   if (!submit.ok && replyTo) submit = await submitUserMessage(session.agentId, transcript, undefined, 'voice');
   // The session was closed meanwhile: nobody is there to hear a reply.

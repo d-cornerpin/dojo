@@ -61,12 +61,12 @@ export function wordListSaysWork(message: string): boolean {
   return verbs >= 3 || (verbs >= 2 && joins >= 1);
 }
 
-/** Each turn is judged once for each pick-up mark, however many times it is assembled and whichever reader asks first. */
-const judged = new WeakMap<object, { mark?: number | null; said: Promise<{ work: boolean | undefined; declined: boolean }> }>();
+/** Each turn is judged on the words it reads, once, however many times it is assembled and whichever reader asks first. */
+const judged = new WeakMap<object, { message: string; said: Promise<{ work: boolean | undefined; declined: boolean }> }>();
 
-export function inboundIsWork(turnCtx: { root?: TurnRoot | null; pickupSeq?: number | null }, agentId: string, message: string): Promise<boolean | undefined> {
+export function inboundIsWork(turnCtx: { root?: TurnRoot | null; readingBegan?: boolean }, agentId: string, message: string): Promise<boolean | undefined> {
   const last = judged.get(turnCtx);
-  let said = last?.mark === turnCtx.pickupSeq ? last?.said : undefined;
+  let said = turnCtx.readingBegan || last?.message === message ? last?.said : undefined;
   if (!said) {
     const previous = message.trim() ? previousAgentMessage(agentId, turnCtx.root) : null;
     const ask: Ask = previous === null
@@ -78,7 +78,7 @@ export function inboundIsWork(turnCtx: { root?: TurnRoot | null; pickupSeq?: num
         declined: v?.declined === true,
       }))
       : Promise.resolve({ work: undefined, declined: false });
-    judged.set(turnCtx, { mark: turnCtx.pickupSeq, said });
+    judged.set(turnCtx, { message, said });
   }
   return said.then((v) => v.work);
 }

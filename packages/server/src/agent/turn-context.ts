@@ -77,6 +77,8 @@ export interface TurnContext {
 
   // The newest message row at pick-up: the turn's view and its answer cover rows at or below it, never later ones.
   pickupSeq: number | null;
+  // The mark stands for the turn's first model call: words added to a message from here on would go unread.
+  readingBegan: boolean;
   freshTailDropWarned: boolean;
   // The seq of the oldest row this turn's view shows after the trim; undefined until an assembly sets it.
   viewFromSeq: number | undefined;
@@ -176,6 +178,7 @@ export function openTurnContext(agentId: string): TurnContext {
     deferredUserReplyWithTools: null,
     deferredNoteId: null,
     pickupSeq: null,
+    readingBegan: false,
     freshTailDropWarned: false,
     viewFromSeq: undefined,
     keptTo: null,

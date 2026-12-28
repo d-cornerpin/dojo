@@ -107,7 +107,9 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
     conversationalTurn = counterparty.kind === 'user'
       && (callTurn ? !wordListSaysWork(personSaid)
         : await inboundIsWork(turnCtx, agentId, personSaid) === false);
-  } while (state.loopCount === 1 && askRows.length > 0 && takeUpArrivals(agentId, turnCtx, pickedUpAt));
+  } while (state.loopCount === 1 && askRows.length > 0 && (takeUpArrivals(agentId, turnCtx, pickedUpAt)
+    || servedAskRows(agentId, lastUserMessageContent!).map(personWords).join('\n') !== personSaid));
+  turnCtx.readingBegan = true;
   // Keep THIS turn's trigger row whole, by row identity, never a category (engine: `pendingEngineEvent`,
   // notification: `mostRecentInbound`): on a sparse tail gisting it empties the tail. Older notices still gist.
   let engineEventKeepFullId: string | null = null;

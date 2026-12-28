@@ -5,19 +5,20 @@ import { getDb } from '../../db/connection.js';
 import { SendMessageSchema } from '../../config/schema.js';
 import { createLogger } from '../../logger.js';
 import { getAgentRuntime } from '../../agent/runtime.js';
-import { queueEmbedding } from '../../memory/embeddings.js';
-import { insertInboundMessageIfAbsent } from '../../work/ask-title.js';
+import { queueEmbedding, refreshEmbedding } from '../../memory/embeddings.js';
+import { extendInboundMessage, insertInboundMessageIfAbsent } from '../../work/ask-title.js';
 import { takeBack } from '../../work/call-off.js';
 import { askIdForMessage } from '../../work/store.js';
 import { standing } from '../../agent/v2/work-lineage.js';
 import { nextOwed } from '../../agent/v2/owed.js';
-import { dropQueuedWake } from '../../agent/shared-state.js';
+import { activeRuns, dropQueuedWake } from '../../agent/shared-state.js';
 import { resetSession } from '../../agent/reset-session.js';
 import { broadcast } from '../ws.js';
 import { buildContentWithAttachments, type UploadedFile } from '../upload-store.js';
 import type { Message } from '@dojo/shared';
 import { deriveOrigin, legacyOriginInputs, parseInboundChannel, stripAttachmentTags, stripMoodMarker, stripSourceEnvelope, unfenceExternal } from '@dojo/shared';
 import { redactText } from '../../inspect/redact.js';
+import { unreadSpokenMessage } from '../../memory/served-ask.js';
 import { replyReference } from '../../memory/reply-reference.js';
 import { activityChanged } from '../../services/activity.js';
 import { invalidBody } from './route-failure.js';
@@ -31,6 +32,29 @@ export interface SubmitUserMessageResult {
   error?: string;
   messageId?: string;
   status?: number;
+}
+
+/** Sends a person's stored message to the page; the send fills in the row's own time and words. */
+function showUserMessage(m: Pick<Message, 'id' | 'agentId' | 'content' | 'attachments' | 'source' | 'inboundMeta' | 'conversationId'>): void {
+  broadcast({
+    type: 'chat:message', agentId: m.agentId,
+    message: { ...m, role: 'user', tokenCount: null, modelId: null, cost: null, latencyMs: null, createdAt: new Date().toISOString().replace('T', ' ').replace(/\.\d+Z$/, '') },
+  });
+}
+
+/** Adds the next spoken piece to the message `messageId`, in place, when `unreadSpokenMessage` finds it unread; false when
+ *  it does not. `join` makes the whole of the words so far. */
+export function joinSpokenMessage(agentId: string, messageId: string, join: (soFar: string) => string): boolean {
+  const open = unreadSpokenMessage(agentId, messageId);
+  if (!open) return false;
+  const { conversationId, inboundMeta } = open;
+  const content = join(open.content);
+  extendInboundMessage({ id: messageId, agentId, role: 'user', content, channel: 'voice', senderId: 'owner', authorized: true, inboundMeta, conversationId });
+  showUserMessage({ id: messageId, agentId, content, source: 'voice', inboundMeta, conversationId });
+  refreshEmbedding('message', messageId, agentId, content);
+  // A running turn reads the whole message, or it waits for its own; one the agent is not at work on is served now.
+  if (!activeRuns.has(agentId)) void getAgentRuntime().handleMessage(agentId, content).catch((err: unknown) => logger.error('Agent runtime error', { agentId, error: String(err) }, agentId));
+  return true;
 }
 
 /** Core path for posting a user message to an agent (chat HTTP route and voice session). */
@@ -106,30 +130,7 @@ export async function submitUserMessage(
 
   logger.info('User message persisted', { agentId, messageId, attachmentCount: attachments?.length ?? 0 }, agentId);
 
-  const createdAtRow = db
-    .prepare(`SELECT datetime(created_at/1000,'unixepoch') AS created_at FROM messages WHERE id = ?`)
-    .get(messageId) as { created_at: string } | undefined;
-  broadcast({
-    type: 'chat:message',
-    agentId,
-    message: {
-      id: messageId,
-      agentId,
-      role: 'user',
-      content: modelContent,
-      attachments: attachments ?? undefined,
-      tokenCount: null,
-      modelId: null,
-      cost: null,
-      latencyMs: null,
-      createdAt: createdAtRow?.created_at ?? new Date().toISOString().replace('T', ' ').replace(/\.\d+Z$/, ''),
-      source: source ?? null,   // the ?source= query param of THIS request, not a column read
-      inboundMeta: dashMeta,
-      // The same binding the insert used: the live feed builds its row from this frame, and the dashboard
-      // reads the column to tell a person's question from an engine trigger.
-      conversationId,
-    },
-  });
+  showUserMessage({ id: messageId, agentId, content: modelContent, attachments, source: source ?? null, inboundMeta: dashMeta, conversationId });
 
   if (reply) activityChanged();
 
