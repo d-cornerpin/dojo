@@ -17,6 +17,12 @@ import { Button, Check, Icon, Note, Loading } from './ui';
 
 type ViewerStatus = 'connecting' | 'credential' | 'connected' | 'disconnected' | 'error';
 
+// The pointer drawn while the Mac sends no visible one. noVNC's own is a 3-pixel dot, lost over text.
+const ARROW = ['X', 'XX', 'X.X', 'X..X', 'X...X', 'X....X', 'X.....X', 'X......X', 'X.......X', 'X........X', 'X.....XXXXX',
+  'X..X..X', 'X.X X..X', 'XX  X..X', 'X    X..X', '     X..X', '      XX'];
+const PIXEL: Record<string, number[]> = { X: [255, 255, 255, 255], '.': [0, 0, 0, 255], ' ': [0, 0, 0, 0] };
+RFB.cursors.dot = { w: 12, h: 17, hotx: 0, hoty: 0, rgbaPixels: Uint8Array.from(ARROW.flatMap(row => [...row.padEnd(12)].flatMap(c => PIXEL[c]))) };
+
 const CONNECT_TIMEOUT_MS = 20_000;
 const ZOOM_STEP = 1.5;
 const ZOOM_MAX = 16;
@@ -127,6 +133,8 @@ export function ScreenShareViewer() {
         setStatus('error');
         return;
       }
+      // Use the fallback only while the remote cursor is absent or transparent.
+      rfb.showDotCursor = true;
       rfb.viewOnly = true;
       rfb.scaleViewport = true;
       rfb.background = 'var(--screen)';

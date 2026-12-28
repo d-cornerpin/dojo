@@ -14,6 +14,8 @@ declare module '@novnc/novnc/core/rfb.js' {
   }
   export default class RFB extends EventTarget {
     constructor(target: HTMLElement, url: string | unknown, options?: RFBOptions);
+    static cursors: Record<'none' | 'dot', { w: number; h: number; hotx: number; hoty: number; rgbaPixels: Uint8Array }>;
+    showDotCursor: boolean;
     viewOnly: boolean;
     scaleViewport: boolean;
     resizeSession: boolean;
