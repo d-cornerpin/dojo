@@ -15,7 +15,7 @@ import { taskScope, holdWordsSql, holdWords, heldByOwnerSql } from '../work/trac
 import { renderInstant } from '../memory/message-stamp.js';
 import { agentActivity } from './liveness.js';
 import { planStepLineOf } from '../work/plan-store.js';
-import { ownerWordsLines, projectOf, workFile } from '../work/project-file.js';
+import { ownerWordsLines, projectOf, requestWords, workFile } from '../work/project-file.js';
 import { listTaskLog } from './task-log.js';
 import { workingExpr } from '../work/terminal-states.js';
 import { createLogger } from '../logger.js';
@@ -202,11 +202,11 @@ function handInBlock(id: string, n: number, roomTokens: number): string {
   const items = h?.items ?? [];
   const backs = sendBacks(id), asked = requestOf(id);
   return `${n}. HANDED IN: "${w.title ?? id}" [${id}] by ${h?.filedBy ?? workerOf(id)}, as ${h?.outcome === 'cant_be_done' ? "can't be done" : 'finished'}`
-    + `${h?.scope === 'run' ? ' (one run of a recurring task; the schedule goes on whatever you decide)' : ''}.\n  Goal: ${w.goal ?? '(none recorded)'}\n  Note: ${h?.note ?? '(none)'}\n`
+    + `${h?.scope === 'run' ? ' (one run of a recurring task; the schedule goes on whatever you decide)' : ''}.${asked ? requestWords(asked.root) : ''}\n  Goal: ${w.goal ?? '(none recorded)'}${taskLines(id)}${validationMeasureLines(id, roomTokens)}${heldDeliveryLine(id)}${ownerWordsLines(id)}\n`
     + (items.length > 0 ? `  Proof (open each item before approving):\n${proofLines(items).map((l, i) => `    ${i}. ${l}`).join('\n')}` : '  Proof: none.')
     + `\n  Sent back so far: ${backs.length === 0 ? 'never' : backs.map((b) => `"${b.reason}"`).join('; ')}`
-    + (asked ? `\n  The request this was opened for: ${asked.id ? `answered to ${asked.who ?? 'its sender'} at ${renderInstant(asked.at) ?? asked.at} (delivery ${asked.id})` : 'not answered'}` : '')
-    + `${validationMeasureLines(id, roomTokens)}${heldDeliveryLine(id)}${ownerWordsLines(id)}${taskLines(id)}`;
+    + (asked ? `\n  Request receipt: ${asked.id ? `message to ${asked.who ?? 'its sender'} at ${renderInstant(asked.at) ?? asked.at} (delivery ${asked.id})` : 'none recorded'}` : '')
+    + `\n  Worker note: ${h?.note ?? '(none)'}`;
 }
 
 /** The plan step a task is on and the last instruction it was given. */
@@ -269,6 +269,7 @@ export async function runPMReview(): Promise<void> {
       + '[Engine hint: for each HANDED IN row, open its proof with work_validate(action="open_proof", task_id, item=N), then work_validate(action="decide", task_id, '
       + 'verdict="approve", reason="<one line: how the proof meets the goal>"), or verdict="send_back" with the reason naming what is missing. A measured task is met when its '
       + 'measure reads 0 or the named remainder holds; a task whose job is a decision is met by the owner\'s recorded words above, never by the worker quoting them. '
+      + 'A receipt proves delivery. Check what the message actually supplied against each part of what was asked for; a status update meets only a request for one. '
       + 'A row you do not decide stays waiting and goes to the next decider. For each STALLED row: work_validate(action="retask", task_id, '
       + 'directive="<the next concrete step>") if it can go on; no move means its work has stopped. Never poke, never reassign, never send_to_agent(intent="ASSIGN").]';
     const msgId = uuidv4();
