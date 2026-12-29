@@ -98,11 +98,11 @@ export function endOwnerTasksOf(agentId: string, reason: string): void {
 }
 
 export interface OwnerTask {
-  id: string; agentId: string; question: string; taskId: string | null; browser: number;
+  id: string; agentId: string; turn: number | null; question: string; taskId: string | null; browser: number;
   messageId: string; seq: number; conversationId: string | null; thread: string | null; channel: string; at: number; endedAt: number | null; byHim: number;
 }
 /** The questions that reached him, newest first: the open ones, or all that were asked with one message. */
-const askedTasks = (messageId?: string): OwnerTask[] => getDb().prepare(`SELECT w.id, w.agent_id AS agentId, w.title AS question, w.parent_id AS taskId, w.intent = 'browser' AS browser,
+const askedTasks = (messageId?: string): OwnerTask[] => getDb().prepare(`SELECT w.id, w.agent_id AS agentId, w.origin_turn AS turn, w.title AS question, w.parent_id AS taskId, w.intent = 'browser' AS browser,
     m.id AS messageId, m.seq, m.conversation_id AS conversationId, c.thread_root AS thread, COALESCE(c.channel, 'dashboard') AS channel, m.sent_at AS at,
     w.closed_at AS endedAt, ${abandonedBySql('w', 'owner')} AS byHim
   FROM work w JOIN messages m ON m.id = w.root_id LEFT JOIN conversations c ON c.id = m.conversation_id
@@ -220,24 +220,35 @@ export function assignToOwner(agentId: string, args: Record<string, unknown>): s
   return `[OK] The owner's task: "${question}". It stands in their Activity until it is answered. If your words this turn do not ask it yet, ask it now, then go on or end your turn.${heldLine(agentId)}`;
 }
 
-/** The promises with no time of their own that the agent made for the request these questions were asked for, and still
- *  owes: none while another question of that turn waits, once the owner called the request off, or when a turn from
- *  `since`, the one that read his answer, was stopped by him or sent something to the person it is owed to. */
-function promisesWaitingOn(asked: OwnerTask[], since: number | null): Array<{ id: string; words: string; request: string | null }> {
-  return getDb().prepare(`SELECT DISTINCT c.id, c.title AS words, CASE WHEN c.root_id NOT LIKE 'turn:%' THEN c.root_id END AS request
-    FROM work w JOIN turns t ON t.agent_id = w.agent_id AND t.turn_number = w.origin_turn
+/** The promises with no time of their own that these questions were asked for, and that are still owed: those of the
+ *  request a question was asked for or, when none stands there, the newest one to the same contact within a day of it.
+ *  None once the owner called the request off or stopped a turn from `since`, the one that read his answer. `due`: no
+ *  other question of that turn waits, and no turn from `since` sent something to the person it is owed to. */
+function promisesWaitingOn(asked: OwnerTask[], since: number | null): Array<{ id: string; words: string; request: string | null; turn: number; due: number }> {
+  const madeIn = (turns: string, p: string): string => `EXISTS (SELECT 1 FROM turns t LEFT JOIN messages e ON e.id = t.root_id WHERE t.agent_id = w.agent_id
+        AND t.turn_number IN (${turns}) AND (${p}.root_id IN (t.root_id, 'turn:' || t.turn_number) OR ${p}.id = e.task_id))`;
+  const open = "work n WHERE n.agent_id = w.agent_id AND n.kind = 'commitment' AND n.state = 'open'";
+  return getDb().prepare(`SELECT c.id, c.title AS words, CASE WHEN c.root_id NOT LIKE 'turn:%' THEN c.root_id END AS request, MAX(w.origin_turn) AS turn,
+      NOT EXISTS (SELECT 1 FROM work o WHERE o.root_kind = '${OWNER_TASK}' AND o.state = 'open' AND o.agent_id = w.agent_id AND o.origin_turn = w.origin_turn)
+      AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.agent_id = c.agent_id AND d.turn_number >= @since AND d.conversation_id = c.conversation_id AND d.outcome IN ('delivered', 'pending')) AS due
+    FROM json_each(@asked) q JOIN work w ON w.id = q.key
     JOIN work c ON c.agent_id = w.agent_id AND c.kind = 'commitment' AND c.state = 'open' AND c.next_attempt_at IS NULL
-      AND (c.root_id IN (t.root_id, 'turn:' || t.turn_number) OR c.id = (SELECT e.task_id FROM messages e WHERE e.id = t.root_id))
-    WHERE w.id IN (SELECT value FROM json_each(@asked))
-      AND NOT EXISTS (SELECT 1 FROM work o WHERE o.root_kind = '${OWNER_TASK}' AND o.state = 'open' AND o.agent_id = w.agent_id AND o.origin_turn = w.origin_turn)
-      AND NOT EXISTS (SELECT 1 FROM work a WHERE a.id = 'ask:' || c.root_id AND ${abandonedBySql('a', 'owner')})
+      AND (${madeIn('w.origin_turn, (SELECT m.turn_number FROM messages m WHERE m.id = w.root_id)', 'c')} OR (NOT EXISTS (SELECT 1 FROM ${open} AND ${madeIn('w.origin_turn', 'n')})
+        AND c.id = (SELECT n.id FROM ${open} AND n.conversation_id = q.value AND ABS(n.opened_at - (SELECT unixepoch(t.started_at) * 1000 FROM turns t
+          WHERE t.agent_id = w.agent_id AND t.turn_number = w.origin_turn)) < 86400000 ORDER BY n.opened_at DESC, n.rowid DESC LIMIT 1)))
+    WHERE NOT EXISTS (SELECT 1 FROM work a WHERE a.id = 'ask:' || c.root_id AND ${abandonedBySql('a', 'owner')})
       AND NOT EXISTS (SELECT 1 FROM turns s WHERE s.agent_id = c.agent_id AND s.turn_number >= @since AND s.exit_reason = 'stop')
-      AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.agent_id = c.agent_id AND d.turn_number >= @since AND d.conversation_id = c.conversation_id AND d.outcome IN ('delivered', 'pending'))`)
-    .all({ asked: JSON.stringify(asked.map((q) => q.id)), since }) as Array<{ id: string; words: string; request: string | null }>;
+    GROUP BY c.id`)
+    .all({ asked: JSON.stringify(Object.fromEntries(asked.map((q) => [q.id, workFor(q.agentId, q.turn)]))), since }) as Array<{ id: string; words: string; request: string | null; turn: number; due: number }>;
 }
 
+/** What the agent asked him in the turn that read his answer follows that question up: it goes on for the request of
+ *  `turn`, so the wake waits for its end. False when nothing was asked. */
+const followedUp = (agentId: string, read: number | null, turn: number): boolean => getDb().prepare(`UPDATE work SET origin_turn = ?
+  WHERE agent_id = ? AND origin_turn = ? AND root_kind = '${OWNER_TASK}' AND state = 'open' AND parent_id IS NULL`).run(turn, agentId, read).changes > 0;
+
 /** Ends these questions and, in the same unit, writes the agent's wake for what waited on them: a task it can go on with,
- *  or each promise it still owes. */
+ *  or each promise it still owes, unless it asked on: then the last question's end brings it. */
 async function endAndGoOn(find: () => OwnerTask[], by: 'agent' | 'owner', reason: string, how: string): Promise<boolean> {
   const { redriveWithoutReply } = await import('../agent/agent-notice.js');
   return withUnit(() => {
@@ -249,7 +260,8 @@ async function endAndGoOn(find: () => OwnerTask[], by: 'agent' | 'owner', reason
       const wake = (id: string, next: string, request?: string | null): void => void redriveWithoutReply({ toAgentId, fromAgentId: null, taskId: id, request,
         content: `[Engine hint: the owner ${how} ${these.map((q) => `"${q.question}"`).join(' and ')}. ${next} If you still lack the answer, ask for it unless you just did; never guess it. [${id}]]` });
       if (taskId) wake(taskId, 'Go on with the task.');
-      else for (const p of promisesWaitingOn(these, read)) wake(p.id, `Your promise is still open: "${p.words}". If you have not kept it yet, keep it now; then close it with work_close_request(action="commitment").`, p.request);
+      const owed = taskId ? [] : promisesWaitingOn(these, read), later = owed.length > 0 && followedUp(toAgentId, read, owed[0].turn);
+      for (const p of owed) if (p.due && !(later && p.turn === owed[0].turn)) wake(p.id, `Your promise is still open: "${p.words}". If you have not kept it yet, keep it now; then close it with work_close_request(action="commitment").`, p.request);
     }
     return asked.length > 0;
   });

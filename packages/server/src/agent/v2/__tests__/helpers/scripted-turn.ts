@@ -71,6 +71,14 @@ export function freshDesk(migrate: () => void): void {
   toolsRun.length = 0;
 }
 
+/** A restart as the database sees it: closed, and opened again from its bytes. */
+export function reopenDesk(): void {
+  const bytes = db().serialize();
+  db().close();
+  state.db = new Database(bytes);
+  db().pragma('foreign_keys = ON');
+}
+
 export const forcedCalls = (): number => model.calls.filter((c) => c.forceReply === true).length;
 /** The give-up cards the owner was shown: the platform's own rows, one per request held. */
 export const cards = (): string[] => (db().prepare("SELECT content FROM messages WHERE role = 'system' AND content LIKE '%stopped trying%'")
