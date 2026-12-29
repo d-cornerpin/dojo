@@ -1273,9 +1273,9 @@ export function openCommitment(p: OpenCommitmentInput): string | null {
       INSERT INTO work (
         id, kind, agent_id, requester, requester_id, conversation_id,
         root_kind, root_id, state, intent, wakes, closes_thread,
-        title, opened_at, updated_at
-      ) VALUES (?, 'commitment', ?, 'agent', ?, ?, 'commitment', ?, 'open', 'commitment', 0, 0, ?, ?, ?)
-    `).run(id, p.agentId, p.agentId, conversationId, rootId, description, at, at);
+        title, origin_turn, opened_at, updated_at
+      ) VALUES (?, 'commitment', ?, 'agent', ?, ?, 'commitment', ?, 'open', 'commitment', 0, 0, ?, ?, ?, ?)
+    `).run(id, p.agentId, p.agentId, conversationId, rootId, description, p.turnNumber, at, at);
     appendEvent(id, 'opened', p.agentId, {
       turn_number: p.turnNumber, source_message_id: p.sourceMessageId, conversation_id: conversationId,
     });

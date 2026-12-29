@@ -1,9 +1,11 @@
 // Per reply, the model's verdicts on what it claims, in one request; the floors' receipts still decide. A turn that opened
-// work other than an owner question is not asked about a standing promise or a later follow-up (the row keeps it). One word list remains, for board state, in the unsure band.
+// work other than an owner question is not asked about a standing promise (the row keeps it), nor about a later follow-up when that
+// row brings the agent back. One word list remains, for board state, in the unsure band.
 
 import { isBareNoReplySentinel, stripMoodMarker } from '@dojo/shared';
 import type { Question } from '../decide.js';
 import { judgment } from '../decision-hooks.js';
+import { comesBackSql } from './open-work-names.js';
 import type { AgentTurnState } from './state.js';
 import type { PostCallClassifyContext } from './steps/post-call-classify/index.js';
 
@@ -47,7 +49,7 @@ export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassif
       tool_calls_this_turn: state.toolResults.map((r) => r.name).filter(Boolean),
     };
     const { standing_promise, promises_later_follow_up, gives_up_on_request, told_to_ask_someone, ...rest } = QUESTIONS;
-    const claims = openedWorkThisTurn(ctx) ? rest : { ...rest, standing_promise, promises_later_follow_up };
+    const claims = { ...rest, ...(!openedWorkThisTurn(ctx) && { standing_promise }), ...(!openedWorkThisTurn(ctx, false, comesBackSql('w')) && { promises_later_follow_up }) };
     const questions = !checkGiveUp ? claims : { ...claims, gives_up_on_request, ...(openedWorkThisTurn(ctx, true) && { told_to_ask_someone }) };
     const e: { messageId: string; said?: Partial<Record<ReplyClaim, boolean>>; settled: Promise<void> } = { messageId, settled: Promise.resolve() };
     e.settled = judgment('reply_claims', { agentId, state: stateForModel, questions })
@@ -90,10 +92,10 @@ function withListInBand(said: Partial<Record<ReplyClaim, boolean>>, asked: objec
 }
 
 /** Did this turn open a work row: a task, a schedule or a commitment, which records any lasting promise, or with
- *  `forOwner` a question to the owner? A read that cannot run says no, so the reply is still examined. */
-function openedWorkThisTurn({ db, agentId, turnNumber }: PostCallClassifyContext, forOwner = false): boolean {
+ *  `forOwner` a question to the owner? `that` narrows the rows. A read that cannot run says no, so the reply is still examined. */
+function openedWorkThisTurn({ db, agentId, turnNumber }: PostCallClassifyContext, forOwner = false, that = '1'): boolean {
   try {
-    return !!db.prepare("SELECT 1 FROM work w WHERE (w.agent_id = ? OR w.requester_id = ?) AND w.origin_turn = ? AND (w.root_kind = 'owner') = ? LIMIT 1").get(agentId, agentId, turnNumber, Number(forOwner));
+    return !!db.prepare(`SELECT 1 FROM work w WHERE (w.agent_id = ? OR w.requester_id = ?) AND w.origin_turn = ? AND (w.root_kind = 'owner') = ? AND ${that} LIMIT 1`).get(agentId, agentId, turnNumber, Number(forOwner));
   } catch { return false; }
 }
 
