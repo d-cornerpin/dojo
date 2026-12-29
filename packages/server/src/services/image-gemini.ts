@@ -138,6 +138,7 @@ async function uploadToGoogle(file: InputFile, c: ShapeCall): Promise<string> {
   const uploadAt = start.headers.get('x-goog-upload-url');
   if (!start.ok || !uploadAt) throw await refused(start);
   const sent = await fetch(uploadAt, {
+    redirect: 'error', // A replayable redirect would buffer the upload.
     method: 'POST', signal: c.signal, body: await effectFs.openAsBlob(checkedPath(file)),
     headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
   });

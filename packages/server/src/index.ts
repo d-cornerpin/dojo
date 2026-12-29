@@ -257,6 +257,9 @@ async function main(): Promise<void> {
   }
   runMigrations();
 
+  await (await import('./agent/effects/transcode.js')).sweepRecordings()
+    .catch(error => logger.warn('Could not remove old recordings', { error: String(error) }));
+
   // 3b. One-shot cleanup: dangling model pointers and held-call cards nothing waits on. After the port bind
   // (a duplicate instance must not rewrite the running box's rows) and after the migrations.
   try {

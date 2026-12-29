@@ -39,7 +39,7 @@ import { recordCost, clipCharge, openMediaUsd } from '../../../costs/tracker.js'
 import { getFileCategory } from '../../../gateway/upload-store.js';
 import { exceededBudget } from '../../../costs/spend.js';
 import { WALL_ESTIMATE_USD } from '../../../costs/budget.js';
-import { resolveAttachmentPath, fetchAudioUrl, transcribeAudio } from '../../../services/transcription.js';
+import { resolveAttachmentPath, fetchAudioUrl, transcribeAudio, type RecordingFile } from '../../../services/transcription.js';
 import { submitVideoJob } from '../../../services/video-generation.js';
 import type { ToolHandler, ToolHandlerMap } from '../handler.js';
 import { turnContext } from '../../turn-context.js';
@@ -482,8 +482,9 @@ const handlers = {
       if (overLimit) return { content: overLimit, isError: true };
     }
 
-    // Resolve to a buffer + mime + filename.
-    let audio: Buffer;
+    // Resolve to a file on disk + mime + filename.
+    let audio: RecordingFile;
+    let dispose: (() => Promise<void>) | undefined;
     let mimeType: string;
     let filename: string;
     // What the audit line names this source as: the attachment id, the resolved
@@ -502,7 +503,7 @@ const handlers = {
         return { content, isError: true };
       }
       try {
-        audio = effectFs.readFileSync(resolved.path);
+        audio = { path: resolved.path, blob: await effectFs.openAsBlob(resolved.path) };
       } catch (err) {
         content = `Error: failed to read attachment from disk: ${err instanceof Error ? err.message : String(err)}`;
         isError = true;
@@ -519,7 +520,7 @@ const handlers = {
         return { content, isError };
       }
       try {
-        audio = effectFs.readFileSync(resolvedPath);
+        audio = { path: resolvedPath, blob: await effectFs.openAsBlob(resolvedPath) };
       } catch (err) {
         content = `Error: failed to read file: ${err instanceof Error ? err.message : String(err)}`;
         isError = true;
@@ -546,16 +547,21 @@ const handlers = {
         isError = true;
         return { content, isError };
       }
-      audio = fetched.buffer;
+      audio = fetched;
+      dispose = fetched.dispose;
       mimeType = fetched.mimeType;
       filename = fetched.filename;
       sourceLabel = `url ${urlArg}`;
     }
 
-    auditLog(agentId, 'transcribe_audio', sourceLabel.slice(0, 200), 'success',
-      `Source ${sourceLabel}, ${audio.length} bytes`);
-
-    const result = await transcribeAudio({ agentId, audio, mimeType, filename, language }, choice);
+    let result: Awaited<ReturnType<typeof transcribeAudio>>;
+    try {
+      auditLog(agentId, 'transcribe_audio', sourceLabel.slice(0, 200), 'success',
+        `Source ${sourceLabel}, ${audio.blob.size} bytes`);
+      result = await transcribeAudio({ agentId, audio, mimeType, filename, language }, choice);
+    } finally {
+      await dispose?.().catch(err => logger.warn('Recording cleanup failed', { error: String(err) }));
+    }
     if (!result.ok) {
       // Honest stop identity: the user's button is not a transcription failure.
       content = result.code === 'STOPPED' ? result.error : `Transcription failed: ${result.error}`;

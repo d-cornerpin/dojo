@@ -2,8 +2,11 @@
 // 16 kHz mono 16-bit PCM. Any other WAV (44.1/48 kHz, stereo, 24-bit, float, damaged) goes
 // through the existing ffmpeg conversion. ffmpeg and the speech engines are mocks.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
-const sttMock = vi.hoisted(() => vi.fn(async (_a: Buffer, _o: unknown) => ({ text: 'ok', durationMs: 1 })));
+const sttMock = vi.hoisted(() => vi.fn(async (_a: Blob, _o: unknown) => ({ text: 'ok', durationMs: 1 })));
 const decodeMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../voice/stt-service.js', () => ({
@@ -37,12 +40,18 @@ function makeWav(sampleRate: number, channels: number, bits: number, numSamples:
   head.write('RIFF', 0, 'ascii'); head.writeUInt32LE(body.length, 4);
   return Buffer.concat([head, body]);
 }
-const run = (audio: Buffer) => transcribeAudio({ audio, mimeType: 'audio/wav', filename: 'a.wav', agentId: 'a1' });
+const dir = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'wav-format-'));
+async function onDisk(bytes: Buffer) {
+  const file = path.join(dir, 'a.wav');
+  fs.writeFileSync(file, bytes);
+  return { path: file, blob: await fs.openAsBlob(file), dispose: async () => {} };
+}
+const run = async (bytes: Buffer) => transcribeAudio({ audio: await onDisk(bytes), mimeType: 'audio/wav', filename: 'a.wav', agentId: 'a1' });
 
 beforeEach(() => {
   sttMock.mockClear();
   decodeMock.mockReset();
-  decodeMock.mockImplementation(async () => makeWav(16000, 1, 16, 100));
+  decodeMock.mockImplementation(() => onDisk(makeWav(16000, 1, 16, 100)));
 });
 
 describe('709 only real 16 kHz mono 16-bit PCM skips the conversion', () => {
@@ -51,7 +60,7 @@ describe('709 only real 16 kHz mono 16-bit PCM skips the conversion', () => {
     await run(wav);
     expect(decodeMock).not.toHaveBeenCalled();
     expect(sttMock).toHaveBeenCalledTimes(1);
-    expect(sttMock.mock.calls[0][0]).toBe(wav);
+    expect(Buffer.from(await sttMock.mock.calls[0][0].arrayBuffer()).equals(wav)).toBe(true);
   });
   it('44.1 kHz mono is converted', async () => { await run(makeWav(44100, 1, 16, 100)); expect(decodeMock).toHaveBeenCalledTimes(1); });
   it('16 kHz stereo is converted', async () => { await run(makeWav(16000, 2, 16, 100)); expect(decodeMock).toHaveBeenCalledTimes(1); });
@@ -67,4 +76,12 @@ describe('709 only real 16 kHz mono 16-bit PCM skips the conversion', () => {
     expect(decodeMock).toHaveBeenCalledTimes(1);
     expect(r.ok).toBe(true);
   });
+});
+
+it('passes the existing WAV to Whisper without reading the full recording', async () => {
+  const blob = new Blob([makeWav(16000, 1, 16, 50000)]);
+  const whole = vi.spyOn(blob, 'arrayBuffer');
+  await transcribeAudio({ audio: { path: 'checked', blob }, mimeType: 'audio/wav', filename: 'a.wav', agentId: 'a1' });
+  expect(sttMock.mock.calls.at(-1)?.[0]).toBe(blob);
+  expect(whole).not.toHaveBeenCalled();
 });

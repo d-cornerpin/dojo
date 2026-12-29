@@ -4,7 +4,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { pcmFloatToWav } from '../../voice/wav.js';
 
 vi.mock('../../agent/effects/transcode.js', () => ({
-  decodeToWav16kMono: async () => pcmFloatToWav(new Float32Array(16_000 * 30), 16_000),
+  decodeToWav16kMono: async () => ({
+    path: 'converted.wav', blob: new Blob([pcmFloatToWav(new Float32Array(16_000 * 30), 16_000)]), dispose: async () => {},
+  }),
   extractAudioFromVideo: vi.fn(),
 }));
 vi.mock('../../voice/stt-service.js', () => ({ transcribeBuffer: vi.fn(), isWhisperBinaryAvailable: () => false }));
@@ -24,7 +26,7 @@ describe('a phone recording sent to a cloud model', () => {
     }) as unknown as typeof globalThis.fetch;
 
     const result = await transcribeAudio(
-      { agentId: 'a1', audio: Buffer.from('caff-bytes'), mimeType: 'audio/mpeg', filename: 'Audio Message.caf' },
+      { agentId: 'a1', audio: { path: 'Audio Message.caf', blob: new Blob(['caff-bytes']) }, mimeType: 'audio/mpeg', filename: 'Audio Message.caf' },
       { kind: 'cloud', modelId: 'm', providerId: 'p', apiModelId: 'whisper-1' },
     );
 

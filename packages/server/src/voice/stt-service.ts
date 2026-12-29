@@ -44,7 +44,7 @@ export function parseSttModelKey(key: string): ParsedSttModel {
 interface SttEngine {
   readonly key: string;
   load(): Promise<void>;
-  transcribeBuffer(audio: Buffer, options?: { language?: string; mime?: string }): Promise<{ text: string; durationMs: number }>;
+  transcribeBuffer(audio: Buffer | Blob, options?: { language?: string; mime?: string }): Promise<{ text: string; durationMs: number }>;
   dispose(): Promise<void>;
 }
 
@@ -202,17 +202,20 @@ class WhisperEngine implements SttEngine {
     }, delay);
   }
 
-  async transcribeBuffer(audio: Buffer, options: { language?: string; mime?: string } = {}): Promise<{ text: string; durationMs: number }> {
+  async transcribeBuffer(audio: Buffer | Blob, options: { language?: string; mime?: string } = {}): Promise<{ text: string; durationMs: number }> {
     await this.load();
     if (!this.server) throw new Error('whisper-server not running');
     const start = Date.now();
     const form = new FormData();
-    const blob = new Blob([new Uint8Array(audio)], { type: options.mime ?? 'audio/wav' });
+    const blob = Buffer.isBuffer(audio) ? new Blob([audio], { type: options.mime ?? 'audio/wav' })
+      : audio.slice(0, audio.size, options.mime ?? 'audio/wav');
     form.append('file', blob, 'utterance.wav');
     form.append('response_format', 'json');
     if (options.language) form.append('language', options.language);
     form.append('temperature', '0.0');
-    const res = await fetch(`http://127.0.0.1:${this.server.port}/inference`, { method: 'POST', body: form });
+    const res = await fetch(`http://127.0.0.1:${this.server.port}/inference`, {
+      method: 'POST', body: form, redirect: 'error', // Never hold a replay copy of a disk recording.
+    });
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       throw new Error(`whisper inference failed: ${res.status} ${errText}`);
@@ -300,13 +303,21 @@ class MoonshineEngine implements SttEngine {
     await this.pipelinePromise;
   }
 
-  async transcribeBuffer(audio: Buffer, _options: { language?: string; mime?: string } = {}): Promise<{ text: string; durationMs: number }> {
+  async transcribeBuffer(audio: Buffer | Blob, _options: { language?: string; mime?: string } = {}): Promise<{ text: string; durationMs: number }> {
     await this.load();
     if (!this.pipelinePromise) throw new Error('moonshine pipeline not ready');
     const pipe = await this.pipelinePromise;
     const start = Date.now();
     // The voice WS passes a WAV-wrapped 16 kHz mono Float32 buffer (see pcmFloatToWav); Moonshine needs
     // the raw PCM samples.
+    // One allocation. A Blob's arrayBuffer would hold both the pieces and their join.
+    if (!Buffer.isBuffer(audio)) {
+      const whole = Buffer.allocUnsafe(audio.size);
+      let at = 0;
+      for await (const piece of audio.stream()) { whole.set(piece, at); at += piece.length; }
+      if (at !== whole.length) throw Error('The recording changed while reading it.');
+      audio = whole;
+    }
     const pcm = wavToFloat32(audio);
     // At most 30 s at a time, in pieces of about equal length cut at a quiet 20 ms: the library allows 6 tokens
     // per WHOLE second of a piece, so a short last piece would lose its words.
@@ -392,7 +403,7 @@ export async function ensureSttReady(modelKey: string = DEFAULT_STT_MODEL_KEY, s
 }
 
 export function transcribeBuffer(
-  audio: Buffer,
+  audio: Buffer | Blob,
   options: { modelKey?: string; language?: string; mime?: string; session?: AbortSignal } = {},
 ): Promise<{ text: string; durationMs: number }> {
   return recognize(options.modelKey ?? DEFAULT_STT_MODEL_KEY, options.session,

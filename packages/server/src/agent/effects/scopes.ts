@@ -23,7 +23,7 @@ import { homeDir } from '../../home.js';
 // PROGRAMS A TOOL LEGITIMATELY SPAWNS whose argv it builds itself: the capability carries the program
 // (gate-loop provenance) and the argv is audited, not matched. A LIST, not a predicate; a census holds it.
 export const CARRIED_PROGRAMS: Readonly<Record<string, string>> = {
-  ffmpeg: 'the transcoder transcribe_audio spawns to reach 16 kHz mono PCM WAV; its argv is two platform-generated temp paths, so the PROGRAM is what the declaration can honestly name',
+  ffmpeg: 'the transcoder transcribe_audio spawns to reach 16 kHz mono PCM WAV; its argv is the checked recording and a platform-generated temp path, so the PROGRAM is what the declaration can honestly name',
   /** Keyed by the ABSOLUTE path the process door is asked for; one call site (`inspect/sql-child.ts`). */
   [process.execPath]: 'node, for dojo_inspect\'s sql view: argv is the fixed inline child source; the query is stdin data, run on a read-only connection',
 };

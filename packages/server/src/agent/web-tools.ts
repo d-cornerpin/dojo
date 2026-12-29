@@ -38,7 +38,7 @@ export async function readCapped(response: Response, maxBytes: number): Promise<
 
 import { assertPublicHttpTarget, NetGuardError } from './net-guard.js';
 import { isPrimaryAgent } from '../config/platform.js';
-import { phasedTransferDeadline } from '../services/transfer-deadline.js';
+import { failureReason, phasedTransferDeadline } from '../services/transfer-deadline.js';
 
 const logger = createLogger('web-tools');
 
@@ -77,14 +77,6 @@ async function processSearchQueue(): Promise<void> {
   }
 
   searchQueueProcessing = false;
-}
-
-/** An error's message with the reason Node keeps in `cause` ("fetch failed" alone says nothing). */
-function failureReason(err: unknown): string {
-  if (!(err instanceof Error)) return String(err);
-  const cause = err.cause as { code?: string; message?: string } | undefined;
-  const why = [cause?.code, cause?.message].filter(Boolean).join(' ');
-  return why ? `${err.message} (${why})` : err.message;
 }
 
 function enqueueSearch(execute: () => Promise<string>): Promise<string> {

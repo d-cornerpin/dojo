@@ -1859,7 +1859,7 @@ export const toolDefinitions: ToolDefinition[] = [
     // `attachment_id` names its file INDIRECTLY, so `via` declares the
     // indirection and the gate loop resolves it with the handler's own reader;
     // a stale id resolves to nothing, grants nothing. Every source is
-    // transcoded through ffmpeg, whose argv is a temp pair no scope names.
+    // transcoded through ffmpeg, whose output is a temp path no scope names.
     effects: [
       { kind: 'fs_read', from: 'args.attachment_id', via: 'attachment_row' },
       { kind: 'fs_read', from: 'args.path' },
