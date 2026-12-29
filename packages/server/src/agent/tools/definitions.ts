@@ -2016,7 +2016,7 @@ export const toolDefinitions: ToolDefinition[] = [
   {
     name: 'keyboard_type',
     writes: true,
-    description: 'Type text or press key combinations. Use for filling forms, entering commands, or keyboard shortcuts.',
+    description: 'Type text or keys into the front app. For a web page use web_browse if you have it: it checks fields.',
     effects: [{ kind: 'proc', from: 'derived:cliclick' }],
     input_schema: {
       type: 'object',
@@ -2029,7 +2029,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'screen_screenshot',
-    description: 'Take a screenshot and describe what is visible using a vision model, this is for YOU to perceive the screen (then act, e.g. before mouse_click to find targets). Returns a text description with approximate coordinates for interactive elements. Pass `query` to focus the description on what you\'re looking for (recommended).\n\nIMPORTANT, do NOT use this to "show the user the screen." If the user wants to SEE your live screen, watch what you are doing, or take control of this Mac remotely (common when they\'re away and need to click/approve something here), use `screen_broadcast` instead, it opens a live, interactive viewer in their canvas. screen_screenshot only gives YOU a still snapshot; it shows the user nothing.',
+    description: 'A vision model describes a picture of the screen, for YOU to see it (then act). Costs a model call: for a web page use web_browse, for a scriptable app applescript_run, if you have them; use this when they cannot show the answer. Gives [x,y] points to click where it can place controls; name the controls in `query`.\n\nIMPORTANT, do NOT use this to "show the user the screen." If the user wants to SEE your live screen, watch what you are doing, or take control of this Mac remotely (common when they\'re away and need to click/approve something here), use `screen_broadcast` instead, it opens a live, interactive viewer in their canvas. screen_screenshot only gives YOU a still snapshot; it shows the user nothing.',
     effects: [
       { kind: 'proc', from: 'derived:screencapture' },
       { kind: 'fs_write', from: 'derived:the screenshot temp directory', aside: true },
