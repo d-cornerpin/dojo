@@ -8,7 +8,6 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import type { ExportManifest } from '@dojo/shared';
-import unzipper from 'unzipper';
 import Database from 'better-sqlite3';
 import { closeDb, getDb } from '../db/connection.js';
 import { migrationAheadOfBuild } from '../db/migrations.js';
@@ -41,7 +40,7 @@ const readableManifest = z.object({
 // Takes a PATH to the zip. unzipper's seek-based reader pulls only the small manifest.json, so a multi-GB
 // export is never read whole (a whole-file read caps at 2^31-1 bytes).
 export async function readManifestFromZip(zipPath: string): Promise<ExportManifest> {
-  const dir = await unzipper.Open.file(zipPath);
+  const dir = await (await import('unzipper')).default.Open.file(zipPath);
   const manifestEntry = dir.files.find((f) => f.path === 'manifest.json');
   if (!manifestEntry) {
     throw new Error('Invalid export file: no manifest.json found');
@@ -65,7 +64,7 @@ export async function verifyArchive(
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-verify-'));
   const payloadPath = path.join(tmpDir, 'payload.enc');
   try {
-    const outerDir = await unzipper.Open.file(zipPath);
+    const outerDir = await (await import('unzipper')).default.Open.file(zipPath);
     const payloadEntry = outerDir.files.find((f) => f.path === 'payload.enc');
     if (!payloadEntry) {
       throw new Error('Invalid export file: no encrypted payload found');
@@ -145,7 +144,7 @@ async function runImport(
   try {
     // Stream the encrypted payload to disk, hashing as it flows so the checksum needs no buffering.
     broadcastProgress('decrypt', 12, 'Reading encrypted payload...');
-    const outerDir = await unzipper.Open.file(zipPath);
+    const outerDir = await (await import('unzipper')).default.Open.file(zipPath);
     const payloadEntry = outerDir.files.find((f) => f.path === 'payload.enc');
     if (!payloadEntry) {
       throw new Error('Invalid export file: no encrypted payload found');
@@ -201,7 +200,7 @@ async function runImport(
     // Extract the inner zip, streaming each entry to disk.
     broadcastProgress('extract', 35, 'Extracting files...');
     fs.mkdirSync(extractRoot, { recursive: true });
-    const innerDir = await unzipper.Open.file(innerZipPath);
+    const innerDir = await (await import('unzipper')).default.Open.file(innerZipPath);
     // Links are made last, so no entry is ever written through one.
     const links: Array<[target: string, dest: string]> = [];
     for (const file of innerDir.files) {

@@ -5,7 +5,6 @@
 // call's own effect declaration named.
 import * as effectFs from './effects/fs.js';
 import path from 'node:path';
-import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont } from 'pdf-lib';
 import { createLogger } from '../logger.js';
 import type { ToolDefinition } from './tools/types.js';
@@ -230,7 +229,7 @@ async function textFaces(pdfDoc: PDFDocument, faces: StandardFonts[], text: stri
   if ([...text].every((ch) => /[\t\n\r]/.test(ch) || builtIn.has(ch.codePointAt(0)!))) {
     return { fonts, write: (s: string) => s, lacking };
   }
-  pdfDoc.registerFontkit(fontkit);
+  pdfDoc.registerFontkit((await import('@pdf-lib/fontkit')).default);
   const unicode = await pdfDoc.embedFont(effectFs.readFileSync(UNICODE_FONT), { subset: true });
   const has = new Set(unicode.getCharacterSet());
   const write = (s: string): string => [...s.replace(/[^\S\n]/g, ' ')].filter((ch) => {

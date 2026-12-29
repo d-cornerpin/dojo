@@ -8,7 +8,7 @@
 // walk the user through during the training-mat session.
 
 import path from 'node:path';
-import unzipper from 'unzipper';
+import type unzipper from 'unzipper';
 import YAML from 'yaml';
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../logger.js';
@@ -99,7 +99,7 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
   // ── 1. Parse the zip ──
   let zip: Zip;
   try {
-    zip = await unzipper.Open.buffer(zipBuffer);
+    zip = await (await import('unzipper')).default.Open.buffer(zipBuffer);
   } catch (err) {
     throw new Error(`Not a valid zip file: ${err instanceof Error ? err.message : String(err)}`);
   }

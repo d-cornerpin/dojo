@@ -2,7 +2,6 @@
 // Secrets are stripped by scrub.ts and replaced with {{NEEDS_FROM_USER:LABEL}} placeholders; the Trainer does
 // a second pass for patterns the deterministic scrubber missed and writes the setup README.
 
-import archiver from 'archiver';
 import { Readable, PassThrough } from 'node:stream';
 // Readable is part of the return type so callers know they can pipe it.
 import { createLogger } from '../logger.js';
@@ -298,7 +297,7 @@ export async function exportTechnique(
   };
 
   // Stream the zip
-  const archive = archiver('zip', { zlib: { level: 6 } });
+  const archive = (await import('archiver')).default('zip', { zlib: { level: 6 } });
   const passthrough = new PassThrough();
   archive.on('error', (err) => passthrough.destroy(err));
   archive.pipe(passthrough);

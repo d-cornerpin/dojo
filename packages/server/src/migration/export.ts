@@ -6,7 +6,6 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import archiver from 'archiver';
 import { getDb } from '../db/connection.js';
 import { copyTree, PROGRAM_ITEMS } from './fs-copy.js';
 import type { ExportManifest } from '@dojo/shared';
@@ -225,7 +224,8 @@ function listTechniqueNames(): string[] {
   });
 }
 
-export function createZipFromDir(dirPath: string, outputPath: string, exclude: string[] = []): Promise<void> {
+export async function createZipFromDir(dirPath: string, outputPath: string, exclude: string[] = []): Promise<void> {
+  const { default: archiver } = await import('archiver');
   return new Promise((resolve, reject) => {
     const output = fs.createWriteStream(outputPath);
     const archive = archiver('zip', { zlib: { level: 6 } });
@@ -260,7 +260,8 @@ export function createZipFromDir(dirPath: string, outputPath: string, exclude: s
   });
 }
 
-export function createFinalZip(outputPath: string, manifest: ExportManifest, payloadEncPath: string): Promise<void> {
+export async function createFinalZip(outputPath: string, manifest: ExportManifest, payloadEncPath: string): Promise<void> {
+  const { default: archiver } = await import('archiver');
   return new Promise((resolve, reject) => {
     const output = fs.createWriteStream(outputPath);
     const archive = archiver('zip', { zlib: { level: 1 } }); // light compression, payload already compressed
