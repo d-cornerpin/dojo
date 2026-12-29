@@ -23,6 +23,8 @@ export interface EngineSteerParams {
   atLoop: number;
   /** Latch key for a KEYED floor (the A2A enforcer latches per assign id). Absent = one-shot. */
   key?: string;
+  /** The other floors whose facts the same steer tells. */
+  also?: readonly SteerFloorId[];
   /** The stored row's text when it differs from the delivered steer (a long order is stored as its first line). */
   rowContent?: string;
   /** The requests whose put-backs this steer carries; recorded as shown when the steer reaches a model call. */
@@ -57,7 +59,7 @@ export function persistEngineSteer(
   }
   return advance(state, {
     steerQueue: enqueueSteer(state.steerQueue, {
-      floor: params.floor, content, key: params.key, atLoop: params.atLoop, shown: params.shown,
+      floor: params.floor, content, key: params.key, also: params.also, atLoop: params.atLoop, shown: params.shown,
     }),
   });
 }

@@ -13,7 +13,7 @@ import { wordsSentTo, wordsNotYetSent } from '../../deliveries.js';
 import { answerHeardSince, startLineHeard } from '../../person-shown-this-turn.js';
 import { PROACTIVE_SEND_DEMOTE_THRESHOLD, bumpProactiveSendStreak, getProactiveSendStreak } from '../../proactive-budget.js';
 import { continueLoop, proceed, type StepOutcome } from '../step-outcome.js';
-import { steerFired, type SteerFloorId } from '../../steer-queue.js';
+import { mayHold, steerFired, type SteerFloorId } from '../../steer-queue.js';
 import { persistEngineSteer } from '../../engine-steer.js';
 import { jobTaskOf } from './job-turn-end.js';
 import { noteDeliveryHeld, taskOwesDelivery, tasksOwingADelivery } from '../../../../tracker/owed-delivery.js';
@@ -56,17 +56,17 @@ function demoteToWorkingNote(
   } catch { return null; /* cosmetic; never block the turn */ }
 }
 
-/** Steer, don't suppress: hold the agent's final reply once (its bubble becomes a working note), steer the
- *  agent with the finding, and run the loop again so the agent decides. Returns null when this floor has
- *  already steered this turn, and the reply goes out as written. */
+/** Steer, don't suppress: hold the agent's final reply (its bubble becomes a working note), steer the agent with
+ *  the finding, and run the loop again so the agent decides. Returns null when this floor may not hold (`mayHold`),
+ *  and the reply goes out as written. */
 export function holdAndSteer(
   state: AgentTurnState,
   at: { agentId: string; messageId: string; turnNumber: number; sc: PostCallScratch; db?: PostCallClassifyContext['db'] },
   /** `unsent`: the reply stays owed, and the agent is shown the words nobody has; false when a live call heard them. Absent: the person has the answer.
    *  `standsFor`: the turn whose reply these words stay, in place of any before them, when the agent adds none; sends count from here. */
-  p: { floor: SteerFloorId; text: string; steer: string; key?: string; unsent?: boolean; standsFor?: TurnContext },
+  p: { floor: SteerFloorId; text: string; steer: string; key?: string; also?: readonly SteerFloorId[]; unsent?: boolean; standsFor?: TurnContext },
 ): StepOutcome | null {
-  if (steerFired(state.steerQueue, p.floor, p.key)) return null;
+  if (!mayHold(state.steerQueue, p.floor, p.key)) return null;
   at.sc.persistedContent = null;
   broadcast({ type: 'chat:chunk', agentId: at.agentId, messageId: at.messageId, content: '', done: true });
   const noteId = demoteToWorkingNote({ agentId: at.agentId, messageId: at.messageId, turnNumber: at.turnNumber, text: p.text }, at.db ? {
@@ -76,7 +76,7 @@ export function holdAndSteer(
   if (p.standsFor) Object.assign(p.standsFor, { deferredUserReplyWithTools: p.text, deferredNoteId: noteId });
   const owed = p.standsFor ? { replyHeld: 'stands', lastAssistantTextForIM: null, repliedToCounterpartyThisTurn: {} } as const : { replyHeld: p.unsent === undefined ? state.replyHeld : true };
   return continueLoop(persistEngineSteer(advance(state, owed), {
-    agentId: at.agentId, content: p.unsent ? `[Engine: nobody has received this reply you just wrote: "${p.text}"]\n${p.steer}\n[Engine: only you have seen that draft, so a correction would make no sense to them: give the whole reply, with no word about the draft.]` : p.steer, rowContent: p.steer, turnNumber: at.turnNumber, floor: p.floor, atLoop: state.loopCount, key: p.key,
+    agentId: at.agentId, content: p.unsent ? `[Engine: nobody has received this reply you just wrote: "${p.text}"]\n${p.steer}\n[Engine: only you have seen that draft, so a correction would make no sense to them: give the whole reply, with no word about the draft.]` : p.steer, rowContent: p.steer, turnNumber: at.turnNumber, floor: p.floor, atLoop: state.loopCount, key: p.key, also: p.also,
   }, { broadcast }));
 }
 
@@ -113,7 +113,8 @@ export function runCloseoutFloors(
     // After a held reply that stands, only words that follow a later send may be such a line.
     (state.replyHeld !== 'stands' || sendReachedPerson) &&
     (wholeRepeat || sendReachedPerson
-      || (persistedContent.trim().length <= REDUNDANT_CLOSEOUT_MAX_CHARS
+      // What was delivered is no answer when the promise floor found in it only a promise to start.
+      || (persistedContent.trim().length <= REDUNDANT_CLOSEOUT_MAX_CHARS && !steerFired(state.steerQueue, 'promise-floor', 'start')
         && turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null)))
   ) {
     // A hold returns before the persist step: carry the held words as the turn's iMessage text, so the end router still promotes and settles them; a start line the agent was asked about settles nothing by being repeated.

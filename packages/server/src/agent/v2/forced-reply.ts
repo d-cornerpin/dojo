@@ -8,6 +8,7 @@ import { inboundAsksNothing } from './classifiers/inbound-routing.js';
 import { quoteOf } from './steps/post-call-classify/closeout-floors.js';
 import { answerHeardSince, heardBeside, personShownALineThisTurn, startLineHeard } from './person-shown-this-turn.js';
 import { persistEngineSteer } from './engine-steer.js';
+import { mayHold } from './steer-queue.js';
 import { turnParkedTheJob } from './engine-exit.js';
 import { advance } from './state.js';
 import { userWords } from './turn-address.js';
@@ -50,7 +51,7 @@ export async function forcedReplyDue(
   p: AskAt,
 ): Promise<boolean> {
   const state = turnCtx.state!;
-  if (turnCtx.forcedReplySpent || state.engineCutExit !== null || turnParkedTheJob(p.agentId)) return false;
+  if (!mayHold(state.steerQueue, 'forced-reply') || state.engineCutExit !== null || turnParkedTheJob(p.agentId)) return false;
   const line = lineAlone(turnCtx, p);
   // Words beside a call may be the answer or only a working line: the agent is asked, with all a caller heard quoted.
   const beside = state.replyHeld ? '' : await heardBeside(p.agentId, turnCtx, line);
@@ -71,7 +72,7 @@ export async function forcedReplyDue(
     : `this run is due to deliver its ${kind} and has said nothing yet`;
   turnCtx.forcedReplySpent = true;
   turnCtx.state = persistEngineSteer(advance(state, { phase: 'preCallGates' }), {
-    agentId: p.agentId, turnNumber: p.turnNumber, floor: 'forced-reply', atLoop: state.loopCount,
+    agentId: p.agentId, turnNumber: p.turnNumber, floor: 'forced-reply', atLoop: state.loopCount, key: told === null ? undefined : 'asked',
     content: told === null ? `[Engine: ${owed}. Write it now.]`
       : `[Engine: all ${userWords(turnCtx.address)} has from you since their message is this: "${told}" If it only says you are starting or looking, or leaves out what that message asks, they still have nothing: `
         + 'write the answer or the result now. If it already answers them or confirms what they asked for, they need nothing more: reply [no-reply], do not confirm it again.]',

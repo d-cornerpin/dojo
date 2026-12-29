@@ -7,7 +7,7 @@ import { CLOSING_WORK_OPS, isWorkVerb, toolOpKey } from '../../../../tools/work-
 import { broadcast } from '../../../../gateway/ws.js';
 import { type AgentTurnState } from '../../state.js';
 import { persistEngineSteer } from '../../engine-steer.js';
-import { steerFired } from '../../steer-queue.js';
+import { mayHold } from '../../steer-queue.js';
 import { replyClaim } from '../../reply-claims.js';
 import { linkedTaskOf, joinOutstanding } from '../../../../work/ask-settlement.js';
 import { standing } from '../../work-lineage.js';
@@ -46,7 +46,6 @@ export function runPromiseFloor(
   // Four classes share the guards and one steer per turn: a promise to start with no work done, a standing promise
   // with nothing durable written, a claim about live state with no board read, and a later follow-up nothing scheduled.
   // Earlier classes take precedence. Exemptions are receipts (rows, tool results), never the reply's prose.
-  // One-shot: a second promise ending is logged and the turn ends rather than spins.
   const forwardPromise = replyClaim(ctx, 'only_promises_to_start') === true;
   const standingPromise = !forwardPromise && replyClaim(ctx, 'standing_promise') === true;
   const standingStateClaim = !forwardPromise && !standingPromise && replyClaim(ctx, 'asserts_board_state') === true ? persistedContent : null;
@@ -102,8 +101,8 @@ export function runPromiseFloor(
     if (laterUnkept || (!laterPromise && !didEffectfulWorkThisTurn && !transitionedATaskThisTurn && !openedFutureScheduledWorkThisTurn
       && !wroteSomethingDurableThisTurn && !readTheBoardThisTurn && !ownerHoldsItsTask && !notThisTurns)) {
       const quoted = persistedContent.replace(/\s+/g, ' ').trim().slice(0, 200);
-      if (steerFired(state.steerQueue, 'promise-floor')) {
-        logger.warn('promise floor: second promise ending, letting the turn end', {
+      if (!mayHold(state.steerQueue, 'promise-floor')) {
+        logger.warn('promise floor: the turn may not be held again, letting it end', {
           agentId, turnNumber, convKey: chosenConvKey,
         }, agentId);
       } else {
@@ -150,7 +149,7 @@ export function runPromiseFloor(
         // user already saw is never deleted.
         state = persistEngineSteer(
           state,
-          { agentId, content: steer, turnNumber, floor: 'promise-floor', atLoop: state.loopCount },
+          { agentId, content: steer, turnNumber, floor: 'promise-floor', atLoop: state.loopCount, key: forwardPromise ? 'start' : undefined },
           { broadcast },
         );
         logger.info('v2 promise floor: the reply cleared none of this class\'s receipts; steering the model', {

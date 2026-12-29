@@ -17,22 +17,25 @@ export interface SteerFloorSpec {
   readonly id: SteerFloorId;
   /** Lower delivers first. Ties break on enqueue order (FIFO within a priority). */
   readonly priority: number;
+  /** A check of the finished reply, which buys an agent call: a `fact` the record contradicts may take either of the turn's
+   *  two places, a `first` only the first; `apart` is outside the two, one of them in a turn. */
+  readonly hold?: 'fact' | 'first' | 'apart';
   readonly why: string;
 }
 
 /** Bands: 10s truth guards, 20s silence floors (a human is waiting), 40s loop health, 60s continuity,
  *  70s bookkeeping, 90s advice (never blocks). */
 export const STEER_PRECEDENCE: readonly SteerFloorSpec[] = [
-  { id: 'ungrounded-claim',      priority: 10, why: 'reply claims a delivery no send tool made' },
-  { id: 'delivery-denial',       priority: 11, why: 'reply denies a send the receipt ledger recorded' },
-  { id: 'failed-save-claim',     priority: 12, why: 'reply may claim a save or a file write that failed this turn' },
-  { id: 'uncommitted-promise',   priority: 13, why: 'reply says the promise is recorded and the work ledger holds nothing' },
+  { id: 'ungrounded-claim',      priority: 10, hold: 'fact', why: 'reply claims a delivery no send tool made' },
+  { id: 'delivery-denial',       priority: 11, hold: 'fact', why: 'reply denies a send the receipt ledger recorded' },
+  { id: 'failed-save-claim',     priority: 12, hold: 'fact', why: 'reply may claim a save or a file write that failed this turn' },
+  { id: 'uncommitted-promise',   priority: 13, hold: 'fact', why: 'reply says the promise is recorded and the work ledger holds nothing' },
   // Reads this turn's tool results: dojo_report writes no deliveries row, so guard 10 cannot see it.
-  { id: 'false-delivery-claim',  priority: 14, why: 'reply says the artifact was delivered and the only tool that could send it ERRORED this turn' },
-  { id: 'unsourced-quote',       priority: 15, why: 'reply quotes words that nothing read this turn contains' },
-  { id: 'give-up',               priority: 16, why: 'reply gives up on all or part of what the person asked' },
+  { id: 'false-delivery-claim',  priority: 14, hold: 'fact', why: 'reply says the artifact was delivered and the only tool that could send it ERRORED this turn' },
+  { id: 'unsourced-quote',       priority: 15, hold: 'fact', why: 'reply quotes words that nothing read this turn contains' },
+  { id: 'give-up',               priority: 16, hold: 'first', why: 'reply gives up on all or part of what the person asked' },
 
-  { id: 'forced-reply',          priority: 20, why: 'the turn is ending with nothing said to the person waiting; the reply is required' },
+  { id: 'forced-reply',          priority: 20, hold: 'apart', why: 'the turn is ending with nothing said to the person waiting; the reply is required' },
   { id: 'delegation-exit',       priority: 23, why: 'work handed off, the turn about to end silently' },
   // Before the start-ack: a turn shown the request's answer only after it replied would have that reply refused.
   { id: 'handed-back-ask',       priority: 24, why: 'a person waits on a request whose helpers answered, or a dead run handed back: what came back and what was done come before acting' },
@@ -40,7 +43,7 @@ export const STEER_PRECEDENCE: readonly SteerFloorSpec[] = [
   { id: 'start-ack',             priority: 25, why: 'the user has been waiting with no word this turn' },
   { id: 'words-not-sent',        priority: 26, why: 'words written beside a tool call stayed a note the person never got' },
   { id: 'owed-interrupt',        priority: 27, why: 'a mid-turn human message may go unanswered' },
-  { id: 'promise-floor',         priority: 28, why: 'the reply promised work the turn never did' },
+  { id: 'promise-floor',         priority: 28, hold: 'fact', why: 'the reply promised work the turn never did' },
 
   { id: 'a2a-missed-reply',      priority: 30, why: 'a peer asked and got prose instead of a reply' },
   { id: 'going-idle-in-progress', priority: 31, why: 'silent stop with in_progress work dangling' },
@@ -52,11 +55,11 @@ export const STEER_PRECEDENCE: readonly SteerFloorSpec[] = [
   // Priority 60 (compaction-recap, retired) is never reused.
   { id: 'add-notes-stop',        priority: 61, why: 'went quiet after a note with the task still open' },
 
-  // These four hold the reply once and state the fact; written again, the reply goes out.
-  { id: 'redundant-closeout',    priority: 73, why: 'a short final line after this turn already delivered its answer' },
-  { id: 'near-duplicate-reply',  priority: 74, why: 'a final reply matching one already sent' },
-  { id: 'long-text-reply',       priority: 75, why: 'a reply to a text message longer than one long text' },
-  { id: 'inline-choices',        priority: 76, why: 'a reply asks the person to choose with the options run together in one sentence' },
+  // These four hold the reply and state the fact; written again, the reply goes out.
+  { id: 'redundant-closeout',    priority: 73, hold: 'apart', why: 'a short final line after this turn already delivered its answer' },
+  { id: 'near-duplicate-reply',  priority: 74, hold: 'first', why: 'a final reply matching one already sent' },
+  { id: 'long-text-reply',       priority: 75, hold: 'first', why: 'a reply to a text message longer than one long text' },
+  { id: 'inline-choices',        priority: 76, hold: 'first', why: 'a reply asks the person to choose with the options run together in one sentence' },
   { id: 'hoarding-advisory',     priority: 90, why: 'advice only: it never blocks and says so' },
 ];
 
@@ -75,6 +78,8 @@ export interface SteerEntry {
   readonly content: string;
   /** Latch key. `''` for a plain one-shot floor; the assign id / tool signature for a keyed one. */
   readonly key: string;
+  /** The other floors whose facts this one steer tells. */
+  readonly also?: readonly SteerFloorId[];
   readonly priority: number;
   /** Monotonic per turn: the FIFO tiebreak within a priority. */
   readonly seq: number;
@@ -99,9 +104,26 @@ export function emptySteerQueue(): SteerQueue {
   return { pending: [], fired: [], seq: 0 };
 }
 
-/** Has this floor already produced a steer this turn? A steer still WAITING counts. */
-export function steerFired(q: SteerQueue, floor: SteerFloorId, key = ''): boolean {
-  return q.fired.some((e) => e.floor === floor && e.key === key);
+/** Has this floor already produced a steer this turn (with no `key`, under any)? A steer still WAITING counts. */
+export function steerFired(q: SteerQueue, floor: SteerFloorId, key?: string): boolean {
+  return q.fired.some((e) => (e.floor === floor && (key === undefined || e.key === key)) || !!e.also?.includes(floor));
+}
+
+const holdOf = (floor: SteerFloorId): SteerFloorSpec['hold'] => BY_ID.get(floor)!.hold;
+/** The turn's places taken by checks of its finished reply. */
+const holds = (q: SteerQueue): number => q.fired.filter((e) => ['fact', 'first'].includes(holdOf(e.floor) ?? '')).length;
+
+/** May the decision model examine the turn's next reply? Not once two were sent back, by whichever check: it examined
+ *  both. A required reply follows silence, which it never examines. */
+export const mayExamine = (q: SteerQueue): boolean => q.fired.filter((e) => holdOf(e.floor) && e.floor !== 'forced-reply').length < 2;
+
+/** May this check of the finished reply buy one more agent call? Never for what it already told this turn, and a second
+ *  look is not asked of a turn already told of its dead end. */
+export function mayHold(q: SteerQueue, floor: SteerFloorId, key?: string): boolean {
+  if (steerFired(q, floor, key) || (floor === 'give-up' && steerFired(q, 'dead-end'))) return false;
+  // Asked whether a line said it all, an agent may only say that line again: that repeat is still held.
+  if (holdOf(floor) === 'apart') return !q.fired.some((e) => holdOf(e.floor) === 'apart' && e.key !== 'asked');
+  return holds(q) < (holdOf(floor) === 'fact' ? 2 : 1);
 }
 
 export function steerFiredAtLoop(q: SteerQueue, floor: SteerFloorId): number | null {
@@ -113,6 +135,7 @@ export interface SteerRequest {
   readonly floor: SteerFloorId;
   readonly content: string;
   readonly key?: string;
+  readonly also?: readonly SteerFloorId[];
   readonly atLoop: number;
   readonly shown?: readonly SteerShown[];
 }
@@ -124,7 +147,7 @@ export function enqueueSteer(q: SteerQueue, req: SteerRequest): SteerQueue {
   const spec = BY_ID.get(req.floor);
   if (!spec) return q; // unreachable: the id union is the table's own keys
   const entry: SteerEntry = {
-    floor: req.floor, content: withAuthorHead(req.content), key,
+    floor: req.floor, content: withAuthorHead(req.content), key, also: req.also,
     priority: spec.priority, seq: q.seq + 1, atLoop: req.atLoop, attempts: 0, shown: req.shown,
   };
   return {
