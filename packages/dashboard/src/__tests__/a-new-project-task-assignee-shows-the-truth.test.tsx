@@ -31,7 +31,7 @@ vi.mock('../hooks/useToast', async () => {
 import * as api from '../lib/api';
 import { AuthProvider } from '../hooks/useAuth';
 import { Tracker } from '../pages/Tracker';
-import { pickProject } from './helpers/tracker';
+import { pickProject, projectPicker } from './helpers/tracker';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { RightDockProvider } from '../components/RightDockProvider';
 import { TechniqueSessionProvider } from '../components/TechniqueSessionProvider';
@@ -68,7 +68,7 @@ const assigneeSelects = (): HTMLSelectElement[] =>
  *  clicks Add, and returns the two assignee selects the task now has. */
 const openModalAndAddTask = async (): Promise<{ rowSelect: HTMLSelectElement; addSelect: HTMLSelectElement }> => {
   render(shell(<Tracker />));
-  await screen.findByText('Tracker');
+  await waitFor(() => expect(projectPicker()).toBeTruthy()); // the header's picker comes with the loaded page
   pickProject('New project');
   fireEvent.change(screen.getByPlaceholderText('Project title'), { target: { value: 'Ship it' } });
   fireEvent.change(screen.getByPlaceholderText('Add a task...'), { target: { value: 'Do it' } });

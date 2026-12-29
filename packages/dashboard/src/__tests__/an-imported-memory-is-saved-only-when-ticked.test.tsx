@@ -49,7 +49,9 @@ const readIt = async (answer: unknown) => {
   mocked().readImportedFacts.mockResolvedValue(answer as never);
   fireEvent.change(screen.getByPlaceholderText('Paste what another assistant knew...'), { target: { value: NOTES } });
   fireEvent.click(screen.getByRole('button', { name: 'Read it' }));
-  await waitFor(() => expect(mocked().readImportedFacts).toHaveBeenCalledWith(NOTES));
+  // The box gives way to what was read once the answer is on the page.
+  await waitFor(() => expect(screen.queryByPlaceholderText('Paste what another assistant knew...')).toBeNull());
+  expect(mocked().readImportedFacts).toHaveBeenCalledWith(NOTES);
 };
 
 afterEach(() => { vi.clearAllMocks(); });
@@ -60,11 +62,7 @@ const named = (content: string) => new RegExp(`^${content}`);
 describe('an imported memory is saved only when ticked', () => {
   it('"Read it" reads the pasted text and shows each fact with its box ticked', async () => {
     mount();
-    fireEvent.change(screen.getByPlaceholderText('Paste what another assistant knew...'), { target: { value: NOTES } });
-    mocked().readImportedFacts.mockResolvedValue({ ok: true, data: { facts: FACTS } } as never);
-    fireEvent.click(screen.getByRole('button', { name: 'Read it' }));
-
-    await waitFor(() => expect(mocked().readImportedFacts).toHaveBeenCalledWith(NOTES));
+    await readIt({ ok: true, data: { facts: FACTS } });
     for (const fact of FACTS) {
       expect(screen.getByText(fact.content), 'the fact is on the list').toBeTruthy();
     }
@@ -81,8 +79,8 @@ describe('an imported memory is saved only when ticked', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: named(FACTS[1]!.content) }));
     fireEvent.click(screen.getByRole('button', { name: 'Save 2 memories' }));
 
-    await waitFor(() => expect(mocked().saveImportedFacts).toHaveBeenCalledWith([FACTS[0], FACTS[2]]));
-    expect(onSaved).toHaveBeenCalled();
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(mocked().saveImportedFacts).toHaveBeenCalledWith([FACTS[0], FACTS[2]]);
   });
 
   it('says how many were already known', async () => {

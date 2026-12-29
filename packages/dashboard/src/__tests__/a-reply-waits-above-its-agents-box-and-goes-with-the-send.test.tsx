@@ -28,7 +28,7 @@ it('keeps the draft, names the message, sends its id and quotes it in his bubble
   expect(box().value).toBe('The fast one');
   expect(box().selectionStart).toBe(box().value.length);
   send();
-  await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith('helper', 'The fast one', undefined, expect.any(String), 'm1'));
+  await waitFor(() => expect(document.querySelector('.reply-quote')?.textContent).toBe('Which train?'));
+  expect(api.sendMessage).toHaveBeenCalledWith('helper', 'The fast one', undefined, expect.any(String), 'm1');
   expect(tag()).toBeNull();
-  expect(document.querySelector('.reply-quote')?.textContent).toBe('Which train?');
 });
