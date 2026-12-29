@@ -6,6 +6,7 @@ import * as effectFs from '../agent/effects/fs.js';
 import { imageAbilities, isImageModelId } from './image-abilities.js';
 import { checkedPath, type InputFile } from './image-inputs.js';
 import type { ShapeAnswer, ShapeCall, ShapeFailure } from './image-generation.js';
+import { uploadFromDisk } from './upload-from-disk.js';
 
 export const GOOGLE_API_ROOT = 'https://generativelanguage.googleapis.com';
 
@@ -137,11 +138,8 @@ async function uploadToGoogle(file: InputFile, c: ShapeCall): Promise<string> {
   });
   const uploadAt = start.headers.get('x-goog-upload-url');
   if (!start.ok || !uploadAt) throw await refused(start);
-  const sent = await fetch(uploadAt, {
-    redirect: 'error', // A replayable redirect would buffer the upload.
-    method: 'POST', signal: c.signal, body: await effectFs.openAsBlob(checkedPath(file)),
-    headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
-  });
+  const sent = await uploadFromDisk(uploadAt, { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
+    await effectFs.openAsBlob(checkedPath(file)), c.signal);
   if (!sent.ok) throw await refused(sent);
   let { file: at } = await sent.json() as { file: GoogleFile };
   while (at.state === 'PROCESSING') {

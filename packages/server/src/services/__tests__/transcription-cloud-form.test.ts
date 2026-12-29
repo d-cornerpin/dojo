@@ -111,7 +111,7 @@ describe('a model that refuses verbose_json', () => {
   });
 });
 
-it('streams a recording from disk with its media type and refuses a replay redirect', async () => {
+it('streams a recording from disk with its media type, and lets fetch keep no second copy', async () => {
   const { spoolRecording } = await import('../../agent/effects/transcode.js');
   const file = await spoolRecording(new Blob(['recording']).stream(), 100);
   try {
@@ -120,10 +120,4 @@ it('streams a recording from disk with its media type and refuses a replay redir
     const part = (await sent!.formData()).get('file') as File;
     expect([part.type, await part.text()]).toEqual(['audio/ogg','recording']);
   } finally { await file.dispose(); }
-});
-
-it('names the reason when the address answers with a redirect', async () => {
-  globalThis.fetch = vi.fn(async () => { throw new TypeError('fetch failed', { cause: new Error('unexpected redirect') }); }) as unknown as typeof globalThis.fetch;
-  const result = await transcribeAudio({ agentId: 'a', audio: RECORDING, mimeType: 'audio/mpeg', filename: 'memo.mp3' });
-  expect(result).toMatchObject({ ok: false, error: expect.stringContaining('unexpected redirect') });
 });

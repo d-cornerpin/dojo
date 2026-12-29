@@ -14,6 +14,7 @@ import { getEffectiveTranscriptionModel, type LocalTranscriptionEngine, type Tra
 import { transcribeBuffer as localTranscribe, isWhisperBinaryAvailable } from '../voice/stt-service.js';
 import { DEFAULT_WHISPER } from '../voice/model-manager.js';
 import { failureReason, phasedTransferDeadline } from './transfer-deadline.js';
+import { uploadFromDisk } from './upload-from-disk.js';
 import { openAiCompatibleUrl } from './openai-compatible-url.js';
 
 // Local clips longer than this (seconds of 16 kHz mono PCM) fall back from Moonshine, which loops on
@@ -280,16 +281,9 @@ async function dialTranscribeCloud(
     // verbose_json makes the provider return `duration`.
     form.append('response_format', 'verbose_json');
 
-    const send = (): Promise<Response> => fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${credential}`,
-      },
-      body: form,
-      redirect: 'error',   // any other mode makes fetch keep a second copy of the whole body
-      // Composed with the stop signal; 120s ceiling on the upload.
-      signal: AbortSignal.any([slot.signal, AbortSignal.timeout(120_000)]),
-    });
+    // Composed with the stop signal; 120s ceiling on the upload.
+    const send = (): Promise<Response> => uploadFromDisk(endpoint, { Authorization: `Bearer ${credential}` }, form,
+      AbortSignal.any([slot.signal, AbortSignal.timeout(120_000)]));
     let response = await send();
     // Some models refuse verbose_json with a 400: ask once more for plain json, which carries no length.
     if (response.status === 400) {
