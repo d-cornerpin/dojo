@@ -202,7 +202,7 @@ export async function executeLive(agentId: string, args: Record<string, unknown>
         (!path
           ? parsed.error.issues[0]?.message
           : path === 'fields'
-            ? (typeof step === 'number' ? 'Step ' + (step + 1) + ': use' : 'fill needs fields: 1 to 20, each with') + ' ref and exactly one of text, checked or option, and no clicks. Nothing was done.'
+            ? (typeof step === 'number' ? 'Step ' + (step + 1) + ': use' : 'fill needs fields: 1 to 20, each with') + ' a ref or name and exactly one of text, checked or option, and no clicks. Nothing was done.'
           : path === 'action'
             ? 'Choose a supported action from web_browse.'
             : path === 'url'

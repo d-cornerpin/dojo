@@ -586,7 +586,7 @@ export class AgentBrowser {
           const field = await this.field(h, { action: takes === 'option' ? 'select' : takes === 'checked' ? 'check' : 'type', ...f } as Parameters<AgentBrowser['field']>[1], timeout, !!expectedSite);
           return {
             ...field, what, close: () => h.dispose(),
-            ready: async () => { await view.holds(f.ref); await ready(); guard(); this.inFlight = true; },
+            ready: async () => { await view.holds(f.ref!); await ready(); guard(); this.inFlight = true; },
           };
         } catch (e) { await h.dispose().catch(() => { }); throw e; }
       }, calm, (e) => e instanceof BrowserFault ? e.message : cause(String(e)) + '.', (set, missed) => this.record('fill', set, missed));
@@ -628,6 +628,8 @@ export class AgentBrowser {
       if (this.disposed || this.current !== tab || page.isClosed()) throw noPage();
     };
     guard();
+    // Every name gets its ID before anything is written.
+    for (const f of a.action === 'fill' ? a.fields : [a]) if ('name' in f) await tab.view.named(f);
     if (a.action === 'hand_over') {
       const address = turnContext(this.agentId)?.address;
       if (address?.kind === 'person' && !address.isOwner) throw new BrowserFault('Only the owner can take over. Ask the owner to open the dashboard.');

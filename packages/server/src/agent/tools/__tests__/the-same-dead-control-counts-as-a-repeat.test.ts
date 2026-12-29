@@ -62,6 +62,12 @@ it('stops only the dead button: another one still runs, and so does the same one
   expect(await browse({ action: 'click', ref: refs(view, 'Pay')[0] })).toContain('Clicked.');
 }, 30000);
 
+it('stops a dead button that is named by its words as it stops one chosen by number', async () => {
+  const view = await open('<button onclick="window.hits=(window.hits||0)+1">Pay</button>');
+  expect(await acts(view, () => ({ action: 'click', name: 'Pay' }))).toBe(4);
+  expect(await page().evaluate('window.hits')).toBe(4);
+}, 30000);
+
 const filler = '<p>one line of a long page</p><p>another line of a long page</p>'.repeat(60);
 it.each([
   ['a number on the page', '<h2 id=n>0</h2>', 'n.textContent=+n.textContent+1'],

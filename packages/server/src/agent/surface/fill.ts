@@ -9,14 +9,14 @@ export const refOf = (v: unknown) => { const n = /^\[?r?(\d+)\]?$/.exec(String(v
 function tidy(v: unknown) {
   if (!v || typeof v !== 'object') return v;
   const f: Record<string, unknown> = { ...v, ref: refOf((v as { ref?: unknown; }).ref) };
-  for (const k of ['checked', 'option', 'text'])
+  for (const k of ['ref', 'name', 'checked', 'option', 'text'])
     if (f[k] == null || (f[k] === '' && (k !== 'text' || 'checked' in f || 'option' in f))) delete f[k];
   return f;
 }
 export const fields = z.array(z.preprocess(tidy, z.object({
-  ref: z.string().min(1).max(80), text: z.string().max(16000).optional(),
+  ref: z.string().min(1).max(80).optional(), name: z.string().min(1).max(200).optional(), text: z.string().max(16000).optional(),
   checked: z.boolean().optional(), option: z.string().min(1).max(500).optional(),
-}).strict().refine((f) => Object.keys(f).length === 2))).min(1).max(20);
+}).strict().refine((f) => (f.ref || f.name) && ['text', 'checked', 'option'].filter((k) => k in f).length === 1))).min(1).max(20);
 export type Field = z.output<typeof fields>[number];
 
 export type Change = {

@@ -8,6 +8,9 @@ export const label = (v: unknown, max = 160) => {
 };
 export type Row = { text: string; key: string; role: string; name: string; ref?: string; disabled: boolean; urgent: boolean; near?: string; listed?: boolean; value?: string; };
 let serial = randomInt(10000, 900000);
+/** The roles that take a text, a state or a choice; any other act goes to any control. */
+const takes = { text: /^(textbox|searchbox|combobox|spinbutton)$/, checked: /^(checkbox|radio|switch)$/, option: /^(combobox|listbox)$/ };
+const plain = (s: string) => s.toLowerCase().replace(/[\s:*]+/g, ' ').trim();
 export const stale = () => new SurfaceFault('STALE. Page or target changed. Use state and choose again. If it keeps changing, use a selector such as text=Buy now.');
 export abstract class Surface<T extends Row = Row> {
   protected generation = 0;
@@ -82,6 +85,21 @@ export abstract class Surface<T extends Row = Row> {
   async holds(ref: string) {
     const { expected, now } = await this.resolve(ref);
     if (now!.key !== expected!.key) throw stale();
+  }
+  /** Gives an act that names a control its ID: `ref` while it still stands for one, else the only control with these words. */
+  async named(act: { name?: string; ref?: string; }) {
+    const { name, ref } = act;
+    if (!name || (ref && await this.resolve(ref).catch(() => undefined))) return;
+    const kind = (['text', 'checked', 'option'] as const).find((k) => k in act);
+    const able = (await this.capture()).filter((r) => r.ref && (!kind || takes[kind].test(r.role)));
+    const exact = able.filter((r) => r.name === name), found = exact.length ? exact : able.filter((r) => plain(r.name) === plain(name));
+    const [one, two] = found;
+    const why = two ? found.length + ' controls are named ' : !one ? 'No control here' + (kind ? ' takes ' + kind + ' and' : '') + ' is named '
+      : await this.isSending(one.ref!) ? 'Still being sent, so check for confirmation before repeating: ' : '';
+    if (why) throw new SurfaceFault(why + JSON.stringify(name) + '. Nothing was done.' + (two ? ' Choose one by its ref.' : '') + '\n' +
+      await this.read(two && found.every((r) => r.name === one.name) ? JSON.stringify(one.name) : ''));
+    act.ref = [...this.shown].find(([, r]) => r.key === one.key)?.[0] ?? 'r' + ++serial;
+    this.shown.set(act.ref, one);
   }
   protected async resolve(ref?: string, selector?: string) {
     const expected = ref ? this.shown.get(ref) : undefined;

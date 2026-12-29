@@ -14,10 +14,12 @@ export function normalizeBrowserArgs(raw: Record<string, unknown>) {
   }
   const ref = refOf(a.ref);
   if (/^r\d+$/.test(String(ref))) { a.ref = ref; delete a.selector; }
+  if (a.selector) delete a.name;
   return a;
 }
 const id = z.string().min(1).max(80);
-const target = { ref: id.optional(), selector: z.string().trim().min(1).max(512).optional() };
+const named = { ref: id.optional(), name: z.string().trim().min(1).max(200).optional() };
+const target = { ...named, selector: z.string().trim().min(1).max(512).optional() };
 const keys = ['Enter', 'Escape', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const;
 const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('navigate'), url: z.string().url().max(8192) }),
@@ -26,9 +28,9 @@ const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('click'), accept: z.boolean().optional(), ...target }),
   z.object({ action: z.literal('type'), ...target, text: z.string().max(16000) }),
   z.object({ action: z.literal('fill'), fields }),
-  z.object({ action: z.literal('check'), ref: id, checked: z.boolean() }),
-  z.object({ action: z.literal('select'), ref: id, option: z.string().min(1).max(500) }),
-  z.object({ action: z.literal('press'), ref: id, key: z.enum(keys) }),
+  z.object({ action: z.literal('check'), ...named, checked: z.boolean() }),
+  z.object({ action: z.literal('select'), ...named, option: z.string().min(1).max(500) }),
+  z.object({ action: z.literal('press'), ...named, key: z.enum(keys) }),
   z
     .object({
       action: z.literal('scroll'),
@@ -48,18 +50,18 @@ const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('switch_tab'), tab: id }),
   z.object({ action: z.literal('close_tab'), tab: id }),
   z.object({ action: z.literal('back') }),
-  z.object({ action: z.literal('upload'), ref: id, path: z.string().startsWith('/').max(4096) }),
+  z.object({ action: z.literal('upload'), ...named, path: z.string().startsWith('/').max(4096) }),
   z.object({ action: z.literal('downloads') }),
   z
     .object({ action: z.literal('save_download'), download_id: id, destination: z.string().startsWith('/').max(4096) }),
   z.object({ action: z.literal('deliver_download'), download_id: id }),
-  z.object({ action: z.literal('link'), ref: id }),
+  z.object({ action: z.literal('link'), ...named }),
 ]);
 export type BrowserAction = z.output<typeof actions>;
 export const browserArgs = actions
   .refine(
-    (a) => (a.action !== 'click' && a.action !== 'type') || !!a.ref !== !!a.selector,
-    'Use exactly one ref or selector',
+    (a: { action: string; ref?: string; name?: string; selector?: string }) => !/^(click|type|check|select|press|upload|link)$/.test(a.action) || !!(a.ref || a.name) !== !!a.selector,
+    'Give a ref or the exact name of a control; click and type also take a selector instead',
   )
   .refine((a) => a.action !== 'state' || !(a.query && a.cursor), 'Use query or cursor separately');
 
@@ -85,6 +87,7 @@ export function interactiveTool(original: ToolDefinition): ToolDefinition {
         reason: string('Why owner input is needed. No codes or private values.'),
         mode: { type: 'string', enum: ['dashboard', 'mac'] },
         ref: string('Copy the latest control ID exactly, including r.'),
+        name: string('Or the exact words of the control, without a look first.'),
         selector: string('CSS when no suitable ref is visible. Omit with ref.'),
         accept: { type: 'boolean', description: 'On click only, accept the next expected site confirmation. Inspect the question first.' },
         query: string('Filter state by visible words'),
@@ -93,7 +96,7 @@ export function interactiveTool(original: ToolDefinition): ToolDefinition {
         option: string('Exact option label'),
         fields: {
           type: 'array', description: 'On fill only: each control once, with exactly one of text, checked or option. All are checked before the first is set. If it stops, what was set stays set.',
-          items: { type: 'object', properties: { ref: { type: 'string' }, text: { type: 'string' }, checked: { type: 'boolean' }, option: { type: 'string' } } },
+          items: { type: 'object', properties: { ref: { type: 'string' }, name: { type: 'string' }, text: { type: 'string' }, checked: { type: 'boolean' }, option: { type: 'string' } } },
         },
         key: { type: 'string', enum: [...keys] },
         tab: string('Tab ID from tabs'),
