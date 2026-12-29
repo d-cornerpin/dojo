@@ -27,7 +27,7 @@ import {
   applyPlaceholderToTechnique,
   finalizeImportedTechnique,
 } from './import-setup.js';
-import { learningBatchOf, nightlyDraftsOnlyRefusal } from './learning.js';
+import { learnedNote, learningBatchOf, nightlyDraftsOnlyRefusal } from './learning.js';
 import { slugifyTechniqueName, type TechniqueMetadata } from './technique-dir.js';
 import {
   type DependencyManifest,
@@ -87,9 +87,9 @@ import { outsideSpan } from '../tools/external-content.js';
 import { addCredential, getCredentialByService } from '../credentials/store.js';
 import { credentialName } from '../credentials/secret-values.js';
 
-function wrapTechniqueResult(techniqueName: string, body: string): string {
+function wrapTechniqueResult(technique: TechniqueMetadata, body: string): string {
   return (
-    `${TECHNIQUE_FRESH_SENTINEL} ${techniqueName} (${new Date().toISOString()})\n` +
+    `${TECHNIQUE_FRESH_SENTINEL} ${technique.name} (${new Date().toISOString()})${learnedNote(technique.learnedFrom)}\n` +
     `${body}`
   );
 }
@@ -762,5 +762,5 @@ export function executeTechniqueRead(
   // A failed read is no technique content: no banner and no use counted, and it still begins with "Error".
   if (body.startsWith('Error')) return outside ? `Error reading an unpublished import. ${outsideSpan(body)}` : body;
   recordTechniqueUse([technique.id], agentId);
-  return wrapTechniqueResult(technique.name, outside ? outsideSpan(body) : body);
+  return wrapTechniqueResult(technique, outside ? outsideSpan(body) : body);
 }

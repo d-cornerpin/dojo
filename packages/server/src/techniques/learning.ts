@@ -2,7 +2,7 @@
 // file door and the technique tools ask the same question.
 
 import { getDb } from '../db/connection.js';
-import { isTrainerAgent } from '../config/platform.js';
+import { getOwnerName, isTrainerAgent } from '../config/platform.js';
 import { turnContext } from '../agent/turn-context.js';
 
 /** One thing a batch asks the Trainer to learn from: a task that finished well again and again, or a lesson. */
@@ -18,6 +18,10 @@ export function learningBatchOf(agentId: string): string | null {
       UNION SELECT a2a_thread_id FROM work WHERE id IN (?, ?) AND requester_id = 'system')`)
     .pluck().get(turn.triggerMessageId ?? null, turn.servedWork?.taskId ?? null, turn.servedJob) as string | undefined ?? null;
 }
+
+/** What a learned technique says of itself wherever its steps reach an agent; empty for every other technique. */
+export const learnedNote = (learnedFrom: string | null): string => (learnedFrom
+  ? ` The Dojo learned it from past work: where they differ, ${getOwnerName()}'s own words, rules and techniques come first.` : '');
 
 /** The engine's "drafts only", for a turn that serves a learning batch. */
 export function nightlyDraftsOnlyRefusal(agentId: string, verb: string): string | null {

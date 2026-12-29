@@ -3,6 +3,7 @@
 
 import { isPMAgent } from '../../../../config/platform.js';
 import { listTechniques, type TechniqueDetail } from '../../../../techniques/store.js';
+import { learnedNote } from '../../../../techniques/learning.js';
 import { mayUseTechnique } from '../../../access/read.js';
 import { type TechniqueMatch, SEMANTIC_STRONG_THRESHOLD, buildTechniqueMatchQuery, semanticTechniqueMatches } from '../../classifiers/technique.js';
 import { injectRegistryMessage } from '../../../../prompt/registry/assembler.js';
@@ -44,12 +45,16 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
           name: t.name,
           description: t.description ?? undefined,
           tags: t.tags,
+          learned: t.learnedFrom !== null,
         }));
       // Semantic matching against technique-intent embeddings; no keyword fallback.
 
       // Attachment-aware query: keep filename/kind as intent signal, strip pointer boilerplate.
       const matchQuery = buildTechniqueMatchQuery(personSaid);
-      const matches = await firstThatFit(agentId, await semanticTechniqueMatches(matchQuery, techniques));
+      const ranked = await semanticTechniqueMatches(matchQuery, techniques);
+      // Among the strong matches, and among the rest, the owner's own come before what the Dojo learned.
+      const rank = (m: typeof ranked[number]) => (m.score >= SEMANTIC_STRONG_THRESHOLD ? 2 : 0) + (m.technique.learned ? 0 : 1);
+      const matches = await firstThatFit(agentId, ranked.sort((a, b) => rank(b) - rank(a)));
       if (matches.length > 0) {
         // A strong best match (score >= threshold): the technique body as its own message after the ask, at most one
         // per turn. Every other match: a "may be relevant" note, the agent decides.
@@ -66,7 +71,7 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
               // A SEPARATE engine-marked message right AFTER the ask: prepending into the user's own
               // message would outrank their words; adjacency is what makes the model follow the technique.
               // A FACT, not an order: it says what the engine knows; naming a decision made it narrate.
-              const header = `[Engine note: a saved technique, "${strongMatch.technique.name}", may be relevant to this request.`;
+              const header = `[Engine note: a saved technique, "${strongMatch.technique.name}", may be relevant to this request.${learnedNote(strongMatch.detail.learnedFrom)}`;
               const pointer = `${header} Its steps are too long to show here (${md.length} chars); use_technique('${strongMatch.technique.id}') loads them.]`;
               techniqueInjection = pointer;
               if (!tooLarge) {
@@ -111,9 +116,9 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
         // All matches but the one shown above.
         const otherMatches = injectedTechniqueId === null ? matches : matches.slice(1);
         if (otherMatches.length > 0) {
-          const lines = otherMatches.map(({ technique: t }) => {
+          const lines = otherMatches.map(({ technique: t, detail }) => {
             const desc = t.description ? `: ${t.description.replace(/\s+/g, ' ').slice(0, WEAK_DESCRIPTION_CHARS)}` : '';
-            return `- "${t.name}"${desc}. use_technique('${t.id}') loads it.`;
+            return `- "${t.name}"${detail.learnedFrom ? ' (learned by the Dojo)' : ''}${desc}. use_technique('${t.id}') loads it.`;
           });
           const weakHint = `[Engine note: ${injectedTechniqueId ? 'other saved techniques that' : 'saved techniques that'} may be relevant to this request.]\n` +
             lines.join('\n');
