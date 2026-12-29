@@ -60,7 +60,7 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
   {
     file: 'agent/effects/transcode.ts',
     klass: 'carrying-machinery',
-    why: 'the temp-WORKSPACE carry: transcribe_audio\'s decode and video demux moved here whole. Its fs reach is a temp PAIR in os.tmpdir() under platform-generated names that no scope template can name, so the pair is this layer\'s own implementation detail and the tool declares the PROGRAM instead.',
+    why: 'the temp-WORKSPACE carry of transcribe_audio: ffmpeg\'s output and a downloaded recording. Its fs reach is private folders in os.tmpdir() under platform-generated names that no scope template can name (made, removed, and swept at start by this home\'s own prefix), so they are this layer\'s own implementation detail and the tool declares the PROGRAM instead.',
   },
   {
     file: 'agent/path-resolve.ts',
