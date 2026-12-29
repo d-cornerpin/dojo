@@ -131,6 +131,9 @@ export interface TurnContext {
   // Calls refused or questioned once this turn (the gates' warn-once); the identical repeat proceeds.
   refusedOnceSigs: OnceKeys;
 
+  // The technique message shown on the first call, its one-line form, and the ask it stands behind.
+  techniqueShown?: { text: string; pointer: string; ask: string };
+
   // Names loaded DURING this turn; a call turn's request carries only these (tool-session-set.ts).
   toolsLoadedThisTurn: Set<string>;
 }

@@ -9,7 +9,9 @@ import { injectRegistryMessage } from '../../../../prompt/registry/assembler.js'
 import type { AssemblyContext } from '../../../../prompt/registry/types.js';
 import type { AssembledContext } from '../../../../memory/assembler.js';
 import type { AgentTurnState } from '../../state.js';
-import { techniqueFitsRoom } from '../../../../memory/technique-room.js';
+import { techniqueFitsRoom, techniqueRoomTokens } from '../../../../memory/technique-room.js';
+import { messageLaneOf, tagMessageLane } from '../../../../memory/message-lane-tag.js';
+import { turnContext } from '../../../turn-context.js';
 import { createLogger } from '../../../../logger.js';
 import { techniqueFamilies, toolNamesIn, usableIntegrationFamilies } from '../../../../memory/integration-status-lane.js';
 import { getFilteredTools } from '../../../tools/surface.js';
@@ -65,10 +67,9 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
               // message would outrank their words; adjacency is what makes the model follow the technique.
               // A FACT, not an order: it says what the engine knows; naming a decision made it narrate.
               const header = `[Engine note: a saved technique, "${strongMatch.technique.name}", may be relevant to this request.`;
-              if (tooLarge) {
-                techniqueInjection =
-                  `${header} Its steps are too long to show here (${md.length} chars); use_technique('${strongMatch.technique.id}') loads them.]`;
-              } else {
+              const pointer = `${header} Its steps are too long to show here (${md.length} chars); use_technique('${strongMatch.technique.id}') loads them.]`;
+              techniqueInjection = pointer;
+              if (!tooLarge) {
                 techniqueInjection =
                   `${header} Its steps follow.]\n\n` +
                   `--- TECHNIQUE: ${strongMatch.technique.name} ---\n${md}\n--- END TECHNIQUE ---`;
@@ -79,6 +80,9 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
                 const brought = toolNamesIn(md).filter((n) => permitted.has(n) && !head.has(n)).slice(0, LOAD_TOOL_DOCS_MAX_PER_CALL);
                 if (brought.length > 0) markToolsLoaded(agentId, brought);
               }
+              const turn = turnContext(agentId);
+              const ask = messages.filter((m) => m.role === 'user' && messageLaneOf(m) !== 'lane.engine-end-of-history').at(-1);
+              if (turn && ask) turn.techniqueShown = { text: techniqueInjection, pointer, ask: textOf(ask) };
               injectedTechniqueId = strongMatch.technique.id;
               logger.info('v2 techniqueMatcher: injecting strong-match technique as engine message', {
                 agentId,
@@ -146,6 +150,20 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
       }
     } catch { /* advisory only, never block the turn */ }
   }
+}
+
+export const textOf = (m: Pick<AssembledContext['messages'][number], 'content'>): string => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content));
+export const isTechniqueShown = (m: object): boolean => messageLaneOf(m) === 'msg.technique-strong';
+
+/** A later call is built from the stored rows, which never hold the technique message of the first call: it goes back
+ *  directly behind the ask, the same bytes. The one-line form stands in when the ask left the view or the room is gone. */
+export function putTechniqueBack(agentId: string, ctx: AssembledContext): void {
+  const shown = turnContext(agentId)?.techniqueShown, { messages } = ctx;
+  if (!shown || messages.length === 0) return;
+  // `endsWith`: on a new session's first call the ask wears a notice ahead of its words, and later it does not.
+  const ask = messages.map((m) => m.role === 'user' && shown.ask.endsWith(textOf(m))).lastIndexOf(true);
+  const content = ask >= 0 && techniqueFitsRoom(shown.text.length, techniqueRoomTokens(ctx)) ? shown.text : shown.pointer;
+  messages.splice(ask >= 0 ? ask + 1 : messages.length, 0, tagMessageLane({ role: 'user' as const, content }, 'msg.technique-strong'));
 }
 
 const SUGGESTED_AT_MOST = 3, WEAK_DESCRIPTION_CHARS = 160;

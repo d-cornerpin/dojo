@@ -16,7 +16,7 @@ import type { SteerEntry } from '../../steer-queue.js';
 import type { TurnContext } from '../../../turn-context.js';
 import type { TurnCounterparty } from '../../counterparty.js';
 import { createLogger } from '../../../../logger.js';
-import { injectTechniqueAndGapHints } from './technique-hints.js';
+import { injectTechniqueAndGapHints, putTechniqueBack } from './technique-hints.js';
 import { techniqueRoomTokens } from '../../../../memory/technique-room.js';
 import { recordWorkVerdict } from './work-verdict.js';
 import { servedAskRows, takeUpArrivals, type AskRow } from './arrivals.js';
@@ -145,6 +145,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   // The assembly this turn dials never leaves a row out of view without a bounded, awaited summary.
   const ctx = await assembleWithNothingOutOfViewUnsummarised(agentId, dialWindow,
     () => assembleContext(agentId, modelId, sharedTurnContext));
+  putTechniqueBack(agentId, ctx);
   // THE VOLATILE BOUNDARY for the prefix gate: everything the ALLOCATOR produced is the cacheable region;
   // everything appended below is the volatile tail, re-emitted every iteration, never prefix churn.
   const volatileFrom = ctx.messages.length;
