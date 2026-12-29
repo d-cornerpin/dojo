@@ -36,7 +36,7 @@ import { recordProviderSuccess } from '../gateway/routes/services.js';
 import { settleFailedCall, recordCutCallCost, recordFailedCall } from './failed-call.js';
 import { broadcast } from '../gateway/ws.js';
 // The abort registry's two doors. shared-state.ts imports nothing but the logger: leaf edge, no cycle.
-import { isStopFenced, registerAbortable, releaseAbortable, type AbortScope } from './shared-state.js';
+import { abortInFlight, activeAbortControllers, isStopFenced, registerAbortable, releaseAbortable, type AbortScope } from './shared-state.js';
 // The turn's bag: the door records which model the turn's own call really dialled.
 import { turnContext } from './turn-context.js';
 import { redirectToAFreeModel } from './budget-redirect.js';
@@ -864,10 +864,7 @@ async function callOllamaModel(
   // THE WAIT BOUND IS THE NUMBER THE OCCUPANT IS ENTITLED TO: the lock gets the identical number
   // the watchdog arms below, so a queued call is never rejected at 90s while the holder gets 300s.
   await refuseUncheckedAtFirstLoad(modelId);   // a model picked while it could not be sized is judged now
-  // In the line for the model, a person's turn goes before background work; a condense or an ask title is that too.
-  const person = typeof turnContext(agentId)?.convKey === 'string' && params.abortScope !== 'background'
-    && params.purpose !== 'memory_summarize' && params.purpose !== 'ask_title';
-  await lock.acquire(modelInfo.providerId, ollamaModelName, patience.firstChunkMs, pinned, params.abortSignal, person);
+  await lock.acquire(modelInfo.providerId, ollamaModelName, patience.firstChunkMs, pinned, params.abortSignal, aPersonWaits(params));
 
   const startTime = Date.now();
 
@@ -2075,6 +2072,10 @@ function wellFormed<T>(value: T): T {
   return { ...value, ...Object.fromEntries(Object.entries(value).map(([key, v]) => [key, wellFormed(v)])) };
 }
 
+/** A person's turn goes before background work; a condense or an ask title is that too. */
+const aPersonWaits = (p: ModelCallParams): boolean => typeof turnContext(p.agentId)?.convKey === 'string'
+  && (p.abortScope ?? 'turn') === 'turn' && p.purpose !== 'memory_summarize' && p.purpose !== 'ask_title';
+
 async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   const { agentId, modelId, tools = true, onChunk, routerTier, purpose } = params;
   let { messages, systemPrompt } = params;
@@ -2141,6 +2142,10 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       code: 'BUDGET_EXCEEDED',
       retryable: false,
     });
+  }
+
+  if (aPersonWaits(params) && doomGuardApplies(modelInfo)) {
+    for (const id of [...activeAbortControllers.keys()]) abortInFlight(id, 'a person waits', { scope: 'spare' });
   }
 
   if (modelInfo.providerType === 'ollama') {

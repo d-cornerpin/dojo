@@ -1,7 +1,7 @@
 // Asks the picture model one question about one picture: under the caption's time limit, never past the owner's stop.
 import type Anthropic from '@anthropic-ai/sdk';
 import type { VisionModelChoice } from '../services/vision-model.js';
-import { isStopFenced } from './shared-state.js';
+import { isStopFenced, type AbortScope } from './shared-state.js';
 import { utilityDial } from './utility-dial.js';
 
 export class PictureModelTimeout extends Error {}
@@ -14,6 +14,7 @@ export async function askPicture(
   question: string,
   systemPrompt: string,
   outputRoomAsk?: number,
+  abortScope?: AbortScope,
 ): Promise<{ text: string; cutNote: string }> {
   const { callModel } = await import('./model.js');
   const boundMs = utilityDial('vision_caption')!.latencyBudgetMs!;
@@ -29,6 +30,7 @@ export async function askPicture(
       tools: false,
       abortSignal: bound,
       outputRoomAsk,
+      abortScope,
     });
     // A cut stream can end quietly with part of an answer, which must not pass for the whole one.
     if (bound.aborted || isStopFenced(agentId)) throw new Error('the picture model was cut off before it finished');

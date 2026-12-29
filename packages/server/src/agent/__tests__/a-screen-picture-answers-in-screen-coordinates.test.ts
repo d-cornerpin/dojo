@@ -14,6 +14,7 @@ vi.mock('../stop-bound-run.js', () => ({
 }));
 const callModel = vi.fn(async (_: unknown) => ({ content: 'a button', stopReason: 'end_turn' }));
 vi.mock('../model.js', () => ({ callModel: (p: unknown) => callModel(p) }));
+vi.mock('../../db/connection.js', () => ({ getDb: () => ({ prepare: () => ({ get: () => undefined }) }) }));
 vi.mock('../../services/vision-model.js', () => ({
   getEffectiveVisionModel: () => ({ modelId: 'v', apiModelId: 'v', providerId: 'p', source: 'agent' }),
 }));
@@ -47,8 +48,12 @@ describe('the screen picture and the mouse share one set of coordinates', () => 
 
   it('a place in a cut-out region is given as a place on the screen', async () => {
     const answer = (x: number, y: number) => ({ content: JSON.stringify({ description: 'x', points: [['Save', x, y]] }), stopReason: 'end_turn' });
-    callModel.mockResolvedValueOnce(answer(100, 50)).mockResolvedValueOnce(answer(1048, 514));
-    expect(await screenRead('agent-a', { region: { x: 300, y: 120, width: 200, height: 100 } })).toContain('Save [400,170]');
+    callModel.mockResolvedValueOnce(answer(100, 50)).mockResolvedValueOnce(answer(1048, 514)).mockResolvedValueOnce(answer(100, 50));
+    const region = { x: 300, y: 120, width: 200, height: 100 };
+    await screenRead('agent-a', { region });
+    await vi.waitFor(() => expect(callModel).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setImmediate(r));
+    expect(await screenRead('agent-a', { region })).toContain('Save [400,170]');
   });
 
   it('a description cut off at its length limit says so', async () => {
