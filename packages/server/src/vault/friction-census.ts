@@ -24,7 +24,7 @@ export interface FrictionTask {
 
 interface Hit { work_id: string; event_id: number }
 
-/** Each source answers: which (task, evidence event) happened at or after `@since` (epoch ms)? */
+/** Each source answers: which (task, evidence event) happened at or after `@since` (epoch ms)? Its events are aliased `e`. */
 const SOURCES: ReadonlyArray<{ kind: string; sql: string; keep?: (row: Parameters<typeof ownerWords>[0]) => boolean }> = [
   ...['claim_rejected', 'rearm_refused', 'floor_ghosted'].map((kind) => ({
     kind,
@@ -54,28 +54,30 @@ const SOURCES: ReadonlyArray<{ kind: string; sql: string; keep?: (row: Parameter
   },
   {
     kind: 'identical_call_refused',
-    sql: `SELECT c.work_id AS work_id, c.id AS event_id FROM work_events c
-            JOIN work w ON w.id = c.work_id
-            JOIN turns t ON t.agent_id = COALESCE(json_extract(c.payload, '$.agent_id'), w.assignee_agent, w.agent_id)
-                        AND t.turn_number = CAST(json_extract(c.payload, '$.turn_number') AS INTEGER)
-           WHERE c.kind = 'claim_turn' AND t.exit_reason = 'identical_call'
+    sql: `SELECT e.work_id AS work_id, e.id AS event_id FROM work_events e
+            JOIN work w ON w.id = e.work_id
+            JOIN turns t ON t.agent_id = COALESCE(json_extract(e.payload, '$.agent_id'), w.assignee_agent, w.agent_id)
+                        AND t.turn_number = CAST(json_extract(e.payload, '$.turn_number') AS INTEGER)
+           WHERE e.kind = 'claim_turn' AND t.exit_reason = 'identical_call'
              AND t.ended_at >= datetime(@since / 1000, 'unixepoch')`,
   },
   {
     kind: 'destructive_hold',
-    sql: `SELECT c.work_id AS work_id, c.id AS event_id FROM work_events c
-            JOIN work w ON w.id = c.work_id
-            JOIN destructive_approvals d ON d.agent_id = COALESCE(json_extract(c.payload, '$.agent_id'), w.assignee_agent, w.agent_id)
-                        AND d.turn_number = CAST(json_extract(c.payload, '$.turn_number') AS INTEGER)
-           WHERE c.kind = 'claim_turn' AND d.created_at >= datetime(@since / 1000, 'unixepoch')`,
+    sql: `SELECT e.work_id AS work_id, e.id AS event_id FROM work_events e
+            JOIN work w ON w.id = e.work_id
+            JOIN destructive_approvals d ON d.agent_id = COALESCE(json_extract(e.payload, '$.agent_id'), w.assignee_agent, w.agent_id)
+                        AND d.turn_number = CAST(json_extract(e.payload, '$.turn_number') AS INTEGER)
+           WHERE e.kind = 'claim_turn' AND d.created_at >= datetime(@since / 1000, 'unixepoch')`,
   },
 ];
 
-export function frictionCensus(sinceMs: number): FrictionTask[] {
+/** `taskIds`: only these tasks, read by their own events; without it every event is looked at. */
+export function frictionCensus(sinceMs: number, taskIds?: readonly string[]): FrictionTask[] {
   const db = getDb();
+  const only = taskIds ? ' AND e.work_id IN (SELECT value FROM json_each(@tasks))' : '';
   const byTask = new Map<string, { kinds: Set<string>; eventIds: Set<number> }>();
   for (const source of SOURCES) {
-    for (const h of db.prepare(source.sql).all({ since: sinceMs }) as Array<Hit & Parameters<typeof ownerWords>[0]>) {
+    for (const h of db.prepare(source.sql + only).all({ since: sinceMs, tasks: JSON.stringify(taskIds) }) as Array<Hit & Parameters<typeof ownerWords>[0]>) {
       if (source.keep && !source.keep(h)) continue;
       const cur = byTask.get(h.work_id) ?? { kinds: new Set<string>(), eventIds: new Set<number>() };
       cur.kinds.add(source.kind);

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger } from '../../logger.js';
 import { createTechnique, getTechnique, getTechniqueDetail, listTechniques, noteTechniqueChanged, updateTechnique, updateTechniqueInstructions, publishTechnique, deleteTechnique } from '../../techniques/store.js';
+import { sameJob, worthALook } from '../../techniques/evidence.js';
 import { getVersions, getUsage } from '../../techniques/versioning.js';
 import { techniqueSpendUsd } from '../../costs/spend.js';
 import { exportTechnique } from '../../techniques/share-export.js';
@@ -26,11 +27,15 @@ techniquesRouter.get('/', (c) => {
   return c.json({ ok: true, data: techniques });
 });
 
+// GET /attention: the published techniques the owner may want to look at again, each with the reason
+techniquesRouter.get('/attention', (c) => c.json({ ok: true, data: worthALook() }));
+
 // GET /:id: technique detail
-techniquesRouter.get('/:id', (c) => {
+techniquesRouter.get('/:id', async (c) => {
   const id = c.req.param('id');
   const detail = getTechniqueDetail(id);
   if (!detail) return c.json({ ok: false, error: 'Technique not found' }, 404);
+  if (detail.state !== 'published') Object.assign(detail, { sameJob: await sameJob(id) });
   return c.json({ ok: true, data: detail });
 });
 

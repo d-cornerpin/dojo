@@ -24,7 +24,7 @@ const logger = createLogger('technique-distillation');
 const MAX_CANDIDATES_PER_CYCLE = 2;
 const SUCCESS_PATTERN_MIN_COMPLETIONS = 3;
 const PATTERN_LOOKBACK_DAYS = 7;
-const COVERED_SIMILARITY = 0.55;
+export const COVERED_SIMILARITY = 0.55;
 const MAX_LESSONS_PER_CYCLE = 5;
 const RECORD_CHARS = 4000;
 
