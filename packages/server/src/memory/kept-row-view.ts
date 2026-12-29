@@ -71,11 +71,13 @@ function inputView(handle: string, input: unknown): Record<string, unknown> {
 export const isMedia = (b: StoredBlock): boolean => (b.type === 'image' || b.type === 'document') && typeof (b.source as { data?: unknown } | undefined)?.data === 'string';
 const mediaTokens = (b: StoredBlock): number => messageTokens({ role: 'user', content: [b] as never });
 
-export function oversizeMediaNote(b: StoredBlock): StoredBlock {
+type MediaFacts = { image: boolean; mediaType: string; title?: string; bytes: number; tokens: number };
+function mediaFacts(b: StoredBlock): MediaFacts {
   const source = b.source as { media_type?: unknown; data?: unknown };
-  return { type: 'text', text: mediaNoteText({ image: b.type === 'image', mediaType: typeof source.media_type === 'string' ? source.media_type : b.type,
-    title: typeof b.title === 'string' ? b.title : undefined, bytes: Buffer.byteLength(String(source.data), 'base64'), tokens: mediaTokens(b) }) };
+  return { image: b.type === 'image', mediaType: typeof source.media_type === 'string' ? source.media_type : b.type,
+    title: typeof b.title === 'string' ? b.title : undefined, bytes: Buffer.byteLength(String(source.data), 'base64'), tokens: mediaTokens(b) };
 }
+export const oversizeMediaNote = (b: StoredBlock): StoredBlock => ({ type: 'text', text: mediaNoteText(mediaFacts(b)) });
 
 /** A reference image block (source is a path, never base64) reads as one line; null when the block is not one. */
 export function pictureReferenceLine(b: StoredBlock): string | null {
@@ -88,11 +90,19 @@ export function pictureReferenceLine(b: StoredBlock): string | null {
   return `[Picture kept by reference: ${s.path}${type}${dims}${bytes}. file_read reads it again.]`;
 }
 
-export function mediaNoteText(m: { image: boolean; mediaType: string; title?: string; bytes: number; tokens: number }): string {
+export function mediaNoteText(m: MediaFacts): string {
   const kind = m.image ? 'image' : m.mediaType === 'application/pdf' ? 'PDF' : 'document';
   const reader = kind === 'PDF' ? ' Where its Path is given with the attachment, pdf_read reads its text.' : ' If the person you are talking to asks about it, say it is too large for the current model to see.';
   return `[Engine note: the attached ${kind} ${m.title ? `"${m.title}" ` : ''}(${m.mediaType}, ${m.bytes.toLocaleString('en-US')} bytes, ~${m.tokens.toLocaleString('en-US')} tokens) `
     + `is larger than the room this model has for the conversation, so it is NOT shown to you. Do not describe or assume its contents.${reader}]`;
+}
+
+/** An attachment over the room, as the model gets it. The note is the engine's, so it goes OUTSIDE a contact's fence
+ *  (`tools/inbound-fences.ts`); the sender's file name stays inside, and without a name there is no fence. */
+export function mediaNoteBlocks(m: MediaFacts, fence: { head: string; end: string } | null): Array<{ type: 'text'; text: string }> {
+  const note = mediaNoteText(fence ? { ...m, title: undefined } : m);
+  const named = fence && m.title !== undefined ? [fence.head, defangExternalMarkers(`File name: ${m.title}`), fence.end] : [];
+  return [note, ...named].map((text) => ({ type: 'text', text }));
 }
 
 /** The turn's injected attachments (`injectAttachmentBlocks`) never ride over the room. */
@@ -103,17 +113,9 @@ export function attachmentsWithinRoom(messages: Array<{ role: string; content: u
     const over = (b: StoredBlock): boolean => isMedia(b) && mediaTokens(b) > roomTokens;
     const blocks = m.content as StoredBlock[];
     if (!blocks.some(over)) continue;
-    // A contact's attachment is bracketed by its fence (`tools/inbound-fences.ts`). Its note is the
-    // engine's, so it goes OUTSIDE the fence; the sender's file name stays inside, and an empty fence goes.
     const { around } = attachmentBrackets(blocks);
     const dropped = new Set(blocks.flatMap((b, i) => (over(b) && around[i] ? [i - 1, i + 1] : [])));
-    m.content = blocks.flatMap((b, i): StoredBlock[] => {
-      const fence = around[i];
-      if (dropped.has(i) || !over(b)) return dropped.has(i) ? [] : [b];
-      if (!fence) return [oversizeMediaNote(b)];
-      const note = oversizeMediaNote({ ...b, title: undefined });
-      return typeof b.title === 'string' ? [note, { type: 'text', text: fence.head }, { type: 'text', text: defangExternalMarkers(`File name: ${b.title}`) }, { type: 'text', text: fence.end }] : [note];
-    });
+    m.content = blocks.flatMap((b, i): StoredBlock[] => (dropped.has(i) ? [] : over(b) ? mediaNoteBlocks(mediaFacts(b), around[i]) : [b]));
   }
 }
 

@@ -14,14 +14,19 @@ import { servedIds } from './served-ask.js';
 
 type Attachment = { filename: string; mimeType: string; size: number; category: string };
 
+/** What a PDF costs as a document block, from its size alone: the JSON around it and its base64, which needs no escaping. */
+export function pdfBlockTokens(filename: string, bytes: number): number {
+  const envelope = JSON.stringify([{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: '' }, title: filename }]).length;
+  return estimateTokensFromChars(envelope + 4 * Math.ceil(bytes / 3));
+}
+
 /** Cost of one attachment as injected inside `roomTokens`: a PDF by base64 size, an image at the boundary's
  *  ceiling (safe: injection may downscale, never enlarge), 0 without vision; over the room, its note. */
 function attachmentTokens(att: Attachment, vision: boolean, roomTokens: number): number {
   const bytes = Number(att.size) || 0;
   let tokens: number;
   if (att.category === 'pdf') {
-    const envelope = JSON.stringify([{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: '' }, title: att.filename }]).length;
-    tokens = estimateTokensFromChars(envelope + 4 * Math.ceil(bytes / 3));
+    tokens = pdfBlockTokens(att.filename, bytes);
   } else {
     if (!vision) return 0;
     tokens = messageTokens({ role: 'user', content: [{ type: 'image', source: { type: 'url', url: '' } }] as never });

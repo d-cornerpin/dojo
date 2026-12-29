@@ -8,10 +8,10 @@ import { broadcast } from '../../../../gateway/ws.js';
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../../../../logger.js';
 import { getDb } from '../../../../db/connection.js';
-import { attachmentFenceOf, bracketed, droppedAttachmentNote, type AttachmentFence } from '../../../../tools/inbound-fences.js';
+import { attachmentFenceOf, bracketed, drawnFence, droppedAttachmentNote, type AttachmentFence } from '../../../../tools/inbound-fences.js';
 import { rectifyAttachment, type AttachmentInput } from '../../../input-rectification.js';
-import { attachmentsWithinRoom } from '../../../../memory/kept-row-view.js';
-import { picturesRefused } from '../../../../memory/turn-attachments.js';
+import { attachmentsWithinRoom, mediaNoteBlocks } from '../../../../memory/kept-row-view.js';
+import { pdfBlockTokens, picturesRefused } from '../../../../memory/turn-attachments.js';
 
 const logger = createLogger('v2-loop');
 
@@ -27,7 +27,7 @@ export async function injectAttachments(input: AttachmentsInput): Promise<void> 
   const { agentId, turnNumber, messages } = input;
 
   // Each FRESH image resize gets a one-shot system note; later turns hit the on-disk cache and stay silent.
-  const freshNotes = injectAttachmentBlocks(messages, agentId);
+  const freshNotes = injectAttachmentBlocks(messages, agentId, input.roomTokens);
   attachmentsWithinRoom(messages, input.roomTokens);   // never forced in whole over the room
   if (freshNotes.length > 0) {
     try {
@@ -54,7 +54,7 @@ export async function injectAttachments(input: AttachmentsInput): Promise<void> 
 
 /** Adds to each message the pictures and PDFs of the stored rows it names (`attachmentRows`, set by the assembler),
  *  after its own content; returns the fresh rectification notes. */
-export function injectAttachmentBlocks(messages: LaneMessage[], agentId: string): string[] {
+export function injectAttachmentBlocks(messages: LaneMessage[], agentId: string, room?: number): string[] {
   const freshNotes: string[] = [];
   const rowById = getDb().prepare('SELECT attachments, inbound_meta FROM messages WHERE id = ? AND attachments IS NOT NULL');
   const refused = picturesRefused(agentId);
@@ -64,7 +64,7 @@ export function injectAttachmentBlocks(messages: LaneMessage[], agentId: string)
       if (!row) return [];
       const fence = attachmentFenceOf(row.inbound_meta, id);   // a contact's file is fenced (tools/inbound-fences.ts)
       try {
-        return (JSON.parse(row.attachments) as AttachmentInput[]).flatMap((att) => fileBlocks(att, fence, refused, freshNotes));
+        return (JSON.parse(row.attachments) as AttachmentInput[]).flatMap((att) => fileBlocks(att, fence, refused, freshNotes, msg.role === 'user' ? room : undefined));
       } catch { return []; }
     });
     delete msg.attachmentRows;
@@ -76,7 +76,7 @@ export function injectAttachmentBlocks(messages: LaneMessage[], agentId: string)
 }
 
 /** One stored file as the model gets it: the picture or PDF, or a note that says why it is not shown. */
-function fileBlocks(att: AttachmentInput, fence: AttachmentFence | null, refused: boolean, freshNotes: string[]): Anthropic.ContentBlockParam[] {
+function fileBlocks(att: AttachmentInput, fence: AttachmentFence | null, refused: boolean, freshNotes: string[], room?: number): Anthropic.ContentBlockParam[] {
   if (att.category !== 'image' && att.category !== 'pdf') return [];
   const isImage = att.category === 'image';
   const dropped = (reason: string): Anthropic.ContentBlockParam[] => [droppedAttachmentNote(fence, isImage ? 'image' : 'PDF', att.filename, reason)];
@@ -84,6 +84,11 @@ function fileBlocks(att: AttachmentInput, fence: AttachmentFence | null, refused
   try {
     if (!fs.existsSync(att.path)) return dropped('is missing on disk');
     if (!isImage) {
+      if (room !== undefined) {
+        const bytes = fs.statSync(att.path).size;
+        const tokens = pdfBlockTokens(att.filename, bytes);
+        if (tokens > room) return mediaNoteBlocks({ image: false, mediaType: 'application/pdf', title: att.filename, bytes, tokens }, fence && drawnFence(fence));
+      }
       // `title` labels extracted-text sections so the model knows which file a passage is from.
       return bracketed(fence, {
         type: 'document',

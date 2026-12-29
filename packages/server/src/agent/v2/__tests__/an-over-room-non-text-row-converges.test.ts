@@ -211,7 +211,11 @@ describe('D18b: an owner message whose attachment alone is over the room', () =>
     const content = `[ask 121] Please check the scanned manifest.\n\n[PDF attached: manifest-scan.pdf (${size} bytes), fileId: file-scan]\nPath: ${pdfPath}\nIf your model supports PDF input, the contents are shown to you in this message. To read the text yourself — or if no contents appear inline — call pdf_read with this Path.`;
     insertMessage({ id: 'msg-owner-pdf', agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content, turnNumber: 121,
       attachments: JSON.stringify([{ fileId: 'file-scan', filename: 'manifest-scan.pdf', mimeType: 'application/pdf', size, path: pdfPath, category: 'pdf' }]) });
+    const reads = vi.spyOn(fs, 'readFileSync');
     const { fitted, rounds, refusals, last } = await answersThroughThePark(6);
+    const touched = reads.mock.calls.some(([name]) => name === pdfPath);
+    reads.mockRestore();
+    expect(touched).toBe(false);
     expect(fitted, `the agent answers (after ${rounds} rounds)`).toBe(true);
     expect(rounds, 'within a few rounds').toBeLessThanOrEqual(3);
     noRepeatedRefusal(refusals);

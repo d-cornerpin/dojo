@@ -205,9 +205,11 @@ export function attachmentFenceTokens(fence: AttachmentFence): number {
   return estimateTokens(JSON.stringify([{ type: 'text', text: head }, { type: 'text', text: end }]));
 }
 
+export const drawnFence = (fence: AttachmentFence): DrawnFence => fenceAttachment(fence.kind, fence.from, codeOf(fence));
+
 export function bracketed(fence: AttachmentFence | null, block: Anthropic.ContentBlockParam): Anthropic.ContentBlockParam[] {
   if (!fence) return [block];
-  const { head, end } = fenceAttachment(fence.kind, fence.from, codeOf(fence));
+  const { head, end } = drawnFence(fence);
   return [{ type: 'text', text: head }, block, { type: 'text', text: end }];
 }
 
