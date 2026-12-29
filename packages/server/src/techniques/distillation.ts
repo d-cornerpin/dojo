@@ -2,7 +2,7 @@
 //  - outcome-gated: candidates come from the tracker's durable completion record, not conversation mining.
 //  - batched: one engine pass per dreaming cycle, at most one message to the Trainer and one to the primary.
 //  - draft-only: the turn that serves the batch may not publish or change a technique (`nightlyDraftsOnlyRefusal`).
-//  - capped at MAX_CANDIDATES_PER_CYCLE; the owner is asked through the primary agent, and publishing stays
+//  - capped: MAX_CANDIDATES_PER_CYCLE patterns and MAX_LESSONS_PER_CYCLE lessons; the owner is asked through the primary agent, and publishing stays
 //    a deliberate act via the Trainer.
 
 import { v4 as uuidv4 } from 'uuid';
@@ -12,6 +12,10 @@ import { getPrimaryAgentId } from '../config/platform.js';
 import { getTrainerAgentId, setPlatformConfig } from '../config/platform.js';
 import { postAgentNotice } from '../agent/agent-notice.js';
 import { taskScope } from '../work/tracker-view.js';
+import { timeline } from '../inspect/timeline.js';
+import { SOURCES } from '../inspect/records.js';
+import { semanticTechniqueMatches } from '../agent/v2/classifiers/technique.js';
+import { listTechniques, type TechniqueMetadata } from './store.js';
 import type { LearningItem } from './learning.js';
 import { lessonsTouchedSince, LESSON_LIFETIME_MS, type LessonRow } from '../vault/lessons-store.js';
 
@@ -21,6 +25,8 @@ const MAX_CANDIDATES_PER_CYCLE = 2;
 const SUCCESS_PATTERN_MIN_COMPLETIONS = 3;
 const PATTERN_LOOKBACK_DAYS = 7;
 const COVERED_SIMILARITY = 0.55;
+const MAX_LESSONS_PER_CYCLE = 5;
+const RECORD_CHARS = 4000;
 
 interface CompletionGroup {
   normTitle: string;
@@ -37,16 +43,20 @@ function normalizeTitle(title: string): string {
     .toLowerCase()
     .replace(/\d+[\/\-.]\d+([\/\-.]\d+)?/g, ' ')
     .replace(/\d+/g, ' ')
-    .replace(/[^a-z\s]/g, ' ')
+    .replace(/[^\p{L}\p{M}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+/** A Chinese, Japanese or Korean character says about what four letters say: two of them make a word. */
+const WHOLE_SYLLABLES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
 
 function findRepeatedSuccessGroups(): CompletionGroup[] {
   const db = getDb();
   const rows = db.prepare(`
     SELECT w.id AS id, w.title AS title, w.goal AS goal FROM work w
     WHERE ${taskScope('w')} AND w.state = 'done'
+      AND w.requester_id IS NOT 'system'   -- the engine's own errands, the nightly batch among them
       AND w.updated_at >= ?
       AND w.title IS NOT NULL
     ORDER BY w.updated_at
@@ -55,7 +65,7 @@ function findRepeatedSuccessGroups(): CompletionGroup[] {
   const groups = new Map<string, CompletionGroup>();
   for (const row of rows) {
     const norm = normalizeTitle(row.title);
-    if (norm.length < 8) continue; // too generic to be a procedure
+    if (norm.replace(WHOLE_SYLLABLES, 'four').length < 8) continue; // too generic to be a procedure
     const g = groups.get(norm);
     if (g) {
       g.count += 1;
@@ -69,20 +79,16 @@ function findRepeatedSuccessGroups(): CompletionGroup[] {
   return [...groups.values()].filter((g) => g.count >= SUCCESS_PATTERN_MIN_COMPLETIONS);
 }
 
-async function isCoveredByExistingTechnique(group: CompletionGroup): Promise<boolean> {
-  try {
-    const { vectorSearch } = await import('../memory/vector-search.js');
-    const hits = await vectorSearch(`${group.sampleTitle}\n${group.sampleGoal ?? ''}`, undefined, {
-      sourceType: 'technique',
-      limit: 1,
-      minSimilarity: COVERED_SIMILARITY,
-    });
-    return hits.length > 0;
-  } catch {
-    // Embeddings down: assume covered, so no drafts are created blind.
-    return true;
-  }
+/** The saved technique closest in purpose, in any state, or null; throws when the search by meaning is down. */
+async function closestTechnique(purpose: string): Promise<TechniqueMetadata | null> {
+  const [best] = await semanticTechniqueMatches(purpose, listTechniques(), true);
+  return best && best.score >= COVERED_SIMILARITY ? best.technique : null;
 }
+
+/** The end of a finished task's own record, found by its links and in the days looked back on only: what a procedure can be written from. */
+const howItWent = (taskId: string): string =>
+  timeline({ task_id: taskId, since: String(Date.now() - PATTERN_LOOKBACK_DAYS * 86400000), include: [...SOURCES], linkedOnly: true }, getDb())
+    .split('\n').filter((l) => l.startsWith('[')).join('\n').slice(-RECORD_CHARS);
 
 // Lessons the Dreamer wrote about techniques are candidates too. A lesson is fed once per write: the cursor is
 // the latest write time the Trainer's turn has taken up. The last batch is stamped so the next cycle can tell.
@@ -128,11 +134,18 @@ export async function runDistillationCycle(): Promise<void> {
       break;
     }
     if (Object.hasOwn(sent, group.normTitle)) continue;   // sent to the Trainer within the window
-    if (await isCoveredByExistingTechnique(group)) continue;
+    // Search down counts as covered, so no draft is made blind.
+    if (await closestTechnique(`${group.sampleTitle}\n${group.sampleGoal ?? ''}`).catch(() => true)) continue;
     candidates.push(group);
   }
 
-  const lessons = unfedTechniqueLessons();
+  // Oldest first, a few a night; the rest follow. A subject the owner put away takes no place and stays away.
+  const lessons: Array<LessonRow & { close: TechniqueMetadata | null }> = [];
+  for (const lesson of unfedTechniqueLessons()) {
+    if (lessons.length === MAX_LESSONS_PER_CYCLE) break;
+    const close = await closestTechnique(`${lesson.cue}\n${lesson.lesson}`).catch(() => null);
+    if (close?.state !== 'archived') lessons.push({ ...lesson, close });
+  }
 
   if (candidates.length === 0 && lessons.length === 0) {
     logger.debug('distillation: nothing to do this cycle');
@@ -148,19 +161,19 @@ export async function runDistillationCycle(): Promise<void> {
   const bodies: string[] = [];
   if (candidates.length > 0) {
     const list = candidates.map((c, i) =>
-      `${i + 1}. "${c.sampleTitle}", completed ${c.count}x in the last ${PATTERN_LOOKBACK_DAYS} days (latest task id ${c.sampleTaskId}).${c.sampleGoal ? ` Goal: ${c.sampleGoal.slice(0, 200)}` : ''}`,
+      `${i + 1}. "${c.sampleTitle}", completed ${c.count}x in the last ${PATTERN_LOOKBACK_DAYS} days (latest task id ${c.sampleTaskId}).${c.sampleGoal ? ` Goal: ${c.sampleGoal.slice(0, 200)}` : ''}\nHow the latest one went:\n${howItWent(c.sampleTaskId)}`,
     ).join('\n');
     bodies.push(
       `These task patterns completed repeatedly and no existing technique covers them:\n${list}\n\n` +
-      `For each: read the latest task's tracker entry and ledger, and author a DRAFT technique capturing the repeatable procedure (save_technique with publish: false; on this thread publishing and changing an existing technique are refused). ` +
+      `For each: author a DRAFT technique capturing the repeatable procedure that record shows (save_technique with publish: false; on this thread publishing and changing an existing technique are refused). ` +
       `Name it after the procedure, not the specific dates/people.`,
     );
   }
   if (lessons.length > 0) {
-    const list = lessons.map((l, i) => `${i + 1}. When: ${l.cue}\n   Lesson: ${l.lesson} (task ${l.task_id}, confidence ${l.confidence})`).join('\n');
+    const list = lessons.map((l, i) => `${i + 1}. When: ${l.cue}\n   Lesson: ${l.lesson} (task ${l.task_id}, confidence ${l.confidence})${l.close ? `\n   Closest saved technique: "${l.close.name}" (${l.close.id}, ${l.close.state}). Read it first.` : ''}`).join('\n');
     bodies.push(
       `These lessons came from tasks that went badly or that the owner corrected; each says what a technique should have covered:\n${list}\n\n` +
-      `For each: author a DRAFT technique (save_technique with publish: false) for the better procedure, unless an existing technique already covers it, in which case leave it alone.`,
+      `For each: author a DRAFT technique (save_technique with publish: false) for the better procedure, unless the closest saved technique already covers it, in which case leave it alone. When it is for the same job but lacks this, draft its whole procedure with the change in it.`,
     );
   }
   try {

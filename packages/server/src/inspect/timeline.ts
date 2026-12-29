@@ -16,6 +16,8 @@ export interface TimelineArgs {
   agent?: string; task_id?: string; project_id?: string; turn?: number; conversation?: string;
   since?: string; until?: string; around?: string;
   include?: Array<Source | 'logs'>;
+  /** Only the rows linked to the task, none that merely names it in its text (no scan of message text). */
+  linkedOnly?: boolean;
 }
 
 interface Resolved { scope: Omit<RecordScope, 'from' | 'to'>; title: string; agents: string[]; narrow: boolean; note?: string }
@@ -58,7 +60,7 @@ function resolve(db: Database.Database, a: TimelineArgs, names: Map<string, stri
       : `Note: ${ids} ${one ? 'has' : 'have'} no per-turn record (${one ? 'it was' : 'they were'} not worked yet, or worked before turns were recorded against tasks), so the assignee's other calls in the turns that worked ${one ? 'it are' : 'them are'} not shown; only records that name ${one ? 'it' : 'them'}, and turns its continue/stall records name, are.${gap}`;
     const kind = a.project_id ? 'project' : 'task';
     const owners = [...new Set(tree.map((w) => w.owner))];
-    return { scope: { ids: tree.map((w) => w.id), named: root, turnsOf }, title: `${kind} ${short(root)} (${owners.map((o) => agentLabel(names, o)).join(', ')})`, agents: owners, narrow: true, note };
+    return { scope: { ids: tree.map((w) => w.id), named: a.linkedOnly ? undefined : root, turnsOf }, title: `${kind} ${short(root)} (${owners.map((o) => agentLabel(names, o)).join(', ')})`, agents: owners, narrow: true, note };
   }
   const agent = a.agent ? resolveAgent(db, a.agent) : null;
   if (a.turn !== undefined) {

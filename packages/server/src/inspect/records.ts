@@ -43,6 +43,8 @@ const turnJson = "(CASE WHEN json_valid(payload) THEN json_extract(payload, '$.t
 
 interface Def {
   table: string; at: string;
+  /** `at` computed from a text column cannot use its index; this day test on the bare column can. */
+  fromDay?: string;
   agent(a: string[]): Clause; turn(agent: string, turns: number[]): Clause; ids(ids: string[]): Clause; named(id: string): Clause; conv(c: string): Clause;
   render(r: Row, names: Map<string, string>, tools: Map<string, string>): string;
 }
@@ -96,7 +98,7 @@ const DEFS: Record<Source, Def> = {
     render: (r, names) => `task ${short(r.work_id as string)} · ${r.kind} by ${names.has(r.actor as string) ? agentLabel(names, r.actor as string) : r.actor} · work_events #${r.id}  ${eventSummary(r.kind as string, r.payload)}`,
   },
   tools: {
-    table: 'audit_log', at: msExpr('created_at', 'text'),
+    table: 'audit_log', at: msExpr('created_at', 'text'), fromDay: "created_at >= date(? / 1000, 'unixepoch')",
     agent: plain, turn: plainTurn,
     ids: (ids) => [`root_id IN (${marks(ids)})`, ids], named: (id) => ['(instr(target, ?) > 0 OR instr(detail, ?) > 0)', [id, id]], conv: () => null,
     render: (r, names) => `${who(r, names)} · ${r.action_type === 'tool_call' ? 'tool' : r.action_type} ${r.target ?? ''} (${r.result}) · audit_log ${short(String(r.id))}${turnTag(r)}${rootTag(r)}  ${clip(r.detail)}${r.action_type === 'tool_call' && r.result === 'error' && r.detail ? fpNote([[String(r.target ?? ''), String(r.detail)]]) : ''}`,
@@ -144,6 +146,7 @@ function whereOf(def: Def, s: RecordScope): { sql: string; args: unknown[] } {
     if (any) { parts.push(any[0]); args.push(...any[1]); } else parts.push('0');
   }
   if (s.from !== null) { parts.push(`${def.at} >= ?`); args.push(s.from); }
+  if (s.from !== null && def.fromDay) { parts.push(def.fromDay); args.push(s.from); }
   if (s.to !== null) { parts.push(`${def.at} <= ?`); args.push(s.to); }
   return { sql: parts.length ? `WHERE ${parts.join(' AND ')}` : '', args };
 }

@@ -39,6 +39,7 @@ export const SEMANTIC_MIN_THRESHOLD = 0.4;
 export async function semanticTechniqueMatches<T extends Technique>(
   query: string,
   techniques: T[],
+  throwWhenDown = false,   // for a caller that must tell "nothing is close" from "nothing can say"
 ): Promise<TechniqueMatch<T>[]> {
   if (techniques.length === 0 || query.trim().length === 0) return [];
   try {
@@ -56,7 +57,8 @@ export async function semanticTechniqueMatches<T extends Technique>(
       out.push({ technique, score: hit.similarity, reasons: ['semantic'] });
     }
     return out.sort((a, b) => b.score - a.score);
-  } catch {
+  } catch (err) {
+    if (throwWhenDown) throw err;
     // Embedding service down: offer no technique. No keyword fallback: keyword matching is forbidden.
     return [];
   }
