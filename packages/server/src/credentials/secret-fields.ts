@@ -94,7 +94,7 @@ export function redactDeclaredSecretArgs(
 // The arguments a saved login is filled into: what a command, a web call or typing runs with. Never a stored or sent field.
 const FILLED: Readonly<Record<string, readonly string[]>> = {
   exec: ['argv'], shell: ['script'], applescript_run: ['script'],
-  web_fetch: ['url'], web_browse: ['url', 'text'], keyboard_type: ['text'],
+  web_fetch: ['url'], web_browse: ['url', 'text', 'fields'], keyboard_type: ['text'],
 };
 
 // How a name reads to a child process that takes its value from its own environment instead of the text it runs:
@@ -195,9 +195,9 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
         const text = typeof value === 'string' ? value : JSON.stringify(value);
         // An address binds a name to the address it holds (the value's own when the name is all of it), text typed into
         // a browser page to the page that is open: it fills only on the login's own `site`, so no page draws it off elsewhere.
-        if (k === 'url' || (toolName === 'web_browse' && k === 'text')) {
+        if (k === 'url' || toolName === 'web_browse') {
           const site = typeof cred?.credentials.site === 'string' ? cred.credentials.site : null;
-          const host = hostOf(k === 'text' ? openPageAddress(agentId) ?? '' : v === name ? text : v);
+          const host = hostOf(k !== 'url' ? openPageAddress(agentId) ?? '' : v === name ? text : v);
           const want = site ? hostOf(site) || site.toLowerCase() : '';
           if (!want || (host !== want && !host.endsWith(`.${want}`))) {
             missing ??= { service, field, site };

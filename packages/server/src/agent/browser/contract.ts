@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ToolDefinition } from '../tools/types.js';
+import { fields, refOf } from '../surface/fill.js';
 
 export function normalizeBrowserArgs(raw: Record<string, unknown>) {
   const a = { ...raw };
@@ -11,8 +12,8 @@ export function normalizeBrowserArgs(raw: Record<string, unknown>) {
     if (/^(?:localhost|\d+(?:\.\d+){3})(?::\d+)?(?:[/?#]|$)/.test(String(a.url))) a.url = 'http://' + a.url;
     else if (/^[\w.-]+\.[\w-]+(?::\d+)?(?:[/?#]|$)/.test(String(a.url))) a.url = 'https://' + a.url;
   }
-  const ref = /^\[?r?(\d+)\]?$/.exec(String(a.ref ?? '').trim());
-  if (ref) { a.ref = 'r' + ref[1]; delete a.selector; }
+  const ref = refOf(a.ref);
+  if (/^r\d+$/.test(String(ref))) { a.ref = ref; delete a.selector; }
   return a;
 }
 const id = z.string().min(1).max(80);
@@ -24,6 +25,7 @@ const actions = z.discriminatedUnion('action', [
     .object({ action: z.literal('state'), query: z.string().trim().min(1).max(150).optional(), cursor: id.optional() }),
   z.object({ action: z.literal('click'), accept: z.boolean().optional(), ...target }),
   z.object({ action: z.literal('type'), ...target, text: z.string().max(16000) }),
+  z.object({ action: z.literal('fill'), fields }),
   z.object({ action: z.literal('check'), ref: id, checked: z.boolean() }),
   z.object({ action: z.literal('select'), ref: id, option: z.string().min(1).max(500) }),
   z.object({ action: z.literal('press'), ref: id, key: z.enum(keys) }),
@@ -67,7 +69,7 @@ export function interactiveTool(original: ToolDefinition): ToolDefinition {
   return {
     ...original,
     description:
-      'Interactive browser. Navigate once, then pick a ref from the latest result, e.g. {"action":"click","ref":"r425"}. For textboxes use type with text, dropdowns use select with option and checkboxes use check with checked=true or false. Use state to refresh or search. Each action reports what changed. Never repeat a possible submission. Use extract with a goal for longer text. hand_over gives the page to the owner: give a short reason, tell them in one reply what to finish, then end your turn. You are called when they return it. mode=mac reopens on this Mac when native controls are needed. Use link for a control address. close ends the session.',
+      'Interactive browser. Navigate once, then pick a ref from the latest result, e.g. {"action":"click","ref":"r425"}. For textboxes use type with text, dropdowns use select with option and checkboxes use check with checked=true or false. Set up to 20 controls in one call with fill, e.g. fields:[{"ref":"r12","text":"Rome"},{"ref":"r15","checked":true}]. Use state to refresh or search. Each action reports what changed. Never repeat a possible submission. Use extract with a goal for longer text. hand_over gives the page to the owner: give a short reason, tell them in one reply what to finish, then end your turn. You are called when they return it. mode=mac reopens on this Mac when native controls are needed. Use link for a control address. close ends the session.',
     effects: [
       ...(original.effects ?? []),
       { kind: 'fs_read', from: 'args.path', leaves: true },
@@ -89,6 +91,10 @@ export function interactiveTool(original: ToolDefinition): ToolDefinition {
         cursor: string('Next page of state'),
         checked: { type: 'boolean', description: 'Set checkbox explicitly' },
         option: string('Exact option label'),
+        fields: {
+          type: 'array', description: 'On fill only: each control once, with exactly one of text, checked or option. All are checked before the first is set. If it stops, what was set stays set.',
+          items: { type: 'object', properties: { ref: { type: 'string' }, text: { type: 'string' }, checked: { type: 'boolean' }, option: { type: 'string' } } },
+        },
         key: { type: 'string', enum: [...keys] },
         tab: string('Tab ID from tabs'),
         path: string('Absolute path authorized for upload'),

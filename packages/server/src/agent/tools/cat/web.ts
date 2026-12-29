@@ -65,7 +65,7 @@ export const webHandlers: ToolHandlerMap = {
 
   async "web_browse"({ agentId, args, toolCall }) {
     const { executeLive } = await import('../../browser/live.js');
-    return executeLive(agentId,args,args.action==='type' && args.text!==toolCall.arguments?.text);
+    return executeLive(agentId,args,JSON.stringify([toolCall.arguments?.text, toolCall.arguments?.fields]).includes('{{cred:'));
   },
 
 };

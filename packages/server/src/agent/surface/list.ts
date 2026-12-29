@@ -78,6 +78,11 @@ export abstract class Surface<T extends Row = Row> {
     );
   }
 
+  /** The control behind an ID is still the one the list showed; words beside it may have moved. */
+  async holds(ref: string) {
+    const { expected, now } = await this.resolve(ref);
+    if (now!.key !== expected!.key) throw stale();
+  }
   protected async resolve(ref?: string, selector?: string) {
     const expected = ref ? this.shown.get(ref) : undefined;
     if (!expected && !selector) throw stale();

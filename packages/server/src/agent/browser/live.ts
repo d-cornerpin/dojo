@@ -9,6 +9,7 @@ import { AgentBrowser } from './session.js';
 import { turnContext } from '../turn-context.js';
 import { BrowserFault, origin, publicAddress } from './observe.js';
 import { browserArgs, normalizeBrowserArgs } from './contract.js';
+import { refOf } from '../surface/fill.js';
 import type { ToolResult } from '@dojo/shared';
 
 export async function extractPage(agentId: string, text: string, goal: string, site: string) {
@@ -47,9 +48,9 @@ export const pageLeft = (agentId: string) => views(agentId).map((v) => v.whole).
 export function countedArgs(agentId: string, args: Record<string, unknown>) {
   const a = normalizeBrowserArgs(args);
   if (a.action === 'press') return a;
-  for (const v of views(agentId))
-    for (const k of ['ref', 'cursor'])
-      if (typeof a[k] === 'string') a[k] = v.meaning(a[k]);
+  const words = (id: unknown) => views(agentId).reduce((w, v) => (typeof w === 'string' ? v.meaning(w) : w), id);
+  for (const k of ['ref', 'cursor']) if (k in a) a[k] = words(a[k]);
+  if (Array.isArray(a.fields)) a.fields = a.fields.map((f) => (f && typeof f === 'object' ? { ...f, ref: words(refOf(f.ref)) } : f));
   if (a.action !== 'navigate') a.page = views(agentId).map((v) => publicAddress(v.page.url())).join(' ');
   return a;
 }
@@ -192,7 +193,7 @@ export async function executeLive(agentId: string, args: Record<string, unknown>
   const ctx = current.getStore();
   const parsed = browserArgs.safeParse(args);
   if (!parsed.success) {
-    const path = parsed.error.issues[0]?.path[0];
+    const [path, step] = parsed.error.issues[0]?.path ?? [];
     return {
       isError: true,
       errorCode: 'INVALID_ARGS' as const,
@@ -200,6 +201,8 @@ export async function executeLive(agentId: string, args: Record<string, unknown>
         'Error: ' +
         (!path
           ? parsed.error.issues[0]?.message
+          : path === 'fields'
+            ? (typeof step === 'number' ? 'Step ' + (step + 1) + ': use' : 'fill needs fields: 1 to 20, each with') + ' ref and exactly one of text, checked or option, and no clicks. Nothing was done.'
           : path === 'action'
             ? 'Choose a supported action from web_browse.'
             : path === 'url'
@@ -211,7 +214,7 @@ export async function executeLive(agentId: string, args: Record<string, unknown>
     return { isError: true, content: 'Error: No verified browser target.' };
   if (
     !ctx.session.active &&
-    ['state', 'click', 'press', 'type', 'extract', 'screenshot', 'hand_over'].includes(parsed.data.action)
+    ['state', 'click', 'press', 'type', 'fill', 'extract', 'screenshot', 'hand_over'].includes(parsed.data.action)
   ) {
     const why = ended.get(agentId);
     if (why) return { isError: true, content: 'Error: ' + why + ' Use navigate to open a page.' };

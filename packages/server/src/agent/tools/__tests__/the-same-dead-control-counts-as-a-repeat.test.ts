@@ -84,6 +84,11 @@ it('does not hold a click, a look or a scroll on the next page for what was repe
   expect(await browse({ action: 'state' })).not.toContain('not run');
 }, 30000);
 
+it('stops a form filled again and again that the page keeps emptying, though every look gives its fields new IDs', async () => {
+  const view = await open('<label>City <input oninput="this.value=\'\'"></label>');
+  expect(await acts(view, (v) => ({ action: 'fill', fields: [{ ref: refs(v, 'City')[0], text: 'Rome' }] }))).toBe(4);
+}, 30000);
+
 const rows = (control: string) => '<ul>' + ['Pen', 'Cup', 'Hat', 'Bag', 'Box', 'Mug'].map((x) => `<li>${x} ${control}</li>`).join('') + '</ul>';
 it.each([
   ['click', '<button>Like</button>', 'Like', {}],
