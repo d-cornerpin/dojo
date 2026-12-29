@@ -162,6 +162,11 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
     why: 'replaces the installed menu bar app with the one the update carries. Both paths and every program are platform literals.',
   },
   {
+    file: 'agent/surface/picture.ts',
+    klass: 'agent-triggered',
+    why: 'reads, then deletes, the one screen picture that `agent/screen-picture.ts` just made in its temp folder.',
+  },
+  {
     file: 'agent/screen-picture.ts',
     klass: 'agent-triggered',
     why: 'the screen picture, written to a temp folder under a platform-made name.',
