@@ -89,6 +89,10 @@ export function endOwnerTask(id: string, by: 'agent' | 'owner', actorId: string,
   });
 }
 
+/** Whether something brings the agent back to a promise of this turn: a time it has, or an open question the turn asked the owner. */
+export const comesBack = (promiseId: string, agentId: string, turn: number): boolean => !!getDb().prepare(`SELECT 1 FROM work
+  WHERE (id = ? AND next_attempt_at IS NOT NULL) OR (agent_id = ? AND origin_turn = ? AND root_kind = '${OWNER_TASK}' AND state = 'open')`).get(promiseId, agentId, turn);
+
 export function endOwnerTasksOf(agentId: string, reason: string): void {
   for (const id of getDb().prepare(`SELECT id FROM work WHERE agent_id = ? AND root_kind = '${OWNER_TASK}' AND state = 'open'`).pluck().all(agentId) as string[]) endOwnerTask(id, 'agent', agentId, reason);
 }

@@ -113,6 +113,14 @@ describe('a promise recorded on a due turn', () => {
     expect(idOf(RE_PROMISE)).not.toBe('');
   });
 
+  it('with no time given, it is told to deliver now, never to give a time', async () => {
+    script = () => [['work_open', { kind: 'commitment', description: RE_PROMISE }]];
+    await ordinaryTurn([['work_open', { kind: 'commitment', description: PROMISE, when: local(Date.now() + 60_000) }]]);
+    await vi.advanceTimersByTimeAsync(24 * 3_600_000);
+    expect(wakes).toBe(1);
+    expect(answers[0]).toMatch(/It has no time, so nothing brings you back to it: deliver it in this turn\.$/);
+  });
+
   it('two promises a minute ahead in each due turn: still one wake, and no row carries a time', async () => {
     script = () => [
       ['work_open', { kind: 'commitment', description: RE_PROMISE, when: local(Date.now() + 60_000) }],

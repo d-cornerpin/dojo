@@ -29,7 +29,7 @@ import { announceReassignment } from '../../agent-notice.js';
 import { openCommitment, resolveCommitment, dismissCommitment, findObligationByTypedId } from '../../../work/store.js';
 import { markKeptOnDelivery } from '../../../work/ask-settlement.js';
 import { callOff } from '../../../work/call-off.js';
-import { ASK_HIM, assignToOwner, isOwnerRef } from '../../../work/owner-task.js';
+import { ASK_HIM, assignToOwner, comesBack, isOwnerRef } from '../../../work/owner-task.js';
 import { moveAssignee } from '../../../work/row-authority.js';
 import { inheritedAskDoor } from '../../../work/inherited-backlog.js';
 import { initiativeOn } from '../../../services/owner-now.js';
@@ -447,12 +447,15 @@ const tableOfHandlers: ToolHandlerMap = {
     }
     const coWhen = typeof args.when === 'string' ? args.when.trim() : '';
     const coToday = `[OK] Recorded: ${(args.description as string).trim()} (id ${coId}). It stays open until you deliver it or drop it.`;
-    if (coWhen === '') { content = coToday; return { content, isError }; }
+    const coDue = duePromiseOfTurn(agentId);
+    if (coWhen === '') {
+      const coNext = initiativeOn() && !coDue ? 'give it one with `when` (same description), or deliver it in this turn' : 'deliver it in this turn';
+      return { content: comesBack(coId, agentId, coTurn) ? coToday : `${coToday} It has no time, so nothing brings you back to it: ${coNext}.`, isError };
+    }
     if (!initiativeOn()) {
       content = `Recorded. The owner's switch for acting on your own is off, so this will not bring you back at that time; it stays in your open work. Tell the person you will come back to them once ${getOwnerName()} has answered, not at a set time. id ${coId}.`;
       return { content, isError };
     }
-    const coDue = duePromiseOfTurn(agentId);
     if (coDue) {
       content = `${coToday} It has no time: this turn was started by your promise "${coDue.title}" (id ${coDue.id})`
         + ' coming due, and a promise brings you back by itself once, so one recorded in this turn sets no wake-up.';
