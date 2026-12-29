@@ -203,6 +203,24 @@ describe('D1: a turn that ends mid-job is parked and continued', () => {
     expect(events(id, 'stalled')).toHaveLength(1);
   });
 
+  it.each([['falls', [90, 80], 3, 0], ['stays', [100, 100], 1, 1]])('commands that print the same words each turn while the count %s', async (_n, counts, parks, stalls) => {
+    forgetRepeats(AGENT);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const id = await openTask(true);
+      for (const count of [100, ...counts]) {
+        const state = freshTurn();
+        vi.setSystemTime(state.turnStartMs + 1);
+        for (const argv of [['archive', '--next'], ['label', '--next']]) noteRepeatResult(AGENT, turnContext(AGENT)!, 'exec', { argv }, 'Done.', true, true);
+        countMeasure.mockResolvedValue({ ok: true, count });
+        await runGoingIdle(state, ctxFor(), scratch());
+        theContinuationStarts(id);
+      }
+      expect(parkJob).toHaveBeenCalledTimes(parks);
+      expect(events(id, 'stalled')).toHaveLength(stalls);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('lifting a search stop permits another read but earns no time without new work', async () => {
     forgetRepeats(AGENT);
     const id = await openTask(true);

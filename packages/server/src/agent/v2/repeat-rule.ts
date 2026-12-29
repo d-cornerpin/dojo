@@ -17,9 +17,13 @@ const RUNGS = [4, 8, 20, 50, 100];
 // Refusals of one unchanged signature before the turn's tool phase ends. Counting refusals, not calls, keeps
 // fan-outs and corrected retries safe: only a call that is not executing anyway can reach this rung.
 const TERMINAL_AT = 3;
-// How many different reads a job remembers across its turns: one read again with the same result is not the job moving.
+// How many different reads a job remembers across its turns, and how many jobs keep theirs: one read again with the
+// same result is not the job moving.
 const JOB_READS = 256;
+const JOBS = 16;
 const SENDS = new Set(['send_to_agent', 'broadcast_to_group']);
+/** The tools that run a command: whether it reads or changes is not in its declaration. */
+export const COMMANDS = new Set(['exec', 'shell']);
 // Clock-shaped text: ISO dates and times, clock times, the time formatter's day and month words, epochs, durations.
 const CLOCK = /\d{4}-\d\d-\d\d(T[\d:.]+Z?)?|\b\d{1,2}:\d\d(:\d\d)?(\s?[AP]M)?|\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\b|\b\d{10}(\d{3})?\b|\b\d+(\.\d+)?\s?(ms|s|sec|seconds|min|minutes)\b/g;
 /** The text with every clock-shaped run (dates, times, "3 minutes") replaced by '#': "the same apart from the clock". */
@@ -42,7 +46,8 @@ interface Window {
   stopAt: Map<string, number>;
   refused: Map<string, number>;
   fresh: number;
-  jobReads: Set<string>;   // the reads of the job this turn serves, or of the turns just before it, oldest first
+  jobReads: Set<string>;   // the reads of the job this turn serves, oldest first; of a turn with none, those of the turns just before too
+  jobs: Map<string, Set<string>>;   // every job's reads by its id, the job served last at the end; '' for turns with none
 }
 const windows = new Map<string, Window>();
 /** An agent that ended, or began a new session, has no earlier calls to count: its window and results are let go. */
@@ -100,9 +105,16 @@ function windowAt(agentId: string, ref: TurnContext): Window {
   const turn = ref.turnNumber ?? 0;
   const before: Counts = w?.turn === turn - 1 ? w.now : new Map();
   const stopAt = new Map([...(w?.stopAt ?? [])].filter(([key]) => before.has(key)));
+  const jobs = w?.jobs ?? new Map<string, Set<string>>();
+  const job = ref.servedJob ?? '';
+  // A job's first turn takes over the reads of the turns just before it, one of which opened it.
+  const jobReads = (job && jobs.get(job)) || (w?.turn === turn - 1 && jobs.get('')) || new Set<string>();
+  jobs.delete('');
+  jobs.delete(job);
+  jobs.set(job, jobReads);
+  if (jobs.size > JOBS) jobs.delete(jobs.keys().next().value!);
   const next: Window = {
-    ref, turn, before, now: new Map(), stopAt, refused: new Map(), fresh: 0,
-    jobReads: w?.turn === turn - 1 && (w.ref.servedJob ?? ref.servedJob) === ref.servedJob ? w.jobReads : new Set(),
+    ref, turn, before, now: new Map(), stopAt, refused: new Map(), fresh: 0, jobReads, jobs,
     first: [new Map(), w?.turn === turn - 1 ? w.first[0] : new Map()],
     reads: [new Map(), w?.turn === turn - 1 ? w.reads[0] : new Map()],
   };
@@ -229,8 +241,9 @@ export function liftRepeatStops(agentId: string, reason: unknown): { content: st
   if (!w) return nothing;
   const stopped = [...new Set([...w.now.keys(), ...w.before.keys()])].filter((key) => due(w, key) >= stopOf(w, key));
   if (stopped.length === 0) return nothing;
-  // Choosing to continue, with a reason, is the job moving; on a job's own turn, not when all it repeats is reads.
-  if (!w.ref.servedJob || stopped.some((key) => ![...w.jobReads].some((r) => r.startsWith(`${key}|`)))) w.fresh += 1;
+  // Choosing to continue, with a reason, is the job moving; on a job's own turn, not when all it repeats is reads. A
+  // command may be a change that prints the same words each time, so continuing one counts.
+  if (!w.ref.servedJob || stopped.some((key) => COMMANDS.has(key.slice(0, key.indexOf(':'))) || ![...w.jobReads].some((r) => r.startsWith(`${key}|`)))) w.fresh += 1;
   const lifted = stopped.map((key) => {
     w.stopAt.set(key, nextStop(due(w, key)));
     w.refused.delete(key);

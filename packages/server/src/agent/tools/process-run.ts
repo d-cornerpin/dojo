@@ -67,6 +67,9 @@ function processFailureReason(err: unknown, timeout: number): { reason: string; 
   return { reason, messageFallback };
 }
 
+/** What a command that printed nothing answers with. */
+export const NO_OUTPUT = '(command completed with no output)';
+
 function formatProcessResult(outcome: { stdout: string; stderr: string; reason: string | null; messageFallback: string }): string {
   const out = (outcome.stdout ?? '').trim();
   const err = (outcome.stderr ?? '').trim();
@@ -75,7 +78,7 @@ function formatProcessResult(outcome: { stdout: string; stderr: string; reason: 
   if (out) parts.push(`stdout:\n${out}`);
   if (err) parts.push(`stderr:\n${err}`);
   if (outcome.reason && outcome.messageFallback) parts.push(`node_error:\n${outcome.messageFallback}`);
-  if (parts.length === 0) return '(command completed with no output)';
+  if (parts.length === 0) return NO_OUTPUT;
   return parts.join('\n\n');
 }
 

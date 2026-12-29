@@ -16,12 +16,16 @@ vi.mock('../../../../../memory/compaction.js', () => ({
   checkAndCompact: vi.fn(async () => ({ leafCreated: 0, tokensReclaimed: 0 })),
 }));
 
+const { countMeasure } = vi.hoisted(() => ({ countMeasure: vi.fn() }));
+vi.mock('../../../../../work/measure.js', async (orig) => ({ ...(await orig<typeof import('../../../../../work/measure.js')>()), countMeasure }));
+
 import { runMigrations } from '../../../../../db/migrations.js';
 import { endTurnContext, turnContext } from '../../../../turn-context.js';
 import { liveTurn } from '../../../__tests__/helpers/live-turn.js';
 import { advance, initState, type AgentTurnState } from '../../../state.js';
 import { runPreCallGates, type PreCallGatesContext } from '../index.js';
 import { liftRepeatStops, noteRepeatResult } from '../../../../v2/repeat-rule.js';
+import { setMeasure } from '../../../../../work/ledger-store.js';
 import { insertMessage } from '../../../../../memory/message-store.js';
 import { getWaitingHumanConversations } from '../../../counterparty.js';
 
@@ -169,9 +173,9 @@ describe('a window renews only while the job moves and nobody waits', () => {
     clearParks();
     const archive = { argv: ['archive', '--next', '50'] };
     const last = liveTurn(AGENT, { turnNumber: 1, root: OWNER_ASK });
-    for (let i = 0; i < 3; i++) noteRepeatResult(AGENT, last, 'exec', archive, 'Archived 50 messages.', true);
+    for (let i = 0; i < 3; i++) noteRepeatResult(AGENT, last, 'exec', archive, 'Archived 50 messages.', true, true);
     const turn = liveTurn(AGENT, { turnNumber: 2, root: OWNER_ASK, servedJob: TASK });
-    expect(noteRepeatResult(AGENT, turn, 'exec', archive, 'Archived 50 messages.', true), 'stopped at the 4th').toBeTruthy();
+    expect(noteRepeatResult(AGENT, turn, 'exec', archive, 'Archived 50 messages.', true, true), 'stopped at the 4th').toBeTruthy();
     return stateAt(76);
   }
 
@@ -179,6 +183,14 @@ describe('a window renews only while the job moves and nobody waits', () => {
     const state = await repeatingContinuation();
     expect(liftRepeatStops(AGENT, 'each run archives the next fifty').content).toMatch(/^Continuing/);
     expect((await gate(state)).directive, 'the lift is the job moving').toBe('proceed');
+  });
+
+  it('the same continuation parks for the next one when the count of its measure fell', async () => {
+    const state = await repeatingContinuation();
+    setMeasure(TASK, { tool: 'gmail_search', args: { query: 'in:inbox' }, unit: 'messages' }, { ok: true, count: 100 }, state.turnStartMs - 1, { setBy: AGENT });
+    countMeasure.mockResolvedValue({ ok: true, count: 50 });
+    expect(await gate(state)).toMatchObject({ directive: 'exit', reason: 'turn-time-budget' });
+    expect(jobParked()).toBe(true);
   });
 
   it('the same continuation with no lift in the window ends and records the stall', async () => {
