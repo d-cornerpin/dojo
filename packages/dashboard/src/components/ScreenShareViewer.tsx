@@ -27,8 +27,9 @@ const CONNECT_TIMEOUT_MS = 20_000;
 const ZOOM_STEP = 1.5;
 const ZOOM_MAX = 16;
 
-export function ScreenShareViewer() {
-  const { close } = useRightDock();
+export function ScreenShareViewer({ automatic }: { automatic?: 'offered' | 'asked' }) {
+  const { close, open } = useRightDock();
+  const keepOpen = () => { if (automatic) open({ kind: 'screen' }); };
   const outerRef = useRef<HTMLDivElement | null>(null);
   const screenRef = useRef<HTMLDivElement | null>(null);
   const rfbRef = useRef<RFB | null>(null);
@@ -255,6 +256,7 @@ export function ScreenShareViewer() {
     const rfb = rfbRef.current;
     if (!rfb) return;
     const next = !controlling;
+    if (next) keepOpen();
     rfb.viewOnly = !next;
     setControlling(next);
     if (next) { try { rfb.focus(); } catch { /* ignore */ } }
@@ -295,17 +297,20 @@ export function ScreenShareViewer() {
   const zoomOut = () => setZoom((z) => Math.max(1, z / ZOOM_STEP));
   const zoomFit = () => setZoom(1);
 
+  // A view nobody asked for does not stand there with a failure: it folds, and Watch Mac shows why.
+  useEffect(() => { if (automatic === 'offered' && status === 'error') close(); }, [automatic, status, close]);
+
   const showCancel = status === 'connecting' || status === 'credential';
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex flex-wrap items-center gap-2 px-2.5 py-1.5">
-        {status === 'connected' && <span className="badge badge--good">Connected</span>}
+        {status === 'connected' && <span className="badge badge--good">{automatic ? 'Live' : 'Connected'}</span>}
         {status === 'connecting' && <Loading inline label="Connecting..." />}
         {status === 'disconnected' && <span className="t-desc">Disconnected</span>}
         {noteError && <span className="t-desc text-error-ink">{noteError}</span>}
 
-        {status === 'connected' && (
+        {!automatic && status === 'connected' && (
           <div className="flex items-center gap-1">
             <Button kind="icon" small tip="Zoom out" onClick={zoomOut} disabled={zoom <= 1}><Icon name="minus" small /></Button>
             <Button kind="word" small aria-pressed={zoom <= 1} tip="Fit to window" onClick={zoomFit}>
@@ -316,14 +321,15 @@ export function ScreenShareViewer() {
         )}
 
         <div className="flex flex-wrap items-center gap-1 ml-auto">
-          {hasSaved && (status === 'connected' || status === 'error') && (
+          {automatic && <Button kind="word" small tip="Keep watching after the agent finishes and show all controls" onClick={keepOpen}>Keep open</Button>}
+          {hasSaved && ((!automatic && status === 'connected') || status === 'error') && (
             <Button kind="word" small tip="Forget the saved VNC password on this Dojo" onClick={forgetSaved}>
               Forget password
             </Button>
           )}
           {status === 'connected' && (
             <>
-              <Button kind="danger" small tip="End the screen share and close" onClick={cancel}>Disconnect</Button>
+              {!automatic && <Button kind="danger" small tip="End the screen share and close" onClick={cancel}>Disconnect</Button>}
               <Button kind={controlling ? 'main' : 'quiet'} small tip={controlling ? 'Stop sending mouse/keyboard' : 'Send mouse/keyboard to this Mac'} onClick={toggleControl}>
                 {controlling ? 'Release control' : 'Take control'}
               </Button>
@@ -339,9 +345,9 @@ export function ScreenShareViewer() {
           <p className="t-body text-ink-2">Enter the screen-sharing password set on this Mac.</p>
           {error && <Note kind="error">{error}</Note>}
           {needsUsername && (
-            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus placeholder="Username" aria-label="Username" autoComplete="off" />
+            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus={!automatic} placeholder="Username" aria-label="Username" autoComplete="off" />
           )}
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={!needsUsername} placeholder="VNC password" aria-label="VNC password" />
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus={!automatic && !needsUsername} placeholder="VNC password" aria-label="VNC password" />
           {!needsUsername && (
             <Check label="Save this password (encrypted, filled in next time)" checked={savePref} onChange={setSavePref} />
           )}

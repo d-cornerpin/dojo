@@ -20,6 +20,7 @@ import {
 // The facts a turn owns; a new fact belongs here only if it dies with the turn.
 const THE_TURN_OWNS = [
   'agentId',
+  'atEnd',
   'kind', 'convKey', 'conversationId', 'modelRequestId',
   'dialledModelId',   // the model this turn's own call really dialled; the reply's writer is named from it
   'address',   // who this turn talks to and where the reply lands

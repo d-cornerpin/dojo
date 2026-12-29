@@ -13,6 +13,7 @@ import { getEffectiveVisionModel } from '../services/vision-model.js';
 import {
   clickArgv, moveArgv, keyComboArgv, typeTextArgv,
 } from './system-control-argv.js';
+import { actingOnScreen, scriptShowsOnScreen } from '../screen-share/work.js';
 import { SCREEN_PERMISSION_WORDS, takeScreenPicture } from './screen-picture.js';
 import { runBoundToTheStop as run, programOnPath } from './stop-bound-run.js';   // the one runner, bound to the owner's stop
 
@@ -33,6 +34,7 @@ export async function mouseClick(
   const { x, y, click_type = 'left' } = args;
 
   logger.info('Mouse click', { x, y, click_type }, agentId);
+  actingOnScreen(agentId);
 
   try {
     await run('cliclick', clickArgv(x, y, click_type), { agentId, timeout: 5000 });
@@ -55,6 +57,7 @@ export async function mouseMove(
   const { x, y } = args;
 
   logger.info('Mouse move', { x, y }, agentId);
+  actingOnScreen(agentId);
 
   try {
     await run('cliclick', moveArgv(x, y), { agentId, timeout: 5000 });
@@ -81,6 +84,7 @@ export async function keyboardType(
   }
 
   logger.info('Keyboard input', { textLength: text?.length, key_combo }, agentId);
+  actingOnScreen(agentId);
 
   try {
     if (key_combo) {
@@ -177,6 +181,7 @@ export async function applescriptRun(
   const { script } = args;
 
   logger.info('Running AppleScript', { scriptLength: script.length }, agentId);
+  if (scriptShowsOnScreen(script)) actingOnScreen(agentId);
 
   try {
     // `osascript -` reads the script from STDIN, so the script text never appears

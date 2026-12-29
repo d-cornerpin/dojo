@@ -8,7 +8,21 @@ import { ScreenShareViewer } from './ScreenShareViewer';
 /* The right-dock contents. Media docks (canvas/iframe) carry a refresh+close
    bar; a 'panel' dock renders its own chrome. The refresh remounts the frame
    (re-fetches the url / re-renders the html). */
-export function RightDock({ dock, size }: { dock: DockSpec; size?: ReactNode }) {
+type DockProps = { dock: DockSpec; size?: ReactNode };
+
+export function RightDock({ dock, size }: DockProps) {
+  // The covered document keeps its size and place: without them a browser forgets how far a page was scrolled.
+  const screen = dock.kind === 'screen' ? dock : null;
+  const content = screen ? screen.behind : dock;
+  return <>
+    {content && <div style={{ display: 'contents', visibility: screen ? 'hidden' : undefined }}>
+      <DockContents dock={content} size={size} />
+    </div>}
+    {screen && <DockContents dock={screen} size={size} />}
+  </>;
+}
+
+function DockContents({ dock, size }: DockProps) {
   const { close } = useRightDock();
   const [failed, setFailed] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -52,7 +66,7 @@ export function RightDock({ dock, size }: { dock: DockSpec; size?: ReactNode }) 
       </div>
     );
   } else if (dock.kind === 'screen') {
-    frame = <ScreenShareViewer />;
+    frame = <ScreenShareViewer automatic={dock.automatic} />;
   }
 
   return (
@@ -62,9 +76,9 @@ export function RightDock({ dock, size }: { dock: DockSpec; size?: ReactNode }) 
           <span className="dojo3-dock__title" data-tip={title}>{title}</span>
           <div className="dojo3-dock__actions">
             {size}
-            <Button kind="icon" tip="Refresh" onClick={() => { setFailed(null); setRefreshKey((k) => k + 1); }}>
+            {!(dock.kind === 'screen' && dock.automatic) && <Button kind="icon" tip="Refresh" onClick={() => { setFailed(null); setRefreshKey((k) => k + 1); }}>
               <Icon name="refresh" />
-            </Button>
+            </Button>}
             <Button kind="icon" tip="Close" onClick={close}>
               <Icon name="x" />
             </Button>

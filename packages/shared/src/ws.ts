@@ -383,6 +383,7 @@ export type WsEvent =
   | VoiceStateEvent
   | VoiceWakeDetectedEvent
   | VoiceSleepDetectedEvent
+  | ScreenWorkEvent
   | DockOpenEvent
   | DockCollapseEvent
   | CanvasUpdatedEvent
@@ -410,6 +411,14 @@ export interface DockCollapseEvent {
   type: 'dock:collapse';
   /** Which agent's canvas slot (canvas is per-agent); mirrored only when it is the viewed agent. */
   agentId: string;
+}
+
+/** One Mac across all chats. Screen content stays on the existing viewer connection. */
+export interface ScreenWorkEvent {
+  type: 'screen:work';
+  agentId: string;
+  runId: string;
+  active: boolean;
 }
 
 export interface DockOpenEvent {

@@ -27,7 +27,8 @@ export type DockSpec =
   | { kind: 'iframe'; title?: string; url: string }
   | { kind: 'screenshot'; title?: string; url: string; sourceUrl: string }
   | { kind: 'browser'; agentId: string; request?:string; title?: string }
-  | { kind: 'screen'; title?: string }
+  // `automatic`: it follows an agent's work on the Mac; `asked` when the person called it back himself.
+  | { kind: 'screen'; title?: string; automatic?: 'offered' | 'asked'; behind?: DockSpec | null }
   | { kind: 'panel'; title?: string; content: ReactNode };
 
 // Media docks (everything but 'panel') get the resize grabber and the refresh/close header.
@@ -47,6 +48,7 @@ export interface RightDockApi {
   close: () => void;
   /** Re-open the folded canvas. */
   reopen: () => void;
+  watchMac?: () => void;
   collapseRemote: () => void;
   setWidth: (w: number) => void;
   setHeight: (h: number) => void;
@@ -76,6 +78,10 @@ const FALLBACK: RightDockApi = {
   setHeight: () => {},
 };
 
+// The runs of work on the Mac whose view he closed, kept for this tab across a reload.
+const CLOSED_RUNS = 'dojo_closed_mac_views';
+const closedRuns = (): string[] => { try { return JSON.parse(sessionStorage.getItem(CLOSED_RUNS) ?? '[]') as string[]; } catch { return []; } };
+
 export function RightDockProvider({ children }: { children: ReactNode }) {
   const [dock, setDock] = useState<DockSpec | null>(null);
   // The retained canvas spec while minimised for later (dock === null).
@@ -90,8 +96,38 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   // Tolerate a tree with no ToastProvider above (a bare test mount) rather than throw here.
   let toastError: ((m: string) => void) | null = null;
   try { toastError = useToast().error; } catch { /* no ToastProvider above */ }
-  let reconnectCount = 0;
-  try { reconnectCount = useWebSocket().reconnectCount; } catch { /* no socket above (a bare mount) */ }
+  let socket;
+  try { socket = useWebSocket(); } catch { /* no socket above (a bare mount) */ }
+  const reconnectCount = socket?.reconnectCount ?? 0;
+  const work = socket?.screenWork;
+  const [visible, setVisible] = useState(() => !document.hidden);
+  useEffect(() => {
+    const sync = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', sync);
+    sync();
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, []);
+
+  // The Mac is shared across agents. Cover ordinary media locally and leave interactive docks alone.
+  const [dismissed, setDismissed] = useState(closedRuns);
+  const dismiss = useCallback((runs: string[]) => { setDismissed(runs); try { sessionStorage.setItem(CLOSED_RUNS, JSON.stringify(runs)); } catch { /* kept until a reload */ } }, []);
+  const dismissedRef = useRef(dismissed);
+  dismissedRef.current = dismissed;
+  const [asked, setAsked] = useState<string>();
+  // The screen he opened or kept. Like the automatic view it stands before a canvas, which stays as he left it.
+  const [screen, setScreen] = useState<DockSpec | null>(null);
+  const available = work && visible && !screen && (!dock || isCollapsibleDock(dock));
+  const following = available && !dismissed.includes(work.runId);
+  const actor = work?.agentId === activeAgent.agentId ? activeAgent.agentName
+    : work?.agentId === activeAgent.primaryId ? activeAgent.primaryName : '';
+  const shownDock = useMemo<DockSpec | null>(() => screen ? { ...screen, behind: dock } : following
+    ? { kind: 'screen', automatic: work?.runId === asked ? 'asked' : 'offered', title: (actor || 'An agent') + ' is using the Mac', behind: dock }
+    : dock, [screen, following, actor, dock, work?.runId, asked]);
+  const watchMac = useCallback(() => { setAsked(work?.runId); dismiss(dismissedRef.current.filter((r) => r !== work?.runId)); }, [work?.runId, dismiss]);
+  const runRef = useRef<string>();
+  runRef.current = following || screen ? work?.runId : undefined;
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
   const toastErrorRef = useRef(toastError);
   toastErrorRef.current = toastError;
   const agentIdRef = useRef(activeAgent.agentId);
@@ -105,8 +141,10 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   collapsedRef.current = collapsed;
 
   const open = useCallback((spec: DockSpec) => {
-    // A dock that is no canvas (the Technique Mat, the screen) only stands before the canvas, which stays to come back to.
     const before = dockRef.current;   // read here: the updater may run after the ref has moved on
+    if (spec.kind === 'screen') { setScreen(spec); if (!isCollapsibleDock(before)) setDock(null); return; }
+    setScreen(null);
+    // A dock that is no canvas (the Technique Mat) only stands before the canvas, which stays to come back to.
     if(before?.kind==='browser' && isCollapsibleDock(spec)){setCollapsed(spec);return;}
     setCollapsed((kept) => isCollapsibleDock(spec) ? null : isCollapsibleDock(before) ? before : kept);
     setDock(spec);
@@ -116,6 +154,8 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
   // server remembers it (collapsed status, content kept); transient docks just close.
   const close = useCallback(() => {
     const cur = dockRef.current;
+    if (runRef.current) dismiss([...dismissedRef.current, runRef.current].slice(-20));
+    if (runRef.current || screenRef.current) { setScreen(null); return; }
     if (isCollapsibleDock(cur)) {
       setCollapsed(cur);
       const forAgent = agentIdRef.current;
@@ -128,7 +168,7 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
       });
     }
     setDock(null);
-  }, []);
+  }, [dismiss]);
 
   // Re-open the folded canvas: POST so the server persists open and broadcasts to other devices.
   const reopen = useCallback(() => {
@@ -207,8 +247,9 @@ export function RightDockProvider({ children }: { children: ReactNode }) {
 
   const known = activeAgent.agentKnown && knownFor?.agentId === activeAgent.agentId;
   const value = useMemo<RightDockApi>(
-    () => ({ dock, collapsed, known, width, height, open, close, reopen, collapseRemote, setWidth, setHeight }),
-    [dock, collapsed, known, width, height, open, close, reopen, collapseRemote, setWidth, setHeight],
+    () => ({ dock: shownDock, collapsed, known, width, height, open, close, reopen, collapseRemote, setWidth, setHeight,
+      watchMac: available && !following ? watchMac : undefined }),
+    [shownDock, collapsed, known, width, height, open, close, reopen, collapseRemote, setWidth, setHeight, available, following, watchMac],
   );
 
   useEffect(() => {

@@ -46,6 +46,7 @@ import { migrationRouter } from './routes/migration.js';
 import { healerRouter } from './routes/healer.js';
 import { invalidBody } from './routes/route-failure.js';
 import { verifyAndTrackClient, removeClient, handleClientMessage } from './ws.js';
+import { screenWork } from '../screen-share/work.js';
 import { verifyAndOpenVoiceSession, closeVoiceSession, handleVoiceMessage } from '../voice/voice-ws.js';
 import {
   handleVoiceStreamOpen,
@@ -140,7 +141,8 @@ export function createServer() {
     const token = requestToken(c);
     return {
       onOpen: (_event, ws) => {
-        verifyAndTrackClient(ws, token);
+        const work = verifyAndTrackClient(ws, token) && screenWork();
+        if (work) ws.send(JSON.stringify(work));   // it began before this dashboard was open
       },
       onMessage: (event, ws) => {
         if (typeof event.data === 'string') {

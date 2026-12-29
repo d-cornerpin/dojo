@@ -61,7 +61,7 @@ export const ScreenShareSettings = () => {
           {busy && <Dots />}
           <Switch label="Screen Sharing" on={enabled} disabled={busy} onChange={(on) => { void (on ? onEnable() : onDisable()); }} />
         </div>
-        <p className="t-desc mt-1">See and control this Mac's screen from anywhere when your agent needs you.</p>
+        <p className="t-desc mt-1">See and control this Mac's screen from anywhere when your agent needs you. While an agent works on the screen, it opens beside the chat by itself.</p>
       </div>
 
       {enabled && (

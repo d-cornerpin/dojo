@@ -33,24 +33,25 @@ it.each([
   await flush();
   expect(dock.dock?.kind).toBe('screen');
   act(() => dock.close());
-  expect(dock.collapsed?.title).toBe(title);
+  expect(dock.dock?.title).toBe(title);
+  expect(dock.collapsed).toBeNull();
 });
 
 // A Dojo run from source runs state updaters twice.
-it('keeps an open canvas to come back to when the screen is opened over it', async () => {
+it('shows the open canvas again when the screen opened over it is closed', async () => {
   vi.mocked(api.getCanvas).mockResolvedValue(canvas('Mine'));
   render(<StrictMode>{tree()}</StrictMode>);
   await flush();
   act(() => dock.open({ kind: 'screen' }));
   act(() => dock.close());
-  expect(dock.collapsed?.title).toBe('Mine');
+  expect(dock.dock?.title).toBe('Mine');
 });
 
 it('has the canvas button when its answer comes while another dock stands', async () => {
   let answer!: (v: never) => void;
   vi.mocked(api.getCanvas).mockReturnValue(new Promise((r) => { answer = r; }));
   render(tree());
-  act(() => dock.open({ kind: 'screen' }));
+  act(() => dock.open({ kind: 'panel', content: null }));
   await act(async () => answer(canvas('Mine')));
   act(() => dock.close());
   expect(dock.collapsed?.title).toBe('Mine');

@@ -136,6 +136,9 @@ export interface TurnContext {
 
   // Names loaded DURING this turn; a call turn's request carries only these (tool-session-set.ts).
   toolsLoadedThisTurn: Set<string>;
+
+  /** What is let go when this turn ends, whichever way it ends. */
+  readonly atEnd: Map<string, () => void>;
 }
 
 /** Once-keys. One counts only from the answer after the one that raised it: until then the agent has not read the reason.
@@ -206,6 +209,7 @@ export function openTurnContext(agentId: string): TurnContext {
     state: null,
     refusedOnceSigs: new OnceKeys(),
     toolsLoadedThisTurn: new Set<string>(),
+    atEnd: new Map(),
   };
   openContexts.set(agentId, ctx);
   return ctx;
@@ -218,7 +222,9 @@ export function turnContext(agentId: string): TurnContext | undefined {
 // Close the bag: called from runV2Turn's own `finally`, the ONE clear point on every exit.
 // Not the loop's teardown block: it READS root and served work; the wrapper orders the clear after them.
 export function endTurnContext(agentId: string): void {
+  const ctx = openContexts.get(agentId);
   openContexts.delete(agentId);
+  ctx?.atEnd.forEach((letGo) => letGo());
 }
 
 /** The turn a record is stamped with. */

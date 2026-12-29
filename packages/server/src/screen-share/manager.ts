@@ -213,5 +213,6 @@ export async function disable(): Promise<{ ok: boolean; error?: string; status: 
   }
   setFlag('screen_share_enabled', false);
   closeViewers('Screen sharing is disabled');   // the flag alone leaves a connected viewer relaying
+  (await import('./work.js')).endScreenWork();
   return { ok: true, status: await getStatus() };
 }
