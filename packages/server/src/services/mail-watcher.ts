@@ -7,6 +7,7 @@ import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { getAgentRuntime } from '../agent/runtime.js';
+import { beforeTitles } from '../work/title-order.js';
 import type { MailService } from './channel-safe-senders.js';
 import type { OwnerEmailOutcome } from './mail-owner-intake.js';
 import { recordMail } from './mail-record.js';
@@ -244,6 +245,7 @@ export class MailWatcher<Ref extends { id: string }> {
       Object.assign(s, { lastPollAt: pollStartIso, lastPollOk: null, lastPollError: skip });
       return;
     }
+    let resume: (() => void) | undefined;
     try {
       // A newly monitored account starts from now: the existing inbox is never replayed.
       if (!s.lastCheckedAt) return await this.baseline(view, s);
@@ -255,6 +257,7 @@ export class MailWatcher<Ref extends { id: string }> {
         this.recordFailure(accountId, s, listed.error);
         return;
       }
+      resume = beforeTitles(getPrimaryAgentId());
       const { woken, stoppedAt, lastAt } = await this.announce(view, s, listed, handled, nKey);
       if (woken > 0) {
         const notifyAccount = view.email ?? view.kind;
@@ -277,7 +280,7 @@ export class MailWatcher<Ref extends { id: string }> {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.error('Mail poll threw', { accountId, error: msg });
       this.recordFailure(accountId, s, msg);
-    }
+    } finally { resume?.(); }
   }
 
   /** Records each listed mail, oldest first, so the capped processed list keeps the newest ids. Returns how many

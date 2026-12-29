@@ -36,8 +36,8 @@ const DIALS: Readonly<Record<UtilityPurpose, UtilityDial>> = {
 
   page_summary: { purpose: 'page_summary', maxOutputTokens: 1_024, latencyBudgetMs: 45_000 },
 
-  // 10s: past it the fixed Dojo line goes; the deadline decides nothing about the agent's work.
-  holding_line: { purpose: 'holding_line', maxOutputTokens: 80, latencyBudgetMs: 10_000 },
+  // 20s: room for a rested writer to load first; past it the fixed Dojo line goes, and the agent's work is untouched.
+  holding_line: { purpose: 'holding_line', maxOutputTokens: 80, latencyBudgetMs: 20_000 },
 };
 
 // Read off the table's keys: the telemetry whitelist builds its `call.request_type` members from

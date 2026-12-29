@@ -87,3 +87,14 @@ describe('a written page is checked before it opens, and the problems go back to
     expect(answer).toContain('This document is now open in the canvas');
   });
 });
+
+
+it.each(['setTimeout(() => { for (;;) {} }, 25)', 'for (;;) {}'])('keeps and diagnoses a stuck script %s', async script => {
+  const file = path.join(home, 'stuck.html');
+  const started = Date.now();
+  const answer = await text(MAIN, 'file_write', { path: file, content: '<p>hello</p><script>' + script + '</script>' });
+  expect(answer).toContain('the page did not respond, usually because a script never finishes');
+  expect(Date.now() - started).toBeLessThan(30_000);
+  expect(openedEvents()).toHaveLength(0);
+  expect(fs.readFileSync(file, 'utf8')).toContain(script);
+}, 35_000);

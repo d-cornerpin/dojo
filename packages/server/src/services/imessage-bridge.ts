@@ -8,6 +8,7 @@ import { createLogger } from '../logger.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { dojoVoice, tellAgentOwnerAlertSent, type ToldSendOutcome } from '../agent/dojo-voice.js';
 import { getAgentRuntime } from '../agent/runtime.js';
+import { beforeTitles } from '../work/title-order.js';
 import { turnContext } from '../agent/turn-context.js';
 import { v4 as uuidv4 } from 'uuid';
 import Database from 'better-sqlite3';
@@ -144,12 +145,14 @@ async function pollMessages(): Promise<void> {
   const sendersThisPoll = approvedSenders;
   if (pollInFlight) return;
   pollInFlight = true;
+  let resume: (() => void) | undefined;
 
   try {
     // Open the Messages database read-only
     const chatDb = new Database(CHAT_DB_PATH, { readonly: true, fileMustExist: true });
     noteMessagesRead(true);
 
+    resume = beforeTitles(getPrimaryAgentId());
     let woke = false;
     // Per sender: the conversation and every text owed a busy line; sent after the pass, before the wake that may start a new turn.
     const busyLines = new Map<string, { conversationId: string | null; texts: string[] }>();
@@ -408,6 +411,7 @@ async function pollMessages(): Promise<void> {
     const msg = err instanceof Error ? err.message : String(err);
     (err as { code?: string }).code === 'SQLITE_CANTOPEN' ? noteMessagesRead(false, msg) : logger.error('iMessage polling error', { error: msg });
   } finally {
+    resume?.();
     pollInFlight = false;
   }
 }

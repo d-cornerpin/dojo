@@ -25,6 +25,7 @@ import { ensureArtifactDir } from '../artifact-dir.js';
 import { handBackAsk } from '../../work/ask-settlement.js';
 import { forcedReplyDue } from './forced-reply.js';
 import { askIdForMessage } from '../../work/store.js';
+import { withTitleOrder } from '../../work/title-order.js';
 import { isTerminated } from '../ended-mid-run.js';
 import { forgetRepeats } from './repeat-rule.js';
 
@@ -52,10 +53,14 @@ function startStatusHeartbeat(agentId: string): void {
  *  context (why the clear lives here is written at `endTurnContext`), and the one place every way out of the turn
  *  passes: a turn row its own end did not close (a throw, an abandon) is closed here. */
 export async function runV2Turn(agentId: string): Promise<void> {
+  return withTitleOrder(agentId, ready => driveTurn(agentId, ready));
+}
+
+async function driveTurn(agentId: string, ready: () => void): Promise<void> {
   await ensureArtifactDir(agentId);   // the folder the manifest grants exists before the agent acts
   const turnCtx = openTurnContext(agentId);
   try {
-    await runV2TurnBody(agentId, turnCtx);
+    await runV2TurnBody(agentId, turnCtx, ready);
   } finally {
     if (turnCtx.turnNumber !== undefined) markTurnDied(agentId, turnCtx.turnNumber);
     endTurnContext(agentId);
@@ -64,7 +69,7 @@ export async function runV2Turn(agentId: string): Promise<void> {
   }
 }
 
-async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<void> {
+async function runV2TurnBody(agentId: string, turnCtx: TurnContext, ready: () => void): Promise<void> {
   // Preflight builds the turn's state from `(turnCtx, ctx)`; its only exit is `abandon`, honoured by returning
   // before the main `try`, so neither finalize nor teardown runs. A preflight that throws hands the request it
   // picked back as a crash (counted, so one that always throws stands down) and the throw goes on to the runtime.
@@ -125,6 +130,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
           waitingConvs, engineStartAckDeliveredThisTurn: turnCtx.engineStartAckDeliveredThisTurn,
           startAckRepliedNow, isAutoRouted, revertTriggerStampOnAbort,
         });
+        ready(); // Recall and the routing choice for this message are complete.
         turnCtx.state = assembled.state;
         if (assembled.directive === 'exit') break;
         const { assembled: ctx, messages, systemPrompt, volatileFrom, modelContext: mctx, steerAwaitingConfirm, assemblyTurnContext, selection, personSaid } = assembled;

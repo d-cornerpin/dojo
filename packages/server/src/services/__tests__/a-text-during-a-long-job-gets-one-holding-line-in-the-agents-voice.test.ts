@@ -186,6 +186,28 @@ describe('a text that lands during a long job', () => {
     expect(r).toEqual({ text: BUSY_ACK_TEXT, inAgentVoice: false });
   });
 
+  it.each([[16_000, OWNER_LINE], [60_000, BUSY_ACK_TEXT]])('a writer that must load first and answers after %i ms: "%s"', async (ms, text) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const clock = vi.spyOn(AbortSignal, 'timeout').mockImplementation((budget) => {
+      const c = new AbortController();
+      setTimeout(() => c.abort(), budget);
+      return c.signal;
+    });
+    try {
+      callModelSpy.mockImplementation(({ abortSignal }: { abortSignal: AbortSignal }) => new Promise((resolve, reject) => {
+        setTimeout(() => resolve({ content: OWNER_LINE }), ms);
+        abortSignal.addEventListener('abort', () => reject(new Error('aborted')));
+      }));
+      const line = holdingLine(AGENT, SENDER, TEXTS);
+      while (callModelSpy.mock.calls.length === 0) await new Promise((r) => setImmediate(r));
+      await vi.advanceTimersByTimeAsync(ms);
+      expect((await line).text).toBe(text);
+    } finally {
+      clock.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('a call that fails, a timeout included, gives the fixed line', async () => {
     callModelSpy.mockRejectedValue(new Error('The operation was aborted due to timeout'));
     const r = await holdingLine(AGENT, SENDER, TEXTS);

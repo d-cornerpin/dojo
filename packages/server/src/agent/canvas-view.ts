@@ -14,7 +14,8 @@ import { inlineHtmlAssets, canvasMayRead } from '../services/canvas-html.js';
 import { renderOfficeToHtml, isOfficeRenderable } from '../services/office-render.js';
 import { getCurrentCanvas } from './canvas-state.js';
 import { resolveHomePath } from './path-resolve.js';
-import { captureSiteScreenshot, getBrowser } from './site-snapshot.js';
+import { bounded } from './browser/control.js';
+import { captureSiteScreenshot, openPage, finishPage } from './site-snapshot.js';
 
 const logger = createLogger('canvas-view');
 
@@ -32,11 +33,11 @@ const TEXT_MAX_BYTES = 200 * 1024;
 
 // Render an HTML string or a URL to a PNG screenshot in the shared headless Chromium.
 async function renderToPng(opts: { html?: string; url?: string }): Promise<Buffer> {
-  const browser = await getBrowser();
   let context: BrowserContext | undefined;
   try {
-    context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    const page = await context.newPage();
+    const opened = await openPage({ viewport: { width: 1280, height: 900 } });
+    context = opened.context;
+    const { page } = opened;
     if (opts.html != null) {
       await page.setContent(opts.html, { waitUntil: 'networkidle', timeout: 15000 }).catch(async () => {
         await page.setContent(opts.html!, { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {});
@@ -51,7 +52,7 @@ async function renderToPng(opts: { html?: string; url?: string }): Promise<Buffe
     return await page.screenshot({ type: 'png', fullPage: true });
   } finally {
     // The shared browser outlives this render; only its context goes.
-    await context?.close().catch(() => {});
+    await finishPage(context);
   }
 }
 
@@ -59,25 +60,35 @@ async function renderToPng(opts: { html?: string; url?: string }): Promise<Buffe
 // blank page come back as problems; a failed check must not be mistaken for a clean result.
 export async function pageProblems(filePath: string): Promise<string[]> {
   const problems: string[] = [];
+  let crashed = false;
   let context: BrowserContext | undefined;
   try {
-    const browser = await getBrowser();
-    context = await browser.newContext();
-    const page = await context.newPage();
+    const opened = await openPage();
+    context = opened.context;
+    const { page } = opened;
     // Only script errors: a failed resource load or a page's own logging is not a broken page.
+    page.on('crash', () => { crashed = true; });
     page.on('pageerror', (e) => problems.push(e.message));
     // A load timeout (a CDN script without network) is not a problem to report either.
     await page.setContent(inlineHtmlAssets(filePath), { waitUntil: 'load', timeout: 10_000 }).catch(() => {});
     await page.waitForTimeout(500); // late scripts
-    const blank = await page.evaluate(
+    const blank = await bounded(page.evaluate(
       '!document.body || (document.body.innerText.trim() === "" && !document.querySelector("img, svg, canvas, video, iframe"))',
-    ) as boolean;
+    ), 15_000).catch(err => {
+      if (err instanceof Error && err.message === 'Timed out') {
+        problems.unshift('the page did not respond, usually because a script never finishes');
+        return false;
+      }
+      throw err;
+    });
     if (blank) problems.push('the page is blank');
   } catch {
+    if (crashed) return ['the page crashed its browser tab'];
     return ['Page check unavailable. The file was saved, but Chromium could not verify it. Check the browser installation before claiming it works.'];
   } finally {
-    await context?.close().catch(() => {});
+    await finishPage(context);
   }
+  if (crashed) return ['the page crashed its browser tab'];
   return problems.slice(0, 5).map((p) => p.slice(0, 200));
 }
 

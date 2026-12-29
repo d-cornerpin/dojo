@@ -784,7 +784,9 @@ async function callOllamaModel(
   const dialOutputCap = dial ? Math.max(utilityOutputCap(dial, params.utilityTargetTokens), Math.min(params.outputRoomAsk ?? 0, dialRoom)) : null;
   const dialNumCtxInput = dial ? { ...dialShown, outputTokens: dialOutputCap ?? dial.maxOutputTokens } : null;
   // The resident writer keeps one window, the room set aside for it, so a call of another length does not reload it.
-  const writerRoom = pinned && modelId === standardModelRowId('writer') ? await (await import('../services/dojo-working-memory.js')).writerReservedWindowTokens(effectiveNumCtx ?? null) : 0;
+  const writer = pinned && modelId === standardModelRowId('writer') ? await import('../services/dojo-working-memory.js') : null;
+  const assigned = writer?.writerAssignedSummaries();
+  const writerRoom = writer ? await writer.writerReservedWindowTokens(effectiveNumCtx ?? null, assigned) : 0;
   const dialNumCtx = dialNumCtxInput ? Math.max(utilityNumCtx(dialNumCtxInput), writerRoom) : null;
 
   const requestBody: Record<string, unknown> = {
@@ -794,8 +796,8 @@ async function callOllamaModel(
     // `think` follows the per-model toggle, only for a model that can think: Ollama refuses it for any other.
     // A UTILITY DIAL NEVER THINKS: inherited, the agent-turn toggle can eat the whole output budget.
     think: !dial && modelInfo.thinkingEnabled && modelInfo.capabilities.includes('thinking'),
-    // An engine job on the Dojo's own resident writer stays loaded and takes no lock slot.
-    ...(pinned ? { keep_alive: -1 } : {}),
+    // The pinned lock path is independent of how long Ollama keeps the model.
+    ...(pinned ? { keep_alive: writer?.writerKeepAlive(assigned) ?? -1 } : {}),
   };
   if (nativeTools && nativeTools.length > 0) {
     requestBody.tools = nativeTools;

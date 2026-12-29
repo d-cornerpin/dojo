@@ -1,12 +1,13 @@
 // SITE SNAPSHOT: sites refuse iframe rendering via X-Frame-Options or CSP frame-ancestors
 // (browser-enforced, no client-side override). When blocked, render in headless Chromium.
 
-import { chromium, type Browser, type BrowserContext } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type BrowserContextOptions } from 'playwright';
 import { createLogger } from '../logger.js';
 import { openAgentCall, STOPPED_BY_USER } from './abortable-call.js';
 import { assertPublicHttpTarget, NetGuardError } from './net-guard.js';
 import { isPrimaryAgent } from '../config/platform.js';
 import { BROWSER_UA } from './browser.js';
+import { bounded } from './browser/control.js';
 import { startIdleClock } from './idle-close.js';
 
 /** A private address is refused for every agent but the main one, which may show local and home-network pages. */
@@ -74,9 +75,41 @@ let launching: Promise<Browser> | null = null;
 
 export async function getBrowser(): Promise<Browser> {
   const b = await openBrowser();
-  startIdleClock('shared-page-browser', async () => { if (shared === b) shared = null; await b.close(); });
+  startIdleClock('shared-page-browser', () => retire(b), 180_000);
   return b;
 }
+async function retire(b: Browser) {
+  if (shared === b) shared = null;
+  await bounded(b.close(), 2000);
+}
+
+export async function finishPage(context?: BrowserContext) {
+  if (context) await bounded(context.close(), 2000).catch(() => {
+    const b = context.browser?.();
+    if (b) void retire(b).catch(err => logger.warn('Browser close failed', { error: String(err) }));
+  });
+}
+
+export async function openPage(options?: BrowserContextOptions, signal?: AbortSignal) {
+  const b = await getBrowser();
+  let context: BrowserContext | undefined;
+  try {
+    const opening = b.newContext(options);
+    context = await bounded(opening, 15_000).catch(err => {
+      void opening.then(finishPage, () => {});
+      throw err;
+    });
+    signal?.addEventListener('abort', () => { void finishPage(context); }, { once: true });
+    if (signal?.aborted) throw Error(STOPPED_BY_USER);
+    return { context, page: await bounded(context.newPage(), 15_000) };
+  } catch (err) {
+    if (err instanceof Error && err.message === 'Timed out') {
+      void retire(b).catch(error => logger.warn('Browser close failed', { error: String(error) }));
+    } else await finishPage(context);
+    throw err;
+  }
+}
+
 async function openBrowser(): Promise<Browser> {
   if (shared?.isConnected()) return shared;
   if (launching) return launching;
@@ -84,7 +117,7 @@ async function openBrowser(): Promise<Browser> {
     try {
       logger.info('Launching snapshot browser');
       const opts=await (await import('../services/chromium.js')).launchOptions(true);
-      const b = await chromium.launch({ ...opts,headless: true, args: [...opts.args,'--disable-gpu', '--no-sandbox'] });
+      const b = await chromium.launch({ ...opts, headless: true, timeout: 15_000, args: [...opts.args,'--disable-gpu', '--no-sandbox'] });
       // Only THIS browser leaving may blank `shared`; a stale exit must not orphan the newer one.
       b.on('disconnected', () => { if (shared === b) shared = null; });
       shared = b;
@@ -99,20 +132,14 @@ async function openBrowser(): Promise<Browser> {
 export async function captureSiteScreenshot(url: string, agentId?: string): Promise<Buffer> {
   // Checked before launch; Playwright follows redirects itself, so this covers the request only.
   await guardPageAddress(url, agentId);
-  const browser = await getBrowser();
   // goto takes no AbortSignal: the stop is ENACTED by closing the capture's context, rejecting it.
   const slot = agentId === undefined ? null : openAgentCall(agentId, 'turn');
   let context: BrowserContext | undefined;
   try {
-    context = await browser.newContext({
-      viewport: { width: 1280, height: 900 },
-      userAgent: BROWSER_UA,
-    });
-    if (slot) {
-      slot.signal.addEventListener('abort', () => { void context?.close().catch(() => {}); }, { once: true });
-      if (slot.refused) { slot.release(); await context.close().catch(() => {}); throw new Error(STOPPED_BY_USER); }
-    }
-    const page = await context.newPage();
+    if (slot?.refused) throw Error(STOPPED_BY_USER);
+    const opened = await openPage({ viewport: { width: 1280, height: 900 }, userAgent: BROWSER_UA }, slot?.signal);
+    context = opened.context;
+    const { page } = opened;
     try {
       await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
     } catch {
@@ -125,6 +152,6 @@ export async function captureSiteScreenshot(url: string, agentId?: string): Prom
     return png;
   } finally {
     slot?.release();
-    await context?.close().catch(() => { /* already gone */ });
+    await finishPage(context);
   }
 }

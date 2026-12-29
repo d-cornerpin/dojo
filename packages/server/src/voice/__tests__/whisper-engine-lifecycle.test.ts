@@ -7,7 +7,7 @@
 // *sent*, not when the child dies. So `if (!h.process.killed) kill('SIGKILL')`
 // was always false after SIGTERM and the fallback could never fire — a child
 // busy loading a large model (the case the 60 s boot-wait exists for) was left
-// as an orphan holding its port and memory after `stopWhisperServer()` returned.
+// as an orphan holding its port and memory after idle disposal returned.
 // The 2000 ms timer was also never cleared when the process exited at once.
 //
 // TIMERS: the ready-wait runs on REAL timers (it returns on the first probe,
@@ -190,13 +190,11 @@ vi.mock('../model-manager.js', () => ({
 
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 
-const { ensureSttReady, stopWhisperServer } = await import('../stt-service.js');
+const { ensureSttReady } = await import('../stt-service.js');
 
 beforeEach(() => {
   h.reset();
-  // The ready-wait runs on real timers; fake timers are enabled per-test below,
-  // only once the server is actually ready.
-  vi.useRealTimers();
+  vi.useFakeTimers();
   vi.stubGlobal('fetch', h.fetch);
 });
 
@@ -206,15 +204,32 @@ afterEach(() => {
 });
 
 describe('whisper engine lifecycle', () => {
+  it('releases the previous size, keeps the current one and never cuts another session', async () => {
+    const a = new AbortController(), b = new AbortController();
+    await ensureSttReady('base.en', a.signal);
+    await ensureSttReady('base.en', b.signal);
+    await ensureSttReady('small.en', a.signal);
+    await vi.advanceTimersByTimeAsync(130000);
+    expect(h.children).toHaveLength(2);
+    for (const child of h.children) expect(child.kill).not.toHaveBeenCalled();
+    b.abort();
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(h.children[0].kill).toHaveBeenCalledWith('SIGTERM');
+    expect(h.children[1].kill).not.toHaveBeenCalled();
+    a.abort();
+    await vi.advanceTimersByTimeAsync(122001);
+    expect(h.children[1].kill).toHaveBeenCalledWith('SIGKILL');
+  });
+
   it('dispose sends SIGKILL when the child ignores SIGTERM (v35 orphans it)', async () => {
     await ensureSttReady('base.en');
     const child = h.children[0];
 
-    vi.useFakeTimers();
-    const done = stopWhisperServer();
+    await vi.advanceTimersByTimeAsync(119_999);
+    expect(child.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     // The fake child never emits `exit`; it is still alive after SIGTERM.
     await vi.advanceTimersByTimeAsync(2001);
-    await done;
 
     expect(child.kill).toHaveBeenCalledWith('SIGTERM');
     expect(child.kill).toHaveBeenCalledWith('SIGKILL');
@@ -224,19 +239,20 @@ describe('whisper engine lifecycle', () => {
     await ensureSttReady('base.en');
     const child = h.children[0];
 
-    vi.useFakeTimers();
-    const done = stopWhisperServer();
+    await vi.advanceTimersByTimeAsync(120_000);
+    const cancel = vi.spyOn(globalThis, 'clearTimeout');
     child.emit('exit', 0, null);
-    await done;
+    expect(cancel).toHaveBeenCalled();
+    cancel.mockRestore();
 
     expect(child.kill).toHaveBeenCalledTimes(1);
     expect(child.kill).toHaveBeenCalledWith('SIGTERM');
-    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(2001);
+    expect(child.kill).not.toHaveBeenCalledWith('SIGKILL');
   });
 
   it('spawnServer kills the child when the readiness wait throws', async () => {
     h.setFetchStatus(500);
-    vi.useFakeTimers();
     const p = ensureSttReady('base.en');
     // Attach the rejection handler now so the rejection (which happens during
     // the advance below) is not reported as an unhandled rejection.
@@ -257,28 +273,30 @@ describe('whisper engine lifecycle', () => {
     await ensureSttReady('base.en');
     const child0 = h.children[0];
 
+    await vi.advanceTimersByTimeAsync(117_500);
     h.setSlowBoot(true);
-    vi.useFakeTimers();
     // Simulate a crash: child0 exits, which schedules the restart back-off.
     child0.emit('exit', 0, null);
     await vi.advanceTimersByTimeAsync(2000); // fire the restart delay
     // Now child1 is booting (slow boot), and dispose lands.
-    await stopWhisperServer();
-    await vi.advanceTimersByTimeAsync(1000); // let the boot finish
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.children[1].kill).toHaveBeenCalledWith("SIGTERM");
+    await vi.advanceTimersByTimeAsync(2001); // let the boot finish
 
     const child1 = h.children[1];
     expect(child1.kill).toHaveBeenCalledWith('SIGKILL');
   });
 
   it('a server that keeps crashing just after it is ready is restarted five times, then left', async () => {
-    await ensureSttReady('base.en');
-    vi.useFakeTimers();
+    const session = new AbortController();
+    await ensureSttReady('base.en', session.signal);
     for (let n = 0; n < 6; n++) {
       h.children[n].emit('exit', 1, null);
       await vi.advanceTimersByTimeAsync(31_000);
     }
     expect(h.children).toHaveLength(6);
-    await stopWhisperServer();
+    session.abort();
+    await vi.advanceTimersByTimeAsync(122_001);
   });
 
 });

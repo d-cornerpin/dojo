@@ -72,6 +72,7 @@ interface PendingTtsChunk {
 }
 
 export class CallSession {
+  private readonly recognizer = new AbortController();
   readonly callSid: string;
   readonly streamSid: string;
   readonly direction: 'inbound' | 'outbound';
@@ -219,7 +220,7 @@ export class CallSession {
     void (async () => {
       try {
         const { ensureSttReady } = await import('../voice/stt-service.js');
-        await ensureSttReady(loadVoiceSettings().sttModel);
+        await ensureSttReady(loadVoiceSettings().sttModel, this.recognizer.signal);
       } catch (err) {
         logger.warn('STT pre-warm failed (non-fatal)', {
           callSid: this.callSid, error: err instanceof Error ? err.message : String(err),
@@ -395,7 +396,7 @@ export class CallSession {
       const wav = pcmFloatToWav(pcm16k, 16000);
       // Caller audio is never written to disk: only the transcript is kept.
       const { transcribeBuffer } = await import('../voice/stt-service.js');
-      const r = await transcribeBuffer(wav, { mime: 'audio/wav', modelKey: loadVoiceSettings().sttModel });
+      const r = await transcribeBuffer(wav, { session: this.recognizer.signal, mime: 'audio/wav', modelKey: loadVoiceSettings().sttModel });
       text = r.text.trim();
       logger.info('STT result', {
         callSid: this.callSid,
@@ -650,6 +651,7 @@ export class CallSession {
   // ── End handling ───────────────────────────────────────────────
 
   end(reason: string): void {
+    this.recognizer.abort();
     if (this.ended) return;
     this.ended = true;
     liveCalls.delete(this.callSid);

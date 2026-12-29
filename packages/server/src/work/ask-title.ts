@@ -13,6 +13,7 @@ import { withUnit } from '../db/unit.js';
 import { getDb } from '../db/connection.js';
 import { withSessionBoundary } from '../memory/session-boundary.js';
 import { askIdForMessage } from './store.js';
+import { afterRecall } from './title-order.js';
 import { patchWork } from './tracker-store.js';
 import {
   insertMessageIfAbsent, setInboundContent, wouldOpenAsk, type NewMessage, type Persisted,
@@ -215,6 +216,7 @@ export function revetOpenAskTitles(agentId: string): number {
 export async function replaceAskTitleFromModel(m: NewMessage, messageId: string): Promise<void> {
   try {
     if (!wouldOpenAsk(m)) return;
+    await afterRecall(m.agentId);
     // Earlier messages of the conversation, so a subject-free follow-up is not named from the instruction's nouns.
     const title = await resolveAskTitle(
       m.agentId, m.content, priorOwnerContext(m.agentId, m.conversationId, messageId),
