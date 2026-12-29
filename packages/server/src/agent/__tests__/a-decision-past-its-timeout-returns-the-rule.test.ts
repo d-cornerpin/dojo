@@ -35,7 +35,7 @@ describe('a decision past its timeout', () => {
     expect(await asked).toBe(true);
   });
 
-  it('calls waiting behind a timed-out call are not sent and their rules answer; a later call is sent', async () => {
+  it('calls waiting behind a timed-out call are not sent and their rules answer; a later call waits within its budget for the one outstanding load', async () => {
     const clocks: Array<() => void> = [];
     vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => { const c = new AbortController(); clocks.push(() => c.abort()); return c.signal; });
     const sent = vi.fn((_url: string, init?: { signal?: AbortSignal }) => new Promise((_r, reject) => {
@@ -49,7 +49,8 @@ describe('a decision past its timeout', () => {
     expect([await first, ...(await Promise.all(waiting))]).toEqual([true, false, true]);
     expect(sent).toHaveBeenCalledTimes(1);
     const later = deliverableJudged('agent-t', 'Another file is ready.', false);
-    await vi.waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(clocks).toHaveLength(2));
+    expect(sent).toHaveBeenCalledTimes(1);
     clocks[1]();
     expect(await later).toBe(false);
   });

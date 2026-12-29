@@ -25,7 +25,8 @@ export const MAX_DECISION_BODY_BYTES = 64 * 1024;
 
 /** Models this process saw answer: resident until any call of theirs fails, after which the next call gets the load time. */
 const resident = new Set<string>();
-export function __forgetResidencyForTests(): void { resident.clear(); }
+let loading: Promise<unknown> | undefined;
+export function __forgetResidencyForTests(): void { resident.clear(); loading = undefined; }
 /** Failures are logged once per class per minute: a down Ollama on a busy box is one line, not one per turn.
  *  The line says how many of that class were left out since the last one. */
 const LOG_EVERY_MS = 60_000;
@@ -92,48 +93,75 @@ export async function decide(
 async function sent(
   provider: DecisionProvider, state: unknown, questions: Record<string, Question>, opts: DecideOpts, stop: AbortSignal | null,
 ): Promise<Record<string, Answer> | null> {
-  const endLocalWork = localWorkBegins();   // an Ollama restart waits for this call
-  try {
-    const names = Object.keys(questions);
-    const stateTokens = tokensAt(JSON.stringify(fencedState(state)).length, MEASURED_CHARS_PER_TOKEN);
-    const clock = AbortSignal.timeout(decideTimeoutMs(stateTokens, names.length, resident.has(provider.model)));
-    const cut = (): FailureClass | null => {
-      if (clock.aborted) unsentThrough = joined;   // the calls already waiting behind a timeout stay unsent
-      return clock.aborted ? 'timeout' : stop?.aborted ? 'stopped' : null;
+  const names = Object.keys(questions);
+  const tokens = tokensAt(JSON.stringify(fencedState(state)).length, MEASURED_CHARS_PER_TOKEN);
+  const ms = decideTimeoutMs(tokens, names.length, resident.has(provider.model));
+  const clock = AbortSignal.timeout(ms);
+  const deadline = stop ? AbortSignal.any([clock, stop]) : clock;
+  let onCut!: () => void;
+  const cut = new Promise<null>((resolve) => {
+    onCut = () => {
+      if (clock.aborted) unsentThrough = joined;
+      resolve(fail(clock.aborted ? 'timeout' : 'stopped', opts));
     };
-    resident.delete(provider.model);   // until this call is answered
-    const started = Date.now();
-    let resp: Response;
-    try {
-      resp = await fetch(`${provider.baseUrl}/v1/systemone`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: decideRequestBody(provider.model, state, questions),
-        signal: stop ? AbortSignal.any([clock, stop]) : clock,
-      });
-    } catch (err) {
-      return fail(cut() ?? 'transport', opts, err instanceof Error ? err.message : String(err));
-    }
-    if (!resp.ok) return resp.status === 413 ? fail('too_large', opts, 'refused by the model, HTTP 413') : fail('http', opts, `${resp.status}`);
-    let body: { answers?: Record<string, unknown>; usage?: { input_tokens?: number; prompt_tokens?: number } };
-    try { body = await resp.json() as typeof body; } catch (err) {
-      return fail(cut() ?? 'parse', opts, err instanceof Error ? err.message : String(err));
-    }
-    const answers: Record<string, Answer> = {};
-    for (const name of names) {
-      const a = typed(body.answers?.[name]);
-      if (a) answers[name] = a; else fail('parse', opts, `no usable answer for ${name}`);
-    }
-    const inputTokens = body.usage?.input_tokens ?? body.usage?.prompt_tokens ?? 0;
-    recordCost({
-      agentId: opts.agentId ?? 'system', modelId: provider.modelId, providerId: provider.providerId,
-      inputTokens: isNum(inputTokens) ? inputTokens : 0, outputTokens: 0, latencyMs: Date.now() - started,
-      requestType: 'decision', callPurpose: opts.purpose,
+    deadline.addEventListener('abort', onCut, { once: true });
+  });
+  try {
+    // Wait only inside this caller's budget. Never reuse another question's answer.
+    if (loading) await Promise.race([loading, cut]);
+    if (deadline.aborted) return null;
+    if (resident.delete(provider.model)) return await request(deadline);
+    // Keep exactly one cold request alive beyond the caller's clock, including the local-work mark.
+    const load = new AbortController();
+    const timer = setTimeout(() => load.abort(), Math.max(ms, 30_000));
+    const first = request(stop ? AbortSignal.any([stop, load.signal]) : load.signal).finally(() => {
+      clearTimeout(timer);
+      if (loading === first) loading = undefined;
     });
-    resident.add(provider.model);
-    return answers;
+    loading = first;
+    return await Promise.race([first, cut]);
   } finally {
-    endLocalWork();
+    deadline.removeEventListener('abort', onCut);
+  }
+
+  async function request(signal: AbortSignal): Promise<Record<string, Answer> | null> {
+    const endLocalWork = localWorkBegins();
+    try {
+      const started = Date.now();
+      let resp: Response;
+      try {
+        resp = await fetch(`${provider.baseUrl}/v1/systemone`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: decideRequestBody(provider.model, state, questions),
+          signal,
+        });
+      } catch (err) {
+        if (signal.aborted) return null;   // the caller's clock or Stop has logged it
+        return fail('transport', opts, err instanceof Error ? err.message : String(err));
+      }
+      if (!resp.ok) return resp.status === 413 ? fail('too_large', opts, 'refused by the model, HTTP 413') : fail('http', opts, `${resp.status}`);
+      let body: { answers?: Record<string, unknown>; usage?: { input_tokens?: number; prompt_tokens?: number } };
+      try { body = await resp.json() as typeof body; } catch (err) {
+        if (signal.aborted) return null;
+        return fail('parse', opts, err instanceof Error ? err.message : String(err));
+      }
+      const answers: Record<string, Answer> = {};
+      for (const name of names) {
+        const a = typed(body.answers?.[name]);
+        if (a) answers[name] = a; else fail('parse', opts, `no usable answer for ${name}`);
+      }
+      const inputTokens = body.usage?.input_tokens ?? body.usage?.prompt_tokens ?? 0;
+      recordCost({
+        agentId: opts.agentId ?? 'system', modelId: provider.modelId, providerId: provider.providerId,
+        inputTokens: isNum(inputTokens) ? inputTokens : 0, outputTokens: 0, latencyMs: Date.now() - started,
+        requestType: 'decision', callPurpose: opts.purpose,
+      });
+      resident.add(provider.model);
+      return answers;
+    } finally {
+      endLocalWork();
+    }
   }
 }
 
