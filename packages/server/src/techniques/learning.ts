@@ -21,7 +21,7 @@ export function learningBatchOf(agentId: string): string | null {
 
 /** What a learned technique says of itself wherever its steps reach an agent; empty for every other technique. */
 export const learnedNote = (learnedFrom: string | null): string => (learnedFrom
-  ? ` The Dojo learned it from past work: where they differ, ${getOwnerName()}'s own words, rules and techniques come first.` : '');
+  ? ` The Dojo learned this technique from past work. It yields to ${getOwnerName()}'s words, standing rules (USER.md and the vault) and own techniques: where they differ, those come first.` : '');
 
 /** The engine's "drafts only", for a turn that serves a learning batch. */
 export function nightlyDraftsOnlyRefusal(agentId: string, verb: string): string | null {

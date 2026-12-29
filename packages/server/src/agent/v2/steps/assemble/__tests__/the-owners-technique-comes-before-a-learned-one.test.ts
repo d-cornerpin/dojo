@@ -44,7 +44,7 @@ import { runCallLLM, CALL_LLM_PHASE } from '../../call-llm/index.js';
 import { runAssemble, ASSEMBLE_PHASE, type AssembleContext } from '../index.js';
 
 const AGENT = 'helper', MODEL = 'm-big', TURN = 5, ASK = "Total this month's invoices, please.";
-const LEARNED = /learned it from past work: where they differ, .+'s own words, rules and techniques come first\./;
+const LEARNED = / The Dojo learned this technique from past work\. It yields to .+'s words, standing rules \(USER\.md and the vault\) and own techniques: where they differ, those come first\./;
 const OWNER = { kind: 'user' as const, name: 'the owner', relation: 'owner' as const, channel: 'dashboard' as const, senderId: null, threadId: null, senderIsAgent: false };
 let root = '', turnCtx: TurnContext;
 const db = () => mockDb.current!;
@@ -136,19 +136,19 @@ describe('a learned technique that fits alone', () => {
     expect(anew.systemPrompt, 'the cached part').toBe(first.systemPrompt);
   });
 
-  it("stands below the owner's rules in the request like every technique, and an equipped one also behind the owner's own", async () => {
+  it("carries its rank in its own note and stands behind the owner's; the ladder ranks the owner's techniques with the tasks", async () => {
     fs.mkdirSync(path.dirname(userProfilePath()), { recursive: true });
     fs.writeFileSync(userProfilePath(), '# Profile\n- Always include refunds in a total.\n');
     db().prepare('UPDATE agents SET equipped_techniques = ?').run(JSON.stringify(['learned', 'owners']));
     search.hits = [{ sourceId: 'learned', similarity: 0.8 }];
     const sent = await call(), system = sent.systemPrompt;
-    const places = ['Always include refunds in a total.', '4. **Vault entries**', '5. **USER.md**', '6. **Techniques, ', 'EQUIPPED TECHNIQUE: Monthly invoices', 'EQUIPPED TECHNIQUE: Invoice totals']
+    const places = ['Always include refunds in a total.', '\n2. **Active task / project / technique notes**, what ', '\n6. **SOUL.md** identity.\n', 'conflicts with anything in tiers 1-5, the higher tier wins.', 'EQUIPPED TECHNIQUE: Monthly invoices', 'EQUIPPED TECHNIQUE: Invoice totals']
       .map((words) => system.indexOf(words));
     expect(places[0], 'the rule is in the request').toBeGreaterThan(-1);
     expect(places, 'in this order').toEqual([...places].sort((a, b) => a - b));
     expect(system.slice(places[4], places[5])).not.toMatch(LEARNED);
     expect(system.slice(places[5])).toMatch(LEARNED);
-    expect(system.slice(0, places[4]), 'the ladder ranks techniques in one place').not.toMatch(/technique notes|the Dojo learned/i);
+    expect(system.slice(0, places[4]), 'the ladder says nothing about learned ones').not.toMatch(/the Dojo learned/i);
     expect(stepsOf(sent)).toMatch(LEARNED);
   });
 
