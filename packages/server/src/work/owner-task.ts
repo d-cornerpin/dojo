@@ -25,26 +25,45 @@ export const isOwnerRef = (ref: unknown): boolean => typeof ref === 'string'
 /** Any other door that is given the owner as the assignee. */
 export const ASK_HIM = 'Error: the owner is asked when the work gets there, one question at a time: work_open(kind="task", assigned_to="user", title="<the question, word for word>"). Nothing was assigned.';
 
+/** A call that opens a question to the owner: it asks him, and puts nothing the agent promised on the board. */
+export const asksOwner = (c: { name?: string | null; arguments?: Record<string, unknown> }): boolean => c.name === 'work_open' && isOwnerRef(c.arguments?.assigned_to);
+
+/** Whom a turn's work is for beside the owner: a contact's conversation or another agent's thread; null for the owner himself or the agent's own.
+ *  A helper's result, and the question whether the owner should know, are for the person they came from. */
+function workFor(agentId: string, turn: number | null): string | null {
+  const root = getDb().prepare(`SELECT t.root_kind AS kind, t.root_id AS id,
+      (SELECT e.turn_number FROM messages e WHERE e.id = t.root_id AND e.origin_intent = 'owner_should_know') AS about,
+      (SELECT substr(p.parent_id, 5) FROM work p WHERE p.root_kind = 'a2a_thread' AND p.root_id = t.root_id AND p.agent_id = t.agent_id AND p.parent_id LIKE 'ask:%' ORDER BY p.opened_at DESC LIMIT 1) AS handedOn
+    FROM turns t WHERE t.agent_id = ? AND t.turn_number = ?`).get(agentId, turn) as { kind: string | null; id: string; about: number | null; handedOn: string | null } | undefined;
+  if (root?.about != null) return workFor(agentId, root.about);
+  const ask = root?.kind === 'ask' ? root.id : root?.handedOn;
+  if (!ask) return root?.kind === 'a2a' ? root.id : null;
+  const m = getDb().prepare(`SELECT ${ROW_COLS}, conversation_id AS conversation FROM messages WHERE id = ?`)
+    .get(ask) as (Parameters<typeof ownerWords>[0] & { conversation: string | null }) | undefined;
+  return m && ownerWords(m, 0) === null ? m.conversation ?? ask : null;
+}
+
 const WAITS = 'Waiting for the owner:';
 /** Opens the question and holds its task. The same words asked again take the place of the question before, but never of
- *  the browser's request: that one `stands`. Those two are one also when only one of them knows the task. */
-export function openOwnerTask(p: { agentId: string; question: string; taskId: string | null; browser?: boolean }): { id: string; stands: boolean } {
+ *  the browser's request: that one `stands`. Asked for two tasks or for two people, they are two. */
+export function openOwnerTask(p: { agentId: string; question: string; taskId: string | null; browser?: boolean; messageId?: string }): { id: string; stands: boolean } {
   const { agentId } = p;
   const words = redactHandedCredentials(agentId, p.question).trim(), title = plainWords(words).trim();
   return withUnit(() => {
     const db = getDb(), at = Date.now();
-    const open = db.prepare(`SELECT id, title, intent, parent_id AS task FROM work WHERE root_kind = '${OWNER_TASK}' AND state = 'open' AND agent_id = ?`)
-      .all(agentId) as Array<{ id: string; title: string; intent: string; task: string | null }>;
+    const { turnNumber } = turnStamp(agentId);
+    const open = db.prepare(`SELECT id, title, intent, parent_id AS task, origin_turn AS turn FROM work WHERE root_kind = '${OWNER_TASK}' AND state = 'open' AND agent_id = ?`)
+      .all(agentId) as Array<{ id: string; title: string; intent: string; task: string | null; turn: number | null }>;
     const before = open.find((q) => normalizeQuote(q.title) === normalizeQuote(title)
-      && (q.task === p.taskId || ((p.browser || q.intent === 'browser') && (!q.task || !p.taskId))));
+      && (p.taskId && q.task ? q.task === p.taskId : workFor(agentId, q.turn) === workFor(agentId, turnNumber)));
     const taskId = p.taskId ?? before?.task ?? null;
     const stands = !p.browser && before?.intent === 'browser';
     const id = stands ? before.id : `owner:${randomUUID()}`;
     if (stands) db.prepare('UPDATE work SET parent_id = ? WHERE id = ?').run(taskId, id);
     else {
       db.prepare(`INSERT INTO work (id, kind, parent_id, agent_id, assignee_agent, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, description, origin_turn, opened_at, updated_at)
-        VALUES (?, 'task', ?, ?, ?, 'agent', '${OWNER_TASK}', '', 'open', ?, 0, 0, ?, ?, ?, ?, ?)`)
-        .run(id, taskId, agentId, OWNER_ID, p.browser ? 'browser' : 'question', title, words, turnStamp(agentId).turnNumber, at, at);
+        VALUES (?, 'task', ?, ?, ?, 'agent', '${OWNER_TASK}', ?, 'open', ?, 0, 0, ?, ?, ?, ?, ?)`)
+        .run(id, taskId, agentId, OWNER_ID, p.messageId ?? '', p.browser ? 'browser' : 'question', title, words, turnNumber, at, at);
       appendWorkEvent(id, 'opened', agentId, { parent_id: taskId });
       if (before) endOwnerTask(before.id, 'agent', agentId, 'asked again');
     }
@@ -81,11 +100,12 @@ const askedTasks = (messageId?: string): OwnerTask[] => getDb().prepare(`SELECT 
 
 const HERE = ['dashboard', 'voice'];
 /** His first message after the question and before its end: in its thread, or anywhere on its channel when it stands in
- *  none, or as a reply to it. The browser waits for Return alone. */
+ *  none, or as a reply to it; one he took back unread is none. The browser waits for Return alone. */
 export function wroteSince(q: OwnerTask): { at: number; served: number | null } | null {
   if (q.browser) return null;
   const places = q.thread ? [] : HERE.includes(q.channel) ? HERE : [q.channel];
   const rows = getDb().prepare(`SELECT sent_at AS at, served_by_turn AS served, ${ROW_COLS} FROM messages WHERE agent_id = ? AND created_at >= ? AND sent_at > ? AND sent_at <= ? AND ${PERSON_INBOUND}
+    AND NOT (served_by_turn IS NULL AND EXISTS (SELECT 1 FROM work a WHERE a.id = 'ask:' || messages.id AND ${abandonedBySql('a', 'owner')}))
     AND (conversation_id IS ? OR channel IN (SELECT value FROM json_each(?)) OR (inbound_meta LIKE '%"replyTo"%' AND json_extract(inbound_meta, '$.replyTo.id') = ?)) ORDER BY seq`)
     .iterate(q.agentId, q.at - 1000, q.at, q.endedAt ?? Number.MAX_SAFE_INTEGER, q.conversationId, JSON.stringify(places), q.messageId) as IterableIterator<Parameters<typeof ownerWords>[0] & { at: number; served: number | null }>;
   for (const r of rows) if (ownerWords(r, 0) !== null) return { at: r.at, served: r.served };
@@ -102,6 +122,23 @@ export const doneAt = (messageId: string): number | undefined => askedTasks(mess
 /** The question an agent's paused task waits on, when it reached him. */
 export const questionOf = (taskId: string): OwnerTask | undefined => askedTasks().find((q) => q.taskId === taskId);
 
+function servedTask(agentId: string) {
+  const task = tasksServedBy(agentId).map((id) => getDb().prepare(`SELECT w.id, w.title, w.repeat_interval AS repeats FROM work w WHERE w.id = ? AND ${taskScope('w')} AND ${workingExpr('w', true)}`)
+    .get(id) as { id: string; title: string; repeats: number | null } | undefined).find(Boolean);
+  return task && task.repeats === null ? task : null;   // a routine's run goes on: its question stands alone
+}
+
+/** What the agent is told of the task its question holds; '' when it holds none. */
+export function heldLine(agentId: string): string {
+  const held = servedTask(agentId);
+  return held ? `\n"${held.title}" waits for it. Once you have the answer: work_update(action="status", task_id="${held.id.slice(0, 8)}", status="in_progress").` : '';
+}
+
+/** The raise already has its own message. Bind this question to it before publishing the card. */
+export function linkOwnerQuestion(agentId: string, question: string, messageId: string): void {
+  openOwnerTask({ agentId, question, messageId, taskId: servedTask(agentId)?.id ?? null });
+}
+
 /** `work_open(kind="task", assigned_to="user")`. An agent whose words do not reach the owner is sent to its own asker. */
 export function assignToOwner(agentId: string, args: Record<string, unknown>): string {
   const question = typeof args.title === 'string' ? args.title.trim() : '';
@@ -111,14 +148,10 @@ export function assignToOwner(agentId: string, args: Record<string, unknown>): s
   if (!isPrimaryAgent(agentId) && !turn?.address?.isOwner && turn?.root?.kind !== 'occurrence') {
     return 'Refused: your words on this work do not reach the owner. Ask the agent that gave it to you, with send_to_agent; it can ask the owner.';
   }
-  const task = tasksServedBy(agentId).map((id) => getDb().prepare(`SELECT w.id, w.title, w.repeat_interval AS repeats FROM work w WHERE w.id = ? AND ${taskScope('w')} AND ${workingExpr('w', true)}`)
-    .get(id) as { id: string; title: string; repeats: number | null } | undefined).find(Boolean);
-  const held = task && task.repeats === null ? task : null;   // a routine's run goes on: its question stands alone
-  if (openOwnerTask({ agentId, question, taskId: held?.id ?? null }).stands) {
+  if (openOwnerTask({ agentId, question, taskId: servedTask(agentId)?.id ?? null }).stands) {
     return '[OK] This stands in their Activity already, as your browser request; nothing new was opened. You are called when they return the page: end your turn.';
   }
-  return `[OK] The owner's task: "${question}". It stands in their Activity until it is answered. If your words this turn do not ask it yet, ask it now, then go on or end your turn.`
-    + (held ? `\n"${held.title}" waits for it. Once you have the answer: work_update(action="status", task_id="${held.id.slice(0, 8)}", status="in_progress").` : '');
+  return `[OK] The owner's task: "${question}". It stands in their Activity until it is answered. If your words this turn do not ask it yet, ask it now, then go on or end your turn.${heldLine(agentId)}`;
 }
 
 /** He pressed Done on the message: its questions end, and the agent goes on with what they held. */

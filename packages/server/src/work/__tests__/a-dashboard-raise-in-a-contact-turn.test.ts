@@ -113,3 +113,11 @@ it('a note that is also a task of the owner stands once, with its file and its q
   expect(shown()).toEqual([[note, ['receipt.pdf']]]);
   expect(all().items[0].asks?.questions).toEqual([note]);
 });
+
+it('a question raised with needs_reply stands in Activity before the turn ends', async () => {
+  inbound('a', FIRST);
+  let seen: Array<string[] | undefined> = [];
+  await turn(call('raise', { topic: 'Saturday', why: 'Requested by contact', decision: 'tell', channel: 'dashboard', message: 'May they come?', needs_reply: true }),
+    { content: 'I asked.', during: () => { seen = all().items.map((i) => i.asks?.questions); } });
+  expect(seen).toEqual([['May they come?']]);
+});

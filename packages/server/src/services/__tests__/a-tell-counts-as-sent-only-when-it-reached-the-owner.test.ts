@@ -21,7 +21,7 @@ const { raised, raisedLines } = await import('../raise/raises.js');
 
 /** A tell with no send of its own, then the turn 5 delivered row of this recipient. */
 const PERMIT = 'Film permit for the campaign shoot must be filed';
-const RECORDED = 'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.';
+const RECORDED = 'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999. If you need an answer, call work_open(kind="task", assigned_to="user", title="<the question>").';
 const TAIL = 'Raise it again only if something is new; repeat the same call to record it anyway.';
 const HOUR = 3_600_000;
 const OWNER = '+15550009999';

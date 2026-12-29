@@ -88,7 +88,7 @@ function withListInBand(said: Partial<Record<ReplyClaim, boolean>>, asked: objec
  *  that cannot run says no, so the standing promise is still asked. */
 function openedWorkThisTurn({ db, agentId, turnNumber }: PostCallClassifyContext): boolean {
   try {
-    return !!db.prepare('SELECT 1 FROM work w WHERE (w.agent_id = ? OR w.requester_id = ?) AND w.origin_turn = ? LIMIT 1').get(agentId, agentId, turnNumber);
+    return !!db.prepare("SELECT 1 FROM work w WHERE (w.agent_id = ? OR w.requester_id = ?) AND w.origin_turn = ? AND w.root_kind IS NOT 'owner' LIMIT 1").get(agentId, agentId, turnNumber);
   } catch { return false; }
 }
 

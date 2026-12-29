@@ -11,6 +11,7 @@ import { steerFired } from '../../steer-queue.js';
 import { replyClaim } from '../../reply-claims.js';
 import { linkedTaskOf, joinOutstanding } from '../../../../work/ask-settlement.js';
 import { standing } from '../../work-lineage.js';
+import { asksOwner } from '../../../../work/owner-task.js';
 import { servedBy } from '../../../../work/task-turns.js';
 import { continueLoop, proceed, type StepOutcome } from '../step-outcome.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
@@ -97,7 +98,7 @@ export function runPromiseFloor(
       );
     }
     // A later follow-up is kept by the board alone: other work this turn says nothing about it.
-    const laterUnkept = laterPromise && !state.toolResults.some((tr) => !tr.isError && !!tr.name && isBoardContact(tr.name));
+    const laterUnkept = laterPromise && !state.toolResults.some((tr) => !tr.isError && !!tr.name && isBoardContact(tr.name) && !asksOwner(tr));
     if (laterUnkept || (!laterPromise && !didEffectfulWorkThisTurn && !transitionedATaskThisTurn && !openedFutureScheduledWorkThisTurn
       && !wroteSomethingDurableThisTurn && !readTheBoardThisTurn && !ownerHoldsItsTask && !notThisTurns)) {
       const quoted = persistedContent.replace(/\s+/g, ' ').trim().slice(0, 200);
