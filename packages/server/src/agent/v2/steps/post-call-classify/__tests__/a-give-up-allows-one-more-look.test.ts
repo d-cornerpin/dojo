@@ -23,14 +23,15 @@ it.each(['calendar_agenda', 'contact_search', 'file_search', 'web_search', 'hist
   expect(steered(await endTurn(reply, [{ name }]))).toContain('give-up');
 });
 
-it('uses one judgment for nine questions, names what the turn did, and accepts the same reply on the next pass', async () => {
+it('uses one judgment for all ten questions when the turn put one to the owner, names what the turn did, and accepts the same reply on the next pass', async () => {
   const asks: string[][] = [];
   installJudgment(async (_q, a) => { asks.push(Object.keys(a.questions)); return 'gives_up_on_request' in a.questions ? yes : {}; });
   const reads = [
     { name: 'vault_search', content: 'private result' }, { name: 'email_search', arguments: { query: 'secret' } },
     { name: 'raise' }, { name: 'work_open', arguments: { kind: 'commitment' } },
   ];
-  const first = await endTurn(reply, reads);
+  const asksOwner = { prepare: () => ({ all: () => [], get: (...bound: unknown[]) => (bound[3] === 1 ? {} : undefined), run: () => ({ changes: 0 }) }) };
+  const first = await endTurn(reply, reads, undefined, {}, { db: asksOwner });
   expect(asks).toHaveLength(1);
   expect(asks[0]).toHaveLength(LARGEST_TURN_CALL.questions);
   const note = first.state.steerQueue.fired.find((e) => e.floor === 'give-up')?.content;

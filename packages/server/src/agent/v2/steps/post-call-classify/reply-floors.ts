@@ -242,9 +242,10 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
   },
 
   // A reply that gives up on all or part of an answer goes back once with what this turn tried; written again or met with silence, it goes out.
+  // A person who said to ask somebody, in a turn that put a question to the owner, got what they wanted.
   {
     floor: 'give-up',
-    gate: (state, ctx) => replyClaim(ctx, 'gives_up_on_request') === true && turnWindow(state, ctx.agentId, 1) !== 'checkpoint',
+    gate: (state, ctx) => replyClaim(ctx, 'gives_up_on_request') === true && replyClaim(ctx, 'told_to_ask_someone') !== true && turnWindow(state, ctx.agentId, 1) !== 'checkpoint',
     decide: (state) => {
       const tried = new Map<string, { calls: number; failed: number }>();
       for (const r of state.toolResults) {

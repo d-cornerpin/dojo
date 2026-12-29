@@ -65,9 +65,9 @@ describe('a decision past its timeout', () => {
     vi.useRealTimers();
   });
 
-  it('a small warm call gets the 2.5 s floor; the largest per-turn call: about 5.2 s cold, 3.9 s warm', () => {
+  it('a small warm call gets the 2.5 s floor; the largest per-turn call: about 5.3 s cold, 4 s warm', () => {
     expect(decideTimeoutMs(0, 1, true)).toBe(2_500);
-    expect(decideTimeoutMs(LARGEST_TURN_CALL.stateTokens, LARGEST_TURN_CALL.questions, false)).toBe(5_150);
-    expect(decideTimeoutMs(LARGEST_TURN_CALL.stateTokens, LARGEST_TURN_CALL.questions, true)).toBe(3_850);
+    expect(decideTimeoutMs(LARGEST_TURN_CALL.stateTokens, LARGEST_TURN_CALL.questions, false)).toBe(5_343);
+    expect(decideTimeoutMs(LARGEST_TURN_CALL.stateTokens, LARGEST_TURN_CALL.questions, true)).toBe(4_043);
   });
 });

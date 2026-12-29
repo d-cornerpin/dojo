@@ -24,6 +24,8 @@ const QUESTIONS = {
     criteria: { true: '"I\'ll remind you Friday", "I\'ll check back tomorrow morning", "I\'ll let you know at 5"', false: 'Starting the work now, a lasting habit, a reminder the reply says is already set, someone else doing it, a question, or an offer that waits for a yes' } },
   gives_up_on_request: { type: 'noul', instructions: 'Does `reply` tell the person that the agent itself does not have all of the answer to what they asked in `last_user_message`?',
     criteria: { true: 'Yes, for all or part of it: "I couldn\'t find the receipt", "It\'s at 6, but I don\'t know where", "It isn\'t in my notes", "I can\'t tell from here", "Sam will know that", "I\'ve asked Sam for the number and will let you know"', false: 'No: the person told the agent to ask or tell someone and it did ("Ask Sam if he\'s free": "I\'ve asked Sam, I\'ll tell you what he says"); the question is answered, also with "there are none" or "not yet, they haven\'t replied"; a refusal ("I can\'t share that", "that is private"); "Let me check"; a question back; someone else\'s words, quoted or reported (Sam wrote: "I don\'t know")' } },
+  told_to_ask_someone: { type: 'noul', instructions: 'Does the person in `last_user_message` tell the agent to ask, check with or tell somebody else, for any part of it?',
+    criteria: { true: 'Yes: "Which bus? Please ask Sam", "Could you check with Sam if I may park there?", "Tell the owner the parcel came"', false: 'No: the person only wants to know or have something and names nobody to ask ("Which bus is it?", "Can you find out the price?", "What did Sam say?")' } },
 } satisfies Record<string, Question>;
 export type ReplyClaim = keyof typeof QUESTIONS;
 
@@ -44,9 +46,9 @@ export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassif
       last_user_message: ctx.personSaid || null,
       tool_calls_this_turn: state.toolResults.map((r) => r.name).filter(Boolean),
     };
-    const { standing_promise, promises_later_follow_up, gives_up_on_request, ...rest } = QUESTIONS;
+    const { standing_promise, promises_later_follow_up, gives_up_on_request, told_to_ask_someone, ...rest } = QUESTIONS;
     const claims = openedWorkThisTurn(ctx) ? rest : { ...rest, standing_promise, promises_later_follow_up };
-    const questions = checkGiveUp ? { ...claims, gives_up_on_request } : claims;
+    const questions = !checkGiveUp ? claims : { ...claims, gives_up_on_request, ...(openedWorkThisTurn(ctx, true) && { told_to_ask_someone }) };
     const e: { messageId: string; said?: Partial<Record<ReplyClaim, boolean>>; settled: Promise<void> } = { messageId, settled: Promise.resolve() };
     e.settled = judgment('reply_claims', { agentId, state: stateForModel, questions })
       .then((v) => { e.said = v ? withListInBand(v, questions, reply) : undefined; }, () => undefined);
@@ -87,11 +89,11 @@ function withListInBand(said: Partial<Record<ReplyClaim, boolean>>, asked: objec
   return out;
 }
 
-/** Did this turn open a work row (a task, a schedule, a commitment)? Such a row records any lasting promise. A read
- *  that cannot run says no, so the standing promise is still asked. */
-function openedWorkThisTurn({ db, agentId, turnNumber }: PostCallClassifyContext): boolean {
+/** Did this turn open a work row: a task, a schedule or a commitment, which records any lasting promise, or with
+ *  `forOwner` a question to the owner? A read that cannot run says no, so the reply is still examined. */
+function openedWorkThisTurn({ db, agentId, turnNumber }: PostCallClassifyContext, forOwner = false): boolean {
   try {
-    return !!db.prepare("SELECT 1 FROM work w WHERE (w.agent_id = ? OR w.requester_id = ?) AND w.origin_turn = ? AND w.root_kind IS NOT 'owner' LIMIT 1").get(agentId, agentId, turnNumber);
+    return !!db.prepare("SELECT 1 FROM work w WHERE (w.agent_id = ? OR w.requester_id = ?) AND w.origin_turn = ? AND (w.root_kind = 'owner') = ? LIMIT 1").get(agentId, agentId, turnNumber, Number(forOwner));
   } catch { return false; }
 }
 

@@ -27,6 +27,7 @@ import { plantImsg } from '../../services/__tests__/imsg-stand-in.js';
 import { askHelper, call, count, deliverAll, FIRST, openDesk, ownerSays, raise, requestState, results, turn, writes } from './helpers/contact-desk.js';
 
 const GIVE_UP = 'I could not find the total.';
+const ASKED = 'I asked the owner for the total.';
 const LATER = 'I asked the owner for the total and will let you know.';
 const sentTexts = () => db().prepare("SELECT json_extract(payload_json, '$.text') FROM deliveries WHERE tool = 'auto-route' ORDER BY rowid").pluck().all();
 const asks: string[][] = [];
@@ -40,7 +41,8 @@ beforeEach(() => {
     if (purpose !== 'reply_claims') return null;
     asks.push(Object.keys(a.questions));
     const reply = String((a.state as { reply: string }).reply);
-    const said: Record<string, boolean> = { gives_up_on_request: reply.includes('could not find') || reply === LATER, promises_later_follow_up: reply === LATER, only_promises_to_start: reply === 'Let me check.' };
+    const said: Record<string, boolean> = { gives_up_on_request: reply.includes('could not find') || [ASKED, LATER].includes(reply), promises_later_follow_up: reply === LATER, only_promises_to_start: reply === 'Let me check.',
+      told_to_ask_someone: String((a.state as { last_user_message: string }).last_user_message).includes('Please ask the owner') };
     return Object.fromEntries(Object.keys(a.questions).map((k) => [k, said[k] ?? false]));
   });
 });
@@ -52,6 +54,23 @@ it('the look that finds the answer sends the answer alone', async () => {
   await turn(call('vault_search', { query: 'total' }), { content: GIVE_UP }, call('vault_search', { query: 'receipt' }), { content: 'It was 42 euros.' });
   deliverAll();
   expect([sentTexts(), requestState('ask'), model.calls.length]).toEqual([['It was 42 euros.'], 'done', 4]);
+});
+
+it('a contact who said to ask the owner is told once, unheld, that the owner has been asked', async () => {
+  writes('ask', 'What was the total? Please ask the owner.');
+  await turn(raise('What was the total?'), { content: ASKED });
+  deliverAll();
+  expect([sentTexts(), requestState('ask'), model.calls.length, count("work WHERE root_kind = 'owner' AND state = 'open'")]).toEqual([[ASKED], 'done', 2, 1]);
+});
+
+it.each([
+  ['the contact only wanted the answer', 'What was the total?', () => [raise('What was the total?')]],
+  ['nothing was put to the owner', 'What was the total? Please ask the owner.', () => []],
+])('the same reply is held once when %s', async (_what, words, before) => {
+  writes('ask', words);
+  await turn(...before(), { content: ASKED }, { content: ASKED });
+  deliverAll();
+  expect([sentTexts(), model.calls.length]).toEqual([[ASKED], before().length + 2]);
 });
 
 it.each([['', ''], ['[no-reply]', ''], ['', GIVE_UP], ['[no-reply]', GIVE_UP]])('the note met with "%s", then "%s": the person gets the held words once', async (...next) => {
