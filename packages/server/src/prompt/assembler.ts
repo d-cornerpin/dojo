@@ -472,13 +472,6 @@ ${returnNotes.filter(([tool]) => holds(tool)).map(([, text]) => text).join('')}`
     lines.push('');
   }
 
-  const hasTechniques = holds('use_technique') || holds('list_techniques');
-  if (hasTechniques) {
-    lines.push(`## Techniques`);
-    lines.push(`Curated procedures available via ${['list_techniques', 'use_technique'].filter(holds).map((n) => `\`${n}\``).join(' and ')}. The DOJO surfaces relevant ones automatically; you can also browse explicitly.`);
-    lines.push('');
-  }
-
   const canSpawn = holds('spawn_agent');
   if (canSpawn) {
     lines.push(`## Spawning Sub-Agents`);

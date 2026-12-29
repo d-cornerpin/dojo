@@ -1,39 +1,42 @@
 // Builds the technique index injected into agent system prompts.
 
 import { getDb } from '../db/connection.js';
-import { mayUseTechnique } from '../agent/access/read.js';
+import { techniqueGranted } from '@dojo/shared';
+import { getAccessGrants } from '../agent/access/read.js';
 
-// Published technique index for system prompts (about 10 tokens per listing). Without `agentId` every
-// published technique is listed, never a silently narrowed set.
+// The room the list may take in every call of every agent: about 1,000 tokens.
+const INDEX_CHARS = 4_000;
+const HEAD = '## Available Techniques\n';
+// The live user message outranks a technique's standing steps.
+const OPEN = 'When a task matches one, open it first with `technique_read(name="<technique-id>")`, then follow its steps. The user\'s live message outranks a technique: if they conflict, follow the user.\n';
+
+/** The published techniques for a system prompt: listed whole while they fit, then by name only, then found by
+ *  search. Never a partial list. Without `agentId`, every published technique, whole. */
 export function generateTechniqueIndex(agentId?: string): string {
-  const db = getDb();
-  const all = db.prepare(`
+  const all = getDb().prepare(`
     SELECT id, name, description, tags FROM techniques
     WHERE state = 'published' AND enabled = 1
     ORDER BY name ASC
   `).all() as Array<{ id: string; name: string; description: string | null; tags: string }>;
 
-  // Same predicate as `use_technique` access, so no agent is advertised a procedure it would be refused.
-  const techniques = agentId ? all.filter((t) => mayUseTechnique(agentId, t.id)) : all;
-
+  // Same predicate as the read door, so no agent is advertised a procedure it would be refused.
+  const grants = agentId ? getAccessGrants(agentId) : null;
+  const techniques = grants ? all.filter((t) => techniqueGranted(grants, t.id)) : all;
   if (techniques.length === 0) return '';
 
-  let index = '## Available Techniques\n';
-  // The live user message outranks a technique's standing steps.
-  index += 'You have learned the following techniques. When a task matches one, call `use_technique(name="<technique-id>")` first to load the full instructions, then follow them: they carry steps, scripts, and context that improve the result. The user\'s live message outranks a technique: if they conflict, follow the user.\n\n';
+  const intro = `${HEAD}You have learned the following techniques. ${OPEN}\n`;
+  const whole = intro + techniques.map((t) => `- **${t.name}** (${t.id}): ${t.description ?? 'No description'}${tagList(t.tags)}\n`).join('');
+  if (!agentId || whole.length <= INDEX_CHARS) return whole;
+  const names = intro + techniques.map((t) => `- ${t.name} (${t.id})\n`).join('');
+  if (names.length <= INDEX_CHARS) return names;
+  return `${HEAD}You have saved techniques, too many to list here. Before a task that may have one, search with \`list_techniques(query="<what the task is about>")\`. ${OPEN}`;
+}
 
-  for (const t of techniques) {
-    let tags = '';
-    try {
-      const parsed = JSON.parse(t.tags);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        tags = ` [${parsed.join(', ')}]`;
-      }
-    } catch { /* skip */ }
-    index += `- **${t.name}** (${t.id}): ${t.description ?? 'No description'}${tags}\n`;
-  }
-
-  return index;
+function tagList(raw: string): string {
+  try {
+    const tags: unknown = JSON.parse(raw);
+    return Array.isArray(tags) && tags.length > 0 ? ` [${tags.join(', ')}]` : '';
+  } catch { return ''; }
 }
 
 // Draft technique context for agents in a build squad.

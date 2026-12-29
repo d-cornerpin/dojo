@@ -33,6 +33,7 @@ import {
   renderPhoneConduct,
   renderVoiceConduct,
 } from '../assembler.js';
+import { getFilteredTools } from '../../agent/tools/surface.js';
 import { assembleGroupContext, renderPeerStatusLine } from '../../agent/groups.js';
 import { generateTechniqueIndex, generateDraftTechniqueContext } from '../../techniques/index-builder.js';
 import { detectContextGap } from '../../agent/v2/classifiers/context-gap.js';
@@ -87,6 +88,7 @@ const SYSTEM_ENTRIES: SystemInjection[] = [
     target: 'system',
     slot: SystemSlot.TechniquesIndex,
     reason: 'The published techniques this agent is granted, so it can find and use a matching procedure; the live user message outranks a technique.',
+    when: (ctx) => getFilteredTools(ctx.agentId).some((t) => t.name === 'technique_read'),
     render: (ctx) => generateTechniqueIndex(ctx.agentId),
   },
   {

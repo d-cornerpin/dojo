@@ -117,14 +117,14 @@ describe('a helper reads only about tools it holds', () => {
     expect(generateToolsGuidance_v2('bot')).toContain('`list_agents` shows who they are');
   });
 
-  it('the Tracker, Vault and Techniques lines name only the tools the agent holds', () => {
-    hold('work_update', 'vault_get', 'use_technique');
+  it('the Tracker and Vault lines name only the tools the agent holds', () => {
+    hold('work_update', 'vault_get');
     const few = generateToolsGuidance_v2('bot');
-    for (const heading of ['## Tracker', '## Vault (Long-Term Memory)', '## Techniques']) expect(few).toContain(heading);
-    for (const name of ['`work_open', '`vault_search`', '`list_techniques`']) expect(few, name).not.toContain(name);
-    hold('work_open', 'vault_search', 'list_techniques', 'use_technique');
+    for (const heading of ['## Tracker', '## Vault (Long-Term Memory)']) expect(few).toContain(heading);
+    for (const name of ['`work_open', '`vault_search`']) expect(few, name).not.toContain(name);
+    hold('work_open', 'vault_search');
     const all = generateToolsGuidance_v2('bot');
-    for (const name of ['`work_open(kind="task")`', '`vault_search`', '`list_techniques` and `use_technique`']) expect(all, name).toContain(name);
+    for (const name of ['`work_open(kind="task")`', '`vault_search`']) expect(all, name).toContain(name);
   });
 
   it('the Credentials section names credential_get only to an agent that holds it', () => {
