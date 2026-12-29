@@ -51,7 +51,7 @@ function ensureTechniquesDir(): void {
 
 export interface TechniqueDetail extends TechniqueMetadata {
   instructions: string | null; // Current TECHNIQUE.md content
-  files: Array<{ path: string; size: number; isDirectory: boolean }>;
+  files: Array<{ path: string; size: number; isDirectory: boolean; modifiedMs?: number }>;
 }
 
 export interface CreateTechniqueParams {
@@ -531,8 +531,8 @@ export function recordTechniqueUse(techniqueIds: readonly string[], agentId: str
 }
 
 
-function getFileTree(dirPath: string): Array<{ path: string; size: number; isDirectory: boolean }> {
-  const results: Array<{ path: string; size: number; isDirectory: boolean }> = [];
+function getFileTree(dirPath: string): TechniqueDetail['files'] {
+  const results: TechniqueDetail['files'] = [];
 
   function walk(dir: string, prefix: string) {
     try {
@@ -546,7 +546,7 @@ function getFileTree(dirPath: string): Array<{ path: string; size: number; isDir
           walk(path.join(dir, entry.name), relPath);
         } else {
           const stat = fs.statSync(path.join(dir, entry.name));
-          results.push({ path: relPath, size: stat.size, isDirectory: false });
+          results.push({ path: relPath, size: stat.size, isDirectory: false, modifiedMs: stat.mtimeMs });
         }
       }
     } catch { /* directory might not exist */ }

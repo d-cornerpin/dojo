@@ -56,7 +56,10 @@ describe('the Trainer cannot publish on the nightly thread', () => {
       expect((await call('publish_technique', { name: 'ready-draft' })).isError).toBe(true);
       expect((await call('update_technique', { name: 'owners-own', instructions: '# Owners own\nRewritten.' })).isError).toBe(true);
       expect((await call('save_technique', { name: 'new-pub', display_name: 'New pub', description: 'd', instructions: '# New\nx', publish: true })).isError).toBe(true);
-      expect((await call('save_technique', { name: 'new-draft', display_name: 'New draft', description: 'd', instructions: '# New\nx' })).isError).toBe(false);
+      const saved = await call('save_technique', { name: 'new-draft', display_name: 'New draft', description: 'd', instructions: '# New\nx' });
+      expect(saved.isError).toBe(false);
+      expect(saved.content).toMatch(/Stop here: .* reviews it, on the Techniques page or in chat\.$/);
+      expect(saved.content).not.toContain('publish_technique');
     } finally {
       endTurnContext(TRAINER);
     }

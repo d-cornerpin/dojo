@@ -1,10 +1,11 @@
 // Technique API routes.
 
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger } from '../../logger.js';
-import { createTechnique, getTechnique, getTechniqueDetail, listTechniques, noteTechniqueChanged, updateTechnique, updateTechniqueInstructions, publishTechnique, deleteTechnique } from '../../techniques/store.js';
+import { createTechnique, getTechnique, getTechniqueDetail, listTechniques, noteTechniqueChanged, updateTechnique, updateTechniqueInstructions, publishTechnique, deleteTechnique, type TechniqueDetail } from '../../techniques/store.js';
 import { sameJob, worthALook } from '../../techniques/evidence.js';
 import { getVersions, getUsage } from '../../techniques/versioning.js';
 import { techniqueSpendUsd } from '../../costs/spend.js';
@@ -16,6 +17,11 @@ import { insideFolder } from '../../techniques/technique-folder.js';
 const logger = createLogger('technique-routes');
 
 const techniquesRouter = new Hono();
+
+/** Names the draft as the owner sees it: a change to its words or its files gives another revision; a use or a pin does not. */
+function reviewRevision(d: TechniqueDetail): string {
+  return createHash('sha256').update(JSON.stringify([d.id, d.version, d.name, d.description, d.tags, d.instructions, d.files])).digest('hex');
+}
 
 // GET /: list techniques
 techniquesRouter.get('/', (c) => {
@@ -36,7 +42,7 @@ techniquesRouter.get('/:id', async (c) => {
   const detail = getTechniqueDetail(id);
   if (!detail) return c.json({ ok: false, error: 'Technique not found' }, 404);
   if (detail.state !== 'published') Object.assign(detail, { sameJob: await sameJob(id) });
-  return c.json({ ok: true, data: detail });
+  return c.json({ ok: true, data: detail.learnedFrom ? { ...detail, reviewRevision: reviewRevision(detail) } : detail });
 });
 
 // POST /: create technique
@@ -115,7 +121,12 @@ techniquesRouter.put('/:id/instructions', async (c) => {
 // POST /:id/publish: publish a technique
 techniquesRouter.post('/:id/publish', (c) => {
   try {
-    const published = publishTechnique(c.req.param('id'));
+    const id = c.req.param('id');
+    const draft = getTechniqueDetail(id);
+    if (draft?.learnedFrom && draft.state !== 'published' && c.req.header('X-Technique-Review') !== reviewRevision(draft)) {
+      return c.json({ ok: false, error: 'Not published: this is not the draft as you last opened it. Reload it, review it, then approve it.' }, 409);
+    }
+    const published = publishTechnique(id);
     if (!published) return c.json({ ok: false, error: 'Technique not found' }, 404);
     return c.json({ ok: true, data: published });
   } catch (err) {

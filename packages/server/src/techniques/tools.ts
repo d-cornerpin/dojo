@@ -38,7 +38,7 @@ import {
   formatValidationRefusal,
 } from './dependencies.js';
 import { VERSIONS_SUBDIR } from './versioning.js';
-import { getTrainerAgentId, getTrainerAgentName, isTrainerAgent, isPrimaryAgent } from '../config/platform.js';
+import { getOwnerName, getTrainerAgentId, getTrainerAgentName, isTrainerAgent, isPrimaryAgent } from '../config/platform.js';
 import { mayUseTechnique } from '../agent/access/read.js';
 import { semanticTechniqueMatches } from '../agent/v2/classifiers/technique.js';
 import { tipOnce } from '../healer/owner-notices.js';
@@ -170,7 +170,9 @@ export function executeSaveTechnique(agentId: string, agentName: string, classif
 
     const fileCount = files?.length ?? 0;
     const depCount = dependencies.system_packages.length + dependencies.language_packages.length + dependencies.repos.length + dependencies.models_or_assets.length + dependencies.manual_steps.length;
-    return `Technique "${technique.name}" saved successfully.\nID: ${technique.id}\nState: ${technique.state}\nDirectory: ${technique.directoryPath}\nVersion: ${technique.version}\nFiles: TECHNIQUE.md + ${fileCount} supporting file(s)\nDependencies declared: ${depCount}${publish ? '\nPublished and available to all agents.' : learnedFrom ? '\nSaved as a learned draft. The owner decides whether it is published.' : '\nSaved as draft. Call publish_technique to make it available.'}`;
+    const next = learnedFrom ? `Saved as a learned draft. Stop here: ${getOwnerName()} reviews it, on the Techniques page or in chat.`
+      : publish ? 'Published. Which agents can use it still depends on their grants.' : 'Saved as draft. Call publish_technique to make it available.';
+    return `Technique "${technique.name}" saved successfully.\nID: ${technique.id}\nState: ${technique.state}\nDirectory: ${technique.directoryPath}\nVersion: ${technique.version}\nFiles: TECHNIQUE.md + ${fileCount} supporting file(s)\nDependencies declared: ${depCount}\n${next}`;
   } catch (err) {
     if (err instanceof TechniqueValidationError) {
       logger.info('save_technique refused by validator', { agentId }, agentId);
@@ -254,7 +256,7 @@ export function executePublishTechnique(agentId: string, classification: string,
   }
   if (!published) return `Error: Failed to publish technique "${name}".`;
 
-  return `Technique "${published.name}" is now published and available to all agents in the dojo.`;
+  return `Technique "${published.name}" is now published. Which agents can use it still depends on their grants.`;
 }
 
 

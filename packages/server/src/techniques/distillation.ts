@@ -225,7 +225,7 @@ export async function runDistillationCycle(): Promise<void> {
     if (lessons.length > 0) {
       lines.push(`• Asked the Trainer to draft techniques from ${lessons.length} lesson${lessons.length === 1 ? '' : 's'} about tasks that went badly or that the owner corrected, where no technique covers them yet.`);
     }
-    lines.push('Drafts stay inert until the owner says to publish them: ask the owner whether to publish any.');
+    lines.push('Drafts stay inert until the owner approves them, on the Techniques page or by telling you: ask the owner whether to publish any.');
     postAgentNotice({
       toAgentId: getPrimaryAgentId(),
       fromName: 'Learning loop',
