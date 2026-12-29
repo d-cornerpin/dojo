@@ -25,6 +25,8 @@ export interface TechniqueMetadata {
   updatedAt: string;
   publishedAt: string | null;
   importedFrom: string | null;
+  /** The learning batch it was drafted from (its thread); null when no batch made it. */
+  learnedFrom: string | null;
 }
 
 export function rowToTechnique(row: Record<string, unknown>): TechniqueMetadata {
@@ -48,6 +50,7 @@ export function rowToTechnique(row: Record<string, unknown>): TechniqueMetadata 
     updatedAt: row.updated_at as string,
     publishedAt: row.published_at as string | null,
     importedFrom: row.imported_from as string | null,
+    learnedFrom: row.learned_from as string | null,
   };
 }
 

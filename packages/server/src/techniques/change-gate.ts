@@ -19,9 +19,9 @@ export function techniqueChangeGate(agentId: string, tool: string, args: Record<
   const technique = ref.ok ? getTechnique(ref.id) : null;
   if (!technique) return null;
   const ownerSaidYes = () => ownerAskedInThisTurn(agentId, args.user_quote).ok;
-  // A technique from outside this Dojo is published only on the owner's yes in the message this turn answers.
-  if (name === 'publish_technique' && technique.importedFrom !== null && !ownerSaidYes()) {
-    return `${NOTHING_RAN} Not published: "${technique.name}" came from outside this Dojo, so ${getOwnerName()} decides. The main agent publishes it in a turn that answers their yes, with user_quote set to their exact sentence; any other agent tells the main agent it is ready (send_to_agent).`;
+  // A technique from outside this Dojo, or a draft the Dojo learned, is published only on the owner's yes in the message this turn answers.
+  if (name === 'publish_technique' && (technique.importedFrom ?? technique.learnedFrom) !== null && !ownerSaidYes()) {
+    return `${NOTHING_RAN} Not published: "${technique.name}" ${technique.importedFrom !== null ? 'came from outside this Dojo' : 'was drafted by the nightly learning'}, so ${getOwnerName()} decides. The main agent publishes it in a turn that answers their yes, with user_quote set to their exact sentence; any other agent tells the main agent it is ready (send_to_agent).`;
   }
   // A pinned technique changes only when the owner asks for it in the message this turn answers.
   if (name !== 'publish_technique' && technique.pinned && !ownerSaidYes()) {

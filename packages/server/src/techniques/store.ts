@@ -73,6 +73,7 @@ export interface CreateTechniqueParams {
   authorAgentName?: string;
   buildProjectId?: string;
   buildSquadId?: string;
+  learnedFrom?: string | null;
 }
 
 
@@ -177,14 +178,14 @@ function fillNewTechnique(id: string, dirPath: string, fileTargets: Map<string, 
     db.prepare(`
       INSERT INTO techniques (id, name, description, state, author_agent_id, author_agent_name, tags,
                               directory_path, enabled, version, usage_count, build_project_id, build_squad_id,
-                              created_at, updated_at, published_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?, datetime('now'), datetime('now'), ?)
+                              created_at, updated_at, published_at, learned_from)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?, datetime('now'), datetime('now'), ?, ?)
     `).run(
       id, params.displayName, params.description, state,
       params.authorAgentId ?? null, params.authorAgentName ?? null,
       JSON.stringify(params.tags ?? []), dirPath,
       params.buildProjectId ?? null, params.buildSquadId ?? null,
-      params.publish ? new Date().toISOString() : null,
+      params.publish ? new Date().toISOString() : null, params.learnedFrom ?? null,
     );
     db.prepare(`
       INSERT INTO technique_versions (id, technique_id, version_number, technique_md, changed_by, change_summary, files_snapshot, created_at)

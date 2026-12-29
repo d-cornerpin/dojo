@@ -1,7 +1,7 @@
 // Technique agent tools.
 
 import * as effectFs from '../agent/effects/fs.js';
-import { supportingFileTargets } from './technique-folder.js';
+import { insideFolder, supportingFileTargets } from './technique-folder.js';
 import path from 'node:path';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
@@ -21,12 +21,14 @@ import {
   readImportManifest,
   findRemainingPlaceholders,
   noteTechniqueChanged,
+  TECHNIQUES_DIR,
 } from './store.js';
 import {
   applyPlaceholderToTechnique,
   finalizeImportedTechnique,
 } from './import-setup.js';
-import { nightlyDraftsOnlyRefusal } from './distillation.js';
+import { learningBatchOf, nightlyDraftsOnlyRefusal } from './learning.js';
+import { slugifyTechniqueName, type TechniqueMetadata } from './technique-dir.js';
 import {
   type DependencyManifest,
   emptyDependencyManifest,
@@ -47,7 +49,8 @@ const logger = createLogger('technique-tools');
 // string. The trainer and the main agent are always allowed; with no live trainer any sensei-class caller is (otherwise every
 // mutation would be refused); everyone else is redirected to the trainer.
 export function authorizeTechniqueMutation(agentId: string, classification: string, verb: string): string | null {
-  if (isTrainerAgent(agentId) || isPrimaryAgent(agentId)) return null;
+  if (isPrimaryAgent(agentId)) return null;
+  if (isTrainerAgent(agentId)) return verb === 'save_technique' ? null : nightlyDraftsOnlyRefusal(agentId, verb);
 
   // No live trainer: allow sensei-class callers so the feature still works on a trainer-less install.
   try {
@@ -99,6 +102,14 @@ function formatValidationError(err: unknown, fallbackPrefix: string): string {
 }
 
 
+/** The technique that answers today to a new one's display name, or whose own name the new one's id would answer to. */
+function techniqueNamed(name: string, displayName: string): TechniqueMetadata | null {
+  const ref = resolveTechniqueRef(displayName);
+  const plain = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();   // every alphabet's capitals, and stray spaces
+  return (ref.ok ? getTechnique(ref.id) : listTechniques().find((t) =>
+    plain(t.name) === plain(displayName) || slugifyTechniqueName(t.name) === slugifyTechniqueName(name))) ?? null;
+}
+
 export function executeSaveTechnique(agentId: string, agentName: string, classification: string, args: Record<string, unknown>): string {
   const refusal = authorizeTechniqueMutation(agentId, classification, 'save_technique');
   if (refusal) return refusal;
@@ -131,6 +142,16 @@ export function executeSaveTechnique(agentId: string, agentName: string, classif
     return 'Error: name, display_name, description, and instructions are all required.';
   }
 
+  // A learned draft never answers to another technique's name, and nothing but the main agent copies one that waits for the owner.
+  const learnedFrom = learningBatchOf(agentId);
+  const taken = isPrimaryAgent(agentId) ? null : techniqueNamed(name, displayName);
+  if (taken && (learnedFrom || (taken.learnedFrom && taken.state !== 'published'))) {
+    return `Error: "${displayName}" (${name}) is the name of a technique already here: "${taken.name}" (${taken.id}, ${taken.state}). Read it with technique_read, and choose another name if yours is for another job.`;
+  }
+  if (learnedFrom && files?.some((f) => insideFolder(path.join(TECHNIQUES_DIR, slugifyTechniqueName(name)), f.path) === null)) {
+    return 'Refused: the files of a learned draft stay in its own folder. Give each a plain relative name.';
+  }
+
   try {
     const technique = createTechnique({
       name,
@@ -143,12 +164,13 @@ export function executeSaveTechnique(agentId: string, agentName: string, classif
       publish,
       authorAgentId: agentId,
       authorAgentName: agentName,
+      learnedFrom,
     });
     try { tipOnce('technique', displayName); } catch { /* a tip never fails the work */ }
 
     const fileCount = files?.length ?? 0;
     const depCount = dependencies.system_packages.length + dependencies.language_packages.length + dependencies.repos.length + dependencies.models_or_assets.length + dependencies.manual_steps.length;
-    return `Technique "${technique.name}" saved successfully.\nID: ${technique.id}\nState: ${technique.state}\nDirectory: ${technique.directoryPath}\nVersion: ${technique.version}\nFiles: TECHNIQUE.md + ${fileCount} supporting file(s)\nDependencies declared: ${depCount}${publish ? '\nPublished and available to all agents.' : '\nSaved as draft. Call publish_technique to make it available.'}`;
+    return `Technique "${technique.name}" saved successfully.\nID: ${technique.id}\nState: ${technique.state}\nDirectory: ${technique.directoryPath}\nVersion: ${technique.version}\nFiles: TECHNIQUE.md + ${fileCount} supporting file(s)\nDependencies declared: ${depCount}${publish ? '\nPublished and available to all agents.' : learnedFrom ? '\nSaved as a learned draft. The owner decides whether it is published.' : '\nSaved as draft. Call publish_technique to make it available.'}`;
   } catch (err) {
     if (err instanceof TechniqueValidationError) {
       logger.info('save_technique refused by validator', { agentId }, agentId);
@@ -211,7 +233,7 @@ export async function executeListTechniques(agentId: string, classification: str
 
 
 export function executePublishTechnique(agentId: string, classification: string, args: Record<string, unknown>): string {
-  const refusal = authorizeTechniqueMutation(agentId, classification, 'publish_technique') ?? nightlyDraftsOnlyRefusal(agentId, 'publish_technique');
+  const refusal = authorizeTechniqueMutation(agentId, classification, 'publish_technique');
   if (refusal) return refusal;
 
   const name = args.name as string;
@@ -237,7 +259,7 @@ export function executePublishTechnique(agentId: string, classification: string,
 
 
 export function executeUpdateTechnique(agentId: string, _agentName: string, classification: string, args: Record<string, unknown>): string {
-  const refusal = authorizeTechniqueMutation(agentId, classification, 'update_technique') ?? nightlyDraftsOnlyRefusal(agentId, 'update_technique');
+  const refusal = authorizeTechniqueMutation(agentId, classification, 'update_technique');
   if (refusal) return refusal;
 
   const name = args.name as string;
