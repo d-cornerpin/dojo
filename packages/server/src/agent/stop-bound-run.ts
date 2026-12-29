@@ -31,6 +31,8 @@ export interface BoundRunOptions {
   /** Laid over the server's environment for the child; without it the child inherits the server's environment. */
   readonly env?: Record<string, string>;
   readonly maxBuffer?: number;
+  /** For a program that exits 0 and only prints that it failed. */
+  readonly failed?: (stderr: string) => boolean;
 }
 
 export function runBoundToTheStop(program: string, argv: readonly string[], opts: BoundRunOptions): Promise<string> {
@@ -68,7 +70,7 @@ export function runBoundToTheStop(program: string, argv: readonly string[], opts
     child.once('close', (code, signal) => {
       done();
       // An exit 0 succeeded, even if the Stop landed at that instant: the caller then says it happened.
-      if (code === 0 && fault === null) { resolve(stdout); return; }
+      if (code === 0 && fault === null && !opts.failed?.(stderr)) { resolve(stdout); return; }
       const why = cut ? 'ended by the owner\'s Stop' : fault ?? (signal ? `ended by ${signal}` : `exited with code ${code}`);
       reject(Object.assign(new Error(`${program} failed (${why})${stderr ? `\n${stderr}` : ''}`), { stderr, status: code, ...(cut ? { cutByTheStop: true as const } : fault === timeoutWhy ? { timedOut: true } : {}) }));
     });

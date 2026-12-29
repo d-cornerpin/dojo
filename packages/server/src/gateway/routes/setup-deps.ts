@@ -24,6 +24,7 @@ import { getOllamaModelInfo } from '../../services/ollama.js';
 import { refuseAgentModel, refuseNonChatModel, refuseSmallMainModel } from '../../agent/main-model-floor.js';
 import { localModelFit } from '../../agent/local-model-fit.js';
 import { setAgentModel } from '../../agent/model-switch.js';
+import { inputPermission } from '../../agent/system-control.js';
 // A create/rename name must not mint a second agent the case-insensitive lookup cannot tell apart.
 import { caseVariantClash, caseVariantClashMessage } from '../../agent/tool-helpers.js';
 
@@ -329,16 +330,6 @@ setupDepsRouter.get('/permissions/check', async (c) => {
             return 'denied';
           }
         }
-        case 'accessibility': {
-          // Try cliclick; if installed and works, accessibility is granted
-          if (!cmdExists('cliclick')) return 'unknown';
-          try {
-            execSync('cliclick p:.', { timeout: 3000, env: execEnv });
-            return 'granted';
-          } catch {
-            return 'denied';
-          }
-        }
         case 'full-disk-access':
           return messagesReadable() ? 'granted' : 'denied';
         default:
@@ -353,7 +344,7 @@ setupDepsRouter.get('/permissions/check', async (c) => {
     ok: true,
     data: {
       screen_recording: checkPermission('screen'),
-      accessibility: checkPermission('accessibility'),
+      accessibility: cmdExists('cliclick') ? await inputPermission(EXTENDED_PATH) : 'unknown',
       full_disk: checkPermission('full-disk-access'),
       // Not in `checkPermission` because it drives Messages for real: macOS may show a consent dialog and
       // the answer arrives when the user clicks. Mechanism and clocks: ./automation-probe.ts.

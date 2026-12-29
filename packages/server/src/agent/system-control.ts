@@ -11,13 +11,20 @@ import {
   clickArgv, moveArgv, keyComboArgv, typeTextArgv,
 } from './system-control-argv.js';
 import { actingOnScreen, scriptShowsOnScreen } from '../screen-share/work.js';
-import { runBoundToTheStop as run, programOnPath } from './stop-bound-run.js';   // the one runner, bound to the owner's stop
+import { runBoundToTheStop as run, programOnPath, wasNeverStarted } from './stop-bound-run.js';   // the one runner, bound to the owner's stop
 
 const logger = createLogger('system-control');
 
 // Only a found program is remembered, so installing it is enough: no restart.
 let cliclickFound = false;
 const checkCliclick = (): boolean => (cliclickFound ||= programOnPath('cliclick'));
+
+/** Without the Accessibility permission cliclick does nothing, warns on stderr and exits 0. */
+const failed = (stderr: string): boolean => /accessibility privileges not enabled/i.test(stderr);
+
+/** The setup page's question. `p:.` only reads where the mouse is. */
+export const inputPermission = (PATH: string): Promise<'granted' | 'denied'> =>
+  run('cliclick', ['p:.'], { timeout: 3000, env: { PATH }, failed }).then(() => 'granted', () => 'denied');
 
 export async function mouseClick(
   agentId: string,
@@ -34,7 +41,7 @@ export async function mouseClick(
   actingOnScreen(agentId);
 
   try {
-    await run('cliclick', clickArgv(x, y, click_type), { agentId, timeout: 5000 });
+    await run('cliclick', clickArgv(x, y, click_type), { agentId, timeout: 5000, failed });
     return `Clicked ${click_type} at (${x}, ${y})`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -57,7 +64,7 @@ export async function mouseMove(
   actingOnScreen(agentId);
 
   try {
-    await run('cliclick', moveArgv(x, y), { agentId, timeout: 5000 });
+    await run('cliclick', moveArgv(x, y), { agentId, timeout: 5000, failed });
     return `Mouse moved to (${x}, ${y})`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -81,28 +88,26 @@ export async function keyboardType(
   }
 
   logger.info('Keyboard input', { textLength: text?.length, key_combo }, agentId);
+  const keys = key_combo ? keyComboArgv(key_combo) : null;
+  if (key_combo && !keys) return `Error: Unknown key combo: ${key_combo}`;
   actingOnScreen(agentId);
 
+  let typed = '';
   try {
-    if (key_combo) {
-      const argv = keyComboArgv(key_combo);
-      if (!argv) return `Error: Unknown key combo: ${key_combo}`;
-      await run('cliclick', argv, { agentId, timeout: 5000 });
-      return `Key combo pressed: ${key_combo}`;
-    }
-
     if (text) {
       // No escaping: the text is one argv element, so there is no quote to close
       // and no shell to close it into.
-      await run('cliclick', typeTextArgv(text), { agentId, timeout: 10000 });
-      return `Typed ${text.length} characters.`;
+      await run('cliclick', typeTextArgv(text), { agentId, timeout: 10_000 + 80 * text.length, failed });
+      typed = `Typed ${text.length} characters.`;
     }
-
-    return 'Error: No input provided';
+    if (!keys) return typed;
+    await run('cliclick', keys, { agentId, timeout: 5000, failed });
+    return `${typed} Key combo pressed: ${key_combo}`.trim();
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Keyboard input failed', { error: msg }, agentId);
-    return `Error: Keyboard input failed: ${msg}`;
+    const partial = text && !wasNeverStarted(err) ? 'Some of the text may have been typed. Look at the field before typing again.' : '';
+    return `Error: Keyboard input failed: ${msg}\n${typed ? `${typed} Do not type the text again.` : partial}`.trim();
   }
 }
 
