@@ -13,11 +13,14 @@ app.route('/api/upload', uploadRouter);
 
 describe('a phone photo that cannot be converted is reported as not processed', () => {
   async function upload(name: string, type: string, bytes: Buffer, agentId: string): Promise<UploadedFile> {
-    const form = new FormData();
-    form.append('files', new File([bytes], name, { type }));
-    const res = await app.request(`/api/upload/${agentId}`, { method: 'POST', body: form });
+    const start = await app.request(`/api/upload/start/${agentId}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: name, mimeType: type, size: bytes.length }),
+    });
+    const { uploadId } = ((await start.json()) as { data: { uploadId: string } }).data;
+    const res = await app.request(`/api/upload/chunk/${agentId}/${uploadId}/0`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes as unknown as BodyInit });
     expect(res.status).toBe(200);
-    return ((await res.json()) as { data: UploadedFile[] }).data[0];
+    return ((await res.json()) as { data: UploadedFile }).data;
   }
 
   it('a photo sips cannot read comes back as an image at a path that exists', async () => {

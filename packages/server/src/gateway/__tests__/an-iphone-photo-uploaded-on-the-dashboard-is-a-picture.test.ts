@@ -40,11 +40,14 @@ describeOnMac('an iPhone photo uploaded on the dashboard is a picture', () => {
   });
 
   async function upload(name: string, type: string, agentId: string): Promise<UploadedFile> {
-    const form = new FormData();
-    form.append('files', new File([heicBytes], name, { type }));
-    const res = await app.request(`/api/upload/${agentId}`, { method: 'POST', body: form });
+    const start = await app.request(`/api/upload/start/${agentId}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: name, mimeType: type, size: heicBytes.length }),
+    });
+    const { uploadId } = ((await start.json()) as { data: { uploadId: string } }).data;
+    const res = await app.request(`/api/upload/chunk/${agentId}/${uploadId}/0`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: heicBytes as unknown as BodyInit });
     expect(res.status).toBe(200);
-    return ((await res.json()) as { data: UploadedFile[] }).data[0];
+    return ((await res.json()) as { data: UploadedFile }).data;
   }
 
   function expectStoredAsJpeg(file: UploadedFile): void {

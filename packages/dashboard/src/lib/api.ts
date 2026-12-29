@@ -51,7 +51,7 @@ import type {
 // because that is a POLICY and this file is a CATALOGUE, but it is
 // re-exported from here, so every caller keeps importing from `lib/api` and
 // `vi.mock('../lib/api')` stays the one seam that mocks the network.
-import { setToken, request, requestRaw, requestForm } from './door';
+import { setToken, request, requestRaw } from './door';
 import { takeVoiceInstallFailure, clearVoiceInstallFailure, VOICE_INSTALL_RESTARTED } from './voice-install-failures';
 import { downloadFilename } from './save-file';
 
@@ -399,97 +399,62 @@ export interface AttachmentInfo {
   category: 'image' | 'pdf' | 'text' | 'office' | 'audio' | 'video' | 'unknown';
 }
 
-// Files smaller than this threshold ride the one-shot multipart endpoint.
-// Anything bigger gets streamed via the chunked endpoint so a Cloudflare
-// tunnel's 100 MB per-request body limit doesn't drop the upload.
-const CHUNKED_UPLOAD_THRESHOLD = 25 * 1024 * 1024;   // 25 MB
-const UPLOAD_CHUNK_SIZE = 25 * 1024 * 1024;          // chunk size to send
+// A file goes in pieces this big, so a Cloudflare tunnel's 100 MB per-request body limit doesn't drop it.
+const UPLOAD_CHUNK_SIZE = 25 * 1024 * 1024;
 
-async function uploadFileChunked(
+async function uploadFile(
   agentId: string,
   file: File,
 ): Promise<{ ok: true; data: AttachmentInfo } | { ok: false; error: string }> {
-  // 1. Start a session, server allocates uploadId + a ~part file.
+  const meta = JSON.stringify({ filename: file.name, mimeType: file.type || 'application/octet-stream', size: file.size });
+  const small = file.size <= UPLOAD_CHUNK_SIZE;
   const start = await requestRaw(`/upload/start/${agentId}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      filename: file.name,
-      mimeType: file.type || 'application/octet-stream',
-      size: file.size,
-    }),
+    headers: small ? { 'Content-Type': 'application/octet-stream', 'X-Dojo-File': encodeURIComponent(meta) }
+      : { 'Content-Type': 'application/json' },
+    body: small ? file : meta,
   });
-  if (!start.ok) return { ok: false, error: start.error || 'Failed to start chunked upload' };
-  const startResp = start.response;
-  const startJson = await startResp.json().catch(() => null) as { ok?: boolean; data?: { uploadId?: string }; error?: string } | null;
-  if (!startResp.ok || !startJson?.ok || !startJson.data?.uploadId) {
-    return { ok: false, error: startJson?.error ?? 'Failed to start chunked upload' };
+  if (!start.ok) return { ok: false, error: start.error };
+  const answer = await start.response.json().catch(() => null);
+  if (!start.response.ok || !answer?.ok || !(small ? answer.data?.fileId : answer.data?.uploadId)) {
+    return { ok: false, error: answer?.error ?? 'Could not send the file. Reload the page and try again.' };
   }
-  const uploadId = startJson.data.uploadId;
+  if (small) return { ok: true, data: answer.data };
+  const uploadId = answer.data.uploadId;
 
-  // 2. Send chunks sequentially. Chunks must arrive in order; any
-  //    failure aborts the whole upload (server-side ~part stays on disk
-  //    and gets cleaned up by the 1h idle-session reaper).
-  const totalChunks = Math.max(1, Math.ceil(file.size / UPLOAD_CHUNK_SIZE));
-  for (let i = 0; i < totalChunks; i++) {
-    const offset = i * UPLOAD_CHUNK_SIZE;
-    const end = Math.min(offset + UPLOAD_CHUNK_SIZE, file.size);
-    const slice = file.slice(offset, end);
-    const form = new FormData();
-    form.append('chunk', slice, file.name);
+  // The pieces go in order, one at a time; the answer to the last one is the stored file.
+  let stored: AttachmentInfo | undefined;
+  for (let i = 0; i * UPLOAD_CHUNK_SIZE < file.size; i++) {
     const sent = await requestRaw(`/upload/chunk/${agentId}/${uploadId}/${i}`, {
       method: 'POST',
-      body: form,
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file.slice(i * UPLOAD_CHUNK_SIZE, (i + 1) * UPLOAD_CHUNK_SIZE),
     });
-    if (!sent.ok) return { ok: false, error: sent.error || `Chunk ${i + 1}/${totalChunks} failed` };
-    const chunkResp = sent.response;
-    const chunkJson = await chunkResp.json().catch(() => null) as { ok?: boolean; error?: string } | null;
-    if (!chunkResp.ok || !chunkJson?.ok) {
-      return { ok: false, error: chunkJson?.error ?? `Chunk ${i + 1}/${totalChunks} failed` };
-    }
+    if (!sent.ok) return { ok: false, error: sent.error };
+    const answer = await sent.response.json().catch(() => null) as ApiResponse<AttachmentInfo> | null;
+    if (!answer?.ok) return { ok: false, error: answer?.error ?? `Piece ${i + 1} failed` };
+    stored = answer.data;
   }
-
-  // 3. Finalize. Server validates assembled size, renames ~part → final.
-  const finish = await requestRaw(`/upload/finish/${agentId}/${uploadId}`, { method: 'POST' });
-  if (!finish.ok) return { ok: false, error: finish.error || 'Failed to finalize upload' };
-  const finishResp = finish.response;
-  const finishJson = await finishResp.json().catch(() => null) as { ok?: boolean; data?: AttachmentInfo; error?: string } | null;
-  if (!finishResp.ok || !finishJson?.ok || !finishJson.data) {
-    return { ok: false, error: finishJson?.error ?? 'Failed to finalize upload' };
-  }
-  return { ok: true, data: finishJson.data };
+  return stored?.fileId ? { ok: true, data: stored } : { ok: false, error: 'The file changed while it was being sent' };
 }
 
-// The answer lists the files in the order they were given, whichever path each one took.
+// A file that arrived is not sent again when a later one of the same message failed.
+const arrived = new WeakMap<File, { agentId: string; info: AttachmentInfo }>();
+
+// The answer lists the files in the order they were given.
 export const uploadFiles = async (agentId: string, files: File[]): Promise<ApiResponse<AttachmentInfo[]>> => {
-  // Route large files through the chunked path so they survive the
-  // Cloudflare tunnel's 100 MB per-request body limit. Small files keep
-  // using the one-shot multipart endpoint, fewer round trips.
-  const slots = [...files.entries()];
-  const smallFiles = slots.filter(([, f]) => f.size < CHUNKED_UPLOAD_THRESHOLD);
   const results: AttachmentInfo[] = [];
-
-  for (const [i, file] of slots) {
-    if (file.size < CHUNKED_UPLOAD_THRESHOLD) continue;
-    const result = await uploadFileChunked(agentId, file);
-    if (!result.ok) {
-      return { ok: false as const, error: `Chunked upload failed for "${file.name}": ${result.error}` };
+  for (const file of files) {
+    let done = arrived.get(file);
+    if (done?.agentId !== agentId) {
+      const result = await uploadFile(agentId, file);
+      if (!result.ok) return { ok: false, error: `Upload failed for "${file.name}": ${result.error}` };
+      done = { agentId, info: result.data };
+      arrived.set(file, done);
     }
-    results[i] = result.data;
+    results.push(done.info);
   }
-
-  if (smallFiles.length > 0) {
-    const formData = new FormData();
-    for (const [, file] of smallFiles) {
-      formData.append('files', file);
-    }
-    const data = await requestForm<AttachmentInfo[]>(`/upload/${agentId}`, formData);
-    if (!data.ok) {
-      return { ok: false as const, error: data.error || 'Upload failed' };
-    }
-    data.data.forEach((info, n) => { results[smallFiles[n][0]] = info; });
-  }
-
+  for (const file of files) arrived.delete(file);
   return { ok: true as const, data: results };
 };
 

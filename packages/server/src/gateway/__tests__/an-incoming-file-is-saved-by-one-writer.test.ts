@@ -1,11 +1,9 @@
-// An incoming picture has one writer: bytes saved through the store's `saveUpload` and a file posted
-// to the one-shot upload route land in the same agent folder under the same name shape.
+// An incoming picture has one writer: bytes saved through the store's `saveUpload` and a picture
+// that came by MMS land in the same agent folder under the same name shape.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { Hono } from 'hono';
 import fs from 'node:fs';
 import path from 'node:path';
-import { uploadRouter } from '../routes/upload.js';
 import { UPLOAD_DIR, saveUpload, type UploadedFile } from '../upload-store.js';
 
 // Stubbed credentials so the Twilio inbound module can download media in tests.
@@ -14,10 +12,6 @@ vi.mock('../../twilio/auth.js', () => ({ isSmsEnabled: () => true, getTwilioCred
 afterEach(() => {
   vi.unstubAllGlobals();
 });
-
-// Mounted the way the real gateway mounts it, so every request takes the route's real path.
-const app = new Hono();
-app.route('/api/upload', uploadRouter);
 
 // 67-byte 1x1 PNG.
 const TINY_PNG = Buffer.from(
@@ -60,17 +54,7 @@ describe('an incoming file is saved by one writer', () => {
     expect(fs.existsSync(path.join(UPLOAD_DIR, '..', 'outside'))).toBe(false);
   });
 
-  it('the one-shot route still answers a posted PNG with one stored file', async () => {
-    const form = new FormData();
-    form.append('files', new File([TINY_PNG], 'note.png', { type: 'image/png' }));
-    const res = await app.request('/api/upload/agent-route', { method: 'POST', body: form });
-    expect(res.status).toBe(200);
-    const data = ((await res.json()) as { data: UploadedFile[] }).data;
-    expect(data).toHaveLength(1);
-    expect(path.basename(data[0].path)).toMatch(/^\d+_note\.png$/);
-  });
-
-  it('a picture sent by MMS is saved in the agent folder under the same name shape as the route', async () => {
+  it('a picture sent by MMS is saved in the agent folder under the same name shape', async () => {
     const { downloadMmsMedia } = await import('../../twilio/sms-inbound.js');
     vi.stubGlobal('fetch', vi.fn(async () => new Response(TINY_PNG, { headers: { 'content-type': 'image/png' } })));
     const result = await downloadMmsMedia({

@@ -27,7 +27,7 @@ describe('the primary alias', () => {
     });
     const Cookie = login.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ');
     for (const path of ['/api/interagent/primary/answer-threads', '/api/interagent/primary', '/api/files/primary',
-      '/api/upload/primary', '/api/upload/start/primary', '/api/upload/chunk/primary/u1/0', '/api/upload/finish/primary/u1',
+      '/api/upload/primary', '/api/upload/start/primary', '/api/upload/chunk/primary/u1/0', '/api/upload/chunk/primary/u1',
       '/api/access/try/primary', '/api/costs/budget/agent/primary']) {
       const res = await app.request(path, { headers: { Cookie } });
       expect(res.headers.get('location')).toBe(path.replace('primary', 'kit'));
