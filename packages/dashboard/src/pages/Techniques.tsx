@@ -1,30 +1,23 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ApiResponse } from '@dojo/shared';
-import { TechniqueCard } from '../components/TechniqueCard';
+import { TechniqueCard, needsReview, type TechniqueData } from '../components/TechniqueCard';
 import { PanelHead } from '../components/PanelHead';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { request, requestForm } from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { Button, Cards, Loading, LoadFailed, Note, Select, Tabs } from '../components/ui';
 
-interface Technique {
-  id: string;
-  name: string;
-  description: string | null;
-  state: string;
-  tags: string[];
-  authorAgentName: string | null;
-  enabled: boolean;
-  usageCount: number;
-  lastUsedAt: string | null;
-  publishedAt: string | null;
-  version: number;
-  // Already returned by the server (store.ts:rowToTechnique); used for the newest-first grid sort.
-  createdAt: string;
-  importedFrom: string | null;
-  pinned: boolean;
-}
+// Which techniques each choice of the source list shows.
+const SOURCES: Record<string, { label: string; has: (t: TechniqueData, attention: Record<string, string>) => boolean }> = {
+  '': { label: 'All sources', has: () => true },
+  mine: { label: 'My library', has: (t) => !t.learnedFrom && !t.importedFrom },
+  learned: { label: 'Learned by the Dojo', has: (t) => !!t.learnedFrom },
+  review: { label: 'Learned, needs review', has: needsReview },
+  imported: { label: 'Imported techniques', has: (t) => !!t.importedFrom },
+  attention: { label: 'Worth a look', has: (t, attention) => t.id in attention },
+  archived: { label: 'Put away', has: () => true },
+};
 
 const STATE_FILTERS = ['All', 'Published', 'Drafts', 'Disabled'] as const;
 
@@ -34,14 +27,14 @@ const fetchTechniques = (
   state?: string,
   tag?: string,
   search?: string,
-): Promise<ApiResponse<Technique[]>> => {
+): Promise<ApiResponse<TechniqueData[]>> => {
   const params = new URLSearchParams();
   // 'Disabled' is the card's switch, not a stored state: `load` keeps those rows itself.
   const wanted = state === 'Published' ? 'published' : state === 'Drafts' ? 'draft' : undefined;
   if (wanted) params.set('state', wanted);
   if (tag) params.set('tag', tag);
   if (search) params.set('search', search);
-  return request<Technique[]>(`/techniques?${params}`);
+  return request<TechniqueData[]>(`/techniques?${params}`);
 };
 
 async function uploadTechniquePackage(file: File): Promise<{ techniqueId: string; needsSetup: boolean; name: string }> {
@@ -64,10 +57,12 @@ export const Techniques = () => {
   const navigate = useNavigate();
   const toast = useToast();
   const { subscribe, reconnectCount } = useWebSocket();
-  const [techniques, setTechniques] = useState<Technique[]>([]);
+  const [techniques, setTechniques] = useState<TechniqueData[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [stateFilter, setStateFilter] = useState<string>('All');
+  const [source, setSource] = useState('');
+  const [attention, setAttention] = useState<Record<string, string>>({});
   const [tagFilter, setTagFilter] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
@@ -78,7 +73,9 @@ export const Techniques = () => {
   // picking one tag would leave only that tag in the dropdown.
   const [knownTags, setKnownTags] = useState<Set<string>>(new Set());
   const allTags = [...new Set([...knownTags, ...(tagFilter ? [tagFilter] : [])])].sort();
-  const filtersActive = search !== '' || stateFilter !== 'All' || tagFilter !== '';
+  // One that was put away shows only under its own choice.
+  const visible = techniques.filter((t) => (t.state === 'archived') === (source === 'archived') && SOURCES[source].has(t, attention));
+  const filtersActive = source !== '' || search !== '' || stateFilter !== 'All' || tagFilter !== '';
 
   // Answers can arrive in any order; only the newest request may draw the list.
   const latestLoad = useRef(0);
@@ -116,6 +113,13 @@ export const Techniques = () => {
   // reconnectCount: frames sent while the socket was down are gone, so a reconnect re-asks.
   useEffect(() => { load(); }, [stateFilter, tagFilter, reconnectCount]);
 
+  const loadAttention = async () => {
+    const result = await request<Record<string, string>>('/techniques/attention');
+    if (result.ok) setAttention(result.data);
+    else toast.error('Could not check which techniques are worth a look');
+  };
+  useEffect(() => { void loadAttention(); }, [reconnectCount]);
+
   // Refresh on technique events (used, created, published, updated)
   useEffect(() => {
     const unsub1 = subscribe('technique:used', () => loadRef.current());
@@ -141,6 +145,7 @@ export const Techniques = () => {
       return;
     }
     setTechniques(prev => prev.map(t => t.id === id ? { ...t, ...patch } : t));
+    void loadAttention();
   };
 
   const handleImportClick = () => {
@@ -169,7 +174,7 @@ export const Techniques = () => {
 
   return (
     <>
-      <PanelHead title="Techniques" meta={loading || (loadError && techniques.length === 0) ? null : `${techniques.length} technique${techniques.length !== 1 ? 's' : ''}`}>
+      <PanelHead title="Techniques" meta={loading || (loadError && techniques.length === 0) ? null : `${visible.length} technique${visible.length !== 1 ? 's' : ''}`}>
           <input
             ref={fileInputRef}
             type="file"
@@ -207,6 +212,10 @@ export const Techniques = () => {
 
         <Tabs value={stateFilter} options={STATE_FILTERS.map((f) => ({ v: f, l: f }))} onChange={setStateFilter} />
 
+        <Select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Technique source">
+          {Object.entries(SOURCES).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+        </Select>
+
         {allTags.length > 0 && (
           <Select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label="Tag filter">
             <option value="">All tags</option>
@@ -220,11 +229,11 @@ export const Techniques = () => {
       {/* Grid */}
       {loading ? (
         <Loading />
-      ) : techniques.length === 0 && !loadError && filtersActive ? (
+      ) : visible.length === 0 && !loadError && (filtersActive || techniques.length > 0) ? (
         <div className="empty">
           <p>No techniques match these filters.</p>
         </div>
-      ) : techniques.length === 0 && !loadError ? (
+      ) : visible.length === 0 && !loadError ? (
         // "No techniques yet" is a claim: on a failed load it would sit next to
         // the error banner and deny it, so this branch stays gated on !loadError.
         <div className="empty">
@@ -233,8 +242,8 @@ export const Techniques = () => {
         </div>
       ) : (
         <Cards small className="mt-4">
-          {techniques.map((t) => (
-            <TechniqueCard key={t.id} technique={t} onChange={handleChange} />
+          {visible.map((t) => (
+            <TechniqueCard key={t.id} technique={t} attention={attention[t.id]} onChange={handleChange} />
           ))}
         </Cards>
       )}

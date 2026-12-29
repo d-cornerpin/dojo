@@ -73,7 +73,7 @@ describe('a page re-asks for its current view after a reconnect', () => {
   });
 
   it('Techniques refetches', async () => {
-    const n = () => mocked().request.mock.calls.filter((c) => String(c[0]).includes('/techniques')).length;
+    const n = () => mocked().request.mock.calls.filter((c) => String(c[0]).startsWith('/techniques?')).length;
     const { atMount, after } = await bump(() => shell(<Techniques />), n);
     expect(atMount).toBe(1);
     expect(after).toBe(2);

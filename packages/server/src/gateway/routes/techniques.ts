@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createLogger } from '../../logger.js';
 import { createTechnique, getTechnique, getTechniqueDetail, listTechniques, noteTechniqueChanged, updateTechnique, updateTechniqueInstructions, publishTechnique, deleteTechnique, type TechniqueDetail } from '../../techniques/store.js';
 import { sameJob, worthALook } from '../../techniques/evidence.js';
+import { learningItems } from '../../techniques/learning.js';
 import { getVersions, getUsage } from '../../techniques/versioning.js';
 import { techniqueSpendUsd } from '../../costs/spend.js';
 import { exportTechnique } from '../../techniques/share-export.js';
@@ -42,7 +43,7 @@ techniquesRouter.get('/:id', async (c) => {
   const detail = getTechniqueDetail(id);
   if (!detail) return c.json({ ok: false, error: 'Technique not found' }, 404);
   if (detail.state !== 'published') Object.assign(detail, { sameJob: await sameJob(id) });
-  return c.json({ ok: true, data: detail.learnedFrom ? { ...detail, reviewRevision: reviewRevision(detail) } : detail });
+  return c.json({ ok: true, data: detail.learnedFrom ? { ...detail, reviewRevision: reviewRevision(detail), learnedItems: learningItems(detail.learnedFrom) } : detail });
 });
 
 // POST /: create technique
@@ -124,7 +125,7 @@ techniquesRouter.post('/:id/publish', (c) => {
     const id = c.req.param('id');
     const draft = getTechniqueDetail(id);
     if (draft?.learnedFrom && draft.state !== 'published' && c.req.header('X-Technique-Review') !== reviewRevision(draft)) {
-      return c.json({ ok: false, error: 'Not published: this is not the draft as you last opened it. Reload it, review it, then approve it.' }, 409);
+      return c.json({ ok: false, error: 'Not published: this draft changed since you opened it. Reload to see it.' }, 409);
     }
     const published = publishTechnique(id);
     if (!published) return c.json({ ok: false, error: 'Technique not found' }, 404);

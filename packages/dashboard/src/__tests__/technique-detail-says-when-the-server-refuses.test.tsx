@@ -150,3 +150,26 @@ describe('a load that answers not-found', () => {
     expect(screen.queryByText(/Could not load this technique/)).toBeNull();
   });
 });
+
+describe('an approval of a learned draft that changed since the page was opened', () => {
+  it('is sent for the draft on the page, is refused beside the buttons, and Reload shows the new draft', async () => {
+    const draft = { ...technique, learnedFrom: 'batch-1', learnedItems: [], instructions: 'Check the date', reviewRevision: 'seen' };
+    const routes: Record<string, unknown> = {
+      [`GET /techniques/${ID}`]: { ok: true, data: draft },
+      [`POST /techniques/${ID}/publish`]: { ok: false, error: 'this draft changed since you opened it' },
+    };
+    doorAnswers(routes);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review draft' }));
+    expect(screen.getByText('Check the date')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve and publish' }));
+    expect(await screen.findByText(/changed since you opened it/)).toBeTruthy();
+    expect(api.request).toHaveBeenCalledWith(`/techniques/${ID}/publish`, { method: 'POST', headers: { 'X-Technique-Review': 'seen' } });
+
+    routes[`GET /techniques/${ID}`] = { ok: true, data: { ...draft, instructions: 'Check the amount', reviewRevision: 'new' } };
+    fireEvent.click(screen.getByRole('button', { name: 'Reload draft' }));
+    expect(await screen.findByText('Check the amount')).toBeTruthy();
+    expect(screen.queryByText(/changed since you opened it/)).toBeNull();
+  });
+});

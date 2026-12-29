@@ -8,6 +8,12 @@ import { turnContext } from '../agent/turn-context.js';
 /** One thing a batch asks the Trainer to learn from: a task that finished well again and again, or a lesson. */
 export interface LearningItem { kind: 'practice' | 'lesson'; taskId: string | null; text: string }
 
+/** What the batch under that thread held; empty when no list of it was kept. */
+export function learningItems(threadId: string): LearningItem[] {
+  const items = getDb().prepare('SELECT items FROM technique_learning_batches WHERE thread_id = ?').pluck().get(threadId) as string | undefined;
+  return items ? JSON.parse(items) as LearningItem[] : [];
+}
+
 /** The batch the Trainer's running turn serves, by its thread: the engine's own message, or a turn that works on the
  *  task the batch opened. Every other turn serves none, work another agent gives on that thread included. */
 export function learningBatchOf(agentId: string): string | null {

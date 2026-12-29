@@ -32,6 +32,10 @@ export interface CanvasState extends MatFields {
   written: MatFields;
   /** The stored state; unset until the technique exists. */
   state?: string;
+  /** Set when the Dojo learned it from past work. */
+  learnedFrom?: string | null;
+  /** A learned draft as the Mat last read it; publishing it approves that and nothing newer. */
+  reviewRevision?: string;
   /** `added`: put on the Mat and not yet saved; `was`: the stored file it stands in for. */
   files: MatFile[];
 }
@@ -133,6 +137,12 @@ function withUnsaved(stored: MatFile[], onMat: MatFile[]): MatFile[] {
   const unsaved = onMat.filter((f) => f.added).map((f) => ({ ...f, was: stored.find((s) => s.path === f.path) }));
   return [...stored.filter((s) => !unsaved.some((f) => f.path === s.path)), ...unsaved];
 }
+
+const revisionNow = async (id: string): Promise<string | undefined> => {
+  const now = await api.request<{ reviewRevision?: string }>(`/techniques/${id}`);
+  if (!now.ok) throw new Error(now.error);
+  return now.data.reviewRevision;
+};
 
 /** Something on the Mat exists nowhere else yet. */
 const hasUnsaved = (c: CanvasState) => FIELDS.some((f) => differs(c, c.written, f))
@@ -247,7 +257,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
         description: data.data.description ?? '',
         tags: data.data.tags ?? [],
         instructions: data.data.instructions ?? '',
-      }, (prev) => ({ name: data.data.id, files: withUnsaved(files, prev.files), state: data.data.state }));
+      }, (prev) => ({ name: data.data.id, files: withUnsaved(files, prev.files), state: data.data.state, learnedFrom: data.data.learnedFrom, reviewRevision: data.data.reviewRevision }));
       heldRef.current = data.data.id;
       if (typeof data.data.directoryPath === 'string') techniqueDirectoryPathRef.current = data.data.directoryPath;
     }
@@ -418,6 +428,9 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     try {
       const existingId = createdTechniqueIdRef.current;
       if (existingId) {
+        if (publish && c.reviewRevision && await revisionNow(existingId) !== c.reviewRevision) {
+          throw new Error('Not saved: this draft changed since you opened it. Close the Mat and open it again to see it.');
+        }
         // Only what was changed on the Mat is written; the rest is already on disk.
         for (const file of c.files.filter((f) => f.added)) {
           const fr = await api.request(`/techniques/${existingId}/files/${filePathForUrl(file.path)}`, {
@@ -438,7 +451,9 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
           if (!metaRes.ok) throw new Error(metaRes.error || 'Failed to update technique metadata');
         }
         if (publish) {
-          const pr = await api.request(`/techniques/${existingId}/publish`, { method: 'POST' });
+          const pr = await api.request(`/techniques/${existingId}/publish`, {
+            method: 'POST', ...(c.reviewRevision && { headers: { 'X-Technique-Review': await revisionNow(existingId) ?? '' } }),
+          });
           if (!pr.ok) throw new Error(`Saved, but could not publish: ${pr.error}`);
         }
         saved(existingId);
