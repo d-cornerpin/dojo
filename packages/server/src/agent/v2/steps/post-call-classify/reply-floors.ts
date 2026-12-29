@@ -26,6 +26,7 @@ import { fileHandoverWords } from '../../turn-address.js';
 import { onLiveCall } from '../../forced-reply.js';
 import { CHOICES_RULE } from '../../../../prompt/assembler.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
+import { turnWindow } from './job-turn-end.js';
 import { holdAndSteer } from './closeout-floors.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 
@@ -239,6 +240,23 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
       };
     },
   },
+
+  // A reply that gives up on all or part of an answer goes back once with what this turn tried; written again or met with silence, it goes out.
+  {
+    floor: 'give-up',
+    gate: (state, ctx) => replyClaim(ctx, 'gives_up_on_request') === true && turnWindow(state, ctx.agentId, 1) !== 'checkpoint',
+    decide: (state) => {
+      const tried = new Map<string, { calls: number; failed: number }>();
+      for (const r of state.toolResults) {
+        const t = tried.get(r.name) ?? { calls: 0, failed: 0 };
+        tried.set(r.name, { calls: t.calls + 1, failed: t.failed + (r.isError ? 1 : 0) });
+      }
+      const list = [...tried].map(([name, t]) => `${name} (${t.calls} ${t.calls === 1 ? 'call' : 'calls'}, ${t.failed} failed)`).join(', ');
+      return { content: `[Engine: your reply reads as giving up on all or part of an answer. Tool calls this turn: ${list || 'none'}. `
+        + 'If a place you have not looked could hold the answer, look there now and then answer. Do not send or ask anything a second time. '
+        + 'If the person wants you to stop, or there is nowhere left to look, or the reply is right, write it again unchanged or end the turn with [no-reply]: either sends it as written.]' };
+    },
+  },
 ];
 
 export const TRUTH_GUARDS: readonly TruthGuard[] = Object.freeze(
@@ -264,7 +282,10 @@ export async function runReplyFloors(
   const { agentId, db, result, triggerRow, turnNumber } = ctx;
   const { deliberateSurfaceTurn, interAgentTurn } = sc;
   const { persistedContent } = sc;
-  await askReplyClaims(state, ctx, persistedContent);
+  const checkGiveUp = ctx.turnCtx.kind === 'user' && ctx.counterparty.kind === 'user'
+    && !ctx.isEngineTurn && !interAgentTurn && !ctx.turnCtx.servedJob && !onLiveCall(ctx.latestUserSource, ctx.inboundChannel)
+    && !state.owedInterruptGrant?.afterReply && !steerFired(state.steerQueue, 'give-up');
+  await askReplyClaims(state, ctx, persistedContent, checkGiveUp);
   // Shared prologue: a terminal reply on a non-inter-agent turn. The first guard to fire re-enters.
   if (persistedContent && !isBareNoReplySentinel(persistedContent) && result.toolCalls.length === 0 && !interAgentTurn) {
     const reply = persistedContent;
@@ -276,7 +297,7 @@ export async function runReplyFloors(
       if (!verdict) continue;
       // Held like any reply check: its streamed bubble becomes a working note, and the agent corrects it or does the thing.
       const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db },
-        { floor: guard.floor, text: reply, steer: verdict.content, key: verdict.key, unsent: !live });
+        { floor: guard.floor, text: reply, steer: verdict.content, key: verdict.key, unsent: !live, standsFor: guard.floor === 'give-up' ? ctx.turnCtx : undefined });
       if (held) return held;
     }
   }

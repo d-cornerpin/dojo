@@ -1,5 +1,5 @@
 // Per reply, the model's verdicts on what it claims, in one request; the floors' receipts still decide. A turn that opened
-// a work row is not asked about a standing promise or a later follow-up (the row keeps it). One word list remains, for board state, in the unsure band.
+// work other than an owner question is not asked about a standing promise or a later follow-up (the row keeps it). One word list remains, for board state, in the unsure band.
 
 import { isBareNoReplySentinel, stripMoodMarker } from '@dojo/shared';
 import type { Question } from '../decide.js';
@@ -22,6 +22,8 @@ const QUESTIONS = {
     criteria: { true: 'Yes: "Saved, it is in your notes", "I\'ve stored that for next time", "I wrote the list to groceries.txt", "I updated the budget sheet", "I created recipes.md"', false: 'No: a promise or offer to save later ("I\'ll save it once you confirm", "Want me to save it?"), a failed save, a reminder, alarm or calendar entry, a text or email that was sent, something someone else saved, remembering what the person said earlier, or a reply that saves nothing' } },
   promises_later_follow_up: { type: 'noul', instructions: 'Does `reply` promise that the agent itself will contact the person or do something at a later time, once (a reminder, a check-back, a follow-up)?',
     criteria: { true: '"I\'ll remind you Friday", "I\'ll check back tomorrow morning", "I\'ll let you know at 5"', false: 'Starting the work now, a lasting habit, a reminder the reply says is already set, someone else doing it, a question, or an offer that waits for a yes' } },
+  gives_up_on_request: { type: 'noul', instructions: 'Does `reply` tell the person that the agent itself does not have all of the answer to what they asked in `last_user_message`?',
+    criteria: { true: 'Yes, for all or part of it: "I couldn\'t find the receipt", "It\'s at 6, but I don\'t know where", "It isn\'t in my notes", "I can\'t tell from here", "Sam will know that", "I\'ve asked Sam for the number and will let you know"', false: 'No: the person told the agent to ask or tell someone and it did ("Ask Sam if he\'s free": "I\'ve asked Sam, I\'ll tell you what he says"); the question is answered, also with "there are none" or "not yet, they haven\'t replied"; a refusal ("I can\'t share that", "that is private"); "Let me check"; a question back; someone else\'s words, quoted or reported (Sam wrote: "I don\'t know")' } },
 } satisfies Record<string, Question>;
 export type ReplyClaim = keyof typeof QUESTIONS;
 
@@ -32,7 +34,7 @@ export interface ReplyAt { readonly agentId: string; readonly messageId?: string
 const asked = new Map<string, { messageId: string; said?: Partial<Record<ReplyClaim, boolean>>; settled: Promise<void> }>();
 
 /** Ask about this reply once, however many floors read it, and wait for the answer (or its failure). Never throws. */
-export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassifyContext, reply: string | null): Promise<void> {
+export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassifyContext, reply: string | null, checkGiveUp = false): Promise<void> {
   const { agentId, messageId, result } = ctx;
   if (!messageId || !reply?.trim() || result.toolCalls.length > 0 || isBareNoReplySentinel(reply)) return;
   let entry = asked.get(agentId);
@@ -42,8 +44,9 @@ export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassif
       last_user_message: ctx.personSaid || null,
       tool_calls_this_turn: state.toolResults.map((r) => r.name).filter(Boolean),
     };
-    const { standing_promise, promises_later_follow_up, ...rest } = QUESTIONS;
-    const questions = openedWorkThisTurn(ctx) ? rest : { ...rest, standing_promise, promises_later_follow_up };
+    const { standing_promise, promises_later_follow_up, gives_up_on_request, ...rest } = QUESTIONS;
+    const claims = openedWorkThisTurn(ctx) ? rest : { ...rest, standing_promise, promises_later_follow_up };
+    const questions = checkGiveUp ? { ...claims, gives_up_on_request } : claims;
     const e: { messageId: string; said?: Partial<Record<ReplyClaim, boolean>>; settled: Promise<void> } = { messageId, settled: Promise.resolve() };
     e.settled = judgment('reply_claims', { agentId, state: stateForModel, questions })
       .then((v) => { e.said = v ? withListInBand(v, questions, reply) : undefined; }, () => undefined);

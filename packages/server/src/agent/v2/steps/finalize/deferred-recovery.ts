@@ -26,7 +26,7 @@ export function recoverDeferredReply(state: AgentTurnState, ctx: FinalizeContext
     }, agentId);
   }
   if (turnCtx.deferredUserReplyWithTools && !state.lastAssistantTextForIM && !continuing
-    && !turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null)) {
+    && (state.replyHeld === 'stands' || !turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null))) {
     const recoveredId = uuidv4();
     try {
       insertMessageIfAbsent({

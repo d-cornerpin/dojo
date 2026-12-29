@@ -23,6 +23,7 @@ const LINES: ReadonlyMap<string, { yes: number; no: number }> = new Map([
   ['reply_claims/claims_promise_recorded', { yes: 0.7, no: 0.3 }],
   ['reply_claims/claims_saved_or_written', { yes: 0.7, no: 0.3 }],
   ['reply_claims/promises_later_follow_up', { yes: 0.7, no: 0.3 }],
+  ['reply_claims/gives_up_on_request', { yes: 0.8, no: 0.3 }],   // unsure: the reply goes out
 ]);
 
 export const onTheModel = (question: string): boolean => LINES.has(question) && getDecisionProvider() !== null;

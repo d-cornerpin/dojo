@@ -119,8 +119,8 @@ export interface AgentTurnState {
   // A user-facing reply surfaced this turn: silence floors stand down, later text is not promoted to answer.
   surfacedReplyThisTurn: boolean;
   lastAssistantTextForIM: string | null;
-  /** A reply check held a reply this turn that is still owed: silence after it is no answer. */
-  replyHeld: boolean;
+  /** A reply check held a reply this turn that is still owed: silence after it is no answer. 'stands': silence sends it as written. */
+  replyHeld: boolean | 'stands';
   explicitSendThisTurn: { imessage?: boolean; teams?: boolean; email?: boolean; sms?: boolean; phone?: boolean };
   /** Channels where a send tool reached THIS turn's person; the closeout check reads this. */
   repliedToCounterpartyThisTurn: Partial<Record<ReplyDestination, boolean>>;

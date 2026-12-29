@@ -38,15 +38,18 @@ export async function runTerminalText(
     messageId, noteTerminalAnswer, result, startAckRepliedNow, turnCtx, turnNumber,
   } = ctx;
   const { interAgentTurn } = sc;
+  // Silence or a bare [no-reply] after a held reply that stands writes those words again: every check on a reply reads them.
+  const standing = state.replyHeld === 'stands' ? { words: turnCtx.deferredUserReplyWithTools, noteId: turnCtx.deferredNoteId } : null;
+  const said = standing?.words && result.toolCalls.length === 0 && (!result.content?.trim() || isBareNoReplySentinel(result.content)) ? standing.words : result.content;
   const persistenceDecision = outputPersistenceClassifier({
-    responseText: result.content ?? null,
+    responseText: said ?? null,
     toolCallsThisTurn: result.toolCalls,
     isInterAgentTrigger: interAgentTurn,
     sentToAgentThisTurn: state.sentToAgentThisTurn,
   });
 
   // The single birth point of the tool-less reply: cleaning here covers every downstream row and the channel copy.
-  let persistedContent: string | null = result.content ? wordsToStore(agentId, result.content) : result.content;
+  let persistedContent: string | null = said ? wordsToStore(agentId, said) : said;
   // [no-reply] chooses silence only alone and with no tool call; after words or beside a call it is no word for anyone.
   if (persistedContent && (result.toolCalls.length > 0 || !isBareNoReplySentinel(persistedContent))) {
     persistedContent = persistedContent.replace(NO_REPLY_TAIL_RE, '').trimEnd() || null;
@@ -127,7 +130,8 @@ export async function runTerminalText(
       }
     }
     // A held reply is still owed: words beside a later call never stand in for it while the agent can yet be asked.
-    if (state.replyHeld && !turnCtx.forcedReplySpent && silenceIsAsked(turnCtx, ctx, ctx.inboundChannel)) turnCtx.deferredUserReplyWithTools = null;
+    if (standing) { turnCtx.deferredUserReplyWithTools = standing.words; turnCtx.deferredNoteId = standing.noteId; }
+    else if (state.replyHeld && !turnCtx.forcedReplySpent && silenceIsAsked(turnCtx, ctx, ctx.inboundChannel)) turnCtx.deferredUserReplyWithTools = null;
     // Demote, don't discard: streamed narration becomes a model-invisible working note and the bubble converts
     // in place. The note is the owner's to read only when the turn serves a waiting person.
     if (!interAgentTurn && !deliveredAsStartLine && !deliveredAsAnswerToLiveAsk && !isRowLabelOnly(persistedContent)) {

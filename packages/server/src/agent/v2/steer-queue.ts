@@ -5,7 +5,7 @@ import { withAuthorHead } from './steer-author-head.js';
 /** Every floor that may steer the model. One id per floor, never two floors sharing one. */
 export type SteerFloorId =
   | 'ungrounded-claim' | 'delivery-denial' | 'failed-save-claim' | 'uncommitted-promise'
-  | 'false-delivery-claim' | 'unsourced-quote' | 'handed-back-ask'
+  | 'false-delivery-claim' | 'unsourced-quote' | 'give-up' | 'handed-back-ask'
   | 'forced-reply' | 'delegation-exit'
   | 'start-ack' | 'words-not-sent' | 'owed-interrupt' | 'promise-floor'
   | 'a2a-missed-reply' | 'going-idle-in-progress'
@@ -30,6 +30,7 @@ export const STEER_PRECEDENCE: readonly SteerFloorSpec[] = [
   // Reads this turn's tool results: dojo_report writes no deliveries row, so guard 10 cannot see it.
   { id: 'false-delivery-claim',  priority: 14, why: 'reply says the artifact was delivered and the only tool that could send it ERRORED this turn' },
   { id: 'unsourced-quote',       priority: 15, why: 'reply quotes words that nothing read this turn contains' },
+  { id: 'give-up',               priority: 16, why: 'reply gives up on all or part of what the person asked' },
 
   { id: 'forced-reply',          priority: 20, why: 'the turn is ending with nothing said to the person waiting; the reply is required' },
   { id: 'delegation-exit',       priority: 23, why: 'work handed off, the turn about to end silently' },

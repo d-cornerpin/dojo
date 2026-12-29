@@ -21,6 +21,7 @@ import { recordTurnOnTasks } from '../../../../work/task-turns.js';
 import { recordOwedInterruptSubjects } from '../../../../work/ask-settlement.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
 import { initiativeOn } from '../../../../services/owner-now.js';
+import type { TurnContext } from '../../../turn-context.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 
 const logger = createLogger('v2-loop');
@@ -35,8 +36,8 @@ function demoteToWorkingNote(
   /** Why the Dojo held this line, recorded on every task the turn works that still owes a delivery. The turn goes
    *  on those tasks too, so a line it did send or sends later settles them. */
   held?: { why: string; owed: () => string[] },
-): void {
-  if (isRowLabelOnly(p.text)) return; // only the turn's label text, nothing to note
+): string | null {
+  if (isRowLabelOnly(p.text)) return null; // only the turn's label text, nothing to note
   if (held) {
     try {
       const tasks = held.owed();
@@ -51,7 +52,8 @@ function demoteToWorkingNote(
       content: `${WORKING_NOTE_PREFIX}${p.text}`, turnNumber: p.turnNumber,
     });
     broadcast({ type: 'chat:workingnote', agentId: p.agentId, messageId: p.messageId, noteId, content: p.text });
-  } catch { /* cosmetic; never block the turn */ }
+    return noteId;
+  } catch { return null; /* cosmetic; never block the turn */ }
 }
 
 /** Steer, don't suppress: hold the agent's final reply once (its bubble becomes a working note), steer the
@@ -60,17 +62,20 @@ function demoteToWorkingNote(
 export function holdAndSteer(
   state: AgentTurnState,
   at: { agentId: string; messageId: string; turnNumber: number; sc: PostCallScratch; db?: PostCallClassifyContext['db'] },
-  /** `unsent`: the reply stays owed, and the agent is shown the words nobody has; false when a live call heard them. Absent: the person has the answer. */
-  p: { floor: SteerFloorId; text: string; steer: string; key?: string; unsent?: boolean },
+  /** `unsent`: the reply stays owed, and the agent is shown the words nobody has; false when a live call heard them. Absent: the person has the answer.
+   *  `standsFor`: the turn whose reply these words stay, in place of any before them, when the agent adds none; sends count from here. */
+  p: { floor: SteerFloorId; text: string; steer: string; key?: string; unsent?: boolean; standsFor?: TurnContext },
 ): StepOutcome | null {
   if (steerFired(state.steerQueue, p.floor, p.key)) return null;
   at.sc.persistedContent = null;
   broadcast({ type: 'chat:chunk', agentId: at.agentId, messageId: at.messageId, content: '', done: true });
-  demoteToWorkingNote({ agentId: at.agentId, messageId: at.messageId, turnNumber: at.turnNumber, text: p.text }, at.db ? {
+  const noteId = demoteToWorkingNote({ agentId: at.agentId, messageId: at.messageId, turnNumber: at.turnNumber, text: p.text }, at.db ? {
     why: `held once by the reply check "${p.floor}"; the agent was told and decides whether to send it`,
     owed: () => tasksOwingADelivery(at.agentId, state.turnStartMs, jobTaskOf(at.agentId, at.db!)?.id ?? null),
   } : undefined);
-  return continueLoop(persistEngineSteer(p.unsent === undefined ? state : advance(state, { replyHeld: true }), {
+  if (p.standsFor) Object.assign(p.standsFor, { deferredUserReplyWithTools: p.text, deferredNoteId: noteId });
+  const owed = p.standsFor ? { replyHeld: 'stands', lastAssistantTextForIM: null, repliedToCounterpartyThisTurn: {} } as const : { replyHeld: p.unsent === undefined ? state.replyHeld : true };
+  return continueLoop(persistEngineSteer(advance(state, owed), {
     agentId: at.agentId, content: p.unsent ? `[Engine: nobody has received this reply you just wrote: "${p.text}"]\n${p.steer}\n[Engine: only you have seen that draft, so a correction would make no sense to them: give the whole reply, with no word about the draft.]` : p.steer, rowContent: p.steer, turnNumber: at.turnNumber, floor: p.floor, atLoop: state.loopCount, key: p.key,
   }, { broadcast }));
 }
@@ -105,6 +110,8 @@ export function runCloseoutFloors(
     persistedContent &&
     result.toolCalls.length === 0 &&
     !state.toolResults.some((r) => r.missedFile) &&
+    // After a held reply that stands, only words that follow a later send may be such a line.
+    (state.replyHeld !== 'stands' || sendReachedPerson) &&
     (wholeRepeat || sendReachedPerson
       || (persistedContent.trim().length <= REDUNDANT_CLOSEOUT_MAX_CHARS
         && turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null)))

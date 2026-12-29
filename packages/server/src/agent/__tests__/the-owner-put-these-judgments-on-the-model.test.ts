@@ -40,7 +40,7 @@ afterEach(() => { vi.unstubAllGlobals(); mockDb.current?.close(); mockDb.current
 async function replyClaimSaid(name: ReplyClaim, turnOpenedWork = false): Promise<boolean | undefined> {
   const at = { agentId: agent(), messageId: `msg-${n}` };
   const prepare = (): { get: () => unknown } => ({ get: () => (turnOpenedWork ? { 1: 1 } : undefined) });
-  await askReplyClaims({ toolResults: [] } as never, { ...at, db: { prepare }, turnNumber: 3, result: { toolCalls: [] }, lastUserMessageContent: 'did you tell them?' } as never, 'I sent the invoice to the accountant.');
+  await askReplyClaims({ toolResults: [] } as never, { ...at, db: { prepare }, turnNumber: 3, result: { toolCalls: [] }, lastUserMessageContent: 'did you tell them?' } as never, 'I sent the invoice to the accountant.', name === 'gives_up_on_request');
   return replyClaim(at, name);
 }
 
@@ -72,6 +72,7 @@ const QUESTIONS: Array<{ name: string; run: () => Promise<boolean | undefined>; 
   { name: 'asserts_board_state', run: () => replyClaimSaid('asserts_board_state'), cases: [[0.8, true], [0.2, false]], none: undefined },
   { name: 'claims_promise_recorded', run: () => replyClaimSaid('claims_promise_recorded'), cases: [[0.8, true], [0.2, false], [0.5, undefined]], none: undefined },
   { name: 'promises_later_follow_up', run: () => replyClaimSaid('promises_later_follow_up'), cases: [[0.8, true], [0.2, false], [0.5, undefined]], none: undefined },
+  { name: 'gives_up_on_request', run: () => replyClaimSaid('gives_up_on_request'), cases: [[0.8, true], [0.2, false], [0.7, undefined]], none: undefined },
 ];
 
 describe('each judgment the owner put on the decision model is answered on its own lines', () => {

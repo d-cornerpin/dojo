@@ -161,9 +161,10 @@ export async function runExecute(state: AgentTurnState, ctx: ExecuteContext): Pr
   });
   if (stoppedMidBatch) state = latchEngineCut(state, 'stop');
   // Words beside a call that failed or was refused may claim it worked, so they are no longer the reply and the
-  // agent is asked for one. On a live call they were heard already and stay.
+  // agent is asked for one. On a live call they were heard already and stay. A held reply
+  // that stands was not beside the call: only a later send that reached the person takes its place.
   const failed = turnToolResults.some((r) => r.isError);
-  if (failed && !ctx.turnCtx.phoneStreamFlushedAny) ctx.turnCtx.deferredUserReplyWithTools = null;
+  if (state.replyHeld === 'stands' ? Object.values(state.repliedToCounterpartyThisTurn).some(Boolean) : failed && !ctx.turnCtx.phoneStreamFlushedAny) ctx.turnCtx.deferredUserReplyWithTools = null;
 
   persistXmlFallbackCollapse(ctx, turnToolResults);
   // The words that waited for this batch go now, after its results are stored, and never past a failed call or a stop.
