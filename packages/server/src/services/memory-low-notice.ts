@@ -6,31 +6,32 @@ import { ownerConditionCleared, tellOwner } from '../healer/owner-notices.js';
 
 const logger = createLogger('memory-low-notice');
 
-// Told once per low stretch: texts when memory falls below the line, again only after it was seen back above.
-// The latch is a config row, so a restart mid-stretch does not text again; card `memory-low` stands with it.
-const CRITICAL_FREE_MB = 512;
-const MEMORY_LOW_WORDS = 'Your Mac has less than 512 MB of memory free, so the Dojo may slow down or stop. Quitting apps you are not using frees memory.';
+// Told once per critical stretch: texts when macOS reports critical pressure, again only after it was seen normal.
+// The latch is a config row, so a restart mid-stretch does not text again; the card follows the latest known level.
+const MEMORY_LOW_WORDS = 'Your Mac is critically short of memory, so the Dojo may slow down or stop. Quitting apps you are not using frees memory.';
 
-function readMemoryLow(): { at: number } | null {
+function readMemoryLow(): { at: number; warning?: boolean } | null {
   const row = getDb().prepare("SELECT value FROM config WHERE key = 'owner_notice_memory_low'").get() as { value: string } | undefined;
-  try { return row ? JSON.parse(row.value) as { at: number } : null; } catch { return { at: 0 }; }
+  try { return row ? JSON.parse(row.value) as { at: number; warning?: boolean } : null; } catch { return { at: 0 }; }
 }
 
-function writeMemoryLow(value: { at: number } | null): void {
+function writeMemoryLow(value: { at: number; warning?: boolean } | null): void {
   if (value === null) getDb().prepare("DELETE FROM config WHERE key = 'owner_notice_memory_low'").run();
   else setConfigValue('owner_notice_memory_low', JSON.stringify(value));
 }
 
-/** Memory measured: tell the owner when it falls below the line, re-arm when it is back above. */
-export function noteCriticalMemory(freeMb: number): void {
+/** The pressure level read: critical tells the owner, normal re-arms. A warning clears only the card. */
+export function noteCriticalMemory(level: 1 | 2 | 4 | null): void {
   try {
-    const low = freeMb < CRITICAL_FREE_MB;
     const told = readMemoryLow();
-    if (low && told === null) {
-      writeMemoryLow({ at: Date.now() });
+    if (level === 4 && (!told || told.warning)) {
+      writeMemoryLow({ at: told?.at ?? Date.now() });
       tellOwner('memory-low', MEMORY_LOW_WORDS);
-      void sendAlert(MEMORY_LOW_WORDS, 'critical', { kind: 'mac-critical' });
-    } else if (!low && told !== null) {
+      if (!told) void sendAlert(MEMORY_LOW_WORDS, 'critical', { kind: 'mac-critical' });
+    } else if (level === 2 && told && !told.warning) {
+      writeMemoryLow({ at: told.at, warning: true });
+      ownerConditionCleared('memory-low');
+    } else if (level === 1 && told !== null) {
       writeMemoryLow(null);
       ownerConditionCleared('memory-low');
     }
@@ -39,7 +40,7 @@ export function noteCriticalMemory(freeMb: number): void {
   }
 }
 
-/** True while the owner was told memory is low and it has not recovered; the scheduler tick re-measures. */
+/** True until the pressure is seen normal again; the scheduler tick re-reads it. */
 export function memoryLowStanding(): boolean {
   try { return readMemoryLow() !== null; } catch { return false; }
 }

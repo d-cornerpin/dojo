@@ -248,9 +248,6 @@ export interface ResourceWarningEvent {
   type: 'resource:warning';
   data: {
     type: string;
-    freeMb: number;
-    totalMb: number;
-    threshold: number;
   };
 }
 

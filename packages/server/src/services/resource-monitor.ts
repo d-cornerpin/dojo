@@ -3,14 +3,13 @@
 // ════════════════════════════════════════
 
 import os from 'node:os';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { noteCriticalMemory } from './memory-low-notice.js';
 
 const logger = createLogger('resource-monitor');
 
-const MIN_FREE_MEMORY_MB = 1024; // 1GB
 let lastWarningTime = 0;
 const WARNING_COOLDOWN_MS = 60000; // 1 minute between warnings
 
@@ -73,35 +72,37 @@ export function getResourceInfo(): ResourceInfo {
   };
 }
 
-export function canSpawnAgent(): { allowed: boolean; reason?: string } {
-  const info = getResourceInfo();
-  noteCriticalMemory(info.memory.free);
+const PRESSURE_KEY = 'kern.memorystatus_vm_pressure_level';
 
-  if (info.memory.free < MIN_FREE_MEMORY_MB) {
+/** Is the Mac short of memory, by macOS's own answer: 1 normal, 2 warning, 4 critical; null when it cannot be read. */
+export function memoryPressure(): 1 | 2 | 4 | null {
+  try {
+    const level = Number(execFileSync('/usr/sbin/sysctl', ['-n', PRESSURE_KEY],
+      { encoding: 'utf-8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }));
+    return level === 1 || level === 2 || level === 4 ? level : null;
+  } catch { return null; }
+}
+
+export function canSpawnAgent(): { allowed: boolean; reason?: string } {
+  const level = memoryPressure();
+  noteCriticalMemory(level);
+
+  if (level === 4) {
     const now = Date.now();
     if (now - lastWarningTime > WARNING_COOLDOWN_MS) {
       lastWarningTime = now;
 
-      logger.warn('Low memory warning', {
-        freeMb: info.memory.free,
-        totalMb: info.memory.total,
-        threshold: MIN_FREE_MEMORY_MB,
-      });
+      logger.warn('macOS reports critical memory pressure');
 
       broadcast({
         type: 'resource:warning',
-        data: {
-          type: 'memory',
-          freeMb: info.memory.free,
-          totalMb: info.memory.total,
-          threshold: MIN_FREE_MEMORY_MB,
-        },
+        data: { type: 'memory' },
       });
     }
 
     return {
       allowed: false,
-      reason: `Insufficient memory: ${info.memory.free}MB free (minimum ${MIN_FREE_MEMORY_MB}MB required)`,
+      reason: 'the Mac is critically short of memory',
     };
   }
 

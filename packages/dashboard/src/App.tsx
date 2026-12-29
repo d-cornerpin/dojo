@@ -333,10 +333,7 @@ export const GlobalAlerts = () => {
       else showOwnerCard(e.error, e.severity === 'error', e.cardKey, e.cardClass);
     });
 
-    const unsub2 = subscribe('resource:warning', (event: WsEvent) => {
-      const e = event as { type: string; data: { freeMb: number; totalMb: number } };
-      toast.warning(`Low memory: ${(e.data.freeMb / 1024).toFixed(1)}GB free`);
-    });
+    const unsub2 = subscribe('resource:warning', () => { toast.warning('Your Mac is critically short of memory.'); });
 
     // System dep installed at server startup (typically post-update).
     // Lets the user know a brew package was just added so they don't get

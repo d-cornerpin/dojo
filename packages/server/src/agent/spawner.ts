@@ -154,7 +154,7 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
   const warnings: string[] = [];
   const resourceCheck = canSpawnAgent();
   if (!resourceCheck.allowed) {
-    if (!parentIsPrimary) throw new Error(`Spawn denied: ${resourceCheck.reason}`);
+    if (!parentIsPrimary) throw new Error(`Spawn denied: ${resourceCheck.reason}. Do the work yourself, or try again later.`);
     warnings.push(resourceCheck.reason ?? 'Insufficient memory');
   }
 

@@ -30,8 +30,8 @@ beforeEach(() => { runMock.mockClear(); noticeMock.mockClear(); tellOwnerMock.mo
 
 describe('owner texts in plain words', () => {
   it('the low-memory notice says what is wrong in plain words', () => {
-    noteCriticalMemory(100);
-    expect(tellOwnerMock).toHaveBeenCalledWith('memory-low', 'Your Mac has less than 512 MB of memory free, so the Dojo may slow down or stop. Quitting apps you are not using frees memory.');
+    noteCriticalMemory(4);
+    expect(tellOwnerMock).toHaveBeenCalledWith('memory-low', 'Your Mac is critically short of memory, so the Dojo may slow down or stop. Quitting apps you are not using frees memory.');
   });
 
   it('the status reply has no Heap line', async () => {

@@ -271,11 +271,11 @@ describe('the RED witness: a text reaches the phone and nothing waits on the das
 
   it('a critical alert is a critical card; the phone gets the [CRITICAL] prefix, the card its tier', async () => {
     await boot();
-    noteCriticalMemory(100);
+    noteCriticalMemory(4);
     await sendsSettle();
     expectPaired(1);
-    expect(texts()[0]).toContain('Dojo: [CRITICAL] Your Mac has less than 512 MB of memory free');   // the label stays first
-    expect(cards()[0]).toMatchObject({ error: 'Your Mac has less than 512 MB of memory free, so the Dojo may slow down or stop. Quitting apps you are not using frees memory.', severity: 'error' });
+    expect(texts()[0]).toContain('Dojo: [CRITICAL] Your Mac is critically short of memory');   // the label stays first
+    expect(cards()[0]).toMatchObject({ error: 'Your Mac is critically short of memory, so the Dojo may slow down or stop. Quitting apps you are not using frees memory.', severity: 'error' });
   });
 });
 

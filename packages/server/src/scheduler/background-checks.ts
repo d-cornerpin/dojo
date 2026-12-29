@@ -30,8 +30,8 @@ export function kickMemoryRecheck(): void {
     await stops.watchForOllamaBack();
     (await import('../healer/owner-notice-kinds.js')).sweepOwnerNotices();
     if (!m.memoryLowStanding()) return;
-    const { getResourceInfo } = await import('../services/resource-monitor.js');
-    m.noteCriticalMemory(getResourceInfo().memory.free);
+    const { memoryPressure } = await import('../services/resource-monitor.js');
+    m.noteCriticalMemory(memoryPressure());
   }).catch((err) => {
     logger.warn('Memory re-check could not run', { error: err instanceof Error ? err.message : String(err) });
   });
