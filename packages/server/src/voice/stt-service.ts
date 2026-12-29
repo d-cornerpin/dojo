@@ -308,9 +308,26 @@ class MoonshineEngine implements SttEngine {
     // The voice WS passes a WAV-wrapped 16 kHz mono Float32 buffer (see pcmFloatToWav); Moonshine needs
     // the raw PCM samples.
     const pcm = wavToFloat32(audio);
-    const out = await pipe(pcm);
-    const text = (out.text ?? '').trim();
-    return { text, durationMs: Date.now() - start };
+    // At most 30 s at a time, in pieces of about equal length cut at a quiet 20 ms: the library allows 6 tokens
+    // per WHOLE second of a piece, so a short last piece would lose its words.
+    const pieces: string[] = [];
+    for (let at = 0; at < pcm.length;) {
+      const left = pcm.length - at;
+      const size = Math.floor(left / Math.ceil(left / (30 * 16000)));
+      let end = at + size;
+      if (size < left) {
+        let quiet = Infinity;
+        for (let i = end - 320; i >= at + size - 2 * 16000; i -= 320) {
+          let energy = 0;
+          for (let j = i; j < i + 320; j++) energy += pcm[j] ** 2;
+          if (energy < quiet) { quiet = energy; end = i + 160; }
+        }
+      }
+      const out = await pipe(pcm.subarray(at, end));
+      if (out.text?.trim()) pieces.push(out.text.trim());
+      at = end;
+    }
+    return { text: pieces.join(' '), durationMs: Date.now() - start };
   }
 
   async dispose(): Promise<void> {

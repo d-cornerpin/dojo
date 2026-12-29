@@ -28,6 +28,17 @@ it('protects a final utterance after close and takes no lasting claim for late w
   expect(h.warn).toHaveBeenCalledWith('Idle close failed', { key: 'moonshine-base', error: 'Error: dispose failed' });
 });
 
+it('passes every sample once in bounded pieces in order', async () => {
+  vi.useFakeTimers();
+  const lengths: number[] = [];
+  h.say.mockImplementation(async (samples: Float32Array) => { lengths.push(samples.length); return { text: 'part' + lengths.length }; });
+  const result = await transcribeBuffer(pcmFloatToWav(new Float32Array(65 * 16000), 16000));
+  expect(result.text).toBe('part1 part2 part3');
+  expect(Math.max(...lengths)).toBeLessThanOrEqual(30 * 16000);
+  expect(lengths.reduce((a,b) => a + b, 0)).toBe(65 * 16000);
+  await vi.advanceTimersByTimeAsync(120000);
+});
+
 it('a disposal that never returns cannot strand later speech', async () => {
   vi.useFakeTimers();
   await ensureSttReady();
