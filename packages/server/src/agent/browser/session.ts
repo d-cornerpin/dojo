@@ -537,13 +537,14 @@ export class AgentBrowser {
     } else if (a.action === 'scroll') {
       const point = await page.evaluate(`(()=>{
         const regions=[...document.querySelectorAll('*')].filter(e=>e.clientHeight>90&&e.scrollHeight>e.clientHeight&&/auto|scroll/.test(getComputedStyle(e).overflowY))
-          .map(e=>e.getBoundingClientRect()).filter(r=>r.width>100&&r.top>=0&&r.bottom<=innerHeight).sort((a,b)=>b.width*b.height-a.width*a.height);
-        const r=regions[0];return r?[r.x+r.width/2,r.y+r.height/2]:[innerWidth/2,innerHeight/2];
+          .map(e=>({e,r:e.getBoundingClientRect()})).filter(({r})=>r.width>100&&r.top>=0&&r.bottom<=innerHeight).sort(({r:a},{r:b})=>b.width*b.height-a.width*a.height);
+        const {e,r}=regions[0]??{};return r?[r.x+r.width/2,r.y+r.height/2,scrollY+e.scrollTop]:[innerWidth/2,innerHeight/2,scrollY];
       })()`) as number[];
       guard();
       await page.mouse.move(point[0], point[1]);
       await page.mouse.wheel(0, (a.scroll_direction === 'up' ? -1 : 1) * a.scroll_amount);
-      receipt = 'Scrolled.';
+      // Where it started tells a scroll that moves on from one that has reached the end.
+      receipt = 'Scrolled from ' + Math.round(point[2]) + ' px.';
     } else {
       // A select that names the choices keeps its ref for the second try.
       const choice = await tab.view.pick(a.ref, 'selector' in a ? a.selector : undefined, a.action === 'select');

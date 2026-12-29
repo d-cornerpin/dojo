@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { outsideSpan } from '../../tools/external-content.js';
 export class SurfaceFault extends Error {}
 export const label = (v: unknown, max = 160) => {
@@ -6,11 +6,13 @@ export const label = (v: unknown, max = 160) => {
   const s = v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\s]+/gu, ' ').trim();
   return s.length > max ? s.slice(0, max) + '… (cut, use extract)' : s;
 };
-export type Row = { text: string; key: string; role: string; name: string; ref?: string; disabled: boolean; urgent: boolean; near?: string; listed?: boolean; };
+export type Row = { text: string; key: string; role: string; name: string; ref?: string; disabled: boolean; urgent: boolean; near?: string; listed?: boolean; value?: string; };
 let serial = randomInt(10000, 900000);
 export const stale = () => new SurfaceFault('STALE. Page or target changed. Use state and choose again. If it keeps changing, use a selector such as text=Buy now.');
 export abstract class Surface<T extends Row = Row> {
   protected generation = 0;
+  /** One code for all of the last look, field contents and what was not shown included: it changes when an act moved anything. */
+  whole = '';
   protected shown = new Map<string, T>();
   private continuation?: { id: string; query: string; offset: number; rotation: number; };
   private prior = new Set<string>();
@@ -20,6 +22,10 @@ export abstract class Surface<T extends Row = Row> {
   protected reset() {}
   protected async isSending(_ref: string) { return false; }
   protected async anchor(_rows: T[]) { return 0; }
+  /** What an ID of the last look stands for, in words that stay the same from look to look. */
+  meaning(id: string) {
+    return this.shown.get(id)?.text ?? (this.continuation?.id === id ? 'from ' + this.continuation.offset + ' of ' + this.continuation.query : id);
+  }
   invalidate = () => {
     this.generation++;
     this.shown.clear();
@@ -61,6 +67,7 @@ export abstract class Surface<T extends Row = Row> {
       if (offered) this.shown.set(k, row);
     }
     this.prior = new Set(all.map((r) => r.key));
+    this.whole = createHash('sha1').update(all.map((r) => r.text + ' ' + (r.value ?? '')).join('\n')).digest('hex');
     const next = offset + lines.length;
     if (next < ordered.length) this.continuation = { id: 'p' + version, query: term, offset: next, rotation };
     const header = await this.header();

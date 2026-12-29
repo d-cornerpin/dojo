@@ -7,8 +7,8 @@ import { createLogger } from '../../logger.js';
 import { openAgentCall } from '../abortable-call.js';
 import { AgentBrowser } from './session.js';
 import { turnContext } from '../turn-context.js';
-import { BrowserFault, origin } from './observe.js';
-import { browserArgs } from './contract.js';
+import { BrowserFault, origin, publicAddress } from './observe.js';
+import { browserArgs, normalizeBrowserArgs } from './contract.js';
 import type { ToolResult } from '@dojo/shared';
 
 export async function extractPage(agentId: string, text: string, goal: string, site: string) {
@@ -38,6 +38,20 @@ export function liveBrowser(agentId: string) {
   const s = all.get(agentId);
   if (s?.closed) all.delete(agentId);
   return s?.closed ? undefined : s;
+}
+const views = (agentId: string) => [liveBrowser(agentId), liveBrowser(spare(agentId))].flatMap((s) => s?.active?.view ?? []);
+/** What an act left on the page, for the repeat rule: an act that moved something is not a repeat, shown or not. */
+export const pageLeft = (agentId: string) => views(agentId).map((v) => v.whole).join(' ');
+/** A page call as the repeat rule counts it: every look gives a control a new ID, so a control goes by its words
+ *  and its page. A key press keeps the ID: a press may move only the cursor, which no look shows. */
+export function countedArgs(agentId: string, args: Record<string, unknown>) {
+  const a = normalizeBrowserArgs(args);
+  if (a.action === 'press') return a;
+  for (const v of views(agentId))
+    for (const k of ['ref', 'cursor'])
+      if (typeof a[k] === 'string') a[k] = v.meaning(a[k]);
+  if (a.action !== 'navigate') a.page = views(agentId).map((v) => publicAddress(v.page.url())).join(' ');
+  return a;
 }
 export function revokeViewers(owner?: string) {
   for (const s of all.values()) s.control.signOut(owner);

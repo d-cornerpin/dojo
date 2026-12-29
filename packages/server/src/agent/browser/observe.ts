@@ -111,7 +111,7 @@ function rows(tree: unknown, scrub: (s: string) => string): Row[] {
       ]
         .filter(Boolean)
         .join(' ');
-      out.push({ near: scrub((scope.length ? scope : [heading]).join(' ')), listed, ref, key, text, role, name, disabled: n.disabled === true, urgent });
+      out.push({ near: scrub((scope.length ? scope : [heading]).join(' ')), listed, ref, key, text, role, name, disabled: n.disabled === true, urgent, value: String(n.value ?? n.text ?? '') });
       if (clickable || fields.has(role) || ['button', 'link', 'option'].includes(role)) return;
     } else if (raw && role !== 'generic') addText(['checkbox', 'radio', 'switch'].includes(role) ? role + ' ' + JSON.stringify(raw) + ' no ref, click its label with selector' : raw, urgent);
     if (fields.has(role)) return;
