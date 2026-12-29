@@ -20,15 +20,14 @@ const DELIVERABLE: Question = { type: 'noul', instructions: 'Does `message` anno
 /** The tail of the agent's last reply in this conversation and session before the message (not the engine's start line), so
  *  "yes, do it" reads as the reply it is. At most 1,500 characters, starting at a line or a sentence. */
 const PREVIOUS_CHARS = 1_500;
-function previousAgentMessage(agentId: string, root: TurnRoot | null | undefined): string | null {
-  if (!root?.conversationId) return null;
+export function previousAgentMessage(agentId: string, messageId: string | undefined): string | null {
   try {
     const session = withSessionBoundary(agentId);
     const text = (getDb().prepare(
-      `SELECT content FROM messages WHERE agent_id = ? AND conversation_id = ? AND role = 'assistant'
+      `SELECT content FROM messages WHERE agent_id = ? AND conversation_id = (SELECT conversation_id FROM messages WHERE id = ?) AND role = 'assistant'
          AND display_kind NOT IN (${NON_ANSWERING_DISPLAY_KINDS.map(() => '?').join(', ')}) AND COALESCE(origin_intent, '') <> ?${session.sql}
          AND rowid < (SELECT rowid FROM messages WHERE id = ?) ORDER BY rowid DESC LIMIT 1`,
-    ).get(agentId, root.conversationId, ...NON_ANSWERING_DISPLAY_KINDS, START_ACK_ORIGIN_INTENT, ...session.params, root.id) as { content: string } | undefined)?.content;
+    ).get(agentId, messageId, ...NON_ANSWERING_DISPLAY_KINDS, START_ACK_ORIGIN_INTENT, ...session.params, messageId) as { content: string } | undefined)?.content;
     if (text === undefined || text.length <= PREVIOUS_CHARS) return text ?? null;
     const tail = text.slice(-PREVIOUS_CHARS);
     const start = /[\n.!?]\s+(?=\S)/.exec(tail);
@@ -68,7 +67,7 @@ export function inboundIsWork(turnCtx: { root?: TurnRoot | null; readingBegan?: 
   const last = judged.get(turnCtx);
   let said = turnCtx.readingBegan || last?.message === message ? last?.said : undefined;
   if (!said) {
-    const previous = message.trim() ? previousAgentMessage(agentId, turnCtx.root) : null;
+    const previous = message.trim() ? previousAgentMessage(agentId, turnCtx.root?.id) : null;
     const ask: Ask = previous === null
       ? { agentId, state: { message }, questions: { needs_several_steps: SEVERAL_STEPS } }
       : { agentId, state: { message, previous_agent_message: previous }, questions: { needs_several_steps: SEVERAL_STEPS, declined: DECLINED } };

@@ -30,7 +30,7 @@ beforeEach(async () => {
 it.each([['its id', questionId], ['its id without the prefix', () => questionId().slice('owner:'.length)], ['its words', () => ASK]])('in the turn of his answer it is answered, named by %s', async (_, named) => {
   await ownerSays('The green one.');
   await turn(close(named()), { content: 'Noted.' });
-  expect(results().at(-1)).toMatch(/a question you asked the owner.*The owner has written since, which counts as their answer.*nothing is left to close/);
+  expect(results().at(-1)).toMatch(/a question you asked the owner.*The owner has written since.*ends by itself when your turn ends.*nothing is left to close/);
   expect(results().at(-1)).not.toContain('not found');
 });
 

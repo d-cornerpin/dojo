@@ -5,6 +5,11 @@
 import { randomUUID } from 'node:crypto';
 import { plainWords } from '@dojo/shared';
 import type { DeliveryInput } from '../agent/v2/deliveries.js';
+import type { Question } from '../agent/decide.js';
+import { judgment } from '../agent/decision-hooks.js';
+import { onTheModel } from '../agent/decision-policy.js';
+import { abortInFlight, onArrivalWhileBusy } from '../agent/shared-state.js';
+import { personsWaiting } from '../agent/v2/owed.js';
 import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { getOwnerName, isPrimaryAgent } from '../config/platform.js';
@@ -14,6 +19,7 @@ import { REPLY_HOLD_REASON } from '../agent/v2/answered-edge.js';
 import { channelOfConversation } from '../memory/conversations.js';
 import { bubble, normalizeQuote, ownerWords, PERSON_INBOUND, ROW_COLS } from '../tracker/owner-words.js';
 import { abandonedBySql, appendWorkEvent, OWNER_TASK, ownerHoldStands, transition } from './store.js';
+import { appendAuditEntry, AUDIT_KIND } from './audit-trail.js';
 import { clearHold, holdOf, setHold } from './done/hold.js';
 import { OWNER_ID } from './done/record.js';
 import { tasksServedBy } from './task-turns.js';
@@ -98,25 +104,70 @@ const askedTasks = (messageId?: string): OwnerTask[] => getDb().prepare(`SELECT 
   FROM work w JOIN messages m ON m.id = w.root_id LEFT JOIN conversations c ON c.id = m.conversation_id
   WHERE w.root_kind = '${OWNER_TASK}' AND ${messageId ? 'm.id = ?' : "w.state = 'open'"} AND ${bubble('m')} ORDER BY m.seq DESC, w.rowid`).all(...(messageId ? [messageId] : [])) as OwnerTask[];
 
-const HERE = ['dashboard', 'voice'];
-/** His first message after the question and before its end: in its thread, or anywhere on its channel when it stands in
- *  none, or as a reply to it; one he took back unread is none. The browser waits for Return alone. */
-export function wroteSince(q: OwnerTask): { at: number; served: number | null } | null {
-  if (q.browser) return null;
+const HERE = ['dashboard', 'voice'], JUDGED = 'answer_judged', ANSWERS = 'owner_words/answers';
+type HisMessage = Parameters<typeof ownerWords>[0] & { id: string; at: number; served: number | null; words: string; repliesTo: string | null; answers?: boolean };
+/** His messages after the question and before its end, newest first: in its thread, or anywhere on its channel when it
+ *  stands in none, or as a reply to it; one he took back unread is none. `answers`: what was judged of it for this question. */
+function hisMessages(q: OwnerTask): HisMessage[] {
+  if (q.browser) return [];   // the browser waits for Return alone
   const places = q.thread ? [] : HERE.includes(q.channel) ? HERE : [q.channel];
-  const rows = getDb().prepare(`SELECT sent_at AS at, served_by_turn AS served, ${ROW_COLS} FROM messages WHERE agent_id = ? AND created_at >= ? AND sent_at > ? AND sent_at <= ? AND ${PERSON_INBOUND}
+  const judged = new Map((getDb().prepare(`SELECT json_extract(payload, '$.evidence_json') AS id, json_extract(payload, '$.to_status') = 'yes' AS yes FROM work_events
+    WHERE work_id = ? AND kind = '${AUDIT_KIND}' AND json_extract(payload, '$.entry_kind') = '${JUDGED}'`).all(q.id) as Array<{ id: string; yes: number }>).map((e) => [e.id, e.yes === 1]));
+  const rows = getDb().prepare(`SELECT id, sent_at AS at, served_by_turn AS served, CASE WHEN inbound_meta LIKE '%"replyTo"%' THEN json_extract(inbound_meta, '$.replyTo.id') END AS repliesTo, ${ROW_COLS}
+    FROM messages WHERE agent_id = ? AND created_at >= ? AND sent_at > ? AND sent_at <= ? AND ${PERSON_INBOUND}
     AND NOT (served_by_turn IS NULL AND EXISTS (SELECT 1 FROM work a WHERE a.id = 'ask:' || messages.id AND ${abandonedBySql('a', 'owner')}))
-    AND (conversation_id IS ? OR channel IN (SELECT value FROM json_each(?)) OR (inbound_meta LIKE '%"replyTo"%' AND json_extract(inbound_meta, '$.replyTo.id') = ?)) ORDER BY seq`)
-    .iterate(q.agentId, q.at - 1000, q.at, q.endedAt ?? Number.MAX_SAFE_INTEGER, q.conversationId, JSON.stringify(places), q.messageId) as IterableIterator<Parameters<typeof ownerWords>[0] & { at: number; served: number | null }>;
-  for (const r of rows) if (ownerWords(r, 0) !== null) return { at: r.at, served: r.served };
-  return null;
+    AND (conversation_id IS ? OR channel IN (SELECT value FROM json_each(?)) OR repliesTo = ?) ORDER BY seq DESC`)
+    .all(q.agentId, q.at - 1000, q.at, q.endedAt ?? Number.MAX_SAFE_INTEGER, q.conversationId, JSON.stringify(places), q.messageId) as HisMessage[];
+  return rows.flatMap((r) => { const words = ownerWords(r, 0); return words === null ? [] : [{ ...r, words, answers: judged.get(r.id) }]; });
 }
 
-/** THE ONE ANSWER to "what waits on the owner": asked, not ended, and he has not written there since. */
-export const waitsOnOwner = (): OwnerTask[] => askedTasks().filter((q) => !wroteSince(q));
+/** His answer to the question: a reply to it, else his first message there judged to answer it. Where nothing judges, with
+ *  no decision model or once the question ended other than by Done, his first message there not judged otherwise is it. */
+function answerTo(q: OwnerTask): HisMessage | undefined {
+  const his = hisMessages(q).reverse();
+  return his.find((r) => r.repliesTo === q.messageId || r.answers)
+    ?? ((q.endedAt !== null && !q.byHim) || !onTheModel(ANSWERS) ? his.find((r) => r.answers === undefined) : undefined);
+}
+
+/** His latest messages judged for one question, and the most requests at one turn's end. */
+const LATEST = 5;
+/** Longer words are cut: a question whose answer stood behind the cut keeps waiting. */
+const MOST_CHARS = 4_000;
+const REACTS: Question = { type: 'noul', instructions: 'In `conversation`, does the person react to `question`, so that the assistant need not ask it again?',
+  criteria: { true: 'Yes: a part of them replies to it, even in one word or beside a new request: a choice, a guess, "you decide", "I do not know, ask someone else", or that it is no longer needed or already done.', false: 'No: they speak only of something else, reply to a later question of the assistant, only greet or thank, or put the answer off.' } };
+/** Do his words answer the question? Shown with what he read last, and with the question before it when that was not it. */
+function reacts(q: OwnerTask, before: string, words: string): ReturnType<typeof judgment> {
+  const readLast = normalizeQuote(plainWords(before)).includes(normalizeQuote(q.question));
+  const conversation = [...(readLast ? [`Assistant: ${before}`] : [`Assistant (earlier): ${q.question}`, `Assistant (just now): ${before}`]), `Person: ${words.slice(0, MOST_CHARS)}`];
+  return judgment(readLast ? ANSWERS : `${ANSWERS}_earlier`, { agentId: q.agentId, state: { conversation, question: q.question }, questions: { reacts: REACTS } });
+}
+
+/** Judges his messages the agent has read against each question still waiting there, one request for each, once the reply is
+ *  out. It gives way to a person who waits and stops at the first request that gets no answer; what is left unjudged keeps
+ *  its question waiting and is taken up at the next turn's end. An unsure verdict is a no. */
+async function judgeHisWords(agentId: string): Promise<void> {
+  const named = getDb().prepare(`SELECT 1 FROM work WHERE root_kind = '${OWNER_TASK}' AND root_id = ?`);
+  const unjudged = waitsOnOwner().filter((q) => q.agentId === agentId).flatMap((q) => hisMessages(q).slice(0, LATEST)
+    .filter((m) => m.served !== null && m.answers === undefined && !(m.repliesTo && named.get(m.repliesTo))).map((said) => ({ q, said })));   // a reply to another question answers that one
+  if (unjudged.length === 0) return;
+  const { previousAgentMessage } = await import('../agent/v2/classifiers/inbound-routing.js');
+  const personWaits = (): boolean => personsWaiting(agentId) !== 0;
+  const off = onArrivalWhileBusy(agentId, () => { if (personWaits()) abortInFlight(agentId, 'a person waits', { scope: 'turn' }); });
+  try {
+    for (const { q, said } of unjudged.slice(0, LATEST)) {
+      if (personWaits()) return;
+      const v = await reacts(q, previousAgentMessage(agentId, said.id) ?? q.question, said.words);
+      if (!v) return;
+      appendAuditEntry(q.id, 'engine', { entryKind: JUDGED, toStatus: v.reacts ? 'yes' : 'no', evidenceJson: said.id });
+    }
+  } finally { off(); }
+}
+
+/** THE ONE ANSWER to "what waits on the owner": asked, not ended, and not answered. */
+export const waitsOnOwner = (): OwnerTask[] => askedTasks().filter((q) => !answerTo(q));
 
 /** When he answered what was asked with a message, and when he pressed Done on it. */
-export const answeredAt = (messageId: string): number | null => askedTasks(messageId).map((q) => wroteSince(q)?.at).find(Boolean) ?? null;
+export const answeredAt = (messageId: string): number | null => askedTasks(messageId).map((q) => answerTo(q)?.at).find(Boolean) ?? null;
 export const doneAt = (messageId: string): number | undefined => askedTasks(messageId).find((q) => q.byHim)?.endedAt ?? undefined;
 
 /** The question an agent's paused task waits on, when it reached him. */
@@ -134,7 +185,7 @@ export function ownerQuestionLine(agentId: string, typed: string): string | null
     .get(agentId, typed) as { id: string; state: string } | undefined;
   if (!q) return null;
   const stands = q.state !== 'open' ? 'It has ended: nothing is left to close.'
-    : askedTasks().some((o) => o.id === q.id && wroteSince(o)) ? 'The owner has written since, which counts as their answer: it no longer waits for them, and nothing is left to close.'
+    : askedTasks().some((o) => o.id === q.id && hisMessages(o).length > 0) ? 'The owner has written since: if that answers it, it ends by itself when your turn ends, and nothing is left to close.'
       : 'It still waits for the owner, who ends it: there is nothing for you to close.';
   return `is a question you asked the owner, not a task, so no task call takes it. ${stands}`;
 }
@@ -179,13 +230,14 @@ export async function doneByOwner(messageId: string): Promise<boolean> {
 }
 
 /** The end of an agent's turn: each new question is tied to the message that brought it to him, and one standing alone ends
- *  once the turn that took his message is over. True when the agent had a question open. */
+ *  once the turn that took his answer is over. True when the agent had a question open. */
 export async function settleOwnerTasks(agentId: string): Promise<boolean> {
   const db = getDb();
   const open = db.prepare(`SELECT id, description AS words, root_id AS asked, origin_turn AS turn FROM work WHERE agent_id = ? AND root_kind = '${OWNER_TASK}' AND state = 'open'`)
     .all(agentId) as Array<{ id: string; words: string; asked: string; turn: number | null }>;
   for (const q of open) if (!q.asked) db.prepare('UPDATE work SET root_id = ? WHERE id = ?').run(await broughtBy(agentId, q.turn, q.words), q.id);
-  for (const q of askedTasks()) if (q.agentId === agentId && !q.taskId && wroteSince(q)?.served) endOwnerTask(q.id, 'agent', agentId, 'the owner wrote there');
+  if (onTheModel(ANSWERS)) await judgeHisWords(agentId);
+  for (const q of askedTasks()) if (q.agentId === agentId && !q.taskId && (answerTo(q)?.served ?? null) !== null) endOwnerTask(q.id, 'agent', agentId, 'the owner answered it');
   return open.length > 0;
 }
 
