@@ -10,7 +10,6 @@ import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.
 import { estimateTokens } from '../../../../memory/budget.js';
 import { changesSomething } from '../../../tools/registry.js';
 import { getFilteredTools } from '../../../tools/surface.js';
-import { recipientIdsMatch } from '../../../recipient-identity.js';
 import { settleSent } from '../../../pending-attachments.js';
 import { failureNotes, recordToolOutcome } from '../../attempt-record.js';
 import { LOADING_RESULT_MIN_TOKENS, isLoadCountExemptRead, isStructuringTool } from '../../classifiers/hoarding.js';
@@ -98,32 +97,25 @@ export async function recordToolResultEffects(
     }
   }
 
-  // Whether an iMessage send was addressed to this turn's person; an omitted recipient defaults to the inbound sender.
-  const imRecip = tc.arguments?.to ?? tc.arguments?.recipient ?? tc.arguments?.handle;
-  const cpRecip = counterparty.kind === 'user' && counterparty.channel === 'imessage' ? counterparty.senderId : null;
-  const imToPerson = cpRecip == null || imRecip == null || String(imRecip).trim() === '' || recipientIdsMatch(imRecip, cpRecip);
+  const toPerson = !sendsToAnotherPerson(agentId, tc.name, tc.arguments);
   // Files that went, or that Messages holds, are settled even when the send failed in part, so a later drain does not
   // hand the person the same file again. A link sent to anybody is not added to this turn's reply.
-  const toThem = tc.name === 'imessage_send' && imToPerson && !sendsToAnotherPerson(agentId, tc.name, tc.arguments);
-  settleSent(agentId, turnNumber, toThem ? toolResult.goneFiles ?? [] : [], toolResult.isError ? '' : outboundWordsForTool(tc.name, tc.arguments));
+  settleSent(agentId, turnNumber, tc.name === 'imessage_send' && toPerson ? toolResult.goneFiles ?? [] : [], toolResult.isError ? '' : outboundWordsForTool(tc.name, tc.arguments));
 
   // Track explicit channel sends; the closeout check reads whether one reached this turn's person.
   if (!toolResult.isError) {
     // Also whether it hit this turn's counterparty: a relay to a third party must not swallow the reply.
     if (tc.name === 'imessage_send') {
       // A send that missed a file has not fully answered them, so the closing reply still goes to them.
-      const toCp = !toolResult.missedFile && imToPerson;
+      const toCp = !toolResult.missedFile && toPerson;
       state = advance(state, {
         explicitSendThisTurn: { ...state.explicitSendThisTurn, imessage: true },
         repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, imessage: state.repliedToCounterpartyThisTurn.imessage || toCp },
       });
     } else if (tc.name === 'teams_send_message') {
-      const cpChat = state.inboundContext?.chatId ?? null;
-      const teamsArgChat = tc.arguments?.chat_id ?? tc.arguments?.chatId;
-      const toCp = cpChat == null || teamsArgChat == null || String(teamsArgChat).trim() === '' || recipientIdsMatch(teamsArgChat, cpChat);
       state = advance(state, {
         explicitSendThisTurn: { ...state.explicitSendThisTurn, teams: true },
-        repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, teams: state.repliedToCounterpartyThisTurn.teams || toCp },
+        repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, teams: state.repliedToCounterpartyThisTurn.teams || toPerson },
       });
     } else if (tc.name === 'outlook_reply' || tc.name === 'gmail_reply') {
       // It reached this turn's person only when it was filed under this turn's conversation.
@@ -134,12 +126,9 @@ export async function recordToolResultEffects(
         repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, email: state.repliedToCounterpartyThisTurn.email || toCp },
       });
     } else if (tc.name === 'sms_send') {
-      const cpNum = state.inboundContext?.smsFromNumber ?? null;
-      const smsArgNum = tc.arguments?.to ?? tc.arguments?.number ?? tc.arguments?.recipient;
-      const toCp = cpNum == null || smsArgNum == null || String(smsArgNum).trim() === '' || recipientIdsMatch(smsArgNum, cpNum);
       state = advance(state, {
         explicitSendThisTurn: { ...state.explicitSendThisTurn, sms: true },
-        repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, sms: state.repliedToCounterpartyThisTurn.sms || toCp },
+        repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, sms: state.repliedToCounterpartyThisTurn.sms || toPerson },
       });
     }
     // Fresh email sends are not tracked here: the email auto-route is reply-only, and the deliveries

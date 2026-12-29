@@ -137,8 +137,9 @@ it('with a later promise in the same words, the two checks cost two passes at mo
   expect(model.calls.length).toBeLessThanOrEqual(3);
 });
 
-it.each(['', '[no-reply]'])('held words that promise a later word are checked for it when the agent then writes "%s"', async (silence) => {
+it.each([['a person', ''], ['a person', '[no-reply]'], ['another Dojo', ''], ['another Dojo', '[no-reply]']])('held words to %s that promise a later word are checked for it when the agent then writes "%s"', async (who, silence) => {
   theyAsk();
+  if (who === 'another Dojo') db().prepare("UPDATE messages SET inbound_meta = json_set(inbound_meta, '$.senderIsAgent', json('true')) WHERE id = 'ask'").run();
   await turn({ content: LATER }, ...Array.from({ length: 4 }, () => ({ content: silence })));
   expect([sentTexts(), count("messages WHERE role = 'system' AND content LIKE '%promised to follow up later%'")]).toEqual([[LATER], 1]);
 });

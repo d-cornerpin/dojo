@@ -124,11 +124,10 @@ export function refuseSendOnALook(agentId: string, name: string, args: Record<st
 }
 
 function sameAsAddressee(addr: TurnAddress, channel: string, recipient: string): boolean {
-  if (addr.kind !== 'person') return false;
   if (channel === 'teams') return !!addr.inboundContext?.chatId && addr.inboundContext.chatId === recipient;
   if (addr.senderId && addressesMatch(addr.senderId, recipient)) return true;
   // The owner has no address of their own on the dashboard: each channel's own owner rule decides, never a name.
-  return addr.isOwner && isOwnerOn(channel, recipient);
+  return addr.relation === 'owner' && isOwnerOn(channel, recipient);
 }
 
 /** The send names a recipient who is not the person this turn talks to. */
@@ -139,7 +138,7 @@ export function sendsToAnotherPerson(agentId: string, toolName: string, args: Re
   // A turn no person started (a due promise) still carries a person's conversation: a send to somebody else is not
   // theirs. The owner is the owner at any of their addresses. A Teams chat is named by its id, which is its conversation's thread.
   const held = turnContext(agentId)?.root?.conversationId;
-  if (!held) return false;
+  if (!held) return addr?.kind !== 'agent' && !!addr?.senderId && !sameAsAddressee(addr, channel, raw);   // a scheduled run answers whoever asked for it
   const root = getDb().prepare('SELECT channel, counterparty_id AS id, thread_root AS thread FROM conversations WHERE id = ?').get(held) as { channel: string; id: string | null; thread: string | null } | undefined;
   if (channel === 'teams' && root?.channel === 'teams' && (root.thread === null || root.thread === raw)) return false;
   if (!root?.id || addressesMatch(root.id, raw)) return false;
