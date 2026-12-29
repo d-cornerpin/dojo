@@ -10,6 +10,7 @@ import { turnContext } from '../turn-context.js';
 import { launchOptions } from '../../services/chromium.js';
 import { fill, type Change, type Field } from '../surface/fill.js';
 import { recordAct } from '../surface/receipt.js';
+import { tookBack } from '../surface/late.js';
 import { type State, loadState, saveState, accounts, configureAccount } from './profiles.js';
 
 export type Tab = { id: string; page: Page; view: Observation; opener?: string; title?: string; saved?: boolean; rescue?: Promise<CDPSession | null>; };
@@ -43,6 +44,16 @@ function cause(msg: string) {
       /malformed value|cannot type text/i.test(msg) ? 'Invalid value. Use YYYY-MM-DD for a date, HH:MM for a time, YYYY-MM for a month, YYYY-MM-DDTHH:MM for both, digits for a number' :
         /executable|launch|chromium/i.test(msg) ? 'Cannot launch Chromium. The Dojo tries again at the next browse. Check disk space' : 'Browser operation failed');
 }
+/** What a control holds now. One the page took away or built anew still answers with its old words: that throws. */
+async function held(h: Picked['handle'], action: 'type' | 'check' | 'select') {
+  const now = action === 'check' ? await h.isChecked()
+    : action === 'select' ? await h.evaluate((e) => (e as unknown as { selectedOptions: { label: string; }[]; }).selectedOptions[0]?.label ?? '')
+      : (await h.evaluate((e) => (e as { isContentEditable?: boolean; }).isContentEditable) ? await h.textContent() : await h.inputValue({ timeout: 4000 })) ?? '';
+  await h.evaluate((e) => { if (!e.isConnected) throw new Error('The control is gone.'); });
+  return now;
+}
+/** The same words, whatever the letter case, spaces and signs a page writes them with. */
+const plain = (words: string) => words.toLowerCase().replace(/[\p{P}\p{S}\s]/gu, '');
 const noPage = () => new BrowserFault('No browser session. Use navigate.');
 const noWindow = () => new BrowserFault('The Mac window could not open. The original tab is still available.');
 const log = createLogger('agent-browser');
@@ -473,9 +484,8 @@ export class AgentBrowser {
     return lines.join('\n') || 'No open tabs. Use navigate.';
   }
   /** How one control is set and read back. What can be refused is refused here, before anything is written. */
-  private async field(h: Picked['handle'], a: Extract<BrowserAction, { action: 'type' | 'check' | 'select'; }>, timeout: { timeout: number; signal: AbortSignal; }, login = false): Promise<Pick<Change, 'write' | 'read'>> {
-    // A control the page took away or built anew still answers with its old words.
-    const stands = () => h.evaluate((e) => { if (!e.isConnected) throw new Error('The control is gone.'); });
+  private async field(h: Picked['handle'], a: Extract<BrowserAction, { action: 'type' | 'check' | 'select'; }>, timeout: { timeout: number; signal: AbortSignal; }, login = false): Promise<Pick<Change, 'write' | 'read' | 'watch'>> {
+    const watch = await this.watcher(h, a.action);
     if (a.action === 'select') {
       const options = await h.evaluate((element) =>
         Array.from((element as unknown as { options: { label: string; }[]; }).options ?? [], (o) => o.label),
@@ -485,15 +495,15 @@ export class AgentBrowser {
         throw new BrowserFault('No single option has that exact label. Options: ' + outsideSpan(label(this.scrub((near.length ? near : options).join(' | ')), 1600)));
       }
       return {
-        write: () => h.selectOption({ label: a.option }, timeout),
+        watch, write: () => h.selectOption({ label: a.option }, timeout),
         read: async () => {
-          const now = await h.evaluate((e) => (e as unknown as { selectedOptions: { label: string; }[]; }).selectedOptions[0]?.label ?? '');
-          await stands();
-          return now === a.option || label(this.scrub(now));
+          const now = await held(h, a.action);
+          return now === a.option || label(this.scrub(String(now)));
         },
       };
     }
     if (a.action === 'check') return {
+      watch,
       write: async () => {
         if (await h.isChecked() === a.checked) return;
         const label = await h.evaluateHandle(e => (e as unknown as { labels?: Element[]; }).labels?.[0]);
@@ -503,27 +513,51 @@ export class AgentBrowser {
           await (covered ? target : h).click({ ...timeout, noWaitAfter: true });
         } finally { await label.dispose(); }
       },
-      read: async () => await h.isChecked() === a.checked || (a.checked ? 'not checked' : 'checked'),
+      read: async () => await held(h, a.action) === a.checked || (a.checked ? 'not checked' : 'checked'),
     };
     const editable = await h.evaluate((e) => ({
       type: e.getAttribute('type'),
-      rich: (e as { isContentEditable?: boolean; }).isContentEditable,
       password: e.getAttribute('type') === 'password',
     }));
     if (a.text && editable.type === 'date' && !/^\d{4}-\d\d-\d\d$/.test(a.text)) throw new BrowserFault('Use YYYY-MM-DD for a date.');
     if (a.text && editable.type === 'number' && !Number.isFinite(Number(a.text))) throw new BrowserFault('Use digits for a number.');
     return {
+      watch,
       write: () => {
         // A saved login's value is on the agent's own scrub list already.
         if (a.text.length >= 6 && editable.password) this.sensitive.add(a.text);
         return h.fill(a.text, timeout);
       },
       read: async () => {
-        const now = (editable.rich ? await h.textContent() : await h.inputValue(timeout)) ?? '';
-        await stands();
+        const now = String(await held(h, a.action));
         return now === a.text || (now && (login || editable.password) ? '(kept private)' : label(this.scrub(now)));
       },
     };
+  }
+  /** Reads a control before it is set; the function it gives is called once the control was set and read back. */
+  private async watcher(h: Picked['handle'], action: 'type' | 'check' | 'select'): Promise<Change['watch']> {
+    // A field that is hidden now went with the form it was sent in: that is not the state it was in before.
+    const state = async (e: Picked['handle']) => JSON.stringify([await held(e, action), await e.isVisible()]);
+    const before = await state(h).catch(() => undefined), gen = this.generation;
+    return async (what, undo) => {
+      const turn = turnContext(this.agentId);
+      if (!turn || before === undefined) return;
+      const on = await h.evaluateHandle((e) => e) as typeof h, watched = turn.watched ?? [];
+      // The same control set again, or another choice of the same radio group: the earlier one is no longer what the agent wants.
+      const same = await Promise.all(watched.map((f) => on.evaluate((e, old) => e === old || [e, old].every((x) => x.matches('input[type=radio], [role=radio]'))
+        && (e as unknown as { name?: string; }).name === (old as unknown as { name?: string; }).name, f.on as typeof h).catch(() => false)));
+      if (plain(await state(on).catch(() => before)) === plain(before)) {
+        const first = watched[same.indexOf(true)], undone = first?.undo;
+        if (first) first.undo = () => { undone(); undo(); };
+        return;
+      }
+      // Once the owner has had the page, what changed on it is theirs.
+      turn.watched = watched.filter((_, i) => !same[i]).concat({ what, on, undo, back: async () => gen === this.generation && await bounded(state(on), 650) === before });
+    };
+  }
+  private async record(action: string, set: Pick<Change, 'what' | 'watch'>[], missed: string[] = []) {
+    const undo = recordAct(this.agentId, 'web_browse', action, set.map((c) => c.what), missed);
+    for (const { what, watch } of set) await watch(what, () => undo(what));
   }
   /** A saved login goes only into the page itself, still on the site it was filled in for. */
   private async loginTarget(page: Page, h: Picked['handle'], expectedSite: string) {
@@ -540,7 +574,7 @@ export class AgentBrowser {
       if (this.events.some((e) => e.startsWith('Site ') && !asked.has(e)) || await dialogs() > open) throw new BrowserFault('A dialog opened.');
     };
     try {
-      const { words, set, missed, failed } = await fill(batch, async (f) => {
+      const { words, failed } = await fill(batch, async (f) => {
         const { handle: h, role, name } = await view.pick(f.ref, undefined, true);
         const what = role + ' ' + JSON.stringify(name);
         try {
@@ -555,8 +589,7 @@ export class AgentBrowser {
             ready: async () => { await view.holds(f.ref); await ready(); guard(); this.inFlight = true; },
           };
         } catch (e) { await h.dispose().catch(() => { }); throw e; }
-      }, calm, (e) => e instanceof BrowserFault ? e.message : cause(String(e)) + '.');
-      if (set.length) recordAct(this.agentId, 'web_browse', `fill ${set.length} of ${batch.length}`, set, missed);
+      }, calm, (e) => e instanceof BrowserFault ? e.message : cause(String(e)) + '.', (set, missed) => this.record('fill', set, missed));
       if (failed) throw new BrowserFault(words);
       return words;
     } catch (e) {
@@ -663,6 +696,8 @@ export class AgentBrowser {
         if (expectedSite) await this.loginTarget(page, h, expectedSite);
         const field = a.action === 'type' || a.action === 'check' || a.action === 'select' ? await this.field(h, a, timeout) : undefined;
         const press = { ...timeout, noWaitAfter: true };
+        const gone = field ? '' : await tookBack(this.agentId, true);
+        if (gone) this.note(gone.trim());
         choice.validate();
         guard();
         this.inFlight = true;
@@ -679,7 +714,7 @@ export class AgentBrowser {
           receipt = await verified(kept,
             a.action === 'type' ? 'Field filled and verified.' : a.action === 'check' ? 'Checked state verified.' : 'Selection verified.',
             a.action === 'type' ? 'The site reformatted the field. Check the result before proceeding.' : undefined);
-          if (await kept.catch(() => false)) recordAct(this.agentId, 'web_browse', a.action === 'check' && !a.checked ? 'uncheck' : a.action, [(choice.role || 'control') + ' ' + JSON.stringify(choice.name || ('selector' in a ? a.selector : ''))]);
+          if (await kept.catch(() => false)) await this.record(a.action === 'check' && !a.checked ? 'uncheck' : a.action, [{ what: (choice.role || 'control') + ' ' + JSON.stringify(choice.name || ('selector' in a ? a.selector : '')), watch: field.watch }]);
         } else {
           let input = h;
           if (!(await h.evaluate((e) => (e as unknown as { type: string; }).type === 'file'))) {
@@ -751,9 +786,9 @@ export class AgentBrowser {
     let stop!: () => void;
     const stopped = new Promise<never>((_, reject) => { stop = () => reject(signal.reason); signal.addEventListener('abort', stop, { once: true }); });
     try {
-      return await Promise.race([this.perform(a, signal, expectedSite), stopped]);
+      return await Promise.race([this.perform(a, signal, expectedSite), stopped]) + await tookBack(this.agentId);
     } catch (err) {
-      if (err instanceof BrowserFault) throw err;
+      if (err instanceof BrowserFault) throw new BrowserFault(err.message + await tookBack(this.agentId));
       if (before?.page.isClosed() && this.current && !signal.aborted) return 'That tab closed itself.\n' + await bounded(this.view(this.current), 1500).catch(() => 'Use state.');
       const msg = String(err);
       if (/download is starting/i.test(msg)) return 'Download started. Check downloads.';

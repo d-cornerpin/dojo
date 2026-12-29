@@ -41,6 +41,7 @@ import { handIn, judgedForItsRun } from '../../../work/done/hand-in.js';
 import { isHousekeeping } from '../../../work/done/housekeeping.js';
 import { decideRelayed, ownerHoldRefusal, quoteRefusal, type Verdict } from '../../../work/done/decide.js';
 import { openProof } from '../../../work/done/open-proof.js';
+import { tookBack } from '../../surface/late.js';
 import { onRecord, type HandInOutcome, type ProofItemInput, type ProofKind } from '../../../work/done/proof.js';
 import { normalizeTaskStatus } from '../../../tracker/task-status-words.js';
 import { normalizeQuote, ownerSaidSince } from '../../../tracker/owner-words.js';
@@ -308,13 +309,14 @@ const tableOfHandlers: ToolHandlerMap = {
       : args.task_id ? resolveTaskId(String(args.task_id), agentId) : resolveProjectId(String(args.project_id), agentId);
     if (!r.ok) return { content: formatResolveError(args.task_id ? 'task' : 'project', raw, r), isError: true };
     await remeasureTask(r.id);
+    const gone = await tookBack(agentId);
     const done = handIn({
       workId: r.id, by: { kind: 'worker', agentId }, outcome: outcomeOf(args),
       items: proofItemsOf(r.id, args.proof), note: noteWithReason(args.note, noteWithReason(args.notes, args.reason)) ?? '',
     });
-    if (done.kind === 'handed_in') return { content: done.text, isError: false };
+    if (done.kind === 'handed_in') return { content: done.text + gone, isError: false };
     const citable = onRecord(r.id).filter((i) => !judgedForItsRun(r.id, [i])).map((i) => `{kind:"${i.kind}", ref:"${i.ref}"}${i.facts.set ? ` (${String(i.facts.set).slice(0, 200)})` : ''}`);
-    return { content: citable.length > 0 ? `${done.text}\nRecords on file for this work that you may cite as proof: ${citable.join(', ')}.` : done.text, isError: true };
+    return { content: citable.length > 0 ? `${done.text}\nRecords on file for this work that you may cite as proof: ${citable.join(', ')}.${gone}` : done.text + gone, isError: true };
   },
 
   async "work_note"({ agentId, args }) {

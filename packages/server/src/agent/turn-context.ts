@@ -137,6 +137,9 @@ export interface TurnContext {
   // Names loaded DURING this turn; a call turn's request carries only these (tool-session-set.ts).
   toolsLoadedThisTurn: Set<string>;
 
+  /** Fields this turn set that the page may still take back (`surface/late.ts`). */
+  watched?: import('./surface/late.js').Fact[];
+
   /** What is let go when this turn ends, whichever way it ends. */
   readonly atEnd: Map<string, () => void>;
 }

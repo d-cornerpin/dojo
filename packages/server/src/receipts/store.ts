@@ -123,6 +123,13 @@ export function writeToolReceipt(params: WriteReceiptParams): string {
   return receiptId;
 }
 
+/** Corrects what a receipt says when what it confirmed did not last. */
+export function amendReceipt(id: string, detail: Record<string, unknown>): void {
+  try {
+    getDb().prepare("UPDATE tool_receipts SET detail = ?, updated_at = datetime('now') WHERE id = ?").run(JSON.stringify(detail), id);
+  } catch (err) { logger.error('Failed to correct tool receipt', { id, error: err instanceof Error ? err.message : String(err) }); }
+}
+
 /** The receipt of a send on record as gone, or null. Null means unknown, never "not sent": a failed write leaves no row.
  *  `verified` on the call id form asks the engine's verified record only: an agent-to-agent send counts as work only then. */
 export function receiptOfSend(agentId: string, by: { callId: string; verified?: boolean }

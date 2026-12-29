@@ -26,12 +26,15 @@ export type Change = {
   write: () => Promise<unknown>;
   /** True when it holds what was asked, else the words it holds now. */
   read: () => Promise<true | string>;
+  /** Watches it to the end of the turn: `undo` runs when the page takes it back. */
+  watch: (what: string, undo: () => void) => Promise<void>;
   close: () => Promise<void>;
 };
 
 /** Check every target, write in order up to the first surprise, then read back every field that was written.
- *  Nothing is undone: a stop leaves what was set, and the words say so field by field. `set` names the controls that hold what was asked, `missed` the others. */
-export async function fill(batch: Field[], prepare: (f: Field) => Promise<Change>, calm: () => Promise<void>, why: (e: unknown) => string) {
+ *  Nothing is undone: a stop leaves what was set, and the words say so field by field. `record` is told which controls hold what was asked and which do not, when any does. */
+export async function fill(batch: Field[], prepare: (f: Field) => Promise<Change>, calm: () => Promise<void>, why: (e: unknown) => string,
+  record: (set: Pick<Change, 'what' | 'watch'>[], missed: string[]) => Promise<void>) {
   const plan: Change[] = [];
   try {
     for (const f of batch) {
@@ -57,15 +60,17 @@ export async function fill(batch: Field[], prepare: (f: Field) => Promise<Change
       await calm();
     } catch (e) { stop = ' Stopped: ' + why(e); }
     let failed = !!stop;
-    const lines: string[] = [], set: string[] = [], missed: string[] = [];
+    const lines: string[] = [], set: Pick<Change, 'what' | 'watch'>[] = [], missed: string[] = [];
     for (const [i, c] of plan.entries()) {
       const now = i < begun ? await look(c) : undefined;
-      (now === true ? set : missed).push(c.what + (batch[i].checked === false ? ' unchecked' : ''));
+      const what = c.what + (batch[i].checked === false ? ' unchecked' : '');
+      if (now === true) set.push({ what, watch: c.watch }); else missed.push(what);
       if (i < begun && !kept(i, now)) failed = true;
       lines.push(i + 1 + '. ' + c.what + ': ' + (i >= begun ? 'not reached' : now === true ? 'set and read back'
         : now === undefined ? 'could not be read back' : (i < written ? 'changed by the page' : 'not set') + ', now reads ' + JSON.stringify(now)));
     }
     const words = set.length + ' of ' + plan.length + ' fields set and read back.' + stop + (failed ? ' What was set stays set.' : set.length < plan.length ? ' Check what the page changed.' : '') + '\n' + outsideSpan(lines.join('\n'));
-    return { words, set, missed, failed };
+    if (set.length) await record(set, missed);
+    return { words, failed };
   } finally { await Promise.all(plan.map((c) => c.close().catch(() => { }))); }
 }

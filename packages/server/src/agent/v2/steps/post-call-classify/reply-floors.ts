@@ -19,10 +19,11 @@ import { findToolResult } from '../../../../memory/kept-results.js';
 import { SMS_PART_CHARS } from '../../../../twilio/client.js';
 import { callerEffects } from '../../../tools/gates.js';
 import { readGaps } from '../../../tool-outcome.js';
+import { tookBack } from '../../../surface/late.js';
 import { changesSomething, effectsFor } from '../../../tools/registry.js';
 import { EFFECT_FROM_ARGS, isPreview } from '../../../tools/types.js';
 import { resolveHomePath } from '../../../path-resolve.js';
-import { channelOfSendTool, isBareNoReplySentinel, offeredChoices } from '@dojo/shared';
+import { channelOfSendTool, fenceMarkedSpan, isBareNoReplySentinel, offeredChoices } from '@dojo/shared';
 import { fileHandoverWords } from '../../turn-address.js';
 import { onLiveCall } from '../../forced-reply.js';
 import { CHOICES_RULE } from '../../../../prompt/assembler.js';
@@ -286,6 +287,14 @@ export async function runReplyFloors(
   const mayLookAgain = ctx.turnCtx.kind === 'user' && ctx.counterparty.kind === 'user'
     && !ctx.isEngineTurn && !interAgentTurn && !ctx.turnCtx.servedJob && !onLiveCall(ctx.latestUserSource, ctx.inboundChannel)
     && !state.owedInterruptGrant?.afterReply && mayHold(state.steerQueue, 'one-more-look');
+  // A field a page took back is a fact, told before any judgment of the reply is asked for; the record is corrected with no reply too.
+  const gone = result.toolCalls.length === 0 ? await tookBack(agentId) : '';
+  if (gone && persistedContent && !isBareNoReplySentinel(persistedContent) && !interAgentTurn) {
+    const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db }, {
+      floor: 'surface-changed', text: persistedContent, unsent: !onLiveCall(ctx.latestUserSource, ctx.inboundChannel),
+      steer: fenceMarkedSpan(gone.trim(), 'web page', 'the page open in web_browse') + '\n[Engine: if your reply is right as it is, write it again and it is sent.]' });
+    if (held) return held;
+  }
   if (mayExamine(state.steerQueue)) await askReplyClaims(state, ctx, persistedContent, mayLookAgain);
   // Shared prologue: a terminal reply on a non-inter-agent turn. Every fact the guards find goes back in one hold; the
   // second look is asked only of a reply with no wrong fact.

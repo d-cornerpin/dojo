@@ -18,9 +18,9 @@ import { doneDb } from './helpers/done-db.js';
 import { pmCanRun, resetLadderWorld, review } from './helpers/ladder-world.js';
 
 /** The worker sets a control in a turn that serves the task. */
-function setOnPage(action: string, control: string, missed: string[] = []): void {
+function setOnPage(action: string, control: string | string[], missed: string[] = []): void {
   openTurnContext(WORKER).servedWork = { taskId: TASK, runId: null, taskKind: null, originConvKey: null };
-  recordAct(WORKER, 'web_browse', action, [control], missed);
+  recordAct(WORKER, 'web_browse', action, [control].flat(), missed);
   endTurnContext(WORKER);
 }
 const handIn = (proof: object[]) => call(WORKER, 'work_update', { action: 'hand_in', task_id: TASK, outcome: 'finished', proof, note: 'The form is filled in' });
@@ -46,7 +46,7 @@ describe('a filled field and the task', () => {
   });
 
   it('a worker may cite it, and the decider reads what was set and what it does not show', async () => {
-    setOnPage('fill 2 of 2', 'textbox "City", checkbox "Automatic renewals"');
+    setOnPage('fill', ['textbox "City"', 'checkbox "Automatic renewals"']);
     const r = await handIn([{ kind: 'receipt', ref: '' }]);
     expect(r.isError, r.content).toBe(false);
     expect(stateOf()).toBe('handed_in');
@@ -55,7 +55,7 @@ describe('a filled field and the task', () => {
   });
 
   it('a form with a field that is not as asked is no proof by itself, and the refusal names the field', async () => {
-    setOnPage('fill 1 of 2', 'textbox "City"', ['textbox "Phone"']);
+    setOnPage('fill', 'textbox "City"', ['textbox "Phone"']);
     const refused = await handIn([{ kind: 'receipt', ref: '' }]);
     expect(refused.isError).toBe(true);
     expect(refused.content).toContain('The form has fields not as asked: textbox "Phone"');
@@ -63,6 +63,18 @@ describe('a filled field and the task', () => {
     const [part, rest] = (doneDb().prepare('SELECT id FROM tool_receipts ORDER BY rowid').all() as { id: string }[]).map((r) => ({ kind: 'receipt', ref: r.id }));
     expect((await handIn([part, rest])).isError).toBe(false);
     expect(await review(PM)).toContain('web_browse, not as asked: textbox "Phone"; fill 1 of 2: textbox "City"');
+  });
+
+  it('a box the page took back before the hand-in is no longer on record as set, and the worker is told', async () => {
+    const turn = openTurnContext(WORKER);
+    turn.servedWork = { taskId: TASK, runId: null, taskKind: null, originConvKey: null };
+    const undo = recordAct(WORKER, 'web_browse', 'check', ['checkbox "Renewals"']);
+    turn.watched = [{ what: 'checkbox "Renewals"', on: null, back: async () => true, undo: () => undo('checkbox "Renewals"') }];
+    const refused = await handIn([{ kind: 'receipt', ref: '' }]);
+    endTurnContext(WORKER);
+    expect(refused.isError).toBe(true);
+    expect(refused.content).toContain('The form has fields not as asked: checkbox "Renewals"');
+    expect(refused.content).toContain('the page took back what you set');
   });
 
   it('a refused hand-in names it, and a real send is taken before it', async () => {

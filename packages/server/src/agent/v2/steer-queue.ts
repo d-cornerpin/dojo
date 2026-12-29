@@ -6,7 +6,7 @@ import { withAuthorHead } from './steer-author-head.js';
 export type SteerFloorId =
   | 'ungrounded-claim' | 'delivery-denial' | 'failed-save-claim' | 'uncommitted-promise'
   | 'false-delivery-claim' | 'unsourced-quote' | 'one-more-look' | 'handed-back-ask'
-  | 'forced-reply' | 'delegation-exit'
+  | 'surface-changed' | 'forced-reply' | 'delegation-exit'
   | 'start-ack' | 'words-not-sent' | 'owed-interrupt' | 'promise-floor'
   | 'a2a-missed-reply' | 'going-idle-in-progress'
   | 'output-grind' | 'empty-response' | 'dead-end' | 'add-notes-stop'
@@ -36,6 +36,7 @@ export const STEER_PRECEDENCE: readonly SteerFloorSpec[] = [
   { id: 'one-more-look',         priority: 16, hold: 'first', why: 'reply gives up on what the person asked, or claims all of something this turn read only in part' },
 
   { id: 'forced-reply',          priority: 20, hold: 'apart', why: 'the turn is ending with nothing said to the person waiting; the reply is required' },
+  { id: 'surface-changed',       priority: 21, hold: 'fact', why: 'a page took back a value this turn set and read back' },
   { id: 'delegation-exit',       priority: 23, why: 'work handed off, the turn about to end silently' },
   // Before the start-ack: a turn shown the request's answer only after it replied would have that reply refused.
   { id: 'handed-back-ask',       priority: 24, why: 'a person waits on a request whose helpers answered, or a dead run handed back: what came back and what was done come before acting' },
