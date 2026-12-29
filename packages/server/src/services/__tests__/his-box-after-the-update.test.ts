@@ -263,9 +263,10 @@ describe('round 5: the pair\'s rows follow what Ollama lists, at every boot and 
     mac = fakeMac({ running: null }); useOllamaHost(mac);
     db().exec(MIGRATION_209());
     await updateFirstBoot();
-    // A judgment's ask is dialled synchronously, so the twenty judgments' asks are counted as they are made.
+    // The health check is loaded late, so the asks are counted once the first is dialled: the twenty share one load.
     const asks = vi.spyOn(globalThis, 'fetch');
     for (let i = 0; i < 20; i++) getDecisionProvider();
+    await vi.waitFor(() => expect(asks).toHaveBeenCalled());
     const made = asks.mock.calls.map((c) => String(c[0]));
     await Promise.allSettled(asks.mock.results.map((r) => r.value as Promise<unknown>));   // the ask ends inside this clause
     asks.mockRestore();
