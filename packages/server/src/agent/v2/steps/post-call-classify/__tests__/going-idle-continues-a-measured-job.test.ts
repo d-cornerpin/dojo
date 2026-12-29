@@ -39,12 +39,12 @@ import { advance, initState, type AgentTurnState } from '../../../state.js';
 import { runGoingIdle } from '../going-idle.js';
 import { taskMovedAtSql } from '../../../../../work/task-freshness.js';
 import type { PostCallClassifyContext, PostCallScratch } from '../index.js';
-import { noteRepeatResult } from '../../../repeat-rule.js';
+import { forgetRepeats, freshResults, liftRepeatStops, noteRepeatResult, repeatStopRefusal } from '../../../repeat-rule.js';
 import { openTurnContext, turnContext } from '../../../../turn-context.js';
 /** The repeat rule counting this turn's calls: a successful result new to the window moves the job. */
 function chargeEffortCalls(calls: ToolCall[], turn: { succeeded: () => boolean }): void {
   const bag = turnContext(AGENT) ?? openTurnContext(AGENT);
-  for (const c of calls) noteRepeatResult(AGENT, bag, c.name, c.arguments, 'result', turn.succeeded());
+  for (const c of calls) noteRepeatResult(AGENT, bag, c.name, c.arguments, 'result', turn.succeeded(), /search|read/.test(c.name));
 }
 
 const AGENT = 'agent-d1';
@@ -187,6 +187,58 @@ describe('D1: a turn that ends mid-job is parked and continued', () => {
     expect(menuSteers(out.state)).toHaveLength(0);
     expect(systemRows()).toBe(0);
     expect((db().prepare('SELECT state FROM work WHERE id = ?').get(id) as { state: string }).state).toBe('claimed');
+  });
+
+  it.each(['email_search', 'file_read'])('%s of A and B in turn cannot renew a job indefinitely on the same two results', async (name) => {
+    forgetRepeats(AGENT);
+    const id = await openTask(true);
+    countMeasure.mockResolvedValue({ ok: true, count: 10551 });
+    // A and B are read in the first two passes, so the third brings nothing new.
+    for (const [i, query] of ['A', 'B', 'A', 'B'].entries()) {
+      const search = { id: 'search-' + i, name, arguments: { query } } as ToolCall;
+      await runGoingIdle(ranCalls(freshTurn(), id, [search]), ctxFor(), scratch());
+      theContinuationStarts(id);
+    }
+    expect(parkJob).toHaveBeenCalledTimes(2);
+    expect(events(id, 'stalled')).toHaveLength(1);
+  });
+
+  it('lifting a search stop permits another read but earns no time without new work', async () => {
+    forgetRepeats(AGENT);
+    const id = await openTask(true);
+    countMeasure.mockResolvedValue({ ok: true, count: 10551 });
+    const args = { query: 'A' };
+    const calls = Array.from({ length: 4 }, (_, i) => ({ id: 's' + i, name: 'web_search', arguments: args } as ToolCall));
+    await runGoingIdle(ranCalls(freshTurn(), id, calls), ctxFor(), scratch());
+    theContinuationStarts(id);
+    const state = freshTurn();
+    const turn = turnContext(AGENT)!;
+    expect(repeatStopRefusal(AGENT, turn, 'web_search', args)).not.toBeNull();
+    expect(liftRepeatStops(AGENT, 'Check whether the page changed.').content).toContain('Continuing');
+    expect(repeatStopRefusal(AGENT, turn, 'web_search', args)).toBeNull();
+    expect(freshResults(AGENT, turn)).toBe(0);
+    parkJob.mockClear();
+    await runGoingIdle(state, ctxFor(), scratch());
+    expect(parkJob).not.toHaveBeenCalled();
+  });
+
+  it('the same search with a new result, a new page, a different job or a reset still counts', () => {
+    forgetRepeats(AGENT);
+    const read = (job: string, query: string, result: string, page = 1) => {
+      theContinuationStarts(job);
+      freshTurn();
+      const turn = turnContext(AGENT)!;
+      noteRepeatResult(AGENT, turn, 'history_search', { query, page }, result, true, true);
+      return freshResults(AGENT, turn);
+    };
+    expect(read('one', 'A', 'first')).toBe(1);
+    expect(read('one', 'B', 'second')).toBe(1);
+    expect(read('one', 'A', 'first')).toBe(0);
+    expect(read('one', 'A', 'changed')).toBe(1);
+    expect(read('one', 'A', 'changed', 2)).toBe(1);
+    expect(read('two', 'A', 'first')).toBe(1);
+    forgetRepeats(AGENT);
+    expect(read('two', 'A', 'first')).toBe(1);
   });
 
   it('NO LOOP WITHOUT PROGRESS: a continued turn that only REPEATS calls the task already made is stalled', async () => {

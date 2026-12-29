@@ -9,6 +9,7 @@ import { isPrimaryAgent } from '../../../../config/platform.js';
 import { classifyToolResult, isEmptySearch } from '../../../tool-outcome.js';
 import { resolveAgentRef } from '../../../tool-helpers.js';
 import { executeTool, toolResultOf } from '../../../tools/index.js';
+import { changesSomething } from '../../../tools/registry.js';
 import { LIFT_TOOL, callToRun, fingerprint, identicalCallSignature, identicalResultPointer, isSignatureTerminal, noteRepeatResult, repeatStopRefusal } from '../../repeat-rule.js';
 import { markToolsLoaded } from '../../../../tools/tool-session-set.js';
 import { isTrackerFamilyCall } from '../../../../tools/work-verbs.js';
@@ -145,7 +146,7 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       const work = !toolResult.isError && tc.name !== LIFT_TOOL && !isTrackerFamilyCall(tc.name, tc.arguments);
       // The whole, not the view: a view names this call's own id, fresh every time, and would never match.
       const shown = (toolResult as PendingToolResult).keptWhole ?? toolResult.content;
-      const repeatNotice = noteRepeatResult(agentId, turnCtx, tc.name, tc.arguments, fingerprint(shown, blocks), work);
+      const repeatNotice = noteRepeatResult(agentId, turnCtx, tc.name, tc.arguments, fingerprint(shown, blocks), work, !changesSomething(tc.name, tc.arguments));
       if (repeatNotice && typeof toolResult.content === 'string') {
         toolResult = { ...toolResult, content: toolResult.content + repeatNotice };
         markToolsLoaded(agentId, [LIFT_TOOL]);
