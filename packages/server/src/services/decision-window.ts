@@ -1,12 +1,13 @@
 // The decision model's real window as a derived tag: Ollama's `/v1/systemone` ignores `num_ctx` in `options`, so a
 // tag made `FROM` the standard decision model with `PARAMETER num_ctx N` (same weights, no download) starts the
 // runner at N. N is the smaller of the writer's job window and what fits Ollama's 64 KiB request body, both at
-// this box's density; the memory fit reserves exactly the window recorded here (dojo-working-memory.ts).
+// this box's density, at most 16,384 on a Mac of 16 GB or less; the memory fit reserves the window recorded here.
 
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
-import { STANDARD_DECISION_MODEL } from './local-standard.js';
+import os from 'node:os';
+import { STANDARD_FLOOR_BYTES, STANDARD_DECISION_MODEL } from './local-standard.js';
 import { writerJobWindowTokens, DECISION_WINDOW_KEY } from './dojo-working-memory.js';
 import { utilityNumCtx } from '../agent/utility-dial.js';
 import { MEASURED_CHARS_PER_TOKEN } from './token-density.js';
@@ -19,7 +20,8 @@ const OLLAMA_MODEL_CALL_MS = 10_000;
 export async function desiredDecisionWindowTokens(): Promise<number> {
   // A character is at least one byte, so a body Ollama accepts holds at most MAX_DECISION_BODY_BYTES characters.
   const bodyWindow = utilityNumCtx({ inputChars: MAX_DECISION_BODY_BYTES, outputTokens: 0, configuredNumCtx: null, charsPerToken: MEASURED_CHARS_PER_TOKEN });
-  return Math.min(await writerJobWindowTokens(null), bodyWindow);
+  return Math.min(await writerJobWindowTokens(null), bodyWindow,
+    os.totalmem() <= STANDARD_FLOOR_BYTES ? 16_384 : Infinity);
 }
 
 async function ollamaPost(baseUrl: string, path: string, body: unknown): Promise<Response | null> {
