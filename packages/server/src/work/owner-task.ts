@@ -216,18 +216,44 @@ export function assignToOwner(agentId: string, args: Record<string, unknown>): s
   return `[OK] The owner's task: "${question}". It stands in their Activity until it is answered. If your words this turn do not ask it yet, ask it now, then go on or end your turn.${heldLine(agentId)}`;
 }
 
-/** He pressed Done on the message: its questions end, and the agent goes on with what they held. */
-export async function doneByOwner(messageId: string): Promise<boolean> {
-  const asked = waitsOnOwner().filter((q) => q.messageId === messageId && !q.browser);
-  for (const q of asked) endOwnerTask(q.id, 'owner', OWNER_ID, 'the owner pressed Done');
-  for (const taskId of new Set(asked.map((q) => q.taskId))) {
-    if (!taskId || ownerHoldStands(taskId, false)) continue;
-    const words = asked.filter((q) => q.taskId === taskId).map((q) => `"${q.question}"`).join(' and ');
-    await (await import('../agent/agent-notice.js')).redriveWithoutReply({ toAgentId: asked[0].agentId, fromAgentId: null, taskId,
-      content: `[Engine hint: the owner pressed Done on what you asked, ${words}: they have dealt with it. Go on with the task; ask again only if you still lack the answer. [${taskId}]]` });
-  }
-  return asked.length > 0;
+/** The promises with no time of their own that the agent made for the request these questions were asked for, and still
+ *  owes: none while another question of that turn waits, once the owner called the request off, or when a turn from
+ *  `since`, the one that read his answer, was stopped by him or sent something to the person it is owed to. */
+function promisesWaitingOn(asked: OwnerTask[], since: number | null): Array<{ id: string; words: string; request: string | null }> {
+  return getDb().prepare(`SELECT DISTINCT c.id, c.title AS words, CASE WHEN c.root_id NOT LIKE 'turn:%' THEN c.root_id END AS request
+    FROM work w JOIN turns t ON t.agent_id = w.agent_id AND t.turn_number = w.origin_turn
+    JOIN work c ON c.agent_id = w.agent_id AND c.kind = 'commitment' AND c.state = 'open' AND c.next_attempt_at IS NULL
+      AND (c.root_id IN (t.root_id, 'turn:' || t.turn_number) OR c.id = (SELECT e.task_id FROM messages e WHERE e.id = t.root_id))
+    WHERE w.id IN (SELECT value FROM json_each(@asked))
+      AND NOT EXISTS (SELECT 1 FROM work o WHERE o.root_kind = '${OWNER_TASK}' AND o.state = 'open' AND o.agent_id = w.agent_id AND o.origin_turn = w.origin_turn)
+      AND NOT EXISTS (SELECT 1 FROM work a WHERE a.id = 'ask:' || c.root_id AND ${abandonedBySql('a', 'owner')})
+      AND NOT EXISTS (SELECT 1 FROM turns s WHERE s.agent_id = c.agent_id AND s.turn_number >= @since AND s.exit_reason = 'stop')
+      AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.agent_id = c.agent_id AND d.turn_number >= @since AND d.conversation_id = c.conversation_id AND d.outcome IN ('delivered', 'pending'))`)
+    .all({ asked: JSON.stringify(asked.map((q) => q.id)), since }) as Array<{ id: string; words: string; request: string | null }>;
 }
+
+/** Ends these questions and, in the same unit, writes the agent's wake for what waited on them: a task it can go on with,
+ *  or each promise it still owes. */
+async function endAndGoOn(find: () => OwnerTask[], by: 'agent' | 'owner', reason: string, how: string): Promise<boolean> {
+  const { redriveWithoutReply } = await import('../agent/agent-notice.js');
+  return withUnit(() => {
+    const asked = find(), read = by === 'agent' ? Math.max(...asked.map((q) => answerTo(q)!.served!)) : null;
+    for (const q of asked) endOwnerTask(q.id, by, by === 'owner' ? OWNER_ID : q.agentId, reason);
+    for (const taskId of new Set(asked.map((q) => q.taskId))) {
+      if (taskId && ownerHoldStands(taskId, false)) continue;
+      const these = asked.filter((q) => q.taskId === taskId), toAgentId = these[0].agentId;
+      const wake = (id: string, next: string, request?: string | null): void => void redriveWithoutReply({ toAgentId, fromAgentId: null, taskId: id, request,
+        content: `[Engine hint: the owner ${how} ${these.map((q) => `"${q.question}"`).join(' and ')}. ${next} If you still lack the answer, ask for it unless you just did; never guess it. [${id}]]` });
+      if (taskId) wake(taskId, 'Go on with the task.');
+      else for (const p of promisesWaitingOn(these, read)) wake(p.id, `Your promise is still open: "${p.words}". If you have not kept it yet, keep it now; then close it with work_close_request(action="commitment").`, p.request);
+    }
+    return asked.length > 0;
+  });
+}
+
+/** He pressed Done on the message: its questions end, and the agent goes on with what they held. */
+export const doneByOwner = (messageId: string): Promise<boolean> => endAndGoOn(() => waitsOnOwner().filter((q) => q.messageId === messageId && !q.browser),
+  'owner', 'the owner pressed Done', 'pressed Done on what you asked, so they have dealt with it:');
 
 /** The end of an agent's turn: each new question is tied to the message that brought it to him, and one standing alone ends
  *  once the turn that took his answer is over. True when the agent had a question open. */
@@ -237,7 +263,8 @@ export async function settleOwnerTasks(agentId: string): Promise<boolean> {
     .all(agentId) as Array<{ id: string; words: string; asked: string; turn: number | null }>;
   for (const q of open) if (!q.asked) db.prepare('UPDATE work SET root_id = ? WHERE id = ?').run(await broughtBy(agentId, q.turn, q.words), q.id);
   if (onTheModel(ANSWERS)) await judgeHisWords(agentId);
-  for (const q of askedTasks()) if (q.agentId === agentId && !q.taskId && (answerTo(q)?.served ?? null) !== null) endOwnerTask(q.id, 'agent', agentId, 'the owner answered it');
+  await endAndGoOn(() => askedTasks().filter((q) => q.agentId === agentId && !q.taskId && (answerTo(q)?.served ?? null) !== null),
+    'agent', 'the owner answered it', 'answered what you asked:');
   return open.length > 0;
 }
 
