@@ -17,6 +17,8 @@ vi.mock('../../home.js', () => ({ homeDir: () => env.home }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../memory/message-store.js', () => ({ insertMessage: vi.fn() }));
 vi.mock('../../memory/embeddings.js', () => ({ refreshEmbedding: vi.fn() }));
+// An import wakes the Trainer without waiting: a real turn would still be writing in the home while it is removed.
+vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: vi.fn(async () => undefined) }) }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
@@ -35,7 +37,7 @@ const MAIN = 'agent-main';
 const YES = 'Go ahead and publish the demo. Thanks.';
 
 beforeEach(() => {
-  fs.rmSync(path.join(env.home, '.dojo'), { recursive: true, force: true, maxRetries: 5 });   // a turn started in the background may still be making its folder
+  fs.rmSync(path.join(env.home, '.dojo'), { recursive: true, force: true });
   env.db = new Database(':memory:');
   runMigrations(env.db as Database.Database);
   const db = env.db as Database.Database;
@@ -46,7 +48,7 @@ beforeEach(() => {
   clearPlatformConfigCache();
 });
 afterEach(() => { endTurnContext(MAIN); (env.db as Database.Database).close(); });
-afterAll(() => { fs.rmSync(env.home, { recursive: true, force: true, maxRetries: 5 }); });
+afterAll(() => { fs.rmSync(env.home, { recursive: true, force: true }); });
 
 async function importDemo(): Promise<string> {
   const zip = new JSZip();
