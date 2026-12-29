@@ -234,16 +234,31 @@ export function listTechniques(filters?: {
     params.push(`%"${filters.tag}"%`);
   }
 
-  if (filters?.search) {
-    conditions.push('(name LIKE ? OR description LIKE ? OR tags LIKE ?)');
-    const term = `%${filters.search}%`;
-    params.push(term, term, term);
-  }
-
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const rows = db.prepare(`SELECT * FROM techniques ${where} ORDER BY usage_count DESC, name ASC`).all(...params) as Array<Record<string, unknown>>;
 
-  return rows.map(rowToTechnique);
+  const found = rows.map(rowToTechnique);
+  return filters?.search ? rankBySearch(found, filters.search) : found;
+}
+
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** The rows that answer a search, best first: the exact id or name, then by the share of the asked words each holds,
+ *  a word few rows hold counting for more. A word also matches its longer or shorter form ("invoice", "invoices"). */
+function rankBySearch(rows: TechniqueMetadata[], search: string): TechniqueMetadata[] {
+  const asked = [...new Set(wordsOf(search))], exact = search.trim().toLowerCase();
+  const held = rows.map((t) => {
+    const words = wordsOf([t.id, t.name, t.description ?? '', ...t.tags].join(' '));
+    return asked.map((a) => words.some((w) => w.startsWith(a) || (w.length >= 4 && a.startsWith(w))));
+  });
+  const weight = asked.map((_, i) => Math.log(1 + rows.length / Math.max(1, held.filter((h) => h[i]).length)));
+  const total = weight.reduce((sum, w) => sum + w, 0);
+  return rows
+    .map((t, r) => ({ t, share: t.id.toLowerCase() === exact || t.name.toLowerCase() === exact
+      ? 2 : held[r].reduce((sum, h, i) => sum + (h ? weight[i] : 0), 0) / total }))
+    .filter(({ share }) => share >= 0.25)
+    .sort((a, b) => b.share - a.share)
+    .map(({ t }) => t);
 }
 
 export function updateTechnique(id: string, updates: Partial<{

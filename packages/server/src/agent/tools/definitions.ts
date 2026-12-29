@@ -2184,11 +2184,13 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'list_techniques',
-    description: 'List available techniques. Default returns compact rows (name + id + tags + state). For descriptions and usage counts on every result, pass verbose=true; for the instructions of ONE technique, use technique_read(name).',
+    description: 'Find or list the saved techniques you can use. Pass query with a few words about the task to get the best matches with their descriptions, ten at a time. Without query, every technique in compact rows (verbose=true adds descriptions and usage counts). To open one, use technique_read(name).',
     effects: [{ kind: 'fs_read', from: 'derived:the techniques directory' }],
     input_schema: {
       type: 'object',
       properties: {
+        query: { type: 'string', description: 'A few words about the task, or a name or id' },
+        offset: { type: 'number', description: 'With query: how many matches to skip' },
         tag: { type: 'string', description: 'Filter by tag' },
         include_drafts: { type: 'boolean', description: 'Include draft techniques (Sensei only)' },
         verbose: { type: 'boolean', description: 'If true, include description and usage count per technique. Default false (compact rows).' },

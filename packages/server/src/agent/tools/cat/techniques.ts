@@ -47,7 +47,7 @@ export const techniqueHandlers: ToolHandlerMap = {
     const agentRow3 = getDb().prepare('SELECT classification FROM agents WHERE id = ?').get(agentId) as { classification: string } | undefined;
     // The one technique verb whose result is never graded by prose, and
     // grading it here would be a new refusal. Preserved exactly.
-    return { content: executeListTechniques(agentId, agentRow3?.classification ?? 'apprentice', args), isError: false };
+    return { content: await executeListTechniques(agentId, agentRow3?.classification ?? 'apprentice', args), isError: false };
   },
 
   async publish_technique({ agentId, args }) {

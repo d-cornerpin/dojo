@@ -56,6 +56,7 @@ export const PRIMARY_AGENT_ALWAYS_LOADED = [
   'work_close_request',
   'scratchpad_set',
   'technique_read',
+  'list_techniques',
   'contact_search',
   'contact_remember',
   'contact_get',
@@ -150,6 +151,7 @@ export const SUB_AGENT_ALWAYS_LOADED = [
   'show_to_user',
   'recall_recent_thread',
   'technique_read',
+  'list_techniques',
 ];
 
 export { getSessionLoadedTools, markToolsLoaded } from './tool-session-set.js';

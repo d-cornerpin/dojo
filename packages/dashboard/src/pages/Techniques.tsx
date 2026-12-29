@@ -100,11 +100,9 @@ export const Techniques = () => {
       return;
     }
     setLoadError(null);
-    // Newest-first by createdAt: the grid is for the human, who wants the
-    // freshest on top; the server sorts by usage_count for agent-tool consumers.
+    // A search keeps the server's order, best match first; the plain grid shows the newest first.
     const shown = stateFilter === 'Disabled' ? result.data.filter((t) => !t.enabled) : result.data;
-    const sorted = [...shown].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
-    setTechniques(sorted);
+    setTechniques(search ? shown : [...shown].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')));
     setKnownTags(prev => new Set([...prev, ...result.data.flatMap(t => t.tags)]));
   };
 

@@ -101,6 +101,15 @@ describe('The Techniques list always matches the state tab, tag filter and searc
     expect(shown()).toEqual(['Alpha Draft']);
   });
 
+  it('a search shows the best match first, as the server ordered it, not the newest', async () => {
+    const best = make('Alpha Best', 'published'), newer = { ...make('Beta Newer', 'published'), createdAt: '2026-02-01T00:00:00Z' };
+    mocked().request.mockImplementation(async (path: string) =>
+      ({ ok: true, data: path.includes('search=') ? [best, newer] : [newer, best] }) as never);
+    mount();
+    fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'alpha' } });
+    await waitFor(() => expect(shown()).toEqual(['Alpha Best', 'Beta Newer']), { timeout: 1500 });
+  });
+
   it('the Disabled tab shows the techniques that are switched off', async () => {
     mocked().request.mockImplementation(async (path: string) => path === '/techniques?'
       ? { ok: true, data: [...TABLE, { ...make('Beta Off', 'published'), enabled: false }] } as never

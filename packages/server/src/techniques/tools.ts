@@ -38,6 +38,7 @@ import {
 import { VERSIONS_SUBDIR } from './versioning.js';
 import { getTrainerAgentId, getTrainerAgentName, isTrainerAgent, isPrimaryAgent } from '../config/platform.js';
 import { mayUseTechnique } from '../agent/access/read.js';
+import { semanticTechniqueMatches } from '../agent/v2/classifiers/technique.js';
 import { tipOnce } from '../healer/owner-notices.js';
 
 const logger = createLogger('technique-tools');
@@ -160,26 +161,38 @@ export function executeSaveTechnique(agentId: string, agentName: string, classif
 }
 
 
-export function executeListTechniques(agentId: string, classification: string, args: Record<string, unknown>): string {
+const SEARCH_PAGE = 10;
+
+export async function executeListTechniques(agentId: string, classification: string, args: Record<string, unknown>): Promise<string> {
   const tag = args.tag as string | undefined;
   const includeDrafts = (args.include_drafts as boolean) && classification === 'sensei';
   const verbose = args.verbose as boolean | undefined;
 
   // The browse verb lists what this agent may RUN: the same predicate as `use_technique`, so a list never
   // offers what `use_technique` then refuses.
-  const techniques = listTechniques({
+  const query = typeof args.query === 'string' ? args.query.trim() : '';
+  const visible = (search?: string) => listTechniques({
     tag,
+    search,
     state: includeDrafts ? undefined : 'published',
   }).filter((t) => mayUseTechnique(agentId, t.id) && (t.enabled || isTrainerAgent(agentId) || isPrimaryAgent(agentId)));
 
-  if (techniques.length === 0) {
+  // A search answers by the words, then by the meaning; with no embedding service the words alone answer.
+  const all = visible(), byWords = query ? visible(query) : all;
+  const byMeaning = query ? (await semanticTechniqueMatches(query, all)).slice(0, 5).map((m) => m.technique) : [];
+  const found = [...new Map([...byWords, ...byMeaning].map((t) => [t.id, t])).values()];
+
+  if (query && all.length > 0 && found.length === 0) return `No technique matches "${query}". Do the task without one, or search once more with other words.`;
+  if (all.length === 0) {
     return 'No techniques available.' + (includeDrafts ? '' : ' Try include_drafts=true to see drafts (Sensei only).');
   }
 
+  const start = query && Number.isSafeInteger(args.offset) ? Math.max(0, args.offset as number) : 0;
+  const techniques = query ? found.slice(start, start + SEARCH_PAGE) : found;
   const lines = techniques.map(t => {
     const tags = t.tags.length > 0 ? ` [${t.tags.join(', ')}]` : '';
     const state = t.state !== 'published' ? ` (${t.state})` : '';
-    if (verbose) {
+    if (verbose || query) {   // a search result is chosen from its description
       return `- ${t.name} (${t.id}): ${t.description ?? 'No description'}${tags}${state}, used ${t.usageCount} time(s)`;
     }
     // Compact: name, id, tags and non-default state; description and usage count only matter when choosing
@@ -187,9 +200,13 @@ export function executeListTechniques(agentId: string, classification: string, a
     return `- ${t.name} (${t.id})${tags}${state}`;
   });
 
+  if (query) {
+    const next = start + techniques.length;
+    return `Techniques matching "${query}" (${found.length}), best first:\n${lines.join('\n')}\n\ntechnique_read(name=<id>) opens one.${next < found.length ? ` More: the same query with offset=${next}.` : ' There are no more matches.'}`;
+  }
   const header = `Available techniques (${techniques.length}):\n${lines.join('\n')}`;
   if (verbose) return header;
-  return `${header}\n\n${compactCountNote(techniques.length)}. For full detail on one: use_technique(name=<id>). For all details on every result: re-call list_techniques with verbose=true.`;
+  return `${header}\n\n${compactCountNote(techniques.length)}. To open one: technique_read(name=<id>). For all details on every result: re-call list_techniques with verbose=true.`;
 }
 
 
@@ -401,6 +418,7 @@ export function executeSubmitForReview(agentId: string, classification: string, 
 
 const SECTION_SOFT_CAP = 12000;       // chars per single section read
 const READ_FILE_SOFT_CAP = 12000;     // chars per single supporting file read
+const SHOWN_WHOLE_CHARS = 6000;       // steps this short come with the outline, so one read is enough
 const SEARCH_CONTEXT_LINES = 4;       // lines of context around each search hit
 const SEARCH_MAX_HITS = 30;           // total hits returned per search call
 
@@ -495,7 +513,8 @@ function formatOutline(technique: { name: string; directoryPath: string; descrip
     parts.push('Supporting files: none.');
   }
   parts.push('');
-  parts.push('Next: read only the sections you need. For lookups across the whole technique use action="search".');
+  if (totalChars > 0 && totalChars <= SHOWN_WHOLE_CHARS) parts.push('--- TECHNIQUE.md, whole ---', md, '--- END TECHNIQUE.md ---');
+  else parts.push('Next: read only the sections you need. For lookups across the whole technique use action="search".');
   parts.push(`=== End Outline ===`);
   return parts.join('\n');
 }
