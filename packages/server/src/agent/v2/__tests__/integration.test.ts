@@ -248,7 +248,7 @@ describe('runV2Turn integration', () => {
 
     // chat:chunk done broadcast fired
     const chunks = getBroadcastEventsByType('chat:chunk');
-    expect(chunks.some((c: { done?: boolean }) => c.done === true)).toBe(true);
+    expect(chunks).toContainEqual(expect.objectContaining({ done: true }));
 
     // Agent ends idle
     const agent = mockDb.current!
@@ -1832,7 +1832,7 @@ describe('runV2Turn integration', () => {
   it('PHASE 6: clean turn end clears recovery streak', async () => {
     // Pre-load the streak. After a clean text-only turn, the loop's
     // post-completion path should call recoveryRunStreak.delete(agentId).
-    recoveryRunStreak.set('primary', { kind: 'vision_mismatch', count: 2 });
+    recoveryRunStreak.set('primary', { kind: 'vision_mismatch', inputsFingerprint: 'previous-input', count: 2 });
     callModelSpy.mockResolvedValue({
       content: 'all done',
       toolCalls: [],
@@ -2114,8 +2114,7 @@ describe('runV2Turn integration', () => {
 
 // The steer the required reply carries: the vehicle here, since an empty turn with a person waiting makes it.
 const FORCED_REPLY_STEER = '[Engine: TestUser is waiting for your answer to their message. Write it now.]';
-const DEAD_END_STEER = '[System: Your last calls all came back empty or refused. What you need may not be there, '
-  + 'or may not be open to you. Try responding based on what you already know, or ask TestUser for clarification.]';
+const DEAD_END_STEER = '[System: Your last calls all came back empty or refused. Making the same calls again will not help, and a refused call stays refused. If different search words or another place could have what you need, try that now. If not, answer with what you found and say what you could not find. Ask TestUser only for what they alone can tell you.]';
 
 /** The assembled shape a mid-turn steer has to survive: … assistant tool_use, tool-result carrier. */
 function toolResultTail(): Array<Record<string, unknown>> {

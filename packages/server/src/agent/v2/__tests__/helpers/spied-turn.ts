@@ -23,7 +23,7 @@ export const isContextOverflowErrorMock = vi.fn<(s: string) => boolean>(() => fa
 export const recoverDreamerFromContextOverflowSpy = vi.fn(async () => false);
 export const removeCapabilitySpy = vi.fn();
 export const recordErrorMock = vi.fn(() => false);
-export const drainPendingAttachmentsSpy = vi.fn(() => []);
+export const drainPendingAttachmentsSpy = vi.fn((): import('../../../pending-attachments.js').PendingAttachment[] => []);
 export const injectAttachmentsSpy = vi.fn(async () => undefined);
 export const enforceModelCapabilitiesSpy = vi.fn(() => undefined);
 export const recordCostSpy = vi.fn();

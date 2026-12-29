@@ -145,5 +145,7 @@ describe('postExecution step — the dead-end floor', () => {
     const steer = out.state.steerQueue.fired.find((e) => e.floor === 'dead-end');
     expect(steer?.content).toContain('empty or refused');
     expect(steer?.content).not.toContain('complete_task');
+    expect(steer?.content).toContain('Making the same calls again will not help, and a refused call stays refused. If different search words or another place could have what you need, try that now.');
+    expect(steer?.content).not.toContain('what you already know');
   });
 });
