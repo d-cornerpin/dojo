@@ -6,6 +6,8 @@ import type {
   ToolSeamReason,
 } from '@dojo/shared';
 import { providerFactsOf } from './provider-error.js';
+import { fenceRanges } from '../tools/external-content.js';
+import { readCall, RESULT_READ_TOOL } from '../memory/tool-result-view.js';
 
 /** Only STRUCTURED provider facts (status, `error.type`, transport code) map to a code. A
  *  'text' or 'none' basis stamps nothing: the tool stays `crashed`, which is what "no facts" means. */
@@ -50,6 +52,25 @@ export const NO_RESULTS = 'No results found';
 /** A search that found nothing: the words open the result of a tool that writes them, never a text that quotes them. */
 export const isEmptySearch = (tool: string, content: string): boolean =>
   (tool === 'history_search' || tool === 'web_search') && content.startsWith(NO_RESULTS);
+
+/** How a read opens the line that says it did not cover everything. Its writers and its reader share these words. */
+export const MORE_MAY_MATCH = 'More may match';
+/** That line, or the footer of a page with more after it, with the call that reads on. */
+const GAP_LINE = new RegExp(`^(?:(?:${MORE_MAY_MATCH}|could not (?:read|check))\\b.*|\\[Read (?:lines|chars) .* remain\\.\\n.*)`, 'gm');
+
+/** What this turn's reads say they did not cover: the platform's own lines, never fenced text, of each tool's newest
+ *  good result (a pointer to an earlier one is passed over), and each result shown in part and not read on. */
+export function readGaps(results: ReadonlyArray<Pick<ToolResult, 'toolCallId' | 'name' | 'content' | 'isError'> & { keptWhole?: string; sameAs?: string; arguments?: Record<string, unknown> }>): string[] {
+  const newest = new Map(results.filter((r) => !r.isError && !r.sameAs).map((r) => [r.name, r]));
+  const readOn = new Set(results.filter((r) => r.name === RESULT_READ_TOOL && !r.isError).map((r) => r.arguments?.id));
+  return [...newest.values()].flatMap((r) => {
+    let own = r.keptWhole ?? r.content;
+    for (const f of fenceRanges(own).reverse()) own = own.slice(0, f.headStart) + own.slice(f.endEnd);
+    const lines: string[] = own.match(GAP_LINE) ?? [];
+    if (r.keptWhole !== undefined && !readOn.has(r.toolCallId)) lines.push(`only part of this result was shown; read on with ${readCall(r.toolCallId)}`);
+    return lines.map((l) => `${r.name}: ${l}`);
+  });
+}
 
 // no_change has no producer (its writers are prose in tracker/tools.ts); no structured reason reads crashed.
 export function classifyToolResult(result: ToolResult): ToolOutcome {

@@ -43,7 +43,7 @@ describe('gmail_search paging', () => {
     wire({ messages: [{ id: 'a', threadId: 't' }], nextPageToken: 'NEXT456' });
     const out = await search({});
     expect(out).toContain('next_page_token: NEXT456');
-    expect(out).toContain('More results exist: re-call with page_token="NEXT456"');
+    expect(out).toContain('More may match: re-call with page_token="NEXT456"');
   });
 
   it('no nextPageToken means no paging line', async () => {

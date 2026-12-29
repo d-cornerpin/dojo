@@ -154,7 +154,7 @@ describe('K33 fix round 2 — the platform\'s own lines stay outside the fence',
       ? { ok: true, data: { messages: [{ id: 'm1' }], resultSizeEstimate: 1, nextPageToken: 'tok2' } }
       : { ok: true, data: { id: 'm1', snippet: ORDERS, payload: { headers: [{ name: 'From', value: 'a@example.test' }, { name: 'Subject', value: 'Hi' }] } } }));
     const out = prependMailboxOwnerHeader(await executeGoogleReadTool('gmail_search', { query: 'hi' }, AGENT, 'A worker'), 'gmail_search', {});
-    outside(out, 'More results exist: re-call with page_token="tok2"');
+    outside(out, 'More may match: re-call with page_token="tok2"');
     inside(out, ORDERS);
   });
 

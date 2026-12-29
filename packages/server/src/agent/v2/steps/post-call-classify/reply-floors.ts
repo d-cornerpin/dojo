@@ -18,6 +18,7 @@ import { tsToMs } from '../../../../work/tracker-view.js';
 import { findToolResult } from '../../../../memory/kept-results.js';
 import { SMS_PART_CHARS } from '../../../../twilio/client.js';
 import { callerEffects } from '../../../tools/gates.js';
+import { readGaps } from '../../../tool-outcome.js';
 import { changesSomething, effectsFor } from '../../../tools/registry.js';
 import { EFFECT_FROM_ARGS, isPreview } from '../../../tools/types.js';
 import { resolveHomePath } from '../../../path-resolve.js';
@@ -87,6 +88,8 @@ function savedThisTurn(state: AgentTurnState, ctx: PostCallClassifyContext): boo
     return !!ctx.db.prepare('SELECT 1 FROM vault_entries WHERE agent_id = ? AND created_at >= ? LIMIT 1').get(ctx.agentId, ctx.turnStartedAt);
   } catch { return true; }
 }
+
+const claimsAll = (ctx: PostCallClassifyContext): boolean => replyClaim(ctx, 'claims_all_of_it') === true;
 
 const TRUTH_GUARD_SET: TruthGuard[] = [
   // A claimed send with no send for this request: the decision model's verdict plus the ledger. One steer per row.
@@ -234,20 +237,24 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
     },
   },
 
-  // A reply that gives up on all or part of an answer goes back once with what this turn tried; written again or met with silence, it goes out.
-  // A person who said to ask somebody, in a turn that put a question to the owner, got what they wanted.
+  // One more look: a reply that gives up on an answer, or counts, totals or rules out what this turn read only in part, goes
+  // back once with what the turn did; written again or met with silence, it goes out. Told to ask somebody and it did: no give-up.
   {
-    floor: 'give-up',
-    gate: (state, ctx) => replyClaim(ctx, 'gives_up_on_request') === true && replyClaim(ctx, 'told_to_ask_someone') !== true && turnWindow(state, ctx.agentId, 1) !== 'checkpoint',
-    decide: (state) => {
+    floor: 'one-more-look',
+    gate: (state, ctx) => (claimsAll(ctx) || (replyClaim(ctx, 'gives_up_on_request') === true && replyClaim(ctx, 'told_to_ask_someone') !== true))
+      && turnWindow(state, ctx.agentId, 1) !== 'checkpoint',
+    decide: (state, ctx) => {
       const tried = new Map<string, { calls: number; failed: number }>();
       for (const r of state.toolResults) {
         const t = tried.get(r.name) ?? { calls: 0, failed: 0 };
         tried.set(r.name, { calls: t.calls + 1, failed: t.failed + (r.isError ? 1 : 0) });
       }
       const list = [...tried].map(([name, t]) => `${name} (${t.calls} ${t.calls === 1 ? 'call' : 'calls'}, ${t.failed} failed)`).join(', ');
-      return { content: `[Engine: your reply reads as giving up on all or part of an answer. Tool calls this turn: ${list || 'none'}. `
-        + 'If a place you have not looked could hold the answer, look there now and then answer. Do not send or ask anything a second time. '
+      const why = claimsAll(ctx)
+        ? `gives a count, a total, a whole list or a "none", and this turn did not read everything. ${readGaps(state.toolResults).join(' | ')}`
+        : 'reads as giving up on all or part of an answer.';
+      return { content: `[Engine: your reply ${why} Tool calls this turn: ${list || 'none'}. `
+        + 'If a place you have not looked could hold the answer, look there now and then answer; what you still have not seen, say so. Do not send or ask anything a second time. '
         + 'If the person wants you to stop, or there is nowhere left to look, or the reply is right, write it again unchanged or end the turn with [no-reply]: either sends it as written.]' };
     },
   },
@@ -276,10 +283,10 @@ export async function runReplyFloors(
   const { agentId, db, result, triggerRow, turnNumber } = ctx;
   const { deliberateSurfaceTurn, interAgentTurn } = sc;
   const { persistedContent } = sc;
-  const checkGiveUp = ctx.turnCtx.kind === 'user' && ctx.counterparty.kind === 'user'
+  const mayLookAgain = ctx.turnCtx.kind === 'user' && ctx.counterparty.kind === 'user'
     && !ctx.isEngineTurn && !interAgentTurn && !ctx.turnCtx.servedJob && !onLiveCall(ctx.latestUserSource, ctx.inboundChannel)
-    && !state.owedInterruptGrant?.afterReply && mayHold(state.steerQueue, 'give-up');
-  if (mayExamine(state.steerQueue)) await askReplyClaims(state, ctx, persistedContent, checkGiveUp);
+    && !state.owedInterruptGrant?.afterReply && mayHold(state.steerQueue, 'one-more-look');
+  if (mayExamine(state.steerQueue)) await askReplyClaims(state, ctx, persistedContent, mayLookAgain);
   // Shared prologue: a terminal reply on a non-inter-agent turn. Every fact the guards find goes back in one hold; the
   // second look is asked only of a reply with no wrong fact.
   if (persistedContent && !isBareNoReplySentinel(persistedContent) && result.toolCalls.length === 0 && !interAgentTurn) {
@@ -289,7 +296,7 @@ export async function runReplyFloors(
     // Asked here under no key of its own: the one keyed guard asks again with its key.
     const found: Array<TruthGuardVerdict & { floor: SteerFloorId }> = [];
     for (const { floor, gate, decide } of TRUTH_GUARDS) {
-      if ((floor === 'give-up' && found.length > 0) || !mayHold(state.steerQueue, floor, '') || gate?.(state, ctx, reply) === false) continue;
+      if ((floor === 'one-more-look' && found.length > 0) || !mayHold(state.steerQueue, floor, '') || gate?.(state, ctx, reply) === false) continue;
       const verdict = decide(state, ctx, reply);
       if (verdict) found.push({ floor, ...verdict });
     }
@@ -297,7 +304,7 @@ export async function runReplyFloors(
       // Held like any reply check: its streamed bubble becomes a working note, and the agent corrects it or does the thing.
       const [{ floor, key }, ...rest] = found;
       const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db }, {
-        floor, text: reply, steer: found.map((f) => f.content).join('\n'), key, also: rest.map((f) => f.floor), unsent: !live, standsFor: floor === 'give-up' ? ctx.turnCtx : undefined });
+        floor, text: reply, steer: found.map((f) => f.content).join('\n'), key, also: rest.map((f) => f.floor), unsent: !live, standsFor: floor === 'one-more-look' ? ctx.turnCtx : undefined });
       if (held) return held;
     }
   }

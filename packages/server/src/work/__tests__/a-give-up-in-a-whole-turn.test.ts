@@ -183,3 +183,11 @@ it('after real mail searches the same reply is asked about once and goes out', a
     expect([sentTexts(), model.calls.length]).toEqual([[GIVE_UP], 4]);
   } finally { list.mockRestore(); search.mockRestore(); }
 });
+
+it('a turn already told that its searches came back empty is not told a second time to look', async () => {
+  theyAsk();
+  const empty = (pattern: string) => call('history_search', { pattern });
+  await turn(empty('qzxv'), empty('qzxw'), { content: GIVE_UP }, { content: GIVE_UP });
+  deliverAll();
+  expect([sentTexts(), model.calls.length, count("messages WHERE role = 'system' AND content LIKE '%came back empty or refused%'")]).toEqual([[GIVE_UP], 3, 1]);
+});

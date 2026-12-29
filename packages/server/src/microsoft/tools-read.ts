@@ -551,6 +551,7 @@ for (const baseDef of microsoftReadBaseTools) {
 import { registerConcurrency, registerMaxResultTokens } from '../agent/v2/classifiers/concurrency.js';
 import { outsideSpan } from '../tools/external-content.js';
 import { compactCountNote } from '../agent/tool-helpers.js';
+import { MORE_MAY_MATCH } from '../agent/tool-outcome.js';
 for (const def of microsoftReadToolDefinitions) {
   if (def.concurrency) registerConcurrency(def.name, def.concurrency);
   if (def.maxResultTokens) registerMaxResultTokens(def.name, def.maxResultTokens);
@@ -761,8 +762,8 @@ export async function executeMicrosoftReadTool(
         return `-${unread} ${m.dateDisplay} | ${m.from}: ${m.subject}\n  ID: ${m.id}${conversationLine(m.conversationId, '\n  ')}`;
       });
 
-      const cut = fetched.items.length >= maxResults ? `, cut at max_results=${maxResults}; more may match (narrow the query or raise max_results)` : '';
-      const header = `${fetched.items.length} email(s) listed${inAcct}${cut}:\n\n${emails.map((item) => outsideSpan(item)).join(verbose ? '\n\n---\n\n' : '\n')}`;
+      const cut = fetched.items.length >= maxResults ? `${MORE_MAY_MATCH}: this list was cut at max_results=${maxResults}; narrow the query or raise max_results.\n` : '';
+      const header = `${cut}${fetched.items.length} email(s) listed${inAcct}:\n\n${emails.map((item) => outsideSpan(item)).join(verbose ? '\n\n---\n\n' : '\n')}`;
       if (verbose) return header + others;
       return `${header}\n\n${compactCountNote(emails.length)}. For full body of one: ${v}outlook_read(message_id=<id>${accountArg}). For previews on every result: re-call ${name} with verbose=true.${others}`;
     }

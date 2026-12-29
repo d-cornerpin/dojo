@@ -8,6 +8,7 @@
 import type { ToolDefinition } from '../agent/tools/types.js';
 import { registerConcurrency, registerMaxResultTokens } from '../agent/v2/classifiers/concurrency.js';
 import { outsideSpan } from './external-content.js';
+import { MORE_MAY_MATCH } from '../agent/tool-outcome.js';
 
 // ── Pure types (no provider / DB / format-time dependency) ──
 
@@ -155,7 +156,8 @@ function renderCalendarLine(m: MergedCalendarItem, ambiguous: Set<string>): stri
 
 function renderFailures(failures: AccountFailure[]): string[] {
   // A partial failure's label carries the calendar's name, which is outside text.
-  return failures.map(f => (f.partial ? outsideSpan(`could not read ${f.label}: ${f.error}`) : `could not read ${f.label}: ${f.error}`));
+  const own = failures.some((f) => f.partial) ? ['could not read every calendar:'] : [];
+  return own.concat(failures.map(f => (f.partial ? outsideSpan(`could not read ${f.label}: ${f.error}`) : `could not read ${f.label}: ${f.error}`)));
 }
 
 export function renderCalendarAgenda(
@@ -215,7 +217,7 @@ export function renderEmailSearch(
   );
   const capped = opts.capped ?? [];
   if (capped.length > 0) {
-    lines.push(`More may match in ${capped.map(s => formatSourceLabel(s, ambiguous)).join(', ')}: this search reads at most ${opts.limit} per mailbox. To see the rest, narrow the query (a sender, a specific phrase) or search again with a higher limit.`);
+    lines.push(`${MORE_MAY_MATCH} in ${capped.map(s => formatSourceLabel(s, ambiguous)).join(', ')}: this search reads at most ${opts.limit} per mailbox. To see the rest, narrow the query (a sender, a specific phrase) or search again with a higher limit.`);
   }
   if (items.length > 0) {
     lines.push('');

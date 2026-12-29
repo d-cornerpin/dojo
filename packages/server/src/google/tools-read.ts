@@ -302,6 +302,7 @@ for (const baseDef of googleReadBaseTools) {
 // runs one call at a time; one without `maxResultTokens` gets no cap.
 import { registerConcurrency, registerMaxResultTokens } from '../agent/v2/classifiers/concurrency.js';
 import { compactCountNote } from '../agent/tool-helpers.js';
+import { MORE_MAY_MATCH } from '../agent/tool-outcome.js';
 for (const def of googleReadToolDefinitions) {
   if (def.concurrency) registerConcurrency(def.name, def.concurrency);
   if (def.maxResultTokens) registerMaxResultTokens(def.name, def.maxResultTokens);
@@ -669,8 +670,8 @@ export async function executeGoogleReadTool(
       const data = result.data as { files?: Array<{ id: string; name: string; mimeType: string; modifiedTime: string; size?: string }>; nextPageToken?: string; incompleteSearch?: boolean };
       // Drive may answer a short or empty page and still have more.
       const paging = (data?.nextPageToken
-        ? `\n\nnext_page_token: ${data.nextPageToken}\nMore results exist: re-call with page_token="${data.nextPageToken}"${accountArg}`
-        : '') + (data?.incompleteSearch ? '\n\nDrive did not search every shared drive, so this list may be incomplete.' : '');
+        ? `\n\nnext_page_token: ${data.nextPageToken}\n${MORE_MAY_MATCH}: re-call with page_token="${data.nextPageToken}"${accountArg}`
+        : '') + (data?.incompleteSearch ? `\n\n${MORE_MAY_MATCH}: Drive did not search every shared drive.` : '');
       if (!data?.files || data.files.length === 0) return `No files found${acctLabel ? ` in ${acctLabel}` : ''}${data?.nextPageToken ? ' on this page' : ''}.${trashLeftOut ? ' Files in the Trash were left out; to search the Trash, add trashed = true to the query.' : ''}${paging}`;
 
       const files = data.files.map(f => {

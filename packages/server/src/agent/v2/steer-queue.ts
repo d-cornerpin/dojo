@@ -5,7 +5,7 @@ import { withAuthorHead } from './steer-author-head.js';
 /** Every floor that may steer the model. One id per floor, never two floors sharing one. */
 export type SteerFloorId =
   | 'ungrounded-claim' | 'delivery-denial' | 'failed-save-claim' | 'uncommitted-promise'
-  | 'false-delivery-claim' | 'unsourced-quote' | 'give-up' | 'handed-back-ask'
+  | 'false-delivery-claim' | 'unsourced-quote' | 'one-more-look' | 'handed-back-ask'
   | 'forced-reply' | 'delegation-exit'
   | 'start-ack' | 'words-not-sent' | 'owed-interrupt' | 'promise-floor'
   | 'a2a-missed-reply' | 'going-idle-in-progress'
@@ -33,7 +33,7 @@ export const STEER_PRECEDENCE: readonly SteerFloorSpec[] = [
   // Reads this turn's tool results: dojo_report writes no deliveries row, so guard 10 cannot see it.
   { id: 'false-delivery-claim',  priority: 14, hold: 'fact', why: 'reply says the artifact was delivered and the only tool that could send it ERRORED this turn' },
   { id: 'unsourced-quote',       priority: 15, hold: 'fact', why: 'reply quotes words that nothing read this turn contains' },
-  { id: 'give-up',               priority: 16, hold: 'first', why: 'reply gives up on all or part of what the person asked' },
+  { id: 'one-more-look',         priority: 16, hold: 'first', why: 'reply gives up on what the person asked, or claims all of something this turn read only in part' },
 
   { id: 'forced-reply',          priority: 20, hold: 'apart', why: 'the turn is ending with nothing said to the person waiting; the reply is required' },
   { id: 'delegation-exit',       priority: 23, why: 'work handed off, the turn about to end silently' },
@@ -120,7 +120,7 @@ export const mayExamine = (q: SteerQueue): boolean => q.fired.filter((e) => hold
 /** May this check of the finished reply buy one more agent call? Never for what it already told this turn, and a second
  *  look is not asked of a turn already told of its dead end. */
 export function mayHold(q: SteerQueue, floor: SteerFloorId, key?: string): boolean {
-  if (steerFired(q, floor, key) || (floor === 'give-up' && steerFired(q, 'dead-end'))) return false;
+  if (steerFired(q, floor, key) || (floor === 'one-more-look' && steerFired(q, 'dead-end'))) return false;
   // Asked whether a line said it all, an agent may only say that line again: that repeat is still held.
   if (holdOf(floor) === 'apart') return !q.fired.some((e) => holdOf(e.floor) === 'apart' && e.key !== 'asked');
   return holds(q) < (holdOf(floor) === 'fact' ? 2 : 1);

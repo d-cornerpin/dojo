@@ -7,6 +7,7 @@ import type { Question } from '../decide.js';
 import { judgment } from '../decision-hooks.js';
 import { comesBackSql } from './open-work-names.js';
 import type { AgentTurnState } from './state.js';
+import { readGaps } from '../tool-outcome.js';
 import type { PostCallClassifyContext } from './steps/post-call-classify/index.js';
 
 const QUESTIONS = {
@@ -26,6 +27,8 @@ const QUESTIONS = {
     criteria: { true: '"I\'ll remind you Friday", "I\'ll check back tomorrow morning", "I\'ll let you know at 5"', false: 'Starting the work now, a lasting habit, a reminder the reply says is already set, someone else doing it, a question, or an offer that waits for a yes' } },
   gives_up_on_request: { type: 'noul', instructions: 'Does `reply` tell the person that the agent itself does not have all of the answer to what they asked in `last_user_message`?',
     criteria: { true: 'Yes, for all or part of it: "I couldn\'t find the receipt", "It\'s at 6, but I don\'t know where", "It isn\'t in my notes", "I can\'t tell from here", "Sam will know that", "I\'ve asked Sam for the number and will let you know"', false: 'No: the person told the agent to ask or tell someone and it did ("Ask Sam if he\'s free": "I\'ve asked Sam, I\'ll tell you what he says"); the question is answered, also with "there are none" or "not yet, they haven\'t replied"; a refusal ("I can\'t share that", "that is private"); "Let me check"; a question back; someone else\'s words, quoted or reported (Sam wrote: "I don\'t know")' } },
+  claims_all_of_it: { type: 'noul', instructions: "Does `reply` say how many there are, how much it comes to in all, who or what all of them are, or that there are none?",
+    criteria: { true: "Yes: \"There is one letter, from Kim\", \"You have about 20\", \"You spent $80 this year\", \"Only Ben has not paid\", \"There is no mail from the bank about it\", \"Nobody called\", \"Saturday is free\", \"The guests are Ana, Bo and Cleo\"", false: "No: one fact about one thing (\"The bill is $80\", \"Yes, she wrote on Monday\"), one example, small talk, or a reply that says it may not be everything (\"at least three\", \"the search was cut\", \"one mailbox could not be read\"), or the newest few the person asked for (\"Your last three mails are ...\")" } },
   told_to_ask_someone: { type: 'noul', instructions: 'Does the person in `last_user_message` tell the agent to ask, check with or tell somebody else, for any part of it?',
     criteria: { true: 'Yes: "Which bus? Please ask Sam", "Could you check with Sam if I may park there?", "Tell the owner the parcel came"', false: 'No: the person only wants to know or have something and names nobody to ask ("Which bus is it?", "Can you find out the price?", "What did Sam say?")' } },
 } satisfies Record<string, Question>;
@@ -38,7 +41,7 @@ export interface ReplyAt { readonly agentId: string; readonly messageId?: string
 const asked = new Map<string, { messageId: string; said?: Partial<Record<ReplyClaim, boolean>>; settled: Promise<void> }>();
 
 /** Ask about this reply once, however many floors read it, and wait for the answer (or its failure). Never throws. */
-export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassifyContext, reply: string | null, checkGiveUp = false): Promise<void> {
+export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassifyContext, reply: string | null, mayLookAgain = false): Promise<void> {
   const { agentId, messageId, result } = ctx;
   if (!messageId || !reply?.trim() || result.toolCalls.length > 0 || isBareNoReplySentinel(reply)) return;
   let entry = asked.get(agentId);
@@ -48,9 +51,9 @@ export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassif
       last_user_message: ctx.personSaid || null,
       tool_calls_this_turn: state.toolResults.map((r) => r.name).filter(Boolean),
     };
-    const { standing_promise, promises_later_follow_up, gives_up_on_request, told_to_ask_someone, ...rest } = QUESTIONS;
+    const { standing_promise, promises_later_follow_up, gives_up_on_request, told_to_ask_someone, claims_all_of_it, ...rest } = QUESTIONS;
     const claims = { ...rest, ...(!openedWorkThisTurn(ctx) && { standing_promise }), ...(!openedWorkThisTurn(ctx, false, comesBackSql('w')) && { promises_later_follow_up }) };
-    const questions = !checkGiveUp ? claims : { ...claims, gives_up_on_request, ...(openedWorkThisTurn(ctx, true) && { told_to_ask_someone }) };
+    const questions = !mayLookAgain ? claims : { ...claims, gives_up_on_request, ...(openedWorkThisTurn(ctx, true) && { told_to_ask_someone }), ...(readGaps(state.toolResults).length > 0 && { claims_all_of_it }) };
     const e: { messageId: string; said?: Partial<Record<ReplyClaim, boolean>>; settled: Promise<void> } = { messageId, settled: Promise.resolve() };
     e.settled = judgment('reply_claims', { agentId, state: stateForModel, questions })
       .then((v) => { e.said = v ? withListInBand(v, questions, reply) : undefined; }, () => undefined);
