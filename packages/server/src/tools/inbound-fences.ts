@@ -263,6 +263,9 @@ const cal = (what: string): OutsideRead => ({ kind: 'calendar event', from: name
 const OUTSIDE_READS: Readonly<Record<string, OutsideRead>> = {
   web_search: { kind: 'search result', from: (a) => `a web search for "${typeof a.query === 'string' ? a.query : ''}"` },
   web_fetch: { kind: 'web page', from: (a) => (typeof a.url === 'string' ? a.url : 'a web page') },
+  screen_screenshot: { kind: 'document', from: () => 'the screen' },
+  canvas_read: { kind: 'document', from: () => 'the canvas' },
+  applescript_run: { kind: 'document', from: () => 'AppleScript output' },
   web_browse: { kind: 'web page', from: () => 'the page open in web_browse' },   // every action that names the page's title or text marks it
   email_search: { kind: 'email', from: () => 'the connected mailboxes' },
   file_read: { kind: 'document', from: receivedFile },

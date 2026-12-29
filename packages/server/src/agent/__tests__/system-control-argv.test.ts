@@ -98,7 +98,7 @@ describe('§3 — the AppleScript cage: its own grant, and the SCRIPT is authori
       }
     }
     for (const cls of classes) {
-      expect(authorizeSystemControl(grantOf('*'), cls, `${cls}_tool`).allowed, `* grants ${cls}`).toBe(true);
+      expect(authorizeSystemControl(grantOf('*'), cls, `${cls}_tool`).allowed, `* and ${cls}`).toBe(cls !== 'applescript');
     }
   });
 

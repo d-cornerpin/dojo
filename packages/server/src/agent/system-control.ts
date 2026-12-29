@@ -5,7 +5,7 @@
 // One runner binds every spawn to the owner's stop: `runBoundToTheStop`, imported as
 // `run` from `stop-bound-run.ts`; no call here runs unbound.
 
-import { settingsPath } from '@dojo/shared';
+import { outsideSpan, settingsPath } from '@dojo/shared';
 import fs from 'node:fs';
 import { createLogger } from '../logger.js';
 import { askPicture, PictureModelTimeout } from './ask-picture.js';
@@ -161,7 +161,7 @@ export async function screenRead(
     // Clean up screenshot
     try { fs.unlinkSync(screenshotPath); } catch { /* best-effort */ }
 
-    return answer.text + answer.cutNote;
+    return outsideSpan(answer.text) + answer.cutNote;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Screen read failed', { error: msg }, agentId);
@@ -198,7 +198,7 @@ export async function applescriptRun(
       ...(args.env === undefined ? {} : { env: args.env }),
     });
 
-    return result.trim() || '(AppleScript completed with no output)';
+    return result.trim() ? outsideSpan(result.trim()) : '(AppleScript completed with no output)';
   } catch (err: unknown) {
     // The runner's message carries both the reason and what the script wrote to stderr.
     const msg = err instanceof Error ? err.message : String(err);

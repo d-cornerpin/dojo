@@ -106,6 +106,12 @@ export function evaluateRules(
   return { decided: false };
 }
 
+/** One Mac tool's rules, named by `*`, its category or its own name; AppleScript has a kind of its own. */
+export function evaluateMacControl(grant: Grant, category: string, toolName: string): RuleVerdict {
+  return evaluateRules(grant, category === 'applescript' ? 'applescript' : 'system_control', (pattern) =>
+    pattern === '*' || pattern === category || pattern === toolName);
+}
+
 /** Path matching: `*` is every path, anything else a path glob. */
 export function matchPathPattern(pattern: string, absPath: string): boolean {
   return pattern === '*' || matchAgentPathGlob(pattern, absPath);

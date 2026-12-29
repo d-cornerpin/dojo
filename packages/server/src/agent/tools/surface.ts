@@ -5,10 +5,11 @@
 import type { ToolDefinition } from './types.js';
 import { getDb } from '../../db/connection.js';
 import { getAgentPermissions } from '../manifest.js';
+import { evaluateMacControl, grantForManifest } from '../brokers/grants.js';
 import { toolGrantsFor, toolCategoryGranted, alwaysHeld, mayUsePlaud, holdsCredentialGrant, widestIntegrationLevel, mayUseChannel } from '../access/read.js';
 import { channelForTool } from '../access/channels.js';
 import { accountKindForTool, levelAllows, serviceOfTool } from '../access/workspace.js';
-import { PRIMARY_ONLY_TOOLS } from './gates.js';
+import { PRIMARY_ONLY_TOOLS, SYSTEM_CONTROL_CATEGORY } from './gates.js';
 import { agentCanSelfComplete } from './util.js';
 import { holdsDojoInspect, DOJO_INSPECT } from '../../inspect/grant.js';
 import { toolDefinitions } from './definitions.js';
@@ -164,7 +165,6 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   const hasShell = (manifest.shell_allow ?? manifest.exec_allow).length > 0; // absent, the shell follows exec_allow, as in brokers/grants.ts
   const hasNetwork = manifest.network_domains !== 'none';
   const sysControl = manifest.system_control ?? [];
-  const hasSysControl = sysControl.includes('*') || sysControl.length > 0;
   const hasWebBrowse = sysControl.includes('*') || sysControl.includes('web_browse');
 
   let removeTools: string[] = [];
@@ -174,7 +174,11 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   if (!hasExec) removeTools.push('exec');
   if (!hasShell) removeTools.push('shell');
   if (!hasNetwork) removeTools.push('web_search', 'web_fetch');
-  if (!hasSysControl) removeTools.push('mouse_click', 'mouse_move', 'keyboard_type', 'screen_screenshot', 'applescript_run');
+  const grant = grantForManifest(agentId, manifest);
+  for (const [tool, category] of Object.entries(SYSTEM_CONTROL_CATEGORY)) {
+    const held = evaluateMacControl(grant, category, tool);
+    if (!held.decided || !held.allowed) removeTools.push(tool);
+  }
   if (!hasWebBrowse) removeTools.push('web_browse');
   if (!manifest.can_spawn_agents) removeTools.push('spawn_agent', 'kill_agent', 'spawn_timeout_decision');
 

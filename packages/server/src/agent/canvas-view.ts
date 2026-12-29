@@ -3,7 +3,7 @@
 // an image file goes as pixels; text/markdown/code comes back as text (cheaper and more accurate).
 // Vision uses getEffectiveVisionModel: the agent's own model if it can see, else the fallback model.
 
-import { settingsPath } from '@dojo/shared';
+import { outsideSpan, settingsPath } from '@dojo/shared';
 import * as effectFs from './effects/fs.js';
 import path from 'node:path';
 import type { BrowserContext } from 'playwright';
@@ -106,7 +106,7 @@ async function describeImage(
       { type: 'base64', media_type: mediaType, data: base64 },
       instruction,
       'You are looking at a canvas the user is viewing in their dojo. Be literal and precise about what is and is not actually visible; never claim an image or element is present if it did not render. Describe concisely; answer any question asked.');
-    return text + cutNote;
+    return outsideSpan(text) + cutNote;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.warn('Vision model failed for canvas_read', { error: msg }, agentId);
@@ -148,7 +148,7 @@ export async function viewCanvas(agentId: string, prompt?: string): Promise<stri
           text = text.slice(0, TEXT_MAX_BYTES);
           truncated = `\n\n[...truncated, file is ${stat.size} bytes; showing the first ${TEXT_MAX_BYTES}.]`;
         }
-        return `The canvas is showing ${path.basename(filePath)} (${ext} file). Its current contents:\n\n${text}${truncated}`;
+        return `The canvas is showing ${path.basename(filePath)} (${ext} file). Its current contents:\n\n${outsideSpan(text)}${truncated}`;
       }
       // Word / Excel -> render the SAME HTML preview the canvas shows.
       if (isOfficeRenderable(ext)) {

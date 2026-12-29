@@ -51,7 +51,7 @@ export type ToolGate =
   | { readonly kind: 'creator_only'; readonly ref: string; readonly row: string }
   | { readonly kind: 'system_control'; readonly category: string; readonly row: string };
 
-const SYSTEM_CONTROL_CATEGORY: Readonly<Record<string, string>> = {
+export const SYSTEM_CONTROL_CATEGORY: Readonly<Record<string, string>> = {
   mouse_click: 'mouse',
   mouse_move: 'mouse',
   keyboard_type: 'keyboard',
