@@ -20,6 +20,8 @@ import { isPrimaryAgent } from '../../../../config/platform.js';
 import { startTurn } from '../../turn-record.js';
 import { declaredPatienceHonestFailTurn } from '../../../shared-state.js';
 import { recordTakenUp } from '../assemble/arrivals.js';
+import { techniquesAreSearched } from '../../../../techniques/index-builder.js';
+import { markToolsLoaded } from '../../../../tools/tool-session-set.js';
 import type { PreflightContext, PreflightScratch } from './index.js';
 
 const logger = createLogger('v2-loop');
@@ -159,6 +161,10 @@ export async function runCounterpartyAndRecord(
       markServedByRowid(terminalWakeA2A.rowid, turnNumber);
       sc.claimedWake = { rowid: terminalWakeA2A.rowid, turnNumber };   // given back like an event if nothing came of it
     }
+  } catch { /* best effort */ }
+  // Ahead of the replay below, so a restart gives the same tools in the same order.
+  try {
+    if (techniquesAreSearched(agentId)) markToolsLoaded(agentId, ['list_techniques']);
   } catch { /* best effort */ }
   // Restart rehydration of session tools, once per agent per process, at the turn and never in the
   // assembly read path, where a mutation would break the cached tools prefix.

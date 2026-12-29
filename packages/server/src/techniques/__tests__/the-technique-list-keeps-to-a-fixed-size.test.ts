@@ -58,6 +58,15 @@ describe('the technique list in the instructions', () => {
     expect(list()).toBe(before);
   });
 
+  it('names them all to an agent that may read a technique but not search, and never names the search', () => {
+    publish(0, 300);
+    const grants = structuredClone(getAccessGrants('primary'));
+    grants.tools.deny = ['list_techniques'];
+    mockDb.current!.prepare("UPDATE agents SET permissions = ? WHERE id = 'primary'").run(JSON.stringify({ grants }));
+    expect(named()).toBe(300);
+    expect(instructions()).not.toContain('list_techniques');
+  });
+
   it('is not there for an agent with no technique, in any section', () => {
     expect(instructions()).not.toMatch(/## (Available )?Techniques/);
     expect(instructions()).not.toContain('list_techniques` and');
